@@ -13,9 +13,9 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-// cronWords says when a schedule runs, to follow "It runs", the way the console does. Times are in UTC. A schedule that has no short way to say it is given as it was written.
-func cronWords(expr string) string {
-	asWritten := fmt.Sprintf("on the schedule %s, in UTC", expr)
+// cronWords says when a schedule runs, to follow "It runs", the way the console does. Its times are on the clock of zone. A schedule that has no short way to say it is given as it was written.
+func cronWords(expr, zone string) string {
+	asWritten := fmt.Sprintf("on the schedule %s, in %s", expr, zoneWords(zone))
 	sched, err := parseCron(expr)
 	spec, ok := sched.(*cron.SpecSchedule)
 	if err != nil || !ok {
@@ -61,6 +61,9 @@ func cronWords(expr string) string {
 		return asWritten
 	}
 
+	if first, last, inARow := hourRange(hours); often == "" && inARow && len(minutes) == 1 {
+		often = fmt.Sprintf("every hour from %02d:%02d to %02d:%02d %s", first, minutes[0], last, minutes[0], zoneWords(zone))
+	}
 	switch {
 	case often != "" && day == "every day":
 		return often
@@ -75,7 +78,7 @@ func cronWords(expr string) string {
 			times = append(times, fmt.Sprintf("%02d:%02d", h, m))
 		}
 	}
-	return day + " at " + andList(times) + " UTC"
+	return day + " at " + andList(times) + " " + zoneWords(zone)
 }
 
 // cronValues lists the values a field of a schedule holds.

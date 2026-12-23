@@ -134,8 +134,8 @@ func TestDraftCheckTriggers(t *testing.T) {
 	cat := testCatalogue(t)
 	cat.loc, _ = time.LoadLocation("Europe/Berlin")
 	d := cat.check(proposedTask{Instructions: "x", When: proposedWhen{Type: TriggerSchedule, Cron: "0 8 * * *", Summary: "Every morning at 08:00"}}, "x")
-	if d.Trigger.Type != TriggerSchedule || d.Trigger.Cron != "0 7 * * *" || d.When != "Every morning at 08:00" {
-		t.Errorf("a morning in Berlin in December is 07:00 UTC: %+v %q", d.Trigger, d.When)
+	if d.Trigger.Type != TriggerSchedule || d.Trigger.Cron != "0 8 * * *" || d.Trigger.TimeZone != "Europe/Berlin" || d.When != "Every morning at 08:00" {
+		t.Errorf("a morning in Berlin is kept on Berlin's clock: %+v %q", d.Trigger, d.When)
 	}
 	d = cat.check(proposedTask{Instructions: "x", When: proposedWhen{Type: TriggerEvent, Event: &EventTrigger{
 		SourceKind: SourcePlugin, Plugin: "kubernetes", Events: []string{"workload_unhealthy/crash_looping"}, Sources: []string{servedSource},
@@ -165,68 +165,30 @@ func TestDraftCheckKeepsTheDescriptionWhenTheInstructionsAreUnusable(t *testing.
 	}
 }
 
-func TestCronToUTC(t *testing.T) {
+// Agents saved before schedules had a time zone are in UTC, and a draft that changes one starts from it on the person's clock.
+func TestCronFromUTC(t *testing.T) {
 	winter := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
-	for _, c := range []struct{ zone, in, want string }{
+	for _, c := range []struct{ zone, utc, want string }{
 		{"UTC", "0 8 * * *", "0 8 * * *"},
 		{"Europe/London", "0 8 * * *", "0 8 * * *"},
-		{"Europe/Berlin", "0 8 * * 1-5", "0 7 * * 1-5"},
-		{"America/New_York", "30 20 * * 1-5", "30 1 * * 2,3,4,5,6"},
-		{"Asia/Kolkata", "0 8 * * *", "30 2 * * *"},
-		{"Pacific/Auckland", "0 8 * * 1", "0 19 * * 0"},
+		{"Europe/Berlin", "0 7 * * 1-5", "0 8 * * 1-5"},
+		{"America/New_York", "30 1 * * 2-6", "30 20 * * 1,2,3,4,5"},
+		{"Asia/Kolkata", "30 2 * * *", "0 8 * * *"},
+		{"Pacific/Auckland", "0 19 * * 0", "0 8 * * 1"},
 		{"Europe/Berlin", "0 * * * *", "0 * * * *"},
-		{"Europe/Berlin", "0 8,20 * * *", "0 7,19 * * *"},
+		{"Europe/Berlin", "0 7,19 * * *", "0 8,20 * * *"},
+		{"Pacific/Auckland", "0 19 1 * *", ""},
+		{"Pacific/Auckland", "0 2,19 * * *", ""},
+		{"Pacific/Auckland", "0 */2 * * *", ""},
+		{"Asia/Kolkata", "0 * * * *", ""},
+		{"Pacific/Auckland", "every day", ""},
 	} {
 		loc, err := time.LoadLocation(c.zone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := cronToUTC(c.in, loc, winter)
-		if err != nil || got != c.want {
-			t.Errorf("%s %q: got %q, %v; want %q", c.zone, c.in, got, err, c.want)
-		}
-	}
-	auckland, _ := time.LoadLocation("Pacific/Auckland")
-	kolkata, _ := time.LoadLocation("Asia/Kolkata")
-	for name, c := range map[string]struct {
-		loc *time.Location
-		in  string
-	}{
-		"a day of the month that moves": {auckland, "0 8 1 * *"},
-		"hours on different days":       {auckland, "0 8,15 * * *"},
-		"a step in the hours":           {auckland, "0 */2 * * *"},
-		"hourly by part of an hour":     {kolkata, "0 * * * *"},
-		"not cron":                      {auckland, "every day"},
-	} {
-		if got, err := cronToUTC(c.in, c.loc, winter); err == nil {
-			t.Errorf("%s is refused rather than guessed: %q", name, got)
-		}
-	}
-}
-
-func TestCronFromUTCReversesCronToUTC(t *testing.T) {
-	winter := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
-	for _, c := range []struct{ zone, in string }{
-		{"UTC", "0 8 * * *"},
-		{"Europe/Berlin", "0 8 * * 1-5"},
-		{"Asia/Kolkata", "0 8 * * *"},
-		{"Pacific/Auckland", "0 8 * * 1"},
-	} {
-		loc, err := time.LoadLocation(c.zone)
-		if err != nil {
-			t.Fatal(err)
-		}
-		utc, err := cronToUTC(c.in, loc, winter)
-		if err != nil {
-			t.Fatal(err)
-		}
-		back, err := cronFromUTC(utc, loc, winter)
-		if err != nil {
-			t.Fatalf("%s %q: %v", c.zone, utc, err)
-		}
-		again, _ := cronToUTC(back, loc, winter)
-		if again != utc {
-			t.Errorf("%s: %q in their time is %q, which is %q in UTC again", c.zone, utc, back, again)
+		if got, err := cronFromUTC(c.utc, loc, winter); got != c.want || (err != nil) != (c.want == "") {
+			t.Errorf("%s %q: got %q, %v; want %q", c.zone, c.utc, got, err, c.want)
 		}
 	}
 }

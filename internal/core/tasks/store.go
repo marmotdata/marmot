@@ -63,7 +63,7 @@ const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disable
 		(SELECT cd.channel_name FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	COALESCE((SELECT cd.provider FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	COALESCE((SELECT cd.connection_id || ' ' || cd.channel_id FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
-	(SELECT COUNT(*) FROM task_trigger_matches m WHERE m.task_id = t.id AND m.outcome = 'held')`
+	(SELECT COUNT(*) FROM task_trigger_matches m WHERE m.task_id = t.id AND m.outcome = 'held'), t.time_zone`
 
 func scanTask(row pgx.Row) (*Task, error) {
 	var (
@@ -83,7 +83,7 @@ func scanTask(row pgx.Row) (*Task, error) {
 		&t.NextRunAt, &t.CreatedBy, &t.UpdatedBy, &t.CreatedAt, &t.UpdatedAt,
 		&t.ActionsPaused, &t.ActionsPausedReason, &t.ActionsPausedBy, &t.ActionsPausedAt, &on,
 		&t.ModelConnectionID, &t.PlanningModelConnectionID, &t.FallbackModelConnectionID, &t.MonthlyBudgetUSD, &t.postsTo, &t.AssetID, &owner.Type, &ownID, &owner.Name,
-		&to.Type, &toID, &to.Name, &to.Provider, &to.place, &t.HeldEvents,
+		&to.Type, &toID, &to.Name, &to.Provider, &to.place, &t.HeldEvents, &t.Trigger.TimeZone,
 	)
 	if err != nil {
 		return nil, err
@@ -171,7 +171,7 @@ func taskArgs(t *Task) ([]any, error) {
 		t.Limits.MaxSteps, t.Limits.MaxQueries, t.Limits.MaxRows, t.Limits.MaxTokens, t.Limits.TimeoutSeconds,
 		t.NextRunAt, on, t.ModelConnectionID, nullUUID(ownerUser), nullUUID(ownerAccount),
 		nullUUID(toUser), nullUUID(toTeam), nullUUID(toChannel), t.DisabledReason, pausedFor,
-		t.PlanningModelConnectionID, t.FallbackModelConnectionID, t.MonthlyBudgetUSD, t.postsTo,
+		t.PlanningModelConnectionID, t.FallbackModelConnectionID, t.MonthlyBudgetUSD, t.postsTo, t.Trigger.TimeZone,
 	}, nil
 }
 
@@ -214,9 +214,9 @@ func (s *store) createTask(ctx context.Context, t *Task, actor Actor, draftID st
 			max_steps, max_queries, max_rows, max_tokens, timeout_seconds,
 			next_run_at, on_event, model_connection_id, owner_user_id, owner_service_account_id,
 			reports_to_user_id, reports_to_team_id, reports_to_chat_destination_id, disabled_reason, paused_for,
-			planning_model_connection_id, fallback_model_connection_id, monthly_budget_usd, posts_received_to, created_by, updated_by, draft_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $34,
-			(SELECT id FROM task_drafts WHERE id = $35 AND user_id = $36))
+			planning_model_connection_id, fallback_model_connection_id, monthly_budget_usd, posts_received_to, time_zone, created_by, updated_by, draft_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $35,
+			(SELECT id FROM task_drafts WHERE id = $36 AND user_id = $37))
 		RETURNING `+taskColumns, args...)
 	created, err := scanTask(row)
 	if nameTaken(err) {
@@ -259,8 +259,8 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 			max_steps = $15, max_queries = $16, max_rows = $17, max_tokens = $18, timeout_seconds = $19,
 			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23, owner_service_account_id = $24,
 			reports_to_user_id = $25, reports_to_team_id = $26, reports_to_chat_destination_id = $27, disabled_reason = $28, paused_for = $29,
-			planning_model_connection_id = $30, fallback_model_connection_id = $31, monthly_budget_usd = $32, posts_received_to = $33, updated_by = $34, updated_at = NOW()
-		WHERE t.id = $35
+			planning_model_connection_id = $30, fallback_model_connection_id = $31, monthly_budget_usd = $32, posts_received_to = $33, time_zone = $34, updated_by = $35, updated_at = NOW()
+		WHERE t.id = $36
 		RETURNING `+taskColumns, args...)
 	updated, err := scanTask(row)
 	if nameTaken(err) {
@@ -892,7 +892,7 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 			if floor := t.NextRunAt.Add(minScheduleInterval - time.Second); floor.After(from) {
 				from = floor
 			}
-			at, err := nextCron(t.Trigger.Cron, from)
+			at, err := t.Trigger.next(from)
 			if err == nil && !at.IsZero() {
 				next = &at
 			}

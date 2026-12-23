@@ -719,7 +719,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, in Input) (*Task, err
 		}
 		t.NextRunAt = &at
 	case TriggerSchedule:
-		at, err := nextCron(t.Trigger.Cron, now)
+		at, err := t.Trigger.next(now)
 		if err != nil {
 			return nil, invalid("trigger.cron", err.Error())
 		}
@@ -911,7 +911,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 			}
 		}
 	case TriggerSchedule:
-		at, err := nextCron(t.Trigger.Cron, now)
+		at, err := t.Trigger.next(now)
 		if err != nil {
 			return nil, invalid("trigger.cron", err.Error())
 		}
@@ -1038,7 +1038,7 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, er
 	var next *time.Time
 	setNext := false
 	if t.Trigger.Type == TriggerSchedule {
-		at, err := nextCron(t.Trigger.Cron, s.now())
+		at, err := t.Trigger.next(s.now())
 		if err == nil {
 			next, setNext = &at, true
 		}

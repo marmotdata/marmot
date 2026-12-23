@@ -196,8 +196,8 @@ func TestToolsAreFoundHoweverTheyAreNamed(t *testing.T) {
 }
 
 func TestAScheduleMayNameItsDays(t *testing.T) {
-	got, err := cronToUTC("0 1 * * mon-fri", time.FixedZone("x", 2*3600), time.Now())
-	if err != nil || got != "0 23 * * 0,1,2,3,4" {
+	got, err := plainCron("0  1 * * mon-fri")
+	if err != nil || got != "0 1 * * 1-5" {
 		t.Fatalf("%q %v", got, err)
 	}
 }

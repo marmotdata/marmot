@@ -1,6 +1,9 @@
 package tasks
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestTriggerWords(t *testing.T) {
 	for expr, want := range map[string]string{
@@ -20,11 +23,26 @@ func TestTriggerWords(t *testing.T) {
 		"0 8 1 * 1":             "on the schedule 0 8 1 * 1, in UTC",
 		"0 8 1 1 *":             "on the schedule 0 8 1 1 *, in UTC",
 		"0,7,14 * * * *":        "on the schedule 0,7,14 * * * *, in UTC",
-		"5 9-17 * * *":          "on the schedule 5 9-17 * * *, in UTC",
+		"5 9-17 * * *":          "every hour from 09:05 to 17:05 UTC",
+		"0 8-18 * * 1-5":        "every hour from 08:00 to 18:00 UTC, every weekday",
+		"5 9-17/2 * * *":        "on the schedule 5 9-17/2 * * *, in UTC",
 		"not a schedule at all": "on the schedule not a schedule at all, in UTC",
 	} {
 		if got := (Trigger{Type: TriggerSchedule, Cron: expr}).Words(); got != want {
 			t.Errorf("%s: got %q, want %q", expr, got, want)
+		}
+	}
+	at := time.Date(2027, 1, 4, 14, 0, 0, 0, time.UTC)
+	for want, tr := range map[string]Trigger{
+		"every Monday at 09:00 Toronto time":             {Type: TriggerSchedule, Cron: "0 9 * * 1", TimeZone: "America/Toronto"},
+		"every hour from 05:00 to 21:00 Kolkata time":    {Type: TriggerSchedule, Cron: "0 5-21 * * *", TimeZone: "Asia/Kolkata"},
+		"on the schedule 0 8 1 1 *, in Los Angeles time": {Type: TriggerSchedule, Cron: "0 8 1 1 *", TimeZone: "America/Los_Angeles"},
+		"every day at 12:00 and 18:00 UTC+2":             {Type: TriggerSchedule, Cron: "0 12,18 * * *", TimeZone: "Etc/GMT-2"},
+		"once, at 2027-01-04 09:00 Toronto time":         {Type: TriggerOnce, RunAt: &at, TimeZone: "America/Toronto"},
+		"once, at 2027-01-04 14:00 UTC":                  {Type: TriggerOnce, RunAt: &at},
+	} {
+		if got := tr.Words(); got != want {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	}
 	for _, c := range []struct {

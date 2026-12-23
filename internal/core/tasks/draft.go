@@ -98,7 +98,7 @@ type DraftInput struct {
 	Description string `json:"description"`
 	// Guidance is what the person adds when asking for another draft.
 	Guidance string `json:"guidance,omitempty"`
-	// TimeZone is the person's IANA time zone, which times in the description are read in. Empty or unknown means UTC.
+	// TimeZone is the person's IANA time zone, which times in the description are read in unless it names another. Empty or unknown means UTC.
 	TimeZone string `json:"time_zone,omitempty"`
 	// Current is the task as it stands when the person changes its words and asks again: the draft starts from it and changes only what the words now say differently. It grants nothing, as what comes back is checked as any draft is.
 	Current *DraftCurrent `json:"current,omitempty"`
@@ -149,7 +149,11 @@ func (c *draftCatalogue) currentView(cur *DraftCurrent) draftCurrentView {
 	v.When.Type = cmp.Or(tr.Type, TriggerManual)
 	switch tr.Type {
 	case TriggerSchedule:
-		// A schedule that cannot be said in their time is left for the words to set
+		if tr.TimeZone != "" || c.loc == time.UTC {
+			v.When.Cron = tr.Cron
+			break
+		}
+		// One from before schedules had a time zone, in UTC. If it cannot be said in their time it is left for the words to set
 		if expr, err := cronFromUTC(tr.Cron, c.loc, c.now); err == nil {
 			v.When.Cron = expr
 		}
@@ -195,7 +199,7 @@ type Draft struct {
 	Summary string   `json:"summary"`
 	Steps   []string `json:"steps"`
 	Prompt  string   `json:"prompt"`
-	// Trigger is when it runs, with any schedule in UTC.
+	// Trigger is when it runs, with any schedule on the clock of its time zone.
 	Trigger Trigger `json:"trigger"`
 	// When says when it runs in the person's words and time zone, as the model put it; Trigger is what is saved.
 	When string `json:"when,omitempty"`
@@ -273,6 +277,8 @@ type draftCatalogue struct {
 	approvers map[string][]ApproverRef
 	// said is the person's own words in lower case: a value they named themselves is not the model's to change.
 	said string
+	// otherZones are the places besides that of loc whose time the person gave.
+	otherZones []string
 	// keep is the task the draft starts from, nil for a new one.
 	keep *draftKeep
 	// jobs are what the catalog has of what the person named as starting the agent, and jobsKnown is set once it was asked.
@@ -464,7 +470,8 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	if err != nil {
 		return nil, fmt.Errorf("resolving your access: %w", err)
 	}
-	cat, err := s.draftCatalogue(ctx, id, id.Can("ingestion", "view"), in.TimeZone)
+	zone, others := draftZone(in)
+	cat, err := s.draftCatalogue(ctx, id, id.Can("ingestion", "view"), zone)
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +536,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 		return nil, ErrDraftNotAsked
 	}
 	cat.said = strings.ToLower(in.Description + "\n" + in.Guidance)
-	cat.keep = newDraftKeep(in)
+	cat.keep, cat.otherZones = newDraftKeep(in), others
 	s.draftJobs(ctx, id, cat, in.Description+"\n"+in.Guidance)
 	cur := s.review(ctx, actor, cat, proposed, in.Description)
 	best, rounds := cur, 0
@@ -555,7 +562,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	}
 	best = s.settled(ctx, actor, cat, best, in)
 	cat.keep.takeTiming(best)
-	cat.tellZone(best.d, s.now())
+	cat.dropZoneTalk(best.d)
 	cat.tellWeeks(best.d)
 	d := best.finish()
 	d.ID, d.Model = draftID, conv.Connection().Model
@@ -632,11 +639,9 @@ func (s *store) draftSources(ctx context.Context) ([]runnerSource, error) {
 
 // draftCatalogue builds what id could grant a task now: only sources it may act on, only tools their policy allows, and the events tasks can start on.
 func (s *Service) draftCatalogue(ctx context.Context, id Identity, withPipelines bool, tz string) (*draftCatalogue, error) {
-	loc := time.UTC
-	if tz = strings.TrimSpace(tz); tz != "" && timeZonePattern.MatchString(tz) {
-		if l, err := time.LoadLocation(tz); err == nil {
-			loc = l
-		}
+	_, loc, err := readZone(tz)
+	if err != nil {
+		loc = time.UTC
 	}
 	now := s.now()
 	cat := &draftCatalogue{
@@ -1117,13 +1122,13 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 	manual := Trigger{Type: TriggerManual}
 	switch w.Type {
 	case TriggerSchedule:
-		expr, err := cronToUTC(w.Cron, c.loc, c.now)
+		expr, err := plainCron(w.Cron)
 		if err != nil {
-			drop("when_unreadable", fmt.Sprintf("when.cron %q could not be read (%v): give five fields, with minutes and hours as numbers, in the person's time zone.", truncate(w.Cron, 64), err),
+			drop("when_unreadable", fmt.Sprintf("when.cron %q could not be read (%v): give five fields, in the catalogue's time_zone.", truncate(w.Cron, 64), err),
 				"The schedule could not be read (%v); set when it runs yourself.", err)
 			return manual, ""
 		}
-		tr, err := validateTrigger(Trigger{Type: TriggerSchedule, Cron: expr})
+		tr, err := validateTrigger(Trigger{Type: TriggerSchedule, Cron: expr, TimeZone: c.loc.String()})
 		if err != nil {
 			drop("when_invalid", fmt.Sprintf("when.cron %q does not save (%v): change it so it does.", truncate(w.Cron, 64), err), "The schedule does not save: %v", err)
 			return manual, ""
@@ -1136,7 +1141,7 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 				"The time to run once is not a time in the future; set when it runs yourself.")
 			return manual, ""
 		}
-		tr, err := validateTrigger(Trigger{Type: TriggerOnce, RunAt: &at})
+		tr, err := validateTrigger(Trigger{Type: TriggerOnce, RunAt: &at, TimeZone: c.loc.String()})
 		if err != nil {
 			drop("when_invalid", fmt.Sprintf("when.run_at does not save (%v): change it so it does.", err), "The time to run once does not save: %v", err)
 			return manual, ""
@@ -1264,28 +1269,19 @@ func notes(in []string) []string {
 
 var dayNames = strings.NewReplacer("SUN", "0", "MON", "1", "TUE", "2", "WED", "3", "THU", "4", "FRI", "5", "SAT", "6")
 
-// cronToUTC moves a five field cron expression written in loc's time to UTC, at loc's offset now: a schedule runs in UTC, so it keeps that offset when the clocks change. It handles what people ask for (minutes and hours as numbers, any day of the week) and refuses what it cannot move exactly.
-func cronToUTC(expr string, loc *time.Location, now time.Time) (string, error) {
+// plainCron is a five field cron expression as a schedule keeps it, with days by name as numbers.
+func plainCron(expr string) (string, error) {
 	f := strings.Fields(expr)
 	if len(f) != 5 {
 		return "", errors.New("it needs five fields")
 	}
-	// Days by name, such as MON-FRI, as the numbers the rest works with
 	f[4] = dayNames.Replace(strings.ToUpper(f[4]))
-	if _, err := parseCron(strings.Join(f, " ")); err != nil {
-		return "", err
-	}
-	_, offset := now.In(loc).Zone()
-	if offset == 0 {
-		return strings.Join(f, " "), nil
-	}
-	if offset%60 != 0 {
-		return "", errors.New("the time zone's offset is not whole minutes")
-	}
-	return shiftCron(f, offset/60)
+	expr = strings.Join(f, " ")
+	_, err := parseCron(expr)
+	return expr, err
 }
 
-// cronFromUTC moves a five field cron expression in UTC to loc's time, at loc's offset now, as cronToUTC's reverse: a draft starts from a saved schedule in the person's own time.
+// cronFromUTC moves a five field cron expression in UTC to loc's time, at loc's offset now: a draft starts from a schedule saved in UTC in the person's own time. It handles what people ask for (minutes and hours as numbers, any day of the week) and refuses what it cannot move exactly.
 func cronFromUTC(expr string, loc *time.Location, now time.Time) (string, error) {
 	f := strings.Fields(expr)
 	if len(f) != 5 {
@@ -1308,7 +1304,7 @@ func shiftCron(f []string, shift int) (string, error) {
 		if shift%60 == 0 && f[1] == "*" {
 			return strings.Join(f, " "), nil
 		}
-		return "", errors.New("only a schedule at set minutes can be moved to UTC")
+		return "", errors.New("only a schedule at set minutes can be moved")
 	}
 	if f[1] == "*" {
 		if shift%60 != 0 {
@@ -1321,13 +1317,13 @@ func shiftCron(f []string, shift int) (string, error) {
 	for i, part := range strings.Split(f[1], ",") {
 		h, ok := cronNumber(part, 23)
 		if !ok {
-			return "", errors.New("only a schedule at set hours can be moved to UTC")
+			return "", errors.New("only a schedule at set hours can be moved")
 		}
 		total := h*60 + minute - shift
 		d := floorDiv(total, 1440)
 		total -= d * 1440
 		if i > 0 && d != day {
-			return "", errors.New("its hours fall on different days in UTC")
+			return "", errors.New("its hours fall on different days")
 		}
 		day, newMinute = d, total%60
 		hours = append(hours, fmt.Sprint(total/60))
@@ -1375,12 +1371,12 @@ func shiftWeekdays(field string, days int) (string, error) {
 		lo, hi, isRange := strings.Cut(part, "-")
 		a, ok := cronNumber(lo, 7)
 		if !ok {
-			return "", errors.New("only days of the week as numbers can be moved to UTC")
+			return "", errors.New("only days of the week as numbers can be moved")
 		}
 		b := a
 		if isRange {
 			if b, ok = cronNumber(hi, 7); !ok || b < a {
-				return "", errors.New("only days of the week as numbers can be moved to UTC")
+				return "", errors.New("only days of the week as numbers can be moved")
 			}
 		}
 		for d := a; d <= b; d++ {

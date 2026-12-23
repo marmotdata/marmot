@@ -33528,7 +33528,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "trigger": {
-                    "description": "Trigger is when it runs, with any schedule in UTC.",
+                    "description": "Trigger is when it runs, with any schedule on the clock of its time zone.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/TaskTrigger"
@@ -33606,7 +33606,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "time_zone": {
-                    "description": "TimeZone is the person's IANA time zone, which times in the description are read in. Empty or unknown means UTC.",
+                    "description": "TimeZone is the person's IANA time zone, which times in the description are read in unless it names another. Empty or unknown means UTC.",
                     "type": "string"
                 }
             }
@@ -34977,7 +34977,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "cron": {
-                    "description": "Cron is a five field expression, evaluated in UTC.",
+                    "description": "Cron is a five field expression, on the clock of TimeZone.",
                     "type": "string"
                 },
                 "events": {
@@ -35007,6 +35007,10 @@ const docTemplate = `{
                 },
                 "run_at": {
                     "description": "RunAt is when a once task runs. Absent means when it is created.",
+                    "type": "string"
+                },
+                "time_zone": {
+                    "description": "TimeZone is the IANA time zone a schedule keeps to, such as Europe/London: 9:00 stays 9:00 there when the clocks change. Absent is UTC. Of a once task it only says whose clock its time is shown on.",
                     "type": "string"
                 },
                 "type": {

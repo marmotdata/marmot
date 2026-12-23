@@ -27,21 +27,12 @@ const (
 
 var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
-// parseCron parses a five field cron expression evaluated in UTC.
+// parseCron parses a five field cron expression. Its time zone is kept beside it and never in it.
 func parseCron(expr string) (cron.Schedule, error) {
 	if strings.Contains(expr, "TZ=") {
-		return nil, fmt.Errorf("a time zone is not supported: schedules are in UTC")
+		return nil, fmt.Errorf("a time zone goes in time_zone and not in the expression")
 	}
 	return cronParser.Parse(expr)
-}
-
-// nextCron returns the first time after from that expr fires, in UTC.
-func nextCron(expr string, from time.Time) (time.Time, error) {
-	sched, err := parseCron(expr)
-	if err != nil {
-		return time.Time{}, err
-	}
-	return sched.Next(from.UTC()), nil
 }
 
 // maxBudgetUSD is the most a monthly budget can be.
@@ -195,6 +186,11 @@ func validateTrigger(in Trigger) (Trigger, error) {
 			// Postgres keeps microseconds; anything finer would not read back as the instant that was written.
 			at := in.RunAt.UTC().Truncate(time.Microsecond)
 			out.RunAt = &at
+			zone, _, err := readZone(in.TimeZone)
+			if err != nil {
+				return Trigger{}, invalid("trigger.time_zone", err.Error())
+			}
+			out.TimeZone = zone
 		}
 		return out, nil
 
@@ -223,7 +219,11 @@ func validateTrigger(in Trigger) (Trigger, error) {
 			}
 			prev = next
 		}
-		return Trigger{Type: TriggerSchedule, Cron: expr}, nil
+		zone, _, err := readZone(in.TimeZone)
+		if err != nil {
+			return Trigger{}, invalid("trigger.time_zone", err.Error())
+		}
+		return Trigger{Type: TriggerSchedule, Cron: expr, TimeZone: zone}, nil
 
 	case TriggerEvent:
 		on := in.On

@@ -50,7 +50,7 @@ import (
 type draftEvalCase struct {
 	id, says string
 	holdout  bool
-	// crons are the schedules that are right, in UTC for a person in Berlin in winter. events are the ones that are, as source kind, plugin and event. With neither it runs when asked.
+	// crons are the schedules that are right, on the clock of a person in Berlin. events are the ones that are, as source kind, plugin and event. With neither it runs when asked.
 	crons  []string
 	events []string
 	// need are the tools the job takes, each one or more to choose from, and may those that help.
@@ -72,22 +72,22 @@ var draftEvalCases = []draftEvalCase{
 	{id: "webhook", says: "When our loader calls the webhook with a table that failed to load, say which table it is, count its rows in the shop database and say who owns it", events: []string{"alert/generic/webhook.received"}, keeps: []string{"count", "own"}},
 	{id: "dag-failed", says: "When an Airflow DAG run fails, tell me which task failed and why", events: []string{"plugin/airflow/dag_run_failed"}, need: [][]string{{"airflow/list_task_instances"}}, may: append([]string{"airflow/get_task_log"}, airflowReads...), off: true, keeps: []string{"task"}},
 	{id: "pause-dag", says: "When I run it, pause the orders_daily DAG in Airflow", need: [][]string{{"airflow/pause_dag"}}, may: airflowReads, keeps: []string{"orders_daily", "pause"}},
-	{id: "weekly-sum", says: "Every Monday at 8:00, add up last week's refunds in the shop database by reason", crons: []string{"0 7 * * 1"}, keeps: []string{"refund", "reason"}},
-	{id: "no-owner", says: "Every weekday at 09:00, list the tables that have no owner", crons: []string{"0 8 * * 1-5", "0 8 * * 1,2,3,4,5"}, keeps: []string{"owner"}},
-	{id: "failed-overnight", says: "Every morning at 7:30, tell me which pipelines failed overnight and what the error was", crons: []string{"30 6 * * *"}, may: airflowReads, keeps: []string{"fail", "error"}},
-	{id: "to-slack", says: "Every Friday at 17:00, post this week's revenue from the shop database to #sales in Slack", crons: []string{"0 16 * * 5"}, need: [][]string{slackPosts}, may: slackPosts, keeps: []string{"revenue"}},
+	{id: "weekly-sum", says: "Every Monday at 8:00, add up last week's refunds in the shop database by reason", crons: []string{"0 8 * * 1"}, keeps: []string{"refund", "reason"}},
+	{id: "no-owner", says: "Every weekday at 09:00, list the tables that have no owner", crons: []string{"0 9 * * 1-5", "0 9 * * 1,2,3,4,5"}, keeps: []string{"owner"}},
+	{id: "failed-overnight", says: "Every morning at 7:30, tell me which pipelines failed overnight and what the error was", crons: []string{"30 7 * * *"}, may: airflowReads, keeps: []string{"fail", "error"}},
+	{id: "to-slack", says: "Every Friday at 17:00, post this week's revenue from the shop database to #sales in Slack", crons: []string{"0 17 * * 5"}, need: [][]string{slackPosts}, may: slackPosts, keeps: []string{"revenue"}},
 
 	{id: "stuck-orders", holdout: true, says: "Once an hour, look for orders in the shop database that have been pending for more than two days and list them", crons: []string{"0 * * * *"}, keeps: []string{"pending", "day"}},
 	{id: "new-table", holdout: true, says: "When a new table turns up in the catalog, check that it has a description and an owner and tell me what is missing", events: []string{"catalogue//asset.created"}, keeps: []string{"description", "owner"}},
-	{id: "monthly", holdout: true, says: "On the first of every month at 6:00, compare last month's revenue in the shop database with the month before", crons: []string{"0 5 1 * *"}, keeps: []string{"revenue", "month"}},
+	{id: "monthly", holdout: true, says: "On the first of every month at 6:00, compare last month's revenue in the shop database with the month before", crons: []string{"0 6 1 * *"}, keeps: []string{"revenue", "month"}},
 	{id: "unpause-dag", holdout: true, says: "Unpause the refunds_daily DAG in Airflow whenever I ask for it", need: [][]string{{"airflow/unpause_dag"}}, may: airflowReads, keeps: []string{"refunds_daily", "unpause"}},
-	{id: "twice-a-day", holdout: true, says: "At 8:00 and 20:00 every day, tell me how many rows each table in the shop database has", crons: []string{"0 7,19 * * *"}, keeps: []string{"row"}},
+	{id: "twice-a-day", holdout: true, says: "At 8:00 and 20:00 every day, tell me how many rows each table in the shop database has", crons: []string{"0 8,20 * * *"}, keeps: []string{"row"}},
 	{id: "runbook", holdout: true, says: "When the loader webhook fires, find the runbook for the table it names and sum up what to do", events: []string{"alert/generic/webhook.received"}, keeps: []string{"runbook"}},
-	{id: "review-dates", holdout: true, says: "Every Tuesday and Thursday at noon, look for policies and runbooks that are past their review date", crons: []string{"0 11 * * 2,4"}, keeps: []string{"review"}},
+	{id: "review-dates", holdout: true, says: "Every Tuesday and Thursday at noon, look for policies and runbooks that are past their review date", crons: []string{"0 12 * * 2,4"}, keeps: []string{"review"}},
 	{id: "column-change", holdout: true, says: "If a column changes in a table of the shop database, tell me which table it is and who owns it", events: []string{"catalogue//asset.schema_changed", "plugin/postgresql/schema_changed"}, off: true, keeps: []string{"table", "own"}},
 
 	// Written once the prompts and checks were settled
-	{id: "refunds-today", holdout: true, says: "On weekdays at 18:00, say how many refunds were paid today in the shop database and what they add up to", crons: []string{"0 17 * * 1-5", "0 17 * * 1,2,3,4,5"}, keeps: []string{"refund", "today"}},
+	{id: "refunds-today", holdout: true, says: "On weekdays at 18:00, say how many refunds were paid today in the shop database and what they add up to", crons: []string{"0 18 * * 1-5", "0 18 * * 1,2,3,4,5"}, keeps: []string{"refund", "today"}},
 	{id: "deleted", holdout: true, says: "As soon as a table is deleted from the catalog, tell me who owned it", events: []string{"catalogue//asset.deleted"}, keeps: []string{"own"}},
 	{id: "no-description", holdout: true, says: "Whenever somebody asks, list the tables of the shop database without a description", keeps: []string{"description"}},
 	{id: "pause-on-failure", holdout: true, says: "If a run of an Airflow DAG fails, pause that DAG", events: []string{"plugin/airflow/dag_run_failed"}, need: [][]string{{"airflow/pause_dag"}}, may: airflowReads, keeps: []string{"pause"}},

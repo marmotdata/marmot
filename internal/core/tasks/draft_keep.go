@@ -25,7 +25,7 @@ func newDraftKeep(in DraftInput) *draftKeep {
 		return nil
 	}
 	was, now := strings.ToLower(in.Current.Prompt), strings.ToLower(in.Description+"\n"+in.Guidance)
-	k := &draftKeep{current: *in.Current, words: map[string]bool{}, when: saysWhen(was) != saysWhen(now),
+	k := &draftKeep{current: *in.Current, words: map[string]bool{}, when: saysWhen(was) != saysWhen(now) || !slices.Equal(zonesIn(in.Current.Prompt), zonesIn(in.Description+"\n"+in.Guidance)),
 		approval: strings.Join(approvalWords.FindAllString(was, -1), " ") != strings.Join(approvalWords.FindAllString(now, -1), " ")}
 	if in.Guidance == "" {
 		k.prompt = in.Description

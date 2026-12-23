@@ -223,8 +223,10 @@ type Trigger struct {
 	Type string `json:"type"`
 	// RunAt is when a once task runs. Absent means when it is created.
 	RunAt *time.Time `json:"run_at,omitempty"`
-	// Cron is a five field expression, evaluated in UTC.
+	// Cron is a five field expression, on the clock of TimeZone.
 	Cron string `json:"cron,omitempty"`
+	// TimeZone is the IANA time zone a schedule keeps to, such as Europe/London: 9:00 stays 9:00 there when the clocks change. Absent is UTC. Of a once task it only says whose clock its time is shown on.
+	TimeZone string `json:"time_zone,omitempty"`
 	// On says which events start an event task.
 	On *EventTrigger `json:"on,omitempty"`
 	// Repeat is whether the same problem reported again starts the task: every_time, or after_cooldown once CooldownSeconds have passed since it last did. Event tasks only.
@@ -238,14 +240,18 @@ type Trigger struct {
 	Filter *EventFilter `json:"filter,omitempty"`
 } // @name TaskTrigger
 
-// Words says what starts the task, to follow "It runs". Times are in UTC.
+// Words says what starts the task, to follow "It runs". Times are on the clock of its time zone.
 func (t Trigger) Words() string {
 	switch t.Type {
 	case TriggerSchedule:
-		return cronWords(t.Cron)
+		return cronWords(t.Cron, t.TimeZone)
 	case TriggerOnce:
 		if t.RunAt != nil {
-			return "once, at " + t.RunAt.UTC().Format("2006-01-02 15:04 UTC")
+			_, loc, err := readZone(t.TimeZone)
+			if err != nil {
+				return "once, at " + t.RunAt.UTC().Format("2006-01-02 15:04 UTC")
+			}
+			return "once, at " + t.RunAt.In(loc).Format("2006-01-02 15:04 ") + zoneWords(t.TimeZone)
 		}
 		return "once"
 	case TriggerEvent:

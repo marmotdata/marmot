@@ -106,6 +106,13 @@ func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p 
 			d.Questions = questions(append([]proposedQuestion{askWhen}, asProposed(d.Questions)...))
 		}
 	}
+	if d.Trigger.Type == TriggerSchedule && len(c.otherZones) > 0 && (c.keep == nil || c.keep.when) {
+		var others []string
+		for _, z := range c.otherZones {
+			others = append(others, zoneWords(z))
+		}
+		d.issues = append(d.issues, draftIssue{Code: "zone_second", Note: fmt.Sprintf("An agent keeps to one clock, and this one is on %s. For %s, make a second agent.", zoneWords(d.Trigger.TimeZone), andList(others))})
+	}
 	if err := s.dropStrangers(ctx, actor, d); err != nil {
 		log.Debug().Err(err).Msg("Drafting a task: checking who may be named to approve failed")
 	}
@@ -237,7 +244,9 @@ var (
 	clockPattern   = regexp.MustCompile(`\b([01]?\d|2[0-3]):([0-5]\d)\b`)
 	ampmPattern    = regexp.MustCompile(`\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s?(am|pm|a\.m\.|p\.m\.)`)
 	// spokenPart is a time such as "half past 6 pm", whose hour alone is not the time.
-	spokenPart = regexp.MustCompile(`\b(?:half(?:[ -]past)?|quarter (?:past|after|to|before)) \d{1,2}\s?(?:am|pm|a\.m\.|p\.m\.)`)
+	spokenPart = regexp.MustCompile(`\b(?:half(?:[ -]past)?|(?:quarter|five|ten|twenty|twenty[ -]five|\d{1,2} minutes?) (?:past|after|to|before)) \d{1,2}(?:\s?(?:am|pm|a\.m\.|p\.m\.)|(?: o'clock)? (?:in the|at night))`)
+	// partPattern is an hour with its part of the day in words, as in "6 in the evening".
+	partPattern = regexp.MustCompile(`\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?(?: o'clock)? (?:in the (morning|afternoon|evening)|at (night))\b`)
 	// spokenTime is a time said in words. It only tells that a time was said: which one is for the model to read.
 	spokenTime    = regexp.MustCompile(`\b(?:half(?:[ -]past)?|quarter (?:past|after|to|before)) (?:\d{1,2}|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)|\bom (?:half|kwart (?:voor|over)) [\p{L}\d]+|\b(?:halb|viertel (?:vor|nach)) [\p{L}\d]+|\blas? [\p{L}\d]+ (?:y media|y cuarto|menos cuarto)\b`)
 	eventWords    = regexp.MustCompile(`\b(whenever|as soon as|every time|each time|when (?:a|an|any|the|our|my|new|one|some) [a-z -]{0,40}(?:` + happens + `))\b|(?:^|[.\n] *)if (?:a|an|any|the|our|my) [a-z -]{0,40}(?:` + happens + `)\b`)
@@ -474,6 +483,13 @@ func (c *draftCatalogue) timeIssues(w proposedWhen, tr Trigger, said string) []d
 		if len(f) != 5 {
 			return nil
 		}
+		fix, note, several := severalTimes(w.Cron, said)
+		if several {
+			out = append(out, draftIssue{Code: "schedule_second", Note: sanitizeLine(truncate(note, draftNoteRunes)), Fix: sanitizeLine(truncate(fix, draftFixRunes))})
+			if _, perDay := listedTimes(said); perDay {
+				return out
+			}
+		}
 		if at, ok := cronTimes(f[0], f[1]); ok && len(times) > 0 && !overlaps(at, times) {
 			add(fmt.Sprintf("The description says %s, but when.cron %q runs at %s: make them match.", clockList(times), w.Cron, clockList(at)),
 				fmt.Sprintf("The description says %s, but the schedule runs at %s.", clockList(times), clockList(at)))
@@ -656,8 +672,21 @@ func clockTimes(text string) []int {
 		}
 		addTime(h*60 + mins)
 	}
-	// 08:00 that is not part of 8:00 pm, already read above
+	for _, m := range partPattern.FindAllStringSubmatch(text, -1) {
+		h, _ := strconv.Atoi(m[1])
+		mins, _ := strconv.Atoi(m[2])
+		h %= 12
+		// 2 at night is before the morning, 10 at night is after the evening
+		if m[3] == "afternoon" || m[3] == "evening" || m[4] == "night" && h >= 6 {
+			h += 12
+		}
+		addTime(h*60 + mins)
+	}
+	// 08:00 that is not part of 8:00 pm or 8:00 in the evening, already read above
 	for _, loc := range clockPattern.FindAllStringSubmatchIndex(text, -1) {
+		if at := partPattern.FindStringIndex(text[loc[0]:]); at != nil && at[0] == 0 {
+			continue
+		}
 		if ampmPattern.MatchString(text[loc[0]:min(len(text), loc[1]+5)]) {
 			continue
 		}
