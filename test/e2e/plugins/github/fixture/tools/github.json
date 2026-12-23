@@ -1239,7 +1239,7 @@
       }
     },
     {
-      "name": "no pull request from marmot/scale-the-api-api-replicas-e2e",
+      "name": "no pull request from an earlier release",
       "priority": 3,
       "request": {
         "method": "GET",
@@ -1265,8 +1265,11 @@
           "state": {
             "equalTo": "all"
           },
-          "head": {
-            "equalTo": "e2e-org:marmot/scale-the-api-api-replicas-e2e"
+          "sort": {
+            "equalTo": "created"
+          },
+          "direction": {
+            "equalTo": "desc"
           },
           "per_page": {
             "equalTo": "100"
@@ -2080,14 +2083,30 @@
           {
             "sha": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
             "commit": {
-              "message": "Scale up"
-            }
+              "message": "Scale up",
+              "tree": {
+                "sha": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"
+              }
+            },
+            "parents": [
+              {
+                "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              }
+            ]
           },
           {
             "sha": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
             "commit": {
-              "message": "Tidy"
-            }
+              "message": "Tidy",
+              "tree": {
+                "sha": "f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2"
+              }
+            },
+            "parents": [
+              {
+                "sha": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"
+              }
+            ]
           }
         ]
       }
@@ -2166,6 +2185,264 @@
           "status": "ahead",
           "files": []
         }
+      }
+    },
+    {
+      "name": "main: every file",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/git/trees/f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "recursive": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "sha": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+          "truncated": false,
+          "tree": [
+            {
+              "path": ".github",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9"
+            },
+            {
+              "path": "deploy",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+            },
+            {
+              "path": ".github/workflows",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8"
+            },
+            {
+              "path": "deploy/values.yaml",
+              "mode": "100644",
+              "type": "blob",
+              "sha": "eb5c26739ea8767a00de3d6e1932c340ce323472",
+              "size": 12
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "before the merge: every file",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/git/trees/f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "recursive": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "sha": "f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3",
+          "truncated": false,
+          "tree": [
+            {
+              "path": ".github",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9"
+            },
+            {
+              "path": "deploy",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3"
+            },
+            {
+              "path": ".github/workflows",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8"
+            },
+            {
+              "path": "deploy/values.yaml",
+              "mode": "100644",
+              "type": "blob",
+              "sha": "3b3a9950e87cd299367ccf3355ef92980e582cb2",
+              "size": 12
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": ".github tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/git/trees/d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "sha": "d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9",
+          "truncated": false,
+          "tree": [
+            {
+              "path": "workflows",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "workflows tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/git/trees/d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "sha": "d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8",
+          "truncated": false,
+          "tree": []
+        }
+      }
+    },
+    {
+      "name": "pull request 21: files",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/pulls/21/files",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "filename": "deploy/values.yaml",
+            "status": "modified",
+            "sha": "eb5c26739ea8767a00de3d6e1932c340ce323472",
+            "additions": 1,
+            "deletions": 1
+          }
+        ]
       }
     }
   ]
