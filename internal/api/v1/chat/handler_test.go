@@ -359,6 +359,27 @@ func TestAChannelAnotherCompanyReadsIsConfirmed(t *testing.T) {
 	assert.False(t, d.ExternalConfirmed)
 }
 
+func TestOnlyAPersonConfirmsThatAnotherCompanyReads(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	f.platform.ChannelList = []chat.Channel{{ID: "C1", Name: "partner", External: true}}
+	app, err := f.auth.GenerateTokenForClient(t.Context(), f.ownerUser, "an-app", "", nil)
+	require.NoError(t, err)
+	path := "/teams/" + f.team + "/chat-destinations"
+	channel := `{"connection_id":"` + c.ID + `","channel_id":"C1","answers":true,"external_confirmed":`
+	for name, credential := range map[string]string{"an app": app, "an API key": f.key} {
+		w := f.call(credential, http.MethodPost, path, channel+`true}`)
+		require.Equal(t, http.StatusForbidden, w.Code, name+" "+w.Body.String())
+		assert.Contains(t, w.Body.String(), "own_sign_in_required")
+	}
+	var d Destination
+	f.want(http.StatusCreated, f.owner, "POST", path, channel+`true}`, &d)
+	f.want(http.StatusOK, app, "PUT", path+"/"+d.ID, `{"external_confirmed":false}`, &d)
+	assert.False(t, d.ExternalConfirmed, "an app may still have Marmot keep quiet")
+	assert.Equal(t, http.StatusForbidden, f.call(app, http.MethodPut, path+"/"+d.ID, `{"external_confirmed":true}`).Code)
+	f.want(http.StatusOK, f.owner, "PUT", path+"/"+d.ID, `{"external_confirmed":true}`, &d)
+}
+
 func TestWhereLinksLeadNeedsARecentSignIn(t *testing.T) {
 	f := newFixture(t)
 	c := f.connect()

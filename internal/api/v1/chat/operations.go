@@ -654,7 +654,7 @@ func (h *Handler) getDestination(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/teams/{id}/chat-destinations [post]
 func (h *Handler) createDestination(w http.ResponseWriter, r *http.Request) {
 	var in chatops.DestinationInput
-	if !common.DecodeStrict(w, r, maxBody, &in, false) {
+	if !common.DecodeStrict(w, r, maxBody, &in, false) || or(in.ExternalConfirmed, false) && !h.inPerson(w, r) {
 		return
 	}
 	d, err := h.Service.CreateDestination(r.Context(), principal(r), r.PathValue("id"), in)
@@ -684,7 +684,7 @@ func (h *Handler) createDestination(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/teams/{id}/chat-destinations/{destinationId} [put]
 func (h *Handler) updateDestination(w http.ResponseWriter, r *http.Request) {
 	var in DestinationUpdate
-	if !common.DecodeStrict(w, r, maxBody, &in, false) {
+	if !common.DecodeStrict(w, r, maxBody, &in, false) || or(in.ExternalConfirmed, false) && !h.inPerson(w, r) {
 		return
 	}
 	team, id := r.PathValue("id"), r.PathValue("destinationId")
