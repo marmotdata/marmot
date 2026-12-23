@@ -8,15 +8,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/uuid"
-
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelusage"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // Gate is the way to a language model. It checks where every piece of text came from before any of it is sent, so what a model may not have never leaves Marmot. *Service implements it.
 type Gate interface {
-	// Open starts or continues a context on the connection o names. It returns a *RefusedError when what the context already holds may not go there.
+	// Open starts or continues a context on the connection o names, or on the one the rule continues on when that one may not have what the context already holds. It returns a *RefusedError when neither may, and a *SlotError when a connection o names is gone.
 	Open(ctx context.Context, o Opening) (Session, error)
 }
 
@@ -73,7 +72,7 @@ type Subject struct {
 type Opening struct {
 	Use     Use
 	Subject Subject
-	// Run is the connection asked for; empty means the default for Use. Planning and Fallback are empty when the agent names none.
+	// Run is the connection asked for; empty means the default for Use. Planning and Fallback are for an agent's run only and empty when it names none: Planning then follows the instance's default, and there is no fallback.
 	Run, Planning, Fallback string
 	// System is the system prompt, its pieces joined in order as they are.
 	System []Piece
@@ -84,7 +83,7 @@ type Opening struct {
 	History json.RawMessage
 	// Holds is what the stored context held when it was last saved. Leave it zero for a new context; with a History, zero counts as unknown.
 	Holds sensitivity.Held
-	// BudgetUSD is the agent's monthly budget, nil for none.
+	// BudgetUSD is the agent's monthly budget, nil for none. Only an agent has one.
 	BudgetUSD *float64
 	// Log hears every decision. It may be nil.
 	Log DecisionLog
@@ -93,15 +92,17 @@ type Opening struct {
 // Session is one context on a model. It is used by one goroutine at a time.
 type Session interface {
 	// Send classifies every piece, decides, and only then calls the model. A refused turn is not part of the context, and nothing of it has left Marmot. onText may be nil.
+	//
+	// What the connection in use may not have goes to the one the rule continues on, with everything said so far. A chat is not moved but told to (*MoveError), because its history is kept in one protocol's own form. A run whose model fails goes on with its fallback, except after a refusal, a rate limit, a time-out or a budget. A call the model's server could not read (llm.UnreadableCall) is the caller's to send once more.
 	Send(ctx context.Context, t Turn, onText func(string)) (*llm.Reply, error)
-	// Planning makes the planning connection answer from the next call on. It does nothing when there is none.
-	Planning(ctx context.Context) error
+	// Planning makes the planning connection answer from the next call on, once in a run. again is true when it did: the last reply is then forgotten, so nothing in it may be run, and the turn it answered has to be sent again for the planning model to decide. It is false when there is no planning model or it may not have or cannot hold what the run holds, which the log says, and the reply stands.
+	Planning(ctx context.Context) (again bool, err error)
 	// Connection is the one that answers the next call.
 	Connection() Connection
 	// Holds is what to store with the context.
 	Holds() sensitivity.Held
 	History() (json.RawMessage, error)
-	// TrimResults shortens results already in the context. trim may only cut and mark what it cut, because what it returns is not classified.
+	// TrimResults shortens results already in the context. trim may only cut and mark what it cut, because what it returns is not classified. It may be asked about a result more than once and must answer the same.
 	TrimResults(trim func(llm.PastResult) (string, bool))
 	// Close ends the session and releases what it reserved against a budget. A Send after it is refused.
 	Close(ctx context.Context)
@@ -176,7 +177,7 @@ var (
 	// ErrSensitiveData is matched by every *RefusedError.
 	ErrSensitiveData = errors.New("the model may not receive sensitive data")
 	// ErrBudgetReached is returned for a call the agent's monthly budget does not cover.
-	ErrBudgetReached = errors.New("the agent's monthly budget is used up")
+	ErrBudgetReached = modelusage.ErrBudgetReached
 	errSessionClosed = errors.New("the model session is closed")
 )
 
@@ -188,6 +189,8 @@ type RefusedError struct {
 	// Connection is the one that was refused, and Rule the rule in force.
 	Connection Connection
 	Rule       SensitiveData
+	// ContinueOn says why the connection the rule continues on was not used either. It is empty when the rule names no other one.
+	ContinueOn string
 }
 
 func (e *RefusedError) Error() string {
@@ -206,8 +209,63 @@ func (e *MoveError) Error() string {
 	return "the conversation goes on with model " + e.To.Name + ": " + e.Why
 }
 
-// ExplainRefusal is a *RefusedError in words for a person, or "" for any other error. Only someone who manages the instance's models is told what to change; anyone else is told to ask an administrator.
+// SlotError is returned when a connection an agent names is no longer connected. It matches ErrNotFound.
+type SlotError struct {
+	Slot Slot
+	Err  error
+}
+
+func (e *SlotError) Error() string { return fmt.Sprintf("the %s model: %v", e.Slot, e.Err) }
+
+func (e *SlotError) Unwrap() error { return e.Err }
+
+// UnpricedError is returned for a call that counts against a budget on a connection with no price. It matches modelusage.ErrNoPrice.
+type UnpricedError struct{ Connection Connection }
+
+func (e *UnpricedError) Error() string {
+	return fmt.Sprintf("model %s: %v", e.Connection.Name, modelusage.ErrNoPrice)
+}
+
+func (e *UnpricedError) Unwrap() error { return modelusage.ErrNoPrice }
+
+// FallbackError is returned when a run's model failed and its fallback did not save the run. Its text says why both failed and repeats nothing a server said, which may quote what it was sent.
+type FallbackError struct {
+	// From is the connection that failed first, and To the fallback.
+	From, To Connection
+	// First and Second are what the two calls returned. Second is nil when the fallback was not used.
+	First, Second error
+	firstWhy      string
+	secondWhy     string
+}
+
+func (e *FallbackError) Error() string {
+	if e.Second == nil {
+		return fmt.Sprintf("%s failed: %s. The fallback model %s was not used: %s", e.From.Name, e.firstWhy, cmp.Or(e.To.Name, "named"), e.secondWhy)
+	}
+	return fmt.Sprintf("%s failed: %s. The fallback model %s failed too: %s", e.From.Name, e.firstWhy, e.To.Name, e.secondWhy)
+}
+
+func (e *FallbackError) Unwrap() []error {
+	if e.Second == nil {
+		return []error{e.First}
+	}
+	return []error{e.First, e.Second}
+}
+
+// ExplainRefusal is a *RefusedError in words for a person, or "" for any other error. A budget that is reached and a model with no price to hold to one are told the same way. Only someone who manages the instance's models is told what to change; anyone else is told to ask an administrator.
 func ExplainRefusal(err error, manages bool) string {
+	var budget *modelusage.BudgetError
+	if errors.As(err, &budget) {
+		return fmt.Sprintf("The agent's budget of $%.2f for the month does not cover another call. It can run again from %s, or as soon as its budget is raised.", budget.BudgetUSD, budget.Until.Format("2 January 2006"))
+	}
+	var unpriced *UnpricedError
+	if errors.As(err, &unpriced) {
+		out := fmt.Sprintf("Model %s has no price, so Marmot cannot tell what the agent spends and hold it to its budget.", unpriced.Connection.Name)
+		if !manages {
+			return out + " Ask an administrator to set the model's prices, or remove the agent's budget."
+		}
+		return out + " Set its prices in Settings > Models, 0 for a model that costs nothing, or remove the agent's budget."
+	}
 	var r *RefusedError
 	if !errors.As(err, &r) {
 		return ""
@@ -233,6 +291,9 @@ func ExplainRefusal(err error, manages bool) string {
 	if !manages {
 		return out + " Ask an administrator which models may receive sensitive data."
 	}
+	if r.ContinueOn != "" {
+		out += " " + r.ContinueOn + "."
+	}
 	out += " To change this, open Settings > Models and connect a model that may receive sensitive data, check where this one runs"
 	if r.Reason == ReasonUntraced {
 		return out + " or stop treating what cannot be traced as sensitive."
@@ -240,176 +301,9 @@ func ExplainRefusal(err error, manages bool) string {
 	return out + " or change where sensitive data may go."
 }
 
-// SetClassifier gives the gate what tells sensitive data from the rest. Until it is set everything counts as sensitive.
+// SetClassifier gives the gate what tells sensitive data from the rest. Until it is set the gate has no catalog, so all it would have to look up counts as sensitive; with nil everything does.
 func (s *Service) SetClassifier(c sensitivity.Classifier) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.classifier = c
 }
-
-var _ Gate = (*Service)(nil)
-
-// Open implements Gate. It does not yet move a context to another connection, so what the connection in use may not have is refused, and Planning and Fallback are not used.
-func (s *Service) Open(ctx context.Context, o Opening) (Session, error) {
-	purpose, ok := o.Use.purpose()
-	if !ok {
-		return nil, fmt.Errorf("unknown use of a model %q", o.Use)
-	}
-	if o.BudgetUSD != nil {
-		// Refused rather than left unenforced
-		return nil, errors.New("budgets are not supported yet")
-	}
-	res, err := s.Resolve(ctx, purpose, o.Run)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.RLock()
-	classifier := s.classifier
-	s.mu.RUnlock()
-	n := &session{rule: s.sensitiveData, current: s.Get, classifier: classifier, conn: res.Connection, log: o.Log, holds: opened(o)}
-
-	var system strings.Builder
-	held := n.holds
-	for _, p := range o.System {
-		system.WriteString(p.Text)
-		held = held.With(n.classify(ctx, p.From))
-	}
-	if err := n.admit(ctx, held); err != nil {
-		return nil, err
-	}
-	scope := o.Scope
-	if o.Use != UseChat {
-		scope = cmp.Or(scope, uuid.NewString())
-	}
-	if n.chat, err = res.Model.Chat(scope, system.String(), o.Tools, o.History); err != nil {
-		return nil, err
-	}
-	return n, nil
-}
-
-// opened is what a context holds before anything is added to it. Only one that is new, with no history and nothing said of it, starts clean.
-func opened(o Opening) sensitivity.Held {
-	if o.Holds == (sensitivity.Held{}) && len(o.History) == 0 {
-		return sensitivity.Held{Class: sensitivity.Clean}
-	}
-	h := o.Holds
-	h.Class = h.Class.Known()
-	if h.Class == sensitivity.Unknown && h.Why == "" {
-		h.Why = "Marmot has no record of what this held before"
-	}
-	return h
-}
-
-// session is a context on one connection.
-type session struct {
-	rule func(context.Context) (SensitiveData, error)
-	// current reads a connection as it is now.
-	current    func(ctx context.Context, id string) (*Connection, error)
-	classifier sensitivity.Classifier
-	// conn is the connection as it was opened, with the least trusted location it has had since: what is declared later may be about another address than the one in use.
-	conn Connection
-	chat llm.Chat
-	log  DecisionLog
-	// holds is what the context holds, which is only what was sent.
-	holds sensitivity.Held
-	// logged is the worst class whose going out was logged, so each is logged once.
-	logged sensitivity.Held
-	closed bool
-}
-
-// classify says what one piece adds. An answer that is not clean always comes with a reason.
-func (n *session) classify(ctx context.Context, o sensitivity.Origin) sensitivity.Held {
-	if n.classifier == nil {
-		return sensitivity.Held{Class: sensitivity.Sensitive, Why: "Marmot has nothing to tell sensitive data by"}
-	}
-	h := n.classifier.Classify(ctx, o)
-	h.Class = h.Class.Known()
-	if h.Class != sensitivity.Clean && h.Why == "" {
-		h.Why = "Used something Marmot could not trace to its catalog"
-	}
-	return h
-}
-
-// admit lets the context hold held, or returns a *RefusedError and leaves it as it was. The rule and the connection's location are read each time, so tightening either, or deleting the connection, reaches a run under way.
-func (n *session) admit(ctx context.Context, held sensitivity.Held) error {
-	// A cancelled context also fails every lookup, which would pass for sensitive data
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	rule, err := n.rule(ctx)
-	if err != nil {
-		return err
-	}
-	now, err := n.current(ctx, n.conn.ID)
-	if err != nil {
-		return fmt.Errorf("checking where model %s runs: %w", n.conn.Name, err)
-	}
-	if now.Location.lessTrusted(n.conn.Location) {
-		n.conn.Location = now.Location
-	}
-	reason := ReasonSensitive
-	switch {
-	case held.Class == sensitivity.UntracedText:
-		reason = ReasonUntraced
-	// Not for a piece that brings it into a context whose state is known, which a new conversation would not help
-	case held.Class == sensitivity.Unknown && n.holds.Class == sensitivity.Unknown:
-		reason = ReasonUnrecorded
-	}
-	if !rule.Permits(n.conn.Location, held) {
-		n.decided(ctx, Decision{Kind: DecisionRefused, Reason: reason, Why: held.Why, From: n.conn, Slot: SlotRun})
-		return &RefusedError{Why: held.Why, Reason: reason, Connection: n.conn, Rule: rule}
-	}
-	n.holds = held
-	// The zero value reads as unknown, so what was logged starts from clean
-	if n.logged.Class == "" {
-		n.logged.Class = sensitivity.Clean
-	}
-	if worse := n.logged.With(held); worse != n.logged {
-		n.logged = worse
-		n.decided(ctx, Decision{Kind: DecisionAllowed, Reason: reason, Why: held.Why, From: n.conn, To: n.conn, Slot: SlotRun})
-	}
-	return nil
-}
-
-func (n *session) decided(ctx context.Context, d Decision) {
-	if n.log != nil {
-		n.log.Decided(ctx, d)
-	}
-}
-
-func (n *session) Send(ctx context.Context, t Turn, onText func(string)) (*llm.Reply, error) {
-	if n.closed {
-		return nil, errSessionClosed
-	}
-	held := n.holds
-	var text strings.Builder
-	for _, p := range t.Text {
-		text.WriteString(p.Text)
-		held = held.With(n.classify(ctx, p.From))
-	}
-	turn := llm.Turn{}
-	for _, r := range t.Results {
-		turn.Results = append(turn.Results, r.ToolResult)
-		held = held.With(n.classify(ctx, r.From))
-	}
-	turn.Text = text.String()
-	if err := n.admit(ctx, held); err != nil {
-		return nil, err
-	}
-	if onText == nil {
-		return n.chat.Send(ctx, turn)
-	}
-	return n.chat.SendStream(ctx, turn, onText)
-}
-
-func (n *session) Planning(context.Context) error { return nil }
-
-func (n *session) Connection() Connection { return n.conn }
-
-func (n *session) Holds() sensitivity.Held { return n.holds }
-
-func (n *session) History() (json.RawMessage, error) { return n.chat.History() }
-
-func (n *session) TrimResults(trim func(llm.PastResult) (string, bool)) { n.chat.TrimResults(trim) }
-
-func (n *session) Close(context.Context) { n.closed = true }

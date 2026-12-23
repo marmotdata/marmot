@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelusage"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -36,12 +37,31 @@ type Service struct {
 	// classifier tells sensitive data from the rest for the gate; nil counts everything as sensitive.
 	classifier sensitivity.Classifier
 
+	// usage is the ledger every call is recorded in. It is nil only without a database, as in a test.
+	usage *modelusage.Ledger
+	// windows remembers the context windows servers were asked for.
+	windows windows
+
 	unsaved unsavedTests
 }
 
 // NewService keeps connections in db. encryptor may be nil, in which case connections without an API key still work and saving a key is refused.
 func NewService(db *pgxpool.Pool, store settings.Store, encryptor *crypto.Encryptor) *Service {
-	return &Service{db: db, settings: store, encryptor: encryptor}
+	s := &Service{db: db, settings: store, encryptor: encryptor, classifier: sensitivity.NewClassifier(noCatalog{})}
+	if db != nil {
+		s.usage = modelusage.New(db)
+	}
+	return s
+}
+
+// Usage is the ledger of what the connections' models used and cost. The server starts and stops its clean-up.
+func (s *Service) Usage() *modelusage.Ledger { return s.usage }
+
+// noCatalog stands in until SetClassifier is called, so whatever has to be looked up counts as sensitive.
+type noCatalog struct{}
+
+func (noCatalog) Asset(context.Context, string) (*sensitivity.Asset, error) {
+	return nil, errors.New("the catalog is not connected")
 }
 
 // AddProvided lists connections that Marmot's configuration or a distribution supplies. Their ids must not be UUIDs, so they can never collide with a stored connection.
