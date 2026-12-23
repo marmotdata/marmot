@@ -43,7 +43,8 @@ func ownOpenAI(base string) bool {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	return host == "api.openai.com" || strings.HasSuffix(host, ".api.openai.com")
+	// The zone of an IPv6 address can end in anything
+	return host == "api.openai.com" || strings.HasSuffix(host, ".api.openai.com") && !strings.ContainsAny(host, ":%")
 }
 
 // suggestOpenAI marks the first of openAIModels that found has, and fills in what the API leaves out.

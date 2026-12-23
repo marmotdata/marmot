@@ -9,7 +9,7 @@ import (
 func TestOwnOpenAI(t *testing.T) {
 	for base, want := range map[string]bool{
 		"https://api.openai.com/v1": true, "https://API.openai.com/v1": true, "https://eu.api.openai.com/v1": true,
-		"https://notapi.openai.com.example.org/v1": false, "https://myapi.openai.com/v1": false, "http://localhost:11434/v1": false, "https://openrouter.ai/api/v1": false, "://": false,
+		"https://notapi.openai.com.example.org/v1": false, "https://myapi.openai.com/v1": false, "http://localhost:11434/v1": false, "https://openrouter.ai/api/v1": false, "://": false, "http://[::1%25x.api.openai.com]/v1": false, "https://api.openai.com.example.org/v1": false,
 	} {
 		assert.Equal(t, want, ownOpenAI(base), base)
 	}
