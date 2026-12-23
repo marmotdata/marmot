@@ -57,6 +57,8 @@ type Config struct {
 	RetentionDays int
 	Plan          PlanLimits
 	Actions       ActionsConfig
+	// PollInterval is how often a replica looks for runs to start. Zero is every two seconds.
+	PollInterval time.Duration
 }
 
 // QueryService is the part of the governed query service a run uses.

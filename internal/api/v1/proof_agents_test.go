@@ -72,7 +72,7 @@ func newProofAgents(t *testing.T, p *proof) *proofAgents {
 	a := &proofAgents{proof: p, data: &proofData{}, by: tasks.Actor{Principal: auth.NewUserPrincipal(admin)}}
 	changes := actions.NewService(actions.Config{}, actions.Deps{DB: p.db, Hub: a.data, Switches: a.data, Bindings: a.data, Tokens: auth.NewService(auth.NewPostgresRepository(p.db), users)})
 	limits := tasks.Limits{MaxSteps: 10, MaxQueries: 5, MaxRows: 100, MaxTokens: 1_000_000, TimeoutSeconds: 60}
-	a.svc = tasks.NewService(tasks.Config{Defaults: limits, Ceilings: limits, MaxConcurrentRuns: 1, Actions: tasks.ActionsConfig{WebhookBaseURL: "https://marmot.example.com"}}, tasks.Deps{
+	a.svc = tasks.NewService(tasks.Config{Defaults: limits, Ceilings: limits, MaxConcurrentRuns: 1, PollInterval: 20 * time.Millisecond, Actions: tasks.ActionsConfig{WebhookBaseURL: "https://marmot.example.com"}}, tasks.Deps{
 		DB: p.db, Models: p.server.ModelConnections(), Queries: a.data, Catalog: asset.NewService(asset.NewPostgresRepository(p.db, p.server.metricsService.GetRecorder())),
 		Knowledge: knowledgeService.NewService(knowledgeService.NewPostgresRepository(p.db)), Access: newAgentAccess(users, accounts), ServiceAccounts: accounts, Secrets: box, Actions: changes, Triggers: a.data,
 	})

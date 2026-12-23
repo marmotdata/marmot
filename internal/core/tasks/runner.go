@@ -45,7 +45,7 @@ func (s *Service) runLoop(ctx context.Context) {
 		case <-s.ready:
 		}
 	}
-	ticker := time.NewTicker(pollInterval)
+	ticker := time.NewTicker(cmp.Or(s.cfg.PollInterval, pollInterval))
 	defer ticker.Stop()
 	for {
 		for {
