@@ -63,6 +63,23 @@
 					"created_at": "2026-03-12T09:30:00Z"
 				}
 			]
+		},
+		{
+			"question": "And the readings themselves?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 74,
+					"role": "navigate",
+					"body": {
+						"path": "/pipelines/new?plugin=kafka",
+						"label": "Connect the Kafka cluster that carries all glasshouse sensors",
+						"provider": "kafka"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
 		}
 	]
 }

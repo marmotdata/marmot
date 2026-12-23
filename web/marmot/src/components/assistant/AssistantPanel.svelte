@@ -391,11 +391,17 @@
 	{@const plugin = buttonProvider(path, provider)}
 	{#if plugin}
 		<mm-button size="sm" variant="secondary" href={path}>
-			<mm-provider-logo slot="icon" provider={plugin} size="16" decorative
-			></mm-provider-logo>{label}
+			<mm-provider-logo slot="icon" provider={plugin} size="16" decorative></mm-provider-logo><span
+				class="page-label"
+				title={label}
+			>
+				{label}
+			</span>
 		</mm-button>
 	{:else}
-		<mm-button size="sm" variant="secondary" icon={pageIcon(path)} href={path}>{label}</mm-button>
+		<mm-button size="sm" variant="secondary" icon={pageIcon(path)} href={path}>
+			<span class="page-label" title={label}>{label}</span>
+		</mm-button>
 	{/if}
 {/snippet}
 
@@ -736,5 +742,16 @@
 		justify-content: space-between;
 		gap: var(--space-2);
 		min-inline-size: 0;
+	}
+	/* A long label is cut on its one line. Clamped rather than kept from wrapping, since the button is as wide as a label that cannot wrap */
+	.page-label {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 1;
+		line-clamp: 1;
+		overflow: hidden;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		line-height: 1.4;
 	}
 </style>
