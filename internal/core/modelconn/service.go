@@ -39,6 +39,8 @@ type Service struct {
 	look    func(context.Context) []llm.FoundModel
 	// classifier tells sensitive data from the rest for the gate; nil counts everything as sensitive.
 	classifier sensitivity.Classifier
+	// onRefusal is told what the gate refused to send, or nil.
+	onRefusal func(context.Context, Refusal)
 
 	// usage is the ledger every call is recorded in. It is nil only without a database, as in a test.
 	usage *modelusage.Ledger

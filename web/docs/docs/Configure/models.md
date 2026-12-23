@@ -367,6 +367,8 @@ Then choose under **Personal and confidential data may go to** in **Settings →
 - **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. An agent that works from such text then needs a model that may receive sensitive data.
 - **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
 
+The first time a model is refused data, everyone who can manage models gets a notification.
+
 A model from the configuration takes its location there, not in **Settings → Models**. Set `location`, because Marmot doesn't assume that an address on your network runs the model itself. The configuration can set the other choices too:
 
 ```yaml

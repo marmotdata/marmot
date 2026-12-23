@@ -770,6 +770,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
 	server.modelConnections.SetClassifier(sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))))
+	server.modelConnections.OnRefusal(newRefusalNotice(db, notificationSvc))
 	server.modelConnections.Usage().Start(context.Background())
 	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore, userSvc, authSvc)
 	if querySvc != nil {
