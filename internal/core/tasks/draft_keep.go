@@ -55,6 +55,7 @@ var (
 func saysWhen(text string) string {
 	said := append(scheduleWords.FindAllString(text, -1), eventWords.FindAllString(text, -1)...)
 	said = append(said, manualWords.FindAllString(text, -1)...)
+	said = append(said, spokenTime.FindAllString(text, -1)...)
 	return strings.Join(said, "|") + clockList(clockTimes(text)) + dayList(weekdays(text))
 }
 

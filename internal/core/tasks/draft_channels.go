@@ -40,7 +40,10 @@ func (s *Service) draftChannels(ctx context.Context, p auth.Principal, cat *draf
 		if err := rows.Scan(&c.id, &c.Name, &c.provider, &c.Team); err != nil {
 			return err
 		}
-		c.Name = "#" + strings.TrimPrefix(c.Name, "#")
+		if c.Name = strings.TrimPrefix(c.Name, "#"); c.Name == "" {
+			continue
+		}
+		c.Name = "#" + c.Name
 		cat.Channels = append(cat.Channels, c)
 	}
 	return rows.Err()

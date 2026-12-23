@@ -89,6 +89,9 @@ func (c *draftCatalogue) personSaid(value string) bool {
 
 // review checks a proposal as a save would and against the person's words.
 func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p proposedTask, description string) reviewedDraft {
+	if c.keep != nil && saysNo(p.Request) {
+		p.When.Type = whenUnclear
+	}
 	unclear := p.When.Type == whenUnclear
 	if c.keep != nil {
 		p = c.keep.proposal(c, p)
@@ -97,6 +100,10 @@ func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p 
 	if c.keep != nil {
 		// Nothing said of a new start leaves the one there is
 		c.keep.draft(d, !c.keep.when || unclear)
+		if c.keep.when && unclear {
+			d.issues = append(d.issues, draftIssue{Code: "when_unclear", Note: "It is not clear when it should run now, so it starts as it did."})
+			d.Questions = questions(append([]proposedQuestion{askWhen}, asProposed(d.Questions)...))
+		}
 	}
 	if err := s.dropStrangers(ctx, actor, d); err != nil {
 		log.Debug().Err(err).Msg("Drafting a task: checking who may be named to approve failed")
@@ -228,13 +235,17 @@ var (
 	channelPattern = regexp.MustCompile(`(?:^|[\s(,])#([a-z][a-z0-9_-]{1,79})`)
 	clockPattern   = regexp.MustCompile(`\b([01]?\d|2[0-3]):([0-5]\d)\b`)
 	ampmPattern    = regexp.MustCompile(`\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s?(am|pm|a\.m\.|p\.m\.)`)
-	eventWords     = regexp.MustCompile(`\b(whenever|as soon as|every time|each time|when (?:a|an|any|the|our|my|new|one|some) [a-z -]{0,40}(?:` + happens + `))\b|(?:^|[.\n] *)if (?:a|an|any|the|our|my) [a-z -]{0,40}(?:` + happens + `)\b`)
-	scheduleWords  = regexp.MustCompile(`\b(?:(?:every|each) (?:other |single |few |second |\d{1,3} |two |three |four |six |ten |fifteen |thirty )?(?:minute|hour|day|morning|afternoon|evening|night|week|weekday|weekend|month|quarter|` + strings.Join(weekdayNames, "|") + `)s?|daily|weekly|hourly|nightly|monthly|(?:once|twice) (?:a|an|per|every) (?:hour|day|week|month)|on (?:weekday|weekend|` + strings.Join(weekdayNames, "|") + `)s|(?:first|last|\d{1,2}(?:st|nd|rd|th))(?: day)? of (?:the|each|every) month)\b`)
-	postWords      = regexp.MustCompile(`\b(?:post|send|message|share|publish|channel|chat|notify)\w*\b|#[a-z]`)
-	settleWords    = regexp.MustCompile(`(?i)\b(?:say|state|note|record|report|mention|explain|include|tell)\b[^.\n]{0,80}\b(?:can ?not|can't|could not|couldn't|unknown|not available|unavailable)\b`)
-	conditional    = regexp.MustCompile(`(?i)\b(?:if|when|where|whenever|unless|any|anything|whatever)\b`)
-	negation       = regexp.MustCompile(`\b(not|never|don't|dont|do not|without|no)\s+(?:\w+\s+){0,2}$`)
-	weekdayNames   = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
+	// spokenPart is a time such as "half past 6 pm", whose hour alone is not the time.
+	spokenPart = regexp.MustCompile(`\b(?:half(?:[ -]past)?|quarter (?:past|after|to|before)) \d{1,2}\s?(?:am|pm|a\.m\.|p\.m\.)`)
+	// spokenTime is a time said in words. It only tells that a time was said: which one is for the model to read.
+	spokenTime    = regexp.MustCompile(`\b(?:half(?:[ -]past)?|quarter (?:past|after|to|before)) (?:\d{1,2}|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)|\bom (?:half|kwart (?:voor|over)) [\p{L}\d]+|\b(?:halb|viertel (?:vor|nach)) [\p{L}\d]+|\blas? [\p{L}\d]+ (?:y media|y cuarto|menos cuarto)\b`)
+	eventWords    = regexp.MustCompile(`\b(whenever|as soon as|every time|each time|when (?:a|an|any|the|our|my|new|one|some) [a-z -]{0,40}(?:` + happens + `))\b|(?:^|[.\n] *)if (?:a|an|any|the|our|my) [a-z -]{0,40}(?:` + happens + `)\b`)
+	scheduleWords = regexp.MustCompile(`\b(?:(?:every|each) (?:other |single |few |second |\d{1,3} |two |three |four |six |ten |fifteen |thirty )?(?:minute|hour|day|morning|afternoon|evening|night|week|weekday|weekend|month|quarter|` + strings.Join(weekdayNames, "|") + `)s?|daily|weekly|hourly|nightly|monthly|(?:once|twice) (?:a|an|per|every) (?:hour|day|week|month)|on (?:weekday|weekend|` + strings.Join(weekdayNames, "|") + `)s|(?:first|last|\d{1,2}(?:st|nd|rd|th))(?: day)? of (?:the|each|every) month)\b`)
+	postWords     = regexp.MustCompile(`\b(?:post|send|message|share|publish|channel|chat|notify)\w*\b|#[a-z]`)
+	settleWords   = regexp.MustCompile(`(?i)\b(?:say|state|note|record|report|mention|explain|include|tell)\b[^.\n]{0,80}\b(?:can ?not|can't|could not|couldn't|unknown|not available|unavailable)\b`)
+	conditional   = regexp.MustCompile(`(?i)\b(?:if|when|where|whenever|unless|any|anything|whatever)\b`)
+	negation      = regexp.MustCompile(`\b(not|never|don't|dont|do not|without|no)\s+(?:\w+\s+){0,2}$`)
+	weekdayNames  = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
 )
 
 // consistency holds a draft to the person's words. Each problem it finds says what to change; one the model cannot fix is only a note. prior are the problems already found, so one cause is reported once.
@@ -293,6 +304,12 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			continue
 		}
 		if had("limit_value") || slices.ContainsFunc(d.Writes, func(a DraftAction) bool { return limitedTo(a, channel) }) {
+			continue
+		}
+		if len(c.channelsCalled(channel)) > 1 {
+			if !had("reports_to_unknown") {
+				add("channel_unbound", "", "More than one channel is called #%s, so choose where the results go.", channel)
+			}
 			continue
 		}
 		if len(c.channelsCalled(channel)) == 1 {
@@ -366,7 +383,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			add("event_missing", fmt.Sprintf("The description says it starts %q, but the draft runs only when asked: set when to the matching event in the catalogue, written like %s. If only a person starts it, leave it as it is.", event, c.eventExample()),
 				"The description says it starts %q, but the draft has no event for it, so it runs only when someone runs it. Set it under When.", event)
 		}
-	case manual && (len(clockTimes(wantedTimes(said))) > 0 || scheduleWords.MatchString(wantedTimes(said))):
+	case manual && (len(clockTimes(wantedTimes(said))) > 0 || spokenTime.MatchString(wantedTimes(said)) || scheduleWords.MatchString(wantedTimes(said))):
 		add("schedule_missing", "The description says when it runs, but the draft has no when.type, so it runs only when asked: set when to its schedule, written like {\"type\":\"schedule\",\"cron\":\"0 8 * * *\"}, or for one time like {\"type\":\"once\",\"run_at\":\"2027-01-31T08:00\"}.",
 			"The description says when it runs, but the draft has no schedule for it, so it runs only when someone runs it. Set it under When.")
 	}
@@ -616,6 +633,7 @@ func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) 
 
 // clockTimes finds the times of day text names, as minutes after midnight.
 func clockTimes(text string) []int {
+	text = spokenPart.ReplaceAllString(text, " ")
 	var out []int
 	addTime := func(m int) {
 		if !slices.Contains(out, m) {

@@ -67,5 +67,88 @@ func TestAChangeThatSaysNoTimeKeepsTheStart(t *testing.T) {
 	d, err := a.svc.Draft(t.Context(), a.alice, DraftInput{Description: "List the parcels that are late, now and then", Current: &DraftCurrent{Name: "Late parcels", Prompt: "List the parcels that are late, every monday", Trigger: was}})
 	require.NoError(t, err)
 	assert.Equal(t, was.Cron, d.Trigger.Cron)
-	assert.Empty(t, d.Questions)
+	assert.Len(t, d.Questions, 1, "the monday was taken out, so when it runs now is for the person to say")
+}
+
+func TestAnUnclearChangeOfTheStartKeepsItAndAsks(t *testing.T) {
+	a := newActionHarness(t)
+	was := Trigger{Type: TriggerSchedule, Cron: "0 9 * * *"}
+	for _, c := range []struct {
+		adds  string
+		model map[string]any
+	}{
+		{"Run it a few times every day.", map[string]any{"when": "unclear"}},
+		{"Why does it run every hour?", map[string]any{"is_request": "no"}},
+		{"Is that every day?", map[string]any{"is_request": "no", "when": "manual"}},
+	} {
+		a.model.turns, a.model.replies = nil, []func(llm.Turn) *llm.Reply{proposes(c.model)}
+		d, err := a.svc.Draft(t.Context(), a.alice, DraftInput{Description: "List the parcels that are late. " + c.adds, Current: &DraftCurrent{Name: "Late parcels", Prompt: "List the parcels that are late.", Trigger: was}})
+		require.NoError(t, err, c.adds)
+		assert.Equal(t, was.Cron, d.Trigger.Cron, c.adds)
+		require.NotEmpty(t, d.Questions, c.adds)
+		assert.Equal(t, "When should it run?", d.Questions[0].Question)
+		require.Len(t, d.Dropped, 1, c.adds)
+		assert.Contains(t, d.Dropped[0], "starts as it did")
+		a.clock = a.clock.Add(time.Hour)
+	}
+}
+
+// Whatever the words around it say, a time is the model's or the person's and never one that code made.
+func TestATimeIsNeverMovedByCode(t *testing.T) {
+	a := newActionHarness(t)
+	for says, cron := range map[string]string{
+		"Every day at 08:00 list yesterday evening's parcels":     "0 8 * * *",
+		"Every day at 07:00, after the night shift, list parcels": "0 7 * * *",
+		"Every day at 14:00 list this morning's parcels":          "0 14 * * *",
+		"Every day at 8, evening parcels per depot":               "0 8 * * *",
+		"List the late parcels at half past six every evening":    "30 18 * * *",
+	} {
+		a.model.replies = []func(llm.Turn) *llm.Reply{proposes(map[string]any{"when": map[string]any{"type": "schedule", "cron": cron}})}
+		a.model.turns = nil
+		d, err := a.svc.Draft(t.Context(), a.alice, DraftInput{Description: says})
+		require.NoError(t, err, says)
+		assert.Equal(t, cron, d.Trigger.Cron, says)
+		assert.Empty(t, d.Dropped, says)
+		assert.Len(t, a.model.turns, 1, says)
+		a.clock = a.clock.Add(time.Hour)
+	}
+}
+
+func TestATimeInWordsIsAChangeOfTheStart(t *testing.T) {
+	a := newActionHarness(t)
+	for says, cron := range map[string]string{
+		"Run it at half past 6 pm.":     "30 18 * * *",
+		"Run it at quarter to 7pm.":     "45 18 * * *",
+		"Run it at half past four.":     "30 16 * * *",
+		"Doe het om half tien.":         "30 21 * * *",
+		"Mach es um halb acht.":         "30 7 * * *",
+		"Hazlo a las seis y media.":     "30 18 * * *",
+		"Post half the list, not more.": "0 9 * * *",
+	} {
+		a.model.turns, a.model.replies = nil, []func(llm.Turn) *llm.Reply{proposes(map[string]any{"when": map[string]any{"type": "schedule", "cron": cron}})}
+		d, err := a.svc.Draft(t.Context(), a.alice, DraftInput{Description: "List the parcels that are late. " + says, Current: &DraftCurrent{Name: "Late parcels", Prompt: "List the parcels that are late.", Trigger: Trigger{Type: TriggerSchedule, Cron: "0 9 * * *"}}})
+		require.NoError(t, err, says)
+		assert.Equal(t, cron, d.Trigger.Cron, says)
+		a.clock = a.clock.Add(time.Hour)
+	}
+}
+
+func TestATimeInWordsNeedsASchedule(t *testing.T) {
+	a := newActionHarness(t)
+	a.model.replies = []func(llm.Turn) *llm.Reply{
+		proposes(map[string]any{"when": "manual"}),
+		proposes(map[string]any{"when": map[string]any{"type": "schedule", "cron": "30 18 * * *"}}),
+	}
+	d, err := a.svc.Draft(t.Context(), a.alice, DraftInput{Description: "List the parcels that are late at half past 6 pm"})
+	require.NoError(t, err)
+	assert.Equal(t, "30 18 * * *", d.Trigger.Cron)
+	assert.Len(t, a.model.turns, 2)
+}
+
+func TestADurationIsNoTimeToRunAt(t *testing.T) {
+	a := newActionHarness(t)
+	a.model.replies = []func(llm.Turn) *llm.Reply{proposes(map[string]any{"when": map[string]any{"type": "schedule", "cron": "0 6 * * *"}})}
+	d, err := a.svc.Draft(t.Context(), a.alice, DraftInput{Description: "List the parcels that are late by more than 24h.", Current: &DraftCurrent{Name: "Late parcels", Prompt: "List the parcels that are late.", Trigger: Trigger{Type: TriggerSchedule, Cron: "0 9 * * *"}}})
+	require.NoError(t, err)
+	assert.Equal(t, "0 9 * * *", d.Trigger.Cron)
 }

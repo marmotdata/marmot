@@ -236,6 +236,9 @@ func TestDraftTimesAndDays(t *testing.T) {
 	if got := clockTimes("at 9am, 21:30 and 8.15 pm, or noon"); !slices.Equal(got, []int{9 * 60, 20*60 + 15, 21*60 + 30, 12 * 60}) {
 		t.Errorf("times: %v", got)
 	}
+	if got := clockTimes("at half past 6 pm, quarter to 7pm and half 8 a.m., or from 6 to 9pm"); !slices.Equal(got, []int{21 * 60}) {
+		t.Errorf("an hour that is only a part of the time: %v", got)
+	}
 	if got := clockTimes("version 1.20 of postgres, 3 pods"); len(got) != 0 {
 		t.Errorf("numbers are not times: %v", got)
 	}
