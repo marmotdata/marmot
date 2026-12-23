@@ -418,6 +418,7 @@
 				"name": {
 					"type": "string"
 				},
+				"provider": { "type": "string", "enum": ["slack", "telegram", "discord"] },
 				"type": {
 					"type": "string",
 					"enum": ["user", "team", "channel"]

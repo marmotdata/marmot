@@ -55,7 +55,7 @@
 			}),
 			...matchChannels(all, query).map((d) =>
 				option(
-					{ type: 'channel', id: d.id, name: d.channel_name },
+					{ type: 'channel', id: d.id, name: d.channel_name, provider: d.provider },
 					{
 						label: channelLabel(d.provider, d.channel_name),
 						description: d.workspace_name

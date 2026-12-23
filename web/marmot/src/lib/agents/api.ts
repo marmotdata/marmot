@@ -318,11 +318,12 @@ export interface ActionBinding {
 	provider?: string;
 }
 
-/** Who an agent's results are sent to: one person, one team or a channel a team chose, by the id of that choice. Name is read only. */
+/** Who an agent's results are sent to: one person, one team or a channel a team chose, by the id of that choice. The name and the platform a channel is on are read only. */
 export interface ReportsTo {
 	type: 'user' | 'team' | 'channel';
 	id: string;
 	name?: string;
+	provider?: string;
 }
 
 /** A pipeline's tool or event an agent needs that is switched off. Saving the agent never switches it on. */

@@ -362,8 +362,10 @@ test('a run with nothing to report is quiet, and neither a fault nor a result', 
 test('a channel an agent reports to is named as people write it', async () => {
 	const { reportsToName } = await import('./format.ts');
 	assert.equal(reportsToName({ type: 'team', id: 't', name: 'Data' }), 'Data');
-	assert.equal(reportsToName({ type: 'channel', id: 'c', name: 'data-help' }), '#data-help');
-	assert.equal(reportsToName({ type: 'channel', id: 'c', name: 'Home lab' }), 'Home lab');
-	const draft = { ...emptyDraft(), reportsTo: { type: 'channel' as const, id: 'c', name: 'x' } };
+	const channel = { type: 'channel' as const, id: 'c', provider: 'slack' };
+	assert.equal(reportsToName({ ...channel, name: 'data-help' }), '#data-help');
+	assert.equal(reportsToName({ ...channel, name: 'homelab', provider: 'telegram' }), 'homelab');
+	assert.equal(reportsToName(channel), 'c');
+	const draft = { ...emptyDraft(), reportsTo: { ...channel, name: 'x' } };
 	assert.deepEqual(inputFromDraft(draft).reports_to, { type: 'channel', id: 'c' });
 });
