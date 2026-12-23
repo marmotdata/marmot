@@ -36,7 +36,7 @@
 		sourceName,
 		targetKinds
 	} from '#lib/agents/events.ts';
-	import { formatUtcDay } from '#lib/agents/format.ts';
+	import { formatNextDay } from '#lib/agents/format.ts';
 	import { durationWords } from '#lib/agents/summary.ts';
 	import type { AlertLabelMatcher, Concurrency, EventSource, Repeat } from '#lib/agents/api.ts';
 	import AlertSetup from './AlertSetup.svelte';
@@ -140,12 +140,12 @@
 			? COOLDOWN_CHOICES
 			: [...COOLDOWN_CHOICES, draft.cooldown]
 	);
-	// One next run, so there is no doubt about the time zone or the day
+	// One next run in the reader's own time, so there is no doubt what the UTC time above means for them
 	let nextRun = $derived.by(() => {
 		if (draft.when !== 'schedule' || draft.scheduleKind !== 'repeat') return '';
 		try {
 			const [next] = nextRuns(cronFor(draft), new Date(), 1);
-			return next ? formatUtcDay(next.toISOString()) : '';
+			return next ? formatNextDay(next.toISOString()) : '';
 		} catch {
 			return '';
 		}

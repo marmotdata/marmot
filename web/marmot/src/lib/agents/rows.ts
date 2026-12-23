@@ -1,11 +1,13 @@
 import { m } from '#lib/paraglide/messages.js';
-import { getLocale } from '#lib/paraglide/runtime.js';
 import { CATALOGUE } from './blueprints.ts';
 import { eventSentence } from './events.ts';
 import { excerptLine, formatAhead, isActive, outcomeBadge, type OutcomeState } from './format.ts';
+import { formatNext } from './times.ts';
 import type { Agent, AgentProposal, AgentRun } from './api.ts';
 
-// What the Agents pages say about an agent, a run or a change in one row: the plugins it uses as logos, how it went as a pill, what it found as a line and when it runs next. Times are UTC, as agent schedules are.
+// What the Agents pages say about an agent, a run or a change in one row: the plugins it uses as logos, how it went as a pill, what it found as a line and when it runs next.
+
+export * from './times.ts';
 
 /** A row's status pill: a semantic state, or a tone with its own word for Paused. */
 export interface RowPill {
@@ -30,83 +32,6 @@ export function agentProviders(agent: Pick<Agent, 'trigger' | 'actions' | 'syste
 	for (const b of bindings) if (!b.risk) add(b.provider);
 	for (const b of bindings) if (b.risk) add(b.provider);
 	return out.length ? out.slice(0, MAX_LOGOS) : [CATALOGUE];
-}
-
-function hhmm(date: Date): string {
-	return date.toLocaleTimeString(getLocale(), {
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23',
-		timeZone: 'UTC'
-	});
-}
-
-function dayOnly(date: Date): string {
-	const sameYear = date.getUTCFullYear() === new Date().getUTCFullYear();
-	return date.toLocaleDateString(getLocale(), {
-		day: 'numeric',
-		month: 'short',
-		...(sameYear ? {} : { year: 'numeric' }),
-		timeZone: 'UTC'
-	});
-}
-
-/** Whole UTC days from today: 0 today, -1 yesterday, 1 tomorrow. */
-export function daysFromToday(date: Date): number {
-	const day = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-	return Math.round((day(date) - day(new Date())) / 86_400_000);
-}
-
-function parse(iso: string | undefined): Date | null {
-	if (!iso) return null;
-	const date = new Date(iso);
-	return Number.isNaN(date.getTime()) ? null : date;
-}
-
-/** When something happened, as a row says it: "08:00" today, "Yesterday 16:42", then the date. */
-export function formatStamp(iso: string | undefined): string {
-	const date = parse(iso);
-	if (!date) return '';
-	const days = daysFromToday(date);
-	if (days === 0) return hhmm(date);
-	if (days === -1) return m.agents_stamp_yesterday({ time: hhmm(date) });
-	return dayOnly(date);
-}
-
-/** A time to come, as a row says it: "Today 18:00", "Tomorrow 08:00", then the date and time. */
-export function formatNext(iso: string | undefined): string {
-	const date = parse(iso);
-	if (!date) return '';
-	const days = daysFromToday(date);
-	if (days === 0) return m.agents_stamp_today({ time: hhmm(date) });
-	if (days === 1) return m.agents_stamp_tomorrow({ time: hhmm(date) });
-	return m.agents_stamp_on({ date: dayOnly(date), time: hhmm(date) });
-}
-
-/** A time inside a sentence: "today at 08:00", "yesterday at 16:42", "on 2 Dec at 08:00". */
-export function dayAt(iso: string | undefined): string {
-	const date = parse(iso);
-	if (!date) return '';
-	const days = daysFromToday(date);
-	if (days === 0) return m.agents_day_today_at({ time: hhmm(date) });
-	if (days === -1) return m.agents_day_yesterday_at({ time: hhmm(date) });
-	return m.agents_day_on_at({ date: dayOnly(date), time: hhmm(date) });
-}
-
-/** The day a time falls on, for headings over rows: "Today", "Yesterday", then the date. */
-export function dayHeading(iso: string | undefined): string {
-	const date = parse(iso);
-	if (!date) return '';
-	const days = daysFromToday(date);
-	if (days === 0) return m.agents_day_today();
-	if (days === -1) return m.agents_day_yesterday();
-	return dayOnly(date);
-}
-
-/** The time of day alone, for rows under a day heading. */
-export function timeOfDay(iso: string | undefined): string {
-	const date = parse(iso);
-	return date ? hhmm(date) : '';
 }
 
 /** When a run happened: when it finished, started or was asked for. */

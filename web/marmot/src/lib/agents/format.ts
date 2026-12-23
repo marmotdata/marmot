@@ -4,6 +4,7 @@ import { eventSentence, sourceName } from './events.ts';
 import { unescapeBreaks } from './template.ts';
 import { describeCron as describeScheduleEn } from '@marmotdata/elements/classes/cron-field.js';
 import { describeCron, formatRunDuration } from '#components/runs/pipeline.ts';
+import { formatNext } from './times.ts';
 import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.ts';
 
 // Words for the values the Agents API returns. Anything the server adds later that this file does not know is shown as the server sent it.
@@ -192,39 +193,20 @@ export function excerptLine(text: string | undefined): string {
 		.trim();
 }
 
-/** A UTC time with the weekday, for "Latest result, Monday Nov 23, 09:00 UTC". */
-export function formatUtcDay(iso: string | undefined): string {
+/** A time to come with its weekday and the reader's time zone, for the next run of a schedule that is set in UTC. */
+export function formatNextDay(iso: string | undefined): string {
 	if (!iso) return '';
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return iso;
-	const time = date.toLocaleString(getLocale(), {
+	return date.toLocaleString(getLocale(), {
 		weekday: 'long',
 		month: 'short',
 		day: 'numeric',
 		hour: '2-digit',
 		minute: '2-digit',
 		hourCycle: 'h23',
-		timeZone: 'UTC'
+		timeZoneName: 'short'
 	});
-	return m.agents_time_utc({ time });
-}
-
-/** A UTC date without the year when it is this year, for "next Nov 30". */
-export function formatUtcShort(iso: string | undefined): string {
-	if (!iso) return '';
-	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return iso;
-	const sameYear = date.getUTCFullYear() === new Date().getUTCFullYear();
-	const time = date.toLocaleString(getLocale(), {
-		...(sameYear ? {} : { year: 'numeric' }),
-		month: 'short',
-		day: 'numeric',
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23',
-		timeZone: 'UTC'
-	});
-	return m.agents_time_utc({ time });
 }
 
 export function limitLabel(key: LimitKey): string {
@@ -247,7 +229,7 @@ export function runAsName(runAs: RunAs | undefined): string {
 	return runAs?.name || runAs?.id || '';
 }
 
-/** A time as UTC, the zone every agent time is kept and scheduled in. */
+/** A time as UTC, the zone schedules are set in, for the words that describe one. */
 export function formatUtc(iso: string | undefined): string {
 	if (!iso) return '';
 	const date = new Date(iso);
@@ -279,7 +261,7 @@ export function fromUtcInput(value: string): string | null {
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-/** A time still to come, relative while it is within a week ("in 3 hours"), as a UTC date after that. */
+/** A time still to come, relative while it is within a week ("in 3 hours"), as a date after that. */
 export function formatAhead(iso: string | undefined): string {
 	if (!iso) return '';
 	const date = new Date(iso);
@@ -289,5 +271,5 @@ export function formatAhead(iso: string | undefined): string {
 	if (mins < 60) return rtf.format(Math.max(1, mins), 'minute');
 	if (mins < 60 * 24) return rtf.format(Math.round(mins / 60), 'hour');
 	if (mins < 60 * 24 * 7) return rtf.format(Math.round(mins / (60 * 24)), 'day');
-	return formatUtcShort(iso);
+	return formatNext(iso);
 }

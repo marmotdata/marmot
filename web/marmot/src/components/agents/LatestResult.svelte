@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatUtcShort } from '#lib/agents/format.ts';
+	import { dayAt } from '#lib/agents/times.ts';
 	import type { Agent, AgentRun } from '#lib/agents/api.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import OutcomeBadge from './OutcomeBadge.svelte';
@@ -24,7 +24,7 @@
 	}
 
 	function when(run: AgentRun): string {
-		return formatUtcShort(run.finished_at || run.started_at || run.created_at);
+		return dayAt(run.finished_at || run.started_at || run.created_at);
 	}
 </script>
 

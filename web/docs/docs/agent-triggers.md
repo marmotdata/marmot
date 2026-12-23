@@ -21,7 +21,7 @@ You can narrow an event to what matters, such as one pipeline, asset type, names
 
 ## Schedules and time zones
 
-Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC.
+Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC. When an agent ran and when it runs next are shown in your own time zone.
 
 A schedule doesn't follow daylight saving time. An agent that runs at 9:00 in London in winter runs at 10:00 in summer, until you change its schedule.
 
