@@ -430,6 +430,7 @@
 					class:no-approve={!mayApproveNow}
 					class:no-decline={!mayDecline}
 					class:own-outcome={!NATIVE[phase]}
+					class:pending={NATIVE[phase] === 'pending'}
 					onmm-approve={approve}
 					onmm-decline={() => {
 						if (chat) return decline();
@@ -743,9 +744,25 @@
 	.card:focus {
 		outline: none;
 	}
+	/* The element stacks its parts; here its own buttons share a row with the ones that follow, such as Plan again and Undo */
+	mm-change-request::part(request) {
+		flex-flow: row wrap;
+		align-items: center;
+	}
+	mm-change-request::part(kicker),
+	mm-change-request::part(heading),
+	mm-change-request::part(reason),
+	mm-change-request::part(body) {
+		flex: 0 0 100%;
+		box-sizing: border-box;
+	}
+	mm-change-request::part(meta) {
+		margin-block-start: var(--space-1);
+	}
+	mm-change-request.no-approve.no-decline.pending::part(actions),
+	mm-change-request.own-outcome::part(actions),
 	mm-change-request.no-approve::part(approve),
-	mm-change-request.no-decline::part(decline),
-	mm-change-request.own-outcome::part(outcome) {
+	mm-change-request.no-decline::part(decline) {
 		display: none;
 	}
 	.body,
