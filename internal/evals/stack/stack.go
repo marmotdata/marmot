@@ -38,9 +38,11 @@ type options struct {
 
 // stack is what stack.json holds.
 type stack struct {
-	Name     string `json:"name"`
-	Day      string `json:"day"`
-	Number   int    `json:"number"`
+	Name   string `json:"name"`
+	Day    string `json:"day"`
+	Number int    `json:"number"`
+	// Model is what its agents ask, or nothing
+	Model    string `json:"model,omitempty"`
 	URL      string `json:"url"`
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -94,7 +96,7 @@ func up(ctx context.Context, o options) (err error) {
 			return err
 		}
 	}
-	s := &stack{Name: o.name, Day: o.day.Format(time.DateOnly), Number: o.number, Username: "admin", Password: random(16), Binary: filepath.Join(o.out, "marmot")}
+	s := &stack{Name: o.name, Model: os.Getenv("MARMOT_EVAL_MODEL"), Day: o.day.Format(time.DateOnly), Number: o.number, Username: "admin", Password: random(16), Binary: filepath.Join(o.out, "marmot")}
 	defer func() {
 		if err != nil {
 			say("taking down what was started")

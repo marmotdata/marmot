@@ -81,7 +81,7 @@ func TestAgentEval(t *testing.T) {
 		return why != ""
 	})
 	if len(cases) == 0 {
-		t.Fatal("no case is left to run")
+		t.Skip(errNoCase)
 	}
 
 	meta := measuredOn(t, launch.api, launch.prices, truth, hash, agentFiles...)
@@ -346,6 +346,7 @@ type business struct {
 
 // stack is a running stack and the business a launch is about.
 type stack struct {
+	Model       string     `json:"model"`
 	URL         string     `json:"url"`
 	Token       string     `json:"token"`
 	PostgresDSN string     `json:"postgres_dsn"`
@@ -367,6 +368,9 @@ func readStack(t *testing.T) *stack {
 		t.Fatal("set MARMOT_EVAL_STACK to a stack's directory and MARMOT_EVAL_SEED_DIR to that of one of its businesses")
 	}
 	readJSONFile(t, filepath.Join(s.dir, "stack.json"), s)
+	if model := os.Getenv("MARMOT_EVAL_MODEL"); s.Model != model {
+		t.Fatalf("the stack asks %q for its agents, not %q: bring one up for this model", s.Model, model)
+	}
 	i := slices.IndexFunc(s.Businesses, func(b business) bool { return b.Seed == filepath.Base(filepath.Clean(s.seedDir)) })
 	if i < 0 {
 		t.Fatalf("the stack has no business called %s", filepath.Base(s.seedDir))

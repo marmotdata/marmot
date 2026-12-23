@@ -82,6 +82,9 @@ func loadCases(t *testing.T) (cases []evalCase, truth *seeds.Truth, hash string)
 func chosen[T any](t *testing.T, cases []T, of func(T) label) []T {
 	t.Helper()
 	kept, skipped, err := pick(cases, picked{cases: os.Getenv("MARMOT_EVAL_CASES"), groups: os.Getenv("MARMOT_EVAL_GROUPS"), set: os.Getenv("MARMOT_EVAL_SET")}, of)
+	if errors.Is(err, errNoCase) {
+		t.Skip(err)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

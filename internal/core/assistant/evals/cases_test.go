@@ -66,6 +66,9 @@ func readCaseFiles[T any](files []string, read func([]byte, *seeds.Truth, map[st
 // picked is what a launch leaves out: MARMOT_EVAL_CASES, MARMOT_EVAL_GROUPS and MARMOT_EVAL_SET.
 type picked struct{ cases, groups, set string }
 
+// errNoCase is a choice that leaves nothing of a suite and business. Several of them are run with one choice, so it is no failure.
+var errNoCase = errors.New("no case is left to run")
+
 // label is what a case is picked by.
 type label struct {
 	id, group string
@@ -116,7 +119,7 @@ func pick[T any](cases []T, by picked, of func(T) label) (kept []T, skipped []st
 		kept = append(kept, c)
 	}
 	if len(kept) == 0 {
-		return nil, nil, errors.New("no case is left to run")
+		return nil, nil, errNoCase
 	}
 	return kept, skipped, nil
 }

@@ -1,4 +1,4 @@
-.PHONY: swagger docs-llms assistant-eval build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger docs-llms assistant-eval evals evals-summary evals-compare evals-dry build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -73,6 +73,31 @@ test-sandbox-container:
 assistant-eval:
 	@if [ -z "$(MODEL)" ]; then echo "Set MODEL, such as make assistant-eval MODEL=gpt-oss-32k:latest"; exit 1; fi
 	MARMOT_EVAL_MODEL=$(MODEL) GOWORK=off go test -tags eval -run TestAssistantEval -count=1 -timeout 4h -v ./internal/core/assistant/evals/
+
+# evals asks one model the chat and agent cases on a stack of its own, and prints a table. It needs Docker. A model that may cost money needs its prices in dollars for a million tokens and a limit for the whole run, such as
+#   make evals MODEL=claude-haiku-5-5 PRICE_INPUT=1 PRICE_OUTPUT=5 MAX_USD=1.50
+# with its key in MARMOT_EVAL_API_KEY. SET is tuning, holdout or all. The rest is optional: SUITE=chat or agents, GROUP, CASES (ids, or @internal/evals/core.txt), RUNS, OUT, STACK for one that is up and KEEP=1 to leave its own up. See internal/evals/cmd/evalrun.
+SET ?= tuning
+OUT ?= evals-out/$(subst :,-,$(subst /,-,$(MODEL)))-$(shell date -u +%Y%m%d-%H%M%S)
+evals: export GOWORK = off
+evals:
+	@if [ -z "$(MODEL)" ]; then echo "Set MODEL, such as make evals MODEL=gpt-oss-32k:latest"; exit 1; fi
+	@MARMOT_EVAL_MODEL="$(MODEL)" MARMOT_EVAL_SET="$(SET)" \
+	$(if $(GROUP),MARMOT_EVAL_GROUPS="$(GROUP)") $(if $(CASES),MARMOT_EVAL_CASES="$(CASES)") $(if $(RUNS),MARMOT_EVAL_RUNS="$(RUNS)") \
+	$(if $(PRICE_INPUT),MARMOT_EVAL_PRICE_INPUT="$(PRICE_INPUT)") $(if $(PRICE_OUTPUT),MARMOT_EVAL_PRICE_OUTPUT="$(PRICE_OUTPUT)") $(if $(MAX_USD),MARMOT_EVAL_MAX_USD="$(MAX_USD)") \
+	go run ./internal/evals/cmd/evalrun -out "$(OUT)" $(if $(STACK),-stack "$(STACK)") $(if $(SUITE),-suites "$(SUITE)") $(if $(KEEP),-keep)
+
+# evals-summary prints one table over any number of directories of results, and evals-compare what a change did to each model, from A before it to B after it.
+evals-summary:
+	@GOWORK=off go run ./internal/evals/cmd/evalreport summary $(DIR)
+
+evals-compare:
+	@GOWORK=off go run ./internal/evals/cmd/evalreport compare $(if $(AIM),-aim "$(AIM)") -a "$(A)" -b "$(B)"
+
+# evals-dry answers every case right and wrong by script, to check the cases and their checks. It asks no model.
+evals-dry:
+	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ]; then echo "MARMOT_TEST_POSTGRES_DSN is not set. See AGENTS.md."; exit 1; fi
+	GOWORK=off go test ./internal/core/assistant/evals -run 'TestEveryAgentCase|TestARightAnswer' -count=1
 
 # Every check a change must pass before it is handed back. GOWORK=off matches CI, which has no go.work.
 # Use make -k verify to see every failing check rather than only the first.

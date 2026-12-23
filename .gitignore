@@ -63,6 +63,7 @@ internal/staticfiles/build/
 node_modules
 test/e2e/internal/client/
 testenv
+evals-out/
 
 # Local machine artifacts
 .DS_Store
