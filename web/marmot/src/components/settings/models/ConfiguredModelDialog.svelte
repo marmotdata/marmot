@@ -2,6 +2,7 @@
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { testModel, type ModelConnection, type ModelTestResult } from '#lib/models/api.ts';
+	import { locationName } from '#lib/models/location.ts';
 	import ModelTestOutcome from './ModelTestOutcome.svelte';
 
 	// Shows every setting of a model that Marmot's configuration defines, in the order the edit dialog has them. Nothing here can be changed or saved.
@@ -79,6 +80,9 @@
 					{conn.base_url || m.models_base_url_anthropic_placeholder()}
 				</mm-description>
 				<mm-description term={m.models_model_label()} mono>{conn.model}</mm-description>
+				<mm-description term={m.models_location_label()}>
+					{locationName(conn.location) || m.models_location_not_set()}
+				</mm-description>
 				<mm-description term={m.models_context_label()}>
 					{m.models_tokens({ count: conn.context_tokens.toLocaleString() })}
 				</mm-description>
@@ -93,6 +97,9 @@
 				</mm-description>
 				<mm-description term={m.models_output_price_label()}>
 					{priceText(conn.output_price_per_mtok)}
+				</mm-description>
+				<mm-description term={m.models_cached_price_label()}>
+					{priceText(conn.cached_input_price_per_mtok)}
 				</mm-description>
 				<mm-description term={m.models_api_key_label()}>{keyText(conn)}</mm-description>
 			</mm-description-list>

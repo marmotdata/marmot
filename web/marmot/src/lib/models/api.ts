@@ -4,6 +4,9 @@ import { fetchApi } from '#lib/api.ts';
 
 export type ModelProtocol = 'openai' | 'anthropic';
 
+/** Where a model runs: on hardware you control, at a provider under your own contract, or anywhere else. */
+export type ModelLocation = 'local' | 'private' | 'external';
+
 export interface ModelConnection {
 	id: string;
 	name: string;
@@ -15,6 +18,13 @@ export interface ModelConnection {
 	effort: string;
 	input_price_per_mtok?: number;
 	output_price_per_mtok?: number;
+	/** What input read from the prompt cache costs; without it, the input price. */
+	cached_input_price_per_mtok?: number;
+	/** As someone declared it. Left out when nobody has, which counts as external. */
+	location?: ModelLocation;
+	/** What the saved address and model suggest, and why. It decides nothing. */
+	location_suggested?: ModelLocation;
+	location_reason?: string;
 	has_api_key: boolean;
 	/** Where a connection from the configuration takes its key from, sent only to people who may manage models. */
 	api_key_source?: { type: 'value' | 'file' | 'env'; name?: string };
@@ -40,6 +50,9 @@ export interface ModelConnectionInput {
 	effort: string;
 	input_price_per_mtok?: number;
 	output_price_per_mtok?: number;
+	cached_input_price_per_mtok?: number;
+	/** A save replaces the connection, so one that leaves this out takes back what was declared. */
+	location?: ModelLocation;
 	api_key?: string;
 	clear_api_key?: boolean;
 }

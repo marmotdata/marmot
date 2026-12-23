@@ -10,9 +10,11 @@
 		ModelApiError,
 		type ModelConnection,
 		type ModelConnectionInput,
+		type ModelLocation,
 		type ModelProtocol,
 		type ModelTestResult
 	} from '#lib/models/api.ts';
+	import { locationHelp, locations } from '#lib/models/location.ts';
 	import ModelTestOutcome from './ModelTestOutcome.svelte';
 
 	// Adds a model connection or edits one. The stored API key is never sent to the browser, so an edit offers to keep, replace or clear it rather than showing it.
@@ -37,6 +39,9 @@
 	let effort = $state('');
 	let inputPrice = $state('');
 	let outputPrice = $state('');
+	let cachedPrice = $state('');
+	let location = $state<ModelLocation | ''>('');
+	let more = $state(false);
 	let apiKey = $state('');
 	let keyAction = $state<'keep' | 'replace' | 'clear'>('keep');
 
@@ -74,6 +79,10 @@
 		effort = conn?.effort ?? '';
 		inputPrice = conn?.input_price_per_mtok != null ? String(conn.input_price_per_mtok) : '';
 		outputPrice = conn?.output_price_per_mtok != null ? String(conn.output_price_per_mtok) : '';
+		cachedPrice =
+			conn?.cached_input_price_per_mtok != null ? String(conn.cached_input_price_per_mtok) : '';
+		location = conn?.location ?? '';
+		more = false;
 		apiKey = '';
 		keyAction = 'keep';
 		errors = {};
@@ -97,7 +106,9 @@
 			max_output_tokens: Number(maxOutputTokens) || 0,
 			effort: efforts.includes(effort) ? effort : '',
 			input_price_per_mtok: price(inputPrice),
-			output_price_per_mtok: price(outputPrice)
+			output_price_per_mtok: price(outputPrice),
+			cached_input_price_per_mtok: price(cachedPrice),
+			location: location || undefined
 		};
 		if (showKeyField && apiKey.trim()) out.api_key = apiKey.trim();
 		if (hasStoredKey && keyAction === 'clear') out.clear_api_key = true;
@@ -128,8 +139,17 @@
 		}
 	}
 
+	const FOLDED = [
+		'max_output_tokens',
+		'effort',
+		'input_price_per_mtok',
+		'output_price_per_mtok',
+		'cached_input_price_per_mtok'
+	];
+
 	/** Brings what was found into view: the form is longer than most windows, and the buttons are under it. */
 	async function reveal() {
+		if (FOLDED.some((f) => errors[f])) more = true;
 		await tick();
 		const at = outcome?.childElementCount
 			? outcome
@@ -236,62 +256,16 @@
 			error={errors.model ?? ''}
 			onmm-input={text((v) => (model = v))}
 		></mm-text-field>
-		<div class="pair">
-			<mm-number-field
-				label={m.models_context_label()}
-				help={m.models_context_help({ min: MIN_CONTEXT })}
-				required
-				min={MIN_CONTEXT}
-				no-steppers
-				value={contextTokens}
-				error={errors.context_tokens ?? ''}
-				onmm-input={text((v) => (contextTokens = v))}
-			></mm-number-field>
-			<mm-number-field
-				label={m.models_max_output_label()}
-				help={m.models_max_output_help()}
-				optional
-				min={0}
-				no-steppers
-				value={maxOutputTokens}
-				error={errors.max_output_tokens ?? ''}
-				onmm-input={text((v) => (maxOutputTokens = v))}
-			></mm-number-field>
-		</div>
-		<mm-select
-			label={m.models_effort_label()}
-			help={m.models_effort_help()}
-			value={efforts.includes(effort) ? effort : ''}
-			error={errors.effort ?? ''}
-			onmm-change={text((v) => (effort = v))}
-		>
-			<mm-option value="" label={m.models_effort_default()}></mm-option>
-			{#each efforts as level (level)}
-				<mm-option value={level} label={effortLabel[level]()}></mm-option>
-			{/each}
-		</mm-select>
-		<div class="pair">
-			<mm-number-field
-				label={m.models_input_price_label()}
-				help={m.models_price_help()}
-				optional
-				min={0}
-				no-steppers
-				value={inputPrice}
-				error={errors.input_price_per_mtok ?? ''}
-				onmm-input={text((v) => (inputPrice = v))}
-			></mm-number-field>
-			<mm-number-field
-				label={m.models_output_price_label()}
-				help={m.models_price_help()}
-				optional
-				min={0}
-				no-steppers
-				value={outputPrice}
-				error={errors.output_price_per_mtok ?? ''}
-				onmm-input={text((v) => (outputPrice = v))}
-			></mm-number-field>
-		</div>
+		<mm-number-field
+			label={m.models_context_label()}
+			help={m.models_context_help({ min: MIN_CONTEXT })}
+			required
+			min={MIN_CONTEXT}
+			no-steppers
+			value={contextTokens}
+			error={errors.context_tokens ?? ''}
+			onmm-input={text((v) => (contextTokens = v))}
+		></mm-number-field>
 		{#if hasStoredKey}
 			<mm-select
 				label={m.models_api_key_label()}
@@ -323,6 +297,82 @@
 		{:else if errors.api_key}
 			<mm-callout tone="danger" compact>{errors.api_key}</mm-callout>
 		{/if}
+		<mm-select
+			label={m.models_location_label()}
+			help={locationHelp(editing, { baseURL, model, location })}
+			value={location}
+			error={errors.location ?? ''}
+			style="inline-size: 100%"
+			onmm-change={(e: CustomEvent<{ value: string }>) =>
+				(location = e.detail.value as ModelLocation | '')}
+		>
+			<mm-option value="" label={m.models_location_not_set()}></mm-option>
+			{#each locations as l (l.value)}
+				<mm-option value={l.value} label={l.label()} description={l.help()}></mm-option>
+			{/each}
+		</mm-select>
+		<mm-disclosure
+			summary={m.models_more_settings()}
+			open={more}
+			onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (more = e.detail.open)}
+		>
+			<div class="mm-stack" style="--mm-gap: var(--space-5)">
+				<mm-number-field
+					label={m.models_max_output_label()}
+					help={m.models_max_output_help()}
+					optional
+					min={0}
+					no-steppers
+					value={maxOutputTokens}
+					error={errors.max_output_tokens ?? ''}
+					onmm-input={text((v) => (maxOutputTokens = v))}
+				></mm-number-field>
+				<mm-select
+					label={m.models_effort_label()}
+					help={m.models_effort_help()}
+					value={efforts.includes(effort) ? effort : ''}
+					error={errors.effort ?? ''}
+					onmm-change={text((v) => (effort = v))}
+				>
+					<mm-option value="" label={m.models_effort_default()}></mm-option>
+					{#each efforts as level (level)}
+						<mm-option value={level} label={effortLabel[level]()}></mm-option>
+					{/each}
+				</mm-select>
+				<div class="pair">
+					<mm-number-field
+						label={m.models_input_price_label()}
+						help={m.models_price_help()}
+						optional
+						min={0}
+						no-steppers
+						value={inputPrice}
+						error={errors.input_price_per_mtok ?? ''}
+						onmm-input={text((v) => (inputPrice = v))}
+					></mm-number-field>
+					<mm-number-field
+						label={m.models_output_price_label()}
+						help={m.models_price_help()}
+						optional
+						min={0}
+						no-steppers
+						value={outputPrice}
+						error={errors.output_price_per_mtok ?? ''}
+						onmm-input={text((v) => (outputPrice = v))}
+					></mm-number-field>
+					<mm-number-field
+						label={m.models_cached_price_label()}
+						help={m.models_cached_price_help()}
+						optional
+						min={0}
+						no-steppers
+						value={cachedPrice}
+						error={errors.cached_input_price_per_mtok ?? ''}
+						onmm-input={text((v) => (cachedPrice = v))}
+					></mm-number-field>
+				</div>
+			</div>
+		</mm-disclosure>
 		<div class="outcome" bind:this={outcome}>
 			{#if result}
 				<ModelTestOutcome {result} />

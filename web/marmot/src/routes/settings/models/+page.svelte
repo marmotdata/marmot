@@ -19,6 +19,7 @@
 		type ModelDefaults,
 		type ModelTestResult
 	} from '#lib/models/api.ts';
+	import { locationName } from '#lib/models/location.ts';
 	import ModelDialog from '#components/settings/models/ModelDialog.svelte';
 	import ConfiguredModelDialog from '#components/settings/models/ConfiguredModelDialog.svelte';
 	import ModelTestOutcome from '#components/settings/models/ModelTestOutcome.svelte';
@@ -188,6 +189,8 @@
 						>${m.models_test_failed()}</mm-status-pill
 					>`;
 
+	const runsWhere = (c: ModelConnection) => locationName(c.location) || m.models_location_unknown();
+
 	// On a phone the model and how its test went stand under its name, so the button that tests it is on screen too
 	const phone = new MediaQuery('max-width: 40rem', false);
 	const stacked = (c: ModelConnection) =>
@@ -203,6 +206,7 @@
 						: nothing
 			}<mm-text variant="caption" tone="secondary" truncate style="max-inline-size:100%"
 				>${c.model}</mm-text
+			><span class="mm-caption">${runsWhere(c)}</span
 			><span class="mm-dense">${tested(c)}</span></span
 		>`;
 
@@ -236,7 +240,18 @@
 					? m.models_protocol_anthropic_short()
 					: m.models_protocol_openai_short()
 		},
-		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 136 },
+		{
+			key: 'model',
+			header: m.models_col_model(),
+			minWidth: 136,
+			render: (c) =>
+				html`<span
+					style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);max-inline-size:100%"
+					><mm-text variant="mono" truncate title=${c.model} style="max-inline-size:100%"
+						>${c.model}</mm-text
+					><span class="mm-caption">${runsWhere(c)}</span></span
+				>`
+		},
 		{
 			key: 'context_tokens',
 			header: m.models_col_context(),
@@ -352,7 +367,7 @@
 		></mm-empty-state>
 	{:else}
 		<mm-data-table
-			style:--mm-row={phone.current ? (marked ? '104px' : '80px') : marked ? '60px' : null}
+			style:--mm-row={phone.current ? (marked ? '136px' : '112px') : '60px'}
 			label={m.settings_models()}
 			{columns}
 			rows={models}
