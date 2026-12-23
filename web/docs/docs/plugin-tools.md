@@ -10,7 +10,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 Let people ask Marmot to act on the systems you catalog, such as pausing an Airflow DAG or restarting a workload. Marmot shows what will change and waits for someone to approve it. [Approving changes](approve-changes.md) explains who can.
 
-This page pauses a DAG. Every plugin with tools works the same way.
+An agent can use the tools of every plugin. Ask Marmot can use them only where the installed version of the plugin takes changes from chat, and many plugins take them only from agents. This page pauses a DAG both ways.
 
 ## Before you start
 
@@ -51,7 +51,7 @@ Open Ask Marmot and ask in your own words:
 Pause the orders_daily DAG in Airflow
 ```
 
-If Ask Marmot says it can't do this, or that the plugin has to be updated, the installed version of the plugin may take changes only from agents. [Ask through an agent](#ask-through-an-agent) instead.
+If Ask Marmot says that the plugin runs its tools only for agents, [ask through an agent](#ask-through-an-agent) instead.
 
 Otherwise a card shows what will change. Nothing has happened yet:
 
@@ -81,7 +81,7 @@ Select **Undo** on the card, or open the change under **Changes** and select it 
 
 An agent can use every plugin's tools, whichever version is installed, and can make the change on a schedule too:
 
-1. Open **Agents** and describe the job, such as "When I run it, pause the orders_daily DAG in Airflow". See [Create an agent](create-an-agent.md).
+1. In Ask Marmot, write "Give me a button that pauses the orders_daily DAG in Airflow". You can also describe the job under **Agents**. See [Create an agent](create-an-agent.md).
 2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then select **Save agent**.
 3. On the agent's page, select **Run now**.
 
@@ -102,7 +102,8 @@ Open **Changes**. The first change says **Undone**, and its **History** shows wh
 
 | What you see | What to do |
 | --- | --- |
-| Ask Marmot says it can't make the change, or that a plugin has to be updated first | Check that the tool is switched on, and update the plugin under **Settings → Plugins** if it has an update. If neither helps, [ask through an agent](#ask-through-an-agent). |
+| Ask Marmot says that the plugin runs its tools only for agents | [Ask through an agent](#ask-through-an-agent). |
+| Ask Marmot says it can't make the change | Check that the tool is switched on for the pipeline. |
 | The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |

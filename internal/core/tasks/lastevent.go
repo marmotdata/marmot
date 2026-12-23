@@ -58,7 +58,7 @@ func noEventYet(on *EventTrigger) error {
 	return fmt.Errorf("%w: %s", ErrNoEventYet, why)
 }
 
-// lastEvent is the newest event that would start t now, as the detail of a run on it, or an error that wraps ErrNoEventYet. Only what t itself was sent counts, while it ran as it does now, and an event nobody it runs as may see is none, so running it shows nobody an event that was not already theirs to see.
+// lastEvent is the newest event that would start t now, as the detail of a run on it, or an error that wraps ErrNoEventYet. It is nil for a task nothing starts but time or a person, and for one a plugin's events start that has had none, which can look at the system itself. Only what t itself was sent counts, while it ran as it does now, and an event nobody it runs as may see is none, so running it shows nobody an event that was not already theirs to see.
 func (s *Service) lastEvent(ctx context.Context, t *Task) (*triggerDetail, error) {
 	on := t.Trigger.On
 	if t.Trigger.Type != TriggerEvent || on == nil {
@@ -110,6 +110,10 @@ func (s *Service) lastEvent(ctx context.Context, t *Task) (*triggerDetail, error
 		if d := see(ev); d != nil {
 			return d, nil
 		}
+	}
+	if on.SourceKind == SourcePlugin {
+		// A workload that failed before the agent was made is never reported to it, so a person runs it to look for themselves
+		return nil, nil
 	}
 	return nil, noEventYet(on)
 }

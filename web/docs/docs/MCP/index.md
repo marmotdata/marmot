@@ -59,7 +59,7 @@ When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant
 
 Open the link, check the change and select **Approve change**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
 
-Each person or service account can make 20 reads in a burst, then 30 a minute, and ask for 5 changes in a burst, then 5 a minute. Every read and request is logged. If the assistant says a plugin has to be updated first, an administrator updates it under **Settings → Plugins**.
+Each person or service account can make 20 reads in a burst, then 30 a minute, and ask for 5 changes in a burst, then 5 a minute. Every read and request is logged. If the assistant says a plugin runs its tools only for agents, [have an agent do it](../plugin-tools.md#ask-through-an-agent).
 
 ## Next steps
 

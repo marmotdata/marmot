@@ -29,7 +29,7 @@ Open **Agents**, select **New agent** if you already have some, describe the job
 Every weekday at 9:00, tell me which pipelines failed in the last 24 hours and why
 ```
 
-You can ask for the same thing in [Ask Marmot](ask-marmot.md). Say what to check, when to do it and what you want to know. Marmot reads the time in your browser's time zone.
+You can write the same sentence in [Ask Marmot](ask-marmot.md), which answers with the draft on a card. Say what to check, when to do it and what you want to know. Marmot reads the time in your browser's time zone.
 
 </Step>
 <Step title="Read the draft">
@@ -43,7 +43,7 @@ The draft shows when the agent runs, what it may use, what it may ask to change 
   size="panel"
 />
 
-A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
+A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. Marmot picks the tables and columns from the catalog and lists its choice among what it assumed, such as which date a week is counted by. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
 
 Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it. When it asks you something about the draft, answer in the chat to get a new one, or save the draft as it is.
 
@@ -55,7 +55,7 @@ Select **Save agent**. It now belongs to you, runs with your access and waits fo
 </Step>
 <Step title="Run it once">
 
-On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00.
+On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00. An agent that waits for an event [runs on the last one it had](agent-triggers.md#run-an-agent-yourself).
 
 </Step>
 <Step title="Read what it found">
@@ -101,6 +101,7 @@ In Ask Marmot, ask "What did my agents find today?". The agent's own page shows 
 | **This looks like it contains a password or secret** | Remove it. Agents use the credentials of their pipelines. |
 | **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |
 | **The result had numbers that could not be traced to a query** | Run it again. If it keeps happening, use a larger model for agents. |
+| **This agent has nothing to run on yet** | It waits for an event that hasn't happened. The message says how to try it. See [run an agent yourself](agent-triggers.md#run-an-agent-yourself). |
 | The agent is paused | Its page says why. See [why an agent is paused](agent-access.md#why-an-agent-is-paused). |
 
 ## Next steps

@@ -115,3 +115,16 @@ func TestARunByHandHasTheLastPipelineRunItWaitsFor(t *testing.T) {
 		t.Errorf("the failure: %+v", ev)
 	}
 }
+
+// A cluster can be looked at with nothing reported yet, as after an agent is made for one that is failing already.
+func TestARunByHandOfAnAgentAPluginStartsNeedsNoEvent(t *testing.T) {
+	on := &EventTrigger{SourceKind: SourcePlugin, Plugin: "kubernetes", Events: []string{"workload_unhealthy"}, Sources: []string{servedSource}}
+	a := newActionHarness(t)
+	in := ordersTask()
+	in.Trigger = Trigger{Type: TriggerEvent, On: on}
+	task := a.mustCreate(t, in)
+	run, err := a.svc.RunNow(t.Context(), a.alice, task.ID)
+	if err != nil || len(run.TriggerDetail) != 0 {
+		t.Errorf("%+v %v", run, err)
+	}
+}

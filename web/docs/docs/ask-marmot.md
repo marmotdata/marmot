@@ -99,7 +99,13 @@ Ask Marmot can propose these changes:
 - Create a team without members, or edit a team's name and description.
 - Change your own preferences, such as the theme and language.
 
-It can also draft an [agent](create-an-agent.md) that works on its own, for you to save, and answer questions about your agents and what they found.
+It can also draft an [agent](create-an-agent.md) that works on its own, and answer questions about your agents and what they found. Say what should happen and when, all in one message:
+
+```text
+Every Monday at 08:00, tell me how many orders were cancelled last week
+```
+
+A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save agent**. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
 
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 

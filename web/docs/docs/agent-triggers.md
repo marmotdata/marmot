@@ -19,6 +19,19 @@ An agent starts when you run it, at a set time or when something happens. Each a
 
 You can narrow an event to what matters, such as one pipeline, asset type, namespace, severity or alert label. Catalog events say what changed about an asset. None of them says that rows in a table changed, so use a schedule and a query for that.
 
+## Run an agent yourself
+
+**Run now** on the agent's page starts it at once. An agent that waits for an event is given the last one that would have started it: the last request its webhook took, the last run of its pipeline that failed, or the last change or alert it was sent. The run's page says which, such as "Run manually with the request received today at 10:12".
+
+| What starts the agent | If there has been no such event yet |
+| --- | --- |
+| A webhook | **Run now** is off. [Send a signed test request](#webhooks), and the agent runs on it |
+| An alert | **Run now** is off. Send a test alert from your alerting system |
+| A pipeline run or a change in the catalog | **Run now** is off until one happens |
+| A system you catalog | It runs without one and looks at the system itself |
+
+Marmot keeps the events it sent to agents for 14 days. A run has only events the agent was sent while it ran with the same person's access, and only what that person may see.
+
 ## Schedules and time zones
 
 Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC. When an agent ran and when it runs next are shown in your own time zone.
