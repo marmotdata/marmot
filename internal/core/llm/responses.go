@@ -497,7 +497,7 @@ func (c *responsesConversation) keep(items []responsesItem, out responsesReply) 
 	}
 	kept = kept[:last]
 	if unsealed {
-		kept = append(items, withoutReasoning(kept[len(items):])...)
+		kept = slices.Concat(items, withoutReasoning(kept[len(items):]))
 	}
 	if last == len(items) {
 		kept = append(kept, saidItem("assistant", noReply))
