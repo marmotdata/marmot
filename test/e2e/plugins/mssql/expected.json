@@ -9,6 +9,7 @@
     "source.go buildColumns + naming.go renderDataType: pluginsdk.Column JSON with data_type rendered from sys.types (nvarchar length halved, decimal(p,s), datetime2(scale)), is_primary_key, description, default_expression (default constraint text), is_identity/identity_seed/identity_increment, is_computed/is_persisted/computed_definition, collation",
     "source.go routineAsset: type Function; host, port, database, schema, object_type (stored_procedure, scalar_function), created and modified (volatile), encrypted; no table_name, columns or description",
     "source.go foreignKeyEdges: FOREIGN_KEY per referencing/referenced pair including the cross-schema sales.orders -> dbo.customers",
+    "source.go foreignKeyEdges + foreignkeys.go: the foreign_keys metadata lists each table's keys by constraint name, with the columns in the key's order",
     "source.go viewOfEdges + view_lineage.go: VIEW_OF from each object named after FROM/JOIN in the view's module definition, column lineage from plugin-sdk@v0.0.0-20261204222210-213cdf53de50 lineage/sql with the tsql parser, a column-list view wrapped as SELECT * FROM (body) AS [v](cols); the tsql parser marks both the renamed GROUP BY key and the positional rename plain (corrected after the first run, see the agent log)",
     "Vendor facts (product version 17.0.5075.4 and edition Enterprise Developer Edition (64-bit), the name SQL Server 2025 gives MSSQL_PID Developer, both read from SERVERPROPERTY on the 2025-CU11-GDR1 image; database_id 5, recovery model FULL, collation, default and computed definition text, sys.types lengths) read from the seeded fixture before the plugin's first run",
     "fixture/seed.sql analytics database (created after shop, so database_id 6; schema_count 1 as only dbo survives the exclusions): daily_orders table, shop_orders view over shop.sales.orders, load_daily_orders procedure; source.go Discover draws view and routine edges after every database is read, so these references into shop, which sorts after analytics, resolve",
@@ -32,7 +33,7 @@
         "database": "shop",
         "database_id": 5,
         "schema_count": 2,
-        "table_count": 3,
+        "table_count": 4,
         "view_count": 2,
         "collation": "SQL_Latin1_General_CP1_CI_AS",
         "state": "ONLINE",
@@ -138,6 +139,51 @@
       ]
     },
     {
+      "mrn": "mrn://asset/table/sql-server@${ZONE}/shop.sales.shifts",
+      "type": "Table",
+      "name": "shifts",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "foreign_keys": [
+          {"name": "fk_shifts_previous", "columns": ["site", "previous_slot"], "referenced_table": "sales.shifts", "referenced_columns": ["site", "slot"]}
+        ],
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "shifts",
+        "object_type": "user_table",
+        "schema_comment": "Order taking"
+      },
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "slot",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "site",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "previous_slot",
+          "data_type": "int",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
       "mrn": "mrn://asset/table/sql-server@${ZONE}/shop.sales.order_items",
       "type": "Table",
       "name": "order_items",
@@ -147,6 +193,9 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "fk_items_order", "columns": ["order_id"], "referenced_table": "sales.orders", "referenced_columns": ["id"]}
+        ],
         "host": "${HOST}",
         "port": ${PORT},
         "database": "shop",
@@ -231,6 +280,9 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "fk_orders_customer", "columns": ["customer_id"], "referenced_table": "dbo.customers", "referenced_columns": ["id"]}
+        ],
         "host": "${HOST}",
         "port": ${PORT},
         "database": "shop",
@@ -454,6 +506,11 @@
     },
     {
       "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.sales.shifts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
       "target": "mrn://asset/table/sql-server@${ZONE}/shop.sales.order_items",
       "type": "CONTAINS"
     },
@@ -603,7 +660,7 @@
     }
   ],
   "run": {
-    "assets_created": 12,
-    "lineage_created": 19
+    "assets_created": 13,
+    "lineage_created": 20
   }
 }

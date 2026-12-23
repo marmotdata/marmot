@@ -431,10 +431,11 @@ func (s *Source) discoverDatabase(ctx context.Context, database databaseInfo, se
 	}
 
 	if s.config.DiscoverForeignKeys {
-		edges, err := s.foreignKeyEdges(dbCtx, database.Name, excludedSchemas, result.objects)
+		edges, keys, err := s.foreignKeyEdges(dbCtx, database.Name, excludedSchemas, result.objects)
 		if err != nil {
 			return fmt.Errorf("reading foreign keys: %w", err)
 		}
+		keys.attach(result.assets)
 		result.lineage = append(result.lineage, edges...)
 	}
 
@@ -660,14 +661,16 @@ func buildColumns(schemaName, objectName string, columns []columnInfo, primaryKe
 // foreignKeyEdges turns the database's foreign keys into edges from the
 // referencing table to the referenced one. Self references and references to
 // objects this run did not discover are dropped, the latter because the server
-// discards edges whose endpoint does not exist.
-func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, excludedSchemas map[string]bool, objects map[string]objectRef) ([]pluginsdk.LineageEdge, error) {
+// discards edges whose endpoint does not exist. It also returns each table's
+// keys, those included.
+func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, excludedSchemas map[string]bool, objects map[string]objectRef) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	keys, err := s.queryForeignKeys(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var edges []pluginsdk.LineageEdge
+	tables := tableKeys{}
 	seen := make(map[string]bool)
 
 	for _, key := range keys {
@@ -676,6 +679,9 @@ func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, exclu
 		}
 
 		source, sourceFound := objects[strings.ToLower(qualifiedName(databaseName, key.Schema, key.Table))]
+		if sourceFound {
+			tables.add(source.mrn(s.config), key.Name, key.Column, key.TargetSchema+"."+key.TargetTable, key.TargetColumn)
+		}
 		target, targetFound := objects[strings.ToLower(qualifiedName(databaseName, key.TargetSchema, key.TargetTable))]
 		if !sourceFound || !targetFound {
 			continue
@@ -710,7 +716,7 @@ func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, exclu
 		})
 	}
 
-	return edges, nil
+	return edges, tables, nil
 }
 
 // viewOfEdges links each view to the objects it reads, pointing from the base

@@ -6,6 +6,8 @@ A session is bound to one database, so the plugin opens one connection per datab
 
 Descriptions come from `MS_Description` extended properties on schemas, tables, views and columns, since SQL Server has no `COMMENT ON`.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
 ## Required permissions
 
 The login needs a user in each database to discover, with read access and permission to see object definitions:
