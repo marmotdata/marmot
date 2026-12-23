@@ -115,6 +115,11 @@ func (t *turn) othersOf(ctx context.Context, channelID string, list []chat.Threa
 // material picks what of a thread the model is given: the first message, which says what it is about, and the newest there is room for. A message that may hold a secret is left out, and the text says so where it stood.
 func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []chat.ThreadMessage, asker chat.Actor, since bool) *assistant.Thread {
 	out := &assistant.Thread{Since: since}
+	list = slices.Clone(list)
+	for i := range list {
+		// Before anything else, since this is what makes every line break a newline and shows a secret split by what nobody sees
+		list[i].Text = llm.Scrub(list[i].Text)
+	}
 	secret := func(m chat.ThreadMessage) bool {
 		return llm.CheckNoSecrets(m.Text) != nil || llm.CheckNoSecrets(m.Actor.Name) != nil
 	}
