@@ -32,6 +32,8 @@ const (
 	loopFresh = time.Minute
 	// dockerStops is how long Docker takes at most to stop its containers before it stops itself.
 	dockerStops = 15 * time.Second
+	// goneFor is how long a removed container excuses those that need it. It ends, because a job that was done and removed between two looks is taken for one that is missing.
+	goneFor = time.Hour
 )
 
 var (
@@ -189,12 +191,12 @@ type watch struct {
 	begun bool
 	seen  map[string]*history
 	asked map[string]time.Time
-	// gone holds the compose services whose container was removed while the watch looked on.
-	gone map[[2]string]bool
+	// gone holds when the container of a compose service was removed while the watch looked on.
+	gone map[[2]string]time.Time
 }
 
 func newWatch(params map[string]any) *watch {
-	w := &watch{conditions: conditions, patience: defaultForMinutes * time.Minute, seen: map[string]*history{}, asked: map[string]time.Time{}, gone: map[[2]string]bool{}}
+	w := &watch{conditions: conditions, patience: defaultForMinutes * time.Minute, seen: map[string]*history{}, asked: map[string]time.Time{}, gone: map[[2]string]time.Time{}}
 	w.containers, _ = params["containers"].([]string)
 	if c, _ := params["conditions"].([]string); len(c) > 0 {
 		w.conditions = c
@@ -247,7 +249,7 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 	for id, h := range w.seen {
 		if !alive[id] {
 			if h.service[1] != "" && !h.done {
-				w.gone[h.service] = true
+				w.gone[h.service] = now
 			}
 			delete(w.seen, id)
 			delete(w.asked, id)
@@ -261,7 +263,7 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 			switch {
 			case !w.seen[o.ID].unwell:
 				delete(h.without, o.ID)
-			case !w.begun && c.State.Status == "running" && now.Sub(c.State.StartedAt) > w.patience && c.State.StartedAt.After(o.State.FinishedAt):
+			case !w.begun && c.State.Status == "running" && now.Sub(c.State.StartedAt) > w.patience && now.Sub(o.State.FinishedAt) > w.patience:
 				if h.without == nil {
 					h.without = map[string]bool{}
 				}
@@ -295,7 +297,7 @@ func (w *watch) follows(c *containerInfo, all []*containerInfo, now time.Time) b
 	for i := 0; i < len(found); i++ {
 		h := w.seen[found[i].ID]
 		for _, service := range dependsOn(found[i].Config.Labels) {
-			if w.gone[[2]string{h.service[0], service}] {
+			if at, ok := w.gone[[2]string{h.service[0], service}]; ok && now.Sub(at) < goneFor {
 				return true
 			}
 		}

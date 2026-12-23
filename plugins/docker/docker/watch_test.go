@@ -179,6 +179,14 @@ func TestARecreatedOrRemovedDatabase(t *testing.T) {
 	s.pass(1, nil)
 	s.exit(app, 1)
 	assert.Equal(t, []string{"app stopped"}, s.pass(10, nil))
+
+	// Removed before a look saw that it was done, it silences them for a while and no longer.
+	job, app = service("job", ""), service("app", "job:service_completed_successfully:false")
+	s = newScene(nil, job, app)
+	s.all = []*containerInfo{app}
+	s.exit(app, 1)
+	assert.Empty(t, s.pass(50, nil))
+	assert.Equal(t, []string{"app stopped"}, s.pass(20, nil))
 }
 
 func TestWhatAnAppRanWithout(t *testing.T) {
@@ -190,10 +198,16 @@ func TestWhatAnAppRanWithout(t *testing.T) {
 	assert.Equal(t, []string{"app stopped"}, s.pass(10, nil), "it did without")
 
 	opt.State.FinishedAt = app.State.StartedAt.Add(time.Minute)
-	app.State.Status = "running"
+	app.State.Status, app.State.FinishedAt = "running", time.Time{}
 	s = newScene(nil, opt, app)
 	s.exit(app, 1)
-	assert.Empty(t, s.pass(10, nil), "it went down under it")
+	assert.Equal(t, []string{"app stopped"}, s.pass(10, nil), "nor did it mind when that went down")
+
+	app.State.Status, app.State.FinishedAt = "running", time.Time{}
+	opt.State.FinishedAt = time.Date(2026, 12, 1, 11, 59, 0, 0, time.UTC)
+	s = newScene(nil, opt, app)
+	s.exit(app, 1)
+	assert.Empty(t, s.pass(10, nil), "it may have gone down with it")
 }
 
 func TestWatchAsksWhoStoppedIt(t *testing.T) {
