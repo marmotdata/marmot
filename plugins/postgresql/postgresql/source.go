@@ -255,10 +255,11 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		}
 		if s.config.DiscoverForeignKeys {
 			log.Debug().Str("database", dbName).Msg("Starting foreign key discovery")
-			fkLineages, err := s.discoverForeignKeys(dbCtx, dbName)
+			fkLineages, keys, err := s.discoverForeignKeys(dbCtx, dbName)
 			if err != nil {
 				log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign key relationships")
 			} else {
+				addForeignKeys(objectAssets, keys)
 				lineages = append(lineages, fkLineages...)
 				log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 			}
@@ -716,17 +717,27 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 	return result, nil
 }
 
-func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, error) {
+// discoverForeignKeys reads the database's foreign keys once, as the edges between its tables and as each table's keys by MRN.
+func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, map[string][]foreignKey, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// pg_constraint rather than information_schema: the information_schema views only show constraints on tables the role owns or holds a privilege other than SELECT on, so a read-only catalog role saw none, and joining them by constraint name and schema mixed up two tables whose foreign keys share a name. One row per pair of tables, however many columns or constraints link them.
+	// pg_constraint rather than information_schema: the information_schema views only show constraints on tables the role owns or holds a privilege other than SELECT on, so a read-only catalog role saw none, and joining them by constraint name and schema mixed up two tables whose foreign keys share a name. A key to a partitioned table also has a copy for each partition, which the server adds; a copy names its original in conparentid, read through JSON since PostgreSQL 10 has no such column.
 	query := `
-    SELECT DISTINCT
+    SELECT
         sn.nspname AS source_schema,
         sc.relname AS source_table,
         tn.nspname AS target_schema,
-        tc.relname AS target_table
+        tc.relname AS target_table,
+        con.conname AS name,
+        ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
+              JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+              ORDER BY k.position) AS source_columns,
+        ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
+              JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+              ORDER BY k.position) AS target_columns,
+        EXISTS (SELECT 1 FROM pg_catalog.pg_constraint original
+                WHERE original.oid = (to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
     FROM
         pg_catalog.pg_constraint con
         JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
@@ -737,19 +748,25 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
         con.contype = 'f'
         AND (sn.nspname !~ '^pg_' OR NOT $1)
         AND sn.nspname != 'information_schema'
-    ORDER BY 1, 2, 3, 4
+    ORDER BY 1, 2, 3, 4, 5
 `
 
 	rows, err := s.pool.Query(queryCtx, query, s.config.ExcludeSystemSchemas)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := map[string][]foreignKey{}
+	linked := map[string]bool{}
 	for rows.Next() {
-		var sourceSchema, sourceTable, targetSchema, targetTable string
-		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
+		var (
+			sourceSchema, sourceTable, targetSchema, targetTable string
+			key                                                  foreignKey
+			isCopy                                               bool
+		)
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable, &key.Name, &key.Columns, &key.ReferencedColumns, &isCopy); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
@@ -761,18 +778,27 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 
 		// Must match the identity the table assets were given above, or the
 		// edge points at an MRN that is never created.
-		lineages = append(lineages, pluginsdk.LineageEdge{
+		edge := pluginsdk.LineageEdge{
 			Source: assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable),
 			Target: assetMRN(s.config, "Table", dbName, targetSchema, targetTable),
 			Type:   "FOREIGN_KEY",
-		})
+		}
+		if !isCopy {
+			key.ReferencedTable = targetSchema + "." + targetTable
+			keys[edge.Source] = append(keys[edge.Source], key)
+		}
+		// One edge per pair of tables, however many keys link them, and none from a table to itself.
+		if pair := edge.Source + " " + edge.Target; edge.Source != edge.Target && !linked[pair] {
+			linked[pair] = true
+			lineages = append(lineages, edge)
+		}
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 func (s *Source) collectTableStatistics(ctx context.Context, dbName string, assets []pluginsdk.Asset) []pluginsdk.Statistic {

@@ -10,6 +10,7 @@
     "source.go getBulkColumnInfo: schema.columns is a JSON array in attnum order with column_name, data_type (format_type), is_nullable, is_primary_key, column_default and comment when set",
     "source.go Discover: a CONTAINS edge from the database to every table and view in it",
     "source.go discoverForeignKeys: one FOREIGN_KEY edge from the referencing table to the referenced table per pair of tables, whatever the schemas, the constraint names or the number of columns, and visible to a role that can only SELECT (the pipeline signs in as catalog_reader)",
+    "foreignkeys.go addForeignKeys: each table's foreign_keys metadata lists its keys by constraint name, columns in the key's order, the referenced table with its schema; an unnamed key is called <table>_<columns>_fkey by PostgreSQL",
     "view_lineage.go + plugin-sdk lineage/sql demuxSpan: one DEPENDS_ON edge per source table of a view, column edges sorted by source column, transform empty only when the parser marks the result plain or a single source column has the same name, otherwise 'expression' (a renamed GROUP BY key counts as expression), confidence 1",
     "plugin-sdk mrn: mrn://asset/<type lowercased>/postgresql@<zone>/<db>.<schema>.<name>",
     "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it",
@@ -97,6 +98,9 @@
         "table_name": "stock_levels",
         "owner": "shop",
         "object_type": "table",
+        "foreign_keys": [
+          {"name": "stock_levels_product_id_fkey", "columns": ["product_id"], "referenced_table": "inventory.products", "referenced_columns": ["id"]}
+        ],
         "row_count": 2
       },
       "columns": [
@@ -180,6 +184,10 @@
         "table_name": "order_items",
         "owner": "shop",
         "object_type": "table",
+        "foreign_keys": [
+          {"name": "order_items_order_id_fkey", "columns": ["order_id"], "referenced_table": "sales.orders", "referenced_columns": ["id"]},
+          {"name": "order_items_product_id_fkey", "columns": ["product_id"], "referenced_table": "inventory.products", "referenced_columns": ["id"]}
+        ],
         "row_count": 4
       },
       "columns": [
@@ -266,6 +274,9 @@
         "table_name": "orders",
         "owner": "shop",
         "object_type": "table",
+        "foreign_keys": [
+          {"name": "orders_customer_id_fkey", "columns": ["customer_id"], "referenced_table": "sales.customers", "referenced_columns": ["id"]}
+        ],
         "row_count": 3
       },
       "columns": [
@@ -314,6 +325,10 @@
         "table_name": "returns",
         "owner": "shop",
         "object_type": "table",
+        "foreign_keys": [
+          {"name": "fk_dup", "columns": ["order_id"], "referenced_table": "sales.orders", "referenced_columns": ["id"]},
+          {"name": "returns_replacement_order_id_fkey", "columns": ["replacement_order_id"], "referenced_table": "sales.orders", "referenced_columns": ["id"]}
+        ],
         "row_count": 1
       },
       "columns": [
@@ -354,6 +369,9 @@
         "table_name": "refunds",
         "owner": "shop",
         "object_type": "table",
+        "foreign_keys": [
+          {"name": "fk_dup", "columns": ["product_id"], "referenced_table": "inventory.products", "referenced_columns": ["id"]}
+        ],
         "row_count": 1
       },
       "columns": [
@@ -422,6 +440,9 @@
         "table_name": "bin_moves",
         "owner": "shop",
         "object_type": "table",
+        "foreign_keys": [
+          {"name": "bin_moves_warehouse_code_fkey", "columns": ["warehouse", "code"], "referenced_table": "inventory.bins", "referenced_columns": ["warehouse", "code"]}
+        ],
         "row_count": 1
       },
       "columns": [
