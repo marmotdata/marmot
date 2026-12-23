@@ -233,7 +233,7 @@
 							</mm-status-pill>
 						{/if}
 						<span slot="secondary" class="mm-stack" style="--mm-gap: 0">
-							<span>{connection ? botLine(connection) : m.chat_not_connected()}</span>
+							{#if connection}<span>{botLine(connection)}</span>{/if}
 							{#if connection?.last_error && connection.state === 'failed'}
 								<span>{connection.last_error}</span>
 							{/if}
