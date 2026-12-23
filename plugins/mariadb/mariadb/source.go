@@ -222,10 +222,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	if s.config.DiscoverForeignKeys {
 		log.Debug().Str("database", s.config.Database).Msg("Starting foreign key discovery")
-		fkLineages, err := s.discoverForeignKeys(ctx)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover foreign key relationships")
 		} else {
+			keys.attach(objects)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -967,9 +968,10 @@ func (s *Source) readSequence(ctx context.Context, name string) (map[string]inte
 }
 
 // discoverForeignKeys emits an edge from each referencing table to the
-// table it references. Keys into another database are skipped, since this
-// run only creates assets for the configured one.
-func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, error) {
+// table it references, and returns each table's keys. Keys into another
+// database make no edge, since this run only creates assets for the
+// configured one.
+func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -985,18 +987,20 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 		JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
 			ON kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
 			AND kcu.TABLE_SCHEMA = rc.CONSTRAINT_SCHEMA
+			AND kcu.TABLE_NAME = rc.TABLE_NAME
 		WHERE kcu.TABLE_SCHEMA = ?
 			AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
-		LIMIT 1000
+		ORDER BY kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION
 	`
 
 	rows, err := s.db.QueryContext(queryCtx, query, s.config.Database)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	uniqueRelations := make(map[string]struct{})
 
 	for rows.Next() {
@@ -1024,6 +1028,13 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 			Str("constraint", constraintName).
 			Msg("Found foreign key relationship")
 
+		referenced := targetTable.String
+		if targetSchema.String != s.config.Database {
+			referenced = targetSchema.String + "." + referenced
+		}
+		sourceMRN := assetMRN(s.config, "Table", s.config.Database, sourceTable)
+		keys.add(sourceMRN, constraintName, sourceColumn, referenced, targetColumn.String)
+
 		if targetSchema.String != s.config.Database {
 			log.Debug().
 				Str("constraint", constraintName).
@@ -1032,7 +1043,6 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 			continue
 		}
 
-		sourceMRN := assetMRN(s.config, "Table", s.config.Database, sourceTable)
 		targetMRN := assetMRN(s.config, "Table", s.config.Database, targetTable.String)
 
 		if sourceMRN == targetMRN {
@@ -1053,10 +1063,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 // columnCountStatistics emits a column count for every table and view. It

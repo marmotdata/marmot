@@ -2,6 +2,8 @@ The MariaDB plugin catalogues a database's tables, views and sequences, with col
 
 Objects are identified in their MRN by `database.name`, for example `mrn://asset/table/mariadb/shop.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table in another database is written `database.table`. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
 ## Required permissions
 
 The user needs read access to the database and the information schema, and `SHOW VIEW` to read view definitions:
