@@ -430,14 +430,14 @@ func attentionWords(it AttentionItem) string {
 			what = "knowledge entry"
 		}
 	case "proposal":
-		what = "proposed change by task"
+		what = "change an agent asks for"
 	case "connection":
 		what = "connection"
 		if it.Provider != "" {
 			what = it.Provider + " connection"
 		}
 	case "chat_routing":
-		return "task proposals reach you nowhere in chat; set where approvals go"
+		return "changes agents ask for reach you nowhere in chat; set where approvals go"
 	}
 	switch it.State {
 	case stateOverdue:
