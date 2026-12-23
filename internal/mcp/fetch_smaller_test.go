@@ -72,3 +72,54 @@ func TestTableCommentsAreInWhatTheAssistantReads(t *testing.T) {
 		})
 	}
 }
+
+// The assistant writes its SQL from the names of the columns, so a batch of tables with a docs page each still gives those of the first, and a long description does not take the place of what a row is.
+func TestABatchStillGivesColumnsAndComments(t *testing.T) {
+	fill := func(n int) string { return strings.Repeat("Weights are net of the frame and wax. ", n/38+1)[:n] }
+	for name, c := range map[string]struct {
+		tables, page, description int
+		// key is where a source keeps a table's comment
+		key string
+	}{
+		"two with a page":                {2, 8900, 0, "comment"},
+		"three with a shorter page":      {3, 6000, 0, "comment"},
+		"five with a long description":   {5, 0, 2900, "comment"},
+		"eight with a comment elsewhere": {8, 0, 600, "description"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var assets []*asset.Asset
+			var ids []string
+			for i := range c.tables {
+				a := tableAsset(fmt.Sprintf("0b6f3c1e-8d0a-4c55-9a59-2b7c0c7a%04d", i), fmt.Sprintf("honey.batches_%d", i), "Table", "ClickHouse")
+				a.Metadata = map[string]interface{}{c.key: fill(150) + fmt.Sprintf("One row per batch in %d.", i)}
+				if c.description > 0 {
+					d := fill(c.description)
+					a.UserDescription = &d
+				}
+				a.Schema = map[string]string{}
+				for n := range 12 {
+					a.Schema[fmt.Sprintf("column_%d_%02d", i, n)] = `{"type":"text","description":"` + fill(60) + `"}`
+				}
+				assets, ids = append(assets, a), append(ids, a.ID)
+			}
+			tc := readContext(&readAssets{assets: assets})
+			if c.page > 0 {
+				page := fill(c.page)
+				tc.docsService = pageDocs{pages: []*docs.Page{{Title: "How it is weighed", Content: &page}}}
+			}
+			text, _ := must2[FetchOutput](t)(tc.fetch(origin.WithAssistant(context.Background()), nil, FetchInput{IDs: ids}))
+			read := []rune(text)
+			seen := string(read[:min(len(read), assistantReads)])
+			comments := 0
+			for i := range c.tables {
+				if strings.Contains(seen, fmt.Sprintf("One row per batch in %d.", i)) {
+					comments++
+				}
+			}
+			assert.Positive(t, comments, "no table's comment is in what is read")
+			if c.page > 0 {
+				assert.Contains(t, seen, "column_0_00", "no column of the first table is in what is read")
+			}
+		})
+	}
+}

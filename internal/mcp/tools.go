@@ -222,7 +222,7 @@ func (tc *ToolContext) discoverData(ctx context.Context, _ *mcpsdk.CallToolReque
 			return assetNotFound("discover_data", "id", ref, candidates), nil, nil
 		}
 		tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-		return textResult(tc.assetCard(ctx, a)), nil, nil
+		return textResult(tc.assetCard(ctx, a, 0)), nil, nil
 	}
 	return tc.searchAssets(ctx, args)
 }
@@ -566,8 +566,14 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 	return assets
 }
 
-// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget.
-func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
+// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget. room is what it may take in a batch, or 0 for one read alone: what people wrote then gets a quarter of it at most, so that the columns still fit.
+func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) string {
+	prose := func(most int) int {
+		if room > 0 {
+			return min(most, room/4)
+		}
+		return most
+	}
 	var b strings.Builder
 	kind, isEntry := knowledge.KindOfType(a.Type)
 	fmt.Fprintf(&b, "# %s\n%s", oneLine(deref(a.Name)), oneLine(a.Type))
@@ -622,15 +628,15 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 	}
 
 	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
-		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(truncate(s, 3000)))
+		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(truncate(s, prose(3000))))
 	}
 	if s := strings.TrimSpace(deref(a.Description)); s != "" {
-		b.WriteString("\n\n## Description (from the source system)\n" + quoted(truncate(s, 3000)))
+		b.WriteString("\n\n## Description (from the source system)\n" + quoted(truncate(s, prose(3000))))
 	}
 
 	metadata := writeLongMetadata(&b, a.Metadata)
 	if !isEntry {
-		tc.writeDocPages(ctx, &b, a)
+		tc.writeDocPages(ctx, &b, a, prose(docsBudget))
 		tc.writeAppliedKnowledge(ctx, &b, a)
 	}
 
@@ -701,8 +707,8 @@ func (tc *ToolContext) ownerList(ctx context.Context, assetID string) string {
 	return strings.Join(parts, ", ")
 }
 
-// writeDocPages adds an asset's documentation pages, which often hold the only explanation of how a table is built, within docsBudget.
-func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a *asset.Asset) {
+// writeDocPages adds an asset's documentation pages, which often hold the only explanation of how a table is built, in left characters.
+func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a *asset.Asset, left int) {
 	if tc.docsService == nil || a.MRN == nil {
 		return
 	}
@@ -723,7 +729,6 @@ func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a 
 		return
 	}
 	fmt.Fprintf(b, "\n\n## Documentation pages (%d)", len(pages))
-	left := docsBudget
 	for _, p := range pages {
 		fmt.Fprintf(b, "\n\n### %s (updated %s)", oneLine(p.Title), updatedText(p.UpdatedAt))
 		body := strings.TrimSpace(deref(p.Content))
@@ -852,12 +857,17 @@ func writeSchema(b *strings.Builder, schema map[string]string) {
 	}
 }
 
+// sourceComment reports whether a source keeps what it says of a table under this key.
+func sourceComment(key string) bool {
+	return strings.EqualFold(key, "comment") || strings.EqualFold(key, "description")
+}
+
 // writeLongMetadata writes the values too long for a line of writeMetadata and the table's comment, however short, and gives back the rest. The comment may say what a row is, so it comes before the pages and the schema, and a card cut to fit a batch still has it.
 func writeLongMetadata(b *strings.Builder, md map[string]interface{}) map[string]interface{} {
 	rest, left := maps.Clone(md), longBudget
 	for _, k := range sortedKeys(md) {
 		s, ok := md[k].(string)
-		if s = truncate(oneLine(s), maxLongMetadata); !ok || s == "" || len([]rune(s)) <= maxMetadataValue && !strings.EqualFold(k, "comment") || len([]rune(s)) > left {
+		if s = truncate(oneLine(s), maxLongMetadata); !ok || s == "" || len([]rune(s)) <= maxMetadataValue && !sourceComment(k) || len([]rune(s)) > left {
 			continue
 		}
 		if left == longBudget {

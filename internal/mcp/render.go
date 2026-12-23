@@ -106,6 +106,13 @@ const (
 )
 
 // toolError is a failed call: a code, one line saying what went wrong and what to do, and real calls to try next.
+func toolError(code, message string, next ...step) *mcpsdk.CallToolResult {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Error (%s): %s", code, message)
+	writeNext(&b, next...)
+	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: scrubAnswer(b.String())}}, IsError: true}
+}
+
 // notAllowed refuses what the user may not do, in words that can be passed on to them. An outside client may be set up by the person who grants access, so it hears the permission's name too; Ask Marmot's model gave that name to people who could do nothing with it.
 func notAllowed(ctx context.Context, what, permission, more string, next ...step) *mcpsdk.CallToolResult {
 	message := fmt.Sprintf("The user may not %s. Tell them so, and that an administrator can give them access.%s", what, more)
@@ -113,13 +120,6 @@ func notAllowed(ctx context.Context, what, permission, more string, next ...step
 		message += fmt.Sprintf(" The permission it takes is %s.", permission)
 	}
 	return toolError(codePermission, message, next...)
-}
-
-func toolError(code, message string, next ...step) *mcpsdk.CallToolResult {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Error (%s): %s", code, message)
-	writeNext(&b, next...)
-	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: scrubAnswer(b.String())}}, IsError: true}
 }
 
 // withOutput attaches out as the structured content of an error result: the MCP SDK leaves an error result's structured content empty, so a tool whose error still carries data an agent should read, such as which ids were not found, sets it here.

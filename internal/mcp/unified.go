@@ -84,6 +84,8 @@ type FetchInput struct {
 	IDs     []string `json:"ids,omitempty" jsonschema:"Up to 10 ids to read at once, instead of id"`
 	Section string   `json:"section,omitempty" jsonschema:"For a knowledge entry: read only the write-up section with this heading"`
 	Offset  int      `json:"offset,omitempty" jsonschema:"For a knowledge entry: character offset into the write-up, from a previous answer"`
+	// room is what each item of a batch may take, when that is less than all of it
+	room int
 }
 
 // FetchedItem follows the shape ChatGPT's fetch contract names: id, title, text, url and metadata.
@@ -635,6 +637,7 @@ func (tc *ToolContext) fetch(ctx context.Context, req *mcpsdk.CallToolRequest, i
 		if origin.IsAssistant(ctx) && len(ids) > 1 {
 			// What a short item leaves goes to those after it
 			budget = left / (len(ids) - i)
+			in.room = budget
 		}
 		item, hint, err := tc.fetchOne(ctx, req, strings.TrimSpace(ref), in)
 		switch {
@@ -825,7 +828,7 @@ func (tc *ToolContext) assetItem(ctx context.Context, req *mcpsdk.CallToolReques
 		}
 	}
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-	item.Text = tc.assetCard(ctx, a)
+	item.Text = tc.assetCard(ctx, a, in.room)
 	if tc.stale(ctx, a.ID) {
 		item.Metadata["stale"] = "true"
 	}
