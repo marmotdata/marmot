@@ -8,6 +8,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/crypto"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 // EncryptConfig encrypts sensitive fields in a plugin config using the ConfigSpec, including fields nested inside object fields
@@ -34,6 +35,9 @@ func decryptConfig(config map[string]interface{}, configSpec []pluginsdk.ConfigF
 		}
 		decrypted, err := encryptor.DecryptString(value)
 		if err != nil && !asSpelled {
+			if crypto.LooksEncrypted(value) {
+				log.Warn().Str("setting", path).Msg("A stored secret cannot be decrypted and is used as it is. If the source refuses it, enter it again in the pipeline")
+			}
 			return value, nil
 		}
 		if err != nil {
