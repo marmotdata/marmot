@@ -356,5 +356,9 @@ chart-test:
 chart-upgrade-test:
 	./.github/chart-upgrade.sh
 
+# What the admission policy of charts/marmot-kubernetes-tools admits, on a kind cluster it makes and removes. Needs kind, kubectl, helm and Docker. IMAGE names another Kubernetes version, such as kindest/node:v1.30.13.
+chart-tools-policy-test:
+	./.github/chart-tools-policy.sh $(IMAGE)
+
 chart-lint:
 	docker run ${DOCKER_ARGS} --env GIT_SAFE_DIR="true" --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts quay.io/helmpack/chart-testing:v3.15.0@sha256:54317f2d93730ea9ca1236e3d79cd95d74110b8d733b6ab124e5829209b5f4e4 /charts/.github/lint.sh
