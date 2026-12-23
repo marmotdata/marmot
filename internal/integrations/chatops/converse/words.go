@@ -1,0 +1,99 @@
+package converse
+
+import (
+	"encoding/json"
+	"errors"
+
+	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/integrations/chat"
+)
+
+// What the bot says itself, in the markup of package chat.
+const (
+	tryLater      = "Something went wrong. Try again in a minute."
+	interrupted   = "This answer was interrupted. Ask again."
+	secretRefused = "That message looks like it holds a password, key or token, so I did not save it or send it to a model. Please delete it here and change the secret."
+	mentionAgain  = "_To go on, mention me again in this thread._"
+)
+
+func command(provider string) string {
+	if provider == chat.ProviderTelegram {
+		return "/start"
+	}
+	return "/marmot link"
+}
+
+func howToStart(provider string) string {
+	return "Link your account first, so that Marmot knows who you are. Make a code in Marmot under Account, Chat accounts, then send it here with " + chat.CodeSpan(command(provider)) + "."
+}
+
+func help(provider string) string {
+	where := "Send me a direct message, or mention me in a channel where Marmot answers."
+	if provider == chat.ProviderSlack {
+		where += " In a channel, mention me each time: I do not hear other messages in the thread."
+	}
+	return "Ask me about your data, who owns it or what it feeds. " + where
+}
+
+// refusal is what the person reads when the assistant did not take their message or their decision.
+func refusal(err error) string {
+	var r *assistant.Refusal
+	if errors.As(err, &r) {
+		return chat.Escape(r.Message)
+	}
+	for _, w := range []struct {
+		err  error
+		text string
+	}{
+		{assistant.ErrBusy, "Marmot is still answering in this conversation."},
+		{assistant.ErrRateLimited, "You are sending messages quickly. Wait a moment and try again."},
+		{assistant.ErrLimitExceeded, "Marmot has reached this instance's limit for now. Try again later."},
+		{assistant.ErrNoModel, "No model is connected, so Marmot cannot answer."},
+		{assistant.ErrNoDefault, "No model is chosen for chat, so Marmot cannot answer."},
+		{assistant.ErrContextTooSmall, "The connected model does not have room for Marmot's instructions."},
+		{assistant.ErrSecretRefused, secretRefused},
+		{assistant.ErrInvalid, "That message cannot be sent. It may be too long."},
+		{assistant.ErrActionClosed, "That change was already decided or has expired."},
+		{assistant.ErrNotFound, "That is no longer there."},
+		{assistant.ErrReauthRequired, "Open this change in Marmot to decide it: it needs a recent sign-in."},
+		{errNotNow, "Marmot cannot answer you here now. Sign in to Marmot to see what is wrong with your account, or ask an administrator."},
+	} {
+		if errors.Is(err, w.err) {
+			return w.text
+		}
+	}
+	return tryLater
+}
+
+// wentWrong is an error the assistant shows in a conversation, as the web's panel words it. Some come with words of their own.
+func wentWrong(body json.RawMessage) string {
+	var e struct {
+		Code string `json:"code"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(body, &e) != nil {
+		return tryLater
+	}
+	if e.Text != "" {
+		return chat.Escape(e.Text)
+	}
+	switch e.Code {
+	case "too_long":
+		return "That took too many steps, so Marmot stopped. Try a narrower question."
+	case "cut_off":
+		return "The model reached the most it can write at once before it finished. Ask for one thing at a time."
+	case "refused":
+		return "Marmot cannot help with that."
+	case "model_busy":
+		return "Marmot is busy. Try again in a minute."
+	case "stopped":
+		return interrupted
+	case "no_model":
+		return refusal(assistant.ErrNoModel)
+	case "no_default":
+		return refusal(assistant.ErrNoDefault)
+	case "context_too_small":
+		return refusal(assistant.ErrContextTooSmall)
+	}
+	return "Marmot could not finish that answer. Try again."
+}

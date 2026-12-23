@@ -1,0 +1,395 @@
+// Package converse is Marmot in conversation on a chat platform: it answers what people ask a bot, with the assistant, and has them decide on changes with buttons. Who a chat account is and where Marmot answers are chatops' to say, and what a person may read or change is decided where it always is: every turn goes through the assistant with a token that is the person's own, held to the channel's audience.
+package converse
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/ratelimit"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/integrations/chat"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
+)
+
+const (
+	// maxTurns is how many answers one replica writes at once.
+	maxTurns = 32
+	// accountPerMinute and channelPerMinute bound what one chat account and one channel may send before the assistant is asked anything.
+	accountPerMinute = 20
+	channelPerMinute = 60
+	// hintEvery is how often one account is told the same thing about how to use the bot.
+	hintEvery = 10 * time.Minute
+	// openFor is how long a conversation without threads stays the one a message belongs to.
+	openFor = 12 * time.Hour
+	// replyWait bounds sending a short reply, rate limits included.
+	replyWait = 30 * time.Second
+	// finishWait bounds showing the end of an answer after its turn.
+	finishWait = 2 * time.Minute
+)
+
+// Bots is what the package needs of chatops.Service.
+type Bots interface {
+	// LinkedUser returns the user a chat account is linked to, or an error wrapping chatops.ErrNotLinked.
+	LinkedUser(ctx context.Context, actor chat.Actor) (*user.User, auth.Principal, error)
+	AnswersIn(ctx context.Context, connectionID, channelID string) (*chatops.Destination, error)
+	Credentials(ctx context.Context, connectionID string) (*chat.Credentials, chat.Platform, error)
+	URL(ctx context.Context, connectionID, path string) string
+}
+
+// Assistant is what it needs of assistant.Service.
+type Assistant interface {
+	Send(ctx context.Context, c assistant.Caller, id, text string, page *assistant.PageContext, sink assistant.Sink) error
+}
+
+// Tokens issues the token a chat turn acts with. It is auth.Service.
+type Tokens interface {
+	GenerateChatToken(ctx context.Context, u *user.User, audienceTeamID string, ttl time.Duration) (string, error)
+}
+
+// Deps are what the service is built on.
+type Deps struct {
+	DB        *pgxpool.Pool
+	Bots      Bots
+	Assistant Assistant
+	Tokens    Tokens
+	// Authenticate returns who a chat token acts as, with every check a request gets, or a status other than 200. It is common.AuthenticateChatToken.
+	Authenticate func(ctx context.Context, token string) (auth.Principal, auth.Credential, int)
+	Audience     auth.AudienceResolver
+}
+
+// Service answers people in chat. It is a chatops.Conversation.
+type Service struct {
+	deps  Deps
+	store *store
+	now   func() time.Time
+
+	accounts *ratelimit.Limiter
+	channels *ratelimit.Limiter
+	hints    *hints
+	turns    chan struct{}
+
+	// base ends when the service closes, and every turn with it.
+	base   context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+	mu     sync.Mutex
+	closed bool
+
+	// orphansEvery is how often the listening replica looks for answers another left unfinished, shorter in tests.
+	orphansEvery time.Duration
+}
+
+var _ chatops.Conversation = (*Service)(nil)
+
+// New returns the service. Give it to chatops.Service.SetConversation, and call Close when the server stops.
+func New(deps Deps) *Service {
+	s := &Service{
+		deps: deps, store: &store{db: deps.DB}, now: time.Now,
+		accounts: ratelimit.New(accountPerMinute, accountPerMinute), channels: ratelimit.New(channelPerMinute, channelPerMinute),
+		hints: &hints{said: map[string]time.Time{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute,
+	}
+	s.base, s.cancel = context.WithCancel(context.Background())
+	return s
+}
+
+// Close stops every turn, says so in chat and waits for that until ctx ends.
+func (s *Service) Close(ctx context.Context) {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	s.cancel()
+	done := make(chan struct{})
+	go func() { s.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		log.Warn().Msg("Some answers in chat were not finished before Marmot stopped")
+	}
+}
+
+// start runs f apart from the event that asked for it. It is false once the service is closed.
+func (s *Service) start(f func(ctx context.Context)) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
+	s.wg.Go(func() { f(s.base) })
+	return true
+}
+
+// errClosed leaves a message for whichever replica listens next.
+var errClosed = errors.New("the server is stopping")
+
+// place is where in chat something happens.
+type place struct {
+	connectionID string
+	target       chat.Target
+	direct       bool
+	actor        chat.Actor
+}
+
+func (p place) account() string {
+	return p.actor.Provider + " " + p.actor.WorkspaceID + " " + p.actor.UserID
+}
+
+// Message implements chatops.Conversation. It finds out who asks and which conversation it belongs to, holds that conversation and leaves the answer to a turn of its own.
+func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbound) error {
+	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
+	now := s.now()
+	if !s.accounts.Allow(at.account(), now) || !in.Direct && !s.channels.Allow(connectionID+" "+in.Target.ChannelID, now) {
+		return s.hint(at, "fast", time.Minute, "You are sending messages quickly. Wait a minute and try again.")
+	}
+	u, _, err := s.deps.Bots.LinkedUser(ctx, in.Actor)
+	if errors.Is(err, chatops.ErrNotLinked) {
+		return s.hint(at, "link", hintEvery, howToStart(in.Actor.Provider))
+	}
+	if err != nil {
+		return err
+	}
+	who := audience{}
+	if !in.Direct {
+		if who, err = s.audience(ctx, connectionID, in.Target.ChannelID); errors.Is(err, errNoAnswers) {
+			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, "Marmot does not answer in this channel. Ask me here in a direct message, or ask a Marmot administrator to connect the channel to a team.")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if in.Text == "" {
+		return s.say(at, "I can only read text, and there was none in that message.")
+	}
+	// Checked here as well as by the assistant, so that nothing of it goes any further.
+	if llm.CheckNoSecrets(in.Text) != nil {
+		return s.say(at, secretRefused)
+	}
+	key, about, err := s.threadOf(ctx, connectionID, in)
+	if err != nil {
+		return err
+	}
+	t, err := s.store.open(ctx, threadKey{connectionID: connectionID, channelID: in.Target.ChannelID, key: key, userID: u.ID}, who, now, in.ThreadKey == "" && in.Direct)
+	if errors.Is(err, errThreadBusy) {
+		return s.say(at, "I am still working on your last message here.")
+	}
+	if err != nil {
+		return err
+	}
+	page := about
+	if q := s.quoted(ctx, in); q != nil {
+		page = q
+	}
+	turn := &turn{s: s, at: at, user: u, audience: who, thread: t, first: t.conversationID == ""}
+	if !s.start(func(ctx context.Context) {
+		turn.run(ctx, func(ctx context.Context, c assistant.Caller, sink assistant.Sink) error {
+			return s.deps.Assistant.Send(ctx, c, t.conversationID, in.Text, page, sink)
+		})
+	}) {
+		s.store.release(context.WithoutCancel(ctx), t, now)
+		return errClosed
+	}
+	return nil
+}
+
+// threadOf is the key of the thread a message belongs to. A platform's own thread comes first, then the message it replies to, then a direct message's one open conversation, and anything else starts a thread. about is the agent run a message replies to the report of.
+func (s *Service) threadOf(ctx context.Context, connectionID string, in chat.Inbound) (key string, about *assistant.PageContext, err error) {
+	var p *post
+	if in.ReplyTo != "" {
+		if p, err = s.store.post(ctx, connectionID, in.Target.ChannelID, in.ReplyTo); err != nil {
+			return "", nil, err
+		}
+		if p != nil && p.kind == kindReport && p.refersTo != "" {
+			about = &assistant.PageContext{Kind: "agent run", ID: p.refersTo, Title: "The agent report they reply to"}
+		}
+	}
+	switch {
+	case in.ThreadKey != "":
+		return in.ThreadKey, about, nil
+	case p != nil && p.kind == kindAnswer && p.threadKey != "":
+		return p.threadKey, about, nil
+	case about != nil:
+		return in.ReplyTo, about, nil
+	case in.Direct:
+		return "", nil, nil
+	}
+	return in.MessageID, nil, nil
+}
+
+// quoted is what someone else wrote, as something the person looks at: the model reads it as data. Text by anyone who is not linked to Marmot is dropped, and so is text with a secret in it.
+func (s *Service) quoted(ctx context.Context, in chat.Inbound) *assistant.PageContext {
+	q := in.Quoted
+	if q == nil || q.Text == "" || q.Actor.UserID == "" {
+		return nil
+	}
+	if q.Actor.WorkspaceID == "" {
+		q.Actor.WorkspaceID = in.Actor.WorkspaceID
+	}
+	if _, _, err := s.deps.Bots.LinkedUser(ctx, q.Actor); err != nil || llm.CheckNoSecrets(q.Text) != nil {
+		return nil
+	}
+	return &assistant.PageContext{Kind: "message by someone else", Title: "A message they replied to or forwarded", Detail: q.Text}
+}
+
+// Command implements chatops.Conversation.
+func (s *Service) Command(ctx context.Context, connectionID string, cmd chat.Command) chat.Outgoing {
+	reply := func(text string) chat.Outgoing {
+		out := chat.Outgoing{Text: text}
+		if !cmd.Direct {
+			out.OnlyTo = cmd.Actor.UserID
+		}
+		return out
+	}
+	u, _, err := s.deps.Bots.LinkedUser(ctx, cmd.Actor)
+	if errors.Is(err, chatops.ErrNotLinked) {
+		return reply(howToStart(cmd.Actor.Provider))
+	}
+	if err != nil {
+		log.Error().Err(err).Msg("Reading who sent a chat command failed")
+		return reply(tryLater)
+	}
+	if cmd.Name != chat.CommandNew {
+		return reply(help(cmd.Actor.Provider))
+	}
+	if cmd.Actor.Provider == chat.ProviderSlack {
+		return reply("Each new message you send me starts a new conversation. To go on with one, reply in its thread.")
+	}
+	if cmd.ThreadKey == "" && !cmd.Direct {
+		return reply("Mention me in a new message to start a new conversation.")
+	}
+	if err := s.store.forget(ctx, threadKey{connectionID: connectionID, channelID: cmd.Target.ChannelID, key: cmd.ThreadKey, userID: u.ID}); err != nil {
+		log.Error().Err(err).Msg("Starting a new conversation in chat failed")
+		return reply(tryLater)
+	}
+	return reply("Your next message starts a new conversation.")
+}
+
+// Press implements chatops.Conversation.
+func (s *Service) Press(context.Context, string, chat.Press) chat.PressResult {
+	return chat.PressResult{Reply: "That button no longer does anything."}
+}
+
+// TookOver implements chatops.Conversation. Answers another replica left half written are closed once nothing holds their conversation, which may be a while after it stopped.
+func (s *Service) TookOver(ctx context.Context) {
+	s.start(func(base context.Context) {
+		for ctx.Err() == nil && base.Err() == nil {
+			s.closeOrphans(ctx)
+			wait, cancel := context.WithCancel(ctx)
+			stop := context.AfterFunc(base, cancel)
+			_ = chat.Sleep(wait, s.orphansEvery)
+			stop()
+			cancel()
+		}
+	})
+}
+
+func (s *Service) closeOrphans(ctx context.Context) {
+	posts, err := s.store.orphans(ctx, s.now())
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Warn().Err(err).Msg("Looking for unfinished answers in chat failed")
+		}
+		return
+	}
+	for _, p := range posts {
+		creds, platform, err := s.deps.Bots.Credentials(ctx, p.connectionID)
+		if err == nil {
+			err = chat.Retry(ctx, replyWait, func(ctx context.Context) error {
+				return platform.Edit(ctx, creds, p.ref(), chat.Outgoing{Text: interrupted})
+			})
+			err = chatops.Clean(creds, err)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil && !errors.Is(err, chat.ErrGone) {
+			log.Warn().Err(err).Msg("Closing an unfinished answer in chat failed")
+		}
+		// Tried once: a message that cannot be edited now is unlikely to be later
+		if err := s.store.finished(ctx, p.connectionID, []chat.Ref{p.ref()}); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("Recording a closed answer in chat failed")
+		}
+	}
+}
+
+// say sends a short reply that only the person who wrote sees. It is sent apart from the event, which waits for nothing.
+func (s *Service) say(at place, text string) error {
+	if !s.start(func(ctx context.Context) {
+		if err := s.send(ctx, at, text); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Str("connection_id", at.connectionID).Msg("Replying in chat failed")
+		}
+	}) {
+		return errClosed
+	}
+	return nil
+}
+
+func (s *Service) send(ctx context.Context, at place, text string) error {
+	creds, platform, err := s.deps.Bots.Credentials(ctx, at.connectionID)
+	if err != nil {
+		return err
+	}
+	out := chat.Outgoing{Text: text, LinkBase: s.deps.Bots.URL(ctx, at.connectionID, "")}
+	if !at.direct {
+		out.OnlyTo = at.actor.UserID
+	}
+	return chatops.Clean(creds, chat.Retry(ctx, replyWait, func(ctx context.Context) error {
+		_, err := platform.Send(ctx, creds, at.target, out)
+		return err
+	}))
+}
+
+// hint is say for what is worth telling one account only now and then.
+func (s *Service) hint(at place, what string, every time.Duration, text string) error {
+	if !s.hints.due(at.account()+" "+what, every, s.now()) {
+		return nil
+	}
+	return s.say(at, text)
+}
+
+// hints remembers what was said lately, on this replica alone: saying it twice after a restart does no harm.
+type hints struct {
+	mu   sync.Mutex
+	said map[string]time.Time
+}
+
+func (h *hints) due(key string, every time.Duration, now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if until, ok := h.said[key]; ok && now.Before(until) {
+		return false
+	}
+	for k, until := range h.said {
+		if !now.Before(until) {
+			delete(h.said, k)
+		}
+	}
+	h.said[key] = now.Add(every)
+	return true
+}
+
+// caller is who a turn acts for. It is built from the token alone, so what the person may do is worked out as for any request, and nothing but this function makes one.
+func (s *Service) caller(ctx context.Context, u *user.User, at place, who audience) (assistant.Caller, error) {
+	token, err := s.deps.Tokens.GenerateChatToken(ctx, u, who.teamID, auth.ChatTokenTTL)
+	if err != nil {
+		return assistant.Caller{}, err
+	}
+	p, cred, status := s.deps.Authenticate(ctx, token)
+	if status != http.StatusOK || p == nil {
+		return assistant.Caller{}, errNotNow
+	}
+	return assistant.Caller{
+		UserID: u.ID, Username: u.Username, Name: u.Name, Token: token, Principal: p, Credential: cred,
+		Via: assistant.Via{Surface: at.actor.Provider, AudienceTeamID: who.teamID, Direct: at.direct && who.teamID == ""},
+	}, nil
+}
+
+// errNotNow is for a person whose account Marmot would not let sign in as it stands, or a channel whose audience cannot be read.
+var errNotNow = errors.New("the person cannot use Marmot from here now")
