@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package chat takes Marmot's Slack app through a day's use on a Slack that is not one (fakes/slack): accounts are linked, a question is answered in a direct message and in a thread, someone approves a change of their own, and a change an agent asks for is refused to the person who may not approve it, approved by the pipeline's owner and undone. A question in a channel is answered with no more than the channel's team may see. The answers are scripted (fakes/model) and the agent's change is made by the test plugin faketools, which keeps a counter in a file.
+// Package chat takes Marmot's Slack app through a day's use on a Slack that is not one (fakes/slack): accounts are linked, a question is answered in a direct message and in a thread, someone approves a change of their own, and a change an agent asks for is refused to the person who may not approve it, claimed in a channel, approved by the pipeline's owner and undone. A question in a channel is answered with no more than the channel's team may see. The answers are scripted (fakes/model) and the agent's change is made by the test plugin faketools, which keeps a counter in a file.
 //
 // It starts its own Marmot, since the way to the fake is in the process's environment and a bot is heard by one Marmot only.
 package chat
@@ -36,6 +36,8 @@ const (
 	olive, alice, sam = "UOLIVE", "UALICE", "USAM"
 	oliveDM, aliceDM  = "DOLIVE", "DALICE"
 	channel           = "C1"
+	// changes is where the team hears of changes that wait.
+	changes = "C2"
 )
 
 // office is what every subtest shares.
@@ -70,7 +72,7 @@ func open(t *testing.T) *office {
 	target := harness.LoadTarget(t)
 	harness.RequireLocal(t, target)
 	fx.Up(t)
-	o := &office{slack: slack.Start(t, map[string]string{channel: "data-help"}), file: filepath.Join(t.TempDir(), "counter")}
+	o := &office{slack: slack.Start(t, map[string]string{channel: "data-help", changes: "data-changes"}), file: filepath.Join(t.TempDir(), "counter")}
 	if err := os.WriteFile(o.file, []byte("2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +82,7 @@ func open(t *testing.T) *office {
 		if !t.Failed() {
 			return
 		}
-		for _, c := range []string{channel, oliveDM, aliceDM} {
+		for _, c := range []string{channel, changes, oliveDM, aliceDM} {
 			for _, m := range o.slack.Shown(c) {
 				t.Logf("%s, %s: %s", c, m.User, m.Text)
 			}
@@ -139,6 +141,7 @@ func open(t *testing.T) *office {
 		}
 	}
 	o.admin.JSON(t, http.MethodPost, "/api/v1/teams/"+team.ID+"/chat-destinations", map[string]any{"connection_id": bot.ID, "channel_id": channel, "answers": true}, http.StatusCreated, nil)
+	o.admin.JSON(t, http.MethodPost, "/api/v1/teams/"+team.ID+"/chat-destinations", map[string]any{"connection_id": bot.ID, "channel_id": changes, "events": []string{"task_proposal"}}, http.StatusCreated, nil)
 	return o
 }
 
@@ -252,13 +255,19 @@ const (
 // approves has someone press Approve and waits for done. While the answer around a change is still being written Marmot says so and asks them to press again, so they do.
 func (o *office) approves(t *testing.T, user string, m slack.Message, done func() bool) {
 	t.Helper()
-	busy := func() int { return strings.Count(strings.Join(o.slack.Told(user), "\n"), "still working") }
-	n := busy()
-	o.slack.Press(user, m, "Approve")
-	harness.Until(t, patience, "what "+user+" approved being made", func() bool {
-		if now := busy(); now > n {
+	o.presses(t, user, m, "Approve", "still working", done)
+}
+
+// presses has someone press a button and waits for done, pressing again each time they are told what again says.
+func (o *office) presses(t *testing.T, user string, m slack.Message, label, again string, done func() bool) {
+	t.Helper()
+	told := func() int { return strings.Count(strings.Join(o.slack.Told(user), "\n"), again) }
+	n := told()
+	o.slack.Press(user, m, label)
+	harness.Until(t, patience, "what comes of "+user+" pressing "+label, func() bool {
+		if now := told(); now > n {
 			n = now
-			o.slack.Press(user, m, "Approve")
+			o.slack.Press(user, m, label)
 		}
 		return done()
 	})
@@ -306,6 +315,22 @@ func (o *office) ownChange(t *testing.T) {
 	}
 }
 
+// claims has olive press Claim on the change the channel was told of. The answer takes the message's place, so that nobody else presses it, and decides nothing. Marmot also edits the message now and then, so what is looked at is the answer itself. A press in the moment before Marmot has recorded its message finds no change, so she presses again.
+func (o *office) claims(t *testing.T) {
+	t.Helper()
+	waits := o.sees(t, changes, "asks for a change")
+	o.presses(t, olive, waits, "Claim", "That change is not there any more", func() bool {
+		return slices.ContainsFunc(o.slack.Shown(changes), func(m slack.Message) bool { return m.TS == waits.TS && m.Answer != nil })
+	})
+	left := o.said(t, changes, 1)[0].Answer
+	if _, open := left.Button("Claim"); open || !strings.Contains(left.Text, "is looking at it.") {
+		t.Errorf("the answer to Claim does not say who looks at the change, or lets others press it: %s", left.Raw)
+	}
+	harness.Until(t, patience, "olive being told that the change is hers to look at", func() bool {
+		return strings.Contains(strings.Join(o.slack.Told(olive), "\n"), "It is yours to look at.")
+	})
+}
+
 func (o *office) agentChange(t *testing.T) {
 	var agent struct {
 		ID string `json:"id"`
@@ -320,6 +345,7 @@ func (o *office) agentChange(t *testing.T) {
 	o.alice.JSON(t, http.MethodPost, "/api/v1/tasks/"+agent.ID+"/runs", nil, http.StatusAccepted, nil)
 	asked := o.sees(t, oliveDM, "set to 7")
 	o.refuses(t, alice, asked, notTheirs)
+	o.claims(t)
 	o.holds(t, "2")
 
 	o.approves(t, olive, asked, func() bool {

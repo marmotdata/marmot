@@ -128,8 +128,12 @@ func TestRefusesWhatSlackWould(t *testing.T) {
 		t.Errorf("a private answer left %+v and told alice %q", m, told)
 	}
 	press(`{"text":"Done","replace_original":true}`)
-	if m, told := s.Shown("C1"), s.Told("UALICE"); len(m) != 1 || m[0].Text != "Done" || len(told) != 1 {
+	if m, told := s.Shown("C1"), s.Told("UALICE"); len(m) != 1 || m[0].Text != "Done" || m[0].Answer == nil || m[0].Answer.Text != "Done" || len(told) != 1 {
 		t.Errorf("an answer in place of the message left %+v and told alice %q", m, told)
+	}
+	call(t, c, BotToken, "chat.update", `{"channel":"C1","ts":"`+ts+`","text":"Later"}`)
+	if m := s.Shown("C1")[0]; m.Text != "Later" || m.Answer.Text != "Done" {
+		t.Errorf("an edit after the answer left %q and the answer %q", m.Text, m.Answer.Text)
 	}
 }
 

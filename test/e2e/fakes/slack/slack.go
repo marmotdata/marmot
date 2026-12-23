@@ -65,6 +65,8 @@ type Slack struct {
 type Message struct {
 	Channel, Thread, TS, User, Text string
 	Buttons                         []Button
+	// Answer is the message as an answer to a press that took its place left it, whatever was edited since.
+	Answer *Message
 	// Raw is what Marmot sent, with its blocks.
 	Raw string
 }
@@ -381,7 +383,11 @@ func (s *Slack) respond(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "message_not_found", http.StatusNotFound)
 		return
 	}
-	s.messages[i].Text, s.messages[i].Buttons, s.messages[i].Raw = in.Text, in.buttons(), string(raw)
+	m := s.messages[i]
+	m.Text, m.Buttons, m.Raw, m.Answer = in.Text, in.buttons(), string(raw), nil
+	left := m
+	m.Answer = &left
+	s.messages[i] = m
 	answer(w, map[string]any{"ok": true})
 }
 
