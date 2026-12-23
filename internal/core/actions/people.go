@@ -33,6 +33,8 @@ type Queryer interface {
 type Member struct {
 	ID       string
 	Username string
+	// Name is what the person is called, empty where an implementation does not say and then Username stands in.
+	Name string
 	// Admin may approve a destructive change alone when nobody else may approve it.
 	Admin bool
 	// Named is set for the people a rule names, themselves or through a team.
@@ -105,7 +107,7 @@ func (RolePeople) Members(ctx context.Context, q Queryer, pipelineID string, nam
 	users, teams := splitRefs(named)
 	rows, err := q.Query(ctx, `
 		WITH src AS (SELECT owner_user_id, owner_team_id FROM ingestion_schedules WHERE id::text = $1)
-		SELECT u.id::text, u.username, f.admin, f.named, u.active, u.created_at, u.updated_at
+		SELECT u.id::text, u.username, COALESCE(NULLIF(u.name, ''), u.username), f.admin, f.named, u.active, u.created_at, u.updated_at
 		FROM users u CROSS JOIN LATERAL (SELECT
 			EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
 				WHERE ur.user_id = u.id AND r.deleted_at IS NULL AND r.name = $4) AS admin,
@@ -122,7 +124,7 @@ func (RolePeople) Members(ctx context.Context, q Queryer, pipelineID string, nam
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Member, error) {
 		var m Member
-		err := r.Scan(&m.ID, &m.Username, &m.Admin, &m.Named, &m.Active, &m.CreatedAt, &m.ChangedAt)
+		err := r.Scan(&m.ID, &m.Username, &m.Name, &m.Admin, &m.Named, &m.Active, &m.CreatedAt, &m.ChangedAt)
 		return m, err
 	})
 }
@@ -150,8 +152,39 @@ const maxOthers = 50
 
 // approverRecord sets who could approve p when it was first planned against everyone who may now, which all lists with deactivated accounts marked.
 func approverRecord(ctx context.Context, q Queryer, p *Proposal, all []Member) (*ApproverRecord, error) {
+	o, err := readOthers(ctx, q, activeIDs(all))
+	if err != nil {
+		return nil, err
+	}
+	return recordOf(p, all, o), nil
+}
+
+// approverRecord is approverRecord for one change of a list.
+func (f *facts) approverRecord(ctx context.Context, p *Proposal, all []Member) (*ApproverRecord, error) {
+	ids := activeIDs(all)
+	key := strings.Join(ids, ",")
+	o, ok := f.list.others[key]
+	if !ok {
+		var err error
+		if o, err = readOthers(ctx, f.s.db, ids); err != nil {
+			return nil, err
+		}
+		f.list.others[key] = o
+	}
+	return recordOf(p, all, o), nil
+}
+
+func activeIDs(all []Member) []string {
+	ids := make([]string, 0, len(all))
+	for _, m := range active(all) {
+		ids = append(ids, m.ID)
+	}
+	return ids
+}
+
+func recordOf(p *Proposal, all []Member, o otherAccounts) *ApproverRecord {
 	pool := active(all)
-	rec := &ApproverRecord{WhenPlanned: append([]Account{}, p.planned...), Now: accounts(pool), Joined: []Account{}, Left: []Account{}, Deactivated: []Account{}, Others: []Account{}}
+	rec := &ApproverRecord{WhenPlanned: append([]Account{}, p.planned...), Now: accounts(pool), Joined: []Account{}, Left: []Account{}, Deactivated: []Account{}, Others: append([]Account{}, o.list...), OtherCount: o.count}
 	for _, a := range rec.Now {
 		if !slices.ContainsFunc(p.planned, func(b Account) bool { return b.ID == a.ID }) {
 			rec.Joined = append(rec.Joined, a)
@@ -162,31 +195,39 @@ func approverRecord(ctx context.Context, q Queryer, p *Proposal, all []Member) (
 			rec.Left = append(rec.Left, a)
 		}
 	}
-	ids := make([]string, 0, len(pool))
 	for _, m := range all {
-		if m.Active {
-			ids = append(ids, m.ID)
-		} else {
+		if !m.Active {
 			rec.Deactivated = append(rec.Deactivated, m.account())
 		}
 	}
+	return rec
+}
+
+// otherAccounts are the newest of the people who may not approve, and how many there are.
+type otherAccounts struct {
+	list  []Account
+	count int
+}
+
+func readOthers(ctx context.Context, q Queryer, approvers []string) (otherAccounts, error) {
+	var out otherAccounts
 	rows, err := q.Query(ctx, `
 		SELECT u.id::text, u.username, u.created_at, COUNT(*) OVER () FROM users u WHERE u.active AND u.username <> ALL($1) AND NOT (u.id::text = ANY($2))
 			AND NOT EXISTS (SELECT 1 FROM user_invites ui WHERE ui.user_id = u.id)
-		ORDER BY u.created_at DESC, u.id LIMIT $3`, reservedUsernames, ids, maxOthers)
+		ORDER BY u.created_at DESC, u.id LIMIT $3`, reservedUsernames, approvers, maxOthers)
 	if err != nil {
-		return nil, fmt.Errorf("reading who may not approve: %w", err)
+		return out, fmt.Errorf("reading who may not approve: %w", err)
 	}
 	var a Account
-	if _, err := pgx.ForEachRow(rows, []any{&a.ID, &a.Username, &a.CreatedAt, &rec.OtherCount}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&a.ID, &a.Username, &a.CreatedAt, &out.count}, func() error {
 		got := a
 		got.CreatedAt = got.CreatedAt.UTC()
-		rec.Others = append(rec.Others, got)
+		out.list = append(out.list, got)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("reading who may not approve: %w", err)
+		return out, fmt.Errorf("reading who may not approve: %w", err)
 	}
-	return rec, nil
+	return out, nil
 }
 
 func accounts(ms []Member) []Account {

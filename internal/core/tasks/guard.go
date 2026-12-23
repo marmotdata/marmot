@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
@@ -13,14 +14,78 @@ import (
 )
 
 // Guard is what tasks add to the actions service's own checks on what a task run asks for. It has to be set for actions.OriginTaskRun, or everything task runs ask for is refused.
-func (s *Service) Guard() actions.Guard { return taskGuard{s} }
+func (s *Service) Guard() actions.Guard { return taskGuard{svc: s} }
 
 // taskGuard holds a change to the task as it is now: a task that was deleted, paused, stopped from acting, saved to run as someone else or no longer bound to the tool has no say left, whoever approves. Who a change that names people waits on is its Approvers.
-type taskGuard struct{ svc *Service }
+type taskGuard struct {
+	svc *Service
+	// memo is set for a list only.
+	memo *guardMemo
+}
+
+// guardMemo keeps what showing a list of changes asks of the same agents and people again and again.
+type guardMemo struct {
+	tasks map[string]*Task
+	acts  map[actsKey]actsFact
+	// named is which of the people named count, by what checkNamed goes by.
+	named map[string][]actions.ApproverRef
+}
+
+type actsKey struct{ ownerType, ownerID, runAsType, runAsID string }
+
+type actsFact struct {
+	id  Identity
+	err error
+}
+
+// ForList implements actions.ListGuard, reading the agents that asked for ps at once. If that fails each is read when it is asked about.
+func (g taskGuard) ForList(ctx context.Context, ps []*actions.Proposal) actions.Guard {
+	g.memo = &guardMemo{tasks: map[string]*Task{}, acts: map[actsKey]actsFact{}, named: map[string][]actions.ApproverRef{}}
+	var ids []string
+	for _, p := range ps {
+		if p.TaskID != "" && p.UndoOf == "" && !slices.Contains(ids, p.TaskID) {
+			ids = append(ids, p.TaskID)
+		}
+	}
+	found, err := g.svc.store.tasksByID(ctx, ids)
+	if err != nil {
+		return g
+	}
+	if err := g.svc.withBindings(ctx, slices.Collect(maps.Values(found))); err == nil {
+		g.memo.tasks = found
+	}
+	return g
+}
+
+func (g taskGuard) task(ctx context.Context, id string) (*Task, error) {
+	if g.memo != nil {
+		if t := g.memo.tasks[id]; t != nil {
+			return t, nil
+		}
+	}
+	return g.svc.taskWithBindings(ctx, id)
+}
+
+func (g taskGuard) actsAs(ctx context.Context, t *Task) (Identity, error) {
+	if g.memo == nil {
+		return g.svc.actsAs(ctx, t.Owner, t.RunAs)
+	}
+	key := actsKey{runAsType: t.RunAs.Type, runAsID: t.RunAs.ID}
+	if t.Owner != nil {
+		key.ownerType, key.ownerID = t.Owner.Type, t.Owner.ID
+	}
+	f, ok := g.memo.acts[key]
+	if !ok {
+		f.id, f.err = g.svc.actsAs(ctx, t.Owner, t.RunAs)
+		g.memo.acts[key] = f
+	}
+	return f.id, f.err
+}
 
 var (
 	_ actions.Guard      = taskGuard{}
 	_ actions.TaskReader = taskGuard{}
+	_ actions.ListGuard  = taskGuard{}
 )
 
 func guardRefusal(format string, args ...any) error {
@@ -35,7 +100,7 @@ func (g taskGuard) Allowed(ctx context.Context, p *actions.Proposal) error {
 	if p.TaskID == "" {
 		return guardRefusal("the agent that asked for it is gone")
 	}
-	t, err := g.svc.taskWithBindings(ctx, p.TaskID)
+	t, err := g.task(ctx, p.TaskID)
 	if errors.Is(err, ErrNotFound) {
 		return guardRefusal("the agent that asked for it is gone")
 	}
@@ -62,7 +127,7 @@ func (g taskGuard) Allowed(ctx context.Context, p *actions.Proposal) error {
 	if err := withinBinding(b, p.Params); err != nil {
 		return guardRefusal("%v", err)
 	}
-	id, err := g.svc.actsAs(ctx, t.Owner, t.RunAs)
+	id, err := g.actsAs(ctx, t)
 	var lost *ownerLostAccount
 	if errors.As(err, &lost) {
 		return guardRefusal("the agent's owner may no longer run agents as the service account %s", t.RunAs.Name)
@@ -79,12 +144,20 @@ func (g taskGuard) Allowed(ctx context.Context, p *actions.Proposal) error {
 	return nil
 }
 
+// askedBy reads an agent through q, which is the transaction of whatever is being decided.
+func (g taskGuard) askedBy(ctx context.Context, q actions.Queryer, id string) (*Task, error) {
+	if g.memo != nil && g.memo.tasks[id] != nil {
+		return g.memo.tasks[id], nil
+	}
+	return scanTask(q.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1`, id))
+}
+
 // Approvers implements actions.Guard: those the agent names count while its owner, or they themselves, may approve for the pipeline. With nobody left to vouch for them, because the agent is gone, none does.
 func (g taskGuard) Approvers(ctx context.Context, q actions.Queryer, p *actions.Proposal) ([]actions.ApproverRef, error) {
 	if p.TaskID == "" {
 		return nil, nil
 	}
-	t, err := scanTask(q.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1`, p.TaskID))
+	t, err := g.askedBy(ctx, q, p.TaskID)
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil
 	}
@@ -92,14 +165,28 @@ func (g taskGuard) Approvers(ctx context.Context, q actions.Queryer, p *actions.
 		return nil, fmt.Errorf("reading the agent that asked for it: %w", err)
 	}
 	refs := make([]ApproverRef, 0, len(p.Approvers))
+	key := p.PipelineID + ">"
+	if t.Owner != nil {
+		key += t.Owner.Type + ":" + t.Owner.ID
+	}
 	for _, a := range p.Approvers {
 		refs = append(refs, ApproverRef{Type: a.Type, ID: a.ID})
+		key += "|" + a.Type + ":" + a.ID
+	}
+	if g.memo != nil {
+		if kept, ok := g.memo.named[key]; ok {
+			return kept, nil
+		}
 	}
 	n, err := g.svc.checkNamed(ctx, q, t.Owner, p.PipelineID, refs)
 	if err != nil {
 		return nil, err
 	}
-	return approverRefs(n.kept), nil
+	kept := approverRefs(n.kept)
+	if g.memo != nil {
+		g.memo.named[key] = kept
+	}
+	return kept, nil
 }
 
 // MayReadTask implements actions.TaskReader, by the rule that decides who may read what a task found.

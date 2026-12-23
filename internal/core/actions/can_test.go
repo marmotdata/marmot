@@ -254,3 +254,19 @@ func TestWhoAskedCanAlwaysWithdrawIt(t *testing.T) {
 	assert.Equal(t, StatusPending, h.reload(last.ID).Status)
 	h.logVerifies()
 }
+
+func TestAChangeNamesWhoItStillWaitsFor(t *testing.T) {
+	h := newHarness(t)
+	h.exec(`UPDATE users SET name = 'Alice Moss' WHERE username = 'alice'`)
+	h.exec(`UPDATE users SET name = '' WHERE username = 'admin'`)
+	p := h.propose(h.request("bob", "delete_deployment"))
+	assert.ElementsMatch(t, []string{"Alice Moss", "admin"}, h.reload(p.ID).WaitsFor, "by name, and by username where none is set")
+	_, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	half := h.reload(p.ID)
+	assert.Equal(t, []string{"admin"}, half.WaitsFor, "alice gave hers")
+	assert.Equal(t, "Alice Moss", half.Approvals[0].Name)
+	done, err := h.approve("admin", p.ID)
+	require.NoError(t, err)
+	assert.Empty(t, h.reload(done.ID).WaitsFor)
+}

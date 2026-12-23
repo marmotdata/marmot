@@ -43,6 +43,7 @@ class TestToolActionList(unittest.TestCase):
                             marmot.generated.models.actions_approval.ActionsApproval(
                                 approved_at = '',
                                 authenticated_at = '',
+                                name = '',
                                 user_id = '',
                                 username = '', )
                             ],
@@ -151,7 +152,10 @@ class TestToolActionList(unittest.TestCase):
                         undo_waiting = '',
                         undoable = True,
                         undone_by = '',
-                        version = '', )
+                        version = '',
+                        waits_for = [
+                            ''
+                            ], )
                     ],
                 limit = 56,
                 offset = 56,

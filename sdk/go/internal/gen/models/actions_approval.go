@@ -20,6 +20,9 @@ type ActionsApproval struct {
 	// authenticated at
 	AuthenticatedAt string `json:"authenticated_at,omitempty"`
 
+	// Name is what the person is called now, or their username when they set no name or are gone.
+	Name string `json:"name,omitempty"`
+
 	// user ID
 	UserID string `json:"user_id,omitempty"`
 

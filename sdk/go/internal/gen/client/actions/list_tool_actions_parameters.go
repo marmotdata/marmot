@@ -92,7 +92,7 @@ type ListToolActionsParams struct {
 
 	// Waiting.
 	//
-	// Only changes that wait for the approval of the person asking
+	// Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
 	Waiting *bool
 
 	HTTPClient *http.Client

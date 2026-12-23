@@ -92,7 +92,9 @@ test('a tool is named as its plugin titled it, or by its name on an older change
 });
 
 test('a change with some of its approvals says so', () => {
-	const some = change({ approvals: [{ user_id: 'u', username: 'ada', approved_at: '' }] });
+	const some = change({
+		approvals: [{ user_id: 'u', username: 'ada', name: 'Ada', approved_at: '' }]
+	});
 	assert.equal(pillOf('others', some).label, 'Partly approved');
 	assert.equal(pillOf('others', change()).label, 'Waiting on others');
 });

@@ -181,6 +181,9 @@ type ToolAction struct {
 
 	// Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.
 	Version string `json:"version,omitempty"`
+
+	// WaitsFor names the people whose approval it waits for now, apart from those who gave theirs. Empty once it is decided.
+	WaitsFor []string `json:"waits_for"`
 }
 
 // Validate validates this tool action

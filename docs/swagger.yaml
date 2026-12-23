@@ -8672,6 +8672,12 @@ definitions:
         description: Version names the plan someone is looking at. Approve takes it
           back, so nobody approves a plan they have not seen.
         type: string
+      waits_for:
+        description: WaitsFor names the people whose approval it waits for now, apart
+          from those who gave theirs. Empty once it is decided.
+        items:
+          type: string
+        type: array
     type: object
   ToolActionEventList:
     properties:
@@ -9340,6 +9346,10 @@ definitions:
       approved_at:
         type: string
       authenticated_at:
+        type: string
+      name:
+        description: Name is what the person is called now, or their username when
+          they set no name or are gone.
         type: string
       user_id:
         type: string
@@ -10598,7 +10608,8 @@ paths:
         in: query
         name: pipeline
         type: string
-      - description: Only changes that wait for the approval of the person asking
+      - description: Only changes the person asking may approve now. One on hold,
+          such as while its agent is paused or its runner is away, is left out
         in: query
         name: waiting
         type: boolean

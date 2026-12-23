@@ -243,17 +243,17 @@ func (s *Service) known(ctx context.Context, q Queryer, p *Proposal, who Person)
 	if err != nil {
 		return err
 	}
-	return s.knownTo(ctx, q, p, voters, who)
+	return knownTo(p, voters, who, func() error { return stillActive(ctx, q, who) })
 }
 
-func (s *Service) knownTo(ctx context.Context, q Queryer, p *Proposal, voters *electorate, who Person) error {
+func knownTo(p *Proposal, voters *electorate, who Person, isActive func() error) error {
 	if m, ok := find(active(voters.all), who.userID); ok && (m.counts || m.Admin) {
 		return nil
 	}
 	if !askedFor(p, who) {
 		return ErrNotFound
 	}
-	return stillActive(ctx, q, who)
+	return isActive()
 }
 
 func stillActive(ctx context.Context, q Queryer, who Person) error {
@@ -439,10 +439,10 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 }
 
 // mayAskUndo checks that who, whom orig is known to, is someone its undo would be known to: being named for a change is no say in undoing it.
-func (s *Service) mayAskUndo(ctx context.Context, orig *Proposal, who Person) error {
+func (f *facts) mayAskUndo(ctx context.Context, orig *Proposal, who Person) error {
 	undo := *orig
 	undo.UndoOf = orig.ID
-	err := s.known(ctx, s.db, &undo, who)
+	err := f.known(ctx, f.s.db, &undo, who)
 	if errors.Is(err, ErrNotFound) {
 		return fmt.Errorf("%w: undoing it is for whoever asked for it and those who may approve changes to %s without being named", ErrNotAllowed, orig.Source)
 	}
@@ -450,8 +450,8 @@ func (s *Service) mayAskUndo(ctx context.Context, orig *Proposal, who Person) er
 }
 
 // isInverse checks that tool is what the plugin declares undoes orig's, so what a plugin returned in an answer cannot be some other change under the name of an undo.
-func (s *Service) isInverse(ctx context.Context, orig *Proposal, tool string) error {
-	served, _, err := s.report(ctx, orig.Source)
+func (f *facts) isInverse(ctx context.Context, orig *Proposal, tool string) error {
+	served, _, err := f.report(ctx, orig.Source)
 	if err != nil {
 		return err
 	}

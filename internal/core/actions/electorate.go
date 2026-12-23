@@ -23,9 +23,12 @@ type electorate struct {
 //
 // It is asked again each time rather than saved, through the transaction that decides, so a right someone loses is lost at once.
 func (s *Service) electorate(ctx context.Context, q Queryer, p *Proposal) (*electorate, error) {
-	members := func(named []ApproverRef) ([]Member, error) {
+	return electorateOf(ctx, q, p, func(named []ApproverRef) ([]Member, error) {
 		return s.deps.People.Members(ctx, q, p.PipelineID, named)
-	}
+	}, s.guard)
+}
+
+func electorateOf(ctx context.Context, q Queryer, p *Proposal, members func([]ApproverRef) ([]Member, error), guard func(*Proposal) (Guard, error)) (*electorate, error) {
 	anyone := func() (*electorate, error) {
 		all, err := members(nil)
 		for i := range all {
@@ -43,7 +46,7 @@ func (s *Service) electorate(ctx context.Context, q Queryer, p *Proposal) (*elec
 	kept := []ApproverRef(nil)
 	if p.UndoOf == "" {
 		// Without a guard nothing here is approved or run, and turning it down is for those who may approve anyway.
-		if g, err := s.guard(p); err == nil {
+		if g, err := guard(p); err == nil {
 			if kept, err = g.Approvers(ctx, q, alike(p)); err != nil {
 				return nil, fmt.Errorf("working out who may still approve a change: %w", err)
 			}
@@ -131,9 +134,13 @@ func (s *Service) namedFor(ctx context.Context, userID string, f Filter) ([]stri
 	if err != nil {
 		return nil, fmt.Errorf("reading who changes wait on: %w", err)
 	}
-	out := []string{}
+	asked := make([]*Proposal, 0, len(groups))
 	for _, g := range groups {
-		voters, err := s.electorate(ctx, s.db, g.p)
+		asked = append(asked, g.p)
+	}
+	facts, out := s.listFacts(ctx, asked), []string{}
+	for _, g := range groups {
+		voters, err := facts.electorate(ctx, g.p)
 		if err != nil {
 			return nil, err
 		}

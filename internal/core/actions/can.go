@@ -140,7 +140,7 @@ func (s *Service) can(ctx context.Context, who Person, notSignedIn error, ids []
 	if err := loadApprovals(ctx, s.db, ps); err != nil {
 		return nil, err
 	}
-	f := s.facts()
+	f := s.listFacts(ctx, ps)
 	for _, p := range ps {
 		if notSignedIn != nil {
 			no := optionOf(nil, notSignedIn)
@@ -174,6 +174,97 @@ type facts struct {
 	tools     map[[2]string]toolFact
 	voters    map[string]*electorate
 	use       map[[2]string]error
+	// list is what only a list keeps between its changes, nil for an action, which asks for each of these again.
+	list *listFacts
+}
+
+type listFacts struct {
+	guards  map[OriginKind]Guard
+	reports map[string]reportFact
+	actives map[string]error
+	others  map[string]otherAccounts
+	members map[string][]Member
+}
+
+type reportFact struct {
+	served    *pluginserve.ServedTools
+	connected bool
+	err       error
+}
+
+// listFacts are facts for showing ps, so that what is asked of the database goes by how many pipelines, agents and people there are and not by how many changes.
+func (s *Service) listFacts(ctx context.Context, ps []*Proposal) *facts {
+	f := s.facts()
+	f.list = &listFacts{guards: map[OriginKind]Guard{}, reports: map[string]reportFact{}, actives: map[string]error{}, others: map[string]otherAccounts{}, members: map[string][]Member{}}
+	s.guardMu.RLock()
+	defer s.guardMu.RUnlock()
+	for kind, g := range s.guards {
+		if l, ok := g.(ListGuard); ok {
+			g = l.ForList(ctx, ps)
+		}
+		f.list.guards[kind] = g
+	}
+	return f
+}
+
+func (f *facts) guard(p *Proposal) (Guard, error) {
+	if f.list != nil {
+		if g := f.list.guards[p.OriginKind()]; g != nil {
+			return g, nil
+		}
+	}
+	return f.s.guard(p)
+}
+
+func (f *facts) report(ctx context.Context, pipeline string) (*pluginserve.ServedTools, bool, error) {
+	if f.list == nil {
+		return f.s.report(ctx, pipeline)
+	}
+	r, ok := f.list.reports[pipeline]
+	if !ok {
+		r.served, r.connected, r.err = f.s.report(ctx, pipeline)
+		f.list.reports[pipeline] = r
+	}
+	return r.served, r.connected, r.err
+}
+
+// known is whether who may see p, asked through q unless a list has it already.
+func (f *facts) known(ctx context.Context, q Queryer, p *Proposal, who Person) error {
+	if f.list == nil {
+		return f.s.known(ctx, q, p, who)
+	}
+	voters, err := f.electorate(ctx, p)
+	if err != nil {
+		return err
+	}
+	return knownTo(p, voters, who, func() error { return f.stillActive(ctx, q, who) })
+}
+
+// members is for a list. Each caller gets its own copy, since who counts differs between changes.
+func (f *facts) members(ctx context.Context, pipelineID string, named []ApproverRef) ([]Member, error) {
+	users, teams := splitRefs(named)
+	key := pipelineID + "|" + strings.Join(users, ",") + "|" + strings.Join(teams, ",")
+	all, ok := f.list.members[key]
+	if !ok {
+		var err error
+		if all, err = f.s.deps.People.Members(ctx, f.s.db, pipelineID, named); err != nil {
+			return nil, err
+		}
+		f.list.members[key] = all
+	}
+	return slices.Clone(all), nil
+}
+
+func (f *facts) stillActive(ctx context.Context, q Queryer, who Person) error {
+	if f.list == nil {
+		return stillActive(ctx, q, who)
+	}
+	err, ok := f.list.actives[who.userID]
+	if !ok {
+		err = stillActive(ctx, q, who)
+		f.list.actives[who.userID] = err
+	}
+	return err
 }
 
 type pipelineFact struct {
@@ -221,7 +312,10 @@ func (f *facts) tool(ctx context.Context, pipeline, tool string) (*servedTool, e
 	key := [2]string{pipeline, tool}
 	t, ok := f.tools[key]
 	if !ok {
-		t.sa, t.err = f.s.lookup(ctx, pipeline, tool)
+		served, connected, err := f.report(ctx, pipeline)
+		if t.err = err; err == nil {
+			t.sa, t.err = pick(served, connected, pipeline, tool)
+		}
 		f.tools[key] = t
 	}
 	return t.sa, t.err
@@ -254,14 +348,25 @@ func (f *facts) whyOff(ctx context.Context, p *Proposal) error {
 
 // electorate is read outside any transaction, for changes as they were saved.
 func (f *facts) electorate(ctx context.Context, p *Proposal) (*electorate, error) {
-	key, err := json.Marshal(alike(p))
+	of := alike(p)
+	if len(p.Approvers) == 0 {
+		// With nobody named it goes by the pipeline alone
+		of = &Proposal{PipelineID: p.PipelineID}
+	}
+	key, err := json.Marshal(of)
 	if err != nil {
 		return nil, err
 	}
 	if e := f.voters[string(key)]; e != nil {
 		return e, nil
 	}
-	e, err := f.s.electorate(ctx, f.s.db, p)
+	read := func(named []ApproverRef) ([]Member, error) {
+		return f.s.deps.People.Members(ctx, f.s.db, p.PipelineID, named)
+	}
+	if f.list != nil {
+		read = func(named []ApproverRef) ([]Member, error) { return f.members(ctx, p.PipelineID, named) }
+	}
+	e, err := electorateOf(ctx, f.s.db, p, read, f.guard)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +467,7 @@ func (f *facts) mayApprove(ctx context.Context, who Person, p *Proposal) (*serve
 	if err != nil {
 		return nil, err
 	}
-	if err := f.s.knownTo(ctx, f.s.db, p, voters, who); err != nil {
+	if err := knownTo(p, voters, who, func() error { return f.stillActive(ctx, f.s.db, who) }); err != nil {
 		return nil, err
 	}
 	return f.couldRun(ctx, p)
@@ -476,7 +581,7 @@ func (f *facts) mayReject(ctx context.Context, q Queryer, who Person, p *Proposa
 		if err := f.s.stopping(ctx, who); err != nil {
 			return err
 		}
-		if err := stillActive(ctx, q, who); err != nil {
+		if err := f.stillActive(ctx, q, who); err != nil {
 			return err
 		}
 	} else {
@@ -486,7 +591,7 @@ func (f *facts) mayReject(ctx context.Context, q Queryer, who Person, p *Proposa
 		if !who.approves {
 			return errMayNotApprove
 		}
-		if err := f.s.known(ctx, q, p, who); err != nil {
+		if err := f.known(ctx, q, p, who); err != nil {
 			return err
 		}
 	}
@@ -503,7 +608,7 @@ func (f *facts) mayReplan(ctx context.Context, who Person, p *Proposal) (*served
 	if err := f.s.mayPlan(ctx, who); err != nil {
 		return nil, err
 	}
-	if err := f.s.known(ctx, f.s.db, p, who); err != nil {
+	if err := f.known(ctx, f.s.db, p, who); err != nil {
 		return nil, err
 	}
 	if err := f.mayStillUse(ctx, ApproverUser, who.userID); err != nil {
@@ -545,10 +650,10 @@ func (f *facts) mayUndo(ctx context.Context, who Person, orig *Proposal) (*Propo
 	if err := f.s.mayPlan(ctx, who); err != nil {
 		return no(err)
 	}
-	if err := f.s.known(ctx, f.s.db, orig, who); err != nil {
+	if err := f.known(ctx, f.s.db, orig, who); err != nil {
 		return no(err)
 	}
-	if err := f.s.mayAskUndo(ctx, orig, who); err != nil {
+	if err := f.mayAskUndo(ctx, orig, who); err != nil {
 		return no(err)
 	}
 	if err := f.mayStillUse(ctx, ApproverUser, who.userID); err != nil {
@@ -569,7 +674,7 @@ func (f *facts) mayUndo(ctx context.Context, who Person, orig *Proposal) (*Propo
 	if err := f.mayRun(ctx, p); err != nil {
 		return no(err)
 	}
-	if err := f.s.isInverse(ctx, orig, undo.Action); err != nil {
+	if err := f.isInverse(ctx, orig, undo.Action); err != nil {
 		return no(err)
 	}
 	sa, err := f.runs(ctx, p)

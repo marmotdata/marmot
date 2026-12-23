@@ -57,14 +57,7 @@ export function askedBy(
 	return !!userId && (change.undo_of ? change.undo_asked_by_id : change.run_as.id) === userId;
 }
 
-/** The people who could approve the change when it was last planned, by username, as the log has them. */
-export function mayApprove(events: ChangeEvent[]): string[] {
-	return whenPlanned(events)
-		.map((a) => (typeof a === 'string' ? a : (a?.username ?? '')))
-		.filter(Boolean);
-}
-
-/** Whether someone was one of them. */
+/** Whether someone could approve the change when it was last planned, as the log has it. */
 export function couldApprove(events: ChangeEvent[], userId: string | null): boolean {
 	return !!userId && whenPlanned(events).some((a) => typeof a !== 'string' && a?.id === userId);
 }

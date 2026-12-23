@@ -55,7 +55,7 @@ type RejectRequest struct {
 // @Security BearerAuth
 // @Param status query string false "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone"
 // @Param pipeline query string false "Only changes to the pipeline with this ID"
-// @Param waiting query bool false "Only changes that wait for the approval of the person asking"
+// @Param waiting query bool false "Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
 // @Param search query string false "Only changes with this in their summary or target"
 // @Param limit query int false "At most this many, up to 100" default(25)
 // @Param offset query int false "Skip this many" default(0)
@@ -85,7 +85,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			invalid(w, "waiting must be true or false")
 			return
 		}
-		f.Waiting = waiting
+		f.Ready = waiting
 	}
 	if f.PipelineID = q.Get("pipeline"); f.PipelineID != "" && !isUUID(f.PipelineID) {
 		invalid(w, "pipeline must be a pipeline's ID")

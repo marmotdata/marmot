@@ -168,8 +168,8 @@ func loadApprovals(ctx context.Context, q Queryer, ps []*Proposal) error {
 		p.Approvals = []Approval{}
 	}
 	rows, err := q.Query(ctx, `
-		SELECT proposal_id, user_id, username, digest, authenticated_at, approved_at
-		FROM task_action_approvals WHERE proposal_id = ANY($1::uuid[]) ORDER BY approved_at, user_id`, ids)
+		SELECT a.proposal_id, a.user_id, a.username, COALESCE(NULLIF(u.name, ''), a.username), a.digest, a.authenticated_at, a.approved_at
+		FROM task_action_approvals a LEFT JOIN users u ON u.id = a.user_id WHERE a.proposal_id = ANY($1::uuid[]) ORDER BY a.approved_at, a.user_id`, ids)
 	if err != nil {
 		return fmt.Errorf("reading approvals: %w", err)
 	}
@@ -177,7 +177,7 @@ func loadApprovals(ctx context.Context, q Queryer, ps []*Proposal) error {
 		id string
 		a  Approval
 	)
-	_, err = pgx.ForEachRow(rows, []any{&id, &a.UserID, &a.Username, &a.digest, &a.AuthenticatedAt, &a.ApprovedAt}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &a.UserID, &a.Username, &a.Name, &a.digest, &a.AuthenticatedAt, &a.ApprovedAt}, func() error {
 		got := a
 		got.ApprovedAt, got.AuthenticatedAt = a.ApprovedAt.UTC(), a.AuthenticatedAt.UTC()
 		byID[id].Approvals = append(byID[id].Approvals, got)

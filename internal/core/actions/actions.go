@@ -68,6 +68,11 @@ type TaskReader interface {
 	MayReadTask(ctx context.Context, by auth.Principal, taskID string) (bool, error)
 }
 
+// ListGuard is what a Guard may also be, to answer for many changes at once without looking anything up more than once. What ForList returns is used for showing ps and is then thrown away: it never decides anything.
+type ListGuard interface {
+	ForList(ctx context.Context, ps []*Proposal) Guard
+}
+
 // Unguarded is the Guard of a caller with nothing to add, such as chat and MCP. Setting it says so on purpose, since a kind of origin with no guard is refused.
 type Unguarded struct{}
 
@@ -322,8 +327,10 @@ type UndoCall struct {
 
 // Approval is one person's approval.
 type Approval struct {
-	UserID          string    `json:"user_id"`
-	Username        string    `json:"username"`
+	UserID   string `json:"user_id"`
+	Username string `json:"username"`
+	// Name is what the person is called now, or their username when they set no name or are gone.
+	Name            string    `json:"name"`
 	AuthenticatedAt time.Time `json:"authenticated_at"`
 	ApprovedAt      time.Time `json:"approved_at"`
 
@@ -389,6 +396,8 @@ type Proposal struct {
 	ApprovalRule string `json:"approval_rule"`
 	// Approvers are the people and teams named to approve or, while it waits, those of them who still count. Empty means the pipeline's owner and the admins.
 	Approvers []ApproverRef `json:"approvers"`
+	// WaitsFor names the people whose approval it waits for now, apart from those who gave theirs. Empty once it is decided.
+	WaitsFor []string `json:"waits_for,omitempty"`
 	// Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.
 	Version string `json:"version"`
 	// ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.
@@ -543,7 +552,7 @@ func (f *facts) mayRun(ctx context.Context, p *Proposal) error {
 	if !on {
 		return f.whyOff(ctx, p)
 	}
-	g, err := f.s.guard(p)
+	g, err := f.guard(p)
 	if err != nil {
 		return err
 	}

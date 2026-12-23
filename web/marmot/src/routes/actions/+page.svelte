@@ -36,7 +36,6 @@
 
 	const PAGE_SIZE = 25;
 	const WAITING_SHOWN = 10;
-	const WAITING_REST = 100;
 	const REFRESH_MS = 30_000;
 
 	// What the filter offers, in the words the rows use, with the statuses each stands for
@@ -70,9 +69,7 @@
 
 	let filtered = $derived(!!(status || pipeline || search));
 	// A change is on the page once: what waits for the viewer stands on its own and is left out below, until they look for something, and then what they look for is all there is
-	let ready = $derived(waiting.filter((c) => phaseOf(c) === 'yours'));
-	let mine = $derived(filtered ? [] : ready.slice(0, WAITING_SHOWN));
-	let mineTotal = $derived(waitingTotal - (waiting.length - ready.length));
+	let mine = $derived(filtered ? [] : waiting);
 	let rest = $derived(rows.filter((r) => !mine.some((w) => w.id === r.id)));
 	let onlyMine = $derived(
 		!filtered && !loading && !error && total > 0 && total <= PAGE_SIZE && !rest.length
@@ -182,19 +179,6 @@
 		replaceState(url, page.state);
 	}
 
-	// The API counts a change on hold as waiting too, so where newer ones on hold leave too few that can be approved now, the older ones are asked for as well
-	async function waitingForViewer() {
-		const first = await listChanges({ waiting: true, limit: WAITING_SHOWN });
-		const short = first.actions.some((c) => phaseOf(c) !== 'yours');
-		if (!short || first.total <= first.actions.length) return first;
-		const older = await listChanges({
-			waiting: true,
-			limit: WAITING_REST,
-			offset: WAITING_SHOWN
-		});
-		return { ...first, actions: [...first.actions, ...older.actions] };
-	}
-
 	let turn = 0;
 	async function load(quiet = false) {
 		const mine = ++turn;
@@ -208,7 +192,7 @@
 					limit: PAGE_SIZE,
 					offset: (pageNumber - 1) * PAGE_SIZE
 				}),
-				waitingForViewer()
+				listChanges({ waiting: true, limit: WAITING_SHOWN })
 			]);
 			if (mine !== turn) return;
 			rows = all.actions;
@@ -285,7 +269,7 @@
 		{/if}
 
 		{#if mine.length}
-			<mm-panel heading={m.changes_state_yours()} count={mineTotal} padding="none">
+			<mm-panel heading={m.changes_state_yours()} count={waitingTotal} padding="none">
 				<mm-list aria-label={m.changes_state_yours()}>
 					{#each mine as c (c.id)}
 						<mm-list-item href={href(c)} secondary={about(c)}>
@@ -296,9 +280,9 @@
 						</mm-list-item>
 					{/each}
 				</mm-list>
-				{#if mineTotal > mine.length}
+				{#if waitingTotal > mine.length}
 					<mm-text variant="dense" tone="secondary" block class="more">
-						{m.changes_waiting_more({ count: mineTotal - mine.length })}
+						{m.changes_waiting_more({ count: waitingTotal - mine.length })}
 					</mm-text>
 				{/if}
 			</mm-panel>

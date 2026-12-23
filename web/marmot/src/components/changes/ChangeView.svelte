@@ -34,7 +34,6 @@
 		hasLongSummary,
 		isOpen,
 		isStarting,
-		mayApprove,
 		needs,
 		type Phase,
 		phaseOf,
@@ -333,7 +332,7 @@
 		if (!change) return '';
 		const named = approverNames(change);
 		if (named.length) return named.map(visible).join(', ');
-		const may = mayApprove(events).filter((u) => !change?.approvals.some((a) => a.username === u));
+		const may = change.waits_for ?? [];
 		return may.length
 			? m.changes_waits_for_named({ names: may.map(visible).join(', ') })
 			: m.changes_waits_for_default();
@@ -582,7 +581,7 @@
 										needed: change.approvals_required
 									})}
 									{#if change.approvals.length}
-										· {change.approvals.map((a) => visible(a.username)).join(', ')}
+										· {change.approvals.map((a) => visible(a.name || a.username)).join(', ')}
 									{/if}
 								</mm-description>
 							{/if}

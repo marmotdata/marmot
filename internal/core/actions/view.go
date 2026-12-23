@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 // Filter narrows a list.
@@ -23,8 +25,10 @@ type Filter struct {
 	Search string
 	// Waiting keeps only what the person looking may still approve.
 	Waiting bool
-	Limit   int
-	Offset  int
+	// Ready keeps of those only what they may approve now, which leaves out a change on hold. How many there are is then found by asking of each, since no query can say.
+	Ready  bool
+	Limit  int
+	Offset int
 
 	// id keeps one change only.
 	id string
@@ -204,7 +208,7 @@ func (s *Service) ListForTask(ctx context.Context, taskID string, f Filter) ([]*
 	if taskID == "" {
 		return nil, 0, errors.New("a task's changes need the task's id")
 	}
-	if f.Waiting {
+	if f.Waiting || f.Ready {
 		return nil, 0, errors.New("what waits for someone needs to know who is looking")
 	}
 	return s.list(ctx, viewer{task: taskID}, f)
@@ -218,6 +222,9 @@ func (s *Service) list(ctx context.Context, v viewer, f Filter) ([]*Proposal, in
 	}
 	if f.Limit <= 0 || f.Limit > 100 {
 		f.Limit = 25
+	}
+	if f.Ready {
+		return s.ready(ctx, v, f)
 	}
 	where, args, err := s.where(ctx, v, f)
 	if err != nil {
@@ -239,6 +246,59 @@ func (s *Service) list(ctx context.Context, v viewer, f Filter) ([]*Proposal, in
 	return out, total, s.present(ctx, v, out)
 }
 
+// ready lists what someone may approve now. All that waits for them is read, which is few: a change waits a day at most.
+func (s *Service) ready(ctx context.Context, v viewer, f Filter) ([]*Proposal, int, error) {
+	f.Waiting = true
+	where, args, err := s.where(ctx, v, f)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT `+proposalColumns+` FROM task_action_proposals p `+where+` ORDER BY p.proposed_at DESC, p.id`, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing changes: %w", err)
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Proposal, error) { return scanProposal(r) })
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing changes: %w", err)
+	}
+	if err := loadApprovals(ctx, s.db, all); err != nil {
+		return nil, 0, err
+	}
+	facts, out := s.listFacts(ctx, all), []*Proposal{}
+	for _, p := range all {
+		st, err := s.couldApprove(ctx, facts, v, p)
+		if err != nil {
+			return nil, 0, err
+		}
+		if st != nil {
+			out = append(out, p)
+		}
+	}
+	from := min(max(f.Offset, 0), len(out))
+	page := out[from:min(from+f.Limit, len(out))]
+	return page, len(out), s.presentWith(ctx, facts, v, page)
+}
+
+// couldApprove is where v's approval of p would leave it, nil when v may not give one now. What cannot be told now cannot be approved now.
+func (s *Service) couldApprove(ctx context.Context, f *facts, v viewer, p *Proposal) (*standing, error) {
+	voters, err := f.electorate(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if !v.isPerson() || p.Version == "" {
+		return nil, nil //nolint:nilnil // nobody to approve it is an answer
+	}
+	sa, err := f.couldRun(ctx, p)
+	if err != nil {
+		return nil, nil //nolint:nilnil,nilerr // what stops it is told by Can
+	}
+	st, err := standingOf(p, voters, sa, Person{userID: v.id}, s.now().UTC())
+	if err != nil {
+		return nil, nil //nolint:nilnil,nilerr // as above
+	}
+	return st, nil
+}
+
 // Counts returns how many of the changes someone may see are in each status, whatever f's own status.
 func (s *Service) Counts(ctx context.Context, by auth.Principal, f Filter) (map[string]int, error) {
 	v, err := s.viewerOf(ctx, by)
@@ -253,13 +313,16 @@ func (s *Service) CountsForTask(ctx context.Context, taskID string, f Filter) (m
 	if taskID == "" {
 		return nil, errors.New("a task's changes need the task's id")
 	}
-	if f.Waiting {
+	if f.Waiting || f.Ready {
 		return nil, errors.New("what waits for someone needs to know who is looking")
 	}
 	return s.counts(ctx, viewer{task: taskID}, f)
 }
 
 func (s *Service) counts(ctx context.Context, v viewer, f Filter) (map[string]int, error) {
+	if f.Ready {
+		return nil, errors.New("what someone may approve now is listed, not counted by status")
+	}
 	f.Status = nil
 	where, args, err := s.where(ctx, v, f)
 	if err != nil {
@@ -285,7 +348,11 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 	if err := loadApprovals(ctx, s.db, ps); err != nil {
 		return err
 	}
-	f := s.facts()
+	return s.presentWith(ctx, s.listFacts(ctx, ps), v, ps)
+}
+
+// presentWith is present for changes whose approvals are loaded.
+func (s *Service) presentWith(ctx context.Context, f *facts, v viewer, ps []*Proposal) error {
 	voters := make([]*electorate, len(ps))
 	for i, p := range ps {
 		p.Undoable = undoable(p) == nil
@@ -297,15 +364,12 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 		if voters[i], err = f.electorate(ctx, p); err != nil {
 			return err
 		}
-		if !v.isPerson() || p.Version == "" {
-			continue
-		}
-		// Asked while p is as it was saved. What cannot be told now cannot be approved now.
-		sa, err := f.couldRun(ctx, p)
+		// Asked while p is as it was saved
+		st, err := s.couldApprove(ctx, f, v, p)
 		if err != nil {
-			continue
+			return err
 		}
-		if st, err := standingOf(p, voters[i], sa, Person{userID: v.id}, s.now().UTC()); err == nil {
+		if st != nil {
 			p.CanApprove = true
 			if st.rule == RuleSoleAdmin {
 				p.ConfirmName = confirmName(p)
@@ -327,7 +391,7 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 		all := voters[i].all
 		if p.Risk >= int(pluginsdk.RiskDestructive) {
 			var err error
-			if p.ApproverRecord, err = approverRecord(ctx, s.db, p, all); err != nil {
+			if p.ApproverRecord, err = f.approverRecord(ctx, p, all); err != nil {
 				return err
 			}
 		}
@@ -336,6 +400,23 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 			p.ApprovalRule = RuleTwoPeople
 		}
 		p.ApprovalsRequired = needed(p.ApprovalRule, p.approvalsFloor)
+		p.WaitsFor = f.waitsFor(ctx, p, all)
 	}
 	return nil
+}
+
+// waitsFor names who of all could still approve p. Only its runner's policy can narrow that further, so without its report everyone else is named.
+func (f *facts) waitsFor(ctx context.Context, p *Proposal, all []Member) []string {
+	var policy pluginserve.ToolSummary
+	if sa, err := f.tool(ctx, p.Source, p.Action); err == nil {
+		policy = sa.policy
+	}
+	out := []string{}
+	for _, m := range active(all) {
+		if decider(p, m, p.ApprovalRule, policy) != nil || slices.ContainsFunc(p.Approvals, func(a Approval) bool { return a.UserID == m.ID }) {
+			continue
+		}
+		out = append(out, cmp.Or(m.Name, m.Username))
+	}
+	return out
 }

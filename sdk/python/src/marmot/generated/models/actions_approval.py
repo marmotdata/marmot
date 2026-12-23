@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,9 +28,19 @@ class ActionsApproval(BaseModel):
 
     approved_at: StrictStr | None = None
     authenticated_at: StrictStr | None = None
+    name: StrictStr | None = Field(
+        default=None,
+        description="Name is what the person is called now, or their username when they set no name or are gone.",
+    )
     user_id: StrictStr | None = None
     username: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["approved_at", "authenticated_at", "user_id", "username"]
+    __properties: ClassVar[list[str]] = [
+        "approved_at",
+        "authenticated_at",
+        "name",
+        "user_id",
+        "username",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -83,6 +93,7 @@ class ActionsApproval(BaseModel):
             {
                 "approved_at": obj.get("approved_at"),
                 "authenticated_at": obj.get("authenticated_at"),
+                "name": obj.get("name"),
                 "user_id": obj.get("user_id"),
                 "username": obj.get("username"),
             }

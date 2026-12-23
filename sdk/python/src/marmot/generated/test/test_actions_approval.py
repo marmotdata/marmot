@@ -35,6 +35,7 @@ class TestActionsApproval(unittest.TestCase):
             return ActionsApproval(
                 approved_at = '',
                 authenticated_at = '',
+                name = '',
                 user_id = '',
                 username = ''
             )

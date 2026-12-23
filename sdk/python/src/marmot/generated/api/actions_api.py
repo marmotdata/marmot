@@ -1669,7 +1669,9 @@ class ActionsApi:
         ] = None,
         waiting: Annotated[
             StrictBool | None,
-            Field(description="Only changes that wait for the approval of the person asking"),
+            Field(
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+            ),
         ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
@@ -1694,7 +1696,7 @@ class ActionsApi:
         :type status: str
         :param pipeline: Only changes to the pipeline with this ID
         :type pipeline: str
-        :param waiting: Only changes that wait for the approval of the person asking
+        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
         :type waiting: bool
         :param search: Only changes with this in their summary or target
         :type search: str
@@ -1765,7 +1767,9 @@ class ActionsApi:
         ] = None,
         waiting: Annotated[
             StrictBool | None,
-            Field(description="Only changes that wait for the approval of the person asking"),
+            Field(
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+            ),
         ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
@@ -1790,7 +1794,7 @@ class ActionsApi:
         :type status: str
         :param pipeline: Only changes to the pipeline with this ID
         :type pipeline: str
-        :param waiting: Only changes that wait for the approval of the person asking
+        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
         :type waiting: bool
         :param search: Only changes with this in their summary or target
         :type search: str
@@ -1861,7 +1865,9 @@ class ActionsApi:
         ] = None,
         waiting: Annotated[
             StrictBool | None,
-            Field(description="Only changes that wait for the approval of the person asking"),
+            Field(
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+            ),
         ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
@@ -1886,7 +1892,7 @@ class ActionsApi:
         :type status: str
         :param pipeline: Only changes to the pipeline with this ID
         :type pipeline: str
-        :param waiting: Only changes that wait for the approval of the person asking
+        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
         :type waiting: bool
         :param search: Only changes with this in their summary or target
         :type search: str
@@ -1953,7 +1959,9 @@ class ActionsApi:
         ] = None,
         waiting: Annotated[
             StrictBool | None,
-            Field(description="Only changes that wait for the approval of the person asking"),
+            Field(
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+            ),
         ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
@@ -2005,7 +2013,9 @@ class ActionsApi:
         ] = None,
         waiting: Annotated[
             StrictBool | None,
-            Field(description="Only changes that wait for the approval of the person asking"),
+            Field(
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+            ),
         ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
@@ -2057,7 +2067,9 @@ class ActionsApi:
         ] = None,
         waiting: Annotated[
             StrictBool | None,
-            Field(description="Only changes that wait for the approval of the person asking"),
+            Field(
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+            ),
         ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")

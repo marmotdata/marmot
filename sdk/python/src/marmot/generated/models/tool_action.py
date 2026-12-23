@@ -144,6 +144,10 @@ class ToolAction(BaseModel):
         default=None,
         description="Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.",
     )
+    waits_for: list[StrictStr] | None = Field(
+        default=None,
+        description="WaitsFor names the people whose approval it waits for now, apart from those who gave theirs. Empty once it is decided.",
+    )
     __properties: ClassVar[list[str]] = [
         "action",
         "approval_expires_at",
@@ -198,6 +202,7 @@ class ToolAction(BaseModel):
         "undoable",
         "undone_by",
         "version",
+        "waits_for",
     ]
 
     model_config = ConfigDict(
@@ -347,5 +352,6 @@ class ToolAction(BaseModel):
                 "undoable": obj.get("undoable"),
                 "undone_by": obj.get("undone_by"),
                 "version": obj.get("version"),
+                "waits_for": obj.get("waits_for"),
             }
         )

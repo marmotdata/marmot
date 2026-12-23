@@ -82,7 +82,9 @@ export interface Change {
 	approval_rule: 'none' | 'approvers' | 'two_people' | 'sole_admin' | 'earlier';
 	approval_reason?: string;
 	approvers: { type: 'user' | 'team'; id: string; name?: string }[];
-	approvals: { user_id: string; username: string; approved_at: string }[];
+	approvals: { user_id: string; username: string; name: string; approved_at: string }[];
+	/** The people whose approval it waits for now, by name. */
+	waits_for?: string[];
 	approver_record?: ApproverRecord;
 	/** Names the plan on screen. Approving sends it back, so nobody approves a plan they have not read. */
 	version: string;
