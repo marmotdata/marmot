@@ -63,12 +63,15 @@ func ContextNote(ctx context.Context, baseURL, model string, entered int) (serve
 	case err != nil || cl.Tokens <= 0:
 		return ContextLength{}, "", fmt.Sprintf("Marmot could not check the size of the server's context window, so make sure that it is at least the %d tokens entered here.", entered)
 	case cl.Tokens < entered:
-		raise := "Raise num_ctx in Ollama"
+		raise, want := "Raise num_ctx in Ollama", entered
+		if cl.Max > 0 {
+			want = min(want, cl.Max)
+		}
 		switch {
-		case cl.Max > 0 && cl.Max < entered:
+		case want < MinContextTokens || cl.Tokens >= want:
 			raise, cl.Service = "The model supports no more, so use another", ""
 		case cl.Service == serviceLlama:
-			raise = fmt.Sprintf("Start llama-server with -c %d, times -np if you set it,", entered)
+			raise = fmt.Sprintf("Start llama-server with -c %d, times -np if you set it,", want)
 		}
 		return *cl, fmt.Sprintf("The server runs this model with a %d-token context window, smaller than the %d set here, so long conversations will be cut off. %s or lower the number here.", cl.Tokens, entered, raise), ""
 	}

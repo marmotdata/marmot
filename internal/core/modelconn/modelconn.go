@@ -416,7 +416,7 @@ func missingRights(message string) string {
 	if found == nil {
 		return ""
 	}
-	scopes := short(strings.TrimRight(found[1], "."))
+	scopes := strings.TrimRight(found[1], ".")
 	var tick []string
 	if strings.Contains(scopes, "model.request") {
 		tick = append(tick, "Model capabilities to Request")
@@ -427,7 +427,7 @@ func missingRights(message string) string {
 	if tick == nil {
 		tick = append(tick, "what is missing")
 	}
-	return fmt.Sprintf("The API key lacks a right that Marmot needs (%s). In OpenAI's settings, open the project's API Keys, edit this key and set %s under Permissions, or choose All.", scopes, strings.Join(tick, " and "))
+	return fmt.Sprintf("The API key lacks a right that Marmot needs (%s). In OpenAI's settings, open the project's API Keys, edit this key and set %s under Permissions, or choose All.", short(scopes), strings.Join(tick, " and "))
 }
 
 // explainPlainly is Explain for someone who may not see the model's settings: nothing in it comes from the connection or from what the server said.

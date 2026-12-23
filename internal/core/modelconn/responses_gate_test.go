@@ -68,3 +68,17 @@ func TestTheGateAtOpenAIsOwnAddress(t *testing.T) {
 	assert.NotEmpty(t, local.Find(canary))
 	assert.Empty(t, local.Find(sealed))
 }
+
+// Nobody has to enter a price for what OpenAI read from its cache to cost what it asks for that.
+func TestWhatOpenAIReadsFromItsCacheCostsTheCachedPrice(t *testing.T) {
+	openAI := &standIn{reply: `{"object":"response","model":"gpt-6.1-terra","status":"completed","output":[{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"Hi"}]}],"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":400,"cache_write_tokens":200},"output_tokens":300}}`}
+	c := Connection{Protocol: ProtocolOpenAI, BaseURL: "https://api.openai.com/v1", Model: "gpt-6.1-terra"}
+	m, err := llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: c.BaseURL, Model: c.Model, HTTPClient: &http.Client{Transport: openAI}})
+	require.NoError(t, err)
+	reply, err := m.Start("s", nil).Send(t.Context(), llm.Turn{Text: "hi"})
+	require.NoError(t, err)
+	cost, known := c.Prices().Cost(reply.Usage)
+	assert.True(t, known)
+	// 400 as they come at 1, 400 from the cache at 0.05, 200 written to it at 1.25, 300 at 5
+	assert.InDelta(t, (400*1+400*0.05+200*1.25+300*5)/1e6, cost, 1e-12)
+}

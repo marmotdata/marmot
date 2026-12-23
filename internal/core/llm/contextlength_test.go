@@ -118,9 +118,25 @@ func llamaServerAt(t *testing.T, models string) string {
 	return srv.URL + "/v1"
 }
 
-func TestAWindowTheModelCannotHaveIsNotAskedFor(t *testing.T) {
-	served, warning, _ := ContextNote(t.Context(), llamaServerAt(t, `{"data":[{"id":"q","owned_by":"llamacpp","meta":{"n_ctx":8192,"n_ctx_train":8192}}]}`), "q", 32768)
-	if served.Tokens != 8192 || served.Service != "" || strings.Contains(warning, "-c") || !strings.Contains(warning, "supports no more") {
-		t.Errorf("%+v %q", served, warning)
+func TestWhatIsSaidToRaiseAWindow(t *testing.T) {
+	llama := func(window, most string) string {
+		return llamaServerAt(t, `{"data":[{"id":"q","owned_by":"llamacpp","meta":{"n_ctx":`+window+`,"n_ctx_train":`+most+`}}]}`)
+	}
+	for name, tc := range map[string]struct {
+		address, model string
+		entered        int
+		service, says  string
+	}{
+		"up to what was entered":                     {llama("8192", "262144"), "q", 65536, "llama.cpp", "Start llama-server with -c 65536"},
+		"up to what the model supports":              {llama("8192", "40960"), "q", 65536, "llama.cpp", "Start llama-server with -c 40960"},
+		"the model has all it supports":              {llama("40960", "40960"), "q", 65536, "", "supports no more"},
+		"the model supports too little":              {llama("4096", "8192"), "q", 32768, "", "supports no more"},
+		"Ollama, below what the model supports":      {ollama(t, `{"models":[{"name":"g:7b","model":"g:7b","context_length":4096}]}`, `{"model_info":{"x.context_length":131072}}`), "g:7b", 200000, "Ollama", "Raise num_ctx in Ollama"},
+		"Ollama, with a model that supports no more": {ollama(t, `{"models":[{"name":"g:7b","model":"g:7b","context_length":40960}]}`, `{"model_info":{"x.context_length":40960}}`), "g:7b", 200000, "", "supports no more"},
+	} {
+		served, warning, _ := ContextNote(t.Context(), tc.address, tc.model, tc.entered)
+		if served.Service != tc.service || !strings.Contains(warning, tc.says) {
+			t.Errorf("%s: %+v %q", name, served, warning)
+		}
 	}
 }
