@@ -242,7 +242,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 	if err := authService.PrepareSigningKey(context.Background(), authRepo, signingKeyEnc); err != nil {
 		if errors.Is(err, authService.ErrSigningKeyUnreadable) {
-			log.Fatal().Err(err).Msg("This database was used with another encryption key. Put that key back in server.encryption_key or server.encryption_key_file. If it is lost, see https://marmotdata.io/docs/Configure#session-signing-key")
+			log.Fatal().Err(err).Msg("This database was used with an encryption key this server was not given. Put that key back in server.encryption_key or server.encryption_key_file. If it is lost, see https://marmotdata.io/docs/Configure#lost-encryption-key")
 		}
 		log.Fatal().Err(err).Msg("Failed to prepare the session signing key")
 	}

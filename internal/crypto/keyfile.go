@@ -56,7 +56,7 @@ func CreateKeyFile(path string) (encoded string, created bool, err error) {
 	}
 	encoded = EncodeKey(key)
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".encryption-key-*")
+	tmp, err := os.CreateTemp(dir, unfinishedPrefix(path)+"*")
 	if err != nil {
 		return "", false, fmt.Errorf("the encryption key file cannot be written, so check that its folder exists and that Marmot's user may write to it: %w", err)
 	}
@@ -81,6 +81,10 @@ func CreateKeyFile(path string) (encoded string, created bool, err error) {
 		}
 		return encoded, false, err
 	case err != nil:
+		// A server that found the finished file may have cleared this one's unfinished file away.
+		if made, readErr := ReadKeyFile(path); readErr == nil {
+			return made, false, nil
+		}
 		return "", false, fmt.Errorf("the encryption key file cannot be made in this folder, so make a key with `marmot generate-encryption-key` and put it in the file yourself: %w", err)
 	}
 	// Without this a power cut could lose the file after the database has been encrypted with its key.
@@ -88,6 +92,25 @@ func CreateKeyFile(path string) (encoded string, created bool, err error) {
 		return "", false, fmt.Errorf("the encryption key file cannot be saved: %w", err)
 	}
 	return encoded, true, nil
+}
+
+// unfinishedPrefix starts the names of the files CreateKeyFile writes before it puts one at path.
+func unfinishedPrefix(path string) string {
+	return "." + filepath.Base(path) + ".new-"
+}
+
+// RemoveUnfinishedKeyFiles removes what a server that was killed while making the file at path left beside it. Call it only once that file has been read: a leftover may be a second name of it, and is of no other use.
+func RemoveUnfinishedKeyFiles(path string) {
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), unfinishedPrefix(path)) {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
 }
 
 func syncDir(dir string) error {

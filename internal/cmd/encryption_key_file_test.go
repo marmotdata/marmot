@@ -15,6 +15,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -67,6 +68,20 @@ func TestEncryptionKeyFileIsMadeOnceAndNeverReplaced(t *testing.T) {
 	require.NoError(t, startWith(t, keyFileConfig(path), db))
 }
 
+// Deleting only the session signing key is not enough when another key Marmot made for itself is encrypted, because the server would fail on that one with a new key already in place.
+func TestEncryptionKeyFileIsNotMadeWhileWorkloadKeysAreEncrypted(t *testing.T) {
+	db := pgtest.TempDB(t)
+	path := filepath.Join(t.TempDir(), "encryption.key")
+	key, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	enc, err := crypto.NewEncryptor(key)
+	require.NoError(t, err)
+	store := workloadidentity.EncryptedKeyStore{Inner: auth.NewPostgresRepository(db), Encryptor: enc}
+	require.NoError(t, store.StoreSigningKey(t.Context(), "workload_identity_signing_keys", `{"keys":[]}`))
+	require.ErrorContains(t, startWith(t, keyFileConfig(path), db), "Put the key it was used with in that file")
+	assert.NoFileExists(t, path)
+}
+
 func TestEncryptionKeyFileWithAnotherKeyIsRefused(t *testing.T) {
 	db := pgtest.TempDB(t)
 	dir := t.TempDir()
@@ -111,7 +126,7 @@ func TestEncryptionKeyFileOnADatabaseWithAPlainSigningKey(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "encryption.key")
 			err = startWith(t, keyFileConfig(path), db)
 			if tc.refuse {
-				require.ErrorContains(t, err, "already holds secrets encrypted")
+				require.ErrorContains(t, err, "holds secrets that look encrypted")
 				assert.NoFileExists(t, path)
 				return
 			}

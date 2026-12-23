@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,7 +30,7 @@ func useEncryptionKeyFile(ctx context.Context, cfg *config.Config, db *pgxpool.P
 	key, err := crypto.ReadKeyFile(path)
 	if errors.Is(err, crypto.ErrNoKeyFile) {
 		if encrypted {
-			return fmt.Errorf("server.encryption_key_file: %w, and this database already holds secrets encrypted with a key, so Marmot has not made a new one. Put the key it was used with in that file. If the key is lost, see https://marmotdata.io/docs/Configure#session-signing-key", err)
+			return fmt.Errorf("server.encryption_key_file: %w, and this database holds secrets that look encrypted with an earlier key, so Marmot has not made a new one. Put the key it was used with in that file. If the key is lost or there never was one, see https://marmotdata.io/docs/Configure#lost-encryption-key", err)
 		}
 		var created bool
 		if key, created, err = crypto.CreateKeyFile(path); created {
@@ -39,6 +40,7 @@ func useEncryptionKeyFile(ctx context.Context, cfg *config.Config, db *pgxpool.P
 	if err != nil {
 		return fmt.Errorf("server.encryption_key_file: %w", err)
 	}
+	crypto.RemoveUnfinishedKeyFiles(path)
 	// Only a warning, since a secret mounted by an orchestrator is often readable by more than its user.
 	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o027 != 0 {
 		log.Warn().Str("file", path).Msg("Other users of this machine can read or change the encryption key file. Set its mode to 0600")
@@ -47,24 +49,35 @@ func useEncryptionKeyFile(ctx context.Context, cfg *config.Config, db *pgxpool.P
 	return nil
 }
 
-// holdsEncryptedSecrets reports whether the database was used with an encryption key. The session signing key tells: a server with an encryption key stores it encrypted. One stored in the clear may also come from a release before 0.15, which encrypted only the secrets looked at here. No signing key at all is a new database, or an administrator who deleted it to start again with a new encryption key.
+// holdsEncryptedSecrets reports whether the database was used with an encryption key. The keys Marmot makes for itself tell: a server with an encryption key stores them encrypted. A session signing key in the clear may also come from a release before 0.15, which encrypted only the credentials looked at last. No signing key at all is a new database, or an administrator who deleted these keys to start again after losing the encryption key.
 func holdsEncryptedSecrets(ctx context.Context, db *pgxpool.Pool) (bool, error) {
-	var stored string
-	err := db.QueryRow(ctx, `SELECT value FROM system_secrets WHERE key = $1`, auth.JWTSigningKeyID).Scan(&stored)
+	var ownKeys bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_serve_keys WHERE ca_key IS NOT NULL OR signing_key IS NOT NULL)`).Scan(&ownKeys); err != nil || ownKeys {
+		return ownKeys, err
+	}
+	stored, err := db.Query(ctx, `SELECT value FROM system_secrets WHERE key LIKE 'workload_identity_signing_key%'`)
+	if err != nil {
+		return false, err
+	}
+	workloadKeys, err := pgx.CollectRows(stored, pgx.RowTo[string])
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(workloadKeys, crypto.LooksEncrypted) {
+		return true, nil
+	}
+	var signingKey string
+	err = db.QueryRow(ctx, `SELECT value FROM system_secrets WHERE key = $1`, auth.JWTSigningKeyID).Scan(&signingKey)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if auth.SigningKeyIsEncrypted(stored) {
+	if auth.SigningKeyIsEncrypted(signingKey) {
 		return true, nil
 	}
 
-	var servingKeys bool
-	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_serve_keys WHERE ca_key IS NOT NULL OR signing_key IS NOT NULL)`).Scan(&servingKeys); err != nil || servingKeys {
-		return servingKeys, err
-	}
 	rows, err := db.Query(ctx, `
 		SELECT webhook_url FROM team_webhooks
 		UNION ALL
@@ -76,10 +89,5 @@ func holdsEncryptedSecrets(ctx context.Context, db *pgxpool.Pool) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	for _, value := range values {
-		if crypto.LooksEncrypted(value) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return slices.ContainsFunc(values, crypto.LooksEncrypted), nil
 }

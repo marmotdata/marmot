@@ -102,3 +102,22 @@ func TestCreateKeyFileNeedsAFolderItCanWrite(t *testing.T) {
 	_, _, err := CreateKeyFile(filepath.Join(t.TempDir(), "missing", "encryption.key"))
 	require.ErrorContains(t, err, "check that its folder exists")
 }
+
+func TestRemoveUnfinishedKeyFilesLeavesEverythingElse(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "encryption.key")
+	_, _, err := CreateKeyFile(path)
+	require.NoError(t, err)
+	require.NoError(t, os.Link(path, filepath.Join(dir, ".encryption.key.new-123")))
+	for _, name := range []string{".other.key.new-123", "encryption.key.bak"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o600))
+	}
+	RemoveUnfinishedKeyFiles(path)
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	assert.ElementsMatch(t, []string{"encryption.key", ".other.key.new-123", "encryption.key.bak"}, names)
+}
