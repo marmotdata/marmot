@@ -653,7 +653,7 @@ func TestKillSwitchesBlockPlanAndExecute(t *testing.T) {
 		t.Fatal(err)
 	}
 	task, _ = a.svc.Get(ctx, task.ID)
-	check("task paused", ErrTaskActionsPaused.Error())
+	check("task paused", "this agent's tools are paused")
 	if _, err := a.svc.ResumeTaskActions(ctx, a.alice, task.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -898,7 +898,7 @@ func TestCircuitBreakerPausesActionsOnATargetThatKeepsFiring(t *testing.T) {
 	if !got.ActionsPaused || !strings.Contains(got.ActionsPausedReason, "circuit breaker") {
 		t.Fatalf("two refires after successful actions pause the task's actions: %+v", got)
 	}
-	if !strings.Contains(strings.Join(a.report.titles, "|"), "actions paused") {
+	if !strings.Contains(strings.Join(a.report.titles, "|"), "Agent tools paused") {
 		t.Error("the owner is told")
 	}
 	if _, err := a.gov(t, got, nil).ProposeAction(ctx, scaleCall("api", 3)); !strings.Contains(denial(err), "paused") {

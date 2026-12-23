@@ -327,8 +327,8 @@ func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eve
 	}
 	if tripped {
 		s.events.invalidate()
-		s.needsYou(ctx, t, "Agent actions paused",
-			fmt.Sprintf("The actions of %s were paused: %s kept firing after its actions succeeded.", t.Name, describeTarget(ev.target)),
+		s.needsYou(ctx, t, "Agent tools paused",
+			fmt.Sprintf("The tools of %s were paused: %s kept firing after changes it made to it succeeded.", t.Name, describeTarget(ev.target)),
 			map[string]any{"task_id": t.ID, "reason": "circuit_breaker", "link": TaskPath(t.ID)})
 	}
 	if flooded {
@@ -367,7 +367,7 @@ func (s *Service) checkBreaker(ctx context.Context, tx pgx.Tx, cur *Task, ev *in
 	if refires < s.cfg.Actions.BreakerThreshold || cur.ActionsPaused {
 		return false, nil
 	}
-	reason := fmt.Sprintf("Paused by the circuit breaker: %s fired again soon after an action on it succeeded, %d times. Look at it before resuming.",
+	reason := fmt.Sprintf("Paused by the circuit breaker: %s fired again soon after a change to it succeeded, %d times. Look at it before resuming.",
 		describeTarget(ev.target), refires)
 	if _, err := tx.Exec(ctx, `
 		UPDATE tasks SET actions_paused = true, actions_paused_reason = $2, actions_paused_by = 'marmot', actions_paused_at = $3

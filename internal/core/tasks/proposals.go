@@ -97,7 +97,7 @@ func (g *governed) actionContext(ctx context.Context, source, action string, wri
 		if !isDecision(err) {
 			return nil, ActionBinding{}, nil, nil, unread("whether tools are paused", err)
 		}
-		return nil, ActionBinding{}, nil, nil, denied("Actions are not allowed now: %v.", err)
+		return nil, ActionBinding{}, nil, nil, denied("Tools are not allowed now: %v.", err)
 	}
 	i := slices.IndexFunc(t.Actions, func(b ActionBinding) bool { return b.Source == source && b.Action == action })
 	if i < 0 || (t.Actions[i].Risk > 0) != write {

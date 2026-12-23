@@ -55,7 +55,7 @@ var (
 	// ErrActionsUnavailable means the instance does not serve plugins, so there is no runner to act through.
 	ErrActionsUnavailable = errors.New("nothing runs tools on this instance, so agents cannot act here")
 	// ErrTaskActionsPaused means the task's own actions are paused.
-	ErrTaskActionsPaused = errors.New("this agent's actions are paused")
+	ErrTaskActionsPaused = errors.New("this agent's tools are paused")
 	// ErrSourceNotServed means nothing can run a source's tools or triggers.
 	ErrSourceNotServed = errors.New("nothing can run tools or triggers for this source")
 	// ErrWebhookUnauthorised is the one answer for a request to no webhook and for one a webhook refuses, so that nobody learns which URLs exist.
