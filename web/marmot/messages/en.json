@@ -1809,6 +1809,7 @@
 	"changes_pipeline": "Pipeline",
 	"changes_plan_changed": "The plan changed, so your approval did not count",
 	"changes_plan_changed_body": "The new plan is below. Read it before you approve.",
+	"changes_event_not_watching": "Not watching",
 	"changes_problems": "Pipelines whose tools are not running",
 	"changes_problems_body": "Put these right on the pipeline, and the runner picks them up by itself.",
 	"changes_reason_model": "Why, in the words of the AI model that asked for {name}",

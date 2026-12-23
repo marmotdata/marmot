@@ -390,6 +390,12 @@ func TestHeldEventsLeaveTheReadsFree(t *testing.T) {
 		assert.Equal(t, 503, status)
 	}
 	assert.Equal(t, maxHeld, f.count())
+	full, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url+"/events", nil)
+	require.NoError(t, err)
+	refused, err := http.DefaultClient.Do(full)
+	require.NoError(t, err)
+	_ = refused.Body.Close()
+	assert.Equal(t, "8", refused.Header.Get("Marmot-Watchers"), "the plugin tells a person this number")
 	status, _ := call(t, "GET", url+"/info")
 	assert.Equal(t, 200, status)
 

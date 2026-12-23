@@ -55,6 +55,7 @@ class TestPipelineTrigger(unittest.TestCase):
                         required = True,
                         type = 'string', )
                     ],
+                problem = '',
                 settings = marmot.generated.models.pipeline_trigger_settings.PipelineTriggerSettings(
                     cooldown = '',
                     params = {

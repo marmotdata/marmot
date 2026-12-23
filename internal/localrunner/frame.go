@@ -119,8 +119,9 @@ type report struct {
 	// Head and Lines are the audit file's, on an audit event. Lines counts those written since the child started.
 	Head  string `json:"head,omitempty"`
 	Lines int64  `json:"lines,omitempty"`
-	// Pipeline and Message are set on a problem, and Message on a faulty policy or a failure.
+	// Pipeline and Message are set on a problem, and Message on a faulty policy or a failure. A watch has a Trigger too, and no Message once it works.
 	Pipeline string `json:"pipeline,omitempty"`
+	Trigger  string `json:"trigger,omitempty"`
 	Message  string `json:"message,omitempty"`
 }
 
@@ -129,6 +130,7 @@ const (
 	reportDisconnected  = "disconnected"
 	reportAudit         = "audit"
 	reportProblem       = "problem"
+	reportWatch         = "watch"
 	reportPolicyInvalid = "policy_invalid"
 	reportFailed        = "failed"
 )

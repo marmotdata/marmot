@@ -30,6 +30,8 @@ const (
 type apiError struct {
 	status int
 	call   string
+	// watchers is how many calls for events the filter holds at once, when it refused one for that.
+	watchers int
 }
 
 func (e *apiError) Error() string {
@@ -46,6 +48,9 @@ func (e *apiError) Error() string {
 	case http.StatusBadGateway:
 		return fmt.Sprintf("%s: the filter in front of Docker got no usable answer from it. Check that Docker runs and that the filter may use its socket", e.call)
 	case http.StatusServiceUnavailable:
+		if e.watchers > 0 {
+			return fmt.Sprintf("The Docker filter serves %d watchers at a time", e.watchers)
+		}
 		return fmt.Sprintf("%s: the endpoint is busy. Try again", e.call)
 	}
 	return fmt.Sprintf("%s: the endpoint answered %d %s", e.call, e.status, http.StatusText(e.status))
@@ -223,7 +228,8 @@ func (c *client) send(ctx context.Context, method, path string, query url.Values
 		return res.Body, nil
 	}
 	defer func() { _ = res.Body.Close() }()
-	return nil, &apiError{status: res.StatusCode, call: method + " " + path}
+	watchers, _ := strconv.Atoi(res.Header.Get("Marmot-Watchers"))
+	return nil, &apiError{status: res.StatusCode, call: method + " " + path, watchers: watchers}
 }
 
 // containerItem is one entry of the container list, with only what the plugin uses.

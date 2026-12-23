@@ -102,6 +102,7 @@ Open **Changes**. The change says **Done**, and its **History** shows who asked 
 | `the filter in front of Docker allows only reading` | Add `--level lifecycle` to the filter's command and run `docker compose up -d`. |
 | `tools.containers does not let tools change` a container | Add it under **Containers tools may change**. |
 | `is never changed by Marmot, because` | Marmot relies on this container. Change it on the Docker host. |
+| `The Docker filter serves 8 watchers at a time` | Eight pipelines already watch through this filter. Switch **Container in trouble** off on one of them. |
 | `Marmot did not send this to` a model | [Say where the model runs](../Configure/models.md#choose-where-sensitive-data-may-go), or use one that may receive sensitive data. |
 | `the container has changed since this was planned` | Ask again. Someone or something changed it in the meantime. |
 | `Start that one first` | It uses the network or processes of a container that is down. Start the one it names. |

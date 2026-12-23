@@ -187,6 +187,8 @@ export interface PipelineTrigger {
 	conditions?: string[];
 	on: boolean;
 	settings?: TriggerSettings;
+	/** Why it is on and does not manage to watch. */
+	problem?: string;
 }
 
 export interface PipelineTools {

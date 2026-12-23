@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -116,6 +117,10 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case slots <- struct{}{}:
 		defer func() { <-slots }()
 	default:
+		if rt.held {
+			// The plugin tells a person this number, and reads no text of ours.
+			w.Header().Set("Marmot-Watchers", strconv.Itoa(maxHeld))
+		}
 		p.refuse(w, r, http.StatusServiceUnavailable, errors.New("too many calls at once"))
 		return
 	}

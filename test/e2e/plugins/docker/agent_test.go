@@ -3,6 +3,7 @@
 package docker
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -139,4 +140,55 @@ func testAgent(t *testing.T, c *harness.Client, host string) {
 	if now := docker("inspect", "fragile", "--format", "{{.State.StartedAt}}"); now == started || health() != "healthy" {
 		t.Errorf("after the approval the container started at %s and is %s", now, health())
 	}
+
+	testFullFilter(t, c, host, p.ID)
+}
+
+// testFullFilter takes all the calls for events the filter holds but the one that pipeline first has, and adds a pipeline that watches too. That restarts the runner, so either of the two may get the place: the other has to say why it cannot watch, and to stop saying so once it can.
+func testFullFilter(t *testing.T, c *harness.Client, host, first string) {
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	held := 0
+	for range 20 {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+strings.TrimPrefix(host, "tcp://")+"/events", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		if res.StatusCode != http.StatusOK {
+			break
+		}
+		held++
+	}
+	if held == 0 || held == 20 {
+		t.Fatalf("the filter held %d calls", held)
+	}
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-docker-ninth"), "docker", map[string]any{"host": host, "zone": harness.UniqueName("e2e-docker-ninth")})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+	c.JSON(t, http.MethodPut, "/api/v1/pipeline-tools/"+p.ID, map[string]any{"tools": []string{}, "triggers": map[string]any{"container_trouble": map[string]any{"params": map[string]any{}}}}, http.StatusOK, nil)
+	problems := func() []string {
+		var out []string
+		for _, id := range []string{first, p.ID} {
+			var now struct {
+				Triggers []struct {
+					Problem string `json:"problem"`
+				} `json:"triggers"`
+			}
+			c.JSON(t, http.MethodGet, "/api/v1/pipeline-tools/"+id, nil, http.StatusOK, &now)
+			if now.Triggers[0].Problem != "" {
+				out = append(out, now.Triggers[0].Problem)
+			}
+		}
+		return out
+	}
+	harness.Until(t, 2*time.Minute, "one of the pipelines saying that the filter has no watcher left", func() bool {
+		now := problems()
+		return len(now) == 1 && strings.HasPrefix(now[0], "The Docker filter serves 8 watchers at a time")
+	})
+	leave()
+	harness.Until(t, 3*time.Minute, "both pipelines watching once there is room", func() bool { return len(problems()) == 0 })
 }

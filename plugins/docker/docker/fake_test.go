@@ -56,6 +56,8 @@ type fakeDocker struct {
 	// events is what the call for events answers at once, before it is held until the caller leaves or f.drop is closed.
 	events string
 	drop   chan struct{}
+	// watchers is the number the filter gives when it holds no more calls for events.
+	watchers string
 	// readOnly refuses every change, as the filter does at its lowest level.
 	readOnly bool
 	posts    []string
@@ -103,6 +105,9 @@ func (f *fakeDocker) serve(t *testing.T, w http.ResponseWriter, r *http.Request)
 	}
 	path := regexp.MustCompile(`^/v1\.\d+`).ReplaceAllString(r.URL.Path, "")
 	if e, ok := f.fail[path]; ok {
+		if f.watchers != "" {
+			w.Header().Set("Marmot-Watchers", f.watchers)
+		}
 		answer(w, e.status, obj{"message": e.message})
 		return
 	}

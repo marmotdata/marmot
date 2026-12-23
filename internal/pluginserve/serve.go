@@ -92,6 +92,8 @@ type ServeOptions struct {
 	OnConnection func(connected bool)
 	// OnTriggerRefused, when set, is told of a trigger whose parameters the plugin cannot use, which is then left out. Without it such a trigger stops Serve.
 	OnTriggerRefused func(source, trigger string, err error)
+	// OnWatch, when set, is told each time a trigger's watch ends before it settled, with why, and with nil once it has settled. It may be called from several goroutines at once.
+	OnWatch func(source, trigger string, err error)
 }
 
 // PluginTools runs tools on local plugin processes. Implemented by plugin.ToolHost. gate is run against the manifest of the process that will act, after it is started and before the plugin is called; when gate fails the plugin is not called and its error is returned as it was.

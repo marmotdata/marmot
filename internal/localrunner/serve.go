@@ -17,6 +17,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/pluginfiles"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -173,6 +174,16 @@ func serveFrame(ctx context.Context, cutOff <-chan struct{}, f *frame, reports *
 		},
 		OnTriggerRefused: func(source, trigger string, err error) {
 			reports.send(report{Event: reportProblem, Pipeline: source, Message: fmt.Sprintf("trigger %q cannot run: %v", trigger, err)})
+		},
+		OnWatch: func(source, trigger string, err error) {
+			rep := report{Event: reportWatch, Pipeline: source, Trigger: trigger}
+			switch {
+			case errors.Is(err, io.EOF):
+				rep.Message = "the plugin stopped watching"
+			case err != nil:
+				rep.Message = status.Convert(err).Message()
+			}
+			reports.send(rep)
 		},
 	})
 }

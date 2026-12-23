@@ -71,6 +71,11 @@ type Problem struct {
 	Message  string `json:"message"`
 }
 
+// WatchProblem is a trigger that is on and whose watch keeps ending, and why. The pipeline's tools are served all the same.
+type WatchProblem struct {
+	Pipeline, Trigger, Message string
+}
+
 // State is what the local runner is doing on this replica and how well.
 type State struct {
 	Status Status `json:"status"`
@@ -82,6 +87,8 @@ type State struct {
 	// Restarts counts how often the runner ended on its own since this replica last took the lock.
 	Restarts int       `json:"restarts"`
 	Problems []Problem `json:"problems,omitempty"`
+	// Watches are the triggers that are on and do not manage to watch.
+	Watches []WatchProblem `json:"-"`
 	// AuditFaults are the audit files that were found gone, changed or cut short. They stay here, and in the database, as evidence.
 	AuditFaults []AuditFault `json:"audit_faults,omitempty"`
 }
@@ -179,6 +186,7 @@ type running struct {
 	message     string
 	policyFault bool
 	problems    []Problem
+	watches     []WatchProblem
 }
 
 func newSupervisor(b backend, l locker, start starter) *supervisor {
@@ -513,6 +521,11 @@ func (s *supervisor) report(r *running, rep report) {
 		r.connected, r.message, r.changedAt = false, "reconnecting", time.Now()
 	case reportProblem:
 		r.problems = append(r.problems, Problem{Pipeline: rep.Pipeline, Message: rep.Message})
+	case reportWatch:
+		r.watches = slices.DeleteFunc(r.watches, func(p WatchProblem) bool { return p.Pipeline == rep.Pipeline && p.Trigger == rep.Trigger })
+		if rep.Message != "" {
+			r.watches = append(r.watches, WatchProblem{Pipeline: rep.Pipeline, Trigger: rep.Trigger, Message: rep.Message})
+		}
 	case reportPolicyInvalid:
 		r.policyFault, r.message = true, rep.Message
 	case reportFailed:
@@ -662,6 +675,7 @@ func (s *supervisor) current() State {
 		out.Healthy = s.running.connected
 		out.Message = s.running.message
 		out.Problems = append(out.Problems, s.running.problems...)
+		out.Watches = slices.Clone(s.running.watches)
 	}
 	return out
 }

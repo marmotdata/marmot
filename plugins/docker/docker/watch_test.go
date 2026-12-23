@@ -302,3 +302,13 @@ func TestAnEventAndAPlanNameTheSameThing(t *testing.T) {
 		assert.Equal(t, "name", spec.Params[0].Name, spec.Name)
 	}
 }
+
+func TestTheFilterHasNoWatcherLeft(t *testing.T) {
+	f := home(t)
+	f.fail["/events"] = refusal{503, canary}
+	err := (&Source{}).Watch(t.Context(), f.config(), triggerTrouble, nil, nil)
+	assert.ErrorContains(t, err, "the endpoint is busy", "another proxy gives no number")
+	f.watchers = "8"
+	err = (&Source{}).Watch(t.Context(), f.config(), triggerTrouble, nil, nil)
+	assert.EqualError(t, err, "The Docker filter serves 8 watchers at a time")
+}

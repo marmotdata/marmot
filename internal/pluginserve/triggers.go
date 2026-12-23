@@ -44,6 +44,8 @@ const (
 	// dropAuditInterval spaces the lines that sum dropped events.
 	dropAuditInterval = time.Minute
 	triggerMaxBackoff = time.Minute
+	// watchSettled is how long a watch has to last to count as working.
+	watchSettled = 15 * time.Second
 )
 
 // processState is what outlives each connection: connections are replaced at every certificate renewal, and neither spent approvals nor trigger watches may reset with them.
@@ -89,7 +91,7 @@ func startTriggers(ctx context.Context, opts ServeOptions, d *triggerDispatcher)
 	var wg sync.WaitGroup
 	for _, src := range opts.Sources {
 		for name, tp := range opts.Policy.Sources[src.Name].Triggers {
-			w := &triggerWatch{source: src, name: name, policy: tp, watcher: opts.Watcher, dispatcher: d, audit: opts.AuditLog}
+			w := &triggerWatch{source: src, name: name, policy: tp, watcher: opts.Watcher, dispatcher: d, audit: opts.AuditLog, told: opts.OnWatch}
 			early := make(chan error, 1)
 			wg.Add(1)
 			go func() {
@@ -125,14 +127,22 @@ type triggerWatch struct {
 	watcher    TriggerWatcher
 	dispatcher *triggerDispatcher
 	audit      *AuditLog
+	told       func(source, trigger string, err error)
 }
 
 func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 	backoff := time.Second
 	first := true
+	tell := func(err error) {
+		if w.told != nil {
+			w.told(w.source.Name, w.name, err)
+		}
+	}
 	for ctx.Err() == nil {
 		started := time.Now()
+		settled := time.AfterFunc(watchSettled, func() { tell(nil) })
 		err := w.once(ctx)
+		unsettled := settled.Stop()
 		if ctx.Err() != nil {
 			return
 		}
@@ -141,6 +151,9 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 			return
 		}
 		first = false
+		if unsettled {
+			tell(err)
+		}
 		log.Warn().Err(err).Str("source", w.source.Name).Str("trigger", w.name).Dur("retry_in", backoff).Msg("Trigger watch ended")
 		if !sleep(ctx, jitter(backoff)) {
 			return

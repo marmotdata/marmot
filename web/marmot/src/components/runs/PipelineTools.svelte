@@ -161,7 +161,15 @@
 		const timer = setInterval(() => {
 			now = Date.now();
 			// A quick off and on still restarts the runner, so it is watched for a while after every switch
-			if (document.hidden || !(settling || data?.tools.some((t) => t.on && !t.serving))) return;
+			if (
+				document.hidden ||
+				!(
+					settling ||
+					data?.tools.some((t) => t.on && !t.serving) ||
+					data?.triggers.some((t) => t.problem)
+				)
+			)
+				return;
 			void load();
 		}, POLL_MS);
 		return () => clearInterval(timer);
@@ -261,7 +269,15 @@
 					{#each data.triggers as trigger (trigger.name)}
 						<mm-list-item>
 							{visible(trigger.title || trigger.name)}
-							<span slot="secondary" class="about">{visible(trigger.description)}</span>
+							{#if trigger.problem}
+								<mm-status-pill slot="badges" status="warning">
+									{m.changes_event_not_watching()}
+								</mm-status-pill>
+							{/if}
+							<span slot="secondary" class="about">
+								{#if trigger.problem}<strong>{visible(trigger.problem)}</strong>{/if}
+								<span>{visible(trigger.description)}</span>
+							</span>
 							{#if trigger.on && trigger.settings && data.can_switch_on.allowed && !own}
 								<mm-button
 									slot="end"

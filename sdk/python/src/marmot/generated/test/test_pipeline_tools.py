@@ -109,6 +109,7 @@ class TestPipelineTools(unittest.TestCase):
                                 required = True,
                                 type = 'string', )
                             ],
+                        problem = '',
                         settings = null,
                         targets = [
                             ''

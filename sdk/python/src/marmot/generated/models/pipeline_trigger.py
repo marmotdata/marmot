@@ -34,6 +34,10 @@ class PipelineTrigger(BaseModel):
     name: StrictStr | None = None
     var_true: StrictBool | None = Field(default=None, alias="true")
     params: list[PluginsdkToolParam] | None = None
+    problem: StrictStr | None = Field(
+        default=None,
+        description="Problem is why it is on and does not manage to watch, shown to those who may manage pipelines. With several servers only the one that runs the tools knows.",
+    )
     settings: PipelineTriggerSettings | None = Field(
         default=None,
         description="Settings are what it was switched on with, shown to those who may manage pipelines.",
@@ -46,6 +50,7 @@ class PipelineTrigger(BaseModel):
         "name",
         "true",
         "params",
+        "problem",
         "settings",
         "targets",
         "title",
@@ -117,6 +122,7 @@ class PipelineTrigger(BaseModel):
                 "params": [PluginsdkToolParam.from_dict(_item) for _item in obj["params"]]
                 if obj.get("params") is not None
                 else None,
+                "problem": obj.get("problem"),
                 "settings": PipelineTriggerSettings.from_dict(obj["settings"])
                 if obj.get("settings") is not None
                 else None,

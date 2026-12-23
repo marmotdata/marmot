@@ -4991,6 +4991,11 @@ definitions:
         items:
           $ref: '#/definitions/pluginsdk.ToolParam'
         type: array
+      problem:
+        description: Problem is why it is on and does not manage to watch, shown to
+          those who may manage pipelines. With several servers only the one that runs
+          the tools knows.
+        type: string
       settings:
         allOf:
         - $ref: '#/definitions/PipelineTriggerSettings'

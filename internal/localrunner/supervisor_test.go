@@ -539,3 +539,26 @@ func TestAStopDuringAReplacementStartsNothing(t *testing.T) {
 		assert.Equal(t, StatusStopped, s.current().Status)
 	})
 }
+
+func TestAWatchThatCannotStartIsKnownUntilItWorks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		full := report{Event: reportWatch, Pipeline: "a", Trigger: "unhealthy", Message: "too many"}
+		w := &world{behave: func(c *fakeChild) {
+			c.report(report{Event: reportConnected})
+			c.report(full)
+			c.report(full)
+			c.report(report{Event: reportWatch, Pipeline: "a", Trigger: "other"})
+			time.Sleep(time.Minute)
+			c.report(report{Event: reportWatch, Pipeline: "a", Trigger: "unhealthy"})
+		}}
+		s, b, stop := w.replica(t)
+		defer stop()
+		b.turnOn("a")
+		time.Sleep(30 * time.Second)
+		state := s.current()
+		assert.Equal(t, []WatchProblem{{Pipeline: "a", Trigger: "unhealthy", Message: "too many"}}, state.Watches)
+		assert.Empty(t, state.Problems, "its tools are served all the same")
+		time.Sleep(time.Minute)
+		assert.Empty(t, s.current().Watches)
+	})
+}

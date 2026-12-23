@@ -30854,6 +30854,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/pluginsdk.ToolParam"
                     }
                 },
+                "problem": {
+                    "description": "Problem is why it is on and does not manage to watch, shown to those who may manage pipelines. With several servers only the one that runs the tools knows.",
+                    "type": "string"
+                },
                 "settings": {
                     "description": "Settings are what it was switched on with, shown to those who may manage pipelines.",
                     "allOf": [
