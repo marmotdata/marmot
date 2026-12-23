@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -170,8 +171,11 @@ func TestProxmox(t *testing.T) {
 	t.Cleanup(func() { c.Do(t, http.MethodDelete, "/api/v1/assets/"+c.Resolve(t, host), nil) })
 	linked := c.RunPipeline(t, p.ID, 2*time.Minute)
 	harness.RequireSucceeded(t, linked)
-	if linked.LineageCreated != 1 {
-		t.Errorf("run after the Docker host appeared created %d edges, want 1", linked.LineageCreated)
+	guest := "mrn://asset/virtual-machine/proxmox@" + zone + "/home.101"
+	if !slices.ContainsFunc(c.Lineage(t, c.Resolve(t, host), 1).Edges, func(e harness.LineageEdge) bool {
+		return e.Source == guest && e.Target == host && e.Type == "CONTAINS"
+	}) {
+		t.Errorf("%s is not linked to %s once that exists", guest, host)
 	}
 }
 
