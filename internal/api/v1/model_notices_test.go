@@ -59,7 +59,7 @@ func TestARefusalSaysWhatToDoAboutIt(t *testing.T) {
 	near.Location = modelconn.LocationExternal
 	title, message := refusalWords(modelconn.Refusal{Connection: near, Reason: modelconn.ReasonUntraced})
 	assert.Equal(t, "Near was not sent what a tool, alert or webhook said", title)
-	assert.Contains(t, message, "Settings > Models")
+	assert.Contains(t, message, "Choose in Settings > Models whether to treat it as such")
 
 	// What the configuration sets cannot be chosen on the page
 	_, message = refusalWords(modelconn.Refusal{Connection: near, Reason: modelconn.ReasonUntraced, FixedBy: "models.sensitive_data.untraced"})

@@ -18,7 +18,7 @@ func TestARefusalNamesTheSettingThatFixesTheRule(t *testing.T) {
 	}{
 		"chosen in Marmot":         {SensitiveData{}, sensitivity.Rows, ""},
 		"where it may go":          {SensitiveData{Allowed: AllowedLocal}, sensitivity.Rows, "models.sensitive_data.allowed"},
-		"what cannot be traced":    {SensitiveData{Untraced: UntracedSensitive, Allowed: AllowedLocal}, sensitivity.Untraced, "models.sensitive_data.untraced"},
+		"what cannot be traced":    {SensitiveData{Untraced: UntracedSensitive}, sensitivity.Untraced, "models.sensitive_data.untraced"},
 		"the one not in the way":   {SensitiveData{Untraced: UntracedSensitive}, sensitivity.Rows, ""},
 		"untraced, left to people": {SensitiveData{Allowed: AllowedLocal}, sensitivity.Untraced, ""},
 	} {

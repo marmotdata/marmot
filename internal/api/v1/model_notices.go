@@ -37,6 +37,8 @@ func refusalWords(r modelconn.Refusal) (title, message string) {
 	switch {
 	case r.Connection.Location != "" && r.FixedBy != "":
 		return title, message + " Use another model for them, or change " + r.FixedBy + " in Marmot's configuration."
+	case r.Connection.Location != "" && r.Reason == modelconn.ReasonUntraced:
+		return title, message + " Choose in Settings > Models whether to treat it as such."
 	case r.Connection.Location != "":
 		return title, message + " Choose where it may go in Settings > Models."
 	case r.Connection.ReadOnly:

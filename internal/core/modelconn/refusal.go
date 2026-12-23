@@ -9,7 +9,7 @@ import (
 type Refusal struct {
 	Connection Connection
 	Reason     Reason
-	// FixedBy is the setting that has to change in the configuration for the rule to let the data through, or empty when people can choose that in Marmot.
+	// FixedBy is the setting that has to change in the configuration for the rule to let the data through, or empty when that is chosen in Marmot.
 	FixedBy string
 }
 
@@ -31,11 +31,10 @@ func (s *Service) refused(ctx context.Context, r Refusal) {
 		return
 	}
 	switch fixed := s.fixedSensitiveData(); {
-	case fixed.Allowed == "":
-	case r.Reason != ReasonUntraced:
-		r.FixedBy = settingAllowed
-	case fixed.Untraced != "":
+	case r.Reason == ReasonUntraced && fixed.Untraced != "":
 		r.FixedBy = settingUntraced
+	case r.Reason != ReasonUntraced && fixed.Allowed != "":
+		r.FixedBy = settingAllowed
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refusalTimeout)
 	defer cancel()
