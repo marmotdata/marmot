@@ -109,7 +109,11 @@ func (h *Hub) runTool(ctx context.Context, op pb.Operation, call ToolCall) ([]by
 		if msg == "" {
 			msg = "the tool failed in the serving plugin"
 		}
-		return nil, receipt, status.Error(codes.Code(resp.Code), msg)
+		var details map[string]string
+		if receipt.Verified() {
+			details = decodeManaged(codes.Code(resp.Code), resp.OutputJson)
+		}
+		return nil, receipt, failure(codes.Code(resp.Code), msg, details)
 	}
 	if !receipt.Verified() {
 		return resp.OutputJson, receipt, fmt.Errorf("%w: %s", ErrReceiptNotVerified, receipt.Problem)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -398,12 +399,13 @@ func (r *redaction) err(err error) error {
 	if !ok {
 		st = status.FromContextError(err)
 	}
+	// A ManagedError's details are redacted. Any others are never read, and cannot be redacted without knowing what they are.
+	details := r.managed(managedDetails(st))
 	msg := r.clean(st.Message())
-	// Details are never read, and cannot be redacted without knowing what they are.
 	if msg == st.Message() && len(st.Details()) == 0 {
 		return err
 	}
-	return status.Error(st.Code(), msg)
+	return failure(st.Code(), msg, details)
 }
 
 // json redacts every string in raw, names included. What is not JSON is left for its encoder to refuse.
@@ -470,13 +472,83 @@ func (r *redaction) value(v any, key string, changed *bool) any {
 	return v
 }
 
-func (r *redaction) all(in []string) []string {
-	var out []string
-	for _, s := range in {
-		out = append(out, r.clean(s))
+var rawMessage = reflect.TypeFor[json.RawMessage]()
+
+// fields redacts in place what a plugin put in the struct v, apart from the fields named in done. It goes by what each field is, so one that a later SDK adds is redacted before anything here knows of it, and one it cannot look through is left out.
+func (r *redaction) fields(v reflect.Value, done ...string) {
+	isMRN := func(f reflect.StructField) bool {
+		return f.Type.Kind() == reflect.String && strings.HasSuffix(f.Name, "MRN")
 	}
-	return out
+	// The MRNs come first, since what they show is known to whoever reads the rest.
+	for f, field := range v.Fields() {
+		if isMRN(f) {
+			field.SetString(r.mrn(field.String()))
+		}
+	}
+	for f, field := range v.Fields() {
+		if f.IsExported() && !isMRN(f) && !slices.Contains(done, f.Name) {
+			r.field(field)
+		}
+	}
 }
+
+func (r *redaction) field(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(r.clean(v.String()))
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+	case reflect.Struct:
+		r.fields(v)
+	case reflect.Pointer:
+		if !v.IsNil() {
+			out := reflect.New(v.Type().Elem())
+			out.Elem().Set(v.Elem())
+			r.field(out.Elem())
+			v.Set(out)
+		}
+	case reflect.Slice:
+		switch {
+		case v.Type() == rawMessage:
+			v.SetBytes(r.json(v.Bytes()))
+		case v.Type().Elem().Kind() == reflect.Uint8:
+			v.SetZero()
+		case !v.IsNil():
+			// An empty list is not the same as none.
+			out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+			reflect.Copy(out, v)
+			for i := range out.Len() {
+				r.field(out.Index(i))
+			}
+			v.Set(out)
+		}
+	default:
+		v.SetZero()
+	}
+}
+
+// mrn returns the MRN s, or nothing when it holds a credential: with a part taken out it would name something else. An MRN is written in lower case with dashes for what would break it, so a credential is looked for as it would stand there.
+func (r *redaction) mrn(s string) string {
+	found := r.holds(s)
+	in := inMRN.Replace(strings.ToLower(s))
+	for i, c := range r.credentials {
+		if r.known[i] || c.ordinary {
+			continue
+		}
+		for _, f := range c.forms {
+			f = inMRN.Replace(strings.ToLower(f))
+			if f != "" {
+				found = found || strings.Contains(in, f) && (len(f) >= minWithinWords || plugin.WholeWordPattern(f).MatchString(in))
+			}
+		}
+	}
+	if found {
+		return ""
+	}
+	r.show(s)
+	return s
+}
+
+var inMRN = strings.NewReplacer("/", "-", "@", "-", " ", "-", "\t", "-", "\r", "-", "\n", "-", `"`, "")
 
 // holds reports whether any of texts has something in it that must not be shown.
 func (r *redaction) holds(texts ...string) bool {
@@ -496,8 +568,7 @@ func (r *redaction) plan(p *pluginsdk.ToolPlan) (*pluginsdk.ToolPlan, error) {
 	}
 	r.show(p.Target, string(p.TargetKind), p.Precondition)
 	out := *p
-	out.Summary, out.Diff, out.Warnings = r.clean(p.Summary), r.clean(p.Diff), r.all(p.Warnings)
-	out.Before, out.After = r.json(p.Before), r.json(p.After)
+	r.fields(reflect.ValueOf(&out).Elem(), "Target", "TargetKind", "Precondition")
 	return &out, nil
 }
 
@@ -518,8 +589,7 @@ func (r *redaction) result(in *pluginsdk.ToolResult) *pluginsdk.ToolResult {
 	kind, _ := r.redact(string(in.TargetKind), true)
 	out.TargetKind = pluginsdk.TargetKind(kind)
 	r.show(out.Target, kind)
-	out.Summary, out.Warnings = r.clean(in.Summary), r.all(in.Warnings)
-	out.Before, out.After, out.Output = r.json(in.Before), r.json(in.After), r.json(in.Output)
+	r.fields(reflect.ValueOf(&out).Elem(), "Target", "TargetKind", "Undo")
 	if dropped {
 		out.Warnings = append([]string{UndoDroppedWarning}, out.Warnings...)
 	}

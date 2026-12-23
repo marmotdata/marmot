@@ -1421,7 +1421,7 @@ func (x *SignedTriggerEvent) GetCertificate() []byte {
 // ToolResponse answers PlanTool and ExecuteTool once the tool reached the plugin, whether it succeeded or not. A refusal by the serving process is a PermissionDenied error instead, with no receipt, because nothing ran.
 type ToolResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// output_json is the plan for TOOL_PLAN and the result for TOOL_EXECUTE, empty when the plugin failed.
+	// output_json is the plan for TOOL_PLAN and the result for TOOL_EXECUTE, empty when the plugin failed. The one exception is a plugin that refused because something else manages the target, where it is what the plugin said about that.
 	OutputJson []byte         `protobuf:"bytes,1,opt,name=output_json,json=outputJson,proto3" json:"output_json,omitempty"`
 	Receipt    *SignedReceipt `protobuf:"bytes,2,opt,name=receipt,proto3" json:"receipt,omitempty"`
 	// code is the gRPC code of the plugin's failure, zero when it succeeded. The failure's message is the receipt's error, which is signed; the code is not, and only classifies it.

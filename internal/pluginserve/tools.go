@@ -343,6 +343,10 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, redact *redacti
 		}
 	}
 
+	if callErr != nil {
+		outputJSON = encodeManaged(status.Convert(callErr))
+	}
+
 	finished := time.Now()
 	outputHash := sha256.Sum256(outputJSON)
 	receipt := &pb.ToolReceipt{

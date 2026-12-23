@@ -1,0 +1,196 @@
+package pluginserve
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/marmotdata/plugin-sdk/mrn"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// textFields calls visit for each place in the type at v that can hold text, with a function that puts text there. A type it does not know fails the test, so that whoever adds one says how it is redacted.
+func textFields(t *testing.T, path string, v reflect.Value, visit func(path string, set func(string))) {
+	t.Helper()
+	switch v.Kind() {
+	case reflect.Bool, reflect.Int, reflect.Int64:
+	case reflect.String:
+		visit(path, v.SetString)
+	case reflect.Struct:
+		for f, field := range v.Fields() {
+			require.True(t, f.IsExported(), "%s.%s", path, f.Name)
+			textFields(t, path+"."+f.Name, field, visit)
+		}
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		textFields(t, path, v.Elem(), visit)
+	case reflect.Slice:
+		if v.Type() == reflect.TypeFor[json.RawMessage]() {
+			visit(path, func(s string) { v.SetBytes(mustJSON(t, map[string]any{"note": s})) })
+			return
+		}
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		textFields(t, path+"[]", v.Index(0), visit)
+	case reflect.Map:
+		require.Equal(t, reflect.TypeFor[map[string]any](), v.Type(), path)
+		visit(path, func(s string) { v.Set(reflect.ValueOf(map[string]any{"note": s})) })
+	default:
+		t.Fatalf("%s is a %s: say here and in redaction.field how it is redacted", path, v.Type())
+	}
+}
+
+// Every field is tried by itself, whatever fields the SDK has, so one that is added and not redacted fails here.
+func TestNoFieldOfAPlanOrAResultLetsACredentialThrough(t *testing.T) {
+	require.NoError(t, registerTalker())
+	src := LocalSource{PluginID: "talker", Config: talkConfig}
+	secrets := map[string]string{"as it is": "from " + talkPassword, "in a URL": "https://svc:url-Passw0rd@git.example.com/repo"}
+	var paths []string
+	try := func(answer func() any, redact func(any) (any, error)) {
+		textFields(t, reflect.TypeOf(answer()).Elem().Name(), reflect.ValueOf(answer()).Elem(), func(path string, _ func(string)) {
+			paths = append(paths, path)
+			for name, text := range secrets {
+				in := answer()
+				textFields(t, reflect.TypeOf(in).Elem().Name(), reflect.ValueOf(in).Elem(), func(p string, set func(string)) {
+					set("plain")
+					if p == path {
+						set(text)
+					}
+				})
+				before := string(mustJSON(t, in))
+				out, err := redact(in)
+				assert.Equal(t, before, string(mustJSON(t, in)), "the plugin's own answer is left as it was")
+				if err != nil {
+					assert.ErrorIs(t, err, errPlanHoldsSecret, path)
+					continue
+				}
+				holdsNoSecret(t, path+", "+name, out)
+				if strings.HasSuffix(path, "MRN") {
+					assert.NotContains(t, string(mustJSON(t, out)), "[redacted]", "%s is dropped and not changed", path)
+				}
+			}
+		})
+	}
+	try(func() any { return &pluginsdk.ToolPlan{} }, func(v any) (any, error) {
+		return src.redaction(nil, nil).plan(v.(*pluginsdk.ToolPlan))
+	})
+	try(func() any { return &pluginsdk.ToolResult{} }, func(v any) (any, error) {
+		return src.redaction(nil, nil).result(v.(*pluginsdk.ToolResult)), nil
+	})
+	assert.Contains(t, paths, "ToolPlan.Warnings[]")
+	assert.Contains(t, paths, "ToolResult.Undo.Params")
+}
+
+// later stands for an answer of an SDK newer than this one.
+type later struct {
+	TargetMRN, ForMRN string
+	Managed           []laterManager
+	Note              *string
+	Bytes             []byte
+	Any               any
+	Count             int
+}
+
+type laterManager struct {
+	Evidence string
+	Survives bool
+}
+
+func TestAFieldNobodyKnowsYetIsRedactedOrLeftOut(t *testing.T) {
+	require.NoError(t, registerTalker())
+	r := LocalSource{PluginID: "talker", Config: talkConfig}.redaction(nil, nil)
+	note := "url-Passw0rd"
+	in := later{TargetMRN: "mrn://asset/queue/rabbitmq/orders", ForMRN: "mrn://asset/queue/rabbitmq/url-passw0rd", Note: &note, Bytes: []byte(note), Any: note, Count: 3}
+	r.fields(reflect.ValueOf(&in).Elem())
+	assert.Equal(t, "[redacted]", *in.Note)
+	assert.Equal(t, "url-Passw0rd", note, "what it points to belongs to the plugin")
+	in.Note = nil
+	assert.Equal(t, later{TargetMRN: "mrn://asset/queue/rabbitmq/orders", Count: 3}, in)
+
+	// None says the plugin did not look, and an empty list that it found nothing.
+	for _, managed := range [][]laterManager{nil, {}} {
+		in = later{Managed: managed}
+		r.fields(reflect.ValueOf(&in).Elem())
+		assert.Equal(t, managed, in.Managed)
+	}
+	in = later{Managed: []laterManager{{"label a=url-Passw0rd", true}}}
+	r.fields(reflect.ValueOf(&in).Elem())
+	assert.Equal(t, []laterManager{{"label a=[redacted]", true}}, in.Managed)
+}
+
+func TestAnMRNIsKeptWholeOrDropped(t *testing.T) {
+	require.NoError(t, registerProbed())
+	redaction := func(secret string) *redaction {
+		return LocalSource{PluginID: "probed", Config: map[string]any{"password": secret}}.redaction(map[string]any{"namespace": "payments"}, nil)
+	}
+	for _, secret := range []string{"s3cr3t-L0ng-enough", "Hx7/k q@2", `a"9z/Q"x-long`, "Zq9", "p@ss/W0rd"} {
+		for _, m := range []mrn.MRN{mrn.Asset("Queue", "RabbitMQ", "vhost", secret), mrn.Asset("Queue", secret, "orders"), mrn.Asset("Queue", "RabbitMQ", "orders").WithZone(secret)} {
+			assert.Empty(t, redaction(secret).mrn(m.String()), secret)
+		}
+		assert.Equal(t, "mrn://asset/queue/rabbitmq/orders", redaction(secret).mrn("mrn://asset/queue/rabbitmq/orders"))
+	}
+	for _, secret := range []string{"payments", "Orders", `"`, "abc1"} {
+		assert.NotEmpty(t, redaction(secret).mrn("mrn://asset/queue/rabbitmq/payments.orders-xabc1x"), "%s cannot be told from the same word, or was typed", secret)
+	}
+}
+
+// managedRefusal is a ManagedError as the SDK sends it.
+func managedRefusal(t *testing.T, msg, managed, target string) error {
+	t.Helper()
+	st, err := status.New(codes.FailedPrecondition, msg).WithDetails(&errdetails.ErrorInfo{Reason: "TARGET_MANAGED", Domain: "plugin-sdk.marmotdata.io", Metadata: map[string]string{"managed": managed, "target_mrn": target}})
+	require.NoError(t, err)
+	return st.Err()
+}
+
+func TestAManagedRefusalReachesMarmotWholeButForItsCredentials(t *testing.T) {
+	require.NoError(t, registerTalker())
+	h := newHarness(t)
+	hub := h.startHub()
+	var fake *fakePluginTools
+	a := h.serveToolsWith(hub, true, scalePolicy, testToolManifest(), func(o *ServeOptions) {
+		fake = o.PluginTools.(*fakePluginTools)
+		o.Sources[0].PluginID, o.Sources[0].Config = "talker", talkConfig
+	})
+	ask := func(fail error) (string, map[string]string) {
+		t.Helper()
+		fake.fail = fail
+		_, receipt, err := hub.PlanTool(h.ctx, a.call("scale", map[string]any{"namespace": "payments", "replicas": 5}))
+		require.Error(t, err)
+		require.True(t, receipt.Verified(), receipt.Problem)
+		assert.Equal(t, status.Code(fail), status.Code(err))
+		st := status.Convert(err)
+		holdsNoSecret(t, "the refusal", []any{st.Message(), managedDetails(st), receipt})
+		return st.Message(), managedDetails(st)
+	}
+
+	const target = "mrn://asset/deployment/kubernetes/payments.api"
+	whole := `[{"evidence":"label argocd.argoproj.io/instance=payments","manager":"argocd","name":"payments","source":"https://git.example.com/apps","survives":true},{"evidence":"","manager":"helm"}]`
+	msg, details := ask(fmt.Errorf("planning: %w", managedRefusal(t, "api is managed by argocd", whole, target)))
+	assert.Contains(t, msg, "api is managed by argocd")
+	assert.Equal(t, map[string]string{"managed": whole, "target_mrn": target}, details)
+
+	secret := string(mustJSON(t, []map[string]any{{"manager": "argocd", "name": "url-Passw0rd", "evidence": "is " + talkPassword, "source": "https://svc:url-Passw0rd@git.example.com/apps", "later": []any{talkPassword}, "k-" + talkPassword: 1}}))
+	msg, details = ask(managedRefusal(t, "managed, url-Passw0rd", secret, "mrn://asset/queue/rabbitmq/url-passw0rd"))
+	assert.Equal(t, "managed, [redacted]", msg)
+	assert.Equal(t, map[string]string{"managed": `[{"evidence":"is [redacted]","later":["[redacted]"],"manager":"argocd","name":"[redacted]","source":"https://svc:[redacted]@git.example.com/apps"}]`}, details)
+
+	for name, managed := range map[string]string{
+		"not a list of managers": `[{"manager":"argocd"},"url-Passw0rd"]`,
+		"not JSON":               "url-Passw0rd",
+		"too much":               `[{"manager":"` + strings.Repeat("a b", maxManagedBytes) + `"}]`,
+	} {
+		_, details = ask(managedRefusal(t, "managed", managed, ""))
+		assert.Equal(t, map[string]string{"managed": "[]"}, details, name)
+	}
+
+	other, err := status.New(codes.FailedPrecondition, "stale").WithDetails(&errdetails.ErrorInfo{Reason: "OTHER", Metadata: map[string]string{"a": "url-Passw0rd"}})
+	require.NoError(t, err)
+	_, details = ask(other.Err())
+	assert.Nil(t, details)
+}
