@@ -328,7 +328,7 @@ models:
   managed: true
 ```
 
-`MARMOT_MODELS_MANAGED=true` does the same. **Settings → Models** then lists the models and says why they can't be changed. You can still test them and choose the defaults that the configuration leaves out.
+`MARMOT_MODELS_MANAGED=true` does the same. **Settings → Models** then lists the models and says that whoever runs this Marmot sets them. You can still test them and choose the defaults that the configuration leaves out.
 
 A model added in Marmot before stays connected and keeps answering. Delete the ones you don't want before you turn this on.
 
