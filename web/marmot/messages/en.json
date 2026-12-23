@@ -1977,7 +1977,7 @@
 	"chat_code_once": "The code works once, for 10 minutes. Keep it to yourself: whoever sends it can then ask Marmot as you.",
 	"chat_code_open": "Open {name}",
 	"chat_code_send": "In {platform}, send this to Marmot from the account you want to link.",
-	"chat_code_waiting": "Waiting for your message. This closes by itself once the account is linked.",
+	"chat_code_waiting": "Waiting for your message",
 	"chat_connect_platform": "Connect {platform}",
 	"chat_connected": "{platform} is connected",
 	"chat_disconnect_body": "Marmot stops answering and posting there, and forgets its channels. Linked accounts stay, and work again once a bot is connected to the same place. The bot itself stays until you delete it in {platform}.",
