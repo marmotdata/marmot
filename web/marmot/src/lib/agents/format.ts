@@ -5,6 +5,7 @@ import { unescapeBreaks } from './template.ts';
 import { describeCron as describeScheduleEn } from '@marmotdata/elements/classes/cron-field.js';
 import { describeCron, formatRunDuration } from '#components/runs/pipeline.ts';
 import { regularCron } from '#lib/utils/cron.ts';
+import { dateLocale } from '#lib/utils/dateLocale.ts';
 import { formatNext } from './times.ts';
 import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.ts';
 
@@ -200,7 +201,7 @@ export function formatNextDay(iso: string | undefined): string {
 	if (!iso) return '';
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return iso;
-	return date.toLocaleString(getLocale(), {
+	return date.toLocaleString(dateLocale(), {
 		weekday: 'long',
 		month: 'short',
 		day: 'numeric',
@@ -236,7 +237,7 @@ export function formatUtc(iso: string | undefined): string {
 	if (!iso) return '';
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return iso;
-	const time = date.toLocaleString(getLocale(), {
+	const time = date.toLocaleString(dateLocale(), {
 		year: 'numeric',
 		month: 'short',
 		day: 'numeric',

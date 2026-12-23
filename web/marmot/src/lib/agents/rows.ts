@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { CATALOGUE } from './blueprints.ts';
 import { eventSentence } from './events.ts';
+import { amountsIn } from './figures.ts';
 import { excerptLine, formatAhead, isActive, outcomeBadge, type OutcomeState } from './format.ts';
 import { formatNext } from './times.ts';
 import type { Agent, AgentProposal, AgentRun } from './api.ts';
@@ -61,11 +62,13 @@ export function foundLine(agent: Agent, step = ''): string {
 	if (!agent.enabled && agent.disabled_reason) return agent.disabled_reason;
 	// A run after the latest result that ended without one says why
 	if (last && last.status === 'failed' && last.id !== agent.latest_result?.id) {
-		return last.error || outcomeBadge(last).detail || excerptLine(agent.latest_result?.excerpt);
+		return last.error || outcomeBadge(last).detail || foundWords(agent);
 	}
 	if (!last && !agent.latest_result) return m.agents_row_not_run();
-	return excerptLine(agent.latest_result?.excerpt);
+	return foundWords(agent);
 }
+
+const foundWords = (agent: Agent) => amountsIn(excerptLine(agent.latest_result?.excerpt));
 
 /** When an agent runs next, as "Next: Tomorrow 08:00" or "Next: when an alert starts firing". Empty while paused. */
 export function nextLine(agent: Pick<Agent, 'enabled' | 'trigger' | 'next_run_at'>): string {

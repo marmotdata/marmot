@@ -1,10 +1,10 @@
 import { m } from '#lib/paraglide/messages.js';
-import { getLocale } from '#lib/paraglide/runtime.js';
+import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 // When something on an agent happened or happens next, in the reader's own time zone as pipelines and changes show it. A schedule is kept in UTC, so the words that describe one name that zone.
 
 function hhmm(date: Date): string {
-	return date.toLocaleTimeString(getLocale(), {
+	return date.toLocaleTimeString(dateLocale(), {
 		hour: '2-digit',
 		minute: '2-digit',
 		hourCycle: 'h23'
@@ -13,7 +13,7 @@ function hhmm(date: Date): string {
 
 function dayOnly(date: Date): string {
 	const sameYear = date.getFullYear() === new Date().getFullYear();
-	return date.toLocaleDateString(getLocale(), {
+	return date.toLocaleDateString(dateLocale(), {
 		day: 'numeric',
 		month: 'short',
 		...(sameYear ? {} : { year: 'numeric' })

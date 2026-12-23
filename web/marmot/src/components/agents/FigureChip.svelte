@@ -2,13 +2,14 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
+	import { figureText } from '#lib/agents/figures.ts';
 	import { cellText } from '#lib/agents/template.ts';
 	import type { ResultFigure } from '#lib/agents/api.ts';
 
 	// One number in a result. The server read the value out of a query's result itself, so the chip can say exactly which cell it came from and link to that query's audit entry.
 	let { figure }: { figure: ResultFigure } = $props();
 
-	let display = $derived(figure.display || cellText(figure.value));
+	let display = $derived(figureText(figure.display || cellText(figure.value)));
 	let items = $derived([
 		{ label: m.agents_figure_col_label(), value: figure.label || figure.id },
 		{ label: m.agents_figure_col_query(), value: figure.query },

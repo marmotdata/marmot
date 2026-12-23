@@ -2,14 +2,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { queryAuditHref } from '#lib/agents/links.ts';
-	import { cellText } from '#lib/agents/template.ts';
+	import { tableText } from '#lib/agents/figures.ts';
 	import type { ResultTable } from '#lib/agents/api.ts';
 
 	// A whole query result placed in an agent result. Every cell is printed as text, whatever the query returned.
 	let { table, open = true }: { table: ResultTable; open?: boolean } = $props();
 
 	let columns = $derived(table.columns ?? []);
-	let rows = $derived(table.rows ?? []);
+	let rows = $derived(tableText(columns, table.rows ?? []));
 	let auditHref = $derived(queryAuditHref(table.query_id));
 </script>
 
@@ -34,7 +34,7 @@
 					{#each rows as row, rowIndex (rowIndex)}
 						<tr>
 							{#each columns as column, index (`${column}-${index}`)}
-								<td>{cellText(row?.[index])}</td>
+								<td>{row[index]}</td>
 							{/each}
 						</tr>
 					{/each}
