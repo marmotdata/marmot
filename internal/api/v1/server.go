@@ -27,6 +27,7 @@ import (
 	agentsAPI "github.com/marmotdata/marmot/internal/api/v1/agents"
 	assetrulesAPI "github.com/marmotdata/marmot/internal/api/v1/assetrules"
 	assistantAPI "github.com/marmotdata/marmot/internal/api/v1/assistant"
+	chatAPI "github.com/marmotdata/marmot/internal/api/v1/chat"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/api/v1/dataproducts"
 	queryAPI "github.com/marmotdata/marmot/internal/api/v1/dataquery"
@@ -715,6 +716,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 
 	agentAccess := newAgentAccess(userSvc, serviceAccountSvc)
 	agentReporter := tasks.NewNotificationReporter(agentAccess, notificationSvc)
+	chatBots := newChat(config, db, scheduleEncryptor, settingsStore, userSvc, teamSvc, ChatPlatforms())
 	server := &Server{
 		config:                     config,
 		localRunner:                localRunner.runner,
@@ -821,6 +823,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
 		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
+		chatAPI.NewHandler(chatAPI.Deps{
+			Service: chatBots.service, Connections: chatBots.connections, Platforms: chatPlatformViews(chatBots.platforms), Teams: teamSvc, HasKey: scheduleEncryptor != nil,
+		}, userSvc, authSvc, config),
 		actionsHandler,
 		tasksHandler,
 		pipelinetoolsAPI.NewHandler(localRunner.runner, server.actions.hub, scheduleSvc, userSvc, authSvc, config),

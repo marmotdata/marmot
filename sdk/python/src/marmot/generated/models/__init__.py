@@ -100,6 +100,29 @@ __all__ = [
     "BatchGetAssetsResponse",
     "BatchLineageResult",
     "Bucket",
+    "ChatAccountLink",
+    "ChatChannel",
+    "ChatChannels",
+    "ChatCheck",
+    "ChatConnection",
+    "ChatConnections",
+    "ChatDestinationDetails",
+    "ChatDestinationInput",
+    "ChatDestinations",
+    "ChatLinkCode",
+    "ChatLinkCodeRequest",
+    "ChatLinkURL",
+    "ChatLinkedUser",
+    "ChatLinkedUsers",
+    "ChatLinks",
+    "ChatPlatform",
+    "ChatPlatformStatus",
+    "ChatPlatforms",
+    "ChatSettings",
+    "ChatStatus",
+    "ChatTestRequest",
+    "ChatWorkspace",
+    "ChatWorkspaces",
     "CheckPluginVersionsResponse",
     "CodedError",
     "ColumnEdge",
@@ -128,6 +151,7 @@ __all__ = [
     "CommunityRegistryResponse",
     "CommunityRegistryVersion",
     "CompleteRunRequest",
+    "ConnectChatRequest",
     "ConnectedApp",
     "ConnectedAppsResponse",
     "ConnectionTestResult",
@@ -506,6 +530,9 @@ __all__ = [
     "UIConfigResponse",
     "UpdateAssetRequest",
     "UpdateAssetRuleRequest",
+    "UpdateChatConnectionRequest",
+    "UpdateChatDestinationRequest",
+    "UpdateChatSettingsRequest",
     "UpdateCommunityPluginRequest",
     "UpdateDataProductRequest",
     "UpdateMemberRoleRequest",
@@ -534,6 +561,7 @@ __all__ = [
     "ValidateRoleResponse",
     "ValidationErrorDetail",
     "ValidationErrorResponse",
+    "VerifyChatRequest",
     "WorkloadIdentity",
     "WorkloadIdentityKey",
     "WorkloadIdentityRotateRequest",
@@ -636,6 +664,29 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.batch_get_assets_response import BatchGetAssetsResponse
     from marmot.generated.models.batch_lineage_result import BatchLineageResult
     from marmot.generated.models.bucket import Bucket
+    from marmot.generated.models.chat_account_link import ChatAccountLink
+    from marmot.generated.models.chat_channel import ChatChannel
+    from marmot.generated.models.chat_channels import ChatChannels
+    from marmot.generated.models.chat_check import ChatCheck
+    from marmot.generated.models.chat_connection import ChatConnection
+    from marmot.generated.models.chat_connections import ChatConnections
+    from marmot.generated.models.chat_destination_details import ChatDestinationDetails
+    from marmot.generated.models.chat_destination_input import ChatDestinationInput
+    from marmot.generated.models.chat_destinations import ChatDestinations
+    from marmot.generated.models.chat_link_code import ChatLinkCode
+    from marmot.generated.models.chat_link_code_request import ChatLinkCodeRequest
+    from marmot.generated.models.chat_link_url import ChatLinkURL
+    from marmot.generated.models.chat_linked_user import ChatLinkedUser
+    from marmot.generated.models.chat_linked_users import ChatLinkedUsers
+    from marmot.generated.models.chat_links import ChatLinks
+    from marmot.generated.models.chat_platform import ChatPlatform
+    from marmot.generated.models.chat_platform_status import ChatPlatformStatus
+    from marmot.generated.models.chat_platforms import ChatPlatforms
+    from marmot.generated.models.chat_settings import ChatSettings
+    from marmot.generated.models.chat_status import ChatStatus
+    from marmot.generated.models.chat_test_request import ChatTestRequest
+    from marmot.generated.models.chat_workspace import ChatWorkspace
+    from marmot.generated.models.chat_workspaces import ChatWorkspaces
     from marmot.generated.models.check_plugin_versions_response import CheckPluginVersionsResponse
     from marmot.generated.models.coded_error import CodedError
     from marmot.generated.models.column_edge import ColumnEdge
@@ -680,6 +731,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.community_registry_response import CommunityRegistryResponse
     from marmot.generated.models.community_registry_version import CommunityRegistryVersion
     from marmot.generated.models.complete_run_request import CompleteRunRequest
+    from marmot.generated.models.connect_chat_request import ConnectChatRequest
     from marmot.generated.models.connected_app import ConnectedApp
     from marmot.generated.models.connected_apps_response import ConnectedAppsResponse
     from marmot.generated.models.connection_test_result import ConnectionTestResult
@@ -1068,6 +1120,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.ui_config_response import UIConfigResponse
     from marmot.generated.models.update_asset_request import UpdateAssetRequest
     from marmot.generated.models.update_asset_rule_request import UpdateAssetRuleRequest
+    from marmot.generated.models.update_chat_connection_request import UpdateChatConnectionRequest
+    from marmot.generated.models.update_chat_destination_request import UpdateChatDestinationRequest
+    from marmot.generated.models.update_chat_settings_request import UpdateChatSettingsRequest
     from marmot.generated.models.update_community_plugin_request import UpdateCommunityPluginRequest
     from marmot.generated.models.update_data_product_request import UpdateDataProductRequest
     from marmot.generated.models.update_member_role_request import UpdateMemberRoleRequest
@@ -1100,6 +1155,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.validate_role_response import ValidateRoleResponse
     from marmot.generated.models.validation_error_detail import ValidationErrorDetail
     from marmot.generated.models.validation_error_response import ValidationErrorResponse
+    from marmot.generated.models.verify_chat_request import VerifyChatRequest
     from marmot.generated.models.workload_identity import WorkloadIdentity
     from marmot.generated.models.workload_identity_key import WorkloadIdentityKey
     from marmot.generated.models.workload_identity_rotate_request import (
@@ -1201,6 +1257,29 @@ else:
         "BatchGetAssetsResponse": ".batch_get_assets_response",
         "BatchLineageResult": ".batch_lineage_result",
         "Bucket": ".bucket",
+        "ChatAccountLink": ".chat_account_link",
+        "ChatChannel": ".chat_channel",
+        "ChatChannels": ".chat_channels",
+        "ChatCheck": ".chat_check",
+        "ChatConnection": ".chat_connection",
+        "ChatConnections": ".chat_connections",
+        "ChatDestinationDetails": ".chat_destination_details",
+        "ChatDestinationInput": ".chat_destination_input",
+        "ChatDestinations": ".chat_destinations",
+        "ChatLinkCode": ".chat_link_code",
+        "ChatLinkCodeRequest": ".chat_link_code_request",
+        "ChatLinkURL": ".chat_link_url",
+        "ChatLinkedUser": ".chat_linked_user",
+        "ChatLinkedUsers": ".chat_linked_users",
+        "ChatLinks": ".chat_links",
+        "ChatPlatform": ".chat_platform",
+        "ChatPlatformStatus": ".chat_platform_status",
+        "ChatPlatforms": ".chat_platforms",
+        "ChatSettings": ".chat_settings",
+        "ChatStatus": ".chat_status",
+        "ChatTestRequest": ".chat_test_request",
+        "ChatWorkspace": ".chat_workspace",
+        "ChatWorkspaces": ".chat_workspaces",
         "CheckPluginVersionsResponse": ".check_plugin_versions_response",
         "CodedError": ".coded_error",
         "ColumnEdge": ".column_edge",
@@ -1229,6 +1308,7 @@ else:
         "CommunityRegistryResponse": ".community_registry_response",
         "CommunityRegistryVersion": ".community_registry_version",
         "CompleteRunRequest": ".complete_run_request",
+        "ConnectChatRequest": ".connect_chat_request",
         "ConnectedApp": ".connected_app",
         "ConnectedAppsResponse": ".connected_apps_response",
         "ConnectionTestResult": ".connection_test_result",
@@ -1607,6 +1687,9 @@ else:
         "UIConfigResponse": ".ui_config_response",
         "UpdateAssetRequest": ".update_asset_request",
         "UpdateAssetRuleRequest": ".update_asset_rule_request",
+        "UpdateChatConnectionRequest": ".update_chat_connection_request",
+        "UpdateChatDestinationRequest": ".update_chat_destination_request",
+        "UpdateChatSettingsRequest": ".update_chat_settings_request",
         "UpdateCommunityPluginRequest": ".update_community_plugin_request",
         "UpdateDataProductRequest": ".update_data_product_request",
         "UpdateMemberRoleRequest": ".update_member_role_request",
@@ -1635,6 +1718,7 @@ else:
         "ValidateRoleResponse": ".validate_role_response",
         "ValidationErrorDetail": ".validation_error_detail",
         "ValidationErrorResponse": ".validation_error_response",
+        "VerifyChatRequest": ".verify_chat_request",
         "WorkloadIdentity": ".workload_identity",
         "WorkloadIdentityKey": ".workload_identity_key",
         "WorkloadIdentityRotateRequest": ".workload_identity_rotate_request",

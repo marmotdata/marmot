@@ -1105,6 +1105,340 @@ definitions:
       success:
         type: integer
     type: object
+  ChatAccountLink:
+    properties:
+      created_at:
+        type: string
+      external_name:
+        type: string
+      external_user_id:
+        type: string
+      id:
+        type: string
+      provider:
+        type: string
+      user_id:
+        type: string
+      workspace_id:
+        type: string
+      workspace_name:
+        type: string
+    type: object
+  ChatChannel:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  ChatChannels:
+    properties:
+      channels:
+        items:
+          $ref: '#/definitions/ChatChannel'
+        type: array
+      seen_only:
+        description: SeenOnly is set where the platform has no list of a bot's channels,
+          so these are the ones Marmot saw it added to.
+        type: boolean
+    type: object
+  ChatCheck:
+    properties:
+      bot_name:
+        type: string
+      invite_url:
+        description: InviteURL adds the bot to a server, for Discord.
+        type: string
+      ok:
+        description: OK is whether the bot can be connected as it is.
+        type: boolean
+      problems:
+        description: Problems says what is missing and what to do about it. With ok
+          set, it says what works differently because of how the bot is set up.
+        items:
+          type: string
+        type: array
+      workspace_name:
+        type: string
+    type: object
+  ChatConnection:
+    properties:
+      bot_name:
+        type: string
+      bot_url:
+        description: BotURL opens a conversation with the bot, where the platform
+          has such an address.
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      last_error:
+        type: string
+      last_ok_at:
+        type: string
+      link_base:
+        description: LinkBase is where links in the bot's messages lead, empty when
+          Marmot does not know its own address.
+        type: string
+      name:
+        description: Name is what the connection is called in Marmot.
+        type: string
+      provided:
+        description: Provided is set on a bot the server's configuration sets, which
+          cannot be changed here.
+        type: boolean
+      provider:
+        type: string
+      state:
+        description: State is listening while the bot hears people, connecting until
+          it first does, and failed when it cannot, with last_error saying why.
+        enum:
+        - listening
+        - connecting
+        - failed
+        type: string
+      workspace_name:
+        description: WorkspaceName is the Slack workspace or Discord server the bot
+          is in, empty where the platform has none.
+        type: string
+    type: object
+  ChatConnections:
+    properties:
+      connections:
+        items:
+          $ref: '#/definitions/ChatConnection'
+        type: array
+      enabled:
+        description: Enabled is false when chat is switched off in the server's configuration.
+        type: boolean
+      needs_encryption_key:
+        description: NeedsEncryptionKey is set while the server has no encryption
+          key, without which no token can be stored.
+        type: boolean
+    type: object
+  ChatDestinationDetails:
+    properties:
+      answers:
+        description: Answers has Marmot answer questions there, with only what every
+          member of the team may see.
+        type: boolean
+      channel_id:
+        type: string
+      channel_name:
+        type: string
+      connection_id:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      enabled:
+        type: boolean
+      events:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      include_results:
+        description: IncludeResults posts the start of a result, not only that one
+          is ready. Results carry data the agent read.
+        type: boolean
+      last_error:
+        type: string
+      last_sent_at:
+        type: string
+      provider:
+        type: string
+      task_ids:
+        description: TaskIDs narrows the events to these agents; empty means every
+          agent.
+        items:
+          type: string
+        type: array
+      team_id:
+        type: string
+      team_name:
+        type: string
+      updated_at:
+        type: string
+      workspace_name:
+        type: string
+    type: object
+  ChatDestinationInput:
+    properties:
+      answers:
+        type: boolean
+      channel_id:
+        type: string
+      connection_id:
+        type: string
+      enabled:
+        type: boolean
+      events:
+        items:
+          type: string
+        type: array
+      include_results:
+        type: boolean
+      task_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  ChatDestinations:
+    properties:
+      destinations:
+        items:
+          $ref: '#/definitions/ChatDestinationDetails'
+        type: array
+    type: object
+  ChatLinkCode:
+    properties:
+      code:
+        type: string
+      command:
+        description: Command is what to send, on a platform where it is typed.
+        type: string
+      expires_at:
+        type: string
+      provider:
+        type: string
+      urls:
+        description: URLs open a bot's chat with the code filled in, one for each
+          bot, on a platform that can.
+        items:
+          $ref: '#/definitions/ChatLinkURL'
+        type: array
+    type: object
+  ChatLinkCodeRequest:
+    properties:
+      provider:
+        type: string
+    type: object
+  ChatLinkURL:
+    properties:
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  ChatLinkedUser:
+    properties:
+      created_at:
+        type: string
+      external_name:
+        type: string
+      external_user_id:
+        type: string
+      id:
+        type: string
+      provider:
+        type: string
+      user_id:
+        type: string
+      user_name:
+        type: string
+      username:
+        type: string
+      workspace_id:
+        type: string
+      workspace_name:
+        type: string
+    type: object
+  ChatLinkedUsers:
+    properties:
+      links:
+        items:
+          $ref: '#/definitions/ChatLinkedUser'
+        type: array
+    type: object
+  ChatLinks:
+    properties:
+      links:
+        items:
+          $ref: '#/definitions/ChatAccountLink'
+        type: array
+    type: object
+  ChatPlatform:
+    properties:
+      app_manifest:
+        description: AppManifest describes the app to create at the platform, as JSON,
+          where the platform takes one.
+        type: string
+      create_url:
+        description: CreateURL opens the platform's own page for creating the app,
+          with the manifest filled in.
+        type: string
+      provider:
+        type: string
+    type: object
+  ChatPlatformStatus:
+    properties:
+      connected:
+        description: Connected is whether a working bot is connected, and Listening
+          whether some replica hears it now.
+        type: boolean
+      listening:
+        type: boolean
+      provider:
+        type: string
+    type: object
+  ChatPlatforms:
+    properties:
+      platforms:
+        items:
+          $ref: '#/definitions/ChatPlatform'
+        type: array
+    type: object
+  ChatSettings:
+    properties:
+      approve_from_chat:
+        description: ApproveFromChat is whether people may approve a change from the
+          direct message they get about it.
+        type: boolean
+      approve_from_chat_from_config:
+        description: ApproveFromChatFromConfig is set when the server's configuration
+          makes that choice, so it cannot be changed here.
+        type: boolean
+    type: object
+  ChatStatus:
+    properties:
+      enabled:
+        type: boolean
+      platforms:
+        items:
+          $ref: '#/definitions/ChatPlatformStatus'
+        type: array
+    type: object
+  ChatTestRequest:
+    properties:
+      channel_id:
+        type: string
+    type: object
+  ChatWorkspace:
+    properties:
+      connection_id:
+        type: string
+      listening:
+        type: boolean
+      name:
+        type: string
+      ok:
+        type: boolean
+      provider:
+        type: string
+    type: object
+  ChatWorkspaces:
+    properties:
+      workspaces:
+        items:
+          $ref: '#/definitions/ChatWorkspace'
+        type: array
+    type: object
   CheckPluginVersionsResponse:
     properties:
       updated:
@@ -1537,6 +1871,23 @@ definitions:
     required:
     - run_id
     - status
+    type: object
+  ConnectChatRequest:
+    properties:
+      app_token:
+        description: AppToken is Slack's app-level token, which it needs for Marmot
+          to hear messages.
+        type: string
+      bot_token:
+        type: string
+      link_base:
+        description: LinkBase is Marmot's address as this browser sees it, for links
+          in messages when server.root_url is not set.
+        type: string
+      name:
+        type: string
+      provider:
+        type: string
     type: object
   ConnectedApp:
     properties:
@@ -7909,6 +8260,41 @@ definitions:
           type: string
         type: array
     type: object
+  UpdateChatConnectionRequest:
+    properties:
+      app_token:
+        type: string
+      bot_token:
+        type: string
+      link_base:
+        type: string
+      name:
+        type: string
+    type: object
+  UpdateChatDestinationRequest:
+    properties:
+      answers:
+        type: boolean
+      channel_id:
+        type: string
+      enabled:
+        type: boolean
+      events:
+        items:
+          type: string
+        type: array
+      include_results:
+        type: boolean
+      task_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  UpdateChatSettingsRequest:
+    properties:
+      approve_from_chat:
+        type: boolean
+    type: object
   UpdateCommunityPluginRequest:
     properties:
       allow_downgrade:
@@ -8269,6 +8655,17 @@ definitions:
         items:
           $ref: '#/definitions/ValidationErrorDetail'
         type: array
+    type: object
+  VerifyChatRequest:
+    properties:
+      app_token:
+        type: string
+      bot_token:
+        type: string
+      id:
+        type: string
+      provider:
+        type: string
     type: object
   WorkloadIdentity:
     properties:
@@ -12820,6 +13217,755 @@ paths:
       summary: Finish confirming it's you with a second factor
       tags:
       - auth
+  /api/v1/chat/connections:
+    get:
+      description: List the bots Marmot answers through. Tokens are never returned.
+        provided marks a bot the server's configuration sets, which cannot be changed
+        here.
+      operationId: listChatConnections
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatConnections'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List chat connections
+      tags:
+      - chat
+    post:
+      consumes:
+      - application/json
+      description: Connect a bot once its platform confirms the tokens. They are stored
+        encrypted, which needs server.encryption_key, and are never returned. An app
+        signed in as someone cannot connect a bot.
+      operationId: createChatConnection
+      parameters:
+      - description: Bot to connect
+        in: body
+        name: connection
+        required: true
+        schema:
+          $ref: '#/definitions/ConnectChatRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ChatConnection'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Connect a chat bot
+      tags:
+      - chat
+  /api/v1/chat/connections/{id}:
+    delete:
+      description: Remove a bot with its tokens, its channels and its conversations'
+        threads. Accounts people linked stay, and work again once a bot is connected
+        in the same workspace.
+      operationId: deleteChatConnection
+      parameters:
+      - description: Chat connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Disconnect a chat bot
+      tags:
+      - chat
+    get:
+      description: Get one bot. Its tokens are never returned.
+      operationId: getChatConnection
+      parameters:
+      - description: Chat connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatConnection'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a chat connection
+      tags:
+      - chat
+    put:
+      consumes:
+      - application/json
+      description: 'Change a bot. A new token must be for the bot''s own workspace,
+        and needs the person''s own sign-in from the last few minutes: it answers
+        403 with the code reauth_required otherwise. What is left out stays as it
+        is.'
+      operationId: updateChatConnection
+      parameters:
+      - description: Chat connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changes
+        in: body
+        name: connection
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateChatConnectionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatConnection'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Update a chat connection
+      tags:
+      - chat
+  /api/v1/chat/connections/{id}/channels:
+    get:
+      description: List the channels a bot can post in, private ones included. seen_only
+        marks a platform that has no such list, where these are the channels Marmot
+        saw the bot added to.
+      operationId: listChatChannels
+      parameters:
+      - description: Chat connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatChannels'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a chat bot's channels
+      tags:
+      - chat
+  /api/v1/chat/connections/{id}/links:
+    get:
+      description: List whose chat accounts are linked in a bot's workspace.
+      operationId: listChatConnectionLinks
+      parameters:
+      - description: Chat connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatLinkedUsers'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List linked chat accounts
+      tags:
+      - chat
+  /api/v1/chat/connections/{id}/test:
+    post:
+      consumes:
+      - application/json
+      description: Post a test message in a channel the bot can post in, or in a direct
+        message to the chat account the caller linked when no channel is given.
+      operationId: runChatConnectionTest
+      parameters:
+      - description: Chat connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Where to post
+        in: body
+        name: channel
+        schema:
+          $ref: '#/definitions/ChatTestRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Send a test message to chat
+      tags:
+      - chat
+  /api/v1/chat/connections/verify:
+    post:
+      consumes:
+      - application/json
+      description: Ask the platform whose tokens these are and what is still missing,
+        without saving them. Tokens that cannot be used are a 200 with ok false and
+        the reasons. Give id to check tokens for a bot that is already connected.
+      operationId: verifyChatConnection
+      parameters:
+      - description: Tokens to check
+        in: body
+        name: tokens
+        required: true
+        schema:
+          $ref: '#/definitions/VerifyChatRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatCheck'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Check a chat bot's tokens
+      tags:
+      - chat
+  /api/v1/chat/destinations:
+    get:
+      description: List the channels of every team, for whoever manages chat.
+      operationId: listAllChatDestinations
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatDestinations'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List every team's chat channels
+      tags:
+      - chat
+  /api/v1/chat/links:
+    get:
+      description: List the chat accounts the caller linked to their own user.
+      operationId: listChatLinks
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatLinks'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List your linked chat accounts
+      tags:
+      - chat
+  /api/v1/chat/links/{id}:
+    delete:
+      description: Unlink one of the caller's own chat accounts, or anyone's for whoever
+        manages chat.
+      operationId: deleteChatLink
+      parameters:
+      - description: Link ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Unlink a chat account
+      tags:
+      - chat
+  /api/v1/chat/links/code:
+    post:
+      consumes:
+      - application/json
+      description: 'Make a one-time code to send from a chat account, which links
+        it to the caller. It is shown once and lapses in ten minutes. Only the person''s
+        own sign-in can make one: an API key or an app signed in as them cannot.'
+      operationId: createChatLinkCode
+      parameters:
+      - description: Platform of the account
+        in: body
+        name: platform
+        required: true
+        schema:
+          $ref: '#/definitions/ChatLinkCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ChatLinkCode'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create a chat link code
+      tags:
+      - chat
+  /api/v1/chat/platforms:
+    get:
+      description: List the platforms a bot can be connected on. Slack comes with
+        the manifest of the app Marmot needs, and a link that opens Slack with it
+        filled in.
+      operationId: listChatPlatforms
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatPlatforms'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List chat platforms
+      tags:
+      - chat
+  /api/v1/chat/settings:
+    get:
+      description: Get whether changes may be approved from a direct message. approve_from_chat_from_config
+        marks a choice the server's configuration makes.
+      operationId: getChatSettings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatSettings'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get chat settings
+      tags:
+      - chat
+    put:
+      consumes:
+      - application/json
+      description: Choose whether changes may be approved from a direct message. A
+        choice the server's configuration makes answers 409, and an app signed in
+        as someone cannot change it.
+      operationId: updateChatSettings
+      parameters:
+      - description: New settings
+        in: body
+        name: settings
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateChatSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatSettings'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Update chat settings
+      tags:
+      - chat
+  /api/v1/chat/status:
+    get:
+      description: Say which chat platforms have a working bot, and whether it hears
+        people now.
+      operationId: getChatStatus
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get chat status
+      tags:
+      - chat
   /api/v1/docs/entity/{entityType}/{entityId}/pages:
     get:
       deprecated: true
@@ -21610,6 +22756,393 @@ paths:
       summary: Update a team
       tags:
       - teams
+  /api/v1/teams/{id}/chat-channels:
+    get:
+      description: List the channels one bot can post in, private ones included, for
+        whoever may choose the team's channels.
+      operationId: listTeamChatChannels
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Chat connection ID
+        in: query
+        name: connection_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatChannels'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List chat channels for a team
+      tags:
+      - chat
+  /api/v1/teams/{id}/chat-destinations:
+    get:
+      description: List the channels a team chose, for whoever may choose them.
+      operationId: listChatDestinations
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatDestinations'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a team's chat channels
+      tags:
+      - chat
+    post:
+      consumes:
+      - application/json
+      description: Have Marmot answer questions in a channel, post what the team's
+        agents do there, or both. Answers there hold only what every member of the
+        team may see. A channel answers for one team.
+      operationId: createChatDestination
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel and what it is for
+        in: body
+        name: channel
+        required: true
+        schema:
+          $ref: '#/definitions/ChatDestinationInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ChatDestinationDetails'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Add a chat channel to a team
+      tags:
+      - chat
+  /api/v1/teams/{id}/chat-destinations/{destinationId}:
+    delete:
+      description: Stop answering and posting in a channel for a team.
+      operationId: deleteChatDestination
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel setting ID
+        in: path
+        name: destinationId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove a chat channel from a team
+      tags:
+      - chat
+    get:
+      description: Get one of a team's channels.
+      operationId: getChatDestination
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel setting ID
+        in: path
+        name: destinationId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatDestinationDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a team's chat channel
+      tags:
+      - chat
+    put:
+      consumes:
+      - application/json
+      description: Change what a team's channel is for. What is left out stays as
+        it is.
+      operationId: updateChatDestination
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel setting ID
+        in: path
+        name: destinationId
+        required: true
+        type: string
+      - description: Changes
+        in: body
+        name: changes
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateChatDestinationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatDestinationDetails'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Update a team's chat channel
+      tags:
+      - chat
+  /api/v1/teams/{id}/chat-destinations/{destinationId}/test:
+    post:
+      description: Post a test message in a team's channel.
+      operationId: runChatDestinationTest
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel setting ID
+        in: path
+        name: destinationId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Test a team's chat channel
+      tags:
+      - chat
+  /api/v1/teams/{id}/chat-workspaces:
+    get:
+      description: List the bots a team can choose a channel of, for whoever may choose
+        the team's channels.
+      operationId: listTeamChatWorkspaces
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ChatWorkspaces'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List chat workspaces for a team
+      tags:
+      - chat
   /api/v1/teams/{id}/members:
     get:
       consumes:

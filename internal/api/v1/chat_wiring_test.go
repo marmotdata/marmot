@@ -15,11 +15,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	chatAPI "github.com/marmotdata/marmot/internal/api/v1/chat"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	core "github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/integrations/slack"
 )
 
 // A chat token is tried on every route the server has, over the network and from inside the process, for an admin who asks in a channel read by people who may do little.
@@ -220,4 +222,12 @@ func testChangeFromChat(t *testing.T, s *Server, db *pgxpool.Pool) {
 	require.NoError(t, s.assistant.DecideOn(ctx, c, asked.a.ID, decision, &lastAction{}))
 	assert.Equal(t, "dark", theme())
 	require.ErrorIs(t, s.assistant.DecideOn(ctx, c, asked.a.ID, decision, &lastAction{}), core.ErrActionClosed)
+}
+
+func TestThePageGetsTheManifestTheAdapterNeeds(t *testing.T) {
+	views := chatPlatformViews(ChatPlatforms())
+	i := slices.IndexFunc(views, func(p chatAPI.Platform) bool { return p.Provider == "slack" })
+	require.GreaterOrEqual(t, i, 0)
+	assert.Equal(t, slack.Manifest(), views[i].AppManifest)
+	assert.Equal(t, slack.CreateURL(), views[i].CreateURL)
 }
