@@ -27,6 +27,7 @@ var pagePatterns = []string{
 	"/agents/[id]/runs/[runId]",
 	"/agents/new",
 	"/tasks/[...rest]",
+	"/tasks/[id]/proposals/[proposalId]",
 	"/settings/alert-sources",
 	"/asset-rules",
 	"/asset-rules/[id]",
