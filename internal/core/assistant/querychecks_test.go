@@ -181,6 +181,11 @@ func TestAQueryThatAsksTheWrongThingIsRemarkedOn(t *testing.T) {
 			[]ranQuery{{"SELECT sum(deposit) AS total FROM loans", one("total", "450")}},
 			[]string{"GROUP BY", "condition in the select list"},
 		},
+		"a month without its last day": {
+			"How many loans were made in August 2026?",
+			[]ranQuery{{"SELECT count(*) AS n FROM loans WHERE lent_on >= '2026-08-01' AND lent_on < '2026-08-31'", one("n", "116")}},
+			[]string{"leaves out that day, the last of August 2026", "lent_on < '2026-09-01'"},
+		},
 		"one of two values never seen": {
 			"What do the deposits come to, leaving out loans that were worn or written off?",
 			[]ranQuery{{"SELECT condition, deposit FROM loans LIMIT 2", [][]string{{"condition", "deposit"}, {"worn", "4"}, {"as_new", "9"}}}, {"SELECT sum(deposit) AS total FROM loans WHERE condition NOT IN ('worn', 'written-off')", one("total", "450")}},
@@ -252,6 +257,8 @@ func TestACorrectQueryIsLeftAlone(t *testing.T) {
 		{"How many loans were damaged and how many were not?", []ranQuery{{"SELECT CASE WHEN damaged THEN 'yes' ELSE 'no' END AS d, count(*) AS n FROM loans GROUP BY 1", [][]string{{"d", "n"}, {"yes", "4"}}}}},
 		{"What is the largest deposit?", []ranQuery{{"SELECT max(deposit) AS biggest FROM loans", one("biggest", "90")}}},
 		{"What is the average deposit per loan this year?", []ranQuery{{"SELECT avg(deposit) AS a FROM loans WHERE lent_on >= '2026-01-01'", one("a", "31.5")}}},
+		{"How many loans from 1 to 30 August 2026?", []ranQuery{{"SELECT count(*) AS n FROM loans WHERE lent_on >= '2026-08-01' AND lent_on < '2026-08-31'", one("n", "116")}}},
+		{"How many loans this month so far?", []ranQuery{{"SELECT count(*) AS n FROM loans WHERE lent_on >= '2026-08-01' AND lent_on < '2026-08-31'", one("n", "116")}}},
 		{"How many loans last month?", []ranQuery{{"SELECT count(*) AS n FROM loans WHERE lent_on >= date_trunc('month', current_date) - interval '1 month' AND lent_on < date_trunc('month', current_date)", one("n", "31")}}},
 		{"How many members have no loans?", []ranQuery{{"SELECT count(*) AS n FROM members m LEFT JOIN loans l ON l.member_id = m.member_id WHERE l.loan_id IS NULL", one("n", "4")}}},
 		{"How many members never borrowed, excluding Ludlow?", []ranQuery{{"SELECT count(*) AS n FROM members m WHERE NOT EXISTS (SELECT 1 FROM loans l WHERE l.member_id = m.member_id) AND m.town IS DISTINCT FROM 'Ludlow'", one("n", "4")}}},

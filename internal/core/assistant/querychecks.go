@@ -327,9 +327,12 @@ var (
 	textType   = regexp.MustCompile(`(?i)char|text|string|clob`)
 )
 
+// stopsShort is a question that names a day, a date or a number of days, or whose period ends before its month does.
+var stopsShort = regexp.MustCompile(`(?i)\b(?:[12]?\d|3[01])(?:st|nd|rd|th)?\b|\b(?:so far|to date|until|till|before|up to|yesterday|today)\b`)
+
 const dayWords = "2 January 2006"
 
-// periods are the doubts about where a select's periods end: a month that takes in the first day of the next, and a last day that a column with a time of day is cut off at the start of.
+// periods are the doubts about where a select's periods end: a month that takes in the first day of the next or leaves out its own last, and a last day that a column with a time of day is cut off at the start of.
 func (r *reading) periods(s *sqlSelect, asked string) []doubt {
 	var out []doubt
 	tests := s.where.always()
@@ -348,7 +351,7 @@ func (r *reading) periods(s *sqlSelect, asked string) []doubt {
 		}
 		var to sqlValue
 		switch t.op {
-		case "<=":
+		case "<=", "<":
 			to = t.values[0]
 		case "between":
 			to = t.values[1]
@@ -375,6 +378,11 @@ func (r *reading) periods(s *sqlSelect, asked string) []doubt {
 			return fmt.Sprintf("Run it again with %s >= '%s' AND %s < '%s'.", column, start.Format(time.DateOnly), column, before.Format(time.DateOnly))
 		}
 		switch {
+		case t.op == "<":
+			// Up to the last day of a month and without it, unless the question names a day or stops short itself
+			if next := end.AddDate(0, 0, 1); start.Day() == 1 && next.Day() == 1 && !stopsShort.MatchString(asked) {
+				out = append(out, doubt{"period " + column, fmt.Sprintf("The period stops before %s and leaves out that day, the last of %s. %s", end.Format(dayWords), end.Format("January 2006"), again(next))})
+			}
 		case start.Day() == 1 && end.Day() == 1:
 			if monthNamed[end.Month()-1].MatchString(asked) || strings.Contains(asked, end.Format(time.DateOnly)) || strings.Contains(asked, end.Format("2006-01")) {
 				continue
