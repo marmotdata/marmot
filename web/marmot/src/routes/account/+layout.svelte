@@ -38,6 +38,7 @@
 		if (path.startsWith('/account/subscriptions')) return 'subscriptions';
 		if (path.startsWith('/account/api-keys')) return 'keys';
 		if (path.startsWith('/account/connected-apps')) return 'apps';
+		if (path.startsWith('/account/chat')) return 'chat';
 		return 'profile';
 	});
 
@@ -100,6 +101,9 @@
 			count={$connectedApps.items?.length}
 		>
 			{m.account_connected_apps()}
+		</mm-tab>
+		<mm-tab value="chat" icon="chat" href={resolve('/account/chat')}>
+			{m.account_chat()}
 		</mm-tab>
 	</mm-tabs>
 
