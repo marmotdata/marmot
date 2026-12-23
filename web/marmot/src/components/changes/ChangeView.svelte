@@ -40,7 +40,8 @@
 		riskLine,
 		toolName,
 		until,
-		visible
+		visible,
+		warningsHeading
 	} from '#lib/changes/view.ts';
 	import { refreshWaitingChanges } from '#lib/changes/waiting.ts';
 	import { formatStamp } from '#components/runs/pipeline.ts';
@@ -633,10 +634,7 @@
 						</mm-disclosure>
 
 						{#if warnings.length}
-							<mm-callout
-								tone="warning"
-								heading={isOpen(change) ? m.changes_warnings() : m.changes_warnings_after()}
-							>
+							<mm-callout tone="warning" heading={warningsHeading(phase)}>
 								<ul class="warnings">
 									{#each warnings as warning (warning)}<li><LongText text={warning} /></li>{/each}
 								</ul>

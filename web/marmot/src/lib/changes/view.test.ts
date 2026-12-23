@@ -12,6 +12,7 @@ import {
 	riskLine,
 	until,
 	visible,
+	warningsHeading,
 	type Phase
 } from './view.ts';
 
@@ -150,4 +151,10 @@ test("an undo is its asker's, whoever the change it undoes was made as", () => {
 	assert.equal(askedBy(undo, 'u1'), false);
 	// Someone since deleted: never the name on the change it undoes
 	assert.equal(askerName(change({ undo_of: 'b', undo_asked_by_id: 'u2' })), 'Someone');
+});
+
+test('only someone who can approve a change now is told to check its warnings first', () => {
+	assert.equal(warningsHeading('yours'), 'Check before you approve');
+	for (const phase of ['others', 'held', 'running', 'done', 'undone', 'expired'] as Phase[])
+		assert.equal(warningsHeading(phase), 'Warnings', phase);
 });

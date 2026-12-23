@@ -84,6 +84,11 @@ export function phaseOf(change: Change, now = Date.now()): Phase {
 	return FOR_OTHERS.has(change.can.approve.code ?? '') ? 'others' : 'held';
 }
 
+/** What stands over a plan's warnings: a word to check them only for someone who can approve the change now. */
+export function warningsHeading(phase: Phase): string {
+	return phase === 'yours' ? m.changes_warnings() : m.changes_warnings_after();
+}
+
 export interface Pill {
 	label: string;
 	status: StatusTone;
