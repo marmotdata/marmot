@@ -228,9 +228,9 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 			return nil, refuse("The proposal was not made: %v.", first)
 		}
 	}
-	because := g.approvalReason(ctx, sa, b, call.Read)
+	because, read := g.approvalReason(ctx, sa, b, call.Read)
 	req := actions.Request{
-		By: id.Principal(), Origin: g.origin(), Pipeline: b.Source, Tool: b.Action, Params: params, Reason: call.Reason, Rule: b.rule(because),
+		By: id.Principal(), Origin: g.origin(), Pipeline: b.Source, Tool: b.Action, Params: params, Reason: call.Reason, Rule: b.rule(because, read),
 		TaskID: t.ID, RunID: g.runID, TaskName: t.Name,
 	}
 	if req.TriggerTarget, err = encodeTargets(held); err != nil {
@@ -322,16 +322,17 @@ func approvalsNeeded(sa *servedAction, b ActionBinding) int {
 	return max(b.Approvals, minApprovals(int(sa.spec.Risk), string(sa.spec.Reversibility), sa.policy.Approvals))
 }
 
-// approvalReason is why a person has to look at a write, even where its binding and the runner's policy need no approval or somebody gave one in advance, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. read is what the run itself says of that, which also covers reads that failed and what people wrote in the catalogue. A delivery waits only on the catalogue's sensitive data.
-func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding, read string) string {
+// approvalReason is why a person has to look at a write, even where its binding and the runner's policy need no approval or somebody gave one in advance, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. read is what the run itself says of that, which also covers reads that failed and what people wrote in the catalogue. A delivery waits only on the catalogue's sensitive data. onlyRead is set when nothing but what the run looked up is the reason, and not what somebody outside sent to start it.
+func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding, read string) (because string, onlyRead bool) {
 	if why := g.mustWait(); why != "" {
-		return why
+		return why, false
 	}
 	delivery := isDelivery(sa.spec, b)
-	if why := g.sensitiveReason(ctx, delivery); why != "" || delivery {
-		return why
+	because = g.sensitiveReason(ctx, delivery)
+	if because == "" && !delivery {
+		because = read
 	}
-	return read
+	return because, because != "" && because != reasonFailureRead && !g.toldOutside
 }
 
 // Changes reports what has become of the run's changes. It reads each as the principal the run acts as, so one who may no longer use tools is told nothing.

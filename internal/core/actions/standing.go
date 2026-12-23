@@ -1,8 +1,10 @@
 package actions
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -64,7 +66,9 @@ type StandingRule struct {
 
 	targetKind, toolDigest, runsOn string
 	toolVersion                    int
-	authenticatedAt                *time.Time
+	// params is what the change was given that this was made from, nil for a rule from before that was kept.
+	params          []byte
+	authenticatedAt *time.Time
 }
 
 func (r *StandingRule) detail() map[string]any {
@@ -73,6 +77,26 @@ func (r *StandingRule) detail() map[string]any {
 		d["until"], d["tool_version"] = r.ExpiresAt.Format(time.RFC3339), r.toolVersion
 	}
 	return d
+}
+
+// exactly begins the tool digest of a rule that covers only the exact change it was made from. A server from before such rules finds that the digest differs, and asks.
+const exactly = "exact:"
+
+// sameParams reports whether p is given exactly what the change was given that r was made from. Nothing is taken for equal that is only as good as equal, such as a value left out and its default.
+func (r *StandingRule) sameParams(p *Proposal) (bool, error) {
+	if len(r.params) == 0 {
+		return false, nil
+	}
+	approved, err := decodeParams(r.params)
+	if err != nil {
+		return false, err
+	}
+	a, err := json.Marshal(approved)
+	if err != nil {
+		return false, err
+	}
+	b, err := json.Marshal(p.Params)
+	return err == nil && bytes.Equal(a, b), err
 }
 
 func toolDigest(sa *servedTool) string {
@@ -109,7 +133,7 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 		return no("more than one asset fits its target, so Marmot cannot tell what manages it")
 	case p.ManagedByOther():
 		return no("something else manages its target and may undo it")
-	case p.ApprovalReason != "":
+	case p.ApprovalReason != "" && !p.ApprovalReasonRead:
 		return no("it was asked for in a way that somebody has to look at")
 	case p.Target == "" || p.TargetKind == "" || p.Plan == nil || p.Plan.TargetCleaned || sa.spec.Version < 1:
 		return no("its plugin does not say enough about it")
@@ -142,6 +166,9 @@ func paramWords(param pluginsdk.ToolParam) string {
 
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
 func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
+	if p.ApprovalReasonRead {
+		return "Marmot will do this exact change by itself here until " + until.UTC().Format("2 January") + ", and ask about any other."
+	}
 	name, kind := p.Target, ""
 	spelt := func(v any) string { return fmt.Sprint(v) }
 	if first, rest, ok := strings.Cut(name, "/"); ok && suits(p.TargetKind, first) {
@@ -241,13 +268,13 @@ func runsOn(ctx context.Context, q Queryer, p *Proposal) (string, error) {
 }
 
 const ruleColumns = `r.id::text, r.mode, r.says, r.set_by::text, COALESCE(NULLIF(u.name, ''), u.username, ''), r.pipeline_id::text, COALESCE(sc.name, ''), r.action, r.target, r.target_kind, r.target_mrn,
-	COALESCE(r.tool_version, 0), r.tool_digest, r.runs_on, r.authenticated_at, r.created_at, r.expires_at
+	COALESCE(r.tool_version, 0), r.tool_digest, r.params, r.runs_on, r.authenticated_at, r.created_at, r.expires_at
 	FROM action_rules r LEFT JOIN users u ON u.id = r.set_by LEFT JOIN ingestion_schedules sc ON sc.id = r.pipeline_id`
 
 func scanRule(row pgx.CollectableRow) (*StandingRule, error) {
 	r := &StandingRule{SetBy: ApproverRef{Type: ApproverUser}}
 	err := row.Scan(&r.ID, &r.Mode, &r.Says, &r.SetBy.ID, &r.SetBy.Name, &r.PipelineID, &r.Pipeline, &r.Tool, &r.Target, &r.targetKind, &r.TargetMRN,
-		&r.toolVersion, &r.toolDigest, &r.runsOn, &r.authenticatedAt, &r.CreatedAt, &r.ExpiresAt)
+		&r.toolVersion, &r.toolDigest, &r.params, &r.runsOn, &r.authenticatedAt, &r.CreatedAt, &r.ExpiresAt)
 	r.CreatedAt = r.CreatedAt.UTC()
 	if r.ExpiresAt != nil {
 		at := r.ExpiresAt.UTC()
@@ -273,8 +300,13 @@ func rules(ctx context.Context, q Queryer, where, end string, args ...any) ([]*S
 func (s *Service) holds(ctx context.Context, q Queryer, r *StandingRule, p *Proposal, sa *servedTool) (*Member, error) {
 	if r.Mode != ModeAllow || r.ExpiresAt == nil || !r.ExpiresAt.After(s.now()) || r.authenticatedAt == nil || inAdvance(p, sa) != nil ||
 		r.PipelineID != p.PipelineID || r.Tool != p.Action || r.Target != p.Target || r.targetKind != p.TargetKind || r.TargetMRN != p.TargetMRN ||
-		r.toolVersion != sa.spec.Version || r.toolDigest != toolDigest(sa) {
+		r.toolVersion != sa.spec.Version || strings.TrimPrefix(r.toolDigest, exactly) != toolDigest(sa) {
 		return nil, nil //nolint:nilnil // that it does not hold is an answer
+	}
+	if p.ApprovalReasonRead || strings.HasPrefix(r.toolDigest, exactly) {
+		if same, err := r.sameParams(p); err != nil || !same {
+			return nil, err
+		}
 	}
 	on, err := runsOn(ctx, q, p)
 	if err != nil || on != r.runsOn {
@@ -354,6 +386,9 @@ func (s *Service) startInAdvance(ctx context.Context, tx pgx.Tx, p *Proposal, sa
 	}
 	detail := r.detail()
 	detail["digest"], detail["approval_expires_at"] = hex.EncodeToString(p.approvalDigest), p.ApprovalExpiresAt.Format(time.RFC3339)
+	if p.ApprovalReasonRead {
+		detail["read"], detail["held_because"] = p.ApprovalReason, "It is exactly the change that was approved"
+	}
 	for _, e := range []Entry{p.entry(EventRuleApplied, byMarmot, detail), p.entry(EventExecuting, byMarmot, map[string]any{"approvals": 1, "rule": RuleStanding})} {
 		if err := Append(ctx, tx, now, e); err != nil {
 			return err
@@ -397,6 +432,12 @@ func setAllow(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who P
 		Mode: ModeAllow, Says: standingSentence(p, sa, until), SetBy: ApproverRef{Type: ApproverUser, ID: who.userID}, PipelineID: p.PipelineID, Tool: p.Action, Target: p.Target, TargetMRN: p.TargetMRN,
 		targetKind: p.TargetKind, toolVersion: sa.spec.Version, toolDigest: toolDigest(sa), runsOn: on, authenticatedAt: &signedIn, CreatedAt: at, ExpiresAt: &until,
 	}
+	if p.ApprovalReasonRead {
+		r.toolDigest = exactly + r.toolDigest
+	}
+	if r.params, err = json.Marshal(p.Params); err != nil {
+		return nil, fmt.Errorf("saving a rule: %w", err)
+	}
 	rows, err := tx.Query(ctx, `
 		UPDATE action_rules SET revoked_at = $5, revoked_by = $6 WHERE mode = 'allow' AND set_by::text = $1 AND pipeline_id::text = $2 AND action = $3 AND target = $4 AND revoked_at IS NULL RETURNING id::text`,
 		who.userID, p.PipelineID, p.Action, p.Target, now, cleanLine(who.subject(), 255))
@@ -423,9 +464,9 @@ func insertRule(ctx context.Context, tx pgx.Tx, r *StandingRule) error {
 		version = &r.toolVersion
 	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO action_rules (mode, set_by, pipeline_id, action, target, target_kind, target_mrn, tool_version, tool_digest, runs_on, says, authenticated_at, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id::text`,
-		r.Mode, r.SetBy.ID, r.PipelineID, r.Tool, r.Target, r.targetKind, r.TargetMRN, version, r.toolDigest, r.runsOn, r.Says, r.authenticatedAt, r.CreatedAt, r.ExpiresAt).Scan(&r.ID); err != nil {
+		INSERT INTO action_rules (mode, set_by, pipeline_id, action, target, target_kind, target_mrn, tool_version, tool_digest, runs_on, says, authenticated_at, created_at, expires_at, params)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id::text`,
+		r.Mode, r.SetBy.ID, r.PipelineID, r.Tool, r.Target, r.targetKind, r.TargetMRN, version, r.toolDigest, r.runsOn, r.Says, r.authenticatedAt, r.CreatedAt, r.ExpiresAt, r.params).Scan(&r.ID); err != nil {
 		return fmt.Errorf("saving a rule: %w", err)
 	}
 	return nil

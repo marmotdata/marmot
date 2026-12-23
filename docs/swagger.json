@@ -36979,6 +36979,10 @@
                     "description": "ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.",
                     "type": "string"
                 },
+                "approval_reason_read": {
+                    "description": "ApprovalReasonRead is set when that is only what the agent's run read before it asked. An approval in advance then covers this exact change and no other.",
+                    "type": "boolean"
+                },
                 "approval_rule": {
                     "description": "ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.",
                     "type": "string"

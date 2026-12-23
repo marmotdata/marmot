@@ -38,6 +38,8 @@ type Rule struct {
 	Approvals int
 	// Because, when set, makes a change wait for approval, also where it could run without or was approved in advance, and says why, such as "Read customers.email".
 	Because string
+	// BecauseRead says that Because is only what the run read before it asked. An approval in advance then still covers the exact change it was made from, since nothing that was read can be in it.
+	BecauseRead bool
 }
 
 // check checks the shape of a rule and returns its approvers with repeats dropped.

@@ -156,14 +156,14 @@ func TestWhatAnApprovalInAdvanceDoesNotCoverForAnAgent(t *testing.T) {
 			assert.Len(t, a.hub.executes, before, "nothing was sent")
 			assert.Equal(t, tc.because, p.ApprovalReason)
 			if tc.because != "" {
-				a.asksWhy(t, p)
+				a.asksWhy(t, p, tc.because != reasonFailureRead)
 			}
 		})
 	}
 }
 
-// asksWhy checks that alice reads why she is asked, and is not offered to leave it to her approval next time.
-func (a *actionHarness) asksWhy(t *testing.T, p *actions.Proposal) {
+// asksWhy checks that alice reads why she is asked, and is offered to leave this exact change to her approval next time only when the run asked for it after no more than a read.
+func (a *actionHarness) asksWhy(t *testing.T, p *actions.Proposal, onlyRead bool) {
 	t.Helper()
 	card, err := a.actions.Card(t.Context(), a.alice.Principal, p)
 	require.NoError(t, err)
@@ -171,7 +171,10 @@ func (a *actionHarness) asksWhy(t *testing.T, p *actions.Proposal) {
 	can, err := a.actions.Can(t.Context(), a.signIn(t, a.aliceU), p.ID)
 	require.NoError(t, err)
 	assert.True(t, can[p.ID].Approve.Allowed, can[p.ID].Approve.Reason)
-	assert.False(t, can[p.ID].DontAskAgain.Allowed)
+	assert.Equal(t, onlyRead, can[p.ID].DontAskAgain.Allowed)
+	if onlyRead {
+		assert.Contains(t, can[p.ID].Says, "this exact change")
+	}
 }
 
 // deployment puts one in the catalog that the pipeline found.
@@ -230,7 +233,7 @@ func TestWhatStartsARunDecidesWhetherAnApprovalInAdvanceCounts(t *testing.T) {
 			assert.Equal(t, actions.StatusPending, p.Status)
 			assert.Equal(t, tc.because, p.ApprovalReason)
 			assert.Len(t, a.hub.executes, before)
-			a.asksWhy(t, p)
+			a.asksWhy(t, p, false)
 		})
 	}
 }
@@ -296,4 +299,47 @@ func TestAConfidentialSummaryCountsForAChangeOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Read Payouts, tagged confidential", g.sensitiveReason(t.Context(), false))
 	assert.Empty(t, g.sensitiveReason(t.Context(), true))
+}
+
+// An agent that looks before it acts makes the exact change alice approved, she approved two, and asks about any other. What somebody outside sent, now or as part of the last result, brings the question back for that one too.
+func TestAnAgentThatLooksFirstMakesTheExactChangeThatWasApproved(t *testing.T) {
+	for name, tc := range map[string]struct {
+		first    llm.ToolCall
+		replicas int
+		detail   *triggerDetail
+		status   string
+	}{
+		"the exact change after a tool":        {observes("c1"), 2, nil, actions.StatusSucceeded},
+		"the exact change after its own query": {toolCall("c1", "run_query", map[string]any{"source": "warehouse", "statement": "SELECT email FROM customers"}), 2, nil, actions.StatusSucceeded},
+		"another number after a tool":          {observes("c1"), 4, nil, actions.StatusPending},
+		"a webhook started it":                 {observes("c1"), 2, &triggerDetail{Alerts: []*AlertEvent{webhookEvent(time.Now())}}, actions.StatusPending},
+		"an event with an address started it":  {observes("c1"), 2, unhealthy(time.Now(), "", map[string]any{"condition": "crash_looping", "changed_by": heard}), actions.StatusPending},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			task := a.inAdvance(t)
+			a.customers()
+			var p *actions.Proposal
+			if tc.detail == nil {
+				_, p = a.testerRun(t, task, reply(tc.first), reply(scales("c2", tc.replicas)), done("Done as asked."))
+			} else {
+				_, p = a.eventRun(t, task, tc.detail, reply(tc.first), reply(scales("c2", tc.replicas)), done("Done as asked."))
+			}
+			require.NotNil(t, p)
+			assert.Equal(t, tc.status, p.Status, "%s %s", p.Error, p.ApprovalReason)
+			assert.NotEmpty(t, p.ApprovalReason)
+		})
+	}
+}
+
+// A last result written from what somebody outside sent is not a read of the agent's own.
+func TestALastResultFromOutsideTextAsksAboutTheExactChangeToo(t *testing.T) {
+	a := newActionHarness(t)
+	g := a.gov(t, a.inAdvance(t), nil)
+	g.recordRead(runRead{LastUsed: true})
+	_, read := g.approvalReason(t.Context(), &servedAction{}, scaleBinding(), "")
+	assert.True(t, read)
+	g.toldOutside = true
+	_, read = g.approvalReason(t.Context(), &servedAction{}, scaleBinding(), "")
+	assert.False(t, read)
 }

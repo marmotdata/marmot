@@ -382,3 +382,89 @@ func TestWhatASentenceSaysAToolDoes(t *testing.T) {
 		assert.Equal(t, tc.want, doing(&servedTool{spec: pluginsdk.ToolSpec{Name: "drop_it", Title: tc.title}}, tc.kind, "x/y"))
 	}
 }
+
+// readBefore is req as an agent makes it whose run read something first.
+func readBefore(req Request) Request {
+	req.Rule.Because, req.Rule.BecauseRead = "Used what Status on k8s returned", true
+	return req
+}
+
+func TestAfterAReadAnApprovalInAdvanceCoversTheExactChangeOnly(t *testing.T) {
+	for name, tc := range map[string]struct {
+		runs   bool
+		change func(h *harness, req *Request)
+	}{
+		"the same change":    {runs: true, change: func(*harness, *Request) {}},
+		"another number":     {change: func(_ *harness, req *Request) { req.Params["replicas"] = float64(5) }},
+		"a rule from before": {change: func(h *harness, _ *Request) { h.exec(`UPDATE action_rules SET params = NULL`) }},
+		"a reason that is more than a read": {change: func(_ *harness, req *Request) {
+			req.Rule.BecauseRead = false
+		}},
+		"two approvals": {change: func(_ *harness, req *Request) { req.Rule.Approvals = 2 }},
+		"something manages it": {change: func(h *harness, _ *Request) {
+			h.exec(`UPDATE assets SET metadata = '{"managed_by": [{"manager": "flux"}]}'`)
+		}},
+		"the tool changed since": {change: func(h *harness, _ *Request) {
+			h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Description = "x" })
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			h.catalog("Deployment", "payments/api", nil, true)
+			rule := h.dontAsk("alice", "scale")
+			req := readBefore(h.request("bob", "scale"))
+			tc.change(h, &req)
+			p := h.propose(req)
+			if !tc.runs {
+				assert.Equal(t, StatusPending, p.Status)
+				assert.Empty(t, p.StandingRuleID)
+				return
+			}
+			require.Equal(t, StatusSucceeded, p.Status, p.Error)
+			assert.Equal(t, rule.ID, p.StandingRuleID)
+			lines := h.card(p).Lines(p)
+			assert.Contains(t, lines, "Read before it: Used what Status on k8s returned")
+			assert.Contains(t, lines, "Why nobody was asked: it is exactly the change that was approved in advance")
+			applied := h.detail(p.ID, EventRuleApplied)
+			assert.Equal(t, "Used what Status on k8s returned", applied["read"])
+			assert.Equal(t, "It is exactly the change that was approved", applied["held_because"])
+			h.logVerifies()
+		})
+	}
+}
+
+// Whoever approves in advance on a card of a run that read something agrees to that change and to no other, also when a later run read nothing.
+func TestAnApprovalInAdvanceGivenAfterAReadIsForTheExactChange(t *testing.T) {
+	h := newStanding(t)
+	first := h.propose(readBefore(h.request("bob", "scale")))
+	require.Equal(t, StatusPending, first.Status)
+	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), first.ID)
+	require.NoError(t, err)
+	require.True(t, can[first.ID].DontAskAgain.Allowed)
+	says := "Marmot will do this exact change by itself here until " + h.clock.Add(standingFor).Format("2 January") + ", and ask about any other."
+	assert.Equal(t, says, can[first.ID].Says)
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), first.ID, first.Version, ApproveOptions{DontAskAgain: true})
+	require.NoError(t, err)
+
+	assert.Equal(t, StatusSucceeded, h.propose(readBefore(h.request("bob", "scale"))).Status)
+	assert.Equal(t, StatusSucceeded, h.propose(h.request("bob", "scale")).Status)
+	other := h.request("bob", "scale")
+	other.Params["replicas"] = float64(5)
+	assert.Equal(t, StatusPending, h.propose(other).Status, "it was not what alice agreed to")
+	h.logVerifies()
+}
+
+// The comparison is made again when the change is sent.
+func TestTheExactChangeIsComparedAgainWhenItIsSent(t *testing.T) {
+	h := newStanding(t)
+	h.dontAsk("alice", "scale")
+	p := h.propose(readBefore(h.request("bob", "scale")))
+	require.Equal(t, StatusSucceeded, p.Status, p.Error)
+	sa, err := h.lookup(t.Context(), p.Source, p.Action)
+	require.NoError(t, err)
+	_, err = h.signedInAdvance(t.Context(), p, sa)
+	require.NoError(t, err)
+	h.exec(`UPDATE action_rules SET params = '{"namespace": "payments", "name": "api", "replicas": 5}'`)
+	_, err = h.signedInAdvance(t.Context(), p, sa)
+	require.Error(t, err)
+}

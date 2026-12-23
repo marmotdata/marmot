@@ -211,6 +211,9 @@ func (c *Card) Facts(p *Proposal) []Fact {
 	}
 	if isOpen(p.Status) {
 		add("Needs approval because", p.ApprovalReason)
+	} else if p.ApprovalReasonRead && p.StandingRuleID != "" {
+		add("Read before it", p.ApprovalReason)
+		add("Why nobody was asked", "it is exactly the change that was approved in advance")
 	}
 	if c == nil {
 		add("What manages it, what depends on it and whether it can be undone", "Marmot cannot tell just now")

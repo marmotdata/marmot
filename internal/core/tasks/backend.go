@@ -37,6 +37,8 @@ type governed struct {
 	outsideText bool
 	// byEvent is set when an event had a part in starting the run, whatever it was told of it. Someone outside may have caused the event, and with it chosen what the run looks up.
 	byEvent bool
+	// toldOutside is set when the run was told text from outside Marmot as it started, also as part of its last result.
+	toldOutside bool
 	// proposed are the changes the run asked for, in order. A run makes its calls one at a time.
 	proposed []string
 	// lost is set when the answer to a proposal was no answer, until the changes on record are read.

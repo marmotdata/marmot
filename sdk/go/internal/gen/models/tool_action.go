@@ -29,6 +29,9 @@ type ToolAction struct {
 	// ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.
 	ApprovalReason string `json:"approval_reason,omitempty"`
 
+	// ApprovalReasonRead is set when that is only what the agent's run read before it asked. An approval in advance then covers this exact change and no other.
+	ApprovalReasonRead bool `json:"approval_reason_read,omitempty"`
+
 	// ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.
 	ApprovalRule string `json:"approval_rule,omitempty"`
 

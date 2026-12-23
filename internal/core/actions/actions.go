@@ -424,16 +424,18 @@ type Proposal struct {
 	Version        string          `json:"version"`
 	ApproverRecord *ApproverRecord `json:"approver_record,omitempty"`
 	// ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.
-	ApprovalReason    string          `json:"approval_reason,omitempty"`
-	Approvals         []Approval      `json:"approvals"`
-	ProposedAt        time.Time       `json:"proposed_at"`
-	ExpiresAt         time.Time       `json:"expires_at"`
-	ApprovalExpiresAt *time.Time      `json:"approval_expires_at,omitempty"`
-	Result            *Result         `json:"result,omitempty"`
-	PlanReceipt       json.RawMessage `json:"plan_receipt,omitempty" swaggertype:"object"`
-	ExecuteReceipt    json.RawMessage `json:"execute_receipt,omitempty" swaggertype:"object"`
-	ErrorCode         string          `json:"error_code,omitempty"`
-	Error             string          `json:"error,omitempty"`
+	ApprovalReason string `json:"approval_reason,omitempty"`
+	// ApprovalReasonRead is set when that is only what the agent's run read before it asked. An approval in advance then covers this exact change and no other.
+	ApprovalReasonRead bool            `json:"approval_reason_read,omitempty"`
+	Approvals          []Approval      `json:"approvals"`
+	ProposedAt         time.Time       `json:"proposed_at"`
+	ExpiresAt          time.Time       `json:"expires_at"`
+	ApprovalExpiresAt  *time.Time      `json:"approval_expires_at,omitempty"`
+	Result             *Result         `json:"result,omitempty"`
+	PlanReceipt        json.RawMessage `json:"plan_receipt,omitempty" swaggertype:"object"`
+	ExecuteReceipt     json.RawMessage `json:"execute_receipt,omitempty" swaggertype:"object"`
+	ErrorCode          string          `json:"error_code,omitempty"`
+	Error              string          `json:"error,omitempty"`
 	// OutcomeUnknown is set when it may have run and nobody can say: look at the target.
 	OutcomeUnknown bool `json:"outcome_unknown"`
 	// UndoUnknown is set when an undo of it may have run and nobody can say.

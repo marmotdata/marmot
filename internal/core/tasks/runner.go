@@ -214,6 +214,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	var tools *agent.ActionsConfig
 	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail), outsideText: fetchedAlert(r.TriggerDetail), byEvent: r.Trigger == TriggerEvent || visible.any()}
 	told, withheld, err := g.tell(bg, t, visible)
+	g.toldOutside = told.outside()
 	if err == nil {
 		tools, err = s.offeredTools(bg, t, g.mustWait())
 	}
@@ -267,6 +268,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			// A small model has room for the task before it has room for what was said, and what its model may not have would end every run
 			cfg.Last, lastRead = nil, nil
 		}
+		g.toldOutside = g.toldOutside || (lastRead != nil && lastRead.Received)
 		if lastRead != nil && lastRead.Sensitive {
 			g.recordRead(runRead{Last: true})
 		}

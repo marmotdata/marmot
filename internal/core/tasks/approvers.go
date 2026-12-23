@@ -188,7 +188,7 @@ func (s *Service) checkApprovers(ctx context.Context, t *Task) error {
 			by = id.Principal()
 		}
 		// Asked as if a reason held it back, since any change may meet one: a binding that needs no approval still needs someone who could give it.
-		err = s.actions.Reachable(ctx, by, b.Source, b.Action, b.rule("Its run read something sensitive"))
+		err = s.actions.Reachable(ctx, by, b.Source, b.Action, b.rule("Its run read something sensitive", false))
 		var refusal *actions.Refusal
 		switch {
 		case errors.Is(err, actions.ErrNotAllowed):
@@ -202,8 +202,8 @@ func (s *Service) checkApprovers(ctx context.Context, t *Task) error {
 }
 
 // rule is what the binding asks of an approval, with why a change that could have run without one waits.
-func (b *ActionBinding) rule(because string) actions.Rule {
-	return actions.Rule{Approvals: b.Approvals, Because: because, Approvers: approverRefs(b.Approvers)}
+func (b *ActionBinding) rule(because string, read bool) actions.Rule {
+	return actions.Rule{Approvals: b.Approvals, Because: because, BecauseRead: read, Approvers: approverRefs(b.Approvers)}
 }
 
 // approverRefs is refs as the actions service names people and teams.

@@ -247,9 +247,7 @@ func TestTesterTheReasonStaysAsLongAsTheChangeWaits(t *testing.T) {
 	require.Equal(t, actions.StatusPending, p.Status)
 	assert.Equal(t, "Read customers.email", p.ApprovalReason)
 	assert.Len(t, a.hub.executes, sent)
-	a.asksWhy(t, p)
-	_, err = a.actions.ApproveWith(t.Context(), a.person(t, a.aliceU), p.ID, p.Version, actions.ApproveOptions{DontAskAgain: true})
-	require.ErrorIs(t, err, actions.ErrNotInAdvance)
+	a.asksWhy(t, p, true)
 
 	p, err = a.approve(t, a.aliceU, p.ID)
 	require.NoError(t, err)

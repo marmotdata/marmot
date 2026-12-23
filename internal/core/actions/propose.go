@@ -81,6 +81,7 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		Reason: Reason{Text: cleanText(req.Reason, 2000), WrittenBy: AuthorModel}, TriggerTarget: req.TriggerTarget, Evidence: req.Evidence,
 		ApprovalReason: cleanLine(req.Rule.Because, 300), ForTarget: req.ForTarget,
 	}
+	p.ApprovalReasonRead = req.Rule.BecauseRead && p.ApprovalReason != ""
 	if p.Approvers, err = req.Rule.check(); err != nil {
 		return nil, err
 	}
@@ -131,7 +132,7 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	err = s.insert(ctx, p, receipt, s.cfg.MaxPerOrigin, p.entry(EventProposed, p.actor, map[string]any{
 		"source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "origin": p.Origin,
-		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN, "for_target": p.ForTarget, "run_id": p.RunID, "task_name": p.TaskName, "may_approve": may,
+		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "approval_reason_read": p.ApprovalReasonRead, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN, "for_target": p.ForTarget, "run_id": p.RunID, "task_name": p.TaskName, "may_approve": may,
 	}))
 	if errors.Is(err, errOriginCap) {
 		return nil, denied("It has already asked for %d changes, the most it may.", s.cfg.MaxPerOrigin)
