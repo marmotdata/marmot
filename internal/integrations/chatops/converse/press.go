@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -15,6 +16,9 @@ import (
 
 // pressClaim is the button of a notice in a channel, which package chatops makes. Anyone may press it, and Claim says who may claim.
 const pressClaim = "claim"
+
+// pressAgain is how long a press waits before it looks again whether its conversation is free.
+const pressAgain = 200 * time.Millisecond
 
 const (
 	pressedLate  = "That button no longer does anything. Open Marmot to see how it stands."
@@ -98,6 +102,10 @@ func (s *Service) pressChange(ctx context.Context, at place, u *user.User, b *bu
 		}
 	}
 	t, err := s.store.hold(ctx, parts[0], parts[1], u.ID, who, s.now())
+	// The card is there a moment before its turn is over, and somebody quick should not have to press twice
+	for wait := s.pressWait; errors.Is(err, errThreadBusy) && wait > 0 && chat.Sleep(ctx, pressAgain) == nil; wait -= pressAgain {
+		t, err = s.store.hold(ctx, parts[0], parts[1], u.ID, who, s.now())
+	}
 	switch {
 	case errors.Is(err, errThreadBusy):
 		return chat.PressResult{Reply: "I am still working on your last message here. Press it again when I am done."}

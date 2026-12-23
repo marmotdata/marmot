@@ -115,6 +115,20 @@ func TestAButtonIsPressedOnce(t *testing.T) {
 	assert.Len(t, w.api.writes(), 1)
 }
 
+func TestAPressWaitsForTheTurnItsCardCameWith(t *testing.T) {
+	w := asking(t, describes("Every order."), says("Done that."))
+	w.say(w.dm("alice", "Describe orders"))
+	id, on := w.button("Approve")
+	w.exec(`UPDATE chat_threads SET locked_until = NOW() + INTERVAL '1 hour'`)
+	w.svc.pressWait = pressAgain
+	assert.Contains(t, w.press("alice", id, on).Reply, "still working")
+	assert.Empty(t, w.api.writes())
+	w.exec(`UPDATE chat_threads SET locked_until = NOW() + INTERVAL '300 milliseconds'`)
+	w.svc.pressWait = 10 * time.Second
+	assert.Empty(t, w.press("alice", id, on).Reply)
+	assert.Len(t, w.api.writes(), 1)
+}
+
 func TestAButtonThatWaitedTooLong(t *testing.T) {
 	w := asking(t, describes("Every order."))
 	w.say(w.dm("alice", "Describe orders"))

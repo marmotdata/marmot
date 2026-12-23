@@ -109,6 +109,8 @@ type Service struct {
 	orphansEvery time.Duration
 	// changesEvery is how often it looks for messages about changes that were decided or planned again elsewhere.
 	changesEvery time.Duration
+	// pressWait is how long a press waits for the turn its card came with.
+	pressWait time.Duration
 	// asking holds, by change, a channel that is closed once everyone it waits on was sent it.
 	asking sync.Map
 	// editing is held for one edit of a message about a change at a time, and showing is what each still open reads.
@@ -123,7 +125,7 @@ func New(deps Deps) *Service {
 	s := &Service{
 		deps: deps, store: &store{db: deps.DB}, now: time.Now,
 		accounts: ratelimit.New(accountPerMinute, accountPerMinute), channels: ratelimit.New(channelPerMinute, channelPerMinute),
-		hints: &hints{said: map[string]time.Time{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute, changesEvery: 10 * time.Second, showing: map[string]string{},
+		hints: &hints{said: map[string]time.Time{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute, changesEvery: 10 * time.Second, pressWait: 5 * time.Second, showing: map[string]string{},
 	}
 	s.base, s.cancel = context.WithCancel(context.Background())
 	return s

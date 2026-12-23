@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -511,7 +512,9 @@ func TestApprovingIsSwitchedOffAfterTheyWereAsked(t *testing.T) {
 	assert.Empty(t, a.presses("carol", "Approve"))
 	assert.Equal(t, actions.StatusPending, a.status(p))
 	assert.Empty(t, buttonOf(a.theirCard("carol"), "Approve"))
-	assert.Contains(t, a.theirCard("carol").Card.Body, "Marmot")
+	body := a.theirCard("carol").Card.Body
+	assert.Equal(t, 1, strings.Count(body, "Approve this change in Marmot\\: approving from chat is switched off."), body)
+	assert.Equal(t, 1, strings.Count(body, "switched off"), body)
 }
 
 func TestClaimIsPassedOn(t *testing.T) {

@@ -3,6 +3,9 @@ package converse
 import (
 	"encoding/json"
 	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
@@ -63,6 +66,12 @@ func refusal(err error) string {
 		}
 	}
 	return tryLater
+}
+
+// sentence is what another package says is in the way, which may read as the end of a longer sentence.
+func sentence(s string) string {
+	first, size := utf8.DecodeRuneInString(s)
+	return chat.Escape(string(unicode.ToUpper(first))+strings.TrimSuffix(s[size:], ".")) + "."
 }
 
 // wentWrong is an error the assistant shows in a conversation, as the web's panel words it. Some come with words of their own.

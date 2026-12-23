@@ -483,7 +483,7 @@ func (s *Service) may(ctx context.Context, userID, provider, id string) (options
 	}
 	out := options{approve: o.Approve.Allowed && len(o.Approve.Needs) == 0, stop: o.Reject.Allowed, why: elsewhere, code: o.Approve.Code}
 	if !out.approve && o.Approve.Reason != "" {
-		out.why = chat.Escape(strings.TrimSuffix(o.Approve.Reason, ".")) + "."
+		out.why = sentence(o.Approve.Reason)
 	}
 	return out, nil
 }

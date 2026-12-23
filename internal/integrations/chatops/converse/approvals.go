@@ -326,7 +326,7 @@ func (s *Service) pressOwn(ctx context.Context, at place, u *user.User, b *butto
 				log.Error().Err(err).Str("connection_id", at.connectionID).Msg("Deciding on a change from chat failed")
 				message = tryLater
 			}
-			problem = chat.Escape(strings.TrimSuffix(message, ".")) + "."
+			problem = sentence(message)
 		}
 		p, err := s.store.post(ctx, at.connectionID, on.ChannelID, on.MessageID)
 		if err != nil {
@@ -415,7 +415,9 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 		v = s.proposalView(ctx, p, viewer{userID: userID, provider: platform.Provider(), connectionID: m.connectionID, linkBase: linkBase, direct: m.direct, askedHere: m.inThread})
 		rec = proposalRecord(p, userID, s.now())
 	}
-	v.note = join(problem, v.note)
+	if !strings.Contains(v.note, problem) {
+		v.note = join(problem, v.note)
+	}
 	if err := s.store.spend(ctx, m.connectionID, id, userID, s.now()); err != nil {
 		log.Warn().Err(err).Msg("The buttons of a change in chat could not be taken back")
 	}
