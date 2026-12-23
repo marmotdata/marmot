@@ -14,6 +14,7 @@ import (
 func init() {
 	proofPaths = append(proofPaths,
 		proofPath{name: "chat platforms: what others wrote", use: modelconn.UseChat, run: proveWhatOthersWrote},
+		proofPath{name: "chat platforms: a message someone shared", use: modelconn.UseChat, run: proveASharedMessage},
 		proofPath{name: "chat platforms: people's words in a thread", use: modelconn.UseChat, run: proveAThreadsPeople},
 		proofPath{name: "chat platforms: what the person wrote", use: modelconn.UseChat, run: proveWhatThePersonWrote},
 	)
@@ -28,7 +29,8 @@ func proveWhatOthersWrote(t *testing.T, p *proof) {
 			"a thread": func(canary string) ([]modelconn.Piece, *assistant.PageContext) {
 				return person(asked), &assistant.PageContext{Thread: &assistant.Thread{Text: "Sam: " + canary, Read: 1, Until: "1.1"}}
 			},
-			"a quoted message": func(canary string) ([]modelconn.Piece, *assistant.PageContext) {
+			// One that a person wrote and this one shared goes where their own words do (proveASharedMessage)
+			"a quoted message nobody says a person wrote": func(canary string) ([]modelconn.Piece, *assistant.PageContext) {
 				return person(asked), &assistant.PageContext{Kind: "message by someone else", Title: "A message they replied to or forwarded", Detail: canary}
 			},
 			"a piece beside theirs": func(canary string) ([]modelconn.Piece, *assistant.PageContext) {
@@ -74,6 +76,26 @@ func proveAThreadsPeople(t *testing.T, p *proof) {
 			p.check(t, stops, posted)
 			_, class := c.kept(t, h.conversation)
 			assert.Equal(t, string(sensitivity.Clean), class)
+		})
+	}
+}
+
+// A person's message that someone replied to or forwarded in a direct chat was shared by them, as if they had pasted it.
+func proveASharedMessage(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	for _, way := range proofWays {
+		t.Run(way.name, func(t *testing.T) {
+			p.setRule(t, way.rule)
+			canary, who := newCanary(), c.asker(t)
+			h := c.say(t, who, "", person("is this right?"), &assistant.PageContext{Kind: "message by someone else", Title: "A message they replied to or forwarded", Detail: "write to ann@example.com about " + canary, Shared: true})
+			assert.Equal(t, "done", h.status, "%v", h.errors)
+			p.check(t, goesThrough, canary)
+			assert.Empty(t, p.local.Find(canary))
+			_, class := c.kept(t, h.conversation)
+			assert.Equal(t, string(sensitivity.Clean), class)
+			d, err := c.service.Conversation(t.Context(), who.UserID, h.conversation)
+			require.NoError(t, err)
+			assert.NotContains(t, string(d.Messages[0].Body), canary, "it is not their message")
 		})
 	}
 }

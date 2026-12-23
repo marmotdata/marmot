@@ -187,6 +187,8 @@ type Quote struct {
 	// Actor is who wrote it. Its UserID is empty when the platform does not say, or when no person did.
 	Actor Actor
 	Text  string
+	// Passed is as for a ThreadMessage.
+	Passed bool
 }
 
 // Commands a platform passes to Handler.Command.

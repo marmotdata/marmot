@@ -50,12 +50,14 @@ type message struct {
 	SourceTeam  string `json:"source_team"`
 	Team        string `json:"team"`
 	Attachments []struct {
-		Shared     bool        `json:"is_share"`
-		Unfurl     bool        `json:"is_msg_unfurl"`
-		AuthorID   string      `json:"author_id"`
-		AuthorName string      `json:"author_name"`
-		Text       string      `json:"text"`
-		TS         json.Number `json:"ts"`
+		Shared     bool              `json:"is_share"`
+		Unfurl     bool              `json:"is_msg_unfurl"`
+		AuthorID   string            `json:"author_id"`
+		AuthorName string            `json:"author_name"`
+		BotID      string            `json:"bot_id"`
+		Text       string            `json:"text"`
+		TS         json.Number       `json:"ts"`
+		Files      []json.RawMessage `json:"files"`
 	} `json:"attachments"`
 }
 
@@ -144,7 +146,10 @@ func (l *listener) message(ctx context.Context, cb callback) error {
 	in.Target = chat.Target{ChannelID: m.Channel, ThreadID: in.ThreadKey}
 	for _, a := range m.Attachments {
 		if words := plain(a.Text, nil); (a.Shared || a.Unfurl) && words != "" {
-			in.Quoted = &chat.Quote{MessageID: a.TS.String(), Actor: chat.Actor{Provider: chat.ProviderSlack, UserID: a.AuthorID, Name: a.AuthorName}, Text: words}
+			in.Quoted = &chat.Quote{MessageID: a.TS.String(), Actor: chat.Actor{Provider: chat.ProviderSlack, UserID: a.AuthorID, Name: a.AuthorName}, Text: words, Passed: len(a.Files) > 0}
+			if a.BotID != "" {
+				in.Quoted.Actor.UserID = ""
+			}
 			break
 		}
 	}

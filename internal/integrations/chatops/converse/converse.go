@@ -339,7 +339,7 @@ func (s *Service) quoted(ctx context.Context, in chat.Inbound) *assistant.PageCo
 	if _, _, err := s.deps.Bots.LinkedUser(ctx, q.Actor); err != nil || llm.CheckNoSecrets(q.Text) != nil {
 		return nil
 	}
-	return &assistant.PageContext{Kind: "message by someone else", Title: "A message they replied to or forwarded", Detail: q.Text}
+	return &assistant.PageContext{Kind: "message by someone else", Title: "A message they replied to or forwarded", Detail: q.Text, Shared: !q.Passed}
 }
 
 // Command implements chatops.Conversation.

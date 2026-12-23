@@ -46,7 +46,7 @@ func (t *turn) inThread(ctx context.Context, in chat.Inbound) (out *assistant.Th
 		if q == nil || in.ReplyTo == "" || q.MessageID != in.ReplyTo || q.Text == "" {
 			return nil, ""
 		}
-		m := chat.ThreadMessage{ID: q.MessageID, Actor: q.Actor, Bot: q.Actor.UserID == "", Own: q.Actor.UserID != "" && q.Actor.UserID == t.creds.BotUserID, Text: q.Text}
+		m := chat.ThreadMessage{ID: q.MessageID, Actor: q.Actor, Bot: q.Actor.UserID == "", Own: q.Actor.UserID != "" && q.Actor.UserID == t.creds.BotUserID, Text: q.Text, Passed: q.Passed}
 		if m.Own {
 			return nil, ""
 		}

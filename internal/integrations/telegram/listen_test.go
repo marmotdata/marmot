@@ -386,6 +386,8 @@ func TestWhatSomeoneElseWroteIsNeverTheAskersOwnWords(t *testing.T) {
 	assert.Empty(t, got[1].Quoted.Actor.UserID)
 	assert.Equal(t, "Hidden", got[1].Quoted.Actor.Name)
 	assert.Equal(t, "elsewhere", got[2].Quoted.Text)
+	assert.True(t, got[2].Quoted.Passed, "a bot may have written it")
+	assert.False(t, got[0].Quoted.Passed)
 	assert.Equal(t, "what is this?", got[3].Text)
 	assert.Empty(t, got[4].Text)
 }

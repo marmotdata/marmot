@@ -251,6 +251,9 @@ func TestTextBySomeoneElseIsDataOrNothing(t *testing.T) {
 	w.say(in)
 	assert.Contains(t, w.heard(), "orders are late")
 	assert.Contains(t, w.heard(), "message by someone else")
+	assert.True(t, w.svc.quoted(w.ctx, in).Shared, "a person wrote it and this one shared it")
+	in.Quoted.Passed = true
+	assert.False(t, w.svc.quoted(w.ctx, in).Shared, "nobody knows whose words they are")
 }
 
 func TestAnswersLeftUnfinishedAreClosed(t *testing.T) {

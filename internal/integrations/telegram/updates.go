@@ -228,7 +228,8 @@ func (m *message) quoted(me *botInfo, reply *message, toBot bool) *chat.Quote {
 		}
 		return &chat.Quote{MessageID: strconv.FormatInt(reply.ID, 10), Actor: who, Text: strings.ReplaceAll(text, "\x00", "")}
 	case m.External != nil && part != "":
-		return &chat.Quote{Actor: author(me, m.External.Origin.Sender, nil, m.External.Origin.SenderName), Text: strings.ReplaceAll(part, "\x00", "")}
+		// Telegram does not say here whether an inline bot wrote it
+		return &chat.Quote{Actor: author(me, m.External.Origin.Sender, nil, m.External.Origin.SenderName), Text: strings.ReplaceAll(part, "\x00", ""), Passed: true}
 	}
 	return nil
 }

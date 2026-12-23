@@ -56,6 +56,8 @@ Marmot reads up to 40 messages of a thread and shortens long ones. It leaves out
 
 What people wrote in the thread goes to the model as your own message does, also to one outside your network. What a bot or an agent posted there may hold personal or confidential data, so Marmot treats it [as it treats such data elsewhere](../Configure/models.md#choose-where-sensitive-data-may-go) and tells a model that may not have it that something was left out. In Slack, it does the same with a message that has a file or was written with `/me`, because it can't tell whether a bot wrote it.
 
+A message you forward to Marmot or reply to in a direct message counts as your own words too when a person with a linked Marmot account wrote it. Marmot doesn't read one that anyone else or a bot wrote.
+
 ## Who sees what
 
 In a direct message, an answer holds what you may see in Marmot.

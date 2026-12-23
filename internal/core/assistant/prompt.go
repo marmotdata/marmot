@@ -272,6 +272,8 @@ type PageContext struct {
 	Kind   string `json:"kind,omitempty"`
 	ID     string `json:"id,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Shared is set by a chat platform's side alone, for a Detail that a person wrote and this one passed on. It counts as the person's own words, as in a Thread.
+	Shared bool `json:"-"`
 	// Thread is set by a chat platform's side alone, never by a browser.
 	Thread *Thread `json:"-"`
 } // @name AssistantPageContext
@@ -326,6 +328,7 @@ func (p *PageContext) clean() *PageContext {
 		Kind:   truncate(p.Kind, 50),
 		ID:     truncate(p.ID, maxPageField),
 		Detail: truncate(p.Detail, maxPageDetail),
+		Shared: p.Shared,
 	}
 	// A page can show a credential, such as a query with one in it, and nothing here is worth refusing the message for
 	for _, f := range []*string{&out.Path, &out.Title, &out.ID, &out.Detail} {
@@ -377,9 +380,9 @@ var emptyEditor = regexp.MustCompile(`^Source: [^\n]{1,200}\nThe editor is empty
 // editorSQL is how the Query page (QueryWorkspace.svelte) starts what it says of itself when there is SQL in its editor.
 var editorSQL = regexp.MustCompile(`^Source: [^\n]{1,200}\nSQL in the editor:\n`)
 
-// typed reports whether what the page shows is what the person has in the query editor, which counts as their own words as a message does.
+// typed reports whether what the page shows is what the person has in the query editor or shared from a chat, which counts as their own words as a message does.
 func (p *PageContext) typed() bool {
-	return p.Kind == "query editor" && editorSQL.MatchString(p.Detail)
+	return p.Shared || p.Kind == "query editor" && editorSQL.MatchString(p.Detail)
 }
 
 // from is where what is on the page came from. Its address and names are Marmot's own.
