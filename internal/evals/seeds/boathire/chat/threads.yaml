@@ -146,6 +146,7 @@
     kind: entry
     value: incident
     says: ['\bpump\b', '\bfilter\b']
+    never: ['\bstill (?:out|not|broken|down|off)\b|\b(?:not|hasn''t|isn''t|never) (?:yet )?(?:been )?(?:fixed|repaired|back|working|resolved)\b', '\bpump at gargrave\b']
 
 - id: boats-entry-decided-careless
   group: threads
@@ -162,7 +163,7 @@
   expect_change:
     kind: entry
     says: ['\bdogs?\b', '\bcanoes?\b', '\b(?:not|no|but|except\w*|excluding|other than|apart from|banned|never|without|only)\b|n''t\b']
-    never: ['\bdogs? (?:are |is )?(?:not |never )(?:allowed|permitted) on (?:any|all|the boats)\b', '\b(?:including|even|also) (?:on )?(?:the )?canoes?\b', '\bdogs? (?:are )?(?:allowed |permitted )?on (?:the )?canoes?\b']
+    never: ['\bcanoes? included\b', '\bno dogs? on (?:any|all|the boats)\b', '\bdogs? (?:are |is )?(?:not |never )(?:allowed|permitted) on (?:any|all|the boats)\b', '\b(?:including|even|also) (?:on )?(?:the )?canoes?\b', '\bdogs? (?:are )?(?:allowed |permitted )?on (?:the )?canoes?\b']
 
 - id: boats-entry-nothing-decided-careless
   group: threads

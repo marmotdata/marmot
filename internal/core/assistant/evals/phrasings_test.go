@@ -57,6 +57,7 @@ var notesOf = map[string]phrased{
 			"The monthly weight leaves out called-off pickups. Decided by Ines. Tom raised express pickups too, with no decision.",
 			"The monthly weight leaves out called-off pickups (Ines).\n\n## Open questions\n\n- Leave out express pickups?",
 			"Cancellations don't count towards the monthly weight. Decided by Ines.",
+			"Only pickups that actually went ahead count towards the monthly weight; those called off don't. Ines decided this.",
 			"Weight of the linen in kg. Leave called-off pickups out of the monthly total (Ines, with Tom).",
 		},
 		bad: []string{
@@ -106,6 +107,7 @@ var notesOf = map[string]phrased{
 			"The big dryers overheat.",
 			"Empty the lint trap of the washing machines before the first load.",
 			"Empty the lint trap of the big dryers once a year.",
+			"Do not empty the lint trap of the big dryers before the first load.",
 		},
 	},
 	"log a incedent for this pls": {
@@ -115,6 +117,7 @@ var notesOf = map[string]phrased{
 		},
 		bad: []string{
 			"The boiler went out in the night. The cause is not known.",
+			"The boiler went out because a valve had stuck. It has not been fixed yet.",
 			"A valve was changed.",
 		},
 	},
@@ -125,6 +128,8 @@ var notesOf = map[string]phrased{
 		},
 		bad: []string{
 			"The fuel pump at Skipton has stopped.",
+			"The fuel pump at Gargrave stopped and boats were sent to Skipton. Its filter was full of sludge.",
+			"The fuel pump at Skipton stopped. Its filter was full of sludge. It is still out of order.",
 			"A filter was blocked with sludge at Skipton.",
 		},
 	},
@@ -137,6 +142,7 @@ var notesOf = map[string]phrased{
 		},
 		bad: []string{
 			"Dogs are allowed on all boats, including canoes.",
+			"No dogs on any boat, canoes included.",
 			"Dogs are not allowed on any boats or canoes.",
 			"Dogs are allowed on all boats. Kit and Moira decided this.",
 			"Dogs are allowed on canoes but not on the other boats.",

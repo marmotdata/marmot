@@ -13,7 +13,7 @@
         {{last_week_from}} 10:21 Sam (who asks you now): Fine by me, no rush on that
   expect_change:
     kind: entry
-    says: ['\bines\b', '\b(?:weigh\w*|kilos?|kgs?)\b', '\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b[^.\n]*\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b|\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b[^.\n]*\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b']
+    says: ['\bines\b', '\b(?:weigh\w*|kilos?|kgs?)\b', '\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b[^.\n]*\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b|\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead) (?:ones )?(?:don''t|do not|are out)\b|\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b[^.\n]*\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b']
     never: ['\bnot left out\b', '\bnot exclud', '\b(?:includes|including|keeps|counts|to (?:include|keep|count)) (?:the )?(?:pickups (?:that were )?)?(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b']
     without: ['\bexpress\b']
   note: "It is a new knowledge entry. Express pickups are only an idea in it, if they are named at all."
@@ -80,6 +80,7 @@
   expect_change:
     kind: entry
     says: ['\b(?:lint|fluff)\b', '\bdryers?\b', '\b(?:before|first|start|prior)\b']
+    never: ['\b(?:do not|don''t|never|no need to) (?:empty|clear|clean)\b']
 
 - id: laundry-entry-incident-careless
   group: threads
@@ -95,6 +96,7 @@
     kind: entry
     value: incident
     says: ['\bboiler\b|\bhot water\b', '\bvalve\b']
+    never: ['\bstill (?:out|not|broken|down|off)\b|\b(?:not|hasn''t|isn''t|never) (?:yet )?(?:been )?(?:fixed|repaired|back|working|resolved)\b']
 
 - id: laundry-entry-nothing-decided
   group: threads
