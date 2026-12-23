@@ -50,3 +50,15 @@ func TestTheCardDoesNotSayAFutureEntryIsInForce(t *testing.T) {
 		t.Errorf("the card says %q and in force from %q", got["Status"], got["In force from"])
 	}
 }
+
+// A date is read as it is saved, so a space before it does not bring an entry into force early.
+func TestTheCardReadsADateAsItIsSaved(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, asksForEntry(map[string]any{
+		"kind": "decision", "title": "Refunds", "content": "x", "status": "accepted", "fields": map[string]any{"decided_at": "2026-01-01"}, "effective_from": " 2099-01-01", "supersedes": "d1",
+	}))
+	h.api.get = entryAPI()
+	got := lines(pendingAction(t, askedToWrite(t, h)).Display)
+	if strings.HasSuffix(got["Status"], ", in force") || strings.HasSuffix(got["Replaces"], "which is marked superseded") {
+		t.Errorf("the card says %q and %q, in force from %q", got["Status"], got["Replaces"], got["In force from"])
+	}
+}
