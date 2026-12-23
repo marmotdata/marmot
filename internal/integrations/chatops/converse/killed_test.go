@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/integrations/chat/chattest"
 )
 
@@ -87,4 +88,40 @@ func TestAButtonThatCouldNotBeShownAgainIsMadeLater(t *testing.T) {
 	require.Empty(t, k.press("alice", alone.buttons["Approve"], alone))
 	assert.Len(t, w.api.writes(), 1)
 	assert.Contains(t, k.change("C1").text, "Done.")
+}
+
+// The server stops once the messages say that the change runs, and before anything was decided.
+func TestAMessageThatSaysRunningTooSoonIsPutRight(t *testing.T) {
+	for name, end := range map[string]struct {
+		sql, says string
+		approves  bool
+	}{
+		"still waits": {`SELECT 1`, "Approve it to go ahead", true},
+		"ran out":     {`UPDATE assistant_actions SET expires_at = NOW() - INTERVAL '1 second'`, "in time", false},
+		"failed":      {`UPDATE assistant_actions SET status = 'failed', response_status = 500, decided_at = NOW()`, "It did not work.", false},
+	} {
+		// By either record: the open message or the used button
+		for _, recorded := range []bool{true, false} {
+			t.Run(name, func(t *testing.T) {
+				w := asking(t, describes("Every order."), says("Done that."))
+				k := inThread(t, w, "bob: orders needs a description")
+				k.tag("alice", "Describe orders")
+				thread := &thread{}
+				var action string
+				require.NoError(t, w.db.QueryRow(w.ctx, `SELECT t.id::text, t.conversation_id::text, a.id::text FROM chat_threads t JOIN assistant_actions a ON a.conversation_id = t.conversation_id`).Scan(&thread.id, &thread.conversationID, &action))
+				require.NoError(t, w.svc.store.redrawing(w.ctx, thread, &assistant.Action{ID: action, Status: assistant.ActionRunning}, w.svc.now()))
+				if !recorded {
+					w.exec(`UPDATE chat_posts SET state = 'done'`)
+				}
+				w.exec(end.sql)
+				w.svc.catchUp(w.ctx)
+				alone := k.change("DALICE")
+				assert.Contains(t, alone.text, end.says)
+				assert.Equal(t, end.approves, alone.buttons["Approve"] != "")
+				edits := len(k.fake.Requests("/chat.update"))
+				w.svc.catchUp(w.ctx)
+				assert.Len(t, k.fake.Requests("/chat.update"), edits, "it is put right once")
+			})
+		}
+	}
 }

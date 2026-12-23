@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -394,6 +395,20 @@ func (s *store) left(ctx context.Context, t *thread, now time.Time) ([]string, e
 func (s *store) drop(ctx context.Context, t *thread, actionID string) error {
 	if _, err := s.db.Exec(ctx, `DELETE FROM chat_buttons WHERE starts_with(ref, $1)`, t.id+" "+t.conversationID+" "+actionID+" "); err != nil {
 		return fmt.Errorf("forgetting the buttons of a change: %w", err)
+	}
+	return nil
+}
+
+// redrawing takes the buttons of a change back before its messages are edited. Until each says how it was left, it counts as unfinished, so that a stop anywhere in between is made good. Of a change that starts to run the buttons are kept as used, since nothing else tells of a press that was never acted on.
+func (s *store) redrawing(ctx context.Context, t *thread, a *assistant.Action, now time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE chat_posts SET state = 'streaming' WHERE thread_id = $1 AND kind = 'answer' AND ref = $2`, t.id, a.ID); err != nil {
+		return fmt.Errorf("recording that the messages of a change are edited: %w", err)
+	}
+	if a.Status != assistant.ActionRunning {
+		return s.drop(ctx, t, a.ID)
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE chat_buttons SET used_at = COALESCE(used_at, $2) WHERE starts_with(ref, $1)`, t.id+" "+t.conversationID+" "+a.ID+" ", now); err != nil {
+		return fmt.Errorf("spending the buttons of a change: %w", err)
 	}
 	return nil
 }

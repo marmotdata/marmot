@@ -282,7 +282,7 @@ func (t *turn) redraw(ctx context.Context, a *assistant.Action, problem string) 
 	if len(posts) == 0 {
 		return false
 	}
-	if err := t.s.store.drop(ctx, t.thread, a.ID); err != nil {
+	if err := t.s.store.redrawing(ctx, t.thread, a, t.s.now()); err != nil {
 		log.Warn().Err(err).Msg("The buttons of a change in chat could not be taken back")
 	}
 	out, rec := t.changeMessage(ctx, t.caller, a, problem)
