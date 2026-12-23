@@ -103,6 +103,23 @@ func listedColumns(raw string) []SchemaColumn {
 	return out
 }
 
+// PrimaryKey is the names of the columns that make up a table's primary key, or none when its source does not say.
+func PrimaryKey(schema map[string]string) []string {
+	var out []string
+	for _, raw := range schema {
+		var list []map[string]any
+		if json.Unmarshal([]byte(raw), &list) != nil {
+			continue
+		}
+		for _, m := range list {
+			if part, _ := m["is_primary_key"].(bool); part {
+				out = append(out, firstText(m, "column_name", "name", "field", "column"))
+			}
+		}
+	}
+	return out
+}
+
 func firstText(m map[string]any, keys ...string) string {
 	for _, k := range keys {
 		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {

@@ -160,6 +160,8 @@ type sqlSelect struct {
 	columns []selectItem
 	star    bool
 	where   *condition
+	// from, filter and group are what was written after its FROM, WHERE and GROUP, for what is not read into the fields here
+	from, filter, group []sqlToken
 	// listed are the conditions its list holds, of each CASE WHEN, FILTER and countIf
 	listed  []*condition
 	groups  []columnRef
@@ -316,6 +318,7 @@ func readSelect(tokens []sqlToken) *sqlSelect {
 	s.having = having || qualify
 	s.readList(parts["select"])
 	s.readFrom(parts["from"])
+	s.from, s.filter, s.group = parts["from"], parts["where"], parts["group"]
 	if where, ok := parts["where"]; ok {
 		s.where = readCondition(where)
 	}

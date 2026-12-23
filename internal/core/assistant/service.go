@@ -2235,7 +2235,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					}
 					// A note may repeat what any look of the turn showed, so it goes where all of them may, and is judged as all of them if the result is kept back and sent later
 					note := rows.readQuery(ctx, tr, card, in.Statement, q)
-					if len(rows.listed) == 0 || !strings.Contains(note, heldValuesAre) {
+					if len(rows.listed) == 0 || !strings.Contains(note, heldValuesAre) && !strings.Contains(note, joinRepeats) {
 						notes += note
 					} else {
 						all := withLooks(from, rows.listed...)

@@ -94,6 +94,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 	r.fixed = append(r.fixed, r.ungrouped(t.asked, rows)...)
 	r.fixed = append(r.fixed, r.unnamed(ctx, tr, t.asked, columns, rows)...)
 	r.fixed = append(r.fixed, r.stale(t.asked, t.now, columns, rows, q.whole)...)
+	r.fixed = append(r.fixed, r.repeated()...)
 	card.reading = r
 	found := card.doubts()
 	if r.lookUp(found) {
