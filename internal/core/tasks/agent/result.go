@@ -550,6 +550,10 @@ func displayValue(v any, decimals *int) string {
 		if f, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil {
 			return formatFloat(f, decimals)
 		}
+	} else if longFraction.MatchString(s) {
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			return formatFloat(f, nil)
+		}
 	}
 	return truncateRunes(s, maxValueRunes)
 }
@@ -626,8 +630,19 @@ func formatFloat(f float64, decimals *int) string {
 	if decimals != nil {
 		return strconv.FormatFloat(f, 'f', *decimals, 64)
 	}
-	return strconv.FormatFloat(f, 'f', -1, 64)
+	s := strconv.FormatFloat(f, 'f', -1, 64)
+	if !longFraction.MatchString(s) {
+		return s
+	}
+	if math.Abs(f) >= 1 {
+		return strconv.FormatFloat(f, 'f', 2, 64)
+	}
+	short, _ := strconv.ParseFloat(strconv.FormatFloat(f, 'g', 3, 64), 64) //nolint:errcheck // it was a number before it was rounded
+	return strconv.FormatFloat(short, 'f', -1, 64)
 }
+
+// longFraction is a number with ten decimals or more, which is what a division leaves and nobody measured. No coordinate or rate is given with as many.
+var longFraction = regexp.MustCompile(`^-?\d+\.\d{10,}$`)
 
 func truncateRunes(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {

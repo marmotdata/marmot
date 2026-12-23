@@ -202,3 +202,24 @@ func TestAFigureIsFoundWhereItCanOnlyBeInOnePlace(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatADivisionLeavesIsRounded(t *testing.T) {
+	four := 4
+	for _, c := range []struct {
+		in       any
+		decimals *int
+		want     string
+	}{
+		{-24.92063492063492, nil, "-24.92"},
+		{"24.9206349206349206", nil, "24.92"},
+		{0.0012345678912345, nil, "0.00123"},
+		{51.5073509, nil, "51.5073509"},
+		{236.5, nil, "236.5"},
+		{24.92063492063492, &four, "24.9206"},
+		{"1.2.3.12345678901", nil, "1.2.3.12345678901"},
+	} {
+		if got := displayValue(c.in, c.decimals); got != c.want {
+			t.Errorf("%v: %s, want %s", c.in, got, c.want)
+		}
+	}
+}
