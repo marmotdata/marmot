@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -268,4 +269,86 @@ func TestTesterNothingOfAChangeIsLostOnTheWay(t *testing.T) {
 	c, err = readChange(&a)
 	require.NoError(t, err)
 	assert.Contains(t, c.Card.Lines(&c.Proposal), "Depends on it: nothing in the catalog")
+}
+
+// Each new plan is shown once, in place of the count of its approvals, and never in the middle of JSON.
+func TestTesterEachNewPlanIsShownOnce(t *testing.T) {
+	plan := func(version, what string, approvals int, status string) func(*changeServer) int {
+		return then(func(s *changeServer) {
+			s.change.Version, s.change.Card.What, s.change.Status = version, what, status
+			s.change.Approvals = make([]actions.Approval, approvals)
+			for i := range s.change.Approvals {
+				s.change.Approvals[i] = actions.Approval{Name: "Alice", Username: "alice"}
+			}
+		})
+	}
+	for _, format := range []string{"", "json"} {
+		t.Run("output "+format, func(t *testing.T) {
+			viper.Set("output", format)
+			t.Cleanup(func() { viper.Set("output", "") })
+			s := newChangeServer(t)
+			s.change.Version = "one"
+			s.steps = []func(*changeServer) int{
+				plan("one", "Plan one", 1, actions.StatusApproving), plan("two", "Plan two", 0, actions.StatusPending), plan("two", "Plan two", 0, actions.StatusPending),
+				plan("two", "Plan two", 1, actions.StatusApproving), plan("three", "Plan three", 0, actions.StatusPending), plan("four", "Plan four", 0, actions.StatusPending), plan("four", "Plan four", 2, actions.StatusSucceeded),
+			}
+			out, errOut, err := survives(t, changesDecideCmd, s.change.ID)
+			require.NoError(t, err)
+			people := out
+			if format == "json" {
+				people = errOut
+				assert.Empty(t, out, "JSON goes to the terminal's own output, which the printer holds")
+			}
+			for _, what := range []string{"Plan two", "Plan three", "Plan four"} {
+				assert.Equal(t, 1, strings.Count(people, what), "%s in %s", what, people)
+			}
+			assert.Equal(t, 2, strings.Count(people, "1 of 2 given"), people)
+			assert.Equal(t, 1, strings.Count(people, "Done."), "it ends once: %s", people)
+			assert.Len(t, s.opened, 1)
+		})
+	}
+}
+
+func TestTesterAWaitSaysOnceThatNobodyAnswers(t *testing.T) {
+	away := func(*changeServer) int { return http.StatusServiceUnavailable }
+	still := func(*changeServer) int { return http.StatusOK }
+	for _, c := range []*cobra.Command{changesDecideCmd, changesResumeCmd} {
+		s := newChangeServer(t)
+		s.settings.Paused = true
+		s.steps = []func(*changeServer) int{away, away, still, away, then(func(s *changeServer) { s.change.Status, s.settings.Paused = actions.StatusSucceeded, false })}
+		args := []string{s.change.ID}
+		if c == changesResumeCmd {
+			args = nil
+		}
+		out, _, err := survives(t, c, args...)
+		require.NoError(t, err)
+		assert.Equal(t, 1, strings.Count(out, "still trying"), out)
+	}
+}
+
+// Every way to write an ID leads to the same page, whatever the server calls the change.
+func TestTesterEveryWayToWriteAnIDIsTheSame(t *testing.T) {
+	const id = "7c0f1b1e-6f0e-4b55-9a53-0d3b7a1f2c11"
+	for _, as := range []string{id, strings.ToUpper(id), "{" + id + "}", "urn:uuid:" + id, strings.ReplaceAll(id, "-", ""), "&" + id + "&", "/" + id + "?"} {
+		s := newChangeServer(t)
+		s.change.ID = "../x&calc"
+		s.steps = []func(*changeServer) int{ended(actions.StatusSucceeded, "", "")}
+		_, _, err := survives(t, changesDecideCmd, as)
+		if err == nil {
+			assert.Equal(t, []string{"GET /api/v1/actions/" + id, "GET /api/v1/actions/" + id}, s.asked, as)
+			require.Len(t, s.opened, 1, as)
+			assert.True(t, strings.HasSuffix(s.opened[0], "/actions/"+id), s.opened[0])
+		} else {
+			assert.Empty(t, s.asked, as)
+			assert.Equal(t, ExitUsage, ExitCode(err), as)
+		}
+	}
+	for _, bad := range []string{id + "/", " " + id, id + "\x1b[2J", "\u202e" + id} {
+		s := newChangeServer(t)
+		_, _, err := survives(t, changesShowCmd, bad)
+		require.Error(t, err, "%q", bad)
+		assert.NotContains(t, err.Error(), "\x1b")
+		assert.NotContains(t, err.Error(), "\u202e")
+		assert.Empty(t, s.asked)
+	}
 }
