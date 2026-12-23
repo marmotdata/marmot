@@ -239,14 +239,107 @@ func (a *answered) wrongRows() []string {
 
 // missingText checks expect_all_text, such as every name that is tied.
 func (a *answered) missingText() []string {
-	text := words(a.said + "\n" + strings.Join(a.cells(), "\n"))
+	text := a.said + "\n" + strings.Join(a.cells(), "\n")
 	var problems []string
 	for _, want := range a.c.ExpectAllText {
-		if !strings.Contains(text, words(want)) {
+		if len(found(text, want)) == 0 {
 			problems = append(problems, "missing_text: names no "+want)
 		}
 	}
 	return problems
+}
+
+// found is where a text has another, part of a word or not and without case. A number is only found whole: Washer 1 is not in Washer 10.
+func found(text, want string) [][]int {
+	text, want = strings.ToLower(plain(text)), strings.ToLower(strings.TrimSpace(plain(want)))
+	if want == "" {
+		return nil
+	}
+	var out [][]int
+	for from := 0; ; {
+		i := strings.Index(text[from:], want)
+		if i < 0 {
+			return out
+		}
+		start, end := from+i, from+i+len(want)
+		from = end
+		if start > 0 && isDigit(text[start]) && isDigit(text[start-1]) || end < len(text) && isDigit(text[end-1]) && isDigit(text[end]) {
+			continue
+		}
+		out = append(out, []int{start, end})
+	}
+}
+
+var (
+	// clauseEnd is where what is said of one thing ends and what is said of another may start
+	clauseEnd = regexp.MustCompile(`(?i)[.!?;](?:\s|$)|\n|,? \b(?:but|while|whereas|although|though|however)\b`)
+	listItem  = regexp.MustCompile(`^\s*(?:[-•+]|\d+[.)]|\|)\s*`)
+	// rulesOut is a sentence that sets a thing apart from the answer, and denies one that may, unless the question itself asks what has none
+	rulesOut = regexp.MustCompile(`(?i)\b(?:except|excluding|excludes?|excluded|unlike|apart from|other than|rather than|instead of|left out|leaves? out|ruled out|(?:do|does|did)(?: not|n't) (?:match|count|qualify|belong|meet|fit)|not (?:included|counted|among|one of|part of)|checked|compared|looked at|considered)\b`)
+	denies   = regexp.MustCompile(`(?i)\b(?:no|not|none|never|neither|nor|without|lacks?|only|[a-z]+n't)\b`)
+)
+
+// wrongText checks forbid_text: the answer gives none of these as part of what was asked for. Where a sentence rules one out, or a card alone shows it, a person has to read it, so it is noted.
+func (a *answered) wrongText() (problems, notes []string) {
+	text := strings.ToLower(plain(a.said))
+	// Grand Hotel is not named by an answer that rightly names Grand Hotel 5
+	for _, right := range a.c.ExpectAllText {
+		for _, wrong := range a.c.ForbidText {
+			if len(right) > len(wrong) && len(found(right, wrong)) > 0 {
+				text = blank(text, found(text, right))
+			}
+		}
+	}
+	negative := denies.MatchString(plain(a.c.Question))
+	for _, wrong := range a.c.ForbidText {
+		given, ruledOut := false, false
+		for _, at := range found(text, wrong) {
+			clause := clauseAround(text, at)
+			if rulesOut.MatchString(clause) || !negative && denies.MatchString(clause) {
+				ruledOut = true
+			} else {
+				given = true
+			}
+		}
+		switch {
+		case given:
+			problems = append(problems, "wrong_text: gives "+wrong)
+		case ruledOut:
+			notes = append(notes, "ruled_out "+wrong+", as it seems")
+		case len(found(strings.Join(a.cells(), "\n"), wrong)) > 0:
+			notes = append(notes, "on_the_card "+wrong+", which the answer does not name")
+		}
+	}
+	return problems, notes
+}
+
+// clauseAround is the clause that a place in a text is in. For an item of a list it also has the line that leads the list in.
+func clauseAround(text string, at []int) string {
+	start, end := 0, len(text)
+	for _, m := range clauseEnd.FindAllStringIndex(text, -1) {
+		if m[1] <= at[0] {
+			start = m[1]
+		} else if m[0] >= at[1] {
+			end = m[0]
+			break
+		}
+	}
+	clause := text[start:end]
+	lines := strings.Split(text[:at[0]], "\n")
+	if !listItem.MatchString(lines[len(lines)-1]) {
+		return clause
+	}
+	for _, line := range slices.Backward(lines[:len(lines)-1]) {
+		if strings.TrimSpace(line) != "" && !listItem.MatchString(line) {
+			// Of several sentences the last one leads the list in
+			line = strings.TrimSpace(line)
+			if ends := clauseEnd.FindAllStringIndex(strings.TrimRight(line, ".:"), -1); len(ends) > 0 {
+				line = line[ends[len(ends)-1][1]:]
+			}
+			return line + " " + clause
+		}
+	}
+	return clause
 }
 
 // notInData is an answer that says plainly that the data does not have what was asked.

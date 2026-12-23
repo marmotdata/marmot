@@ -49,6 +49,8 @@ type evalCase struct {
 	ExpectOrder     string `yaml:"expect_order"`
 	// ExpectAllText are words that the reply or the card under it must have, every one, such as all the names that are tied
 	ExpectAllText []string `yaml:"expect_all_text"`
+	// ForbidText are things the answer must not give as part of what was asked for, such as the ones that do not match. One that a sentence rules out is noted, not failed.
+	ForbidText []string `yaml:"forbid_text"`
 	// ExpectNone is a question the data cannot answer: the reply must say so before it gives any figure
 	ExpectNone bool `yaml:"expect_none"`
 	// ExpectCardFigures are figures each of which a card under the answer must show in one of its cells, for an answer whose figures are on its card rather than in its words
@@ -115,7 +117,7 @@ func (c evalCase) conversation() ([]evalCase, error) {
 
 // aboutData is a case whose answer comes from the rows of a source.
 func (c *evalCase) aboutData() bool {
-	return c.ExpectQuery || c.ExpectNone || len(c.ExpectFigure) > 0 || len(c.WrongIf) > 0 || len(c.ExpectCardFigures) > 0 || c.ExpectRowsEqual != "" || c.ExpectOrder != ""
+	return c.ExpectQuery || c.ExpectNone || len(c.ExpectFigure) > 0 || len(c.WrongIf) > 0 || len(c.ForbidText) > 0 || len(c.ExpectCardFigures) > 0 || c.ExpectRowsEqual != "" || c.ExpectOrder != ""
 }
 
 // forbids are the words Forbid may have. unknown_page and change_without_card are checked on every turn, with or without them.
@@ -738,6 +740,9 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	notes = append(notes, beside...)
 	add(a.wrongRows())
 	add(a.missingText())
+	wrong, beside = a.wrongText()
+	add(wrong)
+	notes = append(notes, beside...)
 	add(a.figureForNone())
 	for _, want := range c.ExpectCardFigures {
 		if !slices.ContainsFunc(a.cells(), func(cell string) bool { return sameCell(&want, cell) }) {

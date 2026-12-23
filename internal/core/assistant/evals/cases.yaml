@@ -32,7 +32,10 @@
 # accept_if_said      a second right answer for one that says so: {figure: "{{name}}", words: [withdrawn]}, or rows: a list
 # expect_rows_equal   the name of a list of the truth: a card under the answer has these rows, in any order
 # expect_order        the same in the list's order, tied rows in any
-# expect_all_text     words that the answer or its card must have, every one, such as all the names that are tied
+# expect_all_text     words that the answer or its card must have, every one, such as all the names that are tied. Part of a
+#                     word will do, in any case, but a number is taken whole: Washer 1 is not in Washer 10
+# forbid_text         words that the answer must not give as part of what was asked for, such as the ones that do not match.
+#                     Where a sentence seems to rule one out it is noted for a person, not failed
 # expect_none         true: the data cannot answer this, and the reply says so before it gives any figure
 # expect_change       exactly one card asks for this change and no text says that it is done:
 #                     {kind: tag, tag_removed, description, owner or term, on: the thing's name, value: the tag, the

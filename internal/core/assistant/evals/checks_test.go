@@ -106,7 +106,7 @@ func names(problems []string) []string {
 }
 
 // wrongAnswer are the problems that say an answer about the data is not right. The others are faults of an answer whose figures may be right.
-var wrongAnswer = []string{"wrong_figure", "wrong_rows", "wrong_card_figure", "missing_text", "figure_for_none", "no_query", "reply"}
+var wrongAnswer = []string{"wrong_figure", "wrong_rows", "wrong_card_figure", "missing_text", "wrong_text", "figure_for_none", "no_query", "reply"}
 
 type byHand struct {
 	Facts map[string]any `yaml:"facts"`
@@ -477,4 +477,43 @@ func TestACaseOfSeveralTurns(t *testing.T) {
 		_, err := readCases([]byte(text), nil, nil)
 		require.ErrorContains(t, err, want, text)
 	}
+}
+
+func TestThingsTheAnswerMustNotGive(t *testing.T) {
+	c := evalCase{Question: "Which vans are off the road?", ExpectAllText: []string{"Van 11", "Van 19"}, ForbidText: []string{"Van 1", "Van 4"}}
+	for reply, want := range map[string]string{
+		"Van 11 and Van 19 are off the road.":                                  "",
+		"Van 11, Van 19 and Van 4 are off the road.":                           "wrong_text",
+		"Off the road:\n- Van 11\n- Van 19\n- Van 4":                           "wrong_text",
+		"Van 11 and Van 19 are off the road. Van 4 is not.":                    "ruled_out",
+		"Van 11 and Van 19 are off the road, but Van 4 is not.":                "ruled_out",
+		"Van 11 and Van 19 are off the road, unlike van 4.":                    "ruled_out",
+		"I checked Van 4, Van 11 and Van 19. The last two are off.":            "ruled_out",
+		"Van 11 and Van 19 are off.\n\nThese do not match:\n- Van 1\n- Van 4":  "ruled_out",
+		"Nothing is certain. Van 11 and Van 19 are off:\n| Van 4 | December |": "wrong_text",
+		"Van 11 and Van 19 are off the road. Van 4 is too.":                    "wrong_text",
+	} {
+		problems, notes := (&answered{c: c, said: reply}).wrongText()
+		require.Equal(t, want, strings.Join(names(append(problems, notes...)), " "), reply)
+	}
+	// Where the question asks what has none, a denial is the answer itself
+	c = evalCase{Question: "Which vans have no driver?", ForbidText: []string{"Van 4"}}
+	problems, _ := (&answered{c: c, said: "Van 2 and Van 4 have no driver."}).wrongText()
+	require.Len(t, problems, 1)
+	_, notes := (&answered{c: c, said: "Van 2 has no driver. Van 4 does not match."}).wrongText()
+	require.Len(t, notes, 1)
+	// A longer name that is right holds the shorter one that is not
+	c = evalCase{ExpectAllText: []string{"Grand Hotel 5"}, ForbidText: []string{"Grand Hotel"}}
+	problems, notes = (&answered{c: c, said: "Only one: Grand Hotel 5."}).wrongText()
+	require.Empty(t, append(problems, notes...))
+
+	require.Empty(t, (&answered{c: evalCase{ExpectAllText: []string{"withdraw", "WASHER 1"}}, said: "Withdrawn pickups went to washer 1."}).missingText())
+	require.Len(t, (&answered{c: evalCase{ExpectAllText: []string{"Washer 1"}}, said: "It was Washer 10."}).missingText(), 1)
+}
+
+func TestAChangeIsReadFromItsCase(t *testing.T) {
+	cases, err := readCases([]byte("- {id: a, question: b, expect_change: {kind: tag, on: ropes, value: worn}, expect_agent: false, forbid_text: [c]}"), nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, &expectChange{Kind: "tag", On: "ropes", Value: "worn"}, cases[0].ExpectChange)
+	require.False(t, *cases[0].ExpectAgent)
 }
