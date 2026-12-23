@@ -368,3 +368,11 @@ func TestALinkCodeIsNotPrinted(t *testing.T) {
 	c := LinkCode{Provider: "slack", Code: "ABCD-EFGH", ExpiresAt: time.Now()}
 	assert.NotContains(t, c.String()+c.GoString(), "ABCD")
 }
+
+func TestHowToLinkOpensThePageThatMakesACode(t *testing.T) {
+	out := HowToLink("slack", "https://marmot.example"+LinkPath("slack"))
+	require.Len(t, out.Buttons, 1)
+	assert.Equal(t, "https://marmot.example/account/chat?link=slack", out.Buttons[0].URL, "it names no account and holds no code")
+	assert.Contains(t, out.Text, "`/marmot link`")
+	assert.Contains(t, HowToLink("telegram", "").Text, "under Account, Chat accounts, then send it here with `/start`", "with no address to open")
+}

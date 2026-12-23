@@ -1,6 +1,7 @@
 package converse
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
 
 // What the bot says itself, in the markup of package chat.
@@ -19,15 +21,16 @@ const (
 	mentionAgain  = "_To go on, mention me again in this thread._"
 )
 
-func command(provider string) string {
-	if provider == chat.ProviderTelegram {
-		return "/start"
+// notLinked is what an account Marmot answers nothing is told, and what to do about it.
+func (s *Service) notLinked(ctx context.Context, connectionID, provider string, err error) chat.Outgoing {
+	link, unlink := chatops.LinkCommands(provider)
+	switch {
+	case errors.Is(err, chatops.ErrLinkedApart):
+		return chat.Outgoing{Text: "This account is linked to different Marmot users in different places, so I cannot tell who is asking. Send " + chat.CodeSpan(unlink) + " here, then link it again."}
+	case errors.Is(err, chatops.ErrMayNotChat):
+		return chat.Outgoing{Text: "Your Marmot user may not ask Marmot in chat. Ask a Marmot administrator to allow it, or link another user with " + chat.CodeSpan(link) + "."}
 	}
-	return "/marmot link"
-}
-
-func howToStart(provider string) string {
-	return "Link your account first, so that Marmot knows who you are. Make a code in Marmot under Account, Chat accounts, then send it here with " + chat.CodeSpan(command(provider)) + "."
+	return chatops.HowToLink(provider, s.deps.Bots.URL(ctx, connectionID, chatops.LinkPath(provider)))
 }
 
 func help(provider string) string {

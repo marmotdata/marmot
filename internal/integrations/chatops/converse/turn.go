@@ -117,7 +117,7 @@ func (t *turn) hold(ctx context.Context) {
 }
 
 func (t *turn) fail(ctx context.Context, text string) {
-	if err := t.s.send(ctx, t.at, text); err != nil && ctx.Err() == nil {
+	if err := t.s.send(ctx, t.at, chat.Outgoing{Text: text}); err != nil && ctx.Err() == nil {
 		log.Warn().Err(err).Str("connection_id", t.at.connectionID).Msg("Saying in chat why there is no answer failed")
 	}
 }

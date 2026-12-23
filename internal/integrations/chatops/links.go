@@ -156,6 +156,9 @@ func (s *Service) LinkedUser(ctx context.Context, actor chat.Actor) (*user.User,
 		return nil, nil, fmt.Errorf("reading user: %w", err)
 	}
 	p, err := s.usable(ctx, u)
+	if errors.Is(err, ErrNotLinked) {
+		return nil, nil, ErrMayNotChat
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -168,12 +171,33 @@ const (
 	replyTryLater     = "Something went wrong. Try again in a minute."
 )
 
-func howToLink(provider string) string {
-	command := "/marmot link"
+// LinkCommands are what links a chat account, with a code after it, and what unlinks it.
+func LinkCommands(provider string) (link, unlink string) {
 	if provider == chat.ProviderTelegram {
-		command = "/start"
+		return "/start", "/unlink"
 	}
-	return "To link your account, make a code in Marmot under Account, Chat accounts, then send it here with " + chat.CodeSpan(command) + "."
+	return "/marmot link", "/marmot unlink"
+}
+
+// LinkPath is the page that makes a link code for whoever is signed in there. It names no chat account: an address that did would let whoever sends it to a colleague act as them.
+func LinkPath(provider string) string { return "/account/chat?link=" + url.QueryEscape(provider) }
+
+// HowToLink tells someone how to link their account, with a button to page, the address of LinkPath, when it is known.
+func HowToLink(provider, page string) chat.Outgoing {
+	command, _ := LinkCommands(provider)
+	if page == "" {
+		return chat.Outgoing{Text: "Link your account so that Marmot knows who you are: get a code in Marmot under Account, Chat accounts, then send it here with " + chat.CodeSpan(command) + "."}
+	}
+	return chat.Outgoing{
+		Text:    "Link your account so that Marmot knows who you are: get a code, then send it here with " + chat.CodeSpan(command) + ".",
+		Buttons: []chat.Button{{Label: "Get a code", URL: page}},
+	}
+}
+
+func (s *Service) howToLink(ctx context.Context, connectionID, provider string) chat.Outgoing {
+	out := HowToLink(provider, s.URL(ctx, connectionID, LinkPath(provider)))
+	out.LinkBase = s.URL(ctx, connectionID, "")
+	return out
 }
 
 // buttonLink is the kind of a button that links the account it was shown to.
@@ -184,7 +208,7 @@ func (s *Service) link(ctx context.Context, connectionID string, accounts []acco
 	say := func(text string) chat.Outgoing { return chat.Outgoing{Text: text} }
 	actor := accounts[0].actor
 	if strings.TrimSpace(code) == "" {
-		return say(howToLink(actor.Provider))
+		return s.howToLink(ctx, connectionID, actor.Provider)
 	}
 	now := s.now()
 	allowed, err := s.store.countAttempt(ctx, actor, now)
@@ -197,7 +221,9 @@ func (s *Service) link(ctx context.Context, connectionID string, accounts []acco
 	}
 	norm, ok := normaliseCode(code)
 	if !ok {
-		return say("That is not a Marmot link code. " + howToLink(actor.Provider))
+		out := s.howToLink(ctx, connectionID, actor.Provider)
+		out.Text = "That is not a Marmot link code. " + out.Text
+		return out
 	}
 	hash := s.store.hashCode(norm)
 	if actor.Provider != chat.ProviderTelegram {
@@ -259,10 +285,7 @@ func linkProblem(provider string, err error) string {
 	case errors.Is(err, ErrNotFound):
 		return "That code is wrong or has expired. Make a new one in Marmot."
 	case errors.Is(err, errLinkedElsewhere):
-		command := "/marmot unlink"
-		if provider == chat.ProviderTelegram {
-			command = "/unlink"
-		}
+		_, command := LinkCommands(provider)
 		return "This account is linked to another Marmot user. Unlink it first with " + chat.CodeSpan(command) + ", then send the code again."
 	}
 	log.Error().Err(err).Str("provider", provider).Msg("Linking a chat account failed")

@@ -185,7 +185,7 @@ func (s *Service) Allow(connectionID string, from chat.Actor, channelID string) 
 // TooFast implements chatops.Conversation.
 func (s *Service) TooFast(connectionID string, in chat.Inbound) {
 	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
-	if err := s.hint(at, "fast", time.Minute, "You are sending messages quickly. Wait a minute and try again."); err != nil {
+	if err := s.hint(at, "fast", time.Minute, chat.Outgoing{Text: "You are sending messages quickly. Wait a minute and try again."}); err != nil {
 		log.Debug().Err(err).Msg("Nobody was told to slow down in chat")
 	}
 }
@@ -196,7 +196,9 @@ func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbo
 	now := s.now()
 	u, _, err := s.deps.Bots.LinkedUser(ctx, in.Actor)
 	if errors.Is(err, chatops.ErrNotLinked) {
-		return s.hint(at, "link", hintEvery, howToStart(in.Actor.Provider))
+		// Slack takes no command of an app in a thread, so what says to send one stands outside it
+		at.target.ThreadID, at.target.ReplyTo = "", ""
+		return s.hint(at, "link", hintEvery, s.notLinked(ctx, connectionID, in.Actor.Provider, err))
 	}
 	if err != nil {
 		return err
@@ -204,9 +206,9 @@ func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbo
 	who := audience{}
 	if !in.Direct {
 		if who, err = s.audience(ctx, connectionID, in.Target.ChannelID); errors.Is(err, errExternal) {
-			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, "People outside your company can read this channel, so Marmot does not answer here until whoever manages the team allows it in Marmot. Ask me in a direct message.")
+			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, chat.Outgoing{Text: "People outside your company can read this channel, so Marmot does not answer here until whoever manages the team allows it in Marmot. Ask me in a direct message."})
 		} else if errors.Is(err, errNoAnswers) {
-			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, "Marmot does not answer in this channel. Ask me here in a direct message, or ask a Marmot administrator to connect the channel to a team.")
+			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, chat.Outgoing{Text: "Marmot does not answer in this channel. Ask me here in a direct message, or ask a Marmot administrator to connect the channel to a team."})
 		}
 		if err != nil {
 			return err
@@ -310,7 +312,9 @@ func (s *Service) Command(ctx context.Context, connectionID string, cmd chat.Com
 	}
 	u, _, err := s.deps.Bots.LinkedUser(ctx, cmd.Actor)
 	if errors.Is(err, chatops.ErrNotLinked) {
-		return reply(howToStart(cmd.Actor.Provider))
+		out := s.notLinked(ctx, connectionID, cmd.Actor.Provider, err)
+		out.OnlyTo = reply("").OnlyTo
+		return out
 	}
 	if err != nil {
 		log.Error().Err(err).Msg("Reading who sent a chat command failed")
@@ -386,9 +390,11 @@ func (s *Service) closeOrphans(ctx context.Context) {
 }
 
 // say sends a short reply that only the person who wrote sees. It is sent apart from the event, which waits for nothing.
-func (s *Service) say(at place, text string) error {
+func (s *Service) say(at place, text string) error { return s.sayOut(at, chat.Outgoing{Text: text}) }
+
+func (s *Service) sayOut(at place, out chat.Outgoing) error {
 	if !s.start(func(ctx context.Context) {
-		if err := s.send(ctx, at, text); err != nil && ctx.Err() == nil {
+		if err := s.send(ctx, at, out); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Str("connection_id", at.connectionID).Msg("Replying in chat failed")
 		}
 	}) {
@@ -397,12 +403,12 @@ func (s *Service) say(at place, text string) error {
 	return nil
 }
 
-func (s *Service) send(ctx context.Context, at place, text string) error {
+func (s *Service) send(ctx context.Context, at place, out chat.Outgoing) error {
 	creds, platform, err := s.deps.Bots.Credentials(ctx, at.connectionID)
 	if err != nil {
 		return err
 	}
-	out := chat.Outgoing{Text: text, LinkBase: s.deps.Bots.URL(ctx, at.connectionID, "")}
+	out.LinkBase = s.deps.Bots.URL(ctx, at.connectionID, "")
 	if !at.direct {
 		out.OnlyTo = at.actor.UserID
 	}
@@ -412,12 +418,12 @@ func (s *Service) send(ctx context.Context, at place, text string) error {
 	}))
 }
 
-// hint is say for what is worth telling one account only now and then.
-func (s *Service) hint(at place, what string, every time.Duration, text string) error {
+// hint is sayOut for what is worth telling one account only now and then.
+func (s *Service) hint(at place, what string, every time.Duration, out chat.Outgoing) error {
 	if !s.hints.due(at.account()+" "+what, every, s.now()) {
 		return nil
 	}
-	return s.say(at, text)
+	return s.sayOut(at, out)
 }
 
 // hints remembers what was said lately, on this replica alone: saying it twice after a restart does no harm.

@@ -36,7 +36,7 @@ func (s *Service) Press(ctx context.Context, connectionID string, p chat.Press) 
 	u, _, err := s.deps.Bots.LinkedUser(ctx, p.Actor)
 	if errors.Is(err, chatops.ErrNotLinked) {
 		// A reply to a press is plain text
-		return chat.PressResult{Reply: strings.ReplaceAll(howToStart(p.Actor.Provider), "`", "")}
+		return chat.PressResult{Reply: strings.ReplaceAll(s.notLinked(ctx, connectionID, p.Actor.Provider, err).Text, "`", "")}
 	}
 	if err != nil {
 		return failed(err, "Reading who pressed a chat button failed")

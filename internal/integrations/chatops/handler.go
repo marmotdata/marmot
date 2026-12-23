@@ -103,7 +103,7 @@ func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
 		return reply(h.svc.unlink(ctx, accounts))
 	}
 	if h.svc.talk == nil {
-		return reply(howToLink(cmd.Actor.Provider))
+		return private(h.svc.howToLink(ctx, id, cmd.Actor.Provider))
 	}
 	return h.svc.talk.Command(ctx, id, cmd)
 }
