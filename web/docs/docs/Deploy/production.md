@@ -67,7 +67,7 @@ services:
 If the key is lost or changes, Marmot won't start, because it can't read the session signing key, and every stored pipeline credential has to be entered again. Store a copy in your password manager or secret manager, apart from the database backups.
 </TipBox>
 
-[Session signing key](../Configure/index.md#session-signing-key) explains how to recover when the key is lost.
+[Lost encryption key](../Configure/index.md#lost-encryption-key) explains how to recover when the key is lost.
 
 ## Use a managed PostgreSQL
 
@@ -207,7 +207,7 @@ It answers `{"ready":true}`. Then sign in with single sign-on and confirm Marmot
 | --- | --- |
 | Startup log shows `ENCRYPTION KEY NOT SET` and pipelines can't be created | Set `MARMOT_SERVER_ENCRYPTION_KEY` and restart |
 | Marmot won't start and says the encryption key file is missing, empty or doesn't hold a key | Put the file back from your backup. See [Encryption key file](../Configure/index.md#encryption-key-file) |
-| Marmot won't start and logs an error about the JWT signing key | The encryption key changed. Put the previous key back, or follow [Session signing key](../Configure/index.md#session-signing-key) |
+| Marmot won't start and logs an error about the JWT signing key | The encryption key changed. Put the previous key back, or follow [Lost encryption key](../Configure/index.md#lost-encryption-key) |
 | `/readyz` keeps answering `503` | Plugins are still downloading. Check the server can reach the plugin registry, or set `plugins.registry` to your mirror |
 | Sign-in redirects to the wrong address | Set `server.root_url` to the address people use |
 

@@ -60,7 +60,7 @@ volumes:
   marmot_files:
 ```
 
-Marmot makes an encryption key the first time it starts and encrypts the passwords and API keys you give it. The key is in `/var/lib/marmot/encryption.key` on the `marmot_files` volume. When you back up the database, back that file up too, because a restore needs both.
+Marmot makes an encryption key the first time it starts and encrypts the passwords and API keys you give it. The key is in `/var/lib/marmot/encryption.key` on the `marmot_files` volume. When you back up the database, back that file up too, because a restore needs both: [Docker Compose](Deploy/Docker-Compose.md#back-up-the-encryption-key) has the commands.
 
   </Step>
   <Step title="Start Marmot">

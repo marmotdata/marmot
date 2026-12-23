@@ -89,6 +89,22 @@ docker compose cp \
   marmot:/var/lib/marmot/encryption.key .
 ```
 
+To put it back, stop Marmot, write the copy to the volume and start Marmot again:
+
+```bash
+docker compose stop marmot
+docker compose run --rm -T --no-deps --entrypoint sh marmot \
+  -c 'umask 077; cat > /var/lib/marmot/encryption.key' \
+  < encryption.key
+docker compose up -d
+```
+
+If the key is lost, see [Lost encryption key](../Configure/index.md#lost-encryption-key). This opens the database to run its SQL:
+
+```bash
+docker compose exec postgres psql -U marmot marmot
+```
+
 The key protects a copied database or backup: without it, nobody can read the credentials inside. It doesn't protect against someone who has taken over the machine, because they can read the key too.
 
 If your Compose file already sets `MARMOT_SERVER_ENCRYPTION_KEY`, keep it and leave `MARMOT_SERVER_ENCRYPTION_KEY_FILE` out. Marmot doesn't start with both.

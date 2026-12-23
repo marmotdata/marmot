@@ -68,22 +68,40 @@ Marmot doesn't start, and says why, when:
 | What it finds | What to do |
 | --- | --- |
 | The file can't be read, is empty or doesn't hold a key | Put the key back from your backup, and check that Marmot's user can read the file |
-| The file is missing and the database already holds encrypted secrets | Put the file back, because a new key could not read those secrets. If the key is lost, see [Session signing key](#session-signing-key) |
+| The file is missing and the database already holds encrypted secrets | Put the file back, because a new key could not read those secrets. If the key is lost, see [Lost encryption key](#lost-encryption-key) |
 | `server.encryption_key` is set too | Keep the one that holds the key this Marmot already uses |
 
 To move from `server.encryption_key` to a file, write that same key to the file before you change the setting.
+
+### Lost encryption key
+
+Nothing can read the stored secrets without the key. To start again with a new one:
+
+1. Stop Marmot and back up the database.
+2. Delete the keys Marmot made for itself from the database:
+
+   ```sql
+   DELETE FROM system_secrets WHERE key IN (
+     'jwt_signing_key',
+     'workload_identity_signing_keys',
+     'workload_identity_signing_key'
+   );
+   DELETE FROM plugin_serve_keys
+     WHERE ca_key IS NOT NULL OR signing_key IS NOT NULL;
+   ```
+
+3. With `server.encryption_key_file`, remove the file if it's still there. With `server.encryption_key`, set a new key from `marmot generate-encryption-key`.
+4. Start Marmot. Everyone signs in again, and API keys keep working.
+5. Enter every stored secret again: pipeline credentials, model API keys, chat bot tokens, webhook URLs, alert source secrets, the GitHub App and the sign-in apps of community plugins.
+6. Reset [two-factor sign-in](Authentication/totp.md) for everyone who uses it, enrol again any [plugin that serves queries](../Populating/serve-queries.md) from outside Marmot and have the systems that trust [workload identity](workload-identity.md) read its new keys.
+
+A Marmot that ran without an encryption key can also be told that its secrets look encrypted, when a stored password or token is a long base64 string. Nothing is lost then: write a key from `marmot generate-encryption-key` to the file yourself, start Marmot and enter that one credential again.
 
 ### Session signing key
 
 Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With an encryption key, from `server.encryption_key` or `server.encryption_key_file`, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
 
-If the encryption key changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Either put the previous encryption key back, or delete the stored key and restart, after which Marmot generates a new one and everyone signs in again:
-
-```sql
-DELETE FROM system_secrets WHERE key = 'jwt_signing_key';
-```
-
-API keys keep working either way. Pipeline credentials stored with the previous encryption key can't be read with a new one either, so enter them again.
+If the encryption key changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Put the previous encryption key back, or follow [Lost encryption key](#lost-encryption-key).
 
 A release from before signing keys were encrypted uses the encrypted value as its key, so after a downgrade everyone signs in again, and again after upgrading back. The same applies to upgrading: once the first replica on the new release starts, replicas still on the earlier release reject every existing session, and sessions they start are rejected by the new release. Upgrade all replicas together rather than one at a time: stop every replica on the earlier release before the first one on the new release starts.
 
