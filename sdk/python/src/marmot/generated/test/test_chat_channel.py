@@ -33,6 +33,7 @@ class TestChatChannel(unittest.TestCase):
         model = ChatChannel()
         if include_optional:
             return ChatChannel(
+                external = True,
                 id = '',
                 name = ''
             )

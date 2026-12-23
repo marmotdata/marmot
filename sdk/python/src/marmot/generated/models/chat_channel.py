@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,9 +26,13 @@ class ChatChannel(BaseModel):
     ChatChannel
     """
 
+    external: StrictBool | None = Field(
+        default=None,
+        description="External is set for a channel shared with another company, whose people read it too.",
+    )
     id: StrictStr | None = None
     name: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["id", "name"]
+    __properties: ClassVar[list[str]] = ["external", "id", "name"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -77,4 +81,6 @@ class ChatChannel(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
-        return cls.model_validate({"id": obj.get("id"), "name": obj.get("name")})
+        return cls.model_validate(
+            {"external": obj.get("external"), "id": obj.get("id"), "name": obj.get("name")}
+        )

@@ -35,6 +35,7 @@ class TestChatChannels(unittest.TestCase):
             return ChatChannels(
                 channels = [
                     marmot.generated.models.chat_channel.ChatChannel(
+                        external = True,
                         id = '',
                         name = '', )
                     ],

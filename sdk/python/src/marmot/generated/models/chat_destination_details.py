@@ -37,6 +37,11 @@ class ChatDestinationDetails(BaseModel):
     created_by: StrictStr | None = None
     enabled: StrictBool | None = None
     events: list[StrictStr] | None = None
+    external: StrictBool | None = Field(
+        default=None,
+        description="External is set for a channel shared with another company, as far as the platform last said. Marmot neither posts nor answers there until ExternalConfirmed.",
+    )
+    external_confirmed: StrictBool | None = None
     id: StrictStr | None = None
     include_results: StrictBool | None = Field(
         default=None,
@@ -62,6 +67,8 @@ class ChatDestinationDetails(BaseModel):
         "created_by",
         "enabled",
         "events",
+        "external",
+        "external_confirmed",
         "id",
         "include_results",
         "last_error",
@@ -131,6 +138,8 @@ class ChatDestinationDetails(BaseModel):
                 "created_by": obj.get("created_by"),
                 "enabled": obj.get("enabled"),
                 "events": obj.get("events"),
+                "external": obj.get("external"),
+                "external_confirmed": obj.get("external_confirmed"),
                 "id": obj.get("id"),
                 "include_results": obj.get("include_results"),
                 "last_error": obj.get("last_error"),

@@ -38,6 +38,12 @@ type ChatDestinationDetails struct {
 	// events
 	Events []string `json:"events"`
 
+	// External is set for a channel shared with another company, as far as the platform last said. Marmot neither posts nor answers there until ExternalConfirmed.
+	External bool `json:"external,omitempty"`
+
+	// external confirmed
+	ExternalConfirmed bool `json:"external_confirmed,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
 

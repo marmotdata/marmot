@@ -26,6 +26,9 @@ type UpdateChatDestinationRequest struct {
 	// events
 	Events []string `json:"events"`
 
+	// ExternalConfirmed says that people outside the company may read what Marmot says in a channel shared with them.
+	ExternalConfirmed bool `json:"external_confirmed,omitempty"`
+
 	// include results
 	IncludeResults bool `json:"include_results,omitempty"`
 

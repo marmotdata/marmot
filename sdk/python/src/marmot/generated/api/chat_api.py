@@ -402,7 +402,7 @@ class ChatApi:
     ) -> ChatDestinationDetails:
         """Add a chat channel to a team
 
-        Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team.
+        Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team. One shared with another company answers 409 with the code external_channel until external_confirmed is sent.
 
         :param id: Team ID (required)
         :type id: str
@@ -473,7 +473,7 @@ class ChatApi:
     ) -> ApiResponse[ChatDestinationDetails]:
         """Add a chat channel to a team
 
-        Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team.
+        Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team. One shared with another company answers 409 with the code external_channel until external_confirmed is sent.
 
         :param id: Team ID (required)
         :type id: str
@@ -544,7 +544,7 @@ class ChatApi:
     ) -> RESTResponseType:
         """Add a chat channel to a team
 
-        Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team.
+        Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team. One shared with another company answers 409 with the code external_channel until external_confirmed is sent.
 
         :param id: Team ID (required)
         :type id: str
@@ -767,7 +767,7 @@ class ChatApi:
     ) -> ChatLinkCode:
         """Create a chat link code
 
-        Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one: an API key or an app signed in as them cannot.
+        Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one, and a recent one: an API key or an app signed in as them cannot. The person is told in Marmot when an account is linked. Signing out everywhere or a new password removes their links.
 
         :param chat_link_code_request: Platform of the account (required)
         :type chat_link_code_request: ChatLinkCodeRequest
@@ -833,7 +833,7 @@ class ChatApi:
     ) -> ApiResponse[ChatLinkCode]:
         """Create a chat link code
 
-        Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one: an API key or an app signed in as them cannot.
+        Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one, and a recent one: an API key or an app signed in as them cannot. The person is told in Marmot when an account is linked. Signing out everywhere or a new password removes their links.
 
         :param chat_link_code_request: Platform of the account (required)
         :type chat_link_code_request: ChatLinkCodeRequest
@@ -899,7 +899,7 @@ class ChatApi:
     ) -> RESTResponseType:
         """Create a chat link code
 
-        Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one: an API key or an app signed in as them cannot.
+        Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one, and a recent one: an API key or an app signed in as them cannot. The person is told in Marmot when an account is linked. Signing out everywhere or a new password removes their links.
 
         :param chat_link_code_request: Platform of the account (required)
         :type chat_link_code_request: ChatLinkCodeRequest
@@ -6834,7 +6834,7 @@ class ChatApi:
     ) -> ChatConnection:
         """Update a chat connection
 
-        Change a bot. A new token must be for the bot's own workspace, and needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
+        Change a bot. A new token must be for the bot's own workspace. A new token or another address for links needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
 
         :param id: Chat connection ID (required)
         :type id: str
@@ -6906,7 +6906,7 @@ class ChatApi:
     ) -> ApiResponse[ChatConnection]:
         """Update a chat connection
 
-        Change a bot. A new token must be for the bot's own workspace, and needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
+        Change a bot. A new token must be for the bot's own workspace. A new token or another address for links needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
 
         :param id: Chat connection ID (required)
         :type id: str
@@ -6978,7 +6978,7 @@ class ChatApi:
     ) -> RESTResponseType:
         """Update a chat connection
 
-        Change a bot. A new token must be for the bot's own workspace, and needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
+        Change a bot. A new token must be for the bot's own workspace. A new token or another address for links needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
 
         :param id: Chat connection ID (required)
         :type id: str
@@ -7204,7 +7204,7 @@ class ChatApi:
     ) -> ChatDestinationDetails:
         """Update a team's chat channel
 
-        Change what a team's channel is for. What is left out stays as it is.
+        Change what a team's channel is for. What is left out stays as it is. Marmot neither posts nor answers in a channel with external set until external_confirmed is too.
 
         :param id: Team ID (required)
         :type id: str
@@ -7279,7 +7279,7 @@ class ChatApi:
     ) -> ApiResponse[ChatDestinationDetails]:
         """Update a team's chat channel
 
-        Change what a team's channel is for. What is left out stays as it is.
+        Change what a team's channel is for. What is left out stays as it is. Marmot neither posts nor answers in a channel with external set until external_confirmed is too.
 
         :param id: Team ID (required)
         :type id: str
@@ -7354,7 +7354,7 @@ class ChatApi:
     ) -> RESTResponseType:
         """Update a team's chat channel
 
-        Change what a team's channel is for. What is left out stays as it is.
+        Change what a team's channel is for. What is left out stays as it is. Marmot neither posts nor answers in a channel with external set until external_confirmed is too.
 
         :param id: Team ID (required)
         :type id: str

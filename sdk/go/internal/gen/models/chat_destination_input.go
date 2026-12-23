@@ -29,6 +29,9 @@ type ChatDestinationInput struct {
 	// events
 	Events []string `json:"events"`
 
+	// ExternalConfirmed says that people outside the company may read what Marmot says there. It counts only for a channel that is shared with them, and left out it stays as it is.
+	ExternalConfirmed bool `json:"external_confirmed,omitempty"`
+
 	// include results
 	IncludeResults bool `json:"include_results,omitempty"`
 

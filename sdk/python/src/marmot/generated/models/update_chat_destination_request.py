@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -30,6 +30,10 @@ class UpdateChatDestinationRequest(BaseModel):
     channel_id: StrictStr | None = None
     enabled: StrictBool | None = None
     events: list[StrictStr] | None = None
+    external_confirmed: StrictBool | None = Field(
+        default=None,
+        description="ExternalConfirmed says that people outside the company may read what Marmot says in a channel shared with them.",
+    )
     include_results: StrictBool | None = None
     task_ids: list[StrictStr] | None = None
     __properties: ClassVar[list[str]] = [
@@ -37,6 +41,7 @@ class UpdateChatDestinationRequest(BaseModel):
         "channel_id",
         "enabled",
         "events",
+        "external_confirmed",
         "include_results",
         "task_ids",
     ]
@@ -94,6 +99,7 @@ class UpdateChatDestinationRequest(BaseModel):
                 "channel_id": obj.get("channel_id"),
                 "enabled": obj.get("enabled"),
                 "events": obj.get("events"),
+                "external_confirmed": obj.get("external_confirmed"),
                 "include_results": obj.get("include_results"),
                 "task_ids": obj.get("task_ids"),
             }

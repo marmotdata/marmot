@@ -39,6 +39,7 @@ class TestUpdateChatDestinationRequest(unittest.TestCase):
                 events = [
                     ''
                     ],
+                external_confirmed = True,
                 include_results = True,
                 task_ids = [
                     ''

@@ -45,6 +45,8 @@ class TestChatDestinations(unittest.TestCase):
                         events = [
                             ''
                             ],
+                        external = True,
+                        external_confirmed = True,
                         id = '',
                         include_results = True,
                         last_error = '',

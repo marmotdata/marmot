@@ -14,6 +14,9 @@ import (
 // swagger:model ChatChannel
 type ChatChannel struct {
 
+	// External is set for a channel shared with another company, whose people read it too.
+	External bool `json:"external,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
 
