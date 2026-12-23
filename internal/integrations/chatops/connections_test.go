@@ -141,7 +141,9 @@ func TestRemovingABotClearsWhatItLeft(t *testing.T) {
 	h := &handler{svc: w.svc, provider: "telegram", connections: []string{gone.ID}}
 	a := actor("U1")
 	a.WorkspaceID = "two"
-	require.Contains(t, h.Command(w.ctx, chat.Command{EventID: "l", Actor: a, Name: chat.CommandLink, Arg: w.code(w.alice)}).Text, "alice")
+	question := h.Command(w.ctx, chat.Command{EventID: "l", Actor: a, Name: chat.CommandLink, Arg: w.code(w.alice)})
+	require.Len(t, question.Buttons, 1)
+	require.Contains(t, h.Press(w.ctx, chat.Press{EventID: "p", Actor: a, ButtonID: question.Buttons[0].ID}).Update.Text, "alice")
 
 	require.NoError(t, w.conns.Delete(w.ctx, w.editor(), gone.ID))
 	require.ErrorIs(t, w.conns.Delete(w.ctx, w.editor(), gone.ID), ErrNotFound)

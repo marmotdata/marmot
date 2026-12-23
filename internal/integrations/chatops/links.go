@@ -3,6 +3,7 @@ package chatops
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -174,34 +175,107 @@ func howToLink(provider string) string {
 	return "To link your account, make a code in Marmot under Account, Chat accounts, then send it here with " + chat.CodeSpan(command) + "."
 }
 
+// buttonLink is the kind of a button that links the account it was shown to.
+const buttonLink = "link"
+
 // link redeems a code sent from a chat account, for every workspace where it is the same account, and answers in the markup of package chat, for whoever sent it. Every try is counted before the code is looked at, so that many at once cannot get past the limit.
-func (s *Service) link(ctx context.Context, accounts []account, code string) string {
+func (s *Service) link(ctx context.Context, connectionID string, accounts []account, code string) chat.Outgoing {
+	say := func(text string) chat.Outgoing { return chat.Outgoing{Text: text} }
 	actor := accounts[0].actor
 	if strings.TrimSpace(code) == "" {
-		return howToLink(actor.Provider)
+		return say(howToLink(actor.Provider))
 	}
 	now := s.now()
 	allowed, err := s.store.countAttempt(ctx, actor, now)
 	if err != nil {
 		log.Error().Err(err).Str("provider", actor.Provider).Msg("Counting a chat link code failed")
-		return replyTryLater
+		return say(replyTryLater)
 	}
 	if !allowed {
-		return "Too many codes tried. Wait ten minutes, then make a new code in Marmot."
+		return say("Too many codes tried. Wait ten minutes, then make a new code in Marmot.")
 	}
 	norm, ok := normaliseCode(code)
 	if !ok {
-		return "That is not a Marmot link code. " + howToLink(actor.Provider)
+		return say("That is not a Marmot link code. " + howToLink(actor.Provider))
 	}
-	l, replaced, err := s.store.redeem(ctx, accounts, norm, now)
-	if errors.Is(err, ErrNotFound) {
-		return "That code is wrong or has expired. Make a new one in Marmot."
+	hash := hashCode(norm)
+	if actor.Provider != chat.ProviderTelegram {
+		return say(s.redeem(ctx, accounts, hash))
 	}
+	// Telegram sends the code of an address somebody opened as if they had typed it, so they are asked whose account it is
+	question, err := s.askToLink(ctx, connectionID, accounts, hash, now)
 	if err != nil {
-		log.Error().Err(err).Str("provider", actor.Provider).Msg("Linking a chat account failed")
-		return replyTryLater
+		return say(linkProblem(actor.Provider, err))
 	}
-	log.Info().Str("provider", actor.Provider).Str("user_id", l.UserID).Msg("Chat account linked")
+	if question == nil {
+		return say(s.redeem(ctx, accounts, hash))
+	}
+	return *question
+}
+
+// askToLink asks before an account is linked to somebody for the first time. It returns nil when the account is theirs already.
+func (s *Service) askToLink(ctx context.Context, connectionID string, accounts []account, hash []byte, now time.Time) (*chat.Outgoing, error) {
+	userID, expires, err := s.store.codeUser(ctx, accounts[0].actor.Provider, hash, now)
+	if err != nil {
+		return nil, err
+	}
+	linked, err := s.store.linkedUserIDs(ctx, accounts)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(linked, func(id string) bool { return id != userID }) {
+		return nil, errLinkedElsewhere
+	}
+	if len(linked) > 0 {
+		return nil, nil
+	}
+	u, err := s.users.Get(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("reading user: %w", err)
+	}
+	id, err := s.store.newButton(ctx, connectionID, buttonLink, hex.EncodeToString(hash)+" "+accounts[0].actor.UserID, expires)
+	if err != nil {
+		return nil, err
+	}
+	return &chat.Outgoing{
+		Text:    "Link to Marmot user " + chat.Escape(u.Username) + "? What you ask here is then asked as them. If you did not make this link in Marmot yourself, leave it.",
+		Buttons: []chat.Button{{ID: id, Label: "Link", Style: chat.StylePrimary}},
+	}, nil
+}
+
+// pressLink links the account a question was shown to.
+func (s *Service) pressLink(ctx context.Context, accounts []account, ref string) chat.PressResult {
+	code, who, _ := strings.Cut(ref, " ")
+	hash, err := hex.DecodeString(code)
+	if err != nil || who != accounts[0].actor.UserID {
+		return chat.PressResult{Reply: "Only the person this was shown to can press that."}
+	}
+	return chat.PressResult{Update: &chat.Outgoing{Text: s.redeem(ctx, accounts, hash)}}
+}
+
+func linkProblem(provider string, err error) string {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return "That code is wrong or has expired. Make a new one in Marmot."
+	case errors.Is(err, errLinkedElsewhere):
+		command := "/marmot unlink"
+		if provider == chat.ProviderTelegram {
+			command = "/unlink"
+		}
+		return "This account is linked to another Marmot user. Unlink it first with " + chat.CodeSpan(command) + ", then send the code again."
+	}
+	log.Error().Err(err).Str("provider", provider).Msg("Linking a chat account failed")
+	return replyTryLater
+}
+
+// redeem uses a code and says what came of it.
+func (s *Service) redeem(ctx context.Context, accounts []account, hash []byte) string {
+	provider := accounts[0].actor.Provider
+	l, replaced, err := s.store.redeem(ctx, accounts, hash, s.now())
+	if err != nil {
+		return linkProblem(provider, err)
+	}
+	log.Info().Str("provider", provider).Str("user_id", l.UserID).Msg("Chat account linked")
 	s.telling.Go(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tellFor)
 		defer cancel()

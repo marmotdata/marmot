@@ -38,9 +38,15 @@ func TestACodeUsedByManyAtOnceLinksOne(t *testing.T) {
 	h := w.handler(w.connect("one-a"))
 	code := w.code(w.alice)
 	var wg sync.WaitGroup
+	buttons := map[string]string{}
 	for _, who := range []string{"U1", "U2", "U3", "U4", "U5", "U6"} {
+		out := h.Command(w.ctx, chat.Command{EventID: who, Actor: actor(who), Direct: true, Name: chat.CommandLink, Arg: code})
+		require.Len(t, out.Buttons, 1)
+		buttons[who] = out.Buttons[0].ID
+	}
+	for who, id := range buttons {
 		wg.Go(func() {
-			h.Command(w.ctx, chat.Command{EventID: who, Actor: actor(who), Direct: true, Name: chat.CommandLink, Arg: code})
+			h.Press(w.ctx, chat.Press{EventID: "press " + who, Actor: actor(who), Direct: true, ButtonID: id})
 		})
 	}
 	wg.Wait()
@@ -115,7 +121,7 @@ func TestManyWrongCodesAtOnceDoNotPassTheLimit(t *testing.T) {
 	assert.Equal(t, maxWrongCodes, allowed)
 }
 
-func TestAPersonHasOneAccountInAWorkspaceAndEveryMoveIsRecorded(t *testing.T) {
+func TestAPersonHasOneAccountInAWorkspace(t *testing.T) {
 	w := newWorld(t)
 	h := w.handler(w.connect("one-a"))
 	w.say(h, "U1", chat.CommandLink, w.code(w.alice))
@@ -123,10 +129,61 @@ func TestAPersonHasOneAccountInAWorkspaceAndEveryMoveIsRecorded(t *testing.T) {
 	assert.Empty(t, w.linkedTo("U1"))
 	assert.Equal(t, "alice", w.linkedTo("U2"))
 	assert.Equal(t, 1, w.count(`chat_link_events WHERE external_user_id = 'U2' AND replaced_external_user_id = 'U1'`))
+}
 
-	w.say(h, "U2", chat.CommandLink, w.code(w.bob))
-	assert.Equal(t, "bob", w.linkedTo("U2"))
-	assert.Equal(t, 1, w.count(`chat_link_events WHERE user_id = $1 AND previous_user_id = $2`, w.bob.ID, w.alice.ID))
+func TestAnAccountOfSomeoneElseIsUnlinkedFirst(t *testing.T) {
+	for _, provider := range []string{"telegram", "slack"} {
+		t.Run(provider, func(t *testing.T) {
+			w := newWorld(t, newPlatform("slack"))
+			token := "one-a"
+			c, err := w.conns.Create(w.ctx, w.editor(), ConnectionInput{Provider: provider, BotToken: &token})
+			require.NoError(t, err)
+			h := w.handler(c)
+			w.link(w.alice.ID, provider, "one", "U1")
+			w.link(w.bob.ID, provider, "one", "U2")
+			code := w.codeFor(provider, w.bob.ID)
+			run := func(id, name, arg string) chat.Outgoing {
+				a := actor("U1")
+				a.Provider = provider
+				return h.Command(w.ctx, chat.Command{EventID: id, Actor: a, Direct: true, Name: name, Arg: arg})
+			}
+			out := run("1", chat.CommandLink, code)
+			assert.Contains(t, out.Text, "Unlink it first")
+			assert.NotContains(t, out.Text, "alice")
+			assert.Empty(t, out.Buttons)
+			assert.Equal(t, 1, w.count(`chat_account_links WHERE user_id = $1 AND external_user_id = 'U1'`, w.alice.ID))
+			assert.Equal(t, 1, w.count(`chat_account_links WHERE user_id = $1 AND external_user_id = 'U2'`, w.bob.ID), "nothing is replaced either")
+
+			// Then the same code still works
+			run("2", chat.CommandUnlink, "")
+			out = run("3", chat.CommandLink, code)
+			assert.Contains(t, out.Text, "bob")
+		})
+	}
+}
+
+func TestAnAddressAsksBeforeItLinks(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	out := w.ask(h, "U1", chat.CommandLink, w.code(w.alice))
+	assert.Contains(t, out.Text, "Link to Marmot user alice?")
+	require.Len(t, out.Buttons, 1)
+	assert.Empty(t, w.linkedTo("U1"), "nothing is linked before it is pressed")
+
+	assert.Contains(t, w.press(h, "U2", out.Buttons[0].ID), "Only the person")
+	assert.Empty(t, w.linkedTo("U2"))
+	assert.Contains(t, w.press(h, "U1", out.Buttons[0].ID), "Linked to Marmot user alice")
+	assert.Equal(t, "alice", w.linkedTo("U1"))
+	assert.Contains(t, w.press(h, "U1", out.Buttons[0].ID), "wrong or has expired", "it links once")
+
+	// Another code of theirs changes nothing, so nothing is asked
+	assert.Contains(t, w.ask(h, "U1", chat.CommandLink, w.code(w.alice)).Text, "Linked to Marmot user alice")
+
+	late := w.ask(h, "U3", chat.CommandLink, w.code(w.bob))
+	require.Len(t, late.Buttons, 1)
+	w.now = w.now.Add(linkCodeTTL)
+	assert.Contains(t, w.press(h, "U3", late.Buttons[0].ID), "wrong or has expired")
+	assert.Empty(t, w.linkedTo("U3"))
 }
 
 func TestAPersonHearsOfALinkAndTheReplacedAccountToo(t *testing.T) {

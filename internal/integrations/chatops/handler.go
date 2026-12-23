@@ -51,13 +51,13 @@ func (h *handler) Message(ctx context.Context, in chat.Inbound) error {
 
 // Command implements chat.Handler.
 func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
-	reply := func(text string) chat.Outgoing {
-		out := chat.Outgoing{Text: text}
+	private := func(out chat.Outgoing) chat.Outgoing {
 		if !cmd.Direct {
 			out.OnlyTo = cmd.Actor.UserID
 		}
 		return out
 	}
+	reply := func(text string) chat.Outgoing { return private(chat.Outgoing{Text: text}) }
 	accounts, err := h.accounts(ctx, cmd.Actor, cmd.Direct)
 	id := ""
 	if err == nil {
@@ -81,7 +81,7 @@ func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
 	}
 	switch cmd.Name {
 	case chat.CommandLink:
-		return reply(h.svc.link(ctx, accounts, cmd.Arg))
+		return private(h.svc.link(ctx, id, accounts, cmd.Arg))
 	case chat.CommandUnlink:
 		return reply(h.svc.unlink(ctx, accounts))
 	}
@@ -93,7 +93,11 @@ func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
 
 // Press implements chat.Handler.
 func (h *handler) Press(ctx context.Context, p chat.Press) chat.PressResult {
-	id, err := h.connectionFor(ctx, &p.Actor, p.Direct)
+	accounts, err := h.accounts(ctx, p.Actor, p.Direct)
+	id := ""
+	if err == nil {
+		id, err = h.connectionFor(ctx, &p.Actor, p.Direct)
+	}
 	if errors.Is(err, ErrConnection) {
 		return chat.PressResult{Reply: replyNotConnected}
 	}
@@ -101,15 +105,23 @@ func (h *handler) Press(ctx context.Context, p chat.Press) chat.PressResult {
 		log.Error().Err(err).Str("provider", h.provider).Msg("Finding the connection of a chat button failed")
 		return chat.PressResult{Reply: replyTryLater}
 	}
-	if h.svc.talk == nil {
-		return chat.PressResult{}
-	}
 	first, err := h.svc.store.firstTime(ctx, id, p.EventID, h.svc.now())
 	if err != nil {
 		log.Error().Err(err).Str("provider", h.provider).Msg("Recording a chat button failed")
 		return chat.PressResult{Reply: replyTryLater}
 	}
 	if !first {
+		return chat.PressResult{}
+	}
+	ref, err := h.svc.store.linkButton(ctx, h.connections, p.ButtonID)
+	if err == nil {
+		return h.svc.pressLink(ctx, accounts, ref)
+	}
+	if !errors.Is(err, ErrNotFound) {
+		log.Error().Err(err).Str("provider", h.provider).Msg("Reading what a chat button means failed")
+		return chat.PressResult{Reply: replyTryLater}
+	}
+	if h.svc.talk == nil {
 		return chat.PressResult{}
 	}
 	return h.svc.talk.Press(ctx, id, p)

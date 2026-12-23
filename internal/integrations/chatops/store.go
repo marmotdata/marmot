@@ -328,20 +328,57 @@ func (s *store) countAttempt(ctx context.Context, actor chat.Actor, now time.Tim
 	return tries <= maxWrongCodes, nil
 }
 
-// redeem uses a code once and links the accounts, which are one person's, to the code's user, in one transaction so that a code can never link twice. It returns ErrNotFound for a code that is unknown, expired, for another platform or of someone no longer active.
+// codeUser is whose code this is, or ErrNotFound for one redeem would not take.
+func (s *store) codeUser(ctx context.Context, provider string, hash []byte, now time.Time) (userID string, expires time.Time, err error) {
+	err = s.db.QueryRow(ctx, `SELECT c.user_id::text, c.expires_at FROM chat_link_codes c JOIN users u ON u.id = c.user_id
+		WHERE c.code_sha256 = $1 AND c.provider = $2 AND c.expires_at > $3 AND u.active`, hash, provider, now).Scan(&userID, &expires)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("reading a link code: %w", notFound(err))
+	}
+	return userID, expires, nil
+}
+
+// linkedUserIDs are the users an account is linked to in the workspaces it is known in.
+func (s *store) linkedUserIDs(ctx context.Context, accounts []account) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT user_id::text FROM chat_account_links WHERE provider = $1 AND workspace_id = ANY($2) AND external_user_id = $3`,
+		accounts[0].actor.Provider, workspacesOf(accounts), accounts[0].actor.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("reading who a chat account is linked to: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func workspacesOf(accounts []account) []string {
+	var out []string
+	for _, a := range accounts {
+		out = append(out, a.actor.WorkspaceID)
+	}
+	return out
+}
+
+// linkButton is what a button that links an account was kept with, or ErrNotFound for any other button.
+func (s *store) linkButton(ctx context.Context, connections []string, id string) (ref string, err error) {
+	err = s.db.QueryRow(ctx, `SELECT ref FROM chat_buttons WHERE id = $1 AND connection_id = ANY($2) AND kind = $3`, id, connections, buttonLink).Scan(&ref)
+	if err != nil {
+		return "", fmt.Errorf("reading a chat button: %w", notFound(err))
+	}
+	return ref, nil
+}
+
+// redeem uses a code once and links the accounts, which are one person's, to the code's user, in one transaction so that a code can never link twice. It returns ErrNotFound for a code that is unknown, expired, for another platform or of someone no longer active, and errLinkedElsewhere, with the code left as it was, when an account is someone else's.
 //
 // replaced are the accounts the user had linked before in the same workspaces, which no longer are.
-func (s *store) redeem(ctx context.Context, accounts []account, code string, now time.Time) (l *Link, replaced []account, err error) {
+func (s *store) redeem(ctx context.Context, accounts []account, hash []byte, now time.Time) (l *Link, replaced []account, err error) {
 	actor := accounts[0].actor
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// The user comes first, as when someone is signed out everywhere, so that neither waits for the other
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = (SELECT user_id FROM chat_link_codes WHERE code_sha256 = $1 AND provider = $2) FOR NO KEY UPDATE`, hashCode(code), actor.Provider); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = (SELECT user_id FROM chat_link_codes WHERE code_sha256 = $1 AND provider = $2) FOR NO KEY UPDATE`, hash, actor.Provider); err != nil {
 			return err
 		}
 		var userID string
 		var live bool
 		err := tx.QueryRow(ctx, `DELETE FROM chat_link_codes c USING users u WHERE c.code_sha256 = $1 AND c.provider = $2 AND u.id = c.user_id
-			RETURNING c.user_id::text, c.expires_at > $3 AND u.active`, hashCode(code), actor.Provider, now).Scan(&userID, &live)
+			RETURNING c.user_id::text, c.expires_at > $3 AND u.active`, hash, actor.Provider, now).Scan(&userID, &live)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !live) {
 			// A code that has expired is gone either way
 			return nil
@@ -363,6 +400,9 @@ func (s *store) redeem(ctx context.Context, accounts []account, code string, now
 		_, err = tx.Exec(ctx, `DELETE FROM chat_link_attempts WHERE provider = $1 AND workspace_id = $2 AND external_user_id = $3`, actor.Provider, attemptsIn(actor), actor.UserID)
 		return err
 	})
+	if errors.Is(err, errLinkedElsewhere) {
+		return nil, nil, err
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("linking a chat account: %w", err)
 	}
@@ -385,7 +425,7 @@ const (
 	// signed_out is recorded by the database, when someone is signed out everywhere.
 )
 
-// saveLink links actor's account to userID. A person keeps one account in a workspace, so any other they had linked there is replaced, and an account linked to someone else moves to them. Both are recorded, and replaced are the accounts of the first kind.
+// saveLink links actor's account to userID. A person keeps one account in a workspace, so any other they had linked there is replaced, which is recorded. An account linked to someone else is errLinkedElsewhere.
 func saveLink(ctx context.Context, tx pgx.Tx, userID string, actor chat.Actor, method string) (l *Link, replaced []string, err error) {
 	// One link at a time for a person, so that two codes at once cannot leave them with two accounts
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID); err != nil {
@@ -401,29 +441,24 @@ func saveLink(ctx context.Context, tx pgx.Tx, userID string, actor chat.Actor, m
 	if err != nil {
 		return nil, nil, err
 	}
-	var previous string
-	err = tx.QueryRow(ctx, `SELECT user_id::text FROM chat_account_links WHERE provider = $1 AND workspace_id = $2 AND external_user_id = $3 FOR UPDATE`,
-		actor.Provider, actor.WorkspaceID, actor.UserID).Scan(&previous)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil, err
-	}
-	if previous == userID {
-		previous = ""
-	}
 	name := chat.Truncate(strings.ToValidUTF8(actor.Name, ""), 255)
 	l, err = scanLink(tx.QueryRow(ctx, `
 		INSERT INTO chat_account_links (user_id, provider, workspace_id, workspace_name, external_user_id, external_name)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (provider, workspace_id, external_user_id) DO UPDATE SET
-			user_id = EXCLUDED.user_id, workspace_name = EXCLUDED.workspace_name, external_name = EXCLUDED.external_name, created_at = NOW()
+			workspace_name = EXCLUDED.workspace_name, external_name = EXCLUDED.external_name, created_at = NOW()
+		WHERE chat_account_links.user_id = EXCLUDED.user_id
 		RETURNING `+linkColumns,
 		userID, actor.Provider, actor.WorkspaceID, chat.Truncate(actor.WorkspaceName, 255), actor.UserID, name))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, errLinkedElsewhere
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO chat_link_events (user_id, action, method, provider, workspace_id, external_user_id, external_name, replaced_external_user_id, previous_user_id)
-		VALUES ($1, 'linked', $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, '')::uuid)`,
-		userID, method, actor.Provider, actor.WorkspaceID, actor.UserID, name, strings.Join(replaced[:min(1, len(replaced))], ""), previous)
+	_, err = tx.Exec(ctx, `INSERT INTO chat_link_events (user_id, action, method, provider, workspace_id, external_user_id, external_name, replaced_external_user_id)
+		VALUES ($1, 'linked', $2, $3, $4, $5, $6, NULLIF($7, ''))`,
+		userID, method, actor.Provider, actor.WorkspaceID, actor.UserID, name, strings.Join(replaced[:min(1, len(replaced))], ""))
 	return l, replaced, err
 }
 
@@ -458,11 +493,7 @@ func (s *store) deleteAnyLink(ctx context.Context, by, id string) error {
 
 // deleteLinksOf removes the links of one person's accounts and reports whether there were any.
 func (s *store) deleteLinksOf(ctx context.Context, accounts []account) (bool, error) {
-	var workspaces []string
-	for _, a := range accounts {
-		workspaces = append(workspaces, a.actor.WorkspaceID)
-	}
-	n, err := s.deleteLinks(ctx, methodChat, "", `provider = $1 AND workspace_id = ANY($2) AND external_user_id = $3`, accounts[0].actor.Provider, workspaces, accounts[0].actor.UserID)
+	n, err := s.deleteLinks(ctx, methodChat, "", `provider = $1 AND workspace_id = ANY($2) AND external_user_id = $3`, accounts[0].actor.Provider, workspacesOf(accounts), accounts[0].actor.UserID)
 	return n > 0, err
 }
 

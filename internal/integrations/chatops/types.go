@@ -54,7 +54,9 @@ var (
 	// ErrNotLinked is returned for a chat account no active Marmot user may use chat from.
 	ErrNotLinked = errors.New("this chat account is not linked to a Marmot user")
 	// ErrLinkedApart is an ErrNotLinked for an account that writes directly to a bot of several workspaces and is linked to a different user in each. None of them is ever picked.
-	ErrLinkedApart = fmt.Errorf("%w alone: it is linked to different users in different places, so link it again here", ErrNotLinked)
+	ErrLinkedApart = fmt.Errorf("%w alone: it is linked to different users in different places, so unlink it and link it again", ErrNotLinked)
+	// errLinkedElsewhere is returned for a chat account that is someone else's. Only the account itself, its user or an administrator ends that link.
+	errLinkedElsewhere = errors.New("this chat account is linked to another Marmot user")
 )
 
 // ValidationError is a problem with input the caller can fix.

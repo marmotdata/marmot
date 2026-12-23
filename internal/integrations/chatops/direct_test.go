@@ -79,7 +79,7 @@ func TestALinkOutsideTheListenersWorkspacesDoesNotCount(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotLinked)
 }
 
-func TestAnAccountLinkedToTwoUsersIsRefusedUntilItLinksAgain(t *testing.T) {
+func TestAnAccountLinkedToTwoUsersIsRefusedUntilItUnlinks(t *testing.T) {
 	w, h, heard := shared(t, "discord")
 	w.link(w.alice.ID, "discord", "one", "U1")
 	w.link(w.bob.ID, "discord", "two", "U1")
@@ -89,14 +89,17 @@ func TestAnAccountLinkedToTwoUsersIsRefusedUntilItLinksAgain(t *testing.T) {
 	require.ErrorIs(t, err, ErrLinkedApart)
 	require.ErrorIs(t, err, ErrNotLinked, "refused by whoever knows only that")
 
-	out := h.Command(w.ctx, chat.Command{EventID: "2", Actor: from, Direct: true, Name: chat.CommandLink, Arg: w.codeFor("discord", w.bob.ID)})
+	code := w.codeFor("discord", w.bob.ID)
+	out := h.Command(w.ctx, chat.Command{EventID: "2", Actor: from, Direct: true, Name: chat.CommandLink, Arg: code})
+	assert.Contains(t, out.Text, "Unlink it first")
+	h.Command(w.ctx, chat.Command{EventID: "2a", Actor: from, Direct: true, Name: chat.CommandUnlink})
+	out = h.Command(w.ctx, chat.Command{EventID: "2b", Actor: from, Direct: true, Name: chat.CommandLink, Arg: code})
 	assert.Contains(t, out.Text, "bob")
 	require.NoError(t, h.Message(w.ctx, chat.Inbound{EventID: "3", Actor: from, Direct: true}))
 	u, _, err := w.svc.LinkedUser(w.ctx, heard.actor)
 	require.NoError(t, err)
 	assert.Equal(t, "bob", u.Username)
 	assert.Equal(t, 2, w.count(`chat_account_links WHERE user_id = $1`, w.bob.ID))
-	assert.Equal(t, 1, w.count(`chat_link_events WHERE previous_user_id = $1`, w.alice.ID))
 
 	h.Command(w.ctx, chat.Command{EventID: "4", Actor: from, Direct: true, Name: chat.CommandUnlink})
 	assert.Zero(t, w.count(`chat_account_links`))

@@ -265,9 +265,27 @@ func actor(id string) chat.Actor {
 
 var events int
 
+// say sends a command and presses the button of the question it may be answered with. It returns the last answer.
 func (w *world) say(h *handler, who, name, arg string) string {
+	out := w.ask(h, who, name, arg)
+	if len(out.Buttons) == 0 {
+		return out.Text
+	}
+	return w.press(h, who, out.Buttons[0].ID)
+}
+
+func (w *world) ask(h *handler, who, name, arg string) chat.Outgoing {
 	events++
-	return h.Command(w.ctx, chat.Command{EventID: fmt.Sprint("event ", events), Actor: actor(who), Direct: true, Name: name, Arg: arg}).Text
+	return h.Command(w.ctx, chat.Command{EventID: fmt.Sprint("event ", events), Actor: actor(who), Direct: true, Name: name, Arg: arg})
+}
+
+func (w *world) press(h *handler, who, button string) string {
+	events++
+	res := h.Press(w.ctx, chat.Press{EventID: fmt.Sprint("event ", events), Actor: actor(who), Direct: true, ButtonID: button})
+	if res.Update != nil {
+		return res.Update.Text
+	}
+	return res.Reply
 }
 
 func (w *world) code(u *user.User) string {
