@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,9 +41,14 @@ var modelsListCmd = &cobra.Command{
 			p.PrintMessage("No models connected. Add one with marmot models add.")
 			return nil
 		}
-		t := output.NewTable("ID", "NAME", "PROTOCOL", "MODEL", "CONTEXT", "SOURCE", "LAST TEST")
+		usage, err := c.Models.Usage(cmd.Context(), "")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "What the models used this month could not be read: %v\n", err)
+		}
+		t := output.NewTable("ID", "NAME", "PROTOCOL", "MODEL", "LOCATION", "CONTEXT", "SOURCE", "LAST TEST", "TOKENS THIS MONTH", "COST THIS MONTH")
 		for _, m := range all {
-			t.AddRow(m.ID, m.Name, string(m.Protocol), m.Model, strconv.FormatInt(m.ContextTokens, 10), modelSource(m), modelLastTest(m))
+			tokens, cost := modelMonth(usage, m.ID)
+			t.AddRow(m.ID, m.Name, string(m.Protocol), m.Model, modelLocation(m), strconv.FormatInt(m.ContextTokens, 10), modelSource(m), modelLastTest(m), tokens, cost)
 		}
 		p.PrintTable(t)
 		for _, m := range all {
@@ -86,7 +92,7 @@ var modelsAddCmd = &cobra.Command{
 	Long: `Connect a model.
 
 The model's API key is never a flag value, because that would leave it in the shell's history and the process list. Give it with --key-stdin, --key-env or --key-prompt, or leave it out for a server that needs none. The global --api-key flag is the key for Marmot itself.`,
-	Example: `  marmot models add --name Local --base-url http://localhost:11434/v1 --model gpt-oss:20b --context-tokens 32768 --test
+	Example: `  marmot models add --name Local --base-url http://localhost:11434/v1 --model gpt-oss:20b --context-tokens 32768 --location local --test
   marmot models add --name Claude --protocol anthropic --model <model-id> --context-tokens 200000 --key-env ANTHROPIC_API_KEY`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -103,6 +109,9 @@ The model's API key is never a flag value, because that would leave it in the sh
 		if err != nil {
 			return err
 		}
+		if err := applyLocation(cmd, c, &in, nil); err != nil {
+			return err
+		}
 		if err := testBeforeSaving(cmd, c, in, ""); err != nil {
 			return err
 		}
@@ -117,7 +126,7 @@ The model's API key is never a flag value, because that would leave it in the sh
 var modelsEditCmd = &cobra.Command{
 	Use:   "edit <name|id>",
 	Short: "Change a model's settings",
-	Long: `Change a model's settings. Only the flags given change anything, and the stored API key is kept unless a --key flag replaces it or --clear-key removes it. A new base URL or protocol needs the key again.
+	Long: `Change a model's settings. Only the flags given change anything, and the stored API key is kept unless a --key flag replaces it or --clear-key removes it. A new base URL or protocol needs the key again. A model that moves to another address needs its location again too, because the old one says nothing about the new address.
 
 The model's API key is never a flag value. Give it with --key-stdin, --key-env or --key-prompt. The global --api-key flag is the key for Marmot itself.`,
 	Args: cobra.ExactArgs(1),
@@ -136,13 +145,17 @@ The model's API key is never a flag value. Give it with --key-stdin, --key-env o
 		in := marmot.ModelConnectionInput{
 			Name: m.Name, Protocol: m.Protocol, BaseURL: m.BaseURL, Model: m.Model,
 			ContextTokens: m.ContextTokens, MaxOutputTokens: m.MaxOutputTokens, Effort: m.Effort,
-			InputPricePerMtok: m.InputPricePerMtok, OutputPricePerMtok: m.OutputPricePerMtok,
+			InputPricePerMtok: m.InputPricePerMtok, OutputPricePerMtok: m.OutputPricePerMtok, CachedInputPricePerMtok: m.CachedInputPricePerMtok,
+			Location: m.Location,
 		}
 		if err := applyModelFlags(cmd, &in); err != nil {
 			return err
 		}
 		if in.ClearAPIKey, _ = cmd.Flags().GetBool("clear-key"); in.ClearAPIKey && in.APIKey != "" {
 			return usageError("--clear-key removes the stored key, so it cannot be used with a flag that sets a new one")
+		}
+		if err := applyLocation(cmd, c, &in, m); err != nil {
+			return err
 		}
 		if err := testBeforeSaving(cmd, c, in, m.ID); err != nil {
 			return err
@@ -239,11 +252,11 @@ var modelsDefaultsShowCmd = &cobra.Command{
 var modelsDefaultsSetCmd = &cobra.Command{
 	Use:   "set",
 	Short: "Set the default models",
-	Long:  `Set the default model for chat, for agents or for both, by name or id. An empty value, such as --chat "", chooses none.`,
+	Long:  `Set the default model for chat, for agents and for deciding on changes in an agent's run, by name or id. Only the flags given change anything. An empty value, such as --chat "", chooses none, and with none for --planning the run's own model decides.`,
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if !cmd.Flags().Changed("chat") && !cmd.Flags().Changed("agents") {
-			return usageError("give --chat, --agents or both")
+		if !cmd.Flags().Changed("chat") && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("planning") {
+			return usageError("give --chat, --agents or --planning")
 		}
 		c, err := newClient()
 		if err != nil {
@@ -254,7 +267,10 @@ var modelsDefaultsSetCmd = &cobra.Command{
 			return err
 		}
 		want := marmot.ModelDefaults{ChatModelID: current.ChatModelID, TasksModelID: current.TasksModelID}
-		for flag, id := range map[string]*string{"chat": &want.ChatModelID, "agents": &want.TasksModelID} {
+		if cmd.Flags().Changed("planning") {
+			want.PlanningModelID = new(string)
+		}
+		for flag, id := range map[string]*string{"chat": &want.ChatModelID, "agents": &want.TasksModelID, "planning": want.PlanningModelID} {
 			if !cmd.Flags().Changed(flag) {
 				continue
 			}
@@ -312,7 +328,7 @@ func refuseReadOnlyModel(m *marmot.ModelConnection) error {
 // applyModelFlags copies the flags that were given into in.
 func applyModelFlags(cmd *cobra.Command, in *marmot.ModelConnectionInput) error {
 	f := cmd.Flags()
-	for flag, field := range map[string]*string{"name": &in.Name, "base-url": &in.BaseURL, "model": &in.Model, "effort": &in.Effort} {
+	for flag, field := range map[string]*string{"name": &in.Name, "base-url": &in.BaseURL, "model": &in.Model, "effort": &in.Effort, "location": &in.Location} {
 		if f.Changed(flag) {
 			*field, _ = f.GetString(flag)
 		}
@@ -324,12 +340,15 @@ func applyModelFlags(cmd *cobra.Command, in *marmot.ModelConnectionInput) error 
 		}
 		in.Protocol = marmot.ModelProtocol(protocol)
 	}
+	if err := oneOf(cmd, "location", modelLocations); err != nil {
+		return err
+	}
 	for flag, field := range map[string]*int64{"context-tokens": &in.ContextTokens, "max-output-tokens": &in.MaxOutputTokens} {
 		if f.Changed(flag) {
 			*field, _ = f.GetInt64(flag)
 		}
 	}
-	for flag, field := range map[string]**float64{"input-price": &in.InputPricePerMtok, "output-price": &in.OutputPricePerMtok} {
+	for flag, field := range map[string]**float64{"input-price": &in.InputPricePerMtok, "output-price": &in.OutputPricePerMtok, "cached-input-price": &in.CachedInputPricePerMtok} {
 		if f.Changed(flag) {
 			price, _ := f.GetFloat64(flag)
 			*field = &price
@@ -343,6 +362,15 @@ func applyModelFlags(cmd *cobra.Command, in *marmot.ModelConnectionInput) error 
 		return err
 	}
 	in.APIKey = key
+	return nil
+}
+
+// oneOf refuses a flag that was given with a value it does not take.
+func oneOf(cmd *cobra.Command, flag string, values []string) error {
+	given, _ := cmd.Flags().GetString(flag)
+	if cmd.Flags().Changed(flag) && !slices.Contains(values, given) {
+		return usageError("--%s must be %s or %s", flag, strings.Join(values[:len(values)-1], ", "), values[len(values)-1])
+	}
 	return nil
 }
 
@@ -392,8 +420,9 @@ func testBeforeSaving(cmd *cobra.Command, c *marmot.Client, in marmot.ModelConne
 	res, err := c.Models.TestInput(cmd.Context(), marmot.TestModelRequest{
 		ID: id, Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model,
 		ContextTokens: in.ContextTokens, MaxOutputTokens: in.MaxOutputTokens, Effort: in.Effort,
-		InputPricePerMtok: in.InputPricePerMtok, OutputPricePerMtok: in.OutputPricePerMtok,
-		APIKey: in.APIKey, ClearAPIKey: in.ClearAPIKey,
+		InputPricePerMtok: in.InputPricePerMtok, OutputPricePerMtok: in.OutputPricePerMtok, CachedInputPricePerMtok: in.CachedInputPricePerMtok,
+		Location: in.Location,
+		APIKey:   in.APIKey, ClearAPIKey: in.ClearAPIKey,
 	})
 	if err != nil {
 		return err
@@ -445,6 +474,11 @@ func printModel(m *marmot.ModelConnection) error {
 	t.AddRow("Protocol", string(m.Protocol))
 	t.AddRow("Base URL", m.BaseURL)
 	t.AddRow("Model", m.Model)
+	location := modelLocation(m)
+	if m.Location == "" && m.LocationSuggested != "" {
+		location += fmt.Sprintf(", so it counts as external; Marmot suggests %s, because %s", m.LocationSuggested, m.LocationReason)
+	}
+	t.AddRow("Location", location)
 	t.AddRow("Context tokens", strconv.FormatInt(m.ContextTokens, 10))
 	if m.MaxOutputTokens > 0 {
 		t.AddRow("Maximum output tokens", strconv.FormatInt(m.MaxOutputTokens, 10))
@@ -458,7 +492,11 @@ func printModel(m *marmot.ModelConnection) error {
 	if m.OutputPricePerMtok != nil {
 		t.AddRow("Output price", strconv.FormatFloat(*m.OutputPricePerMtok, 'f', -1, 64))
 	}
+	if m.CachedInputPricePerMtok != nil {
+		t.AddRow("Cached input price", strconv.FormatFloat(*m.CachedInputPricePerMtok, 'f', -1, 64))
+	}
 	t.AddRow("API key", modelKey(m))
+	t.AddRow("Agents that name it", strconv.FormatInt(m.AgentCount, 10))
 	t.AddRow("Last test", strings.TrimSpace(modelLastTest(m)+" "+m.LastTestAt))
 	if m.LastTestMessage != "" {
 		t.AddRow("Last test result", m.LastTestMessage)
@@ -507,6 +545,7 @@ func printModelDefaults(cmd *cobra.Command, c *marmot.Client, d *marmot.ModelDef
 	}{
 		{"chat", d.ChatModelID, d.ChatInUseID, d.ChatFromConfig, d.ChatRemoved},
 		{"agents", d.TasksModelID, d.TasksInUseID, d.TasksFromConfig, d.TasksRemoved},
+		{"planning", d.PlanningModelID, "", d.PlanningFromConfig, d.PlanningRemoved},
 	} {
 		name, source := names[row.id], "marmot"
 		switch {
@@ -514,6 +553,9 @@ func printModelDefaults(cmd *cobra.Command, c *marmot.Client, d *marmot.ModelDef
 			source = "configuration"
 		case row.id == "":
 			name, source = "none", "not set"
+			if row.use == "planning" {
+				name = "the run's own model"
+			}
 			if row.removed {
 				source = "not set, the model chosen before is no longer connected"
 			}
@@ -538,6 +580,8 @@ func addModelFlags(cmd *cobra.Command, defaultProtocol string) {
 	f.String("effort", "", "How much the model reasons: low, medium or high, and xhigh or max for anthropic")
 	f.Float64("input-price", 0, "US dollars per million input tokens, to estimate cost")
 	f.Float64("output-price", 0, "US dollars per million output tokens, to estimate cost")
+	f.Float64("cached-input-price", 0, "US dollars per million input tokens read from the provider's cache, to estimate cost")
+	f.String("location", "", "Where the model runs: local (hardware you control), private (a provider under your own contract) or external")
 	f.Bool("key-stdin", false, "Read the model's API key from standard input")
 	f.String("key-env", "", "Name of the environment variable that holds the model's API key")
 	f.Bool("key-prompt", false, "Ask for the model's API key without showing it")
@@ -553,8 +597,14 @@ func init() {
 	modelsDeleteCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
 	modelsDefaultsSetCmd.Flags().String("chat", "", "Name or id of the default model for chat")
 	modelsDefaultsSetCmd.Flags().String("agents", "", "Name or id of the default model for agents")
+	modelsDefaultsSetCmd.Flags().String("planning", "", "Name or id of the model that decides on changes in an agent's run")
+	modelsUsageCmd.Flags().String("month", "", "Month as YYYY-MM; the current one when left out")
+	modelsSensitiveSetCmd.Flags().String("allowed", "", "Models sensitive data may go to: local_private (the default), local or any")
+	modelsSensitiveSetCmd.Flags().String("untraced", "", "What cannot be traced to the catalog: sensitive (the default) or allowed, which lets it go to every model")
+	modelsSensitiveSetCmd.Flags().String("continue-on", "", "Name or id of the model to go on with when the one in use may not receive something; empty stops instead")
 
 	modelsDefaultsCmd.AddCommand(modelsDefaultsShowCmd, modelsDefaultsSetCmd)
-	modelsCmd.AddCommand(modelsListCmd, modelsGetCmd, modelsAddCmd, modelsEditCmd, modelsTestCmd, modelsDeleteCmd, modelsDefaultsCmd)
+	modelsSensitiveCmd.AddCommand(modelsSensitiveShowCmd, modelsSensitiveSetCmd)
+	modelsCmd.AddCommand(modelsUsageCmd, modelsSensitiveCmd, modelsListCmd, modelsGetCmd, modelsAddCmd, modelsEditCmd, modelsTestCmd, modelsDeleteCmd, modelsDefaultsCmd)
 	rootCmd.AddCommand(modelsCmd)
 }

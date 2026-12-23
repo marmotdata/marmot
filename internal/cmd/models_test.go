@@ -30,6 +30,8 @@ type modelServer struct {
 	requests []modelRequest
 	testOK   bool
 	models   []any
+	usage    any
+	rule     map[string]any
 }
 
 func newModelServer(t *testing.T) *modelServer {
@@ -38,6 +40,8 @@ func newModelServer(t *testing.T) *modelServer {
 	stored := map[string]any{"id": "11111111-1111-1111-1111-111111111111", "name": "Hosted", "protocol": "openai", "base_url": "https://models.example.com/v1", "model": "gpt-oss:120b", "context_tokens": 131072, "input_price_per_mtok": 0, "has_api_key": true, "last_test_at": "2026-12-01T10:00:00Z", "last_test_ok": true}
 	configured := map[string]any{"id": "config:local-gpu", "name": "Local GPU", "protocol": "openai", "base_url": "http://localhost:11434/v1", "model": "gpt-oss:20b", "context_tokens": 32768, "read_only": true, "has_api_key": true, "api_key_source": map[string]any{"type": "env", "name": "LOCAL_MODEL_KEY"}}
 	s.models = []any{configured, stored}
+	s.usage = map[string]any{"month": "2026-12", "total": map[string]any{"calls": 0}, "connections": []any{}, "uses": []any{}, "agents": []any{}}
+	s.rule = map[string]any{"allowed": "local_private", "untraced": "sensitive", "continue_on": "", "chosen": false}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		req := modelRequest{method: r.Method, path: strings.TrimPrefix(r.URL.Path, "/api/v1")}
 		data, _ := io.ReadAll(r.Body)
@@ -47,6 +51,18 @@ func newModelServer(t *testing.T) *modelServer {
 		switch {
 		case req.method == http.MethodGet && req.path == "/models":
 			answer = map[string]any{"models": s.models}
+		case req.path == "/models/suggest-location":
+			answer = map[string]any{"location_suggested": "local", "location_reason": "the address is this machine", "location_reason_code": "this_machine"}
+		case req.path == "/models/usage":
+			answer = s.usage
+			if s.usage == nil {
+				status, answer = http.StatusInternalServerError, map[string]any{"error": "Failed"}
+			}
+		case req.path == "/models/sensitive-data":
+			answer = s.rule
+			if req.method == http.MethodPut {
+				answer = req.body
+			}
 		case strings.HasSuffix(req.path, "/test"):
 			answer = map[string]any{"ok": s.testOK, "message": "The server refused the API key.", "latency_ms": 12}
 			if s.testOK {
