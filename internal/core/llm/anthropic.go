@@ -391,8 +391,10 @@ func (c *anthropicConversation) stream(ctx context.Context, messages []anthropic
 	defer stream.Close() //nolint:errcheck // the reply is complete or already failed; nothing is left to read
 	var resp anthropic.Message
 	var visible ReasoningFilter
+	inputs := streamedInputs{}
 	for stream.Next() {
 		event := stream.Current()
+		inputs.add(event)
 		if err := resp.Accumulate(event); err != nil {
 			return nil, fmt.Errorf("reading the streamed reply: %w", err)
 		}
@@ -407,6 +409,7 @@ func (c *anthropicConversation) stream(ctx context.Context, messages []anthropic
 	if err := stream.Err(); err != nil {
 		return nil, err //nolint:wrapcheck // send tells it as the API's error
 	}
+	inputs.restore(&resp)
 	// keep logs a section left open; here it only has to be dropped
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
 		onText(rest)

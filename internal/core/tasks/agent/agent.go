@@ -630,6 +630,9 @@ func (r *run) dispatch(ctx context.Context, call llm.ToolCall, step *Step) (stri
 	case toolGetAsset:
 		return r.getAsset(ctx, call.Input, step)
 	case toolListSources:
+		if err := decode(call.Input, &struct{}{}); err != nil {
+			return "", err
+		}
 		return r.listSources(ctx, step)
 	case toolListTables:
 		return r.listTables(ctx, call.Input, step)
@@ -651,6 +654,9 @@ func (r *run) dispatch(ctx context.Context, call llm.ToolCall, step *Step) (stri
 		}
 	case toolCheckChanges:
 		if r.cfg.Actions.any() && len(r.cfg.Actions.Writes) > 0 {
+			if err := decode(call.Input, &struct{}{}); err != nil {
+				return "", err
+			}
 			return r.checkChanges(ctx, step)
 		}
 	}

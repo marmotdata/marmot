@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -20,5 +21,21 @@ func TestACallTheServerCouldNotReadIsAskedForAgain(t *testing.T) {
 	model = &llmtest.Scripted{Replies: []any{garbled, garbled, calls(submitCall("c1", "Nothing to report."))}}
 	if out = Run(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure == nil || out.Failure.Code != CodeModelError {
 		t.Errorf("failure = %+v, want a model error", out.Failure)
+	}
+}
+
+// A call whose input could not be read reaches the run as a JSON string. A tool that takes no input does not run on it either.
+func TestACallWithUnreadableInputRunsNothing(t *testing.T) {
+	for _, tool := range []string{toolListSources, toolCheckChanges, toolPipelineRuns} {
+		model := &llmtest.Scripted{Replies: []any{
+			calls(llm.ToolCall{ID: "c1", Name: tool, Input: json.RawMessage(`"{\"hours\": oops"`)}),
+			calls(submitCall("c2", "Nothing to report.")),
+		}}
+		if out := Run(t.Context(), model, &actingBackend{}, &recorder{}, actingConfig()); out.Failure != nil {
+			t.Fatal(out.Failure)
+		}
+		if r := model.Turns[1].Results[0]; !r.IsError || !strings.Contains(r.Content, "not valid JSON for this tool") {
+			t.Errorf("%s was told %+v", tool, r)
+		}
 	}
 }
