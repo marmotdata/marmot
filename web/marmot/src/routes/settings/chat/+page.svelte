@@ -6,6 +6,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { formatDate } from '#lib/utils/format.ts';
+	import { fetchApi } from '#lib/api.ts';
+	import type { TeamRow } from '#lib/teams/types.ts';
 	import {
 		chatErrorWords,
 		disconnectBot,
@@ -36,6 +38,7 @@
 	let error = $state('');
 	let destinations = $state<ChatDestination[] | null>(null);
 	let destinationsError = $state('');
+	let emptyTeams = $state<TeamRow[]>([]);
 	let links = $state<ChatLinkedUser[] | null>(null);
 	let linksError = $state('');
 	let settings = $state<ChatSettings | null>(null);
@@ -70,7 +73,24 @@
 			destinations = await listDestinations();
 		} catch (err) {
 			destinationsError = chatErrorWords(err, m.chat_channels_error());
+			return;
 		}
+		void loadEmptyTeams([...new Set(destinations.map((d) => d.team_id))]);
+	}
+
+	// A team whose size cannot be read is not marked: the list is of use without it
+	async function loadEmptyTeams(ids: string[]) {
+		const teams = await Promise.all(
+			ids.map(async (id): Promise<TeamRow | null> => {
+				try {
+					const res = await fetchApi(`/teams/${encodeURIComponent(id)}`);
+					return res.ok ? await res.json() : null;
+				} catch {
+					return null;
+				}
+			})
+		);
+		emptyTeams = teams.filter((t) => t?.member_count === 0) as TeamRow[];
 	}
 
 	async function loadLinks() {
@@ -274,7 +294,12 @@
 				{:else if !destinations.length}
 					<p class="m-0 text-mm-text-2">{m.chat_channels_empty()}</p>
 				{:else}
-					<ChannelList bind:destinations teams />
+					<ChannelList
+						bind:destinations
+						teams
+						empty={emptyTeams}
+						onjoined={(id) => (emptyTeams = emptyTeams.filter((t) => t.id !== id))}
+					/>
 				{/if}
 			</mm-section>
 

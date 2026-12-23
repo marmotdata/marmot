@@ -14,15 +14,22 @@
 		type ChatDestination
 	} from '#lib/chat/api.ts';
 	import { channelLabel, platformName } from '#lib/chat/platforms.ts';
+	import type { TeamRow } from '#lib/teams/types.ts';
+	import EmptyTeamNote from './EmptyTeamNote.svelte';
 
 	// The channels teams chose, each with what Marmot does there. Settings lists every team's and a team's page its own.
 	let {
 		destinations = $bindable(),
-		teams = false
+		teams = false,
+		empty = [],
+		onjoined
 	}: {
 		destinations: ChatDestination[];
 		/** Whether to say which team each belongs to. */
 		teams?: boolean;
+		/** The teams nobody is in, for which Marmot cannot answer. */
+		empty?: TeamRow[];
+		onjoined?: (teamId: string) => void;
 	} = $props();
 
 	// On a phone a channel's switches stand under its name, which beside them would have no room
@@ -83,6 +90,7 @@
 <mm-list aria-label={m.chat_channels()}>
 	{#each destinations as d (d.id)}
 		{@const channel = channelLabel(d.provider, d.channel_name)}
+		{@const nobody = d.answers ? empty.find((t) => t.id === d.team_id) : undefined}
 		{#snippet switches()}
 			<mm-switch
 				label={m.chat_channel_answers_short()}
@@ -125,6 +133,9 @@
 					<span>{m.chat_channel_results_on()}</span>
 				{/if}
 				{#if d.last_error}<span>{d.last_error}</span>{/if}
+				{#if nobody}
+					<EmptyTeamNote team={nobody} onjoined={() => onjoined?.(nobody.id)} />
+				{/if}
 				{#if phone.current}{@render switches()}{/if}
 			</div>
 			<div slot="end" class="mm-cluster" style="--mm-gap: var(--space-5)">
