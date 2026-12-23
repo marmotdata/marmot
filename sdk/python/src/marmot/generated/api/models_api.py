@@ -717,7 +717,7 @@ class ModelsApi:
     ) -> FoundModels:
         """Find models on Marmot's own machine
 
-        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+        Look for models served by Ollama, LM Studio or llama.cpp at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, three on that machine and three on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -775,7 +775,7 @@ class ModelsApi:
     ) -> ApiResponse[FoundModels]:
         """Find models on Marmot's own machine
 
-        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+        Look for models served by Ollama, LM Studio or llama.cpp at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, three on that machine and three on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -833,7 +833,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Find models on Marmot's own machine
 
-        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+        Look for models served by Ollama, LM Studio or llama.cpp at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, three on that machine and three on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

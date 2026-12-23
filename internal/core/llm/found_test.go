@@ -82,15 +82,15 @@ func tag(name, more string) string {
 
 func list(tags ...string) string { return `{"models":[` + strings.Join(tags, ",") + `]}` }
 
-func TestLookingForModelsTriesFourAddressesAndNoOther(t *testing.T) {
-	want := []string{"127.0.0.1:11434", "127.0.0.1:1234", "host.docker.internal:11434", "host.docker.internal:1234"}
+func TestLookingForModelsTriesAFewAddressesAndNoOther(t *testing.T) {
+	want := []string{"127.0.0.1:11434", "127.0.0.1:1234", "127.0.0.1:8080", "host.docker.internal:11434", "host.docker.internal:1234", "host.docker.internal:8080"}
 	redirect := func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://127.0.0.1:5432/", http.StatusTemporaryRedirect)
 	}
 	for name, listens := range map[string]map[string]http.HandlerFunc{
 		"nothing there": nil,
 		"something that sends elsewhere": {
-			"127.0.0.1:11434": redirect, "127.0.0.1:1234": redirect, "host.docker.internal:11434": redirect,
+			"127.0.0.1:11434": redirect, "127.0.0.1:1234": redirect, "127.0.0.1:8080": redirect, "host.docker.internal:11434": redirect,
 		},
 		"models there": {"127.0.0.1:11434": fakeOllama(list(tag("gpt-oss:20b", "")), none, map[string]string{"gpt-oss:20b": works})},
 	} {
@@ -103,7 +103,7 @@ func TestLookingForModelsTriesFourAddressesAndNoOther(t *testing.T) {
 				slices.Sort(m.dialled)
 				want := want
 				if bare {
-					want = want[:2]
+					want = want[:3]
 				}
 				if got := slices.Compact(m.dialled); !slices.Equal(got, want) {
 					t.Errorf("outside a container %t: dialled %v, want %v", bare, got, want)
@@ -201,6 +201,65 @@ func TestLMStudioIsNeverSaidToRunHere(t *testing.T) {
 	want := []FoundModel{{Service: "LM Studio", BaseURL: "http://host.docker.internal:1234/v1", Model: "q:2", ContextTokens: 40000}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// fakeLlamaServer answers as llama.cpp's server does: the list as given, and for each model what props holds of it.
+func fakeLlamaServer(models string, props map[string]string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "llama.cpp")
+		answer := ""
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			answer = models
+		case "GET /props":
+			if r.URL.Query().Get("autoload") == "false" {
+				answer = props[r.URL.Query().Get("model")]
+			}
+		}
+		if answer == "" {
+			w.WriteHeader(http.StatusNotFound)
+			answer = `{"error":{"message":"File Not Found","type":"not_found_error","code":404}}`
+		}
+		_, _ = io.WriteString(w, answer)
+	}
+}
+
+func TestWhichLlamaServerModelIsOffered(t *testing.T) {
+	const (
+		tools = `{"chat_template_caps":{"supports_tools":true,"supports_tool_calls":true}}`
+		plain = `{"chat_template_caps":{"supports_tools":false,"supports_tool_calls":false}}`
+	)
+	entry := func(id, owner, window string) string {
+		return `{"id":"` + id + `","object":"model","owned_by":"` + owner + `","meta":{"n_ctx":` + window + `,"n_ctx_train":262144,"size":16000000000}}`
+	}
+	models := func(e ...string) string { return `{"object":"list","data":[` + strings.Join(e, ",") + `]}` }
+	for _, tc := range []struct {
+		name, models string
+		props        map[string]string
+		want         []FoundModel
+	}{
+		{"the one it runs", models(entry("ggml-org/Qwen-GGUF:Q4_K_M", "llamacpp", "32768")), map[string]string{"ggml-org/Qwen-GGUF:Q4_K_M": tools}, []FoundModel{{Model: "ggml-org/Qwen-GGUF:Q4_K_M", ContextTokens: 32768}}},
+		{"with a small window, which can be raised", models(entry("q.gguf", "llamacpp", "4096")), map[string]string{"q.gguf": tools}, []FoundModel{{Model: "q.gguf", ContextTokens: 4096}}},
+		{"of several, one that is loaded with room", models(`{"id":"cold","owned_by":"llamacpp","context_length":262144}`, entry("small", "llamacpp", "4096"), entry("large", "llamacpp", "65536")),
+			map[string]string{"cold": tools, "small": tools, "large": tools}, []FoundModel{{Model: "large", ContextTokens: 65536}}},
+		{"one whose template has no tools", models(entry("q.gguf", "llamacpp", "32768")), map[string]string{"q.gguf": plain}, nil},
+		{"one that does not say", models(entry("q.gguf", "llamacpp", "32768")), nil, nil},
+		{"still loading", models(`{"id":"q.gguf","owned_by":"llamacpp","meta":null}`), map[string]string{"q.gguf": tools}, nil},
+		{"a name that is no name", models(entry("free money <b>", "llamacpp", "32768")), map[string]string{"free money <b>": tools}, nil},
+		{"another server with the same list", models(entry("q", "someone", "32768")), map[string]string{"q": tools}, nil},
+		{"a web page", `<!doctype html><title>Marmot</title>`, nil, nil},
+		{"a server that needs a sign-in", "", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for i := range tc.want {
+				tc.want[i].Service, tc.want[i].BaseURL, tc.want[i].Here = "llama.cpp", "http://127.0.0.1:8080/v1", true
+			}
+			got := (&machine{t: t, listens: map[string]http.HandlerFunc{"127.0.0.1:8080": fakeLlamaServer(tc.models, tc.props)}}).find()
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }
 

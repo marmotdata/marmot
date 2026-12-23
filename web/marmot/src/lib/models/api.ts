@@ -112,6 +112,8 @@ export interface ModelTestResult {
 	reported_model?: string;
 	latency_ms: number;
 	server_context_tokens?: number;
+	/** The program that said it. */
+	service?: string;
 	warning?: string;
 }
 

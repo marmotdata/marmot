@@ -37,7 +37,11 @@ class ModelTestResult(BaseModel):
     )
     server_context_tokens: StrictInt | None = Field(
         default=None,
-        description="ServerContextTokens is the context window the server runs the model with, when it says (Ollama does).",
+        description="ServerContextTokens is the context window the server runs the model with, when it says (Ollama and llama.cpp do).",
+    )
+    service: StrictStr | None = Field(
+        default=None,
+        description="Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it.",
     )
     warning: StrictStr | None = Field(
         default=None,
@@ -49,6 +53,7 @@ class ModelTestResult(BaseModel):
         "ok",
         "reported_model",
         "server_context_tokens",
+        "service",
         "warning",
     ]
 
@@ -106,6 +111,7 @@ class ModelTestResult(BaseModel):
                 "ok": obj.get("ok"),
                 "reported_model": obj.get("reported_model"),
                 "server_context_tokens": obj.get("server_context_tokens"),
+                "service": obj.get("service"),
                 "warning": obj.get("warning"),
             }
         )

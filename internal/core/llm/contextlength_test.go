@@ -66,7 +66,8 @@ func TestContextNote(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			tokens, warning, unchecked := ContextNote(t.Context(), ollama(t, tc.ps, tc.show), tc.model, 32768)
+			served, warning, unchecked := ContextNote(t.Context(), ollama(t, tc.ps, tc.show), tc.model, 32768)
+			tokens := served.Tokens
 			if tokens != tc.tokens || (warning != "") != tc.warns || (unchecked != "") != tc.unchecked {
 				t.Errorf("tokens %d, warning %q, unchecked %q", tokens, warning, unchecked)
 			}
@@ -75,4 +76,44 @@ func TestContextNote(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestContextNoteFromLlamaServer(t *testing.T) {
+	const (
+		one    = `{"object":"list","data":[{"id":"qwen.gguf","aliases":[],"owned_by":"llamacpp","meta":{"n_ctx":8192,"n_ctx_train":262144}}]}`
+		router = `{"object":"list","data":[
+			{"id":"a","aliases":["first"],"owned_by":"llamacpp","context_length":262144,"status":{"value":"loaded"},"meta":{"n_ctx":65536,"n_ctx_train":262144}},
+			{"id":"b","aliases":[],"owned_by":"llamacpp","context_length":262144,"status":{"value":"unloaded"}}]}`
+	)
+	for _, tc := range []struct {
+		name, models, model string
+		tokens              int
+		listed              bool
+	}{
+		{"its one model, whatever it is called", one, "anything", 8192, true},
+		{"one of several, by another name of it", router, "first", 65536, true},
+		{"one that is not loaded yet", router, "b", 0, true},
+		{"one it does not have", router, "c", 0, false},
+		{"still loading", `{"object":"list","data":[{"id":"qwen.gguf","owned_by":"llamacpp","meta":null}]}`, "qwen.gguf", 0, true},
+		{"a server that only looks alike", `{"object":"list","data":[{"id":"m","owned_by":"vllm","meta":{"n_ctx":8192}}]}`, "m", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			address := llamaServerAt(t, tc.models)
+			cl, err := DiscoverContextLength(t.Context(), address, tc.model)
+			if (err == nil) != tc.listed || (err == nil && (cl.Tokens != tc.tokens || cl.Service != "llama.cpp")) {
+				t.Fatalf("%+v %v", cl, err)
+			}
+			served, warning, unchecked := ContextNote(t.Context(), address, tc.model, 32768)
+			if served.Tokens != tc.tokens || (unchecked == "") != (tc.tokens > 0) || strings.Contains(warning, "Start llama-server with -c 32768") != (tc.tokens == 8192) {
+				t.Errorf("served %+v, warning %q, unchecked %q", served, warning, unchecked)
+			}
+		})
+	}
+}
+
+func llamaServerAt(t *testing.T, models string) string {
+	t.Helper()
+	srv := httptest.NewServer(fakeLlamaServer(models, nil))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/v1"
 }

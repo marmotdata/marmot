@@ -43,6 +43,7 @@ func TestOfferedByAnotherServer(t *testing.T) {
 		fails        bool
 	}{
 		{"only one is the one", `{"data":[{"id":"only","max_model_len":40960}]}`, []OfferedModel{{ID: "only", ContextTokens: 40960, Suggested: true}}, false},
+		{"llama.cpp's server, which lists the most a model supports", `{"data":[{"id":"a","owned_by":"llamacpp","context_length":262144}]}`, []OfferedModel{{ID: "a", Suggested: true}}, false},
 		{"several that nothing tells apart", `{"data":[{"id":"a","context_length":1000000},{"id":"b"},{"id":""}]}`, []OfferedModel{{ID: "a", ContextTokens: 1000000}, {ID: "b"}}, false},
 		{"none", `{"data":[]}`, []OfferedModel{}, false},
 		{"something else", `{"status":"ok"}`, nil, true},

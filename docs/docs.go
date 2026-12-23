@@ -10901,7 +10901,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.",
+                "description": "Look for models served by Ollama, LM Studio or llama.cpp at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, three on that machine and three on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.",
                 "produces": [
                     "application/json"
                 ],
@@ -27863,7 +27863,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "service": {
-                    "description": "Service is the program that serves it: Ollama or LM Studio.",
+                    "description": "Service is the program that serves it: Ollama, LM Studio or llama.cpp.",
                     "type": "string"
                 },
                 "too_small": {
@@ -30126,8 +30126,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "server_context_tokens": {
-                    "description": "ServerContextTokens is the context window the server runs the model with, when it says (Ollama does).",
+                    "description": "ServerContextTokens is the context window the server runs the model with, when it says (Ollama and llama.cpp do).",
                     "type": "integer"
+                },
+                "service": {
+                    "description": "Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it.",
+                    "type": "string"
                 },
                 "warning": {
                     "description": "Warning is set when the connection works but is set up in a way that will cause trouble.",

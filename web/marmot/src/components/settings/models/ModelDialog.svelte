@@ -176,6 +176,17 @@
 			.catch(() => {}); // Then the address is typed
 	}
 
+	/** What to do about a window too small for Marmot, in the terms of the program that serves the model. */
+	function raiseWindow(service: string | undefined, model: string, served: number) {
+		const say =
+			service === 'llama.cpp'
+				? m.models_window_small_llama
+				: service === 'LM Studio'
+					? m.models_window_small_lmstudio
+					: m.models_window_small;
+		return say({ model, served, min: MIN_CONTEXT });
+	}
+
 	async function use(f: FoundModel) {
 		if (saving) return;
 		unplace();
@@ -419,7 +430,7 @@
 				const small = !contextTokens && served > 0 && served < MIN_CONTEXT;
 				if (!contextTokens && served >= MIN_CONTEXT) next.context_tokens = served;
 				else if (result.ok) problem = result.warning ?? '';
-				if (small) problem = m.models_window_small({ model: next.model, served, min: MIN_CONTEXT });
+				if (small) problem = raiseWindow(result.service, next.model, served);
 				if (!result.ok) problem = result.message;
 				if (problem) {
 					tried = true;
@@ -491,17 +502,7 @@
 		{/each}
 		{#if tooSmall}
 			<mm-callout tone="info" compact>
-				{tooSmall.service === 'Ollama'
-					? m.models_window_small({
-							model: tooSmall.model,
-							served: tooSmall.context_tokens ?? 0,
-							min: MIN_CONTEXT
-						})
-					: m.models_window_small_lmstudio({
-							model: tooSmall.model,
-							served: tooSmall.context_tokens ?? 0,
-							min: MIN_CONTEXT
-						})}
+				{raiseWindow(tooSmall.service, tooSmall.model, tooSmall.context_tokens ?? 0)}
 			</mm-callout>
 		{/if}
 		<mm-text-field

@@ -13,7 +13,7 @@ const (
 	askWindowFrom = 2048
 	// windowTTL is how long an answer is kept, since a server can be started again with another window.
 	windowTTL = 5 * time.Minute
-	// noWindowTTL is how long a server that does not say is left alone. Only Ollama says.
+	// noWindowTTL is how long a server that does not say is left alone. Only Ollama and llama.cpp's server say.
 	noWindowTTL = 30 * time.Minute
 )
 

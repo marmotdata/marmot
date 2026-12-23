@@ -80,7 +80,8 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 	}
 	var list struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID      string `json:"id"`
+			OwnedBy string `json:"owned_by"`
 			// vLLM and OpenRouter each say the window in their own way
 			MaxModelLen   int `json:"max_model_len"`
 			ContextLength int `json:"context_length"`
@@ -95,6 +96,10 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 	out := []OfferedModel{}
 	for _, m := range list.Data {
 		if m.ID != "" && len(out) < maxOffered && !noChat.MatchString(m.ID) {
+			if m.OwnedBy == llamaOwner {
+				// The most the model supports, not what llama.cpp's server runs it with
+				m.ContextLength = 0
+			}
 			out = append(out, OfferedModel{ID: m.ID, ContextTokens: max(m.MaxModelLen, m.ContextLength, 0)})
 		}
 	}

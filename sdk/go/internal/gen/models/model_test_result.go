@@ -26,8 +26,11 @@ type ModelTestResult struct {
 	// ReportedModel is the model the server says answered, which a gateway may route differently from the one asked for.
 	ReportedModel string `json:"reported_model,omitempty"`
 
-	// ServerContextTokens is the context window the server runs the model with, when it says (Ollama does).
+	// ServerContextTokens is the context window the server runs the model with, when it says (Ollama and llama.cpp do).
 	ServerContextTokens int64 `json:"server_context_tokens,omitempty"`
+
+	// Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it.
+	Service string `json:"service,omitempty"`
 
 	// Warning is set when the connection works but is set up in a way that will cause trouble.
 	Warning string `json:"warning,omitempty"`

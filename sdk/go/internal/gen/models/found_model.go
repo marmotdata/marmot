@@ -26,7 +26,7 @@ type FoundModel struct {
 	// model
 	Model string `json:"model,omitempty"`
 
-	// Service is the program that serves it: Ollama or LM Studio.
+	// Service is the program that serves it: Ollama, LM Studio or llama.cpp.
 	Service string `json:"service,omitempty"`
 
 	// TooSmall is set when the window has to be raised before Marmot can use the model.

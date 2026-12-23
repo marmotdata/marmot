@@ -8,7 +8,7 @@ import (
 
 // FoundModel is a model that already answers where people run models themselves, for a form to offer.
 type FoundModel struct {
-	// Service is the program that serves it: Ollama or LM Studio.
+	// Service is the program that serves it: Ollama, LM Studio or llama.cpp.
 	Service string `json:"service"`
 	BaseURL string `json:"base_url"`
 	Model   string `json:"model"`

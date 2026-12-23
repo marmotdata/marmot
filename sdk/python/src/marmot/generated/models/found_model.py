@@ -37,7 +37,8 @@ class FoundModel(BaseModel):
     )
     model: StrictStr | None = None
     service: StrictStr | None = Field(
-        default=None, description="Service is the program that serves it: Ollama or LM Studio."
+        default=None,
+        description="Service is the program that serves it: Ollama, LM Studio or llama.cpp.",
     )
     too_small: StrictBool | None = Field(
         default=None,

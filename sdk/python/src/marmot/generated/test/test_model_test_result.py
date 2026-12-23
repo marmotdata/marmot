@@ -38,6 +38,7 @@ class TestModelTestResult(unittest.TestCase):
                 ok = True,
                 reported_model = '',
                 server_context_tokens = 56,
+                service = '',
                 warning = ''
             )
         else:

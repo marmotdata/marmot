@@ -203,8 +203,10 @@ type TestResult struct {
 	// ReportedModel is the model the server says answered, which a gateway may route differently from the one asked for.
 	ReportedModel string `json:"reported_model,omitempty"`
 	LatencyMS     int64  `json:"latency_ms"`
-	// ServerContextTokens is the context window the server runs the model with, when it says (Ollama does).
+	// ServerContextTokens is the context window the server runs the model with, when it says (Ollama and llama.cpp do).
 	ServerContextTokens int `json:"server_context_tokens,omitempty"`
+	// Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it.
+	Service string `json:"service,omitempty"`
 	// Warning is set when the connection works but is set up in a way that will cause trouble.
 	Warning string `json:"warning,omitempty"`
 } // @name ModelTestResult
@@ -350,8 +352,8 @@ func (s *Service) testModel(ctx context.Context, on *Resolved, by string, curren
 	res.ReportedModel = reply.Model
 	res.Message = "The model answered."
 	if c.BaseURL != "" {
-		var unchecked string
-		res.ServerContextTokens, res.Warning, unchecked = llm.ContextNote(ctx, c.BaseURL, c.Model, c.ContextTokens)
+		served, warning, unchecked := llm.ContextNote(ctx, c.BaseURL, c.Model, c.ContextTokens)
+		res.ServerContextTokens, res.Service, res.Warning = served.Tokens, served.Service, warning
 		if unchecked != "" {
 			res.Message += " " + unchecked
 		}

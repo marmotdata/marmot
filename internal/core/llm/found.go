@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -35,6 +36,7 @@ type FoundModel struct {
 const (
 	serviceOllama   = "Ollama"
 	serviceLMStudio = "LM Studio"
+	serviceLlama    = "llama.cpp"
 	// lookupTimeout bounds each address: the first answer has to come within firstAnswer, and the questions after it within the rest.
 	lookupTimeout = 3 * time.Second
 	firstAnswer   = time.Second
@@ -44,12 +46,14 @@ const (
 	leastWeights = 100 << 20
 )
 
-// lookupAddresses are the only places looked at: the usual ports of Ollama and LM Studio on this machine and, only when Marmot runs in a container, on the machine underneath. It is a list and not a pattern so that looking never becomes scanning.
+// lookupAddresses are the only places looked at: the usual ports of Ollama, LM Studio and llama.cpp's server on this machine and, only when Marmot runs in a container, on the machine underneath. It is a list and not a pattern so that looking never becomes scanning. Port 8080 is the usual one of much else, Marmot too, so what answers there has to name itself.
 var lookupAddresses = []struct{ address, service string }{
 	{"127.0.0.1:11434", serviceOllama},
 	{"127.0.0.1:1234", serviceLMStudio},
+	{"127.0.0.1:8080", serviceLlama},
 	{dockerHost + ":11434", serviceOllama},
 	{dockerHost + ":1234", serviceLMStudio},
+	{dockerHost + ":8080", serviceLlama},
 }
 
 var (
@@ -119,8 +123,11 @@ func findModels(ctx context.Context, client *http.Client, contained bool) []Foun
 			ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 			defer cancel()
 			look := lookOllama
-			if a.service == serviceLMStudio {
+			switch a.service {
+			case serviceLMStudio:
 				look = lookLMStudio
+			case serviceLlama:
+				look = lookLlama
 			}
 			if m := look(ctx, client, "http://"+a.address); m != nil {
 				m.Service, m.BaseURL = a.service, "http://"+a.address+"/v1"
@@ -270,8 +277,42 @@ func lookLMStudio(ctx context.Context, client *http.Client, root string) *FoundM
 	return small
 }
 
+// lookLlama picks a model llama.cpp's server has loaded. It runs its models itself, from weights whose size it gives. One that is not loaded is left alone, since asking about it can load it.
+func lookLlama(ctx context.Context, client *http.Client, root string) *FoundModel {
+	var list llamaModels
+	if ask(ctx, client, firstAnswer, root+"/v1/models", nil, &list) != nil {
+		return nil
+	}
+	var small *FoundModel
+	asked := 0
+	for _, m := range list.Data {
+		if m.OwnedBy != llamaOwner || m.Meta.ContextTokens <= 0 || m.Meta.Size < leastWeights || !plainName.MatchString(m.ID) {
+			continue
+		}
+		if asked++; asked > maxShown {
+			break
+		}
+		var props struct {
+			Can struct {
+				Tools bool `json:"supports_tool_calls"`
+			} `json:"chat_template_caps"`
+		}
+		if ask(ctx, client, lookupTimeout, root+"/props?autoload=false&model="+url.QueryEscape(m.ID), nil, &props) != nil || !props.Can.Tools {
+			continue
+		}
+		f := FoundModel{Model: m.ID, ContextTokens: m.Meta.ContextTokens, Here: true}
+		if !tooSmall(f) {
+			return &f
+		}
+		if small == nil {
+			small = &f
+		}
+	}
+	return small
+}
+
 // ask makes one request and reads the JSON it is answered with. A body makes it a POST.
-func ask(ctx context.Context, client *http.Client, within time.Duration, url string, body, out any) error {
+func ask(ctx context.Context, client *http.Client, within time.Duration, address string, body, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	method, sent := http.MethodGet, io.Reader(http.NoBody)
@@ -282,7 +323,7 @@ func ask(ctx context.Context, client *http.Client, within time.Duration, url str
 		}
 		method, sent = http.MethodPost, bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, url, sent)
+	req, err := http.NewRequestWithContext(ctx, method, address, sent)
 	if err != nil {
 		return fmt.Errorf("building the request: %w", err)
 	}

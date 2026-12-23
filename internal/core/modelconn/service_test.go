@@ -282,6 +282,7 @@ func TestTestRecordsTheResultAndSaysWhatToFix(t *testing.T) {
 	assert.True(t, res.OK)
 	assert.Equal(t, "gpt-oss:20b", res.ReportedModel)
 	assert.Equal(t, 8192, res.ServerContextTokens)
+	assert.Equal(t, "Ollama", res.Service)
 	assert.Contains(t, res.Warning, "8192-token context window")
 	assert.Equal(t, "Bearer sk-local", auth, "the stored key is used")
 
