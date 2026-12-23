@@ -236,6 +236,16 @@ func TestWhatIsKnownOrTurnedDownIsNotSuggestedAgain(t *testing.T) {
 	assert.Equal(t, knowledge.StateCurrent, made.State)
 }
 
+func TestSuggestionsAreSetByTheInstance(t *testing.T) {
+	w := withColumns(t)
+	in, said := pence()
+	e, err := w.notes.WithSuggestions(true, 3).Suggest(t.Context(), w.alice, in, said, chat)
+	require.NoError(t, err)
+	assert.Equal(t, time.Now().AddDate(0, 0, 3).Format(time.DateOnly), *e.ConfirmBy)
+	_, err = w.notes.WithSuggestions(false, 3).Suggest(t.Context(), w.alice, in, said, chat)
+	assert.Equal(t, notes.SwitchedOff, refused(t, err))
+}
+
 func TestASuggestionReplacesAFactOnceItIsKept(t *testing.T) {
 	w := withColumns(t)
 	fact := notes.CreateInput{Kind: "fact", Title: "orders is kept for 4 hours", Content: "x", Status: "active", Links: []knowledge.LinkInput{{TargetID: "orders"}}}

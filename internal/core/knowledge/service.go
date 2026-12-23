@@ -92,6 +92,8 @@ type Service interface {
 	MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by Actor) (*Entry, error)
 	// Transition changes the status of an entry. One Marmot suggested is set in force or retired by a person and nobody else.
 	Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error)
+	// ExpireUnconfirmed retires what Marmot suggested and nobody confirmed in time, and returns how many that were.
+	ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error)
 	// Noted returns the facts that already say something about the assets, or about none, with those a person retired since a day.
 	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)

@@ -18,8 +18,6 @@ import (
 )
 
 const (
-	// confirmDays is how long a suggestion waits for a person before it is retired.
-	confirmDays = 14
 	// declinedFor is how long Marmot does not suggest again what a person turned down.
 	declinedFor = 90 * 24 * time.Hour
 	maxAbout    = 5
@@ -54,6 +52,7 @@ const (
 	AlreadyKnown    Reason = "already_known"
 	DeclinedBefore  Reason = "declined_before"
 	ReplacesNothing Reason = "replaces_nothing"
+	SwitchedOff     Reason = "switched_off"
 	MayNotEdit      Reason = "may_not_edit"
 )
 
@@ -78,6 +77,9 @@ func (s *Service) Suggest(ctx context.Context, who auth.Principal, in Suggestion
 	// One at a time, so that a call made twice finds what the first one noted
 	s.suggesting.Lock()
 	defer s.suggesting.Unlock()
+	if !s.suggests {
+		return nil, refuse(SwitchedOff, "Marmot does not suggest facts here")
+	}
 	if who == nil || who.Type() != auth.PrincipalTypeUser || !who.HasPermission("assets", "manage") {
 		return nil, refuse(MayNotEdit, "only someone who may edit the catalog can be asked to confirm a fact")
 	}
@@ -156,7 +158,7 @@ func (s *Service) Suggest(ctx context.Context, who auth.Principal, in Suggestion
 	if in.Replaces != "" {
 		create.Supersedes = &in.Replaces
 	}
-	return s.create(ctx, who, create, &suggested{from: from, confirmBy: now.AddDate(0, 0, confirmDays)})
+	return s.create(ctx, who, create, &suggested{from: from, confirmBy: now.AddDate(0, 0, s.confirmDays)})
 }
 
 // resolve finds what a suggestion is about, and the names it may use for them.

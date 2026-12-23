@@ -273,6 +273,7 @@ type Repository interface {
 	Get(ctx context.Context, assetID string) (*Entry, error)
 	Save(ctx context.Context, assetID string, r record) error
 	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
+	ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error)
 	MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string) error
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
 	Links(ctx context.Context, assetID, relation, cursor string, limit int) (*LinkPage, error)

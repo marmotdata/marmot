@@ -71,15 +71,24 @@ type suggested struct {
 
 // Service joins the services an entry is kept by.
 type Service struct {
-	assets     asset.Service
-	entries    knowledge.Service
-	pages      *docs.Service
-	teams      *team.Service
-	suggesting sync.Mutex
+	assets  asset.Service
+	entries knowledge.Service
+	pages   *docs.Service
+	teams   *team.Service
+	// suggests is off where Marmot may not suggest facts, and confirmDays is how long a suggestion waits for a person.
+	suggests    bool
+	confirmDays int
+	suggesting  sync.Mutex
 }
 
 func New(assets asset.Service, entries knowledge.Service, pages *docs.Service, teams *team.Service) *Service {
-	return &Service{assets: assets, entries: entries, pages: pages, teams: teams}
+	return &Service{assets: assets, entries: entries, pages: pages, teams: teams, suggests: true, confirmDays: 14}
+}
+
+// WithSuggestions sets whether Marmot may suggest facts, and how many days one waits for a person.
+func (s *Service) WithSuggestions(on bool, confirmDays int) *Service {
+	s.suggests, s.confirmDays = on, confirmDays
+	return s
 }
 
 func invalid(format string, args ...any) error {

@@ -297,6 +297,9 @@ type Config struct {
 	// Agents are the agents Marmot runs.
 	Agents AgentsConfig `mapstructure:"agents"`
 
+	// Knowledge is how Marmot keeps what a company knows.
+	Knowledge KnowledgeConfig `mapstructure:"knowledge"`
+
 	// Chat is asking Marmot from chat, and the bots set here rather than in the console, where they are read-only.
 	Chat ChatConfig `mapstructure:"chat"`
 }
@@ -574,6 +577,9 @@ func loadConfig(configPath string) error {
 	for name := range agentSettings {
 		_ = v.BindEnv(name)
 	}
+	for name := range knowledgeSettings {
+		_ = v.BindEnv(name)
+	}
 
 	// Set defaults
 	setDefaults(v)
@@ -595,6 +601,9 @@ func loadConfig(configPath string) error {
 		return err
 	}
 	if err := config.readPasswordFile(); err != nil {
+		return err
+	}
+	if err := config.Knowledge.check(); err != nil {
 		return err
 	}
 	return config.Agents.check()
@@ -870,6 +879,9 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("workload_identity.allow_unencrypted_key", false)
 	v.SetDefault("chat.enabled", true)
 	for name, value := range agentSettings {
+		v.SetDefault(name, value)
+	}
+	for name, value := range knowledgeSettings {
 		v.SetDefault(name, value)
 	}
 
