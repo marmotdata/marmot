@@ -536,9 +536,15 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
-		if status != StatusFailed && status != StatusSkipped && inheritedBaseline && assetID != "" && writer != legacyWriter {
+		earlierWriter := ""
+		if inheritedBaseline {
+			earlierWriter = legacyWriter
+		} else if owner := heldFor(assetCheckpoints[assetMRN]); owner != "" {
+			earlierWriter = WriterKey(pipelineName, sourceName, owner)
+		}
+		if status != StatusFailed && status != StatusSkipped && earlierWriter != "" && assetID != "" && writer != earlierWriter {
 			// This owner now speaks for the asset, so the contribution recorded by the baseline's owner is withdrawn. Another owner who also saw the asset keeps it alive with their own contribution.
-			if _, err := s.assetService.Withdraw(ctx, assetID, legacyWriter); err != nil {
+			if _, err := s.assetService.Withdraw(ctx, assetID, earlierWriter); err != nil {
 				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to hand over the pre-owner contribution")
 			}
 		}
@@ -589,12 +595,16 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 	}
 
-	kept, err := s.planKept(ctx, notRead, lastCheckpoints, assetCheckpoints, lineage, response)
+	keepFrom, keepAssetsFrom := lastCheckpoints, assetCheckpoints
+	if inheritedBaseline && !mayTakeOver(baselineOwner) {
+		keepFrom, keepAssetsFrom = nil, nil
+	}
+	kept, err := s.planKept(ctx, notRead, keepFrom, keepAssetsFrom, lineage, response)
 	if err != nil {
 		return nil, err
 	}
 	if inheritedBaseline {
-		s.takeOver(ctx, run, kept, assetCheckpoints, writer, legacyWriter)
+		s.takeOver(ctx, run, kept, assetCheckpoints, baselineOwner)
 	} else {
 		if kept != nil {
 			maps.Copy(unresolved, kept.assets)

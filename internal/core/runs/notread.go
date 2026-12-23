@@ -16,6 +16,9 @@ import (
 // containsEdge is the lineage type that says one asset holds another.
 const containsEdge = "contains"
 
+// placeEntity is the kind of checkpoint that remembers where a kept asset belongs when what held it is gone. It is a kind of its own because it was never lineage: no pipeline sent it and none may remove a link for it.
+const placeEntity = "place"
+
 // maxNotReadReason bounds the sentence a plugin gives for a part it could not read.
 const maxNotReadReason = 500
 
@@ -35,8 +38,10 @@ type keptParts struct {
 	assets map[string]bool
 	// under are the assets the unread parts are named by, whose links and documents are kept even when the run sent the asset itself.
 	under map[string]bool
-	// moved are the assets the run found inside another asset than before, so the link from where they were is not kept.
-	moved map[string]bool
+	// left are the CONTAINS links to assets the run found inside another asset than before, which are not kept.
+	left map[runLink]bool
+	// places are the keys of the places the next run needs to find a kept asset again.
+	places map[string]bool
 	// resolved gives the MRN today for each one the baseline's links and documents name.
 	resolved map[string]string
 }
@@ -75,7 +80,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	k := &keptParts{assets: map[string]bool{}, under: map[string]bool{}, moved: map[string]bool{}}
+	k := &keptParts{assets: map[string]bool{}, under: map[string]bool{}, left: map[runLink]bool{}, places: map[string]bool{}}
 
 	sent := map[string]bool{}
 	for _, a := range response.Assets {
@@ -90,21 +95,30 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		return nil, err
 	}
 	known := map[string]bool{}
-	children, parents := map[string][]string{}, map[string]map[string]bool{}
+	before, now := map[string][]string{}, map[string][]string{}
 	for _, l := range links.before {
 		known[l.source], known[l.target] = true, true
 		if l.kind == containsEdge {
-			children[l.source] = append(children[l.source], l.target)
-			if parents[l.target] == nil {
-				parents[l.target] = map[string]bool{}
-			}
-			parents[l.target][l.source] = true
+			before[l.target] = append(before[l.target], l.source)
 		}
 	}
 	for _, l := range links.now {
-		// Shared storage is inside every machine, so only a holder it did not have before says that an asset moved.
-		if l.kind == containsEdge && sent[l.target] && len(parents[l.target]) > 0 && !parents[l.target][l.source] {
-			k.moved[l.target] = true
+		if l.kind == containsEdge {
+			now[l.target] = append(now[l.target], l.source)
+		}
+	}
+	for m, holders := range before {
+		if sent[m] {
+			for _, h := range leftHolders(holders, now[m]) {
+				k.left[runLink{containsEdge, h, m}] = true
+			}
+		}
+	}
+	// What sits inside what: where the run found an asset, and where earlier runs did unless it left there.
+	children := map[string][]string{}
+	for _, l := range slices.Concat(links.before, links.now) {
+		if l.kind == containsEdge && !k.left[l] {
+			children[l.source] = append(children[l.source], l.target)
 		}
 	}
 
@@ -121,30 +135,23 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		return nil, fmt.Errorf("reading the assets of unread parts: %w", err)
 	}
 
-	// below lists everything inside the given assets, themselves included. It looks past an asset the run sent, but not past one that moved to a part it did read.
-	below := func(roots []string) []string {
-		seen := map[string]bool{}
-		var out []string
-		for queue := slices.Clone(roots); len(queue) > 0; queue = queue[1:] {
-			if m := queue[0]; !seen[m] {
-				seen[m] = true
-				out = append(out, m)
-				for _, child := range children[m] {
-					if !k.moved[child] {
-						queue = append(queue, child)
-					}
-				}
-			}
-		}
-		return out
-	}
 	ofType := func(mrns []string, assetType string) []string {
-		return slices.DeleteFunc(slices.Clone(mrns), func(m string) bool { return stored[m] == nil || !strings.EqualFold(stored[m].Type, assetType) })
+		segment := mrn.Asset(assetType, "", "").Type
+		return slices.DeleteFunc(slices.Clone(mrns), func(m string) bool {
+			if stored[m] == nil {
+				return true
+			}
+			// Another plugin may have named the type of a shared asset otherwise, but the MRN still holds this plugin's.
+			parsed, err := mrn.ParseMRN(m)
+			return !strings.EqualFold(stored[m].Type, assetType) && (err != nil || parsed.Type != segment)
+		})
 	}
 
 	// Parts with the same reason read as one line.
 	var reasons []string
 	keptFor := map[string]map[string]bool{}
+	guessed := map[string]bool{}
+	var scopes [][]string
 	for _, part := range parts {
 		covered := unsent
 		if part.Under != "" {
@@ -155,14 +162,18 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			roots := []string{under}
 			if under == "" {
 				// Marmot has nothing recorded under that MRN: the asset is new, a filter leaves it out or the plugin names it differently now. An asset with no recorded holder may belong to it, so those are kept too.
-				roots = slices.DeleteFunc(slices.Clone(unsent), func(m string) bool { return len(parents[m]) > 0 })
+				roots = slices.DeleteFunc(slices.Clone(unsent), func(m string) bool { return len(before[m]) > 0 })
+				guessed[part.Reason] = true
 			} else if part.Type == "" {
 				k.under[under] = true
 			}
-			covered = below(roots)
+			covered = below(children, roots)
+			scopes = append(scopes, roots)
 		}
 		if part.Type != "" {
-			covered = below(ofType(covered, part.Type))
+			roots := ofType(covered, part.Type)
+			covered = below(children, roots)
+			scopes = append(scopes, roots)
 		}
 		if keptFor[part.Reason] == nil {
 			reasons = append(reasons, part.Reason)
@@ -176,21 +187,104 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			}
 		}
 	}
+	k.rememberPlaces(children, scopes, links)
+
 	for i, reason := range reasons {
 		if i == maxNotReadLines {
 			response.Warnings = append(response.Warnings, fmt.Sprintf("%d more parts were not read.", len(reasons)-i))
 			break
 		}
-		response.Warnings = append(response.Warnings, notReadWarning(reason, len(keptFor[reason])))
+		response.Warnings = append(response.Warnings, notReadWarning(reason, len(keptFor[reason]), guessed[reason]))
 	}
 	return k, nil
 }
 
-func notReadWarning(reason string, kept int) string {
-	switch kept {
-	case 0:
+func placeKey(holder, assetMRN string) string { return placeEntity + ":" + holder + " -> " + assetMRN }
+
+// parseLinkKey splits the key of a link or of a place, which reads as a CONTAINS link.
+func parseLinkKey(key string) (kind, source, target string, ok bool) {
+	if place, found := strings.CutPrefix(key, placeEntity+":"); found {
+		source, target, ok = strings.Cut(place, " -> ")
+		return containsEdge, source, target, ok
+	}
+	return parseLineageCheckpointKey(key)
+}
+
+// leftHolders lists the holders an asset is no longer in, given the ones it had before and the ones the run found. Shared storage is inside every machine and a guest is inside both its node and its pool, so an asset left a holder only when that was its only one of the type and it has a new one of the same type.
+func leftHolders(before, now []string) []string {
+	typeOf := func(m string) string {
+		parsed, _ := mrn.ParseMRN(m)
+		return parsed.Type
+	}
+	had, arrived := map[string]int{}, map[string]bool{}
+	for _, h := range before {
+		had[typeOf(h)]++
+	}
+	for _, h := range now {
+		if !slices.Contains(before, h) {
+			arrived[typeOf(h)] = true
+		}
+	}
+	var left []string
+	for _, h := range before {
+		if t := typeOf(h); had[t] == 1 && arrived[t] && !slices.Contains(now, h) {
+			left = append(left, h)
+		}
+	}
+	return left
+}
+
+// below lists everything inside the given assets, themselves included. It looks past the ones the run sent.
+func below(children map[string][]string, roots []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for queue := slices.Clone(roots); len(queue) > 0; queue = queue[1:] {
+		if m := queue[0]; !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+			queue = append(queue, children[m]...)
+		}
+	}
+	return out
+}
+
+// rememberPlaces notes where a kept asset belongs when the links the next run will know no longer lead to it, such as a guest whose folder the run found gone. Without that the next run with the same part unread would not know the asset is in it.
+func (k *keptParts) rememberPlaces(children map[string][]string, scopes [][]string, links runLinks) {
+	next := map[string][]string{}
+	for _, l := range links.before {
+		if l.kind == containsEdge && k.keepsLink(l) {
+			next[l.source] = append(next[l.source], l.target)
+		}
+	}
+	for _, l := range links.now {
+		if l.kind == containsEdge {
+			next[l.source] = append(next[l.source], l.target)
+		}
+	}
+	for _, roots := range scopes {
+		for _, root := range roots {
+			found := map[string]bool{}
+			for _, m := range below(next, []string{root}) {
+				found[m] = true
+			}
+			for _, m := range below(children, []string{root}) {
+				if k.assets[m] && !found[m] {
+					k.places[placeKey(root, m)] = true
+				}
+			}
+		}
+	}
+}
+
+func notReadWarning(reason string, kept int, guessed bool) string {
+	switch {
+	case kept == 0:
 		return reason
-	case 1:
+	case guessed && kept == 1:
+		return reason + " Marmot has no record of what was there, so it kept an asset that may belong to it."
+	case guessed:
+		return fmt.Sprintf("%s Marmot has no record of what was there, so it kept %d assets that may belong to it.", reason, kept)
+	case kept == 1:
 		return reason + " Marmot kept the asset it already had from there."
 	default:
 		return fmt.Sprintf("%s Marmot kept the %d assets it already had from there.", reason, kept)
@@ -211,7 +305,7 @@ func (s *service) baselineLinks(ctx context.Context, baseline map[string]*plugin
 		}
 		if _, assetMRN, ok := parseDocumentationCheckpointKey(key); ok {
 			ends = append(ends, assetMRN)
-		} else if kind, source, target, ok := parseLineageCheckpointKey(key); ok {
+		} else if kind, source, target, ok := parseLinkKey(key); ok {
 			out.before = append(out.before, runLink{kind, source, target})
 			ends = append(ends, source, target)
 		}
@@ -267,43 +361,64 @@ func (k *keptParts) keeps(cp *plugin.RunCheckpoint, key string) bool {
 	if k == nil {
 		return false
 	}
-	in := func(m string) bool { return k.assets[m] || k.under[m] }
 	switch cp.EntityType {
-	case "lineage":
-		kind, source, target, ok := parseLineageCheckpointKey(key)
+	case "lineage", placeEntity:
+		kind, source, target, ok := parseLinkKey(key)
 		if !ok {
 			return false
 		}
-		source, target = k.resolved[source], k.resolved[target]
-		if kind == containsEdge && k.moved[target] {
-			return false
-		}
-		return in(source) || in(target)
+		return k.keepsLink(runLink{kind, k.resolved[source], k.resolved[target]})
 	case "documentation":
 		_, assetMRN, ok := parseDocumentationCheckpointKey(key)
-		return ok && in(k.resolved[assetMRN])
+		return ok && k.in(k.resolved[assetMRN])
 	}
 	return false
 }
 
-// takeOver carries the assets an owner's first run could not read into its own baseline, with the contribution the earlier owner made, as that run does with the assets it did read. Without it nobody would ever withdraw them.
-func (s *service) takeOver(ctx context.Context, run *plugin.Run, kept *keptParts, assetBaseline map[string]*plugin.RunCheckpoint, writer, legacyWriter string) {
+func (k *keptParts) in(m string) bool { return k.assets[m] || k.under[m] }
+
+func (k *keptParts) keepsLink(l runLink) bool {
+	return !k.left[l] && (k.in(l.source) || k.in(l.target))
+}
+
+// mayTakeOver reports whether an owner's first run may keep the unread parts of the baseline it found. The same person's runs in another zone read another system, so nothing of theirs is this run's to keep.
+func mayTakeOver(baselineOwner string) bool {
+	_, zone, _ := strings.Cut(baselineOwner, "/")
+	return zone == ""
+}
+
+// takeOver carries the assets an owner's first run could not read into its own baseline. The runs from before runs had owners can't come back, so their contribution becomes this owner's and is withdrawn like any other later. The same person's runs without a zone may read another system still, so theirs stays until this owner reads the asset, which the checkpoint remembers.
+func (s *service) takeOver(ctx context.Context, run *plugin.Run, kept *keptParts, assetBaseline map[string]*plugin.RunCheckpoint, baselineOwner string) {
 	if kept == nil {
 		return
 	}
 	for m := range kept.assets {
-		if err := s.handOver(ctx, m, writer, legacyWriter); err != nil {
+		cp := *assetBaseline[m]
+		if baselineOwner != "" {
+			hash := ""
+			if len(cp.SourceFields) > 0 {
+				hash = cp.SourceFields[0]
+			}
+			cp.SourceFields = []string{hash, baselineOwner}
+		} else if err := s.handOver(ctx, m, run); err != nil {
 			log.Error().Err(err).Str("asset_mrn", m).Msg("Failed to hand over an asset the run could not read")
 			continue
 		}
-		s.keepInBaseline(ctx, run, assetBaseline[m], m)
+		s.keepInBaseline(ctx, run, &cp, m)
 	}
 }
 
-func (s *service) handOver(ctx context.Context, assetMRN, writer, legacyWriter string) error {
-	if writer == legacyWriter {
-		return nil
+// heldFor names the earlier owner whose contribution an asset in the baseline still has, because this owner has never read it.
+func heldFor(cp *plugin.RunCheckpoint) string {
+	if cp == nil || cp.Operation == StatusDeleted || len(cp.SourceFields) < 2 {
+		return ""
 	}
+	return cp.SourceFields[1]
+}
+
+// handOver gives the run's owner the contribution runs from before owners made to an asset. When another owner took that over already, this one gets a copy, so neither can remove what the other still can't read.
+func (s *service) handOver(ctx context.Context, assetMRN string, run *plugin.Run) error {
+	writer, ownerless := WriterKey(run.PipelineName, run.SourceName, run.Owner), WriterKey(run.PipelineName, run.SourceName, "")
 	a, err := s.assetService.GetByMRN(ctx, assetMRN)
 	if err != nil {
 		return err
@@ -312,15 +427,21 @@ func (s *service) handOver(ctx context.Context, assetMRN, writer, legacyWriter s
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(contributions, func(c asset.Contribution) bool { return c.Writer == legacyWriter })
-	if i < 0 {
+	from := slices.IndexFunc(contributions, func(c asset.Contribution) bool { return c.Writer == ownerless })
+	if from < 0 {
+		from = slices.IndexFunc(contributions, func(c asset.Contribution) bool { return strings.HasPrefix(c.Writer, ownerless+"#") })
+	}
+	if from < 0 {
 		return nil
 	}
 	if !slices.ContainsFunc(contributions, func(c asset.Contribution) bool { return c.Writer == writer }) {
-		if _, err := s.assetService.Contribute(ctx, a.ID, writer, contributions[i].Role, contributions[i].Fields, true); err != nil {
+		if _, err := s.assetService.Contribute(ctx, a.ID, writer, contributions[from].Role, contributions[from].Fields, true); err != nil {
 			return err
 		}
 	}
-	_, err = s.assetService.Withdraw(ctx, a.ID, legacyWriter)
+	if contributions[from].Writer != ownerless {
+		return nil
+	}
+	_, err = s.assetService.Withdraw(ctx, a.ID, ownerless)
 	return err
 }

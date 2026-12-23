@@ -632,6 +632,10 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	printStep("Discovering assets...")
 	result, err := source.Discover(ctx, rawConfig)
 	discoveryTime := time.Since(startTime)
+	// A result from the dev container was read before the server was asked, and an older server would remove what it could not read.
+	if err == nil && len(result.NotRead) > 0 && !ingestionRun.KeepsNotRead {
+		err = fmt.Errorf("this Marmot server can't keep what a run could not read: %s", result.NotRead[0].Reason)
+	}
 
 	if err != nil {
 		printError(fmt.Sprintf("Discovery failed: %v", err))

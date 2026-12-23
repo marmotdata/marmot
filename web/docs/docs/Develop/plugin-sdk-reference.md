@@ -317,7 +317,7 @@ Marmot keeps what earlier runs of the pipeline sent of each part, with its links
 
 | Field | What it covers |
 | --- | --- |
-| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. |
+| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. Use the MRN earlier runs sent it with: under one Marmot has no record of, it keeps only the assets nothing contains. |
 | `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
 | `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
 

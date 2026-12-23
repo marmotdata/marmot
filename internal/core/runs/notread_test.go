@@ -151,6 +151,23 @@ func TestAGuestThatMovedOffAnUnreadNode(t *testing.T) {
 	assert.Equal(t, []string{vm101}, r.StaleEntitiesRemoved, "it was deleted from pve1, which was read")
 }
 
+func TestLeftHolders(t *testing.T) {
+	pool, pool2, pve3 := labMRN("pool", "a"), labMRN("pool", "b"), labMRN("node", "pve3")
+	for name, tc := range map[string]struct{ before, now, left []string }{
+		"found where it was":                 {[]string{pve1}, []string{pve1}, nil},
+		"not said where it is":               {[]string{pve1}, nil, nil},
+		"moved to another node":              {[]string{pve1}, []string{pve2}, []string{pve1}},
+		"moved to another node in its pool":  {[]string{pool, pve1}, []string{pool, pve2}, []string{pve1}},
+		"moved to another node and pool":     {[]string{pool, pve1}, []string{pve2, pool2}, []string{pool, pve1}},
+		"put in a pool as well":              {[]string{pve1}, []string{pve1, pool}, nil},
+		"found in a pool, its node not said": {[]string{pve1}, []string{pool}, nil},
+		"shared, and one more shares it":     {[]string{pve1, pve2}, []string{pve1, pve3}, nil},
+		"shared, and only a new one is read": {[]string{pve1, pve2}, []string{pve3}, nil},
+	} {
+		assert.Equal(t, tc.left, leftHolders(tc.before, tc.now), name)
+	}
+}
+
 func TestATypeThatWasNotRead(t *testing.T) {
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
@@ -162,6 +179,32 @@ func TestATypeThatWasNotRead(t *testing.T) {
 	r = e.harvest(t, without, NotReadInput{Under: pve2, Type: "vm", Reason: "The token can't read the guests of pve2."})
 	assert.Equal(t, []string{vm20}, r.StaleEntitiesRemoved)
 	assert.True(t, e.has(t, disk))
+}
+
+// A client that lost the right to read the policy leaves the policy out and names it, since sending it without its rules would replace them.
+func TestAnAssetThatWasNotReadKeepsItsDetails(t *testing.T) {
+	e := newNotReadEnv(t)
+	policyMRN := labMRN("policy", "acl")
+	withRules := func(rules string) harvest {
+		policy := lab("policy", "acl")
+		policy.Metadata = map[string]interface{}{"rules": rules}
+		return harvest{assets: []CreateAssetInput{lab("node", "pve1"), policy}, edges: []LineageInput{edge("APPLIES_TO", policyMRN, pve1)}}
+	}
+	rules := func() interface{} {
+		found, err := e.assets.GetByMRNs(context.Background(), []string{policyMRN})
+		require.NoError(t, err)
+		require.NotNil(t, found[policyMRN])
+		return found[policyMRN].Metadata["rules"]
+	}
+	e.harvest(t, withRules("group:family -> nas"))
+	for range 2 {
+		r := e.harvest(t, harvest{assets: []CreateAssetInput{lab("node", "pve1")}}, NotReadInput{Under: policyMRN, Reason: "The client can't read the policy."})
+		assert.Equal(t, []string{"The client can't read the policy. Marmot kept the asset it already had from there."}, r.Warnings)
+		assert.Equal(t, "group:family -> nas", rules())
+		assert.True(t, e.edgeExists(t, policyMRN, pve1))
+	}
+	e.harvest(t, withRules("group:family -> *"))
+	assert.Equal(t, "group:family -> *", rules())
 }
 
 func TestAnUnreadPartOnTheFirstRunOnlyWarns(t *testing.T) {

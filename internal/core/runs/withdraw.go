@@ -14,6 +14,13 @@ import (
 
 // removeWithdrawn removes the lineage edges and documents this owner's last run sent and this run did not. It follows removeStale: it runs only after a harvest that succeeded, only against the owner's own baseline, and leaves alone an edge another pipeline still sends or declared since, an edge someone added by hand and a document a person wrote. A removal that fails on an error stays in this run's baseline so the next run tries again, and so does what belongs to a part the run could not read. With remove unset nothing is removed, which is how a run that took over another owner's baseline keeps its unread parts.
 func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline map[string]*plugin.RunCheckpoint, current map[string]bool, kept *keptParts, remove bool, response *ProcessAssetsResponse) {
+	if kept != nil {
+		for key := range kept.places {
+			if err := s.addCheckpoint(ctx, run, placeEntity, key, StatusUnchanged, nil); err != nil {
+				log.Error().Err(err).Str("entity_mrn", key).Msg("Failed to remember where an unread asset belongs")
+			}
+		}
+	}
 	for key, cp := range baseline {
 		if cp.Operation == StatusDeleted || current[key] {
 			continue

@@ -315,7 +315,8 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 	}
 	stale := make([]string, 0)
 	for m, cp := range baseline {
-		if cp.Operation != StatusDeleted && !seen[m] {
+		// An asset only an earlier owner's runs ever read stays with them.
+		if cp.Operation != StatusDeleted && !seen[m] && heldFor(cp) == "" {
 			stale = append(stale, m)
 		}
 	}
