@@ -107,6 +107,18 @@ class TestModelsApi(unittest.IsolatedAsyncioTestCase):
         List model connections
         """
 
+    async def test_list_offered_models(self) -> None:
+        """Test case for list_offered_models
+
+        List the models a service offers
+        """
+
+    def test_list_offered_models_sync(self) -> None:
+        """Test case for list_offered_models (synchronous)
+
+        List the models a service offers
+        """
+
     async def test_run_model_settings_test(self) -> None:
         """Test case for run_model_settings_test
 

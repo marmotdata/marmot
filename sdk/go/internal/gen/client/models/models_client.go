@@ -98,6 +98,12 @@ type ClientService interface {
 	// ListModelsContext list model connections.
 	ListModelsContext(ctx context.Context, params *ListModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListModelsOK, error)
 
+	// ListOfferedModels list the models a service offers.
+	ListOfferedModels(params *ListOfferedModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOfferedModelsOK, error)
+
+	// ListOfferedModelsContext list the models a service offers.
+	ListOfferedModelsContext(ctx context.Context, params *ListOfferedModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOfferedModelsOK, error)
+
 	// RunModelSettingsTest test unsaved model settings.
 	RunModelSettingsTest(params *RunModelSettingsTestParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RunModelSettingsTestOK, error)
 
@@ -603,6 +609,73 @@ func (a *Client) ListModelsContext(ctx context.Context, params *ListModelsParams
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for listModels: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListOfferedModels lists the models a service offers.
+//
+// Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListOfferedModelsContext] instead.
+func (a *Client) ListOfferedModels(params *ListOfferedModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOfferedModelsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListOfferedModelsContext(ctx, params, authInfo, opts...)
+}
+
+// ListOfferedModelsContext lists the models a service offers.
+//
+// Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none..
+//
+// Do not use the deprecated [ListOfferedModelsParams.Context] with this method: it would be ignored.
+func (a *Client) ListOfferedModelsContext(ctx context.Context, params *ListOfferedModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOfferedModelsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListOfferedModelsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listOfferedModels",
+		Method:             "POST",
+		PathPattern:        "/api/v1/models/offered",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListOfferedModelsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListOfferedModelsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listOfferedModels: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -310,6 +310,9 @@ __all__ = [
     "OAuthErrorResponse",
     "OAuthLinkRequest",
     "OAuthScopeDescription",
+    "OfferedModel",
+    "OfferedModels",
+    "OfferedModelsRequest",
     "OwnerFacetValue",
     "OwnerRequest",
     "Permission",
@@ -906,6 +909,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.o_auth_error_response import OAuthErrorResponse
     from marmot.generated.models.o_auth_link_request import OAuthLinkRequest
     from marmot.generated.models.o_auth_scope_description import OAuthScopeDescription
+    from marmot.generated.models.offered_model import OfferedModel
+    from marmot.generated.models.offered_models import OfferedModels
+    from marmot.generated.models.offered_models_request import OfferedModelsRequest
     from marmot.generated.models.owner_facet_value import OwnerFacetValue
     from marmot.generated.models.owner_request import OwnerRequest
     from marmot.generated.models.permission import Permission
@@ -1491,6 +1497,9 @@ else:
         "OAuthErrorResponse": ".o_auth_error_response",
         "OAuthLinkRequest": ".o_auth_link_request",
         "OAuthScopeDescription": ".o_auth_scope_description",
+        "OfferedModel": ".offered_model",
+        "OfferedModels": ".offered_models",
+        "OfferedModelsRequest": ".offered_models_request",
         "OwnerFacetValue": ".owner_facet_value",
         "OwnerRequest": ".owner_request",
         "Permission": ".permission",
