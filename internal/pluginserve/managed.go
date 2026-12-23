@@ -1,6 +1,7 @@
 package pluginserve
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 
@@ -53,25 +54,27 @@ func (r *redaction) managed(details map[string]string) map[string]string {
 	if details == nil {
 		return nil
 	}
-	out := map[string]string{managedKey: "[]"}
+	out := map[string]string{managedKey: "null"}
 	if target := r.mrn(details[managedTargetKey]); target != "" {
 		out[managedTargetKey] = target
 	}
 	var managers []map[string]any
-	if json.Unmarshal([]byte(details[managedKey]), &managers) != nil {
+	raw := []byte(details[managedKey])
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if !json.Valid(raw) || dec.Decode(&managers) != nil {
 		return out
 	}
-	changed := false
 	for _, m := range managers {
 		for k, v := range m {
 			if r.holds(k) {
 				delete(m, k)
 				continue
 			}
-			m[k] = r.value(v, k, &changed)
+			m[k] = r.value(v, k)
 		}
 	}
-	if data, err := json.Marshal(managers); err == nil && managers != nil {
+	if data, err := json.Marshal(managers); err == nil {
 		out[managedKey] = string(data)
 	}
 	return out
@@ -85,7 +88,7 @@ func encodeManaged(st *status.Status) []byte {
 	}
 	data, err := json.Marshal(details)
 	if err != nil || len(data) > maxManagedBytes {
-		return []byte(`{"` + managedKey + `":"[]"}`)
+		return []byte(`{"` + managedKey + `":"null"}`)
 	}
 	return data
 }

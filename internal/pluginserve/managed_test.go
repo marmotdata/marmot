@@ -1,6 +1,7 @@
 package pluginserve
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -135,6 +136,17 @@ func TestAnMRNIsKeptWholeOrDropped(t *testing.T) {
 		}
 		assert.Equal(t, "mrn://asset/queue/rabbitmq/orders", redaction(secret).mrn("mrn://asset/queue/rabbitmq/orders"))
 	}
+	for _, m := range []mrn.MRN{mrn.Team("Hx7&k q!2"), mrn.DataProduct("Hx7&k  q!2\n"), mrn.Asset("Queue", "RabbitMQ", "Hx7&k\u00a0q!2"), mrn.Asset("Queue", "RabbitMQ", "Hx7&k", "q!2")} {
+		assert.Empty(t, redaction("Hx7&k q!2").mrn(m.String()))
+	}
+	// One that was typed as an MRN writes it is no more told from another there than anywhere else, and an MRN makes nothing known.
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "Zx81/Kq93vTr"}}
+	r := src.redaction(map[string]any{"target": "mrn://asset/queue/rabbitmq/zx81-kq93vtr"}, nil)
+	assert.NotEmpty(t, r.mrn("mrn://asset/queue/rabbitmq/zx81-kq93vtr"))
+	assert.Equal(t, "with [redacted]", r.clean("with Zx81/Kq93vTr"))
+	assert.JSONEq(t, `{"a":"x","n":12345678901234567}`, string(r.json(json.RawMessage(`{"a":"Zx81/Kq93vTr","a":"x","n":12345678901234567}`))))
+	assert.JSONEq(t, `{"n":"[redacted]"}`, string(LocalSource{PluginID: "probed", Config: map[string]any{"password": "8402957316"}}.redactJSON(json.RawMessage(`{"n":8402957316}`))))
+
 	for _, secret := range []string{"payments", "Orders", `"`, "abc1"} {
 		assert.NotEmpty(t, redaction(secret).mrn("mrn://asset/queue/rabbitmq/payments.orders-xabc1x"), "%s cannot be told from the same word, or was typed", secret)
 	}
@@ -148,18 +160,32 @@ func managedRefusal(t *testing.T, msg, managed, target string) error {
 	return st.Err()
 }
 
+// refusing is a plugin whose plans fail.
+type refusing struct {
+	*fakePluginTools
+	plan error
+}
+
+func (f *refusing) PlanTool(ctx context.Context, id string, config map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolPlan, error) {
+	if _, err := f.fakePluginTools.PlanTool(ctx, id, config, req, gate); err != nil {
+		return nil, err
+	}
+	return nil, f.plan
+}
+
 func TestAManagedRefusalReachesMarmotWholeButForItsCredentials(t *testing.T) {
 	require.NoError(t, registerTalker())
 	h := newHarness(t)
 	hub := h.startHub()
-	var fake *fakePluginTools
+	fake := &refusing{}
 	a := h.serveToolsWith(hub, true, scalePolicy, testToolManifest(), func(o *ServeOptions) {
-		fake = o.PluginTools.(*fakePluginTools)
+		fake.fakePluginTools = o.PluginTools.(*fakePluginTools)
+		o.PluginTools = fake
 		o.Sources[0].PluginID, o.Sources[0].Config = "talker", talkConfig
 	})
 	ask := func(fail error) (string, map[string]string) {
 		t.Helper()
-		fake.fail = fail
+		fake.plan = fail
 		_, receipt, err := hub.PlanTool(h.ctx, a.call("scale", map[string]any{"namespace": "payments", "replicas": 5}))
 		require.Error(t, err)
 		require.True(t, receipt.Verified(), receipt.Problem)
@@ -186,7 +212,7 @@ func TestAManagedRefusalReachesMarmotWholeButForItsCredentials(t *testing.T) {
 		"too much":               `[{"manager":"` + strings.Repeat("a b", maxManagedBytes) + `"}]`,
 	} {
 		_, details = ask(managedRefusal(t, "managed", managed, ""))
-		assert.Equal(t, map[string]string{"managed": "[]"}, details, name)
+		assert.Equal(t, map[string]string{"managed": "null"}, details, name)
 	}
 
 	other, err := status.New(codes.FailedPrecondition, "stale").WithDetails(&errdetails.ErrorInfo{Reason: "OTHER", Metadata: map[string]string{"a": "url-Passw0rd"}})

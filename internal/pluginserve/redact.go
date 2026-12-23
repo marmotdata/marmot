@@ -17,6 +17,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/text/unicode/norm"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -413,15 +414,11 @@ func (r *redaction) json(raw json.RawMessage) json.RawMessage {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
-	if err := dec.Decode(&v); err != nil {
+	if !json.Valid(raw) || dec.Decode(&v) != nil {
 		return raw
 	}
-	changed := false
-	v = r.value(v, "", &changed)
-	if !changed {
-		return raw
-	}
-	out, err := json.Marshal(v)
+	// It is always written again: a name given twice hides what stands beside the first.
+	out, err := json.Marshal(r.value(v, ""))
 	if err != nil {
 		return nil
 	}
@@ -429,19 +426,21 @@ func (r *redaction) json(raw json.RawMessage) json.RawMessage {
 }
 
 // value redacts v, which stands beside key.
-func (r *redaction) value(v any, key string, changed *bool) any {
+func (r *redaction) value(v any, key string) any {
 	switch t := v.(type) {
 	case string:
-		s, found := r.redact(t, false)
 		if keyItself.MatchString(key) && r.belongs(t, false) {
-			s, found = plugin.RedactedText, true
+			return plugin.RedactedText
 		}
-		*changed = *changed || found
-		return s
+		return r.clean(t)
+	case json.Number:
+		if r.holds(t.String()) {
+			return plugin.RedactedText
+		}
 	case []any:
 		out := make([]any, len(t))
 		for i := range t {
-			out[i] = r.value(t[i], key, changed)
+			out[i] = r.value(t[i], key)
 		}
 		return out
 	case map[string]any:
@@ -452,11 +451,10 @@ func (r *redaction) value(v any, key string, changed *bool) any {
 				renamed = append(renamed, k)
 				continue
 			}
-			out[k] = r.value(t[k], k, changed)
+			out[k] = r.value(t[k], k)
 		}
 		// Each keeps a name of its own, or a change to one would hide another.
 		for _, k := range renamed {
-			*changed = true
 			name := r.clean(k)
 			free := name
 			for n := 2; ; n++ {
@@ -465,7 +463,7 @@ func (r *redaction) value(v any, key string, changed *bool) any {
 				}
 				free = name + " " + strconv.Itoa(n)
 			}
-			out[free] = r.value(t[k], k, changed)
+			out[free] = r.value(t[k], k)
 		}
 		return out
 	}
@@ -479,7 +477,7 @@ func (r *redaction) fields(v reflect.Value, done ...string) {
 	isMRN := func(f reflect.StructField) bool {
 		return f.Type.Kind() == reflect.String && strings.HasSuffix(f.Name, "MRN")
 	}
-	// The MRNs come first, since what they show is known to whoever reads the rest.
+	// The MRNs come first, since an everyday word they show is not taken out of the rest.
 	for f, field := range v.Fields() {
 		if isMRN(f) {
 			field.SetString(r.mrn(field.String()))
@@ -526,29 +524,39 @@ func (r *redaction) field(v reflect.Value) {
 	}
 }
 
-// mrn returns the MRN s, or nothing when it holds a credential: with a part taken out it would name something else. An MRN is written in lower case with dashes for what would break it, so a credential is looked for as it would stand there.
+// mrn returns the MRN s, or nothing when it holds a credential: with a part taken out it would name something else. An MRN changes the case and the punctuation of what it is built from, so a credential is looked for, there and in what was typed, by its letters and digits.
 func (r *redaction) mrn(s string) string {
-	found := r.holds(s)
-	in := inMRN.Replace(strings.ToLower(s))
+	drop := r.holds(s)
+	in := inMRN(s)
 	for i, c := range r.credentials {
-		if r.known[i] || c.ordinary {
-			continue
-		}
-		for _, f := range c.forms {
-			f = inMRN.Replace(strings.ToLower(f))
-			if f != "" {
-				found = found || strings.Contains(in, f) && (len(f) >= minWithinWords || plugin.WholeWordPattern(f).MatchString(in))
-			}
+		held := slices.ContainsFunc(c.forms, func(f string) bool { return holdsWords(in, inMRN(f)) })
+		typed := slices.ContainsFunc(r.typed, func(t typedText) bool {
+			return slices.ContainsFunc(c.forms, func(f string) bool { return holdsWords(inMRN(t.exact), inMRN(f)) })
+		})
+		switch {
+		case !held:
+		case c.ordinary:
+			// It is shown here, so taking it out elsewhere would point to it.
+			r.known[i] = true
+		case !typed && !r.known[i]:
+			drop = true
 		}
 	}
-	if found {
+	if drop {
 		return ""
 	}
-	r.show(s)
 	return s
 }
 
-var inMRN = strings.NewReplacer("/", "-", "@", "-", " ", "-", "\t", "-", "\r", "-", "\n", "-", `"`, "")
+func inMRN(s string) string { return strings.Join(words(norm.NFC.String(s)), "-") }
+
+// holdsWords reports whether the words in w are in s, a short one only as a word of its own.
+func holdsWords(s, w string) bool {
+	if len(w) < minWithinWords {
+		return w != "" && strings.Contains("-"+s+"-", "-"+w+"-")
+	}
+	return strings.Contains(s, w)
+}
 
 // holds reports whether any of texts has something in it that must not be shown.
 func (r *redaction) holds(texts ...string) bool {
