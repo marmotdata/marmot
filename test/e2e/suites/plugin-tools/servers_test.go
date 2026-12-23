@@ -22,11 +22,18 @@ import (
 	"github.com/marmotdata/marmot/test/e2e/harness/infra"
 )
 
-// build builds a Go program of this suite to path. It is static, so the same binary runs in the Alpine image.
+// build builds a Go program of this suite to path.
 func build(t *testing.T, path, program string) {
 	t.Helper()
+	buildIn(t, filepath.Join(harness.Root(), "suites", "plugin-tools", program), path)
+}
+
+// buildIn builds the Go program in dir to path. It is static, so the same binary runs in the Alpine image.
+func buildIn(t *testing.T, dir, path string) {
+	t.Helper()
+	program := filepath.Base(dir)
 	cmd := exec.Command("go", "build", "-tags", "e2e", "-o", path, ".")
-	cmd.Dir = filepath.Join(harness.Root(), "suites", "plugin-tools", program)
+	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		if infra.Is(string(out)) {

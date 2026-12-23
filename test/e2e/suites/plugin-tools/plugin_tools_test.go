@@ -1,11 +1,12 @@
 //go:build e2e
 
-// Package plugintools takes the tools of pipelines' plugins through Marmots of its own: switching one on, a change that takes two people or one who types a name, a plan that went stale, pausing everything, a plugin too old for chat and MCP, and two servers on one database when the one that runs the tools is killed. The records are checked with `marmot ingest verify-audit-log` at the end. TestContainer does the shortest way through on the Docker image with its default storage.
+// Package plugintools takes the tools of pipelines' plugins through Marmots of its own: switching one on, a change that takes two people or one who types a name, a plan that went stale, pausing everything, a plugin too old for chat and MCP, and two servers on one database when the one that runs the tools is killed. The records are checked with `marmot ingest verify-audit-log` at the end. TestContainer does the shortest way through on the Docker image with its default storage, and TestKubernetes takes a real plugin's tools and events through a cluster.
 //
 // It starts its own servers because a pause and the number of admins hold for a whole Marmot, which other suites share.
 package plugintools
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -23,8 +24,16 @@ import (
 var fx = &harness.Fixture{Dir: filepath.Join(harness.Root(), "suites", "plugin-tools"), Project: harness.ProjectName("suite-plugin-tools")}
 
 func TestMain(m *testing.M) {
+	// Nothing the tests start may find a cluster of the developer's.
+	kubeconfig, err := os.CreateTemp("", "kubeconfig")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("KUBECONFIG", kubeconfig.Name())
 	code := m.Run()
+	_ = os.Remove(kubeconfig.Name())
 	fx.Down()
+	k3s.Down()
 	os.Exit(code)
 }
 
@@ -52,12 +61,18 @@ type option struct {
 }
 
 type change struct {
-	ID                string `json:"id"`
-	Action            string `json:"action"`
-	Status            string `json:"status"`
-	Version           string `json:"version"`
-	Origin            string `json:"origin"`
-	Error             string `json:"error"`
+	ID      string `json:"id"`
+	Action  string `json:"action"`
+	Status  string `json:"status"`
+	Version string `json:"version"`
+	Origin  string `json:"origin"`
+	Error   string `json:"error"`
+	Target  string `json:"target"`
+	Plan    struct {
+		Before   json.RawMessage `json:"before"`
+		After    json.RawMessage `json:"after"`
+		Warnings []string        `json:"warnings"`
+	} `json:"plan"`
 	ConfirmName       string `json:"confirm_name"`
 	ApprovalsRequired int    `json:"approvals_required"`
 	Approvals         []struct {
@@ -78,6 +93,7 @@ type runner struct {
 }
 
 func TestServers(t *testing.T) {
+	t.Parallel()
 	s := open(t)
 	for _, step := range []struct {
 		name string
@@ -198,11 +214,18 @@ func serving(t *testing.T, c *harness.Client, pipeline string, names ...string) 
 // connect connects the model talker at url and makes it the default for chat and agents.
 func connect(t *testing.T, admin *harness.Client, url string) {
 	t.Helper()
+	id := connectModel(t, admin, url, "talker")
+	admin.JSON(t, http.MethodPut, "/api/v1/models/defaults", map[string]string{"chat_model_id": id, "tasks_model_id": id}, http.StatusOK, nil)
+}
+
+// connectModel connects a model at url and returns the connection's ID.
+func connectModel(t *testing.T, admin *harness.Client, url, name string) string {
+	t.Helper()
 	var conn struct {
 		ID string `json:"id"`
 	}
-	admin.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{"name": "talker", "protocol": "openai", "base_url": url, "model": "talker", "context_tokens": 200000, "api_key": "a-key"}, http.StatusCreated, &conn)
-	admin.JSON(t, http.MethodPut, "/api/v1/models/defaults", map[string]string{"chat_model_id": conn.ID, "tasks_model_id": conn.ID}, http.StatusOK, nil)
+	admin.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{"name": name, "protocol": "openai", "base_url": url, "model": name, "context_tokens": 200000, "api_key": "a-key"}, http.StatusCreated, &conn)
+	return conn.ID
 }
 
 // asking is what an agent's model does to ask for a change: it reads the counter, asks on the strength of that and says so.
@@ -515,23 +538,33 @@ func (s *shop) failover(t *testing.T) {
 }
 
 func (s *shop) records(t *testing.T) {
-	for _, srv := range []*server{s.runs, s.waits} {
+	lines, files := verifyRecords(t, s.bin, s.plugins, s.env, s.admin, s.runs, s.waits)
+	// Each server that ran the tools wrote a file, and each call it was sent a line, so there are more lines than changes that ran.
+	if files < 2 || lines <= len(s.ran) {
+		t.Errorf("%d lines in %d files for %d changes run on two servers", lines, files, len(s.ran))
+	}
+}
+
+// verifyRecords checks the change log through each server and the runner's audit log on disk, and that an edited copy of the latter does not pass. It returns how many lines and files the audit log has.
+func verifyRecords(t *testing.T, bin, plugins string, env []string, admin *harness.Client, servers ...*server) (lines, files int) {
+	t.Helper()
+	for _, srv := range servers {
 		var log struct {
 			Valid   bool   `json:"valid"`
 			Entries int    `json:"entries"`
 			Problem string `json:"problem"`
 		}
-		on(t, srv, s.admin).JSON(t, http.MethodGet, "/api/v1/actions/log/verify", nil, http.StatusOK, &log)
+		on(t, srv, admin).JSON(t, http.MethodGet, "/api/v1/actions/log/verify", nil, http.StatusOK, &log)
 		if !log.Valid || log.Entries == 0 {
 			t.Errorf("the change log, asked of %s: %+v", srv.name, log)
 		}
 	}
 
-	audit := filepath.Join(s.plugins, "audit")
+	audit := filepath.Join(plugins, "audit")
 	verify := func(dir string) (string, error) {
-		cmd := exec.Command(s.bin, "ingest", "verify-audit-log", dir, "--with-database")
+		cmd := exec.Command(bin, "ingest", "verify-audit-log", dir, "--with-database")
 		cmd.Dir = t.TempDir()
-		cmd.Env = append(os.Environ(), s.env...)
+		cmd.Env = append(os.Environ(), env...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -539,15 +572,10 @@ func (s *shop) records(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the runner's audit log does not hold: %v\n%s", err, out)
 	}
-	var lines, files int
 	if i := strings.Index(out, " lines in "); i < 0 {
 		t.Fatalf("the check said %q", out)
 	} else if _, err := fmt.Sscanf(out[strings.LastIndex(out[:i], "\n")+1:], "%d lines in %d files checked", &lines, &files); err != nil {
 		t.Fatalf("the check said %q: %v", out, err)
-	}
-	// Each server that ran the tools wrote a file, and each call it was sent a line, so there are more lines than changes that ran.
-	if files < 2 || lines <= len(s.ran) {
-		t.Errorf("%d lines in %d files for %d changes run on two servers", lines, files, len(s.ran))
 	}
 
 	// A copy with one name changed does not hold, so the check above says something.
@@ -575,4 +603,5 @@ func (s *shop) records(t *testing.T) {
 	if out, err := verify(forged); err == nil {
 		t.Errorf("an edited audit log passed the check: %s", out)
 	}
+	return lines, files
 }

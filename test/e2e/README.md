@@ -34,7 +34,9 @@ default models and puts them back, so no other suite may change them while it ru
 
 `plugin-tools` (gate) starts two servers of its own on one database, since a pause and the number of admins hold for a
 whole Marmot, and kills the one that runs the tools. It then runs a tool in the Docker image, which it builds from this
-checkout. Set `E2E_MARMOT_IMAGE` to test an image you already have.
+checkout. Set `E2E_MARMOT_IMAGE` to test an image you already have. It also changes workloads in a k3s of its own through
+the kubernetes plugin, with the access that `charts/marmot-kubernetes-tools` gives, so it needs `helm`. It never reads your
+kubeconfig.
 
 The runner's own rules have a fast test that needs no stack: `GOWORK=off go test ./cmd/e2e/`.
 

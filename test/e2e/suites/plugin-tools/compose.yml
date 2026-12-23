@@ -1,7 +1,9 @@
-# The database of the servers the test starts itself. The container test uses a second database on it, over the project's network. Pinned by digest; the tag is a note.
+# The database server of every Marmot the tests start, each test with a database of its own on it. The container reaches it over the project's network. Pinned by digest; the tag is a note.
 services:
   db:
     image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    # Five Marmots run at once, and the default of 100 is too few for them.
+    command: postgres -c max_connections=300
     environment:
       POSTGRES_USER: marmot
       POSTGRES_PASSWORD: marmot

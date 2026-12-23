@@ -19,6 +19,7 @@ import (
 //
 // E2E_MARMOT_IMAGE names an image to test in place of one built from this checkout.
 func TestContainer(t *testing.T) {
+	t.Parallel()
 	harness.RequireLocal(t, harness.LoadTarget(t))
 	fx.Up(t)
 	name := fx.Project + "-marmot"

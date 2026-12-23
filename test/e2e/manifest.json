@@ -1947,12 +1947,13 @@
     "plugin-tools": {
       "group": "tools",
       "gate": true,
-      "mem_mb": 1536,
+      "mem_mb": 3072,
       "images": [
-        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0",
+        "rancher/k3s@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a # rancher/k3s:v1.37.4-k3s1"
       ],
       "needs_plugins": [],
-      "notes": "plugin tools on two servers and in a container the suite starts itself, with approvals, a stale plan, a pause and the end of the server that runs them; the counter plugin is in the suite; builds the Docker image from this checkout unless E2E_MARMOT_IMAGE names one, which is most of its time"
+      "notes": "plugin tools on two servers and in a container the suite starts itself, with approvals, a stale plan, a pause and the end of the server that runs them; the counter plugin is in the suite; the kubernetes plugin's scale and workload_unhealthy on a k3s of the suite's own, as the account charts/marmot-kubernetes-tools makes (a missing helm is SKIP-INFRA); about five minutes, most of it waiting for a workload to have been unhealthy for a minute, twice; builds the Docker image from this checkout unless E2E_MARMOT_IMAGE names one"
     },
     "sdk-go": {
       "group": "sdk",
