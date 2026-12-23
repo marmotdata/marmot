@@ -79,7 +79,7 @@ Pausing or renaming someone else's agent doesn't take it over.
 
 ## Why an agent is paused
 
-An agent's page says why it's paused. It stays paused until someone resumes it, and until then nothing starts it, not even running it by hand. Runs that were waiting to start are cancelled.
+An agent's page says why it's paused. It stays paused until someone resumes it, and until then nobody can run it either. Runs that were waiting to start are cancelled.
 
 Pausing also stops a run that is under way. A change already sent to the other system is finished and recorded, and nothing after it is sent. Changes that wait for approval can't be approved while the agent is paused. You can still undo what it changed.
 
