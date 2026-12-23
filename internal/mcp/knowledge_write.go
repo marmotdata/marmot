@@ -16,11 +16,11 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
-	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	"github.com/marmotdata/marmot/internal/core/limits"
-	"github.com/marmotdata/plugin-sdk/mrn"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/rs/zerolog/log"
 )
 
 // Saving knowledge is the one write an assistant may suggest on its own, so it is built so a person always decides: the first call only previews, the save needs the handle that preview returned for exactly the same content, and what is saved starts as a draft that someone sets live in Marmot. Secrets are refused outright, because an entry is readable by the whole company.
@@ -83,7 +83,6 @@ type knowledgePlan struct {
 	status  string
 	fields  map[string]any
 	targets []*asset.Asset
-	mrn     string
 	notes   []string
 }
 
@@ -136,8 +135,7 @@ func (tc *ToolContext) planKnowledge(ctx context.Context, args CreateKnowledgeIn
 	}
 
 	if title != "" {
-		plan.mrn = mrn.Asset(plan.kind.Type, knowledge.Provider, title).String()
-		if existing, err := tc.assetService.GetByMRN(ctx, plan.mrn); err == nil && existing != nil {
+		if existing, err := tc.assetService.GetByMRN(ctx, notes.MRN(plan.kind, title)); err == nil && existing != nil {
 			problems = append(problems, fmt.Sprintf("an entry called %q already exists (id %s). Read it with read_knowledge and suggest the change to the user, who can edit it in Marmot, rather than saving a second copy", deref(existing.Name), existing.ID))
 		}
 		if items, _, err := tc.knowledgeService.List(ctx, knowledge.ListFilter{Kinds: []string{plan.kind.ID}, Query: title, AnyWord: true, Limit: 3}); err == nil {
@@ -181,15 +179,12 @@ func (tc *ToolContext) renderPreview(args CreateKnowledgeInput, plan knowledgePl
 
 func (tc *ToolContext) saveKnowledge(ctx context.Context, args CreateKnowledgeInput, plan knowledgePlan) (*mcpsdk.CallToolResult, any, error) {
 	title := strings.TrimSpace(args.Title)
-	summary := strings.TrimSpace(args.Summary)
-	created, err := tc.assetService.Create(ctx, asset.CreateInput{
-		Name:      &title,
-		MRN:       &plan.mrn,
-		Type:      plan.kind.Type,
-		Providers: []string{knowledge.Provider},
-		CreatedBy: tc.principal.DisplayName(),
-		Writer:    "mcp:" + string(tc.principal.Type()) + ":" + tc.principal.ID(),
-		Role:      asset.RoleManual,
+	links := make([]knowledge.LinkInput, 0, len(plan.targets))
+	for _, a := range plan.targets {
+		links = append(links, knowledge.LinkInput{Relation: knowledge.RelationAppliesTo, TargetID: a.ID})
+	}
+	created, err := tc.notes.Create(ctx, tc.principal, notes.CreateInput{
+		Kind: plan.kind.ID, Title: title, Summary: args.Summary, Content: strings.TrimSpace(args.Writeup) + "\n", Status: plan.status, Fields: plan.fields, Links: links, Via: "mcp",
 	})
 	if errors.Is(err, asset.ErrAlreadyExists) {
 		return textResult("Nothing was saved: an entry with this title was created in the meantime. Read it with read_knowledge instead."), nil, nil
@@ -197,39 +192,16 @@ func (tc *ToolContext) saveKnowledge(ctx context.Context, args CreateKnowledgeIn
 	if le, ok := limits.AsLimitExceeded(err); ok {
 		return toolError(codeLimitExceeded, "Nothing was saved: "+le.Error()+" A retry fails the same way, so do not retry; tell the user."), nil, nil
 	}
+	if errors.Is(err, knowledge.ErrInvalid) {
+		return textResult("Nothing was saved. Fix this and preview again: " + strings.TrimPrefix(err.Error(), knowledge.ErrInvalid.Error()+": ")), nil, nil
+	}
 	if err != nil {
+		log.Error().Err(err).Msg("Failed to create a knowledge entry over MCP")
 		return textResult("Nothing was saved: Marmot couldn't create the entry just now. Retry the same call."), nil, nil
 	}
-	// A half-made entry would show up in search without its body, so undo the asset when a later step fails.
-	undo := func(step string) (*mcpsdk.CallToolResult, any, error) {
-		_ = tc.assetService.Delete(ctx, created.ID)
-		return textResult(fmt.Sprintf("Nothing was saved: Marmot couldn't %s. Retry the same call.", step)), nil, nil
-	}
-	if _, err := tc.assetService.Update(ctx, created.ID, asset.UpdateInput{UserDescription: &summary, SkipNotification: true}); err != nil {
-		return undo("set the summary")
-	}
-	links := make([]knowledge.LinkInput, 0, len(plan.targets))
-	for _, a := range plan.targets {
-		links = append(links, knowledge.LinkInput{Relation: knowledge.RelationAppliesTo, TargetID: a.ID})
-	}
-	if _, err := tc.knowledgeService.Save(ctx, created.ID, knowledge.SaveInput{Status: plan.status, Fields: plan.fields, Links: &links}, tc.principal.DisplayName()); err != nil {
-		return undo("save the entry's fields and links")
-	}
-	body := strings.TrimSpace(args.Writeup) + "\n"
-	var by *string
-	if tc.principal.Type() == "user" {
-		id := tc.principal.ID()
-		by = &id
-	}
-	if _, err := tc.docsService.CreatePage(ctx, docs.EntityTypeAsset, plan.mrn, docs.CreatePageInput{Title: title, Content: &body}, by); err != nil {
-		return undo("save the write-up")
-	}
-	if tc.principal.Type() == "user" && tc.teamService != nil {
-		_ = tc.teamService.AddAssetOwner(ctx, created.ID, "user", tc.principal.ID())
-	}
 
-	msg := fmt.Sprintf("Saved %q as a %s %s (id %s). It isn't live until someone reviews it and sets it to %s in Marmot.", title, statusLabel(plan.kind, plan.status), strings.ToLower(plan.kind.Label), created.ID, statusLabel(plan.kind, plan.kind.DefaultStatus))
-	if link := entryURL(tc.rootURL, created.ID); link != "" {
+	msg := fmt.Sprintf("Saved %q as a %s %s (id %s). It isn't live until someone reviews it and sets it to %s in Marmot.", title, statusLabel(plan.kind, plan.status), strings.ToLower(plan.kind.Label), created.AssetID, statusLabel(plan.kind, plan.kind.DefaultStatus))
+	if link := entryURL(tc.rootURL, created.AssetID); link != "" {
 		msg += " Open it at " + link
 	}
 	return textResult(msg), nil, nil
@@ -301,7 +273,7 @@ func fieldsText(fields map[string]any) string {
 
 // canSaveKnowledge reports whether create_knowledge is listed for this caller.
 func (s *Server) canSaveKnowledge(p auth.Principal) bool {
-	return s.knowledgeService != nil && s.docsService != nil && p != nil && (p.IsAdmin() || p.HasPermission("assets", "manage"))
+	return s.notes != nil && p != nil && (p.IsAdmin() || p.HasPermission("assets", "manage"))
 }
 
 // similarTitles reports whether two titles share at least half of the longer one's meaningful words, so the duplicate warning fires for near copies rather than for any shared word.

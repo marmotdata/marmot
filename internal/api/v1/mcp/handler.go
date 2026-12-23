@@ -54,6 +54,12 @@ func (h *Handler) WithSignals(signals mcp.StaleChecker) *Handler {
 	return h
 }
 
+// WithNotes passes what makes knowledge entries through to create_knowledge.
+func (h *Handler) WithNotes(n mcp.Notes) *Handler {
+	h.mcpServer.WithNotes(n)
+	return h
+}
+
 // WithActivity passes the services behind the activity tools, such as pipeline runs and recent items, through to the MCP server.
 func (h *Handler) WithActivity(a mcp.Activity) *Handler {
 	h.mcpServer.WithActivity(a)

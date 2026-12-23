@@ -11,8 +11,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -21,13 +23,16 @@ type KnowledgeService interface {
 	Get(ctx context.Context, assetID string) (*knowledge.Entry, error)
 	List(ctx context.Context, f knowledge.ListFilter) ([]knowledge.Summary, int, error)
 	About(ctx context.Context, assetID string, f knowledge.AboutFilter) (*knowledge.AboutPage, error)
-	Save(ctx context.Context, assetID string, in knowledge.SaveInput, updatedBy string) (*knowledge.Entry, error)
+}
+
+// Notes makes an entry with its asset and text, or nothing.
+type Notes interface {
+	Create(ctx context.Context, who auth.Principal, in notes.CreateInput) (*knowledge.Entry, error)
 }
 
 // DocsService reads an entry's write-up, which lives in the documentation pages of its asset.
 type DocsService interface {
 	GetPageTree(ctx context.Context, entityType docs.EntityType, entityID string) (*docs.PageTree, error)
-	CreatePage(ctx context.Context, entityType docs.EntityType, entityID string, input docs.CreatePageInput, createdBy *string) (*docs.Page, error)
 }
 
 // writeupBudget keeps one read under about 5,000 tokens, well below the size clients warn about, and longer write-ups continue by offset or section.

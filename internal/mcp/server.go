@@ -83,6 +83,7 @@ type Server struct {
 	lookups            lookups.Recorder
 	knowledgeService   KnowledgeService
 	docsService        DocsService
+	notes              Notes
 	signals            StaleChecker
 	// previewKey signs create_knowledge previews; it lives as long as the process, so a restart only means previewing again.
 	previewKey []byte
@@ -138,6 +139,12 @@ func (s *Server) WithSignals(signals StaleChecker) *Server {
 	return s
 }
 
+// WithNotes offers create_knowledge to callers who may save an entry.
+func (s *Server) WithNotes(n Notes) *Server {
+	s.notes = n
+	return s
+}
+
 // Version is the Marmot release this server reports to MCP clients; the run command sets it from the build.
 var Version = "dev"
 
@@ -185,6 +192,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		lookups:            s.lookups,
 		knowledgeService:   s.knowledgeService,
 		docsService:        s.docsService,
+		notes:              s.notes,
 		previewKey:         s.previewKey,
 		signals:            s.signals,
 		activity:           s.activity,

@@ -41,6 +41,7 @@ type ToolContext struct {
 	lookups            lookups.Recorder
 	knowledgeService   KnowledgeService
 	docsService        DocsService
+	notes              Notes
 	previewKey         []byte
 	signals            StaleChecker
 	activity           Activity

@@ -24,7 +24,7 @@ var updateSnapshot = flag.Bool("update", false, "rewrite testdata/tools.json fro
 
 // TestToolListSnapshot pins every tool's name, title, description, annotations and input schema, for a reader and for a writer, so a change to what agents see shows up as a reviewed diff.
 func TestToolListSnapshot(t *testing.T) {
-	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).
+	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).WithNotes(stubNotes{}).
 		WithSignals(stubStale{}).
 		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}}).
 		WithActions(NewActionTools(&stubBroker{}, &stubSources{}, &ownedAssets{})).
@@ -55,7 +55,7 @@ func TestToolListSnapshot(t *testing.T) {
 }
 
 func TestReadersAreNotOfferedWriteTools(t *testing.T) {
-	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{})
+	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).WithNotes(stubNotes{})
 	reader, readerInstructions := listTools(t, s, stubPrincipal{permissions: map[string]bool{"assets:view": true}})
 	for _, w := range []string{"update_documentation", "manage_tags", "manage_owners", "create_knowledge"} {
 		assert.NotContains(t, reader, w)

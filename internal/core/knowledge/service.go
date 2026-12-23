@@ -70,6 +70,7 @@ const (
 type Service interface {
 	Get(ctx context.Context, assetID string) (*Entry, error)
 	Save(ctx context.Context, assetID string, in SaveInput, updatedBy string) (*Entry, error)
+	Check(ctx context.Context, kindID string, in SaveInput) error
 	MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by string) (*Entry, error)
 	Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error)
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
@@ -128,6 +129,29 @@ func (s *service) Save(ctx context.Context, assetID string, in SaveInput, update
 	if err != nil {
 		return nil, err
 	}
+	rec, err := s.recordOf(ctx, k, assetID, in)
+	if err != nil {
+		return nil, err
+	}
+	rec.updatedBy = updatedBy
+	if err := s.repo.Save(ctx, assetID, *rec); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, assetID)
+}
+
+// Check says what Save would refuse about an entry of a kind that has no asset yet, so nothing is made for one that cannot be saved.
+func (s *service) Check(ctx context.Context, kindID string, in SaveInput) error {
+	k, ok := KindByID(kindID)
+	if !ok {
+		return invalid("unknown kind %q", kindID)
+	}
+	_, err := s.recordOf(ctx, k, "", in)
+	return err
+}
+
+// recordOf is what saving in would write, checked. assetID is empty for an entry that is not made yet.
+func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveInput) (*record, error) {
 	status, ok := k.status(in.Status)
 	if !ok {
 		values := make([]string, len(k.Statuses))
@@ -180,7 +204,7 @@ func (s *service) Save(ctx context.Context, assetID string, in SaveInput, update
 		}
 	}
 
-	rec := record{
+	rec := &record{
 		kind:          k.ID,
 		status:        status.Value,
 		fields:        fields,
@@ -189,15 +213,11 @@ func (s *service) Save(ctx context.Context, assetID string, in SaveInput, update
 		supersedes:    supersedes,
 		links:         links,
 		rules:         rules,
-		updatedBy:     updatedBy,
 	}
 	if supersedes != nil && stateOn(k, status.Value, effectiveFrom, s.now()) == StateCurrent {
 		rec.retire = supersedes
 	}
-	if err := s.repo.Save(ctx, assetID, rec); err != nil {
-		return nil, err
-	}
-	return s.Get(ctx, assetID)
+	return rec, nil
 }
 
 func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by string) (*Entry, error) {
