@@ -1,0 +1,102 @@
+---
+title: Catalog a Docker host
+description: Let Marmot read the containers on a machine through a small filter, without giving it the Docker socket.
+---
+
+import { Steps, Step } from '@site/src/components/Steps';
+
+# Catalog a Docker host
+
+See what runs on a machine: its compose projects, containers, images, networks and volumes, and what depends on what. Marmot reads them through `marmot docker-proxy`, a small filter that passes on a short, fixed list of calls. The filter connects to Docker, and Marmot connects to the filter.
+
+## Before you start
+
+- Marmot runs on the machine with [Docker Compose](../Deploy/Docker-Compose.md).
+- You can create pipelines (`ingestion:manage`).
+
+## Set it up
+
+<Steps>
+<Step title="Start the filter">
+
+Whoever controls the Docker socket controls the whole machine, so only the filter gets it and Marmot doesn't. Save this as `docker-compose.override.yaml` next to your Compose file:
+
+```yaml
+services:
+  marmot:
+    networks: [default, docker]
+
+  docker-proxy:
+    image: ghcr.io/marmotdata/marmot:latest
+    command: ["docker-proxy", "--listen", "docker-proxy:2375"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    group_add: ["${DOCKER_GID}"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [docker]
+
+networks:
+  docker:
+    internal: true
+```
+
+Add the group that owns the socket to `.env` and start the filter. With Docker Desktop, set `DOCKER_GID=0` instead:
+
+```bash
+echo "DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)" >> .env
+docker compose up -d
+```
+
+</Step>
+<Step title="Add the source">
+
+On **Plugins**, select **Add plugin**, choose **Docker** and give the pipeline a name, such as `home-server`.
+
+</Step>
+<Step title="Enter the endpoint and run it">
+
+Under **Configure**, enter `tcp://docker-proxy:2375` as the **Docker endpoint**. Nothing else is needed. Continue to the end and select **Create pipeline**, then **Run now** on its row.
+
+</Step>
+<Step title="Look or ask">
+
+Open **Discover** to see the host with everything on it. If [Ask Marmot](../ask-marmot.md) has a model connected, ask it something:
+
+```text
+What runs on my Docker host, and what shares a network with jellyfin?
+```
+
+</Step>
+</Steps>
+
+## What the filter lets through
+
+Through the filter Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names, ports and mount paths pass as they are, including any secret in them.
+
+The filter has no sign-in, so don't publish its port or add other containers to the `docker` network.
+
+## Rootless Docker
+
+Mount your own socket into the filter in place of the machine's, and set `DOCKER_GID=0`:
+
+```yaml
+    volumes:
+      - /run/user/1000/docker.sock:/var/run/docker.sock
+```
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `cannot reach Docker at tcp://docker-proxy:2375` | Check that the filter runs with `docker compose ps`, and that `marmot` is on the `docker` network. |
+| `the filter in front of Docker got no usable answer from it` | The filter may not use the socket. Check `DOCKER_GID` in `.env`. |
+| `the endpoint does not allow` a call | You use another proxy. Allow the calls that [the plugin's page](https://plugins.marmotdata.io) lists. |
+| `what answers there is not Docker` | Check the port. |
+
+## Next steps
+
+- [Act on Docker containers](docker-tools.md): read logs, restart containers and hear when one breaks.
+- [Read pipeline runs](runs.md): check a run worked and find out why one failed.

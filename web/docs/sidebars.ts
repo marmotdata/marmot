@@ -156,6 +156,12 @@ const sidebars: SidebarsConfig = {
             doc('Configure/serving-reference', 'Runner reference'),
           ],
         },
+        {
+          type: 'category',
+          label: 'Docker',
+          link: {type: 'doc', id: 'Populating/docker'},
+          items: [doc('Populating/docker-tools', 'Act on Docker containers')],
+        },
         doc('Plugins/index', 'Plugins'),
         doc('Plugins/community-plugins', 'Community plugins'),
         {

@@ -4,9 +4,9 @@ Stopped containers are included. Images and Docker's built-in networks are inclu
 
 ## Before you start
 
-Whoever can reach the Docker socket controls the whole machine, and mounting it read-only doesn't change that. Don't give the socket to Marmot. Run `marmot docker-proxy` next to it instead, a small filter in the same image that mounts the socket and passes on only the calls that read. [Run Marmot with Docker Compose](https://marmotdata.io/docs/Deploy/Docker-Compose) has the lines to add. The Docker endpoint is then `tcp://docker-proxy:2375`.
+Whoever can reach the Docker socket controls the whole machine, and mounting it read-only doesn't change that. Don't give the socket to Marmot. Run `marmot docker-proxy` next to it instead, a small filter in the same image that mounts the socket and passes on a short, fixed list of calls. [Catalog a Docker host](https://marmotdata.io/docs/Populating/docker) has the lines to add. The Docker endpoint is then `tcp://docker-proxy:2375`.
 
-Another filtering proxy works too if it allows `GET` on `/version`, `/info`, `/containers/json`, `/images/json`, `/networks`, `/volumes`, and on `json`, `logs` and `stats` of a single container.
+Another filtering proxy works too if it allows `GET` on `/version`, `/info`, `/containers/json`, `/images/json`, `/networks`, `/volumes`, `/events`, and on `json`, `logs` and `stats` of a single container.
 
 For a Docker host elsewhere, run the filter on that host and protect its port with TLS and a client certificate. The filter has no sign-in, so never publish its port on a network without that.
 
@@ -17,6 +17,12 @@ With rootless Docker the socket is in your own runtime folder, such as `/run/use
 Marmot stores the names of environment variables and never their values. It doesn't store or show commands, health check commands and their output, or the options of volume, network and log drivers. When a container can't start, Marmot gives the kind of problem and not Docker's own message, because that message repeats the container's settings. Of most labels it stores only the name, because people keep passwords in labels. You can choose labels to show in full in the advanced settings.
 
 Logs are read only when someone asks for them and shown as the program wrote them, including any secret in them. A secret in a container name or an image tag is stored as it is too.
+
+## Changes
+
+Marmot can restart, stop and start containers, and each change waits for approval. This is off until you start the filter with `--level lifecycle`, list the containers in the pipeline's settings and switch the tools on. [Act on Docker containers](https://marmotdata.io/docs/Populating/docker-tools) shows how, and how to hear when a container stops, crashes or turns unhealthy.
+
+Marmot never changes a container labelled `marmot.tools=false`, nor one it relies on, such as its own and its database's.
 
 ## Naming
 
