@@ -50,8 +50,15 @@ func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.
 		Dir:                filepath.Dir(plugin.CacheDir()),
 		AllowedFilePaths:   cfg.Plugins.AllowedFilePaths,
 		DeniedFilePath:     cfg.Server.EncryptionKeyFile,
+		Held:               s.held,
 	})
 	return s
+}
+
+// held reads the switch that stops every agent.
+func (s *localRunnerSetup) held(ctx context.Context) (held bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT actions_paused FROM task_action_settings WHERE id`).Scan(&held)
+	return held, err
 }
 
 // owners names the principal each source is served by: whoever claimed it from outside Marmot, else the local runner's account when the pipeline has tools on. A pipeline that only ingests, and one that is gone, has none and is pluginserve.ErrNotConnected.

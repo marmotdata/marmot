@@ -59,6 +59,8 @@ const (
 	StatusNeedsEncryptionKey Status = "needs_encryption_key"
 	// StatusPolicyInvalid is a mistake in the policy file. No tool runs until it is fixed.
 	StatusPolicyInvalid Status = "policy_invalid"
+	// StatusStopped is every agent having been stopped. The runner stays down until they are resumed.
+	StatusStopped Status = "stopped"
 	// StatusPooler is a connection pooler between Marmot and its database, through which the lock cannot be held.
 	StatusPooler Status = "pooler"
 )
@@ -99,6 +101,8 @@ type wanted struct {
 	fingerprint string
 	// noKey is set when there is no encryption key.
 	noKey bool
+	// held is set while every agent is stopped, and then no child runs.
+	held bool
 }
 
 // backend is what the supervisor needs of the rest of Marmot.
@@ -381,6 +385,10 @@ func (s *supervisor) supervise(ctx context.Context, w *wanted) time.Duration {
 		default:
 		}
 	}
+	if w.held {
+		s.hold(ctx, r, w)
+		return pollInterval
+	}
 	if r == nil {
 		if wait := s.takeover - now.Sub(since); wait > 0 {
 			s.set(StatusLeading, "starting", w.problems)
@@ -405,8 +413,7 @@ func (s *supervisor) supervise(ctx context.Context, w *wanted) time.Duration {
 		if stuck {
 			log.Warn().Msg("The local runner has not been connected for a while; replacing it")
 			s.stopChild(ctx, r)
-			s.launch(ctx, w)
-			return pollInterval
+			return 0
 		}
 		s.refresh(r, w.problems)
 		return pollInterval
@@ -423,8 +430,23 @@ func (s *supervisor) supervise(ctx context.Context, w *wanted) time.Duration {
 	log.Info().Msg("The pipelines with tools on changed; restarting the local runner")
 	s.changed, s.backoff, s.retryAt = "", 0, time.Time{}
 	s.stopChild(ctx, r)
-	s.launch(ctx, w)
-	return pollInterval
+	// Stopping can take minutes, so what to start is read again.
+	return 0
+}
+
+// stoppedMessage is what the state says while every agent is stopped.
+const stoppedMessage = "stopped with every agent; it starts again when they are resumed"
+
+// hold stops the child, giving what it is running shutdownDrain to end, and keeps the lock, so nothing has to wait for it when the agents are resumed.
+func (s *supervisor) hold(ctx context.Context, r *running, w *wanted) {
+	if r != nil {
+		log.Info().Msg("Every agent was stopped; stopping the local runner")
+		short, cancel := context.WithCancel(ctx)
+		cancel()
+		s.stopChild(short, r)
+	}
+	s.changed, s.refused, s.backoff, s.retryAt = "", "", 0, time.Time{}
+	s.set(StatusStopped, stoppedMessage, w.problems)
 }
 
 // launch starts a child, unless the lock has gone meanwhile.

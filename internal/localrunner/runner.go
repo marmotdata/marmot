@@ -76,6 +76,8 @@ type Options struct {
 	DeniedFilePath string
 	// Tier3Approvals is how many people must approve a tool of the highest risk, 2 when unset.
 	Tier3Approvals int
+	// Held reports whether every agent is stopped. It is asked at every look and before every tool, and should read the switch from where it is kept, so a restart does not forget it. While it fails nothing new starts and what runs goes on. Never held when unset.
+	Held func(ctx context.Context) (bool, error)
 	// Command starts the child; Command when unset.
 	Command func() (*exec.Cmd, error)
 }
@@ -292,6 +294,9 @@ func (r *Runner) want(ctx context.Context) (*wanted, error) {
 	// Until the plugins are loaded every pipeline would look as if its plugin were missing.
 	if !plugin.GetLoadState().Ready() {
 		return w, nil
+	}
+	if w.held, err = r.held(ctx); err != nil {
+		return nil, err
 	}
 	for _, settings := range enabled {
 		schedule, err := r.opts.Schedules.GetSchedule(ctx, settings.ScheduleID)
@@ -525,8 +530,26 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 	return f, nil
 }
 
-// MayRunTool refuses a tool that is not switched on now, whatever the running child was told when it started. A pipeline served from outside Marmot is that runner's to decide.
+func (r *Runner) held(ctx context.Context) (bool, error) {
+	if r.opts.Held == nil {
+		return false, nil
+	}
+	held, err := r.opts.Held(ctx)
+	if err != nil {
+		return false, fmt.Errorf("reading whether every agent is stopped: %w", err)
+	}
+	return held, nil
+}
+
+// MayRunTool refuses every tool, wherever it is served, while every agent is stopped, and one that is not switched on now, whatever the running child was told when it started. What else a pipeline served from outside Marmot may do is that runner's to decide.
 func (r *Runner) MayRunTool(ctx context.Context, source, tool string) error {
+	held, err := r.held(ctx)
+	if err != nil {
+		return err
+	}
+	if held {
+		return status.Error(codes.PermissionDenied, "refused: every agent is stopped, and no tool runs until they are resumed")
+	}
 	schedule, err := r.opts.Schedules.GetScheduleByName(ctx, source)
 	if errors.Is(err, runs.ErrScheduleNotFound) {
 		return status.Errorf(codes.PermissionDenied, "refused: pipeline %q was not found", source)

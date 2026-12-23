@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -65,6 +66,9 @@ var buildPlugin = sync.OnceValues(func() (string, error) {
 })
 
 type rig struct {
+	// held is what every server reads as all agents being stopped, and unreadable makes reading it fail.
+	held, unreadable atomic.Bool
+
 	t         *testing.T
 	ctx       context.Context
 	db        *pgxpool.Pool
@@ -110,6 +114,12 @@ func (r *rig) serverOpening(replica string, takeover time.Duration, open func(co
 	var runner *Runner
 	runner = New(Options{
 		Enabled: true, Replica: replica, DB: r.db, LockDSN: r.dsn(), Schedules: r.schedules, Encryptor: r.encryptor,
+		Held: func(context.Context) (bool, error) {
+			if r.unreadable.Load() {
+				return false, errors.New("the database is away")
+			}
+			return r.held.Load(), nil
+		},
 		Dir: filepath.Join(r.dir, replica), AllowedFilePaths: []string{filepath.Dir(r.state)}, Command: testCommand,
 		Open: func(ctx context.Context) (*Serving, error) {
 			store := pluginserve.NewStore(r.db)

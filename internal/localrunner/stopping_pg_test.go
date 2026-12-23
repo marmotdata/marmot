@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -110,4 +112,54 @@ func TestAStoppingServerCutsAChangeOffAfterAWhile(t *testing.T) {
 	last := entries[len(entries)-1]
 	assert.Equal(t, pluginserve.AuditToolExecute, last.Event, "how it ended is written down")
 	assert.NotEmpty(t, last.Error)
+}
+
+// Everybody's stop reaches a change in the middle of running within seconds, whichever replica it was asked of, and the runner stays down through a restart of the server until they are resumed.
+func TestAStopReachesTheRunnerAndOutlivesARestart(t *testing.T) {
+	r := newRig(t)
+	runner := r.server("one", time.Millisecond)
+	s, id, _, ended := r.heldChange(runner)
+	child, call, hub := runner.childPID(), r.planned(runner, s), runner.Hub()
+
+	r.held.Store(true)
+	_, _, err := hub.ExecuteTool(r.ctx, call)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "every agent is stopped", "at once, before the runner has heard")
+	_, _, err = hub.PlanTool(r.ctx, call)
+	require.ErrorContains(t, err, "every agent is stopped")
+
+	select {
+	case end := <-ended:
+		require.Error(t, end.err)
+	case <-time.After(pollInterval + shutdownDrain + killAfter + 2*time.Second):
+		t.Fatal("the change still runs")
+	}
+	gone(t, 5*time.Second, child)
+	assert.Equal(t, "5", r.counter())
+	entries := r.audited(runner, id)
+	require.NotEmpty(t, entries)
+	assert.NotEmpty(t, entries[len(entries)-1].Error, "how it ended is written down")
+	require.Eventually(t, func() bool { return runner.State().Status == StatusStopped }, 5*time.Second, 20*time.Millisecond)
+
+	runner.Stop()
+	again := r.server("one", time.Millisecond)
+	require.Eventually(t, func() bool { return again.State().Status == StatusStopped }, 10*time.Second, 20*time.Millisecond)
+	assert.Zero(t, again.childPID())
+	r.held.Store(false)
+	r.healthy(again)
+}
+
+// While nobody can tell whether the agents are stopped, nothing new is sent, and what runs is left alone.
+func TestASwitchThatCannotBeReadHoldsNewCallsOnly(t *testing.T) {
+	r := newRig(t)
+	runner := r.server("one", time.Millisecond)
+	s, _, let, ended := r.heldChange(runner)
+	child, call, hub := runner.childPID(), r.planned(runner, s), runner.Hub()
+	r.unreadable.Store(true)
+	_, _, err := hub.ExecuteTool(r.ctx, call)
+	require.True(t, pluginserve.IsNotSent(err), err)
+	time.Sleep(pollInterval + 2*time.Second)
+	assert.Equal(t, child, runner.childPID())
+	let()
+	require.NoError(t, (<-ended).err)
 }

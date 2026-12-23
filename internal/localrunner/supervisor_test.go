@@ -30,6 +30,8 @@ type world struct {
 	kills    []time.Time
 	stops    int
 	behave   func(c *fakeChild)
+	// onStop, when set, is what a child still does once asked to stop.
+	onStop func()
 }
 
 type fakeLease struct {
@@ -112,7 +114,11 @@ func (c *fakeChild) Kill() {
 func (c *fakeChild) Stop(context.Context) {
 	c.w.mu.Lock()
 	c.w.stops++
+	onStop := c.w.onStop
 	c.w.mu.Unlock()
+	if onStop != nil {
+		onStop()
+	}
 	c.end()
 }
 func (c *fakeChild) Done() <-chan struct{} { return c.done }
@@ -468,4 +474,62 @@ func TestWhichStatesAreStarting(t *testing.T) {
 	} {
 		assert.Equal(t, c.want, c.state.starting("shop", now), name)
 	}
+}
+
+func (b *fakeBackend) hold(held bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.w.held = held
+}
+
+func TestAStopKeepsTheChildDownUntilResumed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{}
+		s, b, stop := w.replica(t)
+		defer stop()
+		b.turnOn("a")
+		time.Sleep(time.Minute)
+		require.True(t, s.current().Healthy)
+
+		b.hold(true)
+		time.Sleep(pollInterval + time.Second)
+		alive, starts, kills := w.counts()
+		assert.Zero(t, alive)
+		assert.Zero(t, kills, "it is asked first")
+		assert.Equal(t, StatusStopped, s.current().Status)
+		assert.False(t, s.current().Healthy)
+		assert.False(t, s.current().starting("p", time.Now()))
+
+		// Neither time nor a change starts it.
+		b.turnOn("b")
+		b.hold(true)
+		time.Sleep(time.Hour)
+		alive, again, _ := w.counts()
+		assert.Zero(t, alive)
+		assert.Equal(t, starts, again)
+
+		b.hold(false)
+		time.Sleep(pollInterval + time.Second)
+		assert.True(t, s.current().Healthy, "it kept the lock, so it need not wait for it")
+		assert.Equal(t, 1, w.maxAlive)
+	})
+}
+
+// A stop that comes while a child is being replaced must not have a new one started from what was read before it.
+func TestAStopDuringAReplacementStartsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{onStop: func() { time.Sleep(time.Minute) }}
+		s, b, stop := w.replica(t)
+		defer stop()
+		b.turnOn("a")
+		time.Sleep(time.Minute)
+		b.turnOn("b")
+		time.Sleep(30 * time.Second)
+		b.hold(true)
+		time.Sleep(5 * time.Minute)
+		alive, starts, _ := w.counts()
+		assert.Zero(t, alive)
+		assert.Equal(t, 1, starts)
+		assert.Equal(t, StatusStopped, s.current().Status)
+	})
 }
