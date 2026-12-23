@@ -265,3 +265,8 @@ export function sameProblemWords(kind: SourceKind | '', plugin: string): string 
 			return '';
 	}
 }
+
+/** Text as it goes on in a sentence: "a table appears". A first word with a capital further in, such as DAG or BigQuery, is a name and stays as it is. */
+export function lowerFirst(text: string): string {
+	return /^\S+\p{Lu}/u.test(text) ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1);
+}

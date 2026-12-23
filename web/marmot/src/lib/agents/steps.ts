@@ -2,7 +2,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { DEFAULT_COOLDOWN, inputFromDraft, type DraftBinding, type AgentDraft } from './draft.ts';
 import { bySource } from './review.ts';
-import { anyInstanceLabel, isGenericWebhook, sourceName } from './events.ts';
+import { anyInstanceLabel, isGenericWebhook, lowerFirst, sourceName } from './events.ts';
 import { durationWords, eventsWords, fromWords, onlyWords, whenPhrase } from './summary.ts';
 
 // An agent said back in the order it happens: what starts it, what it looks at and what it may change. Everything here is built from the draft's own parts, never by a model.
@@ -32,10 +32,6 @@ function orList(items: string[]): string {
 	} catch {
 		return items.join(', ');
 	}
-}
-
-function lowerFirst(text: string): string {
-	return text.charAt(0).toLocaleLowerCase() + text.slice(1);
 }
 
 /** The channel a binding pins a post to, written with its #, or empty when the model may choose. */

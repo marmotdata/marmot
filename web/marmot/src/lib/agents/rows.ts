@@ -1,6 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import { CATALOGUE } from './blueprints.ts';
-import { eventSentence } from './events.ts';
+import { eventSentence, lowerFirst } from './events.ts';
 import { amountsIn } from './figures.ts';
 import { excerptLine, formatAhead, isActive, outcomeBadge, type OutcomeState } from './format.ts';
 import { formatNext } from './times.ts';
@@ -78,7 +78,7 @@ export function nextLine(agent: Pick<Agent, 'enabled' | 'trigger' | 'next_run_at
 		if (!first) return m.agents_row_next({ when: m.agents_when_event() });
 		const what = eventSentence(first, '', agent.trigger.on?.filter?.result);
 		return m.agents_row_next_event({
-			what: /^\p{Lu}{2}/u.test(what) ? what : what.charAt(0).toLowerCase() + what.slice(1)
+			what: lowerFirst(what)
 		});
 	}
 	if (agent.next_run_at) return m.agents_row_next({ when: formatNext(agent.next_run_at) });

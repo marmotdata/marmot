@@ -40,6 +40,7 @@ const { draftRefusal } = await import('./redraft.ts');
 const { differences } = await import('./steps.ts');
 const { proposalItem, waitingItem } = await import('./waiting.ts');
 const { shortTools } = await import('./steps.ts');
+const { lowerFirst } = await import('./events.ts');
 const { limitsInWords } = await import('./limits.ts');
 const { runOnPast, startEvents } = await import('./trigger.ts');
 
@@ -333,4 +334,18 @@ test('a run someone started says which event it was given', () => {
 	);
 	assert.equal(runOnPast({ trigger: 'event', trigger_detail: { alerts } }), '');
 	assert.equal(runOnPast({ trigger: 'manual' }), '');
+});
+
+test('what starts an agent keeps the capitals of a name', () => {
+	for (const [text, want] of [
+		['DAG run failed', 'DAG run failed'],
+		['SLA missed', 'SLA missed'],
+		['BigQuery job failed', 'BigQuery job failed'],
+		['Unhealthy workload', 'unhealthy workload'],
+		['A table appears', 'a table appears'],
+		['dbt model failed', 'dbt model failed'],
+		['Build of CI failed', 'build of CI failed'],
+		['', '']
+	])
+		assert.equal(lowerFirst(text), want);
 });
