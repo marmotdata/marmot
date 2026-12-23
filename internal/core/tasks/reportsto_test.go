@@ -6,6 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/notification"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -163,7 +165,7 @@ func TestAnAgentReadsItsOwnLastNews(t *testing.T) {
 	if _, text = run("nothing_found", "No other order is late."); !strings.Contains(text, "Order Blue is late.") || strings.Contains(text, "No other order") {
 		t.Errorf("a run that found nothing is no news: %q", text)
 	}
-	last, err := h.svc.lastTold(ctx, task)
+	last, _, err := h.svc.lastTold(ctx, task)
 	if err != nil || last == nil || last.RunID != first.ID || !last.At.Equal(*first.FinishedAt) {
 		t.Errorf("where it came from: %+v %v", last, err)
 	}
@@ -182,4 +184,71 @@ func TestAnAgentReadsItsOwnLastNews(t *testing.T) {
 	if _, text = run("completed", "Order Green is late."); strings.Contains(text, "Green") || strings.Contains(text, "channel") {
 		t.Errorf("an agent that reports to a person: %q", text)
 	}
+}
+
+// What a run read decides whether its channel may have the result, and the result it was shown counts as read. One sensitive run keeps back its own result and the next, not every later one.
+func TestARunRecordsWhetherItReadSensitiveData(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	const table = "mrn://asset/table/warehouse/customers"
+	h.catalog.assets = map[string]*asset.Asset{table: {Name: new("customers"), Tags: []string{"PII"}}}
+	team, channel := h.addChannel(t, "sales")
+	h.join(t, team, h.alice.Principal.ID())
+	in := ordersTask()
+	in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel}
+	task, err := h.svc.Create(ctx, h.alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(query bool, summary string) (*Run, string) {
+		t.Helper()
+		submit := reply(toolCall("c2", "submit_result", map[string]any{"outcome": "completed", "summary": summary}))
+		h.model.turns, h.model.replies = nil, []func(llm.Turn) *llm.Reply{submit}
+		if query {
+			h.model.replies = []func(llm.Turn) *llm.Reply{reply(toolCall("c1", "run_query", map[string]any{"source": "warehouse", "statement": "SELECT country FROM customers"})), submit}
+		}
+		if _, err := h.svc.RunNow(ctx, h.alice, task.ID); err != nil {
+			t.Fatal(err)
+		}
+		r := h.runOne(t)
+		if r.Status != StatusSucceeded {
+			t.Fatalf("the run: %+v", r)
+		}
+		return r, h.model.turns[0].Text
+	}
+	is := func(r *Run, want bool) {
+		t.Helper()
+		if got, err := h.svc.ReadSensitive(ctx, r.ID); err != nil || got != want {
+			t.Errorf("sensitive: %v %v, want %v", got, err, want)
+		}
+	}
+	h.queries.result = &dataquery.QueryResult{ReferencedMRNs: []string{table}, Columns: []dataquery.QueryColumn{{Name: "country"}}, Rows: [][]any{{"NL"}}}
+
+	r, _ := run(false, "Order Blue is late.")
+	is(r, false)
+	first, _ := run(true, "Order Green is late.")
+	is(first, true)
+	second, text := run(false, "Order Red is late.")
+	if !strings.Contains(text, "Green") {
+		t.Fatalf("it was not shown its last result: %q", text)
+	}
+	is(second, true)
+	m, err := h.svc.store.readMark(ctx, second.ID)
+	if err != nil || !m.ByLast || m.LastRunID != first.ID {
+		t.Errorf("where that came from: %+v %v", m, err)
+	}
+	third, text := run(false, "Order Pink is late.")
+	if strings.Contains(text, "Red") {
+		t.Errorf("a result kept back for the one before it is not handed on: %q", text)
+	}
+	is(third, false)
+
+	// A query that names no catalogued table, and a run that recorded nothing
+	h.queries.result = nil
+	r, _ = run(true, "Order Grey is late.")
+	is(r, true)
+	if _, err := h.svc.store.db.Exec(ctx, `DELETE FROM task_run_steps WHERE run_id = $1`, third.ID); err != nil {
+		t.Fatal(err)
+	}
+	is(third, true)
 }
