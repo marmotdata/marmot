@@ -566,14 +566,18 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 	return assets
 }
 
-// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget. room is what it may take in a batch, or 0 for one read alone: what people wrote then gets a quarter of it at most, so that the columns still fit.
+// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget. room is what it may take in a batch, or 0 for one read alone: what people wrote then shares a quarter of it, so that the columns still fit.
 func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) string {
-	prose := func(most int) int {
+	quarter := room / 4
+	prose := func(text string, most int) string {
 		if room > 0 {
-			return min(most, room/4)
+			// truncate takes 0 for no limit
+			most = max(1, min(most, quarter))
+			quarter -= min(quarter, len([]rune(text)))
 		}
-		return most
+		return truncate(text, most)
 	}
+
 	var b strings.Builder
 	kind, isEntry := knowledge.KindOfType(a.Type)
 	fmt.Fprintf(&b, "# %s\n%s", oneLine(deref(a.Name)), oneLine(a.Type))
@@ -628,15 +632,19 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	}
 
 	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
-		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(truncate(s, prose(3000))))
+		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(prose(s, 3000)))
 	}
 	if s := strings.TrimSpace(deref(a.Description)); s != "" {
-		b.WriteString("\n\n## Description (from the source system)\n" + quoted(truncate(s, prose(3000))))
+		b.WriteString("\n\n## Description (from the source system)\n" + quoted(prose(s, 3000)))
 	}
 
 	metadata := writeLongMetadata(&b, a.Metadata)
 	if !isEntry {
-		tc.writeDocPages(ctx, &b, a, prose(docsBudget))
+		pages := docsBudget
+		if room > 0 {
+			pages = quarter
+		}
+		tc.writeDocPages(ctx, &b, a, pages)
 		tc.writeAppliedKnowledge(ctx, &b, a)
 	}
 

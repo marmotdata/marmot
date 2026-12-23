@@ -123,3 +123,46 @@ func TestABatchStillGivesColumnsAndComments(t *testing.T) {
 		})
 	}
 }
+
+// A summary, a description and a page take their share of a table's room together, so the columns are still there when a table has all three.
+func TestABatchOfWellDescribedTablesStillGivesColumns(t *testing.T) {
+	fill := func(n int) string { return strings.Repeat("Weights are net of the frame and wax. ", n/38+1)[:n] }
+	var assets []*asset.Asset
+	var ids []string
+	summary, description, page := fill(600), fill(600), fill(1500)
+	for i := range 5 {
+		a := tableAsset(fmt.Sprintf("0b6f3c1e-8d0a-4c55-9a59-2b7c0c7a%04d", i), fmt.Sprintf("honey.batches_%d", i), "Table", "ClickHouse")
+		a.Metadata = map[string]interface{}{"comment": fill(400)}
+		a.UserDescription, a.Description = &summary, &description
+		a.Schema = map[string]string{}
+		for n := range 12 {
+			a.Schema[fmt.Sprintf("column_%d_%02d", i, n)] = `{"type":"text","description":"` + fill(60) + `"}`
+		}
+		assets, ids = append(assets, a), append(ids, a.ID)
+	}
+	tc := readContext(&readAssets{assets: assets})
+	tc.docsService = pageDocs{pages: []*docs.Page{{Title: "How it is weighed", Content: &page}}}
+	text, _ := must2[FetchOutput](t)(tc.fetch(origin.WithAssistant(context.Background()), nil, FetchInput{IDs: ids}))
+	for i := range assets {
+		assert.True(t, strings.Contains(text, fmt.Sprintf("column_%d_00", i)), "no column of table %d is in what is read", i)
+	}
+}
+
+// A summary that takes all the room for what people wrote leaves none for the description after it, and the columns still show.
+func TestALongSummaryAndDescriptionLeaveRoomForTheColumns(t *testing.T) {
+	long := strings.Repeat("Weights are net of the frame. ", 100)
+	var assets []*asset.Asset
+	var ids []string
+	for i := range 8 {
+		a := tableAsset(fmt.Sprintf("0b6f3c1e-8d0a-4c55-9a59-2b7c0c7a%04d", i), fmt.Sprintf("honey.batches_%d", i), "Table", "ClickHouse")
+		a.UserDescription, a.Description = &long, &long
+		a.Schema = map[string]string{fmt.Sprintf("column_%d", i): `{"type":"text"}`}
+		assets, ids = append(assets, a), append(ids, a.ID)
+	}
+	tc := readContext(&readAssets{assets: assets})
+	text, _ := must2[FetchOutput](t)(tc.fetch(origin.WithAssistant(context.Background()), nil, FetchInput{IDs: ids}))
+	assert.LessOrEqual(t, len([]rune(text)), assistantReads)
+	for i := range 8 {
+		assert.Contains(t, text, fmt.Sprintf("- column_%d: text", i))
+	}
+}
