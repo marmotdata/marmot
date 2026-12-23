@@ -1145,6 +1145,10 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				results = append(results, llm.ToolResult{CallID: call.ID, Content: misfit(call.Name, problems) + checker.shapes(call), IsError: true})
 				continue
 			}
+			if key := rv.read.madeUpKey(call); key != "" {
+				results = append(results, llm.ToolResult{CallID: call.ID, Content: madeUpNote(key), IsError: true})
+				continue
+			}
 			last = call.Name
 			// Past the cap, a lookup is not run and the model is told to answer with what it has; offering a page or showing rows still works
 			if !presentational(call.Name) {
