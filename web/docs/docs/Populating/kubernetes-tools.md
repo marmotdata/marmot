@@ -202,6 +202,18 @@ You can still restart what Flux, Argo CD or Helm manages, because they leave a r
 
 To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`.
 
+### In an emergency
+
+The break-glass tools `break_glass_scale`, `break_glass_set_image` and `break_glass_rollout_undo` change a managed workload while the ordinary tools stay refused. They carry the highest risk, so each change needs the approvals for that. To switch them on:
+
+1. Set `tools.break_glass: true` in the pipeline.
+2. Turn on `tools.breakGlass` in the chart.
+3. Name the tools in the runner's policy.
+
+The chart's admission policy refuses `break_glass_rollout_undo`, unless the rollback changes a single image. Use `break_glass_set_image` with the previous image instead.
+
+The manager can still undo the change, within a minute for some. Make the same change where the workload is defined. The workload carries a `marmot.io/break-glass` annotation that names the run.
+
 ## Use the runner that comes with Marmot
 
 When Marmot runs in the cluster from its [Helm chart](../Deploy/Helm.md), it can use its own service account for the tools. The access covers only the namespace Marmot is installed in, and it's off by default. Name the tools to grant access for:
