@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,8 @@ type actingBackend struct {
 	observed []ObserveCall
 	proposed []ProposeCall
 	changes  []Change
+	// refuses, when set, is what a proposal gets
+	refuses error
 }
 
 func (b *actingBackend) Observe(_ context.Context, c ObserveCall) (*Observation, error) {
@@ -26,6 +29,9 @@ func (b *actingBackend) Observe(_ context.Context, c ObserveCall) (*Observation,
 
 func (b *actingBackend) ProposeAction(_ context.Context, c ProposeCall) (*Change, error) {
 	b.proposed = append(b.proposed, c)
+	if b.refuses != nil {
+		return nil, b.refuses
+	}
 	return &Change{ID: "p1", Action: c.Action, Source: c.Source, Target: "deployment/payments/api", Summary: "restart api", State: ChangeWaiting, Approvals: 1, ExpiresAt: time.Unix(1_900_000_000, 0)}, nil
 }
 
@@ -311,6 +317,70 @@ func TestAResultMayNameAChangeByItsID(t *testing.T) {
 	}
 	if got := resultText(model.Turns[2], 0); !strings.Contains(got, "(5521)") {
 		t.Errorf("part of an id is still a number when it stands alone: %s", got)
+	}
+}
+
+// Found with a real model: told only that its change was not done, it wrote that the change had been proposed in three of four runs.
+func TestAResultSaysThatEveryChangeWasRefused(t *testing.T) {
+	const line = "No change this run asked for was accepted, so it changed nothing and nobody will be asked to approve anything.\n\n"
+	asks := call("p1", toolProposeAction, map[string]any{"source": "k8s", "action": "rollout_restart", "params": map[string]any{}, "reason": "It has a stale lock."})
+	for name, c := range map[string]struct {
+		backend *actingBackend
+		lead    string
+	}{
+		"refused":              {backend: &actingBackend{refuses: reject("It was not done.")}, lead: line},
+		"taken and refused":    {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeRefused}}}, lead: line},
+		"refused, then waits":  {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeRefused}, {ID: "p2", State: ChangeWaiting}}}},
+		"no answer to trust":   {backend: &actingBackend{refuses: errors.New("connection reset by peer")}},
+		"nobody knows how":     {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeUnknown}}}},
+		"waits for its answer": {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeWaiting}}}},
+	} {
+		for _, said := range []string{"The restart is waiting for approval.", "The restart has been proposed.", "I proposed a restart, but Marmot refused it."} {
+			t.Run(name+": "+said, func(t *testing.T) {
+				model := &llmtest.Scripted{Replies: []any{calls(asks), calls(submitCall("c1", said))}}
+				out := runOn(context.Background(), model, c.backend, &recorder{}, actingConfig())
+				if out.Failure != nil {
+					t.Fatal(out.Failure)
+				}
+				if out.Result.Summary != c.lead+said {
+					t.Errorf("the summary is %q", out.Result.Summary)
+				}
+			})
+		}
+	}
+}
+
+// Marmot's line is there whatever else it had to put right, once.
+func TestTheLineOfARefusedChangeBesideOtherCorrections(t *testing.T) {
+	const line = "No change this run asked for was accepted"
+	ask := func(action string) llm.ToolCall {
+		return call("p1", toolProposeAction, map[string]any{"source": "k8s", "action": action, "params": map[string]any{}, "reason": "It has a stale lock."})
+	}
+	restart, weeks := actingConfig(), actingConfig()
+	restart.Actions.Writes[0].Action = "restart"
+	weeks.Goal, weeks.Now = "Compare last week's orders with the week before.\n\n"+WholeWeeks, time.Date(2026, 12, 22, 7, 0, 0, 0, time.UTC)
+	const claim, count = "I restarted the api. A second restart waits for approval.", "{{n}} orders last week. A restart waits for approval."
+	n := figure("n", "q1", 1, "orders")
+	for name, c := range map[string]struct {
+		cfg     Config
+		replies []any
+	}{
+		"a false claim": {restart, []any{calls(ask("restart")), calls(submitCall("c1", claim)), calls(submitCall("c2", claim))}},
+		"other weeks": {weeks, []any{
+			calls(query("q", "SELECT count(*) AS orders FROM orders WHERE placed BETWEEN '2026-12-14' AND '2026-12-20'")),
+			calls(ask("rollout_restart")), calls(submitCall("c1", count, n)), calls(submitCall("c2", count, n)),
+		}},
+		"one it is not bound to": {actingConfig(), []any{calls(ask("delete_pod")), calls(submitCall("c1", "The deletion of the pod is waiting for approval."))}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := runOn(context.Background(), &llmtest.Scripted{Replies: c.replies}, &actingBackend{refuses: reject("It was not done.")}, &recorder{}, c.cfg)
+			if out.Failure != nil {
+				t.Fatal(out.Failure)
+			}
+			if strings.Count(out.Result.Summary, line) != 1 || strings.Contains(out.Result.Summary, "This run changed nothing") {
+				t.Errorf("the summary is %q", out.Result.Summary)
+			}
+		})
 	}
 }
 

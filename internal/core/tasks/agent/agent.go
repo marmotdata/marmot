@@ -189,7 +189,9 @@ type run struct {
 	// which is all a proposal may cite as evidence.
 	observations int
 	proposals    int
-	handles      map[string]Evidence
+	// asked is set once the run asked for a change, whatever came of it, and unsure once it was not told whether one was accepted.
+	asked, unsure bool
+	handles       map[string]Evidence
 	// lookups counts the uses of the other tools that look something up, whose handles are l1, l2 and so on.
 	lookups int
 	// failing are the calls of troubleTools that did not do what was asked and that no later call made up for.
@@ -544,8 +546,10 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 			if r.toldClaim {
 				// Said again after being told: the result stands, under what is true in Marmot's own words
 				corrected = true
-				text := escapeText(untrue)
-				res.Summary, res.Template = text+"\n\n"+res.Summary, text+"\n\n"+res.Template
+				if !r.allRefused(ctx) {
+					text := escapeText(untrue)
+					res.Summary, res.Template = text+"\n\n"+res.Summary, text+"\n\n"+res.Template
+				}
 			} else {
 				r.toldClaim = true
 				rej = &rejection{}
@@ -570,6 +574,11 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 		r.allowed.noValue = true
 	}
 	if rej == nil {
+		if r.allRefused(ctx) {
+			// Always, whatever the summary says of it: models that are told only that a change was refused write that it was proposed, in more ways than can be looked for
+			corrected = true
+			res.Lead("No change this run asked for was accepted, so it changed nothing and nobody will be asked to approve anything")
+		}
 		if res.Outcome == OutcomePartial && r.onlyAsked(ctx, res) {
 			res.Outcome = OutcomeCompleted
 		}
@@ -715,7 +724,14 @@ func (r *run) dispatch(ctx context.Context, call llm.ToolCall, step *Step) (stri
 		}
 	case toolProposeAction:
 		if r.cfg.Actions.any() && len(r.cfg.Actions.Writes) > 0 {
-			return r.proposeAction(ctx, call.Input, step)
+			told, err := r.proposeAction(ctx, call.Input, step)
+			r.asked = true
+			var (
+				refused  *ToolError
+				rejected *rejectedCall
+			)
+			r.unsure = r.unsure || err != nil && !errors.As(err, &refused) && !errors.As(err, &rejected)
+			return told, err
 		}
 	case toolCheckChanges:
 		if r.cfg.Actions.any() && len(r.cfg.Actions.Writes) > 0 {
@@ -1329,6 +1345,23 @@ func (r *run) onlyAsked(ctx context.Context, res *Result) bool {
 		return false
 	}
 	return len(changes) == r.proposals && !slices.ContainsFunc(changes, func(c Change) bool { return c.State != ChangeWaiting && c.State != ChangeSucceeded })
+}
+
+// allRefused reports whether a run asked for changes and was refused every one. An answer that is no refusal, such as a database that could not be read, may have come after the change was saved or made, so then it is not known.
+func (r *run) allRefused(ctx context.Context) bool {
+	if !r.asked || r.unsure {
+		return false
+	}
+	ab, ok := r.actionBackend()
+	if !ok {
+		return false
+	}
+	changes, err := ab.Changes(ctx)
+	if err != nil {
+		log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("Could not read a run's changes to say whether they were refused")
+		return false
+	}
+	return !slices.ContainsFunc(changes, func(c Change) bool { return c.State != ChangeRefused })
 }
 
 // untrueClaim is how the run's changes stand, when a summary says that one of the changes the task may ask for was made and none was, and empty otherwise. A change is named by its target, which its plugin wrote, only in a run that was told what plugins say already, or this would be the way it gets in.
