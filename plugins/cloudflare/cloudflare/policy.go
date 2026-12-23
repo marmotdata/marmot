@@ -142,6 +142,10 @@ func (p *policy) scope() scope { return scopeOf(p.Include, p.Require) }
 
 func scopeOf(include, require []condition) scope {
 	out := narrow
+	// Conditions that weren't sent are not conditions nobody meets.
+	if len(include) == 0 {
+		out = unsure
+	}
 	for _, c := range include {
 		out = max(out, c.scope)
 	}
@@ -154,12 +158,12 @@ func scopeOf(include, require []condition) scope {
 // maxNesting is how deep rule groups are followed into each other.
 const maxNesting = 5
 
-// resolve sets the scope of conditions that name a rule group, also of those inside the group. One that isn't there, is empty or leads back to itself stays unsure.
+// resolve sets the scope of conditions that name a rule group, also of those inside the group. One that isn't there or leads back to itself stays unsure.
 func resolve(conditions []condition, groups map[string]*group, inside []string) {
 	for i := range conditions {
 		c := &conditions[i]
 		g := groups[c.group]
-		if c.group == "" || g == nil || len(g.Include) == 0 || slices.Contains(inside, c.group) || len(inside) == maxNesting {
+		if c.group == "" || g == nil || slices.Contains(inside, c.group) || len(inside) == maxNesting {
 			continue
 		}
 		// The group's own conditions stay as they are, since what they mean depends on the way there.

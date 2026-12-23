@@ -51,21 +51,22 @@ func TestWhoGetsPastAnApplication(t *testing.T) {
 		policies []policy
 		want     string
 	}{
-		"nobody is let in by default":          {nil, whoUnknown},
-		"only turned away":                     {[]policy{{Decision: "deny", Include: conditions("geo")}}, whoUnknown},
-		"named people":                         {[]policy{letsFamilyIn}, whoAccess},
-		"everyone who signs in":                {[]policy{{Decision: "allow", Include: conditions("everyone")}}, whoSignedIn},
-		"any account of a sign-in method":      {[]policy{{Decision: "allow", Include: conditions("login_method")}}, whoSignedIn},
-		"a country or named people":            {[]policy{{Decision: "allow", Include: conditions("email", "geo")}}, whoSignedIn},
-		"everyone, but only named people":      {[]policy{{Decision: "allow", Include: conditions("everyone"), Require: conditions("email")}}, whoAccess},
-		"everyone, but only from one country":  {[]policy{{Decision: "allow", Include: conditions("everyone"), Require: conditions("geo")}}, whoSignedIn},
-		"everyone except some":                 {[]policy{{Decision: "allow", Include: conditions("everyone"), Exclude: conditions("email")}}, whoSignedIn},
-		"past for everyone":                    {[]policy{letsFamilyIn, letsAllPast}, whoAnyone},
-		"past for everyone except a country":   {[]policy{{Decision: "bypass", Include: conditions("everyone"), Exclude: conditions("geo")}}, whoAnyone},
-		"past for a country":                   {[]policy{{Decision: "bypass", Include: conditions("geo")}}, whoPartly},
-		"past from an address it can't read":   {[]policy{{Decision: "bypass", Include: conditions("ip")}}, whoUnknown},
-		"a service token":                      {[]policy{{Decision: "non_identity", Include: conditions("service_token")}}, whoAccess},
-		"a service policy that anyone matches": {[]policy{{Decision: "non_identity", Include: conditions("everyone")}}, whoAnyone},
+		"nobody is let in by default":           {nil, whoUnknown},
+		"only turned away":                      {[]policy{{Decision: "deny", Include: conditions("geo")}}, whoUnknown},
+		"named people":                          {[]policy{letsFamilyIn}, whoAccess},
+		"everyone who signs in":                 {[]policy{{Decision: "allow", Include: conditions("everyone")}}, whoSignedIn},
+		"any account of a sign-in method":       {[]policy{{Decision: "allow", Include: conditions("login_method")}}, whoSignedIn},
+		"a country or named people":             {[]policy{{Decision: "allow", Include: conditions("email", "geo")}}, whoSignedIn},
+		"everyone, but only named people":       {[]policy{{Decision: "allow", Include: conditions("everyone"), Require: conditions("email")}}, whoAccess},
+		"everyone, but only from one country":   {[]policy{{Decision: "allow", Include: conditions("everyone"), Require: conditions("geo")}}, whoSignedIn},
+		"everyone except some":                  {[]policy{{Decision: "allow", Include: conditions("everyone"), Exclude: conditions("email")}}, whoSignedIn},
+		"past for conditions that weren't sent": {[]policy{{Decision: "bypass"}}, whoUnknown},
+		"past for everyone":                     {[]policy{letsFamilyIn, letsAllPast}, whoAnyone},
+		"past for everyone except a country":    {[]policy{{Decision: "bypass", Include: conditions("everyone"), Exclude: conditions("geo")}}, whoAnyone},
+		"past for a country":                    {[]policy{{Decision: "bypass", Include: conditions("geo")}}, whoPartly},
+		"past from an address it can't read":    {[]policy{{Decision: "bypass", Include: conditions("ip")}}, whoUnknown},
+		"a service token":                       {[]policy{{Decision: "non_identity", Include: conditions("service_token")}}, whoAccess},
+		"a service policy that anyone matches":  {[]policy{{Decision: "non_identity", Include: conditions("everyone")}}, whoAnyone},
 	} {
 		got, why := guard("App", "app.example.com", tc.policies...).who()
 		assert.Equal(t, tc.want, got, name)

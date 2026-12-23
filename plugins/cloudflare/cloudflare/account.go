@@ -208,7 +208,10 @@ func gather(ctx context.Context, c *client, config *Config) (*estate, error) {
 		try(gap{part: partTunnels, account: at}, func() error {
 			tunnels, err := c.tunnels(ctx, account)
 			for _, t := range tunnels {
-				t.partial = err != nil
+				// Rules of which some may be missing say nothing for sure.
+				if t.partial = err != nil; t.partial {
+					t.rules = nil
+				}
 			}
 			mu.Lock()
 			defer mu.Unlock()

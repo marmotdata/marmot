@@ -150,6 +150,11 @@ func TestMissingPermission(t *testing.T) {
 		}
 	}
 	f := home(t)
+	f.fail[tunnelsPath+"/"+homeID+"/connections"] = http.StatusForbidden
+	all, _ := read[exposureAnswer](t, f, toolExposure, nil)
+	assert.NotContains(t, strings.Join(all.Problems, "\n"), "but no DNS record leads there", "the records are there")
+
+	f = home(t)
 	f.fail[recordsPath], f.fail[tunnelsPath], f.fail[appsPath] = 403, 403, 403
 	res := discoverFake(t, f)
 	assert.Equal(t, [][3]string{access, dns, tunnels}, missed(res), "all that is missing is named at once")
