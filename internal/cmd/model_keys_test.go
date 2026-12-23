@@ -20,10 +20,10 @@ func TestKeepingModelKeysFromPluginsNamesOnlyVariablesThatAreSet(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "the-value")
 	t.Setenv("MARMOT_MODEL_KEY", "x")
 
-	keepModelKeysFromPlugins(config.ModelsConfig{Connections: []config.ModelConfig{{APIKeyEnv: "sk-a-key-in-the-wrong-place"}, {APIKeyEnv: "MARMOT_MODEL_KEY"}}})
+	keepKeysFromPlugins(config.ModelsConfig{Connections: []config.ModelConfig{{APIKeyEnv: "sk-a-key-in-the-wrong-place"}, {APIKeyEnv: "MARMOT_MODEL_KEY"}}}.APIKeyEnvNames())
 	assert.Empty(t, out.String(), "nothing changes for a plugin")
 
-	keepModelKeysFromPlugins(config.ModelsConfig{Connections: []config.ModelConfig{{APIKeyEnv: "GITHUB_TOKEN"}, {APIKeyEnv: "sk-a-key-in-the-wrong-place"}}})
+	keepKeysFromPlugins(config.ModelsConfig{Connections: []config.ModelConfig{{APIKeyEnv: "GITHUB_TOKEN"}, {APIKeyEnv: "sk-a-key-in-the-wrong-place"}}}.APIKeyEnvNames())
 	assert.Equal(t, 1, bytes.Count(out.Bytes(), []byte("\n")))
 	assert.Contains(t, out.String(), "GITHUB_TOKEN")
 	assert.NotContains(t, out.String(), "the-value")

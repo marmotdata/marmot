@@ -64,20 +64,23 @@ func bindModelsEnv(v *viper.Viper) {
 }
 
 // checkModelsShape refuses a list or a section where the models section wants a single value, because the decoder's own error would print what it found there, which may be an API key.
-func checkModelsShape(v *viper.Viper) error {
-	section, err := fieldsOf("models", v.Get("models"))
+func checkModelsShape(v *viper.Viper) error { return checkConnectionsShape(v, "models", "defaults") }
+
+// checkConnectionsShape is checkModelsShape for the section named root, which holds single values, a list named connections and the named groups of single values.
+func checkConnectionsShape(v *viper.Viper, root string, groups ...string) error {
+	section, err := fieldsOf(root, v.Get(root))
 	if err != nil {
 		return err
 	}
 	for key, value := range section {
-		switch strings.ToLower(key) {
-		case "connections":
+		switch key := strings.ToLower(key); {
+		case key == "connections":
 			entries, ok := value.([]any)
 			if !ok && value != nil {
-				return fmt.Errorf("models.connections: must be a list of connections")
+				return fmt.Errorf("%s.connections: must be a list of connections", root)
 			}
 			for i, entry := range entries {
-				where := fmt.Sprintf("models.connections[%d]", i)
+				where := fmt.Sprintf("%s.connections[%d]", root, i)
 				fields, err := fieldsOf(where, entry)
 				if err != nil {
 					return err
@@ -86,16 +89,16 @@ func checkModelsShape(v *viper.Viper) error {
 					return err
 				}
 			}
-		case "defaults":
-			fields, err := fieldsOf("models.defaults", value)
+		case slices.Contains(groups, key):
+			fields, err := fieldsOf(root+"."+key, value)
 			if err != nil {
 				return err
 			}
-			if err := singleValues("models.defaults", fields); err != nil {
+			if err := singleValues(root+"."+key, fields); err != nil {
 				return err
 			}
 		default:
-			if err := singleValues("models", map[string]any{key: value}); err != nil {
+			if err := singleValues(root, map[string]any{key: value}); err != nil {
 				return err
 			}
 		}

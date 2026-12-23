@@ -95,9 +95,8 @@ func closeDatabase(db *pgxpool.Pool) {
 	}
 }
 
-// keepModelKeysFromPlugins has the variables that hold models' API keys left out of what plugins and the local runner are started with. It says so once, since a plugin may have been signing in with one of them. Only a variable that is set is named, because someone may have written the key itself where its name belongs.
-func keepModelKeysFromPlugins(models config.ModelsConfig) {
-	names := models.APIKeyEnvNames()
+// keepKeysFromPlugins has the named variables, which hold models' API keys and chat bots' tokens, left out of what plugins and the local runner are started with. It says so once, since a plugin may have been signing in with one of them. Only a variable that is set is named, because someone may have written the key itself where its name belongs.
+func keepKeysFromPlugins(names []string) {
 	plugin.KeepFromPlugins(names)
 	var set []string
 	for _, name := range names {
@@ -106,7 +105,7 @@ func keepModelKeysFromPlugins(models config.ModelsConfig) {
 		}
 	}
 	if len(set) > 0 {
-		log.Info().Strs("variables", set).Msg("Plugins are not given these environment variables, which hold API keys of models. A plugin that signed in with one needs a credential of its own in its pipeline's configuration")
+		log.Info().Strs("variables", set).Msg("Plugins are not given these environment variables, which hold API keys of models or tokens of chat bots. A plugin that signed in with one needs a credential of its own in its pipeline's configuration")
 	}
 }
 
@@ -126,7 +125,7 @@ func runMarmot(_ *cobra.Command) error {
 		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stdout})
 	}
 
-	keepModelKeysFromPlugins(cfg.Models)
+	keepKeysFromPlugins(append(cfg.Models.APIKeyEnvNames(), cfg.Chat.TokenEnvNames()...))
 	configModels, err := modelconn.FromConfig(cfg.Models)
 	if err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
