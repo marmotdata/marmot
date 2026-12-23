@@ -366,6 +366,8 @@
 		};
 		next();
 		return () => {
+			// An answer still on its way is for a page that is gone
+			turn++;
 			gone = true;
 			clearTimeout(timer);
 		};

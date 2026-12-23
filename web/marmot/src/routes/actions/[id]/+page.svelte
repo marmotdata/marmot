@@ -6,7 +6,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let id = $derived(page.params.id ?? '');
-	let title = $state('');
+	// Kept with the change it names, so the next one never goes by it while it loads
+	let named = $state({ id: '', title: '' });
+	let title = $derived(named.id === id ? named.title : '');
 
 	$effect(() => {
 		setCrumbs([
@@ -18,5 +20,5 @@
 
 <!-- An undo leads to another change on the same route, which starts afresh -->
 {#key id}
-	<ChangeView {id} ontitle={(t) => (title = t)} />
+	<ChangeView {id} ontitle={(title) => (named = { id, title })} />
 {/key}
