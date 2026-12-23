@@ -220,6 +220,19 @@ func TestAssetCardLeadsWithIdentityOwnersAndFreshness(t *testing.T) {
 	assert.Equal(t, out, must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1})), "the same asset reads the same every time")
 }
 
+func TestAssetCardNamesAForeignKeyOnItsColumn(t *testing.T) {
+	staff := tableAsset(a1, "staff", "Table", "PostgreSQL")
+	staff.Metadata = map[string]any{"rows": 3, "foreign_keys": []any{map[string]any{"name": "staff_manager", "columns": []any{"manager_id"}, "referenced_table": "hr.staff", "referenced_columns": []any{"id"}}}}
+	card := func() string {
+		return must(t)(readContext(&readAssets{assets: []*asset.Asset{staff}}).discoverData(context.Background(), nil, DiscoverDataInput{ID: a1}))
+	}
+	assert.Contains(t, card(), "foreign_keys", "without columns the metadata is the only place that says it")
+
+	staff.Schema = map[string]string{"id": "integer", "manager_id": "integer"}
+	assert.Contains(t, card(), "- manager_id: integer -> hr.staff.id\n")
+	assert.NotContains(t, card(), "foreign_keys", "said once")
+}
+
 func TestAssetCardFlagsUnownedAndDeprecated(t *testing.T) {
 	legacy := tableAsset("0b6f3c1e-8d0a-4c55-9a59-2b7c0c7a0009", "analytics.legacy.customers_legacy", "Table", "BigQuery", "deprecated")
 	tc := readContext(&readAssets{assets: []*asset.Asset{legacy}})

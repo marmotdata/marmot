@@ -32,6 +32,7 @@ const (
 	docsBudget        = 9000
 	maxSchemaColumns  = 80
 	maxColumnComment  = 300
+	maxColumnKey      = 160
 	schemaBudget      = 9000
 	maxMetadataKeys   = 30
 	maxMetadataValue  = 200

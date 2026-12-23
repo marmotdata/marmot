@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
 )
 
 // A query result names the tables it read, but says of each only the catalogue's description, which a plugin such as ClickHouse's leaves empty and puts the table's comment in its metadata instead. gpt-oss summed every record type of a cost table whose comment says to sum only Usage, and gave the person the residue of credits netting off as the day's spend. So after query_data the model reads, beside the result, what the catalogue says each table holds and how to count it, and can query again when that contradicts what it ran. Nothing is run again for it.
@@ -267,11 +269,12 @@ func (a *noteAsset) note(statement string) string {
 	return truncate(line, room)
 }
 
-// columns is every column of the table as "name type", or empty when the catalogue has none.
+// columns is every column of the table as "name type", and "-> table.column" when it is a foreign key, or empty when the catalogue has none.
 func (a *noteAsset) columns() string {
 	if a == nil {
 		return ""
 	}
+	keys := asset.ColumnReferences(a.Metadata)
 	var out []string
 	for _, key := range slices.Sorted(maps.Keys(a.Schema)) {
 		listed := allColumns(a.Schema[key])
@@ -279,7 +282,11 @@ func (a *noteAsset) columns() string {
 			listed = []schemaColumnInfo{{name: key, typ: a.Schema[key]}}
 		}
 		for _, c := range listed {
-			out = append(out, strings.TrimSpace(catalogueLine(c.name)+" "+truncate(catalogueLine(c.typ), 40)))
+			column := strings.TrimSpace(catalogueLine(c.name) + " " + truncate(catalogueLine(c.typ), 40))
+			if ref := keys[c.name]; ref != "" {
+				column += " -> " + truncate(catalogueLine(ref), maxNoteColumnComment)
+			}
+			out = append(out, column)
 		}
 	}
 	return truncate(strings.Join(out, ", "), maxNoteColumns)

@@ -628,7 +628,11 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		tc.writeAppliedKnowledge(ctx, &after, a)
 	}
 
-	writeSchema(&after, a.Schema)
+	keys := asset.ColumnReferences(metadata)
+	writeSchema(&after, a.Schema, keys)
+	if len(keys) > 0 && len(a.Schema) > 0 {
+		delete(metadata, "foreign_keys")
+	}
 	writeMetadata(&after, metadata)
 	if a.Query != nil && strings.TrimSpace(*a.Query) != "" {
 		lang := "sql"
@@ -852,7 +856,8 @@ func listedColumns(raw string) []schemaField {
 	return out
 }
 
-func writeSchema(b *strings.Builder, schema map[string]string) {
+// writeSchema lists the columns, each with what it points to when keys has it.
+func writeSchema(b *strings.Builder, schema, keys map[string]string) {
 	cols := schemaFields(schema)
 	if len(cols) == 0 {
 		return
@@ -865,6 +870,9 @@ func writeSchema(b *strings.Builder, schema map[string]string) {
 			break
 		}
 		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.name), truncate(oneLine(col.typ), 80))
+		if key := keys[col.name]; key != "" {
+			fmt.Fprintf(b, " -> %s", truncate(oneLine(key), maxColumnKey))
+		}
 		if col.desc != "" {
 			long := maxColumnComment
 			if b.Len()-start > schemaBudget {
