@@ -118,6 +118,12 @@ func (tc *ToolContext) planKnowledge(ctx context.Context, args CreateKnowledgeIn
 		problems = append(problems, strings.TrimPrefix(err.Error(), knowledge.ErrInvalid.Error()+": "))
 	}
 	plan.fields = fields
+	if len(problems) == 0 {
+		in := notes.CreateInput{Kind: plan.kind.ID, Title: args.Title, Summary: args.Summary, Content: args.Writeup, Status: plan.status, Fields: args.Fields}
+		if _, err := in.Prepare(); err != nil {
+			problems = append(problems, strings.TrimPrefix(err.Error(), knowledge.ErrInvalid.Error()+": "))
+		}
+	}
 
 	for _, ref := range args.AppliesTo {
 		a, candidates, err := tc.resolveAsset(ctx, ref)

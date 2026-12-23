@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 
@@ -169,7 +170,7 @@ func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput
 		if derr := errors.Join(s.clearPages(undo, *made.MRN), s.assets.Delete(undo, made.ID)); derr != nil {
 			log.Error().Err(derr).Str("asset_id", made.ID).Msg("A knowledge entry that could not be finished could not be removed")
 		}
-		return nil, err
+		return nil, callers(err)
 	}
 	return entry, nil
 }
@@ -197,7 +198,31 @@ func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, o
 	if _, err := s.pages.CreatePage(ctx, docs.EntityTypeAsset, *made.MRN, docs.CreatePageInput{Title: in.Title, Content: &in.Content}, author); err != nil {
 		return nil, fmt.Errorf("saving the entry's text: %w", err)
 	}
-	return s.entries.Save(ctx, made.ID, in.save(), by)
+	entry, err := s.entries.Save(ctx, made.ID, in.save(), by)
+	if err != nil {
+		// A save that was only not read back is whole, and removing it would leave what it replaced superseded by nothing
+		if saved, rerr := s.entries.Get(ctx, made.ID); rerr == nil && saved.Status != "" {
+			return saved, nil
+		}
+	}
+	return entry, err
+}
+
+// callers says as knowledge.ErrInvalid what the database refuses about an entry that its caller can put right.
+func callers(err error) error {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return err
+	}
+	switch pgErr.Code {
+	case "23503":
+		return invalid("an owner or an asset it names does not exist")
+	case "22P05", "22021":
+		return invalid("the entry holds a character that cannot be stored")
+	case "54000":
+		return invalid("the text is too long to be searched")
+	}
+	return err
 }
 
 func (s *Service) clearPages(ctx context.Context, mrn string) error {
