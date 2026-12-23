@@ -52,6 +52,9 @@ func OfferedOpenAI(ctx context.Context, baseURL, key string) ([]OfferedModel, st
 	if err != nil {
 		return nil, "", err
 	}
+	if ownOpenAI(base) {
+		return suggestOpenAI(found), base, nil
+	}
 	return askEach(ctx, base, found), base, nil
 }
 
@@ -91,7 +94,7 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 	}
 	out := []OfferedModel{}
 	for _, m := range list.Data {
-		if m.ID != "" && len(out) < maxOffered {
+		if m.ID != "" && len(out) < maxOffered && !noChat.MatchString(m.ID) {
 			out = append(out, OfferedModel{ID: m.ID, ContextTokens: max(m.MaxModelLen, m.ContextLength, 0)})
 		}
 	}

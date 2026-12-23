@@ -213,13 +213,15 @@ type openAIFunction struct {
 }
 
 type openAIRequest struct {
-	Model           string              `json:"model"`
-	Messages        []openAIWireMessage `json:"messages"`
-	Tools           []openAITool        `json:"tools,omitempty"`
-	MaxTokens       int64               `json:"max_tokens"`
-	ReasoningEffort string              `json:"reasoning_effort,omitempty"`
-	Stream          bool                `json:"stream,omitempty"`
-	StreamOptions   *struct {
+	Model     string              `json:"model"`
+	Messages  []openAIWireMessage `json:"messages"`
+	Tools     []openAITool        `json:"tools,omitempty"`
+	MaxTokens int64               `json:"max_tokens,omitempty"`
+	// MaxCompletionTokens takes its place at OpenAI (see forOpenAI).
+	MaxCompletionTokens int64  `json:"max_completion_tokens,omitempty"`
+	ReasoningEffort     string `json:"reasoning_effort,omitempty"`
+	Stream              bool   `json:"stream,omitempty"`
+	StreamOptions       *struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options,omitempty"`
 }
@@ -386,6 +388,9 @@ func (c *openAIConversation) request(messages []openAIMessage, stream bool) open
 		req.StreamOptions = &struct {
 			IncludeUsage bool `json:"include_usage"`
 		}{IncludeUsage: true}
+	}
+	if ownOpenAI(c.model.cfg.BaseURL) {
+		return forOpenAI(req)
 	}
 	return req
 }

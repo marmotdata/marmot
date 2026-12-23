@@ -167,7 +167,11 @@ When you test the connection, Marmot asks Ollama which context window it runs th
 
 ### An OpenAI-compatible hosted API
 
-Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API. Use these settings:
+Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API.
+
+OpenAI's newest models use tools only through its Responses API, which Marmot doesn't speak, so not every model on its list works with Marmot. With an OpenAI key, the form suggests one that does.
+
+Use these settings:
 
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>
@@ -250,7 +254,7 @@ models:
   </TabItem>
 </Tabs>
 
-Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**.
+Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**. The OpenAI models that Marmot suggests use tools only while they don't reason, so leave their **Effort** at **Model default**.
 
 ## Choose the defaults
 
