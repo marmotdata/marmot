@@ -26,7 +26,7 @@ type ToolAction struct {
 	// approval expires at
 	ApprovalExpiresAt string `json:"approval_expires_at,omitempty"`
 
-	// ApprovalReason says why a change that could have run without approval waited for one.
+	// ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.
 	ApprovalReason string `json:"approval_reason,omitempty"`
 
 	// ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.

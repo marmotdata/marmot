@@ -171,6 +171,9 @@ func (c *Card) Lines(p *Proposal) []string {
 			out = append(out, label+": "+text)
 		}
 	}
+	if isOpen(p.Status) {
+		add("Needs approval because", p.ApprovalReason)
+	}
 	add("How", c.How)
 	for _, e := range p.PathEvidence {
 		if e.About == p.TargetMRN {

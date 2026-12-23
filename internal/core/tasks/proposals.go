@@ -322,13 +322,10 @@ func approvalsNeeded(sa *servedAction, b ActionBinding) int {
 	return max(b.Approvals, minApprovals(int(sa.spec.Risk), string(sa.spec.Reversibility), sa.policy.Approvals))
 }
 
-// approvalReason is why a write waits for approval even where its binding and the runner's policy need none, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. A delivery waits only on the catalogue's sensitive data.
+// approvalReason is why a person has to look at a write, even where its binding and the runner's policy need no approval or somebody gave one in advance, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. A delivery waits only on the catalogue's sensitive data.
 func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding) string {
 	if why := g.mustWait(); why != "" {
 		return why
-	}
-	if approvalsNeeded(sa, b) > 0 {
-		return ""
 	}
 	return g.sensitiveReason(ctx, isDelivery(sa.spec, b))
 }

@@ -423,7 +423,7 @@ type Proposal struct {
 	// Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.
 	Version        string          `json:"version"`
 	ApproverRecord *ApproverRecord `json:"approver_record,omitempty"`
-	// ApprovalReason says why a change that could have run without approval waited for one.
+	// ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.
 	ApprovalReason    string          `json:"approval_reason,omitempty"`
 	Approvals         []Approval      `json:"approvals"`
 	ProposedAt        time.Time       `json:"proposed_at"`

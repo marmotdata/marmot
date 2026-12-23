@@ -36,7 +36,7 @@ type Rule struct {
 	Approvers []ApproverRef
 	// Approvals is how many different people must approve, when more than the tool needs.
 	Approvals int
-	// Because, when set, makes a change that could run without approval wait for one and says why, such as "Read customers.email".
+	// Because, when set, makes a change wait for approval, also where it could run without or was approved in advance, and says why, such as "Read customers.email".
 	Because string
 }
 

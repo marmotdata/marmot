@@ -36166,7 +36166,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "approval_reason": {
-                    "description": "ApprovalReason says why a change that could have run without approval waited for one.",
+                    "description": "ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.",
                     "type": "string"
                 },
                 "approval_rule": {
