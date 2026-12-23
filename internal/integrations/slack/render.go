@@ -231,8 +231,7 @@ func (r *rich) markup(s, linkBase string) {
 	r.end()
 }
 
-// field is one line with its label in bold. The value is plain text, in which an address or a mention is shown as code.
-// field writes one, whose value is data and so no link, also when it is an address of Marmot's own.
+// field is one line with its label in bold. The value is plain text, in which an address or a mention is shown as code, an address of Marmot's own included.
 func (r *rich) field(f chat.Field) {
 	spans := []chat.Span{{Text: fieldLabel(f), Format: chat.Bold}}
 	value := chat.PlainText(f.Value)

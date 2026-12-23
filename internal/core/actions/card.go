@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -176,12 +177,15 @@ func quotedNames(names []string) []string {
 	out := make([]string, len(names))
 	for i, name := range names {
 		var b strings.Builder
-		for _, r := range strings.ReplaceAll(name, `"`, "'") {
-			if blank(r) || unusualSpace(r) {
+		for _, r := range name {
+			switch {
+			case blank(r) || unusualSpace(r):
 				fmt.Fprintf(&b, "[U+%04X]", r)
-				continue
+			case unicode.Is(unicode.Quotation_Mark, r):
+				b.WriteByte('\'')
+			default:
+				b.WriteRune(r)
 			}
-			b.WriteRune(r)
 		}
 		out[i] = `"` + b.String() + `"`
 	}

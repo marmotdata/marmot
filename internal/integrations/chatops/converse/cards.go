@@ -289,14 +289,18 @@ func labelled(label, value string) string {
 	if value == "" {
 		return ""
 	}
-	// An address in a value is no link, also when it is one of Marmot's own: a name could then lead from this change to another
+	return "**" + noLink(label) + ":** " + noLink(value)
+}
+
+// noLink writes data with an address in it as code, also when it is one of Marmot's own: a name could then lead from this change to another.
+func noLink(v string) string {
 	var b strings.Builder
 	at := 0
-	for _, m := range address.FindAllStringIndex(value, -1) {
-		b.WriteString(chat.Escape(value[at:m[0]]) + chat.CodeSpan(value[m[0]:m[1]]))
+	for _, m := range address.FindAllStringIndex(v, -1) {
+		b.WriteString(chat.Escape(v[at:m[0]]) + chat.CodeSpan(v[m[0]:m[1]]))
 		at = m[1]
 	}
-	return "**" + chat.Escape(label) + ":** " + b.String() + chat.Escape(value[at:])
+	return b.String() + chat.Escape(v[at:])
 }
 
 func join(parts ...string) string {
