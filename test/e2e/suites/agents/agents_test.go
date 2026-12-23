@@ -93,7 +93,7 @@ func (s *shop) connect(t *testing.T, name string) (*model.Model, string) {
 		ID string `json:"id"`
 	}
 	s.c.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{
-		"name": name, "protocol": "openai", "base_url": s.models.URL, "model": name, "context_tokens": 200000, "api_key": "key-of-" + name,
+		"name": name, "protocol": "openai", "base_url": s.models.URL, "location": "local", "model": name, "context_tokens": 200000, "api_key": "key-of-" + name,
 		"input_price_per_mtok": inputPrice, "output_price_per_mtok": outputPrice,
 	}, http.StatusCreated, &conn)
 	t.Cleanup(func() { s.c.Do(t, http.MethodDelete, "/api/v1/models/"+conn.ID, nil) })
