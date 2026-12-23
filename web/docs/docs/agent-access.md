@@ -5,7 +5,7 @@ description: Whose access an agent uses, which changes need approval, who can se
 
 # What an agent may do
 
-An agent works with the access of whoever saved it last, so it can never see or do more than they can. It reads the catalog, knowledge and pipeline runs, queries your data and uses the tools you give it. A change to another system waits for [approval](approve-changes.md), unless whoever runs Marmot lets [small changes run without it](#changes-that-run-without-asking).
+An agent works with the access of whoever saved it last, so it can never see or do more than they can. It reads the catalog, knowledge and pipeline runs, queries your data and uses the tools you give it. A change to another system waits for [approval](approve-changes.md), unless it is one of those that [run without asking](#changes-that-run-without-asking).
 
 ## Whose access it uses
 
@@ -27,7 +27,7 @@ Marmot checks each time that the agent's owner may still choose that account. Wh
 You choose which [plugin tools](plugin-tools.md) an agent may use. A tool that only reads runs straight away. A change follows the same [approval rules](approve-changes.md) as one asked for in Ask Marmot, and waits under **Changes** in the same way. These rules are for agents only:
 
 - Unless you name approvers, the pipeline's owner and administrators approve. You can name other people only if you could approve the change yourself. If you lose that right, the people you named stop counting unless they could approve it anyway, and when too few are left the pipeline's owner and administrators approve.
-- For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve.
+- For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve. If they're the only administrator and nobody else may approve it, they can [approve it alone](approve-changes.md#what-each-risk-takes).
 - Every change waits when an alert or a request to a webhook started the run. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
 - One run can ask for at most 3 changes.
 
@@ -37,12 +37,14 @@ An agent can't edit the catalog, change its own instructions or create other age
 
 ### Changes that run without asking
 
-By default every change waits. Whoever runs Marmot can let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
+By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). That also holds after the agent used other tools or read data that looks sensitive, so approve in advance only what any agent may do to that target.
+
+Whoever runs Marmot can also let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
 
 - **A small change that can be undone**, such as pausing a DAG, when it used no other tool in that run and read no data that looks sensitive, such as a column of email addresses.
 - **A message to the one channel you chose for it**, also after it used tools that read, such as one that reads logs. It still waits when the agent read data that looks sensitive.
 
-Neither runs on its own when an alert or a request to a webhook started the run. Everything else waits for a person.
+None of these runs on its own when an alert or a request to a webhook started the run. Everything else waits for a person.
 
 An agent that may do this isn't shown the text in an event that starts it, such as a crash's log line. See [what the agent is told about an event](agent-triggers.md#what-the-agent-is-told-about-an-event).
 
@@ -81,7 +83,7 @@ Pausing or renaming someone else's agent doesn't take it over.
 
 An agent's page says why it's paused. It stays paused until someone resumes it, and until then nobody can run it either. Runs that were waiting to start are cancelled.
 
-Pausing also stops a run that is under way. A change already sent to the other system is finished and recorded, and nothing after it is sent. Changes that wait for approval can't be approved while the agent is paused. You can still undo what it changed.
+Pausing also stops a run that is under way. To stop every agent at once, [stop everything](approve-changes.md#stop-everything). Pausing one agent lets a change already sent to the other system finish, and nothing after it is sent. Stopping everything calls that change off too, so it may or may not have happened. Changes that wait for approval can't be approved while the agent is paused. You can still undo what it changed.
 
 | Reason | What to do |
 | --- | --- |
@@ -106,6 +108,6 @@ Every run has limits on steps (calls to the model), queries, rows for each query
 
 ## Next steps
 
-- [Approving changes](approve-changes.md): what each kind of change takes and how to undo one.
+- [Approving changes](approve-changes.md): what each kind of change takes, how to undo one and how to stop everything.
 - [What starts an agent](agent-triggers.md): schedules, events, alerts and webhooks.
 - [Users, roles and access](Configure/access-control.md): choose who can create agents.

@@ -19,6 +19,8 @@ Approve a change from the direct message Marmot sends you about it. Whoever may 
 2. Read the whole plan. If it's too long for chat, open it in Marmot to approve it.
 3. Select **Approve**, or **Decline**. If you asked for the change yourself, **Cancel** takes it back.
 
+The message doesn't say what depends on the target, what manages it or whether you can undo the change. Open the change in Marmot to see [the whole card](../approve-changes.md#what-the-card-tells-you) or to [approve it in advance](../approve-changes.md#approve-in-advance).
+
 The message then says what became of the change. When several people may approve it, the first decision settles it and the others' messages say who decided.
 
 You approve the plan the message shows. If the plan has changed since, nothing runs. Each button works once, only for the person it was sent to and only while the change waits.
@@ -30,7 +32,7 @@ For some changes the message has a link to Marmot in place of **Approve**:
 | The change | Why |
 | --- | --- |
 | Needs 2 approvals | Both people approve it in Marmot |
-| Can destroy data, removes something or can't be undone | It needs a sign-in from the last hour, which chat doesn't give |
+| Can destroy data, removes something from the catalog, can't be undone or recovers by itself, such as a restart | It needs a sign-in from the last hour, which chat doesn't give |
 | Asks you to type the name of what it changes | You type it on the change's page |
 | Doesn't fit in one message | You read all of it before you approve |
 
@@ -74,5 +76,5 @@ Every decision is recorded with the change, with the name of whoever made it and
 
 ## Next steps
 
-- [Approving changes](../approve-changes.md): what each risk takes and what can be undone.
+- [Approving changes](../approve-changes.md): what each risk takes, how to undo a change and how to stop everything.
 - [What an agent may do](../agent-access.md): choose who approves an agent's changes.

@@ -100,7 +100,7 @@ sources:
         cooldown: 30m
 ```
 
-This runner lets people and tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes.
+This runner lets people and tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes. To let people [approve changes in advance](../approve-changes.md#approve-in-advance), add `standing: true` under `approvals`.
 
 </Step>
 <Step title="Start the runner">
@@ -200,7 +200,7 @@ Marmot refuses to change a workload that something else defines, because the cha
 
 You can still restart what Flux, Argo CD or Helm manages, because they leave a restart in place.
 
-To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`.
+To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`. Turn the setting off again afterwards and make the same change where the workload is defined. For one urgent change, use the tools below. See [break-glass changes](../approve-changes.md#break-glass-changes).
 
 ### In an emergency
 
@@ -252,7 +252,7 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | A change is refused because the object is managed by something else | Make it where the refusal says. See [Change a managed workload](#change-a-managed-workload). |
 | `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
 | The run warns `The plugin may not get …` or `The plugin may not list …` | Upgrade the chart with `discovery.enabled=true`. |
-| A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
+| A change says **Out of date** | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
 ## Next steps
 

@@ -58,14 +58,14 @@ Otherwise a card shows what will change. Nothing has happened yet:
 <ThemedImg
   lightSrc="/img/plugin-tools-ask-light.png"
   darkSrc="/img/plugin-tools-ask-dark.png"
-  alt="A change card in Ask Marmot that would pause the DAG orders_daily, with is_paused going from false to true, its target and risk, and the Approve and Cancel request buttons"
+  alt="A change card in Ask Marmot that would pause the DAG orders_daily, with is_paused going from false to true, its target and risk, and buttons to approve and cancel it"
   size="dialog"
 />
 
 </Step>
 <Step title="Approve it">
 
-Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+Check the target, then select **Approve** on the card. If you may not approve it, the change waits under **Changes** for the pipeline's owner or an administrator.
 
 The change runs as soon as it has its approval, and the card says how it went.
 
@@ -89,14 +89,7 @@ The change waits under **Changes**, where you approve it and undo it.
 
 ## Check that it worked
 
-Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran. In this one, one person asked and another approved:
-
-<ThemedImg
-  lightSrc="/img/change-history-light.png"
-  darkSrc="/img/change-history-dark.png"
-  alt="The history of a change that tomas.ruiz asked for and priya.nair approved, then sent to the plugin, done and undone, each with its time"
-  size="dialog"
-/>
+Open **Changes**. The first change says **Undone**, and its **History** shows [who asked, who approved and when it ran](approve-changes.md#see-who-approved-what).
 
 ## Troubleshooting
 
@@ -107,10 +100,10 @@ Open **Changes**. The first change says **Undone**, and its **History** shows wh
 | The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
-| No **Undo** on a change that ran | The change says why. [What can't be undone](approve-changes.md#what-cant-be-undone) lists the reasons. |
+| No **Undo** on a change that ran | The change says why. See [undo a change](approve-changes.md#undo-a-change). |
 
 ## Next steps
 
-- [Approving changes](approve-changes.md): who may approve and what each state means.
+- [Approving changes](approve-changes.md): who may approve, what the card tells you and how to stop everything.
 - [Run plugin tools on your server](Configure/plugin-tools.md): limit what tools may do and keep the audit log.
 - [Ask Marmot](ask-marmot.md): what else you can ask.

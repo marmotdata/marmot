@@ -96,7 +96,7 @@ The run's page shows everything the event said to those who may read its results
 
 ### Events Marmot can't decide on
 
-Before an event starts a run, Marmot checks a few things, such as whether tools are paused. If it can't read them, for example because the database is overloaded, the event waits and Marmot tries again every 30 seconds.
+Before an event starts a run, Marmot checks a few things, such as whether everything is stopped. If it can't read them, for example because the database is overloaded, the event waits and Marmot tries again every 30 seconds.
 
 After 15 minutes it stops trying, because the problem may be long over. The agent then gets one failed run for all such events, which says why, and its owner is notified. If the agent was paused in the meantime, there is no run.
 
