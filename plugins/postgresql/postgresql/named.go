@@ -198,6 +198,7 @@ const usedTypes = `used AS (
 				SELECT unnest(ARRAY[t.typarray, t.typelem, t.typbasetype]) AS oid
 				UNION ALL SELECT a.atttypid FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.typrelid AND t.typrelid <> 0
 				UNION ALL SELECT r.rngsubtype FROM pg_catalog.pg_range r WHERE r.rngtypid = t.oid
+				UNION ALL SELECT c.castsource FROM pg_catalog.pg_cast c JOIN pg_catalog.pg_range r ON r.rngtypid = c.castsource WHERE c.casttarget = t.oid
 				UNION ALL SELECT c.casttarget FROM pg_catalog.pg_cast c WHERE c.castsource = t.oid AND c.castcontext = 'i'
 			) x WHERE x.oid <> 0
 		)`
