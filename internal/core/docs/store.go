@@ -278,6 +278,9 @@ func (r *PostgresRepository) DeletePage(ctx context.Context, pageID string) erro
 	return nil
 }
 
+// isPageID reports whether the database reads s as an id. The uuid package also takes a URN, which Postgres does not.
+func isPageID(s string) bool { return len(s) < 45 && uuid.Validate(s) == nil }
+
 func (r *PostgresRepository) MovePage(ctx context.Context, pageID string, input MovePageInput) (*Page, error) {
 	page, err := r.GetPage(ctx, pageID)
 	if err != nil {
@@ -291,7 +294,7 @@ func (r *PostgresRepository) MovePage(ctx context.Context, pageID string, input 
 	defer tx.Rollback(ctx)
 
 	if input.ParentID != nil {
-		if uuid.Validate(*input.ParentID) != nil {
+		if !isPageID(*input.ParentID) {
 			return nil, errParent
 		}
 		// A page under itself, under one of its own or under another entity's is on no page at all
