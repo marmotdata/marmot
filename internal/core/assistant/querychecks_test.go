@@ -382,3 +382,16 @@ func TestACardAnAnswerDoesNotRestOnIsFolded(t *testing.T) {
 		}
 	}
 }
+
+// The words that say to leave something out are no kind of the thing they stand before.
+func TestTheWordsThatLeaveSomethingOutAreNoKind(t *testing.T) {
+	for _, words := range []string{"not counting", "don't count", "excluding", "exclude", "ignoring", "ignore", "leaving out", "leave out", "except", "except for", "apart from", "other than", "without", "not including", "omitting", "minus", "skipping"} {
+		asked := "What deposits did we take in October, " + words + " loans that were worn?"
+		if note, _ := readTurn(asked, conditions, ranQuery{"SELECT sum(deposit) AS total FROM loans WHERE lent_on >= '2026-10-01' AND lent_on < '2026-11-01' AND condition <> 'worn'", one("total", "2310")}); note != "" {
+			t.Errorf("%q: %q", words, note)
+		}
+	}
+	if note, _ := readTurn("What deposits did we take, not counting damp loans?", ranQuery{"SELECT sum(deposit) AS total FROM loans", one("total", "2310")}); !strings.Contains(note, "damp") {
+		t.Errorf("a kind beside them is missed: %q", note)
+	}
+}

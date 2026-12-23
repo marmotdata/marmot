@@ -744,6 +744,7 @@ var (
 		latest newest oldest earliest recent last first second third next previous past current present final
 		new old daily weekly monthly quarterly yearly annual hourly today yesterday tomorrow day week month quarter year
 		of in on at by for from to with without about per and or but than as if when where which what who how why whose
+		counting count including include excluding exclude ignoring ignore leaving leave left except apart omitting omit skipping skip minus
 		one two three four five six seven eight nine ten hundred thousand
 		show list give tell find get make take bring brought see say handle handled register registered record recorded
 		company customer business please just only also not never ever still yet already so far altogether together
