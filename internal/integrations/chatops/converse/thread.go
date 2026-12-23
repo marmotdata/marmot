@@ -202,9 +202,13 @@ func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []ch
 
 var mention = regexp.MustCompile(`@\w+`)
 
-// label is a name on one line, without what sets the asker's own apart.
+// label is a name on one line, without what sets the asker's own apart. One with Marmot in it is no name, since that is what its own reports go by.
 func label(name string) string {
-	return chat.Truncate(strings.Join(strings.Fields(strings.NewReplacer("(", "", ")", "", ":", "").Replace(llm.Scrub(name))), " "), 40)
+	name = llm.Scrub(name)
+	if strings.Contains(strings.ToLower(name), "marmot") {
+		return ""
+	}
+	return chat.Truncate(strings.Join(strings.Fields(strings.NewReplacer("(", "", ")", "", ":", "").Replace(name)), " "), 40)
 }
 
 // names is what the people who wrote in a thread are called: as the platform shows them, else as Marmot knows them, else by number.
