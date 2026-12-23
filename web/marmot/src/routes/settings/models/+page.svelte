@@ -29,7 +29,7 @@
 	} from '#lib/models/api.ts';
 	import { inputOf } from '#lib/models/form.ts';
 	import { locations, modelAndLocation } from '#lib/models/location.ts';
-	import { awaitsChoice, stopsAt } from '#lib/models/sensitive.ts';
+	import { awaitsChoice, lacksLocation, stopsAt } from '#lib/models/sensitive.ts';
 	import { costWords, lastMonths } from '#lib/models/usage.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import ModelUsage from '#components/settings/models/ModelUsage.svelte';
@@ -391,8 +391,11 @@
 		if (!rule) return '';
 		const chat = stopsAt(rule, models, defaults.chat_in_use_id);
 		const agents = stopsAt(rule, models, defaults.tasks_in_use_id);
-		const unplaced = [chat, agents].find((c) => c && !c.location && !c.read_only);
-		if (unplaced && canEdit) return m.models_stops_unplaced({ name: unplaced.name });
+		for (const c of [chat, agents]) {
+			const where = lacksLocation(c, canEdit);
+			if (c && where === 'here') return m.models_stops_unplaced({ name: c.name });
+			if (c && where) return m.models_stops_unplaced_config({ name: c.name });
+		}
 		if (answered && !rule.chosen && models.length === 1 && models[0].id === answered) return '';
 		if (chat) return m.models_stops_chat({ name: chat.name });
 		return agents ? m.models_stops_agents({ name: agents.name }) : '';

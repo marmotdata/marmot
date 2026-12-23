@@ -213,10 +213,17 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 	s.finding = c.finding
 	s.fixedRule = c.rule
 	s.mu.Unlock()
+	rule, err := s.sensitiveData(ctx)
+	if err != nil {
+		return err
+	}
 	for _, u := range c.undeclared {
+		if rule.Allowed == AllowedAny {
+			break
+		}
 		suggested, why := SuggestLocation(u.connection.BaseURL, u.connection.Model)
 		log.Warn().Str("model", u.connection.Name).Str("suggested", string(suggested)).Str("reason", why).Str("setting", u.setting).
-			Msg("The configuration does not say where this model runs, so it counts as outside your network when Marmot decides where sensitive data may go. Set its location to local, private or external")
+			Msg("The configuration does not say where this model runs, so Marmot sends it no personal or confidential data, and answers and agents that need it stop. Set its location to local, private or external")
 	}
 	all, err := s.List(ctx)
 	if err != nil {

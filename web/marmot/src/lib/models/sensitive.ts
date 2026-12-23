@@ -31,5 +31,15 @@ export function stopsAt(
 	return models.find((c) => c.id === inUse && !permits(rule.allowed, c.location));
 }
 
+/** Whether model, which sensitive data stops at, only lacks a location, and who can set that: someone on the page, or whoever writes the configuration. */
+export function lacksLocation(
+	model: ModelConnection | undefined,
+	canEdit: boolean
+): 'here' | 'configuration' | undefined {
+	if (!model || model.location) return;
+	if (model.read_only) return 'configuration';
+	return canEdit ? 'here' : undefined;
+}
+
 /** An upgrade left every model allowed, and nobody has said yet whether that is right. */
 export const awaitsChoice = (rule: SensitiveDataState) => !rule.chosen && rule.allowed === 'any';

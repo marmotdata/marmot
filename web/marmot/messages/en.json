@@ -3880,6 +3880,7 @@
 	"models_stops_agents": "Agents stop when they meet personal or confidential data, because {name} may not have it. Use another model for agents, or change where the data may go.",
 	"models_stops_chat": "Ask Marmot stops when it meets personal or confidential data, because {name} may not have it. Use another model for Ask Marmot, or change where the data may go.",
 	"models_stops_unplaced": "Set where {name} runs. Until then, personal and confidential data can't go to it.",
+	"models_stops_unplaced_config": "Marmot's configuration doesn't say where {name} runs, so answers and agents that need personal or confidential data stop. Set its location there.",
 	"models_test_error": "The test could not be run. Try again.",
 	"models_test_row_button": "Test",
 	"models_testing": "Testing {name}",

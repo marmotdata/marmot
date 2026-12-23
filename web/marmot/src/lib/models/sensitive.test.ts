@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ModelConnection, SensitiveDataState } from './api.ts';
-import { awaitsChoice, changedRule, permits, stopsAt } from './sensitive.ts';
+import { awaitsChoice, changedRule, lacksLocation, permits, stopsAt } from './sensitive.ts';
 
 const rule: SensitiveDataState = {
 	allowed: 'local_private',
@@ -61,4 +61,14 @@ test('the model in use is named when it may not have the data and nothing takes 
 	assert.equal(stopsAt(rule, all, 'unset'), undefined);
 	assert.equal(stopsAt({ ...rule, allowed: 'local' }, all, 'unset')?.id, 'unset');
 	assert.equal(stopsAt({ ...rule, continue_on: 'gone' }, all, 'unset')?.id, 'unset');
+});
+
+test('a model without a location is placed here, or in the configuration it comes from', () => {
+	const model = { id: 'a', location: '', read_only: false } as unknown as ModelConnection;
+	const set = { ...model, read_only: true };
+	assert.equal(lacksLocation(model, true), 'here');
+	assert.equal(lacksLocation(model, false), undefined);
+	assert.equal(lacksLocation(set, true), 'configuration');
+	assert.equal(lacksLocation({ ...set, location: 'external' }, true), undefined);
+	assert.equal(lacksLocation(undefined, true), undefined);
 });
