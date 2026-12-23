@@ -263,6 +263,9 @@ type draftCatalogue struct {
 	said string
 	// keep is the task the draft starts from, nil for a new one.
 	keep *draftKeep
+	// jobs are what the catalog has of what the person named as starting the agent, and jobsKnown is set once it was asked.
+	jobs      []namedJob
+	jobsKnown bool
 }
 
 type draftPerson struct {
@@ -487,6 +490,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	}
 	cat.said = strings.ToLower(in.Description + "\n" + in.Guidance)
 	cat.keep = newDraftKeep(in)
+	s.draftJobs(ctx, id, cat, in.Description+"\n"+in.Guidance)
 	cur := s.review(ctx, actor, cat, proposed, in.Description)
 	best, rounds := cur, 0
 	logReview(0, cur)
@@ -509,6 +513,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 			best = cur
 		}
 	}
+	best = s.settled(ctx, actor, cat, best, in)
 	d := best.finish()
 	d.ID, d.Model = uuid.NewString(), model.Model.Name()
 

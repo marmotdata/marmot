@@ -44,6 +44,7 @@ type dropFunc func(code, fix, format string, args ...any)
 // reviewedDraft is a checked proposal and the problems it has.
 type reviewedDraft struct {
 	d      *Draft
+	p      proposedTask
 	issues []draftIssue
 }
 
@@ -101,7 +102,23 @@ func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p 
 	issues := slices.Clone(d.issues)
 	issues = append(issues, s.saveIssues(ctx, actor, d)...)
 	issues = append(issues, c.consistency(p, d, issues)...)
-	return reviewedDraft{d: d, issues: issues}
+	return reviewedDraft{d: d, p: p, issues: issues}
+}
+
+// settled is the best draft with what Marmot puts right itself once the model had its turns: a start the agent would never hear.
+func (s *Service) settled(ctx context.Context, actor Actor, c *draftCatalogue, best reviewedDraft, in DraftInput) reviewedDraft {
+	if !slices.Contains(append(best.codes(true), best.codes(false)...), codeCannotHear) {
+		return best
+	}
+	description := strings.TrimSpace(in.Description + "\n" + in.Guidance)
+	p, note, ok := c.settleStart(best.p, description)
+	if !ok {
+		return best
+	}
+	next := s.review(ctx, actor, c, p, description)
+	next.issues = slices.DeleteFunc(next.issues, func(i draftIssue) bool { return i.Code == codeCannotHear })
+	next.issues = append(next.issues, draftIssue{Code: codeSettledStart, Note: sanitizeLine(truncate(note, draftNoteRunes))})
+	return next
 }
 
 // saveIssues runs the save path's own check on the draft as it would be created, so a draft never reaches the person that cannot be saved without them knowing why.
@@ -273,7 +290,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 		name := strings.ToLower(src.Name)
 		// One that can be queried needs no tool of its own
 		if len([]rune(name)) < 4 || !containsWord(said, name) || slices.Contains(c.CanQuery, src.Name) || boundOn(func(s, _ string) bool { return s == src.Name }) ||
-			(d.Trigger.On != nil && slices.ContainsFunc(d.Trigger.On.Sources, func(s string) bool { return strings.EqualFold(s, src.Name) })) {
+			(d.Trigger.On != nil && slices.ContainsFunc(append(slices.Clone(d.Trigger.On.Sources), d.Trigger.On.Filter.Pipelines...), func(s string) bool { return strings.EqualFold(s, src.Name) })) {
 			continue
 		}
 		add("source_unbound", fmt.Sprintf("The description mentions %s, but no tool from it is bound: bind the tools the task needs from %s.", src.Name, src.Name),
@@ -312,8 +329,11 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	manual := d.Trigger.Type == TriggerManual
 	event := eventWords.FindString(askedWords.ReplaceAllString(said, " "))
 	when := had("when_") || had("alerts_")
+	if !had("alerts_") && (c.keep == nil || c.keep.when) {
+		out = append(out, c.startIssues(d.Trigger)...)
+	}
 	switch {
-	case when, c.keep != nil && !c.keep.when:
+	case when, had(codeCannotHear), c.keep != nil && !c.keep.when:
 	case manual && event != "":
 		if len(c.Events) == 0 {
 			add("event_unavailable", "", "The description says it starts %q, but nothing here can start an agent when something happens, so it runs when asked.", event)
