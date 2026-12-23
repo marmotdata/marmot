@@ -79,4 +79,8 @@ func TestNamesAllIsNotCertain(t *testing.T) {
 	}
 	assert.False(t, namesAll("SELECT v FROM open", nil))
 	assert.False(t, namesAll("SELECT v FROM open", []string{"mrn://asset/table/postgresql/a.open", "mrn://asset/table/postgresql/b.open"}), "it may be either")
+	for _, view := range []string{"mrn://asset/view/mysql/shop.v", "mrn://view/mysql/shop.v"} {
+		assert.False(t, namesAll("SELECT v FROM v", append([]string{view}, named...)), "the plan may have left out a table under it")
+		assert.True(t, namesAll("SELECT v FROM open", append([]string{view}, named...)))
+	}
 }

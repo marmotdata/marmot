@@ -37,6 +37,12 @@ var (
 	fromInside = wordSet("extract trim substring")
 )
 
+// isView reports whether an MRN is a view's, in the form it has now or had before.
+func isView(mrn string) bool {
+	mrn = strings.ToLower(mrn)
+	return strings.HasPrefix(mrn, "mrn://asset/view/") || strings.HasPrefix(mrn, "mrn://view/")
+}
+
 // nameReader reads one statement. As with countReader, each method reports false when what it reads is not there or not certain.
 type nameReader struct {
 	countReader
@@ -56,6 +62,10 @@ func namesAll(statement string, mrns []string) bool {
 	}
 	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]bool{}, raw: raw, written: map[*Asset]string{}}
 	for _, mrn := range mrns {
+		// A view's name says nothing of the tables under it
+		if isView(mrn) {
+			continue
+		}
 		r.assets = append(r.assets, Asset{MRN: mrn})
 	}
 	if r.take("with") && !r.with() || !r.query() {

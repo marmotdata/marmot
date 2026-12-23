@@ -96,7 +96,14 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		}
 		tables = append(tables, *a)
 	}
-	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, tables) {
+	counted := slices.Clone(tables)
+	for i, a := range counted {
+		if isView(a.MRN) {
+			// What is under it may be marked and not listed, so it can be counted and no more
+			counted[i].Tags = append(slices.Clone(a.Tags), "confidential")
+		}
+	}
+	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, counted) {
 		return held
 	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.

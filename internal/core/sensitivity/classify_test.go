@@ -290,3 +290,30 @@ func TestUntracedTextSaysWhatItIs(t *testing.T) {
 		}
 	}
 }
+
+// Counts by a value show the value, so they are clean only when the tables they come from are certain.
+func TestCountsByAValueNeedEveryTable(t *testing.T) {
+	const view = "mrn://asset/view/postgresql/shop.public.stock_view"
+	catalog := testCatalog()
+	catalog.assets[view] = Asset{MRN: view, Name: "stock_view", Columns: []Column{{Name: "sku"}, {Name: "quantity"}}}
+	c := NewClassifier(catalog)
+	for q, want := range map[string]Class{
+		"SELECT sku, count(*) AS n FROM stock GROUP BY sku":                                  Clean,
+		"SELECT count(*) AS n FROM stock_view":                                               Clean,
+		"SELECT sku, count(*) AS n FROM stock_view GROUP BY sku":                             Sensitive,
+		"SELECT sku, count(*) AS n FROM other_view GROUP BY sku":                             Sensitive,
+		"SELECT sku, count(*) AS n FROM elsewhere.stock GROUP BY sku":                        Sensitive,
+		"SELECT s.sku, count(*) AS n FROM stock s JOIN shut x ON x.id = s.id GROUP BY s.sku": Sensitive,
+	} {
+		columns := []string{"sku", "n"}
+		if !strings.Contains(q, "GROUP") {
+			columns = columns[1:]
+		}
+		read := []string{stock}
+		if strings.Contains(q, "stock_view") {
+			read = []string{view}
+		}
+		got := c.Classify(t.Context(), rows(q, columns, read...))
+		assert.Equal(t, want, got.Class, "%s: %s", q, got.Why)
+	}
+}
