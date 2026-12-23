@@ -124,16 +124,6 @@ type Caller struct {
 	Via Via
 }
 
-// inChat reports whether the caller asks from a chat platform, by where they say they are or by what they authenticated with.
-func (c Caller) inChat() bool {
-	return c.Credential.Type == auth.CredentialChat || (c.Via.Surface != "" && c.Via.Surface != SurfaceWeb)
-}
-
-// decideInMarmot refuses to make or undo a change through Marmot's API from chat, where nobody has signed in. What ExtraTools hold is theirs to allow.
-func decideInMarmot() error {
-	return &Refusal{Status: http.StatusForbidden, Code: "decide_in_marmot", Message: "Open this change in Marmot to approve or undo it"}
-}
-
 // SurfaceWeb is the surface of a turn from Marmot's own pages. A chat platform's is its provider's name, such as slack.
 const SurfaceWeb = "web"
 
@@ -143,6 +133,8 @@ type Via struct {
 	Surface string
 	// AudienceTeamID is the team whose members read the answer, for a turn asked in a channel, and empty when only the person asking does. It only says so: what the turn may read is up to Caller.Principal and Caller.Token, which must be narrowed to that team already.
 	AudienceTeamID string
+	// Direct is set by a chat platform for a direct message, which only the person asking reads. Unset means it is not one or that nobody said.
+	Direct bool
 }
 
 type surfaceKey struct{}
@@ -181,6 +173,8 @@ type Service struct {
 	api http.Handler
 	// access runs the checks of the server's routes and nothing behind them
 	access http.Handler
+	// chatApprovals is whether the instance lets changes be approved from chat; nil lets none be.
+	chatApprovals func(ctx context.Context) (bool, error)
 }
 
 // New returns the assistant, which asks models for the model of each turn and says so when there is none. The API it calls is set later with SetAPI, once the server's routes exist.
@@ -451,7 +445,9 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 	}
 	approve := d.Approve
 	if approve && a.Ref == "" && c.inChat() {
-		return decideInMarmot()
+		if err := s.mayMakeFromChat(ctx, c, a, d); err != nil {
+			return err
+		}
 	}
 	bound := executeTimeout
 	if a.Ref != "" {
@@ -608,7 +604,7 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 		return s.undoExtra(ctx, c, a, now)
 	}
 	if c.inChat() {
-		return nil, decideInMarmot()
+		return nil, decideInMarmot("a change is only undone there")
 	}
 	p, err := prepare(apiCall{Operation: a.Undo.Operation, PathParams: a.Undo.PathParams, Query: a.Undo.Query, Body: a.Undo.Body})
 	if err != nil || p.op.Effect == EffectRead {

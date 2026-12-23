@@ -39,6 +39,8 @@ type Decision struct {
 	Version string
 	// Typed is what they typed to confirm it, where the card asks for that.
 	Typed string
+	// ShownInFull is set from chat when the message showed all of what the change would write: its Body, since Display shortens long values and leaves lines out.
+	ShownInFull bool
 }
 
 // ActionState is how an action from ExtraTools stands.

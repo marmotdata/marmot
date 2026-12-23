@@ -1,11 +1,17 @@
 package assistant
 
 import (
+	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/user"
 )
 
 // What is recorded of a turn says where the person asked from, and says nothing when that was not said.
@@ -48,57 +54,149 @@ func TestTheRecordSaysWhereATurnCameFrom(t *testing.T) {
 	}
 }
 
-// Nobody has signed in to a chat platform, so a change through Marmot's API is approved and undone in Marmot. Turning it down is not refused.
-func TestAChangeIsNotMadeOrUndoneFromChat(t *testing.T) {
-	h := newHarness(t, PlanLimits{},
-		calls(call("c1", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"user_description": "Every order."}})),
-		answer("Done."),
-		calls(call("c2", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"user_description": "Some orders."}})),
-		answer("Left as it was."),
-	)
-	h.api.get = map[string]string{"/api/v1/assets/a1": `{"id":"a1","name":"orders","user_description":"Orders."}`}
-	bySurface, byToken := h.alice, h.alice
-	bySurface.Via.Surface = "slack"
-	byToken.Credential.Type = auth.CredentialChat
-	refused := func(what string, err error) {
-		t.Helper()
-		var r *Refusal
-		if !errors.As(err, &r) || r.Code != "decide_in_marmot" {
-			t.Errorf("%s = %v", what, err)
-		}
+// inDM is c as a chat platform makes them for a direct message.
+func inDM(c Caller) Caller {
+	c.Via = Via{Surface: "slack", Direct: true}
+	c.Credential = auth.Credential{Type: auth.CredentialChat, AuthMethod: auth.AuthMethodChat}
+	c.Principal = auth.NewUserPrincipal(&user.User{ID: c.UserID, Username: c.Username, Active: true})
+	return c
+}
+
+var fromChat = Decision{Approve: true, ShownInFull: true}
+
+func toldToOpenMarmot(t *testing.T, what string, err error) {
+	t.Helper()
+	var r *Refusal
+	if !errors.As(err, &r) || r.Code != "decide_in_marmot" {
+		t.Errorf("%s = %v", what, err)
 	}
+}
+
+func describing(text string) *llm.Reply {
+	return calls(call("c1", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"user_description": text}}))
+}
+
+// asked is a harness where approving from chat is on and alice asked for a change in a direct message.
+func asked(t *testing.T, replies ...any) (*harness, *Action) {
+	t.Helper()
+	h := newHarness(t, PlanLimits{}, replies...)
+	h.svc.SetChatApprovals(func(context.Context) (bool, error) { return true, nil })
+	h.api.get = map[string]string{"/api/v1/assets/a1": `{"id":"a1","name":"orders","user_description":"Orders.","tags":["pii"]}`}
 	e := &events{}
-	if err := h.svc.Send(t.Context(), bySurface, "", "Describe orders", nil, e); err != nil {
+	if err := h.svc.Send(t.Context(), inDM(h.alice), "", "Change orders", nil, e); err != nil {
 		t.Fatal(err)
 	}
-	a := pendingAction(t, e)
-	for _, c := range []Caller{bySurface, byToken} {
-		refused("approving", h.svc.Decide(t.Context(), c, a.ID, true, &events{}))
+	return h, pendingAction(t, e)
+}
+
+func TestAChangeIsApprovedInADirectMessage(t *testing.T) {
+	h, a := asked(t, describing("Every order."), answer("Done."))
+	if err := h.svc.DecideOn(t.Context(), inDM(h.alice), a.ID, fromChat, &events{}); err != nil {
+		t.Fatal(err)
 	}
+	w := h.api.writes()
+	if len(w) != 1 || w[0].body != `{"user_description":"Every order."}` {
+		t.Fatalf("writes = %+v", w)
+	}
+	var surface string
+	if err := h.svc.store.db.QueryRow(t.Context(), `SELECT detail->>'surface' FROM assistant_events WHERE action_id::text = $1 AND kind = 'action_approved'`, a.ID).Scan(&surface); err != nil || surface != "slack" {
+		t.Errorf("recorded as from %q, %v", surface, err)
+	}
+	h.api.get = map[string]string{"/api/v1/assets/a1": `{"id":"a1","name":"orders","user_description":"Every order."}`}
+	_, err := h.svc.Undo(t.Context(), inDM(h.alice), a.ID)
+	toldToOpenMarmot(t, "undoing it from chat", err)
+	if got, err := h.svc.Undo(t.Context(), h.alice, a.ID); err != nil || got.UndoneAt == nil {
+		t.Errorf("undoing it in Marmot = %+v, %v", got, err)
+	}
+}
+
+// Each condition for approving from chat is taken away in turn.
+func TestWhatSendsAnApprovalFromChatToMarmot(t *testing.T) {
+	h, a := asked(t, describing("Every order."), answer("Done."))
+	team := uuid.NewString()
+	refused := func(what string, d Decision, change func(*Caller)) {
+		t.Helper()
+		c := inDM(h.alice)
+		change(&c)
+		toldToOpenMarmot(t, what, h.svc.DecideOn(t.Context(), c, a.ID, d, &events{}))
+	}
+	same := func(*Caller) {}
+	refused("in a channel", fromChat, func(c *Caller) {
+		c.Via.Direct, c.Via.AudienceTeamID, c.Principal = false, team, auth.Narrow(c.Principal, c.Principal)
+	})
+	refused("saying nothing of being direct", fromChat, func(c *Caller) { c.Via.Direct = false })
+	refused("direct and in a channel", fromChat, func(c *Caller) { c.Via.AudienceTeamID = team })
+	refused("direct and held to an audience", fromChat, func(c *Caller) { c.Principal = auth.Narrow(c.Principal, c.Principal) })
+	refused("with nobody behind it", fromChat, func(c *Caller) { c.Principal = nil })
+	refused("with someone else behind it", fromChat, func(c *Caller) { c.Principal = inDM(h.bob).Principal })
+	refused("with no platform", fromChat, func(c *Caller) { c.Via.Surface = "" })
+	refused("from the web with a chat token", fromChat, func(c *Caller) { c.Via.Surface = SurfaceWeb })
+	refused("with another credential", fromChat, func(c *Caller) { c.Credential.Type = auth.CredentialSession })
+	refused("not shown in full", Decision{Approve: true}, same)
+	for what, on := range map[string]func(context.Context) (bool, error){
+		"with the setting off":        func(context.Context) (bool, error) { return false, nil },
+		"with the setting unreadable": func(context.Context) (bool, error) { return true, errors.New("database down") },
+		"with no setting":             nil,
+	} {
+		h.svc.SetChatApprovals(on)
+		refused(what, fromChat, same)
+	}
+	h.svc.SetChatApprovals(func(context.Context) (bool, error) { return true, nil })
+
+	if err := h.svc.DecideOn(t.Context(), inDM(h.bob), a.ID, fromChat, &events{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("someone else's change = %v", err)
+	}
+
+	if _, err := h.svc.store.db.Exec(t.Context(), `INSERT INTO teams (id, name) VALUES ($1, 'Readers')`, team); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.store.db.Exec(t.Context(), `INSERT INTO chat_threads (connection_id, channel_id, user_id, conversation_id, audience_team_id) VALUES ('c', 'ch', $1, $2, $3)`, h.alice.UserID, a.ConversationID, team); err != nil {
+		t.Fatal(err)
+	}
+	refused("asked for in a channel", fromChat, same)
 	if w := h.api.writes(); len(w) != 0 {
 		t.Fatalf("it was made: %+v", w)
 	}
-	// It is still open, for them to approve in Marmot
+	// It is still open, to approve in Marmot
 	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, &events{}); err != nil {
 		t.Fatal(err)
 	}
-	h.api.get = map[string]string{"/api/v1/assets/a1": `{"id":"a1","name":"orders","user_description":"Every order."}`}
-	for _, c := range []Caller{bySurface, byToken} {
-		_, err := h.svc.Undo(t.Context(), c, a.ID)
-		refused("undoing", err)
-	}
-	if w := h.api.writes(); len(w) != 1 {
-		t.Fatalf("writes = %+v", w)
-	}
-	if _, err := h.svc.Undo(t.Context(), h.alice, a.ID); err != nil {
-		t.Errorf("the refusals spent the undo: %v", err)
-	}
-	e = &events{}
-	if err := h.svc.Send(t.Context(), bySurface, "", "Describe orders again", nil, e); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.svc.Decide(t.Context(), bySurface, pendingAction(t, e).ID, false, &events{}); err != nil {
+}
+
+func TestARemovalIsNotApprovedFromChat(t *testing.T) {
+	h, a := asked(t, calls(call("c1", toolCallAPI, map[string]any{"operation": "deleteAssetsTagsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"tag": "pii"}})), answer("Left."))
+	c := inDM(h.alice)
+	c.SignedInRecently = true // whatever a caller claims, nobody in chat signed in
+	toldToOpenMarmot(t, "a removal", h.svc.DecideOn(t.Context(), c, a.ID, fromChat, &events{}))
+	if err := h.svc.DecideOn(t.Context(), c, a.ID, Decision{}, &events{}); err != nil {
 		t.Errorf("turning it down = %v", err)
+	}
+	if w := h.api.writes(); len(w) != 0 {
+		t.Errorf("writes = %+v", w)
+	}
+}
+
+func TestTwoPressesInADirectMessageMakeAChangeOnce(t *testing.T) {
+	h, a := asked(t, describing("Every order."), answer("Done."))
+	errs := make([]error, 4)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() { errs[i] = h.svc.DecideOn(t.Context(), inDM(h.alice), a.ID, fromChat, &events{}) })
+	}
+	wg.Wait()
+	made := 0
+	for _, err := range errs {
+		if err == nil {
+			made++
+		} else if !errors.Is(err, ErrActionClosed) && !errors.Is(err, ErrBusy) {
+			t.Errorf("a press = %v", err)
+		}
+	}
+	if err := h.svc.DecideOn(t.Context(), inDM(h.alice), a.ID, fromChat, &events{}); !errors.Is(err, ErrActionClosed) {
+		t.Errorf("a later press = %v", err)
+	}
+	if w := h.api.writes(); made != 1 || len(w) != 1 {
+		t.Errorf("%d went through and made %d writes", made, len(w))
 	}
 }
 
