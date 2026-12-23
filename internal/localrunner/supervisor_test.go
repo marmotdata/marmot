@@ -109,7 +109,7 @@ func (c *fakeChild) Kill() {
 	c.end()
 }
 
-func (c *fakeChild) Stop(time.Duration) {
+func (c *fakeChild) Stop(context.Context) {
 	c.w.mu.Lock()
 	c.w.stops++
 	c.w.mu.Unlock()

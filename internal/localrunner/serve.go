@@ -23,16 +23,13 @@ import (
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
-// drainTimeout is how long a tool already running may take to finish when the child is asked to stop. The supervisor waits a little longer before it kills.
-const drainTimeout = 10 * time.Second
-
 // ToolHost runs tools and triggers on plugin processes. The command that runs the child builds it, since only the serving process may.
 type ToolHost interface {
 	pluginserve.PluginTools
 	pluginserve.TriggerWatcher
 }
 
-// Serve is the child: it reads what to serve from its standard input, serves it until it is asked to stop, and reports to the server on its standard output. It ends at once, with every plugin it started, when its standard input closes, which is how it learns that the server is gone.
+// Serve is the child: it reads what to serve from its standard input, serves it until it is asked to stop, lets what is running finish unless it is asked again, and reports to the server on its standard output. It ends at once, with every plugin it started, when its standard input closes, which is how it learns that the server is gone.
 func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func())) error {
 	in, out := os.Stdin, os.Stdout
 	// Plugins inherit these variables, and neither pipe is theirs: one ends this process when it closes and the other is read as reports.
@@ -42,8 +39,8 @@ func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func
 	}
 	os.Stdin, os.Stdout = null, os.Stderr
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
+	ctx, cutOff, release := pluginserve.StopSignals(context.Background())
+	defer release()
 	// Once the server is gone, writing a report or a log line would otherwise end this process before it can end its plugins.
 	broken := make(chan os.Signal, 1)
 	signal.Notify(broken, syscall.SIGPIPE)
@@ -68,7 +65,7 @@ func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func
 
 	reports := newReporter(out)
 	defer reports.close()
-	err = serveFrame(ctx, f, reports, newHost)
+	err = serveFrame(ctx, cutOff, f, reports, newHost)
 	switch {
 	case errors.Is(err, pluginserve.ErrLocalPolicy):
 		reports.send(report{Event: reportPolicyInvalid, Message: err.Error()})
@@ -85,7 +82,7 @@ func (f *frame) applySettings() {
 	plugin.SetFileGuard(pluginfiles.Policy{Allowed: f.AllowedFilePaths}.CheckConfig)
 }
 
-func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func() (ToolHost, pluginserve.Querier, func())) error {
+func serveFrame(ctx context.Context, cutOff <-chan struct{}, f *frame, reports *reporter, newHost func() (ToolHost, pluginserve.Querier, func())) error {
 	f.applySettings()
 	if err := checkOwn(f.PolicyFile); err != nil {
 		return fmt.Errorf("%w: %v", pluginserve.ErrLocalPolicy, err)
@@ -165,7 +162,8 @@ func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func()
 		Watcher:        host,
 		SpentIn:        f.Audit.SpentIn,
 		ApprovedAfter:  f.Audit.ApprovedAfter,
-		Drain:          drainTimeout,
+		Drain:          restartDrain,
+		CutOff:         cutOff,
 		OnConnection: func(connected bool) {
 			event := reportDisconnected
 			if connected {

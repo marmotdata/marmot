@@ -27,6 +27,8 @@ type Config struct {
 	Say map[string]string `json:"say,omitempty"`
 	// EventsDir is where the file_added trigger looks. It takes each file away and reports it, so that a file is one event whatever happens to the plugin after.
 	EventsDir string `json:"events_dir,omitempty"`
+	// HoldFile, while it exists, holds up every execute in the middle. The execute says it got there by making the file's name with .reached after it.
+	HoldFile string `json:"hold_file,omitempty"`
 }
 
 type Source struct{}
@@ -126,7 +128,30 @@ func (s *Source) PlanTool(_ context.Context, raw pluginsdk.RawConfig, req plugin
 	return plan, nil
 }
 
-func (s *Source) ExecuteTool(_ context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+func hold(ctx context.Context, raw pluginsdk.RawConfig) error {
+	path, _ := raw["hold_file"].(string)
+	if path == "" {
+		return nil
+	}
+	if _, err := os.Stat(path); err != nil {
+		return nil
+	}
+	if err := os.WriteFile(path+".reached", nil, 0o600); err != nil {
+		return err
+	}
+	for {
+		if _, err := os.Stat(path); err != nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	count, _ := req.IntParam("count")
 	if text := say(raw, "error"); text != "" {
 		return nil, errors.New(text)
@@ -134,6 +159,9 @@ func (s *Source) ExecuteTool(_ context.Context, raw pluginsdk.RawConfig, req plu
 	was := current(raw)
 	if req.Tool != "set_count" && req.Precondition != was {
 		return nil, status.Error(codes.FailedPrecondition, "the counter changed since it was planned")
+	}
+	if err := hold(ctx, raw); err != nil {
+		return nil, err
 	}
 	if req.Tool == "drop_counter" {
 		if err := os.Remove(raw["state_file"].(string)); err != nil {

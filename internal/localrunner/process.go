@@ -3,6 +3,7 @@ package localrunner
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,8 +27,8 @@ const maxReportLine = 256 << 10
 type child interface {
 	// Kill ends it and everything it started at once.
 	Kill()
-	// Stop asks it to finish what it is doing, and kills it after grace.
-	Stop(grace time.Duration)
+	// Stop asks it to take nothing new and end once what it is doing is done, which it is given as long as a tool may take for. Once ctx ends it has only shutdownDrain left. Whatever is left of it is killed.
+	Stop(ctx context.Context)
 	// Done is closed once it and everything it started are gone.
 	Done() <-chan struct{}
 }
@@ -164,16 +165,39 @@ func (p *process) Kill() {
 	}
 }
 
-func (p *process) Stop(grace time.Duration) {
-	if err := askToStop(p.cmd.Process); err != nil && !errors.Is(err, os.ErrProcessDone) {
-		p.Kill()
+func (p *process) Stop(ctx context.Context) {
+	p.ask()
+	if p.endsWithin(ctx, restartDrain) {
+		return
 	}
-	select {
-	case <-p.done:
-	case <-time.After(grace):
+	if ctx.Err() != nil && p.endsWithin(context.Background(), shutdownDrain) {
+		return
+	}
+	// Asked again it cuts off what is still running, which leaves it time to end its plugins and write down what became of them.
+	p.ask()
+	if !p.endsWithin(context.Background(), killAfter) {
 		p.Kill()
 		<-p.done
 	}
+}
+
+func (p *process) ask() {
+	if err := askToStop(p.cmd.Process); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		p.Kill()
+	}
+}
+
+// endsWithin reports whether the child ends within d and before ctx does.
+func (p *process) endsWithin(ctx context.Context, d time.Duration) bool {
+	limit := time.NewTimer(d)
+	defer limit.Stop()
+	select {
+	case <-p.done:
+		return true
+	case <-ctx.Done():
+	case <-limit.C:
+	}
+	return false
 }
 
 func (p *process) Done() <-chan struct{} { return p.done }

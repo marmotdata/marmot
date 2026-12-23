@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 const (
@@ -25,8 +27,12 @@ const (
 	changeDebounce = 2 * time.Second
 	// changeLimit is the longest a change waits for more of them. With pollInterval before it is seen, whatever was switched off or denied stops within ten seconds, however often something else changes.
 	changeLimit = 4 * time.Second
-	// stopGrace is what the child gets to finish, a little more than it gives its tools.
-	stopGrace = drainTimeout + 2*time.Second
+	// restartDrain is how long a tool already running may take to finish when the child is replaced or no longer needed: any time a tool may take at all, since it takes nothing new meanwhile.
+	restartDrain = pluginserve.ToolTimeout + 5*time.Second
+	// shutdownDrain is what it has instead when the server itself is stopping, which cannot wait that long.
+	shutdownDrain = 10 * time.Second
+	// killAfter is how long a child that was told to stop at once has before it is killed.
+	killAfter = 2 * time.Second
 	// prepareTimeout bounds getting ready to start, which ends well before another replica could have taken over and started.
 	prepareTimeout = 5 * time.Second
 	minBackoff     = time.Second
@@ -198,7 +204,7 @@ func (s *supervisor) run(ctx context.Context) {
 		next := s.step(ctx)
 		select {
 		case <-ctx.Done():
-			s.standDown()
+			s.standDown(ctx)
 			return
 		case <-s.wake:
 		case <-time.After(next):
@@ -232,11 +238,11 @@ func (s *supervisor) step(ctx context.Context) time.Duration {
 	s.logProblems(w.problems)
 	switch {
 	case w.noKey && len(w.pipelines) > 0:
-		s.standDown()
+		s.standDown(ctx)
 		s.set(StatusNeedsEncryptionKey, "plugin tools need server.encryption_key to be set", w.problems)
 		return pollInterval
 	case len(w.pipelines) == 0:
-		s.standDown()
+		s.standDown(ctx)
 		s.set(StatusIdle, "", w.problems)
 		return pollInterval
 	}
@@ -398,7 +404,7 @@ func (s *supervisor) supervise(ctx context.Context, w *wanted) time.Duration {
 		s.mu.Unlock()
 		if stuck {
 			log.Warn().Msg("The local runner has not been connected for a while; replacing it")
-			s.stopChild(r)
+			s.stopChild(ctx, r)
 			s.launch(ctx, w)
 			return pollInterval
 		}
@@ -416,7 +422,7 @@ func (s *supervisor) supervise(ctx context.Context, w *wanted) time.Duration {
 	}
 	log.Info().Msg("The pipelines with tools on changed; restarting the local runner")
 	s.changed, s.backoff, s.retryAt = "", 0, time.Time{}
-	s.stopChild(r)
+	s.stopChild(ctx, r)
 	s.launch(ctx, w)
 	return pollInterval
 }
@@ -526,9 +532,13 @@ func (s *supervisor) later() {
 	s.retryAt = time.Now().Add(s.backoff)
 }
 
-// stopChild stops the child and takes its credential away.
-func (s *supervisor) stopChild(r *running) {
-	r.child.Stop(stopGrace)
+// stopChild stops the child, once what it is running has ended, and takes its credential away. Its credential has to last until then, or Marmot would cut the connection its tools run over.
+func (s *supervisor) stopChild(ctx context.Context, r *running) {
+	s.mu.Lock()
+	// It takes nothing new from here on.
+	r.connected, r.message, r.changedAt = false, "finishing what it is running before it stops", time.Now()
+	s.mu.Unlock()
+	r.child.Stop(ctx)
 	s.mu.Lock()
 	s.running = nil
 	lost := s.held == nil || s.held.lost
@@ -539,12 +549,12 @@ func (s *supervisor) stopChild(r *running) {
 }
 
 // standDown stops everything: the child first, then the lock, then what the child connects to, so nothing outlives the lock.
-func (s *supervisor) standDown() {
+func (s *supervisor) standDown(ctx context.Context) {
 	s.mu.Lock()
 	h, r := s.held, s.running
 	s.mu.Unlock()
 	if r != nil {
-		s.stopChild(r)
+		s.stopChild(ctx, r)
 	}
 	if h != nil {
 		h.cancel()
