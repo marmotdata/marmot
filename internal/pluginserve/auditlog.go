@@ -205,22 +205,32 @@ func (l *AuditLog) Append(e AuditEntry) error {
 	return nil
 }
 
-// Since returns the entries written at or after since, reading back from the end of the file and stopping at the first older line, so a long log costs only its recent tail. Lines are written in time order by one process; a line that does not parse is an error, since the log is no longer what this process wrote.
+// Since returns the entries dated at or after since, the last one first. Every line is looked at: one written while the clock was behind says nothing about those before it.
 func (l *AuditLog) Since(since time.Time) ([]AuditEntry, error) {
+	var out []AuditEntry
+	err := l.each(func(e AuditEntry) {
+		if !e.Time.Before(since) {
+			out = append(out, e)
+		}
+	})
+	return out, err
+}
+
+// each calls visit with every entry, from the last to the first, and holds only one piece of the file at a time. A line that does not parse is an error, since the log is no longer what this process wrote.
+func (l *AuditLog) each(visit func(AuditEntry)) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	info, err := l.f.Stat()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var out []AuditEntry
 	var carry []byte
 	for off := info.Size(); off > 0; {
 		n := min(int64(64<<10), off)
 		off -= n
 		chunk := make([]byte, n)
 		if _, err := l.f.ReadAt(chunk, off); err != nil && !errors.Is(err, io.EOF) {
-			return nil, err
+			return err
 		}
 		chunk = append(chunk, carry...)
 		lines := bytes.Split(bytes.TrimRight(chunk, "\n"), []byte("\n"))
@@ -229,7 +239,7 @@ func (l *AuditLog) Since(since time.Time) ([]AuditEntry, error) {
 		if off > 0 {
 			carry, start = lines[0], 1
 			if len(carry) > maxAuditLine {
-				return nil, errors.New("audit log line too long")
+				return errors.New("audit log line too long")
 			}
 		} else {
 			carry = nil
@@ -240,25 +250,22 @@ func (l *AuditLog) Since(since time.Time) ([]AuditEntry, error) {
 			}
 			var e AuditEntry
 			if err := json.Unmarshal(lines[i], &e); err != nil {
-				return nil, fmt.Errorf("%w: a line does not parse", ErrAuditChainBroken)
+				return fmt.Errorf("%w: a line does not parse", ErrAuditChainBroken)
 			}
-			if e.Time.Before(since) {
-				return out, nil
-			}
-			out = append(out, e)
+			visit(e)
 		}
 	}
-	return out, nil
+	return nil
 }
 
-// auditEntriesSince is Since for a log this process does not write, which it only reads.
-func auditEntriesSince(path string, since time.Time) ([]AuditEntry, error) {
+// eachAuditEntry is each for a log this process does not write, which it only reads.
+func eachAuditEntry(path string, visit func(AuditEntry)) error {
 	f, err := os.Open(path) //nolint:gosec // G304: an earlier audit log of the same runner
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = f.Close() }()
-	return (&AuditLog{f: f}).Since(since)
+	return (&AuditLog{f: f}).each(visit)
 }
 
 // Close closes the file.

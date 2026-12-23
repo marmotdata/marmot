@@ -59,19 +59,17 @@ func startProcess(ctx context.Context, opts ServeOptions) (*processState, error)
 	}
 	state := &processState{spent: newSpentApprovals(), triggers: newTriggerDispatcher(opts.AuditLog)}
 	if opts.AllowTools && opts.AuditLog != nil {
-		now := time.Now()
-		entries, err := opts.AuditLog.Since(now.Add(-maxApprovalAge - 2*envelopeSkew))
-		if err != nil {
+		n := 0
+		load := func(e AuditEntry) { n += state.spent.load([]AuditEntry{e}, time.Now()) }
+		if err := opts.AuditLog.each(load); err != nil {
 			return nil, fmt.Errorf("reading spent approvals back from the audit log: %w", err)
 		}
 		for _, path := range opts.SpentIn {
-			earlier, err := auditEntriesSince(path, now.Add(-maxApprovalAge-2*envelopeSkew))
-			if err != nil {
+			if err := eachAuditEntry(path, load); err != nil {
 				return nil, fmt.Errorf("reading spent approvals back from %s: %w", path, err)
 			}
-			entries = append(entries, earlier...)
 		}
-		if n := state.spent.load(entries, now); n > 0 {
+		if n > 0 {
 			log.Info().Int("approvals", n).Msg("Approvals spent before the restart stay spent")
 		}
 	}

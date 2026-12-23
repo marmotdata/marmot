@@ -424,10 +424,14 @@ func (ap *ApprovalsPolicy) Describe() string {
 	if ap == nil {
 		return "none: every write that needs approval is refused"
 	}
+	out := "Marmot-signed"
 	if ap.SoleAdmin {
-		return "Marmot-signed, and one admin may approve a tool of the highest risk when nobody else can"
+		out += ", and one admin may approve a tool of the highest risk when nobody else can"
 	}
-	return "Marmot-signed"
+	if ap.Standing {
+		out += ", and a tool that can be undone may run on a standing approval that somebody gave for it on one target"
+	}
+	return out
 }
 
 // approvalNeed is how many distinct people a tool needs and which of them count.
@@ -621,44 +625,41 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 	return out, nil
 }
 
-// spentApprovals remembers every approval digest accepted until it expires, so an approval runs at most once. The audit log holds the same digests, and a restart reads them back, so restarting the process does not make an approval usable again.
+// spentApprovals remembers every approval digest accepted, so an approval runs at most once. None is ever dropped, because a clock that is put back would bring an approval that had expired into force again. The audit log holds the same digests, and a restart reads them back.
 type spentApprovals struct {
 	mu    sync.Mutex
-	spent map[string]time.Time
+	spent map[string]struct{}
 }
 
 func newSpentApprovals() *spentApprovals {
-	return &spentApprovals{spent: map[string]time.Time{}}
+	return &spentApprovals{spent: map[string]struct{}{}}
 }
 
-// claim records digest as spent until expires and reports whether it was not spent already. Expired entries are dropped as it goes, since an expired approval is refused anyway.
-func (s *spentApprovals) claim(digest []byte, expires, now time.Time) bool {
+// claim records digest as spent and reports whether it was not spent already. When it expires and what the clock says make no difference.
+func (s *spentApprovals) claim(digest []byte, _, _ time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for d, t := range s.spent {
-		if now.After(t.Add(envelopeSkew)) {
-			delete(s.spent, d)
-		}
-	}
 	key := hex.EncodeToString(digest)
 	if _, ok := s.spent[key]; ok {
 		return false
 	}
-	s.spent[key] = expires
+	s.spent[key] = struct{}{}
 	return true
 }
 
-// load records the digests of approvals the audit log says were spent and have not yet expired.
+// load records the digests of approvals the audit log says were spent, and returns how many of them could still be in force.
 func (s *spentApprovals) load(entries []AuditEntry, now time.Time) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
 	for _, e := range entries {
-		if e.ApprovalDigest == "" || e.ApprovalExpiresAt == nil || now.After(e.ApprovalExpiresAt.Add(envelopeSkew)) {
+		if e.ApprovalDigest == "" {
 			continue
 		}
-		s.spent[e.ApprovalDigest] = *e.ApprovalExpiresAt
-		n++
+		s.spent[e.ApprovalDigest] = struct{}{}
+		if e.ApprovalExpiresAt != nil && !now.After(e.ApprovalExpiresAt.Add(envelopeSkew)) {
+			n++
+		}
 	}
 	return n
 }
