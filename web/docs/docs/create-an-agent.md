@@ -60,7 +60,7 @@ On the agent's page, select **Run now**, so you see an answer today and not tomo
 </Step>
 <Step title="Read what it found">
 
-The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error from each.
+The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error Marmot recorded for each. For a job that runs in another system, such as an Airflow DAG, the agent needs a tool that reads that system's logs to say why it failed. For Airflow that is **Read a task's log**. See [Change your systems from Ask Marmot](plugin-tools.md) for switching a tool on.
 
 Open the run and then **What it did** to see every step the agent took:
 

@@ -97,12 +97,12 @@ The **Configure** step, filled in:
   size="panel"
 />
 
-The host is `marketplace` because that's the service's name on the Docker Compose network. **Answer queries** is on, so agents and people can also query the sample database through Marmot, read only. See [Query your data](query-data.md).
+The host is `marketplace` because that's the service's name on the Docker Compose network. **Answer queries** is on, so agents and people can also query the sample database through Marmot, read only. Leave **Query Database** empty: queries then run in `marketplace`, the only database on this server that holds tables. See [Query your data](query-data.md).
 
   </Step>
-  <Step title="Run it">
+  <Step title="Watch the first run">
 
-On the pipeline's page, select **Run now**. The run takes a few seconds. When it finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
+The first run starts by itself, because the pipeline answers queries. It takes a few seconds. To run it again later, select **Run now** on the pipeline's page. When the run finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
 
   </Step>
   <Step title="Find a table">

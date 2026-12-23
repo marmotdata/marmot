@@ -51,7 +51,9 @@ Open Ask Marmot and ask in your own words:
 Pause the orders_daily DAG in Airflow
 ```
 
-A card shows what will change. Nothing has happened yet:
+If Ask Marmot says it can't do this, or that the plugin has to be updated, the installed version of the plugin may take changes only from agents. [Ask through an agent](#ask-through-an-agent) instead.
+
+Otherwise a card shows what will change. Nothing has happened yet:
 
 <ThemedImg
   lightSrc="/img/plugin-tools-ask-light.png"
@@ -75,6 +77,16 @@ Select **Undo** on the card, or open the change under **Changes** and select it 
 </Step>
 </Steps>
 
+## Ask through an agent
+
+An agent can use every plugin's tools, whichever version is installed, and can make the change on a schedule too:
+
+1. Open **Agents** and describe the job, such as "When I run it, pause the orders_daily DAG in Airflow". See [Create an agent](create-an-agent.md).
+2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then select **Save agent**.
+3. On the agent's page, select **Run now**.
+
+The change waits under **Changes**, where you approve it and undo it.
+
 ## Check that it worked
 
 Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran. In this one, one person asked and another approved:
@@ -90,7 +102,7 @@ Open **Changes**. The first change says **Undone**, and its **History** shows wh
 
 | What you see | What to do |
 | --- | --- |
-| Ask Marmot says a plugin has to be updated first | Update the plugin under **Settings → Plugins**. |
+| Ask Marmot says it can't make the change, or that a plugin has to be updated first | Check that the tool is switched on, and update the plugin under **Settings → Plugins** if it has an update. If neither helps, [ask through an agent](#ask-through-an-agent). |
 | The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |

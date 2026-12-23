@@ -83,7 +83,7 @@ In Marmot, open **Plugins** and pick your system under **Add a source**:
 1. Enter a **Pipeline name**, such as `warehouse`, and select **Continue**.
 2. Fill in the connection details and select **Check and continue**.
 3. Select **Create pipeline**.
-4. On the pipeline's page, select **Run now**.
+4. A source that answers queries, such as a database, starts its first run by itself. If the pipeline's page says it has not run yet, select **Run now**.
 
   </Step>
   <Step title="Find it in Discover">
