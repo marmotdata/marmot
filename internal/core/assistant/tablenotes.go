@@ -10,14 +10,17 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/marmotdata/plugin-sdk/mrn"
+
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 )
 
 // A query result names the tables it read, but says of each only the catalogue's description, which a plugin such as ClickHouse's leaves empty and puts the table's comment in its metadata instead. gpt-oss summed every record type of a cost table whose comment says to sum only Usage, and gave the person the residue of credits netting off as the day's spend. So after query_data the model reads, beside the result, what the catalogue says each table holds and how to count it, and can query again when that contradicts what it ran. Nothing is run again for it.
 
 // Bounds on the note, which every query_data result carries: a few tables, each in a short paragraph.
 const (
-	maxNoteTables        = 3
+	maxNoteTables        = tablefacts.MaxTables
 	maxNoteRunes         = 600
 	maxNoteColumnComment = 160
 	maxNoteLookups       = 16
@@ -80,13 +83,22 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 		}
 	}
 	var b strings.Builder
+	called := map[string]int{}
 	for _, id := range ids {
-		a, ok := nt.assets[id]
-		if !ok {
-			a = readNoteAsset(ctx, tr, id)
-			nt.assets[id] = a
+		if _, ok := nt.assets[id]; !ok {
+			nt.assets[id] = readNoteAsset(ctx, tr, id)
 		}
-		note := a.note(statement)
+		if a := nt.assets[id]; a != nil {
+			called[strings.ToLower(a.Name)]++
+		}
+	}
+	for _, id := range ids {
+		a := nt.assets[id]
+		if a != nil && called[strings.ToLower(a.Name)] > 1 {
+			// Two schemas can each have an orders, and what is said of one is not true of the other
+			a = a.inFull()
+		}
+		note := a.note(statement, a.facts(statement, failed)...)
 		if columns := a.columns(maxNoteColumns); failed && columns != "" {
 			// A statement that failed over a name is put right from the real ones
 			note = strings.TrimPrefix(note+"\n- The columns of "+catalogueLine(a.Name)+": "+columns, "\n")
@@ -214,6 +226,7 @@ func (nt *noteTables) assetByName(ctx context.Context, tr *transport, source, id
 
 // noteAsset is what a note says of a table, as the catalogue holds it.
 type noteAsset struct {
+	MRN             string            `json:"mrn"`
 	Name            string            `json:"name"`
 	Providers       []string          `json:"providers"`
 	Description     string            `json:"description"`
@@ -231,10 +244,35 @@ func readNoteAsset(ctx context.Context, tr *transport, id string) *noteAsset {
 	return &a
 }
 
-// note is the table's line in the note: what people wrote of it, or else its description, its comment, and its columns' comments, those the statement names first. Empty when the catalogue says nothing of it.
-func (a *noteAsset) note(statement string) string {
+// inFull is the table with its database and schema before its name, as its MRN has them.
+func (a *noteAsset) inFull() *noteAsset {
+	full := *a
+	if m, err := mrn.ParseMRN(a.MRN); err == nil && m.Name != "" {
+		full.Name = m.Name
+	}
+	return &full
+}
+
+// facts is what one row of the table is and what its columns point to, as far as the statement bears on it. One that failed is answered with every column and what it points to, so there only the key is left to say.
+func (a *noteAsset) facts(statement string, failed bool) []string {
+	if a == nil {
+		return nil
+	}
+	t := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
+	if failed {
+		t.References = nil
+	}
+	return t.Lines(statement, tablefacts.Room)
+}
+
+// note is the table's part of the note: what people wrote of it, or else its description, its comment, and its columns' comments, those the statement names first, with each of facts on a line below. Empty when the catalogue says nothing of it.
+func (a *noteAsset) note(statement string, facts ...string) string {
 	if a == nil {
 		return ""
+	}
+	below := ""
+	for _, f := range facts {
+		below += "\n  " + f
 	}
 	about, room := catalogueLine(a.UserDescription), maxNoteRunes
 	if about == "" {
@@ -252,8 +290,9 @@ func (a *noteAsset) note(statement string) string {
 		}
 		about += truncate(comment, maxNoteRunes)
 	}
+	room -= utf8.RuneCountInString(below)
 	columns := columnComments(a.Schema, statement)
-	if about == "" && columns == "" {
+	if about == "" && columns == "" && below == "" {
 		return ""
 	}
 	line := "- " + catalogueLine(a.Name)
@@ -261,11 +300,11 @@ func (a *noteAsset) note(statement string) string {
 		line += ": " + about
 	}
 	if columns != "" {
-		// What the columns hold keeps up to a quarter of the line
+		// What the columns hold keeps up to a quarter of the line, and a cut adds a character
 		columns = " Columns: " + columns
-		line = truncate(line, room-min(utf8.RuneCountInString(columns), room/4)) + columns
+		line = truncate(line, room-1-min(utf8.RuneCountInString(columns), room/4)) + columns
 	}
-	return truncate(line, room)
+	return truncate(line, room) + below
 }
 
 // columns is every column of the table as "name type", and "-> table.column" when it is a foreign key, within limit characters and with the names before the keys, or empty when the catalogue has none.
@@ -303,37 +342,11 @@ func columnComments(schema map[string]string, statement string) string {
 			continue
 		}
 		entry := fmt.Sprintf("%s: %s", catalogueLine(c.Name), truncate(catalogueLine(c.Comment), maxNoteColumnComment))
-		if namesColumn(words, strings.ToLower(c.Name)) {
+		if tablefacts.Names(words, strings.ToLower(c.Name)) {
 			used = append(used, entry)
 		} else {
 			rest = append(rest, entry)
 		}
 	}
 	return strings.Join(append(used, rest...), "; ")
-}
-
-// namesColumn reports whether a lowercased statement names a column as a word of its own.
-func namesColumn(statement, column string) bool {
-	if column == "" {
-		return false
-	}
-	for i := 0; ; {
-		j := strings.Index(statement[i:], column)
-		if j < 0 {
-			return false
-		}
-		start, end := i+j, i+j+len(column)
-		if !wordByte(statement, start-1) && !wordByte(statement, end) {
-			return true
-		}
-		i = start + 1
-	}
-}
-
-func wordByte(s string, i int) bool {
-	if i < 0 || i >= len(s) {
-		return false
-	}
-	r, _ := utf8.DecodeRuneInString(s[i:])
-	return r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z'
 }
