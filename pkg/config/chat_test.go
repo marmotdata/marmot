@@ -76,6 +76,7 @@ func TestAMisplacedChatTokenIsNotPrinted(t *testing.T) {
 		"chat: [" + fakeBotToken + "]\n":                                                            "chat",
 		"chat: " + fakeBotToken + "\n":                                                              "chat",
 		"chat:\n  enabled: " + fakeBotToken + "\n":                                                  "chat.enabled",
+		"chat:\n  approve_from_chat: " + fakeBotToken + "\n":                                        "chat.approve_from_chat",
 	} {
 		_, err := loadChat(t, yaml)
 		require.Error(t, err, yaml)
@@ -106,4 +107,19 @@ func TestTokenEnvNamesIncludeEntriesThatAreNotValid(t *testing.T) {
 	c, err := loadChat(t, "chat:\n  connections:\n    - bot_token_env: NOTHING_ELSE_SET\n      app_token_env: APP\n    - bot_token_path: /token\n      bot_token_env: FLAT\n")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"FLAT", "NOTHING_ELSE_SET", "APP"}, c.TokenEnvNames())
+}
+
+func TestApprovingFromChatIsLeftToTheConsoleUnlessSet(t *testing.T) {
+	c, err := loadChat(t, "chat:\n  enabled: true\n")
+	require.NoError(t, err)
+	assert.Nil(t, c.ApproveFromChat)
+	c, err = loadChat(t, "chat:\n  approve_from_chat: false\n")
+	require.NoError(t, err)
+	require.NotNil(t, c.ApproveFromChat)
+	assert.False(t, *c.ApproveFromChat)
+	t.Setenv("MARMOT_CHAT_APPROVE_FROM_CHAT", "true")
+	c, err = loadChat(t, "chat:\n  approve_from_chat: false\n")
+	require.NoError(t, err)
+	require.NotNil(t, c.ApproveFromChat)
+	assert.True(t, *c.ApproveFromChat)
 }

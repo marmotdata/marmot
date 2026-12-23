@@ -46,6 +46,8 @@ type ChatConfig struct {
 	// Enabled lets Marmot post to chat and listen there. Bots can be connected in the console unless it is off.
 	Enabled     bool            `mapstructure:"enabled"`
 	Connections []ChatBotConfig `mapstructure:"connections"`
+	// ApproveFromChat lets people approve changes from a direct message in chat. Nil leaves it to the console, where it is on unless an administrator turns it off; one that is set wins over the console.
+	ApproveFromChat *bool `mapstructure:"approve_from_chat"`
 }
 
 // TokenEnvNames are the environment variables the section names as holding a token, whether or not the rest of an entry is valid or the variable is set.
@@ -68,6 +70,7 @@ func bindChatEnv(v *viper.Viper) {
 		_ = v.BindEnv("chat." + t.Field(i).Tag.Get("mapstructure"))
 	}
 	_ = v.BindEnv("chat.enabled")
+	_ = v.BindEnv("chat.approve_from_chat")
 }
 
 // checkChatShape refuses what the decoder's own error would print, since it may be a token written in the wrong place.
@@ -75,8 +78,14 @@ func checkChatShape(v *viper.Viper) error {
 	if err := checkConnectionsShape(v, "chat"); err != nil {
 		return err
 	}
-	if _, err := strconv.ParseBool(fmt.Sprint(v.Get("chat.enabled"))); err != nil {
-		return fmt.Errorf("chat.enabled: must be true or false")
+	for _, name := range []string{"chat.enabled", "chat.approve_from_chat"} {
+		value := v.Get(name)
+		if value == nil {
+			continue
+		}
+		if _, err := strconv.ParseBool(fmt.Sprint(value)); err != nil {
+			return fmt.Errorf("%s: must be true or false", name)
+		}
 	}
 	return nil
 }
