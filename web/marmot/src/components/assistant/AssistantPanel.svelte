@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import '@marmotdata/elements/chat-panel.js';
 	import '@marmotdata/elements/chat-message.js';
 	import '@marmotdata/elements/chat-step.js';
@@ -42,6 +43,13 @@
 	let { pageTitle = '' }: { pageTitle?: string } = $props();
 
 	let panel = $state<MmChatPanel>();
+
+	// On a phone the panel covers the page, so a link followed from it would seem to do nothing
+	afterNavigate(({ type }) => {
+		const covers =
+			panel && panel.getBoundingClientRect().width >= document.documentElement.clientWidth;
+		if (type === 'link' && covers) assistant.hide();
+	});
 	let usePage = $state(true);
 
 	const context = $derived(pageContext(page.route.id, page.params, page.url, pageTitle));
