@@ -202,7 +202,7 @@ func (a *noteAsset) column(name string) (asset.SchemaColumn, bool) {
 
 // isText reports whether a column holds text a condition can be on. One that holds many values, or is within one that does, cannot be compared or grouped by.
 func isText(c asset.SchemaColumn) bool {
-	return textType.MatchString(c.Type) && !strings.HasPrefix(c.Type, "array of ") && !strings.Contains(c.Name, "[].")
+	return textType.MatchString(c.Type) && !manyType.MatchString(c.Type) && !strings.Contains(c.Name, "[].")
 }
 
 func (a *noteAsset) allColumns() []asset.SchemaColumn {
@@ -357,6 +357,8 @@ func dayOf(v sqlValue) (day time.Time, bare, ok bool) {
 var (
 	momentType = regexp.MustCompile(`(?i)timestamp|datetime`)
 	textType   = regexp.MustCompile(`(?i)char|text|string|clob`)
+	// manyType is a type that holds several values, in the words of any database.
+	manyType = regexp.MustCompile(`(?i)\barray\b|\[\d*\]|^(?:map|struct|row|tuple|record|list|set|nested|object)\b`)
 )
 
 // stopsShort is a question that names a day, a date or a number of days, or whose period ends before its month does.
@@ -1083,7 +1085,7 @@ func (r *reading) unnamed(ctx context.Context, tr *transport, asked string, colu
 		}
 		names := a.allColumns()
 		i := slices.IndexFunc(names, func(c asset.SchemaColumn) bool {
-			return nameColumn.MatchString(c.Name) && (c.Type == "" || isText(c))
+			return nameColumn.MatchString(c.Name) && !strings.Contains(c.Name, ".") && (c.Type == "" || isText(c))
 		})
 		if i < 0 {
 			continue

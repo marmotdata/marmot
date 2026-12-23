@@ -1,15 +1,17 @@
 package asset
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 )
 
 // Bounds on what is read out of one nested schema document, past what a person would model: it is whatever a source holds, and a type that refers to itself has no end.
 const (
-	maxSchemaDepth  = 6
+	maxSchemaDepth  = 12
 	maxSchemaFields = 1000
 	maxSchemaSteps  = 10000
 )
@@ -31,22 +33,20 @@ func Columns(schema map[string]string) []SchemaColumn {
 	seen := map[string]bool{}
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
 		raw := strings.TrimSpace(schema[key])
-		if strings.HasPrefix(raw, "[") {
+		var doc any
+		if raw != "" && (raw[0] == '[' || raw[0] == '{') && json.Unmarshal([]byte(raw), &doc) == nil {
+			list, isList := doc.([]any)
 			// MongoDB keeps a collection's indexes, which have names as well, beside its columns.
-			if key == "indexes" {
+			if isList && key == "indexes" {
 				continue
 			}
-			if columns := listedColumns(raw); len(columns) > 0 {
-				listed = append(listed, columns...)
-				continue
-			}
-		}
-		var doc map[string]any
-		if strings.HasPrefix(raw, "{") && json.Unmarshal([]byte(raw), &doc) == nil {
-			r := fieldReader{root: doc}
-			r.within("", doc, 0)
-			if len(r.out) > 0 {
-				for _, c := range r.out {
+			if isList && !isRecords(list) {
+				if columns := listedColumns(raw); len(columns) > 0 {
+					listed = append(listed, columns...)
+					continue
+				}
+			} else if fields := readFields(doc); len(fields) > 0 {
+				for _, c := range fields {
 					// The answers of an API describe the same field one after another.
 					if id := c.Name + "\x00" + c.Type; !seen[id] {
 						seen[id] = true
@@ -55,8 +55,8 @@ func Columns(schema map[string]string) []SchemaColumn {
 				}
 				continue
 			}
-			if typ, _ := doc["type"].(string); typ != "" {
-				bare = append(bare, SchemaColumn{Name: key, Type: typ, Comment: firstText(doc, "description")})
+			if one, _ := doc.(map[string]any); firstText(one, "type") != "" {
+				bare = append(bare, SchemaColumn{Name: key, Type: firstText(one, "type"), Comment: firstText(one, "description")})
 				continue
 			}
 		}
@@ -114,26 +114,63 @@ func firstText(m map[string]any, keys ...string) string {
 
 // fieldReader collects the fields of one JSON Schema or Avro document.
 type fieldReader struct {
-	root  map[string]any
-	out   []SchemaColumn
+	root any
+	out  []SchemaColumn
+	// named are the Avro types the document defines, which it uses again by name.
+	named map[string]map[string]any
+	// refs is where each reference of the document leads, and been the objects already read under a name.
+	refs  map[string]map[string]any
+	been  map[visit]bool
 	steps int
 }
 
-func (r *fieldReader) add(c SchemaColumn, inside any, depth int) {
-	if len(r.out) < maxSchemaFields {
-		r.out = append(r.out, c)
-		r.within(c.Name+".", inside, depth+1)
+type visit struct {
+	above  string
+	object uintptr
+}
+
+func readFields(doc any) []SchemaColumn {
+	r := fieldReader{root: doc, named: map[string]map[string]any{}, refs: map[string]map[string]any{}, been: map[visit]bool{}}
+	r.define(doc)
+	r.within("", doc, nil, 0)
+	return r.out
+}
+
+// define keeps every Avro type of a document that has a name, by it and by its full name.
+func (r *fieldReader) define(node any) {
+	switch n := node.(type) {
+	case []any:
+		for _, one := range n {
+			r.define(one)
+		}
+	case map[string]any:
+		if name := firstText(n, "name"); name != "" && slices.Contains([]string{"record", "error", "enum", "fixed"}, firstText(n, "type")) {
+			r.named[name] = n
+			if space := firstText(n, "namespace"); space != "" {
+				r.named[space+"."+name] = n
+			}
+		}
+		for _, one := range n {
+			r.define(one)
+		}
 	}
 }
 
-// within adds the fields node holds, each named after above: those of a record or an object, or of what an array or a union is made of.
-func (r *fieldReader) within(above string, node any, depth int) {
-	if r.steps++; depth > maxSchemaDepth || r.steps > maxSchemaSteps {
+func (r *fieldReader) full() bool { return len(r.out) >= maxSchemaFields || r.steps > maxSchemaSteps }
+
+func (r *fieldReader) add(c SchemaColumn, inside any, depth int) {
+	r.out = append(r.out, c)
+	r.within(c.Name+".", inside, nil, depth+1)
+}
+
+// within adds the fields node holds, each named after above: those of a record or an object, or of what an array or a union is made of. required are the fields that the object node is a part of says must be there.
+func (r *fieldReader) within(above string, node any, required []any, depth int) {
+	if r.steps++; depth > maxSchemaDepth || r.full() {
 		return
 	}
 	if union, ok := node.([]any); ok {
 		for _, one := range union {
-			r.within(above, one, depth+1)
+			r.within(above, one, required, depth+1)
 		}
 		return
 	}
@@ -141,13 +178,31 @@ func (r *fieldReader) within(above string, node any, depth int) {
 	if n == nil {
 		return
 	}
+	here := visit{above, reflect.ValueOf(n).Pointer()}
+	if r.been[here] {
+		return
+	}
+	r.been[here] = true
+
+	own, _ := n["required"].([]any)
+	required = slices.Concat(required, own)
 	if properties, ok := n["properties"].(map[string]any); ok {
-		required, _ := n["required"].([]any)
+		must := map[string]bool{}
+		for _, name := range required {
+			if name, ok := name.(string); ok {
+				must[name] = true
+			}
+		}
 		for _, name := range slices.Sorted(maps.Keys(properties)) {
+			if r.full() {
+				return
+			}
 			p := r.resolve(properties[name])
 			typ, null := r.jsonType(p, depth)
-			nullable := null || !slices.Contains(required, any(name))
-			c := SchemaColumn{Name: above + name, Type: typ, Comment: firstText(p, "description"), Nullable: &nullable}
+			nullable := null || !must[name]
+			// A reference may have a description of its own beside it
+			at, _ := properties[name].(map[string]any)
+			c := SchemaColumn{Name: above + name, Type: typ, Comment: cmp.Or(firstText(at, "description"), firstText(p, "description")), Nullable: &nullable}
 			if stated := statedType(c.Comment); stated != "" {
 				c.Type, c.Comment = stated, ""
 			}
@@ -161,33 +216,52 @@ func (r *fieldReader) within(above string, node any, depth int) {
 			if name == "" {
 				continue
 			}
-			typ, nullable := avroType(field["type"], depth)
+			if r.full() {
+				return
+			}
+			typ, nullable := r.avroType(field["type"], depth)
 			r.add(SchemaColumn{Name: above + name, Type: typ, Comment: firstText(field, "doc", "description"), Nullable: &nullable}, field["type"], depth)
 		}
 	}
-	if parts, ok := n["allOf"].([]any); ok {
-		r.within(above, parts, depth)
+	for _, key := range []string{"allOf", "anyOf", "oneOf"} {
+		if parts, ok := n[key].([]any); ok {
+			r.within(above, parts, required, depth)
+		}
 	}
-	r.within(above, n["type"], depth+1)
+	// AsyncAPI wraps a schema of another kind than its own with the name of its format.
+	if firstText(n, "schemaFormat") != "" {
+		r.within(above, n["schema"], nil, depth+1)
+	}
+	r.within(above, n["type"], nil, depth+1)
 	each := above
 	if name, ok := strings.CutSuffix(above, "."); ok {
 		each = name + "[]."
 	}
-	r.within(each, n["items"], depth+1)
-	r.within(each, n["values"], depth+1)
+	r.within(each, n["items"], nil, depth+1)
+	r.within(each, n["values"], nil, depth+1)
 }
 
-// resolve is node, or what it refers to within the same document. nil when it is no object.
+// resolve is node, or what it refers to within the same document or by an Avro name. nil when it is no object.
 func (r *fieldReader) resolve(node any) map[string]any {
+	if name, ok := node.(string); ok {
+		return r.named[name]
+	}
 	n, _ := node.(map[string]any)
 	for range maxSchemaDepth {
-		path, ok := strings.CutPrefix(firstText(n, "$ref"), "#/")
+		ref := firstText(n, "$ref")
+		path, ok := strings.CutPrefix(ref, "#/")
 		if !ok {
 			return n
 		}
-		at := r.root
-		for part := range strings.SplitSeq(path, "/") {
-			at, _ = at[strings.NewReplacer("~1", "/", "~0", "~").Replace(part)].(map[string]any)
+		at, known := r.refs[ref]
+		if !known {
+			at, _ = r.root.(map[string]any)
+			for part := range strings.SplitSeq(path, "/") {
+				if at, _ = at[strings.NewReplacer("~1", "/", "~0", "~").Replace(part)].(map[string]any); at == nil {
+					break
+				}
+			}
+			r.refs[ref] = at
 		}
 		if at == nil {
 			return n
@@ -199,32 +273,41 @@ func (r *fieldReader) resolve(node any) map[string]any {
 
 // jsonType is a JSON Schema property's type in the words a table's column has, and whether it may be null.
 func (r *fieldReader) jsonType(p map[string]any, depth int) (typ string, null bool) {
-	switch t := p["type"].(type) {
-	case string:
-		typ = t
-	case []any:
-		var types []string
-		for _, one := range t {
-			if s, _ := one.(string); s == "null" {
-				null = true
-			} else if s != "" {
-				types = append(types, s)
-			}
-		}
-		typ = strings.Join(types, " or ")
-	default:
-		if p["properties"] != nil || p["allOf"] != nil {
-			typ = "object"
+	if r.steps++; depth > maxSchemaDepth || r.full() {
+		return "", false
+	}
+	var types []string
+	join := func(t string, isNull bool) {
+		null = null || isNull || t == "null"
+		if t != "" && t != "null" && !slices.Contains(types, t) {
+			types = append(types, t)
 		}
 	}
+	switch t := p["type"].(type) {
+	case string:
+		join(t, false)
+	case []any:
+		for _, one := range t {
+			s, _ := one.(string)
+			join(s, false)
+		}
+	default:
+		for _, key := range []string{"allOf", "anyOf", "oneOf"} {
+			parts, _ := p[key].([]any)
+			for _, one := range parts {
+				join(r.jsonType(r.resolve(one), depth+1))
+			}
+		}
+		if len(types) == 0 && p["properties"] != nil {
+			join("object", false)
+		}
+	}
+	typ = strings.Join(types, " or ")
 	switch {
-	case typ == "array" && depth < maxSchemaDepth:
+	case typ == "array":
 		item := r.resolve(p["items"])
 		of, _ := r.jsonType(item, depth+1)
-		if stated := statedType(firstText(item, "description")); stated != "" {
-			of = stated
-		}
-		if of != "" {
+		if of = cmp.Or(statedType(firstText(item, "description")), of); of != "" {
 			typ += " of " + of
 		}
 	case typ == "string" && firstText(p, "contentEncoding") == "base64":
@@ -257,17 +340,20 @@ func statedType(description string) string {
 }
 
 // avroType is an Avro field's type, and whether it may be null.
-func avroType(t any, depth int) (typ string, null bool) {
-	if depth > maxSchemaDepth {
+func (r *fieldReader) avroType(t any, depth int) (typ string, null bool) {
+	if r.steps++; depth > maxSchemaDepth || r.full() {
 		return "", false
 	}
 	switch t := t.(type) {
 	case string:
+		if n := r.named[t]; n != nil {
+			return firstText(n, "type"), false
+		}
 		return t, t == "null"
 	case []any:
 		var types []string
 		for _, one := range t {
-			if s, isNull := avroType(one, depth+1); isNull {
+			if s, isNull := r.avroType(one, depth+1); isNull {
 				null = true
 			} else if s != "" {
 				types = append(types, s)
@@ -278,13 +364,13 @@ func avroType(t any, depth int) (typ string, null bool) {
 		if logical := firstText(t, "logicalType"); logical != "" {
 			return logical, false
 		}
-		inner, _ := avroType(t["type"], depth+1)
+		inner, _ := r.avroType(t["type"], depth+1)
 		of := ""
 		switch inner {
 		case "array":
-			of, _ = avroType(t["items"], depth+1)
+			of, _ = r.avroType(t["items"], depth+1)
 		case "map":
-			of, _ = avroType(t["values"], depth+1)
+			of, _ = r.avroType(t["values"], depth+1)
 		}
 		if of != "" {
 			inner += " of " + of
@@ -292,4 +378,13 @@ func avroType(t any, depth int) (typ string, null bool) {
 		return inner, false
 	}
 	return "", false
+}
+
+// isRecords reports whether a JSON list is the Avro records a topic may carry, and not columns.
+func isRecords(list []any) bool {
+	return slices.ContainsFunc(list, func(one any) bool {
+		record, _ := one.(map[string]any)
+		_, ok := record["fields"].([]any)
+		return ok && firstText(record, "type") == "record"
+	})
 }
