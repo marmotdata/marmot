@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '@marmotdata/elements/combobox.js';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -119,7 +119,14 @@
 				// The field changes into a list, which would take the cursor from someone typing in it
 				const here = !!modelField?.contains(document.activeElement);
 				offered = here && model.trim() ? { ...found, models: [] } : found;
-				if (!model.trim() || model === guessed) model = guessed = found.suggested ?? '';
+				if (!model.trim() || model === guessed) {
+					model = guessed = found.suggested ?? '';
+					// Yes was said of the address before this model was known
+					if (vouched && /cloud/i.test(model)) {
+						location = '';
+						vouched = false;
+					}
+				}
 				if (here && offered.models.length)
 					void tick().then(() => modelField?.querySelector('mm-combobox')?.focus());
 			})
@@ -202,11 +209,15 @@
 			? JSON.stringify({ base_url: withScheme(baseURL), model: model.trim() })
 			: ''
 	);
+	let guessedAt = '';
 	// A suggestion is only a help, so without one the form says what it says of any address
 	$effect(() => {
 		const asked = address;
-		suggestion = null;
-		guessing = !!asked;
+		// A model filled in for the same address changes the suggestion at most, so the question stays where it is
+		const at = asked && JSON.parse(asked).base_url;
+		if (!asked || at !== guessedAt) suggestion = null;
+		guessedAt = at;
+		guessing = !!asked && !untrack(() => suggestion);
 		if (!asked) return;
 		const stop = new AbortController();
 		const wait = setTimeout(async () => {
