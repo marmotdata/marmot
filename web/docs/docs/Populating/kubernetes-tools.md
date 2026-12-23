@@ -251,6 +251,7 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | An approved change fails with `denied request` from the admission policy | The change touches more than the tool may, or the object lacks a label in `selector`. |
 | A change is refused because the object is managed by something else | Make it where the refusal says. See [Change a managed workload](#change-a-managed-workload). |
 | `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
+| The run warns `The plugin may not get …` or `The plugin may not list …` | Upgrade the chart with `discovery.enabled=true`. |
 | A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
 ## Next steps

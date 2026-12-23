@@ -22,6 +22,8 @@ type JobRun struct {
 	AssetsDeleted      int     `json:"assets_deleted"`
 	LineageCreated     int     `json:"lineage_created"`
 	DocumentationAdded int     `json:"documentation_added"`
+	// Warnings are what a run that went through could not read or had to work around.
+	Warnings []string `json:"warnings"`
 }
 
 // Done reports whether the run has stopped.
