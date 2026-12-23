@@ -11,6 +11,7 @@
     "timescale.go applyAggregateMetadata: continuous_aggregate, timescaledb_version, materialized_only, compression_enabled, source_hypertable, materialization_hypertable; finalized and policies only when present",
     "client.go discoverColumns: pluginsdk.Column JSON with format_type, is_nullable, is_primary_key (omitted when false), description, default_expression (pg_get_expr); identity and is_generated omitted when unset",
     "client.go discoverForeignKeys: FOREIGN_KEY from pg_constraint with both schemas outside the internal ones, so the chunk copies of the key are not edges",
+    "client.go discoverForeignKeys + foreignkeys.go: the foreign_keys metadata lists each table's keys by constraint name, with the columns in the key's order, in the PostgreSQL plugin's shape; an unnamed key is called <table>_<columns>_fkey",
     "timescale.go viewLineage: VIEW_OF from the aggregate's source hypertable and from each discovered relation named after FROM/JOIN, with plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 postgres-parser column lineage over the catalog's original aggregate query; a renamed column is 'expression' with the postgres parser (seen in the cockroachdb run)",
     "Vendor facts (extension version 2.32.2, no is_distributed or finalized columns in this version, chunk count 2 from fixed timestamps, view definitions, materialization hypertable name, database comments and collations) read from the seeded fixture before the plugin's first run",
     "2026-12-19: fixture moved from timescale/timescaledb latest-pg17 (2.32.2 on PostgreSQL 17) to 2.32.3-pg18; timescaledb_version is the extension version the image tag names (pg_extension.extversion), so it follows the tag to 2.32.3. Everything else is unchanged: the plugin reads primary and foreign keys from pg_constraint filtered by contype p and f, so the NOT NULL constraints PostgreSQL 18 now records there (contype n) add no rows, nullability still comes from pg_attribute.attnotnull, and the image keeps LANG=en_US.utf8 so collate and ctype stay the same",
@@ -52,6 +53,9 @@
       "description": "TimescaleDB hypertable public.conditions in database tsshop",
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "conditions_device_id_fkey", "columns": ["device_id"], "referenced_table": "public.devices", "referenced_columns": ["id"]}
+        ],
         "database": "tsshop",
         "schema": "public",
         "table_name": "conditions",

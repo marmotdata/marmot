@@ -247,10 +247,11 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 	lineages = append(lineages, viewLineage(ctx, s.config, objects, ts)...)
 
 	if s.config.DiscoverForeignKeys {
-		fkLineages, err := s.discoverForeignKeys(ctx, dbName)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx, dbName)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign key relationships")
 		} else {
+			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}

@@ -4,6 +4,8 @@ TimescaleDB is a PostgreSQL extension, so assets are filed under the `PostgreSQL
 
 Objects in TimescaleDB's internal schemas (`_timescaledb_internal`, `_timescaledb_catalog`, `_timescaledb_config`, `_timescaledb_cache`, `timescaledb_information` and `timescaledb_experimental`) are skipped. They hold chunk tables and catalog views, and one busy hypertable puts thousands of chunks there.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
 ## Required permissions
 
 The user needs read access to the catalog and to the tables being described:

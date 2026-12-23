@@ -442,7 +442,7 @@ func (s *Source) discoverColumns(ctx context.Context) (map[string][]column, erro
 // than information_schema because TimescaleDB copies a hypertable's
 // constraints onto every chunk, and the chunks are filtered out here by
 // schema.
-func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
@@ -451,7 +451,16 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 			sn.nspname AS source_schema,
 			sc.relname AS source_table,
 			tn.nspname AS target_schema,
-			tc.relname AS target_table
+			tc.relname AS target_table,
+			con.conname AS name,
+			ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
+			      JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+			      ORDER BY k.position) AS source_columns,
+			ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
+			      JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+			      ORDER BY k.position) AS target_columns,
+			EXISTS (SELECT 1 FROM pg_catalog.pg_constraint original
+			        WHERE original.oid = (to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
 		FROM pg_catalog.pg_constraint con
 		JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
 		JOIN pg_catalog.pg_namespace sn ON sn.oid = sc.relnamespace
@@ -463,35 +472,45 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 		query += " AND " + schemaFilterSQL("sn.nspname")
 		query += " AND " + schemaFilterSQL("tn.nspname")
 	}
-	query += " LIMIT 1000"
+	query += " ORDER BY con.conname, 1, 2, 3, 4"
 
 	rows, err := s.pool.Query(queryCtx, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	seen := make(map[string]struct{})
 
 	for rows.Next() {
-		var sourceSchema, sourceTable, targetSchema, targetTable string
-		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
+		var (
+			sourceSchema, sourceTable, targetSchema, targetTable string
+			key                                                  tableKey
+			isCopy                                               bool
+		)
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable, &key.Name, &key.Columns, &key.ReferencedColumns, &isCopy); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
 
 		sourceMRN := assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable)
 		targetMRN := assetMRN(s.config, "Table", dbName, targetSchema, targetTable)
+		// A key to a partitioned table has a copy for each partition, which the server adds.
+		if !isCopy {
+			key.ReferencedTable = targetSchema + "." + targetTable
+			keys[sourceMRN] = append(keys[sourceMRN], key)
+		}
 		if sourceMRN == targetMRN {
 			continue
 		}
 
-		key := sourceMRN + ":" + targetMRN
-		if _, exists := seen[key]; exists {
+		pair := sourceMRN + ":" + targetMRN
+		if _, exists := seen[pair]; exists {
 			continue
 		}
-		seen[key] = struct{}{}
+		seen[pair] = struct{}{}
 
 		log.Debug().
 			Str("source", sourceSchema+"."+sourceTable).
@@ -506,10 +525,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 // columnCounts counts the columns of every user object, so statistics do not
