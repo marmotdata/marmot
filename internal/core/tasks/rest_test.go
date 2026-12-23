@@ -196,6 +196,27 @@ func TestAFallbackTheLimitDoesNotCoverRestsNobody(t *testing.T) {
 	assert.Len(t, h.report.runs, 1, "it failed, and its owner is told so")
 }
 
+// One that spent the rest of it part-way is stopped by the limit, whatever became of the run model before.
+func TestAFallbackThatSpendsTheLimitRestsItsAgent(t *testing.T) {
+	h, in, task := resting(t, 100)
+	ctx := t.Context()
+	spare := &scripted{replies: []func(llm.Turn) *llm.Reply{func(turn llm.Turn) *llm.Reply {
+		_, err := h.svc.store.db.Exec(ctx, `UPDATE model_usage SET cost_usd = 5000 WHERE task_id = $1`, task.ID)
+		assert.NoError(t, err)
+		return reply(toolCall("c1", "search_catalog", map[string]any{"query": "orders"}))(turn)
+	}}}
+	h.models.connect("spare", spare, modelconn.LocationExternal, new(1000.0))
+	in.FallbackModelConnectionID, in.MonthlyBudgetUSD = "spare", new(1000.0)
+	task, err := h.svc.Update(ctx, h.alice, task.ID, in)
+	require.NoError(t, err)
+	h.model.err = ranOut("")
+	run := h.queued(t, task)
+	require.Len(t, spare.turns, 1)
+	assert.Equal(t, agent.CodeBudgetReached, run.ErrorCode, run.Error)
+	assert.Empty(t, h.report.runs)
+	assert.Len(t, h.report.titles, 1)
+}
+
 // What another call still holds of the limit, as one does that a crash cut short, is given back by itself.
 func TestWhatIsOnlyReservedRestsNobody(t *testing.T) {
 	h, in, task := resting(t, 100)

@@ -139,9 +139,11 @@ func (r *run) notAnswered(err error) *Failure {
 		slot     *modelconn.SlotError
 		unpriced *modelconn.UnpricedError
 		fallback *modelconn.FallbackError
+		budget   *modelusage.BudgetError
 	)
 	switch {
-	case errors.As(err, &fallback):
+	// A fallback that costs more than is left says nothing about the run model, unless the budget is spent
+	case errors.As(err, &fallback) && (!errors.As(err, &budget) || budget.SpentUSD < budget.BudgetUSD):
 		log.Warn().Str("error", modelconn.Cause(err)).Str("task", r.cfg.TaskName).Msg("task model and its fallback failed")
 		return &Failure{Code: CodeModelError, Message: "the run could not go on: " + strings.TrimSuffix(err.Error(), ".")}
 	case errors.Is(err, modelusage.ErrBudgetReached):
