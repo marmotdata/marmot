@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/evals/seeds"
+	"github.com/marmotdata/marmot/internal/evals/spend"
 )
 
 // said is a turn of a run by hand: what the person who asked saw, and their verdict. Where a check and that verdict differ, the check is what is wrong unless Differs says why.
@@ -531,4 +532,9 @@ func TestAChangeIsReadFromItsCase(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, &expectChange{Kind: "tag", On: "ropes", Value: "worn"}, cases[0].ExpectChange)
 	require.False(t, *cases[0].ExpectAgent)
+}
+
+func TestARunIsCutShortOnlyByTheLimit(t *testing.T) {
+	require.True(t, cutShort([]step{{Text: "19"}, {Error: spend.ErrSpent.Error(), Unsent: true}}))
+	require.False(t, cutShort([]step{{Text: "19"}, {Error: "503 overloaded"}, {Error: "error parsing tool call", Garbled: true}}))
 }

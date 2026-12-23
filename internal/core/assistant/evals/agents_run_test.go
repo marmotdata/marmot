@@ -33,6 +33,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/evals/report"
 	"github.com/marmotdata/marmot/internal/evals/seeds"
+	"github.com/marmotdata/marmot/internal/evals/spend"
 )
 
 // TestAgentEval runs the agents' cases of one business: agents drafted from a sentence, and agents given instructions and run, both through Marmot's own API as a person would, each result read back from its queries. Nothing an agent asks for is approved, and every agent, webhook and pipeline it makes is deleted again. It takes a stack that was brought up with the same model, since it is the server that asks the model:
@@ -95,7 +96,7 @@ func TestAgentEval(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	spent := &spending{pricing: launch.prices}
+	spent := &spend.Spending{Pricing: launch.prices}
 	inARow := 0
 cases:
 	for at, c := range cases {
@@ -112,9 +113,9 @@ cases:
 			if dayOver() {
 				break cases
 			}
-			if spent.refuse() != nil {
+			if spent.Refuse() != nil {
 				meta.NotRun = left
-				say(t, launch.secret, "stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent.total(), left)
+				say(t, launch.secret, "stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent.Total(), left)
 				break cases
 			}
 			for attempt := 0; ; attempt++ {
@@ -126,9 +127,12 @@ cases:
 					save()
 					t.Fatalf("stopping, and these results count for nothing: %s: %v", c.ID, err)
 				}
-				script := agentScript{Case: c.ID, Run: i + 1, Model: launch.api.Model, Seconds: time.Since(start).Seconds(), Retried: attempt > 0, Usage: used, USD: spent.cost(used.tokens()), Did: got}
-				spent.count(used)
-				meta.USD = spent.total()
+				script := agentScript{Case: c.ID, Run: i + 1, Model: launch.api.Model, Seconds: time.Since(start).Seconds(), Retried: attempt > 0, Usage: used, USD: spent.Cost(used.tokens()), Did: got}
+				// A run that never reached the model used nothing, which is not the same as an API that does not say
+				if used.Input > 0 || used.Output > 0 {
+					spent.Add(used.tokens())
+				}
+				meta.USD = spent.Total()
 				if failed := got.apiFailed(); failed != "" && attempt == 0 {
 					say(t, launch.secret, "%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
 					meta.AskedAgain++
@@ -158,14 +162,14 @@ cases:
 				save()
 				if r.CutShort {
 					say(t, launch.secret, "%s run %d: cut short at the spending limit, so it counts for nothing", c.ID, r.Run)
-					spent.stop()
+					spent.Stop()
 					break
 				}
 				say(t, launch.secret, "%s run %d: pass=%v steps=%d tokens=%d/%d $%.4f %v %v", c.ID, r.Run, r.Passed, r.Steps, r.Input, r.Output, r.USD, r.Problems, r.Notes)
 				break
 			}
-			if errors.Is(spent.refuse(), errUnmetered) {
-				meta.Invalid = errUnmetered.Error()
+			if errors.Is(spent.Refuse(), spend.ErrUnmetered) {
+				meta.Invalid = spend.ErrUnmetered.Error()
 			} else {
 				meta.Invalid = report.TurnedAway(meta.AskedAgain, inARow, len(cases)*launch.runs)
 			}
@@ -177,7 +181,7 @@ cases:
 	}
 	meta.Finished = true
 	save()
-	logTable(t, launch.secret, launch.api.Model, asChats(cases), results, spent.total())
+	logTable(t, launch.secret, launch.api.Model, asChats(cases), results, spent.Total())
 	say(t, launch.secret, "runs asked again after the model's API failed: %d", meta.AskedAgain)
 }
 
@@ -301,20 +305,6 @@ type agentUsage struct {
 // tokens counts all input at the dearest price of input, since what the cache had is not known.
 func (u agentUsage) tokens() llm.TokenUsage {
 	return llm.TokenUsage{Input: u.Input, CacheWrite: u.Input, Output: u.Output}
-}
-
-// count adds what a run used. One that never reached the model used nothing, which is not the same as an API that does not say.
-func (s *spending) count(u agentUsage) {
-	if u.Input > 0 || u.Output > 0 {
-		s.add(u.tokens())
-	}
-}
-
-// stop ends the launch at a run that was given all that was left and wanted more.
-func (s *spending) stop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.block = errSpent
 }
 
 func (s agentScript) score(c agentCase) report.Result {
@@ -448,7 +438,7 @@ func sent(req *http.Request, out any) error {
 }
 
 // try runs a case once. An error is the stack's: what the model did, or its API, is in the try.
-func (s *stack) try(t *testing.T, c agentCase, spent *spending) (agentTry, agentUsage, error) {
+func (s *stack) try(t *testing.T, c agentCase, spent *spend.Spending) (agentTry, agentUsage, error) {
 	if c.Sentence != "" {
 		return s.draft(t, c)
 	}
@@ -501,13 +491,13 @@ func (s *stack) draft(t *testing.T, c agentCase) (got agentTry, used agentUsage,
 	return got, used, nil
 }
 
-func (s *stack) run(t *testing.T, c agentCase, spent *spending) (got agentTry, used agentUsage, err error) {
+func (s *stack) run(t *testing.T, c agentCase, spent *spend.Spending) (got agentTry, used agentUsage, err error) {
 	ctx := t.Context()
 	name := "eval " + c.ID + " " + uuid.NewString()[:8]
 	in := tasks.Input{Name: name, Prompt: c.Instructions, Trigger: tasks.Trigger{Type: tasks.TriggerManual}}
-	if spent.max > 0 {
-		dearest := max(spent.input, spent.cacheWrite, spent.output)
-		if left := int64((spent.max - spent.total()) / dearest * 1e6); left < s.usual {
+	if spent.Max > 0 {
+		dearest := max(spent.Input, spent.CacheWrite, spent.Output)
+		if left := int64((spent.Max - spent.Total()) / dearest * 1e6); left < s.usual {
 			in.Limits.MaxTokens, used.Capped = max(left, 1), true
 		}
 	}
