@@ -83,7 +83,8 @@ func TestTrimResultsKeepsTheLatestWhole(t *testing.T) {
 	}
 }
 
-func TestATurnSendsOnlyTheLatestResultsWholeAndStoresThemShort(t *testing.T) {
+// What a turn read is still there in the next, so the model does not take back what it said from it.
+func TestWhatATurnReadIsStoredWholeWhileItFits(t *testing.T) {
 	h := newHarness(t, PlanLimits{},
 		calls(call("a", toolDocs, map[string]any{"query": "MCP"})),
 		calls(call("b", toolDocsPage, map[string]any{"url": "/docs/MCP/"})),
@@ -102,9 +103,8 @@ func TestATurnSendsOnlyTheLatestResultsWholeAndStoresThemShort(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"a", "b", "c", "d"} {
-		got := h.model.Trimmed[id]
-		if !strings.HasPrefix(got, "<data-") || !strings.Contains(got, "[Shortened: ") {
-			t.Errorf("%s is stored shortened, its start still data: %q", id, got)
+		if got := h.model.Trimmed[id]; got != "" {
+			t.Errorf("%s fits, but was cut: %q", id, got)
 		}
 	}
 	// The next question opens the conversation with that history
@@ -300,5 +300,14 @@ func TestShortenResultCutsAnEmptyLookingTagAsPlainText(t *testing.T) {
 	}
 	if !strings.HasPrefix(got, strings.Repeat("x", 100)) || strings.Contains(got, "</data-abc123>") {
 		t.Fatalf("want a plain cut of the start: %q", got)
+	}
+}
+
+// A model that no longer saw who owns a table took back that it had named them.
+func TestACardThatIsCutStillSaysWhoOwnsIt(t *testing.T) {
+	card := "# ins_claims\n\nTable · PostgreSQL\nmrn: mrn://asset/table/postgresql/clinic.public.ins_claims\nOwners: Finance (team)\nUpdated: within the hour\n\n## Schema (1 columns)\n- claim_id: bigint\n\n" + strings.Repeat("More of it. ", 60)
+	got, ok := shortenResult(llm.PastResult{Tool: "fetch", Content: llm.WrapData("n", card)}, "n")
+	if !ok || !strings.Contains(got, "\nOwners: Finance (team)\n") {
+		t.Errorf("kept %q", got)
 	}
 }

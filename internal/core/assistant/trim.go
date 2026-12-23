@@ -13,7 +13,7 @@ import (
 
 // Every model call sends the whole conversation again. Tool results are most of it: a docs page runs to 12,000 characters, an API response or a query's rows to 16,000.
 //
-// So within a turn results stay whole for as long as they fit what the model's window leaves and maxWholeTokens (fitResults). When they no longer do, the oldest are cut first, to their outline: the names of the tables they found and of their columns, which a model writes its next statement from, or their first keptRunes when they name none. When a turn ends, every result longer than oldResultRunes is cut the same way before the history is stored, so a later turn sends what was said in full and what was read only in part; the model looks again if it needs more. A turn that stops for an approval has not ended, and keeps its results for when it carries on.
+// So results stay whole for as long as they fit what the model's window leaves and maxWholeTokens (fitResults), in the turn that read them and in later ones. When they no longer do, the oldest are cut first, to their outline: the names of the tables they found and of their columns, which a model writes its next statement from, or their first keptRunes when they name none. They were once all cut when a turn ended, and Haiku then took back what it had said from them, such as who owns a table, because it no longer saw it: in 35 of 60 replies, with a note that it had read them whole in 32, and with the results left whole in none.
 const (
 	// wholeResultsInHistory is how many of the history's latest messages of results are cut last during a turn, since the model is working from them.
 	wholeResultsInHistory = 1
@@ -91,8 +91,8 @@ func trimResults(chat pastResults, nonce string, keep int) {
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 var (
-	// outlineLine are the lines of a lookup's result that name something: a card's heading and MRN, a search result and its id.
-	outlineLine = regexp.MustCompile(`^(?:# .*|mrn: .*|- \S.*? \([a-z]+, [^)]*\)|  id: .*|- \*\*.*)`)
+	// outlineLine are the lines of a lookup's result that name something: a card's heading and MRN and who owns it, a search result and its id.
+	outlineLine = regexp.MustCompile(`^(?:# .*|mrn: .*|Owners: .*|- \S.*? \([a-z]+, [^)]*\)|  id: .*|- \*\*.*)`)
 	columnLine  = regexp.MustCompile(`^- [^:]+: [^,]*`)
 )
 

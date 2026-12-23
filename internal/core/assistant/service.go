@@ -1529,12 +1529,12 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		}
 	}
 
-	// A turn waiting for approval carries on from where it stopped; any other is over, and the next sends what it read only in part
+	// The next turn sends what this one read as well, as much of it as fits
 	history := state.history
 	if chat != nil {
 		state.holds = state.holds.With(chat.Holds())
 		if status != "waiting" {
-			trimResults(chat, state.nonce, 0)
+			fitResults(chat, state.nonce, 0, conn.ContextTokens)
 		}
 		h, err := chat.History()
 		if err != nil {
