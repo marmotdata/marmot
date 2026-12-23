@@ -114,12 +114,40 @@ func (r *PostgresRepository) insertChunk(ctx context.Context, chunk []userRecipi
 		INSERT INTO notifications (user_id, recipient_type, recipient_id, type, title, message, data)
 		VALUES %s`, strings.Join(valueStrings, ", "))
 
+	if taskID, _ := input.Data["task_id"].(string); input.Type == TypeAgentResult && taskID != "" {
+		return r.insertLatest(ctx, chunk, input.Title, taskID, query, valueArgs)
+	}
+
 	result, err := r.db.Exec(ctx, query, valueArgs...)
 	if err != nil {
 		return 0, err
 	}
 
 	return int(result.RowsAffected()), nil
+}
+
+// insertLatest inserts what an agent found in place of the unread notifications that said the same of it: an agent that runs every five minutes left twelve an hour, each making the one before out of date. One the person read stays, and so does one with another title, such as that a run failed, which a later run that worked does not answer for.
+func (r *PostgresRepository) insertLatest(ctx context.Context, chunk []userRecipient, title, taskID, insert string, args []interface{}) (int, error) {
+	users := make([]string, 0, len(chunk))
+	for _, ur := range chunk {
+		users = append(users, ur.userID)
+	}
+	inserted := 0
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM notifications
+			WHERE user_id = ANY($1::uuid[]) AND NOT read AND type = $2 AND title = $3 AND data->>'task_id' = $4`,
+			users, TypeAgentResult, title, taskID); err != nil {
+			return fmt.Errorf("replacing the earlier result: %w", err)
+		}
+		result, err := tx.Exec(ctx, insert, args...)
+		if err != nil {
+			return err
+		}
+		inserted = int(result.RowsAffected())
+		return nil
+	})
+	return inserted, err
 }
 
 // Get retrieves a single notification by ID.

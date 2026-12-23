@@ -76,7 +76,7 @@ When a number came from a query, select it to see which one. If a number can't b
 </Step>
 </Steps>
 
-If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends.
+If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends. While one is unread, a newer result takes its place, so an agent that runs every few minutes leaves only the latest.
 
 ## Check that it worked
 
