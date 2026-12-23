@@ -71,3 +71,18 @@ func TestWarningTry_MoreThanTwentyReasons(t *testing.T) {
 	t.Log("23 parts, 22 reasons, 20 lines shown:", r.Warnings[20])
 	assert.True(t, e.has(t, at("node/b")), "kept though its line is not shown")
 }
+
+func TestRead_TheWarningWhenEverythingKnownThereHasMoved(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1", "pool/p"}, [2]string{"node/b", "vm/1"}, [2]string{"cluster/c", "pool/p"}))
+	r := e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1"}, [2]string{"node/a", "vm/1"}), NotReadInput{Under: at("node/b"), Reason: "The node b is off."})
+	require.Len(t, r.Warnings, 1)
+	assert.NotContains(t, r.Warnings[0], "has no record of what was there", "Marmot knew that vm/1 was there")
+}
+
+func TestRead_TheWarningDoesNotOfferWhatHoldsThePart(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1"}, [2]string{"cluster/c", "node/a"}, [2]string{"cluster/c", "node/b"}, [2]string{"node/b", "vm/1"}))
+	r := e.ok(t, things([]string{"cluster/c", "node/a"}, [2]string{"cluster/c", "node/a"}), NotReadInput{Under: at("vm/1"), Reason: "The guest 1 can't be read."})
+	assert.Equal(t, []string{"The guest 1 can't be read. Marmot kept the asset it already had from there."}, r.Warnings, "node/b holds the guest and can't belong to it")
+}

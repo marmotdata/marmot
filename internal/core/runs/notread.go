@@ -220,6 +220,8 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			maybe = below(children, ofType(maybe, part.Type))
 		}
 		keep(part.Reason, maybe, false)
+		// What holds the part stays too, but is not counted as something that may belong to it.
+		maps.DeleteFunc(keptFor[part.Reason], func(m string, isKnown bool) bool { return !isKnown && slices.Contains(outer[1:], m) })
 	}
 	// What is known to be in one part is not offered as a guess for another.
 	for m := range k.assets {
