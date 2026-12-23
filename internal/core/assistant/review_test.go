@@ -158,6 +158,7 @@ func TestClaims(t *testing.T) {
 
 func TestShortReason(t *testing.T) {
 	for text, want := range map[string]string{
+		"query failed: executing statement: code: 47, message: Unknown expression identifier `cost`": "Unknown expression identifier `cost`",
 		"Error: " + queryRefused: `relation "sales" does not exist`,
 		"<data-0123456789abcdef>\nHTTP 404\nnot found\n</data-0123456789abcdef>": "HTTP 404 not found",
 		"query failed: context deadline exceeded":                                "context deadline exceeded",

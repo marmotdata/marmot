@@ -242,7 +242,7 @@ func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
 
 var (
 	// reasonLead is what stands before a source's own words in an error.
-	reasonLead  = regexp.MustCompile(`(?i)^(?:(?:error|query failed|planning statement|executing statement|running statement|reading rows|rpc error|tool call failed|the call failed|\([a-z_]+\)|validating "arguments"|validating root)\s*:?\s*)+`)
+	reasonLead  = regexp.MustCompile(`(?i)^(?:(?:error|query failed|planning statement|executing statement|running statement|reading rows|rpc error|tool call failed|the call failed|\([a-z_]+\)|validating "arguments"|validating root|code: \d+, message)\s*:?\s*)+`)
 	reasonCode  = regexp.MustCompile(`\s*\(SQLSTATE [0-9A-Z]+\)`)
 	dataTagLine = regexp.MustCompile(`(?m)^\s*</?data[^>\n]*>\s*$`)
 )
