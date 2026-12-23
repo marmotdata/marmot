@@ -73,6 +73,7 @@
     "path": "/api/v1/knowledge/entries",
     "tag": "knowledge",
     "summary": "List knowledge entries",
+    "description": "Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested.",
     "effect": "read",
     "group": "My work and attention",
     "use_when": "knowledge entries by status, owner or review date: review_due=true for reviews that are due, mine=true for mine (search_knowledge finds them by meaning)",
@@ -102,6 +103,18 @@
         "in": "query",
         "type": "boolean",
         "description": "Only entries whose review date has passed"
+      },
+      {
+        "name": "suggested",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+      },
+      {
+        "name": "readable",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
       },
       {
         "name": "mine",
@@ -2072,6 +2085,10 @@
           "description": "Links are the assets the entry is about.",
           "items": {
             "properties": {
+              "field": {
+                "description": "Field is the one column of the target the entry is about. Leave it out to keep the one the link names now, or send an empty text for the whole of it.",
+                "type": "string"
+              },
               "relation": {
                 "type": "string"
               },
@@ -2184,6 +2201,10 @@
           "description": "Links and Rules replace the entry's links and rules; leave both out to keep what is there. Only changes are written, so resending thousands of unchanged links is cheap.",
           "items": {
             "properties": {
+              "field": {
+                "description": "Field is the one column of the target the entry is about. Leave it out to keep the one the link names now, or send an empty text for the whole of it.",
+                "type": "string"
+              },
               "relation": {
                 "type": "string"
               },
@@ -3350,6 +3371,12 @@
         "type": "string",
         "required": true,
         "description": "Asset ID of the entry"
+      },
+      {
+        "name": "suggested",
+        "in": "query",
+        "type": "boolean",
+        "description": "Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found"
       }
     ]
   },
@@ -3393,6 +3420,18 @@
         "in": "query",
         "type": "string",
         "description": "Only entries linked by this relation"
+      },
+      {
+        "name": "suggested",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+      },
+      {
+        "name": "readable",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
       },
       {
         "name": "cursor",

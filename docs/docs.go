@@ -9476,6 +9476,18 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot",
+                        "name": "suggested",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given",
+                        "name": "readable",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "The next value of the previous page",
                         "name": "cursor",
@@ -9498,6 +9510,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -9549,6 +9567,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested.",
                 "produces": [
                     "application/json"
                 ],
@@ -9580,6 +9599,18 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only entries whose review date has passed",
                         "name": "review_due",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down",
+                        "name": "suggested",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given",
+                        "name": "readable",
                         "in": "query"
                     },
                     {
@@ -9619,6 +9650,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/KnowledgeEntriesResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -9714,6 +9751,12 @@ const docTemplate = `{
                         "name": "asset_id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found",
+                        "name": "suggested",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -9721,6 +9764,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/KnowledgeEntry"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "404": {
@@ -29397,7 +29446,19 @@ const docTemplate = `{
                 "asset_id": {
                     "type": "string"
                 },
+                "confirmed": {
+                    "description": "Confirmed is who last set the entry in force with a status change, and when.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/KnowledgeConfirmation"
+                        }
+                    ]
+                },
                 "effective_from": {
+                    "type": "string"
+                },
+                "field": {
+                    "description": "Field is the one column the entry is about, for an entry linked to the asset or to what contains it.",
                     "type": "string"
                 },
                 "kind": {
@@ -29424,6 +29485,10 @@ const docTemplate = `{
                 "review_due": {
                     "type": "boolean"
                 },
+                "review_reason": {
+                    "description": "ReviewReason says why the entry has to be looked at now. Models are not given a fact that has one.",
+                    "type": "string"
+                },
                 "rule": {
                     "$ref": "#/definitions/KnowledgeRule"
                 },
@@ -29435,6 +29500,10 @@ const docTemplate = `{
                 },
                 "status": {
                     "type": "string"
+                },
+                "suggested": {
+                    "description": "Suggested is set on an entry Marmot suggested that nobody has confirmed. Only a list that asks for them holds any.",
+                    "type": "boolean"
                 },
                 "summary": {
                     "type": "string"
@@ -29496,6 +29565,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "KnowledgeConfirmation": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
                     "type": "string"
                 }
             }
@@ -29632,6 +29712,18 @@ const docTemplate = `{
                 "asset_id": {
                     "type": "string"
                 },
+                "confirm_by": {
+                    "description": "ConfirmBy is the last day to confirm an entry Marmot suggested, as YYYY-MM-DD. An entry that has one was never confirmed, and nothing Marmot hands to a model holds it.",
+                    "type": "string"
+                },
+                "confirmed": {
+                    "description": "Confirmed is who last set the entry in force with a status change, and when.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/KnowledgeConfirmation"
+                        }
+                    ]
+                },
                 "effective_from": {
                     "description": "EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD.",
                     "type": "string"
@@ -29667,11 +29759,23 @@ const docTemplate = `{
                         "$ref": "#/definitions/KnowledgeLink"
                     }
                 },
+                "origin": {
+                    "description": "Origin says where an entry Marmot suggested came from. It is empty for one a person wrote.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/KnowledgeOrigin"
+                        }
+                    ]
+                },
                 "review_by": {
                     "type": "string"
                 },
                 "review_due": {
                     "type": "boolean"
+                },
+                "review_reason": {
+                    "description": "ReviewReason says why the entry has to be looked at now, such as a column it names that is gone. Models are not given a fact that has one.",
+                    "type": "string"
                 },
                 "rules": {
                     "type": "array",
@@ -29853,6 +29957,10 @@ const docTemplate = `{
         "KnowledgeLink": {
             "type": "object",
             "properties": {
+                "field": {
+                    "description": "Field is the one column of the target the entry is about, empty when it is about all of it.",
+                    "type": "string"
+                },
                 "relation": {
                     "type": "string"
                 },
@@ -29864,6 +29972,10 @@ const docTemplate = `{
         "KnowledgeLinkInput": {
             "type": "object",
             "properties": {
+                "field": {
+                    "description": "Field is the one column of the target the entry is about. Leave it out to keep the one the link names now, or send an empty text for the whole of it.",
+                    "type": "string"
+                },
                 "relation": {
                     "type": "string"
                 },
@@ -29896,6 +30008,35 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "KnowledgeOrigin": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "description": "Evidence is the person's own words it rests on.",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is why it was suggested: asked, when the person asked to have it remembered, or corrected.",
+                    "type": "string"
+                },
+                "said_by": {
+                    "type": "string"
+                },
+                "said_by_name": {
+                    "type": "string"
+                },
+                "turn_id": {
+                    "type": "string"
+                },
+                "via": {
+                    "description": "Via is what suggested it, such as assistant.",
                     "type": "string"
                 }
             }
@@ -30056,6 +30197,14 @@ const docTemplate = `{
                 "asset_id": {
                     "type": "string"
                 },
+                "confirmed": {
+                    "description": "Confirmed is who last set the entry in force with a status change, and when.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/KnowledgeConfirmation"
+                        }
+                    ]
+                },
                 "effective_from": {
                     "type": "string"
                 },
@@ -30080,11 +30229,19 @@ const docTemplate = `{
                 "review_due": {
                     "type": "boolean"
                 },
+                "review_reason": {
+                    "description": "ReviewReason says why the entry has to be looked at now. Models are not given a fact that has one.",
+                    "type": "string"
+                },
                 "state": {
                     "$ref": "#/definitions/knowledge.State"
                 },
                 "status": {
                     "type": "string"
+                },
+                "suggested": {
+                    "description": "Suggested is set on an entry Marmot suggested that nobody has confirmed. Only a list that asks for them holds any.",
+                    "type": "boolean"
                 },
                 "summary": {
                     "type": "string"

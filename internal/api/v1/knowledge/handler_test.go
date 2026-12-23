@@ -12,10 +12,12 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/core/user"
 )
 
 // fakeService answers status changes; every other method is left to the embedded nil interface, so a test that reaches one fails loudly.
@@ -36,6 +38,11 @@ func (f *fakeService) Transition(_ context.Context, assetID string, in knowledge
 }
 
 func serve(h *Handler, method, path, body string, p auth.Principal) *httptest.ResponseRecorder {
+	return serveAs(h, method, path, body, p, func(r *http.Request) *http.Request { return r })
+}
+
+// serveAs serves a request as serve does, once how has said how the caller signed in.
+func serveAs(h *Handler, method, path, body string, p auth.Principal, how func(*http.Request) *http.Request) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
 	for _, rt := range h.Routes() {
 		fn := rt.Handler
@@ -51,7 +58,7 @@ func serve(h *Handler, method, path, body string, p auth.Principal) *httptest.Re
 		ctx = context.WithValue(ctx, common.PrincipalContextKey, p)
 	}
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, r.WithContext(ctx))
+	mux.ServeHTTP(w, how(r.WithContext(ctx)))
 	return w
 }
 
@@ -175,4 +182,122 @@ func TestCreatingAnEntrySaysWhatWentWrong(t *testing.T) {
 			assert.NotContains(t, w.Body.String(), assert.AnError.Error(), "internal errors stay in the log")
 		})
 	}
+}
+
+// readers records what a read asked for.
+type readers struct {
+	knowledge.Service
+	list  []knowledge.ListFilter
+	about []knowledge.AboutFilter
+	all   int
+}
+
+func (r *readers) List(_ context.Context, f knowledge.ListFilter) ([]knowledge.Summary, int, error) {
+	r.list = append(r.list, f)
+	return nil, 0, nil
+}
+
+func (r *readers) About(_ context.Context, _ string, f knowledge.AboutFilter) (*knowledge.AboutPage, error) {
+	r.about = append(r.about, f)
+	return &knowledge.AboutPage{}, nil
+}
+
+func (r *readers) Get(context.Context, string) (*knowledge.Entry, error) {
+	return nil, knowledge.ErrNotFound
+}
+
+func (r *readers) GetSuggested(context.Context, string) (*knowledge.Entry, error) {
+	r.all++
+	return &knowledge.Entry{}, nil
+}
+
+// tokens answers for the sessions of a test: app is one an OAuth client holds, and any other a person's own.
+type tokens struct{ auth.Service }
+
+func (tokens) ValidateToken(_ context.Context, token string) (*auth.Claims, error) {
+	if token == "app" {
+		return &auth.Claims{ClientID: "some-app"}, nil
+	}
+	return &auth.Claims{}, nil
+}
+
+func asPerson(t *testing.T) (auth.Principal, func(*http.Request) *http.Request) {
+	t.Helper()
+	alice := auth.NewUserPrincipal(&user.User{ID: "u1", Name: "Alice", Roles: []user.Role{{Name: "user", Permissions: []user.Permission{
+		{ResourceType: "assets", Action: "view"}, {ResourceType: "assets", Action: "manage"},
+	}}}})
+	return alice, func(r *http.Request) *http.Request {
+		r.Header.Set("Authorization", "Bearer own")
+		return r.WithContext(context.WithValue(r.Context(), common.ContextKey("credential"), auth.Credential{Type: auth.CredentialSession}))
+	}
+}
+
+// callers are the ways a request arrives with a person's rights, and whether the person is the one who makes it.
+func callers(t *testing.T) map[string]struct {
+	as     auth.Principal
+	how    func(*http.Request) *http.Request
+	person bool
+} {
+	alice, session := asPerson(t)
+	with := func(kind string) func(*http.Request) *http.Request {
+		return func(r *http.Request) *http.Request {
+			return session(r).WithContext(context.WithValue(r.Context(), common.ContextKey("credential"), auth.Credential{Type: kind}))
+		}
+	}
+	return map[string]struct {
+		as     auth.Principal
+		how    func(*http.Request) *http.Request
+		person bool
+	}{
+		"the person": {alice, session, true},
+		"the assistant": {alice, func(r *http.Request) *http.Request {
+			r = session(r)
+			return r.WithContext(origin.WithAssistant(r.Context()))
+		}, false},
+		"an app": {alice, func(r *http.Request) *http.Request {
+			r = session(r)
+			r.Header.Set("Authorization", "Bearer app")
+			return r
+		}, false},
+		"an API key":        {alice, with(auth.CredentialUserAPIKey), false},
+		"a chat app":        {alice, with(auth.CredentialChat), false},
+		"an SSO token":      {alice, with(auth.CredentialOIDC), false},
+		"no credential":     {alice, func(r *http.Request) *http.Request { return r }, false},
+		"a service account": {auth.NewServiceAccountPrincipal("sa1", "bot", nil, []string{"assets:view", "assets:manage"}), session, false},
+	}
+}
+
+func TestOnlyAPersonIsShownWhatNobodyConfirmed(t *testing.T) {
+	paths := []string{"/api/v1/knowledge/entries?suggested=true", "/api/v1/knowledge/entries/f1?suggested=true", "/api/v1/knowledge/about/t1?suggested=true"}
+	for name, c := range callers(t) {
+		for _, path := range paths {
+			svc := &readers{}
+			w := serveAs(&Handler{service: svc, authService: tokens{}}, http.MethodGet, path, "", c.as, c.how)
+			if c.person {
+				assert.Equal(t, http.StatusOK, w.Code, "%s %s", name, path)
+				continue
+			}
+			assert.Equal(t, http.StatusForbidden, w.Code, "%s %s", name, path)
+			assert.Empty(t, svc.list)
+			assert.Empty(t, svc.about)
+			assert.Zero(t, svc.all)
+		}
+	}
+}
+
+func TestSuggestionsAndReadableAreAskedFor(t *testing.T) {
+	alice, session := asPerson(t)
+	svc := &readers{}
+	h := &Handler{service: svc, authService: tokens{}}
+	for _, q := range []string{"", "?suggested=true", "?readable=true"} {
+		require.Equal(t, http.StatusOK, serveAs(h, http.MethodGet, "/api/v1/knowledge/entries"+q, "", alice, session).Code)
+		require.Equal(t, http.StatusOK, serveAs(h, http.MethodGet, "/api/v1/knowledge/about/t1"+q, "", alice, session).Code)
+	}
+	for i, want := range []struct{ suggested, readable bool }{{}, {suggested: true}, {readable: true}} {
+		assert.Equal(t, want.suggested, svc.list[i].Suggested)
+		assert.Equal(t, want.readable, svc.list[i].Readable)
+		assert.Equal(t, want.suggested, svc.about[i].Suggested)
+		assert.Equal(t, want.readable, svc.about[i].Readable)
+	}
+	assert.Equal(t, http.StatusNotFound, serveAs(h, http.MethodGet, "/api/v1/knowledge/entries/f1", "", alice, session).Code)
 }

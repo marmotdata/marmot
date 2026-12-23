@@ -326,6 +326,15 @@ func (r *PostgresRepository) AddAlias(ctx context.Context, assetID, alias, reaso
 	return nil
 }
 
+// AnyUnconfirmed reports whether one of the assets is that of a fact Marmot suggested and nobody has confirmed.
+func (r *PostgresRepository) AnyUnconfirmed(ctx context.Context, ids ...string) (bool, error) {
+	var found bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM knowledge_entries WHERE asset_id = ANY($1) AND confirm_by IS NOT NULL)`, ids).Scan(&found); err != nil {
+		return false, fmt.Errorf("looking for unconfirmed facts: %w", err)
+	}
+	return found, nil
+}
+
 // MergeAssets folds loser into winner; see marmot_merge_assets.
 func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID string) error {
 	if _, err := r.db.Exec(ctx, `SELECT marmot_merge_assets($1, $2)`, loserID, winnerID); err != nil {
@@ -570,6 +579,11 @@ func (s *service) AddAlias(ctx context.Context, assetID, alias, reason string) e
 func (s *service) Merge(ctx context.Context, loserID, winnerID string) (*Asset, error) {
 	if loserID == winnerID {
 		return nil, fmt.Errorf("%w: an asset cannot be merged into itself", ErrInvalidInput)
+	}
+	if unconfirmed, err := s.repo.AnyUnconfirmed(ctx, loserID, winnerID); err != nil {
+		return nil, err
+	} else if unconfirmed {
+		return nil, fmt.Errorf("%w: a fact nobody has confirmed cannot be merged", ErrInvalidInput)
 	}
 	if err := s.repo.MergeAssets(ctx, loserID, winnerID); err != nil {
 		if errors.Is(err, ErrNotFound) {

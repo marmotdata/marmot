@@ -10,6 +10,29 @@ import (
 // columnsKey is the key database plugins keep a table's columns under.
 const columnsKey = "columns"
 
+// Column is one top-level column or field of an asset.
+type Column struct {
+	Name string
+	// Type is as the source names it. A field that holds others has only the name of what it is, such as record, and one that may be empty has the type it has otherwise.
+	Type string
+}
+
+// Columns returns the columns every schema of an asset names. whole is false when there is none or one of them cannot be read into columns, so that one that is not listed may still be there.
+func Columns(schema map[string]string) (columns []Column, whole bool) {
+	keys := make([]string, 0, len(schema))
+	for k := range schema {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	whole = len(keys) > 0
+	for _, k := range keys {
+		found, ok := fieldsOf(k, schema[k])
+		columns = append(columns, found...)
+		whole = whole && ok
+	}
+	return columns, whole
+}
+
 // PlaceField finds which of an asset's schemas a field belongs to, by the schema's key, so that a marker on it is kept where the schema shows it. key is the schema the caller named, if any, and it is what comes back when there is nothing better. A field the asset does not have is an ErrInvalidInput that names those most like it. Only the first part of a dotted path is looked for, and a schema that cannot be read into fields leaves every one possible.
 func PlaceField(schema map[string]string, key, path string) (string, error) {
 	keys := make([]string, 0, len(schema))
@@ -32,10 +55,12 @@ func PlaceField(schema map[string]string, key, path string) (string, error) {
 			unread = true
 			continue
 		}
-		if slices.ContainsFunc(fields, func(name string) bool { return isAt(path, name) }) {
+		if slices.ContainsFunc(fields, func(c Column) bool { return IsAt(path, c.Name) }) {
 			in = append(in, k)
 		}
-		names = append(names, fields...)
+		for _, c := range fields {
+			names = append(names, c.Name)
+		}
 	}
 	switch {
 	case slices.Contains(in, columnsKey):
@@ -48,16 +73,20 @@ func PlaceField(schema map[string]string, key, path string) (string, error) {
 	return "", fmt.Errorf("%w: there is no column called %q here. %s", ErrInvalidInput, clip(path), offer(names, path))
 }
 
-// isAt reports whether a path leads to a top-level field or into it. The schema tab names a field that has dots in its own name by the last part.
-func isAt(path, name string) bool {
+// IsAt reports whether a path leads to a top-level field or into it. The schema tab names a field that has dots in its own name by the last part.
+func IsAt(path, name string) bool {
 	return path == name || path == name[strings.LastIndex(name, ".")+1:] || strings.HasPrefix(path, name+".") || strings.HasPrefix(path, name+"[")
 }
 
 // fieldsOf are the top-level fields of one schema: a list of columns, an Avro record, the properties of a JSON Schema, or the key itself when all it holds is that column's type. ok is false when it is anything else or draws fields from elsewhere.
-func fieldsOf(key, raw string) (names []string, ok bool) {
+func fieldsOf(key, raw string) (fields []Column, ok bool) {
 	var doc any
 	if json.Unmarshal([]byte(raw), &doc) != nil || barely(raw) {
-		return []string{key}, barely(raw)
+		c := Column{Name: key, Type: strings.TrimSpace(raw)}
+		if typed, isObject := doc.(map[string]any); isObject {
+			c.Type = typeOf(typed)
+		}
+		return []Column{c}, barely(raw)
 	}
 	switch d := doc.(type) {
 	case []any:
@@ -69,11 +98,12 @@ func fieldsOf(key, raw string) (names []string, ok bool) {
 			}
 		}
 		if properties, has := d["properties"].(map[string]any); has {
-			for name := range properties {
-				names = append(names, name)
+			for name, p := range properties {
+				of, _ := p.(map[string]any)
+				fields = append(fields, Column{Name: name, Type: typeOf(of)})
 			}
-			slices.Sort(names)
-			return names, len(names) > 0
+			slices.SortFunc(fields, func(a, b Column) int { return strings.Compare(a.Name, b.Name) })
+			return fields, len(fields) > 0
 		}
 		for _, k := range []string{"fields", "columns"} {
 			if list, has := d[k].([]any); has {
@@ -84,8 +114,8 @@ func fieldsOf(key, raw string) (names []string, ok bool) {
 	return nil, false
 }
 
-func listedFields(list []any) ([]string, bool) {
-	var names []string
+func listedFields(list []any) ([]Column, bool) {
+	var fields []Column
 	for _, item := range list {
 		c, _ := item.(map[string]any)
 		name := ""
@@ -97,9 +127,38 @@ func listedFields(list []any) ([]string, bool) {
 		if name == "" {
 			return nil, false
 		}
-		names = append(names, name)
+		fields = append(fields, Column{Name: name, Type: typeOf(c)})
 	}
-	return names, len(names) > 0
+	return fields, len(fields) > 0
+}
+
+// typeOf is the type a column's description gives it.
+func typeOf(c map[string]any) string {
+	for _, k := range []string{"data_type", "type", "column_type"} {
+		if t := typeName(c[k]); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+func typeName(v any) string {
+	switch t := v.(type) {
+	case string:
+		return strings.TrimSpace(t)
+	case map[string]any:
+		return typeName(t["type"])
+	case []any:
+		var either []string
+		for _, item := range t {
+			if name := typeName(item); name != "" && name != "null" {
+				either = append(either, name)
+			}
+		}
+		slices.Sort(either)
+		return strings.Join(slices.Compact(either), " or ")
+	}
+	return ""
 }
 
 // barely reports whether a schema is no more than the type of the column its key names, as NUMERIC or {"type": "DATE"}.

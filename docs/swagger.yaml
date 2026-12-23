@@ -3584,7 +3584,16 @@ definitions:
     properties:
       asset_id:
         type: string
+      confirmed:
+        allOf:
+        - $ref: '#/definitions/KnowledgeConfirmation'
+        description: Confirmed is who last set the entry in force with a status change,
+          and when.
       effective_from:
+        type: string
+      field:
+        description: Field is the one column the entry is about, for an entry linked
+          to the asset or to what contains it.
         type: string
       kind:
         type: string
@@ -3602,6 +3611,10 @@ definitions:
         type: string
       review_due:
         type: boolean
+      review_reason:
+        description: ReviewReason says why the entry has to be looked at now. Models
+          are not given a fact that has one.
+        type: string
       rule:
         $ref: '#/definitions/KnowledgeRule'
       source:
@@ -3610,6 +3623,10 @@ definitions:
         $ref: '#/definitions/knowledge.State'
       status:
         type: string
+      suggested:
+        description: Suggested is set on an entry Marmot suggested that nobody has
+          confirmed. Only a list that asks for them holds any.
+        type: boolean
       summary:
         type: string
       updated_at:
@@ -3650,6 +3667,13 @@ definitions:
       status:
         type: string
       type:
+        type: string
+    type: object
+  KnowledgeConfirmation:
+    properties:
+      at:
+        type: string
+      by:
         type: string
     type: object
   KnowledgeCounts:
@@ -3753,6 +3777,16 @@ definitions:
     properties:
       asset_id:
         type: string
+      confirm_by:
+        description: ConfirmBy is the last day to confirm an entry Marmot suggested,
+          as YYYY-MM-DD. An entry that has one was never confirmed, and nothing Marmot
+          hands to a model holds it.
+        type: string
+      confirmed:
+        allOf:
+        - $ref: '#/definitions/KnowledgeConfirmation'
+        description: Confirmed is who last set the entry in force with a status change,
+          and when.
       effective_from:
         description: EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD.
         type: string
@@ -3778,10 +3812,20 @@ definitions:
         items:
           $ref: '#/definitions/KnowledgeLink'
         type: array
+      origin:
+        allOf:
+        - $ref: '#/definitions/KnowledgeOrigin'
+        description: Origin says where an entry Marmot suggested came from. It is
+          empty for one a person wrote.
       review_by:
         type: string
       review_due:
         type: boolean
+      review_reason:
+        description: ReviewReason says why the entry has to be looked at now, such
+          as a column it names that is gone. Models are not given a fact that has
+          one.
+        type: string
       rules:
         items:
           $ref: '#/definitions/KnowledgeRule'
@@ -3908,6 +3952,10 @@ definitions:
     type: object
   KnowledgeLink:
     properties:
+      field:
+        description: Field is the one column of the target the entry is about, empty
+          when it is about all of it.
+        type: string
       relation:
         type: string
       target:
@@ -3915,6 +3963,11 @@ definitions:
     type: object
   KnowledgeLinkInput:
     properties:
+      field:
+        description: Field is the one column of the target the entry is about. Leave
+          it out to keep the one the link names now, or send an empty text for the
+          whole of it.
+        type: string
       relation:
         type: string
       target_id:
@@ -3936,6 +3989,27 @@ definitions:
       label:
         type: string
       value:
+        type: string
+    type: object
+  KnowledgeOrigin:
+    properties:
+      conversation_id:
+        type: string
+      evidence:
+        description: Evidence is the person's own words it rests on.
+        type: string
+      reason:
+        description: 'Reason is why it was suggested: asked, when the person asked
+          to have it remembered, or corrected.'
+        type: string
+      said_by:
+        type: string
+      said_by_name:
+        type: string
+      turn_id:
+        type: string
+      via:
+        description: Via is what suggested it, such as assistant.
         type: string
     type: object
   KnowledgeOwner:
@@ -4046,6 +4120,11 @@ definitions:
     properties:
       asset_id:
         type: string
+      confirmed:
+        allOf:
+        - $ref: '#/definitions/KnowledgeConfirmation'
+        description: Confirmed is who last set the entry in force with a status change,
+          and when.
       effective_from:
         type: string
       kind:
@@ -4062,10 +4141,18 @@ definitions:
         type: string
       review_due:
         type: boolean
+      review_reason:
+        description: ReviewReason says why the entry has to be looked at now. Models
+          are not given a fact that has one.
+        type: string
       state:
         $ref: '#/definitions/knowledge.State'
       status:
         type: string
+      suggested:
+        description: Suggested is set on an entry Marmot suggested that nobody has
+          confirmed. Only a list that asks for them holds any.
+        type: boolean
       summary:
         type: string
       updated_at:
@@ -17633,6 +17720,16 @@ paths:
         in: query
         name: relation
         type: string
+      - description: Only entries Marmot suggested that wait to be confirmed, for
+          a person signed in to Marmot
+        in: query
+        name: suggested
+        type: boolean
+      - description: Only entries in force with no reason to look at them again and
+          no failing check, which is what models are given
+        in: query
+        name: readable
+        type: boolean
       - description: The next value of the previous page
         in: query
         name: cursor
@@ -17651,6 +17748,10 @@ paths:
             $ref: '#/definitions/KnowledgeAboutPage'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/ErrorResponse'
         "404":
@@ -17681,6 +17782,8 @@ paths:
       - knowledge
   /api/v1/knowledge/entries:
     get:
+      description: Lists knowledge entries. What Marmot suggested and nobody has confirmed
+        is left out, unless a person signed in to Marmot asks for it with suggested.
       operationId: getKnowledgeEntries
       parameters:
       - description: Comma-separated kind keys, such as policy,decision
@@ -17698,6 +17801,16 @@ paths:
       - description: Only entries whose review date has passed
         in: query
         name: review_due
+        type: boolean
+      - description: Only entries Marmot suggested that wait to be confirmed. With
+          status, those in it, such as retired for the ones turned down
+        in: query
+        name: suggested
+        type: boolean
+      - description: Only entries in force with no reason to look at them again and
+          no failing check, which is what models are given
+        in: query
+        name: readable
         type: boolean
       - description: Only entries owned by the caller or a team they are in
         in: query
@@ -17728,6 +17841,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/KnowledgeEntriesResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -17787,6 +17904,11 @@ paths:
         name: asset_id
         required: true
         type: string
+      - description: Also return an entry Marmot suggested that nobody has confirmed,
+          which otherwise is not found
+        in: query
+        name: suggested
+        type: boolean
       produces:
       - application/json
       responses:
@@ -17794,6 +17916,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/KnowledgeEntry'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "404":
           description: Not Found
           schema:

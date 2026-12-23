@@ -70,6 +70,7 @@ type Repository interface {
 	MoveMRN(ctx context.Context, assetID, newMRN, reason string) error
 	AddAlias(ctx context.Context, assetID, alias, reason string) error
 	HasRunHistory(ctx context.Context, assetID string) (bool, error)
+	AnyUnconfirmed(ctx context.Context, ids ...string) (bool, error)
 	MergeAssets(ctx context.Context, loserID, winnerID string) error
 	Aliases(ctx context.Context, assetID string) ([]string, error)
 	ListContributions(ctx context.Context, assetID string) ([]Contribution, error)
@@ -212,6 +213,10 @@ func (r *PostgresRepository) ListByPattern(ctx context.Context, pattern string, 
 	return assets, nil
 }
 
+// confirmedOnly leaves out the assets of knowledge entries nobody has confirmed, which are stubs, where other stubs are wanted.
+const confirmedOnly = "NOT (is_stub AND EXISTS (SELECT 1 FROM knowledge_entries unconfirmed WHERE unconfirmed.asset_id = assets.id AND unconfirmed.confirm_by IS NOT NULL))"
+
+// Update also reads back whether the asset is a stub, which one nobody has confirmed stays.
 func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
 	metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, err := marshalAssetFields(asset)
 	if err != nil {
@@ -224,20 +229,20 @@ func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
    		tags = $6, updated_at = $7, sources = $8, environments = $9,
    		external_links = $10, providers = $11, mrn = $12,
    		type = $13, query = $14, query_language = $15, is_stub = $16
-   	WHERE id = $17`
+   	WHERE id = $17
+   	RETURNING is_stub`
 
-	commandTag, err := r.db.Exec(ctx, query,
+	err = r.db.QueryRow(ctx, query,
 		asset.Name, asset.Description, asset.UserDescription, metadataJSON, asset.Schema,
 		asset.Tags, asset.UpdatedAt, sourcesJSON, environmentsJSON,
 		externalLinksJSON, asset.Providers, asset.MRN,
-		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID)
+		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID).Scan(&asset.IsStub)
 
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("updating asset: %w", err)
-	}
-
-	if commandTag.RowsAffected() == 0 {
-		return ErrNotFound
 	}
 
 	return nil
@@ -972,12 +977,14 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 	query = strings.TrimPrefix(query, "WITH search_results AS (")
 	query = strings.TrimSuffix(query, ") SELECT * FROM search_results ORDER BY search_rank DESC")
 
-	if !filter.IncludeStubs {
-		if strings.Contains(query, "WHERE") {
-			query += " AND is_stub = FALSE"
-		} else {
-			query += " WHERE is_stub = FALSE"
-		}
+	stubs := "is_stub = FALSE"
+	if filter.IncludeStubs {
+		stubs = confirmedOnly
+	}
+	if strings.Contains(query, "WHERE") {
+		query += " AND " + stubs
+	} else {
+		query += " WHERE " + stubs
 	}
 
 	if len(filter.Types) > 0 {
@@ -1069,9 +1076,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
        `
 		countParams := []interface{}{}
 
-		if !filter.IncludeStubs {
-			countQuery += " AND is_stub = FALSE"
-		}
+		countQuery += " AND " + stubs
 
 		if filter.Query != "" && !strings.HasPrefix(filter.Query, "@metadata") {
 			countQuery += " AND search_text @@ websearch_to_tsquery('english', $1)"

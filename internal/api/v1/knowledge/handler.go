@@ -8,8 +8,10 @@ import (
 	"strconv"
 	"strings"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
@@ -59,6 +61,26 @@ func (h *Handler) Routes() []common.Route {
 	}
 }
 
+// isPerson reports whether someone signed in to Marmot themselves makes the request, and not the assistant, an app or a key that acts for them. Only they are shown what nobody has confirmed, and only they confirm it.
+func (h *Handler) isPerson(r *http.Request) bool {
+	p, ok := common.PrincipalFromContext(r.Context())
+	credential, _ := common.CredentialFromContext(r.Context())
+	return ok && p.Type() == auth.PrincipalTypeUser && p.AsUser() != nil && credential.Type == auth.CredentialSession &&
+		!origin.IsAssistant(r.Context()) && !apiauth.IssuedToApp(r, h.authService)
+}
+
+// asksForSuggested reads the suggested parameter, and answers the request when the caller may not see suggestions.
+func (h *Handler) asksForSuggested(w http.ResponseWriter, r *http.Request) (suggested, refused bool) {
+	if r.URL.Query().Get("suggested") != "true" {
+		return false, false
+	}
+	if !h.isPerson(r) {
+		common.RespondError(w, http.StatusForbidden, "Only a person signed in to Marmot can see what nobody has confirmed yet")
+		return true, true
+	}
+	return true, false
+}
+
 type KindsResponse struct {
 	Kinds     []knowledge.Kind     `json:"kinds"`
 	Relations []knowledge.Relation `json:"relations"`
@@ -105,12 +127,15 @@ func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {
 // listEntries lists knowledge entries, most recently changed first.
 //
 // @Summary  List knowledge entries
+// @Description Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested.
 // @Tags     knowledge
 // @Produce  json
 // @Param    kind       query string false "Comma-separated kind keys, such as policy,decision"
 // @Param    status     query string false "Comma-separated statuses, such as in_force,accepted"
 // @Param    q          query string false "Text to find in the title, summary, fields or pages"
 // @Param    review_due query bool   false "Only entries whose review date has passed"
+// @Param    suggested  query bool   false "Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+// @Param    readable   query bool   false "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
 // @Param    mine       query bool   false "Only entries owned by the caller or a team they are in"
 // @Param    team       query string false "Comma-separated team IDs; only entries those teams own"
 // @Param    sort       query string false "updated (default, or relevance when searching), name, review or relevance"
@@ -119,15 +144,22 @@ func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success  200 {object} EntriesResponse
+// @Failure  403 {object} common.ErrorResponse
 // @ID getKnowledgeEntries
 // @Router   /api/v1/knowledge/entries [get]
 func (h *Handler) listEntries(w http.ResponseWriter, r *http.Request) {
+	suggested, refused := h.asksForSuggested(w, r)
+	if refused {
+		return
+	}
 	q := r.URL.Query()
 	f := knowledge.ListFilter{
 		Kinds:     splitList(q.Get("kind")),
 		Statuses:  splitList(q.Get("status")),
 		Query:     q.Get("q"),
 		ReviewDue: q.Get("review_due") == "true",
+		Suggested: suggested,
+		Readable:  q.Get("readable") == "true",
 		Sort:      q.Get("sort"),
 		TeamIDs:   splitList(q.Get("team")),
 	}
@@ -208,15 +240,25 @@ func (h *Handler) createEntry(w http.ResponseWriter, r *http.Request) {
 // @Summary  Get a knowledge entry
 // @Tags     knowledge
 // @Produce  json
-// @Param    asset_id path string true "Asset ID of the entry"
+// @Param    asset_id  path  string true  "Asset ID of the entry"
+// @Param    suggested query bool   false "Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success  200 {object} knowledge.Entry
+// @Failure  403 {object} common.ErrorResponse
 // @Failure  404 {object} common.ErrorResponse
 // @ID getKnowledgeEntry
 // @Router   /api/v1/knowledge/entries/{asset_id} [get]
 func (h *Handler) getEntry(w http.ResponseWriter, r *http.Request) {
-	e, err := h.service.Get(r.Context(), r.PathValue("asset_id"))
+	suggested, refused := h.asksForSuggested(w, r)
+	if refused {
+		return
+	}
+	get := h.service.Get
+	if suggested {
+		get = h.service.GetSuggested
+	}
+	e, err := get(r.Context(), r.PathValue("asset_id"))
 	if errors.Is(err, knowledge.ErrNotFound) {
 		common.RespondError(w, http.StatusNotFound, "No knowledge entry has that asset ID")
 		return
@@ -379,22 +421,31 @@ func (h *Handler) listLinks(w http.ResponseWriter, r *http.Request) {
 // @Param    state    query string false "Comma-separated states: current, pending, historical"
 // @Param    source   query string false "Comma-separated sources: direct, rule, inherited"
 // @Param    relation query string false "Only entries linked by this relation"
+// @Param    suggested query bool  false "Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+// @Param    readable query bool   false "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
 // @Param    cursor   query string false "The next value of the previous page"
 // @Param    limit    query int    false "Entries per page, at most 100" default(25)
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success  200 {object} knowledge.AboutPage
 // @Failure  400 {object} common.ErrorResponse
+// @Failure  403 {object} common.ErrorResponse
 // @Failure  404 {object} common.ErrorResponse
 // @ID getKnowledgeAbout
 // @Router   /api/v1/knowledge/about/{asset_id} [get]
 func (h *Handler) about(w http.ResponseWriter, r *http.Request) {
+	suggested, refused := h.asksForSuggested(w, r)
+	if refused {
+		return
+	}
 	q := r.URL.Query()
 	f := knowledge.AboutFilter{
-		Kinds:    splitList(q.Get("kind")),
-		Sources:  splitList(q.Get("source")),
-		Relation: q.Get("relation"),
-		Cursor:   q.Get("cursor"),
+		Suggested: suggested,
+		Readable:  q.Get("readable") == "true",
+		Kinds:     splitList(q.Get("kind")),
+		Sources:   splitList(q.Get("source")),
+		Relation:  q.Get("relation"),
+		Cursor:    q.Get("cursor"),
 	}
 	for _, s := range splitList(q.Get("state")) {
 		f.States = append(f.States, knowledge.State(s))

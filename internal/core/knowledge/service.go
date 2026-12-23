@@ -32,6 +32,8 @@ type SaveInput struct {
 type LinkInput struct {
 	Relation string `json:"relation,omitempty"`
 	TargetID string `json:"target_id"`
+	// Field is the one column of the target the entry is about. Leave it out to keep the one the link names now, or send an empty text for the whole of it.
+	Field *string `json:"field,omitempty"`
 } // @name KnowledgeLinkInput
 
 // RuleInput links the entry to every asset with a tag, of a type, or from a provider. Relation defaults to applies_to.
@@ -68,7 +70,12 @@ const (
 )
 
 type Service interface {
+	// Get returns an entry, and ErrNotFound for one Marmot suggested that nobody has confirmed, so that nothing reads one by mistake.
 	Get(ctx context.Context, assetID string) (*Entry, error)
+	// GetSuggested is Get for a person who decides on it, and returns an unconfirmed entry too. What it returns must not reach a model.
+	GetSuggested(ctx context.Context, assetID string) (*Entry, error)
+	// Suggest saves a fact, whose asset was made for it as a stub, as one Marmot suggests and nobody has confirmed. in's status must be one that waits.
+	Suggest(ctx context.Context, assetID string, in SaveInput, from Origin, confirmBy time.Time) (*Entry, error)
 	Save(ctx context.Context, assetID string, in SaveInput, updatedBy string) (*Entry, error)
 	Check(ctx context.Context, kindID string, in SaveInput) error
 	MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by string) (*Entry, error)
@@ -110,6 +117,14 @@ func (s *service) kindOf(ctx context.Context, assetID string) (Kind, error) {
 }
 
 func (s *service) Get(ctx context.Context, assetID string) (*Entry, error) {
+	e, err := s.GetSuggested(ctx, assetID)
+	if err == nil && e.ConfirmBy != nil {
+		return nil, ErrNotFound
+	}
+	return e, err
+}
+
+func (s *service) GetSuggested(ctx context.Context, assetID string) (*Entry, error) {
 	k, err := s.kindOf(ctx, assetID)
 	if err != nil {
 		return nil, err
@@ -137,7 +152,24 @@ func (s *service) Save(ctx context.Context, assetID string, in SaveInput, update
 	if err := s.repo.Save(ctx, assetID, *rec); err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, assetID)
+	return s.GetSuggested(ctx, assetID)
+}
+
+func (s *service) Suggest(ctx context.Context, assetID string, in SaveInput, from Origin, confirmBy time.Time) (*Entry, error) {
+	k, _ := KindByID("fact")
+	rec, err := s.recordOf(ctx, k, assetID, in)
+	if err != nil {
+		return nil, err
+	}
+	if k.StateOf(rec.status) != StatePending {
+		return nil, invalid("a suggestion has to wait for someone to confirm it")
+	}
+	day := confirmBy.Format(dateLayout)
+	rec.origin, rec.confirmBy, rec.updatedBy = &from, &day, from.SaidByName
+	if err := s.repo.Save(ctx, assetID, *rec); err != nil {
+		return nil, err
+	}
+	return s.GetSuggested(ctx, assetID)
 }
 
 // Check says what Save would refuse about an entry of a kind that has no asset yet, so nothing is made for one that cannot be saved.
@@ -229,6 +261,22 @@ func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveI
 			}
 		}
 	}
+	if rec.links != nil {
+		for i, l := range *rec.links {
+			if l.field == nil || *l.field == "" {
+				continue
+			}
+			schema, err := s.repo.Schema(ctx, l.target)
+			if err != nil {
+				return nil, err
+			}
+			field, ok := columnNamed(schema, *l.field)
+			if !ok {
+				return nil, invalid("%q is not a column of the asset it is linked to", *l.field)
+			}
+			(*rec.links)[i].field = &field
+		}
+	}
 	if rec.supersedes != nil {
 		found, err := s.repo.AssetTypes(ctx, []string{*rec.supersedes})
 		if err != nil {
@@ -265,7 +313,7 @@ func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy
 		}
 		return nil, err
 	}
-	return s.Get(ctx, assetID)
+	return s.GetSuggested(ctx, assetID)
 }
 
 func (s *service) Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error) {
@@ -355,7 +403,7 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 	if err := s.repo.Save(ctx, assetID, rec); err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, assetID)
+	return s.GetSuggested(ctx, assetID)
 }
 
 // zone is the named time zone, or UTC for one that is empty or unknown, since a wrong guess at the caller's day is better than refusing the change.
@@ -425,7 +473,7 @@ func clampLimit(n int) int {
 }
 
 // cleanLinks checks and de-duplicates links. Nil leaves the entry's links as they are.
-func cleanLinks(assetID string, in *[]LinkInput) (*[]linkKey, error) {
+func cleanLinks(assetID string, in *[]LinkInput) (*[]link, error) {
 	if in == nil {
 		return nil, nil
 	}
@@ -433,7 +481,7 @@ func cleanLinks(assetID string, in *[]LinkInput) (*[]linkKey, error) {
 		return nil, invalid("an entry can be saved with at most %d links; use a rule to cover more", maxLinksPerSave)
 	}
 	seen := map[linkKey]bool{}
-	out := make([]linkKey, 0, len(*in))
+	out := make([]link, 0, len(*in))
 	for _, l := range *in {
 		rel := strings.TrimSpace(l.Relation)
 		if rel == "" {
@@ -451,7 +499,14 @@ func cleanLinks(assetID string, in *[]LinkInput) (*[]linkKey, error) {
 			continue
 		}
 		seen[key] = true
-		out = append(out, key)
+		if l.Field != nil {
+			field := strings.TrimSpace(*l.Field)
+			if utf8.RuneCountInString(field) > maxText {
+				return nil, invalid("a column's name must be at most %d characters", maxText)
+			}
+			l.Field = &field
+		}
+		out = append(out, link{linkKey: key, field: l.Field})
 	}
 	return &out, nil
 }
