@@ -361,6 +361,7 @@
 				{#if !errors.runAt && !draft.runAt}
 					<p class="quiet">{m.agents_once_ran_on_save()}</p>
 				{/if}
+				{@render useOwnZone()}
 			{:else}
 				{#if draft.every === 'custom'}
 					<p class="quiet">{m.agents_schedule_custom_note()}</p>
@@ -431,6 +432,7 @@
 						<span>{nextRun}</span>
 					</p>
 				{/if}
+				{@render useOwnZone()}
 				<mm-disclosure summary={m.agents_more_options()} open={draft.every === 'custom'}>
 					<div class="mm-stack" style="--mm-gap: var(--space-3)">
 						<mm-cron-field
@@ -456,13 +458,6 @@
 						{/if}
 					</div>
 				</mm-disclosure>
-			{/if}
-			{#if (draft.zone || 'UTC') !== ownZone()}
-				<div>
-					<mm-button size="sm" variant="ghost" onclick={() => (draft.zone = ownZone())}>
-						{m.agents_zone_use_mine({ zone: zoneWords(ownZone()) })}
-					</mm-button>
-				</div>
 			{/if}
 		</section>
 	{:else if draft.when === 'event'}
@@ -812,6 +807,16 @@
 		</section>
 	{/if}
 </div>
+
+{#snippet useOwnZone()}
+	{#if (draft.zone || 'UTC') !== ownZone()}
+		<div>
+			<mm-button size="sm" variant="ghost" onclick={() => (draft.zone = ownZone())}>
+				{m.agents_zone_use_mine({ zone: zoneWords(ownZone()) })}
+			</mm-button>
+		</div>
+	{/if}
+{/snippet}
 
 <style>
 	.when {
