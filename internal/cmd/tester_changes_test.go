@@ -192,7 +192,7 @@ func TestTesterAServerThatSendsNoCard(t *testing.T) {
 	out, _, err := survives(t, changesShowCmd, s.change.ID)
 	require.NoError(t, err)
 	assert.Contains(t, out, "Scale api from 3 to 5 replicas")
-	assert.Contains(t, out, "Risk", "silence about the risk reads as none")
+	assert.Contains(t, out, "\nRisk: ", "silence about the risk reads as none")
 }
 
 // fillAll sets every exported field below v to something that is not its zero value.
