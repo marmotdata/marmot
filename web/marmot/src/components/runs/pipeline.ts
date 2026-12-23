@@ -64,6 +64,8 @@ export interface ConnectionTestResult {
 	tables: number;
 	lineage: number;
 	asset_types?: Record<string, number>;
+	/** What to settle before relying on settings that work, as sentences. */
+	warnings?: string[];
 }
 
 export interface ConnectionTestResponse {
@@ -363,6 +365,22 @@ export function unshownErrors(
 				? e.message
 				: m.pipelines_error_setting({ label, message: e.message });
 		});
+}
+
+/** The setting a sentence from the server names by its label, so a person can be taken to it. The longest label wins, as "Query Database" also holds "Database". Plugins differ in the capitals of a label of several words, while a lone word must match exactly, as "database" is also just a word. */
+export function fieldNamedIn(
+	sentence: string,
+	spec: ConfigField[] | null | undefined
+): ConfigField | undefined {
+	const words = ` ${sentence.replace(/[.,:;()]/g, ' ')} `;
+	return (spec ?? [])
+		.filter(
+			({ label }) =>
+				label &&
+				(words.includes(` ${label} `) ||
+					(label.includes(' ') && words.toLowerCase().includes(` ${label.toLowerCase()} `)))
+		)
+		.sort((a, b) => b.label.length - a.label.length)[0];
 }
 
 // Fields of a plugin's spec split into the ungrouped connection essentials and its named groups, in display order

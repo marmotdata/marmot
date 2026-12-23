@@ -20,7 +20,7 @@ registerHooks({
 	}
 });
 
-const { CLOUD_SIGN_IN, FOLDED_GROUPS, groupFields } = await import('./pipeline.ts');
+const { CLOUD_SIGN_IN, FOLDED_GROUPS, fieldNamedIn, groupFields } = await import('./pipeline.ts');
 
 const field = (name: string, type = 'string', group?: string) =>
 	({
@@ -62,4 +62,22 @@ test('a cloud’s settings stay where they are when they are the only way in, or
 		placed.groups.map((g) => g.name),
 		['Advanced']
 	);
+});
+
+test('a warning leads to the setting it names, and to none when it names none', () => {
+	const spec = [
+		{ ...field('database'), label: 'Database' },
+		{ ...field('query_database'), label: 'Query Database' },
+		{ ...field('host'), label: 'Host' }
+	];
+	const warning =
+		'Tables were found in several databases: billing, shop. Queries run in postgres unless you set Query Database.';
+	assert.equal(fieldNamedIn(warning, spec)?.name, 'query_database');
+	assert.equal(fieldNamedIn('Hosts answer slowly.', spec), undefined);
+	assert.equal(fieldNamedIn('Found in one database.', spec), undefined);
+	assert.equal(
+		fieldNamedIn(warning, [{ ...field('query_database'), label: 'Query database' }])?.name,
+		'query_database'
+	);
+	assert.equal(fieldNamedIn(warning, undefined), undefined);
 });

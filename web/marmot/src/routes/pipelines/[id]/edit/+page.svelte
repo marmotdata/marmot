@@ -386,7 +386,12 @@
 					{#if plugin?.config_spec && plugin.config_spec.length > 0}
 						<mm-section heading={m.pipelines_step_configure()}>
 							<div class="mm-stack" style="--mm-gap: var(--space-6)">
-								<ConnectionTestCallout result={connectionTest} error={testError} />
+								<ConnectionTestCallout
+									result={connectionTest}
+									error={testError}
+									spec={plugin?.config_spec}
+									ongoto={focusField}
+								/>
 								<ConfigFields
 									{pluginId}
 									spec={plugin.config_spec}

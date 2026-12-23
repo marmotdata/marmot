@@ -683,7 +683,12 @@
 					{#if queryCapable}
 						<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
 					{/if}
-					<ConnectionTestCallout result={connectionTest} error={testError} />
+					<ConnectionTestCallout
+						result={connectionTest}
+						error={testError}
+						spec={selectedPlugin?.config_spec}
+						ongoto={focusField}
+					/>
 					{#if selectedPlugin?.config_spec && selectedPlugin.config_spec.length > 0}
 						<ConfigFields
 							pluginId={selectedPluginId}

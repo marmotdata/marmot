@@ -1,10 +1,21 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
-	import type { ConnectionTestResult } from './pipeline';
+	import { fieldNamedIn, type ConfigField, type ConnectionTestResult } from './pipeline';
 
-	// What the last connection test found: what the plugin can see, why it could not connect, or that it ran out of time
-	let { result, error = '' }: { result: ConnectionTestResult | null; error?: string } = $props();
+	// What the last connection test found: what the plugin can see, what to settle although it connected, why it could not connect, or that it ran out of time
+	let {
+		result,
+		error = '',
+		spec,
+		ongoto
+	}: {
+		result: ConnectionTestResult | null;
+		error?: string;
+		spec?: ConfigField[] | null;
+		/** Takes the person to a setting a warning names. */
+		ongoto?: (path: string) => void;
+	} = $props();
 
 	let found = $state<HTMLElement>();
 
@@ -29,6 +40,22 @@
 					</mm-description>
 				</mm-description-list>
 			</mm-callout>
+			{#each result.warnings ?? [] as warning (warning)}
+				{@const field = ongoto && fieldNamedIn(warning, spec)}
+				<mm-callout tone="warning">
+					{warning}
+					{#if field}
+						<mm-button
+							slot="actions"
+							size="sm"
+							variant="secondary"
+							onclick={() => ongoto?.(field.name)}
+						>
+							{m.pipelines_test_go_to_field({ label: field.label })}
+						</mm-button>
+					{/if}
+				</mm-callout>
+			{/each}
 		{:else if result?.timed_out}
 			<mm-callout
 				tone="warning"
@@ -48,6 +75,8 @@
 
 <style>
 	.found {
+		display: grid;
+		gap: var(--space-3);
 		scroll-margin-block: var(--space-6);
 	}
 </style>
