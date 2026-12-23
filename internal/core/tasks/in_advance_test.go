@@ -167,7 +167,7 @@ func (a *actionHarness) asksWhy(t *testing.T, p *actions.Proposal) {
 	t.Helper()
 	card, err := a.actions.Card(t.Context(), a.alice.Principal, p)
 	require.NoError(t, err)
-	assert.Contains(t, card.Lines(p), "A person must look because: "+p.ApprovalReason)
+	assert.Contains(t, card.Lines(p), "Needs approval because: "+p.ApprovalReason)
 	can, err := a.actions.Can(t.Context(), a.signIn(t, a.aliceU), p.ID)
 	require.NoError(t, err)
 	assert.True(t, can[p.ID].Approve.Allowed, can[p.ID].Approve.Reason)

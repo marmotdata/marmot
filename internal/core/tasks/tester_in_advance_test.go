@@ -256,7 +256,7 @@ func TestTesterTheReasonStaysAsLongAsTheChangeWaits(t *testing.T) {
 	require.Equal(t, actions.StatusSucceeded, p.Status, p.Error)
 	card, err := a.actions.Card(t.Context(), a.alice.Principal, p)
 	require.NoError(t, err)
-	assert.NotContains(t, strings.Join(card.Lines(p), "\n"), "A person must look because")
+	assert.NotContains(t, strings.Join(card.Lines(p), "\n"), "Needs approval because")
 
 	clean := a.propose(t, task, scaleCall("api", 5))
 	assert.Equal(t, actions.StatusSucceeded, clean.Status, "a run that read nothing is still covered")
