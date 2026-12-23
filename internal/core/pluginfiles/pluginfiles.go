@@ -53,25 +53,30 @@ func (p Policy) CheckConfig(meta pluginsdk.Meta, config map[string]any) error {
 }
 
 func (p Policy) checkLevel(spec []pluginsdk.ConfigField, config map[string]any, prefix string, errs *[]pluginsdk.ValidationError) {
-	known := make(map[string]bool, len(spec))
+	known := make(map[string]bool, len(config))
 	for _, f := range spec {
-		known[f.Name] = true
-		value, ok := config[f.Name]
-		if !ok || value == nil {
-			continue
-		}
-		name := prefix + f.Name
-		if f.Type == pluginsdk.FieldTypeObject {
-			for _, child := range objects(value) {
-				if path, _ := child["path"].(string); f.Name == "git_source" && climbs(path) {
-					*errs = append(*errs, pluginsdk.ValidationError{Field: name + ".path", Message: fmt.Sprintf("Path %v: it cannot contain ..", ErrNotAllowed)})
-				}
-				p.checkLevel(f.Fields, child, name+".", errs)
+		// Plugins read their config as JSON, where a setting's name matches in any letter case.
+		for key, value := range config {
+			if !strings.EqualFold(key, f.Name) {
+				continue
 			}
-			continue
-		}
-		if IsFileField(f) {
-			p.checkValue(name, labelOf(f), value, errs)
+			known[key] = true
+			if value == nil {
+				continue
+			}
+			name := prefix + f.Name
+			switch {
+			case f.Type == pluginsdk.FieldTypeObject:
+				for _, child := range objects(value) {
+					p.checkLevel(f.Fields, child, name+".", errs)
+				}
+			case strings.HasSuffix(name, "git_source.path"):
+				if path, _ := value.(string); climbs(path) {
+					*errs = append(*errs, pluginsdk.ValidationError{Field: name, Message: fmt.Sprintf("%s %v: it cannot contain ..", labelOf(f), ErrNotAllowed)})
+				}
+			case IsFileField(f):
+				p.checkValue(name, labelOf(f), value, errs)
+			}
 		}
 	}
 	// A key the spec does not describe still reaches the plugin, which may

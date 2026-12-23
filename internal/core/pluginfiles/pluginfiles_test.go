@@ -206,5 +206,13 @@ func TestTheEncryptionKeyFileIsNeverAllowed(t *testing.T) {
 func TestAGitSourcePathStaysInTheRepository(t *testing.T) {
 	meta := pluginsdk.Meta{ConfigSpec: []pluginsdk.ConfigField{{Name: "git_source", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "path", Type: pluginsdk.FieldTypeString}}}}}
 	assert.Equal(t, []string{"git_source.path"}, refusedFields(t, Policy{}.CheckConfig(meta, map[string]any{"git_source": map[string]any{"path": "docs/../../../etc"}})))
+	assert.Equal(t, []string{"git_source.path"}, refusedFields(t, Policy{}.CheckConfig(meta, map[string]any{"Git_Source": map[string]any{"PATH": "../.."}})))
 	require.NoError(t, Policy{}.CheckConfig(meta, map[string]any{"git_source": map[string]any{"path": "docs/v1..v2"}}))
+}
+
+func TestSettingNamesMatchInAnyLetterCase(t *testing.T) {
+	for _, key := range []string{"ca_cert", "CA_CERT", "Ca_Cert"} {
+		assert.Equal(t, []string{"ca_cert"}, refusedFields(t, Policy{}.CheckConfig(grafanaMeta, map[string]any{key: "/srv/secret"})), key)
+	}
+	assert.Equal(t, []string{"tls.ca_cert_path"}, refusedFields(t, Policy{}.CheckConfig(grafanaMeta, map[string]any{"TLS": map[string]any{"CA_Cert_Path": "/srv/secret"}})))
 }
