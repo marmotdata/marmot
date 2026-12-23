@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -263,13 +265,33 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 			return err
 		}
 
-		// A table grant only means something if the plan names everything the statement reads; a function that runs its own query reads tables the plan never shows, so access to the whole source is needed instead.
-		if len(summary.opaqueCalls) > 0 {
+		read, err := readNamed(ctx, tx, req.Statement)
+		var denied *pgconn.PgError
+		if errors.As(err, &denied) && denied.Code == "42501" {
 			plan.Incomplete = true
-			log.Info().Strs("functions", summary.opaqueCalls).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
+			log.Info().Err(err).Msg("The role may not read what a statement names; it needs access to the whole source")
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		// A table grant only means something if the plan names everything the statement reads; a function that runs its own query reads tables the plan never shows, so access to the whole source is needed instead.
+		if opaque := append(summary.opaqueCalls, read.opaque...); len(opaque) > 0 {
+			plan.Incomplete = true
+			log.Info().Strs("functions", opaque).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
+		}
+		for _, t := range read.tables {
+			assetType := "Table"
+			if t.view {
+				assetType = "View"
+			}
+			plan.ReferencedMRNs = append(plan.ReferencedMRNs, assetMRN(config, assetType, config.QueryDatabase, t.schema, t.name))
 		}
 		for _, r := range summary.relations {
-			plan.ReferencedMRNs = append(plan.ReferencedMRNs, assetMRN(config, relationType(ctx, tx, r), config.QueryDatabase, r.schema, r.name))
+			if !slices.ContainsFunc(read.tables, func(t namedTable) bool { return t.relation == r }) {
+				return fmt.Errorf("planning statement: its plan reads %s.%s, which it does not name", r.schema, r.name)
+			}
 		}
 		return nil
 	})
@@ -277,21 +299,6 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 	return plan, nil
-}
-
-// relationType maps a relation to the asset type discovery gives it:
-// materialised views are catalogued as views, everything else as tables.
-func relationType(ctx context.Context, tx pgx.Tx, r relation) string {
-	var relkind string
-	err := tx.QueryRow(ctx, `
-		SELECT c.relkind::text
-		FROM pg_catalog.pg_class c
-		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = $1 AND c.relname = $2`, r.schema, r.name).Scan(&relkind)
-	if err == nil && (relkind == "v" || relkind == "m") {
-		return "View"
-	}
-	return "Table"
 }
 
 // ExecuteQuery runs the statement in a read-only transaction and streams rows

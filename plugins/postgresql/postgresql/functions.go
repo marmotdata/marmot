@@ -28,7 +28,7 @@ var safeFunctions = toSet(
 	"ln", "log", "log10", "sign", "div", "pi", "degrees", "radians", "width_bucket", "random",
 	// dates and times
 	"now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "date_trunc", "date_part",
-	"date_bin", "age", "to_char", "to_date", "to_timestamp", "to_number", "make_date", "make_time",
+	"date_bin", "date", "age", "to_char", "to_date", "to_timestamp", "to_number", "make_date", "make_time",
 	"make_timestamp", "make_timestamptz", "make_interval", "justify_days", "justify_hours",
 	"justify_interval", "isfinite", "timezone",
 	// json
