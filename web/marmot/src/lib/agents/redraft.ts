@@ -1,7 +1,13 @@
 import { timeZone } from '#lib/utils/timeZone.ts';
 import { ApiError } from '#lib/stores/toast.ts';
 import { AgentFieldsError, draftAgent } from './api.ts';
-import { draftFromProposal, inputFromDraft, type DraftBinding, type AgentDraft } from './draft.ts';
+import {
+	draftFromProposal,
+	inputFromDraft,
+	sentence,
+	type DraftBinding,
+	type AgentDraft
+} from './draft.ts';
 import { changedSteps, type StepPart } from './steps.ts';
 import type { AgentDraftProposal } from './api.ts';
 
@@ -27,7 +33,9 @@ export function draftRefusal(err: unknown): string {
 	if (!(err instanceof ApiError)) return '';
 	const theirs = err.code ? FOR_THE_PERSON.has(err.code) : err.status === 400 || err.status === 429;
 	if (!theirs) return '';
-	return err instanceof AgentFieldsError && err.fields[0] ? err.fields[0].message : err.message;
+	return err instanceof AgentFieldsError && err.fields[0]
+		? sentence(err.fields[0].message)
+		: err.message;
 }
 
 /** A question the draft asked, with the person's answer. */

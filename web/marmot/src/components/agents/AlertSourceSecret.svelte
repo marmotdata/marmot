@@ -12,12 +12,15 @@
 	// An alert source's address and secret, shown once when it is made or replaced, with how its alerting system sends the secret
 	let { fresh }: { fresh: AlertSourceSecret } = $props();
 
+	// Without a root URL in its settings the server knows only the path, so the address is where this page was opened
+	let address = $derived(new URL(fresh.url ?? '', location.origin).href);
+
 	let generic = $derived(fresh.provider === GENERIC_WEBHOOK);
 </script>
 
 <div class="secret">
 	<p>{m.agents_alert_sources_secret_note()}</p>
-	<mm-copy-value label={m.agents_alert_sources_url()} value={fresh.url ?? ''}></mm-copy-value>
+	<mm-copy-value label={m.agents_alert_sources_url()} value={address}></mm-copy-value>
 	<mm-copy-value label={m.agents_alert_sources_secret()} value={fresh.secret}></mm-copy-value>
 	<mm-description-list layout="stacked">
 		<mm-description term={generic ? m.agents_webhook_how() : m.agents_alert_sources_how()}>
@@ -30,7 +33,7 @@
 			wrap
 			label={m.agents_webhook_example()}
 			language="bash"
-			code={signedRequestExample(fresh.url ?? '')}
+			code={signedRequestExample(address)}
 		></mm-code-sample>
 	{/if}
 </div>

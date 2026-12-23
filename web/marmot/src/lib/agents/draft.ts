@@ -668,7 +668,7 @@ export function draftErrorKey(field: string): string {
 }
 
 /** The server's message as a sentence: some are only the end of one, such as "is required", which the field beside it starts. */
-function sentence(message: string): string {
+export function sentence(message: string): string {
 	return message.charAt(0).toUpperCase() + message.slice(1);
 }
 
