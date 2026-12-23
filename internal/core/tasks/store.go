@@ -1033,6 +1033,8 @@ func (s *store) putBack(ctx context.Context, runID, replica string, was *Task, w
 		return false, reasonTakenOver, nil
 	case errors.Is(stop, errPausedDuring):
 		return false, reasonPausedFirst, nil
+	case errors.Is(stop, errStoppedAll):
+		return false, reasonStoppedAll, nil
 	case stop != nil:
 		return false, reasonCancelledFirst, nil
 	case byEvent && now.Trigger.Type != TriggerEvent:
