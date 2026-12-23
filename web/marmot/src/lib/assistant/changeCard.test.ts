@@ -92,3 +92,11 @@ test('a reply written before its change was undone is known', () => {
 		[]
 	);
 });
+
+test('a title turned round by an unseen character says so', () => {
+	const title = 'Add the decision Refunds \u202Edevorppa';
+	assert.equal(
+		changeTitle({ status: 'pending', summary: '', display: { title, verb: 'Add entry' } }),
+		'Add the decision Refunds [U+202E]devorppa'
+	);
+});
