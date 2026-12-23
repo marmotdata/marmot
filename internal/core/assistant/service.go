@@ -2214,7 +2214,23 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					}
 					card.Chart = cardChart(call.Input, q, s.now())
 					notes = chartNote(card.Chart, card.display()) + currentPeriodNote(in.Statement, card) + cancelledNote(in.Statement, q.columns, q.rows, card.display())
-					notes += rows.readQuery(ctx, tr, card, in.Statement, q)
+					rows.look = func(source, statement, column string) *queryResult {
+						values, look := s.columnValues(ctx, saveCtx, c, convID, sess, cat, source, statement, column, from)
+						if values != nil {
+							rows.listed = append(rows.listed, look)
+						}
+						return values
+					}
+					// A note may repeat what any look of the turn showed, so it goes where all of them may, and is judged as all of them if the result is kept back and sent later
+					note := rows.readQuery(ctx, tr, card, in.Statement, q)
+					if len(rows.listed) == 0 || !strings.Contains(note, heldValuesAre) {
+						notes += note
+					} else {
+						all := withLooks(from, rows.listed...)
+						if sess.chat.Classify(ctx, all).Class == sensitivity.Clean {
+							from, notes = all, notes+note
+						}
+					}
 					if money && card.currency() == "" {
 						notes += noCurrency
 					}
@@ -2263,6 +2279,41 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 	}
 	return fail(fmt.Sprintf("there is no tool %q", call.Name))
+}
+
+// withLooks is the origin of what a query gave and what looks at columns showed, as one text.
+func withLooks(from sensitivity.Origin, looks ...sensitivity.Origin) sensitivity.Origin {
+	for _, l := range looks {
+		from.Statement, from.Columns, from.MRNs = from.Statement+";\n"+l.Statement, slices.Concat(from.Columns, l.Columns), slices.Concat(from.MRNs, l.MRNs)
+	}
+	return from
+}
+
+// columnValues runs a statement of Marmot's own that lists a column's values, as the person whose question it is, and gives them with where they came from, or nil when it could not. They go beside the result of the query that from is the origin of, so it gives them only when the two together are clean by the gate: a query that only counted people must not bring their names along.
+func (s *Service) columnValues(ctx, saveCtx context.Context, c Caller, convID string, sess *session, cat *catalog, source, statement, column string, from sensitivity.Origin) (*queryResult, sensitivity.Origin) {
+	look := sensitivity.Origin{Kind: sensitivity.Rows, Source: source, Statement: statement, Columns: []string{column}, MRNs: from.MRNs}
+	mayGive := func() bool {
+		return len(look.MRNs) > 0 && sess.chat.Classify(ctx, withLooks(from, look)).Class == sensitivity.Clean
+	}
+	if from.Kind != sensitivity.Rows || !mayGive() || sqlguard.CheckReadOnly(statement) != nil {
+		return nil, look
+	}
+	input, err := json.Marshal(map[string]string{"source": source, "statement": statement})
+	if err != nil {
+		return nil, look
+	}
+	text, _, isErr, err := cat.callFull(ctx, "query_data", input)
+	s.audit(saveCtx, c.UserID, convID, "", "catalog", map[string]any{"tool": "query_data", "error": err != nil || isErr})
+	if err != nil || isErr || hasAddresses(text) {
+		return nil, look
+	}
+	// The log says what it did read, which a view hides from its text
+	look = s.queryOrigin(ctx, c, source, statement, look.Columns, false)
+	q, ok := readResult(text)
+	if !ok || !mayGive() {
+		return nil, look
+	}
+	return q, look
 }
 
 // hold stores a change for the person to decide and shows them its card.

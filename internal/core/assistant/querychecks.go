@@ -59,8 +59,11 @@ type heldValues struct {
 	unsure bool
 }
 
+// maxSeenValues bounds the values kept of a column, and one with as many is not taken to have been seen whole.
+const maxSeenValues = 500
+
 func (h *heldValues) add(v string) {
-	if v != "" && len(h.seen) < 500 && !slices.Contains(h.seen, v) {
+	if v != "" && len(h.seen) < maxSeenValues && !slices.Contains(h.seen, v) {
 		h.seen = append(h.seen, v)
 	}
 }
@@ -92,6 +95,9 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 	r.fixed = append(r.fixed, r.stale(t.asked, t.now, columns, rows, q.whole)...)
 	card.reading = r
 	found := card.doubts()
+	if r.lookUp(found) {
+		found = card.doubts()
+	}
 	// What a look at a column's values shows is wrong with an earlier query is said beside that look, but not that the earlier rows ended early, which the look shows itself
 	for _, c := range t.cards {
 		if c.reading != nil && r.looksAt(c.reading) {
@@ -112,6 +118,42 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 		notes = append(notes, "- "+d.note)
 	}
 	return "\n\n## Check the query before you answer\n" + strings.Join(notes, "\n")
+}
+
+// maxLooks bounds how many columns a turn lists the values of by itself, each at the cost of a query on the person's source.
+const maxLooks = 3
+
+// quotedOrNamed matches a statement whose names may not mean what they say once they stand alone: a quoted one, which another query would have to quote the same way, and one that a WITH gives.
+var quotedOrNamed = regexp.MustCompile("(?i)[\"`\\[]|\\bwith\\b")
+
+// lookUp lists what a column holds when a doubt is that nothing has shown it, and reports whether it learned anything. A model told to look for itself often answered 0 instead. The catalogue must know the column as text, since a day or a number is written many ways.
+func (r *reading) lookUp(found []doubt) bool {
+	if r.turn.look == nil || quotedOrNamed.MatchString(r.statement) {
+		return false
+	}
+	learned := false
+	for _, s := range r.selects {
+		for _, t := range s.tests() {
+			if !slices.ContainsFunc(found, func(d doubt) bool { return d.key == "look "+strings.ToLower(t.column.name) }) {
+				continue
+			}
+			table, info, ok := r.column(s, t.column)
+			if !ok || info.Type == "" || r.held(table, t.column.name).looked || r.turn.looks >= maxLooks {
+				continue
+			}
+			statement := valuesOf(table, t.column)
+			selects, ok := readSQL(statement)
+			if !ok {
+				continue
+			}
+			r.turn.looks++
+			if q := r.turn.look(r.source, statement, t.column.name); q != nil {
+				(&reading{turn: r.turn, source: r.source, statement: statement, selects: selects, tables: r.tables}).learn(q)
+				learned = true
+			}
+		}
+	}
+	return learned
 }
 
 // looksAt reports whether this statement lists a column of a table that another filters on.
@@ -217,7 +259,20 @@ func (a *noteAsset) allColumns() []asset.SchemaColumn {
 
 // held is what the turn's results have shown a table's column to hold, kept as it learns more.
 func (r *reading) held(table tableRef, column string) *heldValues {
-	key := strings.ToLower(r.source + "\x00" + table.short() + "\x00" + column)
+	name := table.short()
+	// Two schemas may each have a table by that name
+	if a := r.asset(table); a != nil {
+		name = fmt.Sprintf("%p", a)
+	}
+	switch {
+	case strings.Count(table.name, ".") > 1:
+		// and so may two databases, which the catalogue's answer does not tell apart
+		name = table.name
+	case regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(table.name) + `\s*(?:\([^()]*\)\s*)?\bas\s+(?:not\s+)?(?:materialized\s*)?\(`).MatchString(r.statement):
+		// A WITH of that name is not the table
+		name = r.statement
+	}
+	key := strings.ToLower(r.source + "\x00" + name + "\x00" + column)
 	if r.turn.values == nil {
 		r.turn.values = map[string]*heldValues{}
 	}
@@ -291,7 +346,7 @@ func (r *reading) learn(q *queryResult) {
 				h.blanks = row[count]
 			}
 		}
-		h.whole, h.looked = h.whole || whole, h.looked || looked
+		h.whole, h.looked = h.whole || whole && len(h.seen) < maxSeenValues, h.looked || looked
 	}
 }
 
@@ -511,10 +566,11 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 	}
 	h := r.held(table, t.column.name)
 	a := r.tables[strings.ToLower(table.name)]
-	fold := t.through != "" || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
+	fold := t.through != "" || strings.Contains(strings.ToLower(info.Type), "citext") || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
 	same := func(a, b string) bool { return a == b || fold && strings.EqualFold(a, b) }
 	described := commentWords.FindAllString(info.Comment, -1)
 	var missing, unknown, meant []string
+	certain := true
 	for _, v := range t.values {
 		if v.kind != tokString || v.text == "" {
 			return doubt{}, false
@@ -527,6 +583,7 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		switch {
 		case i >= 0 && (h.whole || !strings.EqualFold(h.seen[i], v.text)):
 			missing, meant = append(missing, v.text), append(meant, h.seen[i])
+			certain = certain && h.whole
 		case h.whole:
 			missing = append(missing, v.text)
 		default:
@@ -542,13 +599,21 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 	key := strings.ToLower(t.column.name)
 	switch {
 	case len(missing) > 0 && (len(meant) > 0 || len(missing) == len(t.values)):
-		note := fmt.Sprintf("%s never holds %s, so %s", column, quotedList(missing), map[bool]string{true: "that condition finds nothing.", false: "that condition leaves nothing out."}[keeps])
+		never, does := "never holds", map[bool]string{true: "finds nothing", false: "leaves nothing out"}[keeps]
+		if !certain {
+			never, does = "was not seen to hold", map[bool]string{true: "may find nothing", false: "may leave nothing out"}[keeps]
+		}
+		note := fmt.Sprintf("%s %s %s, so that condition %s.", column, never, quotedList(missing), does)
 		if len(meant) > 0 {
-			note += " It holds " + quotedList(meant) + "."
+			note += " " + heldValuesAre + " " + quotedList(meant) + "."
 		} else if len(h.seen) > 0 {
-			note += " It holds " + quotedList(h.seen) + "."
-			if others := a.textColumns(t.column.name); keeps && len(others) > 0 {
-				note += " The person's word may be in another column of " + table.short() + ": " + strings.Join(others, ", ") + "."
+			note += " " + heldValuesAre + " " + h.list() + "."
+			if keeps {
+				note += " Run the query again with the one that is meant, or look for the person's word"
+				if others := a.textColumns(t.column.name); len(others) > 0 {
+					note += " in another column of " + table.short() + ": " + strings.Join(others, ", ") + ", or"
+				}
+				return doubt{"value " + key, note + " in another table or source. If you find it nowhere, say so instead of giving 0."}, true
 			}
 		}
 		return doubt{"value " + key, note + " Run the query again with the values the column holds."}, true
@@ -557,9 +622,31 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		if keeps {
 			why = "it found nothing, and nothing you read shows how the column writes " + quotedList(unknown)
 		}
-		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with SELECT %s, count(*) FROM %s GROUP BY %s, then run your query again if they differ.", t, why, t.column.name, table.name, t.column.name)}, true
+		if h.looked {
+			return doubt{"look " + key, fmt.Sprintf("%s: %s. The column has too many values to list, so look for part of the word with LIKE.", t, why)}, true
+		}
+		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, valuesOf(table, t.column))}, true
 	}
 	return doubt{}, false
+}
+
+// heldValuesAre opens the part of a note that names values, which the note then came from too.
+const heldValuesAre = "It holds"
+
+// valuesOf is the statement that lists a column's values.
+func valuesOf(table tableRef, c columnRef) string {
+	return fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", c.name, table.name, c.name)
+}
+
+// list is the values a column was seen to hold, and whether some rows have none, which may be what the person means by a word such as waiting.
+func (h *heldValues) list() string {
+	switch {
+	case h.blanks != "":
+		return quotedList(h.seen) + ", and " + h.blanks + " rows have no value"
+	case h.blank:
+		return quotedList(h.seen) + ", and some rows have no value"
+	}
+	return quotedList(h.seen)
 }
 
 // matches reports whether a value fits a LIKE pattern.
@@ -585,7 +672,7 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 	}
 	h := r.held(table, t.column.name)
 	a := r.tables[strings.ToLower(table.name)]
-	fold := t.anyCase || t.through != "" || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
+	fold := t.anyCase || t.through != "" || strings.Contains(strings.ToLower(info.Type), "citext") || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
 	if slices.ContainsFunc(h.seen, func(v string) bool { return matches(pattern, v, fold) }) || matches("%"+word+"%", info.Comment, fold) {
 		return doubt{}, false
 	}
@@ -599,21 +686,21 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 	}
 	switch {
 	case len(near) > 0 && (h.whole || h.looked):
-		return doubt{"value " + key, fmt.Sprintf("%s found nothing, and %s writes it another way. It holds %s. Run the query again with the values the column holds.", t, column, quotedList(near))}, true
+		return doubt{"value " + key, fmt.Sprintf("%s found nothing, and %s writes it another way. %s %s. Run the query again with the values the column holds.", t, column, heldValuesAre, quotedList(near))}, true
 	case !h.whole && h.looked:
 		// Its values are too many to list, so another look would show no more
 		return doubt{}, false
 	case !h.whole:
-		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with SELECT %s, count(*) FROM %s GROUP BY %s, then run your query again if they write it another way.", t, t.column.name, table.name, t.column.name)}, true
+		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with %s, then run your query again if they write it another way.", t, valuesOf(table, t.column))}, true
 	}
 	note := fmt.Sprintf("%s never holds anything like %s, so that condition finds nothing.", column, quotedList([]string{pattern}))
 	if len(h.seen) > 0 {
-		note += " It holds " + quotedList(h.seen) + "."
+		note += " " + heldValuesAre + " " + h.list() + "."
 	}
 	if others := a.textColumns(t.column.name); len(others) > 0 {
 		note += " The person's word may be in another column of " + table.short() + ": " + strings.Join(others, ", ") + ". Look there, and run the query again if it is."
 	}
-	return doubt{"value " + key, note + " If it is nowhere, there are none, so say so."}, true
+	return doubt{"value " + key, note + " It may be in another table or source too. If you find it nowhere, say so instead of giving 0."}, true
 }
 
 // textColumns are the names of a table's text columns but one.

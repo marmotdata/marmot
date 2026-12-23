@@ -13,6 +13,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // listOperations are the list-returning reads people most often ask about, whose results become rows under the answer when the model does not call show_items itself. Saved queries are left out: show_items has no kind for them.
@@ -368,6 +369,11 @@ type turnRows struct {
 	read *evidence
 	// values is what the turn's results have shown the columns of its queries to hold (querychecks.go)
 	values map[string]*heldValues
+	// look runs a statement that lists a column's values, or gives nil when it may not or could not, and looks is how many it ran (querychecks.go)
+	look  func(source, statement, column string) *queryResult
+	looks int
+	// listed is where the values that those statements gave came from
+	listed []sensitivity.Origin
 }
 
 const knownIDsHeading = "\n\nThe ids found so far, to copy whole:"
