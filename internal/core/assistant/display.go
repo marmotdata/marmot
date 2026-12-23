@@ -89,6 +89,8 @@ func (d *describer) describe() (*Display, *apiCall) {
 		return d.assetTag(d.p.op.Name == "postAssetsTagsID")
 	case "putAssetsID":
 		return d.assetUpdate()
+	case opAddOwner, opRemoveOwner:
+		return d.assetOwner(d.p.op.Name == opAddOwner)
 	case "postAssetsTermsID", "deleteAssetsTermsID":
 		return d.assetTerms(d.p.op.Name == "postAssetsTermsID")
 	case "putAssetsFieldAnnotationsID":

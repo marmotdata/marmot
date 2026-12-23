@@ -46,6 +46,8 @@ func (t *transport) missing(ctx context.Context, p *preparedCall, params map[str
 	target := ""
 	if id := strings.TrimSpace(params["id"]); id != "" && strings.HasPrefix(p.op.Path, "/api/v1/assets/") {
 		target = "/api/v1/assets/" + url.PathEscape(id)
+	} else if id := queryOf(p.target, "asset_id"); id != "" {
+		target = "/api/v1/assets/" + url.PathEscape(id)
 	} else if strings.HasSuffix(p.op.Path, "}") && hasRead(p.op.Path) {
 		target, _, _ = strings.Cut(p.target, "?")
 	}
@@ -54,6 +56,13 @@ func (t *transport) missing(ctx context.Context, p *preparedCall, params map[str
 	}
 	res, err := t.do(ctx, http.MethodGet, target, nil)
 	return err == nil && res.Status == http.StatusNotFound
+}
+
+// queryOf is one parameter of a target's query, or empty.
+func queryOf(target, name string) string {
+	_, query, _ := strings.Cut(target, "?")
+	q, _ := url.ParseQuery(query) //nolint:errcheck // prepare encoded it, and one that cannot be read has no parameters
+	return strings.TrimSpace(q.Get(name))
 }
 
 // hasRead reports whether a path can also be read.
@@ -149,6 +158,8 @@ type preparedCall struct {
 	// target is the path with its query string.
 	target string
 	body   []byte
+	// owner is the name of the person or team a change to who owns an asset is about, for its card.
+	owner string
 }
 
 // takesID reports whether a parameter is a record's id and nothing else; the few that take an MRN as well say so in their description.
@@ -196,7 +207,7 @@ func prepare(c apiCall) (*preparedCall, error) {
 	}
 	for name := range c.PathParams {
 		if _, ok := known["path:"+name]; !ok {
-			return nil, fmt.Errorf("%s has no path parameter %q", op.Name, name)
+			return nil, fmt.Errorf("%s has no path parameter %q%s", op.Name, name, otherParams(op, "path"))
 		}
 	}
 	names := make([]string, 0, len(c.Query))
@@ -206,7 +217,10 @@ func prepare(c apiCall) (*preparedCall, error) {
 	sort.Strings(names)
 	for _, name := range names {
 		if _, ok := known["query:"+name]; !ok {
-			return nil, fmt.Errorf("%s has no query parameter %q", op.Name, name)
+			return nil, fmt.Errorf("%s has no query parameter %q%s", op.Name, name, otherParams(op, "query"))
+		}
+		if v, ok := c.Query[name].(string); ok && op.Effect != EffectRead && strings.HasPrefix(strings.TrimSpace(v), "mrn:") && takesID(known["query:"+name]) {
+			return nil, fmt.Errorf("query parameter %q is an id, not an MRN: fetch the MRN and use the id it gives", name)
 		}
 		switch v := c.Query[name].(type) {
 		case []any:
@@ -241,7 +255,7 @@ func prepare(c apiCall) (*preparedCall, error) {
 			return nil, fmt.Errorf("body: %w", err)
 		}
 		if err := checkBody(trimmed, op.Body); err != nil {
-			return nil, fmt.Errorf("body: %w", err)
+			return nil, fmt.Errorf("body: %w%s", err, elsewhere(op, trimmed, op.Body))
 		}
 		var compact bytes.Buffer
 		if err := json.Compact(&compact, trimmed); err != nil {
@@ -252,6 +266,26 @@ func prepare(c apiCall) (*preparedCall, error) {
 		return nil, fmt.Errorf("%s takes no body", op.Name)
 	}
 	return &preparedCall{op: op, method: op.Method, target: target, body: body}, nil
+}
+
+// otherParams says which parameters an operation does take, and where, after one it does not.
+func otherParams(op *Operation, in string) string {
+	var here, there []string
+	for _, p := range op.Params {
+		if p.In == in {
+			here = append(here, p.Name)
+		} else {
+			there = append(there, p.Name)
+		}
+	}
+	other := map[string]string{"path": "query", "query": "path_params"}[in]
+	switch {
+	case len(here) > 0:
+		return "; it takes " + strings.Join(here, ", ")
+	case len(there) > 0:
+		return "; it takes " + strings.Join(there, ", ") + " in " + other
+	}
+	return ""
 }
 
 // uniqueKeys refuses JSON in which an object names a key twice, counting keys that differ only in letter case as the same.

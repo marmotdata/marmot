@@ -22451,6 +22451,10 @@
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "query": {
+                    "type": "object",
+                    "additionalProperties": {}
                 }
             }
         },

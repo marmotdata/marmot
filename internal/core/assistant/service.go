@@ -568,7 +568,7 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	if a.Ref != "" {
 		return s.undoExtra(ctx, c, a, now)
 	}
-	p, err := prepare(apiCall{Operation: a.Undo.Operation, PathParams: a.Undo.PathParams, Body: a.Undo.Body})
+	p, err := prepare(apiCall{Operation: a.Undo.Operation, PathParams: a.Undo.PathParams, Query: a.Undo.Query, Body: a.Undo.Body})
 	if err != nil || p.op.Effect == EffectRead {
 		return nil, ErrUndoClosed
 	}
@@ -628,7 +628,7 @@ func (s *Service) refreshUndo(ctx context.Context, tr *transport, a *Action) {
 	if p, params, err := restore(a); err == nil {
 		if _, undo := describeChange(ctx, tr, p, params); undo != nil {
 			if _, err := prepare(*undo); err == nil {
-				a.Undo = &UndoRequest{Operation: undo.Operation, PathParams: undo.PathParams, Body: undo.Body}
+				a.Undo = &UndoRequest{Operation: undo.Operation, PathParams: undo.PathParams, Query: undo.Query, Body: undo.Body}
 			}
 		}
 	}
@@ -1687,16 +1687,21 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			return fail("input is not a JSON object")
 		}
 		in = bareTag(in, rows.asked)
+		ownerName, problem := nameOwner(ctx, tr, &in)
 		p, err := prepare(in)
 		if err != nil {
 			return fail(err.Error())
 		}
+		p.owner = ownerName
 		if p.op.Effect != EffectRead {
 			if tr.denied(ctx, p) {
 				return fail(noAccess(p.op))
 			}
 			if tr.missing(ctx, p, in.PathParams) {
 				return fail("There is nothing with that id, so the person was not asked and nothing changed. Find it with search and fetch, use the id fetch gives, and make the call again.")
+			}
+			if problem != "" {
+				return fail(problem)
 			}
 			if problem := lostDescription(ctx, tr, p, in.PathParams); problem != "" {
 				return fail(problem)
@@ -1715,7 +1720,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			}
 			if undo != nil {
 				if _, err := prepare(*undo); err == nil {
-					a.Undo = &UndoRequest{Operation: undo.Operation, PathParams: undo.PathParams, Body: undo.Body}
+					a.Undo = &UndoRequest{Operation: undo.Operation, PathParams: undo.PathParams, Query: undo.Query, Body: undo.Body}
 				}
 			}
 			if err := s.hold(saveCtx, c, convID, call.ID, a, sink); err != nil {

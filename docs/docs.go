@@ -22459,6 +22459,10 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "query": {
+                    "type": "object",
+                    "additionalProperties": {}
                 }
             }
         },

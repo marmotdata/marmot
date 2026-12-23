@@ -91,6 +91,7 @@ type Action struct {
 type UndoRequest struct {
 	Operation  string            `json:"operation"`
 	PathParams map[string]string `json:"path_params,omitempty"`
+	Query      map[string]any    `json:"query,omitempty"`
 	Body       json.RawMessage   `json:"body,omitempty" swaggertype:"object"`
 } // @name AssistantUndoRequest
 

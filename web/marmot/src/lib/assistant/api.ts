@@ -173,6 +173,7 @@ export interface ChangeDisplay {
 export interface UndoRequest {
 	operation: string;
 	path_params?: Record<string, string>;
+	query?: Record<string, unknown>;
 	body?: unknown;
 }
 

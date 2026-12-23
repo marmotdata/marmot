@@ -56,6 +56,8 @@ func changeStands(ctx context.Context, tr *transport, change *preparedCall, para
 			has = has || t.TermID == ids[0]
 		}
 		return has == (change.op.Name == "postAssetsTermsID"), true
+	case opAddOwner, opRemoveOwner:
+		return d.ownerStands(change.op.Name == opAddOwner)
 	case "deleteProductsAssetsIDAssetID":
 		in, ok := d.inProduct(d.params["id"], d.params["assetId"])
 		return ok && !in, ok

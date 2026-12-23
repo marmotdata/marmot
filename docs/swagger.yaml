@@ -892,6 +892,9 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      query:
+        additionalProperties: {}
+        type: object
     type: object
   AuthConfig:
     properties:
