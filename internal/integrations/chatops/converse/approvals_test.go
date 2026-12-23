@@ -531,6 +531,29 @@ func TestTheListeningReplicaEditsWhatWasDecidedElsewhere(t *testing.T) {
 	assert.Equal(t, "done", a.text(`SELECT state FROM chat_posts`))
 }
 
+// A press is spent before the change is decided, and the server may stop in between.
+func TestAButtonThatCameToNothingIsMadeAgain(t *testing.T) {
+	a := withTools(t)
+	p := a.proposes("bob", "scale", a.ofTeam("carol"))
+	old := buttonOf(a.theirCard("carol"), "Approve")
+	a.exec(`UPDATE chat_buttons SET used_at = NOW()`)
+	a.svc.refresh(a.ctx, "")
+	assert.Equal(t, old, buttonOf(a.theirCard("carol"), "Approve"), "it may still be being decided")
+
+	a.exec(`UPDATE chat_buttons SET used_at = NOW() - INTERVAL '6 minutes'`)
+	a.svc.refresh(a.ctx, "")
+	now := buttonOf(a.theirCard("carol"), "Approve")
+	require.NotEmpty(t, now)
+	assert.NotEqual(t, old, now)
+	edits := len(a.platform.Calls())
+	a.svc.refresh(a.ctx, "")
+	assert.Len(t, a.platform.Calls(), edits, "made again once")
+	assert.Equal(t, pressedLate, a.press("carol", old, a.where(old)).Reply)
+	assert.Empty(t, a.presses("carol", "Approve"))
+	assert.Equal(t, 1, a.runner.times())
+	assert.Equal(t, actions.StatusSucceeded, a.status(p))
+}
+
 func TestAChangeThatFailsSaysSo(t *testing.T) {
 	a := withTools(t)
 	a.runner.fails = true

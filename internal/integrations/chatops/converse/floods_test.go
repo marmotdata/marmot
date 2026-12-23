@@ -61,7 +61,7 @@ func TestEveryOpenMessageAboutAChangeIsReached(t *testing.T) {
 	var after *post
 	for pages := 0; ; pages++ {
 		require.Less(t, pages, 5)
-		posts, err := w.svc.store.openProposals(w.ctx, "", after)
+		posts, err := w.svc.store.openProposals(w.ctx, "", after, time.Now())
 		require.NoError(t, err)
 		for _, p := range posts {
 			seen[p.ref()] = true

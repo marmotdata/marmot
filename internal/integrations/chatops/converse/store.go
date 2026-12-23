@@ -149,6 +149,8 @@ type post struct {
 	// inThread is set for a message in a conversation, and direct for one only its reader sees.
 	inThread, direct bool
 	createdAt        time.Time
+	// dead is set for a message whose buttons were all pressed without anything coming of it, since the server stopped in between.
+	dead bool
 }
 
 func (p post) ref() chat.Ref { return chat.Ref{ChannelID: p.channelID, MessageID: p.messageID} }
@@ -408,21 +410,24 @@ func (s *store) askedNames(ctx context.Context, proposalID, besides string) ([]s
 }
 
 // openProposals are the messages about changes that are still to be edited, or only those about one, a page at a time from the oldest. A notice in a channel is not among them: its reference has no space.
-func (s *store) openProposals(ctx context.Context, proposalID string, after *post) ([]post, error) {
+func (s *store) openProposals(ctx context.Context, proposalID string, after *post, now time.Time) ([]post, error) {
 	if after == nil {
 		after = &post{}
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, COALESCE(t.conversation_id::text, ''), t.id IS NOT NULL, t.audience_team_id IS NULL, p.created_at FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
+		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, COALESCE(t.conversation_id::text, ''), t.id IS NOT NULL, t.audience_team_id IS NULL, p.created_at,
+			p.thread_id IS NULL AND COALESCE((SELECT BOOL_AND(COALESCE(b.used_at < $7, FALSE)) FROM chat_buttons b
+				WHERE b.connection_id = p.connection_id AND b.ref = split_part(p.ref, ' ', 1) AND b.user_id::text = split_part(p.ref, ' ', 2) AND b.expires_at > $7), FALSE)
+		FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
 		WHERE p.kind = 'proposal' AND p.state = 'streaming' AND p.ref LIKE '% %' AND ($1::text = '' OR starts_with(p.ref, $1::text || ' '))
 			AND (p.created_at, p.connection_id, p.channel_id, p.message_id) > ($2, $3, $4, $5) ORDER BY p.created_at, p.connection_id, p.channel_id, p.message_id LIMIT $6`,
-		proposalID, after.createdAt, after.connectionID, after.channelID, after.messageID, proposalPage)
+		proposalID, after.createdAt, after.connectionID, after.channelID, after.messageID, proposalPage, now.Add(-decideWait))
 	if err != nil {
 		return nil, fmt.Errorf("reading the messages about changes: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (post, error) {
 		var p post
-		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo, &p.conversationID, &p.inThread, &p.direct, &p.createdAt)
+		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo, &p.conversationID, &p.inThread, &p.direct, &p.createdAt, &p.dead)
 		return p, err
 	})
 }

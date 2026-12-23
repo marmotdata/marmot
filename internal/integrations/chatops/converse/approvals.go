@@ -390,7 +390,7 @@ func (s *Service) decideProposal(ctx context.Context, at place, userID string, b
 // refresh edits the messages about changes that are not as they show, or only those about one.
 func (s *Service) refresh(ctx context.Context, id string) {
 	for after := (*post)(nil); ; {
-		posts, err := s.store.openProposals(ctx, id, after)
+		posts, err := s.store.openProposals(ctx, id, after, s.now())
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Warn().Err(err).Msg("Reading the messages about changes in chat failed")
@@ -431,7 +431,10 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 	shows := "gone"
 	if !gone {
 		shows = p.Status + " " + p.Version
-		if problem == "" && proposalOpen(p, s.now()) && version == p.Version {
+		if m.dead {
+			// Its buttons are made again, once: what may not be approved here has none to make
+			shows += " again"
+		} else if problem == "" && proposalOpen(p, s.now()) && version == p.Version {
 			return
 		}
 	}
