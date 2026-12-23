@@ -49,6 +49,7 @@ var toolNotes = []toolNote{
 // extraNotes are the tools of ExtraTools the hints know, for the people who are offered them. The prompt says when to use them where it speaks of what they do, since not everyone has them.
 var extraNotes = []toolNote{
 	{toolDraftAgent, "draft an agent that Marmot runs on its own, for the person to save", "agent agents automate automation automatic automatically schedule scheduled monitor watch alert every day daily morning week weekly hourly regularly whenever create make build set up new"},
+	{toolFindActions, "find what can be done to a live system behind the catalogue, such as pausing a DAG, scaling a workload or reading its logs, before you say it cannot be done", "pause unpause resume trigger rerun retry restart scale stop start clear purge drain kill cancel rollback dag workload deployment pod queue consumer replicas logs live system cluster"},
 }
 
 // ownTool reports whether name is one of the assistant's own tools.
