@@ -186,6 +186,8 @@ func (m *anthropicModel) Chat(scope, system string, tools []ToolDef, history jso
 	for i := range c.messages {
 		c.messages[i] = replayable(c.messages[i], c.names)
 	}
+	// The system prompt or a tool may have changed since it was stored, which makes the thinking invalid (see withoutThinking). Only that of an open run of calls has to go back
+	c.messages = withoutThinking(c.messages, 0, openRun(c.messages))
 	return c, nil
 }
 
@@ -252,7 +254,7 @@ func (c *anthropicConversation) TrimResults(trim func(PastResult) (string, bool)
 			}
 		}
 	}
-	age := 0
+	age, first := 0, len(c.messages)
 	for i := len(c.messages) - 1; i >= 0; i-- {
 		user := c.messages[i].OfUser
 		if user == nil {
@@ -270,7 +272,8 @@ func (c *anthropicConversation) TrimResults(trim func(PastResult) (string, bool)
 				continue
 			}
 			content, change := trim(PastResult{CallID: r.ToolUseID, Tool: tools[r.ToolUseID], Content: text, IsError: r.IsError.Value, Age: age})
-			if change {
+			if change && content != text {
+				first = i
 				r.Content = []anthropic.ToolResultBlockParamContentUnion{{OfText: &anthropic.TextBlockParam{Text: content}}}
 			}
 		}
@@ -278,6 +281,7 @@ func (c *anthropicConversation) TrimResults(trim func(PastResult) (string, bool)
 			age++
 		}
 	}
+	c.messages = withoutThinking(c.messages, first, len(c.messages))
 }
 
 // resultText is a tool result's content when it is text only, as every
@@ -348,22 +352,37 @@ func (c *anthropicConversation) params(messages []anthropic.MessageParam) anthro
 }
 
 func (c *anthropicConversation) Send(ctx context.Context, turn Turn) (*Reply, error) {
+	return c.send(turn, func(messages []anthropic.MessageParam) (*anthropic.Message, error) {
+		return c.model.client.Messages.New(ctx, c.params(messages))
+	})
+}
+
+func (c *anthropicConversation) SendStream(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
+	return c.send(turn, func(messages []anthropic.MessageParam) (*anthropic.Message, error) {
+		return c.stream(ctx, messages, onText)
+	})
+}
+
+// send asks for the reply to turn and keeps both. A request refused for its thinking is sent once more without any: the thinking of an open run of calls is sent back in case it is still valid, and only the server can tell.
+func (c *anthropicConversation) send(turn Turn, ask func([]anthropic.MessageParam) (*anthropic.Message, error)) (*Reply, error) {
 	messages, err := c.next(turn)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.model.client.Messages.New(ctx, c.params(messages))
+	resp, err := ask(messages)
+	if refusesThinking(err) {
+		log.Info().Str("model", c.model.model).Msg("The conversation changed since the model's earlier thinking, so it is sent again without it")
+		messages = withoutThinking(messages, 0, len(messages))
+		resp, err = ask(messages)
+	}
 	if err != nil {
 		return nil, c.failed(err)
 	}
 	return c.keep(messages, resp), nil
 }
 
-func (c *anthropicConversation) SendStream(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
-	messages, err := c.next(turn)
-	if err != nil {
-		return nil, err
-	}
+// stream asks for a reply to messages, calling onText with its text as it arrives.
+func (c *anthropicConversation) stream(ctx context.Context, messages []anthropic.MessageParam, onText func(string)) (*anthropic.Message, error) {
 	stream := c.model.client.Messages.NewStreaming(ctx, c.params(messages))
 	defer stream.Close() //nolint:errcheck // the reply is complete or already failed; nothing is left to read
 	var resp anthropic.Message
@@ -382,13 +401,55 @@ func (c *anthropicConversation) SendStream(ctx context.Context, turn Turn, onTex
 		}
 	}
 	if err := stream.Err(); err != nil {
-		return nil, c.failed(err)
+		return nil, err //nolint:wrapcheck // send tells it as the API's error
 	}
 	// keep logs a section left open; here it only has to be dropped
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
 		onText(rest)
 	}
-	return c.keep(messages, &resp), nil
+	return &resp, nil
+}
+
+// refusesThinking reports whether err is the Messages API refusing thinking that came after something else than what it is sent after now. The API gives this error no code, and documents these words as the ones to know it by.
+func refusesThinking(err error) bool {
+	var apiErr *anthropic.Error
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.RawJSON(), "The block is bound to a different conversation")
+}
+
+// withoutThinking is messages with the thinking left out of those from one index up to another. Claude's thinking is bound to all that was sent before it: once the system prompt, a tool or an earlier message is changed, newer models refuse the thinking after the change and others go on from thoughts about what is no longer there. It may be left out from any message to the last, or up to any message, but not from between two that keep theirs.
+func withoutThinking(messages []anthropic.MessageParam, from, to int) []anthropic.MessageParam {
+	out := slices.Clone(messages)
+	for i := from; i < to; i++ {
+		a := out[i].OfAssistant
+		if a == nil {
+			continue
+		}
+		var kept []anthropic.ContentBlockParamUnion
+		for _, block := range a.Content {
+			if block.OfThinking == nil && block.OfRedactedThinking == nil {
+				kept = append(kept, block)
+			}
+		}
+		if len(kept) == 0 {
+			kept = []anthropic.ContentBlockParamUnion{{OfText: &anthropic.TextBlockParam{Text: noReply}}}
+		}
+		out[i] = anthropic.NewAssistantMessage(kept...)
+	}
+	return out
+}
+
+// openRun is the index of the message that began the run of tool calls still waiting for results at the end of messages, or their number when none is.
+func openRun(messages []anthropic.MessageParam) int {
+	end := len(messages)
+	if end == 0 || messages[end-1].OfAssistant == nil || !slices.ContainsFunc(messages[end-1].OfAssistant.Content, func(b anthropic.ContentBlockParamUnion) bool { return b.OfToolUse != nil }) {
+		return end
+	}
+	for i := end - 1; i > 0; i-- {
+		if u := messages[i].OfUser; u != nil && !slices.ContainsFunc(u.Content, func(b anthropic.ContentBlockParamUnion) bool { return b.OfToolResult != nil }) {
+			return i
+		}
+	}
+	return 0
 }
 
 // noReply stands in the history for a reply that said nothing.

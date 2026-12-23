@@ -36,12 +36,14 @@ type Chat interface {
 	SendStream(ctx context.Context, turn Turn, onText func(string)) (*Reply, error)
 	// History is the conversation so far, to store and pass to Chat. It
 	// holds what the model sent verbatim, which some models require, less
-	// reasoning a gateway passed on unsigned and empty text.
+	// reasoning a gateway passed on unsigned and empty text, and less
+	// Claude's thinking where what came before it has changed since.
 	History() (json.RawMessage, error)
 	// TrimResults shortens tool results already in the history, which
 	// every later call sends again. trim sees each one and returns its new
 	// content, or false to leave it. A result keeps its place and its call,
-	// so every tool call in the history is still answered.
+	// so every tool call in the history is still answered. Claude loses the
+	// thinking it did after a result that is shortened, which it is bound to.
 	TrimResults(trim func(PastResult) (string, bool))
 }
 
