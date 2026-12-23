@@ -34,7 +34,7 @@ func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note string) 
 	var left []string
 	for _, name := range slices.Sorted(maps.Keys(in)) {
 		if _, takes := def.Schema[name]; !takes && len(def.Schema) > 0 {
-			left = append(left, name+" (it takes no such field)")
+			left = append(left, plainField(name)+" (it takes no such field)")
 			delete(in, name)
 			changed = true
 			continue
@@ -60,6 +60,17 @@ func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note string) 
 		note = fmt.Sprintf("\n\n[%s ran without %s, which it does not need.]", call.Name, strings.Join(left, " and "))
 	}
 	return fit, note
+}
+
+// fieldName is what the name of a field looks like.
+var fieldName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
+
+// plainField names a field the model made up. The note on a call stands outside the data tag, so anything that is not a name is not repeated there.
+func plainField(name string) string {
+	if fieldName.MatchString(name) {
+		return name
+	}
+	return "one of its fields"
 }
 
 // wrong is what does not fit in one field of a call.

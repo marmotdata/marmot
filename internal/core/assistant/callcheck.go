@@ -116,8 +116,11 @@ func misfit(name string, problems []string) string {
 
 // notAllowed says a value is not one its field allows, naming the values when they are few. call_api's operation allows every operation, too many to list, so it names the operation meant, or the nearest.
 func notAllowed(tool, at string, e *kind.Enum) string {
-	got, _ := json.Marshal(e.Got) //nolint:errchkjson // a value just read from JSON
-	msg := fmt.Sprintf("%s is not one of the values it allows", truncate(string(got), 60))
+	// What the model hears of a call stands outside the data tag, so only a value that is a name is repeated there
+	msg := "it is not one of the values it allows"
+	if got, ok := e.Got.(string); ok && fieldName.MatchString(got) {
+		msg = fmt.Sprintf("%q is not one of the values it allows", got)
+	}
 	if tool == toolCallAPI && at == "/operation" {
 		name, _ := e.Got.(string)
 		if ops, list, err := Operations(); err == nil {
