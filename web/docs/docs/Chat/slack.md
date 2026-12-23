@@ -83,9 +83,9 @@ Marmot never shows a token again. To change one, select **Replace token** in the
 
 Everyone who asks Marmot does this once:
 
-1. In Marmot, open **Account → Chat accounts** and make a code for Slack.
-2. In Slack, find **Marmot** under **Apps** and open a direct message with it.
-3. Send the code:
+1. In Slack, find **Marmot** under **Apps** and send it a message, such as `hello`.
+2. Select **Get a code** in its reply. Marmot opens and shows what to send.
+3. Send it in the same direct message, outside a thread:
 
    ```text
    /marmot link <code>
@@ -167,7 +167,9 @@ The app token has `connections:write`, which only opens the connection.
 | `The app may not …` and the name of a scope | Add the scope in Slack under **OAuth & Permissions**, then install the app again. |
 | Slack's row says **Not connected** with a reason | If Slack refused a token, replace it. If Slack can't be reached, allow outgoing connections to `slack.com` and its subdomains. |
 | The channel isn't in the list | Invite the app to it in Slack, then select **Look again**. |
-| `Marmot does not answer in this channel.` | Add the channel in **Settings → Chat** and turn on **Answer questions**. |
+| `Marmot does not answer in that channel` | Add the channel in **Settings → Chat** and turn on **Answer questions**. |
+| `I could not answer in that channel, because nobody is in its team.` | Add someone to the team. When you add a channel for an empty team, **Add me** does it. |
+| The bot doesn't answer a mention in the channel | Look at your direct messages from the bot. It says there why, so that only you see it. |
 | `That code is wrong or has expired.` | Make a new code. After 5 wrong tries, wait 10 minutes. |
 | The bot doesn't answer in a thread | Mention it again in the thread. |
 | `/marmot` fails inside a thread | Slack doesn't allow commands in threads. Send it in a direct message, outside a thread. |

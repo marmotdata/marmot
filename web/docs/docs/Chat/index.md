@@ -24,16 +24,16 @@ A query's result arrives as a table with the first rows. Charts, and results too
 
 Until your account is linked, the bot only tells you how to link it.
 
-1. In Marmot, open **Account → Chat accounts** and make a code. It works once and expires after 10 minutes.
-2. Send the code to the bot:
+1. Send the bot any message and select **Get a code** in its reply. Marmot opens with a code that works once and expires after 10 minutes.
+2. Send what Marmot shows to the bot:
 
    | In | Send |
    | --- | --- |
    | Slack | `/marmot link <code>` |
    | Discord | `/marmot link` with the code |
-   | Telegram | Open the link Marmot shows and select **Start**, or send `/start <code>` |
+   | Telegram | Open the link Marmot shows, select **Start** and then **Link**, or send `/start <code>` |
 
-The bot answers with the name of the Marmot user you are now linked to. Never send your code to a person. Whoever uses it first asks Marmot as you.
+The bot answers with the name of the Marmot user you are now linked to. You can also make the code in Marmot under **Account → Chat accounts**. Never send your code to a person. Whoever uses it first asks Marmot as you.
 
 To stop, send `/marmot unlink`, or `/unlink` in Telegram. An administrator can also unlink an account under **Linked accounts** in **Settings → Chat**. When someone's Marmot account is switched off, the bot stops answering them.
 

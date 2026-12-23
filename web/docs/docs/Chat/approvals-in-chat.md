@@ -67,6 +67,8 @@ Every decision is recorded with the change, with the name of whoever made it and
 | --- | --- |
 | You get no message about a change that waits for you | [Link your account](index.md#link-your-account). The change also waits under **Changes** in Marmot. |
 | `That button no longer does anything.` | The change was decided, or its plan changed. Open it in Marmot. |
+| `The time to decide this is over.` | Nobody decided in time and nothing changed. Ask for the change again if it is still needed. |
+| `You are not one of the people who may decide it any more.` | You left the team that approves it, or lost the access. A Marmot administrator can give it back. |
 | `Only the person this was shown to can press that.` | Open the message Marmot sent to you. |
 | `Changes are only approved in a direct message.` | Open your direct message from the bot, or the change in Marmot. |
 

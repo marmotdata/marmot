@@ -72,8 +72,8 @@ The bot must already be in your server, so add it with Discord's own invite link
 
 Everyone who asks Marmot does this once:
 
-1. In Marmot, open **Account → Chat accounts** and make a code for Discord.
-2. In Discord, enter `/marmot link` and give it the code. Only you see the command's answer.
+1. In Discord, send the bot a direct message, such as `hello`, and select **Get a code** in its reply. Marmot opens and shows the code.
+2. Enter `/marmot link` and give it the code. Only you see the command's answer.
 3. Send the bot a direct message with your question.
 
 A direct message is one conversation. It starts anew after 12 hours without a message, or when you enter `/marmot new`.

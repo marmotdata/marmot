@@ -65,8 +65,8 @@ chat:
 
 Everyone who asks Marmot does this once:
 
-1. In Marmot, open **Account → Chat accounts** and make a code for Telegram.
-2. Open the link Marmot shows and select **Start** in Telegram. You can also send the code to the bot:
+1. In Telegram, send the bot a message and select **Get a code** in its reply. Marmot opens and shows a link.
+2. Open the link, then select **Start** and **Link** in Telegram. You can also send the code to the bot:
 
    ```text
    /start <code>
