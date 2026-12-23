@@ -87,6 +87,20 @@ type TeamSummary struct {
 	SSOGroups    []SSOGroupRef `json:"sso_groups"`
 } // @name TeamSummary
 
+// MarshalJSON writes the team's fields and the counts beside each other. Without it the team's own MarshalJSON stands in for the whole summary and leaves the counts out.
+func (v TeamSummary) MarshalJSON() ([]byte, error) {
+	type plain Team
+	p := plain(v.Team)
+	p.MRN = mrn.Team(v.Name).String()
+	return json.Marshal(struct {
+		plain
+		MemberCount  int           `json:"member_count"`
+		AssetCount   int           `json:"asset_count"`
+		WebhookCount int           `json:"webhook_count"`
+		SSOGroups    []SSOGroupRef `json:"sso_groups"`
+	}{p, v.MemberCount, v.AssetCount, v.WebhookCount, v.SSOGroups})
+}
+
 type AssetOwner struct {
 	AssetID   string    `json:"asset_id"`
 	UserID    *string   `json:"user_id,omitempty"`
