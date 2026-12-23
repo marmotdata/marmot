@@ -77,6 +77,7 @@ func TestAttackZoneKeepsTwoClustersApart(t *testing.T) {
 
 // A container has no agent: its addresses come from the node, so silence there is the node's.
 func TestAttackHangingContainerRead(t *testing.T) {
+	t.Parallel()
 	p := newPVE(t)
 	p.hang("/nodes/pve/lxc/101/interfaces")
 	r, err := p.discover(t)

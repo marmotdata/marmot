@@ -202,6 +202,7 @@ func TestAttackRefusedAgentIsNotSilent(t *testing.T) {
 
 // "What is wrong" is asked when a storage hangs, and the rest of the node must still be told.
 func TestAttackOneHangingReadLeavesTheRest(t *testing.T) {
+	t.Parallel()
 	p := newPVE(t)
 	p.hang("/nodes/pve/storage")
 	start := time.Now()
@@ -215,6 +216,7 @@ func TestAttackOneHangingReadLeavesTheRest(t *testing.T) {
 
 // The connection test stops a discovery after 30 seconds, so one agent that hangs must not take all of it.
 func TestAttackOneHangingAgent(t *testing.T) {
+	t.Parallel()
 	p := newPVE(t)
 	p.hang("/nodes/pve/qemu/100/agent/get-host-name")
 	raw := p.config(t)
