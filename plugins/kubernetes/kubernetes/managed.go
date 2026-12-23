@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -344,8 +345,37 @@ func (m managedBy) source() string {
 	return "through whatever the label names"
 }
 
-// managedError is the refusal of a direct change, for a person and a model to read: who manages the object, how that is known and where the change belongs.
-func managedError(label string, managers []managedBy) error {
+// evidenceValue is what a value must look like to be shown as evidence: labels, annotations and names are free text that a model reads, so a long one is left out.
+var evidenceValue = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,62}$`)
+
+// evidence is the key and value the manager was read from, for a person to check, or the key alone when the value is no plain name.
+func (m managedBy) evidence(obj metav1.Object) string {
+	switch m.key {
+	case "metadata.ownerReferences":
+		return strings.TrimSpace("owner reference " + strings.Trim(m.kind+"/"+m.name, "/"))
+	case managedFieldsKey:
+		for _, f := range obj.GetManagedFields() {
+			if by, ok := byFieldManager(f.Manager); ok && by.manager == m.manager || m.manager == managerArgoCD && slices.Contains(argoFieldManagers, f.Manager) {
+				if !evidenceValue.MatchString(f.Manager) {
+					break
+				}
+				return "field manager " + f.Manager
+			}
+		}
+		return "field manager"
+	}
+	what, value := "label", obj.GetLabels()[m.key]
+	if _, ok := obj.GetLabels()[m.key]; !ok {
+		what, value = "annotation", obj.GetAnnotations()[m.key]
+	}
+	if !evidenceValue.MatchString(value) {
+		return what + " " + m.key
+	}
+	return what + " " + m.key + "=" + value
+}
+
+// managedError is the refusal of a direct change, for a person and a model to read: who manages the object, how that is known and where the change belongs. It carries the same as a pluginsdk.ManagedError for the host.
+func (e *ToolEngine) managedError(t *target, obj object, managers []managedBy, tool string) error {
 	names, keys := make([]string, 0, len(managers)), make([]string, 0, len(managers))
 	for _, m := range managers {
 		names = append(names, m.String())
@@ -353,9 +383,18 @@ func managedError(label string, managers []managedBy) error {
 			keys = append(keys, m.key)
 		}
 	}
-	return &plainError{fmt.Sprintf("%s was not changed: it is managed by %s, which can undo a direct change. Make the change %s. This was read from %s on the object. An administrator can allow direct changes with the pipeline's tools.allow_gitops_managed setting",
-		label, strings.Join(names, " and "), managers[0].source(), strings.Join(keys, " and ")), ErrGitOpsManaged}
+	msg := fmt.Sprintf("%s was not changed: it is managed by %s, which can undo a direct change. Make the change %s. This was read from %s on the object. An administrator can allow direct changes with the pipeline's tools.allow_gitops_managed setting",
+		t.label, strings.Join(names, " and "), managers[0].source(), strings.Join(keys, " and "))
+	if breakGlass, ok := breakGlassTools[tool]; ok && e.config.BreakGlass {
+		msg += fmt.Sprintf(". In an emergency that cannot wait for that, %s makes it directly", breakGlass)
+	}
+	return &managedRefusal{pluginsdk.ManagedError{Message: msg, Managed: t.managed, TargetMRN: e.targetMRN(t, obj)}}
 }
+
+// managedRefusal is a pluginsdk.ManagedError that errors.Is also finds as ErrGitOpsManaged.
+type managedRefusal struct{ pluginsdk.ManagedError }
+
+func (e *managedRefusal) Unwrap() []error { return []error{ErrGitOpsManaged, &e.ManagedError} }
 
 // ownerIndex reads the owners of one namespace's pods, each kind listed once and only when a pod needs it.
 type ownerIndex struct {

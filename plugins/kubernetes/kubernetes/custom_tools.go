@@ -90,6 +90,7 @@ func (e *ToolEngine) profileObject(ctx context.Context, p profile, req pluginsdk
 	}
 	label := strings.ToLower(kind) + "/" + ns + "/" + name
 	t := dynamicTarget(r.targetKind(), label, name, e.custom.resource(r, ns))
+	t.assetType = r.assetType
 	obj, err := t.get(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading %s: %w", label, err)

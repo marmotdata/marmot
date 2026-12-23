@@ -32,6 +32,8 @@ const (
 	// The two stamps every tool leaves on the object it changes.
 	annotationOrigin = "marmot.io/origin"
 	annotationActor  = "marmot.io/actor"
+	// annotationBreakGlass holds the origin of the last break-glass change and the resourceVersion it was made on, so every such change writes a new value. The chart's admission policy asks for that new value, and refuses it where break-glass is off.
+	annotationBreakGlass = "marmot.io/break-glass"
 
 	restartedAtAnnotation = "kubectl.kubernetes.io/restartedAt"
 	revisionAnnotation    = "deployment.kubernetes.io/revision"
@@ -63,6 +65,8 @@ type ToolEngine struct {
 	// custom is the custom resources and profiles the runner's config
 	// enables, or nil when it enables none.
 	custom *CustomResources
+	// discovery builds the MRNs of targets as a run does, or is nil when it is not known how that is.
+	discovery *Discoverer
 }
 
 // NewToolEngine returns an engine bound by config.
@@ -84,6 +88,27 @@ func (e *ToolEngine) WithCustomResources(cr *CustomResources) *ToolEngine {
 	return e
 }
 
+// WithDiscovery lets plans and results name the asset a target is in the catalog, by the settings the pipeline's runs use.
+func (e *ToolEngine) WithDiscovery(config *DiscoveryConfig) *ToolEngine {
+	e.discovery = NewDiscoverer(e.client, config)
+	return e
+}
+
+// targetMRN is the MRN a run gives t's asset, or nothing for a kind that runs do not catalog.
+func (e *ToolEngine) targetMRN(t *target, obj object) string {
+	if e.discovery == nil {
+		return ""
+	}
+	if t.assetType != "" {
+		return e.discovery.assetMRN(t.assetType, objectPath(obj.GetNamespace() != "", obj.GetNamespace(), obj.GetName())...)
+	}
+	switch t.kind {
+	case kindDeployment, kindStatefulSet, kindCronJob:
+		return e.discovery.assetMRN(kindName(t.kind), obj.GetNamespace(), obj.GetName())
+	}
+	return ""
+}
+
 // object is what every target kind's typed client returns.
 type object interface {
 	metav1.Object
@@ -95,8 +120,12 @@ type object interface {
 type target struct {
 	kind  pluginsdk.TargetKind
 	label string
-	get   func(ctx context.Context) (object, error)
-	patch func(ctx context.Context, data []byte, dryRun bool) (object, error)
+	// assetType is what runs catalog a custom resource as, and empty for the built-in kinds.
+	assetType string
+	// managed lists what manages the object, and is nil when nobody looked.
+	managed []pluginsdk.Management
+	get     func(ctx context.Context) (object, error)
+	patch   func(ctx context.Context, data []byte, dryRun bool) (object, error)
 }
 
 // getPatcher is the slice of a typed client a target needs: there is
@@ -129,7 +158,8 @@ func (e *ToolEngine) resolve(req pluginsdk.ToolRequest) (*target, error) {
 	ns, name := req.StringParam("namespace"), req.StringParam("name")
 
 	kind := req.StringParam("kind")
-	switch req.Tool {
+	tool, _ := ordinaryTool(req.Tool)
+	switch tool {
 	case toolRolloutUndo:
 		kind = "deployment"
 	case toolCordon, toolUncordon:
@@ -163,23 +193,31 @@ func (e *ToolEngine) admit(t *target, obj object, tool string) ([]string, error)
 	if !e.selector.Matches(labels.Set(obj.GetLabels())) {
 		return nil, fmt.Errorf("%s does not match tools.selector %q: %w", t.label, e.config.Selector, ErrOutOfScope)
 	}
+	ordinary, breakGlass := ordinaryTool(tool)
+	all := managersOf(kindName(t.kind), obj)
+	t.managed = make([]pluginsdk.Management, 0, len(all))
+	var managers []managedBy
 	var warnings []string
-	managers := slices.DeleteFunc(managersOf(kindName(t.kind), obj), func(m managedBy) bool {
+	for _, m := range all {
 		// Whatever creates nodes, such as Karpenter, does not uncordon them.
-		if t.kind == kindNode && m.manager != managerFlux && m.manager != managerArgoCD {
-			return true
+		ofNode := t.kind == kindNode && m.manager != managerFlux && m.manager != managerArgoCD
+		undoes := !ofNode && m.undoes(ordinary)
+		t.managed = append(t.managed, pluginsdk.Management{Manager: m.manager, Name: m.name, Evidence: m.evidence(obj), Survives: !undoes})
+		switch {
+		case undoes:
+			managers = append(managers, m)
+		case !ofNode:
+			warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which leaves a restart in place", t.label, m))
 		}
-		if m.undoes(tool) {
-			return false
-		}
-		warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which leaves a restart in place", t.label, m))
-		return true
-	})
+	}
 	if len(managers) == 0 {
+		if breakGlass {
+			warnings = append(warnings, fmt.Sprintf("nothing on %s says that anything manages it, so %s may do", t.label, ordinary))
+		}
 		return warnings, nil
 	}
-	if !e.config.AllowGitOpsManaged {
-		return nil, managedError(t.label, managers)
+	if !breakGlass && !e.config.AllowGitOpsManaged {
+		return nil, e.managedError(t, obj, managers, tool)
 	}
 	for _, m := range managers {
 		if m.manager == managerHelm {
@@ -188,6 +226,9 @@ func (e *ToolEngine) admit(t *target, obj object, tool string) ([]string, error)
 			continue
 		}
 		warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which may undo this change", t.label, m))
+	}
+	if breakGlass {
+		warnings = append(warnings, fmt.Sprintf("to keep the change, also make it %s", managers[0].source()))
 	}
 	return warnings, nil
 }
@@ -262,6 +303,8 @@ func (e *ToolEngine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 		Diff:         diff,
 		Precondition: precondition,
 		Warnings:     ch.warnings,
+		TargetMRN:    e.targetMRN(t, obj),
+		Managed:      t.managed,
 	}, nil
 }
 
@@ -303,6 +346,7 @@ func (e *ToolEngine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		After:      afterJSON,
 		Undo:       ch.undo,
 		Warnings:   ch.warnings,
+		TargetMRN:  e.targetMRN(t, obj),
 	}, nil
 }
 
@@ -315,6 +359,9 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if p := profileForTool(req.Tool); p != nil {
 		return e.prepareProfile(ctx, p, req)
 	}
+	if _, breakGlass := ordinaryTool(req.Tool); breakGlass && !e.config.BreakGlass {
+		return nil, nil, nil, &plainError{fmt.Sprintf("%s is switched off: an administrator can switch the break-glass tools on with the pipeline's tools.break_glass setting", req.Tool), ErrOutOfScope}
+	}
 	t, err := e.resolve(req)
 	if err != nil {
 		return nil, nil, nil, err
@@ -323,13 +370,14 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading %s: %w", t.label, err)
 	}
+	tool, breakGlass := ordinaryTool(req.Tool)
 	warnings, err := e.admit(t, obj, req.Tool)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
 	var ch *change
-	switch req.Tool {
+	switch tool {
 	case toolScale:
 		ch, err = e.scale(ctx, t, obj, req)
 	case toolRolloutRestart:
@@ -347,6 +395,12 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	}
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if breakGlass {
+		ch.summary = "Break glass: " + ch.summary
+		ch.annotations = map[string]string{annotationBreakGlass: req.Origin + "@" + obj.GetResourceVersion()}
+		// The way back is through the glass too, since the object is as managed as before.
+		ch.undo.Tool = req.Tool
 	}
 	ch.warnings = append(ch.warnings, warnings...)
 	return t, obj, ch, nil

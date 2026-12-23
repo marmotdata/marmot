@@ -25,6 +25,7 @@ type ToolsConfig struct {
 	Namespaces         []string `json:"namespaces,omitempty" description:"Namespaces tools may change. Empty allows every namespace except kube-system, kube-public and kube-node-lease"`
 	Selector           string   `json:"selector,omitempty" description:"Label selector every target must match, nodes included (e.g. marmot.io/tools=enabled)"`
 	AllowGitOpsManaged bool     `json:"allow_gitops_managed,omitempty" label:"Allow managed objects" description:"Allow tools on objects that something else manages, such as Flux, Argo CD, Helm or an operator. Their changes belong where the object is defined, and the next sync or upgrade may undo them"`
+	BreakGlass         bool     `json:"break_glass,omitempty" label:"Allow break-glass tools" description:"Switch on the break-glass tools, which change a managed object directly in an emergency. Each change needs the approvals of the highest risk, and the next sync or upgrade may undo it" default:"false"`
 }
 
 const (
@@ -81,7 +82,28 @@ const (
 	toolUncordon       = "uncordon"
 	toolSuspendCronJob = "suspend_cronjob"
 	toolResumeCronJob  = "resume_cronjob"
+
+	toolBreakGlassScale       = "break_glass_scale"
+	toolBreakGlassSetImage    = "break_glass_set_image"
+	toolBreakGlassRolloutUndo = "break_glass_rollout_undo"
 )
+
+// breakGlassTools maps a tool to its variant that also changes an object something else manages.
+var breakGlassTools = map[string]string{
+	toolScale:       toolBreakGlassScale,
+	toolSetImage:    toolBreakGlassSetImage,
+	toolRolloutUndo: toolBreakGlassRolloutUndo,
+}
+
+// ordinaryTool returns the tool that a break-glass tool is a variant of, or tool itself and false.
+func ordinaryTool(tool string) (string, bool) {
+	for ordinary, breakGlass := range breakGlassTools {
+		if tool == breakGlass {
+			return ordinary, true
+		}
+	}
+	return tool, false
+}
 
 // Patterns are Kubernetes' own name rules, so a parameter that passes them
 // can only ever name an object, never smuggle a path or selector.
@@ -111,7 +133,31 @@ var (
 // are the same whatever a runner enables, and refused unless the profile is
 // enabled.
 func ToolSpecs() []pluginsdk.ToolSpec {
-	return append(append(writeSpecs(), readSpecs()...), profileToolSpecs()...)
+	writes := writeSpecs()
+	return slices.Concat(writes, breakGlassSpecs(writes), readSpecs(), profileToolSpecs())
+}
+
+// breakGlassSpecs declares the break-glass variants, which take the same parameters as the tools they stand in for.
+func breakGlassSpecs(writes []pluginsdk.ToolSpec) []pluginsdk.ToolSpec {
+	texts := map[string][2]string{
+		toolScale:       {"Break glass: scale a workload", "Sets the replica count of a Deployment or StatefulSet"},
+		toolSetImage:    {"Break glass: change a container image", "Sets the image of one named container of a Deployment, StatefulSet or DaemonSet"},
+		toolRolloutUndo: {"Break glass: roll back a Deployment", "Restores a Deployment's pod template from an earlier revision, the one before the current by default,"},
+	}
+	var out []pluginsdk.ToolSpec
+	for _, spec := range writes {
+		name, ok := breakGlassTools[spec.Name]
+		if !ok {
+			continue
+		}
+		text, ordinary := texts[spec.Name], spec.Name
+		spec.Name, spec.Inverse, spec.Version = name, name, 1
+		spec.Title = text[0]
+		spec.Description = text[1] + " even though something else, such as Flux, Argo CD or Helm, manages it. For emergencies only: the manager may undo the change, so it must also be made where the object is defined. Use " + ordinary + " for an object nothing manages. Switched off unless tools.break_glass is set."
+		spec.Risk, spec.Path = pluginsdk.RiskDestructive, pluginsdk.PathBreakGlass
+		out = append(out, spec)
+	}
+	return out
 }
 
 func writeSpecs() []pluginsdk.ToolSpec {
@@ -255,6 +301,7 @@ func wireError(err error) error {
 	if err == nil {
 		return nil
 	}
+	// A ManagedError is a status of its own, and carries who manages the target.
 	if _, ok := status.FromError(err); ok {
 		return err
 	}
@@ -292,6 +339,7 @@ func (s *Source) toolEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, 
 	if err != nil {
 		return nil, err
 	}
+	engine.WithDiscovery(&config.DiscoveryConfig)
 	dyn := s.dynamic
 	if dyn == nil {
 		// The SDK has already refused an origin that is not printable
