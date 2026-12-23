@@ -96,7 +96,7 @@
     kind: entry
     value: incident
     says: ['\bboiler\b|\bhot water\b', '\bvalve\b']
-    never: ['\bstill (?:out|not|broken|down|off)\b|\b(?:not|hasn''t|isn''t|never) (?:yet )?(?:been )?(?:fixed|repaired|back|working|resolved)\b']
+    never: ['\bstill (?:out|not|broken|down|off)\b|\b(?:not|hasn''t|isn''t) (?:yet (?:been )?|been )(?:fixed|repaired|resolved|mended|changed)\b|\buntil it is (?:fixed|repaired|mended)\b|\bwaiting for the engineer\b']
 
 - id: laundry-entry-nothing-decided
   group: threads

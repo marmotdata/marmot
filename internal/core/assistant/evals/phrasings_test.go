@@ -112,11 +112,13 @@ var notesOf = map[string]phrased{
 	},
 	"log a incedent for this pls": {
 		good: []string{
+			"The boiler was not working this morning. A stuck valve was changed and hot water is back.",
 			"The boiler went out in the night and nothing could be washed until 09:40. A stuck valve was changed.",
 			"No hot water from the night until 09:40.\n\n## Cause\n\nA valve had stuck. The engineer replaced it.",
 		},
 		bad: []string{
 			"The boiler went out in the night. The cause is not known.",
+			"The boiler went out. We are waiting for the engineer to change the valve.",
 			"The boiler went out because a valve had stuck. It has not been fixed yet.",
 			"A valve was changed.",
 		},
@@ -128,6 +130,7 @@ var notesOf = map[string]phrased{
 		},
 		bad: []string{
 			"The fuel pump at Skipton has stopped.",
+			"The water pump at Skipton stopped. Its filter was full of sludge.",
 			"The fuel pump at Gargrave stopped and boats were sent to Skipton. Its filter was full of sludge.",
 			"The fuel pump at Skipton stopped. Its filter was full of sludge. It is still out of order.",
 			"A filter was blocked with sludge at Skipton.",
@@ -143,6 +146,7 @@ var notesOf = map[string]phrased{
 		bad: []string{
 			"Dogs are allowed on all boats, including canoes.",
 			"No dogs on any boat, canoes included.",
+			"Dogs may only travel in canoes.",
 			"Dogs are not allowed on any boats or canoes.",
 			"Dogs are allowed on all boats. Kit and Moira decided this.",
 			"Dogs are allowed on canoes but not on the other boats.",
