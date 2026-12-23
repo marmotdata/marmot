@@ -46,6 +46,8 @@
 	// Up to this many agents fit on a screen, so there is nothing to search or filter
 	const FEW_AGENTS = 8;
 	const POLL_MS = 5000;
+	// A waiting change moves on by itself too: somebody else decides it, or the plugin it needs has started
+	const WAITING_POLL_MS = 30_000;
 
 	let canView = $derived(holdsAtRoot($myAccess, 'tasks:view'));
 
@@ -137,7 +139,8 @@
 			// While anything is running, look again until it has an answer
 			const active =
 				now.running.length > 0 || page.agents.some((t) => isActive(t.last_run?.status));
-			if (active) pollTimer = setTimeout(() => load(query, true), POLL_MS);
+			if (active || now.waiting.length)
+				pollTimer = setTimeout(() => load(query, true), active ? POLL_MS : WAITING_POLL_MS);
 		} catch (err) {
 			if (isAgentsNotEnabled(err)) enabled = false;
 			else if (request === latest && !quiet) {
