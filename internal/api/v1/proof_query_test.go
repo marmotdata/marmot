@@ -34,6 +34,9 @@ type warehouse struct {
 	plan   *pluginsdk.QueryPlan
 	fails  bool
 	done   bool
+	// answers are the results of statements that do not give the canary.
+	answers map[string]*pluginsdk.QueryResultChunk
+	answer  *pluginsdk.QueryResultChunk
 }
 
 func (w *warehouse) source() *dataquery.Source {
@@ -52,11 +55,11 @@ func (w *warehouse) PlanQuery(context.Context, string, map[string]any, pluginsdk
 	return w.plan, nil
 }
 
-func (w *warehouse) ExecuteQuery(context.Context, string, map[string]any, pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+func (w *warehouse) ExecuteQuery(_ context.Context, _ string, _ map[string]any, req pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
 	if w.fails {
 		return nil, errors.New("invalid input syntax for type integer: " + w.canary)
 	}
-	w.done = false
+	w.done, w.answer = false, w.answers[req.Statement]
 	return w, nil
 }
 
@@ -67,6 +70,9 @@ func (w *warehouse) Recv() (*pluginsdk.QueryResultChunk, error) {
 		return nil, io.EOF
 	}
 	w.done = true
+	if w.answer != nil {
+		return w.answer, nil
+	}
 	return &pluginsdk.QueryResultChunk{Columns: []pluginsdk.QueryColumn{{Name: "note", Type: "text"}}, Rows: [][]any{{w.canary}}}, nil
 }
 
@@ -98,9 +104,14 @@ func proveQuery(t *testing.T, p *proof) {
 		}
 	}
 	require.NotNil(t, mcp)
+	tables := ""
 	c.service.SetAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/mcp" {
 			mcp(w, r)
+			return
+		}
+		if r.URL.Path == "/api/v1/query/sources/warehouse/tables" && tables != "" {
+			_, _ = io.WriteString(w, tables)
 			return
 		}
 		rest.ServeHTTP(w, r)
@@ -162,6 +173,32 @@ func proveQuery(t *testing.T, p *proof) {
 		assert.Equal(t, "done", h.status, strings.Join(h.errors, "\n"))
 		p.check(t, goesThrough, canary)
 		assert.Empty(t, p.local.Find(canary))
+	})
+	// A count that finds nothing makes Marmot list what the column holds, and the two are judged as one text.
+	t.Run("what a column holds beside a count that found nothing", func(t *testing.T) {
+		p.setRule(t, modelconn.SensitiveData{})
+		number := []pluginsdk.QueryColumn{{Name: "n", Type: "bigint"}}
+		for table, tags := range map[string][]string{"crates": nil, "visitors": {"PII"}} {
+			mrn := p.catalogued(t, table, tags...)
+			var id string
+			require.NoError(t, p.db.QueryRow(t.Context(), `UPDATE assets SET schema = $1 WHERE mrn = $2 RETURNING id`, map[string]string{"columns": `[{"column_name": "note", "data_type": "text"}]`}, mrn).Scan(&id))
+			tables = `[{"asset_id": "` + id + `", "name": "` + table + `"}]`
+			canary, count := newCanary(), "SELECT count(*) AS n FROM "+table+" WHERE note = 'mislaid'"
+			house.canary, house.plan, house.fails = canary, &pluginsdk.QueryPlan{ReferencedMRNs: []string{mrn}}, false
+			house.answers = map[string]*pluginsdk.QueryResultChunk{
+				count: {Columns: number, Rows: [][]any{{0}}},
+				"SELECT note, count(*) FROM " + table + " GROUP BY note": {Columns: append([]pluginsdk.QueryColumn{{Name: "note", Type: "text"}}, number...), Rows: [][]any{{canary, 3}}},
+			}
+			c.calling("query_data", map[string]any{"source": "warehouse", "statement": count})
+			h := c.say(t, c.queryAsker(t), "", person("look it up"), nil)
+			assert.Equal(t, "done", h.status, strings.Join(h.errors, "\n"))
+			if tags == nil {
+				assert.NotEmpty(t, p.external.Find(canary), "the look was not made or not given")
+			} else {
+				assert.Empty(t, p.external.Find(canary))
+			}
+		}
+		tables, house.answers = "", nil
 	})
 	t.Run("an address in what the catalogue says of the table it read", func(t *testing.T) {
 		p.setRule(t, modelconn.SensitiveData{})

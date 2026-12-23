@@ -86,11 +86,21 @@ func namesAll(statement string, tables []Asset, setting func(key string) (string
 		provider := providerOf(t.MRN)
 		r.mysql = r.mysql || provider == "mysql" || provider == "mariadb"
 	}
-	if r.take("with") && !r.with() || !r.query() {
-		return false
+	// Marmot joins a person's query and its own look at a column into one text, so there can be several
+	for {
+		clear(r.ctes)
+		if r.take("with") && !r.with() || !r.query() {
+			return false
+		}
+		for r.take(";") {
+		}
+		if r.done() {
+			return true
+		}
+		if r.at(r.pos-1).text != ";" {
+			return false
+		}
 	}
-	r.take(";")
-	return r.done()
 }
 
 // withoutComments takes out the comments from two dashes and a space to the end of the line, the only ones every dialect reads alike. It reports false when it cannot tell where a string ends.
