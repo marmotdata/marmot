@@ -36,6 +36,7 @@
 
 	const PAGE_SIZE = 25;
 	const WAITING_SHOWN = 10;
+	const WAITING_REST = 100;
 	const REFRESH_MS = 30_000;
 
 	// What the filter offers, in the words the rows use, with the statuses each stands for
@@ -69,8 +70,9 @@
 
 	let filtered = $derived(!!(status || pipeline || search));
 	// A change is on the page once: what waits for the viewer stands on its own and is left out below, until they look for something, and then what they look for is all there is
-	let mine = $derived(filtered ? [] : waiting.filter((c) => phaseOf(c) === 'yours'));
-	let mineTotal = $derived(waitingTotal - (waiting.length - mine.length));
+	let ready = $derived(waiting.filter((c) => phaseOf(c) === 'yours'));
+	let mine = $derived(filtered ? [] : ready.slice(0, WAITING_SHOWN));
+	let mineTotal = $derived(waitingTotal - (waiting.length - ready.length));
 	let rest = $derived(rows.filter((r) => !mine.some((w) => w.id === r.id)));
 	let onlyMine = $derived(
 		!filtered && !loading && !error && total > 0 && total <= PAGE_SIZE && !rest.length
@@ -154,7 +156,10 @@
 						style="max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
 						>${changeTitle(c)}</a
 					><span style="display:flex;align-items:center;gap:var(--space-2);max-inline-size:100%"
-						>${pill(c)}<mm-text variant="caption" tone="secondary" truncate
+						>${pill(c)}<mm-text
+							variant="caption"
+							tone="secondary"
+							style="flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
 							>${asker(c)} · ${formatRelativeTime(c.proposed_at)}</mm-text
 						></span
 					><mm-text variant="caption" tone="secondary">${riskWords(c.risk)}</mm-text></span
@@ -177,6 +182,19 @@
 		replaceState(url, page.state);
 	}
 
+	// The API counts a change on hold as waiting too, so where newer ones on hold leave too few that can be approved now, the older ones are asked for as well
+	async function waitingForViewer() {
+		const first = await listChanges({ waiting: true, limit: WAITING_SHOWN });
+		const short = first.actions.some((c) => phaseOf(c) !== 'yours');
+		if (!short || first.total <= first.actions.length) return first;
+		const older = await listChanges({
+			waiting: true,
+			limit: WAITING_REST,
+			offset: WAITING_SHOWN
+		});
+		return { ...first, actions: [...first.actions, ...older.actions] };
+	}
+
 	let turn = 0;
 	async function load(quiet = false) {
 		const mine = ++turn;
@@ -190,7 +208,7 @@
 					limit: PAGE_SIZE,
 					offset: (pageNumber - 1) * PAGE_SIZE
 				}),
-				listChanges({ waiting: true, limit: WAITING_SHOWN })
+				waitingForViewer()
 			]);
 			if (mine !== turn) return;
 			rows = all.actions;
