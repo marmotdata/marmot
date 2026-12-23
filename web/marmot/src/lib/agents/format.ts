@@ -96,6 +96,10 @@ export function errorCodeLabel(code: string | undefined): string {
 			return m.agents_error_token_limit();
 		case 'timeout':
 			return m.agents_error_timeout();
+		case 'sensitive_data':
+			return m.agents_error_sensitive_data();
+		case 'budget_reached':
+			return m.agents_error_budget_reached();
 		case 'untraceable_result':
 			return m.agents_error_untraceable_result();
 		case 'no_result':

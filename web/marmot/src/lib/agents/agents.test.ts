@@ -372,6 +372,13 @@ test('what starts an agent keeps the capitals of a name', () => {
 		assert.equal(lowerFirst(text), want);
 });
 
+test('a run the rule on sensitive data or a budget stopped says so in words', async () => {
+	const { outcomeBadge } = await import('./format.ts');
+	const why = (error_code: string) => outcomeBadge({ status: 'failed', error_code }).detail;
+	assert.equal(why('sensitive_data'), 'The model may not receive sensitive data');
+	assert.equal(why('budget_reached'), 'The budget for the month was reached');
+});
+
 test('a run with nothing to report is quiet, and neither a fault nor a result', async () => {
 	const { outcomeBadge } = await import('./format.ts');
 	assert.deepEqual(outcomeBadge({ status: 'succeeded', outcome: 'nothing_found' }), {
