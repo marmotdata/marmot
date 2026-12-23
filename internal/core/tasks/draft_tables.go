@@ -39,8 +39,19 @@ var (
 	plainTable  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.$-]{0,99}$`)
 	plainColumn = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$]{0,62}$`)
 	plainType   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_ (),]{0,39}$`)
-	dateType    = regexp.MustCompile(`(?i)date|time`)
+	// quotedText is a quoted part of a type with the comma before it and an enum's number after it.
+	quotedText = regexp.MustCompile(`(?:,\s*)?'(?:[^'\\]|\\.|'')*'(?:\s*=\s*-?\d+)?`)
+	dateType   = regexp.MustCompile(`(?i)date|time`)
 )
+
+// toldType is a column's type as the drafting model is told it: without what it has in quotes, such as the time zone of DateTime('UTC'), and empty when the rest could be text posing as a type.
+func toldType(typ string) string {
+	typ = strings.ReplaceAll(quotedText.ReplaceAllString(typ, ""), "()", "")
+	if !plainType.MatchString(typ) {
+		return ""
+	}
+	return typ
+}
 
 // draftTables adds the tables id may query to the catalogue, those that share a word with what the person said first and with their columns. One that cannot be read is left out: the draft is only the poorer for it.
 func (s *Service) draftTables(ctx context.Context, id Identity, cat *draftCatalogue, said string) {
@@ -89,10 +100,11 @@ func (s *Service) draftTables(ctx context.Context, id Identity, cat *draftCatalo
 				continue
 			}
 			told := c.Name
-			if plainType.MatchString(c.Type) {
-				told += " " + c.Type
+			typ := toldType(c.Type)
+			if typ != "" {
+				told += " " + typ
 			}
-			if dateType.MatchString(c.Type) {
+			if dateType.MatchString(quotedText.ReplaceAllString(c.Type, "")) {
 				t.dates = append(t.dates, c.Name)
 			}
 			t.Columns = append(t.Columns, told)
