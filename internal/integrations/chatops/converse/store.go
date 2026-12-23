@@ -142,7 +142,7 @@ func (s *store) forget(ctx context.Context, k threadKey) error {
 type post struct {
 	connectionID, channelID, messageID string
 	kind, refersTo, state              string
-	threadKey                          string
+	threadKey, conversationID          string
 	// inThread is set for a message in a conversation, and direct for one only its reader sees.
 	inThread, direct bool
 }
@@ -153,8 +153,8 @@ func (p post) ref() chat.Ref { return chat.Ref{ChannelID: p.channelID, MessageID
 func (s *store) post(ctx context.Context, connectionID, channelID, messageID string) (*post, error) {
 	p := &post{connectionID: connectionID, channelID: channelID, messageID: messageID}
 	err := s.db.QueryRow(ctx, `
-		SELECT p.kind, p.ref, COALESCE(t.thread_key, ''), t.id IS NOT NULL, t.audience_team_id IS NULL FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
-		WHERE p.connection_id = $1 AND p.channel_id = $2 AND p.message_id = $3`, connectionID, channelID, messageID).Scan(&p.kind, &p.refersTo, &p.threadKey, &p.inThread, &p.direct)
+		SELECT p.kind, p.ref, COALESCE(t.thread_key, ''), COALESCE(t.conversation_id::text, ''), t.id IS NOT NULL, t.audience_team_id IS NULL FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
+		WHERE p.connection_id = $1 AND p.channel_id = $2 AND p.message_id = $3`, connectionID, channelID, messageID).Scan(&p.kind, &p.refersTo, &p.threadKey, &p.conversationID, &p.inThread, &p.direct)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -406,14 +406,14 @@ func (s *store) askedNames(ctx context.Context, proposalID, besides string) ([]s
 // openProposals are the messages about changes that are still to be edited, or only those about one. A notice in a channel is not among them: its reference has no space.
 func (s *store) openProposals(ctx context.Context, proposalID string) ([]post, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, t.id IS NOT NULL, t.audience_team_id IS NULL FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
+		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, COALESCE(t.conversation_id::text, ''), t.id IS NOT NULL, t.audience_team_id IS NULL FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
 		WHERE p.kind = 'proposal' AND p.state = 'streaming' AND p.ref LIKE '% %' AND ($1::text = '' OR starts_with(p.ref, $1::text || ' ')) ORDER BY p.created_at LIMIT 500`, proposalID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the messages about changes: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (post, error) {
 		var p post
-		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo, &p.inThread, &p.direct)
+		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo, &p.conversationID, &p.inThread, &p.direct)
 		return p, err
 	})
 }

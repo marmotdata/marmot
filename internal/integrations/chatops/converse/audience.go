@@ -5,6 +5,8 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
 
@@ -43,4 +45,17 @@ func (s *Service) audience(ctx context.Context, connectionID, channelID string) 
 	}
 	slices.Sort(a.permissions)
 	return a, nil
+}
+
+// channelReader is someone held to what everyone in the team a channel answers for now may do, or errNoAnswers where Marmot answers nobody. Ask it before an edit of a channel's message, since the team may be another by then.
+func (s *Service) channelReader(ctx context.Context, connectionID, channelID string, u *user.User) (auth.Principal, error) {
+	who, err := s.audience(ctx, connectionID, channelID)
+	if err != nil {
+		return nil, err
+	}
+	team, err := s.deps.Audience.Audience(ctx, who.teamID)
+	if err != nil {
+		return nil, err
+	}
+	return auth.Narrow(auth.NewUserPrincipal(u), team), nil
 }

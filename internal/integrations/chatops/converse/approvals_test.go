@@ -423,6 +423,41 @@ func TestAChannelReadsWhoApproved(t *testing.T) {
 	assert.Contains(t, there[len(there)-1], "Approved by alice. Done.")
 }
 
+// A channel's message is edited for the team that reads the channel by then.
+func TestAChannelThatChangedTeamsReadsOnlyHowAChangeStands(t *testing.T) {
+	for name, change := range map[string]func(a *approving){
+		"another team": func(a *approving) {
+			a.exec(`INSERT INTO teams (name) VALUES ('Other')`)
+			a.exec(`UPDATE chat_destinations SET team_id = (SELECT id FROM teams WHERE name = 'Other')`)
+		},
+		"nobody": func(a *approving) { a.exec(`UPDATE chat_destinations SET answers = FALSE`) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := withTools(t, scales(), says("asked"))
+			a.answersIn("C1", "bob")
+			a.say(a.mention("bob", "C1", "T1", "Scale web to 3"))
+			change(a)
+			before := len(a.platform.Calls())
+			assert.Empty(t, a.presses("alice", "Approve"))
+			assert.Equal(t, 1, a.runner.times())
+			var there []*chat.Card
+			for _, c := range a.platform.Calls()[before:] {
+				if c.Ref.ChannelID == "C1" {
+					there = append(there, c.Out.Card)
+				}
+			}
+			require.NotEmpty(t, there)
+			for _, c := range there {
+				assert.Equal(t, "This change", c.Title)
+				assert.NotContains(t, c.Body, "web")
+				assert.NotContains(t, c.Body, "alice")
+			}
+			assert.Contains(t, there[len(there)-1].Body, "Approved. Done.")
+			assert.Contains(t, a.theirCard("alice").Card.Body, "Approved by alice. Done.")
+		})
+	}
+}
+
 // An owner whose one approval is enough is asked alone, as on the page.
 func TestAnOwnerApprovesTheirOwn(t *testing.T) {
 	a := withTools(t, scales(), says("It ran."), scales())
