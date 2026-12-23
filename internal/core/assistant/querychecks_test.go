@@ -45,17 +45,40 @@ type ranQuery struct {
 
 // readTurn runs queries through the checks as a turn would, and gives the last one's note and card.
 func readTurn(asked string, queries ...ranQuery) (string, *QueryCard) {
-	rows := &turnRows{asked: asked, tables: libraryTables(), read: &evidence{}}
+	return readTurnOn(libraryTables(), asked, queries...)
+}
+
+// none is a cell with no value, which query_data tells from an empty text under its table.
+const none = "\x00"
+
+// readTurnOn is readTurn over other tables.
+func readTurnOn(tables *noteTables, asked string, queries ...ranQuery) (string, *QueryCard) {
+	rows := &turnRows{asked: asked, tables: tables, read: &evidence{}}
 	var note string
 	var card *QueryCard
 	for _, q := range queries {
 		var b strings.Builder
 		fmt.Fprintf(&b, "# Query result: %d row(s)\n\n", len(q.rows)-1)
+		var nulls, texts []string
 		for i, row := range q.rows {
-			b.WriteString("| " + strings.Join(row, " | ") + " |\n")
+			for c, cell := range row {
+				switch cell {
+				case none:
+					nulls = append(nulls, "`"+q.rows[0][c]+"`")
+				case "":
+					texts = append(texts, "`"+q.rows[0][c]+"`")
+				}
+			}
+			b.WriteString("| " + strings.ReplaceAll(strings.Join(row, " | "), none, "") + " |\n")
 			if i == 0 {
 				b.WriteString("|" + strings.Repeat(" --- |", len(row)) + "\n")
 			}
+		}
+		if nulls != nil {
+			b.WriteString("\nColumns with NULL, shown as an empty cell: " + strings.Join(nulls, ", ") + "\n")
+		}
+		if texts != nil {
+			b.WriteString("\nColumns with empty text, shown as an empty cell: " + strings.Join(texts, ", ") + "\n")
 		}
 		card, _ = queryCard("tools", q.statement, b.String())
 		note = rows.readQuery(context.Background(), nil, card, q.statement, b.String())

@@ -46,17 +46,31 @@ type heldValues struct {
 	seen []string
 	// whole is set once a result listed every value in the column
 	whole bool
-	// blank is set once a row had no value, and blanks is how many had none, when a result counted them
+	// blank is set once a row had no value, and blanks is how many had none, when a result counted them. An empty text is a value, so it sets neither
 	blank  bool
 	blanks string
+	// unsure is set once a cell was empty and the result did not say whether it was an empty text
+	unsure bool
 }
 
 func (h *heldValues) add(v string) {
-	if v == "" {
-		h.blank = true
-	} else if len(h.seen) < 500 && !slices.Contains(h.seen, v) {
+	if v != "" && len(h.seen) < 500 && !slices.Contains(h.seen, v) {
 		h.seen = append(h.seen, v)
 	}
+}
+
+// emptyCells is what a query_data result says the empty cells of a column are, NULL or an empty text. Both are set for a column with some of each, and neither when the result does not say.
+func emptyCells(result, column string) (null, text bool) {
+	name := "`" + strings.ReplaceAll(column, "`", "'") + "`"
+	for line := range strings.SplitSeq(result, "\n") {
+		if list, ok := strings.CutPrefix(line, "Columns with NULL, shown as an empty cell: "); ok {
+			null = null || strings.Contains(list, name)
+		}
+		if list, ok := strings.CutPrefix(line, "Columns with empty text, shown as an empty cell: "); ok {
+			text = text || strings.Contains(list, name)
+		}
+	}
+	return null, text
 }
 
 // readQuery reads the statement of a query that ran and what its result shows of the columns it lists, and gives what the model is to check, to go beside the result.
@@ -75,7 +89,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 		}
 	}
 	columns, rows, whole := resultTable(result)
-	r.learn(columns, rows, whole)
+	r.learn(result, columns, rows, whole)
 	for _, s := range selects {
 		r.fixed = append(r.fixed, r.periods(s, t.asked)...)
 	}
@@ -220,7 +234,7 @@ func (t *turnRows) sawValue(v string) bool {
 }
 
 // learn notes what the result shows of the columns it lists: every value of a column when the statement reads one table with no filter or limit and the result is whole. A filter on a value that found rows shows that the column holds it.
-func (r *reading) learn(columns []string, rows [][]string, whole bool) {
+func (r *reading) learn(result string, columns []string, rows [][]string, whole bool) {
 	s := r.selects[0]
 	if len(r.selects) == 1 && !r.empty {
 		for _, t := range s.where.always() {
@@ -255,12 +269,18 @@ func (r *reading) learn(columns []string, rows [][]string, whole bool) {
 			continue
 		}
 		h := r.held(table, it.column.name)
+		null, text := emptyCells(result, columns[i])
 		for _, row := range rows {
 			if i >= len(row) {
 				continue
 			}
 			h.add(row[i])
-			if row[i] == "" && whole && count >= 0 && len(s.groups) == 1 && count < len(row) {
+			if row[i] != "" {
+				continue
+			}
+			h.blank = h.blank || null
+			h.unsure = h.unsure || !null && !text
+			if null && !text && whole && count >= 0 && len(s.groups) == 1 && count < len(row) {
 				h.blanks = row[count]
 			}
 		}
@@ -567,7 +587,7 @@ func (r *reading) losesBlanks(s *sqlSelect, t columnTest) (blanks string, certai
 	switch {
 	case h.blank:
 		return h.blanks, true, true
-	case h.whole, info.nullable == nil, !*info.nullable:
+	case h.whole && !h.unsure, info.nullable == nil, !*info.nullable:
 		return "", false, false
 	}
 	return "", false, true

@@ -111,6 +111,24 @@ func TestRenderQueryResultSingleValueAndLink(t *testing.T) {
 	assert.NotContains(t, many, "**a**", "only a single value is given on its own")
 }
 
+// The assistant's query checks read these lines, so their words are the same there.
+func TestRenderQueryResultTellsNullFromEmptyText(t *testing.T) {
+	columns := func(names ...string) []dataquery.QueryColumn {
+		var out []dataquery.QueryColumn
+		for _, n := range names {
+			out = append(out, dataquery.QueryColumn{Name: n})
+		}
+		return out
+	}
+	out := renderQueryResult(&dataquery.QueryResult{Columns: columns("kind", "a|b", "both", "n"), Rows: [][]any{{"", nil, "", 1}, {"Tour", nil, nil, 2}}, RowCount: 2}, "")
+	assert.Contains(t, out, "|  |  |  | 1 |\n", "the table itself is as before")
+	assert.Contains(t, out, "\nColumns with NULL, shown as an empty cell: `a|b`, `both`\n")
+	assert.Contains(t, out, "\nColumns with empty text, shown as an empty cell: `kind`, `both`\n")
+
+	full := renderQueryResult(&dataquery.QueryResult{Columns: columns("n"), Rows: [][]any{{0}}, RowCount: 1}, "")
+	assert.NotContains(t, full, "empty cell")
+}
+
 // stubQuery satisfies dataquery.Service for tool registration tests.
 type stubQuery struct {
 	dataquery.Service

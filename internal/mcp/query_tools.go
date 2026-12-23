@@ -173,6 +173,7 @@ func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
 		b.WriteString("| " + strings.Join(header, " | ") + " |\n")
 		b.WriteString("|" + strings.Repeat(" --- |", len(header)) + "\n")
 
+		nulls, texts := make([]bool, len(header)), make([]bool, len(header))
 		for n, row := range result.Rows {
 			if b.Len() > queryBudget {
 				fmt.Fprintf(&b, "\n[%d more rows not shown to keep this answer readable. Aggregate in SQL, select fewer columns or lower max_rows.]\n", len(result.Rows)-n)
@@ -184,8 +185,32 @@ func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
 					cells[i] = formatCell(row[i])
 				}
 			}
+			for i, cell := range cells {
+				if strings.TrimSpace(cell) != "" {
+					continue
+				}
+				if i < len(row) && row[i] != nil {
+					texts[i] = true
+				} else {
+					nulls[i] = true
+				}
+			}
 			b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
 		}
+		// NULL and an empty text look the same in the table, and a filter treats them differently. Ask Marmot reads these lines
+		writeEmpty := func(lead string, in []bool) {
+			var names []string
+			for i, h := range header {
+				if in[i] {
+					names = append(names, "`"+strings.ReplaceAll(strings.ReplaceAll(h, "\\|", "|"), "`", "'")+"`")
+				}
+			}
+			if len(names) > 0 {
+				b.WriteString("\n" + lead + strings.Join(names, ", ") + "\n")
+			}
+		}
+		writeEmpty("Columns with NULL, shown as an empty cell: ", nulls)
+		writeEmpty("Columns with empty text, shown as an empty cell: ", texts)
 	}
 
 	if len(result.Context) > 0 {
