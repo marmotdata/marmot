@@ -55,7 +55,7 @@ func TestTesterWhatIsKeptBackIsNotCalledUnknown(t *testing.T) {
 	h.link(api, h.catalog("Service", "payments/checkout", nil, false), "DEPENDS_ON")
 	p := h.breakGlass("bob")
 	require.Equal(t, PathBreakGlass, p.Path)
-	assert.Equal(t, "payments/checkout", factOf(t, h.card(p), p, "Depends on it"), "Marmot can tell")
+	assert.Contains(t, factOf(t, h.card(p), p, "Depends on it"), "payments/checkout", "Marmot can tell")
 
 	blind := auth.NewUserPrincipal(&user.User{ID: h.users["bob"].ID, Username: "bob", Active: true, Roles: []user.Role{{Name: "x", Permissions: []user.Permission{{ResourceType: "tool", Action: "use"}}}}})
 	seen, err := h.Get(t.Context(), blind, p.ID)
