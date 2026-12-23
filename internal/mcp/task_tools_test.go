@@ -216,7 +216,7 @@ func TestOverviewShowsWaitingRunningAndNext(t *testing.T) {
 	started := time.Now().Add(-10 * time.Minute)
 	next := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	svc := &stubTasks{overview: tasks.Overview{
-		Waiting:  []tasks.OverviewWaiting{{ID: "p1", TaskID: taskID, TaskName: "Tidy tags", Summary: "Add pii to orders", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour)},
+		Waiting: []tasks.OverviewWaiting{{ID: "p1", TaskID: taskID, TaskName: "Tidy tags", Summary: "Add pii to orders", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour)},
 			{ID: "p2", TaskID: taskID, TaskName: "Tidy tags", Summary: "Take pii off orders", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour), UndoOf: "p0", UndoAskedBy: "Ada Lovelace"},
 			{ID: "p3", TaskID: taskID, TaskName: "Tidy tags", Summary: "Take pii off customers", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour), UndoOf: "p9"}},
 		Running:  []tasks.OverviewRun{{ID: "r1", TaskID: taskID, TaskName: "Tidy tags", Status: "running", StartedAt: &started, Step: "Ran query q1\nNext: approve it"}},
