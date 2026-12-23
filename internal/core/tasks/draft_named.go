@@ -366,7 +366,7 @@ func (c *draftCatalogue) startIssues(tr Trigger) []draftIssue {
 		return []draftIssue{{Code: code, Note: sanitizeLine(truncate(fmt.Sprintf(format, args...), draftNoteRunes)), Fix: sanitizeLine(truncate(fix, draftFixRunes))}}
 	}
 	if moved {
-		if insteadWords.MatchString(c.keep.added) {
+		if !slices.ContainsFunc(startNames(c.keep.current.Trigger), func(name string) bool { return !slices.Contains(startNames(tr), name) }) || insteadWords.MatchString(c.keep.added) {
 			return nil
 		}
 		return issue("event_moved", "", "It starts on %s now and no longer on %s. Change it under When if you only meant to mention it.", andList(startNames(tr)), n.whatIs())
@@ -411,7 +411,7 @@ func startNames(tr Trigger) []string {
 }
 
 // insteadWords are how a person says that an agent should wait for something else.
-var insteadWords = regexp.MustCompile(`\b(?:instead|rather than|watch|switch|swap|change|move|listen|wait|follow|go back|no longer|(?:start|run)s? (?:it )?(?:on|when|after))\b`)
+var insteadWords = regexp.MustCompile(`\b(?:instead|rather than|watch|switch|swap|change|move|listen|wait|follow|go back|forget|in plaats van|voortaan|statt|stattdessen|en vez de|en lugar de|au lieu|no longer|(?:start|run)s? (?:it )?(?:on|when|after))\b`)
 
 // movedTo reports whether a changed agent waits for what the new words name and it did not before: "watch orders-load instead" stands beside the sentence that named the pipeline it watched until then.
 func (c *draftCatalogue) movedTo(tr Trigger) bool {

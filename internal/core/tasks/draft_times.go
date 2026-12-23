@@ -12,7 +12,7 @@ import (
 const (
 	// readableTime is a time clockTimes reads.
 	readableTime = `(?:\d{1,2}(?:[:.][0-5]\d)?\s?(?:am\b|pm\b|a\.m\.|p\.m\.)|\d{1,2}(?::[0-5]\d)?(?: o'clock)? (?:in the (?:morning|afternoon|evening)|at night)|\d{1,2}:[0-5]\d|noon\b|midday\b|midnight\b)`
-	betweenTimes = `(?:\s*,\s*(?:(?:and|then|plus)\s+)?|\s*(?:and|&|\+|then|plus)\s+)(?:(?:then|again|also|once|more|once more|and|at|on|every|each) )*`
+	betweenTimes = `(?:\s*,\s*(?:(?:and|then|plus)\s+)?|\s*(?:and|&|\+|then|plus|et|und|en|y)\s+)(?:(?:then|again|also|once|more|once more|and|at|à|um|om|a las|on|every|each) )*`
 )
 
 var (

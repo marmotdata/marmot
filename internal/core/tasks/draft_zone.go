@@ -15,10 +15,10 @@ var zonePlaces = map[string]string{
 	"central": "America/Chicago", "us central": "America/Chicago", "dallas": "America/Chicago", "houston": "America/Chicago", "austin": "America/Chicago",
 	"mountain": "America/Denver", "us mountain": "America/Denver",
 	"pacific": "America/Los_Angeles", "us pacific": "America/Los_Angeles", "west coast": "America/Los_Angeles", "seattle": "America/Los_Angeles", "san francisco": "America/Los_Angeles", "portland": "America/Los_Angeles", "san diego": "America/Los_Angeles", "l.a.": "America/Los_Angeles", "california": "America/Los_Angeles",
-	"montreal": "America/Toronto", "ottawa": "America/Toronto", "calgary": "America/Edmonton", "são paulo": "America/Sao_Paulo", "rio": "America/Sao_Paulo", "rio de janeiro": "America/Sao_Paulo", "bogotá": "America/Bogota",
+	"mexico": "America/Mexico_City", "montreal": "America/Toronto", "ottawa": "America/Toronto", "calgary": "America/Edmonton", "rio": "America/Sao_Paulo", "rio de janeiro": "America/Sao_Paulo",
 	"uk": "Europe/London", "british": "Europe/London", "england": "Europe/London", "manchester": "Europe/London", "edinburgh": "Europe/London", "ireland": "Europe/Dublin", "irish": "Europe/Dublin",
 	"central european": "Europe/Berlin", "german": "Europe/Berlin", "germany": "Europe/Berlin", "munich": "Europe/Berlin", "hamburg": "Europe/Berlin", "frankfurt": "Europe/Berlin", "cologne": "Europe/Berlin", "french": "Europe/Paris", "france": "Europe/Paris", "lyon": "Europe/Paris",
-	"dutch": "Europe/Amsterdam", "netherlands": "Europe/Amsterdam", "the netherlands": "Europe/Amsterdam", "rotterdam": "Europe/Amsterdam", "spain": "Europe/Madrid", "barcelona": "Europe/Madrid", "italy": "Europe/Rome", "milan": "Europe/Rome", "geneva": "Europe/Zurich", "switzerland": "Europe/Zurich", "swiss": "Europe/Zurich",
+	"dutch": "Europe/Amsterdam", "nederland": "Europe/Amsterdam", "deutsch": "Europe/Berlin", "netherlands": "Europe/Amsterdam", "the netherlands": "Europe/Amsterdam", "rotterdam": "Europe/Amsterdam", "spain": "Europe/Madrid", "barcelona": "Europe/Madrid", "italy": "Europe/Rome", "milan": "Europe/Rome", "geneva": "Europe/Zurich", "switzerland": "Europe/Zurich", "swiss": "Europe/Zurich",
 	"sweden": "Europe/Stockholm", "norway": "Europe/Oslo", "denmark": "Europe/Copenhagen", "finland": "Europe/Helsinki", "poland": "Europe/Warsaw", "greece": "Europe/Athens", "turkey": "Europe/Istanbul", "kiev": "Europe/Kyiv",
 	"india": "Asia/Kolkata", "indian": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "bangalore": "Asia/Kolkata", "bengaluru": "Asia/Kolkata", "chennai": "Asia/Kolkata", "hyderabad": "Asia/Kolkata", "pune": "Asia/Kolkata",
 	"china": "Asia/Shanghai", "beijing": "Asia/Shanghai", "shenzhen": "Asia/Shanghai", "japan": "Asia/Tokyo", "osaka": "Asia/Tokyo", "korea": "Asia/Seoul", "abu dhabi": "Asia/Dubai", "israel": "Asia/Jerusalem", "tel aviv": "Asia/Jerusalem", "hanoi": "Asia/Ho_Chi_Minh",
@@ -46,6 +46,8 @@ var (
 	timePlace = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + ` \(?(?:in )?((?:` + placeWord + ` ){0,2}?` + placeWord + `)\)?(?:$|\s*[,.;:!?\n)]|\s+(?:every|each|on|then|daily|please|time)\b)`)
 	// hourOf matches how other languages say it: hora de Madrid, heure de Paris, ora di Roma.
 	hourOf = regexp.MustCompile(`(?i)\b(?:hora|heure|ora)s? (?:locale? )?(?:de|di|d')\s?((?:` + placeWord + ` ){0,2}` + placeWord + `)`)
+	// placeZeit matches how Dutch and German say it: Amsterdamse tijd, Berliner Zeit.
+	placeZeit = regexp.MustCompile(`(?i)(\p{L}{4,}?)(?:se|er|e) (?:tijd|zeit)(?:$|[^\p{L}\d])`)
 	// timeLetters matches the short name of a zone straight after a time, with any hours it adds.
 	timeLetters = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + `\s?\(?([a-z]{2,4})(?:\s?([+-]\d{1,2})(?::?(\d\d))?)?(?:$|[^\p{L}\d+\-:])`)
 	// bareLetters matches a number with the short name of a zone and nothing it could count, as in "every day 9 ET". CT and MT are left out, as 10 MT is a weight.
@@ -69,6 +71,9 @@ var wordLetters = []string{"et", "est", "ct", "mt", "pt", "ist", "eet"}
 // partOffsets are the zones that are always hours and a part from UTC.
 var partOffsets = map[string]string{"+3:30": "Asia/Tehran", "+4:30": "Asia/Kabul", "+5:30": "Asia/Kolkata", "+5:45": "Asia/Kathmandu", "+6:30": "Asia/Yangon", "+9:30": "Australia/Darwin"}
 
+// plainLetters takes the accents off the names of places, as time zones are named without them.
+var plainLetters = strings.NewReplacer("á", "a", "à", "a", "ã", "a", "ä", "a", "é", "e", "è", "e", "í", "i", "ó", "o", "ô", "o", "ö", "o", "ú", "u", "ü", "u", "ñ", "n", "ç", "c")
+
 // ownZone stands for the zone of the person who writes, where they say "my time".
 const ownZone = "own"
 
@@ -78,7 +83,7 @@ func zoneOf(place string) string {
 	if strings.TrimSpace(place) == "LA" {
 		return "America/Los_Angeles"
 	}
-	place = strings.ToLower(strings.TrimSpace(kindOfTime.ReplaceAllString(strings.TrimSpace(place), "")))
+	place = plainLetters.Replace(strings.ToLower(strings.TrimSpace(kindOfTime.ReplaceAllString(strings.TrimSpace(place), ""))))
 	if z := zonePlaces[place]; z != "" {
 		return z
 	}
@@ -134,7 +139,16 @@ func zonesIn(text string) []string {
 		}
 	}
 	for _, m := range timePlace.FindAllStringSubmatchIndex(text, -1) {
+		// A place where something happens at a second time, as in "at 8am list flights landing at noon in Dubai"
+		if strings.Contains(text[m[0]:m[2]], " in ") && len(clockTimes(strings.ToLower(text[:m[0]]))) > 0 {
+			continue
+		}
 		if z := zoneOf(text[m[2]:m[3]]); z != "" && !(several && dataTime.MatchString(text[:m[3]]+" ")) {
+			all = append(all, found{m[2], z})
+		}
+	}
+	for _, m := range placeZeit.FindAllStringSubmatchIndex(text, -1) {
+		if z := zoneOf(text[m[2]:m[3]]); z != "" {
 			all = append(all, found{m[2], z})
 		}
 	}
