@@ -130,7 +130,7 @@ func TestAnMRNIsKeptWholeOrDropped(t *testing.T) {
 	redaction := func(secret string) *redaction {
 		return LocalSource{PluginID: "probed", Config: map[string]any{"password": secret}}.redaction(map[string]any{"namespace": "payments"}, nil)
 	}
-	for _, secret := range []string{"s3cr3t-L0ng-enough", "Hx7/k q@2", `a"9z/Q"x-long`, "Zq9", "p@ss/W0rd"} {
+	for _, secret := range []string{"s3cr3t-L0ng-enough", "Hx7/k q@2", `a"9z/Q"x-long`, "Zq9", "p@ss/W0rd", "CorrectHorse", "hUnTeRgAtE"} {
 		for _, m := range []mrn.MRN{mrn.Asset("Queue", "RabbitMQ", "vhost", secret), mrn.Asset("Queue", secret, "orders"), mrn.Asset("Queue", "RabbitMQ", "orders").WithZone(secret)} {
 			assert.Empty(t, redaction(secret).mrn(m.String()), secret)
 		}
@@ -150,7 +150,7 @@ func TestAnMRNIsKeptWholeOrDropped(t *testing.T) {
 	for _, secret := range []string{"!@#/$%^&*()", "P@$$W0R!"} {
 		assert.Empty(t, redaction(secret).mrn(mrn.Asset("Queue", "RabbitMQ", "x"+secret+"x").String()), secret)
 	}
-	for _, secret := range []string{"RabbitMQ!", "Rabbit!", "v1#", "RabbitMQ@", "@RabbitMQ", `"rabbitmq"`} {
+	for _, secret := range []string{"RabbitMQ!", "Rabbit!", "v1#", "Orders@", "@Orders", `"rabbitmq"`} {
 		assert.NotEmpty(t, redaction(secret).mrn("mrn://asset/queue/rabbitmq/orders.v1"), "%s is not in it", secret)
 	}
 

@@ -48,6 +48,8 @@ type credential struct {
 	pattern *regexp.Regexp
 	// ordinary is set for an everyday word, which says nothing about being a password where it stands.
 	ordinary bool
+	// ordinaryInMRN is set for one that is an everyday word but for what an MRN loses at its edges, as Kafka@ is.
+	ordinaryInMRN bool
 }
 
 func credentialsOf(src LocalSource) (out []credential, ordinaryKeys []string) {
@@ -60,7 +62,7 @@ func credentialsOf(src LocalSource) (out []credential, ordinaryKeys []string) {
 			continue
 		}
 		seen[v] = true
-		c := credential{forms: formsOf(v), ordinary: plugin.IsOrdinaryWord(v)}
+		c := credential{forms: formsOf(v), ordinary: plugin.IsOrdinaryWord(v), ordinaryInMRN: plugin.IsOrdinaryWord(strings.Trim(v, `/@"`))}
 		patterns := make([]string, 0, len(c.forms))
 		for _, f := range c.forms {
 			if c.ordinary || len(f) < minWithinWords {
@@ -612,12 +614,12 @@ func writtenIn(s string) (string, func(string) string) {
 	return write(s), write
 }
 
-// writtenIn reports whether c is in the MRN or typed text in. One that an MRN turns into an everyday word, as Kafka@ into kafka, cannot be told from the word.
+// writtenIn reports whether c is in the MRN or typed text in. One that is only an everyday word there cannot be told from the word.
 func (c credential) writtenIn(in string, write func(string) string) bool {
-	return slices.ContainsFunc(c.forms, func(f string) bool {
-		w := write(f)
-		return (c.ordinary || !plugin.IsOrdinaryWord(w)) && holdsWritten(in, w)
-	})
+	if c.ordinaryInMRN && !c.ordinary {
+		return false
+	}
+	return slices.ContainsFunc(c.forms, func(f string) bool { return holdsWritten(in, write(f)) })
 }
 
 // inMRN is s in the case of an MRN, with one mark for all that separates its parts or takes the place of what would.
