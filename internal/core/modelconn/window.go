@@ -2,6 +2,7 @@ package modelconn
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,7 +34,8 @@ func (s *Service) window(ctx context.Context, c Connection, need int) int {
 	if c.BaseURL == "" || c.Protocol != ProtocolOpenAI || need < askWindowFrom {
 		return c.ContextTokens
 	}
-	key := c.BaseURL + "\n" + c.Model
+	// By connection and its last change, since what a server says can depend on the key
+	key := strings.Join([]string{c.ID, c.UpdatedAt.String(), c.BaseURL, c.Model}, "\n")
 	s.windows.mu.Lock()
 	known, ok := s.windows.known[key]
 	s.windows.mu.Unlock()

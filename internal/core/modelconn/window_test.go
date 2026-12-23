@@ -41,9 +41,15 @@ func TestTheWindowIsAskedForWithTheConnectionsKey(t *testing.T) {
 
 	s := newService(t, true)
 	in := ollamaInput("Home")
-	in.BaseURL, in.Model, in.APIKey = srv.URL+"/v1", "q", str(key)
+	in.BaseURL, in.Model = srv.URL+"/v1", "q"
+	in.APIKey = str("sk-mistyped")
 	c, err := s.Create(t.Context(), in, "")
 	require.NoError(t, err)
+	assert.Equal(t, 32768, s.window(t.Context(), *c, askWindowFrom), "it does not say")
+	in.APIKey = str(key)
+	c, err = s.Update(t.Context(), c.ID, in)
+	require.NoError(t, err)
+	keyed = nil
 
 	res, err := s.Test(t.Context(), c.ID, "")
 	require.NoError(t, err)
