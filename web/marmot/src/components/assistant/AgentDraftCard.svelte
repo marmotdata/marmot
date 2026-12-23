@@ -68,6 +68,7 @@
 			...(proposal?.model_warning ? [proposal.model_warning] : [])
 		].map(visible)
 	);
+	let unsaved = $derived(details.does_not_save ?? '');
 	let model = $derived(proposal?.runs_on?.name ?? '');
 	let reportsTo = $derived(proposal?.reports_to?.name ?? '');
 
@@ -153,6 +154,12 @@
 					</mm-description>
 				</mm-description-list>
 
+				{#if unsaved}
+					<p class="holds">
+						<mm-icon name="warning" aria-hidden="true"></mm-icon>
+						<span>{m.assistant_draft_unsaved({ why: visible(unsaved) })}</span>
+					</p>
+				{/if}
 				{#if waitsFor.length}
 					<p class="holds">
 						<mm-icon name="pause" aria-hidden="true"></mm-icon>
@@ -169,6 +176,12 @@
 							{/each}
 						</span>
 					</p>
+				{/if}
+				{#if notes.length}
+					<div class="notes">
+						<span class="notes-term">{m.agents_part_dropped()}</span>
+						{#each notes as line (line)}<div>{line}</div>{/each}
+					</div>
 				{/if}
 				{#if !model}
 					<p class="holds">
@@ -255,13 +268,6 @@
 									</div>
 								</mm-description>
 							{/if}
-							{#if notes.length}
-								<mm-description term={m.agents_part_dropped()}>
-									<div class="lines">
-										{#each notes as line (line)}<div>{line}</div>{/each}
-									</div>
-								</mm-description>
-							{/if}
 						</mm-description-list>
 					</div>
 				</mm-disclosure>
@@ -273,11 +279,13 @@
 		{#if stands === 'open'}
 			<!-- The element's own row has room for two buttons, so all three are here in the order they matter -->
 			<div slot="meta" class="choices">
-				<mm-button size="sm" variant="primary" disabled={busy} onclick={() => decide('save')}>
-					{doing === 'save' ? m.assistant_draft_saving() : m.agents_save_button()}
-				</mm-button>
+				{#if !unsaved}
+					<mm-button size="sm" variant="primary" disabled={busy} onclick={() => decide('save')}>
+						{doing === 'save' ? m.assistant_draft_saving() : m.agents_save_button()}
+					</mm-button>
+				{/if}
 				{#if details.edit_url}
-					<mm-button size="sm" variant="secondary" href={details.edit_url}>
+					<mm-button size="sm" variant={unsaved ? 'primary' : 'secondary'} href={details.edit_url}>
 						{m.assistant_draft_edit()}
 					</mm-button>
 				{/if}
@@ -334,6 +342,14 @@
 	.holds mm-icon {
 		--mm-icon-size: 18px;
 		flex: none;
+	}
+	.notes {
+		display: grid;
+		gap: var(--space-1);
+		font: var(--text-caption);
+	}
+	.notes-term {
+		font: var(--text-label);
 	}
 	.lines {
 		display: grid;

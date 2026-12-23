@@ -155,6 +155,15 @@ func (s *Service) saveIssues(ctx context.Context, actor Actor, d *Draft) []draft
 	return []draftIssue{issue}
 }
 
+// WhyUnsaved is what a save of the draft would refuse it for now, in words for the person, and empty when it would go through as far as the draft itself goes.
+func (s *Service) WhyUnsaved(ctx context.Context, actor Actor, d *Draft) string {
+	var ve *ValidationError
+	if _, err := s.checkNew(ctx, actor, d.Input()); errors.As(err, &ve) {
+		return capitalize(strings.TrimSuffix(ve.Message, ".")) + "."
+	}
+	return ""
+}
+
 var actionField = regexp.MustCompile(`^actions\[(\d+)\](\.(\w+))?`)
 
 // draftField names a save error's field the way the model wrote it, and says whether the model can change it. A write with no approvers named is the person's to settle: the model is told to leave approvers out unless the person named someone.

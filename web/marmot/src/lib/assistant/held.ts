@@ -13,6 +13,8 @@ export interface DraftDetails {
 	draft?: Partial<AgentDraftProposal>;
 	/** It would be saved paused, until what it needs is switched on. */
 	saves_paused?: boolean;
+	/** Why saving it as it is would be refused. */
+	does_not_save?: string;
 	agent?: { id: string; name: string; url: string; enabled: boolean };
 }
 

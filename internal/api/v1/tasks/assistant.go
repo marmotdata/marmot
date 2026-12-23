@@ -46,6 +46,8 @@ type AgentDraftCard struct {
 	Draft   *core.Draft `json:"draft,omitempty"`
 	// SavesPaused is set when the agent would be saved paused, because something in needs_switching_on is switched off.
 	SavesPaused bool `json:"saves_paused"`
+	// DoesNotSave says why saving the draft as it is would be refused, and is empty when it would not be. Edit it at EditURL first.
+	DoesNotSave string `json:"does_not_save,omitempty"`
 	// Agent is the agent that was saved from the draft, and is all the card has from then on.
 	Agent *SavedAgent `json:"agent,omitempty"`
 } // @name AgentDraftCard
@@ -131,7 +133,7 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 	}
 	asks := draftQuestions(d)
 	return llm.ToolResult{CallID: call.ID, Content: asks}, &assistant.Action{
-		Ref: draftRef + d.ID, Open: asks != "", Body: body, Summary: "Save an agent", Reason: d.Summary, Display: draftDisplay(d), ExpiresAt: asked.Add(draftLasts), Say: draftWords(d),
+		Ref: draftRef + d.ID, Open: asks != "", Body: body, Summary: "Save an agent", Reason: d.Summary, Display: draftDisplay(d, t.service.WhyUnsaved(ctx, core.Actor{Principal: c.Principal}, d)), ExpiresAt: asked.Add(draftLasts), Say: draftWords(d),
 	}
 }
 
@@ -274,7 +276,8 @@ func (t *assistantTools) card(ctx context.Context, c assistant.Caller, id string
 	if c.Principal.HasPermission(resource, actionManage) {
 		d, err := t.service.GetDraft(ctx, core.Actor{Principal: c.Principal}, id)
 		if err == nil {
-			return &AgentDraftCard{Kind: draftCardKind, Version: draftVersion(d), EditURL: "/agents/new?draft=" + url.QueryEscape(d.ID), Draft: d, SavesPaused: len(d.NeedsSwitchingOn) > 0}, nil
+			why := t.service.WhyUnsaved(ctx, core.Actor{Principal: c.Principal}, d)
+			return &AgentDraftCard{Kind: draftCardKind, Version: draftVersion(d), EditURL: "/agents/new?draft=" + url.QueryEscape(d.ID), Draft: d, SavesPaused: why == "" && len(d.NeedsSwitchingOn) > 0, DoesNotSave: why}, nil
 		}
 		if !errors.Is(err, core.ErrDraftNotFound) {
 			return nil, err
@@ -326,14 +329,16 @@ func answerable(err error) error {
 }
 
 // draftDisplay is the card in plain lines, for a client that shows no more. It says when the agent runs from the trigger that is saved, not from how the model put it.
-func draftDisplay(d *core.Draft) *assistant.Display {
+func draftDisplay(d *core.Draft, unsaved string) *assistant.Display {
 	out := &assistant.Display{Title: fmt.Sprintf("Save the agent %q", d.Name), DoneTitle: fmt.Sprintf("Saved the agent %q", d.Name), Verb: "Save agent"}
 	line := func(field, text string) {
 		if text != "" {
 			out.Changes = append(out.Changes, assistant.FieldChange{Field: field, After: text})
 		}
 	}
-	if len(d.NeedsSwitchingOn) > 0 {
+	if unsaved != "" {
+		line("Cannot be saved yet", unsaved)
+	} else if len(d.NeedsSwitchingOn) > 0 {
 		out.Title, out.Verb = fmt.Sprintf("Save the agent %q, paused", d.Name), "Save paused"
 		line("Paused until switched on", list(d.NeedsSwitchingOn, switchName))
 	}

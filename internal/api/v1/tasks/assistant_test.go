@@ -531,3 +531,26 @@ func TestAStandingRequestGoesToTheModelWhereNoAgentCanBeDrafted(t *testing.T) {
 		assert.Contains(t, out.text, "It could not be drafted.")
 	})
 }
+
+// The card said both that the draft does not save and that it saves paused, and offered to save it.
+func TestADraftThatWouldBeRefusedOffersNoSave(t *testing.T) {
+	r := newRig(t)
+	alice, token := r.person("alice", "user")
+	me := asCaller(alice, token)
+	r.exec(`UPDATE ingestion_schedules SET served_by_type = NULL, served_by_id = NULL`)
+	r.exec(`INSERT INTO pipeline_tools (schedule_id, tools, triggers) SELECT id, '{workload_status}', '{}' FROM ingestion_schedules`)
+	r.model.set(nil, nil, ordersDraft("Shop check"))
+	s := r.chat(asks("draft_agent", wants))
+	out := &sink{}
+	require.NoError(t, s.Send(r.ctx, me, "", "The shop needs an agent that checks it", nil, out))
+	require.Empty(t, cardOf(t, out.action).DoesNotSave)
+	r.exec(`UPDATE task_drafts SET input = jsonb_set(input, '{writes,0,binding,approvals}', '99')`)
+
+	view, err := s.View(r.ctx, me, out.action.ConversationID)
+	require.NoError(t, err)
+	card := cardOf(t, view.Actions[0])
+	assert.Contains(t, card.DoesNotSave, "Must be at most ")
+	assert.False(t, card.SavesPaused, "one that is refused is not saved paused either")
+	assert.NotEmpty(t, card.EditURL)
+	refusedAs(t, s.DecideOn(r.ctx, me, out.action.ID, assistant.Decision{Approve: true, Version: card.Version}, &sink{}), http.StatusBadRequest, "invalid")
+}

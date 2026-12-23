@@ -1470,6 +1470,7 @@
 	],
 	"assistant_draft_switch_term": "Switch on",
 	"assistant_draft_tool_on": "{tool} on {source}",
+	"assistant_draft_unsaved": "It cannot be saved yet. {why}",
 	"assistant_draft_uses": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
