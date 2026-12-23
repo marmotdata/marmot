@@ -22,6 +22,9 @@ type AssistantUndoRequest struct {
 
 	// path params
 	PathParams map[string]string `json:"path_params,omitempty"`
+
+	// query
+	Query map[string]any `json:"query,omitempty"`
 }
 
 // Validate validates this assistant undo request

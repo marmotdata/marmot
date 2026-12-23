@@ -37,6 +37,9 @@ class TestAssistantUndoRequest(unittest.TestCase):
                 operation = '',
                 var_path_params = {
                     'key' : ''
+                    },
+                query = {
+                    'key' : null
                     }
             )
         else:

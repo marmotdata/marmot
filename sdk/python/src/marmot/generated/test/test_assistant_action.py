@@ -65,6 +65,9 @@ class TestAssistantAction(unittest.TestCase):
                     operation = '',
                     path_params = {
                         'key' : ''
+                        },
+                    query = {
+                        'key' : null
                         }, ),
                 undone_at = ''
             )

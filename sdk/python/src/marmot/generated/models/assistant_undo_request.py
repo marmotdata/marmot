@@ -29,7 +29,8 @@ class AssistantUndoRequest(BaseModel):
     body: dict[str, Any] | None = None
     operation: StrictStr | None = None
     var_path_params: dict[str, StrictStr] | None = Field(default=None, alias="path_params")
-    __properties: ClassVar[list[str]] = ["body", "operation", "path_params"]
+    query: dict[str, Any] | None = None
+    __properties: ClassVar[list[str]] = ["body", "operation", "path_params", "query"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -83,5 +84,6 @@ class AssistantUndoRequest(BaseModel):
                 "body": obj.get("body"),
                 "operation": obj.get("operation"),
                 "path_params": obj.get("path_params"),
+                "query": obj.get("query"),
             }
         )
