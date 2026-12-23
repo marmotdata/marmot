@@ -341,6 +341,7 @@
 	"agents_error_timeout": "Time limit reached",
 	"agents_error_toggle": "Could not change whether the agent runs",
 	"agents_error_token_limit": "Token limit reached",
+	"agents_error_tools_unavailable": "A tool this agent uses is not available",
 	"agents_error_untraceable_result": "The result had numbers that could not be traced to a query",
 	"agents_ev_alert_firing": "An alert starts firing",
 	"agents_ev_alert_resolved": "An alert resolves",

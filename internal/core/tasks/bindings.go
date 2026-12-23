@@ -63,12 +63,17 @@ func (s *Service) notServed(ctx context.Context, source string) error {
 	}
 	switch {
 	case starting:
-		return fmt.Errorf("the runner for source %q is starting: try again in a moment", source)
+		return &notServedError{fmt.Sprintf("the runner for source %q is starting: try again in a moment", source)}
 	case on:
-		return fmt.Errorf("the runner for source %q is not running: try again once it is back", source)
+		return &notServedError{fmt.Sprintf("the runner for source %q is not running: try again once it is back", source)}
 	}
-	return fmt.Errorf("nothing runs tools for source %q: switch its tools on or connect a runner", source)
+	return &notServedError{fmt.Sprintf("nothing runs tools for source %q: switch its tools on or connect a runner", source)}
 }
+
+// notServedError is a source nothing serves now.
+type notServedError struct{ msg string }
+
+func (e *notServedError) Error() string { return e.msg }
 
 // pickServed finds an action in a report, or says why it cannot be used.
 func pickServed(served *pluginserve.ServedTools, source, action string) (*servedAction, error) {

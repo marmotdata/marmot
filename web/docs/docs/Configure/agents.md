@@ -147,6 +147,7 @@ Create an agent that starts on the alert source and fire a test alert. A run app
 | The sender gets `202` and no run starts | Check that the agent is on, listens to this source and isn't narrowed to another severity or label. The same alert starts it again only after 30 minutes. |
 | `Agents here have used all the tokens they may use this month` | Wait until the date it gives, or raise [`agents.tokens_per_month`](#set-a-monthly-limit) and restart Marmot. |
 | `No default model is chosen for agents` | Choose one under **Settings → Models**. The agent runs again by itself at its next time. |
+| `whose runner is not running yet` | Nothing at first: the run waits and is tried again for 15 minutes. If it still fails, check that the pipeline's tools are running. |
 | A run says the model's context window is too small | Raise the context window the model runs with, or give the agent fewer tools. |
 
 ## Next steps

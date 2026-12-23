@@ -62,6 +62,8 @@ const (
 	CodeNoModel = "no_model"
 	// CodeModelUnavailable ends a run whose task names a model connection that no longer exists. The task is paused and never falls back to another model, which could send its data somewhere its owner chose to avoid.
 	CodeModelUnavailable = "model_unavailable"
+	// CodeToolsUnavailable ends a run that could not have a tool its agent uses, before anything is sent.
+	CodeToolsUnavailable = "tools_unavailable"
 	// CodeContextTooSmall ends a run whose instructions and tools do not fit the model's context window, before anything is sent.
 	CodeContextTooSmall = "context_too_small"
 	// CodeEventUndecided is a run that never started: Marmot could not read whether its event should start one.

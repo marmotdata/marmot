@@ -597,8 +597,11 @@ func stopCause(requested bool, why string, enabled bool) error {
 
 // Why a run was cancelled before it started.
 const (
-	reasonPausedFirst = "The agent was paused before this run started."
-	reasonTakenOver   = "Someone else took the agent over, or it was saved to run as someone else, before this run started."
+	reasonPausedFirst    = "The agent was paused before this run started."
+	reasonTakenOver      = "Someone else took the agent over, or it was saved to run as someone else, before this run started."
+	reasonCancelledFirst = "Cancelled before it started."
+	reasonNoEvents       = "The agent no longer runs on events."
+	reasonAskedAgain     = "The agent was asked to run again before this run started."
 )
 
 // cancelPending cancels the runs of a task that have not started.
@@ -666,6 +669,10 @@ func scanRun(row pgx.Row) (*Run, error) {
 		return nil, err
 	}
 	utc(&r.ScheduledFor, &r.CreatedAt, r.StartedAt, r.FinishedAt)
+	if r.Status == StatusPending {
+		// One that was put back has started nothing yet
+		r.StartedAt = nil
+	}
 	if len(detail) > 0 {
 		r.TriggerDetail = detail
 	}
@@ -835,21 +842,26 @@ func (s *store) hasSlotRun(ctx context.Context, taskID string, slot time.Time) (
 
 // insertManualRun queues a manual run, or returns the one already waiting: a task has at most one pending manual run.
 func insertManualRun(ctx context.Context, q actions.Queryer, taskID, requestedBy string, detail []byte) (string, error) {
-	var id string
-	err := q.QueryRow(ctx, `
-		INSERT INTO task_runs (task_id, status, triggered_by, requested_by, trigger_detail)
-		VALUES ($1, 'pending', 'manual', $2, $3)
-		ON CONFLICT (task_id) WHERE status = 'pending' AND triggered_by = 'manual' DO NOTHING
-		RETURNING id`, taskID, requestedBy, detail).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = q.QueryRow(ctx, `
-			SELECT id FROM task_runs
-			WHERE task_id = $1 AND status = 'pending' AND triggered_by = 'manual'`, taskID).Scan(&id)
+	// The one that waited may have started or ended before it was read, and then there is room for this one
+	for range 5 {
+		var id string
+		err := q.QueryRow(ctx, `
+			WITH new AS (
+				INSERT INTO task_runs (task_id, status, triggered_by, requested_by, trigger_detail)
+				VALUES ($1, 'pending', 'manual', $2, $3)
+				ON CONFLICT (task_id) WHERE status = 'pending' AND triggered_by = 'manual' DO NOTHING
+				RETURNING id)
+			SELECT id FROM new UNION ALL
+			SELECT id FROM task_runs WHERE task_id = $1 AND status = 'pending' AND triggered_by = 'manual'
+			LIMIT 1`, taskID, requestedBy, detail).Scan(&id)
+		if err == nil {
+			return id, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("creating run: %w", err)
+		}
 	}
-	if err != nil {
-		return "", fmt.Errorf("creating run: %w", err)
-	}
-	return id, nil
+	return "", errors.New("creating run: the one that waits kept changing")
 }
 
 // enqueueDue turns every due once and schedule task into a pending run and moves the task to its next slot. A slot that was missed while nothing was running produces one run, not one per missed slot.
@@ -943,15 +955,16 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 		WITH next AS (
 			SELECT r.id, t.run_as_type, t.run_as_id, t.run_as_name FROM task_runs r JOIN tasks t ON t.id = r.task_id
 			WHERE r.status = 'pending' AND r.scheduled_for <= NOW() AND t.enabled
+			  AND (r.heartbeat_at IS NULL OR r.heartbeat_at <= NOW() - make_interval(secs => CASE WHEN r.started_at > NOW() - make_interval(secs => $4) THEN $3::float8 ELSE $2::float8 END))
 			  AND NOT EXISTS (SELECT 1 FROM task_runs x WHERE x.task_id = r.task_id AND x.status = 'running')
 			ORDER BY r.scheduled_for, r.created_at
 			LIMIT 1
 			FOR UPDATE OF r SKIP LOCKED
 			FOR SHARE OF t SKIP LOCKED)
-		UPDATE task_runs x SET status = 'running', claimed_by = $1, started_at = NOW(), heartbeat_at = NOW(),
+		UPDATE task_runs x SET status = 'running', claimed_by = $1, started_at = COALESCE(x.started_at, NOW()), heartbeat_at = NOW(), error = '',
 			run_as_type = next.run_as_type, run_as_id = next.run_as_id, run_as_name = next.run_as_name
 		FROM next WHERE x.id = next.id
-		RETURNING x.id`, replica).Scan(&id)
+		RETURNING x.id`, replica, eventRetryEvery.Seconds(), toolsRetryFirst.Seconds(), toolsRetrySoon.Seconds()).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, tx.Commit(ctx)
 	}
@@ -962,6 +975,50 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 		return nil, err
 	}
 	return s.getRun(ctx, id, false)
+}
+
+// putBack has a claimed run that has done nothing yet wait and be claimed again, saying why. It keeps when it was first claimed, from which it is given up, and its last heartbeat, from which it waits. It is not put back when what cancels a run that waits happened since it was claimed, which stopped names, or when it is no longer this replica's. was is the task as it was read when the run began. It is locked, so that whoever saves it or asks for a run meanwhile finds this one waiting.
+func (s *store) putBack(ctx context.Context, runID, replica string, was *Task, why string) (back bool, stopped string, err error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, "", fmt.Errorf("putting a run back: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	now, err := scanTask(tx.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1 FOR NO KEY UPDATE OF t`, was.ID))
+	if err != nil {
+		return false, "", fmt.Errorf("putting a run back: %w", err)
+	}
+	var (
+		requested, byEvent, beaten bool
+		cause                      string
+	)
+	err = tx.QueryRow(ctx, `
+		SELECT r.cancel_requested, r.error, r.triggered_by = 'event',
+			r.triggered_by = 'manual' AND EXISTS (SELECT 1 FROM task_runs x WHERE x.task_id = r.task_id AND x.status = 'pending' AND x.triggered_by = 'manual')
+		FROM task_runs r WHERE r.id = $1 AND r.status = 'running' AND r.claimed_by = $2 FOR UPDATE`, runID, replica).Scan(&requested, &cause, &byEvent, &beaten)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, "", nil
+	}
+	if err != nil {
+		return false, "", fmt.Errorf("putting a run back: %w", err)
+	}
+	switch stop := stopCause(requested, cause, now.Enabled); {
+	case !now.sameHands(was):
+		return false, reasonTakenOver, nil
+	case errors.Is(stop, errPausedDuring):
+		return false, reasonPausedFirst, nil
+	case stop != nil:
+		return false, reasonCancelledFirst, nil
+	case byEvent && now.Trigger.Type != TriggerEvent:
+		return false, reasonNoEvents, nil
+	case beaten:
+		return false, reasonAskedAgain, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE task_runs SET status = 'pending', claimed_by = '', heartbeat_at = NOW(), error = $2 WHERE id = $1`, runID, why); err != nil {
+		return false, "", fmt.Errorf("putting a run back: %w", err)
+	}
+	return true, "", tx.Commit(ctx)
 }
 
 // heartbeat marks a run alive. stop is why it has to stop, if it has to; lost is whether the run is no longer this replica's to run.
@@ -997,8 +1054,8 @@ func (s *store) setRunConnection(ctx context.Context, runID string, c modelconn.
 func (s *store) cancelPendingEventRuns(ctx context.Context, taskID string) error {
 	_, err := s.db.Exec(ctx, `
 		UPDATE task_runs SET status = 'cancelled', error_code = $2,
-			error = 'The agent no longer runs on events.', finished_at = NOW()
-		WHERE task_id = $1 AND status = 'pending' AND triggered_by = 'event'`, taskID, agent.CodeCancelled)
+			error = $3, finished_at = NOW()
+		WHERE task_id = $1 AND status = 'pending' AND triggered_by = 'event'`, taskID, agent.CodeCancelled, reasonNoEvents)
 	return err
 }
 
@@ -1023,8 +1080,8 @@ func (s *store) recordUsage(ctx context.Context, runID string, u agent.Usage) er
 func (s *store) requestCancel(ctx context.Context, runID string) error {
 	tag, err := s.db.Exec(ctx, `
 		UPDATE task_runs SET status = 'cancelled', error_code = $2,
-			error = 'Cancelled before it started.', finished_at = NOW()
-		WHERE id = $1 AND status = 'pending'`, runID, agent.CodeCancelled)
+			error = $3, finished_at = NOW()
+		WHERE id = $1 AND status = 'pending'`, runID, agent.CodeCancelled, reasonCancelledFirst)
 	if invalidUUID(err) {
 		return ErrRunNotFound
 	}
@@ -1205,8 +1262,8 @@ func (s *store) runsStartedSince(ctx context.Context, since time.Time, withPendi
 	var n int64
 	err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM task_runs
-		WHERE (started_at >= $1 AND (steps_used > 0 OR error_code <> ALL($2))) OR ($3 AND status = 'pending')`,
-		since, []string{CodeLimitExceeded, CodeRunAsUnavailable, CodeNoModel, CodeModelUnavailable, CodeContextTooSmall}, withPending).Scan(&n)
+		WHERE (started_at >= $1 AND status <> 'pending' AND (steps_used > 0 OR error_code <> ALL($2))) OR ($3 AND status = 'pending')`,
+		since, []string{CodeLimitExceeded, CodeRunAsUnavailable, CodeNoModel, CodeModelUnavailable, CodeToolsUnavailable, CodeContextTooSmall}, withPending).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("counting runs: %w", err)
 	}

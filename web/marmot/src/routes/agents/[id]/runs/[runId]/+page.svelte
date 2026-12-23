@@ -267,7 +267,9 @@
 				<div class="answer" aria-live="polite">
 					{#if active}
 						<p class="quiet working">
-							{run.status === 'pending' ? m.agents_waiting_to_start() : m.agents_working()}
+							{run.status === 'pending'
+								? run.error || m.agents_waiting_to_start()
+								: m.agents_working()}
 						</p>
 					{:else if run.result}
 						<RunResult result={run.result} />

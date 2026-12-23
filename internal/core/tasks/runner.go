@@ -184,6 +184,23 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		s.heartbeat(runCtx, r.ID, cancel)
 	}()
 
+	var missing *missingTool
+	err = s.withBindings(bg, []*Task{t})
+	if err == nil {
+		missing, err = s.missingTool(bg, t)
+	}
+	if err != nil || missing != nil {
+		cancel(nil)
+		<-hbDone
+		if err != nil {
+			logger.Error().Err(err).Msg("Reading what a run may use failed")
+			end(finish{status: StatusFailed, code: CodeInternal, msg: msgToolsUnread})
+			return
+		}
+		s.withoutTools(bg, t, r, missing, end)
+		return
+	}
+
 	// What started the run is kept only as far as the run-as principal may see it: that is what the model is shown and what readers get back.
 	visible := s.visibleEvents(bg, id, r.TriggerDetail)
 	if visible != nil {
@@ -195,11 +212,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	alerts := alertsOf(r.TriggerDetail)
 	var tools *agent.ActionsConfig
 	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail), outsideText: fetchedAlert(r.TriggerDetail), byEvent: r.Trigger == TriggerEvent || visible.any()}
-	told, withheld := visible, false
-	err = s.withBindings(bg, []*Task{t})
-	if err == nil {
-		told, withheld, err = g.tell(bg, t, visible)
-	}
+	told, withheld, err := g.tell(bg, t, visible)
 	if err == nil {
 		tools, err = s.offeredTools(bg, t, g.mustWait())
 	}
@@ -207,7 +220,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		cancel(nil)
 		<-hbDone
 		logger.Error().Err(err).Msg("Reading what a run may use failed")
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "Marmot could not read which tools this agent may use, or whether they are paused. Nothing was done: run it again."})
+		end(finish{status: StatusFailed, code: CodeInternal, msg: msgToolsUnread})
 		return
 	}
 	// What the run may act on is held to every alert that started it, and what it is told to those its principal may see.
@@ -356,6 +369,9 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	}
 	end(f)
 }
+
+// msgToolsUnread is why a run failed for which nobody could tell what it may use.
+const msgToolsUnread = "Marmot could not read which tools this agent may use, or whether they are paused. Nothing was done: run it again."
 
 // maxLastResult is how much of its last result an agent is shown, in characters.
 const maxLastResult = 3000

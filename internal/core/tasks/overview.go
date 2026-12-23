@@ -195,6 +195,9 @@ func (s *store) activeRuns(ctx context.Context, owner *Owner, limit int) ([]Over
 			return nil, nil, fmt.Errorf("reading active run: %w", err)
 		}
 		utc(r.StartedAt)
+		if r.Status == StatusPending {
+			r.StartedAt = nil
+		}
 		t.ID, t.Owner = r.TaskID, scannedOwner(own.Type, oid, own.Name)
 		out, tasks = append(out, r), append(tasks, asRun(&t, ran))
 	}

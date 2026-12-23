@@ -120,6 +120,8 @@ export function errorCodeLabel(code: string | undefined): string {
 			return m.agents_error_model_busy();
 		case 'model_unavailable':
 			return m.agents_error_model_unavailable();
+		case 'tools_unavailable':
+			return m.agents_error_tools_unavailable();
 		case 'no_model':
 		case 'no_default':
 			return m.agents_error_no_model();

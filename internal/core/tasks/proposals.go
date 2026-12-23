@@ -24,7 +24,7 @@ func (s *Service) actionTools(ctx context.Context, t *Task, because string) *age
 	return cfg
 }
 
-// offeredTools is actionTools with an error when it could not read whether tools are paused or what a runner reports. A run stops on it, since without its tools it would answer as if it had looked.
+// offeredTools is actionTools with an error when a tool is not offered or that could not be read, unless tools are paused. A run stops on it, since without its tools it would answer as if it had looked.
 func (s *Service) offeredTools(ctx context.Context, t *Task, because string) (*agent.ActionsConfig, error) {
 	if s.actions == nil || len(t.Actions) == 0 {
 		return nil, nil
@@ -38,10 +38,8 @@ func (s *Service) offeredTools(ctx context.Context, t *Task, because string) (*a
 	cfg := &agent.ActionsConfig{MaxProposals: s.cfg.Actions.MaxProposalsPerRun}
 	for _, b := range t.Actions {
 		sa, err := s.lookupServed(ctx, b.Source, b.Action)
-		if errors.Is(err, errReportUnknown) {
-			unknown = err
-		}
 		if err != nil || int(sa.spec.Risk) != b.Risk {
+			unknown = cmp.Or(err, errToolChanged)
 			// Said once per run, so a task that quietly lost its tools can be explained
 			ev := log.Warn().Str("task", t.ID).Str("source", b.Source).Str("action", b.Action)
 			if err != nil {
@@ -67,6 +65,9 @@ func (s *Service) offeredTools(ctx context.Context, t *Task, because string) (*a
 	}
 	return cfg, unknown
 }
+
+// errToolChanged is a tool that can do more or less than when its agent was saved.
+var errToolChanged = errors.New("what the tool can do has changed")
 
 // unread is what a run is told when something a call rests on could not be read: a failure, which says nothing about what it may do.
 func unread(what string, err error) error {

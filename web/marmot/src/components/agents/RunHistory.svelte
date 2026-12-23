@@ -36,6 +36,7 @@
 		const excerpt = excerptLine(run.excerpt);
 		if (excerpt) return excerpt;
 		if (run.status === 'failed') return run.error || outcomeBadge(run).detail;
+		if (run.status === 'pending' && run.error) return run.error;
 		return [runTriggerLabel(run.trigger), runDuration(run)].filter(Boolean).join(' · ');
 	}
 </script>
