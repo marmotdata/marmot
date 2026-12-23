@@ -168,6 +168,7 @@ func TestDiscover_ListsEachTablesForeignKeys(t *testing.T) {
 			parent INTEGER REFERENCES stock,
 			wh     TEXT,
 			bin    TEXT,
+			lost   INTEGER REFERENCES nowhere,
 			FOREIGN KEY (wh, bin) REFERENCES bins
 		)`)
 	require.NoError(t, err)
@@ -175,6 +176,7 @@ func TestDiscover_ListsEachTablesForeignKeys(t *testing.T) {
 	result := discover(t, pluginsdk.RawConfig{"path": path})
 	assert.ElementsMatch(t, []tableKey{
 		{Columns: []string{"parent"}, ReferencedTable: "stock", ReferencedColumns: []string{"id"}},
+		{Columns: []string{"lost"}, ReferencedTable: "nowhere"},
 		{Columns: []string{"wh", "bin"}, ReferencedTable: "bins", ReferencedColumns: []string{"warehouse", "code"}},
 	}, findAsset(result, "stock").Metadata["foreign_keys"])
 	assert.NotContains(t, findAsset(result, "bins").Metadata, "foreign_keys")

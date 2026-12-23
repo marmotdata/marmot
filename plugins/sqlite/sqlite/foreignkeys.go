@@ -11,13 +11,13 @@ const maxForeignKeys = 50
 type tableKey struct {
 	Columns           []string `json:"columns"`
 	ReferencedTable   string   `json:"referenced_table"`
-	ReferencedColumns []string `json:"referenced_columns"`
+	ReferencedColumns []string `json:"referenced_columns,omitempty"`
 }
 
 // tableKeys is the foreign keys of each table, by the table's MRN.
 type tableKeys map[string][]tableKey
 
-// add takes one column of a table's key and its position in it. A table's keys arrive one after another, each from position 0.
+// add takes one column of a table's key and its position in it. A table's keys arrive one after another, each from position 0. referencedColumn is empty when the key names none and its table is missing or has no primary key.
 func (k tableKeys) add(table string, position int, column, referencedTable, referencedColumn string) {
 	own := k[table]
 	if position == 0 {
@@ -25,7 +25,9 @@ func (k tableKeys) add(table string, position int, column, referencedTable, refe
 	}
 	last := &own[len(own)-1]
 	last.Columns = append(last.Columns, column)
-	last.ReferencedColumns = append(last.ReferencedColumns, referencedColumn)
+	if referencedColumn != "" {
+		last.ReferencedColumns = append(last.ReferencedColumns, referencedColumn)
+	}
 	k[table] = own
 }
 
