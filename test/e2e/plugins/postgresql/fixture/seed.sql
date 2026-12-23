@@ -82,6 +82,15 @@ INSERT INTO sales.refunds VALUES (1, 2);
 INSERT INTO inventory.bins VALUES ('north', 'A1'), ('north', 'A2');
 INSERT INTO inventory.bin_moves VALUES (1, 'north', 'A1');
 
+-- A partitioned table with one partition: both are tables, and the first contains the second.
+CREATE TABLE sales.visits (
+    id integer,
+    day date,
+    PRIMARY KEY (id, day)
+) PARTITION BY RANGE (day);
+CREATE TABLE sales.visits_2026 PARTITION OF sales.visits FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+INSERT INTO sales.visits VALUES (1, '2026-03-01'), (2, '2026-04-01'), (3, '2026-04-01');
+
 -- The pipeline signs in as a read-only role, as a catalog normally would.
 CREATE ROLE catalog_reader LOGIN PASSWORD 'reader';
 GRANT USAGE ON SCHEMA inventory, sales TO catalog_reader;

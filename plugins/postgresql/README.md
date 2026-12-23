@@ -2,6 +2,8 @@ The PostgreSQL plugin discovers databases, schemas, and tables from PostgreSQL i
 
 With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
 
+A partitioned table is a table with its columns, its keys and what it is partitioned by in `partition_key`. Its row count and size are those of all its partitions together. Each partition is a table of its own as well, which the partitioned table contains.
+
 Tables and views are identified in their MRN by `database.schema.object`, for example `mrn://asset/table/postgresql/shop.public.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
 Assets carry no `created` time, because PostgreSQL does not record when a database, table or view was created. Earlier versions put the time of the scan there, which rewrote every asset on every run.

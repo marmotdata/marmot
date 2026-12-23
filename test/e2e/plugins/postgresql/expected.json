@@ -6,9 +6,10 @@
     "2026-12-08: size dropped from every asset: pg_database_size and pg_table_size drift between identical runs (free space map, visibility map and WAL-driven growth), which made the idempotency check flaky; the plugin no longer writes it and reports size as the asset.size_bytes statistic instead (tables already, databases now)",
     "2026-12-19: fixture moved from postgres:17 to postgres:19.0 with no expectation change: getBulkColumnInfo and discoverForeignKeys filter pg_constraint by contype p and f, so the NOT NULL constraints PostgreSQL 18 now records there (contype n) add no rows; is_nullable still comes from pg_attribute.attnotnull; the seed uses no generated columns, so the virtual generated columns of 18 do not apply; the image keeps LANG=en_US.utf8, so collate and ctype stay en_US.utf8",
     "plugins/postgresql/postgresql/source.go discoverDatabases: one Database asset per non-template database (postgres and pgshop), metadata keys host, port, database, owner, encoding, collate, ctype, is_template, allow_connections, connection_limit and comment when the database has one; no description",
-    "source.go discoverTablesAndViews: tables (relkind r) and views (v) outside pg_* and information_schema; description 'PostgreSQL table|view schema.name in database db'; row_count from reltuples (exact after ANALYZE, -1 for a view)",
+    "source.go discoverTablesAndViews: tables (relkind r, and p for a partitioned one) and views (v) outside pg_* and information_schema; description 'PostgreSQL table|view schema.name in database db'; row_count from reltuples (exact after ANALYZE, -1 for a view)",
     "source.go getBulkColumnInfo: schema.columns is a JSON array in attnum order with column_name, data_type (format_type), is_nullable, is_primary_key, column_default and comment when set",
     "source.go Discover: a CONTAINS edge from the database to every table and view in it",
+    "partitions.go: sales.visits (relkind p) is a Table with partition_key RANGE (day), CONTAINS its partition sales.visits_2026, and has the 3 rows seeded into that partition; the partition is a Table of its own, contained by the database as well. Two assets and three edges more than before, so 13 and 22",
     "source.go discoverForeignKeys: one FOREIGN_KEY edge from the referencing table to the referenced table per pair of tables, whatever the schemas, the constraint names or the number of columns, and visible to a role that can only SELECT (the pipeline signs in as catalog_reader)",
     "foreignkeys.go addForeignKeys: each table's foreign_keys metadata lists its keys by constraint name, columns in the key's order, the referenced table with its schema; an unnamed key is called <table>_<columns>_fkey by PostgreSQL",
     "view_lineage.go + plugin-sdk lineage/sql demuxSpan: one DEPENDS_ON edge per source table of a view, column edges sorted by source column, transform empty only when the parser marks the result plain or a single source column has the same name, otherwise 'expression' (a renamed GROUP BY key counts as expression), confidence 1",
@@ -465,6 +466,75 @@
           "is_primary_key": false
         }
       ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.visits",
+      "type": "Table",
+      "name": "visits",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table sales.visits in database pgshop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "pgshop",
+        "schema": "sales",
+        "table_name": "visits",
+        "owner": "shop",
+        "object_type": "table",
+        "partition_key": "RANGE (day)",
+        "row_count": 3
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "day",
+          "data_type": "date",
+          "is_nullable": false,
+          "is_primary_key": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.visits_2026",
+      "type": "Table",
+      "name": "visits_2026",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table sales.visits_2026 in database pgshop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "pgshop",
+        "schema": "sales",
+        "table_name": "visits_2026",
+        "owner": "shop",
+        "object_type": "table",
+        "row_count": 3
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "day",
+          "data_type": "date",
+          "is_nullable": false,
+          "is_primary_key": true
+        }
+      ]
     }
   ],
   "lineage": [
@@ -591,10 +661,25 @@
       "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bin_moves",
       "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bins",
       "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.visits",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.visits_2026",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.visits",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.visits_2026",
+      "type": "CONTAINS"
     }
   ],
   "run": {
-    "assets_created": 11,
-    "lineage_created": 19
+    "assets_created": 13,
+    "lineage_created": 22
   }
 }

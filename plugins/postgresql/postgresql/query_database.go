@@ -155,7 +155,7 @@ func hasTables(ctx context.Context, config *Config, database string) (bool, erro
 		SELECT c.relname::text
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		WHERE c.relkind IN ('r', 'v', 'm') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'`)
+		WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'`)
 	if err != nil {
 		return false, fmt.Errorf("looking for tables in %s: %w", database, err)
 	}

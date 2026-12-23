@@ -252,6 +252,12 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 					Type:   "CONTAINS",
 				})
 			}
+
+			partitions, err := s.discoverPartitions(dbCtx, dbName, objectAssets)
+			if err != nil {
+				log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover which tables are partitions")
+			}
+			lineages = append(lineages, partitions...)
 		}
 		if s.config.DiscoverForeignKeys {
 			log.Debug().Str("database", dbName).Msg("Starting foreign key discovery")
@@ -456,23 +462,29 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	query := `
+	query := partitionTree + `
         SELECT
             n.nspname AS schema_name,
             c.relname AS name,
             CASE
-                WHEN c.relkind = 'r' THEN 'table'
+                WHEN c.relkind IN ('r', 'p') THEN 'table'
                 WHEN c.relkind = 'v' THEN 'view'
                 WHEN c.relkind = 'm' THEN 'materialized_view'
             END AS object_type,
             pg_catalog.pg_get_userbyid(c.relowner) AS owner,
-            c.reltuples AS estimated_row_count,
+            CASE WHEN c.relkind = 'p' THEN COALESCE(held.row_count, 0) ELSE c.reltuples END AS estimated_row_count,
             pg_catalog.obj_description(c.oid, 'pg_class') AS description
         FROM
             pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            LEFT JOIN (
+                SELECT tree.root, ` + partitionRows + ` AS row_count
+                FROM tree JOIN pg_catalog.pg_class l ON l.oid = tree.member
+                WHERE l.relkind <> 'p'
+                GROUP BY tree.root
+            ) held ON held.root = c.oid
         WHERE
-            c.relkind IN ('r', 'v', 'm')
+            c.relkind IN ('r', 'p', 'v', 'm')
             AND (n.nspname !~ '^pg_' OR NOT $1)
             AND n.nspname != 'information_schema'
         ORDER BY
@@ -804,16 +816,22 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 func (s *Source) collectTableStatistics(ctx context.Context, dbName string, assets []pluginsdk.Asset) []pluginsdk.Statistic {
 	var statistics []pluginsdk.Statistic
 
-	query := `
+	query := partitionTree + `
 		SELECT
 			n.nspname || '.' || c.relname as table_name,
-			c.reltuples::bigint as row_count,
+			CASE WHEN c.relkind = 'p' THEN COALESCE(held.row_count, 0) ELSE c.reltuples END::bigint as row_count,
 			(SELECT COUNT(*) FROM information_schema.columns
 			 WHERE table_schema = n.nspname AND table_name = c.relname) as column_count,
-			pg_total_relation_size(c.oid) as total_size_bytes
+			CASE WHEN c.relkind = 'p' THEN COALESCE(held.size_bytes, 0) ELSE pg_total_relation_size(c.oid) END::bigint as total_size_bytes
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		WHERE c.relkind = 'r'
+		LEFT JOIN (
+			SELECT tree.root, ` + partitionRows + ` AS row_count, sum(pg_total_relation_size(l.oid)) AS size_bytes
+			FROM tree JOIN pg_catalog.pg_class l ON l.oid = tree.member
+			WHERE l.relkind <> 'p'
+			GROUP BY tree.root
+		) held ON held.root = c.oid
+		WHERE c.relkind IN ('r', 'p')
 		  AND n.nspname NOT LIKE 'pg_%'
 		  AND n.nspname != 'information_schema'`
 

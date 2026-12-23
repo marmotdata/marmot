@@ -11,6 +11,7 @@ type PostgresFields struct {
 	ObjectType       string `json:"object_type" metadata:"object_type" description:"Object type (table, view, materialized_view)"`
 	Owner            string `json:"owner" metadata:"owner" description:"Object owner"`
 	RowCount         int64  `json:"row_count" metadata:"row_count" description:"Approximate row count"`
+	PartitionKey     string `json:"partition_key" metadata:"partition_key" description:"How a partitioned table is divided, such as RANGE (day)"`
 	Comment          string `json:"comment" metadata:"comment" description:"Object comment/description"`
 	Encoding         string `json:"encoding" metadata:"encoding" description:"Database encoding"`
 	Collate          string `json:"collate" metadata:"collate" description:"Database collation"`
