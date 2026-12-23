@@ -6,9 +6,11 @@
 package chat
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,12 +125,18 @@ func open(t *testing.T) *office {
 	o.admin.JSON(t, http.MethodPost, "/api/v1/chat/connections", map[string]string{"provider": "slack", "bot_token": slack.BotToken, "app_token": slack.AppToken}, http.StatusCreated, &bot)
 	o.link(t, o.admin, olive)
 	o.link(t, o.alice.Client, alice)
+	// Ben may see what is in the catalog and not how it gets there, so the team he and alice are in may not read about pipeline runs.
+	o.admin.JSON(t, http.MethodPost, "/api/v1/roles", map[string]any{"name": "visitor", "description": "May look around", "permission_keys": []string{"assets:view", "glossary:view", "teams:view"}}, http.StatusOK, nil)
+	ben := o.admin.NewPerson(t, "ben", "visitor")
+	o.admin.JSON(t, http.MethodPost, "/api/v1/runs/start", map[string]any{"pipeline_name": "winter-stocktake", "source_name": "e2e"}, http.StatusOK, nil)
 	var team struct {
 		ID string `json:"id"`
 	}
 	o.admin.JSON(t, http.MethodPost, "/api/v1/teams", map[string]string{"name": "Data"}, http.StatusCreated, &team)
-	if r := o.admin.Do(t, http.MethodPost, "/api/v1/teams/"+team.ID+"/members", map[string]string{"user_id": o.alice.ID, "role": "member"}); r.Status >= http.StatusMultipleChoices {
-		t.Fatalf("adding alice to the team: %d %s", r.Status, r.Body)
+	for _, id := range []string{o.alice.ID, ben.ID} {
+		if r := o.admin.Do(t, http.MethodPost, "/api/v1/teams/"+team.ID+"/members", map[string]string{"user_id": id, "role": "member"}); r.Status >= http.StatusMultipleChoices {
+			t.Fatalf("adding someone to the team: %d %s", r.Status, r.Body)
+		}
 	}
 	o.admin.JSON(t, http.MethodPost, "/api/v1/teams/"+team.ID+"/chat-destinations", map[string]any{"connection_id": bot.ID, "channel_id": channel, "answers": true}, http.StatusCreated, nil)
 	return o
@@ -165,15 +173,14 @@ func (o *office) sees(t *testing.T, channel, text string) slack.Message {
 	return found
 }
 
-// said fails unless Marmot has written want messages in a channel, so that nothing is said twice. It returns them.
+// said waits until Marmot has written want messages in a channel and fails when there are more, so that nothing is said twice. It returns them.
 func (o *office) said(t *testing.T, channel string, want int) []slack.Message {
 	t.Helper()
 	var out []slack.Message
-	for _, m := range o.slack.Shown(channel) {
-		if m.User == slack.Bot {
-			out = append(out, m)
-		}
-	}
+	harness.Until(t, patience, fmt.Sprintf("%d messages from Marmot in %s", want, channel), func() bool {
+		out = slices.DeleteFunc(o.slack.Shown(channel), func(m slack.Message) bool { return m.User != slack.Bot })
+		return len(out) >= want
+	})
 	if len(out) != want {
 		t.Fatalf("Marmot has written %d messages in %s, want %d: %+v", len(out), channel, want, out)
 	}
@@ -352,37 +359,45 @@ func (o *office) agentChange(t *testing.T) {
 	}
 }
 
-// beyondTeam asks the same in a direct message and in the channel. Alice may read about her own agent, and the team as a whole may not, so in the channel neither the model nor anyone else hears of it.
+// beyondTeam asks the same in a direct message and in the channel. What alice may read and the team as a whole may not is kept from the channel, and from the model that answers there.
 func (o *office) beyondTeam(t *testing.T) {
-	const agent = "Shelf keeper"
-	look := model.Use("call_api", map[string]any{"operation": "listTasks"})
-
-	before := len(o.model.Sent())
-	o.model.Script(look, model.Say("You have one agent."))
-	o.slack.Write(alice, aliceDM, "", "which agents do I have?")
-	o.sees(t, aliceDM, "You have one agent.")
-	if sent := o.model.Sent()[before:]; len(sent) != 2 || !strings.Contains(sent[1].Told(), agent) {
-		t.Fatalf("the model was asked %d times, or not told of alice's agent in her direct messages", len(sent))
-	}
-
-	before = len(o.model.Sent())
-	o.model.Script(look, model.Say("I cannot say that here."))
-	root := o.slack.Write(alice, channel, "", "<@"+slack.Bot+"> which agents do I have?")
-	o.sees(t, channel, "I cannot say that here.")
-	sent := o.model.Sent()[before:]
-	for _, r := range sent {
-		if strings.Contains(r.Everything(), agent) {
-			t.Fatalf("in the channel the model was told of an agent only alice may see: %.2000s", r.Told())
+	for i, ask := range []struct {
+		question, operation string
+		// secret is in what alice reads, and why is what the model is told in the channel.
+		secret, why string
+	}{
+		// Her own agent is hers alone, and nothing that is one person's is read in a channel.
+		{"which agents do I have?", "listTasks", "Shelf keeper", "not available in a channel"},
+		// Pipeline runs are open to channels, but ben may not read about them.
+		{"which pipelines ran?", "getRuns", "winter-stocktake", "Permission denied"},
+	} {
+		look := model.Use("call_api", map[string]any{"operation": ask.operation})
+		for _, in := range []struct {
+			channel, text, answer, told string
+		}{
+			{aliceDM, ask.question, fmt.Sprintf("Here is answer %d.", i+1), ask.secret},
+			{channel, "<@" + slack.Bot + "> " + ask.question, fmt.Sprintf("I cannot say that here, %d.", i+1), ask.why},
+		} {
+			before := len(o.model.Sent())
+			o.model.Script(look, model.Say(in.answer))
+			root := o.slack.Write(alice, in.channel, "", in.text)
+			if m := o.sees(t, in.channel, in.answer); m.Thread != root.TS {
+				t.Errorf("the answer is in the thread %q, want %q", m.Thread, root.TS)
+			}
+			sent := o.model.Sent()[before:]
+			for _, r := range sent {
+				if in.channel == channel && strings.Contains(r.Everything(), ask.secret) {
+					t.Fatalf("in the channel the model was told what only alice may read: %.2000s", r.Told())
+				}
+			}
+			if len(sent) != 2 || !strings.Contains(sent[1].Told(), in.told) {
+				t.Fatalf("asked in %s, the model was asked %d times, or not told %q: %.2000s", in.channel, len(sent), in.told, sent[len(sent)-1].Told())
+			}
 		}
 	}
-	if len(sent) != 2 || !strings.Contains(sent[1].Told(), "not available in a channel") {
-		t.Fatalf("the model was asked %d times, or not told why it may not look: %.2000s", len(sent), sent[len(sent)-1].Told())
-	}
 
-	// By now anything said twice or in answer to itself is there to see.
-	if all := o.said(t, channel, 2); all[1].Thread != root.TS {
-		t.Errorf("the answer is in the thread %q, want %q", all[1].Thread, root.TS)
-	}
-	// Her three answers, the change she approved and, for the two questions, a list of links to what was found.
-	o.said(t, aliceDM, 6)
+	// By now anything said twice or in answer to itself is there to see. Alice has four answers, the change she approved and, for three questions, a list of links to what was found.
+	o.said(t, channel, 3)
+	o.said(t, aliceDM, 8)
+	o.said(t, oliveDM, 2)
 }
