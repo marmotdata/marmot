@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,13 +42,44 @@ func fillTemplate(res *Result, figure func(*Figure) string, table func(*Table) s
 
 // ChatText renders a result for a chat message (Slack, Discord). Values
 // read from data are written as code, where a chat client shows them
-// literally: they cannot become a link, a mention or formatting.
+// literally: they cannot become a link, a mention or formatting. A table the
+// model typed as Markdown is shown as one, as it is on the run's page.
 func ChatText(res *Result, maxRunes int) string {
-	text := fillTemplate(res,
-		func(f *Figure) string { return codeSpan(f.Display) },
-		func(t *Table) string { return "\n\n" + chatTable(t) + "\n\n" },
-	)
-	return cutRunes(text, maxRunes)
+	fill := func(template string, figure func(*Figure) string) string {
+		part := *res
+		part.Template = template
+		return fillTemplate(&part, figure, func(t *Table) string { return "\n\n" + chatTable(t) + "\n\n" })
+	}
+	var parts []string
+	for _, p := range typedTables(res.Template) {
+		if p.rows == nil {
+			parts = append(parts, fill(p.prose, func(f *Figure) string { return codeSpan(f.Display) }))
+			continue
+		}
+		var t Table
+		for i, row := range p.rows {
+			cells := make([]any, len(row))
+			for j, c := range row {
+				cells[j] = fill(plainCell(c), func(f *Figure) string { return f.Display })
+			}
+			if i > 0 {
+				t.Rows = append(t.Rows, cells)
+				continue
+			}
+			for _, c := range cells {
+				t.Columns = append(t.Columns, c.(string))
+			}
+		}
+		parts = append(parts, chatTable(&t))
+	}
+	return cutRunes(strings.TrimSpace(collapseBlankLines(strings.Join(parts, "\n\n"))), maxRunes)
+}
+
+var typedEscape = regexp.MustCompile("\\\\([[:punct:]])")
+
+// plainCell takes the emphasis, code marks and escapes out of a cell typed as Markdown, which a code block would show.
+func plainCell(c string) string {
+	return typedEscape.ReplaceAllString(strings.NewReplacer("**", "", "`", "").Replace(c), "$1")
 }
 
 // PlainText renders a result as one short piece of text with no markup,
@@ -83,29 +115,68 @@ var (
 	tableRow  = regexp.MustCompile(`^\s*\|.*\|\s*$`)
 )
 
-// withoutTypedTables takes the tables typed as Markdown out of a text, whose bars and rules say nothing in an excerpt. When there is nothing else, their cells are the excerpt.
-func withoutTypedTables(text string) string {
+// piece is part of a text: prose, or the rows of a table typed as Markdown, its header first.
+type piece struct {
+	prose string
+	rows  [][]string
+}
+
+// typedTables splits a text into its prose and the tables typed as Markdown in it.
+func typedTables(text string) []piece {
 	lines := strings.Split(text, "\n")
-	var prose, cells []string
-	for i := 0; i < len(lines); i++ {
-		rule := func(at int) bool {
-			return at < len(lines) && strings.Contains(lines[at], "|") && tableRule.MatchString(lines[at])
+	rule := func(at int) bool {
+		return at < len(lines) && strings.Contains(lines[at], "|") && tableRule.MatchString(lines[at])
+	}
+	var out []piece
+	var prose []string
+	flush := func() {
+		if len(prose) > 0 {
+			out, prose = append(out, piece{prose: strings.Join(prose, "\n")}), nil
 		}
+	}
+	for i := 0; i < len(lines); i++ {
 		if !tableRow.MatchString(lines[i]) && (!strings.Contains(lines[i], "|") || !rule(i+1)) {
 			prose = append(prose, lines[i])
 			continue
 		}
+		flush()
+		var rows [][]string
 		for ; i < len(lines) && strings.Contains(lines[i], "|"); i++ {
-			if rule(i) {
-				continue
-			}
-			for _, cell := range strings.Split(strings.Trim(strings.TrimSpace(lines[i]), "|"), "|") {
-				if cell = strings.TrimSpace(cell); cell != "" {
-					cells = append(cells, cell)
-				}
+			if !rule(i) {
+				rows = append(rows, typedCells(lines[i]))
 			}
 		}
 		i--
+		out = append(out, piece{rows: rows})
+	}
+	flush()
+	return out
+}
+
+// typedCells are the cells of one row typed as Markdown. A bar written as \| belongs to its cell.
+func typedCells(line string) []string {
+	const bar = "\x00"
+	line = strings.TrimSpace(strings.ReplaceAll(line, `\|`, bar))
+	cells := strings.Split(strings.TrimSuffix(strings.TrimPrefix(line, "|"), "|"), "|")
+	for i, c := range cells {
+		cells[i] = strings.TrimSpace(strings.ReplaceAll(c, bar, "|"))
+	}
+	return cells
+}
+
+// withoutTypedTables takes the tables typed as Markdown out of a text, whose bars and rules say nothing in an excerpt. When there is nothing else, their cells are the excerpt.
+func withoutTypedTables(text string) string {
+	var prose, cells []string
+	for _, p := range typedTables(text) {
+		if p.rows == nil {
+			prose = append(prose, p.prose)
+			continue
+		}
+		for _, c := range slices.Concat(p.rows...) {
+			if c != "" {
+				cells = append(cells, c)
+			}
+		}
 	}
 	if text = strings.Join(prose, "\n"); strings.TrimSpace(text) == "" {
 		return strings.Join(cells, ", ")

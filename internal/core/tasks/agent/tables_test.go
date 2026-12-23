@@ -49,3 +49,23 @@ func TestAnExcerptLeavesATypedTableOut(t *testing.T) {
 		}
 	}
 }
+
+// The page draws a table typed as Markdown, and a chat message shows it as it shows any other table.
+func TestAChatMessageShowsATypedTableAsATable(t *testing.T) {
+	const fence = "```"
+	for template, want := range map[string]string{
+		"Side by side:\n\n| Kind | Oct |\n|---|---|\n| **Dryers** | {{n}} |\n| a \\| b | `snake\\_case` |\n\nUp a lot.": "Side by side:\n\n" + fence + "\nKind | Oct\nDryers | 9|'x'\na | b | snake_case\n" + fence + "\n\nUp a lot.",
+		"Depot | Bags\n--- | ---\nQuay | 7": fence + "\nDepot | Bags\nQuay | 7\n" + fence,
+		"Pick a | b as you like.":           "Pick a | b as you like.",
+		"{{n}} orders.":                     "`9|'x'` orders.",
+	} {
+		res := &Result{Template: template, Figures: []Figure{{ID: "n", Display: "9|`x`"}}}
+		if got := ChatText(res, 0); got != want {
+			t.Errorf("%q:\n%s\nwant\n%s", template, got, want)
+		}
+	}
+	long := "| Route |\n| --- |\n" + strings.Repeat("| North |\n", maxChatTableRows+2)
+	if got := ChatText(&Result{Template: long}, 0); strings.Count(got, "North") != maxChatTableRows || !strings.Contains(got, "The run in Marmot has the rest") {
+		t.Errorf("a long table: %s", got)
+	}
+}
