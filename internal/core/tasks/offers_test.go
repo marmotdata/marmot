@@ -203,3 +203,34 @@ func TestASourceNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
 		}
 	}
 }
+
+// partHub serves a pipeline of which only one tool is switched on.
+type partHub struct {
+	*fakeHub
+	report *pluginserve.ServedTools
+}
+
+func (h *partHub) ServedTools(ctx context.Context, source string) (*pluginserve.ServedTools, bool, error) {
+	if source == "home" {
+		return h.report, true, nil
+	}
+	return h.fakeHub.ServedTools(ctx, source)
+}
+
+// With one tool of a pipeline on and another off, saving with the one that is off was refused by the policy of what runs now, beside a draft that said it would be saved paused.
+func TestATaskSavesPausedForAToolThatIsOffBesideOneThatIsOn(t *testing.T) {
+	a := newActionHarness(t)
+	id := a.localPipeline(t, "home", localPlugin)
+	a.ownedBy(t, "home", a.aliceU)
+	switchOn(t, a.harness, id, "{workload_status}", "{}")
+	m := testManifest()
+	a.rebuild(&partHub{fakeHub: a.hub, report: &pluginserve.ServedTools{Manifest: m, ManifestDigest: pluginsdk.ManifestDigest(m),
+		Policy: pluginserve.PolicySummary{ToolsAllowed: true, ApprovalTrust: "marmot", ApprovalMaxAge: "15m0s", Tools: []pluginserve.ToolSummary{{Name: "workload_status", Read: true}}}}}, fakeBox{})
+	task, err := a.svc.Create(t.Context(), a.alice, onSource("home", writeTask(scaleBinding())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Enabled || len(task.NeedsSwitchingOn) != 1 || task.NeedsSwitchingOn[0].Name != "scale" {
+		t.Errorf("saved paused until it is on: %+v", task)
+	}
+}

@@ -174,6 +174,12 @@ func (s *Service) checkApprovers(ctx context.Context, t *Task) error {
 		if s.actions == nil {
 			continue
 		}
+		// One that is switched off is in no runner's policy yet, which says nothing about who may ask for it: the task waits, paused, until someone switches it on
+		if off, err := s.switchedOff(ctx, b.Source, b.Action); err != nil {
+			return err
+		} else if off {
+			continue
+		}
 		if by == nil {
 			id, err := s.access.Resolve(ctx, runAs)
 			if err != nil {

@@ -276,3 +276,12 @@ func (s *Service) checkSwitches(ctx context.Context, t *Task) error {
 	}
 	return nil
 }
+
+// switchedOff reports whether a pipeline here has a tool that nobody has switched on.
+func (s *Service) switchedOff(ctx context.Context, pipeline, tool string) (bool, error) {
+	pipelines, err := s.store.switches(ctx, []string{pipeline}, nil)
+	if err != nil {
+		return false, err
+	}
+	return len(pipelines) > 0 && !pipelines[0].has(SwitchTool, tool), nil
+}
