@@ -39,22 +39,24 @@ type Origin struct {
 	From Held
 }
 
-// Class is how sensitive what a context holds is. Anything but the three values here, the empty string included, is read as Unknown.
+// Class is how sensitive what a context holds is. Anything but the values here, the empty string included, is read as Unknown.
 type Class string
 
 const (
 	// Clean is a context whose every piece was shown not to be sensitive.
 	Clean Class = "clean"
-	// Unknown is a context that holds something nobody can vouch for: text that cannot be traced to the catalogue, or a context stored before Marmot recorded what it holds. It counts as sensitive unless the instance allows what cannot be traced.
+	// UntracedText is a context that holds text which cannot be traced to the catalogue. It counts as sensitive unless the instance allows what cannot be traced.
+	UntracedText Class = "untraced"
+	// Unknown is a context nobody recorded the state of, such as one stored before Marmot kept it. It may hold anything, rows of a tagged table included, so it counts as sensitive whatever the instance says of untraced text.
 	Unknown Class = "unknown"
-	// Sensitive is a context that holds sensitive data. No setting for untraced text lets it through.
+	// Sensitive is a context that holds sensitive data.
 	Sensitive Class = "sensitive"
 )
 
-// Known returns c, or Unknown for a value that is none of the three, so a class that was lost or misspelt is never taken for clean.
+// Known returns c, or Unknown for a value that is not a class, so a class that was lost or misspelt is never taken for clean.
 func (c Class) Known() Class {
 	switch c {
-	case Clean, Sensitive:
+	case Clean, UntracedText, Sensitive:
 		return c
 	}
 	return Unknown
@@ -64,10 +66,12 @@ func (c Class) rank() int {
 	switch c.Known() {
 	case Clean:
 		return 0
+	case UntracedText:
+		return 1
 	case Sensitive:
-		return 2
+		return 3
 	}
-	return 1
+	return 2
 }
 
 // Held is what a context holds, or what one piece adds to it. A conversation or a run stores it and hands it back when it goes on. It records what is there and not what a setting made of it, so a stricter setting applies to contexts that began under a looser one.

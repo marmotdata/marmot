@@ -9,7 +9,7 @@ func TestTheZeroOriginIsUntraced(t *testing.T) {
 }
 
 func TestAClassNobodyKnowsIsNeverClean(t *testing.T) {
-	for in, want := range map[Class]Class{Clean: Clean, Unknown: Unknown, Sensitive: Sensitive, "": Unknown, "CLEAN": Unknown, "safe": Unknown} {
+	for in, want := range map[Class]Class{Clean: Clean, UntracedText: UntracedText, Unknown: Unknown, Sensitive: Sensitive, "": Unknown, "CLEAN": Unknown, "safe": Unknown} {
 		if got := in.Known(); got != want {
 			t.Errorf("Class(%q).Known() = %q, want %q", in, got, want)
 		}
@@ -17,10 +17,15 @@ func TestAClassNobodyKnowsIsNeverClean(t *testing.T) {
 }
 
 func TestWhatAContextHoldsOnlyGetsWorse(t *testing.T) {
-	clean, unknown, sensitive := Held{Class: Clean}, Held{Class: Unknown, Why: "untraced"}, Held{Class: Sensitive, Why: "sensitive"}
+	clean, untraced, unknown, sensitive := Held{Class: Clean}, Held{Class: UntracedText, Why: "untraced"}, Held{Class: Unknown, Why: "unrecorded"}, Held{Class: Sensitive, Why: "sensitive"}
 	for _, tc := range []struct{ a, b, want Held }{
 		{clean, clean, clean},
 		{clean, unknown, unknown},
+		{clean, untraced, untraced},
+		{untraced, unknown, unknown},
+		{unknown, untraced, unknown},
+		{untraced, sensitive, sensitive},
+		{sensitive, untraced, sensitive},
 		{clean, sensitive, sensitive},
 		{unknown, clean, unknown},
 		{unknown, sensitive, sensitive},

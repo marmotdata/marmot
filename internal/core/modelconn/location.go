@@ -27,6 +27,12 @@ func (l Location) Effective() Location {
 	return LocationExternal
 }
 
+// lessTrusted reports whether a model at l is further from the organisation than one at than: local, then private, then external.
+func (l Location) lessTrusted(than Location) bool {
+	rank := map[Location]int{LocationLocal: 0, LocationPrivate: 1, LocationExternal: 2}
+	return rank[l.Effective()] > rank[than.Effective()]
+}
+
 // cgnat is the range carriers and overlay networks such as Tailscale give addresses from.
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 

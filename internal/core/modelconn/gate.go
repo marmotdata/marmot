@@ -149,6 +149,7 @@ type Reason string
 const (
 	ReasonSensitive       Reason = "sensitive_data"
 	ReasonUntraced        Reason = "untraced_data"
+	ReasonUnrecorded      Reason = "unrecorded_history"
 	ReasonProviderError   Reason = "provider_error"
 	ReasonUnreadableCalls Reason = "unreadable_calls"
 	ReasonContextTooSmall Reason = "context_too_small"
@@ -203,7 +204,7 @@ func (r SensitiveData) Permits(l Location, h sensitivity.Held) bool {
 	switch h.Class.Known() {
 	case sensitivity.Clean:
 		return true
-	case sensitivity.Unknown:
+	case sensitivity.UntracedText:
 		if r.Untraced == UntracedAllowed {
 			return true
 		}
@@ -229,7 +230,7 @@ var (
 
 // RefusedError is returned when a model may not have what it would be sent. Nothing was sent. It holds no data, so it can be logged and shown.
 type RefusedError struct {
-	// Why names what was read, and Reason says whether that is sensitive or could not be traced.
+	// Why names what was read, and Reason says whether that is sensitive, could not be traced or stands in a history nobody recorded the state of.
 	Why    string
 	Reason Reason
 	// Connection is the one that was refused, and Rule the rule in force.
@@ -270,8 +271,12 @@ func ExplainRefusal(err error, manages bool) string {
 		where = "has no location set and so counts as outside your network"
 	}
 	out := fmt.Sprintf("Marmot did not send this to %s, which %s. %s.", r.Connection.Name, where, strings.TrimRight(r.Why, "."))
-	if r.Reason == ReasonUntraced {
+	switch r.Reason {
+	case ReasonUntraced:
 		out += " What Marmot cannot trace to its catalog counts as sensitive."
+	case ReasonUnrecorded:
+		// Whoever reads this can put it right themselves
+		return out + " It may hold sensitive data, so start a new conversation to go on with this model."
 	}
 	if !manages {
 		return out + " Ask an administrator which models may receive sensitive data."
@@ -318,7 +323,7 @@ func (s *Service) Open(ctx context.Context, o Opening) (Session, error) {
 	s.mu.RLock()
 	classifier := s.classifier
 	s.mu.RUnlock()
-	n := &session{rule: s.sensitiveData, classifier: classifier, conn: res.Connection, log: o.Log, holds: opened(o)}
+	n := &session{rule: s.sensitiveData, current: s.Get, classifier: classifier, conn: res.Connection, log: o.Log, holds: opened(o)}
 
 	var system strings.Builder
 	held := n.holds
@@ -354,11 +359,14 @@ func opened(o Opening) sensitivity.Held {
 
 // session is a context on one connection.
 type session struct {
-	rule       func(context.Context) (SensitiveData, error)
+	rule func(context.Context) (SensitiveData, error)
+	// current reads a connection as it is now.
+	current    func(ctx context.Context, id string) (*Connection, error)
 	classifier sensitivity.Classifier
-	conn       Connection
-	chat       llm.Chat
-	log        DecisionLog
+	// conn is the connection as it was opened, with the least trusted location it has had since: what is declared later may be about another address than the one in use.
+	conn Connection
+	chat llm.Chat
+	log  DecisionLog
 	// holds is what the context holds, which is only what was sent.
 	holds sensitivity.Held
 	// logged is the worst class whose going out was logged, so each is logged once.
@@ -379,7 +387,7 @@ func (n *session) classify(ctx context.Context, o sensitivity.Origin) sensitivit
 	return h
 }
 
-// admit lets the context hold held, or returns a *RefusedError and leaves it as it was. The rule is read each time, so tightening it reaches a run under way.
+// admit lets the context hold held, or returns a *RefusedError and leaves it as it was. The rule and the connection's location are read each time, so tightening either, or deleting the connection, reaches a run under way.
 func (n *session) admit(ctx context.Context, held sensitivity.Held) error {
 	// A cancelled context also fails every lookup, which would pass for sensitive data
 	if err := ctx.Err(); err != nil {
@@ -389,9 +397,20 @@ func (n *session) admit(ctx context.Context, held sensitivity.Held) error {
 	if err != nil {
 		return err
 	}
+	now, err := n.current(ctx, n.conn.ID)
+	if err != nil {
+		return fmt.Errorf("checking where model %s runs: %w", n.conn.Name, err)
+	}
+	if now.Location.lessTrusted(n.conn.Location) {
+		n.conn.Location = now.Location
+	}
 	reason := ReasonSensitive
-	if held.Class == sensitivity.Unknown {
+	switch {
+	case held.Class == sensitivity.UntracedText:
 		reason = ReasonUntraced
+	// Not for a piece that brings it into a context whose state is known, which a new conversation would not help
+	case held.Class == sensitivity.Unknown && n.holds.Class == sensitivity.Unknown:
+		reason = ReasonUnrecorded
 	}
 	if !rule.Permits(n.conn.Location, held) {
 		n.decided(ctx, Decision{Kind: DecisionRefused, Reason: reason, Why: held.Why, From: n.conn, Slot: SlotRun})

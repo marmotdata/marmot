@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -50,7 +53,7 @@ func (kindClassifier) Classify(_ context.Context, o sensitivity.Origin) sensitiv
 	case sensitivity.Derived:
 		return o.From
 	}
-	return sensitivity.Held{Class: sensitivity.Unknown, Why: "Used what a tool returned"}
+	return sensitivity.Held{Class: sensitivity.UntracedText, Why: "Used what a tool returned"}
 }
 
 type decisions []Decision
@@ -223,7 +226,7 @@ func TestEveryKindLocationAndSetting(t *testing.T) {
 		class sensitivity.Class
 	}
 	origins := []origin{
-		{"untraced", sensitivity.Origin{}, sensitivity.Unknown},
+		{"untraced", sensitivity.Origin{}, sensitivity.UntracedText},
 		{"marmot", sensitivity.Origin{Kind: sensitivity.Marmot}, sensitivity.Clean},
 		{"person", sensitivity.Origin{Kind: sensitivity.Person}, sensitivity.Clean},
 		{"catalog", sensitivity.Origin{Kind: sensitivity.Catalog}, sensitivity.Clean},
@@ -232,8 +235,9 @@ func TestEveryKindLocationAndSetting(t *testing.T) {
 		{"record", sensitivity.Origin{Kind: sensitivity.Record}, sensitivity.Clean},
 		{"derived from clean", sensitivity.Origin{Kind: sensitivity.Derived, From: sensitivity.Held{Class: sensitivity.Clean}}, sensitivity.Clean},
 		{"derived from sensitive", sensitivity.Origin{Kind: sensitivity.Derived, From: sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read customers.email"}}, sensitivity.Sensitive},
+		{"derived from untraced", sensitivity.Origin{Kind: sensitivity.Derived, From: sensitivity.Held{Class: sensitivity.UntracedText}}, sensitivity.UntracedText},
 		{"derived from nothing said", sensitivity.Origin{Kind: sensitivity.Derived}, sensitivity.Unknown},
-		{"a kind nobody knows", sensitivity.Origin{Kind: 99}, sensitivity.Unknown},
+		{"a kind nobody knows", sensitivity.Origin{Kind: 99}, sensitivity.UntracedText},
 	}
 	// sensitive lists the locations sensitive data may go to under each allowed value
 	sensitive := map[string][]Location{
@@ -251,7 +255,7 @@ func TestEveryKindLocationAndSetting(t *testing.T) {
 						r := newRig(t, l, fmt.Sprintf(`{"allowed":%q,"untraced":%q}`, allowed, untraced))
 						s, err := r.open(t, nil)
 						require.NoError(t, err)
-						want := o.class == sensitivity.Clean || (o.class == sensitivity.Unknown && untraced == UntracedAllowed)
+						want := o.class == sensitivity.Clean || (o.class == sensitivity.UntracedText && untraced == UntracedAllowed)
 						for _, w := range where {
 							want = want || w == l
 						}
@@ -339,10 +343,92 @@ func TestARuleTightenedDuringARunAppliesToItsNextCall(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Send(t.Context(), piece("untraced", sensitivity.Untraced), nil)
 	require.NoError(t, err)
-	assert.Equal(t, sensitivity.Unknown, s.Holds().Class, "what it holds is kept although the rule let it through")
+	assert.Equal(t, sensitivity.UntracedText, s.Holds().Class, "what it holds is kept although the rule let it through")
 	delete(r.settings.values, SensitiveDataKey)
 	_, err = s.Send(t.Context(), piece("hello", sensitivity.Person), nil)
 	_ = requireRefused(t, r, err)
+}
+
+func (r *rig) declare(l Location) { r.svc.provided[0].Connection.Location = l }
+
+func TestALocationChangedDuringARunAppliesToItsNextCall(t *testing.T) {
+	r := newRig(t, LocationLocal, "")
+	s, err := r.open(t, nil)
+	require.NoError(t, err)
+	_, err = s.Send(t.Context(), piece("rows", sensitivity.Rows), nil)
+	require.NoError(t, err)
+
+	r.declare(LocationExternal)
+	_, err = s.Send(t.Context(), piece(canary, sensitivity.Rows), nil)
+	assert.Equal(t, LocationExternal, requireRefused(t, r, err).Connection.Location)
+
+	// Declared local again, perhaps for another address: this session still has the model it was opened with
+	r.declare(LocationLocal)
+	_, err = s.Send(t.Context(), piece(canary, sensitivity.Rows), nil)
+	_ = requireRefused(t, r, err)
+	s, err = r.open(t, nil)
+	require.NoError(t, err)
+	_, err = s.Send(t.Context(), piece("rows", sensitivity.Rows), nil)
+	require.NoError(t, err)
+}
+
+func TestADeletedConnectionIsSentNothingMore(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"model":"m","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	defer srv.Close()
+	svc := newService(t, false)
+	svc.SetClassifier(kindClassifier{})
+	in := ollamaInput("Local")
+	in.BaseURL = srv.URL
+	c, err := svc.Create(t.Context(), in, "tester")
+	require.NoError(t, err)
+	s, err := svc.Open(t.Context(), Opening{Use: UseAgent, Run: c.ID})
+	require.NoError(t, err)
+	_, err = s.Send(t.Context(), piece("hello", sensitivity.Person), nil)
+	require.NoError(t, err)
+	require.Equal(t, 1, calls)
+	require.NoError(t, svc.Delete(t.Context(), c.ID, "tester"))
+	_, err = s.Send(t.Context(), piece("hello", sensitivity.Person), nil)
+	require.ErrorIs(t, err, ErrNotFound)
+	require.Equal(t, 1, calls)
+}
+
+func TestAnUnrecordedHistoryIsNotUntracedText(t *testing.T) {
+	history := func(o *Opening) { o.History = json.RawMessage(`["` + canary + `"]`) }
+	for _, tc := range []struct {
+		l    Location
+		rule string
+		sent bool
+	}{
+		{LocationExternal, `{"allowed":"local_private","untraced":"allowed"}`, false},
+		{LocationPrivate, `{"allowed":"local","untraced":"allowed"}`, false},
+		{LocationPrivate, "", true},
+		{LocationLocal, `{"allowed":"local"}`, true},
+		{LocationExternal, `{"allowed":"any"}`, true},
+	} {
+		r := newRig(t, tc.l, tc.rule)
+		_, err := r.open(t, history)
+		if tc.sent {
+			require.NoError(t, err)
+			continue
+		}
+		refused := requireRefused(t, r, err)
+		assert.Equal(t, ReasonUnrecorded, refused.Reason)
+		for _, manages := range []bool{true, false} {
+			assert.Contains(t, ExplainRefusal(err, manages), "start a new conversation")
+		}
+	}
+
+	// In a context whose own state is known, a new conversation would not help
+	r := newRig(t, LocationExternal, "")
+	s, err := r.open(t, nil)
+	require.NoError(t, err)
+	_, err = s.Send(t.Context(), piece(canary, sensitivity.Derived), nil)
+	assert.Equal(t, ReasonSensitive, requireRefused(t, r, err).Reason)
 }
 
 func TestAFailedCallStillCountsAsSent(t *testing.T) {
@@ -390,7 +476,7 @@ func TestNoSequenceReachesAModelThatMayNotHaveIt(t *testing.T) {
 		allowed, untraced := pick("local_private", "local", "any", "", "odd"), pick("sensitive", "allowed", "", "odd")
 		// The rule in the test's own words, so a mistake in the gate is not repeated here
 		mayHave := func(c sensitivity.Class) bool {
-			if c == sensitivity.Clean || allowed == "any" || (c == sensitivity.Unknown && untraced == "allowed") {
+			if c == sensitivity.Clean || allowed == "any" || (c == sensitivity.UntracedText && untraced == "allowed") {
 				return true
 			}
 			return (location == "local" && allowed != "odd") || (location == "private" && (allowed == "local_private" || allowed == ""))
@@ -418,7 +504,7 @@ func TestNoSequenceReachesAModelThatMayNotHaveIt(t *testing.T) {
 				texts = append(texts, text)
 				from := sensitivity.Origin{Kind: sensitivity.Kind(rnd.IntN(10))}
 				if from.Kind == sensitivity.Derived {
-					from.From = sensitivity.Held{Class: sensitivity.Class(pick("clean", "unknown", "sensitive", "", "odd"))}
+					from.From = sensitivity.Held{Class: sensitivity.Class(pick("clean", "untraced", "unknown", "sensitive", "", "odd"))}
 				}
 				ok = ok && mayHave(kindClassifier{}.Classify(t.Context(), from).Class.Known())
 				if rnd.IntN(2) == 0 {
