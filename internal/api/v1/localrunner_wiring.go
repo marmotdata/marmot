@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -52,9 +53,12 @@ func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.
 	return s
 }
 
-// owners names the principal each source is served by: whoever claimed it from outside Marmot, else the local runner's account when the pipeline has tools on.
+// owners names the principal each source is served by: whoever claimed it from outside Marmot, else the local runner's account when the pipeline has tools on. A pipeline that only ingests, and one that is gone, has none and is pluginserve.ErrNotConnected.
 func (s *localRunnerSetup) owners(ctx context.Context, source string) (pluginserve.Owner, error) {
 	schedule, err := s.schedules.GetScheduleByName(ctx, source)
+	if errors.Is(err, runService.ErrScheduleNotFound) {
+		return pluginserve.Owner{}, fmt.Errorf("%w: %w", pluginserve.ErrNotConnected, err)
+	}
 	if err != nil {
 		return pluginserve.Owner{}, err
 	}
@@ -66,7 +70,7 @@ func (s *localRunnerSetup) owners(ctx context.Context, source string) (pluginser
 		return pluginserve.Owner{}, err
 	}
 	if !ok {
-		return pluginserve.Owner{}, fmt.Errorf("source %q is not served from outside Marmot", source)
+		return pluginserve.Owner{}, fmt.Errorf("%w: pipeline %q has no tools on and is not served from outside Marmot", pluginserve.ErrNotConnected, source)
 	}
 	return owner, nil
 }
