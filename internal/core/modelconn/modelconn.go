@@ -1,4 +1,4 @@
-// Package modelconn keeps the language models an instance connects to and decides which one answers: the default for chat, the default for agents, or a model a single agent names. A connection speaks the OpenAI-compatible chat completions protocol (Ollama, vLLM, LM Studio, LiteLLM and hosted APIs that offer it) or the Anthropic Messages protocol. Its API key is stored encrypted, is never logged and is never returned. Routing between models, sensitivity rules and fallback are out of scope: a request gets exactly the model it resolves to.
+// Package modelconn keeps the language models an instance connects to and decides which one answers: the default for chat, the default for agents, or a model a single agent names. A connection speaks the OpenAI-compatible chat completions protocol (Ollama, vLLM, LM Studio, LiteLLM and hosted APIs that offer it) or the Anthropic Messages protocol. Its API key is stored encrypted, is never logged and is never returned. The gate (Gate) checks what is sent to a model against where the model runs.
 package modelconn
 
 import (
@@ -97,6 +97,8 @@ type Connection struct {
 	HasAPIKey          bool          `json:"has_api_key"`
 	APIKeySource       *APIKeySource `json:"api_key_source,omitempty"`
 	ReadOnly           bool          `json:"read_only"`
+	// Location is where the model runs, as declared. Only a provided connection has one until it is stored and shown, so a stored one counts as external.
+	Location Location `json:"-"`
 	// NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.
 	NameConflict    bool       `json:"name_conflict,omitempty"`
 	LastTestAt      *time.Time `json:"last_test_at,omitempty"`

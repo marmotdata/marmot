@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/crypto"
 )
@@ -30,6 +31,8 @@ type Service struct {
 	fixed Defaults
 	// managed refuses every change to the connections, which then come only from AddProvided.
 	managed bool
+	// classifier tells sensitive data from the rest for the gate; nil counts everything as sensitive.
+	classifier sensitivity.Classifier
 
 	unsaved unsavedTests
 }

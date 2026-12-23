@@ -1,0 +1,75 @@
+package modelconn
+
+import (
+	"net/netip"
+	"net/url"
+	"strings"
+)
+
+// Location is where a connection's model runs, as someone declared it. The empty value means nobody has, and counts as external.
+type Location string // @name ModelLocation
+
+const (
+	// LocationLocal is a model that runs on hardware the organisation controls.
+	LocationLocal Location = "local"
+	// LocationPrivate is a provider under the organisation's own contract, such as its own Bedrock account or a company gateway.
+	LocationPrivate Location = "private"
+	// LocationExternal is anything else.
+	LocationExternal Location = "external"
+)
+
+// Effective is where the model counts as running: LocationExternal unless it was declared local or private.
+func (l Location) Effective() Location {
+	switch l {
+	case LocationLocal, LocationPrivate:
+		return l
+	}
+	return LocationExternal
+}
+
+// cgnat is the range carriers and overlay networks such as Tailscale give addresses from.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// SuggestLocation guesses where a model runs from its address and name, with the reason in words, for a form to offer. Nothing may set a location from it without a person confirming, because a local address does not show that the model runs there: a server on the same machine can pass requests on to a hosted model. It never suggests private, which no address can show.
+func SuggestLocation(baseURL, model string) (Location, string) {
+	if strings.TrimSpace(baseURL) == "" {
+		return LocationExternal, "without a base URL Marmot calls the provider's own API"
+	}
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || u.Hostname() == "" {
+		return LocationExternal, "the address cannot be read"
+	}
+	why := localHost(u.Hostname())
+	switch {
+	case why == "":
+		return LocationExternal, "the address is not on your own network"
+	case strings.Contains(strings.ToLower(model), "cloud"):
+		return LocationExternal, "this looks like a hosted model served through a local address"
+	}
+	return LocationLocal, why
+}
+
+// localHost says why host is on this machine or a private network, or "" when nothing shows that it is.
+func localHost(host string) string {
+	host = strings.ToLower(host)
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		switch {
+		case ip.IsLoopback():
+			return "the address is this machine"
+		case ip.IsPrivate(), ip.IsLinkLocalUnicast(), cgnat.Contains(ip):
+			return "the address is on a private network"
+		}
+		return ""
+	}
+	switch {
+	case host == "localhost", host == "host.docker.internal":
+		return "the address is this machine"
+	case strings.HasSuffix(host, ".local"):
+		return "the name is on your local network"
+	// A bare number is an address in another notation, such as 134744072 for 8.8.8.8
+	case !strings.ContainsAny(host, ".:") && host[0] >= 'a' && host[0] <= 'z':
+		return "the name has no domain, so it is on your own network"
+	}
+	return ""
+}
