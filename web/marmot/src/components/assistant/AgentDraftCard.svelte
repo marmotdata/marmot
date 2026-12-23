@@ -317,6 +317,9 @@
 	mm-change-request > [slot='meta'] {
 		margin-inline-end: var(--space-2);
 	}
+	mm-change-request > mm-text[slot='meta'] {
+		margin-block-end: var(--space-2);
+	}
 	mm-change-request > mm-callout[slot='meta'] {
 		margin: 0 0 var(--space-2);
 	}
