@@ -304,14 +304,15 @@ func TestATaskThatRunsOnceWaitsForItsRestToEnd(t *testing.T) {
 			require.NotNil(t, got.NextRunAt)
 			assert.True(t, got.NextRunAt.Equal(at))
 
-			// One that was waiting to start when the rest began waits as well
+			// One that was queued when the rest began gives its time back
 			_, err = h.svc.store.db.Exec(ctx, `INSERT INTO task_runs (task_id, status, triggered_by, scheduled_for) VALUES ($1, 'pending', 'once', $2)`, task.ID, at)
+			require.NoError(t, err)
+			_, err = h.svc.store.db.Exec(ctx, `UPDATE tasks SET next_run_at = NULL WHERE id = $1`, task.ID)
 			require.NoError(t, err)
 			claimed, err := h.svc.store.claimRun(ctx, h.svc.replica, 1)
 			require.NoError(t, err)
 			require.Nil(t, claimed)
-			_, err = h.svc.store.db.Exec(ctx, `DELETE FROM task_runs WHERE task_id = $1 AND triggered_by = 'once' AND status = 'pending'`, task.ID)
-			require.NoError(t, err)
+			assert.Zero(t, h.onceRuns(t, task.ID))
 
 			wake(h, in, task)
 			n, err := h.svc.store.enqueueDue(ctx, h.svc.now())
@@ -324,56 +325,98 @@ func TestATaskThatRunsOnceWaitsForItsRestToEnd(t *testing.T) {
 	}
 }
 
-// The run of its one time that finds the limit spent before it asked a model anything has done nothing yet, so it waits for the rest to end too. One that had begun is over: it may have made changes.
-func TestTheOneRunThatFindsTheLimitSpentWaits(t *testing.T) {
-	for name, began := range map[string]bool{"before it began": false, "part-way": true} {
-		t.Run(name, func(t *testing.T) {
-			h, in, task := resting(t, 0.2)
-			ctx := t.Context()
-			at := h.svc.now().Add(-time.Minute).UTC().Truncate(time.Second)
-			in.Trigger = Trigger{Type: TriggerOnce, RunAt: &at}
-			if began {
-				in.MonthlyBudgetUSD = new(1000.0)
-				h.model.replies = append(h.model.replies, func(turn llm.Turn) *llm.Reply {
-					_, err := h.svc.store.db.Exec(ctx, `UPDATE model_usage SET cost_usd = 5000 WHERE task_id = $1`, task.ID)
-					assert.NoError(t, err)
-					return reply(toolCall("c1", "search_catalog", map[string]any{"query": "orders"}))(turn)
-				})
-			}
-			task, err := h.svc.Update(ctx, h.alice, task.ID, in)
-			require.NoError(t, err)
-			require.Nil(t, task.LimitReachedUntil)
-			n, err := h.svc.store.enqueueDue(ctx, h.svc.now())
-			require.NoError(t, err)
-			require.Equal(t, 1, n)
-			run := h.runOne(t)
-			got, err := h.svc.Get(ctx, task.ID)
-			require.NoError(t, err)
-			require.NotNil(t, got.LimitReachedUntil)
-			assert.Len(t, h.report.titles, 1)
-			if began {
-				assert.Equal(t, StatusFailed, run.Status)
-				return
-			}
-			assert.Equal(t, StatusPending, run.Status)
-			assert.Empty(t, run.Error)
-			assert.Nil(t, run.StartedAt)
-			claimed, err := h.svc.store.claimRun(ctx, h.svc.replica, 1)
-			require.NoError(t, err)
-			require.Nil(t, claimed)
+func (h *harness) onceRuns(t *testing.T, taskID string) (n int) {
+	t.Helper()
+	require.NoError(t, h.svc.store.db.QueryRow(t.Context(), `SELECT count(*) FROM task_runs WHERE task_id = $1 AND triggered_by = 'once'`, taskID).Scan(&n))
+	return n
+}
 
-			in.MonthlyBudgetUSD = new(1000.0)
-			_, err = h.svc.Update(ctx, h.alice, task.ID, in)
-			require.NoError(t, err)
-			n, err = h.svc.store.enqueueDue(ctx, h.svc.now())
-			require.NoError(t, err)
-			assert.Zero(t, n, "the one that waits is the one that runs")
-			h.model.replies = append(h.model.replies, done("Done."))
-			run = h.runOne(t)
-			assert.Equal(t, StatusSucceeded, run.Status, run.Error)
-			var runs int
-			require.NoError(t, h.svc.store.db.QueryRow(ctx, `SELECT count(*) FROM task_runs WHERE task_id = $1 AND triggered_by = 'once'`, task.ID).Scan(&runs))
-			assert.Equal(t, 1, runs)
-		})
+// once has the one run of a task start and end, and returns the task after it.
+func (h *harness) once(t *testing.T, taskID string) *Task {
+	t.Helper()
+	n, err := h.svc.store.enqueueDue(t.Context(), h.svc.now())
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	claimed, err := h.svc.store.claimRun(t.Context(), h.svc.replica, 1)
+	require.NoError(t, err)
+	require.NotNil(t, claimed)
+	h.svc.execute(t.Context(), claimed)
+	got, err := h.svc.Get(t.Context(), taskID)
+	require.NoError(t, err)
+	return got
+}
+
+// The run of its one time that finds the limit spent before it asked a model anything has done nothing yet, so the task gets that time back and keeps it until the rest ends.
+func TestTheOneRunThatFindsTheLimitSpentGivesItsTimeBack(t *testing.T) {
+	setUp := func(t *testing.T, limit float64) (*harness, Input, *Task, time.Time) {
+		h, in, task := resting(t, 0.2)
+		at := h.svc.now().Add(-time.Minute).UTC().Truncate(time.Second)
+		in.Trigger, in.MonthlyBudgetUSD = Trigger{Type: TriggerOnce, RunAt: &at}, &limit
+		task, err := h.svc.Update(t.Context(), h.alice, task.ID, in)
+		require.NoError(t, err)
+		require.Nil(t, task.LimitReachedUntil)
+		return h, in, task, at
 	}
+
+	t.Run("and runs once when the limit is raised, paused and resumed or not", func(t *testing.T) {
+		h, in, task, at := setUp(t, 0.2)
+		got := h.once(t, task.ID)
+		require.NotNil(t, got.LimitReachedUntil)
+		require.NotNil(t, got.NextRunAt)
+		assert.True(t, got.NextRunAt.Equal(at))
+		assert.Len(t, h.report.titles, 1)
+		assert.Zero(t, h.onceRuns(t, task.ID))
+		for _, on := range []bool{false, true} {
+			in.Enabled = &on
+			_, err := h.svc.Update(t.Context(), h.alice, task.ID, in)
+			require.NoError(t, err)
+		}
+		in.MonthlyBudgetUSD = new(1000.0)
+		_, err := h.svc.Update(t.Context(), h.alice, task.ID, in)
+		require.NoError(t, err)
+		h.model.replies = append(h.model.replies, done("Done."))
+		got = h.once(t, task.ID)
+		assert.Nil(t, got.NextRunAt)
+		require.NotNil(t, got.LastRun)
+		assert.Equal(t, StatusSucceeded, got.LastRun.Status)
+		assert.Equal(t, 1, h.onceRuns(t, task.ID))
+	})
+
+	t.Run("and runs only on the date it is moved to", func(t *testing.T) {
+		h, in, task, _ := setUp(t, 0.2)
+		h.once(t, task.ID)
+		later := h.svc.now().AddDate(0, 2, 0).UTC().Truncate(time.Second)
+		in.Trigger.RunAt, in.MonthlyBudgetUSD = &later, new(1000.0)
+		got, err := h.svc.Update(t.Context(), h.alice, task.ID, in)
+		require.NoError(t, err)
+		require.NotNil(t, got.NextRunAt)
+		assert.True(t, got.NextRunAt.Equal(later))
+		n, err := h.svc.store.enqueueDue(t.Context(), h.svc.now())
+		require.NoError(t, err)
+		assert.Zero(t, n)
+		assert.Zero(t, h.onceRuns(t, task.ID))
+	})
+
+	t.Run("and tries again once another call has given back what it held", func(t *testing.T) {
+		h, _, task, _ := setUp(t, 1000)
+		_, err := h.svc.store.db.Exec(t.Context(), `UPDATE model_usage SET reserved_usd = 999.99, reserved_until = NOW() + interval '20 minutes' WHERE task_id = $1`, task.ID)
+		require.NoError(t, err)
+		got := h.once(t, task.ID)
+		assert.Nil(t, got.LimitReachedUntil)
+		require.NotNil(t, got.NextRunAt)
+		assert.WithinDuration(t, time.Now().Add(20*time.Minute), *got.NextRunAt, time.Minute)
+	})
+
+	t.Run("but not one that was stopped part-way", func(t *testing.T) {
+		h, _, task, _ := setUp(t, 1000)
+		h.model.replies = append(h.model.replies, func(turn llm.Turn) *llm.Reply {
+			_, err := h.svc.store.db.Exec(t.Context(), `UPDATE model_usage SET cost_usd = 5000 WHERE task_id = $1`, task.ID)
+			assert.NoError(t, err)
+			return reply(toolCall("c1", "search_catalog", map[string]any{"query": "orders"}))(turn)
+		})
+		got := h.once(t, task.ID)
+		require.NotNil(t, got.LimitReachedUntil)
+		assert.Nil(t, got.NextRunAt)
+		assert.Equal(t, 1, h.onceRuns(t, task.ID))
+	})
 }

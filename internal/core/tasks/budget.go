@@ -63,24 +63,21 @@ func (t *Task) sameModels(o *Task) bool {
 	return t.ModelConnectionID == o.ModelConnectionID && t.PlanningModelConnectionID == o.PlanningModelConnectionID && t.FallbackModelConnectionID == o.FallbackModelConnectionID
 }
 
-// restIfSpent rests the task of a run that ended, when the run or what it cost showed that the budget is spent, and tells its owner. A run that began before the task was saved or before the month says nothing about what may be spent now, and nor does one refused while another call held part of the budget, which it gives back: the next one finds out. The run of a once task that had not asked a model anything yet waits for the rest to end, since it is the only one there will be.
+// restIfSpent rests the task of a run that ended, when the run or what it cost showed that the budget is spent, and tells its owner. A run that began before the task was saved or before the month says nothing about what may be spent now, and nor does one refused while another call held part of the budget, which it gives back: the next one finds out.
 func (s *Service) restIfSpent(ctx context.Context, runID string) {
 	month := monthStart(s.now())
 	until := month.AddDate(0, 1, 0)
 	var id string
 	err := s.store.db.QueryRow(ctx, `
-		WITH rested AS (UPDATE tasks t SET limit_reached_until = $2 FROM task_runs r
+		UPDATE tasks t SET limit_reached_until = $2 FROM task_runs r
 		WHERE r.id = $1 AND t.id = r.task_id AND t.monthly_budget_usd IS NOT NULL AND t.limit_reached_until IS DISTINCT FROM $2
 		  AND ((r.error_code = $4 AND r.started_at >= t.updated_at AND r.started_at >= $3
 		      AND NOT EXISTS (SELECT 1 FROM model_usage h WHERE h.task_id = t.id AND h.reserved_usd > 0 AND h.reserved_until > NOW()))
 		    OR (SELECT SUM(u.cost_usd) FROM model_usage u WHERE u.task_id = t.id AND u.calls > 0 AND u.month = $5) >= t.monthly_budget_usd)
-		RETURNING t.id),
-		waits AS (UPDATE task_runs r SET status = 'pending', error_code = '', error = '', finished_at = NULL, started_at = NULL, heartbeat_at = NULL, claimed_by = ''
-			WHERE r.id = $1 AND r.triggered_by = 'once' AND r.error_code = $4 AND EXISTS (SELECT 1 FROM rested)
-			  AND NOT EXISTS (SELECT 1 FROM model_usage u WHERE u.run_id = r.id AND u.calls > 0)
-			RETURNING r.id),
-		unsaid AS (DELETE FROM task_run_steps s USING waits WHERE s.run_id = waits.id)
-		SELECT id::text FROM rested`, runID, until, month, agent.CodeBudgetReached, modelusage.Month(month)).Scan(&id)
+		RETURNING t.id::text`, runID, until, month, agent.CodeBudgetReached, modelusage.Month(month)).Scan(&id)
+	if err := s.store.giveBackOnce(ctx, runID); err != nil {
+		log.Warn().Err(err).Str("run_id", runID).Msg("Giving an agent back the one time it has to run failed")
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return
 	}

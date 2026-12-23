@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import type { Agent, AgentProposal, AgentRun, TriggerDetail, WaitingProposal } from './api.ts';
+import type { Agent, AgentProposal, TriggerDetail, WaitingProposal } from './api.ts';
 
 // These modules reach the API client, which needs the app's router and leaves file extensions to the bundler; node has neither, and no test here sends a request
 const stub = (code: string) => ({ url: `data:text/javascript,${code}`, shortCircuit: true });
@@ -545,7 +545,6 @@ test('an agent whose limit is reached says until when, in UTC, and its last run 
 	assert.match(limitReached({ ...once, next_run_at: '2026-12-24T00:00:00Z' }), /runs then/);
 	assert.doesNotMatch(limitReached({ ...once, next_run_at: '2027-02-01T00:00:00Z' }), /runs then/);
 	assert.doesNotMatch(limitReached(once), /runs then/);
-	assert.match(limitReached({ ...once, last_run: { status: 'pending' } as AgentRun }), /runs then/);
 	const badge = outcomeBadge({ status: 'failed', error_code: 'budget_reached' });
 	assert.equal(badge.state, 'cancelled');
 	assert.equal(outcomeBadge({ status: 'failed', error_code: 'no_price' }).state, 'failed');

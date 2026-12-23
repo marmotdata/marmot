@@ -982,10 +982,13 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 		FROM tasks t WHERE t.id = r.task_id AND NOT t.enabled AND r.status = 'pending'`, agent.CodeCancelled, reasonPausedFirst); err != nil {
 		return nil, fmt.Errorf("cancelling the runs of paused tasks: %w", err)
 	}
-	// One asked for by hand goes on to say why it cannot run, and the only one of a once task waits for the rest to end
+	if _, err := tx.Exec(ctx, giveBackOnce(`r.status = 'pending' AND `+restingCond)); err != nil {
+		return nil, fmt.Errorf("giving tasks at their limit their one time back: %w", err)
+	}
+	// One asked for by hand goes on to say why it cannot run
 	if _, err := tx.Exec(ctx, `
 		UPDATE task_runs r SET status = 'cancelled', error_code = $1, error = $2, finished_at = NOW()
-		FROM tasks t WHERE t.id = r.task_id AND `+restingCond+` AND r.status = 'pending' AND r.triggered_by NOT IN ('manual', 'once')`, agent.CodeCancelled, reasonLimitReached); err != nil {
+		FROM tasks t WHERE t.id = r.task_id AND `+restingCond+` AND r.status = 'pending' AND r.triggered_by <> 'manual'`, agent.CodeCancelled, reasonLimitReached); err != nil {
 		return nil, fmt.Errorf("cancelling the runs of tasks at their limit: %w", err)
 	}
 	var running int
@@ -999,7 +1002,7 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 	err = tx.QueryRow(ctx, `
 		WITH next AS (
 			SELECT r.id, t.run_as_type, t.run_as_id, t.run_as_name FROM task_runs r JOIN tasks t ON t.id = r.task_id
-			WHERE r.status = 'pending' AND r.scheduled_for <= NOW() AND t.enabled AND NOT (r.triggered_by = 'once' AND `+restingCond+`)
+			WHERE r.status = 'pending' AND r.scheduled_for <= NOW() AND t.enabled
 			  AND (r.heartbeat_at IS NULL OR r.heartbeat_at <= NOW() - make_interval(secs => CASE WHEN r.started_at > NOW() - make_interval(secs => $4) THEN $3::float8 ELSE $2::float8 END))
 			  AND NOT EXISTS (SELECT 1 FROM task_runs x WHERE x.task_id = r.task_id AND x.status = 'running')
 			ORDER BY r.scheduled_for, r.created_at
@@ -1020,6 +1023,25 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 		return nil, err
 	}
 	return s.getRun(ctx, id, false)
+}
+
+// giveBackOnce removes the runs of once tasks that cond picks, which have done nothing, and gives each task back the time it was for, since it has no other. While another call holds part of its budget that time is when the hold ends. A task that has been given a new time meanwhile keeps that.
+func giveBackOnce(cond string) string {
+	return `
+		WITH gone AS (
+			DELETE FROM task_runs r USING tasks t
+			WHERE t.id = r.task_id AND t.trigger_type = 'once' AND r.triggered_by = 'once' AND ` + cond + `
+			RETURNING r.task_id, r.scheduled_for)
+		UPDATE tasks t SET next_run_at = GREATEST(gone.scheduled_for, (
+			SELECT MAX(h.reserved_until) FROM model_usage h WHERE h.task_id = t.id AND h.reserved_usd > 0 AND h.reserved_until > NOW()))
+		FROM gone WHERE t.id = gone.task_id AND t.next_run_at IS NULL`
+}
+
+// giveBackOnce does that for a run its budget stopped before it asked a model anything. One that had begun may have made changes, so it is not run again.
+func (s *store) giveBackOnce(ctx context.Context, runID string) error {
+	_, err := s.db.Exec(ctx, giveBackOnce(`r.id = $1 AND r.status = 'failed' AND r.error_code = $2
+		AND NOT EXISTS (SELECT 1 FROM model_usage u WHERE u.run_id = r.id AND u.calls > 0)`), runID, agent.CodeBudgetReached)
+	return err
 }
 
 // putBack has a claimed run that has done nothing yet wait and be claimed again, saying why. It keeps when it was first claimed, from which it is given up, and its last heartbeat, from which it waits. It is not put back when what cancels a run that waits happened since it was claimed, which stopped names, or when it is no longer this replica's. was is the task as it was read when the run began. It is locked, so that whoever saves it or asks for a run meanwhile finds this one waiting.
