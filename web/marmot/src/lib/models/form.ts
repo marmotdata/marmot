@@ -16,6 +16,12 @@ export function withScheme(typed: string): string {
 	return (near.test(address) ? 'http://' : 'https://') + address;
 }
 
+/** Whether an address someone typed means the machine Marmot runs on, by one of its usual names. */
+export const onThisMachine = (typed: string): boolean =>
+	/^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)(?=[:/]|$)/i.test(
+		typed.trim()
+	);
+
 /** The context window to start with for a model whose service names one. A long conversation is sent whole each time, so a huge window would also be a huge bill. */
 export const startingContext = (offered: number | undefined) =>
 	offered ? Math.min(offered, 200_000) : 0;

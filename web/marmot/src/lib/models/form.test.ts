@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ModelConnection } from './api.ts';
-import { inferProtocol, inputOf, nameFor, startingContext, withScheme } from './form.ts';
+import {
+	inferProtocol,
+	inputOf,
+	nameFor,
+	onThisMachine,
+	startingContext,
+	withScheme
+} from './form.ts';
 
 test('the API is told from the address, and without one from the model or the key', () => {
 	assert.equal(inferProtocol('https://api.anthropic.com', 'claude-x'), 'anthropic');
@@ -57,4 +64,22 @@ test('a service that names a huge window does not set a huge one', () => {
 	assert.equal(startingContext(1_000_000), 200_000);
 	assert.equal(startingContext(65_536), 65_536);
 	assert.equal(startingContext(undefined), 0);
+});
+
+test('this machine is told from every other address', () => {
+	for (const typed of [
+		'localhost:11434',
+		' http://127.0.0.1:11434/v1',
+		'http://host.docker.internal/v1',
+		'[::1]:1234',
+		'LOCALHOST'
+	])
+		assert.equal(onThisMachine(typed), true, typed);
+	for (const typed of [
+		'',
+		'localhost.example.com',
+		'https://api.example.com/localhost',
+		'10.0.0.5:11434'
+	])
+		assert.equal(onThisMachine(typed), false, typed);
 });

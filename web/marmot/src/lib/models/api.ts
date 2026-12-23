@@ -196,8 +196,16 @@ export interface FoundModel {
 	too_small?: boolean;
 }
 
+export interface FoundModels {
+	models: FoundModel[];
+	/** The address to suggest for Ollama on Marmot's own machine. */
+	ollama_address: string;
+	/** Marmot runs in a container, where localhost is the container itself. */
+	in_container?: boolean;
+}
+
 export const foundModels = (signal: AbortSignal) =>
-	send<FoundModel[]>('/models/found', { signal }, '');
+	send<FoundModels>('/models/found', { signal }, '');
 
 export const offeredModels = (
 	service: { protocol: ModelProtocol; base_url: string; api_key?: string; id?: string },

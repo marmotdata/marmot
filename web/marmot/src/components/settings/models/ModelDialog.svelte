@@ -20,7 +20,13 @@
 		type OfferedModels,
 		type SensitiveData
 	} from '#lib/models/api.ts';
-	import { inferProtocol, nameFor, startingContext, withScheme } from '#lib/models/form.ts';
+	import {
+		inferProtocol,
+		nameFor,
+		onThisMachine,
+		startingContext,
+		withScheme
+	} from '#lib/models/form.ts';
 	import { permits } from '#lib/models/sensitive.ts';
 	import { locationHelp, locations } from '#lib/models/location.ts';
 
@@ -68,6 +74,7 @@
 	let tried = $state(false);
 	let form = $state<HTMLFormElement>();
 	let outcome = $state<HTMLElement>();
+	let saveButton = $state<HTMLElement>();
 
 	let protocol = $derived(format || inferProtocol(baseURL, model, apiKey));
 
@@ -125,15 +132,24 @@
 	const own = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 	let looking: AbortController | null = null;
 
+	// What to suggest for Ollama, which from inside a container is not localhost
+	let suggested = $state<string>(m.models_base_url_placeholder());
+	let contained = $state(false);
+	const CONTAINER_DOCS =
+		'https://marmotdata.io/docs/Configure/models#reach-ollama-from-a-container';
+
 	function look() {
 		looking?.abort();
 		found = [];
-		if (models.length || editing) return;
+		if (editing) return;
 		const stop = (looking = new AbortController());
 		foundModels(stop.signal)
 			.then((f) => {
+				if (stop.signal.aborted) return;
+				suggested = f.ollama_address || suggested;
+				contained = !!f.in_container;
 				// Nothing moves under someone who has begun to type
-				if (!stop.signal.aborted && !baseURL && !apiKey && !model) found = f;
+				if (!baseURL && !apiKey && !model) found = f.models;
 			})
 			.catch(() => {}); // Then the address is typed
 	}
@@ -152,13 +168,12 @@
 		location = 'local';
 		vouched = true;
 		await save();
-		// The button that was pressed is gone and took the focus with it
-		if (opened) outcome?.focus();
 	}
 
 	// Said once the field is left, not to someone still typing
 	let typing = $state(false);
 	let blamed = $derived(typing ? undefined : offered?.problem);
+	let unheard = $derived(contained && blamed === 'no_answer' && onThisMachine(baseURL));
 
 	let servedContext = $derived(
 		offered?.models.find((o) => o.id === model.trim())?.context_tokens ?? 0
@@ -211,6 +226,8 @@
 			!models.some((c) => c.id !== editing?.id && permits(allowed, c.location))
 	);
 
+	// Set when a local-looking model was said to run somewhere else
+	let elsewhere = $state(false);
 	let help = $derived(locationHelp(location, suggestion, edited));
 
 	/** Opens the dialog empty to add a model, or filled in from conn to edit it, with what was wrong at its last test. */
@@ -228,7 +245,7 @@
 		outputPrice = number(conn?.output_price_per_mtok);
 		cachedPrice = number(conn?.cached_input_price_per_mtok);
 		location = conn?.location ?? '';
-		vouched = false;
+		vouched = elsewhere = false;
 		more = false;
 		apiKey = '';
 		removeKey = false;
@@ -293,12 +310,12 @@
 	async function reveal() {
 		if (Object.keys(errors).some((f) => !SHOWN.includes(f))) more = true;
 		await tick();
-		const at = problem
-			? outcome
-			: form?.querySelector(
-					':is(mm-text-field, mm-combobox, mm-number-field, mm-select)[error]:not([error=""])'
-				);
-		at?.scrollIntoView({ block: 'nearest' });
+		if (problem && opened) return outcome?.focus();
+		form
+			?.querySelector(
+				':is(mm-text-field, mm-combobox, mm-number-field, mm-select)[error]:not([error=""])'
+			)
+			?.scrollIntoView({ block: 'nearest' });
 	}
 
 	// What a test depends on. A new name or price needs none
@@ -408,23 +425,6 @@
 			</mm-callout>
 		{/if}
 		<mm-text-field
-			label={m.models_base_url_label()}
-			help={editing ? '' : m.models_base_url_help()}
-			placeholder={m.models_base_url_placeholder()}
-			mono
-			value={baseURL}
-			error={errors.base_url ?? (blamed === 'no_answer' ? m.models_error_no_answer() : '')}
-			onmm-input={text((v) => {
-				baseURL = v;
-				typing = true;
-				if (!apiKey.trim() && !editing?.has_api_key) askFor(600);
-			})}
-			onmm-change={() => {
-				typing = false;
-				askNow();
-			}}
-		></mm-text-field>
-		<mm-text-field
 			label={m.models_api_key_label()}
 			type="password"
 			optional
@@ -447,6 +447,30 @@
 				askNow();
 			}}
 		></mm-text-field>
+		<mm-text-field
+			label={editing ? m.models_base_url_label() : m.models_base_url_unless_claude()}
+			placeholder={suggested}
+			mono
+			value={baseURL}
+			error={errors.base_url ?? (blamed === 'no_answer' ? m.models_error_no_answer() : '')}
+			onmm-input={text((v) => {
+				baseURL = v;
+				typing = true;
+				if (!apiKey.trim() && !editing?.has_api_key) askFor(600);
+			})}
+			onmm-change={() => {
+				typing = false;
+				askNow();
+			}}
+		></mm-text-field>
+		{#if unheard}
+			<span class="mm-caption">
+				{m.models_container_ollama()}
+				<a class="mm-link" href={CONTAINER_DOCS} target="_blank" rel="external noopener noreferrer">
+					{m.models_container_ollama_link()}
+				</a>
+			</span>
+		{/if}
 		<div bind:this={modelField}>
 			{#if offered?.models.length}
 				<mm-combobox
@@ -474,19 +498,31 @@
 		</div>
 		{#if location || (asksLocation && address)}
 			<div class="mm-stack" style="--mm-gap: var(--space-2)">
-				<mm-segmented-control
-					label={m.models_location_label()}
-					value={location}
-					onmm-change={(e: CustomEvent<{ value: string }>) => (
-						(location = e.detail.value as ModelLocation),
-						(vouched = false)
-					)}
-				>
-					{#each locations as l (l.value)}
-						<mm-segment value={l.value}>{l.label()}</mm-segment>
-					{/each}
-				</mm-segmented-control>
-				{#if help}<span class="mm-caption">{help}</span>{/if}
+				{#if !location && !elsewhere && suggestion?.location_suggested === 'local'}
+					<span>{help}</span>
+					<div class="mm-row" style="--mm-gap: var(--space-2)">
+						<mm-button icon="check" onclick={() => ((location = 'local'), (vouched = true))}>
+							{m.models_location_yes_local()}
+						</mm-button>
+						<mm-button variant="ghost" onclick={() => (elsewhere = true)}>
+							{m.models_location_elsewhere()}
+						</mm-button>
+					</div>
+				{:else}
+					<mm-segmented-control
+						label={m.models_location_label()}
+						value={location}
+						onmm-change={(e: CustomEvent<{ value: string }>) => (
+							(location = e.detail.value as ModelLocation),
+							(vouched = false)
+						)}
+					>
+						{#each locations as l (l.value)}
+							<mm-segment value={l.value}>{l.label()}</mm-segment>
+						{/each}
+					</mm-segmented-control>
+					{#if help}<span class="mm-caption">{help}</span>{/if}
+				{/if}
 				{#if errors.location}
 					<mm-callout tone="danger" compact>{errors.location}</mm-callout>
 				{/if}
@@ -597,7 +633,18 @@
 				{/if}
 			</div>
 		</mm-disclosure>
-		<div class="outcome" bind:this={outcome} tabindex="-1" aria-live="polite">
+		<div
+			class="outcome"
+			bind:this={outcome}
+			role="group"
+			tabindex="-1"
+			aria-live="polite"
+			onkeydown={(e) => {
+				if (e.key !== 'Tab' || e.shiftKey) return;
+				e.preventDefault();
+				saveButton?.focus();
+			}}
+		>
 			{#if problem}
 				<mm-callout tone="danger" compact>{problem}</mm-callout>
 			{/if}
@@ -605,7 +652,13 @@
 		<button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
 	</form>
 	<mm-button slot="footer" data-close="cancel">{m.common_cancel()}</mm-button>
-	<mm-button slot="footer" variant="primary" loading={saving} onclick={() => save()}>
+	<mm-button
+		bind:this={saveButton}
+		slot="footer"
+		variant="primary"
+		loading={saving}
+		onclick={() => save()}
+	>
 		{saveLabel}
 	</mm-button>
 </mm-dialog>
