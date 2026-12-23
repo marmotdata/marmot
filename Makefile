@@ -1,4 +1,4 @@
-.PHONY: swagger docs-llms assistant-eval evals evals-summary evals-compare evals-dry build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger docs-llms assistant-eval evals evals-final evals-summary evals-compare evals-dry build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -86,6 +86,17 @@ evals:
 	$(if $(GROUP),MARMOT_EVAL_GROUPS="$(GROUP)") $(if $(CASES),MARMOT_EVAL_CASES="$(CASES)") $(if $(RUNS),MARMOT_EVAL_RUNS="$(RUNS)") $(if $(STYLES),MARMOT_EVAL_STYLES="$(STYLES)") \
 	$(if $(PRICE_INPUT),MARMOT_EVAL_PRICE_INPUT="$(PRICE_INPUT)") $(if $(PRICE_OUTPUT),MARMOT_EVAL_PRICE_OUTPUT="$(PRICE_OUTPUT)") $(if $(MAX_USD),MARMOT_EVAL_MAX_USD="$(MAX_USD)") \
 	go run ./internal/evals/cmd/evalrun -out "$(OUT)" $(if $(STACK),-stack "$(STACK)") $(if $(SUITE),-suites "$(SUITE)") $(if $(KEEP),-keep)
+
+# evals-final asks every model of a file everything, clean and in messy writing, ROUNDS times over, for at most MAX_USD dollars in all, and prints one table:
+#   make evals-final MODELS=models.txt MAX_USD=20
+# A line of the file is a model, its prices for a million tokens and the variable its key is in, such as
+#   claude-haiku-5-5 input=1 output=5 cache_read=0.1 cache_write=1.25 key=ANTHROPIC_API_KEY
+# url, protocol and context are optional. After a stop, the same command carries on in OUT and counts what was spent there.
+evals-final: OUT = evals-out/final
+evals-final: SET = all
+evals-final:
+	@if [ -z "$(MODELS)" ] || [ -z "$(MAX_USD)" ]; then echo "Set MODELS, a file of models, and MAX_USD, the most that all of it may cost"; exit 1; fi
+	@MARMOT_EVAL_SET="$(SET)" MARMOT_EVAL_MAX_USD="$(MAX_USD)" GOWORK=off go run ./internal/evals/cmd/evalrun -final "$(MODELS)" -out "$(OUT)" -rounds "$(or $(ROUNDS),3)"
 
 # evals-summary prints one table over any number of directories of results, and evals-compare what a change did to each model, from A before it to B after it.
 evals-summary:

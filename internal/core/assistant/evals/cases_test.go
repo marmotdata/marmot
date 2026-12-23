@@ -172,6 +172,29 @@ func checkPicked(seedsDir string, suites []string, by picked) error {
 	return err
 }
 
+// notAsked are the cases that none of these launches has an answer to. One that counts for nothing answers nothing, and neither does a run that the spending limit cut short.
+func notAsked[T any](cases []T, before []report.Launch, suite string, truth *seeds.Truth, id func(T) string) []T {
+	asked := map[string]bool{}
+	for _, l := range before {
+		if l.Meta.Suite != suite || truth == nil || l.Meta.Business != truth.Seed || l.Meta.Invalid != "" {
+			continue
+		}
+		for _, r := range l.Results {
+			asked[r.Case] = asked[r.Case] || !r.CutShort
+		}
+	}
+	return slices.DeleteFunc(cases, func(c T) bool { return asked[id(c)] })
+}
+
+func TestACaseWithAnAnswerIsNotAskedAgain(t *testing.T) {
+	launch := func(suite, business, invalid string, cut bool, id string) report.Launch {
+		return report.Launch{Meta: report.Meta{Suite: suite, Business: business, Invalid: invalid}, Results: []report.Result{{Case: id, CutShort: cut}}}
+	}
+	before := []report.Launch{launch("chat", "laundry", "", false, "a"), launch("chat", "boathire", "", false, "b"), launch("agents", "laundry", "", false, "c"), launch("chat", "laundry", "down", false, "d"), launch("chat", "laundry", "", true, "e")}
+	left := notAsked([]string{"a", "b", "c", "d", "e"}, before, "chat", &seeds.Truth{Seed: "laundry"}, func(s string) string { return s })
+	require.Equal(t, []string{"b", "c", "d", "e"}, left)
+}
+
 func labelOf(c evalCase) label { return label{c.ID, c.Group, c.Holdout} }
 
 func write(t *testing.T, path, text string) string {

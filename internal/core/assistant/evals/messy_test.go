@@ -20,7 +20,7 @@ import (
 
 // This file asks some of the cases again in the words of people who write in a hurry, carelessly or in a language that is not their own. Each such twin has the check of its case, so that what the pair differs by is what the writing costs.
 
-// messyFile lists the twins of a business beside its cases. A launch asks them only with MARMOT_EVAL_STYLES set, and then asks only them and their cases.
+// messyFile lists the twins of a business beside its cases. A launch asks them only with MARMOT_EVAL_STYLES set.
 const messyFile = report.MessyFile
 
 // twins are one case in each of the other ways of writing.
@@ -50,11 +50,17 @@ func readTwins(seedDir string, truth *seeds.Truth, vars map[string]string) (list
 	return list, nil
 }
 
-// withTwins keeps the cases that have twins, each followed by them. as is a case in other words.
-func withTwins[T any](cases []T, list []twins, id func(T) string, as func(c T, style, words string) T) (out []T) {
+// besideAll is the MARMOT_EVAL_STYLES that asks the cases without twins too.
+const besideAll = "beside"
+
+// withTwins puts its twins after each case that has them, and keeps the cases without any only for besideAll. as is a case in other words.
+func withTwins[T any](cases []T, list []twins, styles string, id func(T) string, as func(c T, style, words string) T) (out []T) {
 	for _, c := range cases {
 		i := slices.IndexFunc(list, func(w twins) bool { return w.Of == id(c) })
 		if i < 0 {
+			if styles == besideAll {
+				out = append(out, c)
+			}
 			continue
 		}
 		out = append(out, c, as(c, "lazy", list[i].Lazy), as(c, "careless", list[i].Careless), as(c, "second", list[i].Second))
@@ -139,12 +145,13 @@ func TestOnlyCasesWithTwinsAreAskedInEveryWriting(t *testing.T) {
 	list, err := readTwins(dir, nil, map[string]string{"month": "May"})
 	require.NoError(t, err)
 	cases := []evalCase{{ID: "a", Question: "How many hires in May?", ExpectFigure: []string{"19"}}, {ID: "b", Question: "x"}}
-	got := withTwins(cases, list, func(c evalCase) string { return c.ID }, evalCase.inStyle)
+	got := withTwins(cases, list, "1", func(c evalCase) string { return c.ID }, evalCase.inStyle)
 	var said []string
 	for _, c := range got {
 		said = append(said, fmt.Sprintf("%s/%s/%s: %s %v", c.ID, c.Of, c.Style, c.Question, c.ExpectFigure))
 	}
 	require.Equal(t, []string{"a//: How many hires in May? [19]", "a-lazy/a/lazy: hires May [19]", "a-careless/a/careless: hirse in May [19]", "a-second/a/second: how much hires in May [19]"}, said)
+	require.Len(t, withTwins(cases, list, besideAll, func(c evalCase) string { return c.ID }, evalCase.inStyle), 5)
 	run := agentCase{ID: "r", Instructions: "Count."}.inStyle("lazy", "count")
 	require.Equal(t, []string{"r-lazy", "count", ""}, []string{run.ID, run.Instructions, run.Sentence})
 	_, err = readTwins(t.TempDir(), nil, nil)

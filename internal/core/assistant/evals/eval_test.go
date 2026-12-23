@@ -14,7 +14,8 @@
 //	MARMOT_EVAL_URL         the Marmot to ask; default http://localhost:8080
 //	MARMOT_EVAL_TOKEN       an API key or token for it, or MARMOT_EVAL_USERNAME and MARMOT_EVAL_PASSWORD to sign in
 //	MARMOT_EVAL_RUNS        runs per case; default 3
-//	MARMOT_EVAL_STYLES      any value asks only the cases that messy.yaml lists, each as it is and in each other writing
+//	MARMOT_EVAL_STYLES      any value asks only the cases that messy.yaml lists, each as it is and in each other writing, and beside asks those writings and every other case
+//	MARMOT_EVAL_ASKED       a directory of launches that were stopped: a case that has an answer there is not asked again
 //	MARMOT_EVAL_CASES_FILE  the cases; default cases.yaml, or every chat/*.yaml in MARMOT_EVAL_SEED_DIR, or its chat.yaml
 //	MARMOT_EVAL_CASES       only these case ids, comma-separated, or @path for a file with an id a line and # before a comment, where ids of another business are skipped
 //	MARMOT_EVAL_GROUPS      only the cases of these groups, comma-separated
@@ -78,12 +79,26 @@ func loadCases(t *testing.T) (cases []evalCase, truth *seeds.Truth, hash string)
 	}
 	cases = chosen(t, all, labelOf)
 	if list := twinsToAsk(t, truth, vars); list != nil {
-		cases = withTwins(cases, list, func(c evalCase) string { return c.ID }, evalCase.inStyle)
+		cases = withTwins(cases, list, os.Getenv("MARMOT_EVAL_STYLES"), func(c evalCase) string { return c.ID }, evalCase.inStyle)
 	}
-	if len(cases) == 0 {
+	if cases = notAsked(cases, askedBefore(t), "chat", truth, func(c evalCase) string { return c.ID }); len(cases) == 0 {
 		t.Skip(errNoCase)
 	}
 	return cases, truth, hash
+}
+
+// askedBefore are the launches in MARMOT_EVAL_ASKED.
+func askedBefore(t *testing.T) []report.Launch {
+	t.Helper()
+	dir := os.Getenv("MARMOT_EVAL_ASKED")
+	if dir == "" {
+		return nil
+	}
+	launches, err := report.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return launches
 }
 
 // twinsToAsk are the twins of the business when the launch asks for them.

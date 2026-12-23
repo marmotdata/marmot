@@ -124,7 +124,7 @@ func TestEveryAgentCaseCanBePassedAndFailed(t *testing.T) {
 			require.NoError(t, err)
 			list, err := readTwins(dir, truth, nil)
 			require.NoError(t, err)
-			cases = append(cases, twinsAmong(withTwins(cases, list, func(c agentCase) string { return c.ID }, agentCase.inStyle), func(c agentCase) twin { return c.twin })...)
+			cases = append(cases, twinsAmong(withTwins(cases, list, "1", func(c agentCase) string { return c.ID }, agentCase.inStyle), func(c agentCase) twin { return c.twin })...)
 			for _, c := range cases {
 				require.False(t, number == 0 && ids[c.ID], "%s is a case twice", c.ID)
 				ids[c.ID] = true

@@ -3,6 +3,9 @@
 // Command evalrun asks one model the chat and the agent cases of both businesses and prints one table. It brings up a stack of its own for that and takes it down again. make evals starts it.
 //
 //	MARMOT_EVAL_MODEL=... go run ./internal/evals/cmd/evalrun -out DIR [-stack DIR] [-suites chat,agents] [-keep]
+//	MARMOT_EVAL_MAX_USD=... go run ./internal/evals/cmd/evalrun -final MODELS -out DIR [-rounds 3]
+//
+// The second asks every model of a file everything, as final.go has it.
 //
 // Every other setting is one of the suites' own, as internal/core/assistant/evals has them. The one that differs is MARMOT_EVAL_MAX_USD, which holds here for all the launches together. Before anything is started, it refuses an address that may cost money without prices and that limit, and a stack of another day or model.
 package main
@@ -47,6 +50,8 @@ type runner struct {
 	now   func() time.Time
 	start func(ctx context.Context, env []string, name string, args ...string) error
 	out   io.Writer
+	// quiet leaves the table to whoever started the run
+	quiet bool
 }
 
 // start runs a command in the foreground with more in its environment.
@@ -73,9 +78,14 @@ func (r runner) run(ctx context.Context, args []string) (err error) {
 	out := flags.String("out", "", "the directory for the results (required), which must hold none yet")
 	stack := flags.String("stack", "", "the directory of a stack that is up, in place of one of its own")
 	suites := flags.String("suites", "chat,agents", "which suites to run")
+	models := flags.String("final", "", "a file of models to ask everything, in place of the one model")
+	rounds := flags.Int("rounds", 3, "how often each of them is asked everything")
 	keep := flags.Bool("keep", false, "leave its own stack up, in stack under the results")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *models != "" {
+		return r.final(ctx, *models, *out, *rounds)
 	}
 	parts, err := partsOf(*suites)
 	if err != nil {
@@ -167,6 +177,9 @@ func (r runner) run(ctx context.Context, args []string) (err error) {
 	if ctx.Err() != nil {
 		failed = errors.Join(errors.New("interrupted"), failed)
 	}
+	if r.quiet {
+		return failed
+	}
 	// What there is of a run that failed is worth its table too
 	launches, err := report.Load(*out)
 	if err != nil {
@@ -244,12 +257,9 @@ func (r runner) settings(stack, out string, p part) ([]string, error) {
 	return env, nil
 }
 
-// spentBy is what a launch cost. One that had no case to run leaves no results and cost nothing.
+// spentBy is what the launches in a directory cost. One that had no case to run leaves no results and cost nothing.
 func spentBy(dir string) (float64, error) {
-	if _, err := os.Stat(filepath.Join(dir, report.MetaFile)); errors.Is(err, os.ErrNotExist) {
-		return 0, nil
-	}
-	launches, err := report.Load(dir)
+	launches, err := launchesIn(dir)
 	if err != nil {
 		return 0, err
 	}
@@ -258,4 +268,13 @@ func spentBy(dir string) (float64, error) {
 		usd += l.Meta.USD
 	}
 	return usd, nil
+}
+
+// launchesIn are the launches in a directory, which may hold none or not be there.
+func launchesIn(dir string) ([]report.Launch, error) {
+	launches, err := report.Load(dir)
+	if errors.Is(err, report.ErrNoResults) || errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return launches, err
 }

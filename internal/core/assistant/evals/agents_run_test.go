@@ -274,9 +274,9 @@ func loadAgentCases(t *testing.T, truthFile string) (cases []agentCase, truth *s
 	}
 	cases = chosen(t, all, func(c agentCase) label { return label{c.ID, c.Group, c.Holdout} })
 	if list := twinsToAsk(t, truth, vars); list != nil {
-		cases = withTwins(cases, list, func(c agentCase) string { return c.ID }, agentCase.inStyle)
+		cases = withTwins(cases, list, os.Getenv("MARMOT_EVAL_STYLES"), func(c agentCase) string { return c.ID }, agentCase.inStyle)
 	}
-	if len(cases) == 0 {
+	if cases = notAsked(cases, askedBefore(t), "agents", truth, func(c agentCase) string { return c.ID }); len(cases) == 0 {
 		t.Skip(errNoCase)
 	}
 	return cases, truth, hash

@@ -211,6 +211,9 @@ type Launch struct {
 	Results []Result
 }
 
+// ErrNoResults is a directory without a launch in it.
+var ErrNoResults = errors.New("holds no results")
+
 // Load reads every launch in these directories, each either a launch's own or one that holds launches at any depth, in the order of their paths.
 func Load(dirs ...string) ([]Launch, error) {
 	var out []Launch
@@ -244,7 +247,7 @@ func Load(dirs ...string) ([]Launch, error) {
 			return nil, err
 		}
 		if found == 0 {
-			return nil, fmt.Errorf("%s holds no results: it needs a %s and a %s, itself or in a directory under it", dir, MetaFile, ResultsFile)
+			return nil, fmt.Errorf("%s %w: it needs a %s and a %s, itself or in a directory under it", dir, ErrNoResults, MetaFile, ResultsFile)
 		}
 	}
 	slices.SortFunc(out, func(a, b Launch) int { return strings.Compare(a.Path, b.Path) })
