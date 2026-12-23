@@ -9483,7 +9483,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given",
+                        "description": "Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model",
                         "name": "readable",
                         "in": "query"
                     },
@@ -9609,7 +9609,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given",
+                        "description": "Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model",
                         "name": "readable",
                         "in": "query"
                     },
@@ -9830,6 +9830,126 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/knowledge/entries/{asset_id}/checks": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "Add a check to a knowledge entry",
+                "operationId": "postKnowledgeEntryChecks",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID of the entry",
+                        "name": "asset_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The check",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeCheckInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeCheck"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/knowledge/entries/{asset_id}/checks/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "Remove a check from a knowledge entry",
+                "operationId": "deleteKnowledgeEntryCheck",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID of the entry",
+                        "name": "asset_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID of the check",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
                     },
                     "403": {
                         "description": "Forbidden",
@@ -29458,6 +29578,10 @@ const docTemplate = `{
                 "asset_id": {
                     "type": "string"
                 },
+                "check_failing": {
+                    "description": "CheckFailing is set on an entry with a check that is false, which is held back like one with a reason to look at it.",
+                    "type": "boolean"
+                },
                 "confirmed": {
                     "description": "Confirmed is who last set the entry in force with a status change, and when.",
                     "allOf": [
@@ -29577,6 +29701,111 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "KnowledgeCheck": {
+            "type": "object",
+            "properties": {
+                "condition": {
+                    "type": "string",
+                    "enum": [
+                        "matches_some",
+                        "matches_none",
+                        "field_equals"
+                    ]
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "field": {
+                    "description": "Field is the metadata field of field_equals, with a dot between the names of one inside another, and Value what it has to be.",
+                    "type": "string"
+                },
+                "found": {
+                    "description": "Found is what the last look found: an asset that matches, or the field's value.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_checked_at": {
+                    "type": "string"
+                },
+                "selector_type": {
+                    "description": "SelectorType is what the assets are chosen by, and asset for one asset by its ID.",
+                    "type": "string",
+                    "enum": [
+                        "tag",
+                        "type",
+                        "provider",
+                        "asset"
+                    ]
+                },
+                "selector_value": {
+                    "type": "string"
+                },
+                "since": {
+                    "description": "Since is when it came to be in this state.",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is unknown until the first look, and while the asset or field of field_equals is not there to compare.",
+                    "type": "string",
+                    "enum": [
+                        "unknown",
+                        "true",
+                        "false"
+                    ]
+                },
+                "statement": {
+                    "description": "Statement says in words what is checked.",
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "KnowledgeCheckInput": {
+            "type": "object",
+            "required": [
+                "condition",
+                "selector_type",
+                "selector_value",
+                "statement"
+            ],
+            "properties": {
+                "condition": {
+                    "type": "string",
+                    "enum": [
+                        "matches_some",
+                        "matches_none",
+                        "field_equals"
+                    ]
+                },
+                "field": {
+                    "description": "Field and Value are for field_equals, which is of one asset.",
+                    "type": "string"
+                },
+                "selector_type": {
+                    "type": "string",
+                    "enum": [
+                        "tag",
+                        "type",
+                        "provider",
+                        "asset"
+                    ]
+                },
+                "selector_value": {
+                    "type": "string"
+                },
+                "statement": {
+                    "type": "string",
+                    "example": "A table is tagged pii"
+                },
+                "value": {
                     "type": "string"
                 }
             }
@@ -29723,6 +29952,13 @@ const docTemplate = `{
             "properties": {
                 "asset_id": {
                     "type": "string"
+                },
+                "checks": {
+                    "description": "Checks are what has to be so for the entry to hold. Models are not given an entry with one that is false.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KnowledgeCheck"
+                    }
                 },
                 "confirm_by": {
                     "description": "ConfirmBy is the last day to confirm an entry Marmot suggested, as YYYY-MM-DD. An entry that has one was never confirmed, and nothing Marmot hands to a model holds it.",
@@ -30212,6 +30448,10 @@ const docTemplate = `{
             "properties": {
                 "asset_id": {
                     "type": "string"
+                },
+                "check_failing": {
+                    "description": "CheckFailing is set on an entry with a check that is false, which is held back like one with a reason to look at it.",
+                    "type": "boolean"
                 },
                 "confirmed": {
                     "description": "Confirmed is who last set the entry in force with a status change, and when.",

@@ -98,6 +98,11 @@ type Service interface {
 	Flag(ctx context.Context, assetID, reason string) error
 	// FlagStale flags the facts about an asset, or about any when assetID is empty, that rest on something that changed: a column they name is gone or has another type, or the asset has another name or left its source.
 	FlagStale(ctx context.Context, assetID string) (int, error)
+	// AddCheck adds something that has to be so for an entry to hold, and looks at once whether it is. The assistant adds none.
+	AddCheck(ctx context.Context, assetID string, in NewCheck, by Actor) (*Check, error)
+	RemoveCheck(ctx context.Context, assetID, checkID string) error
+	// EvaluateChecks looks at the checks of an entry again, or at all when entryID is empty.
+	EvaluateChecks(ctx context.Context, entryID string) error
 	// Noted returns the facts that already say something about the assets, or about none, with those a person retired since a day.
 	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)

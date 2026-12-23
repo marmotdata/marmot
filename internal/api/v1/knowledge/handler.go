@@ -56,6 +56,8 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/knowledge/entries/{asset_id}", Method: http.MethodPut, Handler: h.saveEntry, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/reviewed", Method: http.MethodPost, Handler: h.markReviewed, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/status", Method: http.MethodPost, Handler: h.changeStatus, Middleware: manage},
+		{Path: "/api/v1/knowledge/entries/{asset_id}/checks", Method: http.MethodPost, Handler: h.addCheck, Middleware: manage},
+		{Path: "/api/v1/knowledge/entries/{asset_id}/checks/{id}", Method: http.MethodDelete, Handler: h.removeCheck, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/links", Method: http.MethodGet, Handler: h.listLinks, Middleware: view},
 		{Path: "/api/v1/knowledge/about/{asset_id}", Method: http.MethodGet, Handler: h.about, Middleware: view},
 	}
@@ -144,7 +146,7 @@ func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {
 // @Param    q          query string false "Text to find in the title, summary, fields or pages"
 // @Param    review_due query bool   false "Only entries whose review date has passed"
 // @Param    suggested  query bool   false "Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
-// @Param    readable   query bool   false "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
+// @Param    readable   query bool   false "Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
 // @Param    mine       query bool   false "Only entries owned by the caller or a team they are in"
 // @Param    team       query string false "Comma-separated team IDs; only entries those teams own"
 // @Param    sort       query string false "updated (default, or relevance when searching), name, review or relevance"
@@ -383,6 +385,61 @@ func (h *Handler) changeStatus(w http.ResponseWriter, r *http.Request) {
 	h.respondEntry(w, r, e, err)
 }
 
+// addCheck adds a check to an entry: something about the catalog that has to be so for the entry to hold. It is looked at at once, soon after an asset changes and every hour, and an entry with one that is false is due for review and not among the readable ones.
+//
+// @Summary  Add a check to a knowledge entry
+// @Tags     knowledge
+// @Accept   json
+// @Produce  json
+// @Param    asset_id path string                true "Asset ID of the entry"
+// @Param    request  body knowledge.NewCheck  true "The check"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success  201 {object} knowledge.Check
+// @Failure  400 {object} common.ErrorResponse
+// @Failure  403 {object} common.ErrorResponse
+// @Failure  404 {object} common.ErrorResponse
+// @ID postKnowledgeEntryChecks
+// @Router   /api/v1/knowledge/entries/{asset_id}/checks [post]
+func (h *Handler) addCheck(w http.ResponseWriter, r *http.Request) {
+	var in knowledge.NewCheck
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	c, err := h.service.AddCheck(r.Context(), r.PathValue("asset_id"), in, h.actor(r))
+	if err != nil {
+		h.respondEntry(w, r, nil, err)
+		return
+	}
+	common.RespondJSON(w, http.StatusCreated, c)
+}
+
+// removeCheck removes a check from an entry.
+//
+// @Summary  Remove a check from a knowledge entry
+// @Tags     knowledge
+// @Produce  json
+// @Param    asset_id path string true "Asset ID of the entry"
+// @Param    id       path string true "ID of the check"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success  204 "Removed"
+// @Failure  403 {object} common.ErrorResponse
+// @Failure  404 {object} common.ErrorResponse
+// @ID deleteKnowledgeEntryCheck
+// @Router   /api/v1/knowledge/entries/{asset_id}/checks/{id} [delete]
+func (h *Handler) removeCheck(w http.ResponseWriter, r *http.Request) {
+	switch err := h.service.RemoveCheck(r.Context(), r.PathValue("asset_id"), r.PathValue("id")); {
+	case errors.Is(err, knowledge.ErrNoCheck):
+		common.RespondError(w, http.StatusNotFound, "The entry has no such check")
+	case err != nil:
+		h.respondEntry(w, r, nil, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (h *Handler) respondEntry(w http.ResponseWriter, r *http.Request, e *knowledge.Entry, err error) {
 	switch {
 	case errors.Is(err, knowledge.ErrNotFound):
@@ -437,7 +494,7 @@ func (h *Handler) listLinks(w http.ResponseWriter, r *http.Request) {
 // @Param    source   query string false "Comma-separated sources: direct, rule, inherited"
 // @Param    relation query string false "Only entries linked by this relation"
 // @Param    suggested query bool  false "Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
-// @Param    readable query bool   false "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
+// @Param    readable query bool   false "Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
 // @Param    cursor   query string false "The next value of the previous page"
 // @Param    limit    query int    false "Entries per page, at most 100" default(25)
 // @Security ApiKeyAuth

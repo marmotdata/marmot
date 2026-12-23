@@ -156,14 +156,17 @@ func TestReadableLeavesOutWhatHasToBeLookedAt(t *testing.T) {
 	assert.Equal(t, []string{"good"}, names(page.Entries))
 	assert.Equal(t, 1, page.Total)
 
-	due, _, err := svc.List(ctx, ListFilter{ReviewDue: true})
+	due, _, err := svc.List(ctx, ListFilter{ReviewDue: true, Sort: "name"})
 	require.NoError(t, err)
-	require.Len(t, due, 1, "people find it among what is due a review")
-	assert.Equal(t, "orders changed", due[0].ReviewReason)
-	assert.True(t, due[0].ReviewDue)
+	require.Len(t, due, 2, "people find both among what is due a review")
+	for _, d := range due {
+		assert.True(t, d.ReviewDue)
+		assert.Equal(t, d.AssetID == "failing", d.CheckFailing)
+		assert.Equal(t, d.AssetID == "flagged", d.ReviewReason != "")
+	}
 	counts, err := svc.Counts(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, 1, counts.ReviewDue)
+	assert.Equal(t, 2, counts.ReviewDue)
 }
 
 func TestALinkMayNameOneColumn(t *testing.T) {

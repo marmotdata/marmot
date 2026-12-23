@@ -114,7 +114,7 @@
         "name": "readable",
         "in": "query",
         "type": "boolean",
-        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
+        "description": "Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
       },
       {
         "name": "mine",
@@ -3431,7 +3431,7 @@
         "name": "readable",
         "in": "query",
         "type": "boolean",
-        "description": "Only entries in force with no reason to look at them again and no failing check, which is what models are given"
+        "description": "Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
       },
       {
         "name": "cursor",

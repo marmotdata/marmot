@@ -352,3 +352,36 @@ func TestARequestSaysWhetherAPersonDecides(t *testing.T) {
 	h := &Handler{service: &fakeService{err: knowledge.ErrNeedsPerson}, authService: tokens{}}
 	assert.Equal(t, http.StatusForbidden, serveAs(h, http.MethodPost, "/api/v1/knowledge/entries/f1/status", `{"to":"active"}`, alice, session).Code)
 }
+
+func (f *fakeService) AddCheck(_ context.Context, _ string, in knowledge.NewCheck, by knowledge.Actor) (*knowledge.Check, error) {
+	f.by = append(f.by, by)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &knowledge.Check{ID: "c1", Statement: in.Statement}, nil
+}
+
+func (f *fakeService) RemoveCheck(context.Context, string, string) error { return f.err }
+
+func TestChecksAreAddedAndRemovedByThoseWhoMayEdit(t *testing.T) {
+	const path = "/api/v1/knowledge/entries/f1/checks"
+	const body = `{"statement":"x","condition":"matches_some","selector_type":"tag","selector_value":"pii"}`
+	view, manage := auth.NewServiceAccountPrincipal("sa1", "bot", nil, []string{"assets:view"}), auth.NewServiceAccountPrincipal("sa1", "bot", nil, []string{"assets:manage"})
+	svc := &fakeService{}
+	h := &Handler{service: svc}
+	assert.Equal(t, http.StatusForbidden, serve(h, http.MethodPost, path, body, view).Code)
+	assert.Equal(t, http.StatusForbidden, serve(h, http.MethodDelete, path+"/c1", "", view).Code)
+	assert.Empty(t, svc.by)
+	w := serve(h, http.MethodPost, path, body, manage)
+	assert.Equal(t, http.StatusCreated, w.Code)
+	assert.Contains(t, w.Body.String(), `"id":"c1"`)
+	assert.Equal(t, "bot", svc.by[0].Name)
+	assert.Equal(t, http.StatusNoContent, serve(h, http.MethodDelete, path+"/c1", "", manage).Code)
+	assert.Equal(t, http.StatusBadRequest, serve(h, http.MethodPost, path, "{", manage).Code)
+	for err, want := range map[error]int{knowledge.ErrNoCheck: 404, knowledge.ErrNotFound: 404, knowledge.ErrNeedsPerson: 403, knowledge.ErrInvalid: 400, assert.AnError: 500} {
+		svc.err = err
+		w := serve(h, http.MethodDelete, path+"/c1", "", manage)
+		assert.Equal(t, want, w.Code, err)
+		assert.NotContains(t, w.Body.String(), assert.AnError.Error())
+	}
+}

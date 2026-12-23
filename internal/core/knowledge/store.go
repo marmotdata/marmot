@@ -90,6 +90,8 @@ type Entry struct {
 	Confirmed *Confirmation `json:"confirmed,omitempty"`
 	// ReviewReason says why the entry has to be looked at now, such as a column it names that is gone. Models are not given a fact that has one.
 	ReviewReason string `json:"review_reason,omitempty"`
+	// Checks are what has to be so for the entry to hold. Models are not given an entry with one that is false.
+	Checks []Check `json:"checks,omitempty"`
 } // @name KnowledgeEntry
 
 // Origin is where an entry Marmot suggested came from: what a person said, and where.
@@ -148,6 +150,8 @@ type Summary struct {
 	Confirmed *Confirmation `json:"confirmed,omitempty"`
 	// ReviewReason says why the entry has to be looked at now. Models are not given a fact that has one.
 	ReviewReason string `json:"review_reason,omitempty"`
+	// CheckFailing is set on an entry with a check that is false, which is held back like one with a reason to look at it.
+	CheckFailing bool `json:"check_failing,omitempty"`
 } // @name KnowledgeSummary
 
 // AboutItem is one entry about an asset, with where it came from: Relation for every source, Via for an inherited entry (the containing asset it is linked to) and Rule for a matched one.
@@ -276,6 +280,10 @@ type Repository interface {
 	ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error)
 	FlagStale(ctx context.Context, assetID string, now time.Time) (int, error)
 	Flag(ctx context.Context, assetID, reason string) error
+	AddCheck(ctx context.Context, assetID string, in NewCheck, by string) (string, error)
+	RemoveCheck(ctx context.Context, assetID, checkID string) error
+	Check(ctx context.Context, assetID, checkID string) (*Check, error)
+	EvaluateChecks(ctx context.Context, entryID string) error
 	MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string, vouched bool) error
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
 	Links(ctx context.Context, assetID, relation, cursor string, limit int) (*LinkPage, error)
@@ -401,9 +409,10 @@ const (
 
 const (
 	// These are of an entry k with the asset a. Who confirmed a suggestion is not said of one that says something else since.
-	titleSQL       = `(CASE WHEN k.confirm_by IS NOT NULL THEN COALESCE(k.origin->>'statement', '') ELSE COALESCE(a.name, '') END)`
-	reviewDueSQL   = `COALESCE(k.review_by <= CURRENT_DATE OR k.review_reason <> '', false)`
-	asConfirmedSQL = `(a.name = k.origin->>'statement' AND COALESCE(a.user_description, a.description, '') = '' AND k.updated_at = cv.created_at
+	titleSQL        = `(CASE WHEN k.confirm_by IS NOT NULL THEN COALESCE(k.origin->>'statement', '') ELSE COALESCE(a.name, '') END)`
+	reviewDueSQL    = `COALESCE(k.review_by <= CURRENT_DATE OR k.review_reason <> '' OR ` + checkFailingSQL + `, false)`
+	checkFailingSQL = `EXISTS (SELECT 1 FROM knowledge_checks kc WHERE kc.entry_id = k.asset_id AND kc.state = 'false')`
+	asConfirmedSQL  = `(a.name = k.origin->>'statement' AND COALESCE(a.user_description, a.description, '') = '' AND k.updated_at = cv.created_at
 		AND NOT EXISTS (SELECT 1 FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn AND dp.content IS DISTINCT FROM a.name))`
 	confirmedSQL = `(SELECT json_build_object('by', cv.changed_by, 'at', cv.created_at) FROM knowledge_status_events cv
 		WHERE cv.asset_id = k.asset_id AND (k.origin IS NULL OR ` + asConfirmedSQL + `) AND knowledge_state_rank(cv.to_status) = 0 AND k.state_rank = 0 ORDER BY cv.id DESC LIMIT 1)`
@@ -412,16 +421,20 @@ const (
 // readableSQL is whether the entry named by an alias may be handed to a model.
 func readableSQL(k string) string {
 	return strings.ReplaceAll(`(k.state_rank = 0 AND (k.effective_from IS NULL OR k.effective_from <= CURRENT_DATE) AND k.review_reason = ''
-		AND NOT EXISTS (SELECT 1 FROM knowledge_checks kc WHERE kc.entry_id = k.asset_id AND kc.state = 'false'))`, "k.", k+".")
+		AND NOT `+checkFailingSQL+`)`, "k.", k+".")
 }
 
 const refSQL = `json_build_object('id', x.id, 'name', COALESCE(x.name, ''), 'type', x.type, 'mrn', COALESCE(x.mrn, ''), 'provider', COALESCE(x.providers[1], ''), 'status', COALESCE(xk.status, ''))`
 
-// ruleMatchesSQL counts the assets a rule r covers, stopping at MatchLimit.
-var ruleMatchesSQL = fmt.Sprintf(`(SELECT COUNT(*) FROM (SELECT 1 FROM assets m WHERE NOT m.is_stub AND m.id <> r.entry_id AND CASE r.selector_type
+// selectorMatchesSQL is whether an asset m is one the selector of r chooses, for a rule or a check.
+const selectorMatchesSQL = `CASE r.selector_type
 	WHEN 'tag' THEN m.tags @> ARRAY[r.selector_value]
 	WHEN 'type' THEN lower(m.type) = r.selector_value
-	ELSE EXISTS (SELECT 1 FROM unnest(m.providers) p WHERE lower(p) = r.selector_value) END LIMIT %d) c)`, MatchLimit)
+	WHEN 'asset' THEN m.id = r.selector_value
+	ELSE EXISTS (SELECT 1 FROM unnest(m.providers) p WHERE lower(p) = r.selector_value) END`
+
+// ruleMatchesSQL counts the assets a rule r covers, stopping at MatchLimit.
+var ruleMatchesSQL = fmt.Sprintf(`(SELECT COUNT(*) FROM (SELECT 1 FROM assets m WHERE NOT m.is_stub AND m.id <> r.entry_id AND %s LIMIT %d) c)`, selectorMatchesSQL, MatchLimit)
 
 func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, error) {
 	var (
@@ -429,7 +442,7 @@ func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, e
 		fields, supersedes, lastChange    []byte
 		supersededBy, links, rules        []byte
 		status, updatedBy, lastReviewedBy *string
-		origin, confirmed                 []byte
+		origin, confirmed, checks         []byte
 	)
 	err := r.db.QueryRow(ctx, `
 		SELECT k.status, k.fields, k.effective_from::text, k.review_by::text, `+reviewDueSQL+`,
@@ -447,12 +460,13 @@ func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, e
 		       (SELECT json_build_object('from', ev.from_status, 'to', ev.to_status, 'note', ev.note, 'defaulted', ev.defaulted,
 		                                 'by', ev.changed_by, 'at', ev.created_at)
 		        FROM knowledge_status_events ev WHERE ev.asset_id = a.id ORDER BY ev.id DESC LIMIT 1),
-		       k.origin, k.confirm_by::text, COALESCE(k.review_reason, ''), `+confirmedSQL+`
+		       k.origin, k.confirm_by::text, COALESCE(k.review_reason, ''), `+confirmedSQL+`,
+		       (SELECT json_agg(`+checkSQL+` ORDER BY c.created_at, c.id) FROM knowledge_checks c WHERE c.entry_id = a.id)
 		FROM assets a
 		LEFT JOIN knowledge_entries k ON k.asset_id = a.id
 		WHERE a.id = $1`, assetID).Scan(&status, &fields, &e.EffectiveFrom, &e.ReviewBy, &e.ReviewDue,
 		&e.LastReviewedAt, &lastReviewedBy, &supersedes, &supersededBy, &links, &e.LinkCount, &rules, &updatedBy, &e.UpdatedAt, &lastChange,
-		&origin, &e.ConfirmBy, &e.ReviewReason, &confirmed)
+		&origin, &e.ConfirmBy, &e.ReviewReason, &confirmed, &checks)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -494,6 +508,11 @@ func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, e
 	if len(confirmed) > 0 {
 		if err := json.Unmarshal(confirmed, &e.Confirmed); err != nil {
 			return nil, fmt.Errorf("decoding who confirmed the entry: %w", err)
+		}
+	}
+	if len(checks) > 0 {
+		if err := json.Unmarshal(checks, &e.Checks); err != nil {
+			return nil, fmt.Errorf("decoding the entry's checks: %w", err)
 		}
 	}
 	e.Status = deref(status)
@@ -691,7 +710,7 @@ func (r *PostgresRepository) MarkReviewed(ctx context.Context, assetID string, r
 const summaryColumns = `
 	a.id, ` + titleSQL + `, COALESCE(NULLIF(a.user_description, ''), a.description, ''), COALESCE(a.mrn, ''), a.type,
 	COALESCE(k.status, ''), k.effective_from::text, k.review_by::text, ` + reviewDueSQL + `,
-	k.confirm_by IS NOT NULL, COALESCE(k.review_reason, ''), ` + confirmedSQL + `,
+	k.confirm_by IS NOT NULL, COALESCE(k.review_reason, ''), ` + checkFailingSQL + `, ` + confirmedSQL + `,
 	COALESCE((SELECT json_agg(json_build_object(
 	             'id', COALESCE(u.id::text, t.id::text),
 	             'name', COALESCE(u.name, t.name, ''),
@@ -712,7 +731,7 @@ type summaryScanner struct {
 
 func (sc *summaryScanner) targets(extra ...any) []any {
 	return append([]any{&sc.s.AssetID, &sc.s.Name, &sc.s.Summary, &sc.s.MRN, &sc.typ, &sc.s.Status, &sc.s.EffectiveFrom,
-		&sc.s.ReviewBy, &sc.s.ReviewDue, &sc.s.Suggested, &sc.s.ReviewReason, &sc.conf, &sc.owners, &sc.s.UpdatedAt}, extra...)
+		&sc.s.ReviewBy, &sc.s.ReviewDue, &sc.s.Suggested, &sc.s.ReviewReason, &sc.s.CheckFailing, &sc.conf, &sc.owners, &sc.s.UpdatedAt}, extra...)
 }
 
 func (sc *summaryScanner) summary(now time.Time) (Summary, error) {

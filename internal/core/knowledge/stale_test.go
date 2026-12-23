@@ -201,7 +201,8 @@ func TestFlagKeepsTheFirstReason(t *testing.T) {
 
 type flagger struct {
 	Service
-	looked chan string
+	looked  chan string
+	checked chan string
 }
 
 func (f *flagger) FlagStale(_ context.Context, id string) (int, error) {
@@ -211,11 +212,16 @@ func (f *flagger) FlagStale(_ context.Context, id string) (int, error) {
 
 func (f *flagger) ExpireUnconfirmed(context.Context, time.Time) (int, error) { return 0, nil }
 
+func (f *flagger) EvaluateChecks(_ context.Context, id string) error {
+	f.checked <- id
+	return nil
+}
+
 func TestUpkeepLooksOnceForManyChanges(t *testing.T) {
 	_, _, db := seed(t)
-	f := &flagger{looked: make(chan string, 100)}
+	f := &flagger{looked: make(chan string, 100), checked: make(chan string, 1000)}
 	u := NewUpkeep(f, db)
-	u.settle = 50 * time.Millisecond
+	u.settle, u.checkEvery = 50*time.Millisecond, 50*time.Millisecond
 	u.Start(t.Context())
 	a := &asset.Asset{ID: "t1"}
 	for range 20 {
@@ -230,6 +236,13 @@ func TestUpkeepLooksOnceForManyChanges(t *testing.T) {
 	}
 	u.AssetDeleted(t.Context(), &asset.Asset{ID: "t3"})
 	assert.Equal(t, "t3", <-f.looked)
+	for len(f.checked) > 0 {
+		<-f.checked
+	}
+	u.AssetUpdated(t.Context(), &asset.Asset{ID: "t4"}, []string{asset.FieldTags})
+	assert.Empty(t, <-f.checked, "a tag may make a check true or false")
+	time.Sleep(3 * u.checkEvery)
+	assert.Empty(t, f.checked, "and then nothing changes")
 	u.Stop()
 	assert.Empty(t, f.looked, "a change of tags is no reason to look")
 	require.NoError(t, u.run(context.Background()))
