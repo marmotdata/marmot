@@ -86,8 +86,9 @@ func readTurnAt(now time.Time, tables *noteTables, asked string, queries ...ranQ
 		if texts != nil {
 			b.WriteString("\nColumns with empty text, shown as an empty cell: " + strings.Join(texts, ", ") + "\n")
 		}
-		card, _ = queryCard("tools", q.statement, b.String())
-		note = rows.readQuery(context.Background(), nil, card, q.statement, b.String())
+		result := rowsOf(b.String())
+		card = result.card("tools", q.statement)
+		note = rows.readQuery(context.Background(), nil, card, q.statement, result)
 		card.read = numbersIn(b.String())
 		rows.cards = append(rows.cards, card)
 	}

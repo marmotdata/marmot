@@ -13,6 +13,12 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// rowsOf is a query_data result a test wrote, as rows.
+func rowsOf(text string) *queryResult {
+	q, _ := readResult(text)
+	return q
+}
+
 func TestAQueryResultBecomesACard(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("# Query result: 7 row(s), truncated at the row limit\n\n| name | note |\n| --- | --- |\n")
@@ -20,21 +26,22 @@ func TestAQueryResultBecomesACard(t *testing.T) {
 		fmt.Fprintf(&b, "| cart%d | a \\| b |\n", i)
 	}
 	b.WriteString("\n## What the catalog says about the tables read\n\n- **carts** (Table)\n")
-	card, ok := queryCard("shop", "SELECT name, note FROM carts", b.String())
+	q, ok := readResult(b.String())
 	if !ok {
 		t.Fatal("not read")
 	}
+	card := q.card("shop", "SELECT name, note FROM carts")
 	if card.RowCount != 7 || !card.Truncated || card.Source != "shop" || len(card.Rows) != cardRows {
 		t.Fatalf("card = %+v", card)
 	}
 	if strings.Join(card.Columns, ",") != "name,note" || card.Rows[0][0] != "cart0" || card.Rows[0][1] != "a | b" {
 		t.Errorf("cells = %q %q", card.Columns, card.Rows[0])
 	}
-	if _, ok := queryCard("shop", "x", "Access denied: you may not read carts"); ok {
+	if _, ok := readResult("Access denied: you may not read carts"); ok {
 		t.Error("a refusal was read as a result")
 	}
-	if card, ok := queryCard("shop", "x", "# Query result: 0 row(s)\n\n| n |\n| --- |\n"); !ok || card.RowCount != 0 || len(card.Rows) != 0 {
-		t.Errorf("empty = %+v %v", card, ok)
+	if q, ok := readResult("# Query result: 0 row(s)\n\n| n |\n| --- |\n"); !ok || q.card("shop", "x").RowCount != 0 || len(q.card("shop", "x").Rows) != 0 {
+		t.Errorf("empty = %+v %v", q, ok)
 	}
 }
 
@@ -155,8 +162,8 @@ func TestFiguresReachTheModelAsTheirValues(t *testing.T) {
 		"| S3 | 34.20 | -0.0000067483 | 2026-11-30 | 77 |\n" +
 		"| RDS \\| Aurora | 0.86 | 0.123457 | 12.5 | v1.2.3 |\n" +
 		"\n## What the catalog says about the tables read\n\n- **aws_daily**: rounds 0.1234567891 · `mrn://table/clickhouse/costs.aws_daily`\n"
-	if got := cleanFigures(in, cardDisplay{}); got != want {
-		t.Errorf("cleanFigures =\n%s\nwant\n%s", got, want)
+	if got := rowsOf(in).text(cardDisplay{}); got != want {
+		t.Errorf("text =\n%s\nwant\n%s", got, want)
 	}
 }
 
@@ -168,12 +175,12 @@ func TestNoiseIsJudgedAgainstItsColumn(t *testing.T) {
 	want := "# Query result: 2 row(s)\n\n| service | total | id |\n| --- | --- | --- |\n" +
 		"| EC2 | 184900.25 | 12345678901234567890 |\n" +
 		"| S3 | 0 | 3 |\n"
-	if got := cleanFigures(in, cardDisplay{}); got != want {
-		t.Errorf("cleanFigures =\n%s\nwant\n%s", got, want)
+	if got := rowsOf(in).text(cardDisplay{}); got != want {
+		t.Errorf("text =\n%s\nwant\n%s", got, want)
 	}
 	single := "# Query result: 1 row(s)\n\n**daily_spend**: 30.979999999999997\n\n| daily_spend |\n| --- |\n| 30.979999999999997 |\n"
-	if got := cleanFigures(single, cardDisplay{}); got != "# Query result: 1 row(s)\n\n**daily_spend**: 30.98\n\n| daily_spend |\n| --- |\n| 30.98 |\n" {
-		t.Errorf("cleanFigures = %q", got)
+	if got := rowsOf(single).text(cardDisplay{}); got != "# Query result: 1 row(s)\n\n**daily_spend**: 30.98\n\n| daily_spend |\n| --- |\n| 30.98 |\n" {
+		t.Errorf("text = %q", got)
 	}
 }
 
@@ -233,19 +240,19 @@ func TestMoneyReachesTheModelToTheCent(t *testing.T) {
 	result := "# Query result: 2 row(s)\n\n| service | total | n |\n| --- | --- | --- |\n| EC2 | 141.3449999 | 3 |\n| S3 | -9.69e-08 | 4 |\n"
 	for _, d := range []cardDisplay{{value: "total", format: "currency"}, {value: "total", unit: "USD"}, {value: "total", format: "number", unit: "gbp"}} {
 		want := "| EC2 | 141.34 | 3 |\n| S3 | 0.00 | 4 |\n"
-		if got := cleanFigures(result, d); !strings.HasSuffix(got, want) {
-			t.Errorf("%+v: cleanFigures = %q", d, got)
+		if got := rowsOf(result).text(d); !strings.HasSuffix(got, want) {
+			t.Errorf("%+v: text = %q", d, got)
 		}
 	}
 	// A measure is not money, nor is a value the model said is something else, nor a column the format is not for
 	for _, d := range []cardDisplay{{value: "total", format: "number", unit: "min"}, {value: "total", format: "percent", unit: "USD"}, {value: "service", format: "currency"}} {
-		if got := cleanFigures(result, d); !strings.HasSuffix(got, "| EC2 | 141.345 | 3 |\n| S3 | 0 | 4 |\n") {
-			t.Errorf("%+v: cleanFigures = %q", d, got)
+		if got := rowsOf(result).text(d); !strings.HasSuffix(got, "| EC2 | 141.345 | 3 |\n| S3 | 0 | 4 |\n") {
+			t.Errorf("%+v: text = %q", d, got)
 		}
 	}
 	single := "# Query result: 1 row(s)\n\n**total**: 405.682\n\n| total |\n| --- |\n| 405.682 |\n"
-	if got := cleanFigures(single, (&QueryCard{Columns: []string{"total"}, Unit: "USD"}).display()); got != "# Query result: 1 row(s)\n\n**total**: 405.68\n\n| total |\n| --- |\n| 405.68 |\n" {
-		t.Errorf("cleanFigures = %q", got)
+	if got := rowsOf(single).text((&QueryCard{Columns: []string{"total"}, Unit: "USD"}).display()); got != "# Query result: 1 row(s)\n\n**total**: 405.68\n\n| total |\n| --- |\n| 405.68 |\n" {
+		t.Errorf("text = %q", got)
 	}
 }
 
@@ -355,9 +362,15 @@ func TestAColumnOfDaysIsWrittenAsDays(t *testing.T) {
 			table("| 2026-11-02T00:00:00Z | 65 |", "| 2026-11-09T00:00:00Z | 65 |"),
 			table("| 2026-11-02T00:00:00Z | 65 |", "| 2026-11-09T00:00:00Z | 65 |"),
 		},
+		"the same moment in a column of times": {
+			table("| 2026-09-28T01:00:00+01:00 | 2026-09-28T01:00:00+01:00 |", "| 2026-10-26T09:30:00Z | 2026-10-26T00:00:00Z |"),
+			table("| 2026-09-28T01:00:00+01:00 | 2026-09-28 |", "| 2026-10-26T09:30:00Z | 2026-10-26 |"),
+		},
 		"no rows": {table(), table()},
 	} {
-		if got := wholeDays(c.in); got != c.want {
+		q := rowsOf(c.in)
+		q.wholeDays()
+		if got := q.text(cardDisplay{}); got != c.want {
 			t.Errorf("%s: %s", name, got)
 		}
 	}

@@ -115,8 +115,8 @@ func (e *evidence) counted(v any) {
 func (e *evidence) queried(text string) {
 	text = strings.TrimSpace(dataTagLine.ReplaceAllString(text, ""))
 	e.said(text)
-	columns, rows, whole := resultTable(text)
-	e.tabled(columns, rows, whole)
+	q, _ := readResult(text)
+	e.tabled(q.columns, q.rows, q.whole)
 }
 
 func (e *evidence) tabled(columns []string, rows [][]string, whole bool) {

@@ -2196,33 +2196,29 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				Statement string `json:"statement"`
 			}
 			_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // it was read once already to check the statement
-			columns, _, _ := resultTable(text)
-			from = s.queryOrigin(ctx, c, in.Source, in.Statement, columns, isErr)
+			q, ok := readResult(text)
+			from = s.queryOrigin(ctx, c, in.Source, in.Statement, q.columns, isErr)
 			// What the model is told of the result goes after it, and the result gives way to it when the whole is too long for the model: a long result once cut off the note on what its chart drew and the totals in it, and the model added up the rows it could see
 			var notes string
 			var card *QueryCard
 			if !isErr {
-				text = wholeDays(text)
 				// The rows are shown on a card, which the model is told not to repeat as a table
-				var ok bool
-				if card, ok = queryCard(in.Source, in.Statement, text); ok {
+				if ok {
+					q.wholeDays()
+					card = q.card(in.Source, in.Statement)
 					card.Format, card.Unit = cardFormat(call.Input)
 					money := isCurrency(card.Unit) || card.Format == "currency"
 					if isCurrency(card.Unit) && !rows.read.givesCurrency(card.Unit, currencySources(in.Statement, text)) {
 						card.Unit = ""
 					}
-					card.Chart = cardChart(call.Input, text, s.now())
-					columns, all, _ := resultTable(text)
-					notes = chartNote(card.Chart, card.display()) + currentPeriodNote(in.Statement, card) + cancelledNote(in.Statement, columns, all, card.display())
-					notes += rows.readQuery(ctx, tr, card, in.Statement, text)
+					card.Chart = cardChart(call.Input, q, s.now())
+					notes = chartNote(card.Chart, card.display()) + currentPeriodNote(in.Statement, card) + cancelledNote(in.Statement, q.columns, q.rows, card.display())
+					notes += rows.readQuery(ctx, tr, card, in.Statement, q)
 					if money && card.currency() == "" {
 						notes += noCurrency
 					}
-					text = cleanFigures(text, card.display())
+					text = q.text(card.display())
 					rows.cards = append(rows.cards, card)
-				} else {
-					card = nil
-					text = cleanFigures(text, cardDisplay{})
 				}
 			}
 			notes += rows.tableNote(ctx, tr, in.Source, in.Statement, text, isErr)

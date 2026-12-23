@@ -64,22 +64,8 @@ func (h *heldValues) add(v string) {
 	}
 }
 
-// emptyCells is what a query_data result says the empty cells of a column are, NULL or an empty text. Both are set for a column with some of each, and neither when the result does not say.
-func emptyCells(result, column string) (null, text bool) {
-	name := "`" + strings.ReplaceAll(column, "`", "'") + "`"
-	for line := range strings.SplitSeq(result, "\n") {
-		if list, ok := strings.CutPrefix(line, "Columns with NULL, shown as an empty cell: "); ok {
-			null = null || strings.Contains(list, name)
-		}
-		if list, ok := strings.CutPrefix(line, "Columns with empty text, shown as an empty cell: "); ok {
-			text = text || strings.Contains(list, name)
-		}
-	}
-	return null, text
-}
-
 // readQuery reads the statement of a query that ran and what its result shows of the columns it lists, and gives what the model is to check, to go beside the result.
-func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard, statement, result string) string {
+func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard, statement string, q *queryResult) string {
 	selects, ok := readSQL(statement)
 	if !ok {
 		return ""
@@ -93,8 +79,8 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 			}
 		}
 	}
-	columns, rows, whole := resultTable(result)
-	r.learn(result, columns, rows, whole)
+	columns, rows := q.columns, q.rows
+	r.learn(q)
 	for _, s := range selects {
 		r.fixed = append(r.fixed, r.periods(s, t.asked)...)
 	}
@@ -102,7 +88,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 	r.fixed = append(r.fixed, r.unread(ctx, tr, t.asked)...)
 	r.fixed = append(r.fixed, r.ungrouped(t.asked, rows)...)
 	r.fixed = append(r.fixed, r.unnamed(ctx, tr, t.asked, columns, rows)...)
-	r.fixed = append(r.fixed, r.stale(t.asked, t.now, columns, rows, whole)...)
+	r.fixed = append(r.fixed, r.stale(t.asked, t.now, columns, rows, q.whole)...)
 	card.reading = r
 	found := card.doubts()
 	// What a look at a column's values shows is wrong with an earlier query is said beside that look
@@ -254,7 +240,7 @@ func (t *turnRows) sawValue(v string) bool {
 }
 
 // learn notes what the result shows of the columns it lists: every value of a column when the statement reads one table with no filter or limit and the result is whole. A filter on a value that found rows shows that the column holds it.
-func (r *reading) learn(result string, columns []string, rows [][]string, whole bool) {
+func (r *reading) learn(q *queryResult) {
 	s := r.selects[0]
 	if len(r.selects) == 1 && !r.empty {
 		for _, t := range s.where.always() {
@@ -271,15 +257,15 @@ func (r *reading) learn(result string, columns []string, rows [][]string, whole 
 			return
 		}
 		listed = nil
-		for _, name := range columns {
+		for _, name := range q.columns {
 			listed = append(listed, selectItem{column: &columnRef{name: name}})
 		}
 	}
-	if len(listed) != len(columns) {
+	if len(listed) != len(q.columns) {
 		return
 	}
 	looked := len(r.selects) == 1 && len(s.tables) == 1 && s.where == nil && (s.grouped || s.distinct)
-	whole = whole && len(r.selects) == 1 && len(s.tables) == 1 && s.where == nil && !s.limited && !s.having && !s.nested && !s.partial
+	whole := q.whole && len(r.selects) == 1 && len(s.tables) == 1 && s.where == nil && !s.limited && !s.having && !s.nested && !s.partial
 	count := slices.IndexFunc(listed, func(it selectItem) bool { return it.countsAll })
 	for i, it := range listed {
 		if it.column == nil {
@@ -290,8 +276,8 @@ func (r *reading) learn(result string, columns []string, rows [][]string, whole 
 			continue
 		}
 		h := r.held(table, it.column.name)
-		null, text := emptyCells(result, columns[i])
-		for _, row := range rows {
+		null, text := q.empty(q.columns[i])
+		for _, row := range q.rows {
 			if i >= len(row) {
 				continue
 			}

@@ -87,52 +87,12 @@ var chartProperty = map[string]any{
 	"required": []string{"kind"},
 }
 
-// resultTable is every row of a query_data result's table, trimmed and unescaped, and whether they are all the rows the query returned.
-func resultTable(result string) (columns []string, rows [][]string, complete bool) {
-	lines := strings.Split(result, "\n")
-	head, ok := strings.CutPrefix(strings.TrimSpace(lines[0]), "# Query result: ")
-	if !ok {
-		return nil, nil, false
-	}
-	count, rest, _ := strings.Cut(head, " ")
-	n, err := strconv.Atoi(count)
-	if err != nil {
-		return nil, nil, false
-	}
-	// The result says so when it left rows out to stay readable
-	more := strings.Contains(result, "more rows not shown to keep this answer readable")
-	table := 0
-	for _, line := range lines[1:] {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "|") {
-			if table > 0 {
-				break
-			}
-			continue
-		}
-		table++
-		cells := splitCells(line)
-		for i := range cells {
-			cells[i] = strings.TrimSpace(cells[i])
-		}
-		switch table {
-		case 1:
-			columns = cells
-		case 2:
-		default:
-			rows = append(rows, cells)
-		}
-	}
-	return columns, rows, !more && !strings.Contains(rest, "truncated") && len(rows) == n
-}
-
 // cardChart is the chart for a query_data result: the model's suggestion when it fits the rows, otherwise the one their shape calls for, or nil for none. now finds a period that is not over yet.
-func cardChart(input json.RawMessage, result string, now time.Time) *Chart {
-	columns, rows, complete := resultTable(result)
-	if len(columns) == 0 || len(rows) < 2 {
+func cardChart(input json.RawMessage, q *queryResult, now time.Time) *Chart {
+	if len(q.columns) == 0 || len(q.rows) < 2 {
 		return nil
 	}
-	t := chartTable{columns: columns, rows: rows, complete: complete, now: now}
+	t := chartTable{columns: q.columns, rows: q.rows, complete: q.whole, now: now}
 	var in struct {
 		Chart *chartHint `json:"chart"`
 	}

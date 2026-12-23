@@ -91,7 +91,7 @@ func TestTheChartFollowsTheShapeOfTheRows(t *testing.T) {
 		{"a refusal", "Access denied", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			chart := cardChart(json.RawMessage(`{"statement":"x"}`), c.result, chartNow)
+			chart := cardChart(json.RawMessage(`{"statement":"x"}`), rowsOf(c.result), chartNow)
 			switch {
 			case c.kind == "" && chart != nil:
 				t.Errorf("chart = %+v, want none", chart)
@@ -106,15 +106,15 @@ func TestTheChartFollowsTheShapeOfTheRows(t *testing.T) {
 func TestAnIncompleteResultDrawsNoLine(t *testing.T) {
 	full := result("day,usage_usd", days(chartNow.AddDate(0, 0, -1), 10, "2006-01-02")...)
 	cut := strings.Replace(full, "row(s)", "row(s), truncated at the row limit", 1)
-	if c := cardChart(nil, cut, chartNow); c != nil {
+	if c := cardChart(nil, rowsOf(cut), chartNow); c != nil {
 		t.Errorf("truncated: %+v", c)
 	}
 	short := strings.Replace(full, "10 row(s)", "12 row(s)", 1)
-	if c := cardChart(nil, short, chartNow); c != nil {
+	if c := cardChart(nil, rowsOf(short), chartNow); c != nil {
 		t.Errorf("rows missing: %+v", c)
 	}
 	hidden := strings.Replace(full, "\n## What", "\n[2 more rows not shown to keep this answer readable. Aggregate in SQL.]\n\n## What", 1)
-	if c := cardChart(nil, hidden, chartNow); c != nil {
+	if c := cardChart(nil, rowsOf(hidden), chartNow); c != nil {
 		t.Errorf("rows not shown: %+v", c)
 	}
 }
@@ -126,7 +126,7 @@ func TestALineLeavesOutTheDayNotOver(t *testing.T) {
 	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
 		rows[i], rows[j] = rows[j], rows[i]
 	}
-	c := cardChart(nil, result("day,usage_usd", rows...), chartNow)
+	c := cardChart(nil, rowsOf(result("day,usage_usd", rows...)), chartNow)
 	if c == nil || c.Kind != ChartLine || c.Partial != "2026-12-11" || len(c.Rows) != 7 {
 		t.Fatalf("chart = %+v", c)
 	}
@@ -138,14 +138,14 @@ func TestALineLeavesOutTheDayNotOver(t *testing.T) {
 	}
 
 	month := result("month,usage_usd", "2026-09-01,10", "2026-10-01,12", "2026-11-01,9", "2026-12-01,3")
-	if c := cardChart(nil, month, chartNow); c != nil {
+	if c := cardChart(nil, rowsOf(month), chartNow); c != nil {
 		t.Errorf("three whole months drew a line: %+v", c)
 	}
 	month = result("month,usage_usd", "2026-08-01,10", "2026-09-01,10", "2026-10-01,12", "2026-11-01,9", "2026-12-01,3")
-	if c := cardChart(nil, month, chartNow); c == nil || c.Partial != "2026-12-01" || len(c.Rows) != 4 {
+	if c := cardChart(nil, rowsOf(month), chartNow); c == nil || c.Partial != "2026-12-01" || len(c.Rows) != 4 {
 		t.Errorf("month = %+v", c)
 	}
-	done := cardChart(nil, result("day,usage_usd", days(chartNow.AddDate(0, 0, -1), 8, "2006-01-02")...), chartNow)
+	done := cardChart(nil, rowsOf(result("day,usage_usd", days(chartNow.AddDate(0, 0, -1), 8, "2006-01-02")...)), chartNow)
 	if done == nil || done.Partial != "" || len(done.Rows) != 8 {
 		t.Errorf("finished days = %+v", done)
 	}
@@ -153,11 +153,11 @@ func TestALineLeavesOutTheDayNotOver(t *testing.T) {
 
 // A ranking is sorted largest first; past eight bars, the smallest fold into one bar whose value is their sum.
 func TestARankingFoldsItsSmallestBars(t *testing.T) {
-	c := cardChart(nil, result("service,usage_usd", "S3,12.5", "EC2,929.4", "RDS,80"), chartNow)
+	c := cardChart(nil, rowsOf(result("service,usage_usd", "S3,12.5", "EC2,929.4", "RDS,80")), chartNow)
 	if c == nil || c.Rows[0][0] != "EC2" || c.Rows[2][0] != "S3" || c.Other != nil {
 		t.Fatalf("chart = %+v", c)
 	}
-	c = cardChart(nil, result("service,usage_usd", services(11, func(i int) float64 { return float64(11-i) + 0.1 })...), chartNow)
+	c = cardChart(nil, rowsOf(result("service,usage_usd", services(11, func(i int) float64 { return float64(11-i) + 0.1 })...)), chartNow)
 	if c == nil || len(c.Rows) != foldAfter || c.Other == nil || c.Other.Count != 4 || c.Other.Value != "10.4" {
 		t.Fatalf("folded = %+v %+v", c, c.Other)
 	}
@@ -183,7 +183,7 @@ func TestTheModelsChartIsCheckedAgainstTheRows(t *testing.T) {
 		{"none, which a series of days fits", `{"chart":{"kind":"none"}}`, line, ChartLine, "usage_usd"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			chart := cardChart(json.RawMessage(c.input), c.result, chartNow)
+			chart := cardChart(json.RawMessage(c.input), rowsOf(c.result), chartNow)
 			switch {
 			case c.kind == "" && chart != nil:
 				t.Errorf("chart = %+v, want none", chart)
@@ -251,17 +251,17 @@ func TestTheChartIsStoredWithTheCard(t *testing.T) {
 
 // The note asks for the answer in words beside the chart, and for a ranking gives the total the card shows and the largest, as the result rounds them
 func TestTheChartNoteAsksForTheAnswerInWords(t *testing.T) {
-	c := cardChart(nil, result("service,usage_usd", "Amazon S3,12.50", "Amazon Elastic Compute Cloud - Compute,190.2500000001", "Amazon RDS,80.2"), chartNow)
+	c := cardChart(nil, rowsOf(result("service,usage_usd", "Amazon S3,12.50", "Amazon Elastic Compute Cloud - Compute,190.2500000001", "Amazon RDS,80.2")), chartNow)
 	note := chartNote(c, cardDisplay{value: "usage_usd", format: "currency"})
 	for _, want := range []string{"never only that it is in the chart", "the total, 282.95", "the largest, Amazon Elastic Compute Cloud - Compute at 190.25", "Do not list the rows again."} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note lacks %q: %s", want, note)
 		}
 	}
-	if note := chartNote(cardChart(nil, result("service,avg_latency_ms", "a,12", "b,30"), chartNow), cardDisplay{}); strings.Contains(note, "total") || !strings.Contains(note, "the largest, b at 30") {
+	if note := chartNote(cardChart(nil, rowsOf(result("service,avg_latency_ms", "a,12", "b,30")), chartNow), cardDisplay{}); strings.Contains(note, "total") || !strings.Contains(note, "the largest, b at 30") {
 		t.Errorf("an average has no total: %s", note)
 	}
-	if note := chartNote(cardChart(nil, result("service,share", "a,0.5", "b,0.5"), chartNow), cardDisplay{value: "share", format: "percent"}); strings.Contains(note, "total") {
+	if note := chartNote(cardChart(nil, rowsOf(result("service,share", "a,0.5", "b,0.5")), chartNow), cardDisplay{value: "share", format: "percent"}); strings.Contains(note, "total") {
 		t.Errorf("a percentage has no total: %s", note)
 	}
 	var rows []string
@@ -269,11 +269,11 @@ func TestTheChartNoteAsksForTheAnswerInWords(t *testing.T) {
 		day := chartNow.AddDate(0, 0, -4+i).Format("2006-01-02")
 		rows = append(rows, day+",EC2,"+[]string{"18.1", "18.2", "17.9", "18.0000000001"}[i], day+",S3,1.1")
 	}
-	multiples := chartNote(cardChart(nil, result("day,service,usage_usd", rows...), chartNow), cardDisplay{value: "usage_usd", format: "currency"})
+	multiples := chartNote(cardChart(nil, rowsOf(result("day,service,usage_usd", rows...)), chartNow), cardDisplay{value: "usage_usd", format: "currency"})
 	if !strings.Contains(multiples, "Each service's total over the span the chart draws, largest first: EC2 72.20, S3 4.40.") {
 		t.Errorf("multiples note = %s", multiples)
 	}
-	line := chartNote(cardChart(nil, result("day,usage_usd", days(chartNow.AddDate(0, 0, -1), 8, "2006-01-02")...), chartNow), cardDisplay{})
+	line := chartNote(cardChart(nil, rowsOf(result("day,usage_usd", days(chartNow.AddDate(0, 0, -1), 8, "2006-01-02")...)), chartNow), cardDisplay{})
 	if !strings.Contains(line, "never only that it is in the chart") || strings.Contains(line, "largest") {
 		t.Errorf("line note = %s", line)
 	}
@@ -287,7 +287,7 @@ func TestValuesThatAllReadAsZeroDrawNoChart(t *testing.T) {
 		rows = append(rows, chartNow.AddDate(0, 0, -6+i).Format("2006-01-02")+","+v)
 	}
 	for _, in := range []string{`{"unit":"USD"}`, `{"format":"number"}`, `{"format":"currency","chart":{"kind":"line","x":"day","y":"total"}}`} {
-		if c := cardChart(json.RawMessage(in), result("day,total", rows...), chartNow); c != nil {
+		if c := cardChart(json.RawMessage(in), rowsOf(result("day,total", rows...)), chartNow); c != nil {
 			t.Errorf("%s: a chart of noise: %+v", in, c)
 		}
 	}
@@ -296,14 +296,14 @@ func TestValuesThatAllReadAsZeroDrawNoChart(t *testing.T) {
 	for i, v := range []string{"0.004", "0.003", "0.004", "0.002", "0.004"} {
 		small = append(small, chartNow.AddDate(0, 0, -6+i).Format("2006-01-02")+","+v)
 	}
-	if c := cardChart(json.RawMessage(`{"unit":"USD"}`), result("day,total", small...), chartNow); c != nil {
+	if c := cardChart(json.RawMessage(`{"unit":"USD"}`), rowsOf(result("day,total", small...)), chartNow); c != nil {
 		t.Errorf("money under half a cent drew %+v", c)
 	}
-	if c := cardChart(json.RawMessage(`{"format":"number"}`), result("day,total", small...), chartNow); c == nil {
+	if c := cardChart(json.RawMessage(`{"format":"number"}`), rowsOf(result("day,total", small...)), chartNow); c == nil {
 		t.Error("figures that are not money and not noise drew no chart")
 	}
 	rows[2] = chartNow.AddDate(0, 0, -4).Format("2006-01-02") + ",8.59"
-	if c := cardChart(json.RawMessage(`{"unit":"USD"}`), result("day,total", rows...), chartNow); c == nil {
+	if c := cardChart(json.RawMessage(`{"unit":"USD"}`), rowsOf(result("day,total", rows...)), chartNow); c == nil {
 		t.Error("a line with one real value drew no chart")
 	}
 }
@@ -351,7 +351,7 @@ func TestSmallMultiplesFoldTheSmallestSeries(t *testing.T) {
 			rows = append(rows, fmt.Sprintf("%s,service %02d,%g", day, s, float64(23-s)+float64(d)/100))
 		}
 	}
-	c := cardChart(json.RawMessage(`{"unit":"USD"}`), result("day,service,usage_usd", rows...), chartNow)
+	c := cardChart(json.RawMessage(`{"unit":"USD"}`), rowsOf(result("day,service,usage_usd", rows...)), chartNow)
 	if c == nil || c.Kind != ChartMultiples || c.Other == nil || c.Other.Count != 16 {
 		t.Fatalf("chart = %+v", c)
 	}
@@ -409,7 +409,7 @@ func TestNothingIsDrawnOfNumbersThatOnlyName(t *testing.T) {
 		"every wood in every season, by day": {`{}`, result("wood,season,visits", "N,dry,4", "N,wet,5", "S,dry,1", "S,wet,7", "E,dry,2"), ChartHeatmap, "wood", "visits"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := cardChart(json.RawMessage(tc.input), tc.result, chartNow)
+			c := cardChart(json.RawMessage(tc.input), rowsOf(tc.result), chartNow)
 			if tc.kind == "" {
 				if c != nil {
 					t.Fatalf("chart = %+v, want none", c)

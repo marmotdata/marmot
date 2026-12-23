@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Bounds on what a query card keeps: the first rows, enough to see the shape of the answer, with each cell cut short.
@@ -102,121 +101,21 @@ func withoutCardFormat(input json.RawMessage) json.RawMessage {
 	return out
 }
 
-// queryCard reads a query_data result, a heading with the row count and a markdown table, into a card. ok is false for anything else, such as a refusal.
-func queryCard(source, statement, result string) (*QueryCard, bool) {
-	lines := strings.Split(result, "\n")
-	if len(lines) == 0 {
-		return nil, false
-	}
-	head, ok := strings.CutPrefix(strings.TrimSpace(lines[0]), "# Query result: ")
-	if !ok {
-		return nil, false
-	}
-	count, rest, _ := strings.Cut(head, " ")
-	n, err := strconv.Atoi(count)
-	if err != nil {
-		return nil, false
-	}
-	card := &QueryCard{Source: truncate(source, maxPageField), Statement: truncate(statement, maxMessageRunes), RowCount: n, Truncated: strings.Contains(rest, "truncated"), Columns: []string{}, Rows: [][]string{}}
-	table := 0
-	for _, line := range lines[1:] {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "|") {
-			if table > 0 {
-				break
-			}
-			continue
+// card is the result as the person is shown it: its first rows, each cell cut to what a card keeps.
+func (q *queryResult) card(source, statement string) *QueryCard {
+	card := &QueryCard{Source: truncate(source, maxPageField), Statement: truncate(statement, maxMessageRunes), RowCount: q.count, Truncated: q.truncated, Columns: []string{}, Rows: [][]string{}}
+	cut := func(cells []string) []string {
+		kept := make([]string, 0, cardColumns)
+		for _, cell := range cells[:min(len(cells), cardColumns)] {
+			kept = append(kept, truncate(cell, cardCell))
 		}
-		table++
-		cells := tableCells(line)
-		switch {
-		case table == 1:
-			card.Columns = cells
-		case table == 2:
-			// the separator under the header
-		case len(card.Rows) < cardRows:
-			card.Rows = append(card.Rows, cells)
-		}
+		return kept
 	}
-	if len(card.Columns) > cardColumns {
-		card.Columns = card.Columns[:cardColumns]
-		for i, r := range card.Rows {
-			if len(r) > cardColumns {
-				card.Rows[i] = r[:cardColumns]
-			}
-		}
+	card.Columns = cut(q.columns)
+	for _, row := range q.rows[:min(len(q.rows), cardRows)] {
+		card.Rows = append(card.Rows, cut(row))
 	}
-	return card, true
-}
-
-// wholeDays writes a result's columns of days as days. A source gives DATE_TRUNC('week', ...) as midnight UTC, and a server in another time zone writes that as 01:00+01:00 for the summer half of the year, which reads as a time on the card and to the model.
-func wholeDays(result string) string {
-	lines := strings.Split(result, "\n")
-	var body []int
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "|") {
-			body = append(body, i)
-		} else if len(body) > 0 {
-			break
-		}
-	}
-	if len(body) < 3 {
-		return result
-	}
-	body = body[2:]
-	for c := range tableCells(strings.TrimSpace(lines[body[0]])) {
-		days, shifted := map[int][2]string{}, false
-		for _, i := range body {
-			cells := tableCells(strings.TrimSpace(lines[i]))
-			if c >= len(cells) || cells[c] == "" {
-				continue
-			}
-			at, err := time.Parse(time.RFC3339, cells[c])
-			if err != nil || !at.UTC().Equal(at.UTC().Truncate(24*time.Hour)) {
-				days = nil
-				break
-			}
-			_, offset := at.Zone()
-			shifted = shifted || offset != 0
-			days[i] = [2]string{cells[c], at.UTC().Format(time.DateOnly)}
-		}
-		if !shifted {
-			continue
-		}
-		for i, d := range days {
-			lines[i] = strings.Replace(lines[i], d[0], d[1], 1)
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-// tableCells splits one markdown table row on the pipes that are not escaped, and unescapes what is left, each cell cut to what a card keeps.
-func tableCells(line string) []string {
-	cells := splitCells(line)
-	for i, c := range cells {
-		cells[i] = truncate(c, cardCell)
-	}
-	return cells
-}
-
-// splitCells splits one markdown table row on the pipes that are not escaped, and unescapes what is left.
-func splitCells(line string) []string {
-	line = strings.TrimSuffix(strings.TrimPrefix(line, "|"), "|")
-	var cells []string
-	var cell strings.Builder
-	for i := 0; i < len(line); i++ {
-		switch {
-		case line[i] == '\\' && i+1 < len(line) && line[i+1] == '|':
-			cell.WriteByte('|')
-			i++
-		case line[i] == '|':
-			cells = append(cells, cell.String())
-			cell.Reset()
-		default:
-			cell.WriteByte(line[i])
-		}
-	}
-	return append(cells, cell.String())
+	return card
 }
 
 // How a query's figures are rounded, the same for the model as for the card the person sees (web/marmot/src/lib/assistant/querycard.ts, roundFigure and formatCell), so the two never tell different figures. The cases in testdata/figures.json hold both to it:
@@ -416,67 +315,6 @@ func roundSignificant(v float64, digits int) float64 {
 		return -r
 	}
 	return r
-}
-
-// cleanFigures is a query result as the model reads it, with each figure shown as the card shows it: money to the cent, 929.3999999999999 as 929.4, 1.5e+06 as 1500000 and noise as 0. gpt-oss repeated the noise to the person as the answer, and told $141.35 where the card showed $141.34. Only the single value and the table are read; the card keeps the values as the source gave them.
-func cleanFigures(result string, d cardDisplay) string {
-	lines := strings.Split(result, "\n")
-	start, end := -1, len(lines)
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if start < 0 && strings.HasPrefix(trimmed, "|") {
-			start = i
-		} else if start >= 0 && !strings.HasPrefix(trimmed, "|") {
-			end = i
-			break
-		}
-	}
-	head := len(lines)
-	if start >= 0 {
-		head = start
-	}
-	for i := range lines[:head] {
-		if m := singleFigure.FindStringSubmatch(lines[i]); m != nil {
-			v, ok := cellNumber(m[3])
-			if ok {
-				lines[i] = m[1] + figureAs(m[3], math.Abs(v), d.money(m[2], m[3]))
-			}
-		}
-	}
-	// The header and the line under it, then the rows
-	if start < 0 || end-start < 3 {
-		return strings.Join(lines, "\n")
-	}
-	header := splitCells(strings.TrimSpace(lines[start]))
-	for c := range header {
-		header[c] = strings.TrimSpace(header[c])
-	}
-	rows := make([][]string, 0, end-start-2)
-	var scales []float64
-	for _, line := range lines[start+2 : end] {
-		cells := splitCells(strings.TrimSpace(line))
-		for c := range cells {
-			cells[c] = strings.TrimSpace(cells[c])
-			for len(scales) <= c {
-				scales = append(scales, 0)
-			}
-			if v, ok := cellNumber(cells[c]); ok {
-				scales[c] = max(scales[c], math.Abs(v))
-			}
-		}
-		rows = append(rows, cells)
-	}
-	for r, cells := range rows {
-		for c := range cells {
-			column := ""
-			if c < len(header) {
-				column = header[c]
-			}
-			cells[c] = strings.ReplaceAll(figureAs(cells[c], scales[c], d.money(column, cells[c])), "|", "\\|")
-		}
-		lines[start+2+r] = "| " + strings.Join(cells, " | ") + " |"
-	}
-	return strings.Join(lines, "\n")
 }
 
 // cannotTell is an answer that says the figure is not to be had.

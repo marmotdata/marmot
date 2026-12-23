@@ -78,8 +78,9 @@ func TestAnEmptyCellNothingExplainsIsLeftToTheCatalogue(t *testing.T) {
 			{"SELECT " + name + ", count(*) AS n FROM " + table + " GROUP BY " + name, resultOf("| "+name+" | n |", "| --- | --- |", "| Ark | 3 |", "| Fen | 3 |", "|  | 5 |")},
 			{"SELECT count(*) AS n FROM " + table + " WHERE " + name + " <> 'Ark'", resultOf("| n |", "| --- |", "| 9 |")},
 		} {
-			card, _ = queryCard("tools", q.statement, q.result)
-			rows.readQuery(t.Context(), nil, card, q.statement, q.result)
+			result := rowsOf(q.result)
+			card = result.card("tools", q.statement)
+			rows.readQuery(t.Context(), nil, card, q.statement, result)
 			rows.cards = append(rows.cards, card)
 		}
 		if got := strings.Contains(card.basis(), "no value"); got != want {
@@ -226,8 +227,9 @@ func TestAColumnTooLongToListIsLookedAtOnce(t *testing.T) {
 		{look, "# Query result: 2 row(s), truncated at the row limit\n\n| branch_name | n |\n| --- | --- |\n| Clun | 1 |\n| Knighton | 1 |\n"},
 		{query, resultOf("| n |", "| --- |", "| 0 |")},
 	} {
-		card, _ := queryCard("tools", q.statement, q.result)
-		notes = append(notes, rows.readQuery(t.Context(), nil, card, q.statement, q.result))
+		result := rowsOf(q.result)
+		card := result.card("tools", q.statement)
+		notes = append(notes, rows.readQuery(t.Context(), nil, card, q.statement, result))
 		rows.cards = append(rows.cards, card)
 	}
 	if !strings.Contains(notes[0], "GROUP BY branch_name") || notes[1] != "" || notes[2] != "" {

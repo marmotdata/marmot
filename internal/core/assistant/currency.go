@@ -52,8 +52,8 @@ func aliased(statement, column string) bool {
 // currencySources is what a query's result says of its currency: the data, what the catalogue says of the tables and the columns' names, less those the model gave and the link that quotes its statement.
 func currencySources(statement, result string) string {
 	var b strings.Builder
-	columns, _, _ := resultTable(result)
-	for _, c := range columns {
+	q, _ := readResult(result)
+	for _, c := range q.columns {
 		if !aliased(statement, c) {
 			b.WriteString(c + "\n")
 		}
