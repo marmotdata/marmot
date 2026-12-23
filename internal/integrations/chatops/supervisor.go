@@ -30,7 +30,7 @@ const (
 type supervisor struct {
 	svc *Service
 	// How often it does things, shorter in tests.
-	try, extend, tick, reconcileEvery time.Duration
+	try, extend, tick, reconcileEvery, noticesEvery time.Duration
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -41,7 +41,7 @@ type supervisor struct {
 }
 
 func newSupervisor(svc *Service) *supervisor {
-	return &supervisor{svc: svc, try: leaseTry, extend: leaseExtend, tick: time.Second, reconcileEvery: reconcileEvery, connected: map[string][]string{}, changed: make(chan struct{}, 1)}
+	return &supervisor{svc: svc, try: leaseTry, extend: leaseExtend, tick: time.Second, reconcileEvery: reconcileEvery, noticesEvery: noticesEvery, connected: map[string][]string{}, changed: make(chan struct{}, 1)}
 }
 
 func (sv *supervisor) start(ctx context.Context) {
@@ -104,6 +104,9 @@ func (sv *supervisor) hold(ctx context.Context, until held) {
 	}()
 	log.Info().Msg("This replica listens to chat")
 	wg.Go(func() { sv.listen(lctx) })
+	if sv.svc.agents != nil && sv.svc.changes != nil {
+		wg.Go(func() { newNoticer(sv.svc).run(lctx, sv.noticesEvery) })
+	}
 
 	next := time.Now().Add(sv.extend)
 	ticker := time.NewTicker(sv.tick)

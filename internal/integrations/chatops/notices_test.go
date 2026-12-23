@@ -1,0 +1,465 @@
+package chatops
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/tasks"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/integrations/chat"
+)
+
+const secretResult = "Order `Blue` is late."
+
+// changes shows a change to whoever may read what agents did, and says that whoever may approve tools may approve it.
+type changes struct{ w *world }
+
+func (c changes) Get(ctx context.Context, by auth.Principal, id string) (*actions.Proposal, error) {
+	if !by.IsAdmin() && !by.HasPermission("tasks", "read") {
+		return nil, actions.ErrNotFound
+	}
+	p := &actions.Proposal{ID: id, Action: "restart_service", Target: "payments <!channel>", Source: "k8s", ApprovalReason: "it writes", ApprovalsRequired: 2, ExpiresAt: time.Now().Add(time.Hour)}
+	err := c.w.db.QueryRow(ctx, `SELECT status, COALESCE(task_id::text, ''), decided_by FROM task_action_proposals WHERE id = $1`, id).Scan(&p.Status, &p.TaskID, &p.DecidedBy)
+	if err != nil {
+		return nil, actions.ErrNotFound
+	}
+	if p.Status != actions.StatusPending {
+		p.Approvals = []actions.Approval{{Username: "ada"}}
+	}
+	p.CanApprove = by.HasPermission("tool", "approve")
+	return p, nil
+}
+
+// telling is a world with agents, whose service posts what they do when notice is called.
+type telling struct {
+	*world
+	conn *Connection
+	n    *noticer
+	task string
+}
+
+func newTelling(t *testing.T) *telling {
+	w := newWorld(t)
+	w.agents = tasks.NewService(tasks.Config{}, tasks.Deps{DB: w.db, Access: tasks.NewFlatAccess(w.users, nil, nil)})
+	w.changes, w.audience = changes{w}, auth.NewFlatAudience(w.db)
+	w.svc = w.service(w.conns, nil)
+	tl := &telling{world: w, conn: w.connect("one-a"), n: newNoticer(w.svc)}
+	tl.task = tl.agent("Late orders", w.alice)
+	return tl
+}
+
+// allRead lets everyone read what agents found.
+func (tl *telling) allRead() {
+	tl.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.name = 'user' AND p.name = 'read_tasks' ON CONFLICT DO NOTHING`)
+}
+
+func (tl *telling) agent(name string, owner *user.User) string {
+	tl.t.Helper()
+	var id string
+	require.NoError(tl.t, tl.db.QueryRow(tl.ctx, `
+		INSERT INTO tasks (name, description, prompt, enabled, trigger_type, cron, run_as_type, run_as_id, run_as_name, owner_user_id, max_steps, max_queries, max_rows, max_tokens, timeout_seconds, created_by, updated_by, updated_at)
+		VALUES ($1, '', 'Look for late orders.', TRUE, 'schedule', '0 9 * * *', 'user', $2::text, 'x', $2::uuid, 10, 5, 100, 100000, 60, 'x', 'x', NOW() - interval '1 hour') RETURNING id::text`, name, owner.ID).Scan(&id))
+	return id
+}
+
+func (tl *telling) ran(task, status, outcome string) string {
+	tl.t.Helper()
+	var result any
+	if outcome != "" {
+		result = `{"outcome":"` + outcome + `","summary":"x","template":"Order ` + "`Blue`" + ` is late.","figures":[],"tables":[],"queries":[]}`
+	}
+	problem := ""
+	if status != tasks.StatusSucceeded {
+		problem = "The step limit was *reached*."
+	}
+	var id string
+	require.NoError(tl.t, tl.db.QueryRow(tl.ctx, `
+		INSERT INTO task_runs (task_id, status, triggered_by, outcome, result, error, run_as_type, run_as_id, started_at, finished_at)
+		SELECT id, $2, 'schedule', $3, $4::jsonb, $5, run_as_type, run_as_id, NOW(), NOW() FROM tasks WHERE id = $1 RETURNING id::text`, task, status, outcome, result, problem).Scan(&id))
+	return id
+}
+
+func (tl *telling) asked(task string) string {
+	tl.t.Helper()
+	id := uuid.NewString()
+	tl.exec(`
+		INSERT INTO task_action_proposals (id, task_id, source, action, risk, reversibility, manifest_digest, run_as_type, run_as_id, actor, origin, approvals_required, expires_at)
+		VALUES ($1, $2, 'k8s', 'restart_service', 2, 'reversible', 'd', 'user', 'x', 'x', $3, 1, NOW() + interval '1 day')`, id, task, "task_run:"+id)
+	return id
+}
+
+// channel sets a channel up for a team, a while ago.
+func (tl *telling) channel(team, channelID string, by *user.User, in DestinationInput) string {
+	tl.t.Helper()
+	in.ConnectionID, in.ChannelID = tl.conn.ID, channelID
+	if len(in.Events) == 0 {
+		in.Answers = true
+	}
+	d, err := tl.svc.CreateDestination(tl.ctx, tl.as(by), team, in)
+	require.NoError(tl.t, err)
+	tl.exec(`UPDATE chat_destinations SET created_at = NOW() - interval '1 hour', updated_at = NOW() - interval '1 hour' WHERE id = $1`, d.ID)
+	return d.ID
+}
+
+func (tl *telling) reportsTo(task, channel string) {
+	tl.exec(`UPDATE tasks SET reports_to_chat_destination_id = $2 WHERE id = $1`, task, channel)
+}
+
+func (tl *telling) notice() {
+	tl.t.Helper()
+	require.NoError(tl.t, tl.n.pass(tl.ctx))
+}
+
+func (tl *telling) cards() []*chat.Card {
+	var out []*chat.Card
+	for _, o := range tl.fake.Screen() {
+		out = append(out, o.Card)
+	}
+	return out
+}
+
+func TestAChannelReadsAResultOnlyWhenItsWholeTeamMay(t *testing.T) {
+	tl := newTelling(t)
+	tl.reportsTo(tl.task, tl.channel(tl.team, "C1", tl.alice, DestinationInput{}))
+
+	// Alice reads what her own agent found, and Bob, who is in the team, may not
+	run := tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	require.Len(t, tl.cards(), 1)
+	c := tl.cards()[0]
+	assert.Equal(t, "Late orders has a new result", c.Title)
+	assert.NotContains(t, c.Body, "Blue")
+	assert.Equal(t, "https://marmot.example/agents/"+tl.task+"/runs/"+run, c.URL)
+
+	tl.allRead()
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	require.Len(t, tl.cards(), 2)
+	assert.Equal(t, secretResult, tl.cards()[1].Body)
+
+	// Another team in the same channel reads it too, so it must be allowed as well
+	tl.exec(`INSERT INTO roles (name, description) VALUES ('guest', '')`)
+	tl.exec(`INSERT INTO teams (name) VALUES ('Guests')`)
+	var guests string
+	require.NoError(t, tl.db.QueryRow(tl.ctx, `SELECT id::text FROM teams WHERE name = 'Guests'`).Scan(&guests))
+	gus := tl.person("gus", "guest")
+	tl.exec(`INSERT INTO team_members (team_id, user_id, role, source) VALUES ($1, $2, 'member', 'manual')`, guests, gus.ID)
+	tl.channel(guests, "C1", tl.admin, DestinationInput{Events: []string{EventProposal}})
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	require.Len(t, tl.cards(), 3)
+	assert.Equal(t, "An agent has a new result", tl.cards()[2].Title)
+	assert.NotContains(t, tl.cards()[2].Body, "Blue")
+
+	// And when nobody can say who reads the channel
+	tl.exec(`DELETE FROM chat_destinations WHERE team_id = $1`, guests)
+	tl.svc.audience = nil
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	require.Len(t, tl.cards(), 4)
+	assert.NotContains(t, tl.cards()[3].Body, "Blue")
+}
+
+func TestWhatAnAgentTellsItsChannel(t *testing.T) {
+	tl := newTelling(t)
+	tl.reportsTo(tl.task, tl.channel(tl.team, "C1", tl.alice, DestinationInput{}))
+	for _, c := range []struct{ status, outcome, want string }{
+		{"succeeded", "nothing_found", ""},
+		{"succeeded", "completed", "Late orders has a new result"},
+		{"succeeded", "partial", "Late orders finished part of its work"},
+		{"failed", "not_completed", "Late orders could not do what it was asked"},
+		{"failed", "declined", "Late orders could not do what it was asked"},
+		{"failed", "", "Late orders failed"},
+		{"cancelled", "", "Late orders was stopped"},
+	} {
+		before := len(tl.cards())
+		tl.ran(tl.task, c.status, c.outcome)
+		tl.notice()
+		tl.notice()
+		got := tl.cards()[before:]
+		if c.want == "" {
+			assert.Empty(t, got, "%+v", c)
+			continue
+		}
+		require.Len(t, got, 1, "%+v", c)
+		assert.Equal(t, c.want, got[0].Title)
+	}
+	last := tl.cards()[len(tl.cards())-1]
+	assert.Contains(t, last.Body, `The step limit was \*reached\*`, "words that are not Marmot's are no markup")
+
+	// What a limit on all agents stops is told once, not with every run until the month ends
+	before := len(tl.cards())
+	for range 3 {
+		id := tl.ran(tl.task, "failed", "")
+		tl.exec(`UPDATE task_runs SET error_code = 'limit_exceeded' WHERE id = $1`, id)
+	}
+	tl.notice()
+	assert.Len(t, tl.cards(), before+1)
+
+	// A run that never started, one from before the agent was saved this way and one of long ago are no news
+	id := tl.ran(tl.task, "cancelled", "")
+	tl.exec(`UPDATE task_runs SET started_at = NULL WHERE id = $1`, id)
+	tl.exec(`UPDATE tasks SET updated_at = NOW() + interval '1 second'`)
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	assert.Len(t, tl.cards(), before+1)
+	tl.exec(`UPDATE tasks SET updated_at = NOW() - interval '2 days'`)
+	tl.exec(`UPDATE task_runs SET finished_at = NOW() - interval '1 day'`)
+	tl.exec(`DELETE FROM chat_seen`)
+	tl.notice()
+	assert.Len(t, tl.cards(), before+1)
+}
+
+func TestAChannelHearsTheEventsItsTeamChose(t *testing.T) {
+	tl := newTelling(t)
+	tl.allRead()
+	other := tl.agent("Stock", tl.bob)
+	setting := tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventResult}, TaskIDs: []string{tl.task}})
+	tl.ran(tl.task, "failed", "")
+	tl.ran(other, "succeeded", "completed")
+	tl.asked(tl.task)
+	tl.notice()
+	assert.Empty(t, tl.cards(), "only results, and only of the agent it chose")
+
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	require.Len(t, tl.cards(), 1)
+	assert.NotContains(t, tl.cards()[0].Body, "Blue", "results are shown only where they were asked for")
+
+	tl.exec(`UPDATE chat_destinations SET include_results = TRUE WHERE id = $1`, setting)
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	require.Len(t, tl.cards(), 2)
+	assert.Equal(t, secretResult, tl.cards()[1].Body)
+
+	// Once whoever set it up is gone, nobody asks for it
+	tl.exec(`UPDATE users SET active = FALSE WHERE id = $1`, tl.alice.ID)
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	assert.Len(t, tl.cards(), 2)
+	tl.exec(`UPDATE users SET active = TRUE WHERE id = $1`, tl.alice.ID)
+	tl.exec(`UPDATE chat_destinations SET enabled = FALSE`)
+	tl.now = tl.now.Add(time.Hour)
+	tl.notice()
+	assert.Len(t, tl.cards(), 2, "a channel switched off hears nothing")
+}
+
+func TestOneChannelOfTwoTeamsIsToldOnce(t *testing.T) {
+	tl := newTelling(t)
+	tl.exec(`INSERT INTO teams (name) VALUES ('Finance')`)
+	var finance string
+	require.NoError(t, tl.db.QueryRow(tl.ctx, `SELECT id::text FROM teams WHERE name = 'Finance'`).Scan(&finance))
+	for _, team := range []string{tl.team, finance} {
+		tl.channel(team, "C1", tl.admin, DestinationInput{Events: []string{EventResult}})
+	}
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	assert.Len(t, tl.cards(), 1)
+	assert.Equal(t, 2, tl.count(`chat_destinations WHERE last_sent_at IS NOT NULL AND last_error IS NULL`))
+}
+
+func TestAMessageAboutAChangeSaysWhatBecameOfIt(t *testing.T) {
+	tl := newTelling(t)
+	tl.allRead()
+	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventProposal}})
+	id := tl.asked(tl.task)
+	tl.notice()
+	tl.notice()
+	require.Len(t, tl.cards(), 1)
+	first := tl.fake.Screen()[0]
+	assert.Equal(t, "Late orders asks for a change", first.Card.Title)
+	assert.Equal(t, "https://marmot.example/actions/"+id, first.Card.URL)
+	assert.Contains(t, first.Card.Fields, chat.Field{Label: "On", Value: "payments <!channel>"})
+	require.Len(t, first.Buttons, 1, "a channel never approves")
+	assert.Equal(t, "Claim", first.Buttons[0].Label)
+	assert.Equal(t, 1, tl.count(`chat_buttons WHERE id = $1 AND kind = 'claim' AND ref = $2 AND user_id IS NULL`, first.Buttons[0].ID, id))
+	assert.Len(t, tl.fake.Calls(), 1, "nothing changed, so nothing is edited")
+
+	tl.exec(`UPDATE task_action_proposals SET status = 'executing', decided_by = 'ada' WHERE id = $1`, id)
+	tl.notice()
+	tl.exec(`UPDATE task_action_proposals SET status = 'succeeded' WHERE id = $1`, id)
+	tl.notice()
+	tl.notice()
+	require.Len(t, tl.cards(), 1, "the first message is edited")
+	last := tl.fake.Screen()[0]
+	assert.Equal(t, "Late orders made its change", last.Card.Title)
+	assert.Equal(t, "It was approved by ada.", last.Card.Body)
+	assert.Empty(t, last.Buttons)
+	assert.Len(t, tl.fake.Calls(), 3)
+	assert.Equal(t, 1, tl.count(`chat_posts WHERE kind = 'proposal' AND ref = $1 AND state = 'done'`, id))
+
+	// One decided before anyone could be told is told of nowhere, and one whose message is gone is left
+	gone := tl.asked(tl.task)
+	tl.exec(`UPDATE task_action_proposals SET status = 'rejected' WHERE id = $1`, gone)
+	tl.notice()
+	assert.Len(t, tl.cards(), 1)
+	removed := tl.asked(tl.task)
+	tl.notice()
+	calls := tl.fake.Calls()
+	tl.fake.Remove(calls[len(calls)-1].Ref)
+	tl.exec(`UPDATE task_action_proposals SET status = 'expired' WHERE id = $1`, removed)
+	tl.notice()
+	tl.notice()
+	assert.Len(t, tl.fake.Calls(), len(calls)+1)
+
+	// A direct message about a change is somebody else's to edit
+	tl.exec(`INSERT INTO chat_posts (connection_id, channel_id, message_id, kind, ref, state) VALUES ($1, 'D1', '99', 'proposal', $2, 'streaming')`, tl.conn.ID, id+" "+tl.alice.ID+" v1")
+	tl.notice()
+	assert.Len(t, tl.fake.Calls(), len(calls)+1)
+}
+
+func TestAChangeATeamMayNotSeeIsOnlyAnnounced(t *testing.T) {
+	tl := newTelling(t)
+	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventProposal}})
+	id := tl.asked(tl.task)
+	tl.notice()
+	require.Len(t, tl.cards(), 1)
+	assert.Equal(t, "Late orders asks for a change", tl.cards()[0].Title)
+	assert.Empty(t, tl.cards()[0].Fields)
+	tl.exec(`UPDATE task_action_proposals SET status = 'rejected', decided_by = 'ada' WHERE id = $1`, id)
+	tl.notice()
+	assert.Equal(t, "It was declined.", tl.cards()[0].Body)
+}
+
+func TestClaimingAChange(t *testing.T) {
+	tl := newTelling(t)
+	tl.allRead()
+	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventProposal}})
+	id := tl.asked(tl.task)
+	tl.notice()
+	on := tl.fake.Calls()[0].Ref
+	claim := func(u *user.User, proposal string, on chat.Ref) (string, *chat.Outgoing) {
+		reply, update, err := tl.svc.Claim(tl.ctx, tl.conn.ID, u.ID, proposal, on)
+		require.NoError(t, err)
+		return reply, update
+	}
+	gus := tl.person("gus", "user")
+	tl.exec(`DELETE FROM user_roles WHERE user_id = $1`, gus.ID)
+	for name, c := range map[string]struct {
+		by       *user.User
+		proposal string
+		on       chat.Ref
+	}{
+		"someone who may do nothing": {gus, id, on},
+		"another message":            {tl.alice, id, chat.Ref{ChannelID: "C2", MessageID: on.MessageID}},
+		"another change":             {tl.alice, uuid.NewString(), on},
+		"no id":                      {tl.alice, "x", on},
+	} {
+		reply, update := claim(c.by, c.proposal, c.on)
+		assert.Contains(t, reply, "is not there any more", name)
+		assert.Nil(t, update, name)
+	}
+	assert.Zero(t, tl.count(`chat_proposal_claims`))
+
+	reply, update := claim(tl.bob, id, on)
+	assert.Contains(t, reply, "https://marmot.example/actions/"+id)
+	require.NotNil(t, update)
+	assert.Contains(t, update.Card.Body, "bob is looking at it.")
+	assert.Empty(t, update.Buttons)
+	reply, update = claim(tl.alice, id, on)
+	assert.Equal(t, "bob is already looking at it.", reply)
+	assert.Nil(t, update)
+
+	// Every other message about it says so too
+	tl.notice()
+	assert.Contains(t, tl.cards()[0].Body, "bob is looking at it.")
+	tl.exec(`UPDATE task_action_proposals SET status = 'rejected' WHERE id = $1`, id)
+	reply, _ = claim(tl.bob, id, on)
+	assert.Equal(t, "That change no longer waits for approval.", reply)
+}
+
+func TestAMessageThatCouldNotBePostedIsTriedAgain(t *testing.T) {
+	tl := newTelling(t)
+	setting := tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventResult}})
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.fake.Fail = func(string, int) error { return errors.New("no answer from one-a") }
+	tl.notice()
+	tl.notice()
+	assert.Len(t, tl.fake.Calls(), 1, "not at once")
+	var said string
+	require.NoError(t, tl.db.QueryRow(tl.ctx, `SELECT last_error FROM chat_destinations WHERE id = $1`, setting).Scan(&said))
+	assert.NotEmpty(t, said)
+	assert.NotContains(t, said, "one-a", "the token is no part of it")
+
+	tl.now = tl.now.Add(time.Minute)
+	tl.fake.Fail = nil
+	tl.notice()
+	tl.notice()
+	assert.Len(t, tl.cards(), 1)
+	assert.Zero(t, tl.count(`chat_destinations WHERE last_error IS NOT NULL`))
+
+	// What was posted and could not be recorded is not posted again
+	tl.exec(`ALTER TABLE chat_posts RENAME TO chat_posts_away`)
+	tl.ran(tl.task, "succeeded", "completed")
+	for range 3 {
+		_ = tl.n.pass(tl.ctx)
+	}
+	assert.Len(t, tl.cards(), 2)
+	tl.exec(`ALTER TABLE chat_posts_away RENAME TO chat_posts`)
+	tl.notice()
+	assert.Len(t, tl.cards(), 2)
+	assert.Equal(t, 2, tl.count(`chat_posts WHERE kind = 'report'`))
+}
+
+func TestAChannelWithANewIDIsNotToldAgain(t *testing.T) {
+	tl := newTelling(t)
+	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventResult}})
+	tl.ran(tl.task, "succeeded", "completed")
+	tl.notice()
+	require.NoError(t, tl.svc.store.channelChanged(tl.ctx, tl.conn.ID, chat.ChannelChange{Channel: chat.Channel{ID: "C9", Name: "data"}, Was: "C1"}, tl.now))
+	tl.exec(`UPDATE chat_destinations SET updated_at = NOW() - interval '1 hour'`)
+	tl.notice()
+	assert.Len(t, tl.cards(), 1)
+}
+
+// Two replicas run while agents finish, and the one that posts stops with a message under way that the platform never took.
+func TestTwoReplicasTellAChannelOnce(t *testing.T) {
+	tl := newTelling(t)
+	tl.reportsTo(tl.task, tl.channel(tl.team, "C1", tl.alice, DestinationInput{}))
+	replicas := []*Service{tl.replica(tl.conns), tl.replica(NewConnections(tl.db, tl.encryptor, tl.platforms...))}
+	for _, s := range replicas {
+		s.listener.noticesEvery = 5 * time.Millisecond
+		s.Start(tl.ctx)
+		defer s.Stop()
+	}
+	for range 5 {
+		tl.ran(tl.task, "succeeded", "completed")
+	}
+	eventually(t, "all are told", func() bool { return len(tl.cards()) == 5 })
+
+	eventually(t, "somebody listens", func() bool { return holder(replicas[0]) != holder(replicas[1]) })
+	first, second := replicas[0], replicas[1]
+	if holder(second) {
+		first, second = second, first
+	}
+	var once sync.Once
+	dying := make(chan struct{})
+	tl.fake.Fail = func(op string, _ int) error {
+		died := false
+		once.Do(func() { died = true })
+		if died {
+			close(dying)
+			return chat.ErrUnreachable
+		}
+		return nil
+	}
+	tl.ran(tl.task, "failed", "")
+	<-dying
+	first.Stop()
+	eventually(t, "the other one takes over and tells it", func() bool { return len(tl.cards()) == 6 })
+	assert.True(t, holder(second) || len(tl.cards()) == 6)
+	time.Sleep(100 * time.Millisecond)
+	assert.Len(t, tl.cards(), 6)
+	assert.Equal(t, 6, tl.count(`chat_posts WHERE kind = 'report'`))
+	assert.True(t, strings.HasSuffix(tl.cards()[5].Title, "failed"))
+}

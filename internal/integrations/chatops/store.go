@@ -202,6 +202,14 @@ func (s *store) channelChanged(ctx context.Context, connectionID string, c chat.
 			connectionID, c.Was, c.Channel.ID); err != nil {
 			return fmt.Errorf("moving a team's channel to its new id: %w", err)
 		}
+		// What the channel was told under its old id is not told again under the new one
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO chat_seen (connection_id, event_id, seen_at)
+			SELECT connection_id, left(event_id, -length($2::text)) || $3::text, seen_at FROM chat_seen
+			WHERE connection_id = $1 AND event_id ~ '^(report|proposal):' AND right(event_id, length($2::text) + 1) = ':' || $2::text
+			ON CONFLICT DO NOTHING`, connectionID, c.Was, c.Channel.ID); err != nil {
+			return fmt.Errorf("moving what a channel was told to its new id: %w", err)
+		}
 		return nil
 	})
 }

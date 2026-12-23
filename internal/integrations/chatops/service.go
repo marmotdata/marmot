@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
@@ -35,6 +36,11 @@ type Deps struct {
 	// Access is FlatAccess when it is nil.
 	Access   Access
 	Settings settings.Store
+	// Agents and Changes are what channels are told of. Without both, nothing is posted by itself.
+	Agents  Agents
+	Changes Changes
+	// Audience says what everyone who reads a channel may do. Without it, a channel is told only that there is something to open in Marmot.
+	Audience auth.AudienceResolver
 }
 
 // Conversation takes what people say to a bot and the buttons they press. It is set with SetConversation; until then a bot only links accounts. Each method is chat.Handler's own, for the connection it came in on. It hears each event once, and only from a workspace somebody connected.
@@ -57,6 +63,9 @@ type Service struct {
 	teams     Teams
 	access    Access
 	settings  settings.Store
+	agents    Agents
+	changes   Changes
+	audience  auth.AudienceResolver
 	talk      Conversation
 	now       func() time.Time
 
@@ -69,6 +78,7 @@ func NewService(cfg Config, deps Deps) *Service {
 	s := &Service{
 		cfg: cfg, store: &store{db: deps.DB}, conns: deps.Conns, platforms: newPlatforms(deps.Platforms),
 		users: deps.Users, teams: deps.Teams, access: deps.Access, settings: deps.Settings, now: time.Now,
+		agents: deps.Agents, changes: deps.Changes, audience: deps.Audience,
 		lease: newLease(deps.DB),
 	}
 	if s.access == nil {
