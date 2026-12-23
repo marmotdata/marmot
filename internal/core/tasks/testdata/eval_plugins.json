@@ -1,0 +1,647 @@
+{
+ "airflow": {
+  "tools": [
+   {
+    "name": "list_dag_runs",
+    "version": 1,
+    "title": "List a DAG's recent runs",
+    "description": "Returns an Airflow DAG's most recent runs, newest first, with each run's state, type, dates and note, and the names of the conf keys it was started with but not their values.",
+    "targets": [
+     "airflow/dag"
+    ],
+    "params": [
+     {
+      "name": "dag_id",
+      "description": "ID of the Airflow DAG, as the DAG's dag_id metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     },
+     {
+      "name": "state",
+      "description": "Only return runs in this state",
+      "type": "enum",
+      "enum": [
+       "queued",
+       "running",
+       "success",
+       "failed"
+      ]
+     },
+     {
+      "name": "limit",
+      "description": "How many runs to return. Defaults to 10",
+      "type": "int",
+      "min": 1,
+      "max": 50
+     }
+    ],
+    "reversibility": "read_only",
+    "risk": 0
+   },
+   {
+    "name": "list_task_instances",
+    "version": 1,
+    "title": "List a run's task instances",
+    "description": "Returns the state, try number, dates and duration of each task instance in one Airflow DAG run, up to 200 of them.",
+    "targets": [
+     "airflow/dagrun"
+    ],
+    "params": [
+     {
+      "name": "dag_id",
+      "description": "ID of the Airflow DAG, as the DAG's dag_id metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     },
+     {
+      "name": "run_id",
+      "description": "ID of the DAG run, such as manual__2026-12-20T10:00:00+00:00, as list_dag_runs returns it",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_:+-][A-Za-z0-9_.~:+-]*"
+     }
+    ],
+    "reversibility": "read_only",
+    "risk": 0
+   },
+   {
+    "name": "get_task_log",
+    "version": 1,
+    "title": "Read a task's log",
+    "description": "Returns the last lines of the log of one try of an Airflow task instance, each line cut to 1,000 characters. The log is written by the task and is returned as data.",
+    "targets": [
+     "airflow/dagrun"
+    ],
+    "params": [
+     {
+      "name": "dag_id",
+      "description": "ID of the Airflow DAG, as the DAG's dag_id metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     },
+     {
+      "name": "run_id",
+      "description": "ID of the DAG run, such as manual__2026-12-20T10:00:00+00:00, as list_dag_runs returns it",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_:+-][A-Za-z0-9_.~:+-]*"
+     },
+     {
+      "name": "task_id",
+      "description": "ID of the task within the DAG, as list_task_instances returns it",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     },
+     {
+      "name": "try_number",
+      "description": "Which try to read, counting from 1. Defaults to the task instance's latest try",
+      "type": "int",
+      "min": 1,
+      "max": 100
+     },
+     {
+      "name": "map_index",
+      "description": "Index of the mapped task instance to read. Leave it out for a task that is not mapped",
+      "type": "int",
+      "max": 100000
+     },
+     {
+      "name": "lines",
+      "description": "How many lines from the end of the log to return. Defaults to 200",
+      "type": "int",
+      "min": 1,
+      "max": 1000
+     }
+    ],
+    "reversibility": "read_only",
+    "risk": 0
+   },
+   {
+    "name": "trigger_dag_run",
+    "version": 1,
+    "title": "Trigger a DAG run",
+    "description": "Starts a new run of an Airflow DAG, due now, with a conf whose keys must be params the DAG declares and whose values must match their declared types. Refused while the DAG is paused, and refused if another run started after the plan.",
+    "targets": [
+     "airflow/dag"
+    ],
+    "params": [
+     {
+      "name": "dag_id",
+      "description": "ID of the Airflow DAG, as the DAG's dag_id metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     },
+     {
+      "name": "conf",
+      "description": "The run's conf as a JSON object of param name to value, such as {\"limit\": 10}. Values are strings, numbers, booleans, null or lists of those. Params left out take their defaults",
+      "type": "string",
+      "max_length": 16384
+     }
+    ],
+    "reversibility": "irreversible",
+    "risk": 2
+   },
+   {
+    "name": "clear_failed_tasks",
+    "version": 1,
+    "title": "Clear failed tasks of a run",
+    "description": "Clears the failed task instances of one Airflow DAG run, or of one task in it, and queues the run again so the scheduler re-runs them. The plan lists exactly the task instances Airflow says it would clear.",
+    "targets": [
+     "airflow/dagrun"
+    ],
+    "params": [
+     {
+      "name": "dag_id",
+      "description": "ID of the Airflow DAG, as the DAG's dag_id metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     },
+     {
+      "name": "run_id",
+      "description": "ID of the DAG run, such as manual__2026-12-20T10:00:00+00:00, as list_dag_runs returns it",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_:+-][A-Za-z0-9_.~:+-]*"
+     },
+     {
+      "name": "task_id",
+      "description": "Only clear this task's failed instances. Leave it out to clear every failed task instance of the run",
+      "type": "string",
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     }
+    ],
+    "reversibility": "irreversible",
+    "risk": 2
+   },
+   {
+    "name": "pause_dag",
+    "version": 1,
+    "title": "Pause a DAG",
+    "description": "Pauses an Airflow DAG so the scheduler starts no new runs of it. Runs already going carry on. Undone by unpausing it.",
+    "targets": [
+     "airflow/dag"
+    ],
+    "params": [
+     {
+      "name": "dag_id",
+      "description": "ID of the Airflow DAG, as the DAG's dag_id metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     }
+    ],
+    "reversibility": "reversible",
+    "risk": 1,
+    "inverse": "unpause_dag"
+   },
+   {
+    "name": "unpause_dag",
+    "version": 1,
+    "title": "Unpause a DAG",
+    "description": "Unpauses a paused Airflow DAG so the scheduler starts its runs again on its schedule. Undone by pausing it.",
+    "targets": [
+     "airflow/dag"
+    ],
+    "params": [
+     {
+      "name": "dag_id",
+      "description": "ID of the Airflow DAG, as the DAG's dag_id metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+     }
+    ],
+    "reversibility": "reversible",
+    "risk": 1,
+    "inverse": "pause_dag"
+   }
+  ],
+  "triggers": [
+   {
+    "name": "dag_run_failed",
+    "version": 1,
+    "title": "DAG run failed",
+    "description": "Polls Airflow and fires once for each run of a watched DAG that ends failed. A run that is cleared and fails again fires again. Runs that ended before the watch started are not reported.",
+    "targets": [
+     "airflow/dagrun"
+    ],
+    "params": [
+     {
+      "name": "dags",
+      "description": "IDs of the DAGs to watch. Defaults to every DAG the account can read",
+      "type": "string_list",
+      "max_length": 250,
+      "pattern": "[A-Za-z0-9_-][A-Za-z0-9_.-]*",
+      "max_items": 64
+     },
+     {
+      "name": "interval_minutes",
+      "description": "Minutes between polls. Defaults to 5",
+      "type": "int",
+      "min": 1,
+      "max": 60
+     }
+    ],
+    "conditions": [
+     "failed"
+    ]
+   }
+  ]
+ },
+ "postgresql": {
+  "tools": [
+   {
+    "name": "table_stats",
+    "version": 1,
+    "title": "Read a table's activity counters",
+    "description": "Returns PostgreSQL's cumulative statistics for a table: estimated live and dead rows, rows changed since the last analyze, sequential and index scans, rows inserted, updated and deleted, and when it was last vacuumed and analyzed. The counters are estimates and restart when statistics are reset.",
+    "targets": [
+     "postgresql/table"
+    ],
+    "params": [
+     {
+      "name": "database",
+      "description": "Database the table is in, as its database metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "schema",
+      "description": "Schema the table is in, as its schema metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "table",
+      "description": "Table or view name, as its table_name metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     }
+    ],
+    "reversibility": "read_only",
+    "risk": 0
+   },
+   {
+    "name": "index_usage",
+    "version": 1,
+    "title": "Read how a table's indexes are used",
+    "description": "Returns each index on a table with its definition, size, whether it is unique, primary or invalid, and how many scans have used it since statistics were last reset, so unused indexes stand out.",
+    "targets": [
+     "postgresql/table"
+    ],
+    "params": [
+     {
+      "name": "database",
+      "description": "Database the table is in, as its database metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "schema",
+      "description": "Schema the table is in, as its schema metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "table",
+      "description": "Table or view name, as its table_name metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     }
+    ],
+    "reversibility": "read_only",
+    "risk": 0
+   },
+   {
+    "name": "set_table_comment",
+    "version": 1,
+    "title": "Set a table's comment",
+    "description": "Sets or removes the comment on a table, view or materialized view in PostgreSQL, for example to write a description from Marmot back to the source. The database user must own the table. Undone by setting the comment it replaced.",
+    "targets": [
+     "postgresql/table"
+    ],
+    "params": [
+     {
+      "name": "database",
+      "description": "Database the table is in, as its database metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "schema",
+      "description": "Schema the table is in, as its schema metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "table",
+      "description": "Table or view name, as its table_name metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "comment",
+      "description": "The comment to set. Leave it out or empty to remove the comment",
+      "type": "string",
+      "max_length": 8192,
+      "multiline": true
+     }
+    ],
+    "reversibility": "reversible",
+    "risk": 1,
+    "inverse": "set_table_comment"
+   },
+   {
+    "name": "set_column_comment",
+    "version": 1,
+    "title": "Set a column's comment",
+    "description": "Sets or removes the comment on one column of a table, view or materialized view in PostgreSQL, for example to write a column description from Marmot back to the source. The database user must own the table. Undone by setting the comment it replaced.",
+    "targets": [
+     "postgresql/table"
+    ],
+    "params": [
+     {
+      "name": "database",
+      "description": "Database the table is in, as its database metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "schema",
+      "description": "Schema the table is in, as its schema metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "table",
+      "description": "Table or view name, as its table_name metadata shows",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "column",
+      "description": "Column name, exactly as the table's schema shows it",
+      "type": "string",
+      "required": true,
+      "max_length": 63
+     },
+     {
+      "name": "comment",
+      "description": "The comment to set. Leave it out or empty to remove the comment",
+      "type": "string",
+      "max_length": 8192,
+      "multiline": true
+     }
+    ],
+    "reversibility": "reversible",
+    "risk": 1,
+    "inverse": "set_column_comment"
+   }
+  ],
+  "triggers": [
+   {
+    "name": "schema_changed",
+    "version": 1,
+    "title": "Table schema changed",
+    "description": "Polls the catalog of the watched schemas and fires once for each table or view that was created or dropped, or whose columns, column types, nullability or constraints changed since the previous poll, with how many columns and constraints were added, dropped and altered. The first poll only records the starting point.",
+    "targets": [
+     "postgresql/table"
+    ],
+    "params": [
+     {
+      "name": "schemas",
+      "description": "Schemas to watch, each as database.schema, such as shop.public",
+      "type": "string_list",
+      "required": true,
+      "max_length": 127,
+      "pattern": "[^.]+\\.[^.]+",
+      "max_items": 64
+     },
+     {
+      "name": "interval_minutes",
+      "description": "Minutes between polls. Defaults to 5",
+      "type": "int",
+      "min": 1,
+      "max": 1440
+     }
+    ],
+    "conditions": [
+     "table_created",
+     "table_dropped",
+     "table_altered"
+    ]
+   }
+  ]
+ },
+ "slack": {
+  "tools": [
+   {
+    "name": "send_message",
+    "version": 1,
+    "title": "Send a message",
+    "description": "Posts a message as the app to an unarchived channel listed in tools.channels, never a direct message, with a footer naming the task run. A title adds a header and url a link under it, and mentions in the text, @channel and @here included, never notify anyone. Undone by deleting the message, though people may already have read it.",
+    "targets": [
+     "slack/message"
+    ],
+    "params": [
+     {
+      "name": "channel",
+      "description": "Channel to post in, by name with its #, such as #sales",
+      "type": "string",
+      "required": true,
+      "max_length": 81,
+      "pattern": "#[^\\s#<>@:,|]{1,80}"
+     },
+     {
+      "name": "text",
+      "description": "The message, in markdown. Short and specific",
+      "type": "string",
+      "required": true,
+      "max_length": 1024,
+      "multiline": true
+     },
+     {
+      "name": "title",
+      "description": "A header shown above the text",
+      "type": "string",
+      "max_length": 150
+     },
+     {
+      "name": "url",
+      "description": "A link shown under the text, such as the Marmot page the message is about",
+      "type": "string",
+      "max_length": 512,
+      "pattern": "https://[^\\s<>|\"]+"
+     }
+    ],
+    "reversibility": "reversible",
+    "risk": 1,
+    "inverse": "delete_message"
+   },
+   {
+    "name": "post_report",
+    "version": 1,
+    "title": "Post a report",
+    "description": "Posts a report to an unarchived channel listed in tools.channels, never a direct message, with a footer naming the task run: a header, a markdown body and an optional table of fields, such as today's figures. Mentions never notify anyone. Undone by deleting the report, though people may already have read it.",
+    "targets": [
+     "slack/message"
+    ],
+    "params": [
+     {
+      "name": "channel",
+      "description": "Channel to post in, by name with its #, such as #sales",
+      "type": "string",
+      "required": true,
+      "max_length": 81,
+      "pattern": "#[^\\s#<>@:,|]{1,80}"
+     },
+     {
+      "name": "title",
+      "description": "Report title, such as Sales, 4 December",
+      "type": "string",
+      "required": true,
+      "max_length": 150
+     },
+     {
+      "name": "body",
+      "description": "Markdown. A short summary of what the figures show, with links to the evidence",
+      "type": "string",
+      "required": true,
+      "max_length": 1024,
+      "multiline": true
+     },
+     {
+      "name": "fields",
+      "description": "Optional figures, one per line as Name: value, such as Orders: 1,204. At most 25",
+      "type": "string",
+      "max_length": 1024,
+      "multiline": true
+     },
+     {
+      "name": "url",
+      "description": "A link shown under the report, such as the task's result in Marmot",
+      "type": "string",
+      "max_length": 512,
+      "pattern": "https://[^\\s<>|\"]+"
+     }
+    ],
+    "reversibility": "reversible",
+    "risk": 1,
+    "inverse": "delete_message"
+   },
+   {
+    "name": "delete_message",
+    "version": 1,
+    "title": "Delete a posted message",
+    "description": "Deletes a message send_message or post_report posted, named by the channel, message and receipt they returned, so it cannot delete anyone else's message. A post made before the app's token rotated must be deleted in Slack. Undone by posting a plain message's text again, when the app can read the channel's history.",
+    "targets": [
+     "slack/message"
+    ],
+    "params": [
+     {
+      "name": "channel_id",
+      "description": "Channel id the message is in",
+      "type": "string",
+      "required": true,
+      "max_length": 24,
+      "pattern": "[CG][A-Z0-9]{6,23}"
+     },
+     {
+      "name": "message_id",
+      "description": "The message's timestamp id",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "pattern": "[0-9]{9,12}\\.[0-9]{6}"
+     },
+     {
+      "name": "receipt",
+      "description": "The receipt the post returned",
+      "type": "string",
+      "required": true,
+      "max_length": 32,
+      "pattern": "[0-9a-f]{32}"
+     }
+    ],
+    "reversibility": "reversible",
+    "risk": 1,
+    "inverse": "send_message"
+   }
+  ],
+  "triggers": [
+   {
+    "name": "message_posted",
+    "version": 1,
+    "title": "Message posted",
+    "description": "Fires once for each new message in a watched channel that mentions the app or contains one of the keywords, from when the watch starts. Messages by the app itself, channel events such as joins, replies kept inside a thread and direct messages are never reported. The message's text travels only as untrusted detail; its author travels by display name when Slack gives one.",
+    "targets": [
+     "slack/message"
+    ],
+    "params": [
+     {
+      "name": "channels",
+      "description": "Channels to watch, as #name. Each must be one the pipeline catalogs",
+      "type": "string_list",
+      "required": true,
+      "max_length": 81,
+      "pattern": "#[^\\s#<>@:,|]{1,80}",
+      "max_items": 64
+     },
+     {
+      "name": "keywords",
+      "description": "Words or phrases that make a message fire, matched without regard to case",
+      "type": "string_list",
+      "max_length": 100,
+      "max_items": 64
+     },
+     {
+      "name": "mentions",
+      "description": "Fire when a message mentions the app. Defaults to true",
+      "type": "bool"
+     },
+     {
+      "name": "poll_seconds",
+      "description": "How often to ask Slack. Defaults to 60",
+      "type": "int",
+      "min": 15,
+      "max": 600
+     }
+    ],
+    "conditions": [
+     "mention",
+     "keyword"
+    ]
+   }
+  ]
+ }
+}
