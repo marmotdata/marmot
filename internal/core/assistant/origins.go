@@ -668,6 +668,12 @@ func (l *label) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// WithRefusals has tell called when a model was refused data and the answer stopped for it. An answer that went on without the data is no refusal.
+func (s *Service) WithRefusals(tell func(ctx context.Context, d modelconn.Decision)) *Service {
+	s.refusal = tell
+	return s
+}
+
 // decisions records what the gate decided about a turn, and keeps the last for what the person is told.
 type decisions struct {
 	svc    *Service
@@ -691,6 +697,9 @@ func (d *decisions) Decided(ctx context.Context, got modelconn.Decision) {
 func (d *decisions) settle(ctx context.Context) {
 	for _, got := range d.open {
 		d.record(ctx, got)
+		if got.Kind == modelconn.DecisionRefused && d.svc.refusal != nil {
+			d.svc.refusal(ctx, got)
+		}
 	}
 	d.open = nil
 }

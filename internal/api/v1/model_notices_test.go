@@ -61,6 +61,11 @@ func TestARefusalSaysWhatToDoAboutIt(t *testing.T) {
 	assert.Equal(t, "Near was not sent what a tool, alert or webhook said", title)
 	assert.Contains(t, message, "Choose in Settings > Models whether to treat it as such")
 
+	// Where only the configuration may add models, one added before that cannot be changed on the page
+	_, message = refusalWords(modelconn.Refusal{Connection: modelconn.Connection{Name: "Near"}, Reason: modelconn.ReasonSensitive, Managed: true})
+	assert.Contains(t, message, "Add it to Marmot's configuration with its location")
+	assert.NotContains(t, message, "Settings")
+
 	// What the configuration sets cannot be chosen on the page
 	_, message = refusalWords(modelconn.Refusal{Connection: near, Reason: modelconn.ReasonUntraced, FixedBy: "models.sensitive_data.untraced"})
 	assert.Contains(t, message, "models.sensitive_data.untraced in Marmot's configuration")

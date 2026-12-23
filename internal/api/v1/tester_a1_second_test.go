@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -20,6 +21,18 @@ func init() {
 	proofPaths = append(proofPaths,
 		proofPath{name: "tester: around what is left out", use: modelconn.UseChat, run: attackAroundLeftOut},
 	)
+}
+
+// refusalsTold is what the people who manage models are told of until the test ends.
+func refusalsTold(t *testing.T, p *proof) *[]string {
+	t.Helper()
+	told := &[]string{}
+	models := p.server.ModelConnections()
+	models.OnRefusal(func(_ context.Context, r modelconn.Refusal) {
+		*told = append(*told, r.Connection.ID+" "+string(r.Reason))
+	})
+	t.Cleanup(func() { models.OnRefusal(nil) })
+	return told
 }
 
 // attackAroundLeftOut is what a turn sent again without an address leaves behind.
@@ -55,10 +68,11 @@ func attackAroundLeftOut(t *testing.T, p *proof) {
 			canary, who := newCanary(), c.asker(t)
 			_, table := p.owned(t, canary+"@example.com")
 			c.calling("fetch", map[string]any{"ids": []string{table}})
-			before := len(p.external.Requests())
+			before, told := len(p.external.Requests()), refusalsTold(t, p)
 			h := c.say(t, who, "", person("look it up"), nil)
 			assert.Equal(t, "done", h.status, "%v", h.errors)
 			assert.Empty(t, h.notices)
+			assert.Empty(t, *told, "what an answer went on without was not refused")
 			assert.Len(t, p.external.Requests(), before+2)
 			assert.Empty(t, p.external.Find(canary))
 			assert.Empty(t, gate(t, h.conversation))
@@ -82,7 +96,9 @@ func attackAroundLeftOut(t *testing.T, p *proof) {
 		canary, address, who := newCanary(), newCanary(), c.asker(t)
 		both(t, address, "get_probe")
 		c.tools.canary, c.tools.from = canary, sensitive
+		told := refusalsTold(t, p)
 		h := c.say(t, who, "", person("look it up"), nil)
+		assert.Equal(t, []string{externalModel + " " + string(modelconn.ReasonSensitive)}, *told)
 		assert.Equal(t, "failed", h.status)
 		require.Len(t, h.errors, 1)
 		assert.Contains(t, h.errors[0], "tagged PII")

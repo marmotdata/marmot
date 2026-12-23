@@ -234,8 +234,11 @@ func (n *session) place(ctx context.Context, held sensitivity.Held, need int) (*
 		}
 		refused.ContinueOn = fmt.Sprintf("It could not go on with %s instead: %s", name, why)
 	}
-	n.decided(ctx, Decision{Kind: DecisionRefused, Reason: refused.Reason, Why: held.Why, From: n.conn, Slot: n.slot})
-	n.svc.refused(ctx, Refusal{Connection: n.conn, Reason: refused.Reason})
+	d := Decision{Kind: DecisionRefused, Reason: refused.Reason, Why: held.Why, From: n.conn, Slot: n.slot}
+	n.decided(ctx, d)
+	if n.use != UseChat {
+		n.svc.Refused(ctx, d)
+	}
 	return nil, refused
 }
 

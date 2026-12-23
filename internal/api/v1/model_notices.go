@@ -41,6 +41,8 @@ func refusalWords(r modelconn.Refusal) (title, message string) {
 		return title, message + " Choose in Settings > Models whether to treat it as such."
 	case r.Connection.Location != "":
 		return title, message + " Choose where it may go in Settings > Models."
+	case r.Managed && !r.Connection.ReadOnly:
+		return title, message + " Marmot doesn't know where the model runs. Add it to Marmot's configuration with its location."
 	case r.Connection.ReadOnly:
 		return title, message + " Marmot doesn't know where the model runs. Set its location in Marmot's configuration."
 	}

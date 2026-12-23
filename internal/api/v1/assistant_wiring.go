@@ -25,7 +25,7 @@ func newAssistant(cfg *config.Config, db *pgxpool.Pool, models *modelconn.Servic
 	if os.Getenv(fakeModelEnv) == "true" {
 		connectFakeModel(models)
 	}
-	svc := assistant.New(db, models, assistant.Config{BaseURL: cfg.Server.RootURL}).WithSettings(st).WithReadBack(func(ctx context.Context, userID string) (string, error) {
+	svc := assistant.New(db, models, assistant.Config{BaseURL: cfg.Server.RootURL}).WithSettings(st).WithRefusals(models.Refused).WithReadBack(func(ctx context.Context, userID string) (string, error) {
 		u, err := users.Get(ctx, userID)
 		if err != nil {
 			return "", err

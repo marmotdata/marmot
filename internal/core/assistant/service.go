@@ -174,6 +174,8 @@ type Service struct {
 	closer   *background.SingletonTask
 	// readBack signs in as a person to see what a change of theirs left, see WithReadBack.
 	readBack func(ctx context.Context, userID string) (string, error)
+	// refusal hears of data a model was refused, see WithRefusals.
+	refusal func(ctx context.Context, d modelconn.Decision)
 	// docs is Marmot's own documentation, bundled into the binary; nil when it could not be read, and then the docs tools say so.
 	docs *marmotdocs.Docs
 	// address is the instance's own address, from Config.BaseURL; empty when it is not known.

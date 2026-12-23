@@ -11,6 +11,8 @@ type Refusal struct {
 	Reason     Reason
 	// FixedBy is the setting that has to change in the configuration for the rule to let the data through, or empty when that is chosen in Marmot.
 	FixedBy string
+	// Managed is set when only the configuration may add or change models.
+	Managed bool
 }
 
 const refusalTimeout = 10 * time.Second
@@ -22,8 +24,9 @@ func (s *Service) OnRefusal(tell func(ctx context.Context, r Refusal)) {
 	s.onRefusal = tell
 }
 
-// refused passes a refusal on. What was asked may be cancelled meanwhile, and the refusal happened all the same.
-func (s *Service) refused(ctx context.Context, r Refusal) {
+// Refused passes on the refusal d to whoever OnRefusal named. A session does so itself, except in a conversation, which may go on without what was refused, so the assistant calls it once that is settled. What was asked may be cancelled meanwhile, and the refusal happened all the same.
+func (s *Service) Refused(ctx context.Context, d Decision) {
+	r := Refusal{Connection: d.From, Reason: d.Reason, Managed: s.Managed()}
 	s.mu.RLock()
 	tell := s.onRefusal
 	s.mu.RUnlock()
