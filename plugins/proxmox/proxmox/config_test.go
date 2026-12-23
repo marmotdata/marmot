@@ -88,27 +88,23 @@ func TestFieldsInView(t *testing.T) {
 	assert.ElementsMatch(t, []string{"host", "token", "certificate_fingerprint"}, inView)
 }
 
-func TestFingerprintForms(t *testing.T) {
-	want := strings.TrimSuffix(strings.Repeat("AB:", 32), ":")
-	for _, text := range []string{want, strings.ToLower(want), strings.Repeat("ab", 32), "sha256 Fingerprint=" + want, want + "\n"} {
-		got, err := parseFingerprint(text)
-		require.NoError(t, err, text)
-		assert.Equal(t, want, got)
-	}
-}
-
 // The token is sent only to a server whose certificate was checked or whose fingerprint a person confirmed.
 func TestCertificateTrust(t *testing.T) {
 	f := home(t)
-	print := fingerprintOf(f.Certificate())
+	print := strings.ReplaceAll(fingerprintOf(f.Certificate()), " ", ":")
 
 	_, err := (&Source{}).Discover(t.Context(), f.config(obj{"certificate_fingerprint": ""}))
 	require.ErrorContains(t, err, print)
-	assert.ErrorContains(t, err, "To trust it, compare it")
+	assert.ErrorContains(t, err, "To trust it, compare it with the one Proxmox shows for this node under System, Certificates")
+	var untrusted *pluginsdk.CertificateError
+	require.ErrorAs(t, err, &untrusted, "Marmot has to be able to read the fingerprint")
+	assert.Equal(t, print, untrusted.Fingerprint)
 	assert.Empty(t, f.calls, "nothing is sent before the certificate is trusted")
 
 	_, err = (&Source{}).Discover(t.Context(), f.config(obj{"certificate_fingerprint": strings.Repeat("ab", 32)}))
 	require.ErrorContains(t, err, "not the one you trusted")
+	require.ErrorAs(t, err, &untrusted)
+	assert.True(t, untrusted.Changed)
 	require.ErrorContains(t, err, print)
 	assert.Empty(t, f.calls)
 

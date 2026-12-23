@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +66,8 @@ func TestAttackUnknownStateKeepsTheLink(t *testing.T) {
 	if err != nil {
 		return
 	}
-	if !hasEdge(r, "/pve.100", "/host/docker/media-host") {
+	kept := slices.ContainsFunc(r.NotRead, func(p pluginsdk.NotRead) bool { return strings.HasSuffix(p.Under, "/pve.100") })
+	if !kept && !hasEdge(r, "/pve.100", "/host/docker/media-host") {
 		t.Errorf("the run succeeded without the Docker link of a guest whose state Proxmox doesn't know: %s", text(find(r, "Virtual Machine", ".100").Metadata))
 	}
 }
@@ -498,8 +500,8 @@ func TestAttackSharedStorageStatisticsFromAnyNode(t *testing.T) {
 func TestAttackCluster(t *testing.T) {
 	p := newPVE(t)
 	p.data("/cluster/status", `[{"type":"cluster","name":"home","quorate":1},{"type":"node","name":"pve","online":1},{"type":"node","name":"pve2","online":0}]`)
-	if _, err := p.discover(t); err == nil || !strings.Contains(err.Error(), "pve2 is down") {
-		t.Error(err)
+	if r, err := p.discover(t); err != nil || len(r.NotRead) != 1 || !strings.HasSuffix(r.NotRead[0].Under, "/pve2") {
+		t.Error(r, err)
 	}
 	// Two guests of one name, and one of them also names the host inside like the other.
 	p = newPVE(t)

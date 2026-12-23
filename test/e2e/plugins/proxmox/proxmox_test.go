@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package proxmox runs the proxmox plugin through Marmot against a fake of the Proxmox VE API that this test serves from fixture/api.json over HTTPS, with a certificate nothing trusts. It checks that the fingerprint has to be confirmed first, what lands against expected.json, that no planted secret does, that a second run changes nothing, that a node that is down and a removed guest are handled as the README says, that a guest is linked once its Docker host exists, that the tools read what the fake says and change what they are asked to, and that the watcher tells of a guest that goes down.
+// Package proxmox runs the proxmox plugin through Marmot against a fake of the Proxmox VE API that this test serves from fixture/api.json over HTTPS, with a certificate nothing trusts. It checks that the fingerprint has to be confirmed first, what lands against expected.json, that no planted secret does, that a second run changes nothing, that a node that is off and a removed guest are handled as the README says, that a guest is linked once its Docker host exists, that the tools read what the fake says and change what they are asked to, and that the watcher tells of a guest that goes down.
 package proxmox
 
 import (
@@ -192,11 +192,12 @@ func TestProxmox(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
-	t.Run("NodeDown", func(t *testing.T) {
+	t.Run("NodeOff", func(t *testing.T) {
 		defer f.lay(map[string]json.RawMessage{"/cluster/status": json.RawMessage(`[{"type":"cluster","name":"home"},{"type":"node","name":"pve1","online":1},{"type":"node","name":"pve2","online":0}]`)})()
 		run := c.RunPipeline(t, p.ID, 2*time.Minute)
-		if run.Status != "failed" || run.AssetsDeleted != 0 || run.ErrorMessage == nil || !strings.Contains(*run.ErrorMessage, "the node pve2 is down") {
-			t.Errorf("a run while a node is down ended %s with %v", run.Status, run.ErrorMessage)
+		harness.RequireSucceeded(t, run)
+		if run.AssetsDeleted != 0 || len(run.Warnings) != 1 || !strings.Contains(run.Warnings[0], "The node pve2 is off.") {
+			t.Errorf("a run while a node is off deleted %d assets and warned %q", run.AssetsDeleted, run.Warnings)
 		}
 		harness.AssertCatalog(t, c, want)
 	})

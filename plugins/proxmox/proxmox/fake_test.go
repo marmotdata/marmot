@@ -1,7 +1,10 @@
 package proxmox
 
 import (
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"maps"
@@ -234,6 +237,10 @@ func (f *fakeProxmox) change(w http.ResponseWriter, r *http.Request, path string
 		}
 	}
 	_ = json.NewEncoder(w).Encode(obj{"data": "UPID:pve1:0001:0002:6949:qm" + call + ":101:root@pam!marmot-tools:"})
+}
+
+func fingerprintOf(cert *x509.Certificate) string {
+	return fmt.Sprintf("% X", sha256.Sum256(cert.Raw))
 }
 
 // config points a pipeline at the fake and trusts its certificate.

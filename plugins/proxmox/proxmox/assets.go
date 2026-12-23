@@ -37,6 +37,8 @@ type discovery struct {
 	// names holds the exact name behind each MRN given out, and sent the MRNs of the assets sent, so no edge points at an asset that is not there.
 	names map[string]string
 	sent  map[string]bool
+	// off holds the nodes that are switched off or out of reach.
+	off []string
 }
 
 // guest is all that was read about one guest.
@@ -142,34 +144,46 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
+	guests = slices.DeleteFunc(guests, func(g *guest) bool {
+		if g.Status != stateUnknown {
+			return false
+		}
+		// One reason for all of a node, which Marmot then shows as one line.
+		d.notRead(d.guestMRN(g.Type, g.id()), fmt.Sprintf("Proxmox doesn't know the state of some guests on the node %s, often because a storage there doesn't answer.", g.Node))
+		return true
+	})
 	d.addStorages(resources, places, nodes)
 	d.addGuests(guests, noJob)
+	for _, node := range d.off {
+		d.notRead(d.nodeMRN(node), fmt.Sprintf("The node %s is off.", node))
+	}
 	return &d.result, nil
 }
 
-// nodes returns the nodes to read. One that is down fails the run: what runs on it can't be read then, and sending it with less would wipe what the catalog knows just when someone needs it.
+// notRead names an asset that is there but could not be read, so that Marmot keeps it and what is in it.
+func (d *discovery) notRead(mrn, reason string) {
+	d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: reason})
+}
+
+// nodes returns the nodes to read, and keeps those that are off for later. Nothing of them is sent, because sending them with less would wipe what the catalog knows just when someone needs it.
 func (d *discovery) nodes(members []member) ([]string, error) {
-	var names, down []string
+	var names []string
 	for _, m := range members {
 		switch {
 		case m.Type == "cluster":
 			d.cluster = m.Name
 		case m.Type != "node" || d.skips(m.Name):
 		case !bool(m.Online):
-			down = append(down, m.Name)
+			d.off = append(d.off, m.Name)
 		default:
 			names = append(names, m.Name)
 		}
 	}
-	if len(down) > 0 {
-		slices.Sort(down)
-		which := "the node " + down[0] + " is down"
-		if len(down) > 1 {
-			which = "the nodes " + strings.Join(down, " and ") + " are down"
-		}
-		return nil, fmt.Errorf("%s, so nothing was read and the catalog keeps what it knew. Run it again once every node is up. If one stays off, add it to the nodes to leave out in the advanced settings, which also takes its guests and its own storages out of the catalog", which)
-	}
+	slices.Sort(d.off)
 	slices.Sort(names)
+	if len(names) == 0 && len(d.off) > 0 {
+		return nil, fmt.Errorf("every node that is to be read is off: %s", strings.Join(d.off, ", "))
+	}
 	if len(names) == 0 {
 		return nil, errors.New("there is no node left to read. Check the nodes to leave out in the advanced settings")
 	}
@@ -185,7 +199,7 @@ func (d *discovery) nodes(members []member) ([]string, error) {
 // checkPlaces fails the run when a guest or storage is on a node Proxmox doesn't count among its own, as after a node was removed, since it can't be read and would be taken for removed.
 func (d *discovery) checkPlaces(resources []resource, nodes []string) error {
 	for _, r := range resources {
-		if (r.isGuest() || r.Type == "storage") && !slices.Contains(nodes, r.Node) && !d.skips(r.Node) {
+		if (r.isGuest() || r.Type == "storage") && !slices.Contains(nodes, r.Node) && !slices.Contains(d.off, r.Node) && !d.skips(r.Node) {
 			return fmt.Errorf("Proxmox lists guests or storages on the node %s, which is not a part of the cluster. If the node is gone for good, add it to the nodes to leave out in the advanced settings", r.Node) //nolint:staticcheck // a sentence that starts with a name
 		}
 	}
@@ -214,7 +228,7 @@ func (c *client) guests(ctx context.Context, resources []resource, nodes []strin
 		return nil, err
 	}
 	// What was removed while the run was reading has no settings.
-	return slices.DeleteFunc(out, func(g *guest) bool { return g.config == nil }), nil
+	return slices.DeleteFunc(out, func(g *guest) bool { return g.config == nil && g.Status != stateUnknown }), nil
 }
 
 // readGuest reads one guest, and when that fails looks once whether it was removed or moved to another node meanwhile.
@@ -231,7 +245,7 @@ func (c *client) readGuest(ctx context.Context, g *guest, mayAskAgent bool) erro
 	i := slices.IndexFunc(now, func(r resource) bool { return r.isGuest() && r.VMID == g.VMID })
 	switch {
 	case i < 0:
-		g.config = nil
+		g.config, g.Status = nil, ""
 		return nil
 	case now[i].Node == g.Node && now[i].Type == g.Type:
 		return err
@@ -242,7 +256,7 @@ func (c *client) readGuest(ctx context.Context, g *guest, mayAskAgent bool) erro
 
 func (c *client) tryGuest(ctx context.Context, g *guest, mayAskAgent bool) error {
 	if g.Status == stateUnknown {
-		return fmt.Errorf("Proxmox doesn't know whether guest %s on %s runs, so the catalog keeps what it knew. A storage that doesn't answer often causes this on a node, and so does a node that has just started", g.id(), g.Node) //nolint:staticcheck // a sentence that starts with a name
+		return nil
 	}
 	conf, err := c.guestConfig(ctx, &g.resource)
 	if err != nil {
@@ -357,8 +371,14 @@ func (d *discovery) addStorages(resources []resource, places []storageConfig, no
 	sized := map[string]bool{}
 	var list []resource
 	for _, r := range resources {
-		if r.Type == "storage" && slices.Contains(nodes, r.Node) {
+		if r.Type != "storage" {
+			continue
+		}
+		if slices.Contains(nodes, r.Node) {
 			list = append(list, r)
+		}
+		// Proxmox lists the storages of a node that is off too, and a shared one still belongs to it.
+		if slices.Contains(nodes, r.Node) || slices.Contains(d.off, r.Node) {
 			users[r.Storage] = append(users[r.Storage], r.Node)
 		}
 	}

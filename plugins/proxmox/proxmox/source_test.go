@@ -132,26 +132,70 @@ func TestSingleNode(t *testing.T) {
 	assert.Len(t, discoverFake(t, f, obj{"name": "attic"}).Lineage, 3)
 }
 
-// A node that is down would come without its guests' settings, so the run fails and the catalog keeps them (R-PLUGIN-8).
-func TestNodeDown(t *testing.T) {
+// A node that is off would come without its guests' settings, so it is named as not read and the catalog keeps it (R-PLUGIN-8).
+func TestNodeOff(t *testing.T) {
 	f := home(t)
 	f.data["/cluster/status"].([]obj)[1]["online"] = 0
-	_, err := (&Source{}).Discover(t.Context(), f.config())
-	require.ErrorContains(t, err, "the node pve2 is down")
-	require.ErrorContains(t, err, "takes its guests and its own storages out of the catalog")
+	res := discoverFake(t, f)
+	assert.Equal(t, []pluginsdk.NotRead{{Under: "mrn://asset/node/proxmox/pve2", Reason: "The node pve2 is off."}}, res.NotRead)
+	got := byMRN(t, res)
+	assert.Len(t, got, 1+2+2, "nothing of the node is sent, not even itself")
+	assert.Equal(t, []any{"pve1", "pve2"}, got["mrn://asset/storage/proxmox/home.nas"].Metadata["nodes"], "it shares the storage also while it is off")
+	for _, e := range res.Lineage {
+		assert.NotContains(t, e.Source+e.Target, "pve2")
+	}
 
 	f.data["/cluster/status"].([]obj)[2]["online"] = 0
-	_, err = (&Source{}).Discover(t.Context(), f.config())
-	require.ErrorContains(t, err, "the nodes pve1 and pve2 are down")
+	_, err := (&Source{}).Discover(t.Context(), f.config())
+	require.ErrorContains(t, err, "every node that is to be read is off: pve1, pve2")
 	f.data["/cluster/status"].([]obj)[2]["online"] = 1
 
-	res := discoverFake(t, f, obj{"skip_nodes": []string{" PVE2 "}})
-	got := byMRN(t, res)
-	assert.Len(t, got, 1+2+2, "a node that is left out takes its guests and own storages with it")
+	res = discoverFake(t, f, obj{"skip_nodes": []string{" PVE2 "}})
+	got = byMRN(t, res)
+	assert.Empty(t, res.NotRead, "a node that is left out is not missed")
+	assert.Len(t, got, 1+2+2, "it takes its guests and own storages with it")
 	assert.Equal(t, []any{"pve1"}, got["mrn://asset/storage/proxmox/home.nas"].Metadata["nodes"])
 
 	_, err = (&Source{}).Discover(t.Context(), f.config(obj{"skip_nodes": []string{"pve1", "pve2"}}))
 	assert.ErrorContains(t, err, "no node left")
+}
+
+// High availability starts a guest elsewhere when its node goes, and then it is read there.
+func TestGuestMovedFromANodeThatIsOff(t *testing.T) {
+	f := home(t)
+	f.data["/cluster/status"].([]obj)[1]["online"] = 0
+	for _, r := range f.data["/cluster/resources"].([]obj) {
+		if r["id"] == "qemu/103" {
+			r["node"] = "pve1"
+		}
+	}
+	for path, answer := range f.data {
+		if rest, ok := strings.CutPrefix(path, "/nodes/pve2/qemu/103/"); ok {
+			f.data["/nodes/pve1/qemu/103/"+rest] = answer
+		}
+	}
+	res := discoverFake(t, f)
+	guest := "mrn://asset/virtual-machine/proxmox/home.103"
+	assert.Equal(t, "pve1", byMRN(t, res)[guest].Metadata["node"])
+	assert.Contains(t, res.Lineage, pluginsdk.LineageEdge{Source: "mrn://asset/node/proxmox/pve1", Target: guest, Type: edgeContains})
+	assert.Len(t, res.NotRead, 1)
+}
+
+func TestGuestOfUnknownState(t *testing.T) {
+	f := home(t)
+	for _, r := range f.data["/cluster/resources"].([]obj) {
+		if r["id"] == "qemu/101" || r["id"] == "lxc/102" {
+			r["status"] = "unknown"
+		}
+	}
+	res := discoverFake(t, f)
+	require.Len(t, res.NotRead, 2)
+	assert.Equal(t, "mrn://asset/virtual-machine/proxmox/home.101", res.NotRead[0].Under)
+	assert.Equal(t, "mrn://asset/lxc-container/proxmox/home.102", res.NotRead[1].Under)
+	assert.Equal(t, res.NotRead[0].Reason, res.NotRead[1].Reason, "Marmot shows one line for both")
+	got := byMRN(t, res)
+	assert.NotContains(t, got, res.NotRead[0].Under)
+	assert.Contains(t, got, "mrn://asset/node/proxmox/pve1")
 }
 
 func TestAFailedReadFailsTheRun(t *testing.T) {

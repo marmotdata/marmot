@@ -36,7 +36,7 @@ A guest or storage the token has no rights on is left out. To keep a guest out o
 
 ## When a node is off
 
-A run fails and names the node while a node of the cluster is down, or while Proxmox doesn't know whether a guest runs. The catalog then keeps what it knew about the guests there, which is when you need it. If a node is off most of the time, add it to the nodes to leave out in the advanced settings. That takes its guests and its own storages out of the catalog.
+When a node of the cluster is off, the run reads the others and ends with a warning that names the node. Marmot keeps what it knew of that node, its guests and its own storages, which is when you need it. The same goes for a guest whose state Proxmox doesn't know. A node you remove from the cluster leaves the catalog at the next run. To leave a node out for good, enter it in the advanced settings.
 
 ## Start, shut down and restart guests
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"io"
 	"math"
 	"net"
@@ -69,7 +70,7 @@ func newClient(s *settings) *client {
 	return &client{s: s, as: s.apiToken, timeout: callTimeout, http: &http.Client{
 		// Proxy stays unset: the server is reached directly, whatever HTTPS_PROXY says.
 		Transport: &http.Transport{
-			TLSClientConfig:     tlsConfig(s.hostname, s.fingerprint),
+			TLSClientConfig:     s.trust().TLSConfig(),
 			DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 10 * time.Second,
 			MaxIdleConnsPerHost: maxCalls,
@@ -77,6 +78,14 @@ func newClient(s *settings) *client {
 		// A redirect would carry the token to wherever it points.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
+}
+
+// trust is how the server's certificate is checked. Home servers usually have one they made themselves.
+func (s *settings) trust() pluginsdk.CertificateTrust {
+	return pluginsdk.CertificateTrust{
+		Product: "Proxmox", Fingerprint: s.fingerprint,
+		Where: "the one Proxmox shows for this node under System, Certificates (pveproxy-ssl.pem if it is listed, else pve-ssl.pem)",
+	}
 }
 
 // withTools is the same client with the token for changes.
@@ -153,8 +162,9 @@ func (c *client) send(ctx context.Context, method, path string, query, form url.
 
 // unreachable says what a failed connection means, since a person sees it while setting up.
 func (c *client) unreachable(err error) error {
-	if problem := certificateProblem(err); problem != nil {
-		return problem
+	var untrusted *pluginsdk.CertificateError
+	if errors.As(c.s.trust().Explain(err), &untrusted) {
+		return untrusted
 	}
 	if errors.Is(err, context.Canceled) {
 		return err
