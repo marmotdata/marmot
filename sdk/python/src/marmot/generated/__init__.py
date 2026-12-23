@@ -261,6 +261,7 @@ __all__ = [
     "FieldAnnotationInput",
     "FieldAnnotationTerm",
     "FieldAnnotationsResponse",
+    "FoundModel",
     "GetMetricsRequest",
     "GetMetricsResponse",
     "GetRuns200Response",
@@ -1118,6 +1119,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.field_annotations_response import (
         FieldAnnotationsResponse as FieldAnnotationsResponse,
     )
+    from marmot.generated.models.found_model import FoundModel as FoundModel
     from marmot.generated.models.get_metrics_request import GetMetricsRequest as GetMetricsRequest
     from marmot.generated.models.get_metrics_response import (
         GetMetricsResponse as GetMetricsResponse,
@@ -2066,6 +2068,7 @@ else:
         "FieldAnnotationInput": ".models.field_annotation_input",
         "FieldAnnotationTerm": ".models.field_annotation_term",
         "FieldAnnotationsResponse": ".models.field_annotations_response",
+        "FoundModel": ".models.found_model",
         "GetMetricsRequest": ".models.get_metrics_request",
         "GetMetricsResponse": ".models.get_metrics_response",
         "GetRuns200Response": ".models.get_runs200_response",

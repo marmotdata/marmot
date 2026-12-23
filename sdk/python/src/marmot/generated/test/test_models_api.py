@@ -47,6 +47,18 @@ class TestModelsApi(unittest.IsolatedAsyncioTestCase):
         Delete a model connection
         """
 
+    async def test_find_models(self) -> None:
+        """Test case for find_models
+
+        Find models on Marmot's own machine
+        """
+
+    def test_find_models_sync(self) -> None:
+        """Test case for find_models (synchronous)
+
+        Find models on Marmot's own machine
+        """
+
     async def test_get_model(self) -> None:
         """Test case for get_model
 
