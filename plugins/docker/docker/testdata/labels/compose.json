@@ -1,0 +1,15 @@
+{
+  "description": "A compose project",
+  "labels": {
+    "com.docker.compose.project": "media",
+    "com.docker.compose.service": "jellyfin",
+    "com.docker.compose.project.working_dir": "/srv/stacks/media",
+    "com.docker.compose.project.config_files": "/srv/stacks/media/compose.yaml,/srv/stacks/media/compose.override.yaml",
+    "com.docker.compose.depends_on": "db:service_healthy:false,cache:service_started:true",
+    "com.docker.compose.oneoff": "False"
+  },
+  "watchtower_runs": false,
+  "managed_by": [
+    {"manager": "compose", "name": "media", "evidence": "label com.docker.compose.project", "source": "/srv/stacks/media/compose.yaml"}
+  ]
+}

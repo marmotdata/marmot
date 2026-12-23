@@ -1,0 +1,13 @@
+{
+  "description": "A stack deployed by Portainer, which keeps its compose file in its own data folder",
+  "labels": {
+    "com.docker.compose.project": "paperless",
+    "com.docker.compose.service": "web",
+    "com.docker.compose.project.working_dir": "/data/compose/12",
+    "com.docker.compose.project.config_files": "/data/compose/12/docker-compose.yml"
+  },
+  "watchtower_runs": false,
+  "managed_by": [
+    {"manager": "portainer", "name": "paperless", "evidence": "compose file in /data/compose/", "source": "/data/compose/12/docker-compose.yml"}
+  ]
+}

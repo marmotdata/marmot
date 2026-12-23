@@ -1,0 +1,6 @@
+{
+  "description": "Started with docker run, nothing manages it",
+  "labels": {"maintainer": "someone"},
+  "watchtower_runs": false,
+  "managed_by": null
+}

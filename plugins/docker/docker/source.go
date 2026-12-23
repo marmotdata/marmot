@@ -7,6 +7,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
+const provider = "Docker"
+
 // Meta describes the plugin to the Marmot host.
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
@@ -21,6 +23,14 @@ func Meta() pluginsdk.Meta {
 		ConfigSpec: pluginsdk.DeriveSpec(Config{},
 			pluginsdk.Override("host", pluginsdk.Placeholder("tcp://docker-proxy:2375")),
 		),
+		AssetSchemas: []pluginsdk.AssetSchema{
+			pluginsdk.AssetSchemaOf(HostFields{}, typeHost, "Fields of a Docker host"),
+			pluginsdk.AssetSchemaOf(ProjectFields{}, typeProject, "Fields of a compose project"),
+			pluginsdk.AssetSchemaOf(ContainerFields{}, typeContainer, "Fields of a container"),
+			pluginsdk.AssetSchemaOf(ImageFields{}, typeImage, "Fields of an image that a container uses"),
+			pluginsdk.AssetSchemaOf(NetworkFields{}, typeNetwork, "Fields of a network"),
+			pluginsdk.AssetSchemaOf(VolumeFields{}, typeVolume, "Fields of a volume"),
+		},
 	}
 }
 
@@ -37,7 +47,7 @@ func (s *Source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) 
 
 // Discover reads the host once.
 func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	_, ep, err := parseConfig(raw)
+	config, ep, err := parseConfig(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -46,5 +56,5 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 		return nil, err
 	}
 	defer c.close()
-	return &pluginsdk.DiscoveryResult{}, nil
+	return discover(ctx, c, config)
 }

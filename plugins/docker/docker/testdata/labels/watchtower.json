@@ -1,0 +1,8 @@
+{
+  "description": "Started with docker run on a host where Watchtower runs",
+  "labels": {},
+  "watchtower_runs": true,
+  "managed_by": [
+    {"manager": "watchtower", "evidence": "Watchtower runs on this host"}
+  ]
+}
