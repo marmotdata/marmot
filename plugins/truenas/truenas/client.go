@@ -55,7 +55,7 @@ func (e *callError) missing() bool { return e.code == codeNoMethod || e.name == 
 type client struct {
 	config   *Config
 	conn     *websocket.Conn
-	trust    certificateTrust
+	trust    pluginsdk.CertificateTrust
 	last     int
 	signedIn bool
 	// rights are the names of the roles TrueNAS reports for the user.
@@ -63,11 +63,11 @@ type client struct {
 }
 
 func connect(ctx context.Context, config *Config) (*client, error) {
-	c := &client{config: config, trust: certificateTrust{
-		product: "TrueNAS", where: "the one your browser shows for the certificate of the TrueNAS web page", fingerprint: config.Fingerprint,
+	c := &client{config: config, trust: pluginsdk.CertificateTrust{
+		Product: "TrueNAS", Where: "the one your browser shows for the certificate of the TrueNAS web page", Fingerprint: config.Fingerprint,
 	}}
 	// Proxy stays unset: the server is reached directly, whatever HTTPS_PROXY says.
-	dialer := websocket.Dialer{TLSClientConfig: c.trust.tlsConfig(), NetDialContext: pluginsdk.Dialer(ctx), HandshakeTimeout: dialTimeout}
+	dialer := websocket.Dialer{TLSClientConfig: c.trust.TLSConfig(), NetDialContext: pluginsdk.Dialer(ctx), HandshakeTimeout: dialTimeout}
 	conn, answer, err := dialer.DialContext(ctx, "wss://"+config.address+"/api/current", http.Header{"User-Agent": {"marmot-plugin-truenas"}})
 	if answer != nil && answer.Body != nil {
 		_ = answer.Body.Close()
@@ -240,8 +240,8 @@ func (c *client) broken(ctx context.Context, err error) error {
 
 // unreachable says what a failed connection means, since a person sees it while setting up.
 func (c *client) unreachable(err error) error {
-	err = c.trust.explain(err)
-	var untrusted *certificateError
+	err = c.trust.Explain(err)
+	var untrusted *pluginsdk.CertificateError
 	var network *net.OpError
 	var timeout net.Error
 	switch {

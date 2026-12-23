@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
-	github.com/marmotdata/plugin-sdk v0.1.4
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/grpc v1.86.0

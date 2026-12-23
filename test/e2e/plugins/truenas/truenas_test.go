@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package truenas runs the truenas plugin through Marmot against a fake of TrueNAS's API that this test serves from fixture/nas.json. It checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a part the key may not read or a stopped apps service removes nothing, that an unknown certificate is refused before the key is sent, that an app is linked to its Docker project once that is described and that the tools read what the fake says.
+// Package truenas runs the truenas plugin through Marmot against a fake of TrueNAS's API that this test serves from fixture/nas.json. It checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a part the key may not read, a stopped apps service and an offline pool give a warning and remove nothing, that an unknown certificate is refused before the key is sent, that an app is linked to its Docker project once that is described and that the tools read what the fake says.
 package truenas
 
 import (
@@ -172,22 +172,38 @@ func TestTrueNAS(t *testing.T) {
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
 	t.Run("NotRead", func(t *testing.T) {
-		keeps := func(says string) {
+		warns := func(says string) {
 			t.Helper()
-			r := c.RunPipeline(t, p.ID, 2*time.Minute)
-			if r.Status != "failed" || r.ErrorMessage == nil || !strings.Contains(*r.ErrorMessage, says) || strings.Contains(*r.ErrorMessage, canary) {
-				t.Errorf("run ended %s without saying %q: %v", r.Status, says, r.ErrorMessage)
+			r := run()
+			var got struct {
+				Warnings []string `json:"warnings"`
 			}
-			harness.AssertCatalog(t, c, want)
+			c.JSON(t, http.MethodGet, "/api/v1/ingestion/runs/"+r.ID, nil, http.StatusOK, &got)
+			if text := strings.Join(got.Warnings, " "); !strings.Contains(text, says) || strings.Contains(text, canary) {
+				t.Errorf("the run doesn't warn %q: %s", says, text)
+			}
+			if r.AssetsDeleted != 0 {
+				t.Errorf("a run that could not read everything deleted %d assets", r.AssetsDeleted)
+			}
 		}
 		f.refuse("vm.query")
-		keeps("Marmot can't read the virtual machines")
+		warns("Marmot can't read the virtual machines")
+		harness.AssertCatalog(t, c, want)
 		f.refuse("")
 		restore, empty := f.set("docker.status", `{"status": "STOPPED"}`), f.set("app.query", `[]`)
-		keeps("the apps service of TrueNAS isn't running")
+		warns("the apps service of TrueNAS isn't running")
+		harness.AssertCatalog(t, c, want)
+		restore()
+		empty()
+		restore, empty = f.set("pool.query", `[{"name": "tank", "status": "OFFLINE", "healthy": false, "path": "/mnt/tank", "topology": null}]`), f.set("pool.dataset.query", `[]`)
+		warns("because the pool is offline")
+		for _, name := range []string{"nas.tank.media", "nas.tank.home-assistant"} {
+			c.Resolve(t, "mrn://asset/dataset/truenas@"+zone+"/"+name)
+		}
 		restore()
 		empty()
 		run()
+		harness.AssertCatalog(t, c, want)
 	})
 
 	t.Run("Tools", func(t *testing.T) {

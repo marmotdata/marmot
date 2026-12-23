@@ -2,6 +2,9 @@ package truenas
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -285,10 +288,21 @@ func (f *fake) config(more ...obj) pluginsdk.RawConfig {
 	return c
 }
 
+func fingerprintOf(cert *x509.Certificate) string {
+	sum := sha256.Sum256(cert.Raw)
+	text, err := pluginsdk.ParseFingerprint(hex.EncodeToString(sum[:]))
+	if err != nil {
+		panic(err)
+	}
+	return text
+}
+
 type found struct {
-	assets map[string]pluginsdk.Asset
-	edges  []string
-	stats  map[string]float64
+	// notRead has a line for each part: where it is, its type and the reason.
+	notRead []string
+	assets  map[string]pluginsdk.Asset
+	edges   []string
+	stats   map[string]float64
 }
 
 func run(t *testing.T, f *fake, more ...obj) (found, error) {
@@ -314,6 +328,9 @@ func run(t *testing.T, f *fake, more ...obj) (found, error) {
 	}
 	for _, e := range res.Lineage {
 		out.edges = append(out.edges, fmt.Sprintf("%s %s %s", short(e.Source), e.Type, short(e.Target)))
+	}
+	for _, p := range res.NotRead {
+		out.notRead = append(out.notRead, strings.TrimSpace(short(p.Under)+" "+p.Type+": "+p.Reason))
 	}
 	for _, s := range res.Statistics {
 		out.stats[short(s.AssetMRN)+" "+s.MetricName] = s.Value

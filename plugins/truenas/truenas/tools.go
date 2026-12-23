@@ -122,11 +122,14 @@ func (n *nas) answer(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk
 // wireError gives an error the gRPC code that says what to do about it, since errors otherwise all arrive as Unknown.
 func wireError(err error) error {
 	var refused *callError
-	var untrusted *certificateError
+	var untrusted *pluginsdk.CertificateError
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, errSignIn), errors.As(err, &untrusted):
+	case errors.As(err, &untrusted):
+		// It has its code already, and the fingerprint with it.
+		return err
+	case errors.Is(err, errSignIn):
 		return status.Error(codes.Unauthenticated, err.Error())
 	case errors.As(err, &refused) && refused.denied():
 		return status.Error(codes.PermissionDenied, err.Error())

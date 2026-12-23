@@ -24,7 +24,7 @@ An app is linked to its containers if your Docker pipeline uses the host name of
 
 ## When something can't be read
 
-A run fails and says why when Marmot can't read a part of the server, such as when a pool is offline, the apps service is stopped, no pool is chosen for apps that are still there or the key lacks a right. The catalog then keeps what it knew.
+A run ends with a warning when Marmot can't read a part of the server, such as when a pool is offline, the apps service is stopped, no pool is chosen for apps that are still there or the key lacks a right. The warning says which part and why. Marmot reads the rest and keeps what it knew of that part. When it can't reach the server at all, or TrueNAS fails while it answers, the run fails and nothing changes in the catalog.
 
 ## What Marmot leaves out
 

@@ -57,7 +57,7 @@ func parseConfig(raw pluginsdk.RawConfig) (*Config, error) {
 		return nil, err
 	}
 	if config.Fingerprint != "" {
-		if config.Fingerprint, err = parseFingerprint(config.Fingerprint); err != nil {
+		if config.Fingerprint, err = pluginsdk.ParseFingerprint(config.Fingerprint); err != nil {
 			return nil, invalid("certificate_fingerprint", "%s", err)
 		}
 	}

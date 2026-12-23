@@ -311,7 +311,7 @@ func (t instant) day() string {
 	return t.UTC().Format(time.DateOnly)
 }
 
-// notRead is a part this run could not read: the assets of a type, in one pool or all of them. It has the shape plugin-sdk will take such parts in.
+// notRead is a part this run could not read: the assets of a type, in one pool or all of them.
 type notRead struct{ under, assetType, reason string }
 
 // nas is what one connection read, for a run or for one answer.

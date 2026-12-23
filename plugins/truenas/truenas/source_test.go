@@ -85,6 +85,7 @@ func TestNamesThatDifferInCase(t *testing.T) {
 
 // What can't be read must never look like something that was removed.
 func TestPartsNotRead(t *testing.T) {
+	types := map[string]string{"the pools": typePool, "the datasets": typeDataset, "the disks": typeDisk, "the shares": typeShare, "the apps": typeApp, "the virtual machines": typeVM, "the LXC containers": typeContainer}
 	for method, says := range map[string]string{
 		"pool.query": "the pools", "pool.dataset.query": "the datasets", "pool.snapshottask.query": "the datasets", "replication.query": "the datasets", "disk.query": "the disks",
 		"service.query": "the shares", "sharing.smb.query": "the shares", "sharing.nfs.query": "the shares", "docker.status": "the apps", "docker.config": "the apps", "app.query": "the apps", "vm.query": "the virtual machines", "container.query": "the LXC containers",
@@ -92,8 +93,12 @@ func TestPartsNotRead(t *testing.T) {
 		t.Run(method, func(t *testing.T) {
 			f := newFake(t)
 			f.refuse[method] = "EACCES"
-			_, err := run(t, f)
-			require.EqualError(t, err, "Marmot can't read "+says+", because its API key may not. Give the user marmot the role Readonly Admin.")
+			got, err := run(t, f)
+			require.NoError(t, err)
+			assert.Equal(t, []string{types[says] + ": Marmot can't read " + says + ", because its API key may not. Give the user marmot the role Readonly Admin."}, got.notRead)
+			for mrn, a := range got.assets {
+				assert.NotEqual(t, types[says], a.Type, "%s counts as read when it is sent", mrn)
+			}
 			f.refuse[method] = "EFAULT"
 			_, err = run(t, f)
 			require.ErrorContains(t, err, "TrueNAS could not answer "+method+" (EFAULT)")
@@ -102,9 +107,11 @@ func TestPartsNotRead(t *testing.T) {
 	t.Run("two parts", func(t *testing.T) {
 		f := newFake(t)
 		f.refuse["disk.query"], f.refuse["vm.query"] = "EACCES", "EACCES"
-		_, err := run(t, f)
-		require.ErrorContains(t, err, "the disks")
-		require.ErrorContains(t, err, "the virtual machines")
+		got, err := run(t, f)
+		require.NoError(t, err)
+		require.Len(t, got.notRead, 2)
+		assert.Contains(t, got.notRead[0], "the disks")
+		assert.Contains(t, got.notRead[1], "the virtual machines")
 	})
 	t.Run("a null list", func(t *testing.T) {
 		f := newFake(t)
@@ -115,16 +122,25 @@ func TestPartsNotRead(t *testing.T) {
 	t.Run("offline pool", func(t *testing.T) {
 		f := newFake(t)
 		f.edit("pool.query", "fast", obj{"status": "OFFLINE", "topology": nil, "size": nil, "allocated": nil, "free": nil})
-		_, err := run(t, f)
-		require.EqualError(t, err, "Marmot can't read the datasets of the pool fast, because the pool is offline.")
+		f.items["pool.dataset.query"] = f.items["pool.dataset.query"][:6]
+		f.items["sharing.smb.query"] = append(f.items["sharing.smb.query"], obj{"name": "Backup", "path": "/mnt/fast/backup", "enabled": true}, obj{"name": "Fast", "path": "/mnt/fast", "enabled": true})
+		got, err := run(t, f)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"pool/truenas/nas.fast Dataset: Marmot can't read the datasets of the pool fast, because the pool is offline."}, got.notRead)
+		assert.Contains(t, got.assets, "pool/truenas/nas.fast")
+		assert.Contains(t, got.assets, "dataset/truenas/nas.tank.media")
+		assert.Equal(t, false, got.assets["share/truenas/nas.smb.backup"].Metadata["reachable"])
+		assert.NotContains(t, got.edges, "pool/truenas/nas.fast DEPENDS_ON share/truenas/nas.smb.backup", "its dataset is only out of sight")
+		assert.Contains(t, got.edges, "pool/truenas/nas.fast DEPENDS_ON share/truenas/nas.smb.fast")
 	})
 	for _, state := range []string{"PENDING", "STOPPED", "INITIALIZING", "STOPPING", "FAILED", "MIGRATING", "MIGRATION_FAILED"} {
 		t.Run("apps "+state, func(t *testing.T) {
 			f := newFake(t)
 			f.answers["docker.status"] = obj{"status": state}
 			f.items["app.query"] = nil
-			_, err := run(t, f)
-			require.EqualError(t, err, "Marmot can't read the apps, because the apps service of TrueNAS isn't running.")
+			got, err := run(t, f)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"App: Marmot can't read the apps, because the apps service of TrueNAS isn't running."}, got.notRead)
 		})
 	}
 	t.Run("apps never set up", func(t *testing.T) {
@@ -134,6 +150,7 @@ func TestPartsNotRead(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, f.calls, "app.query")
 		assert.NotContains(t, got.assets, "app/truenas/nas.jellyfin")
+		assert.Empty(t, got.notRead)
 	})
 	t.Run("before TrueNAS 27", func(t *testing.T) {
 		f := newFake(t)
@@ -141,6 +158,7 @@ func TestPartsNotRead(t *testing.T) {
 		got, err := run(t, f)
 		require.NoError(t, err)
 		assert.NotContains(t, got.assets, "lxc-container/truenas/nas.pihole")
+		assert.Empty(t, got.notRead)
 	})
 }
 
@@ -176,6 +194,9 @@ func TestCertificate(t *testing.T) {
 	_, err := run(t, f, obj{"certificate_fingerprint": ""})
 	require.ErrorContains(t, err, fingerprintOf(f.Certificate()))
 	require.ErrorContains(t, err, "your browser shows")
+	var untrusted *pluginsdk.CertificateError
+	require.ErrorAs(t, err, &untrusted, "Marmot offers to trust the fingerprint in it")
+	assert.False(t, untrusted.Changed)
 	_, err = run(t, f, obj{"certificate_fingerprint": strings.Repeat("ab", 32)})
 	require.ErrorContains(t, err, "not the one you trusted")
 	assert.Empty(t, f.calls, "nothing is sent before the certificate is trusted")
@@ -291,8 +312,9 @@ func TestAppsPoolTakenAway(t *testing.T) {
 	f := newFake(t)
 	f.answers["docker.status"], f.leftover = obj{"status": "UNCONFIGURED"}, "fast/ix-apps"
 	const says = "Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool fast still has what earlier apps kept there, so choose it again to get them back."
-	_, err := run(t, f)
-	require.EqualError(t, err, says)
+	got, err := run(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"App: " + says}, got.notRead)
 	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})
 	require.ErrorContains(t, err, says)
 	out, _ := read(t, f, toolHealth, nil)
@@ -301,11 +323,13 @@ func TestAppsPoolTakenAway(t *testing.T) {
 	assert.NotContains(t, f.calls, "pool.dataset.snapshot_count", "which would fill the log of TrueNAS")
 
 	f.refuse["zfs.resource.query"] = "ENOMETHOD"
-	_, err = run(t, f)
-	require.EqualError(t, err, says, "TrueNAS 25.04 has only the count of snapshots")
-	f.leftover = ""
-	_, err = run(t, f)
+	got, err = run(t, f)
 	require.NoError(t, err)
+	assert.Equal(t, []string{"App: " + says}, got.notRead, "TrueNAS 25.04 has only the count of snapshots")
+	f.leftover = ""
+	got, err = run(t, f)
+	require.NoError(t, err)
+	assert.Empty(t, got.notRead)
 
 	f.refuse["zfs.resource.query"] = "EFAULT"
 	_, err = run(t, f)
@@ -314,8 +338,9 @@ func TestAppsPoolTakenAway(t *testing.T) {
 	_, err = run(t, f)
 	require.NoError(t, err)
 	delete(f.refuse, "zfs.resource.query")
-	_, err = run(t, f)
-	require.NoError(t, err, "a server that never had apps")
+	got, err = run(t, f)
+	require.NoError(t, err)
+	assert.Empty(t, got.notRead, "a server that never had apps")
 
 	f.edit("pool.query", "fast", obj{"status": "OFFLINE", "topology": nil})
 	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})

@@ -41,6 +41,8 @@ type discovery struct {
 	names  map[string]string
 	sent   map[string]bool
 	locked map[string]bool
+	// hidden are the pools whose datasets were not read, so what is on them is known by its pool alone.
+	hidden map[string]bool
 	// data maps the ID and the folder of each dataset and pool to its MRN.
 	data map[string]string
 }
@@ -61,14 +63,12 @@ func discover(ctx context.Context, c *client) (*pluginsdk.DiscoveryResult, error
 	}
 	d := n.discovery(name)
 	d.addAll()
-	if err := unread(n.notRead); err != nil {
-		return nil, err
-	}
+	d.result.NotRead = d.unread()
 	return &d.result, nil
 }
 
 func (n *nas) discovery(name string) *discovery {
-	return &discovery{nas: n, name: name, names: map[string]string{}, sent: map[string]bool{}, locked: map[string]bool{}, data: map[string]string{}}
+	return &discovery{nas: n, name: name, names: map[string]string{}, sent: map[string]bool{}, locked: map[string]bool{}, hidden: map[string]bool{}, data: map[string]string{}}
 }
 
 // addAll turns what was read into assets and links. Pools and datasets come first, because the rest is linked to them.
@@ -83,18 +83,17 @@ func (d *discovery) addAll() {
 	d.addMachines(system, typeContainer, d.lxc)
 }
 
-// unread fails a run that could not read everything, so that nothing is taken as removed. This is what plugin-sdk does with such parts for a Marmot that can't keep them.
-func unread(parts []notRead) error {
-	var reasons []string
-	for _, p := range parts {
-		if !slices.Contains(reasons, p.reason) {
-			reasons = append(reasons, p.reason)
+// unread names what the run could not read, so that Marmot keeps what it knew of it. A pool goes by its MRN, which covers the datasets below it.
+func (d *discovery) unread() []pluginsdk.NotRead {
+	var out []pluginsdk.NotRead
+	for _, p := range d.notRead {
+		part := pluginsdk.NotRead{Type: p.assetType, Reason: p.reason}
+		if p.under != "" {
+			part.Under = d.data[p.under]
 		}
+		out = append(out, part)
 	}
-	if len(reasons) == 0 {
-		return nil
-	}
-	return errors.New(strings.Join(reasons, " "))
+	return out
 }
 
 func shortHost(name string) string {
@@ -162,6 +161,8 @@ func (d *discovery) addPools(system string) {
 		mrn := d.mrn(typePool, p.Name)
 		d.data[p.Name], d.data["/mnt/"+p.Name] = mrn, mrn
 		d.add(typePool, p.Name, mrn, PoolFields{Status: p.Status, Healthy: p.Healthy, Layout: p.layout(), LastScan: p.lastScan(), Path: p.Path})
+		// The data of an offline pool is out of reach like that of a locked dataset.
+		d.locked[mrn], d.hidden[mrn] = p.offline(), p.offline() || d.mustHaveRead(typeDataset) != nil
 		d.link(system, mrn, edgeContains)
 		if p.Size != nil && p.Allocated != nil {
 			d.count(mrn, "total_bytes", *p.Size)
@@ -274,6 +275,14 @@ func (d *discovery) holder(at string) string {
 	return ""
 }
 
+// certain drops the pool a path was found on when a dataset between them may just not have been read. Marmot keeps the link it had to that dataset.
+func (d *discovery) certain(home, at string) string {
+	if d.hidden[home] && d.data[path.Clean(at)] != home && !strings.HasPrefix(at, appsFolder) {
+		return ""
+	}
+	return home
+}
+
 func (d *discovery) addDisks(system string) {
 	slices.SortFunc(d.disks, func(a, b disk) int { return strings.Compare(a.Name, b.Name) })
 	for _, k := range d.disks {
@@ -306,7 +315,7 @@ func (d *discovery) addShares(system string) {
 		fields.Serving = fields.Serving && !d.locked[home]
 		d.add(typeShare, s.label(), mrn, fields)
 		d.link(system, mrn, edgeContains)
-		d.link(home, mrn, edgeDependsOn)
+		d.link(d.certain(home, s.Path), mrn, edgeDependsOn)
 	}
 }
 
@@ -354,7 +363,7 @@ func (d *discovery) addApps(system string) {
 func (d *discovery) needs(mrn string, paths []string) {
 	var holders []string
 	for _, p := range paths {
-		holders = append(holders, d.holder(p))
+		holders = append(holders, d.certain(d.holder(p), p))
 	}
 	slices.Sort(holders)
 	for _, holder := range slices.Compact(holders) {
