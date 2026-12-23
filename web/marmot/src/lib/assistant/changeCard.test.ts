@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeKicker, changeTitle } from './changeCard.ts';
+import { beforeUndo, changeKicker, changeTitle } from './changeCard.ts';
 import type { ActionStatus } from './api.ts';
 
 const change = (status: ActionStatus, destructive = false, undone_at?: string) => ({
@@ -52,5 +52,43 @@ test('the title is in the past tense only once the change ran', () => {
 	assert.equal(
 		changeTitle({ status: 'done', summary: 'Add a tag to an asset' }),
 		'Add a tag to an asset'
+	);
+});
+
+test('a reply written before its change was undone is known', () => {
+	const at = (m: number) => new Date(Date.UTC(2026, 0, 1, 9, m)).toISOString();
+	const said = (id: number, minute: number, text = 'Orders is tagged.') => ({
+		id,
+		role: 'assistant' as const,
+		body: { text },
+		created_at: at(minute)
+	});
+	const asked = (id: number, minute: number) => ({
+		id,
+		role: 'user' as const,
+		body: { text: 'Tag orders' },
+		created_at: at(minute)
+	});
+	const card = (id: number, action_id: string) => ({
+		id,
+		role: 'action' as const,
+		body: { action_id },
+		created_at: at(1)
+	});
+	const messages = [
+		asked(1, 0),
+		said(2, 1, 'Found it.'),
+		card(3, 'a'),
+		said(4, 2),
+		asked(5, 3),
+		said(6, 4)
+	];
+	assert.deepEqual(beforeUndo(messages, { a: { undone_at: at(9) } }), [4]);
+	assert.deepEqual(beforeUndo(messages, { a: {} }), []);
+	assert.deepEqual(beforeUndo(messages, {}), []);
+	// One written after the change was put back knows of it
+	assert.deepEqual(
+		beforeUndo([...messages.slice(0, 3), said(7, 10)], { a: { undone_at: at(9) } }),
+		[]
 	);
 });

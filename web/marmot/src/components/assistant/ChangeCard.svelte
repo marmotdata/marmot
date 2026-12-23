@@ -63,6 +63,7 @@
 	state={STATES[action.status] ?? 'dismissed'}
 	destructive={action.destructive}
 	{busy}
+	class:undone={!!action.undone_at}
 	approve-label={verb}
 	decline-label={m.assistant_change_decline()}
 	onmm-approve={onapprove}
@@ -74,8 +75,15 @@
 				{#each display.changes as line, i (i)}
 					<li>
 						{#if line.field}<span class="field">{line.field}</span>{/if}
-						{#if line.before}<span>{line.before}</span> <span aria-hidden="true">→</span>{/if}
-						<b>{line.after}</b>
+						{#if action.undone_at && line.before}
+							<span>{line.after}</span> <span aria-hidden="true">→</span>
+							<b>{line.before}</b>
+						{:else if action.undone_at}
+							<span>{line.after}</span>
+						{:else}
+							{#if line.before}<span>{line.before}</span> <span aria-hidden="true">→</span>{/if}
+							<b>{line.after}</b>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -113,6 +121,10 @@
 </mm-change-request>
 
 <style>
+	/* The element has no word for a change put back, so the pill says it and its own Done goes */
+	mm-change-request.undone::part(actions) {
+		display: none;
+	}
 	.request,
 	.exact {
 		display: grid;

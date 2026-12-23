@@ -1567,6 +1567,7 @@
 	"assistant_query_sql": "SQL",
 	"assistant_query_truncated": "Cut at the row limit.",
 	"assistant_reload": "Reload page",
+	"assistant_reply_before_undo": "Written before you undid this change",
 	"assistant_send": "Send",
 	"assistant_settings": "Ask Marmot",
 	"assistant_settings_days": "days",

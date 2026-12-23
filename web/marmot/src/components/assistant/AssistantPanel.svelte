@@ -28,6 +28,7 @@
 		withoutNavigateLine
 	} from '#lib/assistant/render.ts';
 	import { buttonProvider, pageIcon, withoutTrailingLabel } from '#lib/assistant/buttons.ts';
+	import { beforeUndo } from '#lib/assistant/changeCard.ts';
 	import {
 		type Action,
 		type Conversation,
@@ -266,6 +267,8 @@
 		model && connection && connection !== model
 			? m.assistant_model_line({ model, connection })
 			: (model ?? '');
+
+	const outdated = $derived(beforeUndo(assistant.messages, assistant.actions));
 
 	// The model is named once under an answer, on its last message, and again before that only where another model took over
 	const captioned = $derived.by(() => {
@@ -556,6 +559,11 @@
 								<div class="part mm-prose mm-prose-compact">{@html part.html}</div>
 							{/if}
 						{/each}
+						{#if outdated.includes(msg.id)}
+							<mm-text class="answered" variant="caption" tone="secondary" block>
+								{m.assistant_reply_before_undo()}
+							</mm-text>
+						{/if}
 						{#if captioned.includes(msg.id)}
 							<mm-text class="answered" variant="caption" tone="secondary" block>
 								{modelLine(msg.body.model, msg.body.connection)}
