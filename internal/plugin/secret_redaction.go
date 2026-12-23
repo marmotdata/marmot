@@ -42,7 +42,13 @@ func appendMaskedValues(values []string, original, masked interface{}) []string 
 	case map[string]interface{}:
 		if m, ok := masked.(map[string]interface{}); ok {
 			for key, nested := range o {
-				values = appendMaskedValues(values, nested, m[key])
+				shown, ok := m[key]
+				if !ok {
+					// Left out of what is shown.
+					values = append(values, StringLeaves(nested)...)
+					continue
+				}
+				values = appendMaskedValues(values, nested, shown)
 			}
 		}
 	case []interface{}:

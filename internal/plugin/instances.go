@@ -272,7 +272,8 @@ func (m *InstanceManager) PlanQuery(ctx context.Context, pluginID string, config
 
 // PlanQueryOn is PlanQuery against a source the caller resolved, such as one plugin version among several, keeping its instance under key.
 func (m *InstanceManager) PlanQueryOn(ctx context.Context, key string, source Source, config map[string]any, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	if err := checkFiles(sourceMeta(source), config); err != nil {
+	config, err := settle(sourceMeta(source), config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, err := m.acquire(key, source, config, pluginsdk.CapabilityQuery)
@@ -296,7 +297,8 @@ func (m *InstanceManager) ExecuteQuery(ctx context.Context, pluginID string, con
 
 // ExecuteQueryOn is ExecuteQuery against a source the caller resolved, keeping its instance under key.
 func (m *InstanceManager) ExecuteQueryOn(ctx context.Context, key string, source Source, config map[string]any, req pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
-	if err := checkFiles(sourceMeta(source), config); err != nil {
+	config, err := settle(sourceMeta(source), config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, err := m.acquire(key, source, config, pluginsdk.CapabilityQuery)

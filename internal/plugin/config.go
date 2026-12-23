@@ -18,10 +18,7 @@ func (r RawPluginConfig) MaskSensitiveFields(configStruct interface{}) RawPlugin
 		return nil
 	}
 
-	result := make(RawPluginConfig)
-	for key, value := range r {
-		result[key] = value
-	}
+	result := RawPluginConfig(withoutMisread(r))
 
 	sensitiveFields := extractSensitiveFields(configStruct)
 
@@ -35,9 +32,33 @@ func (r RawPluginConfig) MaskSensitiveFields(configStruct interface{}) RawPlugin
 func maskFieldInMap(m map[string]interface{}, path string) {
 	visitPath(m, path, true, func(parent map[string]interface{}, key string, _ bool) {
 		if value, ok := parent[key]; ok {
-			parent[key], _ = transformSecret(value, func(string) (string, error) { return SensitiveMask, nil })
+			parent[key], _ = transformSecret(asText(value), func(string) (string, error) { return SensitiveMask, nil })
 		}
 	})
+}
+
+// asText turns the numbers and booleans of a secret into text, because a plugin reads a password written as a number as text all the same.
+func asText(value interface{}) interface{} {
+	switch v := value.(type) {
+	case nil, string:
+		return v
+	case map[string]interface{}:
+		out := make(map[string]interface{}, len(v))
+		for key, nested := range v {
+			out[key] = asText(nested)
+		}
+		return out
+	case []interface{}:
+		out := make([]interface{}, len(v))
+		for i, nested := range v {
+			out[i] = asText(nested)
+		}
+		return out
+	}
+	if kind := reflect.TypeOf(value).Kind(); kind >= reflect.Bool && kind <= reflect.Float64 {
+		return fmt.Sprint(value)
+	}
+	return value
 }
 
 func extractSensitiveFields(v interface{}) []string {
@@ -96,10 +117,7 @@ func MaskSensitiveFieldsFromSpec(config RawPluginConfig, configSpec []pluginsdk.
 		return nil
 	}
 
-	result := make(RawPluginConfig)
-	for key, value := range config {
-		result[key] = value
-	}
+	result := RawPluginConfig(withoutMisread(config))
 
 	sensitiveFields := extractSensitiveFieldsFromSpec(configSpec, "")
 
@@ -130,6 +148,7 @@ func SharedConfigFields(config RawPluginConfig) RawPluginConfig {
 	if config == nil {
 		return nil
 	}
+	config = withoutMisread(config)
 	result := make(RawPluginConfig)
 	for _, key := range sharedConfigKeys {
 		if value, ok := config[key]; ok {

@@ -274,3 +274,37 @@ func TestUpdateSchedule_ReplacesSecretsItCannotRead(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "correct horse", decryptedPassword(t, repo, h.encryptor))
 }
+
+// A name a plugin would read differently is refused when a pipeline is saved, and one stored before that shows nothing of what is under it.
+func TestSettingNamesAPluginReadsDifferently(t *testing.T) {
+	registerTestPlugin(t, "schedtest-a")
+	stored := storedSchedule("schedtest-a")
+	stored.Config["<<"] = map[string]interface{}{"password": "under-it"}
+	h, repo, _ := newTestHandler(t, stored)
+
+	for _, perms := range [][]string{{"ingestion:view"}, {"ingestion:view", "ingestion:manage"}} {
+		rec := doGetAs(h, perms...)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), "under-it")
+	}
+
+	for _, value := range []interface{}{nil, "x", map[string]interface{}{"host": "other"}, []interface{}{map[string]interface{}{"host": "other"}}} {
+		for _, cfg := range []map[string]interface{}{{"host": "db.internal", "<<": value}, {"host": "db.internal", "filter": map[string]interface{}{"<<": value}}} {
+			rec := doUpdate(h, "schedtest-a", cfg)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), "cannot be given a setting named")
+
+			body, err := json.Marshal(CreateScheduleRequest{Name: "another", PluginID: "schedtest-a", Config: cfg})
+			require.NoError(t, err)
+			created := httptest.NewRecorder()
+			h.createSchedule(created, httptest.NewRequest(http.MethodPost, "/api/v1/ingestion/schedules", strings.NewReader(string(body))))
+			assert.Equal(t, http.StatusBadRequest, created.Code, created.Body.String())
+		}
+	}
+	assert.Len(t, repo.schedules, 1)
+
+	// Saving what the page shows, with the secret entered again, leaves the name out.
+	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db.internal", "password": "hunter3"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, repo.schedules["sched-1"].Config, "<<")
+}

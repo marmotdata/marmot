@@ -37,8 +37,12 @@ func checkFiles(meta pluginsdk.Meta, config map[string]any) error {
 }
 
 // CheckConfigFiles checks a config for a registered plugin, so a source with
-// a refused path is turned away when it is saved and not only when it runs.
+// a refused path is turned away when it is saved and not only when it runs. It
+// refuses names CheckSettingNames does as well, with or without a guard.
 func CheckConfigFiles(pluginID string, config map[string]any) error {
+	if err := CheckSettingNames(config); err != nil {
+		return err
+	}
 	if fileGuard.Load() == nil {
 		return nil
 	}
@@ -55,17 +59,4 @@ func sourceMeta(source Source) pluginsdk.Meta {
 		return m.Meta()
 	}
 	return pluginsdk.Meta{}
-}
-
-// checkPluginFiles checks a config for a registered plugin before a call on
-// one of its processes.
-func checkPluginFiles(pluginID string, config map[string]any) error {
-	if fileGuard.Load() == nil {
-		return nil
-	}
-	source, err := registeredSource(pluginID)
-	if err != nil {
-		return err
-	}
-	return checkFiles(sourceMeta(source), config)
 }

@@ -45,7 +45,8 @@ func (a *ToolHost) ToolManifest(ctx context.Context, pluginID string) ([]plugins
 
 // PlanTool asks the plugin what a tool would change, once gate has passed the request against the process's own manifest.
 func (a *ToolHost) PlanTool(ctx context.Context, pluginID string, config map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolPlan, error) {
-	if err := checkPluginFiles(pluginID, config); err != nil {
+	config, err := settleFor(pluginID, config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, err := a.gated(ctx, pluginID, config, req, gate)
@@ -58,7 +59,8 @@ func (a *ToolHost) PlanTool(ctx context.Context, pluginID string, config map[str
 
 // ExecuteTool runs a tool, once gate has passed the request against the process's own manifest.
 func (a *ToolHost) ExecuteTool(ctx context.Context, pluginID string, config map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolResult, error) {
-	if err := checkPluginFiles(pluginID, config); err != nil {
+	config, err := settleFor(pluginID, config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, err := a.gated(ctx, pluginID, config, req, gate)
@@ -167,7 +169,8 @@ func (a *ToolHost) TriggerManifest(ctx context.Context, pluginID string) ([]plug
 
 // WatchTrigger starts a watch once gate has passed the trigger and its parameters against the process's own trigger manifest. The process is held until the stream is closed, so it is not reaped as idle while it watches.
 func (a *ToolHost) WatchTrigger(ctx context.Context, pluginID string, config map[string]any, trigger string, params map[string]any, gate func([]pluginsdk.TriggerSpec) error) (pluginsdk.TriggerStream, error) {
-	if err := checkPluginFiles(pluginID, config); err != nil {
+	config, err := settleFor(pluginID, config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, _, err := a.acquire(pluginID, config, pluginsdk.CapabilityTriggers)

@@ -257,7 +257,8 @@ func (s *CommunitySource) Validate(config RawPluginConfig) (RawPluginConfig, err
 
 // ValidateContext checks a config in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances, as for Discover. It returns config itself with only the defaults community.TrustedConfig keeps, never the plugin's rewrite of it.
 func (s *CommunitySource) ValidateContext(ctx context.Context, config RawPluginConfig) (RawPluginConfig, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
 	p, err := s.open(ctx, sandbox.RunFrom(ctx), config, nil)
@@ -278,7 +279,8 @@ func (s *CommunitySource) ValidateContext(ctx context.Context, config RawPluginC
 //
 // What comes back is held to the approved capabilities and the output limits: a result past any cap fails the run as a whole, its text is cleaned of characters a reader cannot see, and only zone bindings for hosts the plugin reached in this run are kept.
 func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) (*DiscoveryResult, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
 	limits := s.opts.Output.WithDefaults()
@@ -384,7 +386,8 @@ func (s *CommunitySource) startInstance(config map[string]any, use pluginsdk.Cap
 	if err := s.allows(use); err != nil {
 		return nil, nil, err
 	}
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, nil, err
 	}
 	p, err := s.open(context.Background(), sandbox.NewRun(""), RawPluginConfig(config), nil)

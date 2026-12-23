@@ -216,7 +216,8 @@ func (s *ExternalSource) Binary() Binary {
 }
 
 func (s *ExternalSource) Validate(config RawPluginConfig) (RawPluginConfig, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
 	process, err := s.binary.open()
@@ -233,7 +234,8 @@ func (s *ExternalSource) Validate(config RawPluginConfig) (RawPluginConfig, erro
 }
 
 func (s *ExternalSource) Discover(ctx context.Context, config RawPluginConfig) (*DiscoveryResult, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
 	process, err := s.binary.open()
