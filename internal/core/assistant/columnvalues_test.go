@@ -233,6 +233,18 @@ func TestALookAtAColumnSaysNothingFalse(t *testing.T) {
 			statements: []string{"SELECT count(*) AS n FROM loans WHERE condition = 'gone'", "WITH loans (condition) AS (SELECT upper(state) FROM old_loans) SELECT count(*) AS n FROM loans WHERE condition = 'LENT'"},
 			values:     map[string][]string{"SELECT condition, count(*) FROM loans GROUP BY condition": {"worn"}}, never: []string{"never holds 'LENT'"},
 		},
+		"the same with its name quoted": {
+			statements: []string{"SELECT count(*) AS n FROM loans WHERE condition = 'gone'", `WITH "loans" /* old */ AS (SELECT upper(state) AS condition FROM old_loans) SELECT count(*) AS n FROM loans WHERE condition = 'LENT'`},
+			values:     map[string][]string{"SELECT condition, count(*) FROM loans GROUP BY condition": {"worn"}}, never: []string{"never holds 'LENT'"},
+		},
+		"a column kept apart by its quotes": {
+			statements: []string{"SELECT count(*) AS n FROM loans WHERE condition = 'gone'", `SELECT count(*) AS n FROM loans WHERE "Condition" = 'LENT'`},
+			values:     map[string][]string{"SELECT condition, count(*) FROM loans GROUP BY condition": {"worn"}}, never: []string{"never holds 'LENT'"}, says: `Read its values with SELECT "Condition", count(*) FROM loans GROUP BY "Condition"`,
+		},
+		"a value that differs by its accents": {
+			statements: []string{"SELECT count(*) AS n FROM loans WHERE lower(condition) = 'prete' AND lent_on = '2031-01-01'"},
+			values:     map[string][]string{"SELECT condition, count(*) FROM loans GROUP BY condition": {"Prêté"}}, never: []string{"never holds"}, says: "was not seen to hold 'prete'",
+		},
 		"the same table in another database": {
 			statements: []string{"SELECT count(*) AS n FROM test.public.loans WHERE condition = 'gone'", "SELECT count(*) AS n FROM prod.public.loans WHERE condition = 'LENT' AND lent_on = '2031-01-01'"},
 			values:     map[string][]string{"SELECT condition, count(*) FROM test.public.loans GROUP BY condition": {"worn"}, "SELECT condition, count(*) FROM prod.public.loans GROUP BY condition": {"LENT"}}, never: []string{"never holds 'LENT'"},

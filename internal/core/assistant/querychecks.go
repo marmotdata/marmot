@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Every figure an answer gives comes from a query, but the query can ask the wrong thing: gpt-oss took in 1 September for August, left out 'called-off' where the column holds called_off, lost every row with no value to refunded = false and averaged all repairs when asked about engine ones. Each is something the statement, the catalogue and the results already read can tell, without judging what was meant. What the model is told of it goes beside the result, and most of it again with its answer when it answers from that query as it stands (besideOnly). After that the answer is shown, and its card says what the query covers (querybasis.go).
@@ -141,7 +142,7 @@ func (r *reading) lookUp(found []doubt) bool {
 			if !ok || info.Type == "" || r.held(table, t.column.name).looked || r.turn.looks >= maxLooks {
 				continue
 			}
-			statement := valuesOf(table, t.column)
+			statement := valuesOf(table, r.written(t.column.name))
 			selects, ok := readSQL(statement)
 			if !ok {
 				continue
@@ -268,11 +269,15 @@ func (r *reading) held(table tableRef, column string) *heldValues {
 	case strings.Count(table.name, ".") > 1:
 		// and so may two databases, which the catalogue's answer does not tell apart
 		name = table.name
-	case regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(table.name) + `\s*(?:\([^()]*\)\s*)?\bas\s+(?:not\s+)?(?:materialized\s*)?\(`).MatchString(r.statement):
+	case givenByWith(r.statement, table.name):
 		// A WITH of that name is not the table
 		name = r.statement
 	}
-	key := strings.ToLower(r.source + "\x00" + name + "\x00" + column)
+	written := r.written(column)
+	if written == column {
+		written = strings.ToLower(column)
+	}
+	key := strings.ToLower(r.source+"\x00"+name) + "\x00" + written
 	if r.turn.values == nil {
 		r.turn.values = map[string]*heldValues{}
 	}
@@ -282,6 +287,48 @@ func (r *reading) held(table tableRef, column string) *heldValues {
 		r.turn.values[key] = h
 	}
 	return h
+}
+
+// givenByWith reports whether a statement's WITH gives a name to a select of its own.
+func givenByWith(statement, name string) bool {
+	tokens, _ := sqlTokens(statement)
+	for i, t := range tokens {
+		if !t.named() || !strings.EqualFold(t.text, name) {
+			continue
+		}
+		rest := tokens[i+1:]
+		if len(rest) > 0 && rest[0].is("(") {
+			rest = rest[min(closing(rest, 0)+1, len(rest)):]
+		}
+		if len(rest) == 0 || !rest[0].is("as") {
+			continue
+		}
+		for rest = rest[1:]; len(rest) > 0 && rest[0].is("not", "materialized"); rest = rest[1:] {
+		}
+		if len(rest) > 0 && rest[0].is("(") {
+			return true
+		}
+	}
+	return false
+}
+
+// written is a column's name as another statement has to write it: in its quotes when this one quotes it with capitals and small letters, since some databases then keep it apart from the same name without quotes.
+func (r *reading) written(column string) string {
+	quoted := `"` + column + `"`
+	if strings.Contains(r.statement, quoted) && column != strings.ToLower(column) && column != strings.ToUpper(column) {
+		return quoted
+	}
+	return column
+}
+
+// withoutMarks is a text in lower case without its accents.
+func withoutMarks(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, norm.NFD.String(s))
 }
 
 // sawValue reports whether a result this turn showed a column to hold a value.
@@ -586,6 +633,8 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 			certain = certain && h.whole
 		case h.whole:
 			missing = append(missing, v.text)
+			// Many databases that ignore case ignore accents too
+			certain = certain && !(fold && slices.ContainsFunc(h.seen, func(x string) bool { return withoutMarks(x) == withoutMarks(v.text) }))
 		default:
 			if i := slices.IndexFunc(described, near); i >= 0 {
 				missing, meant = append(missing, v.text), append(meant, described[i])
@@ -625,7 +674,7 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		if h.looked {
 			return doubt{"look " + key, fmt.Sprintf("%s: %s. The column has too many values to list, so look for part of the word with LIKE.", t, why)}, true
 		}
-		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, valuesOf(table, t.column))}, true
+		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, valuesOf(table, r.written(t.column.name)))}, true
 	}
 	return doubt{}, false
 }
@@ -634,8 +683,8 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 const heldValuesAre = "It holds"
 
 // valuesOf is the statement that lists a column's values.
-func valuesOf(table tableRef, c columnRef) string {
-	return fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", c.name, table.name, c.name)
+func valuesOf(table tableRef, column string) string {
+	return fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", column, table.name, column)
 }
 
 // list is the values a column was seen to hold, and whether some rows have none, which may be what the person means by a word such as waiting.
@@ -691,7 +740,7 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 		// Its values are too many to list, so another look would show no more
 		return doubt{}, false
 	case !h.whole:
-		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with %s, then run your query again if they write it another way.", t, valuesOf(table, t.column))}, true
+		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with %s, then run your query again if they write it another way.", t, valuesOf(table, r.written(t.column.name)))}, true
 	}
 	note := fmt.Sprintf("%s never holds anything like %s, so that condition finds nothing.", column, quotedList([]string{pattern}))
 	if len(h.seen) > 0 {
