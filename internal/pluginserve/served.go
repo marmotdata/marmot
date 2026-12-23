@@ -11,6 +11,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
 // ServedTools is what a serving process reports at enrolment about one source's tools and triggers: the manifests its plugin process gave it, their digests as it computed them, and a summary of what its own policy allows. It is informative only. Marmot uses it to offer tools and show what they need, but the serving process enforces its own copy of the policy on every request, so a summary that is stale, wrong or forged can make Marmot ask for something that is refused, never make the process run it.
@@ -201,7 +206,7 @@ func (h *Hub) answered(ctx context.Context, source string, owner Owner) (bool, e
 	for _, r := range replicas {
 		go func() {
 			conn, err := h.peerConn(r.address)
-			up <- err == nil && reachPeer(ctx, conn) == nil
+			up <- err == nil && peerAnswers(ctx, conn, source)
 		}()
 	}
 	for range replicas {
@@ -210,6 +215,27 @@ func (h *Hub) answered(ctx context.Context, source string, owner Owner) (bool, e
 		}
 	}
 	return false, nil
+}
+
+// peerAnswers asks the replica at the other end of conn whether its serving process for source answers. That the connection is up says nothing when the replica hangs.
+func peerAnswers(ctx context.Context, conn *grpc.ClientConn, source string) bool {
+	ctx, cancel := context.WithTimeout(ctx, peerDialTimeout)
+	defer cancel()
+	if err := reachPeer(ctx, conn); err != nil {
+		return false
+	}
+	resp, err := pb.NewReplicaClient(conn).Answers(ctx, &pb.AnswersRequest{Source: source})
+	// A replica from before it could be asked is there, which is all it can say while an upgrade runs.
+	return resp.GetAnswers() || status.Code(err) == codes.Unimplemented
+}
+
+func (r *replicaService) Answers(ctx context.Context, req *pb.AnswersRequest) (*pb.AnswersResponse, error) {
+	owner, err := r.hub.owners(ctx, req.Source)
+	if err != nil {
+		return nil, err
+	}
+	s := r.hub.localSession(req.Source, owner)
+	return &pb.AnswersResponse{Answers: s != nil && s.answers(ctx, peerDialTimeout)}, nil
 }
 
 // answers reports whether the process at the other end answers within limit. A machine that went away closes nothing, so its connection looks open until its keepalive fails.

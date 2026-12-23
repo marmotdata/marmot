@@ -42,6 +42,15 @@ func IsNotSent(err error) bool {
 	return st.Code() == codes.Unavailable && strings.HasPrefix(st.Message(), notSentPrefix)
 }
 
+// runnerSaid marks an answer that came from the runner and reads like Marmot's own word that nothing was sent, so that no runner can have a call it ran sent to another.
+func runnerSaid(err error) error {
+	if err == nil || !saysNotConnected(err) && !IsNotSent(err) {
+		return err
+	}
+	st := status.Convert(err)
+	return status.Error(st.Code(), "the runner answered: "+st.Message())
+}
+
 // peerDialTimeout bounds waiting for another replica to answer before a tool is sent to it.
 const peerDialTimeout = 5 * time.Second
 

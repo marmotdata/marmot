@@ -80,6 +80,94 @@ func (Operation) EnumDescriptor() ([]byte, []int) {
 	return file_serve_proto_rawDescGZIP(), []int{0}
 }
 
+type AnswersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnswersRequest) Reset() {
+	*x = AnswersRequest{}
+	mi := &file_serve_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswersRequest) ProtoMessage() {}
+
+func (x *AnswersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_serve_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswersRequest.ProtoReflect.Descriptor instead.
+func (*AnswersRequest) Descriptor() ([]byte, []int) {
+	return file_serve_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *AnswersRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+type AnswersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Answers       bool                   `protobuf:"varint,1,opt,name=answers,proto3" json:"answers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnswersResponse) Reset() {
+	*x = AnswersResponse{}
+	mi := &file_serve_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswersResponse) ProtoMessage() {}
+
+func (x *AnswersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_serve_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswersResponse.ProtoReflect.Descriptor instead.
+func (*AnswersResponse) Descriptor() ([]byte, []int) {
+	return file_serve_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AnswersResponse) GetAnswers() bool {
+	if x != nil {
+		return x.Answers
+	}
+	return false
+}
+
 // Query is one instruction to a serving plugin. Marmot serialises it once and signs those bytes; the plugin verifies the signature before parsing and acts only on what was signed.
 type Query struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -123,7 +211,7 @@ type Query struct {
 
 func (x *Query) Reset() {
 	*x = Query{}
-	mi := &file_serve_proto_msgTypes[0]
+	mi := &file_serve_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -135,7 +223,7 @@ func (x *Query) String() string {
 func (*Query) ProtoMessage() {}
 
 func (x *Query) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[0]
+	mi := &file_serve_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -148,7 +236,7 @@ func (x *Query) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Query.ProtoReflect.Descriptor instead.
 func (*Query) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{0}
+	return file_serve_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Query) GetVersion() uint32 {
@@ -315,7 +403,7 @@ type SignedQuery struct {
 
 func (x *SignedQuery) Reset() {
 	*x = SignedQuery{}
-	mi := &file_serve_proto_msgTypes[1]
+	mi := &file_serve_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -327,7 +415,7 @@ func (x *SignedQuery) String() string {
 func (*SignedQuery) ProtoMessage() {}
 
 func (x *SignedQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[1]
+	mi := &file_serve_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -340,7 +428,7 @@ func (x *SignedQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedQuery.ProtoReflect.Descriptor instead.
 func (*SignedQuery) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{1}
+	return file_serve_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SignedQuery) GetQuery() []byte {
@@ -389,7 +477,7 @@ type ForwardedQuery struct {
 
 func (x *ForwardedQuery) Reset() {
 	*x = ForwardedQuery{}
-	mi := &file_serve_proto_msgTypes[2]
+	mi := &file_serve_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -401,7 +489,7 @@ func (x *ForwardedQuery) String() string {
 func (*ForwardedQuery) ProtoMessage() {}
 
 func (x *ForwardedQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[2]
+	mi := &file_serve_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -414,7 +502,7 @@ func (x *ForwardedQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForwardedQuery.ProtoReflect.Descriptor instead.
 func (*ForwardedQuery) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{2}
+	return file_serve_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ForwardedQuery) GetOperation() Operation {
@@ -567,7 +655,7 @@ type SignedForward struct {
 
 func (x *SignedForward) Reset() {
 	*x = SignedForward{}
-	mi := &file_serve_proto_msgTypes[3]
+	mi := &file_serve_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -579,7 +667,7 @@ func (x *SignedForward) String() string {
 func (*SignedForward) ProtoMessage() {}
 
 func (x *SignedForward) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[3]
+	mi := &file_serve_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -592,7 +680,7 @@ func (x *SignedForward) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedForward.ProtoReflect.Descriptor instead.
 func (*SignedForward) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{3}
+	return file_serve_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SignedForward) GetForward() []byte {
@@ -632,7 +720,7 @@ type Receipt struct {
 
 func (x *Receipt) Reset() {
 	*x = Receipt{}
-	mi := &file_serve_proto_msgTypes[4]
+	mi := &file_serve_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -644,7 +732,7 @@ func (x *Receipt) String() string {
 func (*Receipt) ProtoMessage() {}
 
 func (x *Receipt) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[4]
+	mi := &file_serve_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -657,7 +745,7 @@ func (x *Receipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Receipt.ProtoReflect.Descriptor instead.
 func (*Receipt) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{4}
+	return file_serve_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Receipt) GetVersion() uint32 {
@@ -756,7 +844,7 @@ type SignedReceipt struct {
 
 func (x *SignedReceipt) Reset() {
 	*x = SignedReceipt{}
-	mi := &file_serve_proto_msgTypes[5]
+	mi := &file_serve_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -768,7 +856,7 @@ func (x *SignedReceipt) String() string {
 func (*SignedReceipt) ProtoMessage() {}
 
 func (x *SignedReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[5]
+	mi := &file_serve_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -781,7 +869,7 @@ func (x *SignedReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedReceipt.ProtoReflect.Descriptor instead.
 func (*SignedReceipt) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{5}
+	return file_serve_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SignedReceipt) GetReceipt() []byte {
@@ -814,7 +902,7 @@ type PlanQueryResponse struct {
 
 func (x *PlanQueryResponse) Reset() {
 	*x = PlanQueryResponse{}
-	mi := &file_serve_proto_msgTypes[6]
+	mi := &file_serve_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +914,7 @@ func (x *PlanQueryResponse) String() string {
 func (*PlanQueryResponse) ProtoMessage() {}
 
 func (x *PlanQueryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[6]
+	mi := &file_serve_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +927,7 @@ func (x *PlanQueryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanQueryResponse.ProtoReflect.Descriptor instead.
 func (*PlanQueryResponse) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{6}
+	return file_serve_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PlanQueryResponse) GetPlanJson() []byte {
@@ -890,7 +978,7 @@ type ToolReceipt struct {
 
 func (x *ToolReceipt) Reset() {
 	*x = ToolReceipt{}
-	mi := &file_serve_proto_msgTypes[7]
+	mi := &file_serve_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +990,7 @@ func (x *ToolReceipt) String() string {
 func (*ToolReceipt) ProtoMessage() {}
 
 func (x *ToolReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[7]
+	mi := &file_serve_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1003,7 @@ func (x *ToolReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolReceipt.ProtoReflect.Descriptor instead.
 func (*ToolReceipt) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{7}
+	return file_serve_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ToolReceipt) GetVersion() uint32 {
@@ -1084,7 +1172,7 @@ type Approver struct {
 
 func (x *Approver) Reset() {
 	*x = Approver{}
-	mi := &file_serve_proto_msgTypes[8]
+	mi := &file_serve_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1184,7 @@ func (x *Approver) String() string {
 func (*Approver) ProtoMessage() {}
 
 func (x *Approver) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[8]
+	mi := &file_serve_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1197,7 @@ func (x *Approver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Approver.ProtoReflect.Descriptor instead.
 func (*Approver) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{8}
+	return file_serve_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Approver) GetUserId() string {
@@ -1151,7 +1239,7 @@ type Approval struct {
 
 func (x *Approval) Reset() {
 	*x = Approval{}
-	mi := &file_serve_proto_msgTypes[9]
+	mi := &file_serve_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1163,7 +1251,7 @@ func (x *Approval) String() string {
 func (*Approval) ProtoMessage() {}
 
 func (x *Approval) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[9]
+	mi := &file_serve_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1176,7 +1264,7 @@ func (x *Approval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Approval.ProtoReflect.Descriptor instead.
 func (*Approval) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{9}
+	return file_serve_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Approval) GetVersion() uint32 {
@@ -1238,7 +1326,7 @@ type StandingApproval struct {
 
 func (x *StandingApproval) Reset() {
 	*x = StandingApproval{}
-	mi := &file_serve_proto_msgTypes[10]
+	mi := &file_serve_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1250,7 +1338,7 @@ func (x *StandingApproval) String() string {
 func (*StandingApproval) ProtoMessage() {}
 
 func (x *StandingApproval) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[10]
+	mi := &file_serve_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1263,7 +1351,7 @@ func (x *StandingApproval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StandingApproval.ProtoReflect.Descriptor instead.
 func (*StandingApproval) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{10}
+	return file_serve_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StandingApproval) GetRuleId() string {
@@ -1329,7 +1417,7 @@ type TriggerEvent struct {
 
 func (x *TriggerEvent) Reset() {
 	*x = TriggerEvent{}
-	mi := &file_serve_proto_msgTypes[11]
+	mi := &file_serve_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1341,7 +1429,7 @@ func (x *TriggerEvent) String() string {
 func (*TriggerEvent) ProtoMessage() {}
 
 func (x *TriggerEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[11]
+	mi := &file_serve_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1354,7 +1442,7 @@ func (x *TriggerEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerEvent.ProtoReflect.Descriptor instead.
 func (*TriggerEvent) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{11}
+	return file_serve_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TriggerEvent) GetVersion() uint32 {
@@ -1467,7 +1555,7 @@ type SignedTriggerEvent struct {
 
 func (x *SignedTriggerEvent) Reset() {
 	*x = SignedTriggerEvent{}
-	mi := &file_serve_proto_msgTypes[12]
+	mi := &file_serve_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1479,7 +1567,7 @@ func (x *SignedTriggerEvent) String() string {
 func (*SignedTriggerEvent) ProtoMessage() {}
 
 func (x *SignedTriggerEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[12]
+	mi := &file_serve_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,7 +1580,7 @@ func (x *SignedTriggerEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedTriggerEvent.ProtoReflect.Descriptor instead.
 func (*SignedTriggerEvent) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{12}
+	return file_serve_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SignedTriggerEvent) GetEvent() []byte {
@@ -1530,7 +1618,7 @@ type ToolResponse struct {
 
 func (x *ToolResponse) Reset() {
 	*x = ToolResponse{}
-	mi := &file_serve_proto_msgTypes[13]
+	mi := &file_serve_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1542,7 +1630,7 @@ func (x *ToolResponse) String() string {
 func (*ToolResponse) ProtoMessage() {}
 
 func (x *ToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[13]
+	mi := &file_serve_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1555,7 +1643,7 @@ func (x *ToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResponse.ProtoReflect.Descriptor instead.
 func (*ToolResponse) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{13}
+	return file_serve_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ToolResponse) GetOutputJson() []byte {
@@ -1590,7 +1678,7 @@ type QueryChunk struct {
 
 func (x *QueryChunk) Reset() {
 	*x = QueryChunk{}
-	mi := &file_serve_proto_msgTypes[14]
+	mi := &file_serve_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1602,7 +1690,7 @@ func (x *QueryChunk) String() string {
 func (*QueryChunk) ProtoMessage() {}
 
 func (x *QueryChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[14]
+	mi := &file_serve_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1615,7 +1703,7 @@ func (x *QueryChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryChunk.ProtoReflect.Descriptor instead.
 func (*QueryChunk) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{14}
+	return file_serve_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *QueryChunk) GetChunkJson() []byte {
@@ -1636,7 +1724,11 @@ var File_serve_proto protoreflect.FileDescriptor
 
 const file_serve_proto_rawDesc = "" +
 	"\n" +
-	"\vserve.proto\x12\x0fmarmot.serve.v1\"\xbd\x05\n" +
+	"\vserve.proto\x12\x0fmarmot.serve.v1\"(\n" +
+	"\x0eAnswersRequest\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\"+\n" +
+	"\x0fAnswersResponse\x12\x18\n" +
+	"\aanswers\x18\x01 \x01(\bR\aanswers\"\xbd\x05\n" +
 	"\x05Query\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x16\n" +
 	"\x06issuer\x18\x02 \x01(\tR\x06issuer\x12\x1a\n" +
@@ -1805,12 +1897,13 @@ const file_serve_proto_rawDesc = "" +
 	"\fExecuteQuery\x12\x1c.marmot.serve.v1.SignedQuery\x1a\x1b.marmot.serve.v1.QueryChunk0\x01\x12G\n" +
 	"\bPlanTool\x12\x1c.marmot.serve.v1.SignedQuery\x1a\x1d.marmot.serve.v1.ToolResponse\x12J\n" +
 	"\vExecuteTool\x12\x1c.marmot.serve.v1.SignedQuery\x1a\x1d.marmot.serve.v1.ToolResponse\x12T\n" +
-	"\rWatchTriggers\x12\x1c.marmot.serve.v1.SignedQuery\x1a#.marmot.serve.v1.SignedTriggerEvent0\x012\xc2\x02\n" +
+	"\rWatchTriggers\x12\x1c.marmot.serve.v1.SignedQuery\x1a#.marmot.serve.v1.SignedTriggerEvent0\x012\x90\x03\n" +
 	"\aReplica\x12O\n" +
 	"\tPlanQuery\x12\x1e.marmot.serve.v1.SignedForward\x1a\".marmot.serve.v1.PlanQueryResponse\x12M\n" +
 	"\fExecuteQuery\x12\x1e.marmot.serve.v1.SignedForward\x1a\x1b.marmot.serve.v1.QueryChunk0\x01\x12I\n" +
 	"\bPlanTool\x12\x1e.marmot.serve.v1.SignedForward\x1a\x1d.marmot.serve.v1.ToolResponse\x12L\n" +
-	"\vExecuteTool\x12\x1e.marmot.serve.v1.SignedForward\x1a\x1d.marmot.serve.v1.ToolResponseB9Z7github.com/marmotdata/marmot/internal/pluginserve/protob\x06proto3"
+	"\vExecuteTool\x12\x1e.marmot.serve.v1.SignedForward\x1a\x1d.marmot.serve.v1.ToolResponse\x12L\n" +
+	"\aAnswers\x12\x1f.marmot.serve.v1.AnswersRequest\x1a .marmot.serve.v1.AnswersResponseB9Z7github.com/marmotdata/marmot/internal/pluginserve/protob\x06proto3"
 
 var (
 	file_serve_proto_rawDescOnce sync.Once
@@ -1825,55 +1918,59 @@ func file_serve_proto_rawDescGZIP() []byte {
 }
 
 var file_serve_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_serve_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_serve_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_serve_proto_goTypes = []any{
 	(Operation)(0),             // 0: marmot.serve.v1.Operation
-	(*Query)(nil),              // 1: marmot.serve.v1.Query
-	(*SignedQuery)(nil),        // 2: marmot.serve.v1.SignedQuery
-	(*ForwardedQuery)(nil),     // 3: marmot.serve.v1.ForwardedQuery
-	(*SignedForward)(nil),      // 4: marmot.serve.v1.SignedForward
-	(*Receipt)(nil),            // 5: marmot.serve.v1.Receipt
-	(*SignedReceipt)(nil),      // 6: marmot.serve.v1.SignedReceipt
-	(*PlanQueryResponse)(nil),  // 7: marmot.serve.v1.PlanQueryResponse
-	(*ToolReceipt)(nil),        // 8: marmot.serve.v1.ToolReceipt
-	(*Approver)(nil),           // 9: marmot.serve.v1.Approver
-	(*Approval)(nil),           // 10: marmot.serve.v1.Approval
-	(*StandingApproval)(nil),   // 11: marmot.serve.v1.StandingApproval
-	(*TriggerEvent)(nil),       // 12: marmot.serve.v1.TriggerEvent
-	(*SignedTriggerEvent)(nil), // 13: marmot.serve.v1.SignedTriggerEvent
-	(*ToolResponse)(nil),       // 14: marmot.serve.v1.ToolResponse
-	(*QueryChunk)(nil),         // 15: marmot.serve.v1.QueryChunk
+	(*AnswersRequest)(nil),     // 1: marmot.serve.v1.AnswersRequest
+	(*AnswersResponse)(nil),    // 2: marmot.serve.v1.AnswersResponse
+	(*Query)(nil),              // 3: marmot.serve.v1.Query
+	(*SignedQuery)(nil),        // 4: marmot.serve.v1.SignedQuery
+	(*ForwardedQuery)(nil),     // 5: marmot.serve.v1.ForwardedQuery
+	(*SignedForward)(nil),      // 6: marmot.serve.v1.SignedForward
+	(*Receipt)(nil),            // 7: marmot.serve.v1.Receipt
+	(*SignedReceipt)(nil),      // 8: marmot.serve.v1.SignedReceipt
+	(*PlanQueryResponse)(nil),  // 9: marmot.serve.v1.PlanQueryResponse
+	(*ToolReceipt)(nil),        // 10: marmot.serve.v1.ToolReceipt
+	(*Approver)(nil),           // 11: marmot.serve.v1.Approver
+	(*Approval)(nil),           // 12: marmot.serve.v1.Approval
+	(*StandingApproval)(nil),   // 13: marmot.serve.v1.StandingApproval
+	(*TriggerEvent)(nil),       // 14: marmot.serve.v1.TriggerEvent
+	(*SignedTriggerEvent)(nil), // 15: marmot.serve.v1.SignedTriggerEvent
+	(*ToolResponse)(nil),       // 16: marmot.serve.v1.ToolResponse
+	(*QueryChunk)(nil),         // 17: marmot.serve.v1.QueryChunk
 }
 var file_serve_proto_depIdxs = []int32{
 	0,  // 0: marmot.serve.v1.Query.operation:type_name -> marmot.serve.v1.Operation
 	0,  // 1: marmot.serve.v1.ForwardedQuery.operation:type_name -> marmot.serve.v1.Operation
 	0,  // 2: marmot.serve.v1.ToolReceipt.operation:type_name -> marmot.serve.v1.Operation
-	9,  // 3: marmot.serve.v1.ToolReceipt.approvers:type_name -> marmot.serve.v1.Approver
-	11, // 4: marmot.serve.v1.ToolReceipt.standing:type_name -> marmot.serve.v1.StandingApproval
-	9,  // 5: marmot.serve.v1.Approval.approvers:type_name -> marmot.serve.v1.Approver
-	11, // 6: marmot.serve.v1.Approval.standing:type_name -> marmot.serve.v1.StandingApproval
-	6,  // 7: marmot.serve.v1.ToolResponse.receipt:type_name -> marmot.serve.v1.SignedReceipt
-	6,  // 8: marmot.serve.v1.QueryChunk.receipt:type_name -> marmot.serve.v1.SignedReceipt
-	2,  // 9: marmot.serve.v1.Plugin.PlanQuery:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 10: marmot.serve.v1.Plugin.ExecuteQuery:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 11: marmot.serve.v1.Plugin.PlanTool:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 12: marmot.serve.v1.Plugin.ExecuteTool:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 13: marmot.serve.v1.Plugin.WatchTriggers:input_type -> marmot.serve.v1.SignedQuery
-	4,  // 14: marmot.serve.v1.Replica.PlanQuery:input_type -> marmot.serve.v1.SignedForward
-	4,  // 15: marmot.serve.v1.Replica.ExecuteQuery:input_type -> marmot.serve.v1.SignedForward
-	4,  // 16: marmot.serve.v1.Replica.PlanTool:input_type -> marmot.serve.v1.SignedForward
-	4,  // 17: marmot.serve.v1.Replica.ExecuteTool:input_type -> marmot.serve.v1.SignedForward
-	7,  // 18: marmot.serve.v1.Plugin.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
-	15, // 19: marmot.serve.v1.Plugin.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
-	14, // 20: marmot.serve.v1.Plugin.PlanTool:output_type -> marmot.serve.v1.ToolResponse
-	14, // 21: marmot.serve.v1.Plugin.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
-	13, // 22: marmot.serve.v1.Plugin.WatchTriggers:output_type -> marmot.serve.v1.SignedTriggerEvent
-	7,  // 23: marmot.serve.v1.Replica.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
-	15, // 24: marmot.serve.v1.Replica.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
-	14, // 25: marmot.serve.v1.Replica.PlanTool:output_type -> marmot.serve.v1.ToolResponse
-	14, // 26: marmot.serve.v1.Replica.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
+	11, // 3: marmot.serve.v1.ToolReceipt.approvers:type_name -> marmot.serve.v1.Approver
+	13, // 4: marmot.serve.v1.ToolReceipt.standing:type_name -> marmot.serve.v1.StandingApproval
+	11, // 5: marmot.serve.v1.Approval.approvers:type_name -> marmot.serve.v1.Approver
+	13, // 6: marmot.serve.v1.Approval.standing:type_name -> marmot.serve.v1.StandingApproval
+	8,  // 7: marmot.serve.v1.ToolResponse.receipt:type_name -> marmot.serve.v1.SignedReceipt
+	8,  // 8: marmot.serve.v1.QueryChunk.receipt:type_name -> marmot.serve.v1.SignedReceipt
+	4,  // 9: marmot.serve.v1.Plugin.PlanQuery:input_type -> marmot.serve.v1.SignedQuery
+	4,  // 10: marmot.serve.v1.Plugin.ExecuteQuery:input_type -> marmot.serve.v1.SignedQuery
+	4,  // 11: marmot.serve.v1.Plugin.PlanTool:input_type -> marmot.serve.v1.SignedQuery
+	4,  // 12: marmot.serve.v1.Plugin.ExecuteTool:input_type -> marmot.serve.v1.SignedQuery
+	4,  // 13: marmot.serve.v1.Plugin.WatchTriggers:input_type -> marmot.serve.v1.SignedQuery
+	6,  // 14: marmot.serve.v1.Replica.PlanQuery:input_type -> marmot.serve.v1.SignedForward
+	6,  // 15: marmot.serve.v1.Replica.ExecuteQuery:input_type -> marmot.serve.v1.SignedForward
+	6,  // 16: marmot.serve.v1.Replica.PlanTool:input_type -> marmot.serve.v1.SignedForward
+	6,  // 17: marmot.serve.v1.Replica.ExecuteTool:input_type -> marmot.serve.v1.SignedForward
+	1,  // 18: marmot.serve.v1.Replica.Answers:input_type -> marmot.serve.v1.AnswersRequest
+	9,  // 19: marmot.serve.v1.Plugin.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
+	17, // 20: marmot.serve.v1.Plugin.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
+	16, // 21: marmot.serve.v1.Plugin.PlanTool:output_type -> marmot.serve.v1.ToolResponse
+	16, // 22: marmot.serve.v1.Plugin.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
+	15, // 23: marmot.serve.v1.Plugin.WatchTriggers:output_type -> marmot.serve.v1.SignedTriggerEvent
+	9,  // 24: marmot.serve.v1.Replica.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
+	17, // 25: marmot.serve.v1.Replica.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
+	16, // 26: marmot.serve.v1.Replica.PlanTool:output_type -> marmot.serve.v1.ToolResponse
+	16, // 27: marmot.serve.v1.Replica.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
+	2,  // 28: marmot.serve.v1.Replica.Answers:output_type -> marmot.serve.v1.AnswersResponse
+	19, // [19:29] is the sub-list for method output_type
+	9,  // [9:19] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -1890,7 +1987,7 @@ func file_serve_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_serve_proto_rawDesc), len(file_serve_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

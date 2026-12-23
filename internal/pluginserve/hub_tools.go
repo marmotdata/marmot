@@ -118,7 +118,7 @@ func (h *Hub) runTool(ctx context.Context, op pb.Operation, call ToolCall) ([]by
 		if receipt.Verified() {
 			details = decodeManaged(codes.Code(resp.Code), resp.OutputJson)
 		}
-		return nil, receipt, failure(codes.Code(resp.Code), msg, details)
+		return nil, receipt, runnerSaid(failure(codes.Code(resp.Code), msg, details))
 	}
 	if !receipt.Verified() {
 		return resp.OutputJson, receipt, fmt.Errorf("%w: %s", ErrReceiptNotVerified, receipt.Problem)
@@ -211,7 +211,7 @@ func (h *Hub) tool(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayF
 		} else {
 			resp, err = s.client.PlanTool(ctx, signed, grpc.Peer(&to))
 		}
-		return s.neverSent(err, &to), err
+		return s.neverSent(err, &to), runnerSaid(err)
 	}, func(peer *replicaConn, signed *pb.SignedForward) (bool, error) {
 		on = nil
 		if err := reachPeer(ctx, peer.conn); err != nil {

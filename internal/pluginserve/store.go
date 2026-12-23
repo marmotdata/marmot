@@ -230,10 +230,13 @@ func (s *Store) upsertSession(ctx context.Context, enrolmentID, replicaID, repli
 	return nil
 }
 
-func (s *Store) heartbeat(ctx context.Context, replicaID string, enrolmentIDs []string) error {
+// heartbeat says that the sessions are still held here. One whose row is gone gets it back, as another server that was given the same address deletes them.
+func (s *Store) heartbeat(ctx context.Context, replicaID, replicaAddress string, enrolmentIDs []string) error {
 	_, err := s.db.Exec(ctx,
-		`UPDATE plugin_serve_sessions SET heartbeat_at = NOW() WHERE replica_id = $1 AND enrolment_id = ANY($2::uuid[])`,
-		replicaID, enrolmentIDs)
+		`INSERT INTO plugin_serve_sessions (enrolment_id, replica_id, replica_address)
+		 SELECT id, $1::uuid, $2::text FROM plugin_serve_enrolments WHERE id = ANY($3::uuid[])
+		 ON CONFLICT (enrolment_id, replica_id) DO UPDATE SET heartbeat_at = NOW()`,
+		replicaID, replicaAddress, enrolmentIDs)
 	if err != nil {
 		return fmt.Errorf("heartbeating sessions: %w", err)
 	}

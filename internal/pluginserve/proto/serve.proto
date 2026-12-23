@@ -21,6 +21,16 @@ service Replica {
   rpc ExecuteQuery(SignedForward) returns (stream QueryChunk);
   rpc PlanTool(SignedForward) returns (ToolResponse);
   rpc ExecuteTool(SignedForward) returns (ToolResponse);
+  // Answers says whether the serving process this replica holds for a source answers it now. It runs nothing and tells nothing about the process, so it is not signed.
+  rpc Answers(AnswersRequest) returns (AnswersResponse);
+}
+
+message AnswersRequest {
+  string source = 1;
+}
+
+message AnswersResponse {
+  bool answers = 1;
 }
 
 enum Operation {

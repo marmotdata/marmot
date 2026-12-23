@@ -532,18 +532,28 @@ func (h *Hub) sweep() {
 	}
 
 	pool := h.keyring.Pool()
-	live := make([]string, 0, len(sessions))
+	live, ended := make([]string, 0, len(sessions)), func(s *session) bool { return s.draining.Load() || s.mux.IsClosed() }
 	for _, s := range sessions {
 		if err := h.stillValid(ctx, s, pool, revoked[s.enrolment.ID]); err != nil {
 			log.Info().Err(err).Str("enrolment", s.enrolment.ID).Str("principal", s.enrolment.AuditSubject).Msg("Closing serving plugin")
 			h.closeSession(s)
 			continue
 		}
-		live = append(live, s.enrolment.ID)
+		if !ended(s) {
+			live = append(live, s.enrolment.ID)
+		}
 	}
 	if len(live) > 0 {
-		if err := h.store.heartbeat(ctx, h.replicaID, live); err != nil {
+		if err := h.store.heartbeat(ctx, h.replicaID, h.cfg.ReplicaAddress, live); err != nil {
 			log.Warn().Err(err).Msg("Failed to heartbeat serve sessions")
+		}
+	}
+	for _, s := range sessions {
+		// One that ended meanwhile deleted its row, which the heartbeat may have put back.
+		if slices.Contains(live, s.enrolment.ID) && ended(s) {
+			if err := h.store.deleteSession(ctx, s.enrolment.ID, h.replicaID); err != nil {
+				log.Warn().Err(err).Msg("Failed to delete serve session")
+			}
 		}
 	}
 	h.prune(ctx)
@@ -691,7 +701,7 @@ func (h *Hub) plan(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayF
 		}
 		var to peer.Peer
 		resp, err = s.client.PlanQuery(ctx, signed, grpc.Peer(&to))
-		return s.neverSent(err, &to), err
+		return s.neverSent(err, &to), runnerSaid(err)
 	}, func(peer *replicaConn, signed *pb.SignedForward) (bool, error) {
 		resp, err = pb.NewReplicaClient(peer.conn).PlanQuery(ctx, signed)
 		return saysNotConnected(err), err
@@ -887,7 +897,7 @@ func (r *replicaService) ExecuteQuery(signed *pb.SignedForward, out grpc.ServerS
 			return nil
 		}
 		if err != nil {
-			return err
+			return runnerSaid(err)
 		}
 		if total += len(chunk.ChunkJson); total > maxResultBytes {
 			return status.Error(codes.ResourceExhausted, "query result too large")
