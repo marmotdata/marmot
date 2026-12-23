@@ -207,7 +207,7 @@ func TestTheChangesOfAnAgent(t *testing.T) {
 	}
 	it, another := r.agent(owner, scale), r.agent(owner, scale)
 	p := r.asks(it.Task, auth.NewUserPrincipal(alice))
-	r.asks(another.Task, auth.NewUserPrincipal(alice))
+	others := r.asks(another.Task, auth.NewUserPrincipal(alice)).ID
 	path := "/api/v1/task-proposals?counts=true&task_id=" + it.ID
 
 	var got tasksAPI.ChangeList
@@ -244,6 +244,19 @@ func TestTheChangesOfAnAgent(t *testing.T) {
 	assert.Equal(t, "Scale", o.Waiting[0].ToolTitle)
 	r.ok(owner, http.StatusOK, "GET", "/api/v1/tasks/overview", nil, &o)
 	assert.Empty(t, o.Waiting, "owning the agent gives no say in what it changes")
+
+	// Bob asks to undo what the agent changed as a service account.
+	r.exec(`UPDATE task_action_proposals SET undo_of = $2, undo_asked_by = (SELECT id::text FROM users WHERE username = 'bob'), run_as_type = 'service_account', run_as_name = 'reporter' WHERE id = $1`, p.ID, others)
+	r.ok(admin, http.StatusOK, "GET", path, nil, &got)
+	assert.Equal(t, []string{others, "Bob"}, []string{got.Proposals[0].UndoOf, got.Proposals[0].UndoAskedBy})
+	r.ok(admin, http.StatusOK, "GET", "/api/v1/tasks/overview", nil, &o)
+	for _, w := range o.Waiting {
+		if w.ID == p.ID {
+			assert.Equal(t, []string{others, "Bob"}, []string{w.UndoOf, w.UndoAskedBy})
+		} else {
+			assert.Empty(t, w.UndoOf+w.UndoAskedBy)
+		}
+	}
 
 	r.refused(owner, http.StatusNotFound, "source_not_served", "GET", "/api/v1/task-actions/sources/nowhere", nil)
 }

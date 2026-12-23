@@ -32056,6 +32056,13 @@
                 "trigger_target": {
                     "type": "object"
                 },
+                "undo_asked_by": {
+                    "description": "UndoAskedBy is the name of whoever asked for this undo, who need not be who RunAs says the change it undoes was made as. It is empty once they are deleted, and UndoAskedByID still says who it was.",
+                    "type": "string"
+                },
+                "undo_asked_by_id": {
+                    "type": "string"
+                },
                 "undo_of": {
                     "type": "string"
                 },

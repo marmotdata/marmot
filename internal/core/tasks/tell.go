@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,11 +36,11 @@ func (a *ownerAnnouncer) Waiting(ctx context.Context, p *actions.Proposal, userI
 	if t == nil || slices.Contains(userIDs, personOwning(t)) {
 		return
 	}
-	what := "asked to make a change"
+	what := t.Name + " asked to make a change"
 	if p.UndoOf != "" {
-		what = "made a change that someone asked to undo"
+		what = undoWords(t, p)
 	}
-	a.tell(ctx, t, p, "A change waits for approval", fmt.Sprintf("%s %s: %s. The people who may approve it have been told.", t.Name, what, changeWords(p)))
+	a.tell(ctx, t, p, "A change waits for approval", fmt.Sprintf("%s: %s. The people who may approve it have been told.", what, changeWords(p)))
 }
 
 // Ended implements actions.Announcer.
@@ -48,11 +49,20 @@ func (a *ownerAnnouncer) Ended(ctx context.Context, p *actions.Proposal) {
 		a.next.Ended(ctx, p)
 	}
 	t := a.taskOf(ctx, p)
-	// next tells the person it was made as
-	if t == nil || (p.RunAs.Type == RunAsUser && p.RunAs.ID == personOwning(t)) {
+	// next tells the person who asked for it
+	if by := p.AskedBy(); t == nil || (by.Type == RunAsUser && by.ID == personOwning(t)) {
 		return
 	}
-	a.tell(ctx, t, p, "A change did not run as planned", fmt.Sprintf("%s asked for %s. %s", t.Name, changeWords(p), p.Error))
+	what := t.Name + " asked for"
+	if p.UndoOf != "" {
+		what = undoWords(t, p) + ":"
+	}
+	a.tell(ctx, t, p, "A change did not run as planned", fmt.Sprintf("%s %s. %s", what, changeWords(p), p.Error))
+}
+
+// undoWords says whose request an undo is: a person's, though it is kept with the agent whose change it undoes.
+func undoWords(t *Task, p *actions.Proposal) string {
+	return cmp.Or(p.UndoAskedBy, "Someone") + " asked to undo a change agent " + strconv.Quote(t.Name) + " made"
 }
 
 // taskOf is the task that asked for p, nil when none did or it is gone.

@@ -65,7 +65,8 @@ const proposalColumns = `p.id, COALESCE(p.task_id::text, ''), p.task_name, COALE
 	EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status = 'failed' AND u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted')),
 	COALESCE(p.pipeline_id::text, ''), p.config_hash, p.tool_title,
 	COALESCE((SELECT u.id::text FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status IN ('pending', 'approving', 'executing') LIMIT 1), ''),
-	p.undo_of IS NOT NULL AND EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.undo_of AND u.id <> p.id AND (u.status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused') OR u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted')))`
+	p.undo_of IS NOT NULL AND EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.undo_of AND u.id <> p.id AND (u.status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused') OR u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted'))),
+	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id::text = p.undo_asked_by), '')`
 
 func scanProposal(row pgx.Row) (*Proposal, error) {
 	var (
@@ -82,8 +83,8 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 		&p.Reason.Text, &p.Reason.WrittenBy, &plan, &p.Target, &p.TargetKind, &trig, &evidence, &p.Status, &p.approvalsFloor,
 		&p.ProposedAt, &p.ExpiresAt, &p.ApprovalExpiresAt, &p.approvalDigest, &planReceipt, &execReceipt,
 		&result, &p.ErrorCode, &p.Error, &p.UndoOf, &p.UndoneBy,
-		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.undoAskedBy, &p.undoUnknown,
-		&p.PipelineID, &configHash, &p.ToolTitle, &p.UndoWaiting, &p.undoTaken)
+		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.UndoAskedByID, &p.undoUnknown,
+		&p.PipelineID, &configHash, &p.ToolTitle, &p.UndoWaiting, &p.undoTaken, &p.UndoAskedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +237,7 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 			p.ID, nullUUID(p.TaskID), nullUUID(p.RunID), p.Source, p.Action, params, p.Risk, p.Reversibility,
 			p.ManifestDigest, p.RunAs.Type, p.RunAs.ID, cleanLine(p.RunAs.Name, 255), p.actor, p.Origin, p.Reason.Text, p.Reason.WrittenBy, plan, p.Target, p.TargetKind,
 			cleanJSON(p.TriggerTarget), evidence, p.approvalsFloor, p.ApprovalRule, p.ApprovalReason, approvers, planned,
-			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName, p.Version, p.undoAskedBy, nullUUID(p.PipelineID), configHash(p), p.ToolTitle)
+			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName, p.Version, p.UndoAskedByID, nullUUID(p.PipelineID), configHash(p), p.ToolTitle)
 		if isUndoTaken(err) {
 			return fmt.Errorf("%w: an undo of it is already waiting or done", ErrNotUndoable)
 		}

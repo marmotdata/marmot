@@ -396,13 +396,16 @@ type Proposal struct {
 	ErrorCode         string          `json:"error_code,omitempty"`
 	Error             string          `json:"error,omitempty"`
 	// OutcomeUnknown is set when it may have run and nobody can say: look at the target.
-	OutcomeUnknown bool       `json:"outcome_unknown"`
-	UndoOf         string     `json:"undo_of,omitempty"`
-	UndoneBy       string     `json:"undone_by,omitempty"`
-	DecidedBy      string     `json:"decided_by,omitempty"`
-	DecidedAt      *time.Time `json:"decided_at,omitempty"`
-	ExecutedAt     *time.Time `json:"executed_at,omitempty"`
-	FinishedAt     *time.Time `json:"finished_at,omitempty"`
+	OutcomeUnknown bool   `json:"outcome_unknown"`
+	UndoOf         string `json:"undo_of,omitempty"`
+	// UndoAskedBy is the name of whoever asked for this undo, who need not be who RunAs says the change it undoes was made as. It is empty once they are deleted, and UndoAskedByID still says who it was.
+	UndoAskedBy   string     `json:"undo_asked_by,omitempty"`
+	UndoAskedByID string     `json:"undo_asked_by_id,omitempty"`
+	UndoneBy      string     `json:"undone_by,omitempty"`
+	DecidedBy     string     `json:"decided_by,omitempty"`
+	DecidedAt     *time.Time `json:"decided_at,omitempty"`
+	ExecutedAt    *time.Time `json:"executed_at,omitempty"`
+	FinishedAt    *time.Time `json:"finished_at,omitempty"`
 	// UndoWaiting is the change that would undo this one, while it waits or runs.
 	UndoWaiting string `json:"undo_waiting,omitempty"`
 	// Undoable says whether there is something to undo and no undo of it already. Can says whether whoever is looking may.
@@ -422,8 +425,6 @@ type Proposal struct {
 	actor          string
 	// binding is what the pipeline pointed at when it was planned. Its hash goes to the runner and the database and nowhere else.
 	binding *pluginserve.Binding
-	// undoAskedBy is the user who asked for an undo, who need not be who the change acts as.
-	undoAskedBy string
 	// undoUnknown is set when an undo of it may have run and nobody can say.
 	undoUnknown bool
 	// undoTaken is set for an undo when another of the same change waits, runs or has been done.
@@ -434,6 +435,14 @@ type Proposal struct {
 func (p *Proposal) OriginKind() OriginKind {
 	kind, _ := parseOrigin(p.Origin)
 	return kind
+}
+
+// AskedBy is who asked for p: the person who asked for an undo, and otherwise who it acts as.
+func (p *Proposal) AskedBy() RunAs {
+	if p.UndoAskedByID != "" {
+		return RunAs{Type: ApproverUser, ID: p.UndoAskedByID, Name: p.UndoAskedBy}
+	}
+	return p.RunAs
 }
 
 // call is the proposal as it is sent to the runner.

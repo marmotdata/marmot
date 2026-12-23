@@ -88,28 +88,17 @@ func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Princi
 		if err != nil {
 			return nil, err
 		}
-		var undos []string
 		for i := len(list) - 1; i >= 0 && len(out.Waiting) < overviewWaiting; i-- {
 			p := list[i]
 			if p.OriginKind() != actions.OriginTaskRun {
 				continue
 			}
-			if p.UndoOf != "" {
-				undos = append(undos, p.ID)
-			}
 			out.Waiting = append(out.Waiting, OverviewWaiting{
 				ID: p.ID, TaskID: p.TaskID, TaskName: p.TaskName, Summary: p.Summary, Target: p.Target,
 				Source: p.Source, Action: p.Action, ToolTitle: p.ToolTitle, Risk: p.Risk, Status: p.Status,
 				Approvals: len(p.Approvals), ApprovalsRequired: p.ApprovalsRequired,
-				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt, UndoOf: p.UndoOf,
+				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt, UndoOf: p.UndoOf, UndoAskedBy: p.UndoAskedBy,
 			})
-		}
-		askers, err := s.store.undoAskers(ctx, undos)
-		if err != nil {
-			return nil, err
-		}
-		for i := range out.Waiting {
-			out.Waiting[i].UndoAskedBy = askers[out.Waiting[i].ID]
 		}
 	}
 	if owner != nil {

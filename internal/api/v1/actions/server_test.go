@@ -293,7 +293,7 @@ func TestToolsOverTheAPI(t *testing.T) {
 	}
 
 	t.Run("a plugin too old for chat and MCP says so", func(t *testing.T) { r.t = t; testOldPlugin(t, r, alice, asAlice) })
-	t.Run("a change is approved, run and undone", func(t *testing.T) { r.t = t; testApprovedRunAndUndone(t, r, alice, asAlice) })
+	t.Run("a change is approved, run and undone", func(t *testing.T) { r.t = t; testApprovedRunAndUndone(t, r, alice, admin, asAlice, asAdmin) })
 	t.Run("a plan that changed is not approved", func(t *testing.T) { r.t = t; testPlanChanged(t, r, alice, asAlice) })
 	t.Run("a change that is not for someone looks missing", func(t *testing.T) { r.t = t; testNotForYou(t, r, alice, asBob) })
 	t.Run("only a person decides", func(t *testing.T) { r.t = t; testOnlyAPersonDecides(t, r, admin, asAdmin) })
@@ -342,7 +342,7 @@ func testOldPlugin(t *testing.T, r *rig, alice *user.User, asAlice caller) {
 	assert.Equal(t, "5", r.counter())
 }
 
-func testApprovedRunAndUndone(t *testing.T, r *rig, alice *user.User, as caller) {
+func testApprovedRunAndUndone(t *testing.T, r *rig, alice, admin *user.User, as, asAdmin caller) {
 	p := r.ask(alice, "counter", "put_count", map[string]any{"count": 3})
 	var a actionsAPI.Action
 	r.ok(as, http.StatusOK, http.MethodGet, base+p.ID, "", &a)
@@ -372,8 +372,24 @@ func testApprovedRunAndUndone(t *testing.T, r *rig, alice *user.User, as caller)
 	r.refused(as, http.StatusConflict, "not_plannable", http.MethodPost, base+p.ID+"/replan", "")
 
 	var undo actionsAPI.Action
-	r.ok(as, http.StatusCreated, http.MethodPost, base+p.ID+"/undo", "", &undo)
+	r.ok(asAdmin, http.StatusCreated, http.MethodPost, base+p.ID+"/undo", "", &undo)
 	assert.Equal(t, "3", r.counter(), "an undo waits for approval too")
+	assert.Equal(t, []string{admin.Name, admin.ID}, []string{undo.UndoAskedBy, undo.UndoAskedByID}, "the admin asked for it, not alice")
+	var one actionsAPI.Action
+	r.ok(as, http.StatusOK, http.MethodGet, base+undo.ID, "", &one)
+	assert.Equal(t, []string{admin.Name, admin.ID}, []string{one.UndoAskedBy, one.UndoAskedByID})
+	var all actionsAPI.ActionList
+	r.ok(as, http.StatusOK, http.MethodGet, "/api/v1/actions", "", &all)
+	for _, listed := range all.Actions {
+		if listed.ID == undo.ID {
+			assert.Equal(t, admin.Name, listed.UndoAskedBy)
+		} else {
+			assert.Empty(t, listed.UndoAskedBy)
+		}
+	}
+	var asked actionsAPI.EventList
+	r.ok(as, http.StatusOK, http.MethodGet, base+undo.ID+"/events", "", &asked)
+	assert.Equal(t, []string{core.EventUndoProposed, "user:" + admin.Username}, []string{asked.Events[0].Kind, asked.Events[0].Actor})
 	r.ok(as, http.StatusOK, http.MethodGet, base+p.ID, "", &a)
 	assert.Equal(t, undo.ID, a.UndoWaiting)
 	assert.False(t, a.Can.Undo.Allowed)

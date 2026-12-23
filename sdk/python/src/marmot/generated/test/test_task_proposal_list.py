@@ -150,6 +150,8 @@ class TestTaskProposalList(unittest.TestCase):
                         task_name = '',
                         tool_title = '',
                         trigger_target = { },
+                        undo_asked_by = '',
+                        undo_asked_by_id = '',
                         undo_of = '',
                         undo_waiting = '',
                         undoable = True,

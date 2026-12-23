@@ -125,6 +125,11 @@ class ToolAction(BaseModel):
         description="ToolTitle is what the plugin called the tool when it was asked for, empty for a change from before titles were kept.",
     )
     trigger_target: dict[str, Any] | None = None
+    undo_asked_by: StrictStr | None = Field(
+        default=None,
+        description="UndoAskedBy is the name of whoever asked for this undo, who need not be who RunAs says the change it undoes was made as. It is empty once they are deleted, and UndoAskedByID still says who it was.",
+    )
+    undo_asked_by_id: StrictStr | None = None
     undo_of: StrictStr | None = None
     undo_waiting: StrictStr | None = Field(
         default=None,
@@ -186,6 +191,8 @@ class ToolAction(BaseModel):
         "task_name",
         "tool_title",
         "trigger_target",
+        "undo_asked_by",
+        "undo_asked_by_id",
         "undo_of",
         "undo_waiting",
         "undoable",
@@ -333,6 +340,8 @@ class ToolAction(BaseModel):
                 "task_name": obj.get("task_name"),
                 "tool_title": obj.get("tool_title"),
                 "trigger_target": obj.get("trigger_target"),
+                "undo_asked_by": obj.get("undo_asked_by"),
+                "undo_asked_by_id": obj.get("undo_asked_by_id"),
                 "undo_of": obj.get("undo_of"),
                 "undo_waiting": obj.get("undo_waiting"),
                 "undoable": obj.get("undoable"),

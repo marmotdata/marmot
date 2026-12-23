@@ -512,6 +512,20 @@ func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 	if got := titles(); !slices.Equal(got, []string{"A change did not run as planned"}) {
 		t.Errorf("alice is told what her agent's change came to: %q", got)
 	}
+	// An admin undid it, and that is what the agent's owner hears: not that the agent asked.
+	undo := &actions.Proposal{ID: p.ID, TaskID: hers.ID, Source: servedSource, Action: "scale", UndoOf: p.ID, UndoAskedByID: a.adminU.ID, UndoAskedBy: "Ada Lovelace", RunAs: actions.RunAs{Type: RunAsUser, ID: a.aliceU.ID}, Error: "It was refused."}
+	ann.Waiting(ctx, undo, nil)
+	ann.Ended(ctx, undo)
+	a.report.mu.Lock()
+	said := a.report.messages
+	a.report.mu.Unlock()
+	if want := []string{
+		"Ada Lovelace asked to undo a change agent \"hers to approve\" made: scale on " + servedSource + ". The people who may approve it have been told.",
+		"Ada Lovelace asked to undo a change agent \"hers to approve\" made: scale on " + servedSource + ". It was refused.",
+	}; len(said) < 2 || !slices.Equal(said[len(said)-2:], want) {
+		t.Errorf("who asked for the undo: %q", said)
+	}
+	titles()
 	ann.Waiting(context.Background(), &actions.Proposal{ID: p.ID, Source: servedSource, Action: "scale"}, nil)
 	if got := titles(); len(got) != 0 {
 		t.Errorf("a change no task asked for is nobody's here: %q", got)

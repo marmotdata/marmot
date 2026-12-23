@@ -283,6 +283,12 @@ func TestChangesWaitForTheApproverByDefault(t *testing.T) {
 	assert.NotContains(t, out, "/actions/p0", "what someone asked for in chat is not an agent's")
 	assert.Contains(t, out, "- [Add pii to orders](https://m.example/actions/p1): waiting for approval (0 of 1 approvals, you may approve), expires in 4 hours; from [Tidy tags](https://m.example/agents/"+taskID+"), \"tag\" on \"shop\", risk 2, asked for within the hour\n  changes: \"orders\"")
 
+	undo := change("p2", "task_run:1")
+	undo.UndoOf, undo.UndoAskedBy, undo.RunAs.Name = "p1", "Ada Lovelace", "reporter"
+	tt, _ = taskContext(approver, svc, undo)
+	out = must(t)(tt.proposals(t.Context(), nil, ListTaskProposalsInput{}))
+	assert.Contains(t, out, "; an undo \"Ada Lovelace\" asked for, of a change by [Tidy tags](https://m.example/agents/"+taskID+"), ")
+
 	tt, changes = taskContext(toolUser, svc, change("p1", "task_run:1"))
 	out = must(t)(tt.proposals(t.Context(), nil, ListTaskProposalsInput{}))
 	assert.Contains(t, out, "Nothing can wait for your approval")

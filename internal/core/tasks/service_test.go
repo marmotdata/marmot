@@ -212,10 +212,11 @@ func (f *fakeModels) Resolve(_ context.Context, p modelconn.Purpose, id string) 
 
 // fakeReporter keeps what it was told.
 type fakeReporter struct {
-	mu     sync.Mutex
-	runs   []*Run
-	tasks  []*Task
-	titles []string
+	mu       sync.Mutex
+	runs     []*Run
+	tasks    []*Task
+	titles   []string
+	messages []string
 }
 
 func (f *fakeReporter) RunFinished(_ context.Context, t *Task, r *Run) {
@@ -224,10 +225,10 @@ func (f *fakeReporter) RunFinished(_ context.Context, t *Task, r *Run) {
 	f.runs, f.tasks = append(f.runs, r), append(f.tasks, t)
 }
 
-func (f *fakeReporter) NeedsYou(_ context.Context, _ *Task, title, _ string, _ map[string]any) {
+func (f *fakeReporter) NeedsYou(_ context.Context, _ *Task, title, message string, _ map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.titles = append(f.titles, title)
+	f.titles, f.messages = append(f.titles, title), append(f.messages, message)
 }
 
 // reader may read every task's results through a role, and stranger none: neither owns a task here.

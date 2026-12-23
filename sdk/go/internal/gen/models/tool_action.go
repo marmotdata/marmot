@@ -161,6 +161,12 @@ type ToolAction struct {
 	// trigger target
 	TriggerTarget any `json:"trigger_target,omitempty"`
 
+	// UndoAskedBy is the name of whoever asked for this undo, who need not be who RunAs says the change it undoes was made as. It is empty once they are deleted, and UndoAskedByID still says who it was.
+	UndoAskedBy string `json:"undo_asked_by,omitempty"`
+
+	// undo asked by ID
+	UndoAskedByID string `json:"undo_asked_by_id,omitempty"`
+
 	// undo of
 	UndoOf string `json:"undo_of,omitempty"`
 

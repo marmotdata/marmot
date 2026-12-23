@@ -466,3 +466,40 @@ func TestAChangeAskedForWhileTheRunnerStartsIsToldSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, on || starting, "a runner outside Marmot serves it")
 }
+
+// The runner's own record of an undo, which it signs for Marmot too, names whoever asked for it.
+func TestTheRunnersAuditLogNamesWhoeverAskedForAnUndo(t *testing.T) {
+	r := newRig(t)
+	s := r.pipeline("p")
+	runner := r.server("one", time.Millisecond)
+	svc, _, admin := r.actions(runner)
+	eve := r.person(svc, r.secondAdmin())
+	require.NoError(t, os.WriteFile(r.state, []byte("5"), 0o600))
+	_, err := runner.Tools().Set(r.ctx, s.ID, []string{"set_count", "put_count"}, nil, nil)
+	require.NoError(t, err)
+	r.servingNow(runner, "p")
+
+	inTheNameOf := func(p *actions.Proposal, actor string) {
+		t.Helper()
+		require.Equal(t, actions.StatusSucceeded, p.Status, p.Error)
+		entries := r.audited(runner, p.ID)
+		require.NotEmpty(t, entries)
+		for _, e := range entries {
+			assert.Equal(t, actor, e.Actor, e.Event)
+		}
+		var receipt pluginserve.ToolReceipt
+		require.NoError(t, json.Unmarshal(p.ExecuteReceipt, &receipt))
+		assert.True(t, receipt.Verified(), receipt.Problem)
+		assert.Equal(t, actor, receipt.Actor)
+	}
+	p := r.ask(svc, "p", "put_count", map[string]any{"count": 3})
+	p, err = svc.Approve(r.ctx, admin, p.ID, p.Version, "")
+	require.NoError(t, err)
+	inTheNameOf(p, "user:admin")
+
+	undo, err := svc.Undo(r.ctx, eve, p.ID)
+	require.NoError(t, err)
+	undo, err = svc.Approve(r.ctx, admin, undo.ID, undo.Version, "")
+	require.NoError(t, err)
+	inTheNameOf(undo, "user:eve")
+}

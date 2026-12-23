@@ -273,11 +273,8 @@ func (s *Service) askerMayStill(ctx context.Context, p *Proposal) error {
 }
 
 func (f *facts) askerMayStill(ctx context.Context, p *Proposal) error {
-	kind, id := p.RunAs.Type, p.RunAs.ID
-	if p.undoAskedBy != "" {
-		kind, id = ApproverUser, p.undoAskedBy
-	}
-	err := f.mayStillUse(ctx, kind, id)
+	by := p.AskedBy()
+	err := f.mayStillUse(ctx, by.Type, by.ID)
 	var r *Refusal
 	if errors.As(err, &r) {
 		return denied("whoever asked for it is no longer active or may no longer use tools")

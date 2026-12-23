@@ -402,10 +402,8 @@ func standingOf(p *Proposal, voters *electorate, sa *servedTool, who Person, now
 
 // askedFor reports whether who asked for p. An undo was asked for by whoever wanted it, and not by who the change it undoes acts as.
 func askedFor(p *Proposal, who Person) bool {
-	if p.undoAskedBy != "" {
-		return p.undoAskedBy == who.userID
-	}
-	return p.RunAs.Type == ApproverUser && p.RunAs.ID == who.userID
+	by := p.AskedBy()
+	return by.Type == ApproverUser && by.ID == who.userID
 }
 
 // mayReject is asked with p locked. Withdrawing what one asked for takes no more than being active still, since it only ever stops something.
@@ -495,7 +493,7 @@ func (f *facts) mayUndo(ctx context.Context, who Person, orig *Proposal) (*Propo
 	undo := orig.Result.Undo
 	p := &Proposal{
 		ID: uuid.NewString(), TaskID: orig.TaskID, TaskName: orig.TaskName, RunID: orig.RunID, Origin: orig.Origin, PipelineID: orig.PipelineID, Source: orig.Source, binding: orig.binding, Action: undo.Action, Params: undo.Params,
-		RunAs: orig.RunAs, actor: orig.actor, Approvers: orig.Approvers, TriggerTarget: orig.TriggerTarget, UndoOf: orig.ID, undoAskedBy: who.userID,
+		RunAs: orig.RunAs, actor: who.subject(), Approvers: orig.Approvers, TriggerTarget: orig.TriggerTarget, UndoOf: orig.ID, UndoAskedByID: who.userID,
 		Reason: Reason{Text: cleanLine("Undo of "+orig.Action+" on "+orig.Target+", asked for by "+who.username+".", 1000), WrittenBy: AuthorMarmot},
 	}
 	if err := f.follow(ctx, p); err != nil {

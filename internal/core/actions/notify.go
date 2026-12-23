@@ -45,7 +45,7 @@ func (s *Service) waitingOn(ctx context.Context, id string) ([]string, *Proposal
 		if decider(p, m, p.ApprovalRule, sa.policy) != nil {
 			continue
 		}
-		if p.ApprovalsRequired <= 1 && p.OriginKind() != OriginTaskRun && p.RunAs.Type == ApproverUser && p.RunAs.ID == m.ID {
+		if by := p.AskedBy(); p.ApprovalsRequired <= 1 && p.OriginKind() != OriginTaskRun && by.Type == ApproverUser && by.ID == m.ID {
 			return nil, p, nil
 		}
 		ids = append(ids, m.ID)
@@ -72,8 +72,8 @@ func (a inApp) Waiting(ctx context.Context, p *Proposal, userIDs []string) {
 
 func (a inApp) Ended(ctx context.Context, p *Proposal) {
 	ids := []string{}
-	if p.RunAs.Type == ApproverUser {
-		ids = append(ids, p.RunAs.ID)
+	if by := p.AskedBy(); by.Type == ApproverUser {
+		ids = append(ids, by.ID)
 	}
 	what := phrase(p)
 	a.send(ctx, p, ids, "A change did not run as planned", strings.ToUpper(what[:1])+what[1:]+" on "+p.Source+": "+p.Error)
@@ -104,14 +104,19 @@ func phrase(p *Proposal) string {
 	return what
 }
 
-// ApprovalSentence says in plain words what waits for approval, naming an agent as well as whom it runs as. It uses the plan and never the model's reason.
+// ApprovalSentence says in plain words what waits for approval, naming an agent as well as whom it runs as, and for an undo the person who asked for it. It uses the plan and never the model's reason.
 func ApprovalSentence(p *Proposal) string {
-	who := p.RunAs.Name
+	who := p.AskedBy().Name
 	if who == "" {
 		who = "Someone"
 	}
 	out := who + " wants to run " + phrase(p) + " on " + p.Source
-	if p.TaskName != "" {
+	switch {
+	case p.UndoOf != "" && p.TaskName != "":
+		out = fmt.Sprintf("%s asked to undo a change agent %q made: %s on %s", who, p.TaskName, phrase(p), p.Source)
+	case p.UndoOf != "":
+		out = who + " asked to undo a change: " + phrase(p) + " on " + p.Source
+	case p.TaskName != "":
 		out = fmt.Sprintf("Agent %q wants to run %s on %s", p.TaskName, phrase(p), p.Source)
 		if p.RunAs.Name != "" {
 			out += " as " + p.RunAs.Name

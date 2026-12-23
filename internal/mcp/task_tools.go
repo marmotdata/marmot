@@ -445,7 +445,7 @@ func (t *taskTools) proposals(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 			}
 			fmt.Fprintf(&b, "), expires %s", until(p.ExpiresAt))
 		}
-		fmt.Fprintf(&b, "; %s, %s on %s, risk %d, asked for %s", t.askedFor(tasks.OverviewWaiting{TaskID: p.TaskID, TaskName: p.TaskName, UndoOf: p.UndoOf}), named(p.Action), named(p.Source), p.Risk, ago(p.ProposedAt))
+		fmt.Fprintf(&b, "; %s, %s on %s, risk %d, asked for %s", t.askedFor(tasks.OverviewWaiting{TaskID: p.TaskID, TaskName: p.TaskName, UndoOf: p.UndoOf, UndoAskedBy: p.UndoAskedBy}), named(p.Action), named(p.Source), p.Risk, ago(p.ProposedAt))
 		if p.Target != "" {
 			fmt.Fprintf(&b, "\n  changes: %s", written(p.Target, 200))
 		}
