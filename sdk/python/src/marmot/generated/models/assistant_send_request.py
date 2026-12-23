@@ -33,7 +33,11 @@ class AssistantSendRequest(BaseModel):
     )
     page: AssistantPageContext | None = None
     text: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["conversation_id", "page", "text"]
+    time_zone: StrictStr | None = Field(
+        default=None,
+        description="TimeZone is the browser's IANA time zone, such as Europe/London, which a time of day in the message is read in. Left out or unknown, times are UTC.",
+    )
+    __properties: ClassVar[list[str]] = ["conversation_id", "page", "text", "time_zone"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -93,5 +97,6 @@ class AssistantSendRequest(BaseModel):
                 if obj.get("page") is not None
                 else None,
                 "text": obj.get("text"),
+                "time_zone": obj.get("time_zone"),
             }
         )

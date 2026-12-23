@@ -38,6 +38,9 @@ const (
 
 	// ResultTypeDataProduct captures enum value "data_product"
 	ResultTypeDataProduct ResultType = "data_product"
+
+	// ResultTypeTask captures enum value "task"
+	ResultTypeTask ResultType = "task"
 )
 
 // for schema
@@ -45,7 +48,7 @@ var resultTypeEnum []any
 
 func init() {
 	var res []ResultType
-	if err := json.Unmarshal([]byte(`["asset","glossary","team","data_product"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["asset","glossary","team","data_product","task"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -363,6 +363,7 @@ __all__ = [
     "RejectToolActionRequest",
     "RelatedTermsResponse",
     "RemoveTermRequest",
+    "RenameTaskRequest",
     "ReorderDataProductRulesRequest",
     "ResolveCommunityPluginRequest",
     "ResolveCommunityUpdateRequest",
@@ -422,6 +423,68 @@ __all__ = [
     "SystemResponse",
     "SystemSearchIndex",
     "TagRequest",
+    "TaskActionBinding",
+    "TaskActionParamNarrowing",
+    "TaskActionSpec",
+    "TaskAlertLabelMatcher",
+    "TaskAlertSource",
+    "TaskAlertSourceInput",
+    "TaskAlertSourceList",
+    "TaskAlertSourceSecret",
+    "TaskApprover",
+    "TaskCapabilitiesWithOptions",
+    "TaskCapabilityOptions",
+    "TaskDraft",
+    "TaskDraftAction",
+    "TaskDraftCurrent",
+    "TaskDraftInput",
+    "TaskDraftModel",
+    "TaskDraftQuestion",
+    "TaskEventCondition",
+    "TaskEventFilter",
+    "TaskEventFilters",
+    "TaskEventSource",
+    "TaskEventSourceInstance",
+    "TaskEventSources",
+    "TaskEventSpec",
+    "TaskEventTrigger",
+    "TaskInput",
+    "TaskKnowledgeUsed",
+    "TaskLimitUsage",
+    "TaskLimits",
+    "TaskList",
+    "TaskOptions",
+    "TaskOverview",
+    "TaskOverviewNext",
+    "TaskOverviewRun",
+    "TaskOverviewWaiting",
+    "TaskOwner",
+    "TaskProposalList",
+    "TaskReach",
+    "TaskReasonRequest",
+    "TaskRefusal",
+    "TaskReportsTo",
+    "TaskResult",
+    "TaskResultFigure",
+    "TaskResultQuery",
+    "TaskResultTable",
+    "TaskRun",
+    "TaskRunAs",
+    "TaskRunCounts",
+    "TaskRunList",
+    "TaskRunOptions",
+    "TaskRunStep",
+    "TaskRunWithOptions",
+    "TaskServedActions",
+    "TaskSourceActions",
+    "TaskSwitchOn",
+    "TaskSystem",
+    "TaskTakeover",
+    "TaskTrigger",
+    "TaskTriggerSpec",
+    "TaskUsage",
+    "TaskWebhookAccepted",
+    "TaskWithOptions",
     "Team",
     "TeamMemberWithUser",
     "TeamOwner",
@@ -855,6 +918,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reject_tool_action_request import RejectToolActionRequest
     from marmot.generated.models.related_terms_response import RelatedTermsResponse
     from marmot.generated.models.remove_term_request import RemoveTermRequest
+    from marmot.generated.models.rename_task_request import RenameTaskRequest
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest,
     )
@@ -920,6 +984,68 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.system_response import SystemResponse
     from marmot.generated.models.system_search_index import SystemSearchIndex
     from marmot.generated.models.tag_request import TagRequest
+    from marmot.generated.models.task_action_binding import TaskActionBinding
+    from marmot.generated.models.task_action_param_narrowing import TaskActionParamNarrowing
+    from marmot.generated.models.task_action_spec import TaskActionSpec
+    from marmot.generated.models.task_alert_label_matcher import TaskAlertLabelMatcher
+    from marmot.generated.models.task_alert_source import TaskAlertSource
+    from marmot.generated.models.task_alert_source_input import TaskAlertSourceInput
+    from marmot.generated.models.task_alert_source_list import TaskAlertSourceList
+    from marmot.generated.models.task_alert_source_secret import TaskAlertSourceSecret
+    from marmot.generated.models.task_approver import TaskApprover
+    from marmot.generated.models.task_capabilities_with_options import TaskCapabilitiesWithOptions
+    from marmot.generated.models.task_capability_options import TaskCapabilityOptions
+    from marmot.generated.models.task_draft import TaskDraft
+    from marmot.generated.models.task_draft_action import TaskDraftAction
+    from marmot.generated.models.task_draft_current import TaskDraftCurrent
+    from marmot.generated.models.task_draft_input import TaskDraftInput
+    from marmot.generated.models.task_draft_model import TaskDraftModel
+    from marmot.generated.models.task_draft_question import TaskDraftQuestion
+    from marmot.generated.models.task_event_condition import TaskEventCondition
+    from marmot.generated.models.task_event_filter import TaskEventFilter
+    from marmot.generated.models.task_event_filters import TaskEventFilters
+    from marmot.generated.models.task_event_source import TaskEventSource
+    from marmot.generated.models.task_event_source_instance import TaskEventSourceInstance
+    from marmot.generated.models.task_event_sources import TaskEventSources
+    from marmot.generated.models.task_event_spec import TaskEventSpec
+    from marmot.generated.models.task_event_trigger import TaskEventTrigger
+    from marmot.generated.models.task_input import TaskInput
+    from marmot.generated.models.task_knowledge_used import TaskKnowledgeUsed
+    from marmot.generated.models.task_limit_usage import TaskLimitUsage
+    from marmot.generated.models.task_limits import TaskLimits
+    from marmot.generated.models.task_list import TaskList
+    from marmot.generated.models.task_options import TaskOptions
+    from marmot.generated.models.task_overview import TaskOverview
+    from marmot.generated.models.task_overview_next import TaskOverviewNext
+    from marmot.generated.models.task_overview_run import TaskOverviewRun
+    from marmot.generated.models.task_overview_waiting import TaskOverviewWaiting
+    from marmot.generated.models.task_owner import TaskOwner
+    from marmot.generated.models.task_proposal_list import TaskProposalList
+    from marmot.generated.models.task_reach import TaskReach
+    from marmot.generated.models.task_reason_request import TaskReasonRequest
+    from marmot.generated.models.task_refusal import TaskRefusal
+    from marmot.generated.models.task_reports_to import TaskReportsTo
+    from marmot.generated.models.task_result import TaskResult
+    from marmot.generated.models.task_result_figure import TaskResultFigure
+    from marmot.generated.models.task_result_query import TaskResultQuery
+    from marmot.generated.models.task_result_table import TaskResultTable
+    from marmot.generated.models.task_run import TaskRun
+    from marmot.generated.models.task_run_as import TaskRunAs
+    from marmot.generated.models.task_run_counts import TaskRunCounts
+    from marmot.generated.models.task_run_list import TaskRunList
+    from marmot.generated.models.task_run_options import TaskRunOptions
+    from marmot.generated.models.task_run_step import TaskRunStep
+    from marmot.generated.models.task_run_with_options import TaskRunWithOptions
+    from marmot.generated.models.task_served_actions import TaskServedActions
+    from marmot.generated.models.task_source_actions import TaskSourceActions
+    from marmot.generated.models.task_switch_on import TaskSwitchOn
+    from marmot.generated.models.task_system import TaskSystem
+    from marmot.generated.models.task_takeover import TaskTakeover
+    from marmot.generated.models.task_trigger import TaskTrigger
+    from marmot.generated.models.task_trigger_spec import TaskTriggerSpec
+    from marmot.generated.models.task_usage import TaskUsage
+    from marmot.generated.models.task_webhook_accepted import TaskWebhookAccepted
+    from marmot.generated.models.task_with_options import TaskWithOptions
     from marmot.generated.models.team import Team
     from marmot.generated.models.team_member_with_user import TeamMemberWithUser
     from marmot.generated.models.team_owner import TeamOwner
@@ -1336,6 +1462,7 @@ else:
         "RejectToolActionRequest": ".reject_tool_action_request",
         "RelatedTermsResponse": ".related_terms_response",
         "RemoveTermRequest": ".remove_term_request",
+        "RenameTaskRequest": ".rename_task_request",
         "ReorderDataProductRulesRequest": ".reorder_data_product_rules_request",
         "ResolveCommunityPluginRequest": ".resolve_community_plugin_request",
         "ResolveCommunityUpdateRequest": ".resolve_community_update_request",
@@ -1395,6 +1522,68 @@ else:
         "SystemResponse": ".system_response",
         "SystemSearchIndex": ".system_search_index",
         "TagRequest": ".tag_request",
+        "TaskActionBinding": ".task_action_binding",
+        "TaskActionParamNarrowing": ".task_action_param_narrowing",
+        "TaskActionSpec": ".task_action_spec",
+        "TaskAlertLabelMatcher": ".task_alert_label_matcher",
+        "TaskAlertSource": ".task_alert_source",
+        "TaskAlertSourceInput": ".task_alert_source_input",
+        "TaskAlertSourceList": ".task_alert_source_list",
+        "TaskAlertSourceSecret": ".task_alert_source_secret",
+        "TaskApprover": ".task_approver",
+        "TaskCapabilitiesWithOptions": ".task_capabilities_with_options",
+        "TaskCapabilityOptions": ".task_capability_options",
+        "TaskDraft": ".task_draft",
+        "TaskDraftAction": ".task_draft_action",
+        "TaskDraftCurrent": ".task_draft_current",
+        "TaskDraftInput": ".task_draft_input",
+        "TaskDraftModel": ".task_draft_model",
+        "TaskDraftQuestion": ".task_draft_question",
+        "TaskEventCondition": ".task_event_condition",
+        "TaskEventFilter": ".task_event_filter",
+        "TaskEventFilters": ".task_event_filters",
+        "TaskEventSource": ".task_event_source",
+        "TaskEventSourceInstance": ".task_event_source_instance",
+        "TaskEventSources": ".task_event_sources",
+        "TaskEventSpec": ".task_event_spec",
+        "TaskEventTrigger": ".task_event_trigger",
+        "TaskInput": ".task_input",
+        "TaskKnowledgeUsed": ".task_knowledge_used",
+        "TaskLimitUsage": ".task_limit_usage",
+        "TaskLimits": ".task_limits",
+        "TaskList": ".task_list",
+        "TaskOptions": ".task_options",
+        "TaskOverview": ".task_overview",
+        "TaskOverviewNext": ".task_overview_next",
+        "TaskOverviewRun": ".task_overview_run",
+        "TaskOverviewWaiting": ".task_overview_waiting",
+        "TaskOwner": ".task_owner",
+        "TaskProposalList": ".task_proposal_list",
+        "TaskReach": ".task_reach",
+        "TaskReasonRequest": ".task_reason_request",
+        "TaskRefusal": ".task_refusal",
+        "TaskReportsTo": ".task_reports_to",
+        "TaskResult": ".task_result",
+        "TaskResultFigure": ".task_result_figure",
+        "TaskResultQuery": ".task_result_query",
+        "TaskResultTable": ".task_result_table",
+        "TaskRun": ".task_run",
+        "TaskRunAs": ".task_run_as",
+        "TaskRunCounts": ".task_run_counts",
+        "TaskRunList": ".task_run_list",
+        "TaskRunOptions": ".task_run_options",
+        "TaskRunStep": ".task_run_step",
+        "TaskRunWithOptions": ".task_run_with_options",
+        "TaskServedActions": ".task_served_actions",
+        "TaskSourceActions": ".task_source_actions",
+        "TaskSwitchOn": ".task_switch_on",
+        "TaskSystem": ".task_system",
+        "TaskTakeover": ".task_takeover",
+        "TaskTrigger": ".task_trigger",
+        "TaskTriggerSpec": ".task_trigger_spec",
+        "TaskUsage": ".task_usage",
+        "TaskWebhookAccepted": ".task_webhook_accepted",
+        "TaskWithOptions": ".task_with_options",
         "Team": ".team",
         "TeamMemberWithUser": ".team_member_with_user",
         "TeamOwner": ".team_owner",

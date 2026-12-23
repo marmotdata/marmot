@@ -110,7 +110,7 @@ type GetSearchParams struct {
 
 	// Types.
 	//
-	// Filter by result types (asset, glossary, team, user)
+	// Filter by result types (asset, glossary, team, data_product, agent)
 	Types []string
 
 	HTTPClient *http.Client

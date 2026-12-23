@@ -40,7 +40,8 @@ class TestAssistantSendRequest(unittest.TestCase):
                     kind = '',
                     path = '',
                     title = '', ),
-                text = ''
+                text = '',
+                time_zone = ''
             )
         else:
             return AssistantSendRequest(

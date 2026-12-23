@@ -25,6 +25,9 @@ type AssistantSendRequest struct {
 
 	// text
 	Text string `json:"text,omitempty"`
+
+	// TimeZone is the browser's IANA time zone, such as Europe/London, which a time of day in the message is read in. Left out or unknown, times are UTC.
+	TimeZone string `json:"time_zone,omitempty"`
 }
 
 // Validate validates this assistant send request

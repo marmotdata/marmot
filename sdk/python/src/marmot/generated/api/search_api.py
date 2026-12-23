@@ -38,7 +38,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -68,11 +70,11 @@ class SearchApi:
     ) -> SearchResponse:
         """Unified search
 
-        Search across assets, glossary terms, teams, and users
+        Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.
 
         :param q: Search query (required)
         :type q: str
-        :param types: Filter by result types (asset, glossary, team, user)
+        :param types: Filter by result types (asset, glossary, team, data_product, agent)
         :type types: List[str]
         :param asset_types: Comma-separated asset types to filter assets by
         :type asset_types: str
@@ -144,7 +146,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -174,11 +178,11 @@ class SearchApi:
     ) -> ApiResponse[SearchResponse]:
         """Unified search
 
-        Search across assets, glossary terms, teams, and users
+        Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.
 
         :param q: Search query (required)
         :type q: str
-        :param types: Filter by result types (asset, glossary, team, user)
+        :param types: Filter by result types (asset, glossary, team, data_product, agent)
         :type types: List[str]
         :param asset_types: Comma-separated asset types to filter assets by
         :type asset_types: str
@@ -250,7 +254,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -280,11 +286,11 @@ class SearchApi:
     ) -> RESTResponseType:
         """Unified search
 
-        Search across assets, glossary terms, teams, and users
+        Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.
 
         :param q: Search query (required)
         :type q: str
-        :param types: Filter by result types (asset, glossary, team, user)
+        :param types: Filter by result types (asset, glossary, team, data_product, agent)
         :type types: List[str]
         :param asset_types: Comma-separated asset types to filter assets by
         :type asset_types: str
@@ -352,7 +358,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -410,7 +418,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -468,7 +478,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
