@@ -38,6 +38,8 @@ You can change the first three of these on each agent:
 | More events arrive while a run waits or is under way | Collects them and starts one run for all of them |
 | More than 50 events arrive within a minute | Holds the rest until you run the agent on them or discard them |
 
+A Kubernetes workload that stays unhealthy is reported once. It's reported again when it recovers and fails once more, or when Marmot restarts. An agent you turn on while a workload is already failing doesn't hear about it, so run that agent yourself.
+
 When an event starts the agent, a tool that changes something may act only on what the event is about. You can lift that for each tool.
 
 ### Changes after an alert or a webhook
