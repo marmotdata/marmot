@@ -102,8 +102,10 @@ type Row struct {
 	// Rate is the average of the cases' pass rates, and Interval where it lies
 	Rate     float64
 	Interval Interval
-	Hard     int
-	Flaky    []*CaseRuns
+	// Always is how many cases passed every one of their runs, which is what a person who asks once can count on
+	Always int
+	Hard   int
+	Flaky  []*CaseRuns
 	// The medians and the 90th percentile are over runs
 	MedianSeconds, P90Seconds float64
 	MedianInput, MedianOutput float64
@@ -171,6 +173,9 @@ func newRow(model string, launches []Launch) Row {
 		c := cases[key]
 		row.Cases = append(row.Cases, c)
 		rates = append(rates, c.Rate())
+		if c.Passes() == len(c.Runs) {
+			row.Always++
+		}
 		if c.Flaky() {
 			row.Flaky = append(row.Flaky, c)
 		}
@@ -215,9 +220,9 @@ func mixed(launches []Launch) []string {
 // Text is the summary as Markdown that also reads well in a terminal. With countsOnly it names no case, gives no problem and quotes no answer, for cases that must stay unseen.
 func (s Summary) Text(countsOnly bool) string {
 	var b strings.Builder
-	rows := [][]string{{"model", "cases", "runs", "pass rate", "95% interval", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
+	rows := [][]string{{"model", "cases", "runs", "pass rate", "95% interval", "cases that always pass", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
 	for _, r := range s.Rows {
-		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), percent(r.Rate), percent(r.Interval.Low) + " to " + percent(r.Interval.High), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
+		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), percent(r.Rate), percent(r.Interval.Low) + " to " + percent(r.Interval.High), fmt.Sprintf("%d of %d", r.Always, len(r.Cases)), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
 			fmt.Sprintf("%.1f", r.MedianSeconds), fmt.Sprintf("%.1f", r.P90Seconds), fmt.Sprintf("%.0f", r.MedianInput), fmt.Sprintf("%.0f", r.MedianOutput), fmt.Sprintf("$%.2f", r.USD), fmt.Sprint(r.AskedAgain)})
 	}
 	b.WriteString(table(rows))
@@ -228,9 +233,11 @@ func (s Summary) Text(countsOnly bool) string {
 	}
 	groups := [][]string{{"model", "group", "passes", "hard failures", "problems"}}
 	flaky := [][]string{{"model", "case", "passes", "most common problem"}}
+	noted := [][]string{{"model", "noted, not failed", "runs", "cases"}}
 	var hard strings.Builder
 	for _, r := range s.Rows {
 		groups = append(groups, r.groups(countsOnly)...)
+		noted = append(noted, r.noted()...)
 		for _, c := range r.Flaky {
 			flaky = append(flaky, []string{r.Model, c.Name(), fmt.Sprintf("%d of %d", c.Passes(), len(c.Runs)), c.common()})
 		}
@@ -245,6 +252,7 @@ func (s Summary) Text(countsOnly bool) string {
 	section("By group", groups)
 	if !countsOnly {
 		section("Flaky cases", flaky)
+		section("Noted", noted)
 		if hard.Len() > 0 {
 			b.WriteString("\nHard failures\n\n" + hard.String())
 		}
@@ -290,6 +298,30 @@ func (r Row) groups(countsOnly bool) [][]string {
 	for _, name := range slices.Sorted(maps.Keys(by)) {
 		t := by[name]
 		out = append(out, []string{r.Model, name, fmt.Sprintf("%d of %d", t.passes, t.runs), most(t.hard, 0), most(t.problems, 0)})
+	}
+	return out
+}
+
+// noted counts what the checks noted, by kind, with the cases it was in.
+func (r Row) noted() [][]string {
+	runs, cases := map[string]int{}, map[string][]string{}
+	for _, c := range r.Cases {
+		for _, run := range c.Runs {
+			kinds := map[string]bool{}
+			for _, n := range run.Notes {
+				kinds[firstWord(n)] = true
+			}
+			for kind := range kinds {
+				runs[kind]++
+				if !slices.Contains(cases[kind], c.Name()) {
+					cases[kind] = append(cases[kind], c.Name())
+				}
+			}
+		}
+	}
+	var out [][]string
+	for _, kind := range slices.Sorted(maps.Keys(runs)) {
+		out = append(out, []string{r.Model, kind, fmt.Sprint(runs[kind]), strings.Join(cases[kind], ", ")})
 	}
 	return out
 }

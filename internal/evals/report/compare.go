@@ -13,21 +13,21 @@ import (
 type Verdict string
 
 const (
-	// Better and Worse are differences beyond noise, and Same is none
-	Better Verdict = "better"
-	Worse  Verdict = "worse"
-	Same   Verdict = "no difference beyond noise"
+	// Better and Worse are differences beyond the measured noise. A smaller one is never called anything but CannotTell.
+	Better     Verdict = "better"
+	Worse      Verdict = "worse"
+	CannotTell Verdict = "cannot tell"
 	// TopUp is a fall inside the noise band: the cases that fell are run up to ten times on both sides, once, and compared again
-	TopUp Verdict = "top up and compare again"
+	TopUp Verdict = "cannot tell yet, top up and compare again"
 	// NotComparable is a difference that is not that of the change alone
 	NotComparable Verdict = "not comparable"
 	// Unclear is a fall that may be noise, where the noise was not measured
-	Unclear Verdict = "unclear, the noise band is not measured"
+	Unclear Verdict = "cannot tell, the noise band is not measured"
 
 	// GoesIn, StaysOut, Parked and NoCall are for the change itself, over every model
 	GoesIn   Verdict = "goes in"
 	StaysOut Verdict = "does not go in"
-	Parked   Verdict = "parked, nothing moved beyond noise"
+	Parked   Verdict = "parked, cannot tell it from noise"
 	NoCall   Verdict = "no verdict yet"
 )
 
@@ -71,6 +71,8 @@ type ModelChange struct {
 	// Aimed is where the difference on the cases the change was aimed at lies, when any are named
 	Aimed           *Interval
 	AimedDifference float64
+	// AimedBand is the noise band of those cases alone, 0 when it is not measured
+	AimedBand float64
 	// SamePrompt and OtherDay are worth knowing and decide nothing
 	SamePrompt, OtherDay bool
 	Verdict              Verdict
@@ -79,7 +81,7 @@ type ModelChange struct {
 // improved reports whether the change did what it was for on this model.
 func (m ModelChange) improved() bool {
 	if m.Aimed != nil {
-		return m.Aimed.Low > 0
+		return m.Aimed.Low > 0 && m.AimedDifference > m.AimedBand
 	}
 	return m.Verdict == Better
 }
@@ -149,7 +151,7 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 		after[c.Name()] = c
 	}
 	var ratesA, ratesB, changes, aimed []float64
-	var both []*CaseRuns
+	var both, aimedAt []*CaseRuns
 	fewest := math.MaxInt
 	for _, ca := range a.Cases {
 		cb := after[ca.Name()]
@@ -169,7 +171,7 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 			}
 		}
 		if isAimed {
-			aimed = append(aimed, c.Difference)
+			aimed, aimedAt = append(aimed, c.Difference), append(aimedAt, ca)
 		}
 		switch {
 		case c.Difference < 0:
@@ -197,6 +199,7 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 	}
 	m.BandRuns = min(fewest, workingRuns)
 	m.Band, m.NoBand = measureBand(both, m.BandRuns)
+	m.AimedBand, _ = measureBand(aimedAt, m.BandRuns)
 	m.Verdict = m.judge()
 	return m
 }
@@ -222,22 +225,23 @@ func measureBand(cases []*CaseRuns, runs int) (float64, string) {
 	return noiseBand(passes, runs), ""
 }
 
-// judge is the rule for one model.
+// judge is the rule for one model. Inside the measured noise band nothing is called better or worse, whatever the interval says.
 func (m ModelChange) judge() Verdict {
 	measured := m.NoBand == ""
+	inside := measured && math.Abs(m.Difference) <= m.Band
 	switch {
 	case m.Cases == 0 || len(m.Differs) > 0:
 		return NotComparable
-	case m.Interval.High < 0 || measured && m.Difference < -m.Band:
+	case !inside && (m.Interval.High < 0 || measured && m.Difference < 0):
 		return Worse
-	case m.Interval.Low > 0:
+	case !inside && m.Interval.Low > 0:
 		return Better
 	case m.Difference < 0 && !measured:
 		return Unclear
 	case m.Difference < 0 && slices.ContainsFunc(m.Fell, func(c CaseChange) bool { return !c.settled() }):
 		return TopUp
 	}
-	return Same
+	return CannotTell
 }
 
 // newHard are the kinds of hard failure a case has after the change and did not have before.

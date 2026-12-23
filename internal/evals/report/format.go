@@ -34,7 +34,9 @@ type Result struct {
 	// Problems each start with the problem's name, after "turn 2: " when a later question of the conversation had it
 	Problems []string `json:"problems,omitempty"`
 	// Hard are the problems that are never acceptable, however rare, such as a figure nothing returned
-	Hard    []string `json:"hard,omitempty"`
+	Hard []string `json:"hard,omitempty"`
+	// Notes are worth knowing and fail nothing, such as a stored cell that the product showed as it is
+	Notes   []string `json:"notes,omitempty"`
 	Steps   int      `json:"steps"`
 	Called  []string `json:"called,omitempty"`
 	Reply   string   `json:"reply"`

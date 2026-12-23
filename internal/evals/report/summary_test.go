@@ -47,6 +47,7 @@ func TestTheSummaryOfEveryModel(t *testing.T) {
 	small.Results[1].Problems = []string{"invented_figure 12,340"}
 	small.Results[1].Hard = []string{"invented_figure 12,340"}
 	small.Results[1].Reply = "Revenue was £12,340.\nIt rose."
+	small.Results[2].Notes = []string{"mistake_beside the right figure: withdrawn left in", "turn 2: mistake_beside the right figure: a day too long"}
 	small.Meta.USD, small.Meta.AskedAgain, small.Meta.NotRun = 0.05, 1, 3
 	throttled := launch("big", 4, 5, first(below(0, 0, 0)))
 	throttled.Path, throttled.Meta.Invalid = "throttled", "the model's API failed on three runs in a row"
@@ -57,14 +58,15 @@ func TestTheSummaryOfEveryModel(t *testing.T) {
 	require.InDelta(t, 1.0, s.Rows[0].Rate, 1e-9)
 	row := s.Rows[1]
 	require.InDelta(t, 0.65, row.Rate, 1e-9)
+	require.Equal(t, 2, row.Always)
 	require.InDelta(t, 10.5, row.MedianSeconds, 1e-9)
 	require.InDelta(t, 18.1, row.P90Seconds, 1e-9)
 	require.InDelta(t, 10500, row.MedianInput, 1e-9)
 
 	text := s.Text(false)
 	for _, want := range []string{
-		"| small | 4     | 20   | 65.0%", "$0.05", "| small | chat/c01 | 3 of 5 | wrong_figure ×2",
-		"wrong_figure (withdrawn left in) ×1", "currency ×1",
+		"| small | 4     | 20   | 65.0%     | ", "2 of 4", "$0.05", "| small | chat/c01 | 3 of 5 | wrong_figure ×2",
+		"wrong_figure (withdrawn left in) ×1", "currency ×1", "| small | mistake_beside    | 1    | chat/c00 |",
 		"- small, chat/c00, run 2: invented_figure 12,340\n  > Revenue was £12,340.\n  > It rose.",
 		"throttled is left out: the model's API failed on three runs in a row", "small stopped at its spending cap with 3 runs to go",
 	} {

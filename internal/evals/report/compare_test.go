@@ -65,7 +65,7 @@ func TestAModelThatIsTheSameIsCalledTheSame(t *testing.T) {
 	require.Zero(t, m.Difference)
 	require.Equal(t, Interval{}, m.Interval)
 	require.Zero(t, m.Band)
-	require.Equal(t, Same, m.Verdict)
+	require.Equal(t, CannotTell, m.Verdict)
 	require.Equal(t, Parked, c.Verdict)
 	require.True(t, m.SamePrompt)
 }
@@ -137,8 +137,27 @@ func TestAFallInsideTheBandIsToppedUpOnce(t *testing.T) {
 	c, m = compareOne(t, []Launch{before}, []Launch{after, launch("m", 11, 5, first(below(0, 0, 2)))})
 	require.InDelta(t, -0.01, m.Difference, 1e-9)
 	require.Equal(t, 5, m.BandRuns)
-	require.Equal(t, Same, m.Verdict)
+	require.Equal(t, CannotTell, m.Verdict)
 	require.Equal(t, Parked, c.Verdict)
+}
+
+func TestInsideTheMeasuredNoiseNothingIsBetterOrWorse(t *testing.T) {
+	// The interval lies wholly on one side, and the measured noise is wider than the difference
+	for _, c := range []struct {
+		difference float64
+		interval   Interval
+		want       Verdict
+	}{
+		{0.03, Interval{0.01, 0.05}, CannotTell},
+		{-0.03, Interval{-0.05, -0.01}, CannotTell},
+		{0.05, Interval{0.03, 0.07}, Better},
+		{0.05, Interval{-0.01, 0.11}, CannotTell},
+		{-0.05, Interval{-0.11, 0.01}, Worse},
+	} {
+		require.Equal(t, c.want, ModelChange{Cases: 9, Band: 0.04, Difference: c.difference, Interval: c.interval}.judge())
+	}
+	require.Equal(t, TopUp, ModelChange{Cases: 9, Band: 0.04, Difference: -0.03, Interval: Interval{-0.05, -0.01}, Fell: []CaseChange{{RunsA: 10, RunsB: 5}}}.judge())
+	require.False(t, ModelChange{Aimed: &Interval{0.01, 0.05}, AimedDifference: 0.03, AimedBand: 0.04}.improved())
 }
 
 func TestAFallWithoutAMeasuredBandHasNoVerdict(t *testing.T) {
