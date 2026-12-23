@@ -90,7 +90,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	if err := tx.QueryRow(ctx, `SELECT pg_catalog.current_setting('standard_conforming_strings') = 'on'`).Scan(&conforming); err != nil {
 		return nil, fmt.Errorf("reading how strings are written: %w", err)
 	}
-	var unknown, safe, every, codes []string
+	var unknown, safe, every, dotted, codes []string
 	add := func(texts []string) {
 		for _, text := range texts {
 			code, ok := withoutStrings(text, conforming)
@@ -99,6 +99,11 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 				out.opaque = append(out.opaque, "<unreadable text>")
 			}
 			codes = append(codes, code)
+			for _, m := range afterDot.FindAllStringSubmatch(code, -1) {
+				if stored, ok := storedAs(m[1]); ok {
+					dotted = append(dotted, stored...)
+				}
+			}
 			every, unknown, safe = append(every, e...), append(unknown, u...), append(safe, s...)
 		}
 	}
@@ -127,7 +132,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	add(checks)
 
-	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row can be written like a column of it.
+	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row, or what a row turns into, can be written like a column of it.
 	rows, err = tx.Query(ctx, `
 		SELECT DISTINCT p.proname::text
 		FROM pg_catalog.pg_proc p
@@ -135,8 +140,10 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
 			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND pg_catalog.pg_function_is_visible(p.oid)
 				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-			OR p.proname = ANY ($3::text[]) AND n.nspname <> 'pg_catalog' AND p.pronargs - p.pronargdefaults <= 1
-				AND EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'd', 'p'))`, unknown, safe, every)
+			OR p.proname = ANY ($3::text[]) AND n.nspname <> 'pg_catalog' AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1
+				AND NOT (p.provolatile = 'i' AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))
+				AND (p.provariadic <> 0 OR EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'd', 'p'))
+					OR EXISTS (SELECT FROM pg_catalog.pg_cast c JOIN pg_catalog.pg_type a ON a.oid = c.castsource WHERE c.casttarget = p.proargtypes[0] AND c.castcontext = 'i' AND a.typtype IN ('c', 'd')))`, unknown, safe, dotted)
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
 	}
@@ -157,6 +164,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 			SELECT oprcode::oid AS oid, oprleft AS one, oprright AS other FROM pg_catalog.pg_operator
 			WHERE strpos($3, oprname) > 0 OR oprname IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
 			UNION ALL SELECT castfunc, castsource, casttarget FROM pg_catalog.pg_cast
+			UNION ALL SELECT o.oprcode::oid, a.amoplefttype, a.amoprighttype FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_operator o ON o.oid = a.amopopr
 			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype FROM pg_catalog.pg_amproc
 			UNION ALL SELECT unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid FROM pg_catalog.pg_range
 		)
@@ -197,6 +205,7 @@ var (
 	// writtenCall is a call as a person writes one, with the whole of its name.
 	writtenCall = regexp.MustCompile(`(` + writtenName + `(?:\s*\.\s*` + writtenName + `)*)\s*\(`)
 	anyName     = regexp.MustCompile(writtenName)
+	afterDot    = regexp.MustCompile(`\.\s*(` + writtenName + `)`)
 	startsName  = regexp.MustCompile(`^` + bareName)
 	startsQuote = regexp.MustCompile(`^` + quotedName)
 	startsText  = regexp.MustCompile(`^'(?:[^']|'')*'`)
@@ -223,7 +232,11 @@ func withoutStrings(statement string, conforming bool) (string, bool) {
 			text := startsEscaped.FindString(rest)
 			rest = rest[len(text):]
 			// A string on the next line goes on with this one, escapes and all
-			if after := strings.TrimSpace(rest); text == "" || strings.HasPrefix(after, "'") || strings.HasPrefix(after, "--") {
+			after := strings.TrimSpace(rest)
+			for strings.HasPrefix(after, "--") {
+				after = strings.TrimSpace((after + "\n")[strings.IndexAny(after+"\n", "\r\n"):])
+			}
+			if text == "" || strings.HasPrefix(after, "'") {
 				return "", false
 			}
 			out.WriteString(" '' ")
@@ -244,6 +257,10 @@ func withoutStrings(statement string, conforming bool) (string, bool) {
 			}
 			out.WriteString(name)
 			rest = rest[len(name):]
+		// Newer servers take a vertical tab as white space, which \s does not
+		case rest[0] == '\v':
+			out.WriteByte(' ')
+			rest = rest[1:]
 		case strings.HasPrefix(rest, "--"):
 			end := strings.IndexAny(rest, "\r\n")
 			if end < 0 {
