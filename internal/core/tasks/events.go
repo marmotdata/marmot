@@ -101,6 +101,13 @@ func (r *eventRouter) gather(ctx context.Context, first *incoming) []*incoming {
 
 // flush records what is still queued when Marmot stops, since nothing else knows of it.
 func (r *eventRouter) flush(ctx context.Context, batch ...*incoming) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventFlush)
+	defer cancel()
+	r.drain(ctx, batch...)
+}
+
+// drain records batch and all that is queued, until ctx ends.
+func (r *eventRouter) drain(ctx context.Context, batch ...*incoming) {
 	for {
 		select {
 		case ev := <-r.queue:
@@ -110,8 +117,6 @@ func (r *eventRouter) flush(ctx context.Context, batch ...*incoming) {
 		}
 		break
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventFlush)
-	defer cancel()
 	for some := range slices.Chunk(batch, eventBatch) {
 		r.record(ctx, some...)
 	}

@@ -47,7 +47,8 @@ func TestAFirstIngestionIsOneRun(t *testing.T) {
 	queries := pool.Stat().AcquireCount()
 	var wg sync.WaitGroup
 	for _, r := range routers {
-		wg.Go(func() { r.flush(t.Context()) })
+		// Not flush, which gives up after five seconds: how fast this machine is is not the question
+		wg.Go(func() { r.drain(t.Context()) })
 	}
 	wg.Wait()
 	// Each batch records, decides one event and holds the rest, besides the events of the one run decided one by one
