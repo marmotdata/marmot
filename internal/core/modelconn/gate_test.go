@@ -485,6 +485,8 @@ func TestExplainRefusal(t *testing.T) {
 	untraced := ExplainRefusal(&RefusedError{Why: "Used what a tool returned", Reason: ReasonUntraced}, true)
 	assert.Contains(t, untraced, "no location set")
 	assert.Contains(t, untraced, "cannot be traced")
+	asked := ExplainRefusal(&RefusedError{Why: "Used what a tool returned", Reason: ReasonUntraced, Connection: Connection{Name: "Claude"}}, false)
+	assert.Equal(t, "Marmot did not send this to Claude, which may run outside your network. Used what a tool returned. Marmot cannot tell whether that is personal or confidential, so it does not send it there. Ask an administrator of Marmot to let this model read personal and confidential data, or to connect one that may.", asked)
 	assert.Empty(t, ExplainRefusal(errors.New("other"), true))
 }
 
