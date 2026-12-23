@@ -470,6 +470,10 @@ type Capabilities struct {
 	AlertProviders []string `json:"alert_providers"`
 	Defaults       Limits   `json:"defaults"`
 	Ceilings       Limits   `json:"ceilings"`
+	// SensitiveDataBlocked is set when no connected model may receive sensitive data, so an agent that reads any stops there. Say so before an agent is saved.
+	SensitiveDataBlocked bool `json:"sensitive_data_blocked,omitempty"`
+	// SensitiveDataReason says what stops an agent then: sensitive for data marked so, and untraced when what a tool returned, an alert or a webhook said counts too, because it cannot be traced to the catalog.
+	SensitiveDataReason string `json:"sensitive_data_reason,omitempty" enums:"sensitive,untraced"`
 } // @name TaskCapabilities
 
 // ActionBinding is one action a task may use. Reads (risk 0) are bound like writes, so a task observes only what it was given.

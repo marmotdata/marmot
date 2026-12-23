@@ -24,6 +24,14 @@ type TestModelRequest struct {
 	ID string `json:"id,omitempty"`
 } // @name TestModelRequest
 
+// DefaultsRequest chooses the default models. An empty id chooses none.
+type DefaultsRequest struct {
+	ChatModelID  string `json:"chat_model_id"`
+	TasksModelID string `json:"tasks_model_id"`
+	// PlanningModelID is the model that decides on changes in an agent's run; empty means the run's own model does. Leave it out to keep the one chosen.
+	PlanningModelID *string `json:"planning_model_id,omitempty" extensions:"x-nullable"`
+} // @name ModelDefaults
+
 // by is the id stored as the author of a change: the caller's user id, or empty for a service account or synthetic user.
 func by(r *http.Request) string {
 	if id := common.CreatedBy(r.Context()); id != nil {
@@ -64,9 +72,27 @@ func hideKeySource(r *http.Request, c *modelconn.Connection) {
 	}
 }
 
+func (h *Handler) agentCounts(r *http.Request) (map[string]int, error) {
+	if h.agents == nil {
+		return nil, nil
+	}
+	return h.agents.CountByModel(r.Context())
+}
+
+// respondConnection answers with a connection as the caller may see it. A count that cannot be read does not hide that a change was made.
+func (h *Handler) respondConnection(w http.ResponseWriter, r *http.Request, status int, c *modelconn.Connection) {
+	counts, err := h.agentCounts(r)
+	if err != nil {
+		log.Warn().Err(err).Msg("Counting the agents of a model failed")
+	}
+	hideKeySource(r, c)
+	c.AgentCount = counts[c.ID]
+	common.RespondJSON(w, status, c)
+}
+
 // list returns every connected model
 // @Summary List model connections
-// @Description List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
+// @Description List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 // @Tags models
 // @Produce json
 // @Security ApiKeyAuth
@@ -83,8 +109,14 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		respondServiceError(w, err, "list model connections")
 		return
 	}
+	counts, err := h.agentCounts(r)
+	if err != nil {
+		respondServiceError(w, err, "count the agents of each model")
+		return
+	}
 	for i := range all {
 		hideKeySource(r, &all[i])
+		all[i].AgentCount = counts[all[i].ID]
 	}
 	common.RespondJSON(w, http.StatusOK, ListModelsResponse{Models: all, Managed: h.service.Managed()})
 }
@@ -110,8 +142,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		respondServiceError(w, err, "get the model connection")
 		return
 	}
-	hideKeySource(r, c)
-	common.RespondJSON(w, http.StatusOK, c)
+	h.respondConnection(w, r, http.StatusOK, c)
 }
 
 // create connects a model
@@ -142,7 +173,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		respondServiceError(w, err, "create the model connection")
 		return
 	}
-	common.RespondJSON(w, http.StatusCreated, c)
+	h.respondConnection(w, r, http.StatusCreated, c)
 }
 
 // update changes a connection
@@ -175,7 +206,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		respondServiceError(w, err, "update the model connection")
 		return
 	}
-	common.RespondJSON(w, http.StatusOK, c)
+	h.respondConnection(w, r, http.StatusOK, c)
 }
 
 // delete removes a connection
@@ -262,7 +293,7 @@ func (h *Handler) testInput(w http.ResponseWriter, r *http.Request) {
 
 // getDefaults returns the chosen defaults
 // @Summary Get the default models
-// @Description Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected.
+// @Description Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected. planning_model_id is the model that decides on changes in an agent's run; empty means the run's own model does.
 // @Tags models
 // @Produce json
 // @Security ApiKeyAuth
@@ -284,11 +315,11 @@ func (h *Handler) getDefaults(w http.ResponseWriter, r *http.Request) {
 
 // setDefaults chooses the defaults
 // @Summary Set the default models
-// @Description Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged.
+// @Description Choose the models used for chat and for agents when a request names none, and the one that decides on changes in an agent's run. Each id names a connection or is empty. Leave planning_model_id out to keep the one chosen. A default the server's configuration sets must be sent unchanged.
 // @Tags models
 // @Accept json
 // @Produce json
-// @Param choice body modelconn.Defaults true "Default models"
+// @Param choice body DefaultsRequest true "Default models"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} modelconn.DefaultsState
@@ -300,10 +331,21 @@ func (h *Handler) getDefaults(w http.ResponseWriter, r *http.Request) {
 // @ID setModelDefaults
 // @Router /api/v1/models/defaults [put]
 func (h *Handler) setDefaults(w http.ResponseWriter, r *http.Request) {
-	var d modelconn.Defaults
-	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+	var in DefaultsRequest
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
+	}
+	d := modelconn.Defaults{ChatModelID: in.ChatModelID, TasksModelID: in.TasksModelID}
+	if in.PlanningModelID != nil {
+		d.PlanningModelID = *in.PlanningModelID
+	} else {
+		now, err := h.service.Defaults(r.Context())
+		if err != nil {
+			respondServiceError(w, err, "get the default models")
+			return
+		}
+		d.PlanningModelID = now.PlanningModelID
 	}
 	if _, err := h.service.SetDefaults(r.Context(), d, by(r)); err != nil {
 		respondServiceError(w, err, "set the default models")

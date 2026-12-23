@@ -3955,8 +3955,50 @@ definitions:
         - env
         type: string
     type: object
+  ModelAgentUsage:
+    properties:
+      cache_read_tokens:
+        type: integer
+      cache_write_tokens:
+        type: integer
+      calls:
+        type: integer
+      cost_status:
+        description: CostStatus is unknown when part of the cost is, estimated when
+          a server did not report what it used, and actual otherwise. It is left out
+          when there were no calls.
+        enum:
+        - actual
+        - estimated
+        - unknown
+        type: string
+      cost_usd:
+        description: CostUSD is the known part of the cost, by the prices at the time
+          of each call. It is left out when no call had a price, which is not a cost
+          of zero.
+        type: number
+        x-nullable: true
+      input_tokens:
+        description: InputTokens counts those read from the prompt cache and written
+          to it too.
+        type: integer
+      name:
+        type: string
+      output_tokens:
+        type: integer
+      task_id:
+        type: string
+      unpriced_tokens:
+        description: UnpricedTokens are the tokens of calls with no price, which cost_usd
+          leaves out.
+        type: integer
+    type: object
   ModelConnection:
     properties:
+      agent_count:
+        description: AgentCount is how many agents name this model. Those that follow
+          the default are not counted.
+        type: integer
       api_key_source:
         $ref: '#/definitions/ModelAPIKeySource'
       base_url:
@@ -3994,6 +4036,20 @@ definitions:
           is left out when nobody has, which counts as external.
       location_reason:
         type: string
+      location_reason_code:
+        allOf:
+        - $ref: '#/definitions/modelconn.LocationReason'
+        description: LocationReasonCode is the same reason for a program, or for a
+          translation.
+        enum:
+        - no_base_url
+        - unreadable
+        - not_your_network
+        - hosted_behind_local
+        - this_machine
+        - private_network
+        - local_name
+        - no_domain
       location_suggested:
         allOf:
         - $ref: '#/definitions/ModelLocation'
@@ -4058,14 +4114,64 @@ definitions:
       protocol:
         $ref: '#/definitions/ModelProtocol'
     type: object
+  ModelConnectionUsage:
+    properties:
+      cache_read_tokens:
+        type: integer
+      cache_write_tokens:
+        type: integer
+      calls:
+        type: integer
+      connected:
+        description: Connected is false for a model that was removed since.
+        type: boolean
+      connection_id:
+        description: ConnectionID is empty for tests of settings that were not saved
+          yet.
+        type: string
+      cost_status:
+        description: CostStatus is unknown when part of the cost is, estimated when
+          a server did not report what it used, and actual otherwise. It is left out
+          when there were no calls.
+        enum:
+        - actual
+        - estimated
+        - unknown
+        type: string
+      cost_usd:
+        description: CostUSD is the known part of the cost, by the prices at the time
+          of each call. It is left out when no call had a price, which is not a cost
+          of zero.
+        type: number
+        x-nullable: true
+      input_tokens:
+        description: InputTokens counts those read from the prompt cache and written
+          to it too.
+        type: integer
+      location:
+        allOf:
+        - $ref: '#/definitions/ModelLocation'
+        description: Location is where the model runs, and where it ran at its last
+          call when it is no longer connected.
+      name:
+        type: string
+      output_tokens:
+        type: integer
+      unpriced_tokens:
+        description: UnpricedTokens are the tokens of calls with no price, which cost_usd
+          leaves out.
+        type: integer
+    type: object
   ModelDefaults:
     properties:
       chat_model_id:
         type: string
       planning_model_id:
         description: PlanningModelID is the model that decides on changes in an agent's
-          run. Empty means the run's own model does.
+          run; empty means the run's own model does. Leave it out to keep the one
+          chosen.
         type: string
+        x-nullable: true
       tasks_model_id:
         type: string
     type: object
@@ -4117,6 +4223,25 @@ definitions:
     - LocationLocal
     - LocationPrivate
     - LocationExternal
+  ModelLocationSuggestion:
+    properties:
+      location_reason:
+        type: string
+      location_reason_code:
+        allOf:
+        - $ref: '#/definitions/modelconn.LocationReason'
+        enum:
+        - no_base_url
+        - unreadable
+        - not_your_network
+        - hosted_behind_local
+        - this_machine
+        - private_network
+        - local_name
+        - no_domain
+      location_suggested:
+        $ref: '#/definitions/ModelLocation'
+    type: object
   ModelProtocol:
     enum:
     - openai
@@ -4125,6 +4250,61 @@ definitions:
     x-enum-varnames:
     - ProtocolOpenAI
     - ProtocolAnthropic
+  ModelSensitiveDataRequest:
+    properties:
+      allowed:
+        description: Allowed is local_private for local and private models, the default,
+          local for local ones only, and any for every model, which turns the rule
+          off.
+        enum:
+        - local_private
+        - local
+        - any
+        type: string
+      continue_on:
+        description: ContinueOn is the id of the model to go on with when the one
+          in use may not receive something. Empty means to stop.
+        type: string
+      untraced:
+        description: Untraced says whether data that cannot be traced to the catalog,
+          such as what a tool returned, counts as sensitive, the default, or may go
+          to every model.
+        enum:
+        - sensitive
+        - allowed
+        type: string
+    type: object
+  ModelSensitiveDataState:
+    properties:
+      allowed:
+        type: string
+      allowed_from_config:
+        description: AllowedFromConfig, UntracedFromConfig and ContinueOnFromConfig
+          are set when Marmot's configuration fixes that part, so it cannot be changed
+          here.
+        type: boolean
+      chosen:
+        description: Chosen is set once someone has chosen the rule, and not while
+          it only keeps what an upgrade found.
+        type: boolean
+      continue_on:
+        description: ContinueOn is the connection to go on with when the one in use
+          may not receive something; empty means to stop.
+        type: string
+      continue_on_from_config:
+        type: boolean
+      continue_on_not_allowed:
+        type: boolean
+      continue_on_removed:
+        description: ContinueOnRemoved is set when the model to go on with is no longer
+          connected, and ContinueOnNotAllowed when the rule no longer lets sensitive
+          data go to it. Either way Marmot stops instead of going on.
+        type: boolean
+      untraced:
+        type: string
+      untraced_from_config:
+        type: boolean
+    type: object
   ModelTestResult:
     properties:
       latency_ms:
@@ -4145,6 +4325,107 @@ definitions:
       warning:
         description: Warning is set when the connection works but is set up in a way
           that will cause trouble.
+        type: string
+    type: object
+  ModelUsageResponse:
+    properties:
+      agents:
+        items:
+          $ref: '#/definitions/ModelAgentUsage'
+        type: array
+      connections:
+        items:
+          $ref: '#/definitions/ModelConnectionUsage'
+        type: array
+      month:
+        description: Month is the calendar month in UTC, such as 2026-12.
+        type: string
+      other_agents:
+        allOf:
+        - $ref: '#/definitions/ModelUsageTotal'
+        description: OtherAgents adds up the agents the caller may not read, those
+          deleted since and any beyond the 200 that used the most. It is left out
+          when there are none.
+      total:
+        $ref: '#/definitions/ModelUsageTotal'
+      uses:
+        items:
+          $ref: '#/definitions/ModelUseUsage'
+        type: array
+    type: object
+  ModelUsageTotal:
+    properties:
+      cache_read_tokens:
+        type: integer
+      cache_write_tokens:
+        type: integer
+      calls:
+        type: integer
+      cost_status:
+        description: CostStatus is unknown when part of the cost is, estimated when
+          a server did not report what it used, and actual otherwise. It is left out
+          when there were no calls.
+        enum:
+        - actual
+        - estimated
+        - unknown
+        type: string
+      cost_usd:
+        description: CostUSD is the known part of the cost, by the prices at the time
+          of each call. It is left out when no call had a price, which is not a cost
+          of zero.
+        type: number
+        x-nullable: true
+      input_tokens:
+        description: InputTokens counts those read from the prompt cache and written
+          to it too.
+        type: integer
+      output_tokens:
+        type: integer
+      unpriced_tokens:
+        description: UnpricedTokens are the tokens of calls with no price, which cost_usd
+          leaves out.
+        type: integer
+    type: object
+  ModelUseUsage:
+    properties:
+      cache_read_tokens:
+        type: integer
+      cache_write_tokens:
+        type: integer
+      calls:
+        type: integer
+      cost_status:
+        description: CostStatus is unknown when part of the cost is, estimated when
+          a server did not report what it used, and actual otherwise. It is left out
+          when there were no calls.
+        enum:
+        - actual
+        - estimated
+        - unknown
+        type: string
+      cost_usd:
+        description: CostUSD is the known part of the cost, by the prices at the time
+          of each call. It is left out when no call had a price, which is not a cost
+          of zero.
+        type: number
+        x-nullable: true
+      input_tokens:
+        description: InputTokens counts those read from the prompt cache and written
+          to it too.
+        type: integer
+      output_tokens:
+        type: integer
+      unpriced_tokens:
+        description: UnpricedTokens are the tokens of calls with no price, which cost_usd
+          leaves out.
+        type: integer
+      use:
+        enum:
+        - chat
+        - agent
+        - draft
+        - test
         type: string
     type: object
   OAuthErrorResponse:
@@ -6281,6 +6562,13 @@ definitions:
       token_type:
         type: string
     type: object
+  SuggestModelLocationRequest:
+    properties:
+      base_url:
+        type: string
+      model:
+        type: string
+    type: object
   SystemResponse:
     properties:
       build:
@@ -6538,6 +6826,19 @@ definitions:
         - no_default
         - model_unavailable
         - disabled
+        type: string
+      sensitive_data_blocked:
+        description: SensitiveDataBlocked is set when no connected model may receive
+          sensitive data, so an agent that reads any stops there. Say so before an
+          agent is saved.
+        type: boolean
+      sensitive_data_reason:
+        description: 'SensitiveDataReason says what stops an agent then: sensitive
+          for data marked so, and untraced when what a tool returned, an alert or
+          a webhook said counts too, because it cannot be traced to the catalog.'
+        enum:
+        - sensitive
+        - untraced
         type: string
     type: object
   TaskCapabilityOptions:
@@ -9214,6 +9515,26 @@ definitions:
       recovery_remaining:
         type: integer
     type: object
+  modelconn.LocationReason:
+    enum:
+    - no_base_url
+    - unreadable
+    - not_your_network
+    - hosted_behind_local
+    - this_machine
+    - private_network
+    - local_name
+    - no_domain
+    type: string
+    x-enum-varnames:
+    - reasonNoBaseURL
+    - reasonUnreadable
+    - reasonElsewhere
+    - reasonHosted
+    - reasonThisMachine
+    - reasonPrivateRange
+    - reasonLocalName
+    - reasonNoDomain
   pluginsdk.AssetField:
     properties:
       description:
@@ -16810,9 +17131,11 @@ paths:
         never returned; has_api_key says whether one is set. A read_only connection
         comes from the server's configuration and cannot be changed or deleted here;
         api_key_source, shown only to callers who may manage models, says where its
-        key comes from. name_conflict marks a connection whose name the configuration
-        also uses. managed is set when only the configuration may add models, and
-        creating, updating, deleting or testing unsaved settings then answers 409.
+        key comes from. location is where someone said the model runs, and location_suggested
+        what its address suggests. agent_count is how many agents name the model.
+        name_conflict marks a connection whose name the configuration also uses. managed
+        is set when only the configuration may add models, and creating, updating,
+        deleting or testing unsaved settings then answers 409.
       operationId: listModels
       produces:
       - application/json
@@ -17074,6 +17397,8 @@ paths:
         mark a default that the server's configuration sets, and chat_removed and
         tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id
         are the models that answer, which without a default is the only one connected.
+        planning_model_id is the model that decides on changes in an agent's run;
+        empty means the run's own model does.
       operationId: getModelDefaults
       produces:
       - application/json
@@ -17104,8 +17429,9 @@ paths:
       consumes:
       - application/json
       description: Choose the models used for chat and for agents when a request names
-        none. Each id names a connection or is empty. A default the server's configuration
-        sets must be sent unchanged.
+        none, and the one that decides on changes in an agent's run. Each id names
+        a connection or is empty. Leave planning_model_id out to keep the one chosen.
+        A default the server's configuration sets must be sent unchanged.
       operationId: setModelDefaults
       parameters:
       - description: Default models
@@ -17145,6 +17471,125 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Set the default models
+      tags:
+      - models
+  /api/v1/models/sensitive-data:
+    get:
+      description: Get which models may receive sensitive data. chosen is false until
+        someone chooses the rule. The from_config fields mark a part the server's
+        configuration sets. continue_on_removed and continue_on_not_allowed mean the
+        model to go on with cannot be used, so Marmot stops instead.
+      operationId: getModelSensitiveData
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelSensitiveDataState'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get where sensitive data may go
+      tags:
+      - models
+    put:
+      consumes:
+      - application/json
+      description: Choose which models may receive sensitive data. A part the server's
+        configuration sets must be sent unchanged, and the model to go on with must
+        be one the rule lets sensitive data go to.
+      operationId: setModelSensitiveData
+      parameters:
+      - description: Where sensitive data may go
+        in: body
+        name: choice
+        required: true
+        schema:
+          $ref: '#/definitions/ModelSensitiveDataRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelSensitiveDataState'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ValidationErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set where sensitive data may go
+      tags:
+      - models
+  /api/v1/models/suggest-location:
+    post:
+      consumes:
+      - application/json
+      description: Suggest whether a model is local or external from its address and
+        name, for a form to offer. Nothing is called or stored, and a local address
+        does not prove that the model runs there, so ask the person to confirm.
+      operationId: suggestModelLocation
+      parameters:
+      - description: Address and model name
+        in: body
+        name: model
+        required: true
+        schema:
+          $ref: '#/definitions/SuggestModelLocationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelLocationSuggestion'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Suggest where a model runs
       tags:
       - models
   /api/v1/models/test:
@@ -17201,6 +17646,47 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Test unsaved model settings
+      tags:
+      - models
+  /api/v1/models/usage:
+    get:
+      description: Get the calls, tokens and cost of a calendar month in UTC, for
+        each model, for each kind of work and for each agent whose results the caller
+        may read. The other agents are one line. A cost is worked out when a call
+        is made and does not change with later prices. Usage is kept for 24 months.
+      operationId: getModelUsage
+      parameters:
+      - description: Month as YYYY-MM; the current one when left out
+        in: query
+        name: month
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelUsageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get what models used and cost
       tags:
       - models
   /api/v1/mrn/resolve:

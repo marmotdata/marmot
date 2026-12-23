@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -26,6 +27,8 @@ const secretKey = "sk-test-not-a-real-key-4f8a2c"
 
 type fixture struct {
 	h     *Handler
+	db    *pgxpool.Pool
+	users user.Service
 	admin string
 	user  string
 }
@@ -53,6 +56,8 @@ func newFixture(t *testing.T) fixture {
 	svc := modelconn.NewService(db, settings.NewPostgresStore(db), enc)
 	return fixture{
 		h:     NewHandler(svc, userSvc, authSvc, &config.Config{}),
+		db:    db,
+		users: userSvc,
 		admin: apiKey("alex", "admin"),
 		user:  apiKey("sam", "user"),
 	}

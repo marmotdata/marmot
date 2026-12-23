@@ -106,6 +106,10 @@ type Connection struct {
 	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
 	LocationSuggested Location `json:"location_suggested,omitempty"`
 	LocationReason    string   `json:"location_reason,omitempty"`
+	// LocationReasonCode is the same reason for a program, or for a translation.
+	LocationReasonCode LocationReason `json:"location_reason_code,omitempty" enums:"no_base_url,unreadable,not_your_network,hosted_behind_local,this_machine,private_network,local_name,no_domain"`
+	// AgentCount is how many agents name this model. Those that follow the default are not counted.
+	AgentCount int `json:"agent_count"`
 	// NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.
 	NameConflict    bool       `json:"name_conflict,omitempty"`
 	LastTestAt      *time.Time `json:"last_test_at,omitempty"`
@@ -134,7 +138,8 @@ func (c Connection) Cost(u llm.TokenUsage) (float64, bool) { return c.Prices().C
 
 // suggest fills in where the connection's address says its model runs.
 func (c Connection) suggest() Connection {
-	c.LocationSuggested, c.LocationReason = SuggestLocation(c.BaseURL, c.Model)
+	c.LocationSuggested, c.LocationReasonCode = suggestLocation(c.BaseURL, c.Model)
+	c.LocationReason = locationReasons[c.LocationReasonCode]
 	return c
 }
 

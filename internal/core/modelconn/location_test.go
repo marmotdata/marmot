@@ -54,6 +54,22 @@ func TestSuggestLocation(t *testing.T) {
 	}
 }
 
+// The console translates the reason by its code, so each has one.
+func TestASuggestedLocationSaysWhyInACode(t *testing.T) {
+	for url, want := range map[string]LocationReason{
+		"": "no_base_url", "not a url": "unreadable", "https://api.openai.com/v1": "not_your_network", "http://localhost:11434": "this_machine",
+		"http://192.168.1.20": "private_network", "http://nas.local": "local_name", "http://ollama:11434": "no_domain",
+	} {
+		got := SuggestFor(url, "qwen3")
+		assert.Equal(t, want, got.LocationReasonCode, url)
+		l, why := SuggestLocation(url, "qwen3")
+		assert.Equal(t, []string{string(l), why}, []string{string(got.LocationSuggested), got.LocationReason}, url)
+		c := Connection{BaseURL: url, Model: "qwen3"}.suggest()
+		assert.Equal(t, got, LocationSuggestion{c.LocationSuggested, c.LocationReason, c.LocationReasonCode}, url)
+	}
+	assert.EqualValues(t, "hosted_behind_local", SuggestFor("http://localhost:11434", "gpt-oss:120b-cloud").LocationReasonCode)
+}
+
 func TestOnlyADeclaredLocationCounts(t *testing.T) {
 	for l, want := range map[Location]Location{
 		LocationLocal: LocationLocal, LocationPrivate: LocationPrivate, LocationExternal: LocationExternal,

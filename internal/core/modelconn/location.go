@@ -36,46 +36,89 @@ func (l Location) lessTrusted(than Location) bool {
 // cgnat is the range carriers and overlay networks such as Tailscale give addresses from.
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 
+// LocationReason is why an address and a model's name suggest a location.
+type LocationReason string
+
+const (
+	reasonNoBaseURL    LocationReason = "no_base_url"
+	reasonUnreadable   LocationReason = "unreadable"
+	reasonElsewhere    LocationReason = "not_your_network"
+	reasonHosted       LocationReason = "hosted_behind_local"
+	reasonThisMachine  LocationReason = "this_machine"
+	reasonPrivateRange LocationReason = "private_network"
+	reasonLocalName    LocationReason = "local_name"
+	reasonNoDomain     LocationReason = "no_domain"
+)
+
+var locationReasons = map[LocationReason]string{
+	reasonNoBaseURL:    "without a base URL Marmot calls the provider's own API",
+	reasonUnreadable:   "the address cannot be read",
+	reasonElsewhere:    "the address is not on your own network",
+	reasonHosted:       "this looks like a hosted model served through a local address",
+	reasonThisMachine:  "the address is this machine",
+	reasonPrivateRange: "the address is on a private network",
+	reasonLocalName:    "the name is on your local network",
+	reasonNoDomain:     "the name has no domain, so it is on your own network",
+}
+
+// LocationSuggestion is where a model seems to run, and why.
+type LocationSuggestion struct {
+	LocationSuggested  Location       `json:"location_suggested"`
+	LocationReason     string         `json:"location_reason"`
+	LocationReasonCode LocationReason `json:"location_reason_code" enums:"no_base_url,unreadable,not_your_network,hosted_behind_local,this_machine,private_network,local_name,no_domain"`
+} // @name ModelLocationSuggestion
+
+// SuggestFor is SuggestLocation with the reason also as a code. It looks only at the text and calls nothing.
+func SuggestFor(baseURL, model string) LocationSuggestion {
+	l, code := suggestLocation(baseURL, model)
+	return LocationSuggestion{LocationSuggested: l, LocationReason: locationReasons[code], LocationReasonCode: code}
+}
+
 // SuggestLocation guesses where a model runs from its address and name, with the reason in words, for a form to offer. Nothing may set a location from it without a person confirming, because a local address does not show that the model runs there: a server on the same machine can pass requests on to a hosted model. It never suggests private, which no address can show.
 func SuggestLocation(baseURL, model string) (Location, string) {
+	l, code := suggestLocation(baseURL, model)
+	return l, locationReasons[code]
+}
+
+func suggestLocation(baseURL, model string) (Location, LocationReason) {
 	if strings.TrimSpace(baseURL) == "" {
-		return LocationExternal, "without a base URL Marmot calls the provider's own API"
+		return LocationExternal, reasonNoBaseURL
 	}
 	u, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil || u.Hostname() == "" {
-		return LocationExternal, "the address cannot be read"
+		return LocationExternal, reasonUnreadable
 	}
 	why := localHost(u.Hostname())
 	switch {
 	case why == "":
-		return LocationExternal, "the address is not on your own network"
+		return LocationExternal, reasonElsewhere
 	case strings.Contains(strings.ToLower(model), "cloud"):
-		return LocationExternal, "this looks like a hosted model served through a local address"
+		return LocationExternal, reasonHosted
 	}
 	return LocationLocal, why
 }
 
 // localHost says why host is on this machine or a private network, or "" when nothing shows that it is.
-func localHost(host string) string {
+func localHost(host string) LocationReason {
 	host = strings.ToLower(host)
 	if ip, err := netip.ParseAddr(host); err == nil {
 		ip = ip.Unmap()
 		switch {
 		case ip.IsLoopback():
-			return "the address is this machine"
+			return reasonThisMachine
 		case ip.IsPrivate(), ip.IsLinkLocalUnicast(), cgnat.Contains(ip):
-			return "the address is on a private network"
+			return reasonPrivateRange
 		}
 		return ""
 	}
 	switch {
 	case host == "localhost", host == "host.docker.internal":
-		return "the address is this machine"
+		return reasonThisMachine
 	case strings.HasSuffix(host, ".local"):
-		return "the name is on your local network"
+		return reasonLocalName
 	// A bare number is an address in another notation, such as 134744072 for 8.8.8.8
 	case !strings.ContainsAny(host, ".:") && host[0] >= 'a' && host[0] <= 'z':
-		return "the name has no domain, so it is on your own network"
+		return reasonNoDomain
 	}
 	return ""
 }

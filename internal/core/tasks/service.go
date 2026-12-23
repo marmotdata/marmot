@@ -258,6 +258,9 @@ func (s *Service) Capabilities(ctx context.Context) Capabilities {
 		Defaults:       s.cfg.Defaults,
 		Ceilings:       s.cfg.Ceilings,
 	}
+	if stop := s.stops(ctx); stop != modelconn.StopsNothing {
+		c.SensitiveDataBlocked, c.SensitiveDataReason = true, string(stop)
+	}
 	model, err := s.resolveModel(ctx, "")
 	switch {
 	case err == nil:

@@ -10354,7 +10354,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.",
+                "description": "List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.",
                 "produces": [
                     "application/json"
                 ],
@@ -10472,7 +10472,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected.",
+                "description": "Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected. planning_model_id is the model that decides on changes in an agent's run; empty means the run's own model does.",
                 "produces": [
                     "application/json"
                 ],
@@ -10517,7 +10517,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged.",
+                "description": "Choose the models used for chat and for agents when a request names none, and the one that decides on changes in an agent's run. Each id names a connection or is empty. Leave planning_model_id out to keep the one chosen. A default the server's configuration sets must be sent unchanged.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10573,6 +10573,185 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/models/sensitive-data": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "models"
+                ],
+                "summary": "Get where sensitive data may go",
+                "operationId": "getModelSensitiveData",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ModelSensitiveDataState"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Choose which models may receive sensitive data. A part the server's configuration sets must be sent unchanged, and the model to go on with must be one the rule lets sensitive data go to.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "models"
+                ],
+                "summary": "Set where sensitive data may go",
+                "operationId": "setModelSensitiveData",
+                "parameters": [
+                    {
+                        "description": "Where sensitive data may go",
+                        "name": "choice",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ModelSensitiveDataRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ModelSensitiveDataState"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ValidationErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/models/suggest-location": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Suggest whether a model is local or external from its address and name, for a form to offer. Nothing is called or stored, and a local address does not prove that the model runs there, so ask the person to confirm.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "models"
+                ],
+                "summary": "Suggest where a model runs",
+                "operationId": "suggestModelLocation",
+                "parameters": [
+                    {
+                        "description": "Address and model name",
+                        "name": "model",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SuggestModelLocationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ModelLocationSuggestion"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -10652,6 +10831,67 @@ const docTemplate = `{
                     },
                     "429": {
                         "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/models/usage": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get the calls, tokens and cost of a calendar month in UTC, for each model, for each kind of work and for each agent whose results the caller may read. The other agents are one line. A cost is worked out when a call is made and does not change with later prices. Usage is kept for 24 months.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "models"
+                ],
+                "summary": "Get what models used and cost",
+                "operationId": "getModelUsage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Month as YYYY-MM; the current one when left out",
+                        "name": "month",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ModelUsageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -28634,9 +28874,58 @@ const docTemplate = `{
                 }
             }
         },
+        "ModelAgentUsage": {
+            "type": "object",
+            "properties": {
+                "cache_read_tokens": {
+                    "type": "integer"
+                },
+                "cache_write_tokens": {
+                    "type": "integer"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "cost_status": {
+                    "description": "CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.",
+                    "type": "string",
+                    "enum": [
+                        "actual",
+                        "estimated",
+                        "unknown"
+                    ]
+                },
+                "cost_usd": {
+                    "description": "CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "input_tokens": {
+                    "description": "InputTokens counts those read from the prompt cache and written to it too.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "unpriced_tokens": {
+                    "description": "UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.",
+                    "type": "integer"
+                }
+            }
+        },
         "ModelConnection": {
             "type": "object",
             "properties": {
+                "agent_count": {
+                    "description": "AgentCount is how many agents name this model. Those that follow the default are not counted.",
+                    "type": "integer"
+                },
                 "api_key_source": {
                     "$ref": "#/definitions/ModelAPIKeySource"
                 },
@@ -28689,6 +28978,24 @@ const docTemplate = `{
                 },
                 "location_reason": {
                     "type": "string"
+                },
+                "location_reason_code": {
+                    "description": "LocationReasonCode is the same reason for a program, or for a translation.",
+                    "enum": [
+                        "no_base_url",
+                        "unreadable",
+                        "not_your_network",
+                        "hosted_behind_local",
+                        "this_machine",
+                        "private_network",
+                        "local_name",
+                        "no_domain"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/modelconn.LocationReason"
+                        }
+                    ]
                 },
                 "location_suggested": {
                     "description": "LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.",
@@ -28779,6 +29086,64 @@ const docTemplate = `{
                 }
             }
         },
+        "ModelConnectionUsage": {
+            "type": "object",
+            "properties": {
+                "cache_read_tokens": {
+                    "type": "integer"
+                },
+                "cache_write_tokens": {
+                    "type": "integer"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "connected": {
+                    "description": "Connected is false for a model that was removed since.",
+                    "type": "boolean"
+                },
+                "connection_id": {
+                    "description": "ConnectionID is empty for tests of settings that were not saved yet.",
+                    "type": "string"
+                },
+                "cost_status": {
+                    "description": "CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.",
+                    "type": "string",
+                    "enum": [
+                        "actual",
+                        "estimated",
+                        "unknown"
+                    ]
+                },
+                "cost_usd": {
+                    "description": "CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "input_tokens": {
+                    "description": "InputTokens counts those read from the prompt cache and written to it too.",
+                    "type": "integer"
+                },
+                "location": {
+                    "description": "Location is where the model runs, and where it ran at its last call when it is no longer connected.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ModelLocation"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "unpriced_tokens": {
+                    "description": "UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.",
+                    "type": "integer"
+                }
+            }
+        },
         "ModelDefaults": {
             "type": "object",
             "properties": {
@@ -28786,8 +29151,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "planning_model_id": {
-                    "description": "PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.",
-                    "type": "string"
+                    "description": "PlanningModelID is the model that decides on changes in an agent's run; empty means the run's own model does. Leave it out to keep the one chosen.",
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "tasks_model_id": {
                     "type": "string"
@@ -28850,6 +29216,34 @@ const docTemplate = `{
                 "LocationExternal"
             ]
         },
+        "ModelLocationSuggestion": {
+            "type": "object",
+            "properties": {
+                "location_reason": {
+                    "type": "string"
+                },
+                "location_reason_code": {
+                    "enum": [
+                        "no_base_url",
+                        "unreadable",
+                        "not_your_network",
+                        "hosted_behind_local",
+                        "this_machine",
+                        "private_network",
+                        "local_name",
+                        "no_domain"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/modelconn.LocationReason"
+                        }
+                    ]
+                },
+                "location_suggested": {
+                    "$ref": "#/definitions/ModelLocation"
+                }
+            }
+        },
         "ModelProtocol": {
             "type": "string",
             "enum": [
@@ -28860,6 +29254,68 @@ const docTemplate = `{
                 "ProtocolOpenAI",
                 "ProtocolAnthropic"
             ]
+        },
+        "ModelSensitiveDataRequest": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "description": "Allowed is local_private for local and private models, the default, local for local ones only, and any for every model, which turns the rule off.",
+                    "type": "string",
+                    "enum": [
+                        "local_private",
+                        "local",
+                        "any"
+                    ]
+                },
+                "continue_on": {
+                    "description": "ContinueOn is the id of the model to go on with when the one in use may not receive something. Empty means to stop.",
+                    "type": "string"
+                },
+                "untraced": {
+                    "description": "Untraced says whether data that cannot be traced to the catalog, such as what a tool returned, counts as sensitive, the default, or may go to every model.",
+                    "type": "string",
+                    "enum": [
+                        "sensitive",
+                        "allowed"
+                    ]
+                }
+            }
+        },
+        "ModelSensitiveDataState": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "type": "string"
+                },
+                "allowed_from_config": {
+                    "description": "AllowedFromConfig, UntracedFromConfig and ContinueOnFromConfig are set when Marmot's configuration fixes that part, so it cannot be changed here.",
+                    "type": "boolean"
+                },
+                "chosen": {
+                    "description": "Chosen is set once someone has chosen the rule, and not while it only keeps what an upgrade found.",
+                    "type": "boolean"
+                },
+                "continue_on": {
+                    "description": "ContinueOn is the connection to go on with when the one in use may not receive something; empty means to stop.",
+                    "type": "string"
+                },
+                "continue_on_from_config": {
+                    "type": "boolean"
+                },
+                "continue_on_not_allowed": {
+                    "type": "boolean"
+                },
+                "continue_on_removed": {
+                    "description": "ContinueOnRemoved is set when the model to go on with is no longer connected, and ContinueOnNotAllowed when the rule no longer lets sensitive data go to it. Either way Marmot stops instead of going on.",
+                    "type": "boolean"
+                },
+                "untraced": {
+                    "type": "string"
+                },
+                "untraced_from_config": {
+                    "type": "boolean"
+                }
+            }
         },
         "ModelTestResult": {
             "type": "object",
@@ -28885,6 +29341,131 @@ const docTemplate = `{
                 "warning": {
                     "description": "Warning is set when the connection works but is set up in a way that will cause trouble.",
                     "type": "string"
+                }
+            }
+        },
+        "ModelUsageResponse": {
+            "type": "object",
+            "properties": {
+                "agents": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ModelAgentUsage"
+                    }
+                },
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ModelConnectionUsage"
+                    }
+                },
+                "month": {
+                    "description": "Month is the calendar month in UTC, such as 2026-12.",
+                    "type": "string"
+                },
+                "other_agents": {
+                    "description": "OtherAgents adds up the agents the caller may not read, those deleted since and any beyond the 200 that used the most. It is left out when there are none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ModelUsageTotal"
+                        }
+                    ]
+                },
+                "total": {
+                    "$ref": "#/definitions/ModelUsageTotal"
+                },
+                "uses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ModelUseUsage"
+                    }
+                }
+            }
+        },
+        "ModelUsageTotal": {
+            "type": "object",
+            "properties": {
+                "cache_read_tokens": {
+                    "type": "integer"
+                },
+                "cache_write_tokens": {
+                    "type": "integer"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "cost_status": {
+                    "description": "CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.",
+                    "type": "string",
+                    "enum": [
+                        "actual",
+                        "estimated",
+                        "unknown"
+                    ]
+                },
+                "cost_usd": {
+                    "description": "CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "input_tokens": {
+                    "description": "InputTokens counts those read from the prompt cache and written to it too.",
+                    "type": "integer"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "unpriced_tokens": {
+                    "description": "UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.",
+                    "type": "integer"
+                }
+            }
+        },
+        "ModelUseUsage": {
+            "type": "object",
+            "properties": {
+                "cache_read_tokens": {
+                    "type": "integer"
+                },
+                "cache_write_tokens": {
+                    "type": "integer"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "cost_status": {
+                    "description": "CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.",
+                    "type": "string",
+                    "enum": [
+                        "actual",
+                        "estimated",
+                        "unknown"
+                    ]
+                },
+                "cost_usd": {
+                    "description": "CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "input_tokens": {
+                    "description": "InputTokens counts those read from the prompt cache and written to it too.",
+                    "type": "integer"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "unpriced_tokens": {
+                    "description": "UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.",
+                    "type": "integer"
+                },
+                "use": {
+                    "type": "string",
+                    "enum": [
+                        "chat",
+                        "agent",
+                        "draft",
+                        "test"
+                    ]
                 }
             }
         },
@@ -31896,6 +32477,17 @@ const docTemplate = `{
                 }
             }
         },
+        "SuggestModelLocationRequest": {
+            "type": "object",
+            "properties": {
+                "base_url": {
+                    "type": "string"
+                },
+                "model": {
+                    "type": "string"
+                }
+            }
+        },
         "SystemResponse": {
             "type": "object",
             "properties": {
@@ -32234,6 +32826,18 @@ const docTemplate = `{
                         "no_default",
                         "model_unavailable",
                         "disabled"
+                    ]
+                },
+                "sensitive_data_blocked": {
+                    "description": "SensitiveDataBlocked is set when no connected model may receive sensitive data, so an agent that reads any stops there. Say so before an agent is saved.",
+                    "type": "boolean"
+                },
+                "sensitive_data_reason": {
+                    "description": "SensitiveDataReason says what stops an agent then: sensitive for data marked so, and untraced when what a tool returned, an alert or a webhook said counts too, because it cannot be traced to the catalog.",
+                    "type": "string",
+                    "enum": [
+                        "sensitive",
+                        "untraced"
                     ]
                 }
             }
@@ -35963,6 +36567,29 @@ const docTemplate = `{
                     "type": "integer"
                 }
             }
+        },
+        "modelconn.LocationReason": {
+            "type": "string",
+            "enum": [
+                "no_base_url",
+                "unreadable",
+                "not_your_network",
+                "hosted_behind_local",
+                "this_machine",
+                "private_network",
+                "local_name",
+                "no_domain"
+            ],
+            "x-enum-varnames": [
+                "reasonNoBaseURL",
+                "reasonUnreadable",
+                "reasonElsewhere",
+                "reasonHosted",
+                "reasonThisMachine",
+                "reasonPrivateRange",
+                "reasonLocalName",
+                "reasonNoDomain"
+            ]
         },
         "pluginsdk.AssetField": {
             "type": "object",

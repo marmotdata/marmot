@@ -818,6 +818,11 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		server.assistant.WithTools(assistant.JoinTools(toolSets...))
 	}
 
+	modelsHandler := modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config)
+	if server.agents != nil {
+		modelsHandler.WithAgents(server.agents)
+	}
+
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
 		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetdetail.NewStore(db)).WithSignals(assetsignal.New(db)).WithIdentity(db),
@@ -849,7 +854,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
-		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
+		modelsHandler,
 		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
 		chatAPI.NewHandler(chatAPI.Deps{
 			Service: server.chat.service, Connections: server.chat.connections, Platforms: chatPlatformViews(server.chat.platforms), Teams: teamSvc, HasKey: scheduleEncryptor != nil,
