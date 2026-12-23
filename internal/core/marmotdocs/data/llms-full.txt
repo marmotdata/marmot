@@ -558,7 +558,7 @@ The invite link asks for these permissions:
 | **Send Messages** | Answer |
 | **Send Messages in Threads** | Answer in a thread |
 | **Embed Links** | Show results and changes as cards |
-| **Read Message History** | Answer as a reply |
+| **Read Message History** | Answer as a reply, and find questions sent while Marmot restarted |
 
 ### Check that it worked
 
@@ -578,7 +578,7 @@ The invite link asks for these permissions:
 
 ### Limitations
 
-- Messages sent while no Marmot server is running are lost. Send them again.
+- A message sent while no Marmot server is running is answered when one starts within 10 minutes. If you sent several, the first is. After 10 minutes, or when it was your first question since you linked your account, send it again.
 - Anyone with the invite link can add the bot to another server while **Public Bot** is on. Marmot ignores servers you didn't connect. Turn it off on the **Bot** page.
 
 ### Next steps
@@ -7800,6 +7800,7 @@ Values of `marmotdata/marmot-kubernetes-tools`:
 | `tools.scale` | Grant scaling Deployments and StatefulSets | `true` |
 | `tools.rolloutRestart` | Grant restarting Deployments, StatefulSets and DaemonSets | `true` |
 | `tools.setImage` | Grant changing the image of one container of a Deployment, StatefulSet or DaemonSet | `false` |
+| `tools.breakGlass` | Grant `break_glass_scale` and `break_glass_set_image`, for emergencies on a workload that something else manages | `false` |
 | `tools.cronJobs` | Grant suspending and resuming CronJobs | `true` |
 | `tools.cordon` | Grant cordoning and uncordoning nodes, through a ClusterRole | `false` |
 | `tools.observe` | Grant the reads: pods, their logs and events | `true` |
@@ -9724,6 +9725,29 @@ A sandboxed plugin sees none of the machine's files or environment. The SDK buil
 
 `pluginsdk.Brokered()` reports whether the plugin runs this way. Outside the sandbox the helpers return the standard library's dialer, resolver and HTTP transport.
 
+#### Connect to a server with a self-made certificate
+
+A server at home usually has a certificate no authority signed. Let people trust it by its fingerprint, and never offer to switch the check off:
+
+```go
+trust := pluginsdk.CertificateTrust{
+    Product:     "Proxmox",
+    Where:       "the one Proxmox shows under System, Certificates",
+    Fingerprint: config.Fingerprint,
+}
+transport := pluginsdk.HTTPTransport(ctx)
+transport.TLSClientConfig = trust.TLSConfig()
+
+resp, err := (&http.Client{Transport: transport}).Do(req)
+if err != nil {
+    return trust.Explain(err)
+}
+```
+
+Without a fingerprint the usual checks apply. When they fail, `Explain` returns a `*pluginsdk.CertificateError` that shows the fingerprint and says where to compare it. With a fingerprint the plugin connects to exactly that certificate. When the server shows another one, the run fails before anything is sent.
+
+Name the config field `certificate_fingerprint` and check it with `pluginsdk.ParseFingerprint` in `Validate`. Return the error from `Discover` as it is or wrapped with `%w`, so that Marmot can read the fingerprint from it. `Where` finishes the sentence "compare it with" and should name a place on the server itself.
+
 The credential helpers refuse credentials from the machine itself in the sandbox with `pluginsdk.ErrAmbientCredentials`. The ones they accept send their requests through Marmot like every other connection:
 
 | Helper | Accepted | Refused |
@@ -9823,14 +9847,19 @@ Marmot keeps what earlier runs of the pipeline sent of each part, with its links
 
 | Field | What it covers |
 | --- | --- |
-| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. Use the MRN earlier runs sent it with: under one Marmot has no record of, it keeps only the assets nothing contains. |
+| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. Use the MRN earlier runs sent it with, or Marmot can't tell what is inside. |
 | `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
 | `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
 
-Three rules keep the catalog right:
+An asset may be in an unread part without any run having told so. While a part with `Under` is unread, Marmot therefore also keeps every other asset the run didn't send, of that `Type` if you give one. It removes only those last seen inside another asset of the same type as `Under` that this run did send. An asset sent outside any holder of that type, while its old holder was named in `Under` without a `Type`, still counts as last seen in the old one. It goes when a later run with a part unread sends that holder but not the asset. The warning counts the rest as assets that may belong to the part.
+
+These assets stay until a run reads everything. If a part can never be read, such as a namespace the token has no access to, tell people in `Reason` how to end that: give access, or leave the part out with a filter so that your plugin no longer names it.
+
+Four rules keep the catalog right:
 
 - **Leave the assets you couldn't read out of `Assets`.** What you send counts as read, and replaces what Marmot knew. An asset that moved to a part you did read is sent as usual, and its old `CONTAINS` edge goes.
-- **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets for good.
+- **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets, and any that may be in it, for good.
+- **Name everything the source still lists there, not only what holds it.** A guest may have moved to a server after the last run and before that server went off. Marmot still knows it under its old server, so name the guest as well as the server.
 - **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
 
 A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.
@@ -12879,6 +12908,18 @@ You can still restart what Flux, Argo CD or Helm manages, because they leave a r
 
 To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`.
 
+#### In an emergency
+
+The break-glass tools `break_glass_scale`, `break_glass_set_image` and `break_glass_rollout_undo` change a managed workload while the ordinary tools stay refused. They carry the highest risk, so each change needs the approvals for that. To switch them on:
+
+1. Set `tools.break_glass: true` in the pipeline.
+2. Turn on `tools.breakGlass` in the chart.
+3. Name the tools in the runner's policy.
+
+The chart's admission policy refuses `break_glass_rollout_undo`, unless the rollback changes a single image. Use `break_glass_set_image` with the previous image instead.
+
+The manager can still undo the change, within a minute for some. Make the same change where the workload is defined. The workload carries a `marmot.io/break-glass` annotation that names the run.
+
 ### Use the runner that comes with Marmot
 
 When Marmot runs in the cluster from its [Helm chart](../Deploy/Helm.md), it can use its own service account for the tools. The access covers only the namespace Marmot is installed in, and it's off by default. Name the tools to grant access for:
@@ -12914,6 +12955,7 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | An approved change fails with `denied request` from the admission policy | The change touches more than the tool may, or the object lacks a label in `selector`. |
 | A change is refused because the object is managed by something else | Make it where the refusal says. See [Change a managed workload](#change-a-managed-workload). |
 | `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
+| The run warns `The plugin may not get …` or `The plugin may not list …` | Upgrade the chart with `discovery.enabled=true`. |
 | A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
 ### Next steps
@@ -15294,6 +15336,25 @@ marmot runs <list | get | entities> [flags]
 ```
 
 View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`.
+
+#### marmot changes
+
+```
+marmot changes <list | show | decide | stop | resume> [flags]
+```
+
+Look at the changes agents and people ask for through plugin tools, decide them and stop them all. `list --waiting` shows only those you may approve now.
+
+```bash
+marmot changes list --waiting
+marmot changes decide 7c0f1b1e-6f0e-4b55-9a53-0d3b7a1f2c11
+marmot changes stop --reason "Orders are failing"
+marmot changes resume
+```
+
+You approve and decline in your browser, signed in as yourself. `decide` shows the change, opens its page and waits to tell you what became of it. `resume` does the same after a stop. The CLI's own token can do neither, because any program or agent on your machine could use it. Over SSH the command prints the address instead, for you to open on another machine.
+
+`stop` acts at once, for every agent and every change on the instance. Agents under way are cancelled and none starts. A change that was running may or may not have happened, so look at its target. Stopping and resuming need the `tool:manage` permission, which admins hold by default. A script can stop everything with an API key.
 
 #### marmot query
 
