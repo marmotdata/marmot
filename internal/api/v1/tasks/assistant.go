@@ -131,9 +131,10 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 	if err != nil {
 		return failed(notNow)
 	}
-	asks := draftQuestions(d)
+	unsaved := t.service.WhyUnsaved(ctx, core.Actor{Principal: c.Principal}, d)
+	asks := draftQuestions(d, unsaved)
 	return llm.ToolResult{CallID: call.ID, Content: asks}, &assistant.Action{
-		Ref: draftRef + d.ID, Open: asks != "", Body: body, Summary: "Save an agent", Reason: d.Summary, Display: draftDisplay(d, t.service.WhyUnsaved(ctx, core.Actor{Principal: c.Principal}, d)), ExpiresAt: asked.Add(draftLasts), Say: draftWords(d),
+		Ref: draftRef + d.ID, Open: asks != "", Body: body, Summary: "Save an agent", Reason: d.Summary, Display: draftDisplay(d, unsaved), ExpiresAt: asked.Add(draftLasts), Say: draftWords(d, unsaved),
 	}
 }
 
@@ -141,11 +142,15 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 const maxAsked = 2
 
 // draftWords are what the person reads beside a card no model wrote about. They stay there once the draft is saved or turned down, so they say nothing that is true only until then.
-func draftWords(d *core.Draft) string {
+func draftWords(d *core.Draft, unsaved string) string {
 	var b strings.Builder
 	b.WriteString("Here is a draft of an agent that does this. An agent is saved only when you save it, and runs only after that. If you wanted an answer now instead, say so.")
 	if n := min(len(d.Questions), maxAsked); n > 0 {
-		b.WriteString("\n\nIt can be saved as it is. What it leaves open:")
+		if unsaved == "" {
+			b.WriteString("\n\nIt can be saved as it is. What it leaves open:")
+		} else {
+			b.WriteString("\n\nWhat it leaves open:")
+		}
 		for _, q := range d.Questions[:n] {
 			b.WriteString("\n- " + q.Question)
 			if len(q.Options) > 0 {
@@ -157,12 +162,18 @@ func draftWords(d *core.Draft) string {
 }
 
 // draftQuestions is what the model hears beside the card of a draft that leaves something for the person to say, empty when it leaves nothing.
-func draftQuestions(d *core.Draft) string {
+func draftQuestions(d *core.Draft, unsaved string) string {
 	if len(d.Questions) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("The person sees the draft on a card. It is not saved, and can be saved as it is. Its questions for them:")
+	b.WriteString("The person sees the draft on a card. It is not saved, and ")
+	if unsaved == "" {
+		b.WriteString("can be saved as it is.")
+	} else {
+		b.WriteString("cannot be saved as it is: " + unsaved)
+	}
+	b.WriteString(" Its questions for them:")
 	for _, q := range d.Questions[:min(len(d.Questions), maxAsked)] {
 		b.WriteString("\n- " + q.Question)
 		if len(q.Options) > 0 {

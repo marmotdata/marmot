@@ -31,4 +31,11 @@ func TestTheCardInPlainLinesDoesNotOfferToSavePausedWhatIsRefused(t *testing.T) 
 	refused := draftDisplay(d, "Nobody could approve Scale.")
 	assert.Equal(t, `Save the agent "Shop check"`, refused.Title)
 	assert.Equal(t, "Nobody could approve Scale.", refused.Changes[0].After)
+
+	d.Questions = []core.DraftQuestion{{Question: "Which depot?"}}
+	for _, say := range []func(*core.Draft, string) string{draftWords, draftQuestions} {
+		assert.Contains(t, say(d, ""), "can be saved as it is")
+		assert.NotContains(t, say(d, "Nobody could approve Scale."), "can be saved as it is")
+		assert.Contains(t, say(d, "Nobody could approve Scale."), "Which depot?")
+	}
 }
