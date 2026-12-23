@@ -936,12 +936,23 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				shown = to
 			}
 		}
-		reply, err := chat.SendStream(ctx, turn, func(t string) {
+		// What the person read of a reply that broke off is taken back when the reply is asked for again
+		takeBack := func() {
+			if shown > 0 {
+				sink.Event("retract", map[string]string{})
+			}
+			written.Reset()
+			shown, g = 0, gate{review: rv}
+		}
+		reply, err := chat.SendStream(llm.WithTakeBack(ctx, takeBack), turn, func(t string) {
 			written.WriteString(t)
 			if !hold {
 				show(g.clear(written.String()))
 			}
 		})
+		if spent := (llm.TokenUsage{}).Plus(llm.Broken(err)...); spent != (llm.TokenUsage{}) {
+			used += s.count(saveCtx, turnID, spent)
+		}
 		if err != nil && moved && refusesRequest(err) {
 			moved = false
 			log.Info().Err(err).Str("conversation", convID).Msg("The assistant's new model did not take the conversation's history")
@@ -967,6 +978,11 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				status = "cancelled"
 			}
 			log.Warn().Err(err).Str("conversation", convID).Msg("Assistant turn failed")
+			if shown > 0 && !errors.Is(ctx.Err(), context.Canceled) {
+				// The start of an answer that never came is not kept, so it does not stay on screen either
+				shown = 0
+				sink.Event("retract", map[string]string{})
+			}
 			// The turn the model did not answer is not in its history, so what it owed goes back to being held for the next message.
 			pending = heldFrom(turn.Results)
 			if carried && !replied {
@@ -994,10 +1010,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			break
 		}
 		moved, replied, garbled = false, true, false
-		used += reply.Usage.Input + reply.Usage.Output
-		if err := s.store.addUsage(saveCtx, turnID, reply.Usage.Input, reply.Usage.Output, reply.Usage.CacheRead, reply.Usage.CacheWrite); err != nil {
-			log.Warn().Err(err).Msg("Could not count the assistant's usage")
-		}
+		used += s.count(saveCtx, turnID, reply.Usage.Plus(reply.Broken...))
 		if reply.Stop == llm.StopMaxTokens {
 			// Nothing it asked for has run, so it can be asked again
 			unrun := notRun(reply.Calls)
@@ -1380,6 +1393,14 @@ const (
 	withheldKey = "withheld"
 	untracedKey = "untraced"
 )
+
+// count adds what a call to the model used to its turn, and returns it in tokens.
+func (s *Service) count(ctx context.Context, turnID string, u llm.TokenUsage) int64 {
+	if err := s.store.addUsage(ctx, turnID, u.Input, u.Output, u.CacheRead, u.CacheWrite); err != nil {
+		log.Warn().Err(err).Msg("Could not count the assistant's usage")
+	}
+	return u.Input + u.Output
+}
 
 // reviewOf is what a turn's answers are held to, from what the conversation has read and done so far. A turn that carries on after a decision starts from its results.
 func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat llm.Chat, turn llm.Turn, before string) (*review, error) {

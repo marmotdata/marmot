@@ -356,14 +356,18 @@ func (c *anthropicConversation) params(messages []anthropic.MessageParam) anthro
 }
 
 func (c *anthropicConversation) Send(ctx context.Context, turn Turn) (*Reply, error) {
-	return c.send(turn, func(messages []anthropic.MessageParam) (*anthropic.Message, error) {
-		return c.model.client.Messages.New(ctx, c.params(messages))
+	return askAgain(ctx, c.model.model, turn, nil, func(ctx context.Context, turn Turn, _ func(string)) (*Reply, error) {
+		return c.send(turn, func(messages []anthropic.MessageParam) (*anthropic.Message, error) {
+			return c.message(ctx, messages)
+		})
 	})
 }
 
 func (c *anthropicConversation) SendStream(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
-	return c.send(turn, func(messages []anthropic.MessageParam) (*anthropic.Message, error) {
-		return c.stream(ctx, messages, onText)
+	return askAgain(ctx, c.model.model, turn, onText, func(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
+		return c.send(turn, func(messages []anthropic.MessageParam) (*anthropic.Message, error) {
+			return c.stream(ctx, messages, onText)
+		})
 	})
 }
 
@@ -385,18 +389,49 @@ func (c *anthropicConversation) send(turn Turn, ask func([]anthropic.MessagePara
 	return c.keep(messages, resp), nil
 }
 
+// message asks for a reply to messages in one piece.
+func (c *anthropicConversation) message(ctx context.Context, messages []anthropic.MessageParam) (*anthropic.Message, error) {
+	var opened *http.Response
+	resp, err := c.model.client.Messages.New(ctx, c.params(messages), append(openOptions(ctx), option.WithResponseInto(&opened))...)
+	switch {
+	case err != nil && (opened == nil || opened.StatusCode >= http.StatusBadRequest || notJSON(err)):
+		return nil, err //nolint:wrapcheck // send tells it as the API's error
+	case err != nil:
+		return nil, cutShort(err, TokenUsage{})
+	case resp.Type == "error":
+		// The client library reads an error sent with status 200 as a message with nothing in it
+		body := []byte(resp.RawJSON())
+		detail := errorDetail(bytes.NewReader(body), c.model.apiKey)
+		failure := newStatusError("messages api", opened.StatusCode, "", detail, nil)
+		failure.text = "the reply broke off: " + detail
+		failure.overflow = contextOverflow(body, detail)
+		return nil, &brokeOff{usage: messageTokens(resp), lasting: failure.overflow || lastingError(body), err: failure}
+	}
+	return resp, nil
+}
+
 // stream asks for a reply to messages, calling onText with its text as it arrives.
 func (c *anthropicConversation) stream(ctx context.Context, messages []anthropic.MessageParam, onText func(string)) (*anthropic.Message, error) {
-	stream := c.model.client.Messages.NewStreaming(ctx, c.params(messages))
+	var opened *http.Response
+	stream := c.model.client.Messages.NewStreaming(ctx, c.params(messages), append(openOptions(ctx), option.WithResponseInto(&opened))...)
 	defer stream.Close() //nolint:errcheck // the reply is complete or already failed; nothing is left to read
 	var resp anthropic.Message
 	var visible ReasoningFilter
 	inputs := streamedInputs{}
+	ended, written := false, 0
+	// used is what an unfinished reply used. The server counts what it wrote only at the end, so that is Marmot's own count when it is more
+	used := func() TokenUsage {
+		t := messageTokens(&resp)
+		t.Output = max(t.Output, int64(written*2/7))
+		return t
+	}
 	for stream.Next() {
 		event := stream.Current()
 		inputs.add(event)
+		ended = ended || event.Type == "message_stop"
+		written += len(event.Delta.Text) + len(event.Delta.Thinking) + len(event.Delta.PartialJSON)
 		if err := resp.Accumulate(event); err != nil {
-			return nil, fmt.Errorf("reading the streamed reply: %w", err)
+			return nil, cutShort(fmt.Errorf("reading the streamed reply: %w", err), used())
 		}
 		if d, ok := event.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
 			if t, ok := d.Delta.AsAny().(anthropic.TextDelta); ok && onText != nil {
@@ -406,8 +441,15 @@ func (c *anthropicConversation) stream(ctx context.Context, messages []anthropic
 			}
 		}
 	}
-	if err := stream.Err(); err != nil {
-		return nil, err //nolint:wrapcheck // send tells it as the API's error
+	// Nothing of a reply that has ended is missing
+	if err := stream.Err(); err != nil && (!ended || ctx.Err() != nil) {
+		if opened == nil || opened.StatusCode >= http.StatusBadRequest {
+			return nil, err //nolint:wrapcheck // send tells it as the API's error
+		}
+		return nil, c.model.brokeOff(err, used())
+	}
+	if !ended && resp.StopReason == "" {
+		return nil, cutShort(errNoEnd, used())
 	}
 	inputs.restore(&resp)
 	// keep logs a section left open; here it only has to be dropped
@@ -415,6 +457,26 @@ func (c *anthropicConversation) stream(ctx context.Context, messages []anthropic
 		onText(rest)
 	}
 	return &resp, nil
+}
+
+// brokeOff is err, which ended a reply that had begun.
+func (m *anthropicModel) brokeOff(err error, used TokenUsage) error {
+	var apiErr *anthropic.Error
+	if !errors.As(err, &apiErr) {
+		return cutShort(err, used)
+	}
+	body := []byte(apiErr.RawJSON())
+	return &brokeOff{usage: used, lasting: contextOverflow(body, errorDetail(bytes.NewReader(body), m.apiKey)) || lastingError(body), err: err}
+}
+
+// messageTokens is what resp says it used, cached input included as TokenUsage has it.
+func messageTokens(resp *anthropic.Message) TokenUsage {
+	return TokenUsage{
+		Input:      resp.Usage.InputTokens + resp.Usage.CacheCreationInputTokens + resp.Usage.CacheReadInputTokens,
+		Output:     resp.Usage.OutputTokens,
+		CacheRead:  resp.Usage.CacheReadInputTokens,
+		CacheWrite: resp.Usage.CacheCreationInputTokens,
+	}
 }
 
 // refusesThinking reports whether err is the Messages API refusing thinking that came after something else than what it is sent after now. The API gives this error no code, and documents these words as the ones to know it by.
@@ -571,11 +633,13 @@ func (m *anthropicModel) apiError(err error) error {
 		return wrapped
 	}
 	// The client says so only in words when an answer that is no error is not JSON either
-	if strings.Contains(err.Error(), "expected destination type") {
+	if notJSON(err) {
 		return fmt.Errorf("messages api: %w", ErrNotAModelAPI)
 	}
 	return fmt.Errorf("messages api: %w", err)
 }
+
+func notJSON(err error) bool { return strings.Contains(err.Error(), "expected destination type") }
 
 // keep adds an answered turn and its reply to the history. A turn is part
 // of the conversation only once it was answered, so a failed call can be
@@ -586,12 +650,7 @@ func (c *anthropicConversation) keep(messages []anthropic.MessageParam, resp *an
 
 	reply := &Reply{
 		Model: string(resp.Model),
-		Usage: TokenUsage{
-			Input:      resp.Usage.InputTokens + resp.Usage.CacheCreationInputTokens + resp.Usage.CacheReadInputTokens,
-			Output:     resp.Usage.OutputTokens,
-			CacheRead:  resp.Usage.CacheReadInputTokens,
-			CacheWrite: resp.Usage.CacheCreationInputTokens,
-		},
+		Usage: messageTokens(resp),
 	}
 	var text []string
 	for _, block := range resp.Content {

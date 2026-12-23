@@ -402,13 +402,23 @@ func (n *session) try(ctx context.Context, turn llm.Turn, held sensitivity.Held,
 		reply    *llm.Reply
 		err      error
 		streamed int
+		refused  error
 	)
+	// Each reply is paid for, so one that is asked for again is recorded and the budget asked anew
+	asking := llm.WithBeforeAgain(ctx, func(brokeOff error) error {
+		n.record(ctx, turn, nil, brokeOff, streamed)
+		streamed = 0
+		refused = n.reserve(ctx, turn)
+		return refused
+	})
 	if onText == nil {
-		reply, err = n.chat.Send(ctx, turn)
+		reply, err = n.chat.Send(asking, turn)
 	} else {
-		reply, err = n.chat.SendStream(ctx, turn, func(s string) { streamed += len(s); onText(s) })
+		reply, err = n.chat.SendStream(asking, turn, func(s string) { streamed += len(s); onText(s) })
 	}
-	n.record(ctx, turn, reply, err, streamed)
+	if refused == nil {
+		n.record(ctx, turn, reply, err, streamed)
+	}
 	if err != nil {
 		if llm.UnreadableCall(err) {
 			n.garbled++
@@ -482,7 +492,10 @@ func (n *session) recover(ctx context.Context, turn llm.Turn, held sensitivity.H
 		}
 		return nil, n.both(err)
 	}
-	return reply, nil
+	// The run paid for what the first model broke off as well
+	whole := *reply
+	whole.Broken = append(llm.Broken(first.err), reply.Broken...)
+	return &whole, nil
 }
 
 func (n *session) fallbackTarget(ctx context.Context, held sensitivity.Held, need int) (*Resolved, string, error) {
@@ -535,6 +548,8 @@ func inWords(err error) string {
 		return "it has no price, so its cost cannot be held to the agent's budget"
 	case errors.Is(err, errLedger):
 		return "Marmot could not check the agent's budget"
+	case llm.BrokeOff(err):
+		return "its server broke its replies off"
 	case errors.As(err, &status):
 		return fmt.Sprintf("its server answered with an error (status %d)", status.StatusCode)
 	case errors.Is(err, llm.ErrNotAModelAPI):

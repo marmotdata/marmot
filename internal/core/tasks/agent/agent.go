@@ -305,6 +305,9 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 		r.sent += turnTokens(turn)
 		reply, err := conv.Send(ctx, turn)
 		if err != nil {
+			if spent := (llm.TokenUsage{}).Plus(llm.Broken(err)...); spent != (llm.TokenUsage{}) {
+				r.count(ctx, spent)
+			}
 			if f := r.contextFailure(ctx); f != nil {
 				return nil, f
 			}
@@ -333,10 +336,7 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			e.Str("task", r.cfg.TaskName).Int("step", r.usage.Steps).Str("stop", string(reply.Stop)).Strs("calls", names).Int("text_runes", utf8.RuneCountInString(reply.Text)).Int64("output_tokens", reply.Usage.Output).Msg("Task model reply")
 		}
 		usage, reported := r.usageOf(ctx, reply)
-		r.usage.InputTokens += usage.Input
-		r.usage.CacheWriteTokens += usage.CacheWrite
-		r.usage.OutputTokens += usage.Output
-		r.reportUsage(ctx)
+		r.count(ctx, usage.Plus(reply.Broken...))
 		if text := strings.TrimSpace(reply.Text); text != "" {
 			// Some models write a tool call out as text before (or instead of) making it; that is not something to show anyone
 			if _, result := resultInText(text); result || leakedToolCall(text) {

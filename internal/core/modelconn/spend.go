@@ -66,7 +66,7 @@ func (n *session) most(turn llm.Turn) int64 {
 	return int64(all + 1)
 }
 
-// record counts the call in the ledger. A call that failed counts too when the model may have worked on it, with Marmot's own estimate, because the server did not say.
+// record counts the call in the ledger. A call that failed counts too when the model may have worked on it, with Marmot's own estimate of what the server did not say.
 func (n *session) record(ctx context.Context, turn llm.Turn, reply *llm.Reply, err error, streamed int) {
 	if n.usage == nil {
 		return
@@ -77,7 +77,12 @@ func (n *session) record(ctx context.Context, turn llm.Turn, reply *llm.Reply, e
 		if !spent(err) {
 			return
 		}
-		call = modelusage.Call{Estimated: true, Usage: llm.TokenUsage{Input: int64(n.need(turn)), Output: int64(tokens(streamed))}}
+		call = modelusage.Call{Estimated: true, Usage: llm.TokenUsage{Input: int64(n.need(turn))}}
+		// Of the replies that broke off the others were recorded when they did
+		if broken := llm.Broken(err); llm.BrokeOff(err) && broken[len(broken)-1].Input > 0 {
+			call.Usage = broken[len(broken)-1]
+		}
+		call.Usage.Output = max(call.Usage.Output, int64(tokens(streamed)))
 	case reply.Usage.Input > 0:
 		call = modelusage.Call{Usage: reply.Usage, Model: reply.Model}
 	default:

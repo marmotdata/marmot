@@ -461,8 +461,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	send := func(turn llm.Turn) (*llm.Reply, error) {
 		r, err := conv.Send(callCtx, turn)
 		if r != nil {
-			usage.Input += r.Usage.Input
-			usage.Output += r.Usage.Output
+			usage = usage.Plus(r.Usage).Plus(r.Broken...)
 		}
 		return r, err
 	}

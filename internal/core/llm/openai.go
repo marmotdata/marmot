@@ -252,6 +252,38 @@ type openAIResponse struct {
 	Error json.RawMessage `json:"error"`
 }
 
+// failed reports whether r is an error and no part of a reply.
+func (r openAIResponse) failed() bool {
+	switch string(bytes.TrimSpace(r.Error)) {
+	case "", "null", "{}", `""`, "false":
+		return false
+	}
+	return true
+}
+
+// tokens is u as a Reply has it, empty when the server did not say.
+func (u *openAIUsage) tokens() TokenUsage {
+	if u == nil {
+		return TokenUsage{}
+	}
+	t := TokenUsage{Input: u.PromptTokens, Output: u.CompletionTokens}
+	if u.PromptTokensDetails != nil {
+		// Both are already part of prompt_tokens
+		t.CacheRead, t.CacheWrite = u.PromptTokensDetails.CachedTokens, u.PromptTokensDetails.CacheWriteTokens
+	}
+	return t
+}
+
+// brokeOff is reported, an error sent in place of the rest of a reply. The answer had begun, so its status said nothing was wrong.
+func (m *openAIModel) brokeOff(status int, reported json.RawMessage, usage *openAIUsage) error {
+	body, _ := json.Marshal(map[string]json.RawMessage{"error": reported}) //nolint:errcheck // it was read as JSON
+	detail := errorDetail(bytes.NewReader(body), m.cfg.APIKey)
+	broken := newStatusError("chat completions api", status, "", detail, nil)
+	broken.text = "chat completions api: the reply broke off: " + detail
+	broken.overflow = contextOverflow(body, detail)
+	return &brokeOff{usage: usage.tokens(), lasting: broken.overflow || lastingError(body), err: broken}
+}
+
 type openAIConversation struct {
 	// seed is set until the server has taken a history another model began
 	seed   *seeding
@@ -407,7 +439,8 @@ func refusesRequest(err error) bool {
 	return status.StatusCode == http.StatusBadRequest || status.StatusCode == http.StatusUnprocessableEntity || errors.Is(err, ErrContextOverflow)
 }
 
-func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error) {
+// sendOnce asks for the reply to turn and keeps both.
+func (c *openAIConversation) sendOnce(ctx context.Context, turn Turn) (*Reply, error) {
 	messages, err := c.next(turn)
 	if err != nil {
 		return nil, err
@@ -421,9 +454,12 @@ func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxStreamLine)).Decode(&out); err != nil {
 		var syntax *json.SyntaxError
 		if errors.As(err, &syntax) {
-			err = ErrNotAModelAPI
+			return nil, fmt.Errorf("chat completions api: reading the reply: %w", ErrNotAModelAPI)
 		}
-		return nil, fmt.Errorf("chat completions api: reading the reply: %w", err)
+		return nil, cutShort(fmt.Errorf("chat completions api: reading the reply: %w", err), TokenUsage{})
+	}
+	if len(out.Choices) == 0 && out.failed() {
+		return nil, c.model.brokeOff(resp.StatusCode, out.Error, out.Usage)
 	}
 	if len(out.Choices) == 0 {
 		return nil, fmt.Errorf("chat completions api: the reply has no choices: %w", ErrNotAModelAPI)
@@ -438,7 +474,8 @@ func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error
 	return reply, nil
 }
 
-func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
+// streamOnce is sendOnce, calling onText with the text as it arrives.
+func (c *openAIConversation) streamOnce(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
 	messages, err := c.next(turn)
 	if err != nil {
 		return nil, err
@@ -457,6 +494,7 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 		model   string
 		usage   *openAIUsage
 	)
+	done := false
 	var visible ReasoningFilter
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64<<10), maxStreamLine)
@@ -468,29 +506,28 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 		}
 		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
+			done = true
 			break
 		}
 		var chunk openAIResponse
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			return nil, fmt.Errorf("chat completions api: reading the streamed reply: %w", err)
-		}
-		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
-			detail := errorDetail(strings.NewReader(data), c.model.cfg.APIKey)
-			// The answer had begun, so its status said nothing was wrong
-			broken := newStatusError("chat completions api", resp.StatusCode, "", detail, nil)
-			broken.text = "chat completions api: the reply broke off: " + detail
-			broken.overflow = contextOverflow([]byte(data), detail)
-			return nil, broken
-		}
-		if chunk.Model != "" {
-			model = chunk.Model
+			return nil, cutShort(fmt.Errorf("chat completions api: reading the streamed reply: %w", err), usage.tokens())
 		}
 		if chunk.Usage != nil {
 			usage = chunk.Usage
 		}
+		if chunk.failed() {
+			return nil, c.model.brokeOff(resp.StatusCode, chunk.Error, usage)
+		}
+		if chunk.Model != "" {
+			model = chunk.Model
+		}
 		if len(chunk.Choices) == 0 {
+			// The count for the whole reply comes after its end
+			done = done || chunk.Usage != nil
 			continue
 		}
+		done = false
 		choice := chunk.Choices[0]
 		if choice.FinishReason != nil && *choice.FinishReason != "" {
 			finish = *choice.FinishReason
@@ -506,8 +543,12 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 		}
 		calls = mergeCallDeltas(calls, choice.Delta.ToolCalls)
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("chat completions api: reading the streamed reply: %w", err)
+	// Once the server has said how the reply ended, what is cut off is at most its count of tokens
+	if err := scanner.Err(); err != nil && (finish == "" || ctx.Err() != nil) {
+		return nil, cutShort(fmt.Errorf("chat completions api: reading the streamed reply: %w", err), usage.tokens())
+	}
+	if !done && finish == "" {
+		return nil, cutShort(fmt.Errorf("chat completions api: %w", errNoEnd), usage.tokens())
 	}
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
 		onText(rest)
@@ -621,14 +662,7 @@ func (c *openAIConversation) keep(messages []openAIMessage, model, content, thou
 	c.seed = nil
 	c.messages = append(messages, assistant) //nolint:gocritic // messages is c.messages plus this turn, kept only now that it was answered
 
-	if usage != nil {
-		reply.Usage = TokenUsage{Input: usage.PromptTokens, Output: usage.CompletionTokens}
-		if usage.PromptTokensDetails != nil {
-			// Both are already part of prompt_tokens
-			reply.Usage.CacheRead = usage.PromptTokensDetails.CachedTokens
-			reply.Usage.CacheWrite = usage.PromptTokensDetails.CacheWriteTokens
-		}
-	}
+	reply.Usage = usage.tokens()
 	switch finish {
 	case "stop", "":
 		reply.Stop = StopEnd
@@ -687,7 +721,7 @@ func (m *openAIModel) post(ctx context.Context, body openAIRequest) (*http.Respo
 		return nil, fmt.Errorf("writing the request: %w", err)
 	}
 	var lastErr error
-	for attempt := 0; attempt <= modelMaxRetries; attempt++ {
+	for attempt := 0; attempt <= openRetries(ctx); attempt++ {
 		if attempt > 0 {
 			wait := time.Duration(attempt) * 500 * time.Millisecond
 			var busy *RateLimitError

@@ -83,6 +83,14 @@ func turnTokens(t llm.Turn) int64 {
 	return int64(n)
 }
 
+// count adds what a call used to the run's.
+func (r *run) count(ctx context.Context, u llm.TokenUsage) {
+	r.usage.InputTokens += u.Input
+	r.usage.CacheWriteTokens += u.CacheWrite
+	r.usage.OutputTokens += u.Output
+	r.reportUsage(ctx)
+}
+
 // usageOf is what a model call used, and whether the server said. A server that reports nothing would leave the run without a token limit, so the call is counted from what was sent and what came back.
 func (r *run) usageOf(ctx context.Context, reply *llm.Reply) (llm.TokenUsage, bool) {
 	answer := llm.EstimateTokens(reply.Text, nil)

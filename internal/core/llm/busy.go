@@ -74,8 +74,13 @@ func busyStatus(status int) bool {
 // kept. A response with no wait, or a short one, retries as before.
 func capRetryWait(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	res, err := next(req)
-	if err != nil || res == nil || res.StatusCode < http.StatusBadRequest {
+	if err != nil || res == nil {
 		return res, err
+	}
+	if res.StatusCode < http.StatusBadRequest {
+		// A reply that began and is cut off is askAgain's to ask for, which counts it
+		res.Header.Set("x-should-retry", "false")
+		return res, nil
 	}
 	if wait, ok := suggestedWait(res.Header, time.Now()); ok && wait > maxRetryWait {
 		res.Header.Set("x-should-retry", "false")

@@ -115,6 +115,10 @@ type Reply struct {
 	Stop   StopReason
 	Detail string
 	Usage  TokenUsage
+	// Broken is what each reply to the same request used that broke off
+	// before this one, empty for one the server gave no count for. Usage
+	// does not hold it, since that also says how long the conversation is.
+	Broken []TokenUsage
 	// Model is the model that answered, as the API reports it. A gateway
 	// may route a request to another model than the one asked for; empty
 	// when the API does not say.
@@ -141,4 +145,12 @@ type TokenUsage struct {
 	Output     int64
 	CacheRead  int64
 	CacheWrite int64
+}
+
+// Plus is u and all of more together.
+func (u TokenUsage) Plus(more ...TokenUsage) TokenUsage {
+	for _, m := range more {
+		u.Input, u.Output, u.CacheRead, u.CacheWrite = u.Input+m.Input, u.Output+m.Output, u.CacheRead+m.CacheRead, u.CacheWrite+m.CacheWrite
+	}
+	return u
 }
