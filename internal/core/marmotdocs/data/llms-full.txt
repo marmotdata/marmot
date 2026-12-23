@@ -6186,7 +6186,7 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `base_url` | Where the API starts, usually ending in `/v1`. Required for `openai` | Anthropic's public API for `anthropic` |
 | `model` | The model's name as the server knows it. Required | - |
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
-| `max_output_tokens` | Most tokens in one reply | `8000` |
+| `max_output_tokens` | Most tokens in one reply, the model's reasoning included | `8000`, or `16000` at `api.openai.com` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
 | `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
 | `output_price_per_mtok` | US dollars per million output tokens | The list price |
@@ -6752,7 +6752,7 @@ The plugin shows under **Installed** on the **Community** tab with its version, 
 
 ## Connect language models
 
-Ask Marmot and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
+Ask Marmot and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, at OpenAI itself, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
 
 You can connect several models and choose one default for chat and one for agents. The first model you connect answers both until you choose, and adding another doesn't change that.
 
@@ -6908,7 +6908,7 @@ When you test the connection, Marmot asks Ollama which context window it runs th
 
 Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API.
 
-OpenAI's newest models use tools only through its Responses API, which Marmot doesn't speak, so not every model on its list works with Marmot. With an OpenAI key, the form suggests one that does.
+At OpenAI's own address, `api.openai.com`, Marmot uses OpenAI's Responses API instead, because its newest models use tools only there. Marmot asks OpenAI not to store the replies. OpenAI can still keep what it receives for a time to look for abuse and to cache it, as its [data controls](https://developers.openai.com/api/docs/guides/your-data) describe.
 
 Use these settings:
 
@@ -6981,7 +6981,7 @@ models:
       api_key_env: ANTHROPIC_API_KEY
 ```
 
-Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**. The OpenAI models that Marmot suggests use tools only while they don't reason, so leave their **Effort** at **Model default**.
+Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**.
 
 ### Choose the defaults
 
@@ -14736,7 +14736,7 @@ It can also draft an [agent](create-an-agent.md) that works on its own, and answ
 Every Monday at 08:00, tell me how many orders were cancelled last week
 ```
 
-A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save agent**. **Save and run** also starts a first run. It is offered when the agent waits for no event, asks before every change and posts to no channel. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
+A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save**. **Save and run** also starts a first run. It is offered when the agent waits for no event, asks before every change and posts to no channel. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
 
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
@@ -15552,9 +15552,9 @@ The draft shows when the agent runs, what it may use, what it may ask to change 
 
 A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. Marmot picks the tables and columns from the catalog and lists its choice among what it assumed, such as which date a week is counted by. The schedule keeps to your time zone, so 9:00 stays 9:00 when the clocks change. To go by another place's clock, name it, as in "every Monday at 9:00 Toronto time". If Marmot can't tell whose clock you mean, it asks.
 
-Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it. When it asks you something about the draft, answer in the chat to get a new one, or save the draft as it is.
+Change what isn't right. In Ask Marmot, select **Edit** to change the draft before you save it. When it asks you something about the draft, answer in the chat to get a new one, or save the draft as it is.
 
-Select **Save agent**. It now belongs to you, runs with your access and waits for its time.
+Select **Save agent**, or **Save** in Ask Marmot. It now belongs to you, runs with your access and waits for its time.
 
 On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00. An agent that waits for an event [runs on the last one it had](agent-triggers.md#run-an-agent-yourself).
 
@@ -16519,7 +16519,7 @@ Select **Undo** on the card, or open the change under **Changes** and select it 
 An agent can use every plugin's tools, whichever version is installed, and can make the change on a schedule too:
 
 1. In Ask Marmot, write "Give me a button that pauses the orders_daily DAG in Airflow". You can also describe the job under **Agents**. See [Create an agent](create-an-agent.md).
-2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then select **Save agent**.
+2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then save it.
 3. On the agent's page, select **Run now**.
 
 The change waits under **Changes**, where you approve it and undo it.
