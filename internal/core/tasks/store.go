@@ -946,11 +946,16 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 		}
 		// One whose limit is reached misses the slot, which is not made up for. A once task has no other, so it is not due until its rest ends
 		if (t.Trigger.Type == TriggerOnce || t.Trigger.Type == TriggerSchedule) && !t.resting(now) {
+			// A once run is for the date the task was given, however late it starts, since that is how a later save knows it has run
+			slot := *t.NextRunAt
+			if t.Trigger.Type == TriggerOnce && t.Trigger.RunAt != nil {
+				slot = *t.Trigger.RunAt
+			}
 			tag, err := tx.Exec(ctx, `
 				INSERT INTO task_runs (task_id, status, triggered_by, scheduled_for)
 				VALUES ($1, 'pending', $2, $3)
 				ON CONFLICT (task_id, scheduled_for) WHERE triggered_by IN ('once', 'schedule') DO NOTHING`,
-				t.ID, t.Trigger.Type, *t.NextRunAt)
+				t.ID, t.Trigger.Type, slot)
 			if err != nil {
 				return 0, fmt.Errorf("enqueueing run: %w", err)
 			}

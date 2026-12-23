@@ -398,13 +398,30 @@ func TestTheOneRunThatFindsTheLimitSpentGivesItsTimeBack(t *testing.T) {
 	})
 
 	t.Run("and tries again once another call has given back what it held", func(t *testing.T) {
-		h, _, task, _ := setUp(t, 1000)
+		h, in, task, at := setUp(t, 1000)
 		_, err := h.svc.store.db.Exec(t.Context(), `UPDATE model_usage SET reserved_usd = 999.99, reserved_until = NOW() + interval '20 minutes' WHERE task_id = $1`, task.ID)
 		require.NoError(t, err)
 		got := h.once(t, task.ID)
 		assert.Nil(t, got.LimitReachedUntil)
 		require.NotNil(t, got.NextRunAt)
 		assert.WithinDuration(t, time.Now().Add(20*time.Minute), *got.NextRunAt, time.Minute)
+
+		// It ran for its own date, however late, so saving it afterwards does not have it run again
+		_, err = h.svc.store.db.Exec(t.Context(), `UPDATE model_usage SET reserved_usd = 0, reserved_until = NULL WHERE task_id = $1`, task.ID)
+		require.NoError(t, err)
+		_, err = h.svc.store.db.Exec(t.Context(), `UPDATE tasks SET next_run_at = next_run_at - interval '20 minutes 5 seconds' WHERE id = $1`, task.ID)
+		require.NoError(t, err)
+		h.model.replies = append(h.model.replies, done("Done."))
+		h.once(t, task.ID)
+		var status string
+		var slot time.Time
+		require.NoError(t, h.svc.store.db.QueryRow(t.Context(), `SELECT status, scheduled_for FROM task_runs WHERE task_id = $1 AND triggered_by = 'once'`, task.ID).Scan(&status, &slot))
+		require.Equal(t, StatusSucceeded, status)
+		assert.True(t, slot.Equal(at))
+		in.Description = "Saved again"
+		got, err = h.svc.Update(t.Context(), h.alice, task.ID, in)
+		require.NoError(t, err)
+		assert.Nil(t, got.NextRunAt)
 	})
 
 	t.Run("but not one that was stopped part-way", func(t *testing.T) {
@@ -418,5 +435,8 @@ func TestTheOneRunThatFindsTheLimitSpentGivesItsTimeBack(t *testing.T) {
 		require.NotNil(t, got.LimitReachedUntil)
 		assert.Nil(t, got.NextRunAt)
 		assert.Equal(t, 1, h.onceRuns(t, task.ID))
+		require.Len(t, h.report.messages, 1)
+		assert.NotContains(t, h.report.messages[0], "runs again")
+		assert.Contains(t, h.report.messages[0], "by hand")
 	})
 }

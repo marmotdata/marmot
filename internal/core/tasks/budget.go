@@ -90,8 +90,12 @@ func (s *Service) restIfSpent(ctx context.Context, runID string) {
 		log.Warn().Err(err).Str("task_id", id).Msg("Reading an agent that reached its monthly limit to tell its owner failed")
 		return
 	}
+	next := fmt.Sprintf("It runs again from %s (UTC), or as soon as you raise the limit.", until.Format("2 January"))
+	if t.Trigger.Type == TriggerOnce && t.NextRunAt == nil {
+		next = "Its one time to run has been used, so raise the limit and run it by hand if you need it again."
+	}
 	s.needsYou(ctx, t, truncate(t.Name, maxTitleName)+" is paused: monthly limit reached",
-		fmt.Sprintf("Its limit is $%.2f a month. It runs again from %s (UTC), or as soon as you raise the limit.", *t.MonthlyBudgetUSD, until.Format("2 January")),
+		fmt.Sprintf("Its limit is $%.2f a month. %s", *t.MonthlyBudgetUSD, next),
 		map[string]any{"task_id": t.ID, "reason": "monthly_limit", "link": TaskPath(t.ID) + "/edit?limit"})
 }
 
