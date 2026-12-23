@@ -35,6 +35,7 @@ var genesisHash = make([]byte, sha256.Size)
 const (
 	EventProposed             = "proposed"
 	EventProposalRefused      = "proposal_refused"
+	EventPathRefused          = "path_refused"
 	EventRead                 = "observed"
 	EventReadRefused          = "observe_refused"
 	EventApprovalOpened       = "approval_opened"

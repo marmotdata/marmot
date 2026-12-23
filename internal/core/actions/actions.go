@@ -389,7 +389,13 @@ type Proposal struct {
 	Plan          *Plan           `json:"plan,omitempty"`
 	TriggerTarget json.RawMessage `json:"trigger_target,omitempty" swaggertype:"object"`
 	Evidence      json.RawMessage `json:"evidence,omitempty" swaggertype:"array,object"`
-	Status        string          `json:"status"`
+	// Path is how it reaches its target: direct, or change_source for a change to the repository the catalog says defines the asset ForTarget names. PathEvidence is what the catalog says manages either.
+	Path         string     `json:"path,omitempty"`
+	PathEvidence []Evidence `json:"path_evidence"`
+	// TargetMRN is the asset the target is in the catalog, empty when that cannot be told.
+	TargetMRN string `json:"target_mrn,omitempty"`
+	ForTarget string `json:"for_target,omitempty"`
+	Status    string `json:"status"`
 	// ApprovalsRequired is how many different people must approve under ApprovalRule.
 	ApprovalsRequired int `json:"approvals_required"`
 	// ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.

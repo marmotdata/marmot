@@ -369,6 +369,10 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 	if err != nil {
 		return nil, err
 	}
+	evidence, err := evidenceJSON(p)
+	if err != nil {
+		return nil, err
+	}
 	now := s.now().UTC()
 	err = s.locked(ctx, id, func(tx pgx.Tx, cur *Proposal) error {
 		// The plan was made outside the lock, since the runner is a network call away.
@@ -380,10 +384,10 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 		}
 		_, err := tx.Exec(ctx, `
 			UPDATE task_action_proposals SET status = 'pending', approval_expires_at = NULL, approval_digest = NULL, updated_at = $14, params = $2, plan = $3, target = $4, target_kind = $5, manifest_digest = $6, plan_receipt = $7,
-				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, version = $12, approver_record = NULL, planned_approvers = $15, expires_at = $13, source = $16, config_hash = $17,
+				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, version = $12, approver_record = NULL, planned_approvers = $15, expires_at = $13, source = $16, config_hash = $17, path = $18, path_evidence = $19, target_mrn = $20, approval_reason = $21,
 				error_code = '', error = '', execute_receipt = NULL, result = NULL, executed_at = NULL, finished_at = NULL, decided_by = '', decided_at = NULL
 			WHERE id = $1`, id, p.Params, plan, p.Target, p.TargetKind, p.ManifestDigest, receiptJSON(receipt),
-			p.Risk, p.Reversibility, p.approvalsFloor, p.ApprovalRule, p.Version, now.Add(s.cfg.ProposalTTL), now, planned, p.Source, configHash(p))
+			p.Risk, p.Reversibility, p.approvalsFloor, p.ApprovalRule, p.Version, now.Add(s.cfg.ProposalTTL), now, planned, p.Source, configHash(p), p.Path, evidence, p.TargetMRN, p.ApprovalReason)
 		if isUndoTaken(err) {
 			return errUndoTaken
 		}
@@ -391,7 +395,7 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 			return fmt.Errorf("saving the new plan: %w", err)
 		}
 		return Append(ctx, tx, now, cur.entry(EventReplanned, who.subject(), map[string]any{
-			"source": p.Source, "summary": p.Plan.Summary, "target": p.Target, "was": was, "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "may_approve": may}))
+			"source": p.Source, "summary": p.Plan.Summary, "target": p.Target, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN, "was": was, "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "may_approve": may}))
 	})
 	if err != nil {
 		return nil, err
@@ -434,7 +438,7 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 	}
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	if err := s.insert(ctx, p, receipt, 0, p.entry(EventUndoProposed, who.subject(), map[string]any{
-		"undo_of": orig.ID, "source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary,
+		"undo_of": orig.ID, "source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN,
 		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "may_approve": may})); err != nil {
 		return nil, err
 	}

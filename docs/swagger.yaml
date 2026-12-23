@@ -8857,6 +8857,8 @@ definitions:
         type: string
       finished_at:
         type: string
+      for_target:
+        type: string
       id:
         type: string
       manifest_digest:
@@ -8874,6 +8876,15 @@ definitions:
         type: boolean
       params:
         type: object
+      path:
+        description: 'Path is how it reaches its target: direct, or change_source
+          for a change to the repository the catalog says defines the asset ForTarget
+          names. PathEvidence is what the catalog says manages either.'
+        type: string
+      path_evidence:
+        items:
+          $ref: '#/definitions/actions.Evidence'
+        type: array
       pipeline_id:
         description: PipelineID is the pipeline, Source its name when the change was
           planned and Action the tool.
@@ -8908,6 +8919,10 @@ definitions:
       target:
         type: string
       target_kind:
+        type: string
+      target_mrn:
+        description: TargetMRN is the asset the target is in the catalog, empty when
+          that cannot be told.
         type: string
       task_id:
         description: TaskID and RunID are links only. Both are empty once the task
@@ -9702,6 +9717,21 @@ definitions:
       seq:
         type: integer
       task_id:
+        type: string
+    type: object
+  actions.Evidence:
+    properties:
+      about:
+        description: About is the MRN of the asset it is about, and Ref that of the
+          asset that manages it, when the catalog has one.
+        type: string
+      from:
+        enum:
+        - catalog
+        type: string
+      ref:
+        type: string
+      says:
         type: string
     type: object
   actions.LogVerification:

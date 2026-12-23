@@ -35768,6 +35768,9 @@ const docTemplate = `{
                 "finished_at": {
                     "type": "string"
                 },
+                "for_target": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -35788,6 +35791,16 @@ const docTemplate = `{
                 },
                 "params": {
                     "type": "object"
+                },
+                "path": {
+                    "description": "Path is how it reaches its target: direct, or change_source for a change to the repository the catalog says defines the asset ForTarget names. PathEvidence is what the catalog says manages either.",
+                    "type": "string"
+                },
+                "path_evidence": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Evidence"
+                    }
                 },
                 "pipeline_id": {
                     "description": "PipelineID is the pipeline, Source its name when the change was planned and Action the tool.",
@@ -35838,6 +35851,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "target_kind": {
+                    "type": "string"
+                },
+                "target_mrn": {
+                    "description": "TargetMRN is the asset the target is in the catalog, empty when that cannot be told.",
                     "type": "string"
                 },
                 "task_id": {
@@ -36954,6 +36971,27 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "task_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.Evidence": {
+            "type": "object",
+            "properties": {
+                "about": {
+                    "description": "About is the MRN of the asset it is about, and Ref that of the asset that manages it, when the catalog has one.",
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string",
+                    "enum": [
+                        "catalog"
+                    ]
+                },
+                "ref": {
+                    "type": "string"
+                },
+                "says": {
                     "type": "string"
                 }
             }

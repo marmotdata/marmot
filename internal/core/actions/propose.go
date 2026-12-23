@@ -34,6 +34,8 @@ type Request struct {
 	Reason string
 	// Rule asks for more than the tool needs. Leave it zero for chat and MCP.
 	Rule Rule
+	// ForTarget is the MRN of the asset a change is meant for, when that is not what the tool acts on, such as the deployment a pull request is to change. It is a claim, checked against what the catalog says defines the asset.
+	ForTarget string
 	// TaskID and RunID link a task's change to it and need a task_run origin.
 	TaskID string
 	RunID  string
@@ -77,7 +79,7 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		ID: uuid.NewString(), TaskID: req.TaskID, TaskName: cleanLine(req.TaskName, 255), RunID: req.RunID, Origin: req.Origin, Source: req.Pipeline, Action: req.Tool, Params: req.Params,
 		RunAs: RunAs{Type: string(req.By.Type()), ID: req.By.ID(), Name: req.By.DisplayName()}, actor: req.By.AuditSubject(),
 		Reason: Reason{Text: cleanText(req.Reason, 2000), WrittenBy: AuthorModel}, TriggerTarget: req.TriggerTarget, Evidence: req.Evidence,
-		ApprovalReason: cleanLine(req.Rule.Because, 300),
+		ApprovalReason: cleanLine(req.Rule.Because, 300), ForTarget: req.ForTarget,
 	}
 	if p.Approvers, err = req.Rule.check(); err != nil {
 		return nil, err
@@ -118,14 +120,18 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	}
 	receipt, may, err := s.plan(ctx, p, sa)
 	if err != nil {
-		s.logRefusal(ctx, EventProposalRefused, p, err)
+		kind := EventProposalRefused
+		if errors.As(err, new(*pathRefusal)) {
+			kind = EventPathRefused
+		}
+		s.logRefusal(ctx, kind, p, err)
 		return nil, err
 	}
 	now := s.now().UTC()
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	err = s.insert(ctx, p, receipt, s.cfg.MaxPerOrigin, p.entry(EventProposed, p.actor, map[string]any{
 		"source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "origin": p.Origin,
-		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "run_id": p.RunID, "task_name": p.TaskName, "may_approve": may,
+		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN, "for_target": p.ForTarget, "run_id": p.RunID, "task_name": p.TaskName, "may_approve": may,
 	}))
 	if errors.Is(err, errOriginCap) {
 		return nil, denied("It has already asked for %d changes, the most it may.", s.cfg.MaxPerOrigin)
@@ -180,6 +186,9 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	}
 	p.ManifestDigest, p.precondition = sa.digest, p.Plan.Precondition
 	p.Target, p.TargetKind, p.Summary = p.Plan.Target, p.Plan.TargetKind, p.Plan.Summary
+	if err := s.findPath(ctx, p); err != nil {
+		return nil, nil, err
+	}
 	voters, err := s.electorate(ctx, s.db, p)
 	if err != nil {
 		return nil, nil, err
@@ -207,7 +216,7 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 func versionOf(p *Proposal) (string, error) {
 	data, err := json.Marshal([]any{
 		p.ID, p.Source, p.Action, p.Params, p.actor, p.Origin, p.RunAs, p.Reason, p.TaskName, p.Risk, p.Reversibility, p.ManifestDigest, p.Plan,
-		p.Approvers, p.ApprovalReason, p.ApprovalRule, p.approvalsFloor, p.UndoOf, p.PipelineID, configHash(p),
+		p.Approvers, p.ApprovalReason, p.ApprovalRule, p.approvalsFloor, p.UndoOf, p.PipelineID, configHash(p), p.Path, p.PathEvidence, p.TargetMRN, p.ForTarget,
 	})
 	if err != nil {
 		return "", fmt.Errorf("hashing a plan: %w", err)
