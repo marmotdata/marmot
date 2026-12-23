@@ -146,7 +146,7 @@ func (g *gate) clear(partial string) int {
 		g.end, g.wrong = end, f != noFault
 	}
 	switch {
-	case g.wrong:
+	case g.wrong || strings.HasPrefix(strings.TrimSpace(partial), "{"):
 		return 0
 	case !mayBeWrong.MatchString(partial[end:]):
 		return len(partial)

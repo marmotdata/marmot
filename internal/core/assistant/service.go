@@ -815,6 +815,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		narration string
 		// regrounded is set once a docs answer that named a place its pages do not was asked for again
 		regrounded bool
+		// last is the tool called last, and ran how many calls written out as text were run
+		last string
+		ran  int
 		// again is what is wrong with an answer that came beside a call, which the model hears with the call's result
 		again string
 	)
@@ -913,6 +916,29 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		if worded.docs != nil && !strings.Contains(text, worded.docs.URL) {
 			text = strings.TrimSpace(text + "\n\n[" + strings.Trim(worded.docs.Title, "[]") + "](" + worded.docs.URL + ")")
 		}
+		// A lookup written out as text runs when it is clearly one, and is never the answer
+		if len(reply.Calls) == 0 && reply.Stop == llm.StopEnd {
+			wrote, valid, written := checker.writtenCall(reply.Text, last)
+			if written && !hold {
+				sink.Event("retract", map[string]string{})
+			}
+			if valid && ran < maxWrittenCalls && toolCalls < s.cfg.MaxToolCalls {
+				ran++
+				toolCalls++
+				called, last = true, wrote.Name
+				r, _ := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, wrote, rows, sink)
+				rv.ran(wrote, r)
+				looked = looked || !r.IsError && wrote.Name != "search"
+				turn = llm.Turn{Text: ranWritten(wrote, r.Content)}
+				continue
+			}
+			if written && nudged {
+				status = "failed"
+				s.errorMessage(saveCtx, convID, "model_failed", sink, wroteACall)
+				break
+			}
+			leaked = leaked || written
+		}
 		if len(reply.Calls) > 0 {
 			called = true
 		} else if check != nil && !called && !nudged && reply.Stop == llm.StopEnd && (leaked || check.about) {
@@ -921,7 +947,12 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			continue
 		}
 		// gpt-oss ended a turn it had looked things up in with {"query":"postAssetsTagsID"}, the input of the call it meant to make: it is asked once to make the call
-		if !nudged && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && bareInput(reply.Text) {
+		if len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && (bareInput(reply.Text) || leaked && called && text == "" && !offersPage(reply.Text)) {
+			if nudged {
+				status = "failed"
+				s.errorMessage(saveCtx, convID, "model_failed", sink, wroteACall)
+				break
+			}
 			nudged = true
 			if !hold {
 				sink.Event("retract", map[string]string{})
@@ -1049,13 +1080,15 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		for _, call := range reply.Calls {
 			// Qwen sent some calls with no input at all: nothing runs, and the model hears what the call left out
 			if missing := missingInput(tools, call); len(missing) > 0 {
-				results = append(results, llm.ToolResult{CallID: call.ID, Content: fmt.Sprintf("Your call to %s had no %s, which it needs, so nothing ran. Make the call again with them.", call.Name, strings.Join(missing, " or ")), IsError: true})
+				results = append(results, llm.ToolResult{CallID: call.ID, Content: fmt.Sprintf("Your call to %s had no %s, which it needs, so nothing ran. Make the call again with them.", call.Name, strings.Join(missing, " or ")) + checker.shapes(call), IsError: true})
 				continue
 			}
+			call, note := checker.fitted(call)
 			if problems := checker.problems(call); len(problems) > 0 {
-				results = append(results, llm.ToolResult{CallID: call.ID, Content: misfit(call.Name, problems), IsError: true})
+				results = append(results, llm.ToolResult{CallID: call.ID, Content: misfit(call.Name, problems) + checker.shapes(call), IsError: true})
 				continue
 			}
+			last = call.Name
 			// Past the cap, a lookup is not run and the model is told to answer with what it has; offering a page or showing rows still works
 			if !presentational(call.Name) {
 				if toolCalls >= s.cfg.MaxToolCalls {
@@ -1074,6 +1107,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				continue
 			}
 			rv.ran(call, r)
+			r.Content += note
 			rv.changed = rv.changed || sess.extra[call.Name] && !r.IsError && !readsOnly(call.Name)
 			results = append(results, r)
 		}
@@ -1152,6 +1186,12 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	}
 	sink.Event("done", map[string]string{"status": status})
 	return nil
+}
+
+// offersPage reports whether a reply wrote out a navigate to a page, which is offered as navigate would.
+func offersPage(text string) bool {
+	_, _, ok := leakedNavigate(text)
+	return ok
 }
 
 // turnTokens is about how many tokens a turn takes.
@@ -1608,6 +1648,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			input = canonicalFilters(func() *catalogueNames { return rows.names(ctx, tr) }, input)
 		}
 		text, structured, isErr, err := cat.callFull(ctx, call.Name, input)
+		if isErr && (call.Name == "fetch" || call.Name == "get_lineage") {
+			text += rows.knownIDs()
+		}
 		partial := false
 		if call.Name == "search" && err == nil && !isErr {
 			rows.searches++

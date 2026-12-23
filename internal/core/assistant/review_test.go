@@ -160,7 +160,7 @@ func TestShortReason(t *testing.T) {
 	for text, want := range map[string]string{
 		"Error: " + queryRefused: `relation "sales" does not exist`,
 		"<data-0123456789abcdef>\nHTTP 404\nnot found\n</data-0123456789abcdef>": "HTTP 404 not found",
-		"query failed: context deadline exceeded":                                 "context deadline exceeded",
+		"query failed: context deadline exceeded":                                "context deadline exceeded",
 	} {
 		if got := shortReason(text); got != want {
 			t.Errorf("shortReason(%q) = %q, want %q", text, got, want)

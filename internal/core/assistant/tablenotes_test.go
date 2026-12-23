@@ -186,3 +186,14 @@ func TestAFailedQueryCarriesWhatTheCatalogueSaysOfTheTablesItNamed(t *testing.T)
 		t.Errorf("a table the person may not query is described:\n%s", result.Content)
 	}
 }
+
+// A statement that failed over a name is answered with the real ones: gpt-oss guessed at columns three times running and gave up.
+func TestAFailedStatementHearsTheRealNames(t *testing.T) {
+	a := &noteAsset{Name: "orders", Schema: map[string]string{"columns": `[{"column_name":"order_id","data_type":"integer"},{"column_name":"total_eur","data_type":"numeric"}]`}}
+	if got := a.columns(); got != "order_id integer, total_eur numeric" {
+		t.Errorf("columns = %q", got)
+	}
+	if got := (&noteAsset{Schema: map[string]string{"id": "uuid"}}).columns(); got != "id uuid" {
+		t.Errorf("columns = %q", got)
+	}
+}

@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -18,6 +19,8 @@ const (
 	maxNoteRunes         = 600
 	maxNoteColumnComment = 160
 	maxNoteLookups       = 6
+	// maxNoteColumns bounds the column names a failed statement is answered with
+	maxNoteColumns = 2000
 )
 
 // tableNoteHeading leads the note, inside the result's data tag like the rest of it.
@@ -39,15 +42,17 @@ type noteTables struct {
 	// assets is each asset as the person may read it, or nil when they may not; the note is written afresh for each statement, whose columns come first
 	assets  map[string]*noteAsset
 	lookups int
+	// near is the source's tables with a name like one a statement gave that is none of them
+	near map[string][]string
 }
 
 // tableNote is what the catalogue says about the tables a query_data call read, read as the person, or empty. result is the call's answer: on success it lists the tables read by MRN; on failure the statement's own table names are looked up in the source.
 func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, statement, result string, failed bool) string {
 	if t.tables == nil {
-		t.tables = &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}}
+		t.tables = &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}, near: map[string][]string{}}
 	}
 	nt := t.tables
-	var ids []string
+	var ids, near []string
 	add := func(id string) {
 		if id != "" && !slices.Contains(ids, id) && len(ids) < maxNoteTables {
 			ids = append(ids, id)
@@ -61,7 +66,11 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 		}
 	} else if strings.TrimSpace(source) != "" {
 		for _, m := range statementTable.FindAllStringSubmatch(statement, -1) {
-			add(nt.assetByName(ctx, tr, source, m[1]))
+			id := nt.assetByName(ctx, tr, source, m[1])
+			add(id)
+			if tables := nt.near[source+"\x00"+m[1]]; id == "" && len(tables) > 0 {
+				near = append(near, fmt.Sprintf("- There is no %s in this source. Tables with a like name: %s", catalogueLine(m[1]), strings.Join(tables, ", ")))
+			}
 		}
 	}
 	var b strings.Builder
@@ -71,10 +80,18 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 			a = readNoteAsset(ctx, tr, id)
 			nt.assets[id] = a
 		}
-		if note := a.note(statement); note != "" {
+		note := a.note(statement)
+		if columns := a.columns(); failed && columns != "" {
+			// A statement that failed over a name is put right from the real ones
+			note = strings.TrimPrefix(note+"\n- The columns of "+catalogueLine(a.Name)+": "+columns, "\n")
+		}
+		if note != "" {
 			b.WriteString(note)
 			b.WriteString("\n")
 		}
+	}
+	for _, line := range near {
+		b.WriteString(line + "\n")
 	}
 	if b.Len() == 0 {
 		return ""
@@ -137,6 +154,11 @@ func (nt *noteTables) assetByName(ctx context.Context, tr *transport, source, id
 			}
 		}
 	}
+	if id == "" {
+		for _, tb := range tables {
+			nt.near[source+"\x00"+ident] = append(nt.near[source+"\x00"+ident], strings.TrimPrefix(catalogueLine(tb.Schema)+"."+catalogueLine(tb.Name), "."))
+		}
+	}
 	nt.ids[key] = id
 	return id
 }
@@ -185,6 +207,24 @@ func (a *noteAsset) note(statement string) string {
 		line += " Columns: " + columns
 	}
 	return truncate(line, maxNoteRunes)
+}
+
+// columns is every column of the table as "name type", or empty when the catalogue has none.
+func (a *noteAsset) columns() string {
+	if a == nil {
+		return ""
+	}
+	var out []string
+	for _, key := range slices.Sorted(maps.Keys(a.Schema)) {
+		listed := allColumns(a.Schema[key])
+		if len(listed) == 0 {
+			listed = []schemaColumnInfo{{name: key, typ: a.Schema[key]}}
+		}
+		for _, c := range listed {
+			out = append(out, strings.TrimSpace(catalogueLine(c.name)+" "+truncate(catalogueLine(c.typ), 40)))
+		}
+	}
+	return truncate(strings.Join(out, ", "), maxNoteColumns)
 }
 
 // columnComments is a table's commented columns as "name: comment", the ones the statement names first, so what the query used is what survives the note's bound.

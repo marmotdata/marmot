@@ -41,6 +41,9 @@ func inFull(ctx context.Context, tr *transport, text string) string {
 		if !getJSON(ctx, tr, "/api/v1/assets/"+url.PathEscape(m[5]), &a) {
 			continue
 		}
+		if listed(text, a.Schema) {
+			a.Schema = nil
+		}
 		section := assetInFull(a.Metadata, a.Schema)
 		if section == "" {
 			continue
@@ -102,8 +105,29 @@ type schemaColumnInfo struct {
 	name, typ, comment string
 }
 
-// schemaColumns reads a schema value that is a JSON list of columns, as plugins such as ClickHouse's store it, by the names plugins use for a column's name, type and comment. None when the value is not such a list or no column has a comment.
+// listed reports whether a fetch answer has every column of a schema with its whole comment.
+func listed(text string, schema map[string]string) bool {
+	for _, raw := range schema {
+		for _, c := range schemaColumns(raw) {
+			if !strings.Contains(text, "\n- "+catalogueLine(c.name)+": ") || !strings.Contains(text, catalogueLine(c.comment)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// schemaColumns is allColumns when any of them has a comment, and none otherwise.
 func schemaColumns(raw string) []schemaColumnInfo {
+	columns := allColumns(raw)
+	if !slices.ContainsFunc(columns, func(c schemaColumnInfo) bool { return c.comment != "" }) {
+		return nil
+	}
+	return columns
+}
+
+// allColumns reads a schema value that is a JSON list of columns, as plugins such as ClickHouse's store it, by the names plugins use for a column's name, type and comment. None when the value is not such a list.
+func allColumns(raw string) []schemaColumnInfo {
 	raw = strings.TrimSpace(raw)
 	if !strings.HasPrefix(raw, "[") {
 		return nil
@@ -121,7 +145,6 @@ func schemaColumns(raw string) []schemaColumnInfo {
 		return ""
 	}
 	var out []schemaColumnInfo
-	commented := false
 	for _, m := range list {
 		c := schemaColumnInfo{
 			name:    pick(m, "column_name", "name", "field", "column"),
@@ -131,11 +154,7 @@ func schemaColumns(raw string) []schemaColumnInfo {
 		if c.name == "" {
 			continue
 		}
-		commented = commented || c.comment != ""
 		out = append(out, c)
-	}
-	if !commented {
-		return nil
 	}
 	return out
 }
