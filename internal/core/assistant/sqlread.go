@@ -132,7 +132,11 @@ func quotedPart(s string) (string, int, bool) {
 type columnRef struct{ table, name string }
 
 // tableRef is a table a statement reads: its name as written, and its alias, which is the table's own name when it has none.
-type tableRef struct{ name, alias string }
+type tableRef struct {
+	name, alias string
+	// matchedOn is, for a table a LEFT JOIN adds, the columns the join is on, joined with spaces: a row where one of them has no value is a row with no match in it. It is empty for any other.
+	matchedOn string
+}
 
 // short is the table's name without its schema.
 func (t tableRef) short() string {
@@ -487,7 +491,7 @@ func (s *sqlSelect) readFrom(tokens []sqlToken) {
 			s.nested = true
 			continue
 		}
-		name := tokens[i].text
+		name, joined := tokens[i].text, i
 		for i+2 < len(tokens) && tokens[i+1].is(".") && tokens[i+2].named() {
 			name += "." + tokens[i+2].text
 			i += 2
@@ -507,8 +511,33 @@ func (s *sqlSelect) readFrom(tokens []sqlToken) {
 			i++
 			t.alias = tokens[i].text
 		}
+		if joined > 1 && (tokens[joined-2].is("left") || tokens[joined-2].is("outer") && joined > 2 && tokens[joined-3].is("left")) {
+			t.matchedOn = joinedOn(tokens[i+1:])
+		}
 		s.tables = append(s.tables, t)
 	}
+}
+
+// joinedOn is the names of the columns that what follows a joined table says it is joined on, in lower case with spaces around each, or empty when it is not only a list of columns or of columns that equal each other.
+func joinedOn(tokens []sqlToken) string {
+	end := slices.IndexFunc(tokens, func(t sqlToken) bool { return t.is(",", "join", "inner", "left", "right", "full", "cross", "natural") })
+	if end >= 0 {
+		tokens = tokens[:end]
+	}
+	if len(tokens) == 0 || !tokens[0].is("on", "using") {
+		return ""
+	}
+	names := " "
+	for i, t := range tokens[1:] {
+		switch next := i + 2; {
+		case t.is("and", "=", ".", "(", ")"):
+		case !t.named():
+			return ""
+		case next >= len(tokens) || !tokens[next].is("."):
+			names += strings.ToLower(t.text) + " "
+		}
+	}
+	return names
 }
 
 func (s *sqlSelect) readGroups(tokens []sqlToken) {

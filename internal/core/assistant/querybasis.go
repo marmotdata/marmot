@@ -43,11 +43,22 @@ func (c *QueryCard) basis() string {
 	if slices.ContainsFunc(s.where.all(), func(t columnTest) bool { return r.ambiguous(s, t.column) }) {
 		return ""
 	}
-	phrases, ok := r.phrases(s, s.where)
+	rest, matches, ok := r.matches(s, s.where)
 	if !ok {
 		return ""
 	}
-	text := "Covers only rows where " + andList(phrases, "and") + "."
+	text := "Covers only rows"
+	if len(matches) > 0 {
+		text += " of " + tables[0] + " with " + andList(matches, "and")
+	}
+	if rest != nil {
+		phrases, ok := r.phrases(s, rest)
+		if !ok {
+			return ""
+		}
+		text += " where " + andList(phrases, "and")
+	}
+	text += "."
 	var said []string
 	for _, t := range s.where.always() {
 		if _, _, lost := r.losesBlanks(s, t); lost && !slices.Contains(said, t.column.name) {
@@ -68,6 +79,42 @@ func (c *QueryCard) basis() string {
 		return ""
 	}
 	return text
+}
+
+// matches takes out of a filter its tests of whether a row has a match in a table joined to it with LEFT JOIN, and puts them in words: "client_id has no value" says nothing to a person of clients without a pickup. ok is false when such a table's column is tested in a way that may mean either, a missing match or a missing value.
+func (r *reading) matches(s *sqlSelect, c *condition) (rest *condition, phrases []string, ok bool) {
+	kids := []*condition{c}
+	if c.op == "and" {
+		kids = c.kids
+	}
+	var left []*condition
+	for _, k := range kids {
+		t := k.test
+		if k.op == "test" && (t.op == "null" || t.op == "not null") {
+			if table, _, found := r.column(s, t.column); !found && len(s.tables) > 1 {
+				return nil, nil, false
+			} else if table.matchedOn != "" {
+				if !strings.Contains(table.matchedOn, " "+strings.ToLower(t.column.name)+" ") {
+					return nil, nil, false
+				}
+				phrases = append(phrases, map[string]string{"null": "no match in ", "not null": "a match in "}[t.op]+table.short())
+				continue
+			}
+		} else if slices.ContainsFunc(k.all(), func(t columnTest) bool {
+			table, _, _ := r.column(s, t.column)
+			return t.op == "null" && table.matchedOn != ""
+		}) {
+			return nil, nil, false
+		}
+		left = append(left, k)
+	}
+	switch len(left) {
+	case 0:
+		return nil, phrases, true
+	case 1:
+		return left[0], phrases, true
+	}
+	return &condition{op: "and", kids: left}, phrases, true
 }
 
 // andList is a list as a sentence has one.
