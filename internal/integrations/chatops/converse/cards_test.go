@@ -166,6 +166,7 @@ func TestAChangeIsShownAsItIs(t *testing.T) {
 		"zero\u200bwidth":         `\u200b`,
 		"turned\u202eround":       `\u202e`,
 		"with ` a tick":           `\x60`,
+		"a\ttab":                  `a\ttab`,
 		"":                        `""`,
 		"two\nlines":              "```\ntwo\nlines\n```",
 		"```\nout\n```\n**bold**": `\x60\x60\x60`,
@@ -218,4 +219,26 @@ func TestCardsOfAnAnswer(t *testing.T) {
 	assert.True(t, strings.HasPrefix(out.Card.URL, root+"/"), "a page is always under Marmot's own address")
 	_, ok = pageCard(limits, root, json.RawMessage(`{"path":"https://evil.example","label":"x"}`))
 	assert.False(t, ok)
+}
+
+func TestASummaryATitleCutsIsShownInFull(t *testing.T) {
+	l := chat.Limits{Text: 4000, Title: 40, Body: 3000, Card: 4000, Buttons: 5, ButtonLabel: 40, ButtonBytes: 64}
+	shown := func(title string) (chat.Outgoing, []*button) {
+		return changeView{title: title, full: "the plan", note: "Approve it?", approve: &button{id: "a"}}.message(l, "")
+	}
+	long := "Scale web to 3 " + strings.Repeat("and more ", 10) + "and delete the database"
+	out, used := shown(long)
+	require.Len(t, used, 1)
+	assert.Contains(t, out.Card.Body, "and delete the database")
+	assert.Contains(t, out.Card.Body, "the plan")
+
+	out, _ = shown("Scale\tweb")
+	assert.Contains(t, out.Card.Body, `Scale\tweb`, "what a title alters is shown as it is too")
+	out, _ = shown("Scale web")
+	assert.NotContains(t, out.Card.Body, "Scale web")
+
+	// What does not fit even so is not approved here
+	out, used = shown(strings.Repeat("a long summary ", 300))
+	assert.Empty(t, used)
+	assert.Contains(t, out.Card.Body, tooLong)
 }

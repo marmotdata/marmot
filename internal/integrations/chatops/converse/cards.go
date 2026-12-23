@@ -183,6 +183,10 @@ func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*b
 		return out, used
 	}
 	if v.approve != nil {
+		// Whoever approves reads all of the summary, also what a title leaves out
+		if titled(l, v.title) != v.title {
+			v.full = join("**Summary**", exactly(v.title), v.full)
+		}
 		if out, used := build(v.full, v.note, v.approve); chat.Fit(l, out) == nil {
 			return out, used
 		}
@@ -197,7 +201,7 @@ func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*b
 // exactly writes a value so that what is read is what it is: anything chat would hide, drop or alter is written as an escape.
 func exactly(v string) string {
 	plain := v != "" && utf8.ValidString(v) && !strings.ContainsRune(v, '`') && strings.Trim(v, "\n") == v && strings.TrimSpace(v) != "" &&
-		!strings.ContainsFunc(v, func(r rune) bool { return r != '\n' && r != '\t' && !unicode.IsGraphic(r) })
+		!strings.ContainsFunc(v, func(r rune) bool { return r != '\n' && !unicode.IsGraphic(r) })
 	if !plain {
 		lines := strings.Split(v, "\n")
 		for i, line := range lines {
