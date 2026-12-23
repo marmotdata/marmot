@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
@@ -100,9 +101,9 @@ func (s *Service) PauseTaskActions(ctx context.Context, actor Actor, id, reason 
 	if _, err := s.toChange(ctx, actor, id); err != nil {
 		return nil, err
 	}
-	reason = truncate(sanitizeLine(reason), 500)
+	reason = truncate(strings.TrimSpace(sanitizeLine(reason)), 500)
 	if reason == "" {
-		reason = "Paused by " + actor.name() + "."
+		reason = "Paused by " + sanitizeLine(actor.Principal.DisplayName()) + "."
 	}
 	if err := s.store.setTaskActionsPaused(ctx, id, true, reason, actor.name(), EventTaskActionsPaused, s.now()); err != nil {
 		return nil, err

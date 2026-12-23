@@ -719,6 +719,23 @@ func TestObserveIsBoundRecordedAndUntrusted(t *testing.T) {
 	}
 }
 
+func TestPausingWithoutAReasonNamesThePerson(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	task, err := a.svc.Create(ctx, a.alice, writeTask(ActionBinding{Source: servedSource, Action: "scale"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada := Actor{Principal: auth.NewUserPrincipal(&user.User{ID: a.aliceU.ID, Username: "ada", Name: "Ada Lovelace", Active: true})}
+	got, err := a.svc.PauseTaskActions(ctx, ada, task.ID, " ")
+	if err != nil || got.ActionsPausedReason != "Paused by Ada Lovelace." {
+		t.Fatalf("no reason given: %q %v", got.ActionsPausedReason, err)
+	}
+	if got, err = a.svc.PauseTaskActions(ctx, ada, task.ID, "Looking into it"); err != nil || got.ActionsPausedReason != "Looking into it" {
+		t.Fatalf("a reason given is kept: %q %v", got.ActionsPausedReason, err)
+	}
+}
+
 func TestOverviewWaitingIsWhatTheCallerMayApprove(t *testing.T) {
 	a := newActionHarness(t)
 	ctx := t.Context()
