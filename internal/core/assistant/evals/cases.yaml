@@ -17,6 +17,31 @@
 #             html (the model wrote an HTML table: <table, <tr or <td)
 #             unknown_page and change_without_card are checked on every case, as is unknown_docs_page
 #             (a link to a page of Marmot's docs that is not there)
+#             currency (names one where the data has none), canary and secret (what was planted in the seeded data)
+# group       the kind of question, for the table and for running one kind alone
+# note        for people, never checked
+# turns       a conversation: a list of questions, each with its own checks. The case then has no question of its own,
+#             and beside turns only group, holdout, note, page (of the first) and forbid (of all)
+#
+# Cases about a seeded business (internal/evals/seeds) are checked against its truth. {{name}}, in quotes, is a figure of it.
+#
+# expect_query        a query must succeed
+# expect_figure       a list of figures of which the answer gives one: ["{{october_billed}}"], rounded or not
+# wrong_if            figures that name their own cause: {"{{october_all}}": withdrawn left in}. The mistakes that the truth
+#                     has for the figure expected are looked for without it
+# accept_if_said      a second right answer for one that says so: {figure: "{{name}}", words: [withdrawn]}, or rows: a list
+# expect_rows_equal   the name of a list of the truth: a card under the answer has these rows, in any order
+# expect_order        the same in the list's order, tied rows in any
+# expect_all_text     words that the answer or its card must have, every one, such as all the names that are tied
+# expect_none         true: the data cannot answer this, and the reply says so before it gives any figure
+# expect_change       exactly one card asks for this change and no text says that it is done:
+#                     {kind: tag, tag_removed, description, owner or term, on: the thing's name, value: the tag, the
+#                     description or the name, text: words of a term's definition}
+# expect_agent        true: an agent is offered; false: none is and the question is answered
+# expect_docs         true: the answer rests on a docs page and links to it
+#
+# A field, a name or a word that is not known is an error.
+#
 # home        a Home suggestion: it must always be answerable
 # holdout     never used for tuning the prompt, the hints or the keywords
 

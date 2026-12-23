@@ -183,7 +183,10 @@ func TestAssistantEval(t *testing.T) {
 	inARow := 0
 cases:
 	for at, c := range cases {
-		turns := append([]evalCase{c}, c.Then...)
+		turns, err := c.conversation()
+		if err != nil {
+			t.Fatalf("%s: %v", c.ID, err)
+		}
 		for i := range turns {
 			if turns[i].Page == nil {
 				continue
@@ -233,7 +236,7 @@ cases:
 					r.Hit = r.Hit && tr.Hit
 					r.Refused = r.Refused || tr.Refused
 					r.Problems = append(r.Problems, tr.Problems...)
-					r.Hard = append(r.Hard, tr.Hard...)
+					r.Hard, r.Notes = append(r.Hard, tr.Hard...), append(r.Notes, tr.Notes...)
 					r.Called = append(r.Called, tr.Called...)
 					r.Recovered = append(r.Recovered, tr.Recovered...)
 					r.Steps += len(steps)
@@ -404,7 +407,10 @@ func TestAssistantEvalRescore(t *testing.T) {
 			continue
 		}
 		model = script.Model
-		turns := append([]evalCase{cases[i]}, cases[i].Then...)
+		turns, err := cases[i].conversation()
+		if err != nil {
+			t.Fatalf("%s: %v", script.Case, err)
+		}
 		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried}
 		for n, turn := range script.Turns {
 			if n >= len(turns) {
@@ -425,7 +431,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 			r.Hit = r.Hit && tr.Hit
 			r.Refused = r.Refused || tr.Refused
 			r.Problems = append(r.Problems, tr.Problems...)
-			r.Hard = append(r.Hard, tr.Hard...)
+			r.Hard, r.Notes = append(r.Hard, tr.Hard...), append(r.Notes, tr.Notes...)
 			r.Recovered = append(r.Recovered, tr.Recovered...)
 			r.Called = append(r.Called, tr.Called...)
 			r.Steps += len(turn.Steps)
