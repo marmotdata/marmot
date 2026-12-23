@@ -274,7 +274,7 @@ func (f proseFigure) percent(text string) bool {
 
 // rounded is how far a whole number that ends in noughts may be from what it was rounded from, such as 94,300 for 94,287, or 0 for one too short to tell.
 func (f proseFigure) rounded(digits string) float64 {
-	if bare := strings.TrimRight(strings.ReplaceAll(digits, ",", ""), "0"); f.value < 1000 || len(bare) < 3 {
+	if bare := strings.TrimRight(onlyDigits(digits), "0"); f.value < 1000 || len(bare) < 3 {
 		return 0
 	}
 	return roundedTo(digits) / 2

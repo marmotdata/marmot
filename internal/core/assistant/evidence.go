@@ -410,14 +410,19 @@ func fraction(f proseFigure) proseFigure {
 	return f
 }
 
-// roundedTo is how far a figure said to be rough may be from what it stands for: a unit of its last digit that is not zero.
-func roundedTo(digits string) float64 {
-	bare := strings.Map(func(r rune) rune {
+// onlyDigits is a figure without its sign, separators and currency.
+func onlyDigits(figure string) string {
+	return strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {
 			return r
 		}
 		return -1
-	}, digits)
+	}, figure)
+}
+
+// roundedTo is how far a figure said to be rough may be from what it stands for: a unit of its last digit that is not zero.
+func roundedTo(digits string) float64 {
+	bare := onlyDigits(digits)
 	zeros := len(bare) - len(strings.TrimRight(bare, "0"))
 	if strings.Contains(digits, ".") || zeros == 0 {
 		return 0

@@ -46,6 +46,12 @@ func TestAFigureWorkedOutFromWhatWasReadStands(t *testing.T) {
 		"a thin space between thousands":     {[][][]string{{{"-3570.44"}}}, nil, "It billed **3\u202f570.44** less.", nil},
 		"a total rounded to its noughts":     {[][][]string{{{"94287"}}}, nil, "It came to **94,300**.", nil},
 		"one rounded too far":                {[][][]string{{{"94287"}}}, nil, "It came to **94,600**.", []string{"94,600"}},
+		"noughts and a currency code":        {[][][]string{{{"12619.89"}}}, nil, "It came to 12,600 EUR.", nil},
+		"too few digits before a code":       {[][][]string{{{"12619.89"}}}, nil, "It came to 13,000 GBP, or 10,000 EUR.", []string{"13,000 GBP", "10,000 EUR"}},
+		"too few digits before a sign":       {[][][]string{{{"12619.89"}}}, nil, "It came to 13,000 € or 13,000€.", []string{"13,000 €", "13,000€"}},
+		"too few digits with spaces":         {[][][]string{{{"12619.89"}}}, nil, "It came to 13 000, or 13\u202f000 EUR.", []string{"13 000", "13\u202f000 EUR"}},
+		"too few digits below zero":          {[][][]string{{{"-12619.89"}}}, nil, "It came to -13,000.", []string{"-13,000"}},
+		"a year's money with a code":         {[][][]string{{{"12"}}}, nil, "In May it came to 2026 GBP.", []string{"2026 GBP"}},
 		"a row that lacks a cell":            {[][][]string{{{"a", "10"}, {"b"}}}, nil, "It was **11**.", []string{"11"}},
 		"a difference between large results": {[][][]string{append(slices.Clone(months), tiers...), append(slices.Clone(months), quarters...)}, nil, "It was **7,601.74** more.", []string{"7,601.74"}},
 	} {
