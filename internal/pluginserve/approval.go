@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	gproto "google.golang.org/protobuf/proto"
 
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
@@ -434,6 +435,9 @@ type approvalNeed struct {
 	required int
 	// destructive is set for a tool of the highest risk, the only kind a sole admin may approve alone.
 	destructive bool
+	// standable is set for a tool that may run on a standing approval, and version is the tool's own.
+	standable bool
+	version   int
 	// approvers narrows who counts, by user id or name; empty means anyone Marmot names.
 	approvers []string
 }
@@ -442,8 +446,23 @@ type approvalNeed struct {
 type verifiedApproval struct {
 	digest    []byte
 	rule      string
+	standing  *Standing
 	expiresAt time.Time
 	approvers []*pb.Approver
+}
+
+// appliedAt is when Marmot made the approval for this very tool, which tells whether it could have been used before: for a standing one when it was signed, else when the first approver gave it.
+func (v *verifiedApproval) appliedAt() time.Time {
+	if v.standing != nil {
+		return v.standing.SignedAt
+	}
+	first := time.Unix(v.approvers[0].ApprovedAtUnix, 0)
+	for _, a := range v.approvers[1:] {
+		if at := time.Unix(a.ApprovedAtUnix, 0); at.Before(first) {
+			first = at
+		}
+	}
+	return first
 }
 
 func (v *verifiedApproval) names() []string {
@@ -467,8 +486,13 @@ func ApprovalKeyFingerprint(pub *ecdsa.PublicKey) string {
 }
 
 // requiredUnder is how many approvers need asks for once the rule Marmot signed is applied. It is the only place one person is taken for two, and only for a tool of the highest risk, where this process's own policy says so.
-func (ap *ApprovalsPolicy) requiredUnder(rule string, need approvalNeed, approvers int) (int, error) {
+func (ap *ApprovalsPolicy) requiredUnder(a *Approval, need approvalNeed, now time.Time) (int, error) {
+	rule, approvers := a.Rule, len(a.Approvers)
 	switch {
+	case rule == ApprovalRuleStanding:
+		return need.required, ap.acceptsStanding(a, need, now)
+	case a.Standing != nil:
+		return 0, a.checkRule()
 	case rule == "":
 		return need.required, nil
 	case rule != ApprovalRuleSoleAdmin:
@@ -481,6 +505,42 @@ func (ap *ApprovalsPolicy) requiredUnder(rule string, need approvalNeed, approve
 		return 0, errors.New("a sole admin's approval names exactly one approver")
 	}
 	return min(need.required, 1), nil
+}
+
+// acceptsStanding refuses a standing approval this process does not take for need's tool now. Its target is checked by whoever can ask the plugin for one.
+func (ap *ApprovalsPolicy) acceptsStanding(a *Approval, need approvalNeed, now time.Time) error {
+	switch {
+	case !ap.Standing:
+		return errors.New("it is a standing approval, and the policy does not accept those")
+	case !need.standable:
+		return errors.New("it is a standing approval, and somebody has to approve a tool of the highest risk, or one that cannot be undone, each time")
+	case need.required > 1:
+		return fmt.Errorf("it is a standing approval, and the policy wants %d people to approve this tool each time", need.required)
+	}
+	if err := a.checkStanding(); err != nil {
+		return err
+	}
+	switch st := a.Standing; {
+	case st.ToolVersion != need.version:
+		return fmt.Errorf("the standing approval is for version %d of the tool, and this is version %d", st.ToolVersion, need.version)
+	case now.After(st.Until):
+		return errors.New("the standing approval has ended")
+	case st.SignedAt.After(now.Add(envelopeSkew)):
+		return errors.New("the standing approval was signed in the future; check the clocks of Marmot and of this process")
+	}
+	return nil
+}
+
+// mayStand reports whether a tool may run on a standing approval at all, by what its own plugin says of it. Anything not known to be safe enough is not.
+func mayStand(spec pluginsdk.ToolSpec) bool {
+	return (spec.Risk == pluginsdk.RiskBounded || spec.Risk == pluginsdk.RiskCostly) &&
+		(spec.Reversibility == pluginsdk.ReversibilityReversible || spec.Reversibility == pluginsdk.ReversibilitySelfHealing)
+}
+
+// claimsStanding reports whether data says it is a standing approval. Nothing of it is verified.
+func claimsStanding(data []byte) bool {
+	var msg pb.Approval
+	return len(data) > 0 && len(data) <= maxApprovalBytes && gproto.Unmarshal(data, &msg) == nil && msg.Rule == ApprovalRuleStanding
 }
 
 // verifyApproval checks an approval against the approval keys this process pinned and a digest computed from the request itself: the signature, which covers the rule it was made under, the expiry and the policy's max_age, and enough distinct approvers that the tool's own narrowing admits.
@@ -520,6 +580,7 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 	if err != nil {
 		return nil, err
 	}
+	signed := &Approval{ExpiresAt: expires, Approvers: approvers, Rule: msg.Rule, Standing: standingOf(msg.Standing)}
 	trusted := keys
 	if ap.KeyFingerprint != "" {
 		trusted = nil
@@ -533,11 +594,11 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 		return nil, errors.New("no approval key is pinned that the policy accepts")
 	}
 	if len(msg.Signature) == 0 || len(msg.Signature) > maxApprovalSig ||
-		!signedByAny(trusted, nil, ApprovalSignedMessageUnder(msg.Rule, digest, approvers), msg.Signature) {
+		!signedByAny(trusted, nil, signed.SignedMessage(digest), msg.Signature) {
 		// A signature over another digest or rule is an approval of something else, or not Marmot's approval key at all.
 		return nil, errors.New("it is not signed by Marmot's approval key for this tool")
 	}
-	required, err := ap.requiredUnder(msg.Rule, need, len(approvers))
+	required, err := ap.requiredUnder(signed, need, now)
 	if err != nil {
 		return nil, err
 	}
@@ -553,7 +614,7 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 	if counted < required {
 		return nil, fmt.Errorf("the tool needs %d distinct approvers the policy admits and the approval has %d", required, counted)
 	}
-	out := &verifiedApproval{digest: digest, rule: msg.Rule, expiresAt: expires}
+	out := &verifiedApproval{digest: digest, rule: msg.Rule, standing: signed.Standing, expiresAt: expires}
 	for _, a := range msg.Approvers {
 		out.approvers = append(out.approvers, &pb.Approver{UserId: a.UserId, Name: a.Name, ApprovedAtUnix: a.ApprovedAtUnix})
 	}

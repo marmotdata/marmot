@@ -38136,6 +38136,10 @@ const docTemplate = `{
                     "description": "SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's for a tool of the highest risk.",
                     "type": "boolean"
                 },
+                "standing": {
+                    "description": "Standing is set when the policy accepts a standing approval, ApprovalRuleStanding. A runner older than those never sets it.",
+                    "type": "boolean"
+                },
                 "tools": {
                     "type": "array",
                     "items": {

@@ -90,6 +90,11 @@ func (h *Hub) runTool(ctx context.Context, op pb.Operation, call ToolCall) ([]by
 			return nil, nil, notSent(err)
 		}
 	}
+	if call.Approval != nil && call.Approval.Rule == ApprovalRuleStanding {
+		if err := h.takesStanding(ctx, call.Source, owner); err != nil {
+			return nil, nil, err
+		}
+	}
 	resp, s, err := h.tool(ctx, fq, owner, true)
 	if err != nil {
 		return nil, nil, err
@@ -119,6 +124,18 @@ func (h *Hub) runTool(ctx context.Context, op pb.Operation, call ToolCall) ([]by
 		return resp.OutputJson, receipt, fmt.Errorf("%w: %s", ErrReceiptNotVerified, receipt.Problem)
 	}
 	return resp.OutputJson, receipt, nil
+}
+
+// takesStanding refuses to send a standing approval to a runner that does not say it takes them. One from before there were any would refuse it as not signed by Marmot, which has people look for the wrong fault.
+func (h *Hub) takesStanding(ctx context.Context, source string, owner Owner) error {
+	served, _, err := h.store.servedTools(ctx, source, owner, sessionFreshness)
+	if err != nil {
+		return notSent(err)
+	}
+	if !served.Policy.Standing {
+		return status.Error(codes.PermissionDenied, "refused: this pipeline's runner takes no standing approvals, because its policy does not accept them or because it is older than they are, so somebody has to approve this change")
+	}
+	return nil
 }
 
 // forwardedTool builds a tool as it travels between replicas, refusing early what every serving process would refuse anyway. The serving process checks everything again against its plugin's manifest and its own policy.

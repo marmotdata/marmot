@@ -26,6 +26,9 @@ approvals:
   max_age: 15m         # how long an approval lasts, at most 1h
   sole_admin: true     # a tool of the highest risk needs two people. With true, one admin is
                        # enough when nobody else in Marmot may approve it. Remove it to always need two
+  standing: true       # with true, somebody can approve one tool on one target until a date, and Marmot
+                       # then runs it there without asking. Never a tool of the highest risk, one that
+                       # cannot be undone or one that needs two people. Remove it to be asked every time
 
 defaults:
   approvals: 1         # people who must approve each change, 0 to 2

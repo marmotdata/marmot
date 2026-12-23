@@ -41,6 +41,7 @@ approvals:
   trust: marmot
   max_age: 15m
   sole_admin: true
+  standing: true
 defaults:
   approvals: 1
 deny:
@@ -58,6 +59,7 @@ sources:
 | --- | --- | --- |
 | `approvals.max_age` | How long an approval lasts, at most `1h` | `15m` |
 | `approvals.sole_admin` | Let one administrator approve a change of the highest risk when nobody else may | `true` in the file Marmot writes |
+| `approvals.standing` | Let someone approve one tool on one target until a date, so Marmot runs it there without asking again. It never covers a tool of the highest risk, one that can't be undone or one that needs 2 people | `true` in the file Marmot writes |
 | `defaults.approvals` | People who must approve each change, `0` to `2` | `1` |
 | `deny` | Tools never to run, as `pipeline/tool`. `*` matches anything | None |
 | `sources.<pipeline>` | Rules for one pipeline. It takes the `tools`, `actors`, `origins` and `manifest` keys of the [runner reference](serving-reference.md#sources) | None |

@@ -1,6 +1,7 @@
 package pluginserve
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -150,14 +151,14 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		DryRun:       !execute,
 	}
 
-	// gate runs inside the PluginTools, between acquiring the plugin process and calling it, so every check below is made against that process's manifest. reached records that the plugin was called, which is what decides between a refusal and a receipt.
+	// check and gate run inside the PluginTools, between acquiring the plugin process and calling it, so every check below is made against that process's manifest. reached records that the plugin was called, which is what decides between a refusal and a receipt.
 	var digest string
 	redact := src.redaction(params, nil)
 	var refusal *toolRefusal
 	var approval *verifiedApproval
 	read := false
 	reached := false
-	gate := func(specs []pluginsdk.ToolSpec) error {
+	check := func(specs []pluginsdk.ToolSpec) error {
 		digest = pluginsdk.ManifestDigest(specs)
 		redact = src.redaction(params, specs)
 		if refusal = checkTool(q, sp, ap, req, specs, digest, execute); refusal != nil {
@@ -165,6 +166,15 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		}
 		read = isReadTool(specs, q.Tool)
 		if approval, refusal = p.checkApproval(q, sp, ap, specs, digest, read, execute); refusal != nil {
+			return refusal
+		}
+		return nil
+	}
+	gate := func(specs []pluginsdk.ToolSpec) error {
+		if err := check(specs); err != nil {
+			return err
+		}
+		if refusal = p.spend(approval); refusal != nil {
 			return refusal
 		}
 		// A read changes nothing, so like a plan it is audited after it ran, with no intent before it.
@@ -184,6 +194,19 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		return nil
 	}
 
+	if execute && claimsStanding(q.Approval) {
+		// Nobody looked at what this would change, so the plugin is asked first. Everything is checked again for the execute.
+		again := req
+		again.DryRun, again.Precondition = true, ""
+		plan, err := p.runner.PlanTool(ctx, src.PluginID, src.Config, again, check)
+		if refusal == nil {
+			refusal = sameTarget(approval, plan, err, redact)
+		}
+		if refusal != nil {
+			return nil, p.refuse(op, q, digest, refusal)
+		}
+	}
+
 	started := time.Now()
 	var output any
 	if execute {
@@ -199,6 +222,23 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		return nil, p.refuse(op, q, digest, refusal)
 	}
 	return p.answerTool(op, q, redact, digest, output, redact.err(err), started, read, approval)
+}
+
+// sameTarget refuses a standing approval unless the target the plugin has just named for the request is, byte for byte, the one it was given for.
+func sameTarget(approval *verifiedApproval, plan *pluginsdk.ToolPlan, err error, redact *redaction) *toolRefusal {
+	if err == nil && (approval == nil || plan == nil || plan.Target == "") {
+		err = errors.New("it named none")
+	}
+	if err == nil {
+		plan, err = redact.plan(plan)
+	}
+	if err != nil {
+		return &toolRefusal{reason: "approval refused: the plugin could not be asked again which target this is for: " + redact.clean(err.Error())}
+	}
+	if want := approval.standing.Target; plan.Target != want {
+		return &toolRefusal{reason: fmt.Sprintf("approval refused: the standing approval is for %q, and this would change %q", want, plan.Target), policy: true}
+	}
+	return nil
 }
 
 // calledOff is why a write that Marmot no longer waits for is refused. Only the audit log says it: gRPC drops the answer to a cancelled call, so Marmot has to take the outcome as unknown.
@@ -226,7 +266,7 @@ func IsApprovedTooEarly(err error) bool {
 	return status.Code(err) == codes.PermissionDenied && strings.HasSuffix(status.Convert(err).Message(), approvedTooEarly)
 }
 
-// checkApproval is the approvals step of the gate, made once everything else about the request has passed. A read and a plan take no approval and are refused if they carry one, since nothing honest attaches one there. An execute of a write needs as many distinct approvers as its policy says, named in an approval signed by Marmot's pinned approval key over a digest computed from this very request; the approval is then claimed, so it can run once, before the intent is written. A claimed approval stays spent even when the intent cannot be written, which fails closed: a person approves again rather than an approval ever running twice.
+// checkApproval is the approvals step of the gate, made once everything else about the request has passed. A read and a plan take no approval and are refused if they carry one, since nothing honest attaches one there. An execute of a write needs as many distinct approvers as its policy says, named in an approval signed by Marmot's pinned approval key over a digest computed from this very request. It is spend that uses the approval up.
 func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolicy, specs []pluginsdk.ToolSpec, digest string, read, execute bool) (*verifiedApproval, *toolRefusal) {
 	if read || !execute {
 		if len(q.Approval) > 0 {
@@ -242,6 +282,9 @@ func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolic
 	required := 0
 	for i := range needs {
 		needs[i].destructive = isDestructiveTool(specs, q.Tool)
+		if s := slices.IndexFunc(specs, func(s pluginsdk.ToolSpec) bool { return s.Name == q.Tool }); s >= 0 {
+			needs[i].standable, needs[i].version = mayStand(specs[s]), specs[s].Version
+		}
 		required = max(required, needs[i].required)
 	}
 	if required == 0 && len(q.Approval) == 0 {
@@ -263,15 +306,18 @@ func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolic
 			return nil, &toolRefusal{reason: "approval refused by the rules for an earlier name of the pipeline: " + err.Error(), policy: true}
 		}
 	}
-	for _, a := range verified.approvers {
-		if time.Unix(a.ApprovedAtUnix, 0).Before(p.approvedAfter) {
-			return nil, &toolRefusal{reason: "approval refused: " + approvedTooEarly}
-		}
-	}
-	if !p.spent.claim(verified.digest, verified.expiresAt, now) {
-		return nil, &toolRefusal{reason: "approval refused: it has already been used", policy: true}
+	if verified.appliedAt().Before(p.approvedAfter) {
+		return nil, &toolRefusal{reason: "approval refused: " + approvedTooEarly}
 	}
 	return verified, nil
+}
+
+// spend claims an approval, so it can run once, before the intent is written. It stays spent even when the intent cannot be written, which fails closed: a person approves again rather than an approval ever running twice.
+func (p *pluginService) spend(approval *verifiedApproval) *toolRefusal {
+	if approval != nil && !p.spent.claim(approval.digest, approval.expiresAt, time.Now()) {
+		return &toolRefusal{reason: "approval refused: it has already been used", policy: true}
+	}
+	return nil
 }
 
 // checkTool is the part of the gate that needs the manifest. It returns nil when the request may reach the plugin.
@@ -311,6 +357,9 @@ func withApproval(e AuditEntry, approval *verifiedApproval) AuditEntry {
 	}
 	expires := approval.expiresAt.UTC()
 	e.ApprovalDigest, e.ApprovalExpiresAt, e.Approvers, e.ApprovalRule = hex.EncodeToString(approval.digest), &expires, approval.names(), approval.rule
+	if approval.standing != nil {
+		e.StandingRule, e.Target = approval.standing.RuleID, cmp.Or(e.Target, approval.standing.Target)
+	}
 	return e
 }
 
@@ -377,7 +426,7 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, redact *redacti
 	}
 	if approval != nil {
 		receipt.ApprovalDigest, receipt.Approvers, receipt.ApprovalTrust = approval.digest, approval.approvers, ApprovalTrustMarmot
-		receipt.ApprovalRule = approval.rule
+		receipt.ApprovalRule, receipt.Standing = approval.rule, approval.standing.message()
 	}
 	resp := &pb.ToolResponse{OutputJson: outputJSON}
 	if callErr != nil {

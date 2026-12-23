@@ -74,8 +74,9 @@ type AuditEntry struct {
 	ApprovalDigest    string     `json:"approval_digest,omitempty"`
 	ApprovalExpiresAt *time.Time `json:"approval_expires_at,omitempty"`
 	Approvers         []string   `json:"approvers,omitempty"`
-	// ApprovalRule names the exception the approval was accepted under, sole_admin, and is empty for none.
+	// ApprovalRule names what the approval was accepted under, sole_admin or standing, and is empty for none. StandingRule is the id of a standing one's rule in Marmot.
 	ApprovalRule string `json:"approval_rule,omitempty"`
+	StandingRule string `json:"standing_rule,omitempty"`
 	// The trigger fields are set on trigger events and drops. Count is how many events a drop line sums.
 	Trigger     string `json:"trigger,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
@@ -141,7 +142,7 @@ func auditLine(e AuditEntry) ([]byte, error) {
 	if err != nil || len(line) <= maxAuditWritten {
 		return line, err
 	}
-	for _, text := range []*string{&e.Event, &e.Operation, &e.Policy, &e.QueryID, &e.Origin, &e.Source, &e.Actor, &e.Nonce, &e.Tool, &e.Precondition, &e.ManifestDigest, &e.ApprovalRule, &e.Trigger, &e.Fingerprint} {
+	for _, text := range []*string{&e.Event, &e.Operation, &e.Policy, &e.QueryID, &e.Origin, &e.Source, &e.Actor, &e.Nonce, &e.Tool, &e.Precondition, &e.ManifestDigest, &e.ApprovalRule, &e.StandingRule, &e.Trigger, &e.Fingerprint} {
 		*text = cutText(*text, maxAuditText)
 	}
 	approvers := make([]string, 0, maxApprovalApprovers+1)
