@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	core "github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -364,7 +365,7 @@ func TestADraftThatIsGoneOrNoLongerSavesIsRefused(t *testing.T) {
 	nobody, theirs := r.person("nobody", r.role("reads assets", "assets:view"))
 	left, err := tools.Decide(r.ctx, asCaller(nobody, theirs), a.Ref, assistant.Decision{})
 	require.NoError(t, err)
-	assert.Equal(t, assistant.ActionState{Status: assistant.ActionDone, Result: "An agent was saved from this draft."}, *left, "whoever may not see agents is not told which")
+	assert.Equal(t, assistant.ActionState{Status: assistant.ActionDone, Result: "An agent was saved from this draft.", From: sensitivity.Origin{Kind: sensitivity.Marmot}}, *left, "whoever may not see agents is not told which")
 
 	// Another person's agent that names this draft is not taken for it
 	a, card = draft("Shop check")

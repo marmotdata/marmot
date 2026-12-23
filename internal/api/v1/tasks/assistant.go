@@ -20,6 +20,8 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	core "github.com/marmotdata/marmot/internal/core/tasks"
 )
 
@@ -103,9 +105,12 @@ func (t *assistantTools) Meant(_ context.Context, c assistant.Caller, text strin
 	return llm.ToolCall{Name: draftAgentTool, Input: input}, err == nil
 }
 
-func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string, call llm.ToolCall) (llm.ToolResult, *assistant.Action) {
-	failed := func(why string) (llm.ToolResult, *assistant.Action) {
-		return llm.ToolResult{CallID: call.ID, IsError: true, Content: "No agent was drafted and none was saved. " + why}, nil
+func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string, call llm.ToolCall) (modelconn.Result, *assistant.Action) {
+	result := func(text string, isErr bool, from sensitivity.Origin) modelconn.Result {
+		return modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, IsError: isErr, Content: text}, From: from}
+	}
+	failed := func(why string) (modelconn.Result, *assistant.Action) {
+		return result("No agent was drafted and none was saved. "+why, true, sensitivity.Origin{Kind: sensitivity.Marmot}), nil
 	}
 	const notNow = "Marmot could not draft it now."
 	if err := t.mayDraft(c); err != nil {
@@ -133,7 +138,8 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 	}
 	unsaved := t.service.WhyUnsaved(ctx, core.Actor{Principal: c.Principal}, d)
 	asks := draftQuestions(d, unsaved)
-	return llm.ToolResult{CallID: call.ID, Content: asks}, &assistant.Action{
+	// A model wrote the questions from what this conversation asked for
+	return result(asks, false, sensitivity.Origin{Kind: sensitivity.Derived, From: c.Holds}), &assistant.Action{
 		Ref: draftRef + d.ID, Open: asks != "", Body: body, Summary: "Save an agent", Reason: d.Summary, Display: draftDisplay(d, unsaved), ExpiresAt: asked.Add(draftLasts), Say: draftWords(d, unsaved),
 	}
 }
@@ -228,13 +234,13 @@ func (t *assistantTools) leave(ctx context.Context, c assistant.Caller, id strin
 	case err != nil:
 		return nil, answerable(err)
 	case c.Principal == nil || !c.Principal.HasPermission(resource, actionView):
-		return &assistant.ActionState{Status: assistant.ActionDone, Result: "An agent was saved from this draft."}, nil
+		return &assistant.ActionState{Status: assistant.ActionDone, Result: "An agent was saved from this draft.", From: sensitivity.Origin{Kind: sensitivity.Marmot}}, nil
 	}
 	return savedState(saved), nil
 }
 
 func savedState(saved *core.Task) *assistant.ActionState {
-	return &assistant.ActionState{Status: assistant.ActionDone, Result: savedWords(saved), Details: &AgentDraftCard{Kind: draftCardKind, Agent: savedAgent(saved)}}
+	return &assistant.ActionState{Status: assistant.ActionDone, Result: savedWords(saved), From: sensitivity.Origin{Kind: sensitivity.Record, Fields: []string{"name", "trigger"}}, Details: &AgentDraftCard{Kind: draftCardKind, Agent: savedAgent(saved)}}
 }
 
 // gone says why a draft is not there to be saved.

@@ -472,7 +472,7 @@ func ownAddress(address, own string) bool {
 }
 
 // readSoFar is what a conversation has read before a turn: what the person wrote, what they were shown and what the model's history still holds of its lookups. What the model wrote and the person never saw is left out, and so is a figure they saw that nothing held, or one refused in one turn would pass in the next.
-func readSoFar(msgs []*Message, chat llm.Chat) *evidence {
+func readSoFar(msgs []*Message, chat pastResults) *evidence {
 	e := &evidence{}
 	for _, m := range msgs {
 		var body struct {
@@ -495,7 +495,8 @@ func readSoFar(msgs []*Message, chat llm.Chat) *evidence {
 			}
 		case "query":
 			var card QueryCard
-			if json.Unmarshal(m.Body, &card) == nil {
+			// The model was never sent the result of one that was withheld
+			if json.Unmarshal(m.Body, &card) == nil && !card.Withheld {
 				// A unit a card kept was named by something then
 				e.sources.WriteString(card.Unit + "\n")
 				for _, row := range card.Rows {

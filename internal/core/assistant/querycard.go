@@ -32,6 +32,8 @@ type QueryCard struct {
 	Chart *Chart `json:"chart,omitempty"`
 	// Superseded is an earlier query of the turn that the answer does not rest on, which the panel folds to one line without its chart (shownCards).
 	Superseded bool `json:"superseded,omitempty"`
+	// Withheld is set when the result was shown to the person but not sent to the model, which may not have it.
+	Withheld bool `json:"withheld,omitempty"`
 	// Basis is what the query covers, in a sentence or two read from its statement, such as "Covers only rows where status is returned.", or empty when that is not certain (querybasis.go).
 	Basis string `json:"basis,omitempty"`
 	// reading is what was read of the statement, or nil when it could not be read (querychecks.go)

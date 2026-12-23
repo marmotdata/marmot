@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // Conversation is one person's chat with the assistant.
@@ -106,6 +109,12 @@ type held struct {
 	IsError  bool   `json:"is_error,omitempty"`
 	ActionID string `json:"action_id,omitempty"`
 	Pending  bool   `json:"pending,omitempty"`
+	// From is where Content came from. One stored before Marmot kept it is untraced.
+	From label `json:"from,omitzero"`
+}
+
+func (h held) result() modelconn.Result {
+	return modelconn.Result{ToolResult: llm.ToolResult{CallID: h.CallID, Content: h.Content, IsError: h.IsError}, From: sensitivity.Origin(h.From)}
 }
 
 // Usage is what the assistant used on the instance, for its budget.
@@ -219,6 +228,8 @@ type claimed struct {
 	history json.RawMessage
 	held    []held
 	nonce   string
+	// holds is what the conversation holds, which only ever gets worse.
+	holds sensitivity.Held
 	// token is this claim's; only it can release the conversation.
 	token string
 	// letGo stops the claim being kept up.
@@ -250,7 +261,7 @@ func (s *store) claim(ctx context.Context, userID, id string, now, until time.Ti
 	err = s.db.QueryRow(ctx, `
 		UPDATE assistant_conversations SET busy_until = $4, busy_token = $5
 		WHERE id::text = $1 AND user_id = $2 AND (busy_until IS NULL OR busy_until < $3)
-		RETURNING history, held, nonce`, id, userID, now, earlier(now.Add(claimFor), until), token).Scan(&c.history, &heldRaw, &c.nonce)
+		RETURNING history, held, nonce, held_class, held_why`, id, userID, now, earlier(now.Add(claimFor), until), token).Scan(&c.history, &heldRaw, &c.nonce, &c.holds.Class, &c.holds.Why)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, gerr := s.conversation(ctx, userID, id); gerr != nil {
 			return nil, gerr
@@ -263,6 +274,10 @@ func (s *store) claim(ctx context.Context, userID, id string, now, until time.Ti
 	if err := json.Unmarshal(heldRaw, &c.held); err != nil {
 		return nil, fmt.Errorf("reading held results: %w", err)
 	}
+	if c.holds.Class == "" && len(c.held) == 0 && slices.Contains([]string{"", "[]"}, string(bytes.TrimSpace(c.history))) {
+		c.holds.Class = sensitivity.Clean
+	}
+	c.holds.Class = c.holds.Class.Known()
 	ctx, c.letGo = context.WithDeadline(context.WithoutCancel(ctx), time.Now().Add(until.Sub(now)))
 	go s.keepClaim(ctx, id, token, now, until, claimStep)
 	return &c, nil
@@ -311,8 +326,8 @@ func (s *store) release(ctx context.Context, id string, c *claimed, history json
 		history = json.RawMessage("[]")
 	}
 	tag, err := s.db.Exec(ctx, `
-		UPDATE assistant_conversations SET history = $2, held = $3, busy_until = NULL, busy_token = NULL, updated_at = $4
-		WHERE id::text = $1 AND busy_token = $5`, id, history, heldRaw, now, c.token)
+		UPDATE assistant_conversations SET history = $2, held = $3, nonce = $6, held_class = $7, held_why = $8, busy_until = NULL, busy_token = NULL, updated_at = $4
+		WHERE id::text = $1 AND busy_token = $5`, id, history, heldRaw, now, c.token, c.nonce, c.holds.Class.Known(), c.holds.Why)
 	if err != nil {
 		return fmt.Errorf("saving a conversation: %w", err)
 	}
@@ -374,14 +389,14 @@ func sameConnection(stored string, conn modelconn.Connection) bool {
 	return stored == connectionRef(conn) || stored == conn.ID
 }
 
-func (s *store) startTurn(ctx context.Context, conversationID, userID, model string, conn modelconn.Connection, now time.Time) (string, error) {
-	var id string
-	if err := s.db.QueryRow(ctx, `
-		INSERT INTO assistant_turns (conversation_id, user_id, model, connection_id, connection_name, started_at) VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id::text`, conversationID, userID, model, connectionRef(conn), conn.Name, now).Scan(&id); err != nil {
-		return "", fmt.Errorf("starting a turn: %w", err)
+// startTurn records the turn id, or that it goes on with another model when it is there already.
+func (s *store) startTurn(ctx context.Context, id, conversationID, userID, model string, conn modelconn.Connection, now time.Time) error {
+	if _, err := s.db.Exec(ctx, `
+		INSERT INTO assistant_turns (id, conversation_id, user_id, model, connection_id, connection_name, started_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (id) DO UPDATE SET model = EXCLUDED.model, connection_id = EXCLUDED.connection_id, connection_name = EXCLUDED.connection_name`, id, conversationID, userID, model, connectionRef(conn), conn.Name, now); err != nil {
+		return fmt.Errorf("starting a turn: %w", err)
 	}
-	return id, nil
+	return nil
 }
 
 // movedModel reports whether the conversation's last answered turn ran on another connection or model. When it cannot tell it says no, and the history is sent as it is.

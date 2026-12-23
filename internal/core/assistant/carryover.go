@@ -10,6 +10,8 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // Bounds on what a conversation carries over to a model that cannot read its history.
@@ -41,20 +43,20 @@ func (s *Service) notice(ctx context.Context, convID, text string, sink Sink) {
 }
 
 // transcript is the end of a conversation as the person saw it: what each side wrote and what became of each change. The results of tools are not in it, so the model looks things up again. Messages from before on are left out, and noticed reports that the person was already told of the change of model since the last answer.
-func (s *Service) transcript(ctx context.Context, convID string, before int64) (text string, noticed bool, err error) {
+func (s *Service) transcript(ctx context.Context, convID string, before int64, holds sensitivity.Held) (said recap, noticed bool, err error) {
 	msgs, err := s.store.messages(ctx, convID)
 	if err != nil {
-		return "", false, err
+		return recap{}, false, err
 	}
 	actions, err := s.store.actions(ctx, convID)
 	if err != nil {
-		return "", false, err
+		return recap{}, false, err
 	}
 	byID := map[string]*Action{}
 	for _, a := range actions {
 		byID[a.ID] = a
 	}
-	var lines []string
+	var lines []recap
 	room := carriedRunes
 	answered := false
 	for _, m := range slices.Backward(msgs) {
@@ -67,35 +69,46 @@ func (s *Service) transcript(ctx context.Context, convID string, before int64) (
 		case "notice":
 			noticed = noticed || !answered
 		}
-		line := transcriptLine(m, byID)
-		if line == "" {
+		line := transcriptLine(m, byID, holds)
+		if line.text == "" {
 			continue
 		}
-		if room -= len([]rune(line)); room < 0 || len(lines) == carriedMessages {
+		if room -= len([]rune(line.text)); room < 0 || len(lines) == carriedMessages {
 			break
 		}
 		lines = append(lines, line)
 	}
 	slices.Reverse(lines)
-	return strings.Join(lines, "\n\n"), noticed, nil
+	return joinRecaps(ctx, lines), noticed, nil
+}
+
+// actionOf is the change a message is about, or nil for any other message.
+func actionOf(m *Message, actions map[string]*Action) *Action {
+	var body struct {
+		ActionID string `json:"action_id"`
+	}
+	if m.Role != "action" || json.Unmarshal(m.Body, &body) != nil {
+		return nil
+	}
+	return actions[body.ActionID]
 }
 
 // transcriptLine is one message as a transcript tells it, and empty for one that is not part of what was said.
-func transcriptLine(m *Message, actions map[string]*Action) string {
+func transcriptLine(m *Message, actions map[string]*Action, holds sensitivity.Held) recap {
+	plain := func(line string) recap { return recap{text: line, from: derived(holds), plain: line} }
 	var body struct {
-		Text     string `json:"text"`
-		ActionID string `json:"action_id"`
+		Text string `json:"text"`
 	}
 	_ = json.Unmarshal(m.Body, &body) //nolint:errcheck // a body that cannot be read adds nothing
 	switch m.Role {
 	case "user":
-		return "The person: " + truncate(body.Text, carriedEach)
+		return plain("The person: " + truncate(body.Text, carriedEach))
 	case "assistant":
-		return "You: " + truncate(body.Text, carriedEach)
+		return plain("You: " + truncate(body.Text, carriedEach))
 	case "action":
-		a := actions[body.ActionID]
+		a := actionOf(m, actions)
 		if a == nil {
-			return ""
+			return recap{}
 		}
 		title := a.Summary
 		if a.Display != nil && a.Display.Title != "" {
@@ -105,22 +118,41 @@ func transcriptLine(m *Message, actions map[string]*Action) string {
 		if a.UndoneAt != nil {
 			status = "done, then undone by the person"
 		}
-		return fmt.Sprintf("You asked for a change: %s (%s)", oneLine(title), status)
+		line := plain(fmt.Sprintf("You asked for a change: %s (%s)", oneLine(title), status))
+		if line.from = titleOrigin(a, holds); line.from.Kind == sensitivity.Untraced {
+			line.plain = fmt.Sprintf("You asked for a change %s (%s)", unnamed, status)
+		}
+		return line
 	}
-	return ""
+	return recap{}
+}
+
+// joinRecaps is lines as one, a blank line between them.
+func joinRecaps(ctx context.Context, lines []recap) recap {
+	var text, plain []string
+	var from []sensitivity.Origin
+	for _, l := range lines {
+		text, plain, from = append(text, l.text), append(plain, l.plain), append(from, l.from)
+	}
+	return recap{text: strings.Join(text, "\n\n"), from: together(ctx, from...), plain: strings.Join(plain, "\n\n")}
+}
+
+// wrapped is the recap as data.
+func (r recap) wrapped(nonce string) recap {
+	return recap{text: llm.WrapData(nonce, r.text), from: r.from, plain: llm.WrapData(nonce, r.plain)}
 }
 
 // unansweredNote comes before what unanswered returns.
 const unansweredNote = "(Your answer just before this was cut short, so it may be missing above. This is what was said:)\n"
 
 // unanswered is what was said in the turns just before the message before whose answers were stopped or failed, up to the last that was answered. The model's history keeps a turn only once it is answered, so without this "try again" would mean nothing to it.
-func (s *Service) unanswered(ctx context.Context, convID string, before int64) (string, error) {
+func (s *Service) unanswered(ctx context.Context, convID string, before int64, holds sensitivity.Held) (recap, error) {
 	msgs, err := s.store.messages(ctx, convID)
 	if err != nil {
-		return "", err
+		return recap{}, err
 	}
 	var (
-		lines, exchange []string
+		lines, exchange []recap
 		byID            map[string]*Action
 		cut             bool
 	)
@@ -133,20 +165,20 @@ func (s *Service) unanswered(ctx context.Context, convID string, before int64) (
 				Code string `json:"code"`
 			}
 			_ = json.Unmarshal(m.Body, &body) //nolint:errcheck // a body that cannot be read is no failed answer
-			cut = cut || slices.Contains([]errorCode{errStopped, errModelFailed, errModelBusy}, errorCode{body.Code})
+			cut = cut || slices.Contains([]errorCode{errStopped, errModelFailed, errModelBusy, errSensitiveData}, errorCode{body.Code})
 			continue
 		}
 		if m.Role == "action" && byID == nil {
 			actions, err := s.store.actions(ctx, convID)
 			if err != nil {
-				return "", err
+				return recap{}, err
 			}
 			byID = map[string]*Action{}
 			for _, a := range actions {
 				byID[a.ID] = a
 			}
 		}
-		if line := transcriptLine(m, byID); line != "" {
+		if line := transcriptLine(m, byID, holds); line.text != "" {
 			exchange = append(exchange, line)
 		}
 		if m.Role == "user" {
@@ -157,42 +189,60 @@ func (s *Service) unanswered(ctx context.Context, convID string, before int64) (
 		}
 	}
 	slices.Reverse(lines)
-	return strings.Join(lines, "\n\n"), nil
+	return joinRecaps(ctx, lines), nil
 }
 
-// carryOver opens the conversation anew on a model that cannot read the history kept so far, telling it what the person can see of the conversation and telling the person that it did unless they were already told of the move. It returns the chat, the turn to send it and what that turn says of before.
-func (s *Service) carryOver(ctx context.Context, convID string, state *claimed, sess *session, turn llm.Turn, q *question, told bool, sink Sink) (llm.Chat, llm.Turn, string, error) {
+// startAnew opens the conversation on a model that cannot read the history kept so far, with a data tag of its own. What the turn has for it is wrapped again under that tag, so nothing the last model was told of the old one passes for the new one's.
+func (s *Service) startAnew(ctx context.Context, o modelconn.Opening, state *claimed, turn modelconn.Turn) (modelconn.Session, modelconn.Turn, error) {
+	nonce, err := newSecret()
+	if err != nil {
+		return nil, turn, err
+	}
+	o.Scope, o.History, o.Holds = cacheScope(nonce), nil, state.holds
+	chat, err := s.models.Open(ctx, o)
+	if err != nil {
+		return nil, turn, fmt.Errorf("opening a conversation: %w", err)
+	}
+	again := strings.NewReplacer(llm.DataTag(state.nonce), llm.DataTag(nonce))
+	out := modelconn.Turn{}
+	for _, p := range turn.Text {
+		p.Text = again.Replace(p.Text)
+		out.Text = append(out.Text, p)
+	}
+	for _, r := range turn.Results {
+		r.Content = again.Replace(r.Content)
+		out.Results = append(out.Results, r)
+	}
+	state.nonce = nonce
+	return chat, out, nil
+}
+
+// carryOver is turn for a model that was not told anything of the conversation: with what the person can see of it, which is also returned. The person is told that it carries on elsewhere unless they already were.
+func (s *Service) carryOver(ctx context.Context, convID string, state *claimed, turn modelconn.Turn, q *question, told bool, sink Sink) (modelconn.Turn, recap, error) {
 	var before int64
 	if q != nil {
 		before = q.messageID
 	}
-	said, noticed, err := s.transcript(ctx, convID, before)
+	said, noticed, err := s.transcript(ctx, convID, before, state.holds)
 	if err != nil {
-		return nil, turn, "", err
+		return turn, recap{}, err
 	}
-	chat, err := sess.res.Model.Chat(cacheScope(state.nonce), sess.system, sess.tools, nil)
-	if err != nil {
-		return nil, turn, "", fmt.Errorf("opening a conversation: %w", err)
-	}
-	out := llm.Turn{Text: turn.Text}
+	out := modelconn.Turn{Text: turn.Text}
 	if q == nil {
 		// Nothing asks for these results in the new history, so they are told in words
-		var b strings.Builder
-		b.WriteString("The person has just decided on the changes you asked for last. What came of them:\n")
+		out.Text = note("The person has just decided on the changes you asked for last. What came of them:\n")
 		for _, r := range turn.Results {
-			b.WriteString(r.Content)
-			b.WriteString("\n")
+			out.Text = append(out.Text, modelconn.Piece{Text: r.Content + "\n", From: r.From})
 		}
-		b.WriteString("\nSay briefly how it went.")
-		out.Text = b.String()
+		out.Text = append(out.Text, note("\nSay briefly how it went.")...)
 	}
-	if said == "" {
-		return chat, out, "", nil
+	if said.text == "" {
+		return out, recap{}, nil
 	}
-	said = llm.WrapData(state.nonce, said)
-	out.Text = "(This conversation began on another model. This is how it went so far, for you to carry on from:)\n" + said + "\n\n" + out.Text
+	said = said.wrapped(state.nonce)
+	out.Text = slices.Concat(note("(This conversation began on another model. This is how it went so far, for you to carry on from:)\n"), say(said.text, said.from), note("\n\n"), out.Text)
 	if !noticed && !told {
 		s.notice(ctx, convID, carriedNotice, sink)
 	}
-	return chat, out, said, nil
+	return out, said, nil
 }

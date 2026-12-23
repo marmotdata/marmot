@@ -10,6 +10,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 )
 
 // broker is an approval service whose changes outlive the conversation: state is how each stands, whoever moved it.
@@ -31,16 +32,16 @@ func (b *broker) Defs(context.Context, Caller) []llm.ToolDef {
 	return []llm.ToolDef{{Name: "scale", Description: "Scale something."}}
 }
 
-func (b *broker) Call(ctx context.Context, _ Caller, _ string, _ llm.ToolCall) (llm.ToolResult, *Action) {
+func (b *broker) Call(ctx context.Context, _ Caller, _ string, _ llm.ToolCall) (modelconn.Result, *Action) {
 	if !origin.IsAssistant(ctx) {
 		b.t.Error("a call of the model's was not marked as the assistant's")
 	}
 	ref := b.asks[0]
 	b.asks = b.asks[1:]
 	if slices.Contains(b.open, ref) {
-		return llm.ToolResult{Content: "Which one?"}, &Action{Ref: ref, Open: true, Summary: "Scale", Display: &Display{Title: "Scale " + ref, Verb: "Approve"}}
+		return modelconn.Result{ToolResult: llm.ToolResult{Content: "Which one?"}}, &Action{Ref: ref, Open: true, Summary: "Scale", Display: &Display{Title: "Scale " + ref, Verb: "Approve"}}
 	}
-	return llm.ToolResult{Content: "It waits for ada."}, &Action{Ref: ref, Stays: true, Summary: "Scale", Display: &Display{Title: "Scale " + ref, Verb: "Approve"}}
+	return modelconn.Result{ToolResult: llm.ToolResult{Content: "It waits for ada."}}, &Action{Ref: ref, Stays: true, Summary: "Scale", Display: &Display{Title: "Scale " + ref, Verb: "Approve"}}
 }
 
 func (b *broker) Decide(ctx context.Context, _ Caller, ref string, d Decision) (*ActionState, error) {

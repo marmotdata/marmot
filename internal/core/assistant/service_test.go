@@ -22,6 +22,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/modelconn/modelconntest"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -145,6 +146,17 @@ type harness struct {
 type connected struct {
 	res *modelconn.Resolved
 	err error
+	// opened are the sessions the turns ran on, with what each was given and where it came from
+	opened []*modelconntest.Session
+}
+
+func (c *connected) Open(_ context.Context, o modelconn.Opening) (modelconn.Session, error) {
+	s, err := modelconntest.Open(c.res, o)
+	if err != nil {
+		return nil, err
+	}
+	c.opened = append(c.opened, s)
+	return s, nil
 }
 
 func (c *connected) Resolve(_ context.Context, purpose modelconn.Purpose, _ string) (*modelconn.Resolved, error) {

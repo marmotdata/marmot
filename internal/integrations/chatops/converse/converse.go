@@ -15,7 +15,9 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
@@ -55,7 +57,7 @@ type Bots interface {
 
 // Assistant is what it needs of assistant.Service.
 type Assistant interface {
-	Send(ctx context.Context, c assistant.Caller, id, text string, page *assistant.PageContext, sink assistant.Sink) error
+	SendPieces(ctx context.Context, c assistant.Caller, id string, said []modelconn.Piece, page *assistant.PageContext, sink assistant.Sink) error
 	// DecideOn approves or turns down a change of a conversation, and View says how a conversation's changes stand.
 	DecideOn(ctx context.Context, c assistant.Caller, actionID string, d assistant.Decision, sink assistant.Sink) error
 	View(ctx context.Context, c assistant.Caller, id string) (*assistant.ConversationDetail, error)
@@ -285,13 +287,18 @@ func (s *Service) message(ctx context.Context, connectionID string, in chat.Inbo
 				}
 				page = &with
 			}
-			return s.deps.Assistant.Send(ctx, c, t.conversationID, in.Text, page, sink)
+			return s.deps.Assistant.SendPieces(ctx, c, t.conversationID, addressed(in), page, sink)
 		})
 	}) {
 		s.store.release(context.WithoutCancel(ctx), t, now)
 		return errClosed
 	}
 	return nil
+}
+
+// addressed is what a linked person said to Marmot. Whatever else comes with a message is someone else's, and is passed on as that.
+func addressed(in chat.Inbound) []modelconn.Piece {
+	return []modelconn.Piece{{Text: in.Text, From: sensitivity.Origin{Kind: sensitivity.Person}}}
 }
 
 // threadOf is the key of the thread a message belongs to. A platform's own thread comes first, then the message it replies to, then a direct message's one open conversation, and anything else starts a thread. about is the agent run a message replies to the report of.

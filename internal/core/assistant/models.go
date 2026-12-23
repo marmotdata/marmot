@@ -14,8 +14,9 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 )
 
-// Models finds the model a turn runs on. It is asked for each turn, so a model connected or changed while the server runs is used from the next message on.
+// Models finds the model a turn runs on and is the way to it. It is asked for each turn, so a model connected or changed while the server runs is used from the next message on.
 type Models interface {
+	modelconn.Gate
 	Resolve(ctx context.Context, purpose modelconn.Purpose, id string) (*modelconn.Resolved, error)
 }
 
@@ -63,6 +64,24 @@ type session struct {
 	tools  []llm.ToolDef
 	// extra names the tools that come from ExtraTools.
 	extra map[string]bool
+	// chat is the turn's context on its model, nil until it is opened.
+	chat modelconn.Session
+}
+
+// conn is the connection that answers, which is another than the one asked for where that one may not have what the conversation holds.
+func (s *session) conn() modelconn.Connection {
+	if s.chat != nil {
+		return s.chat.Connection()
+	}
+	return s.res.Connection
+}
+
+// model is the name of the model that answers.
+func (s *session) model() string {
+	if c := s.conn(); c.ID != s.res.Connection.ID {
+		return c.Model
+	}
+	return s.res.Model.Name()
 }
 
 // open prepares a turn for c before anything of it is stored, so a turn no model can run is refused as if it was never sent. Close the session's catalog when the turn is over.

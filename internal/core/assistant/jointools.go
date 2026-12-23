@@ -8,6 +8,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 )
 
 // ToolSet is ExtraTools with a name, which leads the refs of its actions once joined with others. The name is stored with every action, so keep it as it is.
@@ -46,14 +47,14 @@ func (j joinedTools) Defs(ctx context.Context, c Caller) []llm.ToolDef {
 	return out
 }
 
-func (j joinedTools) Call(ctx context.Context, c Caller, turnID string, call llm.ToolCall) (llm.ToolResult, *Action) {
+func (j joinedTools) Call(ctx context.Context, c Caller, turnID string, call llm.ToolCall) (modelconn.Result, *Action) {
 	for _, set := range j {
 		if slices.ContainsFunc(set.Tools.Defs(ctx, c), func(d llm.ToolDef) bool { return d.Name == call.Name }) {
 			r, a := set.Tools.Call(ctx, c, turnID, call)
 			return r, set.own(a)
 		}
 	}
-	return llm.ToolResult{CallID: call.ID, Content: "this tool is not available to you now", IsError: true}, nil
+	return toolResult(call, "this tool is not available to you now", true, byMarmot), nil
 }
 
 // Meant is the call the first set that knows one for the message would have made.

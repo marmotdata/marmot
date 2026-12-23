@@ -7,18 +7,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // ExtraTools offers the assistant tools from beside Marmot's own API, such as those of a service with approvals of its own. Every method is called with the person a turn acts for. The model reaches Defs' tools through Call and nothing else: Decide and Undo run only from the person's own approve, reject and undo requests. JoinTools makes one of several.
 type ExtraTools interface {
 	// Defs are the tools this person may be offered. One that takes the name of a tool the assistant already has is left out.
 	Defs(ctx context.Context, c Caller) []llm.ToolDef
-	// Call runs one of Defs' tools for the turn turnID, or asks for approval instead by returning an Action with its Ref set, which Marmot shows as a card. Of that action only Ref, Stays, Open, Body, Summary, Reason, Display, Destructive and ExpiresAt are read. The result beside an action is what the model hears when the action is Open or waits for someone else. ctx is marked as the assistant's (origin.IsAssistant), so nothing Call does passes for a decision of the person's.
-	Call(ctx context.Context, c Caller, turnID string, call llm.ToolCall) (llm.ToolResult, *Action)
+	// Call runs one of Defs' tools for the turn turnID, or asks for approval instead by returning an Action with its Ref set, which Marmot shows as a card. Of that action only Ref, Stays, Open, Body, Summary, Reason, Display, Destructive and ExpiresAt are read. The result beside an action is what the model hears when the action is Open or waits for someone else. ctx is marked as the assistant's (origin.IsAssistant), so nothing Call does passes for a decision of the person's. The result says where its text came from, and one that does not is untraced. What the call may use of the conversation is in c.Holds.
+	Call(ctx context.Context, c Caller, turnID string, call llm.ToolCall) (modelconn.Result, *Action)
 	// Decide approves or rejects the action behind ref and, when that was all it waited for, returns once it has run. An error means it was not decided and leaves the card open, so a ref already decided must be refused rather than run again. A *Refusal, ErrActionClosed, ErrReauthRequired and ErrNotFound reach the person as they are.
 	Decide(ctx context.Context, c Caller, ref string, d Decision) (*ActionState, error)
 	// Undo puts back the action behind ref, which said it can be undone. For an action that Stays it may return another, shown as a card of its own, when putting it back waits for approval too. A *Refusal, ErrUndoClosed and ErrReauthRequired reach the person as they are.
@@ -49,8 +52,9 @@ type Decision struct {
 type ActionState struct {
 	// Status is pending while it waits for the person asking and waiting while it waits for someone else, then running, done, failed, stale, rejected or expired.
 	Status string
-	// Result is what the model hears of it, as data.
+	// Result is what the model hears of it, as data, and From where that came from. Unset means it cannot be traced.
 	Result    string
+	From      sensitivity.Origin
 	CanUndo   bool
 	ExpiresAt time.Time
 	DecidedAt *time.Time
@@ -81,20 +85,20 @@ func (s *Service) WithTools(t ExtraTools) *Service {
 const extraTimeout = 3 * time.Minute
 
 // extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that is Open or waits for someone else holds nothing up: the model hears the result beside it and goes on.
-func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (result llm.ToolResult, action *Action, carded bool) {
+func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (result modelconn.Result, action *Action, carded bool) {
 	c.ConversationID = convID
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
 	return s.extraCard(ctx, saveCtx, c, convID, nonce, call, r, asked, sink)
 }
 
 // extraCard holds the approval a call asked for, if it asked for one, and shows its card.
-func (s *Service) extraCard(ctx, saveCtx context.Context, c Caller, convID, nonce string, call llm.ToolCall, r llm.ToolResult, asked *Action, sink Sink) (result llm.ToolResult, action *Action, carded bool) {
+func (s *Service) extraCard(ctx, saveCtx context.Context, c Caller, convID, nonce string, call llm.ToolCall, r modelconn.Result, asked *Action, sink Sink) (result modelconn.Result, action *Action, carded bool) {
 	r.CallID = call.ID
 	if asked == nil {
 		r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
 		return r, nil, false
 	}
-	notHeld := llm.ToolResult{CallID: call.ID, Content: "the change could not be held for approval", IsError: true}
+	notHeld := toolResult(call, "the change could not be held for approval", true, byMarmot)
 	if asked.Ref == "" {
 		log.Error().Str("tool", call.Name).Msg("A tool asked for approval without a reference")
 		return notHeld, nil, false
@@ -107,17 +111,17 @@ func (s *Service) extraCard(ctx, saveCtx context.Context, c Caller, convID, nonc
 		return notHeld, nil, false
 	}
 	if !asked.Open && (!a.Stays || (st != nil && st.Status == ActionPending)) {
-		return llm.ToolResult{}, a, true
+		return modelconn.Result{}, a, true
 	}
 	if r.Content == "" {
-		r.Content = waitsForOthers
+		r.Content, r.From = waitsForOthers, byMarmot
 	}
 	r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
 	return r, nil, true
 }
 
 // meant answers a message that ExtraTools say asks for one of their tools with that tool's card and words of its own, and no model. It reports false when nothing was shown, and the message then goes to the model as any other does. What the model has not heard yet, this message and its answer included, is held for the next one.
-func (s *Service) meant(ctx context.Context, c Caller, convID string, state *claimed, turn llm.Turn, q *question, sess *session, sink Sink) bool {
+func (s *Service) meant(ctx context.Context, c Caller, convID string, state *claimed, turn modelconn.Turn, q *question, sess *session, sink Sink) bool {
 	m, ok := s.extras.(Meaner)
 	if !ok {
 		return false
@@ -132,7 +136,7 @@ func (s *Service) meant(ctx context.Context, c Caller, convID string, state *cla
 		// The person is told that the conversation runs elsewhere now when it is sent there
 		return false
 	}
-	call.ID = "meant"
+	call.ID, c.Holds = "meant", state.holds
 	s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
 	c.ConversationID = convID
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, "", call)
@@ -148,11 +152,15 @@ func (s *Service) meant(ctx context.Context, c Caller, convID string, state *cla
 		sink.Event("text", map[string]string{"text": text})
 		sink.Event("message", m)
 	}
-	pending := append(heldFrom(turn.Results), held{Content: turn.Text + "\n\n(Marmot called " + call.Name + " for this message itself, and showed the card with these words:)\n" + llm.WrapData(state.nonce, text) + "\n\n"})
+	turnID := uuid.NewString()
+	pending := append(heldFrom(turn.Results), held{
+		Content: joined(turn.Text) + "\n\n(Marmot called " + call.Name + " for this message itself, and showed the card with these words:)\n" + llm.WrapData(state.nonce, text) + "\n\n",
+		From:    label(together(ctx, fromOf(ctx, turn.Text), titleOrigin(extraAction(call.Name, asked), state.holds))),
+	})
 	if err := s.store.release(saveCtx, convID, state, state.history, pending, s.now()); err != nil {
 		log.Error().Err(err).Str("conversation", convID).Msg("Could not save the assistant's conversation")
 	}
-	if turnID, err := s.store.startTurn(saveCtx, convID, c.UserID, model, conn, s.now()); err != nil {
+	if err := s.store.startTurn(saveCtx, turnID, convID, c.UserID, model, conn, s.now()); err != nil {
 		log.Warn().Err(err).Msg("Could not record a turn of the assistant's")
 	} else if err := s.store.finishTurn(saveCtx, turnID, "done", s.now()); err != nil {
 		log.Warn().Err(err).Msg("Could not finish the assistant's turn")
@@ -220,28 +228,28 @@ func extraError(err error, a *Action, otherwise error, known ...error) error {
 	return otherwise
 }
 
-// decideExtra tells ExtraTools what the person decided and returns what the model hears of it. On an error nothing was decided.
-func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, d Decision, nonce string) (string, bool, error) {
+// decideExtra tells ExtraTools what the person decided and returns what the model hears of it and where that came from. On an error nothing was decided.
+func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, d Decision, nonce string) (string, sensitivity.Origin, bool, error) {
 	if s.extras == nil {
-		return "", false, ErrUnavailable
+		return "", untracedOrigin, false, ErrUnavailable
 	}
 	c.ConversationID = a.ConversationID
 	if digest(a.Method, a.Path, a.Body) != a.digest {
-		return "", false, ErrActionClosed
+		return "", untracedOrigin, false, ErrActionClosed
 	}
 	// Once approved, it finishes and is recorded even if the person closes the panel, within a bound of its own
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), extraTimeout)
 	defer cancel()
 	st, err := s.extras.Decide(ctx, c, a.Ref, d)
 	if err != nil {
-		return "", false, extraError(err, a, ErrUnavailable, ErrActionClosed, ErrReauthRequired, ErrNotFound)
+		return "", untracedOrigin, false, extraError(err, a, ErrUnavailable, ErrActionClosed, ErrReauthRequired, ErrNotFound)
 	}
 	if !d.Approve {
 		if !wentAhead(st) {
-			return "", true, nil
+			return "", byMarmot, true, nil
 		}
 		s.settle(ctx, a, st)
-		return tooLate + extraResult(st, nonce), st.Status == ActionFailed, nil
+		return tooLate + extraResult(st, nonce), st.origin(), st.Status == ActionFailed, nil
 	}
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_approved", map[string]any{"operation": a.Operation, "digest": a.digest})
 	if st == nil {
@@ -264,7 +272,7 @@ func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, d Decisi
 		}
 	}
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_"+a.Status, map[string]any{"operation": a.Operation, "ref": a.Ref})
-	return extraResult(st, nonce), failed, nil
+	return extraResult(st, nonce), st.origin(), failed, nil
 }
 
 // tooLate begins what the model hears of an action the person turned down or moved on from after it had gone ahead where it is kept.
@@ -284,6 +292,14 @@ func (s *Service) settle(ctx context.Context, a *Action, st *ActionState) {
 	if err := s.store.finishAction(ctx, a.ID, a.Status, 0); err != nil {
 		log.Warn().Err(err).Str("action", a.ID).Msg("Could not record how an assistant change stands")
 	}
+}
+
+// origin is where what extraResult says came from.
+func (st *ActionState) origin() sensitivity.Origin {
+	if st.Result == "" {
+		return byMarmot
+	}
+	return st.From
 }
 
 func extraResult(st *ActionState, nonce string) string {
@@ -333,9 +349,9 @@ func (s *Service) decideStaying(ctx context.Context, c Caller, a *Action, d Deci
 	}
 	s.audit(saveCtx, c.UserID, a.ConversationID, a.ID, kind, map[string]any{"operation": a.Operation, "ref": a.Ref, "status": st.Status})
 	a.follow(st)
-	content, isErr := extraResult(st, state.nonce), st.Status == ActionFailed || st.Status == ActionStale
+	content, from, isErr := extraResult(st, state.nonce), st.origin(), st.Status == ActionFailed || st.Status == ActionStale
 	if !d.Approve {
-		content, isErr = declined, true
+		content, from, isErr = declined, byMarmot, true
 	}
 	if !state.waitsOn(a.ID) {
 		// The model has moved on, and hears of it with the person's next message
@@ -347,7 +363,7 @@ func (s *Service) decideStaying(ctx context.Context, c Caller, a *Action, d Deci
 		return nil
 	}
 	s.told(saveCtx, a)
-	return s.carryOn(ctx, c, a, state, content, isErr, d.Approve, sink)
+	return s.carryOn(ctx, c, a, state, content, from, isErr, d.Approve, sink)
 }
 
 // told records what the model has now heard of an action that Stays. Its row says nothing else: how the action stands is asked where it is kept.
@@ -371,12 +387,12 @@ func toldStatus(status string) string {
 // maxStayingNoted is how many actions that Stay one message reminds the model of.
 const maxStayingNoted = 10
 
-// stayed answers for the actions of a conversation that Stay when the person writes a new message: answers has what the model hears of each it is still owed a result for, by action, and note tells it of the others that still wait and of those that ended since it last heard, so it neither asks for one twice nor speaks of it as it was.
-func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *claimed) (answers map[string]held, note string) {
+// stayed answers for the actions of a conversation that Stay when the person writes a new message: answers has what the model hears of each it is still owed a result for, by action, and note tells it of the others that still wait and of those that ended since it last heard, so it neither asks for one twice nor speaks of it as it was. waiting is the part of note that names those that wait.
+func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *claimed) (answers map[string]held, said []modelconn.Piece, waiting recap) {
 	all, err := s.store.actions(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the changes that still wait")
-		return nil, ""
+		return nil, nil, recap{}
 	}
 	all = slices.DeleteFunc(all, func(a *Action) bool { return !a.Stays })
 	states := s.states(ctx, c, all)
@@ -388,11 +404,13 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 	}
 	answers = map[string]held{}
 	var open, moved []string
+	var opened []*Action
+	movedFrom := []sensitivity.Origin{}
 	for _, a := range slices.Backward(all) {
 		st := states[a.Ref]
 		if st == nil {
 			if owed[a.ID] {
-				answers[a.ID] = held{Content: "How this change stands could not be read. It was not cancelled. Do not ask for it again."}
+				answers[a.ID] = held{Content: "How this change stands could not be read. It was not cancelled. Do not ask for it again.", From: label(byMarmot)}
 			}
 			continue
 		}
@@ -408,34 +426,37 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 		}
 		switch {
 		case owed[a.ID] && waits:
-			answers[a.ID] = held{Content: "The person wrote a new message instead of deciding. This change was not cancelled: it still waits for approval and nothing has changed yet. Do not ask for it again."}
+			answers[a.ID] = held{Content: "The person wrote a new message instead of deciding. This change was not cancelled: it still waits for approval and nothing has changed yet. Do not ask for it again.", From: label(byMarmot)}
 		case owed[a.ID]:
-			answers[a.ID] = held{Content: extraResult(st, state.nonce), IsError: st.Status == ActionFailed || st.Status == ActionStale}
+			answers[a.ID] = held{Content: extraResult(st, state.nonce), IsError: st.Status == ActionFailed || st.Status == ActionStale, From: label(st.origin())}
 		case waits:
 			open = append(open, "- "+oneLine(title))
+			opened = append(opened, a)
 			continue
 		case toldStatus(st.Status) != status || (st.UndoneAt != nil) != undone:
 			moved = append(moved, "- "+oneLine(title)+": "+truncate(oneLine(st.Result), 500))
+			movedFrom = append(movedFrom, titleOrigin(a, state.holds), st.origin())
 		default:
 			continue
 		}
 		s.told(ctx, a)
 	}
 	if len(open) > 0 {
-		note += "(These changes you asked for still wait for approval. This message did not cancel them and nothing has changed yet, so do not ask for them again:)\n" + llm.WrapData(state.nonce, strings.Join(open, "\n")) + "\n\n"
+		waiting = recap{text: strings.Join(open, "\n"), from: titles(ctx, opened, state.holds), plain: strings.TrimSpace(strings.Repeat("- "+unnamed+"\n", len(open)))}.wrapped(state.nonce)
+		said = slices.Concat(note("(These changes you asked for still wait for approval. This message did not cancel them and nothing has changed yet, so do not ask for them again:)\n"), say(waiting.text, waiting.from), note("\n\n"))
 	}
 	if len(moved) > 0 {
-		note += "(Since you last heard, these changes you asked for have moved on:)\n" + llm.WrapData(state.nonce, strings.Join(moved, "\n")) + "\n\n"
+		said = append(said, say("(Since you last heard, these changes you asked for have moved on:)\n"+llm.WrapData(state.nonce, strings.Join(moved, "\n"))+"\n\n", together(ctx, movedFrom...))...)
 	}
-	return answers, note
+	return answers, said, waiting
 }
 
 // dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there. It returns what the model hears, by action, of each that was not simply rejected: one that had gone ahead by then, and one whose outcome is not known. note tells it of those it is owed no result for, since it went on while they waited. One that Stays is left as it is.
-func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string, state *claimed, now time.Time) (told map[string]held, note string) {
+func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string, state *claimed, now time.Time) (told map[string]held, said []modelconn.Piece) {
 	actions, err := s.store.actions(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undecided changes")
-		return nil, ""
+		return nil, nil
 	}
 	told = map[string]held{}
 	for _, a := range actions {
@@ -451,25 +472,25 @@ func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string, st
 		switch {
 		case err != nil:
 			log.Warn().Err(err).Str("action", a.ID).Msg("Could not dismiss a change where it is kept")
-			told[a.ID] = held{Content: notKnown, IsError: true}
+			told[a.ID] = held{Content: notKnown, IsError: true, From: label(byMarmot)}
 		case wentAhead(st):
 			if ok, err := s.store.decide(ctx, a.ID, st.Status, now); err != nil || !ok {
 				log.Warn().Err(err).Str("action", a.ID).Msg("Could not record how an assistant change stands")
 			} else {
 				s.settle(ctx, a, st)
 			}
-			told[a.ID] = held{Content: tooLate + extraResult(st, state.nonce), IsError: st.Status == ActionFailed}
+			told[a.ID] = held{Content: tooLate + extraResult(st, state.nonce), IsError: st.Status == ActionFailed, From: label(st.origin())}
 		}
 		if state.waitsOn(a.ID) {
 			continue
 		}
 		h, ok := told[a.ID]
 		if !ok {
-			h.Content = notDecided
+			h.Content, h.From = notDecided, label(byMarmot)
 		}
-		note += aboutCard(a, h.Content, state.nonce)
+		said = append(said, say(aboutCard(a, h.Content, state.nonce), together(ctx, titleOrigin(a, state.holds), sensitivity.Origin(h.From)))...)
 	}
-	return told, note
+	return told, said
 }
 
 // notDecided is what the model hears of a change the person moved on from.

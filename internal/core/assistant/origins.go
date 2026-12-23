@@ -1,0 +1,526 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
+)
+
+// Everything a model is sent says where it came from, so the gate can tell what the model may have. It is said here or where the text is fetched, from facts and never from the text's own words. What cannot be told stays untraced, which counts as sensitive.
+
+var (
+	byMarmot       = sensitivity.Origin{Kind: sensitivity.Marmot}
+	byPerson       = sensitivity.Origin{Kind: sensitivity.Person}
+	ofCatalog      = sensitivity.Origin{Kind: sensitivity.Catalog}
+	untracedOrigin = sensitivity.Origin{}
+)
+
+// derived is the origin of text a model wrote, or that was put together, in a context that held h.
+func derived(h sensitivity.Held) sensitivity.Origin {
+	return sensitivity.Origin{Kind: sensitivity.Derived, From: h}
+}
+
+func say(text string, from sensitivity.Origin) []modelconn.Piece {
+	return []modelconn.Piece{{Text: text, From: from}}
+}
+
+func note(text string) []modelconn.Piece { return say(text, byMarmot) }
+
+func joined(pieces []modelconn.Piece) string {
+	var b strings.Builder
+	for _, p := range pieces {
+		b.WriteString(p.Text)
+	}
+	return b.String()
+}
+
+func toolResult(call llm.ToolCall, content string, isErr bool, from sensitivity.Origin) modelconn.Result {
+	return modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: content, IsError: isErr}, From: from}
+}
+
+// withoutLookup judges the origins that need nothing from the catalogue.
+var withoutLookup = sensitivity.NewClassifier(nil)
+
+// together is the origin of one text made of several. What the gate must look up in the catalogue can stand alone or beside clean text; beside anything else the whole counts as sensitive, since one origin cannot say both.
+func together(ctx context.Context, origins ...sensitivity.Origin) sensitivity.Origin {
+	held := sensitivity.Held{Class: sensitivity.Clean}
+	var lookups []sensitivity.Origin
+	for _, o := range origins {
+		if len(o.MRNs) > 0 && (o.Kind == sensitivity.Rows || o.Kind == sensitivity.Knowledge) {
+			lookups = append(lookups, o)
+			continue
+		}
+		held = held.With(withoutLookup.Classify(ctx, o))
+	}
+	if len(lookups) == 0 {
+		return derived(held)
+	}
+	first := lookups[0]
+	for _, o := range lookups[1:] {
+		if first.Kind != sensitivity.Knowledge || o.Kind != sensitivity.Knowledge {
+			held = held.With(sensitivity.Held{Class: sensitivity.Sensitive, Why: "Used several results together, which may hold sensitive data"})
+			break
+		}
+		first.MRNs = slices.Concat(first.MRNs, o.MRNs)
+	}
+	if held.Class == sensitivity.Clean {
+		return first
+	}
+	return derived(held.With(sensitivity.Held{Class: sensitivity.Sensitive, Why: held.Why}))
+}
+
+// fromOf is the origin of all pieces as one text.
+func fromOf(ctx context.Context, pieces []modelconn.Piece) sensitivity.Origin {
+	origins := make([]sensitivity.Origin, 0, len(pieces))
+	for _, p := range pieces {
+		origins = append(origins, p.From)
+	}
+	return together(ctx, origins...)
+}
+
+// clean reports whether an origin is one the gate lets through to any model without a look at the catalogue.
+func clean(ctx context.Context, o sensitivity.Origin) bool {
+	if len(o.MRNs) > 0 && (o.Kind == sensitivity.Rows || o.Kind == sensitivity.Knowledge) {
+		return false
+	}
+	return withoutLookup.Classify(ctx, o).Class == sensitivity.Clean
+}
+
+// QueryLog finds what the query log recorded of the queries the assistant ran. *dataquery's service implements it.
+type QueryLog interface {
+	ListQueries(ctx context.Context, filter dataquery.QueryFilter) ([]*dataquery.Query, int, error)
+}
+
+// SetQueryLog gives the assistant the query log, which says what a query read. Without it every query's result is untraced.
+func (s *Service) SetQueryLog(l QueryLog) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.queries = l
+}
+
+// maxLogged is how far back in a person's log of one source a query just run is looked for, past any run at the same time.
+const maxLogged = 50
+
+// queryOrigin is where the answer to a query came from, by its record in the query log, which is written before a query runs. columns are the result's.
+func (s *Service) queryOrigin(ctx context.Context, c Caller, source, statement string, columns []string, isErr bool) sensitivity.Origin {
+	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: source, Statement: statement, Columns: columns}
+	s.mu.RLock()
+	queries := s.queries
+	s.mu.RUnlock()
+	if queries == nil {
+		return from
+	}
+	found, _, err := queries.ListQueries(context.WithoutCancel(ctx), dataquery.QueryFilter{PrincipalID: c.UserID, SourceName: source, Limit: maxLogged})
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read what a query of the assistant's read, so its result counts as untraced")
+		return from
+	}
+	i := slices.IndexFunc(found, func(q *dataquery.Query) bool { return strings.TrimSpace(q.Statement) == strings.TrimSpace(statement) })
+	switch {
+	case i < 0 && isErr:
+		// A source nobody has or a call without access never got as far as the log, and says so in Marmot's words
+		return byMarmot
+	case i < 0:
+		return from
+	case isErr && found[i].Status == dataquery.StatusDenied:
+		// It never ran, so why not says nothing of what the tables hold
+		return ofCatalog
+	}
+	from.MRNs = found[i].ReferencedMRNs
+	return from
+}
+
+// entryHead is the line of read_knowledge's answer that names the entry, before anything the entry says.
+var entryHead = regexp.MustCompile(`(?m)^id: \S+ · MRN: (\S+)$`)
+
+// entryIn is the origin of an entry as read_knowledge writes it. Without the entry's MRN it is untraced.
+func entryIn(text string) sensitivity.Origin {
+	from := sensitivity.Origin{Kind: sensitivity.Knowledge}
+	if m := entryHead.FindStringSubmatch(text); m != nil {
+		from.MRNs = []string{m[1]}
+	}
+	return from
+}
+
+// catalogOrigin is where the answer of one of the catalogue's tools came from, but for query_data's. structured is the answer's structured part, where the tool gives one, and isErr says that it failed.
+func (s *Service) catalogOrigin(ctx context.Context, tool, text string, structured any, isErr bool) sensitivity.Origin {
+	if isErr && structured == nil && tool != "query_data" {
+		// Nothing was read, and why not is said in Marmot's words
+		return ofCatalog
+	}
+	switch tool {
+	case "search", "get_lineage", "list_queryable_sources", "search_knowledge", "get_my_attention":
+		return ofCatalog
+	case "read_knowledge":
+		if strings.HasPrefix(text, "# ") {
+			return entryIn(text)
+		}
+		return ofCatalog
+	case "fetch":
+		return s.fetchOrigin(ctx, structured)
+	}
+	return untracedOrigin
+}
+
+// fetchOrigin tells a knowledge entry and an agent, whose card has what its runs found, from the rest of what fetch reads.
+func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.Origin {
+	var out struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Kind string `json:"kind"`
+			Text string `json:"text"`
+		} `json:"items"`
+	}
+	raw, err := json.Marshal(structured)
+	if err != nil || json.Unmarshal(raw, &out) != nil || structured == nil {
+		return untracedOrigin
+	}
+	origins := []sensitivity.Origin{ofCatalog}
+	for _, item := range out.Items {
+		switch item.Kind {
+		case "asset", "term", "data_product", "team":
+		case "knowledge":
+			origins = append(origins, entryIn(item.Text))
+		case "agent":
+			held, err := s.store.heldByAgent(ctx, item.ID)
+			if err != nil {
+				log.Warn().Err(err).Msg("Could not read what an agent's results hold, so they count as sensitive")
+				held = sensitivity.Held{Class: sensitivity.Unknown}
+			}
+			origins = append(origins, derived(held))
+		default:
+			origins = append(origins, untracedOrigin)
+		}
+	}
+	return together(ctx, origins...)
+}
+
+// catalogRoutes are the parts of the API that say what the catalogue says.
+var catalogRoutes = []string{"assets", "glossary", "products", "docs", "lineage", "mrn", "metrics", "search"}
+
+// apiOrigin is where an operation's answer came from. path is the request's.
+func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, path string, res *apiResult) sensitivity.Origin {
+	if res == nil || len(strings.TrimSpace(string(res.Body))) == 0 {
+		return byMarmot
+	}
+	var body any
+	if json.Unmarshal(res.Body, &body) != nil {
+		return untracedOrigin
+	}
+	record := sensitivity.Origin{Kind: sensitivity.Record, Fields: append([]string{"answer of " + op.Path}, fieldsOf(body)...)}
+	if res.Status >= 400 {
+		return record
+	}
+	path, _, _ = strings.Cut(path, "?")
+	parts := strings.Split(strings.TrimPrefix(path, "/api/v1/"), "/")
+	switch {
+	case strings.HasPrefix(op.Path, "/api/v1/knowledge/entries/"):
+		return entryOrigin(ctx, tr, parts[2])
+	case op.Path == "/api/v1/knowledge/entries", strings.HasPrefix(op.Path, "/api/v1/knowledge/about/"), op.Path == "/api/v1/knowledge/kinds":
+		return ofCatalog
+	case strings.HasPrefix(op.Path, "/api/v1/assets/run-history/"):
+	case op.Path == "/api/v1/teams", op.Path == "/api/v1/teams/{id}", slices.Contains(catalogRoutes, parts[0]):
+		return ofCatalog
+	}
+	origins := []sensitivity.Origin{record}
+	if outsideText(body) {
+		origins = append(origins, untracedOrigin)
+	}
+	if slices.Contains([]string{"tasks", "task-runs", "task-proposals"}, parts[0]) {
+		held, err := s.store.heldByRuns(ctx, writtenByRuns(body, nil))
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not read what an agent's results hold, so they count as sensitive")
+			held = sensitivity.Held{Class: sensitivity.Unknown}
+		}
+		origins = append(origins, derived(held))
+	}
+	return together(ctx, origins...)
+}
+
+// entryOrigin is a knowledge entry's, which its routes name by the id of its asset.
+func entryOrigin(ctx context.Context, tr *transport, assetID string) sensitivity.Origin {
+	from := sensitivity.Origin{Kind: sensitivity.Knowledge}
+	res, err := tr.do(ctx, "GET", "/api/v1/assets/"+assetID, nil)
+	var a struct {
+		MRN string `json:"mrn"`
+	}
+	if err == nil && res.Status < 400 && json.Unmarshal(res.Body, &a) == nil && a.MRN != "" {
+		from.MRNs = []string{a.MRN}
+	}
+	return from
+}
+
+// fieldsOf is the name of every field in a JSON value, nested ones included. One that counts tokens is left out: max_tokens names no secret.
+func fieldsOf(v any) []string {
+	var out []string
+	eachObject(v, func(o map[string]any) bool {
+		for name, value := range o {
+			if _, number := value.(float64); number && strings.Contains(strings.ToLower(name), "tokens") {
+				continue
+			}
+			out = append(out, name)
+		}
+		return true
+	})
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// eachObject calls f with every object in a JSON value, outermost first, and leaves out what is inside one f returns false for.
+func eachObject(v any, f func(map[string]any) bool) {
+	switch v := v.(type) {
+	case map[string]any:
+		if f(v) {
+			for _, inner := range v {
+				eachObject(inner, f)
+			}
+		}
+	case []any:
+		for _, inner := range v {
+			eachObject(inner, f)
+		}
+	}
+}
+
+// says reports whether an object has something other than nothing at one of names.
+func hasAny(o map[string]any, names []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool {
+		switch v := o[name].(type) {
+		case string:
+			return strings.TrimSpace(v) != ""
+		case []any:
+			return len(v) > 0
+		case map[string]any:
+			return len(v) > 0
+		}
+		return false
+	})
+}
+
+// outsideFields hold text written outside Marmot: why something failed, and what a webhook or an alert sent.
+var outsideFields = []string{"error", "errors", "error_message", "last_error", "failure", "failure_reason", "logs", "output", "stderr", "trigger_detail"}
+
+func outsideText(v any) bool {
+	found := false
+	eachObject(v, func(o map[string]any) bool {
+		found = found || hasAny(o, outsideFields)
+		return !found
+	})
+	return found
+}
+
+// runFields hold what an agent's run wrote or quotes from what it read.
+var runFields = []string{"result", "excerpt", "error", "step", "steps", "summary", "reason", "queries", "knowledge", "plan", "params"}
+
+// writtenByRuns is the id of the run behind each object that has something a run wrote, or of the change it asked for, and "" for one with neither.
+func writtenByRuns(v any, ids []string) []string {
+	eachObject(v, func(o map[string]any) bool {
+		if !hasAny(o, runFields) {
+			return true
+		}
+		id, _ := o["run_id"].(string)
+		if id == "" {
+			id, _ = o["id"].(string)
+		}
+		ids = append(ids, id)
+		return false
+	})
+	return ids
+}
+
+// unrecordedRun is what an agent's results hold where nothing recorded it.
+var unrecordedRun = sensitivity.Held{Class: sensitivity.Unknown, Why: "Read what an agent wrote, and Marmot has no record of what that agent had read"}
+
+func heldOf(class, why *string) sensitivity.Held {
+	if class == nil || *class == "" {
+		return unrecordedRun
+	}
+	held := sensitivity.Held{Class: sensitivity.Class(*class).Known()}
+	if why != nil {
+		held.Why = *why
+	}
+	return held
+}
+
+// heldByRuns is what the runs with these ids held together, or that asked for the changes with these ids. Any other id counts as unknown.
+func (s *store) heldByRuns(ctx context.Context, ids []string) (sensitivity.Held, error) {
+	held := sensitivity.Held{Class: sensitivity.Clean}
+	valid := []string{}
+	for _, id := range ids {
+		if uuid.Validate(id) != nil {
+			held = held.With(unrecordedRun)
+			continue
+		}
+		valid = append(valid, id)
+	}
+	if len(valid) == 0 {
+		return held, nil
+	}
+	return s.heldBy(ctx, held, `
+		SELECT r.held_class, r.held_why FROM unnest($1::uuid[]) AS asked(id)
+		LEFT JOIN task_action_proposals p ON p.id = asked.id
+		LEFT JOIN task_runs r ON r.id = COALESCE(p.run_id, asked.id)`, valid)
+}
+
+// agentRuns is how many of an agent's latest runs count for what its card says, which has fewer.
+const agentRuns = 20
+
+func (s *store) heldByAgent(ctx context.Context, taskID string) (sensitivity.Held, error) {
+	return s.heldBy(ctx, sensitivity.Held{Class: sensitivity.Clean}, `
+		SELECT held_class, held_why FROM task_runs WHERE task_id::text = $1 ORDER BY created_at DESC LIMIT $2`, taskID, agentRuns)
+}
+
+func (s *store) heldBy(ctx context.Context, held sensitivity.Held, query string, args ...any) (sensitivity.Held, error) {
+	rows, err := s.db.Query(ctx, query, args...)
+	if err != nil {
+		return held, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var class, why *string
+		if err := rows.Scan(&class, &why); err != nil {
+			return held, err
+		}
+		held = held.With(heldOf(class, why))
+	}
+	return held, rows.Err()
+}
+
+// titleOrigin is where a change's title came from in a conversation that held h. One of ExtraTools' may be in a plugin's words.
+func titleOrigin(a *Action, h sensitivity.Held) sensitivity.Origin {
+	if a.Ref != "" && a.Operation != toolDraftAgent {
+		return untracedOrigin
+	}
+	return derived(h)
+}
+
+// unnamed stands for the title of a change where the model may not have it, which can be in a plugin's words.
+const unnamed = "(what it is is left out, because this model may not receive it)"
+
+// recap is something Marmot tells a model again of what was said and asked for, with the origin of its titles.
+type recap struct {
+	text string
+	from sensitivity.Origin
+	// plain is text without the titles that may not go everywhere.
+	plain string
+}
+
+// withoutTitles is a turn's text with the titles left out of its recaps, and false when none of them is what the model may not have. They come back with every message until something else is said or decided, so refusing them would leave the person unable to ask anything.
+func withoutTitles(ctx context.Context, text []modelconn.Piece, recaps []recap) ([]modelconn.Piece, bool) {
+	out, changed := slices.Clone(text), false
+	for i, p := range out {
+		j := slices.IndexFunc(recaps, func(r recap) bool { return r.text != "" && r.text == p.Text })
+		if j >= 0 && recaps[j].plain != p.Text && !clean(ctx, p.From) {
+			out[i], changed = modelconn.Piece{Text: recaps[j].plain, From: byMarmot}, true
+		}
+	}
+	return out, changed
+}
+
+// titles is the origin of a text that has the titles of several changes in it.
+func titles(ctx context.Context, actions []*Action, h sensitivity.Held) sensitivity.Origin {
+	origins := []sensitivity.Origin{derived(h)}
+	for _, a := range actions {
+		origins = append(origins, titleOrigin(a, h))
+	}
+	return together(ctx, origins...)
+}
+
+// label is an origin as a conversation keeps it beside what it is owed. Kind is stored by name, so a new kind never changes what an old label means.
+type label sensitivity.Origin
+
+var kindNames = map[sensitivity.Kind]string{
+	sensitivity.Marmot: "marmot", sensitivity.Person: "person", sensitivity.Catalog: "catalog", sensitivity.Rows: "rows",
+	sensitivity.Knowledge: "knowledge", sensitivity.Record: "record", sensitivity.Derived: "derived",
+}
+
+type storedLabel struct {
+	Kind      string            `json:"kind"`
+	MRNs      []string          `json:"mrns,omitempty"`
+	Source    string            `json:"source,omitempty"`
+	Statement string            `json:"statement,omitempty"`
+	Columns   []string          `json:"columns,omitempty"`
+	Fields    []string          `json:"fields,omitempty"`
+	Class     sensitivity.Class `json:"class,omitempty"`
+	Why       string            `json:"why,omitempty"`
+}
+
+func (l label) IsZero() bool { return l.Kind == sensitivity.Untraced }
+
+func (l label) MarshalJSON() ([]byte, error) {
+	return json.Marshal(storedLabel{Kind: kindNames[l.Kind], MRNs: l.MRNs, Source: l.Source, Statement: l.Statement, Columns: l.Columns, Fields: l.Fields, Class: l.From.Class, Why: l.From.Why})
+}
+
+// UnmarshalJSON reads a kind it does not know, such as one a later release wrote, as untraced.
+func (l *label) UnmarshalJSON(raw []byte) error {
+	var in storedLabel
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return err
+	}
+	*l = label{MRNs: in.MRNs, Source: in.Source, Statement: in.Statement, Columns: in.Columns, Fields: in.Fields, From: sensitivity.Held{Class: in.Class, Why: in.Why}}
+	for kind, name := range kindNames {
+		if name == in.Kind {
+			l.Kind = kind
+		}
+	}
+	return nil
+}
+
+// decisions records what the gate decided about a turn, and keeps the last for what the person is told.
+type decisions struct {
+	svc    *Service
+	caller Caller
+	convID string
+	last   modelconn.Decision
+}
+
+func (d *decisions) Decided(ctx context.Context, got modelconn.Decision) {
+	d.last = got
+	kind := map[modelconn.DecisionKind]string{
+		modelconn.DecisionAllowed: "sensitive_allowed", modelconn.DecisionSwitched: "model_switched", modelconn.DecisionRefused: "sensitive_refused",
+	}[got.Kind]
+	if kind == "" {
+		return
+	}
+	detail := map[string]any{"reason": string(got.Reason), "why": got.Why, "from": got.From.Name}
+	if got.To.ID != "" {
+		detail["to"] = got.To.Name
+	}
+	d.svc.audit(ctx, d.caller.UserID, d.convID, "", kind, detail)
+}
+
+// held is what the piece the last decision was about adds to the conversation.
+func (d *decisions) held(why string) sensitivity.Held {
+	switch d.last.Reason {
+	case modelconn.ReasonUntraced:
+		return sensitivity.Held{Class: sensitivity.UntracedText, Why: why}
+	case modelconn.ReasonUnrecorded:
+		return sensitivity.Held{Class: sensitivity.Unknown, Why: why}
+	}
+	return sensitivity.Held{Class: sensitivity.Sensitive, Why: why}
+}
+
+// moved is why the conversation goes on elsewhere, as a sentence after the notice that it does, and empty when it was not for what it holds.
+func (d *decisions) moved(move *modelconn.MoveError) string {
+	why := ""
+	switch {
+	case move != nil:
+		why = move.Why
+	case d.last.Kind == modelconn.DecisionSwitched:
+		why = d.last.Why
+	}
+	if why == "" {
+		return ""
+	}
+	return " The model before may not have what it holds now. " + strings.TrimRight(why, ".") + "."
+}

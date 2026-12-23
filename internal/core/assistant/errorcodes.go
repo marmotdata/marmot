@@ -22,4 +22,5 @@ var (
 	errNoModel         = newErrorCode(ReasonNoModel)
 	errNoDefault       = newErrorCode(ReasonNoDefault)
 	errContextTooSmall = newErrorCode("context_too_small")
+	errSensitiveData   = newErrorCode("sensitive_data")
 )

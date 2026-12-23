@@ -279,7 +279,7 @@ func TestShortenResultKeepsAWrapperWithTextAroundItWhole(t *testing.T) {
 
 // A display name can come from an identity provider, so hidden characters in the caller's name are dropped before the model reads it.
 func TestTheUserTurnDropsHiddenCharactersFromTheCallersName(t *testing.T) {
-	got := userTurn("n1", Caller{Name: "Jo\u200b Smith\u202e", Username: "jo\U000E0041"}, "hi", nil, "Monday 2 March 2026")
+	got := joined(userTurn("n1", Caller{Name: "Jo\u200b Smith\u202e", Username: "jo\U000E0041"}, say("hi", byPerson), nil, "Monday 2 March 2026"))
 	for _, r := range []rune{0x200B, 0xE0041, 0x202E} {
 		if strings.ContainsRune(got, r) {
 			t.Errorf("the user turn carries U+%04X", r)

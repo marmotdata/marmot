@@ -22,6 +22,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -142,7 +143,7 @@ func (brokerTools) Defs(context.Context, assistant.Caller) []llm.ToolDef {
 	return []llm.ToolDef{{Name: "run_action", Description: "Run a tool", Schema: map[string]any{"tool": map[string]any{"type": "string"}, "params": map[string]any{"type": "object"}}, Required: []string{"tool"}}}
 }
 
-func (b brokerTools) Call(ctx context.Context, c assistant.Caller, turnID string, call llm.ToolCall) (llm.ToolResult, *assistant.Action) {
+func (b brokerTools) Call(ctx context.Context, c assistant.Caller, turnID string, call llm.ToolCall) (modelconn.Result, *assistant.Action) {
 	var in struct {
 		Tool   string         `json:"tool"`
 		Params map[string]any `json:"params"`
@@ -150,10 +151,10 @@ func (b brokerTools) Call(ctx context.Context, c assistant.Caller, turnID string
 	_ = json.Unmarshal(call.Input, &in)
 	out, err := b.broker.Propose(ctx, actions.Request{By: c.Principal, Origin: actions.Origin(actions.OriginChatTurn, turnID), Pipeline: "prod", Tool: in.Tool, Params: in.Params})
 	if err != nil {
-		return llm.ToolResult{CallID: call.ID, Content: err.Error(), IsError: true}, nil
+		return modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: err.Error(), IsError: true}}, nil
 	}
 	p := out.Proposal
-	return llm.ToolResult{CallID: call.ID, Content: "It waits."}, &assistant.Action{Ref: p.ID, Stays: true, Summary: p.Plan.Summary, ExpiresAt: p.ExpiresAt, Display: &assistant.Display{Title: p.Plan.Summary}}
+	return modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: "It waits."}}, &assistant.Action{Ref: p.ID, Stays: true, Summary: p.Plan.Summary, ExpiresAt: p.ExpiresAt, Display: &assistant.Display{Title: p.Plan.Summary}}
 }
 
 func (b brokerTools) Decide(ctx context.Context, c assistant.Caller, ref string, d assistant.Decision) (*assistant.ActionState, error) {

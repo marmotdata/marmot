@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -24,8 +25,14 @@ const (
 	outlineRunes = 1500
 )
 
+// pastResults is what a conversation on a model holds of its lookups.
+type pastResults interface {
+	History() (json.RawMessage, error)
+	TrimResults(trim func(llm.PastResult) (string, bool))
+}
+
 // fitResults cuts the results in chat's history that do not fit: need is how many tokens the next call takes beside the history and the reply, and window the model's context.
-func fitResults(chat llm.Chat, nonce string, need, window int) {
+func fitResults(chat pastResults, nonce string, need, window int) {
 	history, err := chat.History()
 	if err != nil {
 		trimResults(chat, nonce, wholeResultsInHistory)
@@ -72,7 +79,7 @@ func textTokens(s string) int { return llm.EstimateTokens(s, nil) }
 const shortenedNote = "Call the tool again if you need the rest.]"
 
 // trimResults cuts the results in chat's history that are older than its latest keep messages of results.
-func trimResults(chat llm.Chat, nonce string, keep int) {
+func trimResults(chat pastResults, nonce string, keep int) {
 	chat.TrimResults(func(r llm.PastResult) (string, bool) {
 		if r.Age < keep {
 			return "", false

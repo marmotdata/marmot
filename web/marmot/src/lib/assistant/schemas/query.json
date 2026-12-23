@@ -53,6 +53,9 @@
 		},
 		"unit": {
 			"type": "string"
+		},
+		"withheld": {
+			"type": "boolean"
 		}
 	},
 	"definitions": {

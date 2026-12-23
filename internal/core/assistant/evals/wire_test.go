@@ -20,6 +20,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/modelconn/modelconntest"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/evals/spend"
@@ -32,6 +33,11 @@ type connected modelconn.Resolved
 
 func (c connected) Resolve(context.Context, modelconn.Purpose, string) (*modelconn.Resolved, error) {
 	return (*modelconn.Resolved)(&c), nil
+}
+
+// Open gives the model everything, since what the evals ask about is made up.
+func (c connected) Open(_ context.Context, o modelconn.Opening) (modelconn.Session, error) {
+	return modelconntest.Open((*modelconn.Resolved)(&c), o)
 }
 
 // newAssistant is the assistant on one model, answering about the Marmot at address through api.
@@ -58,8 +64,8 @@ func (a agentDrafts) Meant(ctx context.Context, c assistant.Caller, text string)
 	return a.ExtraTools.(assistant.Meaner).Meant(ctx, mayDraft(c), text)
 }
 
-func (a agentDrafts) Call(_ context.Context, _ assistant.Caller, _ string, call llm.ToolCall) (llm.ToolResult, *assistant.Action) {
-	return llm.ToolResult{CallID: call.ID}, &assistant.Action{
+func (a agentDrafts) Call(_ context.Context, _ assistant.Caller, _ string, call llm.ToolCall) (modelconn.Result, *assistant.Action) {
+	return modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID}}, &assistant.Action{
 		Ref: "agent_draft:" + uuid.NewString(), Body: call.Input, Summary: "Save an agent", Display: &assistant.Display{Title: "Save the agent", Verb: "Save agent"}, ExpiresAt: time.Now().Add(time.Hour), Say: "Here is a draft of an agent that does this. An agent is saved only when you save it, and runs only after that.",
 	}
 }

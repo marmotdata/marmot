@@ -133,7 +133,7 @@ func newWorld(t *testing.T, replies ...any) *world {
 	})
 	models := modelconn.NewService(w.db, store, nil)
 	require.NoError(t, models.AddProvided(modelconn.Provided{
-		Connection: modelconn.Connection{ID: "scripted", Name: "Scripted", Model: "scripted", ContextTokens: 200_000, ReadOnly: true},
+		Connection: modelconn.Connection{ID: "scripted", Name: "Scripted", Model: "scripted", ContextTokens: 200_000, ReadOnly: true, Location: modelconn.LocationLocal},
 		Build:      func(modelconn.Purpose) (llm.ChatModel, error) { return w.model, nil },
 	}))
 	w.api = &api{auth: authService, users: w.users, get: map[string]string{}}

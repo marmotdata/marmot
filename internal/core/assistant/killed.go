@@ -106,7 +106,7 @@ func (s *Service) ended(ctx context.Context, convID string, state *claimed, exce
 		}
 		for i := range state.held {
 			if h := &state.held[i]; h.ActionID == a.ID && h.Pending {
-				h.Content, h.IsError, h.Pending = content, a.Status != ActionDone, false
+				h.Content, h.IsError, h.Pending, h.From = content, a.Status != ActionDone, false, label(byMarmot)
 			}
 		}
 	}

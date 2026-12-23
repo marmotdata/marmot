@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // guidance holds sections a build adds to the instructions, each starting with its own heading: what the model should know of the operations, pages and kinds registered beside Marmot's own. It is set before the server runs and never after, so the prompt stays the same from turn to turn.
@@ -361,8 +364,23 @@ func pagePath(raw string) string {
 	return u.EscapedPath() + "?" + kept.Encode()
 }
 
-// userTurn is the person's message with who they are and where they are, the page part marked as data.
-func userTurn(nonce string, caller Caller, text string, page *PageContext, today string) string {
+// describedPages are the kinds of page that show what the catalogue says, so what one says of itself is the catalogue's.
+var describedPages = []string{"asset", "glossary term", "glossary", "data product", "data products", "catalog search", "home"}
+
+// from is where what is on the page came from. Its address and names are Marmot's own.
+func (p *PageContext) from() sensitivity.Origin {
+	switch {
+	case p.Detail == "":
+		return byMarmot
+	case slices.Contains(describedPages, p.Kind):
+		return ofCatalog
+	}
+	return sensitivity.Origin{From: sensitivity.Held{Why: "Used what is on the page the message was sent from"}}
+}
+
+// userTurn is what the person said with who they are and where they are, the page part marked as data. What someone else said beside it is data too, and comes before the person's own words.
+func userTurn(nonce string, caller Caller, said []modelconn.Piece, page *PageContext, today string) []modelconn.Piece {
+	var out []modelconn.Piece
 	var b strings.Builder
 	// A display name can come from an identity provider, so hidden characters are dropped before the model reads it.
 	fmt.Fprintf(&b, "(From %s, username %s, on %s", oneLine(llm.Scrub(caller.Name)), oneLine(llm.Scrub(caller.Username)), today)
@@ -370,6 +388,7 @@ func userTurn(nonce string, caller Caller, text string, page *PageContext, today
 		fmt.Fprintf(&b, ", who reads %s", oneLine(caller.Locale))
 	}
 	b.WriteString(".)\n")
+	out = append(out, modelconn.Piece{Text: b.String(), From: byPerson})
 	if page != nil && page.shows() {
 		var p strings.Builder
 		fmt.Fprintf(&p, "The page they have open: %s", page.Path)
@@ -385,14 +404,36 @@ func userTurn(nonce string, caller Caller, text string, page *PageContext, today
 		if page.Detail != "" {
 			fmt.Fprintf(&p, "\n%s", page.Detail)
 		}
-		b.WriteString(llm.WrapData(nonce, p.String()))
-		b.WriteString("\n")
+		out = append(out, modelconn.Piece{Text: llm.WrapData(nonce, p.String()) + "\n", From: page.from()})
 	}
 	if page != nil && page.Thread != nil {
-		b.WriteString(threadWords(nonce, page.Thread))
+		out = append(out, modelconn.Piece{Text: threadWords(nonce, page.Thread), From: page.Thread.from()})
 	}
-	b.WriteString(llm.PlainTags(text, llm.DataTag(nonce)))
+	for _, p := range said {
+		if p.From.Kind != sensitivity.Person {
+			out = append(out, modelconn.Piece{Text: llm.WrapData(nonce, p.Text) + "\n", From: p.From})
+		}
+	}
+	return append(out, modelconn.Piece{Text: llm.PlainTags(theirs(said), llm.DataTag(nonce)), From: byPerson})
+}
+
+// theirs is what the person wrote themselves of what was said.
+func theirs(said []modelconn.Piece) string {
+	var b strings.Builder
+	for _, p := range said {
+		if p.From.Kind == sensitivity.Person {
+			b.WriteString(p.Text)
+		}
+	}
 	return b.String()
+}
+
+// from is where a thread's words came from: only that there was one that could not be read is Marmot's own.
+func (t *Thread) from() sensitivity.Origin {
+	if t.Text == "" {
+		return byMarmot
+	}
+	return sensitivity.Origin{From: sensitivity.Held{Why: "Used what others wrote in the chat thread"}}
 }
 
 // threadWords is a thread as the model reads it.

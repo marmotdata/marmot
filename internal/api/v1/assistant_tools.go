@@ -17,6 +17,8 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/mcp"
 )
 
@@ -76,11 +78,20 @@ func toolDef(name, description string, input any) (llm.ToolDef, error) {
 	return llm.ToolDef{Name: name, Description: description, Schema: schema.Properties, Required: schema.Required}, nil
 }
 
+// listing are the tools that say what a plugin's tools are, which the catalog holds, and run none.
+var listing = []string{"find_actions", "describe_action"}
+
+// returned is where what a plugin's tool returned came from, its plan and its errors included: Marmot cannot trace it.
+var returned = sensitivity.Origin{From: sensitivity.Held{Why: "Used what a pipeline's tool returned"}}
+
 // Call runs one of the tools for a turn. A change becomes a card that stays when the person writes on, since others may be asked to approve it too.
-func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID string, call llm.ToolCall) (llm.ToolResult, *assistant.Action) {
+func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID string, call llm.ToolCall) (modelconn.Result, *assistant.Action) {
 	ctx = actions.InConversation(ctx, c.ConversationID)
 	got := p.tools.Call(ctx, c.Principal, actions.Origin(actions.OriginChatTurn, turnID), call.Name, call.Input)
-	result := llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}
+	result := modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}, From: returned}
+	if slices.Contains(listing, call.Name) {
+		result.From = sensitivity.Origin{Kind: sensitivity.Catalog}
+	}
 	if got.Change == nil {
 		return result, nil
 	}
@@ -239,7 +250,7 @@ var theirs = []string{"plan_again", "plan_changed"}
 func stateOf(a *actionsAPI.Action, undone *time.Time) *assistant.ActionState {
 	now := time.Now()
 	st := &assistant.ActionState{
-		Result: mcp.ChangeState(a.Proposal, now), CanUndo: a.Can.Undo.Allowed, ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt, UndoneAt: undone, Details: a,
+		Result: mcp.ChangeState(a.Proposal, now), From: returned, CanUndo: a.Can.Undo.Allowed, ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt, UndoneAt: undone, Details: a,
 	}
 	switch a.Status {
 	case actions.StatusPending, actions.StatusApproving:

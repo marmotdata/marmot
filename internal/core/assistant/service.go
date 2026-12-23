@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
@@ -30,6 +32,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/sqlguard"
 )
@@ -126,6 +129,8 @@ type Caller struct {
 	Via Via
 	// ConversationID is the conversation ExtraTools are asked about. The assistant sets it on what it passes them, and reads it from nobody.
 	ConversationID string
+	// Holds is what the conversation holds when one of ExtraTools' tools is called, which is what the model wrote its input from. The assistant sets it.
+	Holds sensitivity.Held
 }
 
 // SurfaceWeb is the surface of a turn from Marmot's own pages. A chat platform's is its provider's name, such as slack.
@@ -176,8 +181,10 @@ type Service struct {
 	// extras are tools from beside Marmot's API; nil offers none.
 	extras ExtraTools
 
-	mu  sync.RWMutex
-	api http.Handler
+	mu sync.RWMutex
+	// queries is where what a query read is looked up; nil leaves every result untraced.
+	queries QueryLog
+	api     http.Handler
 	// access runs the checks of the server's routes and nothing behind them
 	access http.Handler
 	// chatApprovals is whether the instance lets changes be approved from chat; nil lets none be.
@@ -357,8 +364,13 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 
 // Send adds the person's message to a conversation, starting one when id is empty, and runs the turn it starts, streaming it to sink. Changes the person has not decided on are dismissed: they wrote instead. Those that Stay go on waiting where they are kept, and the model is told so. A message that is refused, because it looks like it holds a credential or no model can answer it, is refused before anything is stored or sent.
 func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *PageContext, sink Sink) error {
+	return s.SendPieces(ctx, c, id, say(text, byPerson), page, sink)
+}
+
+// SendPieces is Send for a message that came with text of others, such as from a chat platform. What the person themselves said to Marmot is a Person piece, and only that is their message: it is what they are shown to have asked and what may ask for a tool. Every other piece reaches the model as data beside it, under its own origin.
+func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []modelconn.Piece, page *PageContext, sink Sink) error {
 	ctx = from(ctx, c)
-	text = strings.TrimSpace(text)
+	text := strings.TrimSpace(theirs(said))
 	if text == "" {
 		return fmt.Errorf("%w: write a message", ErrInvalid)
 	}
@@ -368,6 +380,7 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	if llm.CheckNoSecrets(text) != nil {
 		return ErrSecretRefused
 	}
+	said = append(beside(said), modelconn.Piece{Text: text, From: byPerson})
 	if err := s.admit(ctx, c); err != nil {
 		return err
 	}
@@ -414,29 +427,29 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 
 	// Whatever the model is still owed from its last reply goes first: the results it is waiting on, and for each undecided change, that the person wrote instead of deciding.
 	s.ended(ctx, id, state, "")
-	var results []llm.ToolResult
-	undone := s.undoneNote(ctx, id, state.nonce)
-	staying, stayNote := s.stayed(ctx, c, id, state)
+	var results []modelconn.Result
+	undone := s.undoneNote(ctx, id, state)
+	staying, stayNote, waiting := s.stayed(ctx, c, id, state)
 	dismissed, cardNote := s.dismissExtras(ctx, c, id, state, now)
 	for _, h := range state.held {
-		content, isErr := h.Content, h.IsError
 		if told, ok := staying[h.ActionID]; ok && h.Pending {
-			content, isErr = told.Content, told.IsError
+			h.Content, h.IsError, h.From = told.Content, told.IsError, told.From
 		} else if told, ok := dismissed[h.ActionID]; ok && h.Pending {
-			content, isErr = told.Content, told.IsError
+			h.Content, h.IsError, h.From = told.Content, told.IsError, told.From
 		} else if h.Pending {
-			content, isErr = notDecided, true
+			h.Content, h.IsError, h.From = notDecided, true, label(byMarmot)
 		}
 		if h.CallID == "" {
-			cardNote += content
+			cardNote = append(cardNote, modelconn.Piece{Text: h.Content, From: sensitivity.Origin(h.From)})
 			continue
 		}
-		results = append(results, llm.ToolResult{CallID: h.CallID, Content: content, IsError: isErr})
+		results = append(results, h.result())
 	}
 	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
-	turn := llm.Turn{Results: results, Text: undone + stayNote + cardNote + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
+	q.waiting = waiting
+	turn := modelconn.Turn{Results: results, Text: slices.Concat(undone, stayNote, cardNote, userTurn(state.nonce, c, said, page, now.UTC().Format("Monday 2 January 2006")))}
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
 	defer cancel()
 	// A tool a message plainly asks for gets the message alone, and one in a thread may mean what the thread says
@@ -444,6 +457,17 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 		return nil
 	}
 	return s.run(ctx, c, id, state, turn, q, sess, sink)
+}
+
+// beside is what others said of what was said, without anything that looks like a credential.
+func beside(said []modelconn.Piece) []modelconn.Piece {
+	var out []modelconn.Piece
+	for _, p := range said {
+		if p.From.Kind != sensitivity.Person && strings.TrimSpace(p.Text) != "" {
+			out = append(out, modelconn.Piece{Text: truncate(llm.RedactSecrets(p.Text), maxThread), From: p.From})
+		}
+	}
+	return out
 }
 
 // Decide approves or rejects a change the assistant asked for. Approving runs the stored request, once, as the person deciding. When it was the last change its reply waited on, the turn continues and streams to sink.
@@ -511,9 +535,9 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 	a.DecidedAt = &now
 
 	var content string
-	isErr := false
+	contentFrom, isErr := byMarmot, false
 	if a.Ref != "" {
-		content, isErr, err = s.decideExtra(ctx, c, a, d, state.nonce)
+		content, contentFrom, isErr, err = s.decideExtra(ctx, c, a, d, state.nonce)
 		if err != nil {
 			// Nothing was decided where the action is kept, so its card stays open
 			if rerr := s.store.reopen(context.WithoutCancel(ctx), a.ID); rerr != nil {
@@ -531,37 +555,37 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 		if d.By != nil {
 			by = *d.By
 		}
-		content, isErr = s.execute(ctx, by, a, state.nonce)
+		content, contentFrom, isErr = s.execute(ctx, by, a, state.nonce)
 		if d.By != nil {
-			content = madeApart(a)
+			content, contentFrom = madeApart(a), byMarmot
 		}
 	default:
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_rejected", map[string]any{"operation": a.Operation})
 		if content == "" {
 			a.Status = ActionRejected
-			content, isErr = declined, true
+			content, contentFrom, isErr = declined, byMarmot, true
 		}
 	}
-	return s.carryOn(ctx, c, a, state, content, isErr, approve, sink)
+	return s.carryOn(ctx, c, a, state, content, contentFrom, isErr, approve, sink)
 }
 
 // declined is what the model hears of a change the person turned down.
 const declined = "The person declined this change. It was not made. Do not ask for it again unless they do."
 
 // carryOn shows the person how a change they decided on ended and hands the model what it was owed for it, content, which continues the turn once no other change of the same reply waits.
-func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claimed, content string, isErr, approve bool, sink Sink) error {
+func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claimed, content string, contentFrom sensitivity.Origin, isErr, approve bool, sink Sink) error {
 	sink.Event("action", a)
 
 	if !state.waitsOn(a.ID) {
 		// The model went on while this waited, so it is owed no result and hears of it in words
-		state.held = append(state.held, held{ActionID: a.ID, Content: aboutCard(a, content, state.nonce), IsError: isErr})
+		state.held = append(state.held, held{ActionID: a.ID, Content: aboutCard(a, content, state.nonce), IsError: isErr, From: label(together(ctx, titleOrigin(a, state.holds), contentFrom))})
 	}
 	s.ended(ctx, a.ConversationID, state, a.ID)
 	waiting := false
 	for i := range state.held {
 		h := &state.held[i]
 		if h.ActionID == a.ID && h.Pending {
-			h.Content, h.IsError, h.Pending = content, isErr, false
+			h.Content, h.IsError, h.From, h.Pending = content, isErr, label(contentFrom), false
 		}
 		if h.Pending {
 			waiting = true
@@ -574,14 +598,14 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 		sink.Event("done", map[string]string{"status": "waiting"})
 		return nil
 	}
-	results := make([]llm.ToolResult, 0, len(state.held))
-	note := ""
+	results := make([]modelconn.Result, 0, len(state.held))
+	var said []modelconn.Piece
 	for _, h := range state.held {
 		if h.CallID == "" {
-			note += h.Content
+			said = append(said, modelconn.Piece{Text: h.Content, From: sensitivity.Origin(h.From)})
 			continue
 		}
-		results = append(results, llm.ToolResult{CallID: h.CallID, Content: h.Content, IsError: h.IsError})
+		results = append(results, h.result())
 	}
 	if !approve {
 		// A rejection stands without a model call of its own. When there is no room for one, the model hears of it with the next message.
@@ -610,8 +634,7 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 		return nil //nolint:nilerr // the decision was made and recorded; only the model's reply waits
 	}
 	defer sess.cat.close()
-	state.held = nil
-	return s.run(ctx, c, a.ConversationID, state, llm.Turn{Results: results, Text: note}, nil, sess, sink)
+	return s.run(ctx, c, a.ConversationID, state, modelconn.Turn{Results: results, Text: said}, nil, sess, sink)
 }
 
 // undoWindow is how long after a change runs it can be undone. Past it, what the undo would put back may well have changed since.
@@ -708,16 +731,16 @@ func (s *Service) refreshUndo(ctx context.Context, tr *transport, a *Action) {
 }
 
 // undoneNote tells the model which of its changes the person undid since it last answered, which its history does not show: gpt-oss went on saying a tag was there after its undo.
-func (s *Service) undoneNote(ctx context.Context, convID, nonce string) string {
+func (s *Service) undoneNote(ctx context.Context, convID string, state *claimed) []modelconn.Piece {
 	undone, err := s.store.undoneSince(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undone changes")
-		return ""
+		return nil
 	}
 	if len(undone) == 0 {
-		return ""
+		return nil
 	}
-	return "(Since your last reply the person undid these changes, so they no longer hold:)\n" + llm.WrapData(nonce, strings.Join(undone, "\n")) + "\n\n"
+	return say("(Since your last reply the person undid these changes, so they no longer hold:)\n"+llm.WrapData(state.nonce, strings.Join(undone, "\n"))+"\n\n", derived(state.holds))
 }
 
 // admit checks the person's rate and the instance's limits.
@@ -738,12 +761,12 @@ func (s *Service) admit(ctx context.Context, c Caller) error {
 }
 
 // execute runs an approved change exactly as it was stored and shown. What the API answered reaches the model wrapped as data under nonce, as every read does, and only Marmot's own notes stay outside the wrapper.
-func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string) (string, bool) {
+func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string) (string, sensitivity.Origin, bool) {
 	if digest(a.Method, a.Path, a.Body) != a.digest {
 		_ = s.store.finishAction(ctx, a.ID, ActionFailed, 0) //nolint:errcheck // the refusal below is what matters
 		a.Status = ActionFailed
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_refused", map[string]any{"reason": "digest mismatch"})
-		return "The change could not be made: it no longer matches what the person approved.", true
+		return "The change could not be made: it no longer matches what the person approved.", byMarmot, true
 	}
 	var body []byte
 	if len(a.Body) > 0 {
@@ -770,12 +793,16 @@ func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string
 	a.Status, a.ResponseStatus = status, &code
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_"+status, map[string]any{"operation": a.Operation, "method": a.Method, "path": a.Path, "status": code})
 	if err != nil {
-		return "The change failed:\n" + llm.WrapData(nonce, err.Error()), true
+		return "The change failed:\n" + llm.WrapData(nonce, err.Error()), byMarmot, true
+	}
+	from := untracedOrigin
+	if ops, _, err := Operations(); err == nil && ops[a.Operation] != nil {
+		from = s.apiOrigin(ctx, tr, ops[a.Operation], a.Path, res)
 	}
 	if note, ok := shownInPlace[a.Operation]; ok && status == ActionDone {
-		return llm.WrapData(nonce, describeResult(res)) + "\n" + note, false
+		return llm.WrapData(nonce, describeResult(res)) + "\n" + note, from, false
 	}
-	return llm.WrapData(nonce, describeResult(res)), res.Status >= 400
+	return llm.WrapData(nonce, describeResult(res)), from, res.Status >= 400
 }
 
 // noAccess is what the model hears when it asks for a change the person's account may not make.
@@ -794,16 +821,25 @@ type question struct {
 	page *PageContext
 	// messageID is the stored message it was written in.
 	messageID int64
+	// waiting is the part of its turn that names the changes that still wait.
+	waiting recap
 }
 
 // run drives the model through one turn: replies, tool calls and their results, until it answers, asks for changes, or a limit ends it. A turn the person started with q names what may fit their message, and when its first answer comes without a tool call although the message is about Marmot, the model is asked once to look first. That answer is held back until then, so a retried answer is never shown twice.
-func (s *Service) run(ctx context.Context, c Caller, convID string, state *claimed, turn llm.Turn, q *question, sess *session, sink Sink) error {
+func (s *Service) run(ctx context.Context, c Caller, convID string, state *claimed, turn modelconn.Turn, q *question, sess *session, sink Sink) error {
+	return s.runOn(ctx, c, convID, state, turn, q, sess, uuid.NewString(), nil, sink)
+}
+
+// runOn is run for the turn turnID. moved is why the turn begins again on another connection, and nil the first time.
+func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *claimed, turn modelconn.Turn, q *question, sess *session, turnID string, moved *modelconn.MoveError, sink Sink) error {
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
 	defer cancel()
 	// Saving must outlive a person closing the panel mid-turn.
 	saveCtx := context.WithoutCancel(ctx)
 
 	cat, tr, byName, tools := sess.cat, sess.tr, sess.byName, sess.tools
+	// began and kept are what a turn that is not answered goes back to
+	began, kept := turn, *state
 	var (
 		check   *selfCheck
 		matches []*candidate
@@ -811,59 +847,90 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	if q != nil {
 		var lexical bool
 		matches, lexical = match(q.text, q.page, func(name string) bool { return cat.has(name) || ownTool(name) || sess.extra[name] })
-		turn.Text += hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions])
+		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions])
 		if s.docs != nil {
-			turn.Text += howToNote(q.text, s.cfg.DocsEdition)
+			hints += howToNote(q.text, s.cfg.DocsEdition)
 		}
+		turn.Text = slices.Concat(turn.Text, note(hints))
 		check = newSelfCheck(q.text, matches, lexical)
 	}
 	// A question that asks for a figure from the data is answered by a query: a model that gives up after finding nothing is asked once to look again
 	dataTurn := q != nil && cat.has("query_data") && asksForData(q.text, matches)
 	checker := newCallChecker(tools)
-	model, conn := sess.res.Model.Name(), sess.res.Connection
-	// owed is what the turn started with, to hold again if a conversation carried over is never answered
-	owed, carried, before := turn.Results, false, ""
+	var before recap
+	carried := false
 	if string(bytes.TrimSpace(state.history)) == "[]" {
 		// A conversation starts with an empty history, which is no other model's
 		state.history = nil
 	}
-	chat, err := sess.res.Model.Chat(cacheScope(state.nonce), sess.system, tools, state.history)
-	foreign := errors.Is(err, llm.ErrForeignHistory)
-	told, merr := s.store.movedConnection(saveCtx, convID, conn)
-	if merr != nil {
-		// Without knowing where the conversation ran last, it is not sent anywhere
+	decided := &decisions{svc: s, caller: c, convID: convID}
+	opening := modelconn.Opening{
+		Use: modelconn.UseChat, Run: sess.res.Connection.ID, Subject: modelconn.Subject{UserID: c.UserID, ConversationID: convID, TurnID: turnID},
+		System: note(sess.system), Tools: tools, Scope: cacheScope(state.nonce), History: state.history, Holds: state.holds, Log: decided,
+	}
+	// giveUp leaves the conversation as it was for the next message
+	giveUp := func(err error) error {
+		*state = kept
 		s.releaseQuietly(saveCtx, convID, state)
-		return merr
+		if moved != nil {
+			if ferr := s.store.finishTurn(saveCtx, turnID, "failed", s.now()); ferr != nil {
+				log.Warn().Err(ferr).Msg("Could not finish the assistant's turn")
+			}
+		}
+		if !errors.Is(err, modelconn.ErrSensitiveData) {
+			return err
+		}
+		s.refused(ctx, saveCtx, c, convID, sess, modelconn.ExplainRefusal(err, mayManageModels(c)), sink)
+		sink.Event("done", map[string]string{"status": "failed"})
+		return nil
 	}
-	if told && (err == nil || foreign) {
-		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign), sink)
-	}
+	chat, err := s.models.Open(saveCtx, opening)
+	foreign := errors.Is(err, llm.ErrForeignHistory)
 	if foreign {
-		chat, turn, before, err = s.carryOver(saveCtx, convID, state, sess, turn, q, told, sink)
+		chat, turn, err = s.startAnew(saveCtx, opening, state, turn)
 		carried = true
 	}
 	if err != nil {
-		s.releaseQuietly(saveCtx, convID, state)
-		return err
+		return giveUp(err)
+	}
+	defer chat.Close(saveCtx)
+	sess.chat = chat
+	model, conn := sess.model(), sess.conn()
+	told, err := s.store.movedConnection(saveCtx, convID, conn)
+	if err != nil {
+		// Without knowing where the conversation ran last, it is not sent anywhere
+		return giveUp(err)
+	}
+	if told {
+		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign)+decided.moved(moved), sink)
+	}
+	if foreign {
+		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told, sink); err != nil {
+			return giveUp(err)
+		}
 	}
 	if q != nil && !carried {
 		// A turn that was stopped or failed is not in the history its model kept
-		missed, uerr := s.unanswered(saveCtx, convID, q.messageID)
+		missed, uerr := s.unanswered(saveCtx, convID, q.messageID, state.holds)
 		if uerr != nil {
 			log.Warn().Err(uerr).Str("conversation", convID).Msg("Could not read what went unanswered")
-		} else if missed != "" {
-			before = llm.WrapData(state.nonce, missed)
-			turn.Text = unansweredNote + before + "\n\n" + turn.Text
+		} else if missed.text != "" {
+			before = missed.wrapped(state.nonce)
+			turn.Text = slices.Concat(note(unansweredNote), say(before.text, before.from), note("\n\n"), turn.Text)
 		}
 	}
 	// Another model of the same protocol reads the history as it is. A server that will not take what another model wrote in it is tried once more from what the person can see
-	moved := !carried && s.store.movedModel(saveCtx, convID, conn, model)
-	turnID, err := s.store.startTurn(saveCtx, convID, c.UserID, model, conn, s.now())
-	if err != nil {
-		s.releaseQuietly(saveCtx, convID, state)
-		return err
+	untried := !carried && s.store.movedModel(saveCtx, convID, conn, model)
+	if err := s.store.startTurn(saveCtx, turnID, convID, c.UserID, model, conn, s.now()); err != nil {
+		return giveUp(err)
 	}
-	sink.Event("turn", map[string]string{"id": turnID, "model": model, "connection": conn.Name})
+	where := map[string]string{"model": model, "connection": conn.Name}
+	if conn.Location != "" {
+		where["location"] = string(conn.Location)
+	}
+	started := maps.Clone(where)
+	started["id"] = turnID
+	sink.Event("turn", started)
 
 	var (
 		used    int64
@@ -900,8 +967,11 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		first stoodBy
 		// again is what is wrong with an answer that came beside a call, which the model hears with the call's result
 		again string
+		// sent is how many of the turn's queries the model has the result of, and asked for a change once a tool that may make one was called
+		sent  int
+		acted bool
 	)
-	rv, err := s.reviewOf(saveCtx, convID, q, chat, turn, before)
+	rv, err := s.reviewOf(saveCtx, convID, q, chat, turn, before.text)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read what the conversation has said")
 	}
@@ -911,16 +981,19 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	rows.asked, rows.read, rows.now = rv.asked, rv.read, s.now()
 	rv.nonce, rv.unread = state.nonce, sync.OnceValue(func() string { return rows.everyTable(ctx, tr) })
 	if rv.withheldBefore {
-		turn.Text = answerWithheld + turn.Text
+		turn.Text = slices.Concat(note(answerWithheld), turn.Text)
 	}
 	// said is a reply as it is shown and stored, with the model that wrote it and what to know of its figures
 	said := func(text string, itsOwn bool) map[string]string {
-		body := map[string]string{"text": text, "model": model, "connection": conn.Name}
+		body := maps.Clone(where)
+		body["text"] = text
 		if figures := rv.invented(text); itsOwn && len(figures) > 0 {
 			body["text"], body[untracedKey] = text+"\n\n"+untraced(figures), strings.Join(figures, "\n")
 		}
 		return body
 	}
+	// ours is what Marmot says to the model of its own reply or of what the conversation holds, so it adds nothing to that
+	ours := func(text string) modelconn.Turn { return modelconn.Turn{Text: say(text, derived(chat.Holds()))} }
 	// overhead is what every call sends and leaves room for beside the conversation
 	overhead := llm.EstimateTokens(sess.system, tools) + modelconn.ReplyTokens(conn)
 	for step := 0; ; step++ {
@@ -949,7 +1022,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			written.Reset()
 			shown, g = 0, gate{review: rv}
 		}
-		reply, err := chat.SendStream(llm.WithTakeBack(ctx, takeBack), turn, func(t string) {
+		reply, err := chat.Send(llm.WithTakeBack(ctx, takeBack), turn, func(t string) {
 			written.WriteString(t)
 			if !hold {
 				show(g.clear(written.String()))
@@ -958,15 +1031,62 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		if spent := (llm.TokenUsage{}).Plus(llm.Broken(err)...); spent != (llm.TokenUsage{}) {
 			used += s.count(saveCtx, turnID, spent)
 		}
-		if err != nil && moved && refusesRequest(err) {
-			moved = false
-			log.Info().Err(err).Str("conversation", convID).Msg("The assistant's new model did not take the conversation's history")
-			next, first, seen, cerr := s.carryOver(saveCtx, convID, state, sess, turn, q, told, sink)
-			if cerr == nil {
-				chat, turn, carried = next, first, true
-				rv.read.answered(seen)
+		if err != nil {
+			state.holds = state.holds.With(chat.Holds())
+		}
+		var (
+			move    *modelconn.MoveError
+			refusal *modelconn.RefusedError
+		)
+		if errors.As(err, &move) {
+			state.holds = state.holds.With(decided.held(move.Why))
+			res, rerr := s.models.Resolve(saveCtx, modelconn.PurposeChat, move.To.ID)
+			if !acted && moved == nil && rerr == nil {
+				// The person's message is asked again there, and that model looks things up for itself
+				holds := state.holds
+				*state = kept
+				state.holds, sess.res, sess.chat = holds, res, nil
+				return s.runOn(ctx, c, convID, state, began, q, sess, turnID, move, sink)
+			}
+			status, pending = "failed", heldFrom(turn.Results)
+			s.refused(ctx, saveCtx, c, convID, sess, movesOn(conn, move), sink)
+			break
+		}
+		if errors.As(err, &refusal) {
+			recaps := []recap{before}
+			if q != nil {
+				recaps = append(recaps, q.waiting)
+			}
+			if text, ok := withoutTitles(ctx, turn.Text, recaps); ok {
+				turn.Text = text
 				continue
 			}
+			status = "failed"
+			text := modelconn.ExplainRefusal(err, mayManageModels(c))
+			for _, card := range rows.cards[sent:] {
+				card.Withheld = true
+			}
+			if sent < len(rows.cards) {
+				text = ranAnyway + text
+			}
+			s.refused(ctx, saveCtx, c, convID, sess, text, sink)
+			// Nothing of the turn stays, so the conversation is as clean as it was before it
+			chat, state.nonce, pending = nil, kept.nonce, withheldFrom(ctx, began.Results)
+			break
+		}
+		if err != nil && untried && refusesRequest(err) {
+			untried = false
+			log.Info().Err(err).Str("conversation", convID).Msg("The assistant's new model did not take the conversation's history")
+			next, first, cerr := s.startAnew(saveCtx, opening, state, turn)
+			if cerr == nil {
+				defer next.Close(saveCtx)
+				chat, sess.chat, carried, rv.nonce = next, next, true, state.nonce
+				if turn, before, cerr = s.carryOver(saveCtx, convID, state, first, q, told, sink); cerr == nil {
+					rv.read.answered(before.text)
+					continue
+				}
+			}
+			log.Warn().Err(cerr).Str("conversation", convID).Msg("Could not carry the conversation over")
 		}
 		if err != nil && !garbled && ctx.Err() == nil && llm.UnreadableCall(err) {
 			// Sent the same again it writes the same, so it is told
@@ -974,7 +1094,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			if !hold && shown > 0 {
 				sink.Event("retract", map[string]string{})
 			}
-			turn.Text = llm.CallAgain + turn.Text
+			turn.Text = slices.Concat(note(llm.CallAgain), turn.Text)
 			continue
 		}
 		if err != nil {
@@ -992,7 +1112,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			pending = heldFrom(turn.Results)
 			if carried && !replied {
 				// Nothing was answered, so the history the last model kept stays for the next message to carry over
-				chat, pending = nil, heldFrom(owed)
+				chat, state.nonce, pending = nil, kept.nonce, heldFrom(began.Results)
 			}
 			switch {
 			case errors.Is(ctx.Err(), context.Canceled):
@@ -1014,7 +1134,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			break
 		}
-		moved, replied, garbled = false, true, false
+		untried, replied, garbled, sent = false, true, false, len(rows.cards)
 		used += s.count(saveCtx, turnID, reply.Usage.Plus(reply.Broken...))
 		if reply.Stop == llm.StopMaxTokens {
 			// Nothing it asked for has run, so it can be asked again
@@ -1024,7 +1144,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			if !cutOff {
 				cutOff = true
-				turn = llm.Turn{Results: unrun, Text: shorter}
+				turn = modelconn.Turn{Results: unrun, Text: note(shorter)}
 				continue
 			}
 			if len(unrun) > 0 || strings.TrimSpace(reply.Text) == "" {
@@ -1057,9 +1177,10 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				toolCalls++
 				called, last = true, wrote.Name
 				r, _ := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, wrote, rows, sink)
-				rv.ran(wrote, r)
+				rv.ran(wrote, r.ToolResult)
 				looked = looked || !r.IsError && wrote.Name != "search"
-				turn = llm.Turn{Text: ranWritten(wrote, r.Content)}
+				turn = modelconn.Turn{Text: say(ranWritten(wrote, r.Content), r.From)}
+				acted = acted || sess.extra[wrote.Name] && !readsOnly(wrote.Name)
 				continue
 			}
 			if written && nudged {
@@ -1073,7 +1194,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			called, pressed, nudged = true, false, false
 		} else if check != nil && !called && !nudged && reply.Stop == llm.StopEnd && (leaked || check.about) {
 			nudged = true
-			turn = llm.Turn{Text: check.nudge(leaked)}
+			turn = ours(check.nudge(leaked))
 			continue
 		}
 		// gpt-oss ended a turn it had looked things up in with {"query":"postAssetsTagsID"}, the input of the call it meant to make: it is asked once to make the call
@@ -1091,7 +1212,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			if again == nil {
 				again = &selfCheck{}
 			}
-			turn = llm.Turn{Text: again.nudge(true)}
+			turn = ours(again.nudge(true))
 			continue
 		}
 		// Text beside a lookup was written before the model saw what it found, such as "Now I'll query the costs": it is not the answer, and the panel drops what it streamed of it
@@ -1109,7 +1230,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				if !hold {
 					sink.Event("retract", map[string]string{})
 				}
-				turn = llm.Turn{Text: groundAgain(paths)}
+				turn = ours(groundAgain(paths))
 				continue
 			}
 		}
@@ -1119,7 +1240,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			if !hold {
 				sink.Event("retract", map[string]string{})
 			}
-			turn = llm.Turn{Text: runIt}
+			turn = ours(runIt)
 			continue
 		}
 		// An answer nothing read holds up is asked for again once (review.go)
@@ -1151,7 +1272,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 						first.keep(text, rv.cards())
 					}
 					rv.tell(f, text)
-					turn = llm.Turn{Text: problem}
+					turn = ours(problem)
 					continue
 				default:
 					rv.tell(f, text)
@@ -1208,13 +1329,13 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			// A model can end a turn it spent looking things up with nothing for the person, its reasoning alone, as gpt-oss does; it is asked once for the answer. Claude writes its answer beside show_items and then ends with nothing to add, which is a finished answer
 			if reply.Stop == llm.StopEnd && text == "" && !leaked && called && !pressed && len(answer) == 0 {
 				pressed = true
-				turn = llm.Turn{Text: answerNow}
+				turn = ours(answerNow)
 				continue
 			}
 			// Both models gave up on a figure after searches that found nothing, though a table held it. Their reply stays shown; a reply that asks the person something is left alone
 			if dataTurn && !dataAsked && reply.Stop == llm.StopEnd && text != "" && !leaked && rows.searches > 0 && !rows.found && !looked && !asksBack(text) {
 				dataAsked = true
-				turn = llm.Turn{Text: queryFirst}
+				turn = ours(queryFirst)
 				continue
 			}
 			if reply.Stop == llm.StopMaxTokens {
@@ -1237,33 +1358,34 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			break
 		}
 
-		var results []llm.ToolResult
+		var results []modelconn.Result
 		var asked []held
 		for _, call := range reply.Calls {
 			// Qwen sent some calls with no input at all: nothing runs, and the model hears what the call left out
 			if missing := missingInput(tools, call); len(missing) > 0 {
-				results = append(results, llm.ToolResult{CallID: call.ID, Content: fmt.Sprintf("Your call to %s had no %s, which it needs, so nothing ran. Make the call again with them.", call.Name, strings.Join(missing, " or ")) + checker.shapes(call), IsError: true})
+				results = append(results, toolResult(call, fmt.Sprintf("Your call to %s had no %s, which it needs, so nothing ran. Make the call again with them.", call.Name, strings.Join(missing, " or "))+checker.shapes(call), true, byMarmot))
 				continue
 			}
 			call, note := checker.fitted(call)
 			if problems := checker.problems(call); len(problems) > 0 {
-				results = append(results, llm.ToolResult{CallID: call.ID, Content: misfit(call.Name, problems) + checker.shapes(call), IsError: true})
+				results = append(results, toolResult(call, misfit(call.Name, problems)+checker.shapes(call), true, byMarmot))
 				continue
 			}
 			if key := rv.read.madeUpKey(call); key != "" {
-				results = append(results, llm.ToolResult{CallID: call.ID, Content: madeUpNote(key), IsError: true})
+				results = append(results, toolResult(call, madeUpNote(key), true, byMarmot))
 				continue
 			}
 			last = call.Name
 			// Past the cap, a lookup is not run and the model is told to answer with what it has; offering a page or showing rows still works
 			if !presentational(call.Name) {
 				if toolCalls >= s.cfg.MaxToolCalls {
-					results = append(results, llm.ToolResult{CallID: call.ID, Content: capReached(s.cfg.MaxToolCalls), IsError: true})
+					results = append(results, toolResult(call, capReached(s.cfg.MaxToolCalls), true, byMarmot))
 					continue
 				}
 				toolCalls++
 			}
 			r, action := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, call, rows, sink)
+			acted = acted || sess.extra[call.Name] && !readsOnly(call.Name)
 			// Any read that answered counts as looking: a fetch, lineage, knowledge, the docs, a query or an API read. A catalogue search counts once it finds something
 			if action == nil && !r.IsError && call.Name != "search" && !presentational(call.Name) {
 				looked = true
@@ -1272,9 +1394,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				asked = append(asked, held{CallID: call.ID, ActionID: action.ID, Pending: true})
 				continue
 			}
-			rv.ran(call, r)
+			rv.ran(call, r.ToolResult)
 			tried = tried || call.Name == "query_data"
-			r.Content += note + rv.tablesInstead(call, r)
+			r.Content += note + rv.tablesInstead(call, r.ToolResult)
 			rv.changed = rv.changed || sess.extra[call.Name] && !r.IsError && !readsOnly(call.Name)
 			results = append(results, r)
 		}
@@ -1293,11 +1415,12 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			break
 		}
-		turn = llm.Turn{Results: results, Text: again}
+		turn = ours(again)
+		turn.Results = results
 		again = ""
 		if toolCalls >= s.cfg.MaxToolCalls && !capped {
 			capped = true
-			turn.Text = strings.TrimSpace(turn.Text + "\n\n" + capReached(s.cfg.MaxToolCalls))
+			turn.Text = ours(strings.TrimSpace(joined(turn.Text) + "\n\n" + capReached(s.cfg.MaxToolCalls))).Text
 		}
 	}
 
@@ -1335,6 +1458,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	// A turn waiting for approval carries on from where it stopped; any other is over, and the next sends what it read only in part
 	history := state.history
 	if chat != nil {
+		state.holds = state.holds.With(chat.Holds())
 		if status != "waiting" {
 			trimResults(chat, state.nonce, 0)
 		}
@@ -1383,8 +1507,8 @@ func offersPage(text string) bool {
 }
 
 // turnTokens is about how many tokens a turn takes.
-func turnTokens(t llm.Turn) int {
-	n := textTokens(t.Text)
+func turnTokens(t modelconn.Turn) int {
+	n := textTokens(joined(t.Text))
 	for _, r := range t.Results {
 		n += textTokens(r.Content)
 	}
@@ -1409,7 +1533,7 @@ func (s *Service) count(ctx context.Context, turnID string, u llm.TokenUsage) in
 }
 
 // reviewOf is what a turn's answers are held to, from what the conversation has read and done so far. A turn that carries on after a decision starts from its results.
-func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat llm.Chat, turn llm.Turn, before string) (*review, error) {
+func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat pastResults, turn modelconn.Turn, before string) (*review, error) {
 	r := &review{read: &evidence{}, told: map[fault]bool{}}
 	msgs, err := s.store.messages(ctx, convID)
 	if err != nil {
@@ -1556,10 +1680,10 @@ const unreadableTwice = "The model twice asked for a lookup in a form its own se
 const shorter = "Your last reply reached the most you may write at once and was cut off, so the person has not seen it and nothing in it ran. Think briefly, then make one call or answer in a few sentences."
 
 // notRun answers the calls of a reply that was cut off, since every call in a history needs an answer.
-func notRun(calls []llm.ToolCall) []llm.ToolResult {
-	out := make([]llm.ToolResult, 0, len(calls))
+func notRun(calls []llm.ToolCall) []modelconn.Result {
+	out := make([]modelconn.Result, 0, len(calls))
 	for _, call := range calls {
-		out = append(out, llm.ToolResult{CallID: call.ID, Content: "Nothing ran: the reply was cut off.", IsError: true})
+		out = append(out, toolResult(call, "Nothing ran: the reply was cut off.", true, byMarmot))
 	}
 	return out
 }
@@ -1587,10 +1711,10 @@ func cacheScope(secret string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func heldFrom(results []llm.ToolResult) []held {
+func heldFrom(results []modelconn.Result) []held {
 	out := make([]held, 0, len(results))
 	for _, r := range results {
-		out = append(out, held{CallID: r.CallID, Content: r.Content, IsError: r.IsError})
+		out = append(out, held{CallID: r.CallID, Content: r.Content, IsError: r.IsError, From: label(r.From)})
 	}
 	return out
 }
@@ -1612,13 +1736,47 @@ func (s *Service) errorMessage(ctx context.Context, convID string, code errorCod
 	}
 }
 
+// ranAnyway comes before why a query's result was not sent to the model.
+const ranAnyway = "Marmot ran the query and shows its result below. "
+
+// movesOn is what the person reads when a turn that may have asked for a change already cannot go on where it began.
+func movesOn(from modelconn.Connection, move *modelconn.MoveError) string {
+	return fmt.Sprintf("Marmot did not send what it found to %s. %s. The conversation goes on with %s, so ask again for the rest.", from.Name, strings.TrimRight(move.Why, "."), move.To.Name)
+}
+
+func mayManageModels(c Caller) bool {
+	return c.Principal != nil && c.Principal.HasPermission("models", "manage")
+}
+
+// refused says why something was not sent to the model, and offers whoever may change that the page to do it on.
+func (s *Service) refused(ctx, saveCtx context.Context, c Caller, convID string, sess *session, why string, sink Sink) {
+	s.errorMessage(saveCtx, convID, errSensitiveData, sink, why)
+	if mayManageModels(c) {
+		s.offerPage(ctx, saveCtx, convID, sess.tr, modelsPage, "Models in Settings", sink)
+	}
+}
+
+// notSent is what the model hears in place of a result it may not have.
+const notSent = "This result was not sent to you, because this model may not receive what it may hold. Say so if the person asks about it."
+
+// withheldFrom is what the model is still owed after a refusal. What it may not have is not kept for it, or every later message would be refused for it too.
+func withheldFrom(ctx context.Context, results []modelconn.Result) []held {
+	out := heldFrom(results)
+	for i := range out {
+		if !clean(ctx, sensitivity.Origin(out[i].From)) {
+			out[i].Content, out[i].From = notSent, label(byMarmot)
+		}
+	}
+	return out
+}
+
 // modelsPage is where an administrator connects models and tests them.
 const modelsPage = "/settings/models"
 
 // modelFailed says why the model did not answer, in the words of its connection's test. Someone who manages models is offered the page to put it right; anyone else is told whom to ask, and nothing of the connection.
 func (s *Service) modelFailed(ctx, saveCtx context.Context, c Caller, convID string, sess *session, err error, sink Sink) {
-	manages := c.Principal != nil && c.Principal.HasPermission("models", "manage")
-	s.errorMessage(saveCtx, convID, errModelFailed, sink, modelconn.Explain(sess.res.Connection, err, manages))
+	manages := mayManageModels(c)
+	s.errorMessage(saveCtx, convID, errModelFailed, sink, modelconn.Explain(sess.conn(), err, manages))
 	if manages {
 		s.offerPage(ctx, saveCtx, convID, sess.tr, modelsPage, "Models in Settings", sink)
 	}
@@ -1671,11 +1829,11 @@ func catalogDefs(cat *catalog) []llm.ToolDef {
 }
 
 // tool runs one tool call. A change is not run: it becomes an action for the person to decide, returned instead of a result.
-func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, turnID string, sess *session, call llm.ToolCall, rows *turnRows, sink Sink) (llm.ToolResult, *Action) {
+func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, turnID string, sess *session, call llm.ToolCall, rows *turnRows, sink Sink) (modelconn.Result, *Action) {
 	cat, tr := sess.cat, sess.tr
-	fail := func(msg string) (llm.ToolResult, *Action) {
+	fail := func(msg string) (modelconn.Result, *Action) {
 		// It can quote the call or the server, and may not pass for the tag round data
-		return llm.ToolResult{CallID: call.ID, Content: llm.PlainTags(msg, llm.DataTag(nonce)), IsError: true}, nil
+		return toolResult(call, llm.PlainTags(msg, llm.DataTag(nonce)), true, byMarmot), nil
 	}
 	// failure is why the call did not do what it was made for, for the person to read on its step
 	failure := ""
@@ -1705,7 +1863,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if strings.TrimSpace(q) == "" {
 			return fail("query is required: what you want to do, or an operation's name")
 		}
-		return llm.ToolResult{CallID: call.ID, Content: findOperations(q)}, nil
+		return toolResult(call, findOperations(q), false, byMarmot), nil
 
 	case call.Name == toolNavigate:
 		var in struct {
@@ -1725,7 +1883,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		rows.navigated = append(rows.navigated, path)
 		s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
-		return llm.ToolResult{CallID: call.ID, Content: "The link is shown to the person."}, nil
+		return toolResult(call, "The link is shown to the person.", false, byMarmot), nil
 
 	case call.Name == toolDiscover:
 		var in discoverInput
@@ -1745,7 +1903,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if note != "" {
 			msg += " " + note
 		}
-		return llm.ToolResult{CallID: call.ID, Content: msg}, nil
+		return toolResult(call, msg, false, byMarmot), nil
 
 	case call.Name == toolDocs || call.Name == toolDocsPage:
 		if s.docs == nil {
@@ -1763,7 +1921,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				return fail("query is required: what the person wants to know, in a few words")
 			}
 			step(call.Name, "ok")
-			return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, withAddress(docsHits(s.docs.Search(in.Query, maxDocsHits), s.cfg.DocsEdition), s.address))}, nil
+			return toolResult(call, llm.WrapData(nonce, withAddress(docsHits(s.docs.Search(in.Query, maxDocsHits), s.cfg.DocsEdition), s.address)), false, byMarmot), nil
 		}
 		// Only a bundled page is found, so this reads nothing from the network whatever address it is given
 		page, ok := s.docs.Page(in.URL)
@@ -1774,7 +1932,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		step(call.Name, "ok")
 		rows.docsRead = append(rows.docsRead, page.URL)
-		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, withAddress(docsPage(page, s.cfg.DocsEdition), s.address))}, nil
+		return toolResult(call, llm.WrapData(nonce, withAddress(docsPage(page, s.cfg.DocsEdition), s.address)), false, byMarmot), nil
 
 	case call.Name == toolShowItems:
 		var in struct {
@@ -1792,7 +1950,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			rows.shown = true
 			rows.held = append(rows.held, shown)
 		}
-		return llm.ToolResult{CallID: call.ID, Content: itemsResult(len(shown), dropped)}, nil
+		return toolResult(call, itemsResult(len(shown), dropped), false, byMarmot), nil
 
 	case call.Name == toolCallAPI:
 		var in apiCall
@@ -1842,7 +2000,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			if err := s.hold(saveCtx, c, convID, call.ID, a, sink); err != nil {
 				return fail("the change could not be held for approval")
 			}
-			return llm.ToolResult{}, a
+			return modelconn.Result{}, a
 		}
 		res, err := tr.do(ctx, p.method, p.target, p.body)
 		if err != nil {
@@ -1863,7 +2021,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if res.Status == http.StatusOK {
 			rows.add(extractRefs(p.op.Name, res.Body))
 		}
-		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, describeResult(res)), IsError: res.Status >= 400}, nil
+		return toolResult(call, llm.WrapData(nonce, describeResult(res)), res.Status >= 400, s.apiOrigin(ctx, tr, p.op, p.target, res)), nil
 
 	case cat.has(call.Name):
 		if call.Name == "query_data" {
@@ -1887,6 +2045,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			input = canonicalFilters(func() *catalogueNames { return rows.names(ctx, tr) }, input)
 		}
 		text, structured, isErr, err := cat.callFull(ctx, call.Name, input)
+		from := s.catalogOrigin(ctx, call.Name, text, structured, isErr)
 		if isErr && (call.Name == "fetch" || call.Name == "get_lineage") {
 			text += rows.knownIDs()
 		}
@@ -1939,6 +2098,8 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				Statement string `json:"statement"`
 			}
 			_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // it was read once already to check the statement
+			columns, _, _ := resultTable(text)
+			from = s.queryOrigin(ctx, c, in.Source, in.Statement, columns, isErr)
 			// What the model is told of the result goes after it, and the result gives way to it when the whole is too long for the model: a long result once cut off the note on what its chart drew and the totals in it, and the model added up the rows it could see
 			var notes string
 			var card *QueryCard
@@ -1975,10 +2136,11 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			}
 			text += notes
 		}
-		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, truncate(text, maxResultRunes)), IsError: isErr}, nil
+		return toolResult(call, llm.WrapData(nonce, truncate(text, maxResultRunes)), isErr, from), nil
 	}
 	if s.extras != nil && sess.extra[call.Name] {
 		s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
+		c.Holds = sess.chat.Holds()
 		r, action, carded := s.extraTool(ctx, saveCtx, c, convID, turnID, nonce, call, sink)
 		if !carded {
 			status := "ok"

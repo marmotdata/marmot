@@ -30,6 +30,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/modelconn/modelconntest"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	core "github.com/marmotdata/marmot/internal/core/tasks"
@@ -293,6 +294,15 @@ func (m *model) Resolve(_ context.Context, _ modelconn.Purpose, id string) (*mod
 		return nil, m.err
 	}
 	return &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "m", Name: "Scripted", Model: "scripted", ContextTokens: 200000}}, nil
+}
+
+// Open is the model without the rule, for the assistant.
+func (m *model) Open(ctx context.Context, o modelconn.Opening) (modelconn.Session, error) {
+	res, err := m.Resolve(ctx, modelconn.PurposeChat, "")
+	if err != nil {
+		return nil, err
+	}
+	return modelconntest.Open(res, o)
 }
 
 func (m *model) set(err, fails error, calls ...llm.ToolCall) {

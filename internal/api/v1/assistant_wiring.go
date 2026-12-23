@@ -39,7 +39,7 @@ func newAssistant(cfg *config.Config, db *pgxpool.Pool, models *modelconn.Servic
 func connectFakeModel(models *modelconn.Service) {
 	fake := assistant.NewFakeModel()
 	err := models.AddProvided(modelconn.Provided{
-		Connection: modelconn.Connection{ID: "dev-stand-in", Name: "Stand-in for development", Model: fake.Name(), ContextTokens: 200_000, ReadOnly: true},
+		Connection: modelconn.Connection{ID: "dev-stand-in", Name: "Stand-in for development", Model: fake.Name(), ContextTokens: 200_000, ReadOnly: true, Location: modelconn.LocationLocal},
 		Build:      func(modelconn.Purpose) (llm.ChatModel, error) { return fake, nil },
 	})
 	if err != nil {
