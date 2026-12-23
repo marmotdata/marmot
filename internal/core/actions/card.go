@@ -57,7 +57,7 @@ func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Ca
 	}
 	if by == nil || !by.HasPermission("assets", "view") {
 		if p.Path == PathDirect {
-			c.How = "Directly. You may not view assets, so what manages this and what depends on it is not shown."
+			c.How = "Directly. What manages this and what depends on it is shown only to those who may view assets."
 		}
 		return c, nil
 	}
@@ -163,26 +163,54 @@ func sentenceOf(err error) string {
 	return strings.ToUpper(s[:1]) + strings.TrimSuffix(s[1:], ".") + "."
 }
 
-// Lines is the card as text, one fact to a line, for chat and MCP. It holds names and words from outside Marmot, which the caller quotes or escapes as it does any other.
+// Fact is one line of a card: what it is about, and what is known of it.
+type Fact struct{ Label, Text string }
+
+// Lines is the card as text, one fact to a line. See Facts.
 func (c *Card) Lines(p *Proposal) []string {
 	var out []string
+	for _, f := range c.Facts(p) {
+		out = append(out, f.Label+": "+f.Text)
+	}
+	return out
+}
+
+// Facts is the card in words, for chat, MCP and the terminal, so that all of them say the same. They hold names and words from outside Marmot, which the caller quotes or escapes as it does any other. A nil card is one that could not be read, which is not one with nothing to say.
+func (c *Card) Facts(p *Proposal) []Fact {
+	var out []Fact
 	add := func(label, text string) {
 		if text != "" {
-			out = append(out, label+": "+text)
+			out = append(out, Fact{label, text})
 		}
 	}
 	if isOpen(p.Status) {
 		add("Needs approval because", p.ApprovalReason)
 	}
-	add("How", c.How)
-	for _, e := range p.PathEvidence {
-		if e.About == p.TargetMRN {
-			add("Known from the catalog", e.Says)
-		} else {
-			add("Known from the catalog of "+e.About, e.Says)
-		}
+	if c == nil {
+		add("What manages it, what depends on it and whether it can be undone", "Marmot cannot tell just now")
+		add("Risk", riskWords(p.Risk))
+		return out
 	}
-	if d := c.Dependents; d != nil {
+	add("How", c.How)
+	// What several say of one asset is one fact
+	known := map[string]int{}
+	for _, e := range p.PathEvidence {
+		if e.Says == "" {
+			continue
+		}
+		label := "Known from the catalog"
+		if e.About != p.TargetMRN {
+			label += " of " + e.About
+		}
+		if at, ok := known[label]; ok {
+			out[at].Text += "; " + e.Says
+			continue
+		}
+		add(label, e.Says)
+		known[label] = len(out) - 1
+	}
+	switch d := c.Dependents; {
+	case d != nil:
 		names := make([]string, 0, len(d.Assets)+1)
 		for _, a := range d.Assets {
 			names = append(names, a.Name)
@@ -199,6 +227,9 @@ func (c *Card) Lines(p *Proposal) []string {
 		if d.Unsure > 0 {
 			add("May depend on it", fmt.Sprintf("%d more linked to it in the catalog", d.Unsure))
 		}
+	case p.Path != PathDirect || p.TargetMRN != "":
+		// Where it goes directly to a target nobody knows, How says so
+		add("Depends on it", "Marmot cannot tell")
 	}
 	if len(c.Owners) > 0 {
 		add("Owner", listed(c.Owners))

@@ -201,6 +201,8 @@ func (c *talk) TookOver(context.Context) {
 
 // world is an instance's chat on a database of its own.
 type world struct {
+	// noCard has the cards of changes be unreadable.
+	noCard    bool
 	t         *testing.T
 	ctx       context.Context
 	db        *pgxpool.Pool

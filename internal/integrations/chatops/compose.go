@@ -27,6 +27,8 @@ const (
 	cardRoom = 300
 	maxName  = 150
 	maxField = 300
+	// maxFact is how much of one fact of a change's card is shown.
+	maxFact = 500
 
 	// ButtonClaim is the kind of a button that says who looks at a change. Its ref is the change's id.
 	ButtonClaim = "claim"
@@ -42,6 +44,28 @@ type Agents interface {
 // Changes reads the changes agents ask for. It is actions.Service: whoever may not see a change gets an error.
 type Changes interface {
 	Get(ctx context.Context, by auth.Principal, id string) (*actions.Proposal, error)
+	Card(ctx context.Context, by auth.Principal, p *actions.Proposal) (*actions.Card, error)
+}
+
+// CardOf is the card of a change for someone who was shown it, or nil when it cannot be read, which its Facts then say.
+func CardOf(ctx context.Context, from interface {
+	Card(ctx context.Context, by auth.Principal, p *actions.Proposal) (*actions.Card, error)
+}, by auth.Principal, p *actions.Proposal) *actions.Card {
+	card, err := from.Card(ctx, by, p)
+	if err != nil {
+		log.Warn().Err(err).Str("proposal_id", p.ID).Msg("The card of a change could not be read for its message in chat")
+		return nil
+	}
+	return card
+}
+
+// Facts are the facts of a change's card at the length a message has room for.
+func Facts(card *actions.Card, p *actions.Proposal) []actions.Fact {
+	out := card.Facts(p)
+	for i := range out {
+		out[i].Label, out[i].Text = chat.Truncate(chat.PlainText(out[i].Label), maxName), chat.Truncate(chat.PlainText(out[i].Text), maxFact)
+	}
+	return out
 }
 
 // waiting reports whether a change still waits for people, and settled whether nothing more becomes of it.
@@ -285,13 +309,25 @@ func (s *Service) composeChange(ctx context.Context, d *notice, l chat.Limits) (
 	if err != nil {
 		return nil, err
 	}
-	var p *actions.Proposal
+	var (
+		p     *actions.Proposal
+		least auth.Principal
+	)
 	for _, reader := range readers {
 		// Whatever the reason somebody cannot be shown it, they are not
-		if p, err = s.changes.Get(ctx, reader, d.ref); err != nil {
+		seen, err := s.changes.Get(ctx, reader, d.ref)
+		if err != nil {
 			p = nil
 			break
 		}
+		// It is shown as whoever may see the least of it sees it
+		if p == nil || !reader.HasPermission("assets", "view") {
+			p, least = seen, reader
+		}
+	}
+	var card *actions.Card
+	if p != nil && waiting(d.status) {
+		card = CardOf(ctx, s.changes, least, p)
 	}
 	claimed, err := s.store.claimedBy(ctx, d.ref)
 	if err != nil {
@@ -316,7 +352,7 @@ func (s *Service) composeChange(ctx context.Context, d *notice, l chat.Limits) (
 		}
 		buttons = []chat.Button{{ID: id, Label: "Claim"}}
 	}
-	return s.fit(ctx, d, l, changeCard(p, name, d.status, claimed, l), actions.Path(d.ref), buttons), nil
+	return s.fit(ctx, d, l, changeCard(p, card, name, d.status, claimed, l), actions.Path(d.ref), buttons), nil
 }
 
 // WhatBecame is the sentence of actions.WhatBecame for a message, where the names in it are nobody's markup.
@@ -332,7 +368,7 @@ func WhatBecame(p *actions.Proposal) string {
 }
 
 // changeCard says what a change is and how it stands. p is nil when the channel may not see it, and name is empty when it may not know which agent asked.
-func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits) *chat.Card {
+func changeCard(p *actions.Proposal, card *actions.Card, name, status, claimed string, l chat.Limits) *chat.Card {
 	who := "An agent"
 	if name != "" {
 		who = chat.Truncate(chat.PlainText(name), maxName)
@@ -393,9 +429,8 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 	if p == nil {
 		return c
 	}
-	field := func(label, value string) {
+	field := func(label, value string, most int) {
 		if value = chat.PlainText(value); value != "" && (l.Fields == 0 || len(c.Fields) < l.Fields) {
-			most := maxField
 			if l.FieldValue > 0 {
 				most = min(most, l.FieldValue)
 			}
@@ -406,15 +441,17 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 	if title == "" {
 		title = strings.ReplaceAll(p.Action, "_", " ")
 	}
-	field("Change", title)
-	field("On", p.Target)
-	field("Pipeline", p.Source)
+	field("Change", title, maxField)
+	field("On", p.Target, maxField)
+	field("Pipeline", p.Source, maxField)
 	if waiting(status) {
 		if n := p.ApprovalsRequired; n > 1 {
-			field("Approvals", strconv.Itoa(len(p.Approvals))+" of "+strconv.Itoa(n))
+			field("Approvals", strconv.Itoa(len(p.Approvals))+" of "+strconv.Itoa(n), maxField)
 		}
-		field("Needs approval because", p.ApprovalReason)
-		field("Expires", p.ExpiresAt.UTC().Format("2 January 2006, 15:04")+" UTC")
+		for _, f := range Facts(card, p) {
+			field(f.Label, f.Text, maxFact)
+		}
+		field("Expires", p.ExpiresAt.UTC().Format("2 January 2006, 15:04")+" UTC", maxField)
 	}
 	return c
 }

@@ -78,3 +78,24 @@ func TestACardSaysWhetherAChangeCanBePutBack(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "This change cannot be undone: an undo of it is already waiting.", h.card(h.reload(p.ID)).Undo)
 }
+
+func TestACardSaysWhatIsNotKnown(t *testing.T) {
+	direct := &Proposal{Status: StatusPending, Path: PathDirect}
+	c := &Card{How: howOf(direct), Risk: "Small change"}
+	assert.Equal(t, []string{"How: " + howOf(direct), "Risk: Small change"}, c.Lines(direct), "How says it already")
+	assert.Contains(t, howOf(direct), "Marmot cannot tell")
+
+	round := &Proposal{Status: StatusPending, Path: PathBreakGlass}
+	assert.Contains(t, (&Card{How: howOf(round)}).Lines(round), "Depends on it: Marmot cannot tell")
+
+	var unread *Card
+	assert.Equal(t, []string{"What manages it, what depends on it and whether it can be undone: Marmot cannot tell just now", "Risk: Can destroy data"}, unread.Lines(&Proposal{Status: StatusPending, Risk: 3}))
+
+	of := &Proposal{Status: StatusSucceeded, ApprovalReason: "Read customers.email", Path: PathDirect, TargetMRN: "a", PathEvidence: []Evidence{{Says: "Flux manages it", About: "a"}, {Says: "Acme defines it", About: "b"}, {Says: "Helm manages it", About: "a"}}}
+	lines := (&Card{Dependents: &Dependents{}}).Lines(of)
+	assert.Contains(t, lines, "Known from the catalog: Flux manages it; Helm manages it")
+	assert.Contains(t, lines, "Known from the catalog of b: Acme defines it")
+	assert.NotContains(t, lines, "Needs approval because: Read customers.email", "nobody is asked any more")
+	of.Status = StatusApproving
+	assert.Contains(t, (&Card{}).Lines(of), "Needs approval because: Read customers.email")
+}

@@ -70,6 +70,7 @@ type Assistant interface {
 // Actions is what it needs of actions.Service, which decides who may do what about a change through a plugin's tool.
 type Actions interface {
 	Get(ctx context.Context, by auth.Principal, id string) (*actions.Proposal, error)
+	Card(ctx context.Context, by auth.Principal, p *actions.Proposal) (*actions.Card, error)
 	ChatPerson(ctx context.Context, userID, platform string) (actions.Person, error)
 	CanAs(ctx context.Context, who actions.Person, ids ...string) (map[string]actions.Options, error)
 	Approve(ctx context.Context, who actions.Person, id, version, typed string) (*actions.Proposal, error)

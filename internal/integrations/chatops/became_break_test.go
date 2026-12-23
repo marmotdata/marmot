@@ -21,7 +21,7 @@ func TestNoNameInACardIsMarkup(t *testing.T) {
 		for _, cancelled := range []bool{false, true} {
 			p := &actions.Proposal{Status: status, Cancelled: cancelled, DecidedByName: evil, DecidedBy: "user:eve"}
 			p.Approvals = []actions.Approval{{Name: evil, Username: "eve"}, {Name: "Bob", Username: "bob"}}
-			body := changeCard(p, "Late orders", status, "", chat.Limits{}).Body
+			body := changeCard(p, nil, "Late orders", status, "", chat.Limits{}).Body
 			assert.NotContains(t, body, "<!channel>", status)
 			assert.NotContains(t, body, "](https", status)
 			assert.NotContains(t, strings.ReplaceAll(body, `\*`, ""), "*", status)
@@ -34,17 +34,17 @@ func TestNoNameInACardIsMarkup(t *testing.T) {
 // A channel that may not see a change is told how it stands and nothing that is not known there to be so.
 func TestACardOfAChangeAChannelMayNotSee(t *testing.T) {
 	for _, status := range everyStatus {
-		c := changeCard(nil, "", status, "", chat.Limits{})
+		c := changeCard(nil, nil, "", status, "", chat.Limits{})
 		t.Logf("%q: %s | %s", status, c.Title, c.Body)
 		assert.NotEmpty(t, c.Title, status)
 		assert.NotEmpty(t, c.Body, status)
 	}
-	assert.NotContains(t, changeCard(nil, "", actions.StatusFailed, "", chat.Limits{}).Title, "by .")
+	assert.NotContains(t, changeCard(nil, nil, "", actions.StatusFailed, "", chat.Limits{}).Title, "by .")
 }
 
 func TestACancelledRefusedOrExpiredChangeInAChannel(t *testing.T) {
 	card := func(p actions.Proposal) string {
-		c := changeCard(&p, "Late orders", p.Status, "", chat.Limits{})
+		c := changeCard(&p, nil, "Late orders", p.Status, "", chat.Limits{})
 		return c.Title + " | " + c.Body
 	}
 	assert.Equal(t, "A change by Late orders was cancelled | Cancelled by Ada. Nothing changed.", card(actions.Proposal{Status: actions.StatusRejected, Cancelled: true, DecidedByName: "Ada"}))

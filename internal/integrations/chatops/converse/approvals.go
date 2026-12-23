@@ -105,7 +105,7 @@ func (s *Service) ask(ctx context.Context, to chatops.Reachable, userID, id stri
 	if there, err := s.store.asked(ctx, to.ConnectionID, id, userID); err != nil || there {
 		return err
 	}
-	p, err := s.visible(ctx, userID, id)
+	p, by, err := s.visible(ctx, userID, id)
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func (s *Service) ask(ctx context.Context, to chatops.Reachable, userID, id stri
 		return err
 	}
 	l, linkBase := platform.Limits(), s.deps.Bots.URL(ctx, to.ConnectionID, "")
-	out := s.withButtons(ctx, l, linkBase, s.proposalView(ctx, p, viewer{userID: userID, provider: to.Provider, connectionID: to.ConnectionID, linkBase: linkBase, direct: true}))
+	out := s.withButtons(ctx, l, linkBase, s.proposalView(ctx, p, viewer{by: by, userID: userID, provider: to.Provider, connectionID: to.ConnectionID, linkBase: linkBase, direct: true}))
 	var ref chat.Ref
 	err = chat.Retry(ctx, replyWait, func(ctx context.Context) error {
 		channel, err := platform.DirectChannel(ctx, creds, to.ExternalUserID)
@@ -142,13 +142,15 @@ func proposalRecord(p *actions.Proposal, userID string, now time.Time) post {
 	return rec
 }
 
-// visible reads a change as someone may see it now, or actions.ErrNotFound.
-func (s *Service) visible(ctx context.Context, userID, id string) (*actions.Proposal, error) {
+// visible reads a change as someone may see it now, and returns them too, or actions.ErrNotFound.
+func (s *Service) visible(ctx context.Context, userID, id string) (*actions.Proposal, auth.Principal, error) {
 	u, err := s.active(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.deps.Actions.Get(ctx, auth.NewUserPrincipal(u), id)
+	by := auth.NewUserPrincipal(u)
+	p, err := s.deps.Actions.Get(ctx, by, id)
+	return p, by, err
 }
 
 // active reads someone who may still use Marmot, or actions.ErrNotFound.
@@ -160,17 +162,18 @@ func (s *Service) active(ctx context.Context, userID string) (*user.User, error)
 	return u, err
 }
 
-// inChannel reads the change of a channel's message as the team that reads the channel now may see it.
-func (s *Service) inChannel(ctx context.Context, m post, userID, id string) (*actions.Proposal, error) {
+// inChannel reads the change of a channel's message as the team that reads the channel now may see it, and returns who that is.
+func (s *Service) inChannel(ctx context.Context, m post, userID, id string) (*actions.Proposal, auth.Principal, error) {
 	u, err := s.active(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	by, err := s.channelReader(ctx, m.connectionID, m.channelID, u)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.deps.Actions.Get(actions.InConversation(ctx, m.conversationID), by, id)
+	p, err := s.deps.Actions.Get(actions.InConversation(ctx, m.conversationID), by, id)
+	return p, by, err
 }
 
 // bareOutcome is how a change stands, without a word of what it is or who had a part in it.
@@ -185,6 +188,8 @@ func bareOutcome(p *actions.Proposal, now time.Time) string {
 
 // viewer is who a message about a change is for, and where it is.
 type viewer struct {
+	// by is who the change was read as, which in a channel is no more than its team may see.
+	by                                       auth.Principal
 	userID, provider, connectionID, linkBase string
 	direct                                   bool
 	// askedHere is set where they asked for it, in a conversation: the message then says who else was asked.
@@ -199,6 +204,7 @@ type viewer struct {
 func (s *Service) proposalView(ctx context.Context, p *actions.Proposal, to viewer) changeView {
 	v := changeView{url: page(to.linkBase, actions.Path(p.ID))}
 	v.title, v.brief, v.full = toolChange(p)
+	v.facts = factsOf(chatops.CardOf(ctx, s.deps.Actions, to.by, p), p)
 	if !proposalOpen(p, s.now()) {
 		v.note = outcome(p, to.direct)
 		return v
@@ -400,7 +406,7 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 	open := true
 	msg, done := s.messages.hold(m.connectionID + " " + m.channelID + " " + m.messageID)
 	defer func() { done(open) }()
-	p, err := s.visible(ctx, userID, id)
+	p, by, err := s.visible(ctx, userID, id)
 	gone := errors.Is(err, actions.ErrNotFound)
 	if err != nil && !gone {
 		if ctx.Err() == nil {
@@ -431,9 +437,9 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 	rec := post{kind: kindProposal, refersTo: m.refersTo, state: stateDone}
 	bare := false
 	if !gone && !m.direct {
-		q, err := s.inChannel(ctx, m, userID, id)
+		q, reader, err := s.inChannel(ctx, m, userID, id)
 		if bare = err != nil; !bare {
-			p = q
+			p, by = q, reader
 		} else if !errors.Is(err, actions.ErrNotFound) && !errors.Is(err, errNoAnswers) {
 			log.Warn().Err(err).Str("connection_id", m.connectionID).Msg("What a channel may read of a change could not be told, so its message only says how it stands")
 		}
@@ -443,7 +449,7 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 	case bare:
 		v.note, rec = bareOutcome(p, s.now()), proposalRecord(p, userID, s.now())
 	default:
-		v = s.proposalView(ctx, p, viewer{userID: userID, provider: platform.Provider(), connectionID: m.connectionID, linkBase: linkBase, direct: m.direct, askedHere: m.inThread})
+		v = s.proposalView(ctx, p, viewer{by: by, userID: userID, provider: platform.Provider(), connectionID: m.connectionID, linkBase: linkBase, direct: m.direct, askedHere: m.inThread})
 		rec = proposalRecord(p, userID, s.now())
 	}
 	if !strings.Contains(v.note, problem) {

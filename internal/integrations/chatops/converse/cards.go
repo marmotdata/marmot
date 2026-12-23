@@ -17,6 +17,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
 
 const (
@@ -155,6 +156,8 @@ type changeView struct {
 	title, url string
 	// brief says what it is in a few lines, and full is every value it would write.
 	brief, full string
+	// facts is what Marmot knows of it besides, as the card in the console has it.
+	facts string
 	// note is how it stands or what is wanted.
 	note string
 	// approve offers to approve it, which only a message that shows full does.
@@ -185,17 +188,19 @@ func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*b
 		return out, used
 	}
 	if v.approve != nil {
-		// Whoever approves reads all of the summary, also what a title leaves out
+		// Whoever approves reads all of the summary, also what a title leaves out, and what is known of its target
 		if titled(l, v.title) != v.title {
 			v.full = join("**Summary**", exactly(v.title), v.full)
 		}
-		if out, used := build(v.full, v.note, v.approve); chat.Fit(l, out) == nil {
+		if out, used := build(join(v.full, v.facts), v.note, v.approve); chat.Fit(l, out) == nil {
 			return out, used
 		}
 		v.note = tooLong
 	}
-	if out, used := build(v.brief, v.note, nil); chat.Fit(l, out) == nil {
-		return out, used
+	for _, body := range []string{join(v.brief, v.facts), v.facts} {
+		if out, used := build(body, v.note, nil); chat.Fit(l, out) == nil {
+			return out, used
+		}
 	}
 	return build("", v.note, nil)
 }
@@ -400,6 +405,15 @@ func toolChange(p *actions.Proposal) (title, brief, full string) {
 	return title, brief, full
 }
 
+// factsOf is what the card of a change says of it.
+func factsOf(card *actions.Card, p *actions.Proposal) string {
+	var lines []string
+	for _, f := range chatops.Facts(card, p) {
+		lines = append(lines, labelled(f.Label, f.Text))
+	}
+	return join(lines...)
+}
+
 // stands says how a change in a conversation stands once it no longer waits for the person.
 func stands(a *assistant.Action) string {
 	if a.OutcomeUnknown {
@@ -493,7 +507,7 @@ func (t *turn) changeMessage(ctx context.Context, c assistant.Caller, a *assista
 		}
 		version, rec = p.Version, proposalRecord(p, t.user.ID, t.s.now())
 		v = t.s.proposalView(ctx, p, viewer{
-			userID: t.user.ID, provider: t.at.actor.Provider, connectionID: t.at.connectionID, linkBase: t.linkBase, direct: t.at.direct, askedHere: true, account: t.at.actor.UserID, button: mint,
+			by: c.Principal, userID: t.user.ID, provider: t.at.actor.Provider, connectionID: t.at.connectionID, linkBase: t.linkBase, direct: t.at.direct, askedHere: true, account: t.at.actor.UserID, button: mint,
 		})
 	default:
 		// Anything else, such as the draft of an agent, is looked over in Marmot

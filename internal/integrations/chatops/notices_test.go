@@ -44,6 +44,18 @@ func (c changes) Get(ctx context.Context, by auth.Principal, id string) (*action
 	return p, nil
 }
 
+// Card shows what depends on a target to whoever may view assets.
+func (c changes) Card(_ context.Context, by auth.Principal, p *actions.Proposal) (*actions.Card, error) {
+	if c.w.noCard {
+		return nil, errors.New("the catalog is away")
+	}
+	card := &actions.Card{How: "Directly.", Risk: "Small change", Undo: "Can be undone afterwards."}
+	if by.HasPermission("assets", "view") {
+		card.Dependents = &actions.Dependents{Count: 1, Assets: []actions.CardAsset{{Name: "checkout <!channel> *now*"}}}
+	}
+	return card, nil
+}
+
 // robots are service accounts nobody here made.
 type robots struct{}
 
@@ -441,6 +453,81 @@ func TestAChangeATeamMayNotSeeIsOnlyAnnounced(t *testing.T) {
 	tl.exec(`UPDATE task_action_proposals SET status = 'rejected', decided_by = 'ada' WHERE id = $1`, id)
 	tl.notice()
 	assert.Equal(t, "Declined. Nothing changed.", tl.cards()[0].Body)
+}
+
+func TestAChangeThatWaitsSaysWhatItsCardSays(t *testing.T) {
+	tl := newTelling(t)
+	tl.allRead()
+	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventProposal}})
+	id := tl.asked(tl.task)
+	tl.notice()
+	fields := func() map[string]string {
+		out := map[string]string{}
+		for _, f := range tl.cards()[0].Fields {
+			out[f.Label] = f.Value
+		}
+		return out
+	}
+	got := fields()
+	for label, value := range map[string]string{"How": "Directly.", "Depends on it": "checkout <!channel> *now*", "Risk": "Small change", "Undo": "Can be undone afterwards.", "Needs approval because": "it writes", "On": "payments <!channel>"} {
+		assert.Equal(t, value, got[label], label)
+	}
+	assert.NotEmpty(t, got["Expires"])
+	require.Len(t, tl.fake.Calls()[0].Out.Buttons, 1)
+	assert.Equal(t, "Claim", tl.fake.Calls()[0].Out.Buttons[0].Label)
+
+	tl.exec(`UPDATE task_action_proposals SET status = 'rejected' WHERE id = $1`, id)
+	tl.notice()
+	assert.NotContains(t, fields(), "Depends on it", "nobody decides any more")
+}
+
+func TestAChannelReadsOfAChangeWhatEachOfItsTeamsMaySee(t *testing.T) {
+	for name, order := range map[string][2]string{"the first may view assets": {"seer", "blind"}, "the second may": {"blind", "seer"}} {
+		t.Run(name, func(t *testing.T) {
+			tl := newTelling(t)
+			tl.svc.audience = teamsInTurn{&[]string{order[0], order[1]}}
+			tl.svc.changes = changes{tl.world}
+			out, err := tl.svc.composeChange(tl.ctx, &notice{ref: tl.asked(tl.task), status: actions.StatusPending, connectionID: tl.conn.ID, channelID: tl.twoTeams()}, chat.Limits{})
+			require.NoError(t, err)
+			assert.Contains(t, out.Card.Fields, chat.Field{Label: "Undo", Value: "Can be undone afterwards."})
+			assert.Contains(t, out.Card.Fields, chat.Field{Label: "Depends on it", Value: "Marmot cannot tell"}, "one of its teams may not view assets")
+		})
+	}
+}
+
+// twoTeams has two teams use one channel, and returns it.
+func (tl *telling) twoTeams() string {
+	tl.t.Helper()
+	var other string
+	require.NoError(tl.t, tl.db.QueryRow(tl.ctx, `INSERT INTO teams (name) VALUES ('Others') RETURNING id::text`).Scan(&other))
+	tl.exec(`INSERT INTO team_members (team_id, user_id, role, source) VALUES ($1, $2, 'owner', 'manual')`, other, tl.alice.ID)
+	for _, team := range []string{tl.team, other} {
+		tl.channel(team, "C1", tl.alice, DestinationInput{Events: []string{EventProposal}})
+	}
+	return "C1"
+}
+
+// teamsInTurn gives each team it is asked about the next kind of reader.
+type teamsInTurn struct{ kinds *[]string }
+
+func (a teamsInTurn) Audience(context.Context, string) (auth.Principal, error) {
+	kind := (*a.kinds)[0]
+	*a.kinds = (*a.kinds)[1:]
+	may := []user.Permission{{ResourceType: "tasks", Action: "read"}}
+	if kind == "seer" {
+		may = append(may, user.Permission{ResourceType: "assets", Action: "view"})
+	}
+	return auth.NewUserPrincipal(&user.User{ID: uuid.NewString(), Username: kind, Active: true, Roles: []user.Role{{Name: kind, Permissions: may}}}), nil
+}
+
+func TestAChangeWhoseCardCannotBeReadSaysSo(t *testing.T) {
+	tl := newTelling(t)
+	tl.allRead()
+	tl.noCard = true
+	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventProposal}})
+	tl.asked(tl.task)
+	tl.notice()
+	assert.Contains(t, tl.cards()[0].Fields, chat.Field{Label: "What manages it, what depends on it and whether it can be undone", Value: "Marmot cannot tell just now"})
 }
 
 func TestClaimingAChange(t *testing.T) {
