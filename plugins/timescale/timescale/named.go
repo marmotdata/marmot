@@ -139,7 +139,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	add(checks)
 
-	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row, or what a row turns into, can be written like a column of it. After a bracket that goes for a value of any type.
+	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row, or what a row turns into, can be written like a column of it. After a bracket or a parameter that goes for a value of any type.
 	rows, err = tx.Query(ctx, `
 		SELECT DISTINCT p.proname::text
 		FROM pg_catalog.pg_proc p
@@ -214,8 +214,8 @@ var (
 	writtenCall = regexp.MustCompile(`(` + writtenName + `(?:\s*\.\s*` + writtenName + `)*)\s*\(`)
 	anyName     = regexp.MustCompile(writtenName)
 	afterDot    = regexp.MustCompile(`\.\s*(` + writtenName + `)`)
-	// afterBracket is the names that follow a value in brackets or an element of an array.
-	afterBracket = regexp.MustCompile(`[)\]](?:\s*\.\s*` + writtenName + `)+`)
+	// afterBracket is the names that follow a value in brackets, an element of an array or a parameter.
+	afterBracket = regexp.MustCompile(`(?:[)\]]|\$[0-9]+)(?:\s*\.\s*` + writtenName + `)+`)
 	startsName   = regexp.MustCompile(`^` + bareName)
 	startsQuote  = regexp.MustCompile(`^` + quotedName)
 	startsText   = regexp.MustCompile(`^'(?:[^']|'')*'`)
