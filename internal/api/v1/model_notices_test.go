@@ -39,7 +39,7 @@ func TestModelManagersHearOnceOfARefusal(t *testing.T) {
 	var title, message, link string
 	require.NoError(t, db.QueryRow(ctx, `SELECT title, message, data->>'link' FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, manager).Scan(&title, &message, &link))
 	assert.Equal(t, "Hosted was not sent personal or confidential data", title)
-	assert.Contains(t, message, "answers and agents that need it stop")
+	assert.Contains(t, message, "Answers and agents that need it stop")
 	assert.Equal(t, "/settings/models", link)
 
 	refusal.Reason = modelconn.ReasonUntraced
@@ -60,4 +60,9 @@ func TestARefusalSaysWhatToDoAboutIt(t *testing.T) {
 	title, message := refusalWords(modelconn.Refusal{Connection: near, Reason: modelconn.ReasonUntraced})
 	assert.Equal(t, "Near was not sent what a tool, alert or webhook said", title)
 	assert.Contains(t, message, "Settings > Models")
+
+	// What the configuration sets cannot be chosen on the page
+	_, message = refusalWords(modelconn.Refusal{Connection: near, Reason: modelconn.ReasonUntraced, FixedBy: "models.sensitive_data.untraced"})
+	assert.Contains(t, message, "models.sensitive_data.untraced in Marmot's configuration")
+	assert.NotContains(t, message, "Settings")
 }

@@ -30,11 +30,13 @@ func newRefusalNotice(db *pgxpool.Pool, notices *notification.Service) func(cont
 
 func refusalWords(r modelconn.Refusal) (title, message string) {
 	name := r.Connection.Name
-	title, message = name+" was not sent personal or confidential data", "It may not have such data, so answers and agents that need it stop."
+	title, message = name+" was not sent personal or confidential data", "Answers and agents that need it stop."
 	if r.Reason == modelconn.ReasonUntraced {
 		title, message = name+" was not sent what a tool, alert or webhook said", "Marmot can't tell whether that is personal or confidential, so agents that need it stop."
 	}
 	switch {
+	case r.Connection.Location != "" && r.FixedBy != "":
+		return title, message + " Use another model for them, or change " + r.FixedBy + " in Marmot's configuration."
 	case r.Connection.Location != "":
 		return title, message + " Choose where it may go in Settings > Models."
 	case r.Connection.ReadOnly:

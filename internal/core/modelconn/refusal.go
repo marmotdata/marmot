@@ -9,6 +9,8 @@ import (
 type Refusal struct {
 	Connection Connection
 	Reason     Reason
+	// FixedBy is the setting that has to change in the configuration for the rule to let the data through, or empty when people can choose that in Marmot.
+	FixedBy string
 }
 
 const refusalTimeout = 10 * time.Second
@@ -27,6 +29,13 @@ func (s *Service) refused(ctx context.Context, r Refusal) {
 	s.mu.RUnlock()
 	if tell == nil || r.Reason == ReasonUnrecorded {
 		return
+	}
+	switch fixed := s.fixedSensitiveData(); {
+	case fixed.Allowed == "":
+	case r.Reason != ReasonUntraced:
+		r.FixedBy = settingAllowed
+	case fixed.Untraced != "":
+		r.FixedBy = settingUntraced
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refusalTimeout)
 	defer cancel()

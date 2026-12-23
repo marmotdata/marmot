@@ -223,7 +223,7 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 		}
 		suggested, why := SuggestLocation(u.connection.BaseURL, u.connection.Model)
 		log.Warn().Str("model", u.connection.Name).Str("suggested", string(suggested)).Str("reason", why).Str("setting", u.setting).
-			Msg("The configuration does not say where this model runs, so Marmot sends it no personal or confidential data, and answers and agents that need it stop. Set its location to local, private or external")
+			Msg("The configuration does not say where this model runs, so Marmot sends it no personal or confidential data, and answers and agents that need it stop unless another model takes over. Set its location to local, private or external")
 	}
 	all, err := s.List(ctx)
 	if err != nil {
