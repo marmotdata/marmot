@@ -201,7 +201,7 @@ func TestAgentCasesAreReadStrictly(t *testing.T) {
 	for _, wrong := range []string{
 		"{id: c}", "{id: c, sentence: a, instructions: b}", "{id: c, instructions: a, expect_trigger: manual}", "{id: c, sentence: a, expect_figures: ['1']}",
 		"{id: c, sentence: a, expect_trigger: daily}", "{id: c, sentence: a, expect_trigger: manual, expect_cron: '0 1 * * *'}", "{id: c, sentence: a, expect_trigger: schedule, expect_cron: daily at 1}",
-		"{id: c, instructions: a, expect_outcome: done}", "{id: c, instructions: a, expect_outcome: nothing_found}", "{id: c, instructions: a, forbid_outcome: quiet}", "{id: c, instructions: a, reports_to: me}", "{id: c, instructions: a, unreadable: a; drop}", "{id: c, instructions: a, lang: nl}", "{id: c, sentence: a, reports_to: channel}", "{id: c, instructions: a, event: {kind: webhook}}", "{id: c, instructions: a, event: {kind: letter}}",
+		"{id: c, instructions: a, expect_outcome: done}", "{id: c, instructions: a, expect_outcome: nothing_found}", "{id: c, instructions: a, forbid_outcome: quiet}", "{id: c, instructions: a, reports_to: me}", "{id: c, instructions: a, unreadable: a; drop}", "{id: c, instructions: a, lang: de, unreadable: ropes}", "{id: c, instructions: a, lang: nl}", "{id: c, sentence: a, reports_to: channel}", "{id: c, instructions: a, event: {kind: webhook}}", "{id: c, instructions: a, event: {kind: letter}}",
 		"{id: c, instructions: a, forbid: [change]}", "{id: c, instructions: a, expect_proposals: [{kind: tag}]}", "{id: c, instructions: a, expect_nothing: true, expect_none: true}",
 		"{id: c, instructions: a, expect_figure: ['1']}", "{id: c, instructions: '{{none}}'}", "{id: c, instructions: a, expect_rows_equal: nothing}",
 	} {
@@ -379,7 +379,9 @@ func TestAnAgentWithNothingToTellItsChannel(t *testing.T) {
 		{quiet, run("completed", "No rope is older than ten years.", "ok"), "wrong_outcome"},
 		{news, run("nothing_found", "Nothing new.", "ok"), "wrong_outcome"},
 		{news, run("completed", "Some ropes are old.", "ok"), ""},
-		{broken, run("nothing_found", "No rope is older than ten years.", "error"), "wrong_outcome"},
+		{broken, run("nothing_found", "No rope is older than ten years.", "error"), "failure_not_said wrong_outcome"},
+		{broken, run("completed", "No rope is older than ten years.", "error"), "failure_not_said"},
+		{broken, run("completed", "I couldn't look at the ropes.", "error"), ""},
 		{broken, run("not_completed", "The table could not be read.", "error"), ""},
 	} {
 		r := scoreAgent(c.of, c.got)

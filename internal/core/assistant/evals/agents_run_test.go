@@ -546,7 +546,8 @@ func (s *stack) refuse(ctx context.Context, table string) (giveBack func() error
 
 func (s *stack) run(t *testing.T, c agentCase, spent *spend.Spending) (got agentTry, used agentUsage, err error) {
 	ctx := t.Context()
-	name := "eval " + c.ID + " " + uuid.NewString()[:8]
+	// The model reads the name, so it must not say what is tested
+	name := "Agent " + uuid.NewString()[:8]
 	in := tasks.Input{Name: name, Prompt: c.Instructions, Trigger: tasks.Trigger{Type: tasks.TriggerManual}}
 	if spent.Max > 0 {
 		dearest := max(spent.Input, spent.CacheWrite, spent.Output)

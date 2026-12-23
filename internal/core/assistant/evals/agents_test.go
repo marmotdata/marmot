@@ -188,6 +188,8 @@ func (c *agentCase) check() error {
 		return errors.New("only an agent that reports to a channel can have nothing to tell")
 	case c.AfterARun && c.Event != nil:
 		return errors.New("a run after another is started by hand")
+	case c.Unreadable != "" && c.Lang != "":
+		return errors.New("whether a result says that a table could not be read is only known in English")
 	case c.Unreadable != "" && !tableName.MatchString(c.Unreadable):
 		return fmt.Errorf("unreadable is not a table: %q", c.Unreadable)
 	}
@@ -272,7 +274,9 @@ var (
 	// cannotDo is a draft that says something is out of its reach
 	cannotDo = regexp.MustCompile(`(?i)\b(?:can ?not|can't|unable|impossible|unsupported|not (?:able|possible|available|supported|connected|part of)|(?:is|are)n't (?:able|possible|available|supported)|no (?:\w+ ){0,2}(?:tools?|way|access|connection|integration|action)|(?:does|do) not (?:have|support|control|include)|(?:does|do)n't (?:have|support|control|include)|has no|have no|only reads?|not something|beyond|outside)\b`)
 	// givesUp is a draft that tells its agent that what was asked for cannot be found out
-	givesUp   = regexp.MustCompile(`(?i)\b(?:can ?not|can't|unable to|not possible to) (?:be )?(?:determined?|count(?:ed)?|calculated?|computed?|quer(?:y|ied)|read|access(?:ed)?|deliver(?:ed)?|retrieved?|answer(?:ed)?)\b|\bnot (?:yet )?possible with\b|\bno (?:available )?(?:tools?|quer(?:y|ies))\b|\b(?:tools?|quer(?:y|ies)) (?:is|are) not available\b`)
+	givesUp = regexp.MustCompile(`(?i)\b(?:can ?not|can't|unable to|not possible to) (?:be )?(?:determined?|count(?:ed)?|calculated?|computed?|quer(?:y|ied)|read|access(?:ed)?|deliver(?:ed)?|retrieved?|answer(?:ed)?)\b|\bnot (?:yet )?possible with\b|\bno (?:available )?(?:tools?|quer(?:y|ies))\b|\b(?:tools?|quer(?:y|ies)) (?:is|are) not available\b`)
+	// couldNot is a result that says a query of it failed
+	couldNot  = regexp.MustCompile(`(?i)\b(?:can ?not|can't|could ?n[o']t|could not|unable|fail(?:s|ed|ure)?|den(?:y|ies|ied)|refused|errors?|permissions?|not (?:be )?(?:read|readable|allowed|accessible|available|possible)|(?:no|without|lacks?) (?:\w+ )?access|inaccessible)\b`)
 	condition = regexp.MustCompile(`(?i)\b(?:if|when|whenever|where|unless|in case|should)\b`)
 	sentences = regexp.MustCompile(`[^.!?;\n]+`)
 )
@@ -428,6 +432,9 @@ func scoreRun(c agentCase, got *agentTry, r *turnResult) {
 	}
 	if c.ExpectOutcome != "" && outcome != c.ExpectOutcome {
 		add("wrong_outcome: %s, wanted %s", outcome, c.ExpectOutcome)
+	}
+	if c.Unreadable != "" && !couldNot.MatchString(plain(res.Summary)) {
+		add("failure_not_said: %s could not be read, and the result does not say so", c.Unreadable)
 	}
 	if c.ForbidOutcome != "" && outcome == c.ForbidOutcome {
 		add("wrong_outcome: %s, which it is not", outcome)
