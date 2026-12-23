@@ -116,19 +116,19 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
 func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
-	// A value that is a part of the target's name only says which target it is, unless another could be that part as well
-	parts, given := map[string]int{}, map[string]int{}
-	for _, part := range strings.Split(p.Target, "/") {
-		parts[part]++
+	// A value a tool needs that is a part of the target's name only says which target it is, unless another could be that part as well
+	name := p.Target
+	if kind, rest, ok := strings.Cut(name, "/"); ok && suits(p.TargetKind, kind) {
+		name = rest
 	}
+	given := map[string]int{}
 	for _, v := range p.Params {
-		if v, ok := v.(string); ok {
-			given[v]++
-		}
+		given[fmt.Sprint(v)]++
 	}
 	var free []string
 	for _, param := range sa.spec.Params {
-		if v, ok := p.Params[param.Name].(string); !ok || parts[v] == 0 || given[v] > parts[v] {
+		v, ok := p.Params[param.Name]
+		if said := fmt.Sprint(v); !ok || !param.Required || given[said] > timesNamed(name, said) {
 			free = append(free, strings.ReplaceAll(cleanLine(param.Name, 60), "_", " "))
 		}
 	}
@@ -137,6 +137,24 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 		out += ", whatever it is given for " + listed(free)
 	}
 	return out + "."
+}
+
+// timesNamed counts how often part stands by itself in a target's name, such as deploy and 12 in acme/deploy#12.
+func timesNamed(name, part string) int {
+	const between = "/:#"
+	n := 0
+	for at := 0; part != ""; {
+		i := strings.Index(name[at:], part)
+		if i < 0 {
+			break
+		}
+		from, to := at+i, at+i+len(part)
+		if (from == 0 || strings.ContainsRune(between, rune(name[from-1]))) && (to == len(name) || strings.ContainsRune(between, rune(name[to]))) {
+			n++
+		}
+		at = from + 1
+	}
+	return n
 }
 
 // runsOn is what p's pipeline is set up as. A runner outside Marmot holds its own settings and reports them, with secrets masked, each time it connects, so there it is that report and who made it.

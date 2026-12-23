@@ -328,6 +328,10 @@ func shownTo(es []Event, assets bool) []Event {
 		for _, k := range fromCatalog {
 			delete(detail, k)
 		}
+		if e.Kind == EventPathRefused {
+			// It names the repository the catalog says defines the asset
+			delete(detail, "reason")
+		}
 		if len(detail) == n {
 			continue
 		}

@@ -56,7 +56,13 @@ func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Ca
 	if p.Path == PathSource {
 		about = p.ForTarget
 	}
-	if about == "" || by == nil || !by.HasPermission("assets", "view") {
+	if by == nil || !by.HasPermission("assets", "view") {
+		if p.Path == PathDirect {
+			c.How = "Directly. You may not view assets, so what manages this and what depends on it is not shown."
+		}
+		return c, nil
+	}
+	if about == "" {
 		return c, nil
 	}
 	rows, err := s.db.Query(ctx, `

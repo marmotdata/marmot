@@ -237,7 +237,9 @@ func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidenc
 		says := fmt.Sprintf("%s %s deploys it", by.kind, by.name)
 		var shown []string
 		for _, url := range repoURLs(by.metadata) {
-			shown = append(shown, shownURL(url))
+			if s := shownURL(url); s != "" {
+				shown = append(shown, s)
+			}
 			if text(by.metadata, "chart") == "" {
 				defined(url)
 			}
@@ -347,17 +349,19 @@ func namesOf(rs []repository, other string) string {
 	return listed(names)
 }
 
-// bareURL is an address without its scheme and without what can hold a secret: a user and password, a query and a fragment. A password may hold any character, so everything before the last @ goes.
+// bareURL is an address without its scheme and without what can hold a secret: a user and password, a query and a fragment. Where an @ comes after the first ? or #, nothing tells a password from a query, so nothing of it is kept.
 func bareURL(url string) (scheme, rest string) {
 	rest = strings.TrimSpace(url)
 	if s, r, ok := strings.Cut(rest, "://"); ok {
 		scheme, rest = s, r
 	}
-	rest = rest[strings.LastIndex(rest, "@")+1:]
 	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		if strings.Contains(rest[i:], "@") {
+			return "", ""
+		}
 		rest = rest[:i]
 	}
-	return scheme, rest
+	return scheme, rest[strings.LastIndex(rest, "@")+1:]
 }
 
 func shownURL(url string) string {
