@@ -162,3 +162,4 @@ A decision changes only by a reviewed change to this table.
 | D-15 | Asset external links accept only web (`http`, `https`) URLs; uploaded images are size-checked before decoding |
 | D-16 | CI pins actions, tools and images by digest and gives each job only the permissions it uses |
 | D-17 | Nothing under `.claude/` is committed: Claude Code settings and permissions are each person's own, instructions come from `AGENTS.md` and skills from `.agents/skills` |
+| D-18 | Every call to a language model goes through the gate in `internal/core/modelconn`, and every piece of text in it carries its origin; an unlabelled piece counts as sensitive. `TestOnlyTheGateCallsModels` fails on any other call |
