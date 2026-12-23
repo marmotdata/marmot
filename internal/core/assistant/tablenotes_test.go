@@ -197,3 +197,34 @@ func TestAFailedStatementHearsTheRealNames(t *testing.T) {
 		t.Errorf("columns = %q", got)
 	}
 }
+
+// PostgreSQL's plugin describes every table as a table in its database, which once kept the comment that says what to sum from the model.
+func TestAPluginsDescriptionHidesNobodysWords(t *testing.T) {
+	const generic, comment, people = "PostgreSQL table public.cloud_costs in database quayside", "One row per day and record_type. Sum only record_type = 'usage'.", "Ask the Yard Office before you use this for a bill."
+	table := func(user, plugin, comment string) *noteAsset {
+		a := &noteAsset{Name: "cloud_costs", UserDescription: user, Description: plugin, Metadata: map[string]any{}, Schema: map[string]string{"columns": `[{"column_name":"amount","data_type":"numeric","comment":"In euros."}]`}}
+		if comment != "" {
+			a.Metadata["comment"] = comment
+		}
+		return a
+	}
+	for name, c := range map[string]struct {
+		asset *noteAsset
+		want  []string
+	}{
+		"a comment and a generic description": {table("", generic, comment), []string{comment}},
+		"people's words and a comment":        {table(people, generic, comment), []string{people, comment}},
+		"a long text of people's":             {table(strings.Repeat("Read the handbook first. ", 60), generic, comment), []string{"Read the handbook first.", comment}},
+		"only the plugin's description":       {table("", generic, ""), []string{generic}},
+	} {
+		note := c.asset.note("SELECT sum(amount) FROM cloud_costs")
+		for _, want := range append(c.want, "In euros.") {
+			if !strings.Contains(note, want) {
+				t.Errorf("%s: %q is not in %q", name, want, note)
+			}
+		}
+	}
+	if note := table(comment, generic, comment).note(""); strings.Count(note, comment) != 1 {
+		t.Errorf("said twice: %q", note)
+	}
+}
