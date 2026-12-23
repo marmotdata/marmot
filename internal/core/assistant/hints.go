@@ -390,7 +390,7 @@ func asksForData(text string, matches []*candidate) bool {
 var claimsChange = regexp.MustCompile(`(?i)\b(i('ve|’ve| have)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked)|(has|have) been (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked)|(is|are) now (tagged|marked|set|named|linked))\b`)
 
 // notChanged is what the model hears when it says it made a change it never asked for.
-const notChanged = "You wrote that a change was made, but you did not ask for one in this turn, so nothing changed and the person has not seen your reply. If they asked for a change, make the call now, with call_api or the tool that does it: they approve it on a card. If you mean one made earlier in this conversation, say that it was made then. Otherwise answer again without saying anything was changed."
+const notChanged = "You wrote that a change was made, but you did not ask for one in this turn, so nothing changed. If they asked for a change, make the call now, with call_api or the tool that does it: they approve it on a card. If you mean one made earlier in this conversation, say that it was made then. Otherwise do not say that anything was changed."
 
 // mayChange reports whether what fits a message includes a change: an operation that makes one, or a tool of ExtraTools that asks for one.
 func mayChange(matches []*candidate, ops map[string]*Operation) bool {

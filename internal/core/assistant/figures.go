@@ -232,5 +232,5 @@ func figuresAgain(figures []string, read []float64) string {
 			named[len(named)-1] += fmt.Sprintf(" (the nearest a result gives is %s)", strconv.FormatFloat(best, 'f', -1, 64))
 		}
 	}
-	return fmt.Sprintf("Your answer gives %s, which no result you read shows, in the currency the card shows. Give each figure as a result or its notes give it, in plain digits to the cent, with no k or M after it, in the card's currency; for a total or a share of the rest, use the one the notes give rather than adding up. A figure that has to be worked out, such as an average or a rate, takes a query that returns it: run that with query_data. Write your answer again, in full, as short as before and in sentences.", strings.Join(named, " and "))
+	return fmt.Sprintf("Your answer gives %s, which no result you read shows. Give each figure as a result or its notes give it, in plain digits to the cent, with no k or M after it, and money in the card's currency; for a total or a share of the rest, use the one the notes give rather than adding up. A figure that has to be worked out, such as an average or a rate, takes a query that returns it: run that with query_data. Keep the answer as short as before and in sentences.", strings.Join(named, " and "))
 }

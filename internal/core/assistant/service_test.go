@@ -817,7 +817,7 @@ func TestAChangeThatWasNeverAskedForIsNotClaimed(t *testing.T) {
 	if err := h.svc.Send(t.Context(), h.alice, "", `Set the description of the orders table to "Every order."`, nil, e); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.model.Turns) != 3 || h.model.Turns[2].Text != notChanged || e.last("retract") == nil {
+	if len(h.model.Turns) != 3 || h.model.Turns[2].Text != notChanged+afresh || e.last("retract") == nil {
 		t.Fatalf("turns = %+v, events = %v", h.model.Turns, e.list)
 	}
 	d, err := h.svc.Conversation(t.Context(), h.alice.UserID, conversationID(t, e))

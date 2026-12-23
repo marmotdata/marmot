@@ -184,8 +184,20 @@ func (r *review) currencies() []string {
 	return out
 }
 
+// afresh ends every note that sends an answer back. The person reads the next answer alone, and one that opened with "You are right that 51.3% came from my own sum" answered Marmot and not them. It asks for the call first: told only to write for the person, Haiku made fewer of the queries a note asks for.
+const afresh = " Marmot checks each answer before the person sees it, and this note is that check. Make the call it asks for first, if there is one. The person reads only the answer you write after it, so write that to them, whole and as if for the first time: it answers their question, not this note, and has no need to speak of an earlier answer or of whether the query was right."
+
 // fault is the first thing wrong with an answer, and what the model is told of it.
 func (r *review) fault(answer string) (fault, string) {
+	f, note := r.wrong(answer)
+	if f == noFault {
+		return f, ""
+	}
+	return f, note + afresh
+}
+
+// wrong is fault without the words that every note ends with.
+func (r *review) wrong(answer string) (fault, string) {
 	if r.claims(answer) {
 		return faultClaim, notChanged
 	}
@@ -195,14 +207,14 @@ func (r *review) fault(answer string) (fault, string) {
 		}
 	}
 	if addresses := r.read.unknownAddresses(answer, r.address); len(addresses) > 0 {
-		return faultAddress, fmt.Sprintf("Your answer gives the address %s, which nothing you read holds, so the person has not seen it. Never make up an address. Write the answer again without it, and say where to find the page if you know.", strings.Join(addresses, " and "))
+		return faultAddress, fmt.Sprintf("Your answer gives the address %s, which nothing you read holds, so leave it out. Never make up an address. Say where to find the page if you know.", strings.Join(addresses, " and "))
 	}
 	if _, doubts := r.doubts(answer); len(doubts) > 0 {
 		notes := make([]string, 0, len(doubts))
 		for _, d := range doubts {
 			notes = append(notes, "- "+d.note)
 		}
-		return faultQuery, "The person has not seen your answer yet, because the query behind it may not ask what they asked:\n" + llm.WrapData(r.nonce, strings.Join(notes, "\n")) + "\nPut it right with query_data and answer from the new result. If the query was right as it is, give your answer again."
+		return faultQuery, "Marmot checked the query behind your answer, and it may not ask what the person asked:\n" + llm.WrapData(r.nonce, strings.Join(notes, "\n")) + "\nPut it right with query_data and answer from the new result. If the query was right as it is, keep its figures."
 	}
 	return noFault, ""
 }
@@ -215,11 +227,11 @@ func (r *review) figuresAgain(figures []string) string {
 	list := strings.Join(figures, " and ")
 	switch {
 	case r.failure != "":
-		return fmt.Sprintf("Your answer gives %s, but no query succeeded, so nothing holds that and the person has not seen it. The last query failed: %s. Put the statement right, with the table and column names fetch gives, and call query_data again. If it cannot be answered, say so and why in one or two sentences, with no figure.", list, r.failure)
+		return fmt.Sprintf("Your answer gives %s, but no query succeeded, so nothing holds that. The last query failed: %s. Put the statement right, with the table and column names fetch gives, and call query_data again. If it cannot be answered, say so and why in one or two sentences, with no figure.", list, r.failure)
 	case r.canQuery && r.strict():
-		return fmt.Sprintf("Your answer gives %s, which nothing you read holds, so the person has not seen it. Get the figure with query_data, after finding the table with search and reading its columns with fetch. If it cannot be answered, say so and why in one or two sentences, with no figure.", list)
+		return fmt.Sprintf("Your answer gives %s, which nothing you read holds. Get the figure with query_data, after finding the table with search and reading its columns with fetch. If it cannot be answered, say so and why in one or two sentences, with no figure.", list)
 	}
-	return fmt.Sprintf("Your answer gives %s, which nothing you read holds, so the person has not seen it. Write it again with only what you read, or look it up first.", list)
+	return fmt.Sprintf("Your answer gives %s, which nothing you read holds. Give only what you read, or look it up first.", list)
 }
 
 // claims reports whether an answer says a change was made that nobody asked for on a card. It goes by a few plain words, so it only ever costs the model another reply, unseen: which of two answers is true cannot be told from their words.

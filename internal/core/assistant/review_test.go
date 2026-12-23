@@ -203,7 +203,7 @@ func TestAClaimedChangeIsSentBackOnceAndNeverHeld(t *testing.T) {
 	}
 	asked := 0
 	for _, turn := range h.model.Turns {
-		if turn.Text == notChanged {
+		if turn.Text == notChanged+afresh {
 			asked++
 		}
 	}
@@ -289,5 +289,29 @@ func TestARequestToActOnALiveSystemSaysWhatIsTrue(t *testing.T) {
 	}
 	if !strings.Contains(liveNote("Pause it", true), toolFindActions) || strings.Contains(liveNote("Pause it", false), toolFindActions) {
 		t.Error("find_actions is named only to a person who has it")
+	}
+}
+
+// A note goes to the model alone, and the person reads the answer after it, so each kind says to write for them.
+func TestEveryNoteThatSendsAnAnswerBackSaysWhoReadsTheNext(t *testing.T) {
+	card := &QueryCard{Statement: "SELECT 1", Rows: [][]string{{"7"}}}
+	for name, c := range map[string]struct {
+		review review
+		answer string
+		want   fault
+	}{
+		"a figure":   {review{aboutData: true, canQuery: true}, "There were 412 visits.", faultFigures},
+		"a claim":    {review{mayChange: true}, "I have updated the description.", faultClaim},
+		"an address": {review{address: "https://marmot.example.com"}, "See https://wiki.example.org/visits.", faultAddress},
+	} {
+		c.review.read, c.review.told = &evidence{}, map[fault]bool{}
+		c.review.cards = func() []*QueryCard { return nil }
+		if name == "a figure" {
+			c.review.cards = func() []*QueryCard { return []*QueryCard{card} }
+		}
+		f, note := c.review.fault(c.answer)
+		if f != c.want || !strings.HasSuffix(note, afresh) || strings.Contains(strings.ToLower(strings.TrimSuffix(note, afresh)), "answer again") {
+			t.Errorf("%s: %v %q", name, f, note)
+		}
 	}
 }
