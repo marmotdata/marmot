@@ -243,12 +243,13 @@ CREATE INDEX IF NOT EXISTS chat_posts_ref_idx ON chat_posts (kind, ref) WHERE re
 -- Answers a replica that stopped left half written.
 CREATE INDEX IF NOT EXISTS chat_posts_streaming_idx ON chat_posts (created_at) WHERE state = 'streaming';
 
--- What a button in a message means. The button itself carries only the id. user_id is the one person who may press it, NULL for anyone the change allows.
+-- What a button in a message means. The button itself carries only the id. user_id is the one person who may press it, NULL for anyone the change allows. version is the exact plan a change was shown with: a decision holds for that one alone.
 CREATE TABLE IF NOT EXISTS chat_buttons (
     id            VARCHAR(32) PRIMARY KEY,
     connection_id VARCHAR(40) NOT NULL,
     kind          VARCHAR(20) NOT NULL,
     ref           TEXT NOT NULL,
+    version       TEXT NOT NULL DEFAULT '',
     user_id       UUID REFERENCES users(id) ON DELETE CASCADE,
     expires_at    TIMESTAMPTZ NOT NULL,
     used_at       TIMESTAMPTZ
