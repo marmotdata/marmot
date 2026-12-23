@@ -18,6 +18,9 @@ const canary = "MARMOT_CANARY_7f3a91"
 
 type obj = map[string]any
 
+// changes are the only calls that may not be a GET, and they carry nothing.
+var changes = regexp.MustCompile(`^/v1\.\d+(/containers/[a-zA-Z0-9]+/(restart|stop|start))$`)
+
 type refusal struct {
 	status  int
 	message string
@@ -34,6 +37,7 @@ var allowed = []struct {
 	{regexp.MustCompile(`^/v1\.\d+/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/json$`), nil},
 	{regexp.MustCompile(`^/v1\.\d+/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/logs$`), []string{"stdout", "stderr", "tail", "since"}},
 	{regexp.MustCompile(`^/v1\.\d+/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/stats$`), []string{"stream"}},
+	{regexp.MustCompile(`^/v1\.\d+/events$`), []string{"since", "until", "filters"}},
 }
 
 // fakeDocker stands in for the Engine API. It never touches a real socket.
@@ -49,6 +53,10 @@ type fakeDocker struct {
 	volumes    []obj
 	logs       []byte
 	stats      obj
+	events     string
+	posts      []string
+	// afterPost is what a change does to its container beyond the usual.
+	afterPost func(c obj)
 	// fail answers a path with a status and a message.
 	fail map[string]refusal
 }
@@ -69,6 +77,10 @@ func (f *fakeDocker) serve(t *testing.T, w http.ResponseWriter, r *http.Request)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, r.Method+" "+r.URL.RequestURI())
+	if m := changes.FindStringSubmatch(r.URL.RequestURI()); m != nil && r.Method == http.MethodPost && r.ContentLength == 0 {
+		f.change(w, m[1], m[2])
+		return
+	}
 	i := slices.IndexFunc(allowed, func(a struct {
 		path *regexp.Regexp
 		keys []string
@@ -95,6 +107,8 @@ func (f *fakeDocker) serve(t *testing.T, w http.ResponseWriter, r *http.Request)
 		answer(w, 200, f.version)
 	case "/info":
 		answer(w, 200, f.info)
+	case "/events":
+		_, _ = w.Write([]byte(f.events))
 	case "/images/json":
 		answer(w, 200, f.images)
 	case "/networks":
@@ -157,4 +171,26 @@ func container(id, name, image string, labels map[string]string, change func(c o
 		change(c)
 	}
 	return c
+}
+
+func (f *fakeDocker) change(w http.ResponseWriter, path, verb string) {
+	if e, ok := f.fail[path]; ok {
+		answer(w, e.status, obj{"message": e.message})
+		return
+	}
+	f.posts = append(f.posts, path)
+	for _, c := range f.containers {
+		if path != "/containers/"+c["Id"].(string)+"/"+verb {
+			continue
+		}
+		if c["RestartCount"] = 0; verb == "stop" {
+			c["State"] = obj{"Status": "exited", "ExitCode": 143, "StartedAt": "2026-12-01T10:00:00Z", "FinishedAt": "2026-12-01T11:00:00Z"}
+		} else {
+			c["State"] = obj{"Status": "running", "StartedAt": "2026-12-01T12:00:00Z"}
+		}
+		if f.afterPost != nil {
+			f.afterPost(c)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

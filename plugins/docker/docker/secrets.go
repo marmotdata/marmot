@@ -42,7 +42,7 @@ const (
 var shownLabels = []string{
 	labelProject, labelService, labelWorkingDir, labelConfigFiles, labelDependsOn, labelOneOff,
 	labelImageSource, "org.opencontainers.image.version", "org.opencontainers.image.revision", "org.opencontainers.image.title", "org.opencontainers.image.url",
-	labelWatchtower, labelWatched, labelUnraid, "marmot.tools",
+	labelWatchtower, labelWatched, labelUnraid, labelTools,
 }
 
 // splitLabels returns the labels whose values may be stored and the names of all others. A source address can carry a build token, so addresses lose their credentials. A label without a value is its name only.

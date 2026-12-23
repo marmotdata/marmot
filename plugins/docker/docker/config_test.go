@@ -59,7 +59,7 @@ func TestValidateRefuses(t *testing.T) {
 	}
 }
 
-// A person sees one field: every other one is in the group the form keeps folded.
+// A person sees one field: every other one is in a group the form keeps folded.
 func TestOnlyTheEndpointIsInView(t *testing.T) {
 	require.NoError(t, pluginsdk.ValidateConfigSpec(Meta().ConfigSpec))
 	for _, f := range Meta().ConfigSpec {
@@ -70,7 +70,7 @@ func TestOnlyTheEndpointIsInView(t *testing.T) {
 			assert.Equal(t, "tcp://docker-proxy:2375", f.Placeholder)
 			continue
 		}
-		assert.Equal(t, "Advanced", f.Group, f.Name)
+		assert.Contains(t, []string{"Advanced", "Tools"}, f.Group, f.Name)
 		assert.False(t, f.Required, f.Name)
 		assert.Equal(t, f.Name == "client_key", f.Sensitive, f.Name)
 	}

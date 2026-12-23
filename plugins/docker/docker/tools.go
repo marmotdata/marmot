@@ -29,7 +29,7 @@ var containerParam = pluginsdk.ToolParam{
 	Required: true, MaxLength: 255, Pattern: `[a-zA-Z0-9][a-zA-Z0-9_.-]*`,
 }
 
-// Tools is the plugin's tool manifest. Every tool here only reads.
+// Tools is the plugin's tool manifest: three reads and three changes, each of one container that exists.
 func (s *Source) Tools() []pluginsdk.ToolSpec {
 	read := func(name, title, description string, params ...pluginsdk.ToolParam) pluginsdk.ToolSpec {
 		return pluginsdk.ToolSpec{
@@ -47,41 +47,77 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 			pluginsdk.ToolParam{Name: "since_minutes", Description: "Return only lines logged in the last so many minutes", Type: pluginsdk.ParamInt, Min: 1, Max: maxSinceMinutes}),
 		read(toolStats, "Read a container's resource use",
 			"Returns one sample of a running container's processor and memory use, the bytes it moved over the network and disk since it started, and its number of processes. Memory is left out where the host does not measure it. It takes about two seconds."),
+		{
+			Name: toolRestart, Version: 1, Title: "Restart a container",
+			Description: "Stops a running container and starts it again with the same settings, then watches for up to half a minute whether it runs and is healthy. The plan names the containers that depend on it.",
+			Targets:     []pluginsdk.TargetKind{kindContainer}, Params: []pluginsdk.ToolParam{containerParam},
+			Reversibility: pluginsdk.ReversibilitySelfHealing, Risk: pluginsdk.RiskBounded,
+		},
+		{
+			Name: toolStop, Version: 1, Title: "Stop a container",
+			Description: "Stops a running container. What it serves is down until it is started again. The plan names the containers that depend on it. Undone by starting it.",
+			Targets:     []pluginsdk.TargetKind{kindContainer}, Params: []pluginsdk.ToolParam{containerParam},
+			// It can be taken back, but until then it is an outage.
+			Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskCostly, Inverse: toolStart,
+		},
+		{
+			Name: toolStart, Version: 1, Title: "Start a container",
+			Description: "Starts a stopped container with the settings it has, then watches for up to half a minute whether it runs and is healthy. Undone by stopping it.",
+			Targets:     []pluginsdk.TargetKind{kindContainer}, Params: []pluginsdk.ToolParam{containerParam},
+			Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskBounded, Inverse: toolStop,
+		},
 	}
 }
 
-// PlanTool refuses, because a read has no plan.
-func (s *Source) PlanTool(_ context.Context, _ pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
-	return nil, status.Errorf(codes.InvalidArgument, "%s only reads, so there is nothing to plan", req.Tool)
-}
-
-// ExecuteTool runs a read.
-func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
-	if _, err := pluginsdk.CheckToolRequest(s.Tools(), req, true); err != nil {
-		return nil, err
+// PlanTool says what a change would do, without doing it.
+func (s *Source) PlanTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
+	if _, err := pluginsdk.CheckToolRequest(s.Tools(), req, false); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	_, ep, err := parseConfig(raw)
-	if err != nil {
-		return nil, err
-	}
-	c, err := connect(ctx, ep)
+	config, ep, c, err := open(ctx, raw)
 	if err != nil {
 		return nil, wireError(err)
 	}
 	defer c.close()
-	result, err := c.read(ctx, req)
-	return result, wireError(err)
+	ch, err := c.planChange(ctx, config, ep, req)
+	if err != nil {
+		return nil, wireError(err)
+	}
+	return &ch.plan, nil
 }
 
-func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
-	name := req.StringParam("container")
-	info, err := c.container(ctx, name)
+// ExecuteTool runs a read, or a change against the state its plan saw.
+func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	spec, err := pluginsdk.CheckToolRequest(s.Tools(), req, true)
 	if err != nil {
 		return nil, err
 	}
-	// Docker also answers to an ID or the start of one. A name is asked for, so the answer is about the container a person would check.
-	if info.Name != name {
-		return nil, &apiError{status: http.StatusNotFound, call: "reading " + name}
+	config, ep, c, err := open(ctx, raw)
+	if err != nil {
+		return nil, wireError(err)
+	}
+	defer c.close()
+	if spec.ReadOnly() {
+		result, err := c.read(ctx, req)
+		return result, wireError(err)
+	}
+	result, err := c.makeChange(ctx, config, ep, req)
+	return result, wireError(err)
+}
+
+func open(ctx context.Context, raw pluginsdk.RawConfig) (*Config, *endpoint, *client, error) {
+	config, ep, err := parseConfig(raw)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	c, err := connect(ctx, ep)
+	return config, ep, c, err
+}
+
+func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	info, err := c.named(ctx, req.StringParam("container"))
+	if err != nil {
+		return nil, err
 	}
 	var out any
 	var summary string
@@ -115,8 +151,10 @@ func wireError(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, errNotRunning):
+	case errors.Is(err, errNotRunning), errors.Is(err, errStale), errors.Is(err, errRefused):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, errDenied):
+		return status.Error(codes.PermissionDenied, err.Error())
 	case !errors.As(err, &e):
 		return err
 	case e.status == http.StatusNotFound:

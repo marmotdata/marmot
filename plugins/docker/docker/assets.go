@@ -69,21 +69,9 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	var containers []*containerInfo
-	for _, item := range items {
-		// Compose's one-off containers are runs and not services.
-		if strings.EqualFold(item.Labels[labelOneOff], "true") {
-			continue
-		}
-		ci, err := c.container(ctx, item.ID)
-		if isNotFound(err) {
-			// It was removed since the list was read.
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		containers = append(containers, ci)
+	containers, err := c.inspectAll(ctx, items)
+	if err != nil {
+		return nil, err
 	}
 	images, err := c.images(ctx)
 	if err != nil {
@@ -97,7 +85,6 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(containers, func(a, b *containerInfo) int { return strings.Compare(a.Name, b.Name) })
 
 	d.addHost(c, info)
 	d.addProjects(containers)
@@ -295,12 +282,8 @@ func (d *discovery) addVolumes(volumes []volumeInfo) {
 
 func (d *discovery) addContainers(containers []*containerInfo, watchtower bool, imageMRNs map[string]string) {
 	names := map[string]string{}
-	services := map[string][]string{}
 	for _, c := range containers {
 		names[c.ID], names[c.Name] = c.Name, c.Name
-		if p, s := c.Config.Labels[labelProject], c.Config.Labels[labelService]; p != "" && s != "" {
-			services[p+"/"+s] = append(services[p+"/"+s], c.Name)
-		}
 		d.known[d.mrn(typeContainer, c.Name)] = c.Name
 	}
 	for _, c := range containers {
@@ -328,22 +311,17 @@ func (d *discovery) addContainers(containers []*containerInfo, watchtower bool, 
 		for _, n := range f.Networks {
 			d.link(d.mrn(typeNetwork, n), mrn, edgeDependsOn)
 		}
-		var needs []string
+		var needed []string
 		for _, m := range c.Mounts {
 			if m.Type == "volume" {
-				needs = append(needs, d.mrn(typeVolume, m.Name))
+				needed = append(needed, d.mrn(typeVolume, m.Name))
 			}
 		}
-		if f.NetworkOf != "" {
-			needs = append(needs, d.mrn(typeContainer, f.NetworkOf))
+		for _, o := range needs(c, containers) {
+			needed = append(needed, d.mrn(typeContainer, o.Name))
 		}
-		for _, s := range dependsOn(labels) {
-			for _, name := range services[f.ComposeProject+"/"+s] {
-				needs = append(needs, d.mrn(typeContainer, name))
-			}
-		}
-		slices.Sort(needs)
-		for _, n := range slices.Compact(needs) {
+		slices.Sort(needed)
+		for _, n := range slices.Compact(needed) {
 			d.link(n, mrn, edgeDependsOn)
 		}
 	}

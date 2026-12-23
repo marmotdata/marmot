@@ -13,7 +13,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// Config for the Docker plugin. Every field but the endpoint is in the Advanced group, which the form keeps folded, so a person is asked for one thing.
+// Config for the Docker plugin. Every field but the endpoint is in the groups Advanced and Tools, which the form keeps folded, so a person is asked for one thing.
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
@@ -21,6 +21,8 @@ type Config struct {
 
 	HostName         string   `json:"host_name,omitempty" group:"Advanced" label:"Host name" description:"Name of this Docker host in the catalog. Leave empty to use the machine's own name. Set it when two Docker hosts have the same name."`
 	LabelsToMetadata []string `json:"labels_to_metadata,omitempty" group:"Advanced" label:"Labels to show" description:"Labels whose values Marmot stores. For any other label it stores only the name, because people keep passwords and tokens in labels."`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, and each change waits for approval."`
 
 	CACertificate     string `json:"ca_certificate,omitempty" group:"Advanced" label:"CA certificate" description:"PEM certificate of the authority that signed the endpoint's certificate, for an endpoint that uses TLS with a private one."`
 	ClientCertificate string `json:"client_certificate,omitempty" group:"Advanced" label:"Client certificate" description:"PEM certificate Marmot shows to an endpoint that asks for one."`

@@ -1,0 +1,214 @@
+package docker
+
+import (
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func mayChange(names ...string) obj { return obj{"tools": obj{"containers": names}} }
+
+func planOf(t *testing.T, f *fakeDocker, tool, name string, extra ...obj) (*pluginsdk.ToolPlan, error) {
+	t.Helper()
+	before := len(f.posts)
+	plan, err := (&Source{}).PlanTool(t.Context(), f.config(extra...), request(tool, obj{"container": name}))
+	assert.Len(t, f.posts, before, "a plan changed something")
+	return plan, err
+}
+
+func run(t *testing.T, f *fakeDocker, tool, name, precondition string) (*pluginsdk.ToolResult, error) {
+	t.Helper()
+	req := request(tool, obj{"container": name})
+	req.Precondition = precondition
+	return (&Source{}).ExecuteTool(t.Context(), f.config(mayChange("*")), req)
+}
+
+func quickly(t *testing.T) {
+	old := checkEvery
+	checkEvery = time.Millisecond
+	t.Cleanup(func() { checkEvery = old })
+}
+
+func TestStopAndStartAgain(t *testing.T) {
+	quickly(t)
+	f := home(t)
+	plan, err := planOf(t, f, toolStop, "media-db-1", mayChange("media"))
+	require.NoError(t, err)
+	assert.Equal(t, "container/media-db-1", plan.Target)
+	assert.Equal(t, []string{"media-jellyfin-1 (running) depends on media-db-1"}, plan.Warnings)
+	assert.JSONEq(t, `{"state":"exited"}`, string(plan.After))
+
+	res, err := run(t, f, toolStop, "media-db-1", plan.Precondition)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/containers/c2/stop"}, f.posts)
+	assert.Equal(t, "media-db-1 is stopped, with exit code 143", res.Summary)
+	assert.Empty(t, res.Warnings)
+	assert.Equal(t, &pluginsdk.ToolRequest{Tool: toolStart, Params: obj{"container": "media-db-1"}}, res.Undo)
+
+	_, err = run(t, f, toolStop, "media-db-1", plan.Precondition)
+	assert.Equal(t, codes.FailedPrecondition, status.Code(err), "it is stopped already")
+
+	plan, err = planOf(t, f, toolStart, "media-db-1", mayChange("media-db-1"))
+	require.NoError(t, err)
+	assert.Empty(t, plan.Warnings, "starting it troubles nobody")
+	res, err = run(t, f, toolStart, "media-db-1", plan.Precondition)
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary, "runs. It has no health check")
+	assert.Equal(t, toolStop, res.Undo.Tool)
+}
+
+func TestRestartNamesWhoLosesTheNetwork(t *testing.T) {
+	quickly(t)
+	f := home(t)
+	plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"torrent (exited) uses the network of vpn and loses it. It needs a restart of its own once vpn runs again"}, plan.Warnings)
+	res, err := run(t, f, toolRestart, "vpn", plan.Precondition)
+	require.NoError(t, err)
+	assert.Nil(t, res.Undo)
+	assert.Equal(t, []string{"/containers/c3/restart"}, f.posts)
+}
+
+func TestWhatIsNeverChanged(t *testing.T) {
+	old := ownContainer
+	t.Cleanup(func() { ownContainer = old })
+	ownContainer = func() string { return "own" }
+
+	f := home(t)
+	on := func(network, ip string) obj { return obj{"Networks": obj{network: obj{"IPAddress": ip}}} }
+	labels := func(service, needs string) map[string]string {
+		return map[string]string{labelProject: "marmot", labelService: service, labelDependsOn: needs}
+	}
+	f.containers = append(f.containers,
+		container("own", "renamed", "me/own-build:1", labels("app", "cache:service_started:false"), func(c obj) { c["NetworkSettings"] = on("house", "172.30.0.2") }),
+		container("m2", "cache", "redis", labels("cache", "deep:service_healthy:true"), nil),
+		container("m3", "deep", "busybox", labels("deep", ""), nil),
+		container("m4", "db", "timescale/timescaledb", nil, func(c obj) {
+			c["NetworkSettings"], c["Config"].(obj)["Env"] = on("house", "172.30.0.3"), []string{"PGDATA=/x"}
+		}),
+		container("m5", "other-db", "postgres:17", nil, func(c obj) { c["NetworkSettings"] = on("elsewhere", "172.31.0.3") }),
+		container("m6", "filter", "ghcr.io/marmotdata/marmot:latest", nil, func(c obj) { c["NetworkSettings"] = on("docker", "172.32.0.9") }),
+		container("m7", "neighbour", "nginx", nil, func(c obj) { c["NetworkSettings"] = on("house", "172.30.0.7") }),
+		container("m8", "labelled", "nginx", map[string]string{labelTools: "False"}, nil),
+		container("m9", "gone-after", "nginx", nil, func(c obj) { c["HostConfig"].(obj)["AutoRemove"] = true }),
+		container("m10", "proxy", "tecnativa/docker-socket-proxy", nil, func(c obj) { c["NetworkSettings"] = on("docker", "127.0.0.1") }),
+	)
+	for name, says := range map[string]string{
+		"renamed": "Marmot itself runs in it", "cache": "Marmot needs it", "deep": "Marmot needs it", "db": "may be Marmot's database",
+		"filter": "Marmot itself runs in it", "proxy": "Marmot reaches Docker through it", "labelled": "labelled marmot.tools=false",
+	} {
+		_, err := planOf(t, f, toolRestart, name, mayChange("*", name))
+		require.ErrorContains(t, err, says, name)
+		assert.Equal(t, codes.PermissionDenied, status.Code(err), name)
+		_, err = run(t, f, toolRestart, name, "sha256:made-up")
+		assert.Equal(t, codes.PermissionDenied, status.Code(err), name)
+	}
+	for _, name := range []string{"other-db", "neighbour", "gone-after"} {
+		_, err := planOf(t, f, toolRestart, name, mayChange("*"))
+		assert.NoError(t, err, name)
+	}
+	_, err := planOf(t, f, toolStop, "gone-after", mayChange("*"))
+	assert.ErrorContains(t, err, "stopping it would delete it")
+
+	// Nothing is allowed until somebody says so.
+	for _, extra := range []obj{{}, mayChange(), mayChange("other", "")} {
+		_, err := planOf(t, f, toolRestart, "neighbour", extra)
+		assert.ErrorContains(t, err, "tools.containers does not let tools change neighbour")
+	}
+	assert.Empty(t, f.posts)
+}
+
+func TestAFilterThatPublishesItsPort(t *testing.T) {
+	c := &containerInfo{}
+	c.NetworkSettings.Ports = map[string][]portBinding{"2375/tcp": {{HostPort: "12375"}}}
+	assert.True(t, (&marmot{remote: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 12375}}).reachedThrough(c))
+	assert.False(t, (&marmot{remote: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 2375}}).reachedThrough(c))
+	assert.False(t, (&marmot{}).reachedThrough(c))
+}
+
+func TestContainerIn(t *testing.T) {
+	id := strings.Repeat("ab", 32)
+	assert.Equal(t, id, containerIn("812 796 254:0 /home/me/.local/share/docker/containers/"+id+"/hosts /etc/hosts rw - ext4"))
+	assert.Empty(t, containerIn("812 796 254:0 / / rw - ext4\n"))
+}
+
+func TestAPlanHoldsOnlyForWhatItSaw(t *testing.T) {
+	for name, move := range map[string]func(c obj){
+		"started again": func(c obj) { c["State"].(obj)["StartedAt"] = "2026-12-02T10:00:00Z" },
+		"another one":   func(c obj) { c["Id"] = "c33" },
+		"stopped":       func(c obj) { c["State"].(obj)["Status"] = "exited" },
+	} {
+		f := home(t)
+		plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+		require.NoError(t, err)
+		move(f.containers[2])
+		_, err = run(t, f, toolRestart, "vpn", plan.Precondition)
+		assert.Equal(t, codes.FailedPrecondition, status.Code(err), name)
+		assert.Empty(t, f.posts, name)
+	}
+}
+
+// A crash loop starts anew every few seconds, and stopping it must still be possible.
+func TestACrashLoopCanBeStopped(t *testing.T) {
+	quickly(t)
+	f := home(t)
+	c := f.containers[1]
+	plan, err := planOf(t, f, toolStop, "media-db-1", mayChange("*"))
+	require.NoError(t, err)
+	c["RestartCount"], c["State"] = 9, obj{"Status": "restarting", "ExitCode": 1, "StartedAt": "2026-12-03T10:00:00Z", "FinishedAt": "2026-12-03T10:00:01Z"}
+	_, err = run(t, f, toolStop, "media-db-1", plan.Precondition)
+	assert.NoError(t, err)
+}
+
+func TestAStartThatFailsIsSaid(t *testing.T) {
+	quickly(t)
+	for name, tc := range map[string]struct {
+		after obj
+		count int
+		says  string
+	}{
+		"exits":     {obj{"Status": "exited", "ExitCode": 3}, 0, "stopped again, with exit code 3"},
+		"loops":     {obj{"Status": "restarting", "ExitCode": 3}, 2, "keeps crashing"},
+		"unhealthy": {obj{"Status": "running", "Health": obj{"Status": "unhealthy"}}, 0, "is unhealthy"},
+		"slow":      {obj{"Status": "running", "Health": obj{"Status": "starting"}}, 0, "has not passed yet"},
+	} {
+		f := home(t)
+		plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+		require.NoError(t, err)
+		f.afterPost = func(c obj) { c["State"], c["RestartCount"] = tc.after, tc.count }
+		res, err := run(t, f, toolRestart, "vpn", plan.Precondition)
+		require.NoError(t, err, name)
+		require.Len(t, res.Warnings, 1, name)
+		assert.Contains(t, res.Warnings[0], tc.says)
+	}
+}
+
+func TestAFilterThatOnlyReads(t *testing.T) {
+	f := home(t)
+	plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	require.NoError(t, err)
+	f.fail["/containers/c3/restart"] = refusal{403, canary}
+	_, err = run(t, f, toolRestart, "vpn", plan.Precondition)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	assert.ErrorContains(t, err, "--level lifecycle")
+}
+
+func TestTheRawSocketTakesNoChange(t *testing.T) {
+	f := home(t)
+	config, _, c, err := open(t.Context(), f.config(mayChange("*")))
+	require.NoError(t, err)
+	defer c.close()
+	for _, socket := range []string{"/var/run/docker.sock", "/run//docker.sock"} {
+		_, err = c.planChange(t.Context(), config, &endpoint{socket: socket}, request(toolRestart, obj{"container": "vpn"}))
+		assert.ErrorContains(t, err, "marmot docker-proxy")
+	}
+	_, err = c.planChange(t.Context(), config, &endpoint{socket: "/run/user/1000/docker.sock"}, request(toolRestart, obj{"container": "vpn"}))
+	assert.NoError(t, err)
+}

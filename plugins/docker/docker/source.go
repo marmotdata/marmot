@@ -1,4 +1,4 @@
-// Package docker catalogues what runs on a Docker host: compose projects, containers, the images they run, networks and volumes, with links between them. It only reads, and it stores the names of environment variables but never their values.
+// Package docker catalogues what runs on a Docker host: compose projects, containers, the images they run, networks and volumes, with links between them. It changes nothing but whether a container runs, and only when a tool is asked to. It stores the names of environment variables but never their values.
 package docker
 
 import (
@@ -47,11 +47,7 @@ func (s *Source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) 
 
 // Discover reads the host once.
 func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, ep, err := parseConfig(raw)
-	if err != nil {
-		return nil, err
-	}
-	c, err := connect(ctx, ep)
+	config, _, c, err := open(ctx, raw)
 	if err != nil {
 		return nil, err
 	}

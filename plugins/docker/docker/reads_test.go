@@ -40,10 +40,7 @@ func frame(stream byte, text string) []byte {
 func TestManifestIsValid(t *testing.T) {
 	specs := (&Source{}).Tools()
 	require.NoError(t, pluginsdk.ValidateManifest(specs))
-	require.Len(t, specs, 3)
-	for _, s := range specs {
-		assert.True(t, s.ReadOnly(), s.Name)
-	}
+	require.Len(t, specs, 6)
 	_, err := (&Source{}).PlanTool(t.Context(), nil, request(toolStatus, nil))
 	assert.Equal(t, codes.InvalidArgument, status.Code(err))
 }

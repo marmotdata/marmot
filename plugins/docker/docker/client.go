@@ -9,8 +9,10 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,6 +35,9 @@ type apiError struct {
 func (e *apiError) Error() string {
 	switch e.status {
 	case http.StatusForbidden:
+		if strings.HasPrefix(e.call, http.MethodPost) {
+			return "the filter in front of Docker allows only reading. Start it with --level lifecycle"
+		}
 		return fmt.Sprintf("the endpoint does not allow %s", e.call)
 	case http.StatusNotFound:
 		return fmt.Sprintf("%s: Docker does not know it", e.call)
@@ -51,13 +56,15 @@ func isNotFound(err error) bool {
 	return errors.As(err, &e) && e.status == http.StatusNotFound
 }
 
-// client reads the Docker Engine API. It has no way to send anything but a GET.
+// client speaks to the Docker Engine API. Everything is a GET but the three calls in post.
 type client struct {
 	http    *http.Client
 	base    string
 	name    string
 	version versionInfo
 	api     string
+	// remote is the TCP address the endpoint was reached at.
+	remote atomic.Pointer[net.TCPAddr]
 }
 
 type versionInfo struct {
@@ -85,7 +92,12 @@ func connect(ctx context.Context, ep *endpoint) (*client, error) {
 		Transport: &http.Transport{
 			TLSClientConfig: ep.tls,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return dialer.DialContext(ctx, network, address)
+				conn, err := dialer.DialContext(ctx, network, address)
+				if err == nil {
+					remote, _ := conn.RemoteAddr().(*net.TCPAddr)
+					c.remote.CompareAndSwap(nil, remote)
+				}
+				return conn, err
 			},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -178,6 +190,10 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 
 // open sends one GET and returns the body of a successful answer.
 func (c *client) open(ctx context.Context, path string, query url.Values) (io.ReadCloser, error) {
+	return c.send(ctx, http.MethodGet, path, query)
+}
+
+func (c *client) send(ctx context.Context, method, path string, query url.Values) (io.ReadCloser, error) {
 	target := c.base
 	if c.api != "" {
 		target += "/v" + c.api
@@ -186,9 +202,9 @@ func (c *client) open(ctx context.Context, path string, query url.Values) (io.Re
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
-		return nil, fmt.Errorf("GET %s: %w", path, err)
+		return nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	req.Header.Set("User-Agent", "marmot-plugin-docker")
 	res, err := c.http.Do(req)
@@ -202,11 +218,12 @@ func (c *client) open(ctx context.Context, path string, query url.Values) (io.Re
 		}
 		return nil, fmt.Errorf("cannot reach Docker at %s: %w", c.name, err)
 	}
-	if res.StatusCode == http.StatusOK {
+	// A change is answered with no content, or with not modified when there was nothing to do.
+	if res.StatusCode == http.StatusOK || (method == http.MethodPost && (res.StatusCode == http.StatusNoContent || res.StatusCode == http.StatusNotModified)) {
 		return res.Body, nil
 	}
 	defer func() { _ = res.Body.Close() }()
-	return nil, &apiError{status: res.StatusCode, call: "GET " + path}
+	return nil, &apiError{status: res.StatusCode, call: method + " " + path}
 }
 
 // containerItem is one entry of the container list, with only what the plugin uses.
@@ -249,6 +266,7 @@ type containerInfo struct {
 	HostConfig struct {
 		NetworkMode   string
 		Privileged    bool
+		AutoRemove    bool
 		RestartPolicy struct {
 			Name              string
 			MaximumRetryCount int
@@ -257,7 +275,7 @@ type containerInfo struct {
 	}
 	NetworkSettings struct {
 		Ports    map[string][]portBinding
-		Networks map[string]struct{}
+		Networks map[string]struct{ IPAddress string }
 	}
 	Mounts []struct {
 		Type        string
@@ -330,6 +348,44 @@ func (c *client) container(ctx context.Context, name string) (*containerInfo, er
 	}
 	out.Name = strings.TrimPrefix(out.Name, "/")
 	return &out, nil
+}
+
+// inspectAll returns the settings of the listed containers, by name. Compose's one-off containers are runs and not services, so they are left out.
+func (c *client) inspectAll(ctx context.Context, items []containerItem) ([]*containerInfo, error) {
+	var out []*containerInfo
+	for _, item := range items {
+		if strings.EqualFold(item.Labels[labelOneOff], "true") {
+			continue
+		}
+		info, err := c.container(ctx, item.ID)
+		if isNotFound(err) {
+			// It was removed since the list was read.
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, info)
+	}
+	slices.SortFunc(out, func(a, b *containerInfo) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// named returns the container of exactly this name. Docker also answers to an ID or the start of one, but the answer has to be about the container a person would check.
+func (c *client) named(ctx context.Context, name string) (*containerInfo, error) {
+	info, err := c.container(ctx, name)
+	if err == nil && info.Name != name {
+		return nil, &apiError{status: http.StatusNotFound, call: "reading " + name}
+	}
+	return info, err
+}
+
+func (c *client) everyContainer(ctx context.Context) ([]*containerInfo, error) {
+	items, err := c.containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.inspectAll(ctx, items)
 }
 
 func (c *client) images(ctx context.Context) ([]imageInfo, error) {
