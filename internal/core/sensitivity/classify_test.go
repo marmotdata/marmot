@@ -317,3 +317,28 @@ func TestCountsByAValueNeedEveryTable(t *testing.T) {
 		assert.Equal(t, want, got.Class, "%s: %s", q, got.Why)
 	}
 }
+
+// Nobody tagged or described this table, so only its words tell.
+func TestPayInATableNobodyMarkedIsSensitive(t *testing.T) {
+	const staff, roles = "mrn://asset/table/postgresql/shop.public.staff", "mrn://asset/table/postgresql/shop.public.roles"
+	catalog := testCatalog()
+	columns := []Column{{Name: "id"}, {Name: "name"}, {Name: "pay"}, {Name: "pay_method"}}
+	catalog.assets[staff] = Asset{MRN: staff, Name: "staff", Columns: columns}
+	catalog.assets[roles] = Asset{MRN: roles, Name: "roles", Columns: columns}
+	c := NewClassifier(catalog)
+	for q, want := range map[string]Class{
+		"SELECT name AS a, pay AS b FROM staff":            Sensitive,
+		"SELECT name AS a, name AS b FROM staff":           Sensitive,
+		"SELECT avg(pay), count(*) FROM staff":             Sensitive,
+		"SELECT name AS a, pay AS b FROM roles":            Sensitive,
+		"SELECT name AS a, pay_method AS b FROM roles":     Clean,
+		"SELECT count(*) AS a, count(pay) AS b FROM staff": Clean,
+	} {
+		mrn := staff
+		if strings.Contains(q, "roles") {
+			mrn = roles
+		}
+		got := c.Classify(t.Context(), rows(q, []string{"a", "b"}, mrn))
+		assert.Equal(t, want, got.Class, "%s: %s", q, got.Why)
+	}
+}

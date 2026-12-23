@@ -13,6 +13,9 @@ func TestWordsSplitsIdentifiersAndPhrases(t *testing.T) {
 		"ip_address_count": {"ip", "address", "count"},
 		"e-mail":           {"e", "mail"},
 		"API_KEY":          {"api", "key"},
+		"phone1":           {"phone", "1"},
+		"2faSecret":        {"2", "fa", "secret"},
+		"Teléfono_Straße":  {"telefono", "strasse"},
 	} {
 		if got := words(in); !slices.Equal(got, want) {
 			t.Errorf("words(%q) = %v, want %v", in, got, want)
@@ -61,6 +64,41 @@ func TestSensitiveColumnNamesAreMatchedOnWholeWords(t *testing.T) {
 	} {
 		if got := sensitiveColumnName(name); got != want {
 			t.Errorf("sensitiveColumnName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestPlainWordsForPayAndContactDetails(t *testing.T) {
+	for name, want := range map[string]bool{
+		"pay": true, "employee.pay": true, "base_pay": true, "grossPay": true, "pay_rate": true, "compensation": true, "yearly_bonus": true,
+		"tel": true, "homeTel": true, "PHONENUMBER": true, "postal_code": true, "street": true, "addr_line_1": true, "contact_name": true,
+		"fname": true, "middle_name": true, "marital_status": true, "email1": true, "NetPay": true, "payload.pay.amount": true, "pwd": true,
+		"sueldo_bruto": true, "teléfono_movil": true, "fecha_nacimiento": true, "Gehalt": true, "straße": true, "geburtsdatum": true,
+		"salaire_brut": true, "prénom": true, "mot_de_passe": true, "salário": true, "endereco": true, "cpf": true,
+		// Near to them and harmless
+		"pay_method": false, "pay_date": false, "can_pay": false, "days_to_pay": false, "commission_pct": false, "net_income": false, "bonus_points": false,
+		"street_lighting_zone": false, "zip_file_name": false, "cell_count": false, "contact_form_id": false, "staff_count": false, "account_type": false, "gl_acct_no": false,
+		"direccion": true, "direccion_almacen": false,
+		"metodo_pago": false, "nombre_producto": false, "zahlungsart": false, "lohnkosten_projekt": false, "nom_produit": false, "mode_paiement": false, "tipo_cartao": false,
+	} {
+		if got := sensitiveColumnName(name); got != want {
+			t.Errorf("sensitiveColumnName(%q) = %v, want %v", name, got, want)
+		}
+	}
+	for name, want := range map[string]bool{
+		"staff": true, "hr_staff": true, "staff_members": true, "payroll": true, "dim_student": true, "clients": true, "empleados": true, "Mitarbeiter": true, "employés": true, "funcionarios": true,
+		"client_configs": false, "staff_incidents": false, "payroll_calendar": false, "student_discounts": false, "lead_times": false, "candidate_keywords": false, "orders": false, "kundengruppen": false, "categorias_cliente": false,
+	} {
+		if got := personTable(name); got != want {
+			t.Errorf("personTable(%q) = %v, want %v", name, got, want)
+		}
+	}
+	for text, want := range map[string]bool{
+		"Gross pay before tax": true, "Remuneration of board members": true,
+		"How the customer chose to pay": false, "Compensation for late deliveries": false, "Nationality of the vessel": false, "Shipping rates per postal code zone": false, "Adresse de l'entrepôt": false,
+	} {
+		if got := sensitiveText(text); got != want {
+			t.Errorf("sensitiveText(%q) = %v, want %v", text, got, want)
 		}
 	}
 }

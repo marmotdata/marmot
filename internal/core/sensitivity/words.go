@@ -27,12 +27,56 @@ var sensitiveColumns = wordLists(
 	"password", "passwd", "token", "tokens", "secret", "secrets", "api key", "apikey", "private key", "credential", "credentials",
 	"ip", "ip address",
 	"health", "medical", "diagnosis",
+	"remuneration", "payslip", "payslips", "gross pay", "take home pay", "forename", "middle name", "next of kin", "emergency contact",
+	"ethnicity", "marital status", "sexual orientation", "blood group", "blood type", "passwords", "passphrase", "passcode",
 )
+
+// sensitiveNames are further words that mark a column by its name alone, because in a description they often mean something else, as in compensation for a late delivery. They are written without accents, see words.
+var sensitiveNames = wordLists(
+	"base pay", "basic pay", "net pay", "annual pay", "monthly pay", "weekly pay", "hourly pay", "overtime pay", "employee pay", "emp pay", "staff pay", "ytd pay",
+	"pay rate", "rate of pay", "pay grade", "pay band", "pay scale", "pay amount", "take home", "compensation", "severance", "stipend",
+	"annual income", "household income", "gross earnings", "ytd earnings", "annual bonus", "yearly bonus", "bonus amount",
+	"tel", "telno", "cell number", "cell no", "contact name", "contact person", "contact number", "contact no", "contact details", "contact info", "msisdn", "whatsapp",
+	"postal code", "post code", "home addr", "billing addr", "shipping addr", "addr line", "addr 1", "addr 2", "street name", "street line", "street number",
+	"fname", "lname", "employee name", "emp name", "patient name", "spouse name", "parent name", "guardian name", "citizenship", "first nm", "last nm", "yob", "nationality", "religion", "disability", "sick", "allergies", "medication",
+	"national id", "nhs number", "ni number", "drivers license", "drivers licence", "driving license", "driver licence",
+	"bank acct", "routing number", "credit score", "pwd", "pin code",
+	// As old databases write them, without a break
+	"basesalary", "annualsalary", "grosspay", "netpay", "phonenumber", "phoneno", "mobileno", "cellphone", "homephone", "workphone",
+	"emailaddress", "homeaddress", "ipaddress", "postalcode", "accountnumber", "cardnumber",
+	// Spanish
+	"salario", "salarios", "sueldo", "sueldos", "nomina", "remuneracion", "correo", "telefono", "telefonos", "movil", "celular", "domicilio", "codigo postal",
+	"apellido", "apellidos", "nacimiento", "nombre completo", "estado civil", "nacionalidad", "dni", "pasaporte", "alergias", "contrasena", "seguridad social", "cuenta bancaria", "numero cuenta", "numero de cuenta", "numero tarjeta",
+	// German
+	"gehalt", "bruttogehalt", "nettogehalt", "grundgehalt", "monatsgehalt", "jahresgehalt", "lohn", "bruttolohn", "nettolohn", "stundenlohn",
+	"telefon", "telefonnummer", "handynummer", "mobilnummer", "strasse", "hausnummer", "plz", "postleitzahl", "privatadresse",
+	"vorname", "nachname", "geburtsdatum", "geburtstag", "geburtsort", "familienstand", "reisepassnummer", "krankenversicherungsnummer", "diagnose", "passwort", "kennwort", "kontonummer", "steuer id", "sozialversicherungsnummer",
+	// French
+	"salaire", "salaires", "paie", "courriel", "adresse mail", "code postal", "prenom", "nom famille", "nom de famille", "nom complet", "naissance", "nationalite", "passeport", "situation familiale",
+	"securite sociale", "mot de passe", "carte bancaire", "compte bancaire",
+	// Portuguese
+	"remuneracao", "folha pagamento", "telefone", "telefones", "cep", "sobrenome", "nome completo", "nascimento", "nacionalidade", "cpf", "passaporte", "senha", "conta bancaria", "numero cartao",
+)
+
+// wholeNames mark a column only when they are all of its name, since pay_method, street_lighting and direccion_almacen are something else.
+var wholeNames = []string{"pay", "street", "mail", "direccion", "anschrift", "adresse", "endereco"}
 
 // personTables are words in a table's name that make it about people: selecting any column from one is reading about people.
 var personTables = wordLists(
 	"customer", "customers", "user", "users", "person", "persons", "people", "member", "members",
 	"employee", "employees", "patient", "patients", "contact", "contacts", "subscriber", "subscribers",
+)
+
+// personTablesAtEnd make a table about people only as the last word of its name, since staff_incidents and client_configs are not.
+var personTablesAtEnd = wordLists(
+	"staff", "personnel", "emp", "emps", "cust", "payroll", "payslips", "salary", "salaries", "wages",
+	"clients", "leads", "guest", "guests", "candidate", "candidates", "applicant", "applicants", "contractor", "contractors", "drivers", "passenger", "passengers",
+	"student", "students", "pupil", "pupils", "teachers", "nurses", "guardians", "residents", "donor", "donors", "volunteer", "volunteers", "beneficiaries",
+	// Spanish, German, French and Portuguese
+	"clientes", "empleados", "trabajadores", "usuarios", "pacientes", "personas", "alumnos", "estudiantes", "candidatos", "contactos",
+	"kunde", "kunden", "mitarbeiter", "angestellte", "benutzer", "nutzer", "patienten", "personen", "mitglieder", "bewerber", "schueler",
+	"employes", "utilisateurs", "personnes", "abonnes", "membres", "eleves", "etudiants", "candidats", "benevoles",
+	"funcionarios", "empregados", "colaboradores", "estudantes", "pessoas", "alunos", "contatos", "membros",
 )
 
 // aggregateSuffixes end a column name that counts or sums rather than holds a value: ip_address_count says how many, not which. Deliberately not "number", which ends account_number, nor "min" and "max", which are one of the values.
@@ -46,7 +90,11 @@ func wordLists(entries ...string) [][]string {
 	return out
 }
 
-// words splits an identifier or a phrase into lower case words: on anything that is not a letter or digit, and between a lower case letter and an upper case one, so first_name, firstName and "First name" all read as first, name.
+// unaccented writes letters as the lists above have them.
+var unaccented = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e", "í", "i", "î", "i", "ï", "i", "ñ", "n",
+	"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ù", "u", "û", "u", "ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss")
+
+// words splits an identifier or a phrase into lower case words without accents: on anything that is not a letter or digit, between a lower case letter and an upper case one and between a letter and a digit, so first_name, firstName and "First name" all read as first, name, and phone1 as phone, 1.
 func words(s string) []string {
 	var (
 		out  []string
@@ -55,7 +103,7 @@ func words(s string) []string {
 	)
 	flush := func() {
 		if len(cur) > 0 {
-			out = append(out, strings.ToLower(string(cur)))
+			out = append(out, unaccented.Replace(strings.ToLower(string(cur))))
 			cur = cur[:0]
 		}
 	}
@@ -63,7 +111,7 @@ func words(s string) []string {
 		switch {
 		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
 			flush()
-		case unicode.IsUpper(r) && unicode.IsLower(prev):
+		case unicode.IsUpper(r) && unicode.IsLower(prev), unicode.IsDigit(r) != unicode.IsDigit(prev):
 			flush()
 			cur = append(cur, r)
 		default:
@@ -95,7 +143,7 @@ func isAggregate(name string) bool {
 
 // sensitiveColumnName reports whether a column's name says it holds a sensitive value.
 func sensitiveColumnName(name string) bool {
-	return !isAggregate(name) && matchList(words(name), sensitiveColumns) != ""
+	return sensitiveColumnWord(name) != ""
 }
 
 // sensitiveText reports whether free text (a description) mentions sensitive data, by label or by the kind of field.
@@ -116,7 +164,8 @@ func sensitiveLabel(label string) bool {
 
 // personTable reports whether a table's name says it is about people.
 func personTable(name string) bool {
-	return matchList(words(name), personTables) != ""
+	ws := words(name)
+	return matchList(ws, personTables) != "" || len(ws) > 0 && matchList(ws[len(ws)-1:], personTablesAtEnd) != ""
 }
 
 // Column is one column of a catalogued table.

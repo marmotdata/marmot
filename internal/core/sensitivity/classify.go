@@ -214,10 +214,17 @@ func oneLine(s string) string {
 
 // sensitiveColumnWord is the listed word that makes a column's name sensitive, or "". It is what a reason says of a name that did not come from the catalogue, since a query can name a column after a value.
 func sensitiveColumnWord(name string) string {
-	if !sensitiveColumnName(name) {
+	if isAggregate(name) {
 		return ""
 	}
-	return matchList(words(name), sensitiveColumns)
+	// Each part of a nested field is a name
+	for part := range strings.SplitSeq(name, ".") {
+		if whole := strings.Join(words(part), " "); slices.Contains(wholeNames, whole) {
+			return whole
+		}
+	}
+	ws := words(name)
+	return cmp.Or(matchList(ws, sensitiveColumns), matchList(ws, sensitiveNames))
 }
 
 // tableNames is what a statement may call a table: the last part of its name and of its MRN, in lower case.
