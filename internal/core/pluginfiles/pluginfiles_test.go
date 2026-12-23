@@ -129,6 +129,9 @@ func TestExfiltrationAttemptsAreRefused(t *testing.T) {
 		"file url":                 {narrow, "file://" + outside},
 		"git prefix":               {narrow, "git::" + outside},
 		"relative":                 {narrow, "../../../../../../etc/passwd"},
+		"out of a repository":      {p, "git::https://example.com/repo.git//../../../etc/passwd?ref=main"},
+		"last segment climbs":      {p, "git::https://example.com/repo.git//..?ref=main"},
+		"out of a bucket":          {p, "s3://bucket/../../../../etc/passwd"},
 		"missing file outside":     {narrow, filepath.Join(dir, "nope", "token")},
 	}
 	for name, tc := range cases {
@@ -198,4 +201,10 @@ func TestTheEncryptionKeyFileIsNeverAllowed(t *testing.T) {
 	}
 	require.NoError(t, p.CheckPath(cert))
 	require.NoError(t, p.CheckPath(filepath.Dir(cert)))
+}
+
+func TestAGitSourcePathStaysInTheRepository(t *testing.T) {
+	meta := pluginsdk.Meta{ConfigSpec: []pluginsdk.ConfigField{{Name: "git_source", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "path", Type: pluginsdk.FieldTypeString}}}}}
+	assert.Equal(t, []string{"git_source.path"}, refusedFields(t, Policy{}.CheckConfig(meta, map[string]any{"git_source": map[string]any{"path": "docs/../../../etc"}})))
+	require.NoError(t, Policy{}.CheckConfig(meta, map[string]any{"git_source": map[string]any{"path": "docs/v1..v2"}}))
 }

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -62,6 +63,9 @@ func (p Policy) checkLevel(spec []pluginsdk.ConfigField, config map[string]any, 
 		name := prefix + f.Name
 		if f.Type == pluginsdk.FieldTypeObject {
 			for _, child := range objects(value) {
+				if path, _ := child["path"].(string); f.Name == "git_source" && climbs(path) {
+					*errs = append(*errs, pluginsdk.ValidationError{Field: name + ".path", Message: fmt.Sprintf("Path %v: it cannot contain ..", ErrNotAllowed)})
+				}
 				p.checkLevel(f.Fields, child, name+".", errs)
 			}
 			continue
@@ -97,6 +101,10 @@ func (p Policy) checkValue(name, label string, value any, errs *[]pluginsdk.Vali
 func (p Policy) CheckPath(value string) error {
 	path, local := localPath(value)
 	if !local {
+		// Marmot puts a bucket or repository in a temporary folder, which a path within it must not lead out of.
+		if climbs(value) {
+			return fmt.Errorf("%w: a path in a bucket or repository cannot contain ..", ErrNotAllowed)
+		}
 		return nil
 	}
 	cleaned, resolved, err := resolve(path)
@@ -144,6 +152,11 @@ func (p Policy) CheckPath(value string) error {
 		}
 	}
 	return nil
+}
+
+// climbs reports whether a path has a .. segment.
+func climbs(path string) bool {
+	return slices.Contains(strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' || r == '?' }), "..")
 }
 
 // IsFileField reports whether a setting holds a local file path. Plugins
