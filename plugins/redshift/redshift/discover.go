@@ -41,13 +41,13 @@ var (
 		` WHERE c.relkind = 'r' AND n.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY n.nspname, c.relname`
 
 	// The catalogue tables are the leader node's and any user may read them. conkey and confkey pair a key's columns by position, and Redshift cannot unnest them there.
-	sqlForeignKeys = `/* marmot:foreign_keys */ SELECT n.nspname, c.relname, con.conname, a.attname, fn.nspname, fc.relname, fa.attname FROM pg_catalog.pg_constraint con` +
+	sqlForeignKeys = `/* marmot:foreign_keys */ SELECT n.nspname, c.relname, con.conname, a.attname, fn.nspname, fc.relname, fa.attname, con.oid FROM pg_catalog.pg_constraint con` +
 		` JOIN pg_catalog.pg_class c ON c.oid = con.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace` +
 		` JOIN pg_catalog.pg_class fc ON fc.oid = con.confrelid JOIN pg_catalog.pg_namespace fn ON fn.oid = fc.relnamespace` +
 		` CROSS JOIN pg_catalog.generate_series(1, 32) AS pos(n)` +
 		` JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[pos.n]` +
 		` JOIN pg_catalog.pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = con.confkey[pos.n]` +
-		` WHERE con.contype = 'f' AND n.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY n.nspname, c.relname, con.conname, pos.n`
+		` WHERE con.contype = 'f' AND n.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY n.nspname, c.relname, con.conname, con.oid, pos.n`
 
 	sqlMaterializedViews = `/* marmot:materialized_views */ SELECT "schema", name, autorefresh, autorewrite FROM stv_mv_info WHERE db_name = current_database() ORDER BY "schema", name`
 

@@ -12,9 +12,9 @@ func TestForeignKeys_OfOneNameStayApart(t *testing.T) {
 	f := newFake()
 	seedWarehouse(f)
 	f.set("analytics", "foreign_keys", colsKeys,
-		[]any{"public", "orders", "fk", "customer_id", "crm", "people", "id"},
-		[]any{"public", "orders", "fk", "amount", "crm", "places", "id"},
-		[]any{"public", "dropped", "fk", "a", "crm", "places", "id"},
+		[]any{"public", "orders", "fk", "customer_id", "crm", "people", "id", int64(1)},
+		[]any{"public", "orders", "fk", "amount", "crm", "places", "id", int64(2)},
+		[]any{"public", "dropped", "fk", "a", "crm", "places", "id", int64(3)},
 	)
 	res, err := f.source().Discover(context.Background(), clusterConfig(nil))
 	require.NoError(t, err)

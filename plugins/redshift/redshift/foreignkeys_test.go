@@ -35,9 +35,9 @@ func TestDiscoverListsForeignKeys(t *testing.T) {
 	f := newFake()
 	seedWarehouse(f)
 	f.set("analytics", "foreign_keys", colsKeys,
-		[]any{"public", "orders", "again", "order_id", "public", "orders", "order_id"},
-		[]any{"public", "orders", "again", "amount", "public", "orders", "amount"},
-		[]any{"public", "orders", "orders_customer", "customer_id", "crm", "people", "id"},
+		[]any{"public", "orders", "again", "order_id", "public", "orders", "order_id", int64(2)},
+		[]any{"public", "orders", "again", "amount", "public", "orders", "amount", int64(2)},
+		[]any{"public", "orders", "orders_customer", "customer_id", "crm", "people", "id", int64(1)},
 	)
 	res, err := f.source().Discover(context.Background(), clusterConfig(nil))
 	require.NoError(t, err)

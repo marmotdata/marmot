@@ -41,17 +41,18 @@ func (d *discovery) foreignKeys(ctx context.Context, database string, objects ma
 		return
 	}
 	keys := map[objectKey][]tableKey{}
+	var last string
 	for _, r := range res.rows {
 		r := row(r)
-		table, name := objectKey{database, r.str(0), r.str(1)}, r.str(2)
+		table, id := objectKey{database, r.str(0), r.str(1)}, r.str(7)
 		own := keys[table]
-		if n := len(own); n == 0 || own[n-1].Name != name {
-			own = append(own, tableKey{Name: name, ReferencedTable: r.str(4) + "." + r.str(5)})
+		if len(own) == 0 || id != last {
+			own = append(own, tableKey{Name: r.str(2), ReferencedTable: r.str(4) + "." + r.str(5)})
 		}
-		last := &own[len(own)-1]
-		last.Columns = append(last.Columns, r.str(3))
-		last.ReferencedColumns = append(last.ReferencedColumns, r.str(6))
-		keys[table] = own
+		key := &own[len(own)-1]
+		key.Columns = append(key.Columns, r.str(3))
+		key.ReferencedColumns = append(key.ReferencedColumns, r.str(6))
+		keys[table], last = own, id
 	}
 	for table, own := range keys {
 		if o := objects[table]; o != nil {

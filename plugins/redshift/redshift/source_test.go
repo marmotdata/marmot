@@ -18,7 +18,7 @@ var (
 	colsTables   = []string{"database_name", "schema_name", "table_name", "table_type", "remarks"}
 	colsColumns  = []string{"database_name", "schema_name", "table_name", "column_name", "ordinal_position", "data_type", "column_default", "is_nullable", "encoding", "distkey", "sortkey", "remarks"}
 	colsRels     = []string{"oid", "nspname", "relname", "releffectivediststyle"}
-	colsKeys     = []string{"nspname", "relname", "conname", "attname", "nspname", "relname", "attname"}
+	colsKeys     = []string{"nspname", "relname", "conname", "attname", "nspname", "relname", "attname", "oid"}
 	colsMVs      = []string{"schema", "name", "autorefresh", "autorewrite"}
 	colsViews    = []string{"schemaname", "viewname", "definition"}
 	colsLB       = []string{"view_schema", "view_name", "col_name", "col_type", "col_num"}
@@ -64,7 +64,7 @@ func seedWarehouse(f *fakeRedshift) {
 		[]any{"sales_share", "public", "products", "sku", 1, "character varying(32)", nil, "NO", "lzo", false, 0, nil},
 	)
 	f.set("analytics", "relations", colsRels, []any{100101, "public", "customers", 1}, []any{100102, "public", "orders", 12})
-	f.set("analytics", "foreign_keys", colsKeys, []any{"public", "orders", "orders_customer", "customer_id", "public", "customers", "customer_id"})
+	f.set("analytics", "foreign_keys", colsKeys, []any{"public", "orders", "orders_customer", "customer_id", "public", "customers", "customer_id", int64(1)})
 	f.set("analytics", "materialized_views", colsMVs, []any{"public", "daily_sales", "t", "f"})
 	f.set("analytics", "view_definitions", colsViews,
 		[]any{"public", "big_orders", "SELECT orders.order_id, orders.amount FROM orders WHERE orders.amount > 100::numeric;"},

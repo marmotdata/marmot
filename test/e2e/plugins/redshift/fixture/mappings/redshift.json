@@ -1704,6 +1704,11 @@
               "name": "attname",
               "label": "attname",
               "typeName": "name"
+            },
+            {
+              "name": "oid",
+              "label": "oid",
+              "typeName": "oid"
             }
           ],
           "Records": [
@@ -1728,6 +1733,9 @@
               },
               {
                 "stringValue": "customer_id"
+              },
+              {
+                "longValue": 108660
               }
             ]
           ],
