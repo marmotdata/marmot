@@ -6541,6 +6541,8 @@ docker exec marmot marmot ingest verify-audit-log \
   /var/lib/marmot/plugins/audit --with-database
 ```
 
+When nothing is wrong it says that the audit log is intact and matches what the database recorded. Otherwise it names each file that was edited, cut short or removed.
+
 To check the change log, call the API with a key that holds `tool:manage`:
 
 ```bash
@@ -9222,7 +9224,7 @@ Two roles ship with Marmot: `admin` has every permission and `user` is read-only
 
 Open **Plugins**, pick your system under **Add a source** and run the pipeline. [Catalog your first data source](../first-source.md) walks through the form, and [pipelines](../Populating/Pipelines.md) covers schedules and other ways to create one.
 
-**Home** shows **Set up your catalog**, a checklist of what's left, such as connecting an agent or inviting your team:
+**Home** shows **Set up your catalog**, a checklist of what's left, such as connecting an AI client or inviting your team:
 
 **Settings** opens on **Overview**, where **Needs attention** lists failed pipelines and setup gaps such as single sign-on that isn't configured:
 
@@ -14378,7 +14380,7 @@ Select **Save agent**. It now belongs to you, runs with your access and waits fo
 
 On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00.
 
-The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error from each.
+The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error Marmot recorded for each. For a job that runs in another system, such as an Airflow DAG, the agent needs a tool that reads that system's logs to say why it failed. For Airflow that is **Read a task's log**. See [Change your systems from Ask Marmot](plugin-tools.md) for switching a tool on.
 
 Open the run and then **What it did** to see every step the agent took:
 
@@ -14579,9 +14581,9 @@ A pipeline is a plugin with its connection settings and, optionally, a schedule.
 
 The **Configure** step, filled in:
 
-The host is `marketplace` because that's the service's name on the Docker Compose network. **Answer queries** is on, so agents and people can also query the sample database through Marmot, read only. See [Query your data](query-data.md).
+The host is `marketplace` because that's the service's name on the Docker Compose network. **Answer queries** is on, so agents and people can also query the sample database through Marmot, read only. Leave **Query Database** empty: queries then run in `marketplace`, the only database on this server that holds tables. See [Query your data](query-data.md).
 
-On the pipeline's page, select **Run now**. The run takes a few seconds. When it finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
+The first run starts by itself, because the pipeline answers queries. It takes a few seconds. To run it again later, select **Run now** on the pipeline's page. When the run finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
 
 Open **Discover**. The six assets are listed, with filters for their type and provider down the side:
 
@@ -15307,13 +15309,25 @@ Open Ask Marmot and ask in your own words:
 Pause the orders_daily DAG in Airflow
 ```
 
-A card shows what will change. Nothing has happened yet:
+If Ask Marmot says it can't do this, or that the plugin has to be updated, the installed version of the plugin may take changes only from agents. [Ask through an agent](#ask-through-an-agent) instead.
+
+Otherwise a card shows what will change. Nothing has happened yet:
 
 Check the target, then select **Approve change** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
 
 The change runs as soon as it has its approval, and the card says how it went.
 
 Select **Undo** on the card, or open the change under **Changes** and select it there. This asks for the opposite change, which needs approval like any other. Approve it and the DAG runs again.
+
+### Ask through an agent
+
+An agent can use every plugin's tools, whichever version is installed, and can make the change on a schedule too:
+
+1. Open **Agents** and describe the job, such as "When I run it, pause the orders_daily DAG in Airflow". See [Create an agent](create-an-agent.md).
+2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then select **Save agent**.
+3. On the agent's page, select **Run now**.
+
+The change waits under **Changes**, where you approve it and undo it.
 
 ### Check that it worked
 
@@ -15323,7 +15337,7 @@ Open **Changes**. The first change says **Undone**, and its **History** shows wh
 
 | What you see | What to do |
 | --- | --- |
-| Ask Marmot says a plugin has to be updated first | Update the plugin under **Settings → Plugins**. |
+| Ask Marmot says it can't make the change, or that a plugin has to be updated first | Check that the tool is switched on, and update the plugin under **Settings → Plugins** if it has an update. If neither helps, [ask through an agent](#ask-through-an-agent). |
 | The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
@@ -15434,7 +15448,7 @@ Use parentheses to control how conditions are combined.
 
 ## Query audit
 
-**Query audit** lists every [data query](data-queries.md) run through Marmot, allowed or refused: who ran it, from which client, against which source, how many rows came back and the outcome. Reading everyone's queries needs `access:view`; without it you see only your own, under **History** in Query.
+**Query audit** lists every [data query](data-queries.md) sent to one of your sources through Marmot, allowed or refused: who ran it, from which client, against which source, how many rows came back and the outcome. Reading everyone's queries needs `access:view`; without it you see only your own, under **History** in Query.
 
 ### Review queries
 
@@ -15442,7 +15456,9 @@ Use parentheses to control how conditions are combined.
 2. Choose a time range, then search by caller, table or SQL, or filter by caller and outcome.
 3. Expand a query to see its statement, why it was refused or failed and when it ran.
 
-A refused query shows the permission it needed:
+A query you had no access for shows the permission it needed:
+
+A query the source couldn't plan, such as one that names a table it doesn't have, is listed as refused with the source's own error. It never ran, so no rows were read.
 
 From an expanded query, **Open in editor** copies the statement into Query, **Run again** reruns it as you and **View details** shows the full record, including the tables it read and what the catalog said about them when it ran.
 
@@ -15456,7 +15472,7 @@ Each query keeps:
 - the tables it read, and their owners and personal data columns as the catalog had them;
 - the outcome, the row count and whether the result was cut off at the row limit.
 
-The rows themselves are never recorded.
+The rows themselves are never recorded. Neither is a query for a source that doesn't exist or doesn't answer queries, because it reaches no source.
 
 ### Export
 
@@ -15532,7 +15548,7 @@ The query appears under **History** with its row count. If a result says **The r
 | `querying data needs the assets:query permission` | The same. Select **Request access** to ask the people who manage users |
 | `only read queries can run through Marmot` | The statement writes, changes the schema or holds more than one statement. Send a single `SELECT` |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |
-| `relation "…" does not exist` | The table isn't in the database the source queries. For PostgreSQL, set **Query Database** on the pipeline |
+| `relation "…" does not exist` | The table isn't in the database the source queries. When a PostgreSQL server holds tables in more than one database, set **Query Database** on the pipeline to the one to query |
 
 ### Next steps
 
@@ -15600,7 +15616,7 @@ In Marmot, open **Plugins** and pick your system under **Add a source**:
 1. Enter a **Pipeline name**, such as `warehouse`, and select **Continue**.
 2. Fill in the connection details and select **Check and continue**.
 3. Select **Create pipeline**.
-4. On the pipeline's page, select **Run now**.
+4. A source that answers queries, such as a database, starts its first run by itself. If the pipeline's page says it has not run yet, select **Run now**.
 
 When the run finishes, open **Discover**. Your source's tables, topics or files are listed there, and you can search them alongside glossary terms, data products and teams:
 
