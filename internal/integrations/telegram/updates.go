@@ -168,7 +168,7 @@ func (m *message) read(me *botInfo) (*chat.Inbound, *chat.Command) {
 		}
 		in.Text = ""
 		in.Quoted = &chat.Quote{MessageID: in.MessageID, Text: text, Actor: author(me, nil, nil, "")}
-		if m.Forward != nil {
+		if m.Forward != nil && m.ViaBot == nil {
 			in.Quoted.Actor = author(me, m.Forward.Sender, nil, m.Forward.SenderName)
 		}
 		return &in, nil
@@ -220,10 +220,11 @@ func (m *message) quoted(me *botInfo, reply *message, toBot bool) *chat.Quote {
 			return nil
 		}
 		who := author(me, reply.From, reply.SenderChat, "")
-		if reply.Forward != nil {
-			who = author(me, reply.Forward.Sender, nil, reply.Forward.SenderName)
-		} else if reply.ViaBot != nil {
+		if reply.ViaBot != nil {
+			// The bot wrote it, also when it was forwarded since
 			who = author(me, nil, nil, "")
+		} else if reply.Forward != nil {
+			who = author(me, reply.Forward.Sender, nil, reply.Forward.SenderName)
 		}
 		return &chat.Quote{MessageID: strconv.FormatInt(reply.ID, 10), Actor: who, Text: strings.ReplaceAll(text, "\x00", "")}
 	case m.External != nil && part != "":

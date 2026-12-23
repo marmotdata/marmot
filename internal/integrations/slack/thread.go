@@ -2,6 +2,7 @@ package slack
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -40,6 +41,7 @@ type posted struct {
 		Text     string `json:"text"`
 		Fallback string `json:"fallback"`
 	} `json:"attachments"`
+	Files []json.RawMessage `json:"files"`
 }
 
 // profile is all that is read of a person: the name Slack shows is the display name, or the real name of someone who chose none.
@@ -117,7 +119,8 @@ func (m posted) read(creds *chat.Credentials) chat.ThreadMessage {
 			out.Actor.Name = name
 		}
 	}
-	if out.Text == "" {
+	came := out.Text == ""
+	if came {
 		// What another tool posts, such as an alert, often stands in an attachment
 		var parts []string
 		for _, a := range m.Attachments {
@@ -127,8 +130,10 @@ func (m posted) read(creds *chat.Credentials) chat.ThreadMessage {
 			}
 			parts = append(parts, plain(text, nil))
 		}
-		out.Text, out.Passed = strings.TrimSpace(strings.Join(parts, "\n")), true
+		out.Text = strings.TrimSpace(strings.Join(parts, "\n"))
 	}
+	// Slack does not say that it marks a bot's file or /me message as a bot's
+	out.Passed = !out.Bot && out.Text != "" && (came || len(m.Files) > 0 || m.Subtype == "file_share" || m.Subtype == "me_message")
 	seconds, _, _ := strings.Cut(m.TS, ".")
 	if n, err := strconv.ParseInt(seconds, 10, 64); err == nil {
 		out.At = time.Unix(n, 0).UTC()

@@ -837,6 +837,13 @@ type question struct {
 	named []recap
 }
 
+// retag has named follow its turn to a conversation with another data tag, or lighter would not find it there.
+func (q *question) retag(old, now string) {
+	for i, r := range q.named {
+		q.named[i].text, q.named[i].plain = strings.ReplaceAll(r.text, old, now), strings.ReplaceAll(r.plain, old, now)
+	}
+}
+
 // run drives the model through one turn: replies, tool calls and their results, until it answers, asks for changes, or a limit ends it. A turn the person started with q names what may fit their message, and when its first answer comes without a tool call although the message is about Marmot, the model is asked once to look first. That answer is held back until then, so a retried answer is never shown twice.
 func (s *Service) run(ctx context.Context, c Caller, convID string, state *claimed, turn modelconn.Turn, q *question, sess *session, sink Sink) error {
 	return s.runOn(ctx, c, convID, state, turn, q, sess, uuid.NewString(), nil, sink)
@@ -905,10 +912,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		chat, turn, err = s.startAnew(saveCtx, opening, state, turn)
 		carried = true
 		if q != nil {
-			// The turn has the new tag now, and what lighter looks for in it does too
-			for i, r := range q.named {
-				q.named[i].text, q.named[i].plain = strings.ReplaceAll(r.text, tag, llm.DataTag(state.nonce)), strings.ReplaceAll(r.plain, tag, llm.DataTag(state.nonce))
-			}
+			q.retag(tag, llm.DataTag(state.nonce))
 		}
 	}
 	if err != nil {
@@ -1103,8 +1107,12 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		if err != nil && untried && refusesRequest(err) {
 			untried = false
 			log.Info().Err(err).Str("conversation", convID).Msg("The assistant's new model did not take the conversation's history")
+			tag := llm.DataTag(state.nonce)
 			next, first, cerr := s.startAnew(saveCtx, opening, state, turn)
 			if cerr == nil {
+				if q != nil {
+					q.retag(tag, llm.DataTag(state.nonce))
+				}
 				defer next.Close(saveCtx)
 				chat, sess.chat, carried, rv.nonce = next, next, true, state.nonce
 				if turn, before, cerr = s.carryOver(saveCtx, convID, state, first, q, told, sink); cerr == nil {

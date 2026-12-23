@@ -108,3 +108,25 @@ func TestTheNameOfAPerson(t *testing.T) {
 	require.ErrorAs(t, err, &lacks)
 	assert.Contains(t, lacks.Fix, "users:read")
 }
+
+// What came with a message is not its writer's own words, and Slackbot is no person.
+func TestWhatIsNotAPersonsOwnWords(t *testing.T) {
+	shared := said("1700000001.000100", "U1", "")
+	shared["attachments"] = []any{map[string]any{"is_share": true, "text": "what a bot said"}}
+	both := said("1700000002.000100", "U1", "look at this")
+	both["attachments"] = []any{map[string]any{"is_share": true, "text": "what a bot said"}}
+	file, me := said("1700000003.000100", "U1", "the report"), said("1700000004.000100", "U1", "is late")
+	file["files"], me["subtype"] = []any{map[string]any{"id": "F1"}}, "me_message"
+	api, _, c := fake(t)
+	api.Next("/conversations.replies", ok(map[string]any{"messages": []any{said("1700000000.000100", "USLACKBOT", "a reminder"), shared, both, file, me}}))
+	got, err := c.Thread(context.Background(), creds(), chat.Target{ChannelID: "C1", ThreadID: "1700000000.000100"}, "", "1700000005.000100")
+	require.NoError(t, err)
+	require.Len(t, got, 5)
+	assert.True(t, got[3].Passed)
+	assert.True(t, got[4].Passed)
+	assert.True(t, got[0].Bot)
+	assert.True(t, got[1].Passed)
+	assert.Equal(t, "what a bot said", got[1].Text)
+	assert.False(t, got[2].Bot || got[2].Passed)
+	assert.Equal(t, "look at this", got[2].Text)
+}

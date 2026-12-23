@@ -207,9 +207,11 @@ func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []ch
 			}
 		case m.Actor.UserID == asker.UserID && m.Actor.WorkspaceID == asker.WorkspaceID:
 			who += " (who asks you now)"
-			wrote = who
-		default:
-			wrote = who
+		}
+		if !m.Bot && !m.Own {
+			if wrote = who; m.Passed {
+				wrote = "someone"
+			}
 		}
 		text := "(no text)"
 		if m.Text != "" {
@@ -221,11 +223,10 @@ func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []ch
 			who, wrote = at+who, at+wrote
 		}
 		lines = append(lines, who+": "+text)
-		if others && m.Text != "" {
-			people = append(people, wrote+": "+assistant.LeftOut)
-		} else {
-			people = append(people, who+": "+text)
+		if others {
+			text = assistant.LeftOut
 		}
+		people = append(people, wrote+": "+text)
 	}
 	out.Text, out.People = strings.Join(lines, "\n"), strings.Join(people, "\n")
 	return out

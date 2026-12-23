@@ -103,8 +103,8 @@ func TestWhatAModelIsToldOfASlackThread(t *testing.T) {
 	for name, tc := range map[string]struct {
 		message func(canary string) map[string]any
 		report  string
-		// goes is set for words that count as the person's own, and unread for what Marmot reads nowhere
-		goes, unread bool
+		// goes is set for words that count as the person's own
+		goes bool
 	}{
 		"what a person wrote":                    {goes: true, message: func(c string) map[string]any { return map[string]any{"user": "UKIM", "team": "T1", "text": c} }},
 		"what a person of another company wrote": {goes: true, message: func(c string) map[string]any { return map[string]any{"user": "UPAT", "team": "T7", "text": c} }},
@@ -122,8 +122,14 @@ func TestWhatAModelIsToldOfASlackThread(t *testing.T) {
 		"a bot's message that a person passed on": {message: func(c string) map[string]any {
 			return map[string]any{"user": "UKIM", "team": "T1", "text": "", "attachments": []map[string]any{{"is_share": true, "author_id": "UBOT", "text": c}}}
 		}},
-		"a file, with the words that came with it": {goes: true, unread: true, message: func(c string) map[string]any {
-			return map[string]any{"user": "UKIM", "team": "T1", "subtype": "file_share", "text": "see the sheet", "files": []map[string]any{{"title": c, "preview": c, "plain_text": c}}}
+		"the words that came with a file": {message: func(c string) map[string]any {
+			return map[string]any{"user": "UKIM", "team": "T1", "subtype": "file_share", "text": c, "files": []map[string]any{{"title": "sheet"}}}
+		}},
+		"what someone says with /me": {message: func(c string) map[string]any {
+			return map[string]any{"user": "UKIM", "team": "T1", "subtype": "me_message", "text": c}
+		}},
+		"the name of a webhook that posts no text": {message: func(c string) map[string]any {
+			return map[string]any{"subtype": "bot_message", "bot_id": "B3", "username": c, "text": ""}
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -134,12 +140,7 @@ func TestWhatAModelIsToldOfASlackThread(t *testing.T) {
 			got := ask(t, plant(), tc.report)
 			assert.Contains(t, got["outside"], "the loader is late", "what people wrote arrives")
 			assert.Empty(t, got["inside"])
-			switch {
-			case tc.unread:
-				assert.NotContains(t, got["outside"], canary)
-				assert.Contains(t, got["outside"], "see the sheet")
-				return
-			case tc.goes:
+			if tc.goes {
 				assert.Contains(t, got["outside"], canary)
 				assert.NotContains(t, got["outside"], note)
 				return
@@ -152,6 +153,10 @@ func TestWhatAModelIsToldOfASlackThread(t *testing.T) {
 			assert.NotContains(t, got["outside"], canary)
 			assert.Contains(t, got["inside"], canary, "a model that may have all of it is asked instead")
 
+			if tc.report == "" && name != "what a bot posted" {
+				// The rest are alike to this rule, and the three may ask 30 times at once between them
+				return
+			}
 			// Text that cannot be traced may go out by this rule, and what a run held of PII still may not
 			choose(t, "outside", modelconn.SensitiveData{Untraced: modelconn.UntracedAllowed})
 			got = ask(t, plant(), tc.report)

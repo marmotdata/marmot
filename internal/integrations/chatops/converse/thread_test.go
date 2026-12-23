@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chat/chattest"
 )
@@ -388,5 +389,39 @@ func TestNobodyIsNamedAsMarmotReporting(t *testing.T) {
 			k.tag("alice", "help here")
 			assert.Contains(t, k.turn(0), want, name)
 		}
+	}
+}
+
+// A bot's name is chosen where its words come from, so neither is in what counts as people's words, with or without a text.
+func TestWhatPeopleWroteIsToldApartFromWhatBotsPosted(t *testing.T) {
+	person := func(id, text string) chat.ThreadMessage {
+		return chat.ThreadMessage{ID: id, Actor: chat.Actor{UserID: "USAM", Name: "Sam"}, Text: text}
+	}
+	bot := func(id, name, text string) chat.ThreadMessage {
+		return chat.ThreadMessage{ID: id, Bot: true, Actor: chat.Actor{Name: name}, Text: text}
+	}
+	passed := person("5", "what a bot said")
+	passed.Passed = true
+	report := chat.ThreadMessage{ID: "6", Bot: true, Own: true, Text: "Orders were late"}
+	pii := sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read customers.email"}
+	for name, tc := range map[string]struct {
+		message chat.ThreadMessage
+		reports map[string]sensitivity.Held
+		people  string
+		held    sensitivity.Held
+	}{
+		"a person":                       {message: person("2", "me too"), people: "Sam: me too"},
+		"a bot":                          {message: bot("3", "Pager", "down"), people: "a bot: " + assistant.LeftOut},
+		"a bot with nothing but a name":  {message: bot("4", "Planted name", ""), people: "a bot: " + assistant.LeftOut},
+		"what a person passed on":        {message: passed, people: "someone: " + assistant.LeftOut},
+		"a report of a run held clean":   {message: report, reports: map[string]sensitivity.Held{"6": {Class: sensitivity.Clean}}, people: "Marmot, reporting: Orders were late"},
+		"a report of a run that had PII": {message: report, reports: map[string]sensitivity.Held{"6": pii}, people: "Marmot, reporting: " + assistant.LeftOut, held: pii},
+		"a report nobody knows":          {message: report, people: "Marmot, reporting: " + assistant.LeftOut},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := (&turn{}).material(t.Context(), nil, []chat.ThreadMessage{person("1", "it is late"), tc.message}, chat.Actor{UserID: "UJO"}, false, tc.reports)
+			assert.Equal(t, "Sam: it is late\n"+tc.people, got.People)
+			assert.Equal(t, tc.held, got.Held)
+		})
 	}
 }

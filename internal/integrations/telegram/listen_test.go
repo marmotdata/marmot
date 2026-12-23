@@ -344,6 +344,9 @@ func TestInAGroupOnlyWhatIsForTheBotIsHeard(t *testing.T) {
 	require.NotNil(t, hear("/ask", reply(other)), "what is quoted is the question")
 	bot := s.NewMessage(group, map[string]any{"id": 99, "is_bot": true, "first_name": "Other"}, "beep")
 	assert.Empty(t, hear("/ask what?", reply(bot)).Quoted.Actor.UserID)
+	via := s.NewMessage(group, bob(), "beep")
+	via["via_bot"], via["forward_origin"] = map[string]any{"id": 99, "is_bot": true}, map[string]any{"type": "user", "sender_user": bob()}
+	assert.Empty(t, hear("/ask what?", reply(via)).Quoted.Actor.UserID, "a bot's words stay a bot's when they are forwarded")
 
 	topic := []func(map[string]any){telegramtest.With("message_thread_id", 33), telegramtest.With("is_topic_message", true)}
 	opening := s.NewMessage(group, telegramtest.Bot(), "")

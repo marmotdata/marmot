@@ -24,7 +24,7 @@ type ThreadMessage struct {
 	At       time.Time
 	// Text is empty for a message with nothing to read, such as a picture.
 	Text string
-	// Passed is set when Text is not the writer's own words but what came with the message, such as one they passed on.
+	// Passed is set when Text is not known to be a person's own words: it came with the message, such as one they passed on, or the platform does not say whether a bot wrote it.
 	Passed bool
 }
 
