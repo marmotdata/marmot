@@ -30,6 +30,10 @@ export function isOpen(change: Pick<Change, 'status'>): boolean {
 	return change.status === 'pending' || change.status === 'approving';
 }
 
+/** Whether nothing but a runner that is still starting stands in the way of an approval, which passes by itself. */
+export const isStarting = (change: Pick<Change, 'can'>): boolean =>
+	change.can.approve.code === 'starting';
+
 /** What an account is called in the log: user:alice is alice, and marmot is Marmot itself. */
 export function actorName(actor: string | undefined): string {
 	if (!actor) return '';
@@ -55,9 +59,19 @@ export function askedBy(
 
 /** The people who could approve the change when it was last planned, by username, as the log has them. */
 export function mayApprove(events: ChangeEvent[]): string[] {
+	return whenPlanned(events)
+		.map((a) => (typeof a === 'string' ? a : (a?.username ?? '')))
+		.filter(Boolean);
+}
+
+/** Whether someone was one of them. */
+export function couldApprove(events: ChangeEvent[], userId: string | null): boolean {
+	return !!userId && whenPlanned(events).some((a) => typeof a !== 'string' && a?.id === userId);
+}
+
+function whenPlanned(events: ChangeEvent[]): (string | { id?: string; username?: string })[] {
 	const planned = events.findLast((e) => Array.isArray(e.detail?.may_approve));
-	const may = (planned?.detail?.may_approve ?? []) as (string | { username?: string })[];
-	return may.map((a) => (typeof a === 'string' ? a : (a?.username ?? ''))).filter(Boolean);
+	return (planned?.detail?.may_approve ?? []) as (string | { id?: string; username?: string })[];
 }
 
 export function phaseOf(change: Change, now = Date.now()): Phase {

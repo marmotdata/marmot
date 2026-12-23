@@ -29,9 +29,11 @@
 		askedBy,
 		askerName,
 		changeTitle,
+		couldApprove,
 		exactJson,
 		hasLongSummary,
 		isOpen,
+		isStarting,
 		mayApprove,
 		needs,
 		type Phase,
@@ -39,7 +41,6 @@
 		pillOf,
 		riskLine,
 		shownValues,
-		toolName,
 		undoneKicker,
 		until,
 		visible,
@@ -338,12 +339,15 @@
 	});
 
 	let mayReplan = $derived(
-		!!change?.can.replan.allowed &&
-			(phase === 'stale' ||
-				(chat ? phase === 'held' : !!change && isOpen(change) && phase !== 'expired'))
+		!!change?.can.replan.allowed && (phase === 'stale' || change.can.approve.code === 'plan_again')
 	);
 	let why = $derived(
 		phase === 'held' || phase === 'others' ? (change?.can.approve.reason ?? '') : ''
+	);
+
+	/** They were among those who could approve when it was planned, so only the server's reason says why it is not them now. Anyone else reads who it waits for in its own row. */
+	let whyNotMe = $derived(
+		change?.can.approve.code !== 'not_allowed' || couldApprove(events, auth.getCurrentUserId())
 	);
 
 	onMount(() => {
@@ -354,7 +358,11 @@
 		// Beats at the quick pace throughout, so an approval sent between two slow looks shows that it runs within seconds
 		const beat = () => {
 			now = Date.now();
-			const soon = lost || doing === 'approve' || phase === 'running';
+			const soon =
+				lost ||
+				doing === 'approve' ||
+				phase === 'running' ||
+				(phase === 'held' && !!change && isStarting(change));
 			const open = soon || !change || isOpen(change);
 			// While a decision other than an approval is sent, its own answer is the news
 			const due = open && !document.hidden && (!doing || doing === 'approve');
@@ -376,6 +384,15 @@
 		};
 	});
 </script>
+
+{#snippet modelReason(c: Change)}
+	{#if c.reason.text && c.reason.written_by === 'model'}
+		<div class="said">
+			<span class="label">{m.changes_reason_model({ name: visible(c.run_as.name) })}</span>
+			<LongText text={c.reason.text} />
+		</div>
+	{/if}
+{/snippet}
 
 {#snippet other(changeId: string, words: string)}
 	<mm-link href={resolve('/actions/[id]', { id: changeId })}>{words}</mm-link>
@@ -447,25 +464,21 @@
 						declineOpen = true;
 					}}
 				>
-					{#if !chat && change.reason.text && change.reason.written_by === 'model'}
-						<div slot="reason" class="said">
-							<span class="label">
-								{m.changes_reason_model({ name: visible(change.run_as.name) })}
-							</span>
-							<LongText text={change.reason.text} />
-						</div>
-					{/if}
 					<div class="body">
-						{#if phase === 'others' || phase === 'held'}
-							<mm-callout
-								tone={phase === 'held' ? 'warning' : 'info'}
-								heading={phase === 'held'
-									? m.changes_held()
-									: iApproved
-										? m.changes_you_approved({ count: left })
-										: m.changes_waiting_others()}
-							>
-								{#if !iApproved}{visible(why)}{/if}
+						<!-- Not in the element's own slot for a reason, which adds a tag that says what the label says -->
+						{#if !chat}{@render modelReason(change)}{/if}
+						{#if phase === 'held' && isStarting(change)}
+							<mm-callout tone="info" heading={m.changes_starting()}>
+								{m.changes_starting_body()}
+							</mm-callout>
+						{:else if phase === 'held'}
+							<mm-callout tone="warning" heading={m.changes_held()}>{visible(why)}</mm-callout>
+						{:else if phase === 'others' && iApproved}
+							<mm-callout tone="info" heading={m.changes_you_approved({ count: left })}
+							></mm-callout>
+						{:else if phase === 'others' && whyNotMe}
+							<mm-callout tone="info" heading={m.changes_waiting_others()}>
+								{visible(why)}
 							</mm-callout>
 						{:else if phase === 'running'}
 							<mm-callout tone="info" heading={m.changes_running()}>
@@ -539,9 +552,6 @@
 									</mm-link>
 								{:else}{visible(change.source)}{/if}
 							</mm-description>
-							{#if !chat}
-								<mm-description term={m.changes_tool()}>{toolName(change)}</mm-description>
-							{/if}
 							{#if !chat || isOpen(change)}
 								<mm-description term={m.changes_risk()}>{riskLine(change)}</mm-description>
 							{/if}
@@ -606,14 +616,7 @@
 						<!-- Everything the tool is given, as it is sent, and never shortened -->
 						<mm-disclosure summary={m.assistant_change_details()} flush>
 							<div class="lines">
-								{#if chat && change.reason.text && change.reason.written_by === 'model'}
-									<div class="said">
-										<span class="label">
-											{m.changes_reason_model({ name: visible(change.run_as.name) })}
-										</span>
-										<LongText text={change.reason.text} />
-									</div>
-								{/if}
+								{#if chat}{@render modelReason(change)}{/if}
 								<mm-text variant="dense" tone="secondary" block>{m.changes_exact()}</mm-text>
 								<mm-code-sample
 									language="json"

@@ -51,6 +51,7 @@ test('an open change is for whoever may approve it, for others or on hold', () =
 		['paused', 'held'],
 		['tool_off', 'held'],
 		['runner_offline', 'held'],
+		['starting', 'held'],
 		['pipeline_deleted', 'held'],
 		['plan_again', 'held'],
 		['a_code_from_a_later_release', 'held']
