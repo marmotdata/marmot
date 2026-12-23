@@ -256,3 +256,21 @@ func TestUpdateSchedule_RefusesServedSource(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Equal(t, "db.internal", repo.schedules["sched-1"].Config["host"])
 }
+
+// After the encryption key was lost, entering the secrets again has to be enough.
+func TestUpdateSchedule_ReplacesSecretsItCannotRead(t *testing.T) {
+	registerTestPlugin(t, "schedtest-a")
+	h, repo, _ := newTestHandler(t, storedSchedule("schedtest-a"))
+	key, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	h.encryptor, err = crypto.NewEncryptor(key)
+	require.NoError(t, err)
+
+	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db.internal", "password": plugin.SensitiveMask})
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Enter each of them again")
+
+	rec = doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db.internal", "password": "correct horse"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "correct horse", decryptedPassword(t, repo, h.encryptor))
+}

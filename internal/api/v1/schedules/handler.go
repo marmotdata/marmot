@@ -376,12 +376,10 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		testedAs.ID, testedAs.Name = existing.ID, existing.Name
 		var previous map[string]interface{}
 		if existing.PluginID == req.PluginID {
-			if err := runs.DecryptScheduleConfig(existing, h.encryptor); err != nil {
-				log.Error().Err(err).Msg("Failed to decrypt config")
-				common.RespondError(w, http.StatusInternalServerError, "Failed to decrypt config")
+			var ok bool
+			if previous, ok = h.storedConfig(w, existing, req.Config); !ok {
 				return
 			}
-			previous = existing.Config
 		}
 		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
 			respondRestoreError(w, req.PluginID, err)
@@ -790,12 +788,10 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	// Secrets are only ever returned masked, so an unchanged secret comes back as the mask and has to be restored from what is stored; switching plugin carries nothing over
 	var previous map[string]interface{}
 	if existing.PluginID == req.PluginID {
-		if err := runs.DecryptScheduleConfig(existing, h.encryptor); err != nil {
-			log.Error().Err(err).Msg("Failed to decrypt config")
-			common.RespondError(w, http.StatusInternalServerError, "Failed to decrypt config")
+		var ok bool
+		if previous, ok = h.storedConfig(w, existing, req.Config); !ok {
 			return
 		}
-		previous = existing.Config
 	}
 	if err := plugin.CheckConfigFiles(req.PluginID, req.Config); err != nil {
 		common.RespondError(w, http.StatusBadRequest, err.Error())
@@ -1240,6 +1236,20 @@ func pluginSupportsQuery(pluginID string) bool {
 func canManageQueries(r *http.Request) bool {
 	p, ok := common.PrincipalFromContext(r.Context())
 	return ok && (p.IsAdmin() || p.HasPermission("access", "manage"))
+}
+
+// storedConfig returns a pipeline's stored config decrypted, for the masked secrets of an incoming one. A stored config that cannot be decrypted, as after the encryption key was lost, is nil when the incoming one brings every secret itself; otherwise it answers the request and returns false.
+func (h *Handler) storedConfig(w http.ResponseWriter, existing *runs.Schedule, incoming map[string]interface{}) (map[string]interface{}, bool) {
+	err := runs.DecryptScheduleConfig(existing, h.encryptor)
+	if err == nil {
+		return existing.Config, true
+	}
+	log.Warn().Err(err).Str("schedule_id", existing.ID).Msg("The stored secrets of a pipeline cannot be decrypted")
+	if plugin.HasMaskedValue(incoming) {
+		common.RespondError(w, http.StatusBadRequest, "The pipeline's stored secrets cannot be read with this server's encryption key. Enter each of them again")
+		return nil, false
+	}
+	return nil, true
 }
 
 // respondRestoreError answers a config whose masked secrets could not be restored, telling the caller which secrets to enter again when the connection settings changed

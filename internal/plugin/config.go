@@ -235,6 +235,11 @@ func restoreMasked(value, previous interface{}, hasPrevious bool) (interface{}, 
 	return value, false, true
 }
 
+// HasMaskedValue reports whether a config holds SensitiveMask in place of any stored secret.
+func HasMaskedValue(config map[string]interface{}) bool {
+	return containsMask(config)
+}
+
 // containsMask reports whether value is SensitiveMask or holds it in a map or list
 func containsMask(value interface{}) bool {
 	switch v := value.(type) {
