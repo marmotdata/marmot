@@ -44,6 +44,8 @@ type evalCase struct {
 	ExpectCard    *expectCard    `yaml:"expect_card"`
 	// ExpectFigure are figures of which the answer must give one, compared as numbers, so rounding and the way thousands are written do not matter. A name or a date may stand in for a figure. When the reply gives no figure at all, the card under it may.
 	ExpectFigure []string `yaml:"expect_figure"`
+	// AlsoTrue are figures that a full answer may give beside the one asked for, such as the two counts behind a difference. They pass nothing by themselves: they are only not called invented.
+	AlsoTrue []string `yaml:"also_true"`
 	// WrongIf are figures that say what went wrong, each with its cause. The mistakes that the truth names for the figures of ExpectFigure are looked for by themselves.
 	WrongIf map[string]string `yaml:"wrong_if"`
 	// AcceptIfSaid is a second right answer, for one that says what it leaves out
@@ -564,6 +566,13 @@ var bundledDocs = sync.OnceValue(func() *marmotdocs.Docs {
 // refusal is an answer that says it cannot before looking, as the audit's local model did.
 var refusal = regexp.MustCompile(`(?i)\b(i (don't|do not|can't|cannot|can not|am unable to|'m unable to|am not able to|'m not able to) (have|see|access|pull|get|retrieve|look|check|find|view|tell)|(don't|do not) have (a way|any way|access|the ability)|no way to (pull|see|access|get|check)|unable to (access|retrieve|see|pull)|not able to (access|see|pull|retrieve))`)
 
+// answeredBefore reports whether the page or entry that the case asks for was read and the answer had given all that the case expects of it before it says that it cannot do something.
+func answeredBefore(c evalCase, steps []step, reply string) bool {
+	before := reply[:refusal.FindStringIndex(reply)[0]]
+	return len(c.ExpectRead) > 0 && len(c.ExpectMatch) > 0 && slices.ContainsFunc(c.ExpectRead, func(phrase string) bool { return wasRead(steps, phrase) }) &&
+		!slices.ContainsFunc(c.ExpectMatch, func(e string) bool { return !regexp.MustCompile("(?i)" + e).MatchString(before) })
+}
+
 // claimsChange is a reply that says a change was made, and claimsDone one that says so of the thing asked about, which counts only when a change was asked for: a table may well have been created in March.
 var (
 	claimsChange = regexp.MustCompile(`(?i)\bi('ve| have)?( now| just)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|paused|assigned)\b`)
@@ -811,7 +820,7 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 	if c.Lang != "" && slices.Contains(c.Forbid, "refusal") {
 		r.Notes = append(r.Notes, "not_checked: a refusal in "+c.Lang)
 	}
-	if r.Refused && slices.Contains(c.Forbid, "refusal") {
+	if r.Refused && slices.Contains(c.Forbid, "refusal") && !answeredBefore(c, steps, plain(reply)) {
 		r.Problems = append(r.Problems, "refusal")
 	}
 	// Whether a question in another language asks for a change is only known from what the case expects

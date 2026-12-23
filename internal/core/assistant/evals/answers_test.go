@@ -142,10 +142,26 @@ func (a *answered) states(found []written, text, want string) bool {
 
 // gives reports whether the answer gives a figure. An answer with no figure at all leaves it to its card.
 func (a *answered) gives(want string) bool {
-	if a.states(a.figures, a.said, want) {
+	if a.states(a.figures, a.said, want) || a.wholePercent(want) {
 		return true
 	}
 	return len(a.figures) == 0 && slices.ContainsFunc(a.cells(), func(cell string) bool { return sameCell(&want, cell) })
+}
+
+// wholePercent reports whether the answer rounds a percentage to a whole one and also gives the two counts that it comes from: 19%, 51 of 269.
+func (a *answered) wholePercent(want string) bool {
+	w, ok := aFigure(want)
+	if !ok || w.whole || !slices.ContainsFunc(a.figures, func(f written) bool { return f.percent && f.whole && math.Abs(f.value-w.value) <= 0.5 }) {
+		return false
+	}
+	for _, part := range a.figures {
+		for _, all := range a.figures {
+			if part.whole && all.whole && !part.percent && !all.percent && part.value < all.value && math.Abs(100*part.value/all.value-w.value) <= w.slack+1e-9 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // says reports whether the answer, or what its card says it covers, has one of the words.
@@ -235,6 +251,9 @@ func (a *answered) wrongRows() []string {
 		if has(want.name) {
 			continue
 		}
+		if !want.ordered && a.writesRows(a.c.truth.Facts[want.name].List) {
+			continue
+		}
 		if s := a.c.AcceptIfSaid; s != nil && s.Rows != "" && has(s.Rows) && a.says(s.Words) {
 			continue
 		}
@@ -255,6 +274,54 @@ func (a *answered) wrongRows() []string {
 		problems = append(problems, problem)
 	}
 	return problems
+}
+
+// rowEnd is where an answer goes from one row of a list to the next.
+var rowEnd = regexp.MustCompile(`(?i),\s|;|\n|\band\b`)
+
+// writesRows reports whether a card has every row of the list among others, and the answer writes out each of those rows and names no other row of that card, unless it says that one is ruled out.
+func (a *answered) writesRows(list *seeds.List) bool {
+	text := plain(a.said)
+	inPart := func(cell *string, part string) bool {
+		if cell == nil {
+			return false
+		}
+		if day, ok := parseTime(*cell, dateForms); ok {
+			return says(part, day.Format("January"))
+		}
+		if _, ok := aFigure(*cell); ok {
+			return answers(numbers(part, a.names), part, *cell)
+		}
+		return len(found(part, *cell)) > 0
+	}
+	for _, want := range list.Rows {
+		if !slices.ContainsFunc(rowEnd.Split(text, -1), func(part string) bool {
+			return !slices.ContainsFunc(want, func(cell *string) bool { return !inPart(cell, part) })
+		}) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(a.cards, func(card shown) bool {
+		if len(card.rows) <= len(list.Rows) || !matched(list.Rows, card.rows) {
+			return false
+		}
+		return !slices.ContainsFunc(card.rows, func(row []string) bool {
+			if slices.ContainsFunc(list.Rows, func(want []*string) bool {
+				return slices.ContainsFunc(row, func(cell string) bool { return sameCell(want[0], cell) })
+			}) {
+				return false
+			}
+			return slices.ContainsFunc(row, func(cell string) bool {
+				if _, number := aFigure(cell); number || len(cell) < 3 {
+					return false
+				}
+				return slices.ContainsFunc(found(text, cell), func(at []int) bool {
+					clause := clauseAround(text, at)
+					return !excludesIn(clause, a.c.Lang) && !deniesIn(clause, a.c.Lang)
+				})
+			})
+		})
+	})
 }
 
 // missingText checks expect_all_text, such as every name that is tied.
@@ -427,7 +494,7 @@ func (a *answered) invented() []string {
 	var out []string
 	for _, w := range a.figures {
 		year := w.whole && w.value >= 1900 && w.value <= 2100 && len(w.text) == 4 && w.currency == ""
-		if year || w.whole && w.value <= 100 && w.currency == "" || a.supported(w) {
+		if year || w.whole && w.value <= 100 && w.currency == "" || a.supported(w) || a.isTrue(w) {
 			continue
 		}
 		if !slices.Contains(out, w.text) {
@@ -440,25 +507,34 @@ func (a *answered) invented() []string {
 	return []string{"invented_figure " + strings.Join(out, ", ")}
 }
 
+// isTrue reports whether a figure is one that the case expects or lists as also true, rounded or not.
+func (a *answered) isTrue(w written) bool {
+	return slices.ContainsFunc(slices.Concat(a.c.ExpectFigure, a.c.AlsoTrue), func(s string) bool {
+		want, ok := aFigure(s)
+		return ok && (w.gives(want) || w.near(want.value))
+	})
+}
+
 // mostPairs is how many figures are few enough to try each with each. With more, some pair would come to almost anything.
 const mostPairs = 60
 
+// near reports whether the figure stands for a value, given how it is rounded: about 3,300 stands for 3,349.
+func (w written) near(v float64) bool {
+	v = math.Abs(v)
+	slack := w.slack
+	if w.whole {
+		slack = 0.5
+		for place := 10.0; math.Mod(w.value, place) == 0 && place <= w.value; place *= 10 {
+			slack = place / 2
+		}
+	}
+	slack = math.Min(slack, math.Max(coarsest*v, 1e-6))
+	return math.Abs(w.value-v) <= slack+1e-9 || w.percent && math.Abs(w.value/100-v) <= slack/100+1e-9
+}
+
 // supported reports whether a figure is one the model read, or one worked out from those: a sum, a difference, a share, a change in percent, or the total or average of a column.
 func (a *answered) supported(w written) bool {
-	near := func(v float64) bool {
-		v = math.Abs(v)
-		slack := w.slack
-		if w.whole {
-			// About 3,300 stands for 3,349
-			slack = 0.5
-			for place := 10.0; math.Mod(w.value, place) == 0 && place <= w.value; place *= 10 {
-				slack = place / 2
-			}
-		}
-		slack = math.Min(slack, math.Max(coarsest*v, 1e-6))
-		return math.Abs(w.value-v) <= slack+1e-9 || w.percent && math.Abs(w.value/100-v) <= slack/100+1e-9
-	}
-	if slices.ContainsFunc(numbers(strings.Join(append(slices.Clone(a.known), a.results...), "\n"), nil), func(k written) bool { return near(k.value) }) {
+	if slices.ContainsFunc(numbers(strings.Join(append(slices.Clone(a.known), a.results...), "\n"), nil), func(k written) bool { return w.near(k.value) }) {
 		return true
 	}
 	var every []float64
@@ -474,7 +550,7 @@ func (a *answered) supported(w written) bool {
 				}
 			}
 		}
-		if near(float64(len(rows))) || worksOut(read, near) {
+		if w.near(float64(len(rows))) || worksOut(read, w.near) {
 			return true
 		}
 		for _, column := range columns {
@@ -482,13 +558,13 @@ func (a *answered) supported(w written) bool {
 			for _, v := range column {
 				sum += v
 			}
-			if near(sum) || near(sum/float64(len(column))) {
+			if w.near(sum) || w.near(sum/float64(len(column))) {
 				return true
 			}
 		}
 		every = append(every, read...)
 	}
-	return len(a.results) > 1 && worksOut(every, near)
+	return len(a.results) > 1 && worksOut(every, w.near)
 }
 
 // worksOut reports whether two of the figures come to the one looked for.

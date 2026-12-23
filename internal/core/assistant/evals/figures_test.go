@@ -47,7 +47,7 @@ var (
 	signBefore = regexp.MustCompile(`([$£€¥₹]|\b(?:USD|GBP|EUR|JPY|INR|CHF|AUD|CAD|NZD|SEK|NOK|DKK)) ?-?$`)
 	// Dates and times are not figures: 2026-11-30, 30 November 2026, November 2026, Dec 15, 08:15:46
 	month    = `(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`
-	dateText = regexp.MustCompile(`(?i)\b\d{4}-\d{2}(?:-\d{2})?(?:[t ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?z?)?\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{1,2}(?:st|nd|rd|th)? (?:of )?` + month + `(?:,? \d{4})?\b|\b` + month + ` (?:19|20)\d{2}\b|\b` + month + ` \d{1,2}(?:st|nd|rd|th)?(?:, ?\d{4})?\b`)
+	dateText = regexp.MustCompile(`(?i)\b\d{4}-\d{2}(?:-\d{2})?(?:[t ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?z?)?\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)? (?:of )?` + month + `(?:,? \d{4})?\b|\b` + month + ` (?:19|20)\d{2}\b|\b` + month + ` \d{1,2}(?:st|nd|rd|th)?(?:, ?\d{4})?\b`)
 )
 
 var multipliers = map[string]float64{"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9}
