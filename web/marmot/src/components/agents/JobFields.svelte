@@ -134,7 +134,7 @@
 <div class="mm-stack" style="--mm-gap: var(--space-3)">
 	<mm-composer
 		bind:this={composer}
-		class:fixed={!onupdate}
+		class:own-words={!onupdate}
 		name="prompt"
 		label={m.agents_part_what()}
 		placeholder={m.agents_composer_placeholder()}
@@ -169,7 +169,7 @@
 
 <style>
 	/* Where nothing can draft, the words are saved as they are and the box has no action */
-	mm-composer.fixed::part(bar) {
+	mm-composer.own-words::part(bar) {
 		display: none;
 	}
 </style>

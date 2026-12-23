@@ -72,19 +72,25 @@
 		].filter(Boolean);
 	});
 	let needs = $derived(byUrgency(waiting.map((p) => proposalItem(p, 'agent'))));
-	// Why a button is off, once each. That the agent is paused is said below when there is a reason for it.
+	// Why a button is off, once each, and not what the page says below: why the agent is paused and what it waits for
+	const saidBelow = (code?: string) =>
+		code === 'needs_switching_on'
+			? switchOn.length > 0
+			: code === 'paused' && (!!pausedReason || resumable);
 	let refusals = $derived(
 		agent
 			? [
 					...new Set(
 						[agent.can.change, agent.can.run]
-							.filter((o) => !o.allowed && o.reason && !(o.code === 'paused' && pausedReason))
+							.filter((o) => !o.allowed && o.reason && !saidBelow(o.code))
 							.map((o) => o.reason as string)
 					)
 				]
 			: []
 	);
 	let writes = $derived((agent?.actions ?? []).some((b) => !!b.risk));
+	// A paused agent cannot be run, so Resume takes the place of Run now for whoever may resume it
+	let resumable = $derived(!!agent && !agent.enabled && agent.can.resume.allowed);
 	let switchOn = $derived(agent?.needs_switching_on ?? []);
 	// A pinned model that is gone pauses the agent; it never moves to another model without someone choosing it
 	let modelGone = $derived(
@@ -186,6 +192,8 @@
 			const updated = on ? await resumeAgent(agent.id) : await pauseAgent(agent.id);
 			if (updated) agent = { ...agent, ...updated };
 			else await loadAgent(agent.id);
+			// Nobody can approve what a paused agent asked for
+			loadWaiting(agent.id);
 			toasts.success(
 				on
 					? m.agents_resumed_toast({ name: agentName })
@@ -207,6 +215,7 @@
 				? await resumeAgentActions(agent.id)
 				: await pauseAgentActions(agent.id);
 			agent = { ...agent, ...updated };
+			loadWaiting(agent.id);
 			toasts.success(
 				updated.actions_paused
 					? m.agents_actions_paused_toast({ name: agentName })
@@ -332,13 +341,13 @@
 				label={m.agents_actions_aria({ name: agent.name })}
 			>
 				<mm-menu onmm-select={onMenu}>
-					{#if runsOnItsOwn || !agent.enabled}
+					{#if runsOnItsOwn && agent.enabled}
 						<mm-menu-item
 							value="toggle"
-							icon={agent.enabled ? 'pause' : 'play-arrow'}
-							disabled={!!busy || !(agent.enabled ? agent.can.change : agent.can.resume).allowed}
+							icon="pause"
+							disabled={!!busy || !agent.can.change.allowed}
 						>
-							{agent.enabled ? m.agents_pause() : m.agents_resume()}
+							{m.agents_pause()}
 						</mm-menu-item>
 					{/if}
 					{#if writes || agent.actions_paused}
@@ -367,15 +376,27 @@
 			>
 				{m.common_edit()}
 			</mm-button>
-			<mm-button
-				slot="actions"
-				icon="play-arrow"
-				loading={busy === 'run'}
-				disabled={!!busy || !agent.can.run.allowed}
-				onclick={runNow}
-			>
-				{m.agents_run_now()}
-			</mm-button>
+			{#if resumable}
+				<mm-button
+					slot="actions"
+					icon="play-arrow"
+					loading={busy === 'toggle'}
+					disabled={!!busy}
+					onclick={toggle}
+				>
+					{m.agents_resume()}
+				</mm-button>
+			{:else}
+				<mm-button
+					slot="actions"
+					icon="play-arrow"
+					loading={busy === 'run'}
+					disabled={!!busy || !agent.can.run.allowed}
+					onclick={runNow}
+				>
+					{m.agents_run_now()}
+				</mm-button>
+			{/if}
 		</mm-page-header>
 
 		{#each refusals as reason (reason)}
@@ -394,18 +415,6 @@
 		{:else if pausedReason}
 			<mm-callout tone="warning" heading={m.agents_paused_heading()}>
 				{pausedReason}
-				{#if agent.can.resume.allowed}
-					<mm-button
-						slot="actions"
-						size="sm"
-						icon="play-arrow"
-						loading={busy === 'toggle'}
-						disabled={!!busy}
-						onclick={toggle}
-					>
-						{m.agents_resume()}
-					</mm-button>
-				{/if}
 			</mm-callout>
 		{/if}
 

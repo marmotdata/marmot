@@ -112,7 +112,10 @@
 	let canAct = $derived(!!capabilities.actions);
 	// Changed words are drafted again where there is a model to draft with; otherwise they are saved as written
 	let canDraft = $derived(!!capabilities.can?.draft.allowed);
-	let pending = $derived(canDraft && draft.prompt.trim() !== applied.trim());
+	// Someone setting it up themselves chooses the steps too, and a redraft would undo that, so theirs is saved as written
+	let byHand = $state(false);
+	let redrafts = $derived(canDraft && !byHand);
+	let pending = $derived(redrafts && draft.prompt.trim() !== applied.trim());
 	// What it reads or changes can be edited once some source's tools run here, or the draft already uses one
 	let canEditUses = $derived(canAct && (runners.length > 0 || draft.actions.length > 0));
 	let canSetUpAlerts = $derived(!!capabilities.can?.manage_alert_sources.allowed);
@@ -176,7 +179,12 @@
 			.finally(() => (runnersLoaded = true));
 	});
 
-	async function review(next: AgentDraft, from: Proposed | null, openWhen = false) {
+	async function review(
+		next: AgentDraft,
+		from: Proposed | null,
+		openWhen = false,
+		themselves = false
+	) {
 		draft = next;
 		initial = JSON.stringify(inputFromDraft(next));
 		applied = next.prompt;
@@ -187,6 +195,7 @@
 		errors = {};
 		refused = [];
 		error = '';
+		byHand = themselves;
 		phase = 'review';
 		await tick();
 		heading?.focus();
@@ -266,7 +275,7 @@
 	}
 
 	function setUpYourself() {
-		return review({ ...emptyDraft(), prompt: description.trim() }, null, true);
+		return review({ ...emptyDraft(), prompt: description.trim() }, null, true, true);
 	}
 
 	function useBlueprint(blueprint: Blueprint) {
@@ -365,7 +374,7 @@
 			{tables}
 			error={draftError}
 			updating={drafting}
-			onupdate={canDraft ? update : undefined}
+			onupdate={redrafts ? update : undefined}
 			onedit={edited}
 		/>
 		<DraftQuestions {questions} {drafting} onanswer={answer} />
