@@ -35722,6 +35722,14 @@
                     "description": "Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.",
                     "type": "boolean"
                 },
+                "card": {
+                    "description": "Card is what to know before deciding, left out of a list.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/actions.Card"
+                        }
+                    ]
+                },
                 "confirm_name": {
                     "description": "ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.",
                     "type": "string"
@@ -36936,6 +36944,64 @@
                 "AuthorModel",
                 "AuthorMarmot"
             ]
+        },
+        "actions.Card": {
+            "type": "object",
+            "properties": {
+                "dependents": {
+                    "description": "Dependents is absent when Marmot cannot tell which asset the change is about, which is not the same as none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/actions.Dependents"
+                        }
+                    ]
+                },
+                "how": {
+                    "description": "How is the way it reaches its target and what else manages that, in words. Proposal.PathEvidence is what they rest on.",
+                    "type": "string"
+                },
+                "owners": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "risk": {
+                    "type": "string"
+                },
+                "undo": {
+                    "type": "string"
+                },
+                "what": {
+                    "description": "What is what the plugin says it would do.",
+                    "type": "string"
+                }
+            }
+        },
+        "actions.CardAsset": {
+            "type": "object",
+            "properties": {
+                "mrn": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.Dependents": {
+            "type": "object",
+            "properties": {
+                "assets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.CardAsset"
+                    }
+                },
+                "count": {
+                    "type": "integer"
+                }
+            }
         },
         "actions.Event": {
             "type": "object",

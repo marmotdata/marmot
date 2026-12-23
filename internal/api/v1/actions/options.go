@@ -12,6 +12,8 @@ import (
 type Action struct {
 	*core.Proposal
 	Can Options `json:"can"`
+	// Card is what to know before deciding, left out of a list.
+	Card *core.Card `json:"card,omitempty"`
 } // @name ToolAction
 
 // Options is what the person looking may do about a change. Replan plans it again against the target as it is now. They advise: the route works everything out again and may still refuse.

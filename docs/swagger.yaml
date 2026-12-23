@@ -8828,6 +8828,10 @@ definitions:
           it took back themselves, rather than one someone else declined. For an undo
           that is whoever asked for the undo.
         type: boolean
+      card:
+        allOf:
+        - $ref: '#/definitions/actions.Card'
+        description: Card is what to know before deciding, left out of a list.
       confirm_name:
         description: ConfirmName is what a sole admin must type to approve it, set
           only while that is what it waits for. It comes from the plugin's plan, never
@@ -9698,6 +9702,45 @@ definitions:
     x-enum-varnames:
     - AuthorModel
     - AuthorMarmot
+  actions.Card:
+    properties:
+      dependents:
+        allOf:
+        - $ref: '#/definitions/actions.Dependents'
+        description: Dependents is absent when Marmot cannot tell which asset the
+          change is about, which is not the same as none.
+      how:
+        description: How is the way it reaches its target and what else manages that,
+          in words. Proposal.PathEvidence is what they rest on.
+        type: string
+      owners:
+        items:
+          type: string
+        type: array
+      risk:
+        type: string
+      undo:
+        type: string
+      what:
+        description: What is what the plugin says it would do.
+        type: string
+    type: object
+  actions.CardAsset:
+    properties:
+      mrn:
+        type: string
+      name:
+        type: string
+    type: object
+  actions.Dependents:
+    properties:
+      assets:
+        items:
+          $ref: '#/definitions/actions.CardAsset'
+        type: array
+      count:
+        type: integer
+    type: object
   actions.Event:
     properties:
       actor:

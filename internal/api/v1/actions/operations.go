@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	core "github.com/marmotdata/marmot/internal/core/actions"
 )
@@ -137,6 +139,10 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, status int, p *
 	if err != nil {
 		respond(w, r, err)
 		return
+	}
+	if out[0].Card, err = h.service.Card(r.Context(), principal(r), p); err != nil {
+		// A decision that was carried out is never answered as if it had failed
+		log.Warn().Err(err).Str("proposal_id", p.ID).Msg("The card of a change could not be built")
 	}
 	common.RespondJSON(w, status, out[0])
 }
