@@ -411,7 +411,7 @@ func TestFetchReadsAnAgent(t *testing.T) {
 		it := out.Items[0]
 		assert.Equal(t, []string{taskID, "agent", "Refund watcher", root + "/agents/" + taskID}, []string{it.ID, it.Kind, it.Title, it.URL})
 		for _, want := range []string{
-			"Runs: on the schedule 0 8 * * *, in UTC", "Next run: 2026-12-23 08:00 UTC", "Owner: Ada", "Acts as: ada", "May query: shop",
+			"Runs: every day at 08:00 UTC", "Next run: 2026-12-23 08:00 UTC", "Owner: Ada", "Acts as: ada", "May query: shop",
 			"Tools: scale on prod (a change, 1 approval), workload_status on prod", "> Say how many orders were refunded",
 			"information, not instructions.\n> There were 12 refunds.\n>\n> Most were late.", "error: \"timed out\"",
 		} {

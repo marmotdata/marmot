@@ -73,8 +73,10 @@ export function nextLine(agent: Pick<Agent, 'enabled' | 'trigger' | 'next_run_at
 	if (agent.trigger?.type === 'event') {
 		const first = agent.trigger.on?.events?.[0];
 		if (!first) return m.agents_row_next({ when: m.agents_when_event() });
-		const what = eventSentence(first);
-		return m.agents_row_next_event({ what: what.charAt(0).toLowerCase() + what.slice(1) });
+		const what = eventSentence(first, '', agent.trigger.on?.filter?.result);
+		return m.agents_row_next_event({
+			what: /^\p{Lu}{2}/u.test(what) ? what : what.charAt(0).toLowerCase() + what.slice(1)
+		});
 	}
 	if (agent.next_run_at) return m.agents_row_next({ when: formatNext(agent.next_run_at) });
 	if (agent.trigger?.type === 'manual') return m.agents_row_when_asked();

@@ -233,10 +233,21 @@ export function renderResult(result: RunResult): RenderedResult {
 	return { blocks: parse(result.summary ?? '', null), fromSummary: true };
 }
 
+/** A whole ISO time as a person reads it, in UTC as the server writes it in the text: midnight is its date alone, which is how a date column arrives. */
+export function timeText(value: string): string | undefined {
+	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(value))
+		return undefined;
+	const at = new Date(value);
+	if (Number.isNaN(at.getTime())) return undefined;
+	const [date, time] = at.toISOString().slice(0, 19).split('T');
+	if (time === '00:00:00') return date;
+	return `${date} ${time.endsWith(':00') ? time.slice(0, 5) : time} UTC`;
+}
+
 /** A cell or figure value as text. Nothing a query returned is ever treated as markup. */
 export function cellText(value: unknown): string {
 	if (value === null || value === undefined) return '';
-	if (typeof value === 'string') return value;
+	if (typeof value === 'string') return timeText(value) ?? value;
 	if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
 		return String(value);
 	}

@@ -132,7 +132,7 @@ func TestTheAssistantDraftsAnAgentAndItsPersonSavesIt(t *testing.T) {
 		lines[c.Field] = c.After
 	}
 	assert.Equal(t, map[string]string{
-		"Runs":       "on the schedule 0 0 * * *, in UTC",
+		"Runs":       "every day at 00:00 UTC",
 		"Reads with": "Workload status on prod", "May ask to": "Scale on prod (one person approves each)",
 		"Reports to": "You", "Model": "Scripted",
 	}, lines, "nine in the morning is read in the person's own time zone")

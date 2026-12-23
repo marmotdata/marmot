@@ -269,3 +269,41 @@ test('an agent’s limits are said with their names, and a time that is not whol
 	assert.deepEqual(limitsInWords({ timeout_seconds: 90 }), ['Time limit: 90 seconds']);
 	assert.deepEqual(limitsInWords(undefined), []);
 });
+
+const { scheduleInWords, triggerSummary } = await import('./format.ts');
+const { cellText } = await import('./template.ts');
+const { onlyWords } = await import('./summary.ts');
+
+test('a regular schedule reads as how often it runs', () => {
+	for (const [cron, words] of [
+		['0/5 * * * *', 'Every 5 minutes'],
+		['0,5,10,15,20,25,30,35,40,45,50,55 * * * *', 'Every 5 minutes'],
+		['0 */2 * * *', 'Every 2 hours'],
+		['0 * * * *', 'Every hour'],
+		['30 */2 * * *', 'Every 2 hours at minute 30'],
+		['0 8 * * 1', 'Every Monday at 08:00 UTC']
+	])
+		assert.equal(scheduleInWords(cron), words, cron);
+});
+
+test('an event is said in words', () => {
+	const event = (on: object) =>
+		triggerSummary({
+			type: 'event',
+			on: { source_kind: 'plugin', plugin: 'airflow', ...on }
+		} as never);
+	assert.equal(event({ events: ['dag_run_failed'] }), 'DAG run failed, from Airflow');
+	const pipelines = { source_kind: 'pipelines', plugin: '', events: ['ingestion.finished'] };
+	assert.match(event({ ...pipelines, filter: { result: 'failed' } }), /^An ingestion run fails, /);
+	assert.match(event(pipelines), /^An ingestion run finishes, /);
+	const draft = emptyDraft();
+	draft.on = { ...draft.on, kind: 'pipelines', events: ['ingestion.finished'], result: 'failed' };
+	assert.equal(onlyWords(draft.on), '');
+});
+
+test('a time in a result table reads as a person writes it', () => {
+	assert.equal(cellText('2026-12-21T00:00:00Z'), '2026-12-21');
+	assert.equal(cellText('2026-12-21T10:30:00+01:00'), '2026-12-21 09:30 UTC');
+	assert.equal(cellText('2026-12-21T09:30:05.12Z'), '2026-12-21 09:30:05 UTC');
+	assert.equal(cellText('order 2026-12-21T00:00:00Z'), 'order 2026-12-21T00:00:00Z');
+});

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -220,7 +219,7 @@ type Trigger struct {
 func (t Trigger) Words() string {
 	switch t.Type {
 	case TriggerSchedule:
-		return fmt.Sprintf("on the schedule %s, in UTC", t.Cron)
+		return cronWords(t.Cron)
 	case TriggerOnce:
 		if t.RunAt != nil {
 			return "once, at " + t.RunAt.UTC().Format("2006-01-02 15:04 UTC")
@@ -230,11 +229,7 @@ func (t Trigger) Words() string {
 		if t.On == nil {
 			return "when events arrive"
 		}
-		words := "on " + strings.Join(t.On.Events, ", ")
-		if len(t.On.Sources) > 0 {
-			words += " from " + strings.Join(t.On.Sources, ", ")
-		}
-		return words
+		return t.On.words()
 	}
 	return "when a person asks"
 }

@@ -113,8 +113,22 @@ function conditionSentence(condition: string): string {
 	}
 }
 
-/** An event as a sentence. title is the plugin's own name for a trigger this file does not know. */
-export function eventSentence(name: string, title = ''): string {
+// Words that are written in capitals in the titles plugins give their events
+const CAPITALS = /\b(?:api|ci|dag|dlq|etl|id|sla|sql|url)\b/g;
+
+/** An identifier such as dag_run_failed the way its plugin titles it: "DAG run failed". */
+function spelledOut(name: string): string {
+	const words = name
+		.split('/')
+		.pop()!
+		.replace(/[_.]+/g, ' ')
+		.trim()
+		.replace(CAPITALS, (word) => word.toUpperCase());
+	return words ? words.charAt(0).toUpperCase() + words.slice(1) : name;
+}
+
+/** An event as a sentence. title is the plugin's own name for a trigger this file does not know, and result what an ingestion run has to come to. */
+export function eventSentence(name: string, title = '', result = ''): string {
 	switch (name) {
 		case 'asset.created':
 			return m.agents_ev_asset_created();
@@ -127,6 +141,8 @@ export function eventSentence(name: string, title = ''): string {
 		case 'lineage.changed':
 			return m.agents_ev_lineage_changed();
 		case 'ingestion.finished':
+			if (result === 'failed') return m.agents_ev_ingestion_failed();
+			if (result === 'succeeded') return m.agents_ev_ingestion_succeeded();
 			return m.agents_ev_ingestion_finished();
 		case 'alert.firing':
 			return m.agents_ev_alert_firing();
@@ -144,7 +160,7 @@ export function eventSentence(name: string, title = ''): string {
 			return m.agents_ev_custom_condition();
 	}
 	const [, condition = ''] = name.split('/');
-	return conditionSentence(condition) || title || name;
+	return conditionSentence(condition) || title || spelledOut(name);
 }
 
 /** A hint under an event, where the sentence needs one. */

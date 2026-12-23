@@ -1,3 +1,4 @@
+import { regularCron } from '#lib/utils/cron.ts';
 import cronstrue from 'cronstrue/i18n';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -234,7 +235,9 @@ export function formatStamp(iso: string): string {
 export function describeCron(cron: string | undefined): string {
 	if (!cron) return m.runs_schedule_manual();
 	try {
-		return cronstrue.toString(cron, { locale: getLocale(), use24HourTimeFormat: true });
+		return cronstrue
+			.toString(regularCron(cron), { locale: getLocale(), use24HourTimeFormat: true })
+			.replace(/^On the hour, every/, 'Every');
 	} catch {
 		return cron;
 	}

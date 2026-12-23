@@ -4,6 +4,7 @@ import { eventSentence, sourceName } from './events.ts';
 import { unescapeBreaks } from './template.ts';
 import { describeCron as describeScheduleEn } from '@marmotdata/elements/classes/cron-field.js';
 import { describeCron, formatRunDuration } from '#components/runs/pipeline.ts';
+import { regularCron } from '#lib/utils/cron.ts';
 import { formatNext } from './times.ts';
 import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.ts';
 
@@ -16,8 +17,8 @@ import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.t
  */
 export function scheduleInWords(cron: string): string {
 	if (getLocale() === 'en') {
-		const words = describeScheduleEn(cron);
-		if (words) return words;
+		const words = describeScheduleEn(regularCron(cron));
+		if (words) return words.replace(/^(Every (?:hour|\d+ hours)) at minute 0\b/, '$1');
 	}
 	return m.agents_trigger_schedule_utc({ schedule: describeCron(cron) });
 }
@@ -36,10 +37,11 @@ export function triggerSummary(trigger: AgentTrigger | undefined): string {
 		case 'event': {
 			const on = trigger.on;
 			if (!on?.events?.length) return m.agents_when_event();
-			let what = on.events.map((e) => eventSentence(e)).join(', ');
+			const events = on.events.map((e) => eventSentence(e, '', on.filter?.result));
+			let what = events.join(', ');
 			try {
 				what = new Intl.ListFormat(getLocale(), { style: 'long', type: 'disjunction' }).format(
-					on.events.map((e) => eventSentence(e))
+					events
 				);
 			} catch {
 				// The comma-separated list stands

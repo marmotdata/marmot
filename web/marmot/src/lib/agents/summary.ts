@@ -33,7 +33,7 @@ export function durationWords(seconds: number): string {
 /** The events a trigger waits for, as sentences. */
 export function eventsWords(on: DraftEvent): string {
 	if (!on.events.length) return m.agents_sum_no_events();
-	return formatAlternatives(on.events.map((e) => eventSentence(e)));
+	return formatAlternatives(on.events.map((e) => eventSentence(e, '', on.result)));
 }
 
 /** Where the events come from, and which of the source's instances. */
@@ -65,8 +65,11 @@ export function onlyWords(on: DraftEvent): string {
 		parts.push(m.agents_sum_only_providers({ values: formatList(on.providers) }));
 	if (on.pipelines.length)
 		parts.push(m.agents_sum_only_pipelines({ values: formatList(on.pipelines) }));
-	if (on.result === 'succeeded') parts.push(m.agents_result_succeeded());
-	if (on.result === 'failed') parts.push(m.agents_result_failed());
+	// The sentence for a finished run says how it has to end
+	if (!on.events.includes('ingestion.finished')) {
+		if (on.result === 'succeeded') parts.push(m.agents_result_succeeded());
+		if (on.result === 'failed') parts.push(m.agents_result_failed());
+	}
 	return parts.join(' · ');
 }
 
