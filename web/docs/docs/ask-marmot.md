@@ -66,7 +66,9 @@ The card for "How many orders did each country place?", with its SQL open:
 
 A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with MCP as the client.
 
-Check the SQL before you rely on a figure. A query can run without error and still answer a different question, for example by counting cancelled orders.
+Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences and percentages of those. When a figure matches none of them, the model has to write the answer again. If it still doesn't match, you don't see the answer. A sentence says why Marmot could not get the figure, such as the query's error, and what you can do. An answer that claims a change nobody made is held back in the same way.
+
+Check the SQL before you rely on a figure. The comparison can't tell whether the query was the right one: it can run without error and still answer a different question, for example by counting cancelled orders.
 
 ## Changes
 

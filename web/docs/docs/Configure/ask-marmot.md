@@ -92,6 +92,9 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | A message that starts with "Marmot could not reach" or "The server" | The model did not answer. The message says why, in the words of **Test** in **Settings → Models**. See [fix connection errors](models.md#troubleshooting). |
 | "Ask an administrator to check the model in Settings." | The model did not answer. Someone who can manage models sees the full reason. |
 | "Marmot couldn't finish that answer. Try again." | The model answered, but not in a form Marmot can use. If it happens often, use a larger model. |
+| "Marmot could not get this figure" | The query failed, or the model never ran one. The message gives the reason. If it happens often, use a larger model. |
+| "The query ran, but the answer the model wrote about it gave figures that its result does not hold" | Read the figures on the query card under the message. |
+| "The model wrote out a lookup instead of an answer." | Ask again. If it happens often, use a larger model. |
 | "Marmot is busy. Try again in a minute." | The model's API is over its rate limit. Wait, or raise the limit with your provider. |
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
 | "That message looks like it holds a password, key or token, so it wasn't sent or saved." | Remove the credential and send the message again. |
