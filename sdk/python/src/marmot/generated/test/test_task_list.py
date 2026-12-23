@@ -155,6 +155,15 @@ class TestTaskList(unittest.TestCase):
                             ],
                         next_run_at = '',
                         owner = null,
+                        paused_for = [
+                            marmot.generated.models.task_paused_for.TaskPausedFor(
+                                kind = 'tool',
+                                name = '',
+                                true = True,
+                                pipeline = '',
+                                pipeline_id = '',
+                                title = '', )
+                            ],
                         prompt = '',
                         reach = null,
                         reports_to = null,

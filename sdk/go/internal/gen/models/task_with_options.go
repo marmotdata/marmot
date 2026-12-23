@@ -92,6 +92,9 @@ type TaskWithOptions struct {
 		TaskOwner
 	} `json:"owner,omitempty"`
 
+	// PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.
+	PausedFor []*TaskPausedFor `json:"paused_for"`
+
 	// prompt
 	Prompt string `json:"prompt,omitempty"`
 
@@ -158,6 +161,10 @@ func (m *TaskWithOptions) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateOwner(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePausedFor(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -336,6 +343,36 @@ func (m *TaskWithOptions) validateOwner(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *TaskWithOptions) validatePausedFor(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PausedFor) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PausedFor); i++ {
+		if m.PausedFor[i] == nil {
+			return validate.Required("paused_for"+"."+strconv.Itoa(i), "body", m.PausedFor[i])
+		}
+
+		if m.PausedFor[i] != nil {
+			if err := m.PausedFor[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("paused_for" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("paused_for" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *TaskWithOptions) validateReach(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Reach) { // not required
 		return nil
@@ -465,6 +502,10 @@ func (m *TaskWithOptions) ContextValidate(ctx context.Context, formats strfmt.Re
 	}
 
 	if err := m.contextValidateOwner(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePausedFor(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -637,6 +678,35 @@ func (m *TaskWithOptions) contextValidateNeedsSwitchingOn(ctx context.Context, f
 }
 
 func (m *TaskWithOptions) contextValidateOwner(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *TaskWithOptions) contextValidatePausedFor(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PausedFor); i++ {
+
+		if m.PausedFor[i] != nil {
+
+			if typeutils.IsZero(m.PausedFor[i]) { // not required
+				continue
+			}
+
+			if err := m.PausedFor[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("paused_for" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("paused_for" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
 
 	return nil
 }

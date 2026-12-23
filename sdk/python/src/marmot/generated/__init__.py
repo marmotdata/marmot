@@ -504,6 +504,7 @@ __all__ = [
     "TaskOverviewRun",
     "TaskOverviewWaiting",
     "TaskOwner",
+    "TaskPausedFor",
     "TaskProposalList",
     "TaskReach",
     "TaskReasonRequest",
@@ -1534,6 +1535,7 @@ if _typing.TYPE_CHECKING:
         TaskOverviewWaiting as TaskOverviewWaiting,
     )
     from marmot.generated.models.task_owner import TaskOwner as TaskOwner
+    from marmot.generated.models.task_paused_for import TaskPausedFor as TaskPausedFor
     from marmot.generated.models.task_proposal_list import TaskProposalList as TaskProposalList
     from marmot.generated.models.task_reach import TaskReach as TaskReach
     from marmot.generated.models.task_reason_request import TaskReasonRequest as TaskReasonRequest
@@ -2183,6 +2185,7 @@ else:
         "TaskOverviewRun": ".models.task_overview_run",
         "TaskOverviewWaiting": ".models.task_overview_waiting",
         "TaskOwner": ".models.task_owner",
+        "TaskPausedFor": ".models.task_paused_for",
         "TaskProposalList": ".models.task_proposal_list",
         "TaskReach": ".models.task_reach",
         "TaskReasonRequest": ".models.task_reason_request",

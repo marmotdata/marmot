@@ -24,6 +24,7 @@ from marmot.generated.models.task_action_binding import TaskActionBinding
 from marmot.generated.models.task_limits import TaskLimits
 from marmot.generated.models.task_options import TaskOptions
 from marmot.generated.models.task_owner import TaskOwner
+from marmot.generated.models.task_paused_for import TaskPausedFor
 from marmot.generated.models.task_reach import TaskReach
 from marmot.generated.models.task_reports_to import TaskReportsTo
 from marmot.generated.models.task_run import TaskRun
@@ -89,6 +90,10 @@ class TaskWithOptions(BaseModel):
         default=None,
         description="Owner is the person or service account that last saved the task, who may change it and read its results. A person also hears about it. Absent when their account was removed.",
     )
+    paused_for: list[TaskPausedFor] | None = Field(
+        default=None,
+        description="PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.",
+    )
     prompt: StrictStr | None = None
     reach: TaskReach | None = Field(default=None, description="Reach summarises Actions for lists.")
     reports_to: TaskReportsTo | None = Field(
@@ -132,6 +137,7 @@ class TaskWithOptions(BaseModel):
         "needs_switching_on",
         "next_run_at",
         "owner",
+        "paused_for",
         "prompt",
         "reach",
         "reports_to",
@@ -212,6 +218,12 @@ class TaskWithOptions(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of owner
         if self.owner:
             _dict["owner"] = self.owner.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in paused_for (list)
+        _items = []
+        if self.paused_for:
+            for _item_paused_for in self.paused_for:
+                _items.append(_item_paused_for.to_dict() if _item_paused_for is not None else None)
+            _dict["paused_for"] = _items
         # override the default output from pydantic by calling `to_dict()` of reach
         if self.reach:
             _dict["reach"] = self.reach.to_dict()
@@ -282,6 +294,9 @@ class TaskWithOptions(BaseModel):
                 "next_run_at": obj.get("next_run_at"),
                 "owner": TaskOwner.from_dict(obj["owner"])
                 if obj.get("owner") is not None
+                else None,
+                "paused_for": [TaskPausedFor.from_dict(_item) for _item in obj["paused_for"]]
+                if obj.get("paused_for") is not None
                 else None,
                 "prompt": obj.get("prompt"),
                 "reach": TaskReach.from_dict(obj["reach"])

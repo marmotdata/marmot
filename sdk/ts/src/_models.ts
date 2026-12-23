@@ -391,6 +391,7 @@ export type TaskOverviewNext = S["TaskOverviewNext"];
 export type TaskOverviewRun = S["TaskOverviewRun"];
 export type TaskOverviewWaiting = S["TaskOverviewWaiting"];
 export type TaskOwner = S["TaskOwner"];
+export type TaskPausedFor = S["TaskPausedFor"];
 export type TaskProposalList = S["TaskProposalList"];
 export type TaskReach = S["TaskReach"];
 export type TaskReasonRequest = S["TaskReasonRequest"];

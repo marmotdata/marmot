@@ -200,6 +200,15 @@ class TestTaskWithOptions(unittest.TestCase):
                     id = '',
                     name = '',
                     type = 'user', ),
+                paused_for = [
+                    marmot.generated.models.task_paused_for.TaskPausedFor(
+                        kind = 'tool',
+                        name = '',
+                        true = True,
+                        pipeline = '',
+                        pipeline_id = '',
+                        title = '', )
+                    ],
                 prompt = '',
                 reach = marmot.generated.models.task_reach.TaskReach(
                     acts = True,
