@@ -281,7 +281,7 @@ func (c *client) containerStats(ctx context.Context, info *containerInfo) (any, 
 	}
 	out := s.summary()
 	out.Container = info.Name
-	return out, fmt.Sprintf("%s uses %.2f%% of a core and %d MiB of memory", info.Name, out.CPUPercent, out.MemoryBytes>>20), nil
+	return out, fmt.Sprintf("%s uses %.2f%% of a core and %.1f MiB of memory", info.Name, out.CPUPercent, float64(out.MemoryBytes)/(1<<20)), nil
 }
 
 // summary works out what docker stats shows, by the formulas in the Engine API's documentation.
