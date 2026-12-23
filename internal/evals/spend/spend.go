@@ -22,7 +22,7 @@ const cacheWriteFactor = 1.25
 // Why a request was not sent.
 var (
 	ErrSpent     = errors.New("not sent: the launch reached MARMOT_EVAL_MAX_USD")
-	ErrUnmetered = errors.New("not sent: the model's API does not say how many tokens a request used, so MARMOT_EVAL_MAX_USD cannot hold")
+	ErrUnmetered = errors.New("not sent: no reply of the model's API has said how many tokens it used, so MARMOT_EVAL_MAX_USD cannot hold")
 )
 
 // Pricing is what a million tokens cost, and the most a launch may cost, where 0 is no limit.
@@ -172,7 +172,7 @@ type limitedConversation struct {
 
 func (c *limitedConversation) Send(ctx context.Context, turn llm.Turn) (*llm.Reply, error) {
 	c.sent += size(turn)
-	return c.spending.ask(c.sent, func() (*llm.Reply, error) { return c.Conversation.Send(ctx, turn) })
+	return c.spending.ask(ctx, c.sent, func(ctx context.Context) (*llm.Reply, error) { return c.Conversation.Send(ctx, turn) })
 }
 
 type limitedChat struct {
@@ -187,7 +187,7 @@ func (c *limitedChat) Send(ctx context.Context, turn llm.Turn) (*llm.Reply, erro
 
 func (c *limitedChat) SendStream(ctx context.Context, turn llm.Turn, onText func(string)) (*llm.Reply, error) {
 	c.sent += size(turn)
-	return c.spending.ask(c.sent, func() (*llm.Reply, error) { return c.Chat.SendStream(ctx, turn, onText) })
+	return c.spending.ask(ctx, c.sent, func(ctx context.Context) (*llm.Reply, error) { return c.Chat.SendStream(ctx, turn, onText) })
 }
 
 // size is about how many tokens these are, rather too many than too few.
@@ -200,18 +200,47 @@ func size(parts ...any) int {
 	return n
 }
 
-// ask sends one request, unless the launch may send no more. A reply that broke off names no tokens and may be billed all the same, so it is counted like the dearest one so far, or by the about tokens that were sent. An answer with an error's status is not billed.
-func (s *Spending) ask(about int, send func() (*llm.Reply, error)) (*llm.Reply, error) {
+// ask sends one request, unless the launch may send no more, and each reply that broke off is counted before the model is asked again. One that names no tokens may be billed all the same, so it is counted like the dearest one so far, or by the about tokens that were sent. An answer with an error's status is not billed.
+func (s *Spending) ask(ctx context.Context, about int, send func(context.Context) (*llm.Reply, error)) (*llm.Reply, error) {
 	if err := s.Refuse(); err != nil {
 		return nil, err
 	}
-	reply, err := send()
-	var refused *llm.StatusError
-	switch {
-	case err == nil:
+	counted := 0
+	count := func(broken []llm.TokenUsage) {
+		for _, u := range broken {
+			if counted++; u.Input > 0 {
+				s.Add(u)
+			} else {
+				s.BrokeOff(about)
+			}
+		}
+	}
+	reply, err := send(llm.WithBeforeAgain(ctx, func(brokeOff error) error {
+		count(llm.Broken(brokeOff))
+		return s.Refuse()
+	}))
+	if err == nil {
+		count(reply.Broken[min(counted, len(reply.Broken)):])
+		if reply.Usage.Input == 0 && s.named() {
+			// The API counts tokens, so this reply was cut off after its last word and before its count
+			s.BrokeOff(about)
+			return reply, nil
+		}
 		s.Add(reply.Usage)
-	case !errors.As(err, &refused) || refused.StatusCode < 400:
+		return reply, nil
+	}
+	broken := llm.Broken(err)
+	count(broken[min(counted, len(broken)):])
+	var refused *llm.StatusError
+	if !llm.BrokeOff(err) && !errors.Is(err, ErrSpent) && (!errors.As(err, &refused) || refused.StatusCode < 400) {
 		s.BrokeOff(about)
 	}
 	return reply, err
+}
+
+// named reports whether any reply so far said how many tokens it used.
+func (s *Spending) named() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dearest > 0
 }

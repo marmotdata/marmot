@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -150,7 +153,7 @@ func TestRepliesThatBreakOffCountTowardsTheLimit(t *testing.T) {
 	require.InDelta(t, 3, model.sent, 1, "about four thousand tokens each")
 
 	s = &Spending{Pricing: Pricing{Input: 1, Output: 1, Max: 1}}
-	chat, err = s.Limit(model).Chat("", "short", nil, nil)
+	chat, err = s.Limit(model).Chat("s", "short", nil, nil)
 	require.NoError(t, err)
 	s.Add(llm.TokenUsage{Input: 5000, Output: 4000})
 	require.InDelta(t, 0.009, s.dearest, 1e-9)
@@ -204,4 +207,83 @@ func TestTheLimitHoldsForAConversationThatIsNotStored(t *testing.T) {
 	_, err = c.Send(t.Context(), llm.Turn{})
 	require.ErrorIs(t, err, ErrSpent)
 	require.Equal(t, 1, model.sent)
+}
+
+// stream answers each request in turn with one of these replies, written as an API streams them.
+func stream(t *testing.T, replies ...string) (llm.ChatModel, *int) {
+	t.Helper()
+	sent := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, replies[min(sent, len(replies)-1)])
+		sent++
+	}))
+	t.Cleanup(srv.Close)
+	m, err := llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: srv.URL, Model: "stub"})
+	require.NoError(t, err)
+	return m, &sent
+}
+
+const (
+	said   = `data: {"model":"stub","choices":[{"delta":{"content":"19"},"finish_reason":"stop"}]}` + "\n\n"
+	named  = `data: {"choices":[],"usage":{"prompt_tokens":5000,"completion_tokens":4000}}` + "\n\ndata: [DONE]\n\n"
+	broken = `data: {"error":{"message":"the stream was interrupted"}}` + "\n\n"
+)
+
+func TestAReplyCutOffBeforeItsTokenCountDoesNotStopALaunch(t *testing.T) {
+	model, sent := stream(t, said+named, said)
+	s := &Spending{Pricing: Pricing{Input: 1, Output: 1, Max: 0.03}}
+	chat, err := s.Limit(model).Chat("s", "short", nil, nil)
+	require.NoError(t, err)
+	for range 2 {
+		_, err = chat.Send(t.Context(), llm.Turn{Text: "x"})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Refuse())
+	require.InDelta(t, 0.018, s.Total(), 1e-9, "the second like the first")
+	for err == nil {
+		_, err = chat.Send(t.Context(), llm.Turn{Text: "x"})
+	}
+	require.ErrorIs(t, err, ErrSpent, "the limit still holds")
+	require.Equal(t, 4, *sent)
+}
+
+var errAny = errors.New("broke off")
+
+func TestEachReplyThatBreaksOffIsCountedBeforeTheNextIsAskedFor(t *testing.T) {
+	prices := Pricing{Input: 1, Output: 1, Max: 1}
+	for _, c := range []struct {
+		name    string
+		replies []string
+		max     float64
+		sent    int
+		usd     float64
+		err     error
+	}{
+		{name: "mended", replies: []string{said + named, broken, said + named}, max: 1, sent: 3, usd: 0.027},
+		{name: "mended after two", replies: []string{said + named, broken, broken, said + named}, max: 1, sent: 4, usd: 0.036},
+		{name: "ended", replies: []string{said + named, broken}, max: 1, sent: 4, usd: 0.036, err: errAny},
+		{name: "held back", replies: []string{said + named, broken}, max: 0.018, sent: 2, usd: 0.018, err: ErrSpent},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			model, sent := stream(t, c.replies...)
+			prices.Max = c.max
+			s := &Spending{Pricing: prices}
+			chat, err := s.Limit(model).Chat("s", "short", nil, nil)
+			require.NoError(t, err)
+			_, err = chat.Send(t.Context(), llm.Turn{Text: "x"})
+			require.NoError(t, err)
+			_, err = chat.Send(t.Context(), llm.Turn{Text: "x"})
+			switch {
+			case c.err == nil:
+				require.NoError(t, err)
+			case errors.Is(c.err, ErrSpent):
+				require.ErrorIs(t, err, ErrSpent)
+			default:
+				require.True(t, llm.BrokeOff(err))
+			}
+			require.Equal(t, c.sent, *sent)
+			require.InDelta(t, c.usd, s.Total(), 1e-9)
+		})
+	}
 }
