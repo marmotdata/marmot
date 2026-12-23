@@ -478,7 +478,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		}
 		msg := pluginMessage(execErr)
 		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Reason: failureReason(execErr), Error: &msg, Receipt: receipt})
-		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, msg)
+		return nil, &FailedError{ReferencedMRNs: resources, Message: msg}
 	}
 
 	assetContext := s.assetContext(ctx, resources, result.Columns)
@@ -507,6 +507,16 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	result.Context = assetContext
 	return result, nil
 }
+
+// FailedError is a query that its source ran and could not finish. It matches ErrQueryFailed. Message is what the source said, which may quote a value from the tables it was reading.
+type FailedError struct {
+	ReferencedMRNs []string
+	Message        string
+}
+
+func (e *FailedError) Error() string { return fmt.Sprintf("%v: %s", ErrQueryFailed, e.Message) }
+
+func (e *FailedError) Unwrap() error { return ErrQueryFailed }
 
 // errCancelled is the cause a query's context carries when Cancel stopped it.
 var errCancelled = errors.New("cancelled by request")

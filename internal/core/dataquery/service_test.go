@@ -498,6 +498,10 @@ func TestQueryExecutionFailureIsRecorded(t *testing.T) {
 
 	_, err := f.svc.Query(context.Background(), fakePrincipal{admin: true}, QueryInput{Source: "warehouse", Statement: "SELECT 1"}, ClientAPI)
 	require.ErrorIs(t, err, ErrQueryFailed)
+	require.EqualError(t, err, "query failed: relation does not exist")
+	var failed *FailedError
+	require.ErrorAs(t, err, &failed, "what the source said may quote what it read, so it comes with where that was")
+	assert.Equal(t, []string{"mrn://table/postgresql/shop/orders"}, failed.ReferencedMRNs)
 
 	q := f.repo.only(t)
 	assert.Equal(t, StatusFailed, q.Status)
