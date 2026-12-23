@@ -258,6 +258,9 @@ func (e *FallbackError) Unwrap() []error {
 func ExplainRefusal(err error, manages bool) string {
 	var budget *modelusage.BudgetError
 	if errors.As(err, &budget) {
+		if budget.SpentUSD+budget.NeededUSD <= budget.BudgetUSD {
+			return fmt.Sprintf("Other calls of the agent may still need what is left of its monthly limit of $%.2f. It can run again once they end.", budget.BudgetUSD)
+		}
 		return fmt.Sprintf("The agent's monthly limit of $%.2f does not cover another call. It can run again from %s, or as soon as its limit is raised.", budget.BudgetUSD, budget.Until.Format("2 January 2006"))
 	}
 	var unpriced *UnpricedError
