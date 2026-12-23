@@ -1319,8 +1319,11 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			text = first.over(text, rv.cards())
 		}
 		if text != "" {
-			// An answer beside markup is sent back only for a figure nothing holds: what it offers beside its words would be lost
-			if f, problem := rv.fault(text); f != noFault && (!leaked || f == faultFigures) {
+			check := rv.fault
+			if leaked {
+				check = rv.besideMarkup
+			}
+			if f, problem := check(text); f != noFault {
 				if !hold {
 					sink.Event("retract", map[string]string{})
 				}

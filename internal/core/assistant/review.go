@@ -185,7 +185,7 @@ func (r *review) currencies() []string {
 }
 
 // afresh ends every note that sends an answer back. The person reads the next answer alone, and one that opened with "You are right that 51.3% came from my own sum" answered Marmot and not them. It asks for the call first: told only to write for the person, Haiku made fewer of the queries a note asks for.
-const afresh = " Marmot checks each answer before the person sees it, and this note is that check. Make the call it asks for first, if there is one. The person reads only the answer you write after it, so write that to them, whole and as if for the first time: it answers their question, not this note, and has no need to speak of an earlier answer or of whether the query was right."
+const afresh = " Marmot checks each answer before the person sees it, and this note is that check. Make the call it asks for first, if there is one. The person reads only the answer you write after it, so write that to them, whole and as if for the first time: it answers their question, not this note, and has no need to speak of the answer this note is about or of whether the query was right."
 
 // fault is the first thing wrong with an answer, and what the model is told of it.
 func (r *review) fault(answer string) (fault, string) {
@@ -196,15 +196,32 @@ func (r *review) fault(answer string) (fault, string) {
 	return f, note + afresh
 }
 
+// besideMarkup is fault for an answer that also holds markup. It is sent back only for a figure nothing holds, since what it offers beside its words would be lost.
+func (r *review) besideMarkup(answer string) (fault, string) {
+	if note := r.wrongFigures(answer); note != "" {
+		return faultFigures, note + afresh
+	}
+	return noFault, ""
+}
+
+// wrongFigures is what the model is told of an answer's figures that nothing read holds, or empty when there are none or it was told already.
+func (r *review) wrongFigures(answer string) string {
+	if r.told[faultFigures] && !r.nothingBehind() {
+		return ""
+	}
+	if figures := r.invented(answer); len(figures) > 0 {
+		return r.figuresAgain(figures)
+	}
+	return ""
+}
+
 // wrong is fault without the words that every note ends with.
 func (r *review) wrong(answer string) (fault, string) {
 	if r.claims(answer) {
 		return faultClaim, notChanged
 	}
-	if !r.told[faultFigures] || r.nothingBehind() {
-		if figures := r.invented(answer); len(figures) > 0 {
-			return faultFigures, r.figuresAgain(figures)
-		}
+	if note := r.wrongFigures(answer); note != "" {
+		return faultFigures, note
 	}
 	if addresses := r.read.unknownAddresses(answer, r.address); len(addresses) > 0 {
 		return faultAddress, fmt.Sprintf("Your answer gives the address %s, which nothing you read holds, so leave it out. Never make up an address. Say where to find the page if you know.", strings.Join(addresses, " and "))

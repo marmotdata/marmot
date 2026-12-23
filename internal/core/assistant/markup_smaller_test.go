@@ -52,3 +52,16 @@ func TestARightAnswerBesideMarkupIsShownAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// A figure nothing holds is sent back beside markup, whatever else is wrong with the answer it is in.
+func TestAWrongFigureBesideMarkupAndAClaimIsNotShown(t *testing.T) {
+	const right = "We filled **120** jars. Nothing was tagged."
+	for name, tag := range map[string]string{"no markup": "", "rows": rowsTag} {
+		h := newHarness(t, PlanLimits{}, calls(call("q1", "query_data", queryIn{Source: "tools", Statement: "SELECT count(*) AS n FROM jars"})), answer("I've tagged the table. We filled **999** jars."+tag), answer(right))
+		h.api.mcp = queryServer(resultOf("| n |", "| --- |", "| 120 |"))
+		e, _, _ := ask(t, h, "", "Tag the jars table as honey and tell me how many jars we filled")
+		if texts, _ := replyAndPages(t, e); !slices.Equal(texts, []string{right}) {
+			t.Errorf("%s: replies = %q", name, texts)
+		}
+	}
+}
