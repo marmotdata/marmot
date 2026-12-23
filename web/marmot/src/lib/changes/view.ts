@@ -34,6 +34,10 @@ export function isOpen(change: Pick<Change, 'status'>): boolean {
 export const isStarting = (change: Pick<Change, 'can'>): boolean =>
 	change.can.approve.code === 'starting';
 
+/** Whether it cannot be approved because everything was stopped. */
+export const isStopped = (change: { can?: Pick<Change['can'], 'approve'> }): boolean =>
+	change.can?.approve.code === 'paused';
+
 /** What an account is called in the log: user:alice is alice, and marmot is Marmot itself. */
 export function actorName(actor: string | undefined): string {
 	if (!actor) return '';
@@ -109,19 +113,21 @@ export function shownValues(
 	return { ...did, before: did.after, after: did.before, diff: undefined };
 }
 
-// Whether text names value, and not only as the start or the end of another name
+const literal = (text: string): string => text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Whether text names value, and not only as the start or the end of another name. A word on its own, such as api, may as well be about something else.
 function names(text: string, value: string): boolean {
-	const literal = value.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	return (
-		!!literal &&
+		/\p{L}/u.test(value) &&
+		/[^\p{L}]/u.test(value.trim()) &&
 		new RegExp(
-			`(?<![\\p{L}\\p{N}_./:@#-])${literal}(?![\\p{L}\\p{N}_/:@#-]|\\.[\\p{L}\\p{N}])`,
+			`(?<![\\p{L}\\p{N}_./:@#-])${literal(value)}(?![\\p{L}\\p{N}_/:@#-]|\\.[\\p{L}\\p{N}])`,
 			'u'
 		).test(text)
 	);
 }
 
-/** What of a change its title says already: every value before and after, and what it is made to, with or without the kind plugins write before a name. */
+/** What of a change its title says already: the one value that changes, where the title ends with what it goes from and to, and what the change is made to, with or without the kind plugins write before a name. */
 export function titleSays(
 	change: Pick<Change, 'target' | 'target_kind'>,
 	title: string,
@@ -129,12 +135,19 @@ export function titleSays(
 ): { values: boolean; target: boolean } {
 	const fields = fieldChanges(plan?.before, plan?.after);
 	const diff = !!plan && 'diff' in plan && !!plan.diff;
-	const said = (v?: string) => v !== undefined && names(title, visible(v));
+	const [f] = fields ?? [];
 	const [kind, ...rest] = change.target.split('/');
 	const short = change.target_kind.split('/').pop()?.toLowerCase() === kind.toLowerCase();
 	return {
-		values: !diff && !!fields?.length && fields.every((f) => said(f.before) && said(f.after)),
-		target: said(change.target) || (short && said(rest.join('/')))
+		values:
+			!diff &&
+			fields?.length === 1 &&
+			!!f.before?.trim() &&
+			!!f.after?.trim() &&
+			new RegExp(` from ${literal(visible(f.before))} to ${literal(visible(f.after))}\\.?$`).test(
+				title
+			),
+		target: names(title, visible(change.target)) || (short && names(title, visible(rest.join('/'))))
 	};
 }
 
@@ -162,7 +175,10 @@ export interface Pill {
 	icon?: string;
 }
 
-export function pillOf(phase: Phase, change?: Pick<Change, 'approvals'>): Pill {
+export function pillOf(
+	phase: Phase,
+	change?: Pick<Change, 'approvals'> & { can?: Pick<Change['can'], 'approve'> }
+): Pill {
 	switch (phase) {
 		case 'yours':
 			return { label: m.changes_state_yours(), status: 'warning' };
@@ -172,7 +188,11 @@ export function pillOf(phase: Phase, change?: Pick<Change, 'approvals'>): Pill {
 				status: 'info'
 			};
 		case 'held':
-			return { label: m.changes_state_held(), status: 'warning', icon: 'pause' };
+			return {
+				label: change && isStopped(change) ? m.changes_state_stopped() : m.changes_state_held(),
+				status: 'warning',
+				icon: 'pause'
+			};
 		case 'running':
 			return { label: m.changes_state_running(), status: 'info' };
 		case 'done':
@@ -195,6 +215,14 @@ export function pillOf(phase: Phase, change?: Pick<Change, 'approvals'>): Pill {
 			return { label: m.changes_state_expired(), status: 'neutral' };
 	}
 }
+
+/** Whether a change goes round what manages its target and can be put back. Its rules are those of the highest risk, which its values need not be. */
+export const goesRound = (c: Pick<Change, 'path' | 'reversibility'>): boolean =>
+	c.path === 'break_glass' && canUndo(c);
+
+/** What is worst about a change, in words. */
+export const worst = (c: Pick<Change, 'path' | 'reversibility' | 'risk'>): string =>
+	goesRound(c) ? m.changes_risk_round() : riskWords(c.risk);
 
 /** What a tool can do at worst, in words. */
 export function riskWords(risk: number): string {
@@ -224,12 +252,16 @@ export function undoWords(reversibility: string): string {
 }
 
 /** The risk and whether it can be taken back, such as "Small change. It can be undone". A tool that only reads has nothing to undo. */
-export function riskLine(tool: { risk: number; reversibility: string }): string {
-	return [riskWords(tool.risk), undoWords(tool.reversibility)].filter(Boolean).join(' · ');
+export function riskLine(tool: { name?: string; risk: number; reversibility: string }): string {
+	// The name is what makes a tool one that goes round
+	const path = tool.name?.startsWith('break_glass_') ? 'break_glass' : undefined;
+	return [worst({ ...tool, path }), undoWords(tool.reversibility)].filter(Boolean).join(' · ');
 }
 
-export const needs = (option: Option, what: 'recent_sign_in' | 'confirm_name'): boolean =>
-	option.allowed && (option.needs ?? []).includes(what);
+export const needs = (
+	option: Option,
+	what: 'recent_sign_in' | 'confirm_name' | 'reason'
+): boolean => option.allowed && (option.needs ?? []).includes(what);
 
 /** Who can approve a change, as names. Empty when the API names nobody, and then the pipeline's owner and administrators can. */
 export function approverNames(change: Pick<Change, 'approvers'>): string[] {

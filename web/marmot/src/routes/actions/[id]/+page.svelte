@@ -20,5 +20,5 @@
 
 <!-- An undo leads to another change on the same route, which starts afresh -->
 {#key id}
-	<ChangeView {id} ontitle={(title) => (named = { id, title })} />
+	<ChangeView {id} opened={!!page.state.opened} ontitle={(title) => (named = { id, title })} />
 {/key}

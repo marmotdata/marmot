@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { opensRow } from '#lib/agents/rowClick.ts';
@@ -21,15 +22,20 @@
 	} = $props();
 
 	let all = $state({ yours: false, others: false });
-	let chosen = $state<NeedsItem | null>(null);
-	/** One decided here stays with what became of it, though it waits no longer, until another is opened. */
-	let decided = $state<NeedsItem | null>(null);
-	let current = $derived(
-		decided ?? items.find((i) => i.id === chosen?.id) ?? items.find((i) => i.yours) ?? null
-	);
-	let listed = $derived(
-		decided && !items.some((i) => i.id === decided?.id) ? [decided, ...items] : items
-	);
+	/** The one that is open. It stays, with what became of it, until the viewer opens another: whoever is about to press Approve must never find a different change under the pointer. */
+	let current = $state<{ item: NeedsItem; at: number } | null>(null);
+	let opened = $state('');
+
+	const placeOf = (item: NeedsItem) =>
+		items.filter((i) => i.yours === item.yours).findIndex((i) => i.id === item.id);
+
+	$effect.pre(() => {
+		const id = untrack(() => current?.item.id);
+		const yours = untrack(() => current?.item.yours);
+		const item = items.find((i) => (id ? i.id === id && i.yours === yours : i.yours));
+		// Its place stays too, so a row that goes or comes above it does not move it under the pointer
+		if (item) current = { item, at: untrack(() => current?.at) ?? placeOf(item) };
+	});
 	let groups = $derived(
 		(
 			[
@@ -38,18 +44,22 @@
 			] as const
 		)
 			.map((g) => {
-				const own = listed.filter((i) => i.yours === g.yours);
+				const own = items.filter((i) => i.yours === g.yours && i.id !== current?.item.id);
+				// Where it was, so nothing jumps when it no longer waits or waits longer than the rest
+				if (current?.item.yours === g.yours) own.splice(current.at, 0, current.item);
 				const waiting = items.filter((i) => i.yours === g.yours).length;
 				// Never hides just one
 				const few = own.length <= SHOWN + 1;
-				return { ...g, items: own, few, total: Math.max(g.total, waiting) };
+				const rows =
+					all[g.key] || few ? own : own.filter((i, n) => n < SHOWN || i.id === current?.item.id);
+				return { ...g, held: own.length, rows, few, total: Math.max(g.total, waiting) };
 			})
-			.filter((g) => g.items.length)
+			.filter((g) => g.held)
 	);
 
 	function open(item: NeedsItem) {
-		decided = null;
-		chosen = item;
+		current = { item, at: placeOf(item) };
+		opened = item.id;
 	}
 </script>
 
@@ -60,15 +70,17 @@
 			heading={group.total ? `${group.heading} (${group.total})` : group.heading}
 		>
 			<div class="needs">
-				{#each all[group.key] || group.few ? group.items : group.items.slice(0, SHOWN) as item (item.id)}
-					{#if item.id === current?.id}
+				{#each group.rows as item, n (item.id)}
+					{#if item.id === current?.item.id}
 						<ChangeView
 							id={item.id}
 							inList
-							ondecided={() => {
-								decided = item;
-								ondecided?.();
-							}}
+							opened={opened === item.id}
+							above={group.rows
+								.slice(0, n)
+								.map((i) => i.id)
+								.join()}
+							{ondecided}
 						/>
 					{:else}
 						<mm-panel padding="none">
@@ -96,9 +108,9 @@
 				onclick={() => (all[group.key] = !all[group.key])}
 			/>
 		{/if}
-		{#if all[group.key] && group.total > group.items.length}
+		{#if all[group.key] && group.total > group.held}
 			<mm-link href={resolve('/actions')}>
-				{m.agents_needs_more({ count: group.total - group.items.length })}
+				{m.agents_needs_more({ count: group.total - group.held })}
 			</mm-link>
 		{/if}
 	</div>

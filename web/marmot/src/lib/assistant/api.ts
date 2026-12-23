@@ -409,6 +409,8 @@ export interface Shown {
 	version: string;
 	/** The target's name as they typed it, where the change asks for that. */
 	typed?: string;
+	/** Why they approve it, where the change asks for that. */
+	reason?: string;
 	/** Approve changes like it in advance too, where the card offered that. */
 	dont_ask_again?: boolean;
 }

@@ -12,6 +12,7 @@ import {
 	riskLine,
 	shownValues,
 	titleSays,
+	worst,
 	whoAsks,
 	until,
 	visible,
@@ -98,6 +99,8 @@ test('a change with some of its approvals says so', () => {
 	});
 	assert.equal(pillOf('others', some).label, 'Partly approved');
 	assert.equal(pillOf('others', change()).label, 'Waiting on others');
+	assert.equal(pillOf('held', change({}, no('paused'))).label, 'Stopped');
+	assert.equal(pillOf('held', change({}, no('tool_off'))).label, 'On hold');
 });
 
 test('only the fields that differ are listed', () => {
@@ -134,12 +137,16 @@ test('exact values stay the same value when unseen characters are escaped', () =
 
 test('a long summary gives way to the tool as a title', () => {
 	assert.equal(changeTitle(change()), 'Set counter to 3');
-	assert.equal(changeTitle(change({ undo_of: 'x' })), 'Undo: Set counter to 3');
+	assert.equal(changeTitle(change({ undo_of: 'x' })), 'Set counter to 3 (undo)');
 	assert.equal(changeTitle(change({ summary: 'x'.repeat(161) })), 'set_count in counters');
 });
 
 test('risk and time are in words', () => {
 	assert.equal(riskLine({ risk: 0, reversibility: 'read_only' }), 'Only looks');
+	assert.match(
+		riskLine({ name: 'break_glass_scale', risk: 3, reversibility: 'reversible' }),
+		/^Goes round what manages it/
+	);
 	assert.equal(
 		riskLine({ risk: 3, reversibility: 'irreversible' }),
 		'Can destroy data · Cannot be undone'
@@ -193,6 +200,19 @@ test('a card leaves out what its title says, and nothing the title only comes cl
 	} as Change['plan'];
 	const says = (title: string, p = plan, of = c) => titleSays(of, title, p);
 	assert.deepEqual(says('Scale shop/checkout from 3 to 5'), { values: true, target: true });
+	const to = (before: unknown, after: unknown) => ({ ...plan!, before, after }) as Change['plan'];
+	const values = (title: string, p = plan) => says(title, p).values;
+	assert.equal(values('Scale shop/checkout from 5 to 3'), false, 'the other way round');
+	assert.equal(
+		values('Scale shop/checkout from 3 to 5', to({ min: 3, max: 5 }, { min: 5, max: 3 })),
+		false,
+		'two fields change'
+	);
+	assert.equal(values('Scale api 5 up from 3'), false);
+	assert.equal(values('Scale it from 1,000 to 5', to({ n: 0 }, { n: 5 })), false);
+	assert.equal(values('Scale it from 3 to 5 thousand'), false);
+	const api = { target: 'deployment/api', target_kind: 'kubernetes/deployment' };
+	assert.equal(says('Restart api gateway', plan, api).target, false, 'a word is not its name');
 	assert.deepEqual(says('Scale shop/checkout-eu from 3 to 50'), { values: false, target: false });
 	assert.deepEqual(says('Scale eu/shop/checkout to 5.5'), { values: false, target: false });
 	assert.equal(says('Scale shop/checkout.').target, true, 'the end of a sentence');
@@ -219,4 +239,11 @@ test('the line above a change says who asks', () => {
 		'Asked for by your agent Night watch'
 	);
 	assert.equal(by({ task_name: 'Night watch', undo_of: 'c0', undo_asked_by: 'Bob' }), 'Bob asks');
+});
+
+test('a change that goes round what manages its target is not said to destroy data when it can be put back', () => {
+	const c = { risk: 3, path: 'break_glass', reversibility: 'reversible' };
+	assert.equal(worst(c), 'Goes round what manages it');
+	assert.equal(worst({ ...c, reversibility: 'irreversible' }), 'Can destroy data');
+	assert.equal(worst({ ...c, path: 'direct' }), 'Can destroy data');
 });

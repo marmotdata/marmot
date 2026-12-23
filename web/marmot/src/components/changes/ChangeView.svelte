@@ -4,6 +4,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { auth } from '#lib/stores/auth.ts';
@@ -18,6 +19,7 @@
 		replanChange,
 		undoChange,
 		type Account,
+		type Approval,
 		type Card,
 		type Change,
 		type ChangeEvent
@@ -32,6 +34,7 @@
 		couldApprove,
 		exactJson,
 		hasLongSummary,
+		isStopped,
 		isOpen,
 		isStarting,
 		needs,
@@ -39,6 +42,8 @@
 		phaseOf,
 		pillOf,
 		riskWords,
+		goesRound,
+		worst,
 		shownValues,
 		toolName,
 		undoWords,
@@ -54,6 +59,7 @@
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import ChangeHistory from './ChangeHistory.svelte';
 	import ChangeValues from './ChangeValues.svelte';
+	import { stillness } from '#lib/changes/still.ts';
 	import LongText from './LongText.svelte';
 
 	/** The change's card in Ask Marmot: the same decisions, sent through the conversation so Marmot hears of them, and without what the change's own page has room for. */
@@ -64,7 +70,7 @@
 		title: string;
 		/** Marmot is answering, so nothing can be decided. */
 		busy: boolean;
-		approve: (version: string, typed: string, dontAskAgain: boolean) => Promise<Change>;
+		approve: (version: string, said: Approval) => Promise<Change>;
 		decline: () => Promise<Change>;
 		undo: () => Promise<Change>;
 	}
@@ -75,6 +81,8 @@
 		ontitle,
 		chat,
 		inList = false,
+		opened = false,
+		above = '',
 		ondecided
 	}: {
 		id: string;
@@ -82,13 +90,26 @@
 		chat?: InChat;
 		/** Opened in a list of changes, which has its own headings. */
 		inList?: boolean;
+		/** Someone just opened it here, so it takes the focus their press leaves behind. */
+		opened?: boolean;
+		/** What stands above it in a list. When that changes, the card may move under the pointer. */
+		above?: string;
 		ondecided?: () => void;
 	} = $props();
 
 	const POLL_SOON_MS = 3000;
 	const POLL_MS = 15_000;
 
+	// A card that takes another's place lies under a pointer that was aimed at that one
+	const place = stillness();
+	$effect(() => {
+		void above;
+		place.moved();
+	});
+
 	type Doing = '' | 'approve' | 'decline' | 'replan' | 'undo' | 'explain';
+	/** They are asked whether it is them, so nothing runs yet. */
+	let confirming = $state(false);
 	interface Note {
 		tone: 'info' | 'warning' | 'danger';
 		heading?: string;
@@ -108,6 +129,8 @@
 	let typed = $state('');
 	let again = $state(false);
 	let typedError = $state('');
+	let reason = $state('');
+	let reasonError = $state('');
 	/** Set once the viewer declined it here, for saying why if they care to. */
 	let explain = $state<'' | 'offered' | 'open'>('');
 	let whyDeclined = $state('');
@@ -115,6 +138,7 @@
 	let said = $state('');
 	let whyField = $state<HTMLElement | null>(null);
 	let nameField = $state<HTMLElement | null>(null);
+	let reasonField = $state<HTMLElement | null>(null);
 	let card = $state<HTMLElement | null>(null);
 
 	let nested = $derived(!!chat || inList);
@@ -129,22 +153,43 @@
 		!!change?.can.reject.allowed && !!change && isOpen(change) && phase !== 'expired'
 	);
 	let heading = $derived(change ? changeTitle(change) : '');
-	let shownPlan = $derived(change && phase ? shownValues(change, phase) : undefined);
 	/** What the title says already, which is then kept for Details. */
+	let did = $derived(change?.result ?? change?.plan);
 	let inTitle = $derived(
-		change ? titleSays(change, heading, shownPlan) : { values: false, target: false }
+		change
+			? titleSays(change, changeTitle({ ...change, undo_of: undefined }), did)
+			: { values: false, target: false }
+	);
+	// Its title says what it did, so an undone one is not turned round beside it
+	let shownPlan = $derived(
+		change && phase ? (inTitle.values ? did : shownValues(change, phase)) : undefined
 	);
 	let warnings = $derived([
-		...new Set([...(change?.plan?.warnings ?? []), ...(change?.result?.warnings ?? [])])
+		...new Set([
+			// Once it ran, or did not, what the plan warned of is over
+			...((waits || phase === 'running' ? change?.plan?.warnings : undefined) ?? []),
+			...(change?.result?.warnings ?? [])
+		])
 	]);
+	let roundIt = $derived(change?.path === 'break_glass');
+	/** An agent's own words on why, which whoever approves its change needs. In chat they are in the conversation. */
+	let agentsReason = $derived(
+		waits && change?.task_name && change.reason.written_by === 'model' ? change.reason.text : ''
+	);
+	let inAdvance = $derived(change?.approval_rule === 'standing');
 	/** What the catalog says manages the target, or what the change goes through to reach another. */
 	let managers = $derived([
 		...new Set(
 			(change?.path_evidence ?? []).flatMap((e) => (e.manager ? [visible(e.manager)] : []))
 		)
 	]);
+	/** Something that recovers by itself leaves nothing for a manager to undo. */
+	let mayBeUndone = $derived(waits && !roundIt && change?.reversibility !== 'self_healing');
 	let managed = $derived([...new Set((change?.path_evidence ?? []).map((e) => visible(e.says)))]);
 	let left = $derived(change ? change.approvals_required - change.approvals.length : 0);
+	let approvedBy = $derived(
+		(change?.approvals ?? []).map((a) => visible(a.name || a.username)).join(', ')
+	);
 	let iApproved = $derived(!!change?.approvals.some((a) => a.user_id === auth.getCurrentUserId()));
 
 	// The element has its own words for these; the rest get theirs from the pill, with its outcome hidden
@@ -177,10 +222,12 @@
 			return;
 		}
 		const before = phase;
+		if (next.version !== change?.version || before !== phaseOf(next)) place.moved();
 		// The conversation has the change without its card
 		if (!next.card && change?.card && next.version === change.version)
 			next = { ...next, card: change.card };
 		if (next.version !== change?.version) again = false;
+		reasonError = '';
 		change = next;
 		newer = null;
 		if (lost && next.status !== 'executing') {
@@ -235,6 +282,7 @@
 
 	function showNewer() {
 		if (!newer) return;
+		place.moved();
 		change = newer;
 		newer = null;
 		note = null;
@@ -282,6 +330,12 @@
 				typedError = m.changes_name_wrong();
 				nameField?.focus();
 				return;
+			case 'reason_required':
+				await look(true);
+				reasonError = m.changes_reason_missing();
+				await tick();
+				reasonField?.focus();
+				return;
 			case 'lost':
 				lost = true;
 				note = { tone: 'warning', heading: m.changes_lost(), text: m.changes_lost_body() };
@@ -294,22 +348,28 @@
 			note = { tone: 'info', text: m.changes_already_closed() };
 		else if (phase === 'held' && change?.can.approve.code === err?.code) note = null;
 		else note = { tone: 'danger', text };
+		await focusCard();
 	}
 
 	/** Runs one decision at a time. A second click while one is under way does nothing. */
 	async function act(what: Doing, signIn: boolean, run: (shown: Change) => Promise<Change>) {
-		if (doing || !change || chat?.busy) return;
+		if (doing || !change || chat?.busy || !place.still()) return;
 		const shown = change;
 		doing = what;
 		note = null;
 		try {
 			// Straight from the click, before anything else is awaited, so the browser lets the window open
-			if (signIn && !(await confirmIdentity({ kind: 'approve', name: heading }))) return;
+			confirming = signIn;
+			if (signIn && !(await confirmIdentity({ kind: 'approve', name: heading }))) {
+				void focusCard();
+				return;
+			}
+			confirming = false;
 			signInAgain = false;
 			const next = await run(shown);
 			if (next.id !== id) {
 				void refreshWaitingChanges(true);
-				await goto(resolve('/actions/[id]', { id: next.id }));
+				await goto(resolve('/actions/[id]', { id: next.id }), { state: { opened: true } });
 				return;
 			}
 			typed = '';
@@ -322,26 +382,41 @@
 			await failed(e);
 		} finally {
 			doing = '';
+			confirming = false;
 			void refreshWaitingChanges(true);
 		}
 	}
 
 	function approve() {
-		if (!change || !mayApproveNow) return;
+		if (!change || !mayApproveNow || !place.still()) return;
 		typedError = '';
 		if (needs(change.can.approve, 'confirm_name') && !typed) {
 			typedError = m.changes_name_missing();
 			nameField?.focus();
 			return;
 		}
+		if (needs(change.can.approve, 'reason') && !reason.trim()) {
+			reasonError = m.changes_reason_missing();
+			reasonField?.focus();
+			return;
+		}
 		const forGood = again && !!offered;
 		const signIn =
 			needs(change.can.approve, 'recent_sign_in') || (forGood && needs(offered, 'recent_sign_in'));
-		void act('approve', signInAgain || signIn, (shown) =>
-			chat
-				? chat.approve(shown.version, typed, forGood)
-				: approveChange(shown.id, shown.version, typed, forGood)
-		);
+		const said: Approval = {
+			typed: typed || undefined,
+			reason: reason.trim() || undefined,
+			dont_ask_again: forGood || undefined
+		};
+		void act('approve', signInAgain || signIn, async (shown) => {
+			const next = await (chat
+				? chat.approve(shown.version, said)
+				: approveChange(shown.id, shown.version, said));
+			// On that page it is in the list right below
+			if (forGood && page.route.id !== '/actions')
+				note = { tone: 'info', heading: m.changes_again_set(), text: m.changes_again_set_body() };
+			return next;
+		});
 	}
 
 	function decline() {
@@ -368,6 +443,17 @@
 		act('undo', signInAgain || !!change?.can.undo.needs?.includes('recent_sign_in'), (shown) =>
 			chat ? chat.undo() : undoChange(shown.id)
 		);
+
+	/** What the people in its log are called, where the change says. */
+	let people = $derived.by(() => {
+		const out: Record<string, string> = {};
+		for (const a of change?.approvals ?? []) if (a.name) out[a.username] = a.name;
+		const asked = events.find((e) => e.kind === 'proposed' || e.kind === 'undo_proposed')?.actor;
+		if (change && asked?.startsWith('user:')) out[actorName(asked)] = askerName(change);
+		if (change?.decided_by && change.decided_by_name)
+			out[actorName(change.decided_by)] = change.decided_by_name;
+		return out;
+	});
 
 	const names = (accounts: Account[]) => accounts.map((a) => visible(a.username)).join(', ');
 
@@ -397,7 +483,10 @@
 	);
 
 	onMount(() => {
-		if (!change?.card) void look();
+		if (!change?.card)
+			void look().then(() => {
+				if (opened) void focusCard();
+			});
 		else if (isOpen(change) || change.status === 'rejected') void readLog();
 		let timer: ReturnType<typeof setTimeout>;
 		let looked = Date.now();
@@ -442,7 +531,9 @@
 
 {#snippet affected(card: Card)}
 	{@const deps = card.dependents}
-	{#if !deps}
+	{#if !deps && !auth.hasPermission('assets', 'view')}
+		{m.changes_affects_hidden()}
+	{:else if !deps}
 		{m.changes_affects_unknown()}
 	{:else if !deps.count && !deps.unsure}
 		{m.changes_affects_nothing()}
@@ -518,13 +609,16 @@
 					kicker={whoAsks(change, waits, auth.getCurrentUserId())}
 					{heading}
 					state={NATIVE[phase] ?? 'dismissed'}
-					destructive={change.risk >= 3}
+					destructive={change.risk >= 3 && !canUndo(change)}
 					busy={!!doing || !!chat?.busy}
-					approve-label={doing === 'approve' ? m.changes_approving() : m.changes_approve()}
+					approve-label={doing === 'approve' && !confirming
+						? m.changes_approving()
+						: m.changes_approve()}
 					decline-label={mine ? m.changes_cancel_request() : m.assistant_change_decline()}
+					class:person={!change.task_name || !!change.undo_of}
 					class:no-approve={!mayApproveNow}
 					class:no-decline={!mayDecline}
-					class:own-outcome={!NATIVE[phase]}
+					class:own-outcome={!NATIVE[phase] || (phase === 'declined' && !explain)}
 					class:pending={NATIVE[phase] === 'pending'}
 					onmm-approve={approve}
 					onmm-decline={decline}
@@ -535,7 +629,12 @@
 								{m.changes_starting_body()}
 							</mm-callout>
 						{:else if phase === 'held'}
-							<mm-callout tone="warning" heading={m.changes_held()}>{visible(why)}</mm-callout>
+							<mm-callout
+								tone="warning"
+								heading={isStopped(change) ? m.changes_paused_heading() : m.changes_held()}
+							>
+								{isStopped(change) ? m.changes_stopped_waits() : visible(why)}
+							</mm-callout>
 						{:else if phase === 'others' && iApproved}
 							<mm-callout tone="info" heading={m.changes_you_approved({ count: left })}
 							></mm-callout>
@@ -583,6 +682,24 @@
 							</mm-callout>
 						{/if}
 
+						<!-- The chat's card says this itself, above this one -->
+						{#if change.undo_unknown && !chat}
+							<mm-callout tone="warning" heading={m.assistant_change_undo_unknown()}>
+								{m.assistant_change_undo_unknown_body()}
+							</mm-callout>
+						{/if}
+
+						{#if waits && roundIt}
+							<mm-callout
+								tone="warning"
+								heading={managers.length
+									? m.changes_round({ names: managers.join(', ') })
+									: m.changes_round_unknown()}
+							>
+								{m.changes_round_body()}
+							</mm-callout>
+						{/if}
+
 						{#if hasLongSummary(change)}<LongText text={change.summary} />{/if}
 						<!-- Marmot's own reason for an undo says no more than the link to what it undoes -->
 						{#if change.reason.text && change.reason.written_by !== 'model' && !(change.undo_of && change.reason.written_by === 'marmot')}
@@ -595,7 +712,29 @@
 
 						<mm-description-list>
 							{#if !inTitle.target}{@render target(change)}{/if}
+							{#if waits && change.approval_reason}
+								<mm-description term={m.changes_approval_because()}>
+									<LongText text={change.approval_reason} limit={200} />
+								</mm-description>
+							{/if}
+							{#if agentsReason}
+								<mm-description term={m.changes_reason_agent()}>
+									<LongText text={agentsReason} limit={200} />
+								</mm-description>
+							{/if}
+							{#if inAdvance && change.approvals.length}
+								<mm-description term={m.changes_event_rule_applied()}>
+									{m.changes_by({ name: approvedBy })}
+								</mm-description>
+							{/if}
 							{#if waits}
+								{#each change.approvals.filter((a) => a.reason) as a (a.user_id)}
+									<mm-description
+										term={m.changes_reason_by({ name: visible(a.name || a.username) })}
+									>
+										<LongText text={a.reason ?? ''} limit={200} />
+									</mm-description>
+								{/each}
 								{#if change.card}
 									<mm-description term={m.changes_affects()}>
 										{@render affected(change.card)}
@@ -606,7 +745,7 @@
 										</mm-description>
 									{/if}
 								{/if}
-								{#if managed.length}
+								{#if managed.length && mayBeUndone}
 									<mm-description term={m.changes_managed()}>
 										<div class="lines">
 											{#if managers.length}
@@ -621,7 +760,7 @@
 										</div>
 									</mm-description>
 								{/if}
-								{#if change.risk >= 2}
+								{#if change.risk >= 2 && !goesRound(change)}
 									<mm-description term={m.changes_risk()}>{riskWords(change.risk)}</mm-description>
 								{/if}
 								<mm-description term={m.changes_undo()}>
@@ -651,7 +790,6 @@
 							</mm-callout>
 						{/if}
 
-						{#if change.undo_of}{@render other(change.undo_of, m.changes_link_undo_of())}{/if}
 						{#if change.undone_by}{@render other(change.undone_by, m.changes_link_undone_by())}{/if}
 						{#if change.undo_waiting}
 							{@render other(change.undo_waiting, m.changes_link_undo_waiting())}
@@ -673,6 +811,20 @@
 								></mm-text-field>
 							</div>
 						{/if}
+						{#if mayApproveNow && needs(change.can.approve, 'reason')}
+							<div class="typed">
+								<mm-text-field
+									bind:this={reasonField}
+									label={m.changes_reason_needed()}
+									value={reason}
+									error={reasonError}
+									onmm-input={(e: CustomEvent<{ value: string }>) => {
+										reason = e.detail.value;
+										reasonError = '';
+									}}
+								></mm-text-field>
+							</div>
+						{/if}
 						{#if explain === 'open'}
 							<form
 								class="why"
@@ -685,7 +837,6 @@
 									bind:this={whyField}
 									label={m.changes_decline_reason()}
 									value={whyDeclined}
-									maxlength={1000}
 									onmm-input={(e: CustomEvent<{ value: string }>) => (whyDeclined = e.detail.value)}
 								></mm-text-field>
 								<mm-button
@@ -753,13 +904,14 @@
 						>
 							{m.assistant_change_undo()}
 						</mm-button>
-					{:else if phase === 'done' && !change.undo_waiting && change.reversibility !== 'self_healing'}
+					{:else if phase === 'done' && !change.undo_waiting && change.reversibility !== 'self_healing' && change.can.undo.code !== 'paused'}
 						<mm-text slot="meta" variant="dense" tone="secondary">{change.can.undo.reason}</mm-text>
 					{/if}
 					<mm-disclosure slot="meta" class="details" summary={m.assistant_change_details()} flush>
 						<div class="body">
-							{@render modelReason(change)}
+							{#if !agentsReason}{@render modelReason(change)}{/if}
 							{#if inTitle.values && shownPlan}<ChangeValues plan={shownPlan} />{/if}
+							{#if change.undo_of}{@render other(change.undo_of, m.changes_link_undo_of())}{/if}
 							<mm-description-list>
 								{#if inTitle.target}{@render target(change)}{/if}
 								<mm-description term={m.changes_asked_by()}>
@@ -780,7 +932,7 @@
 										</mm-link>
 									{:else}{visible(change.source)}{/if}
 								</mm-description>
-								{#if managers.length && waits}
+								{#if waits && managed.length && (managers.length || !mayBeUndone)}
 									<mm-description term={m.changes_managed()}>
 										<div class="lines">
 											{#each managed as line (line)}<LongText text={line} />{/each}
@@ -792,14 +944,14 @@
 										{visible(change.card.how)}
 									</mm-description>
 								{/if}
-								{#if change.risk < 2 || !waits}
+								{#if change.risk < 2 || !waits || goesRound(change)}
 									<mm-description term={m.changes_risk()}>
-										{riskWords(change.risk)}
+										{worst(change)}
 									</mm-description>
 								{/if}
-								{#if change.approvals.length}
+								{#if change.approvals.length && !inAdvance}
 									<mm-description term={m.changes_event_approved()}>
-										{change.approvals.map((a) => visible(a.name || a.username)).join(', ')}
+										{approvedBy}
 									</mm-description>
 								{/if}
 								{#if waits}
@@ -865,7 +1017,7 @@
 		<!-- That it was asked for, by whom and when, is on the card already -->
 		{#if !nested && events.some((e) => e.kind !== 'proposed')}
 			<mm-section level={2} heading={m.changes_history()}>
-				<ChangeHistory {events} cancelled={phase === 'cancelled'} />
+				<ChangeHistory {events} {people} cancelled={phase === 'cancelled'} />
 			</mm-section>
 		{/if}
 	</div>
@@ -878,6 +1030,15 @@
 	}
 	.card:focus {
 		outline: none;
+	}
+	/* The element draws a robot beside whoever asks, which only an agent is */
+	mm-change-request.person::part(kicker) {
+		margin-inline-start: calc(-16px - var(--space-1));
+		clip-path: inset(0 0 0 calc(16px + var(--space-1)));
+	}
+	/* Pressed and still under the pointer, it would lose its fill and its words with it */
+	mm-change-request[busy]::part(approve) {
+		pointer-events: none;
 	}
 	/* The element stacks its parts; here its own buttons share a row with the ones that follow, such as Plan again and Undo */
 	mm-change-request::part(request) {

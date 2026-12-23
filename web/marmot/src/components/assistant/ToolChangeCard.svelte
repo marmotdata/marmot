@@ -40,14 +40,8 @@
 		change: toolChange(action),
 		title: action.display?.title || action.summary,
 		busy: assistant.running,
-		approve: (version, typed, dontAskAgain) =>
-			send(() =>
-				assistant.decideHeld(action.id, true, {
-					version,
-					typed: typed || undefined,
-					dont_ask_again: dontAskAgain || undefined
-				})
-			),
+		approve: (version, said) =>
+			send(() => assistant.decideHeld(action.id, true, { version, ...said })),
 		decline: () => send(() => assistant.decideHeld(action.id, false)),
 		undo: () => send(() => assistant.undoHeld(action.id))
 	}}

@@ -20,7 +20,7 @@ export interface Option {
 	allowed: boolean;
 	code?: string;
 	reason?: string;
-	needs?: ('recent_sign_in' | 'confirm_name')[];
+	needs?: ('recent_sign_in' | 'confirm_name' | 'reason')[];
 }
 
 export interface Plan {
@@ -82,7 +82,14 @@ export interface Change {
 	approval_rule: 'none' | 'approvers' | 'two_people' | 'sole_admin' | 'earlier' | 'standing';
 	approval_reason?: string;
 	approvers: { type: 'user' | 'team'; id: string; name?: string }[];
-	approvals: { user_id: string; username: string; name: string; approved_at: string }[];
+	approvals: {
+		user_id: string;
+		username: string;
+		name: string;
+		approved_at: string;
+		/** Why they approved it, where the change asked for that. */
+		reason?: string;
+	}[];
 	/** The people whose approval it waits for now, by name. */
 	waits_for?: string[];
 	approver_record?: ApproverRecord;
@@ -100,6 +107,8 @@ export interface Change {
 	error?: string;
 	error_code?: string;
 	outcome_unknown: boolean;
+	/** An undo of it may have run and nobody can say. */
+	undo_unknown?: boolean;
 	/** Whoever asked for it took it back, rather than someone else declining it. */
 	cancelled?: boolean;
 	undo_of?: string;
@@ -114,6 +123,7 @@ export interface Change {
 		reject: Option;
 		replan: Option;
 		undo: Option;
+		follow_up?: Option;
 		/** Missing on a change a conversation kept from before there was one. */
 		dont_ask_again?: Option;
 		/** What the person would agree to with it. */
@@ -121,8 +131,10 @@ export interface Change {
 	};
 	/** What to know before deciding. Missing in a list. */
 	card?: Card;
-	/** How it reaches its target: direct, or change_source for a change to the repository that defines something else. */
+	/** How it reaches its target: direct, change_source for a change to the repository that defines something else, or break_glass for one that goes round what manages its target. */
 	path?: string;
+	/** open once a break_glass change ran, until somebody says the same change was made where its target is defined. */
+	follow_up?: 'open' | 'done';
 	path_evidence?: { says: string; manager?: string; about: string; ref?: string }[];
 	plan_receipt?: unknown;
 	execute_receipt?: unknown;
@@ -148,6 +160,16 @@ export interface StandingRule {
 	tool: string;
 	target: string;
 	expires_at?: string;
+}
+
+/** What an approval says besides yes. */
+export interface Approval {
+	/** The target's name as the person typed it, where the change asks for that. */
+	typed?: string;
+	/** Why they approve it, where the change asks for that. */
+	reason?: string;
+	/** Approve changes like it in advance too, where the card offered that. */
+	dont_ask_again?: boolean;
 }
 
 export interface ChangeList {
@@ -190,6 +212,11 @@ export interface AssetTool {
 	reversibility: string;
 	approvals: number;
 	connected: boolean;
+}
+
+export interface AssetTools {
+	tools: AssetTool[];
+	managed_by: { says: string; manager?: string }[];
 }
 
 export interface PipelineTool {
@@ -246,6 +273,8 @@ export interface ChangeSettings {
 	paused: boolean;
 	reason: string;
 	updated_by: string;
+	/** What they are called now. */
+	updated_by_name?: string;
 	updated_at: string;
 	available: boolean;
 }
@@ -311,6 +340,7 @@ export function listChanges(
 		pipeline?: string;
 		search?: string;
 		waiting?: boolean;
+		follow_up?: boolean;
 		limit?: number;
 		offset?: number;
 	} = {}
@@ -326,11 +356,11 @@ export const getChangeEvents = (id: string) =>
 	send<{ events: ChangeEvent[] }>(`${at(id)}/events`).then((r) => r.events ?? []);
 
 /** Approves the plan that has this version. The last approval runs the change and the answer waits for it, up to two minutes, so read its status: an answer does not mean the change worked. */
-export const approveChange = (id: string, version: string, typed = '', dontAskAgain = false) =>
-	send<Change>(
-		`${at(id)}/approve`,
-		post({ version, typed: typed || undefined, dont_ask_again: dontAskAgain || undefined })
-	);
+export const approveChange = (id: string, version: string, said: Approval = {}) =>
+	send<Change>(`${at(id)}/approve`, post({ version, ...said }));
+
+/** Says that the same change was made where the target is defined, or need not be. */
+export const closeFollowUp = (id: string) => send<Change>(`${at(id)}/followed-up`, post());
 
 export const declineChange = (id: string, reason = '') =>
 	send<Change>(`${at(id)}/reject`, post(reason ? { reason } : undefined));
@@ -374,7 +404,6 @@ export const setPipelineTools = (
 		body: JSON.stringify({ tools, triggers })
 	});
 
+/** The tools that work on an asset, and what the catalog says manages it. */
 export const getAssetTools = (assetId: string) =>
-	send<{ tools: AssetTool[] }>(`/assets/tools/${encodeURIComponent(assetId)}`).then(
-		(r) => r.tools ?? []
-	);
+	send<AssetTools>(`/assets/tools/${encodeURIComponent(assetId)}`);

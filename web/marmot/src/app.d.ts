@@ -10,7 +10,10 @@ declare global {
 		}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** A press on another page led here, so what it opened takes the focus */
+			opened?: boolean;
+		}
 		// interface Platform {}
 	}
 }

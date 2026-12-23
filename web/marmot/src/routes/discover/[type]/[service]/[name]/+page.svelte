@@ -21,7 +21,7 @@
 	import Lineage from '#components/lineage/Lineage.svelte';
 	import { flowNeighbourCount } from '#components/lineage/graph.ts';
 	import AssetTools from '#components/asset/AssetTools.svelte';
-	import { getAssetTools, type AssetTool } from '#lib/changes/api.ts';
+	import { getAssetTools, type AssetTools as ToolsOfAsset } from '#lib/changes/api.ts';
 	import AssetContents from '#components/asset/AssetContents.svelte';
 	import SchemaEditor from '#components/schema/SchemaEditor.svelte';
 	import AssetEnvironmentsView from '#components/asset/AssetEnvironmentsView.svelte';
@@ -70,7 +70,8 @@
 
 	let owners: AssetOwner[] = $state([]);
 	let counts = $state<AssetTabCounts | null>(null);
-	let tools = $state<AssetTool[]>([]);
+	let tools = $state<ToolsOfAsset['tools']>([]);
+	let managed = $state<ToolsOfAsset['managed_by']>([]);
 	let children: Asset[] = $state([]);
 	let parents: Asset[] = $state([]);
 	// Assets one data-flow edge away; null until known, so the tab falls back to the server's count meanwhile.
@@ -334,7 +335,7 @@
 		const id = asset.id;
 		try {
 			const found = await getAssetTools(id);
-			if (asset?.id === id) tools = found;
+			if (asset?.id === id) ({ tools, managed_by: managed } = found);
 		} catch {
 			tools = [];
 		}
@@ -731,7 +732,7 @@
 			{:else if activeTab === 'contents'}
 				<AssetContents {children} {parents} loading={loadingChildren} />
 			{:else if activeTab === 'tools'}
-				<AssetTools {tools} />
+				<AssetTools {tools} {managed} />
 			{:else if activeTab === 'lineage'}
 				<Lineage currentAsset={asset} />
 			{/if}

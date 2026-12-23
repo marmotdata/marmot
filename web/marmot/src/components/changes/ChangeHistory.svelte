@@ -8,7 +8,16 @@
 	import LongText from './LongText.svelte';
 
 	// Everything the action log holds about one change, oldest first: who did what and when, with the reason they gave or the error that came back
-	let { events, cancelled = false }: { events: ChangeEvent[]; cancelled?: boolean } = $props();
+	let {
+		events,
+		people = {},
+		cancelled = false
+	}: {
+		events: ChangeEvent[];
+		/** What people are called, by username. */
+		people?: Record<string, string>;
+		cancelled?: boolean;
+	} = $props();
 
 	const WORDS: Record<string, () => string> = {
 		proposed: m.changes_event_proposed,
@@ -34,7 +43,9 @@
 		path_refused: m.changes_event_refused,
 		rule_set: m.changes_event_rule_set,
 		rule_revoked: m.changes_event_rule_revoked,
-		rule_applied: m.changes_event_rule_applied
+		rule_applied: m.changes_event_rule_applied,
+		follow_up_opened: m.changes_event_follow_up_opened,
+		follow_up_done: m.changes_event_follow_up_done
 	};
 	// The heading says it already, and the element falls back to its own word for an empty one
 	const NO_WORD = ' ';
@@ -57,7 +68,12 @@
 			return m.changes_event_unknown();
 		const given = e.detail?.given;
 		const needed = e.detail?.needed;
-		if (e.kind === 'approved' && typeof given === 'number' && typeof needed === 'number')
+		if (
+			e.kind === 'approved' &&
+			typeof given === 'number' &&
+			typeof needed === 'number' &&
+			needed > 1
+		)
 			return m.changes_event_approved_of({ given, needed });
 		if (e.kind === 'rejected' && cancelled) return m.changes_state_cancelled();
 		return WORDS[e.kind]?.() ?? visible(e.kind);
@@ -84,7 +100,7 @@
 			state-label={NO_WORD}
 		>
 			<span slot="actor" class="who">
-				<bdi>{visible(actorName(event.actor))}</bdi> ·
+				<bdi>{visible(people[actorName(event.actor)] ?? actorName(event.actor))}</bdi> ·
 				<time datetime={event.created_at}>{formatStamp(event.created_at)}</time>
 			</span>
 			{#if said}<LongText text={said} />{/if}

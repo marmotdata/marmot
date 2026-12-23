@@ -257,7 +257,9 @@
 			<mm-text variant="dense" tone="secondary" block>{runOnPast(run)}</mm-text>
 		{/if}
 
-		<WaitingChanges items={needs} />
+		{#key runId}
+			<WaitingChanges items={needs} ondecided={() => load(runId)} />
+		{/key}
 
 		{#if !canRead}
 			<NoAccess compact thing={m.agents_no_read_thing()} reason={run.can?.read_result.reason} />

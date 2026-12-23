@@ -4,14 +4,7 @@ import { dayAt, expiresLine } from './rows.ts';
 import { approverNames } from './tools.ts';
 import type { AgentProposal, WaitingProposal } from './api.ts';
 import type { Change } from '#lib/changes/api.ts';
-import {
-	askerName,
-	changeTitle,
-	isStarting,
-	phaseOf,
-	riskWords,
-	visible
-} from '#lib/changes/view.ts';
+import { askerName, changeTitle, isStarting, phaseOf, worst, visible } from '#lib/changes/view.ts';
 
 /** A change waiting for approval, by the person looking or by someone else. */
 export interface NeedsItem {
@@ -34,8 +27,10 @@ function expiry(p: { expires_at: string; approval_expires_at?: string }): number
 }
 
 /** The risk of a change where it is high, before all else a row says. */
-const danger = (risk: number, rest: string): string =>
-	[risk >= 3 ? riskWords(risk) : '', rest].filter(Boolean).join(' · ');
+const danger = (c: { risk: number; path?: string; reversibility?: string }, rest: string): string =>
+	[c.risk >= 3 ? worst({ ...c, reversibility: c.reversibility ?? '' }) : '', rest]
+		.filter(Boolean)
+		.join(' · ');
 
 /** A change waiting for approval, as a "Needs you" row on the Agents page. */
 function waitingSub(
@@ -57,7 +52,7 @@ export function waitingItem(p: WaitingProposal): NeedsItem {
 	return {
 		id: p.id,
 		what: visible(p.summary),
-		sub: danger(p.risk, waitingSub(p)),
+		sub: danger(p, waitingSub(p)),
 		end: m.agents_expires_when({ when: formatAhead(p.expires_at) }),
 		urgency: expiry(p),
 		yours: p.can_approve
@@ -79,7 +74,7 @@ export function proposalItem(p: AgentProposal, from: 'agent' | 'run'): NeedsItem
 	return {
 		id: p.id,
 		what: visible(p.summary),
-		sub: danger(p.risk, parts.join('. ')),
+		sub: danger(p, parts.join('. ')),
 		end: expiresLine(p),
 		urgency: expiry(p),
 		yours: phaseOf(p) === 'yours'
@@ -92,7 +87,7 @@ export function changeItem(c: Change): NeedsItem {
 	return {
 		id: c.id,
 		what: changeTitle(c),
-		sub: danger(c.risk, m.changes_row_about({ name, pipeline: visible(c.source) })),
+		sub: danger(c, m.changes_row_about({ name, pipeline: visible(c.source) })),
 		end: expiresLine(c),
 		urgency: expiry(c),
 		yours: true

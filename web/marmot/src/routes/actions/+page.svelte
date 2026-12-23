@@ -11,6 +11,7 @@
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import {
 		ChangeError,
+		closeFollowUp,
 		getChangeSettings,
 		setChangesPaused,
 		listChanges,
@@ -25,7 +26,8 @@
 		changeTitle,
 		phaseOf,
 		pillOf,
-		riskWords,
+		worst,
+		isStopped,
 		visible
 	} from '#lib/changes/view.ts';
 	import { waitingChanges } from '#lib/changes/waiting.ts';
@@ -34,6 +36,7 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { formatStamp } from '#components/runs/pipeline.ts';
 	import StandingRules from '#components/changes/StandingRules.svelte';
+	import { stillness } from '#lib/changes/still.ts';
 	import WaitingChanges from '#components/changes/WaitingChanges.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
@@ -65,6 +68,8 @@
 
 	let waiting = $state<Change[]>([]);
 	let waitingTotal = $state(0);
+	let toFollowUp = $state<Change[]>([]);
+	let closing = $state('');
 	let rows = $state<Change[]>([]);
 	let total = $state(0);
 	let loading = $state(true);
@@ -73,6 +78,10 @@
 	let pipelines = $state<{ id: string; name: string }[]>([]);
 	let settings = $state<ChangeSettings | null>(null);
 	let stopping = $state(false);
+	// The button of the next one slides under the pointer once one is closed
+	const place = stillness();
+	let head = $state<HTMLElement | null>(null);
+	let gone = false;
 
 	let filtered = $derived(!!(status || pipeline || search));
 	// A change is on the page once: what waits for the viewer stands on its own and is left out below, until they look for something, and then what they look for is all there is
@@ -130,7 +139,7 @@
 			width: 170,
 			minWidth: 160,
 			type: 'custom',
-			render: (c) => wrapped(c.risk >= 3 ? riskWords(c.risk) : '')
+			render: (c) => wrapped(c.risk >= 3 ? worst(c) : '')
 		},
 		{
 			key: 'proposed_at',
@@ -163,7 +172,7 @@
 							style="flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
 							>${asker(c)} · ${formatRelativeTime(c.proposed_at)}</mm-text
 						></span
-					>${c.risk >= 3 ? html`<mm-text variant="caption" tone="secondary">${riskWords(c.risk)}</mm-text>` : ''}</span
+					>${c.risk >= 3 ? html`<mm-text variant="caption" tone="secondary">${worst(c)}</mm-text>` : ''}</span
 				>`
 		}
 	];
@@ -188,7 +197,7 @@
 		const mine = ++turn;
 		if (!quiet) loading = true;
 		try {
-			const [all, first] = await Promise.all([
+			const [all, first, open] = await Promise.all([
 				listChanges({
 					status,
 					pipeline,
@@ -196,13 +205,15 @@
 					limit: PAGE_SIZE,
 					offset: (pageNumber - 1) * PAGE_SIZE
 				}),
-				listChanges({ waiting: true, limit: WAITING_SHOWN })
+				listChanges({ waiting: true, limit: WAITING_SHOWN }),
+				listChanges({ follow_up: true, limit: WAITING_SHOWN })
 			]);
 			if (mine !== turn) return;
 			rows = all.actions;
 			total = all.total;
 			waiting = first.actions;
 			waitingTotal = first.total;
+			toFollowUp = open.actions;
 			waitingChanges.set(waitingTotal);
 			error = '';
 			forbidden = false;
@@ -221,17 +232,37 @@
 		void load();
 	}
 
-	/** Stops every change through a plugin, or lets them run again. One press each way, so neither asks whether it was meant. */
+	/** Stops every agent and every change through a plugin, or lets them go on. One press each way, so neither asks whether it was meant. */
 	async function stop(paused: boolean) {
 		if (stopping) return;
 		stopping = true;
 		try {
 			settings = await setChangesPaused(paused, '');
+			// The button they pressed is gone, and the other one takes it back, so a second press must not land there
+			head?.focus();
 			void load(true);
+			// Plugins take a few seconds to be there again, and only then can anything be approved
+			if (!paused) for (const s of [3, 6, 12]) setTimeout(() => !gone && load(true), s * 1000);
 		} catch (e) {
 			toasts.error(e instanceof Error ? e.message : m.changes_error_failed());
 		} finally {
 			stopping = false;
+		}
+	}
+
+	/** What had to be done after a change that went round what manages its target is done. */
+	async function close(c: Change) {
+		if (closing || !place.still()) return;
+		closing = c.id;
+		try {
+			await closeFollowUp(c.id);
+			toFollowUp = toFollowUp.filter((x) => x.id !== c.id);
+			place.moved();
+			head?.focus();
+		} catch (e) {
+			toasts.error(e instanceof Error ? e.message : m.changes_error_failed());
+		} finally {
+			closing = '';
 		}
 	}
 
@@ -259,6 +290,7 @@
 			if (!document.hidden) void load(true);
 		}, REFRESH_MS);
 		return () => {
+			gone = true;
 			clearInterval(timer);
 			clearTimeout(searchTimer);
 		};
@@ -266,7 +298,7 @@
 </script>
 
 <div class="mm-stack">
-	<mm-page-header heading={m.changes_title()}>
+	<mm-page-header heading={m.changes_title()} tabindex="-1" bind:this={head}>
 		{#if settings?.available && !settings.paused}
 			<mm-button
 				slot="actions"
@@ -287,7 +319,7 @@
 			<mm-callout tone="warning" heading={m.changes_paused_heading()}>
 				{#if settings.reason}{visible(settings.reason)} ·{/if}
 				{m.changes_paused_by({
-					name: visible(actorName(settings.updated_by)),
+					name: visible(settings.updated_by_name || actorName(settings.updated_by)),
 					when: formatStamp(settings.updated_at)
 				})}
 				<mm-button
@@ -301,6 +333,10 @@
 					{m.changes_resume()}
 				</mm-button>
 			</mm-callout>
+		{:else if rows.some(isStopped)}
+			<mm-callout tone="warning" heading={m.changes_paused_heading()}>
+				{m.changes_stopped_all()}
+			</mm-callout>
 		{/if}
 
 		{#if !filtered}
@@ -309,6 +345,34 @@
 				total={waitingTotal}
 				ondecided={() => load(true)}
 			/>
+			{#if toFollowUp.length}
+				<mm-panel heading={m.changes_follow_up()} padding="none">
+					<mm-list aria-label={m.changes_follow_up()}>
+						{#each toFollowUp as c (c.id)}
+							{@const why = c.approvals.find((a) => a.reason)?.reason}
+							<mm-list-item
+								secondary={[m.changes_follow_up_do(), why && visible(why)]
+									.filter(Boolean)
+									.join(' · ')}
+							>
+								<mm-link href={href(c)}>{changeTitle(c)}</mm-link>
+								{#if c.can.follow_up?.allowed}
+									<mm-button
+										slot="end"
+										size="sm"
+										variant="secondary"
+										loading={closing === c.id}
+										disabled={!!closing}
+										onclick={() => close(c)}
+									>
+										{m.common_close()}
+									</mm-button>
+								{/if}
+							</mm-list-item>
+						{/each}
+					</mm-list>
+				</mm-panel>
+			{/if}
 			<StandingRules />
 		{/if}
 

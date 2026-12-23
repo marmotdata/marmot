@@ -491,7 +491,17 @@
 			</mm-callout>
 		{/if}
 
-		<WaitingChanges items={needs} />
+		<!-- Another agent's waiting changes start afresh -->
+		{#key agentId}
+			<WaitingChanges
+				items={needs}
+				ondecided={() => {
+					loadAgent(agentId);
+					loadRuns(agentId, true);
+					loadWaiting(agentId);
+				}}
+			/>
+		{/key}
 
 		<!-- What waits stands above, and all such a run has written so far is that it waits -->
 		{#if !(agent.last_run?.waits_for_approval && agent.last_run.outcome === 'partial')}
