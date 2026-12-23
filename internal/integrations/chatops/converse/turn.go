@@ -140,7 +140,7 @@ func (t *turn) begin(ctx context.Context, conversationID string) {
 	out, err := stream.Start(ctx, stream.Config{
 		Platform: t.platform, Creds: t.creds, To: t.at.target, Direct: t.at.direct, LinkBase: t.linkBase, MoreURL: t.conversationURL(conversationID),
 		Posted: func(_ context.Context, ref chat.Ref, out chat.Outgoing) {
-			record("Recording an answer in chat failed", t.s.store.posted(saving, t.at.connectionID, ref, t.thread, t.shown(out.Card), t.s.now()))
+			record("Recording an answer in chat failed", t.s.store.posted(saving, t.at.connectionID, ref, t.thread.id, t.shown(out.Card), t.s.now()))
 		},
 		Removed: func(_ context.Context, ref chat.Ref) {
 			record("Forgetting a message in chat failed", t.s.store.removed(saving, t.at.connectionID, ref))
@@ -282,7 +282,7 @@ func (t *turn) redraw(ctx context.Context, a *assistant.Action, problem string) 
 		if err != nil && !errors.Is(err, chat.ErrGone) {
 			log.Warn().Err(err).Msg("The message of a change in chat could not be edited")
 		}
-		if err := t.s.store.posted(ctx, p.connectionID, p.ref(), t.thread, rec, t.s.now()); err != nil {
+		if err := t.s.store.posted(ctx, p.connectionID, p.ref(), t.thread.id, rec, t.s.now()); err != nil {
 			log.Warn().Err(err).Msg("Recording the message of a change in chat failed")
 		}
 	}
@@ -433,7 +433,7 @@ func (t *turn) placed(ctx context.Context, refs []chat.Ref, cards []chat.Outgoin
 	if !waiting || spoke {
 		return
 	}
-	if err := t.s.store.posted(context.WithoutCancel(ctx), t.at.connectionID, refs[0], t.thread, rec, t.s.now()); err != nil {
+	if err := t.s.store.posted(context.WithoutCancel(ctx), t.at.connectionID, refs[0], t.thread.id, rec, t.s.now()); err != nil {
 		log.Warn().Err(err).Msg("Recording the message of a change in chat failed")
 	}
 }

@@ -345,7 +345,7 @@ func stands(status string) string {
 	case assistant.ActionDone:
 		return "Done."
 	case assistant.ActionRejected:
-		return "Turned down. Nothing changed."
+		return "Declined. Nothing changed."
 	case assistant.ActionExpired:
 		return "Nobody decided in time. Nothing changed."
 	case assistant.ActionDismissed:
@@ -387,59 +387,47 @@ func (t *turn) changeMessage(ctx context.Context, c assistant.Caller, a *assista
 	conversation := t.conversationURL(t.thread.conversationID)
 	v := changeView{url: conversation, note: stands(a.Status), stopLabel: "Cancel"}
 	rec := post{kind: kindAnswer, refersTo: a.ID, state: stateDone}
-	open := a.Status == assistant.ActionPending || a.Status == assistant.ActionWaiting
-	version, mayApprove, mayStop, why := "", false, a.Status == assistant.ActionPending, ""
+	version := ""
+	mint := func(kind string) *button {
+		return newButton(t.at.connectionID, kind, t.thread.id+" "+t.thread.conversationID+" "+a.ID+" "+t.at.target.ThreadID, version, t.user.ID, a.ExpiresAt)
+	}
 	switch id := proposalOf(a); {
 	case a.Ref == "":
 		v.title, v.brief, v.full = apiChange(a)
-		mayApprove, why = t.mayApproveHere(ctx, a)
+		if a.Status != assistant.ActionPending {
+			break
+		}
+		v.stop = mint(pressStop)
+		may, why := t.mayApproveHere(ctx, a)
+		if v.note = why; may {
+			v.approve, v.note = mint(pressApprove), "Nothing has changed yet. Approve it to go ahead."
+		}
 	case id != "" && t.s.deps.Actions != nil:
-		v.title, v.brief, v.full = apiChange(a)
-		v.url = page(t.linkBase, actions.Path(id))
 		p, err := t.s.deps.Actions.Get(ctx, c.Principal, id)
 		if err != nil {
 			log.Warn().Err(err).Msg("A change could not be read for its message in chat")
-			why = "Open it in Marmot to decide it."
+			v.title, v.brief, _ = apiChange(a)
+			v.url, v.note = page(t.linkBase, actions.Path(id)), "Open it in Marmot to see how it stands."
 			break
 		}
-		rec = post{kind: kindProposal, refersTo: proposalPost{proposal: p.ID, user: t.user.ID, version: p.Version}.String(), state: stateDone}
-		if open {
-			rec.state = stateOpen
+		if a.Status == assistant.ActionRunning && proposalOpen(p, t.s.now()) {
+			p.Status = actions.StatusExecuting
 		}
-		v.title, v.brief, v.full = toolChange(p)
-		version = p.Version
-		can, err := t.s.may(ctx, t.user.ID, t.at.actor.Provider, t.at.direct, p.ID)
-		if err != nil {
-			log.Warn().Err(err).Msg("What someone may do about a change could not be told for its message in chat")
-		}
-		mayApprove, mayStop = can.approve, can.stop
-		if why = can.why; !t.at.direct {
-			why = "To approve it, open it in Marmot."
-		}
+		version, rec = p.Version, proposalRecord(p, t.user.ID, t.s.now())
+		v = t.s.proposalView(ctx, p, viewer{
+			userID: t.user.ID, provider: t.at.actor.Provider, connectionID: t.at.connectionID, linkBase: t.linkBase, direct: t.at.direct, askedHere: true, account: t.at.actor.UserID, button: mint,
+		})
 	default:
 		// Anything else, such as the draft of an agent, is looked over in Marmot
 		v.title, v.brief, _ = apiChange(a)
 		if to := page(t.linkBase, detailsOf(a).EditURL); to != "" {
 			v.url = to
 		}
-		why = "Open it in Marmot to look it over and save it."
-	}
-	b := func(kind string) *button {
-		return newButton(t.at.connectionID, kind, t.thread.id+" "+t.thread.conversationID+" "+a.ID+" "+t.at.target.ThreadID, version, t.user.ID, a.ExpiresAt)
-	}
-	if open && mayStop {
-		v.stop = b(pressStop)
-	}
-	if a.Status == assistant.ActionPending {
-		if mayApprove && t.at.direct {
-			v.approve, v.note = b(pressApprove), "Nothing has changed yet. Approve it to go ahead."
-		} else {
-			v.note = why
+		if a.Status == assistant.ActionPending {
+			v.stop, v.note = mint(pressStop), "Open it in Marmot to look it over and save it."
 		}
 	}
-	if problem != "" {
-		v.note = join(problem, v.note)
-	}
+	v.note = join(problem, v.note)
 	return t.s.withButtons(ctx, t.platform.Limits(), t.linkBase, v), rec
 }
 
@@ -472,23 +460,20 @@ func (t *turn) mayApproveHere(ctx context.Context, a *assistant.Action) (may boo
 	return true, ""
 }
 
-// options is what someone may do about a change through a plugin's tool from where they are, as actions answers it.
+// options is what someone may do about a change through a plugin's tool in a direct message, as actions answers it.
 type options struct {
 	approve, stop bool
-	// why is what stands in the way of approving it here.
-	why string
+	// why is what stands in the way of approving it there, and code names it.
+	why, code string
 }
 
-func (s *Service) may(ctx context.Context, userID, provider string, direct bool, id string) (options, error) {
+func (s *Service) may(ctx context.Context, userID, provider, id string) (options, error) {
 	const elsewhere = "To decide it, open it in Marmot."
 	who, err := s.deps.Actions.ChatPerson(ctx, userID, provider)
 	if err != nil {
 		return options{why: elsewhere}, err
 	}
-	if direct {
-		who = who.Directly()
-	}
-	can, err := s.deps.Actions.CanAs(ctx, who, id)
+	can, err := s.deps.Actions.CanAs(ctx, who.Directly(), id)
 	if err != nil {
 		return options{why: elsewhere}, err
 	}
@@ -496,9 +481,9 @@ func (s *Service) may(ctx context.Context, userID, provider string, direct bool,
 	if !ok {
 		return options{why: elsewhere}, nil
 	}
-	out := options{approve: direct && o.Approve.Allowed && len(o.Approve.Needs) == 0, stop: o.Reject.Allowed, why: elsewhere}
+	out := options{approve: o.Approve.Allowed && len(o.Approve.Needs) == 0, stop: o.Reject.Allowed, why: elsewhere, code: o.Approve.Code}
 	if !out.approve && o.Approve.Reason != "" {
-		out.why = join(chat.Escape(o.Approve.Reason), "You can look at it in Marmot.")
+		out.why = chat.Escape(strings.TrimSuffix(o.Approve.Reason, ".")) + "."
 	}
 	return out, nil
 }

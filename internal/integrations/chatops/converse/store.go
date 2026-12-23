@@ -143,6 +143,8 @@ type post struct {
 	connectionID, channelID, messageID string
 	kind, refersTo, state              string
 	threadKey                          string
+	// inThread is set for a message in a conversation, and direct for one only its reader sees.
+	inThread, direct bool
 }
 
 func (p post) ref() chat.Ref { return chat.Ref{ChannelID: p.channelID, MessageID: p.messageID} }
@@ -151,8 +153,8 @@ func (p post) ref() chat.Ref { return chat.Ref{ChannelID: p.channelID, MessageID
 func (s *store) post(ctx context.Context, connectionID, channelID, messageID string) (*post, error) {
 	p := &post{connectionID: connectionID, channelID: channelID, messageID: messageID}
 	err := s.db.QueryRow(ctx, `
-		SELECT p.kind, p.ref, COALESCE(t.thread_key, '') FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
-		WHERE p.connection_id = $1 AND p.channel_id = $2 AND p.message_id = $3`, connectionID, channelID, messageID).Scan(&p.kind, &p.refersTo, &p.threadKey)
+		SELECT p.kind, p.ref, COALESCE(t.thread_key, ''), t.id IS NOT NULL, t.audience_team_id IS NULL FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
+		WHERE p.connection_id = $1 AND p.channel_id = $2 AND p.message_id = $3`, connectionID, channelID, messageID).Scan(&p.kind, &p.refersTo, &p.threadKey, &p.inThread, &p.direct)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -163,11 +165,11 @@ func (s *store) post(ctx context.Context, connectionID, channelID, messageID str
 }
 
 // posted records a message of an answer that is being written, or with rec a change's.
-func (s *store) posted(ctx context.Context, connectionID string, ref chat.Ref, t *thread, rec post, now time.Time) error {
+func (s *store) posted(ctx context.Context, connectionID string, ref chat.Ref, threadID string, rec post, now time.Time) error {
 	if _, err := s.db.Exec(ctx, `
-		INSERT INTO chat_posts (connection_id, channel_id, message_id, thread_id, kind, ref, state, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO chat_posts (connection_id, channel_id, message_id, thread_id, kind, ref, state, created_at) VALUES ($1, $2, $3, NULLIF($4, '')::uuid, $5, $6, $7, $8)
 		ON CONFLICT (connection_id, channel_id, message_id) DO UPDATE SET kind = EXCLUDED.kind, ref = EXCLUDED.ref, state = EXCLUDED.state`,
-		connectionID, ref.ChannelID, ref.MessageID, t.id, rec.kind, rec.refersTo, rec.state, now); err != nil {
+		connectionID, ref.ChannelID, ref.MessageID, threadID, rec.kind, rec.refersTo, rec.state, now); err != nil {
 		return fmt.Errorf("recording a chat message: %w", err)
 	}
 	return nil
@@ -328,6 +330,49 @@ func (s *store) left(ctx context.Context, t *thread, now time.Time) ([]string, e
 // drop spends every button for a change of a conversation, once its message no longer has them.
 func (s *store) drop(ctx context.Context, t *thread, actionID string, now time.Time) error {
 	if _, err := s.db.Exec(ctx, `UPDATE chat_buttons SET used_at = $2 WHERE starts_with(ref, $1) AND used_at IS NULL`, t.id+" "+t.conversationID+" "+actionID+" ", now); err != nil {
+		return fmt.Errorf("spending the buttons of a change: %w", err)
+	}
+	return nil
+}
+
+// asked reports whether someone was sent a change in a direct message through a connection.
+func (s *store) asked(ctx context.Context, connectionID, proposalID, userID string) (bool, error) {
+	var there bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_posts WHERE kind = 'proposal' AND thread_id IS NULL AND connection_id = $1 AND starts_with(ref, $2))`, connectionID, proposalID+" "+userID+" ").Scan(&there); err != nil {
+		return false, fmt.Errorf("reading who was asked about a change: %w", err)
+	}
+	return there, nil
+}
+
+// askedNames are the people besides one who were sent a change in a direct message.
+func (s *store) askedNames(ctx context.Context, proposalID, besides string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id::text <> $2 AND u.id::text IN (
+			SELECT split_part(ref, ' ', 2) FROM chat_posts WHERE kind = 'proposal' AND thread_id IS NULL AND starts_with(ref, $1)) ORDER BY 1`, proposalID+" ", besides)
+	if err != nil {
+		return nil, fmt.Errorf("reading who was asked about a change: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// openProposals are the messages about changes that are still to be edited, or only those about one. A notice in a channel is not among them: its reference has no space.
+func (s *store) openProposals(ctx context.Context, proposalID string) ([]post, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, t.id IS NOT NULL, t.audience_team_id IS NULL FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
+		WHERE p.kind = 'proposal' AND p.state = 'streaming' AND p.ref LIKE '% %' AND ($1::text = '' OR starts_with(p.ref, $1::text || ' ')) ORDER BY p.created_at LIMIT 500`, proposalID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the messages about changes: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (post, error) {
+		var p post
+		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo, &p.inThread, &p.direct)
+		return p, err
+	})
+}
+
+// spend takes back the buttons someone has for deciding on a change at once.
+func (s *store) spend(ctx context.Context, connectionID, proposalID, userID string, now time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE chat_buttons SET used_at = $4 WHERE connection_id = $1 AND ref = $2 AND user_id::text = $3 AND used_at IS NULL`, connectionID, proposalID, userID, now); err != nil {
 		return fmt.Errorf("spending the buttons of a change: %w", err)
 	}
 	return nil

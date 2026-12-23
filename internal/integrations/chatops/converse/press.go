@@ -13,6 +13,9 @@ import (
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
 
+// pressClaim is the button of a notice in a channel, which package chatops makes. Anyone may press it, and Claim says who may claim.
+const pressClaim = "claim"
+
 const (
 	pressedLate  = "That button no longer does anything. Open Marmot to see how it stands."
 	notYours     = "Only the person this was shown to can press that."
@@ -54,6 +57,17 @@ func (s *Service) Press(ctx context.Context, connectionID string, p chat.Press) 
 	switch b.kind {
 	case pressApprove, pressStop:
 		return s.pressChange(ctx, at, u, b)
+	case pressProposal, pressTurnDown:
+		return s.pressOwn(ctx, at, u, b, p.On)
+	case pressClaim:
+		if s.deps.Claim == nil {
+			break
+		}
+		reply, update, err := s.deps.Claim(ctx, connectionID, u.ID, b.ref, p.On)
+		if err != nil {
+			log.Warn().Err(err).Str("connection_id", connectionID).Msg("Claiming a change in chat failed")
+		}
+		return chat.PressResult{Reply: reply, Update: update}
 	}
 	return chat.PressResult{Reply: pressedLate}
 }

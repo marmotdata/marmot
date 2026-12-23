@@ -45,6 +45,8 @@ type Bots interface {
 	Credentials(ctx context.Context, connectionID string) (*chat.Credentials, chat.Platform, error)
 	URL(ctx context.Context, connectionID, path string) string
 	Settings(ctx context.Context) (chatops.Settings, error)
+	// Reach returns where a user can be sent a direct message.
+	Reach(ctx context.Context, userID string) ([]chatops.Reachable, error)
 }
 
 // Assistant is what it needs of assistant.Service.
@@ -60,6 +62,8 @@ type Actions interface {
 	Get(ctx context.Context, by auth.Principal, id string) (*actions.Proposal, error)
 	ChatPerson(ctx context.Context, userID, platform string) (actions.Person, error)
 	CanAs(ctx context.Context, who actions.Person, ids ...string) (map[string]actions.Options, error)
+	Approve(ctx context.Context, who actions.Person, id, version, typed string) (*actions.Proposal, error)
+	Reject(ctx context.Context, who actions.Person, id, reason string) (*actions.Proposal, error)
 }
 
 // Tokens issues the token a chat turn acts with. It is auth.Service.
@@ -78,6 +82,9 @@ type Deps struct {
 	Audience     auth.AudienceResolver
 	// Actions may be nil, where plugins' tools are switched off.
 	Actions Actions
+	Users   Users
+	// Claim takes a press of Claim on a notice in a channel. It may be nil.
+	Claim func(ctx context.Context, connectionID, userID, proposalID string, on chat.Ref) (reply string, update *chat.Outgoing, err error)
 }
 
 // Service answers people in chat. It is a chatops.Conversation.
@@ -100,6 +107,13 @@ type Service struct {
 
 	// orphansEvery is how often the listening replica looks for answers another left unfinished, shorter in tests.
 	orphansEvery time.Duration
+	// changesEvery is how often it looks for messages about changes that were decided or planned again elsewhere.
+	changesEvery time.Duration
+	// asking holds, by change, a channel that is closed once everyone it waits on was sent it.
+	asking sync.Map
+	// editing is held for one edit of a message about a change at a time, and showing is what each still open reads.
+	editing sync.Mutex
+	showing map[string]string
 }
 
 var _ chatops.Conversation = (*Service)(nil)
@@ -109,7 +123,7 @@ func New(deps Deps) *Service {
 	s := &Service{
 		deps: deps, store: &store{db: deps.DB}, now: time.Now,
 		accounts: ratelimit.New(accountPerMinute, accountPerMinute), channels: ratelimit.New(channelPerMinute, channelPerMinute),
-		hints: &hints{said: map[string]time.Time{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute,
+		hints: &hints{said: map[string]time.Time{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute, changesEvery: 10 * time.Second, showing: map[string]string{},
 	}
 	s.base, s.cancel = context.WithCancel(context.Background())
 	return s
@@ -287,14 +301,21 @@ func (s *Service) Command(ctx context.Context, connectionID string, cmd chat.Com
 
 // TookOver implements chatops.Conversation. Answers another replica left half written are closed once nothing holds their conversation, which may be a while after it stopped.
 func (s *Service) TookOver(ctx context.Context) {
+	s.every(ctx, s.orphansEvery, s.closeOrphans)
+	if s.deps.Actions != nil {
+		s.every(ctx, s.changesEvery, func(ctx context.Context) { s.refresh(ctx, "") })
+	}
+}
+
+// every runs f now and then again and again until ctx ends or the service closes.
+func (s *Service) every(ctx context.Context, wait time.Duration, f func(ctx context.Context)) {
 	s.start(func(base context.Context) {
-		for ctx.Err() == nil && base.Err() == nil {
-			s.closeOrphans(ctx)
-			wait, cancel := context.WithCancel(ctx)
-			stop := context.AfterFunc(base, cancel)
-			_ = chat.Sleep(wait, s.orphansEvery)
-			stop()
-			cancel()
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(base, cancel)()
+		for ctx.Err() == nil {
+			f(ctx)
+			_ = chat.Sleep(ctx, wait)
 		}
 	})
 }
