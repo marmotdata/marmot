@@ -133,6 +133,7 @@ test('exact values stay the same value when unseen characters are escaped', () =
 
 test('a long summary gives way to the tool as a title', () => {
 	assert.equal(changeTitle(change()), 'Set counter to 3');
+	assert.equal(changeTitle(change({ undo_of: 'x' })), 'Undo: Set counter to 3');
 	assert.equal(changeTitle(change({ summary: 'x'.repeat(161) })), 'set_count in counters');
 });
 

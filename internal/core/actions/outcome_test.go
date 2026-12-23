@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -71,7 +72,7 @@ func TestANotificationThatAsksAboutAChangeSaysWhatBecameOfIt(t *testing.T) {
 	assert.Equal(t, "A change was made", h.told("admin", p.ID)[0].title, "asking to undo it undoes nothing")
 	_, err = h.approve("alice", undo.ID)
 	require.NoError(t, err)
-	assert.Equal(t, []notified{{"A change was undone", about + "Approved by Alice Moss. It was done, and undone since.", true}}, h.told("admin", p.ID))
+	assert.Equal(t, []notified{{"A change was undone", about + "Approved by Alice Moss. It ran and was undone later.", true}}, h.told("admin", p.ID))
 	assert.Equal(t, "An undo was made", h.told("admin", undo.ID)[0].title)
 
 	p = ask()
@@ -89,7 +90,7 @@ func TestANotificationThatAsksAboutAChangeSaysWhatBecameOfIt(t *testing.T) {
 	p = ask()
 	h.exec(`UPDATE task_action_proposals SET expires_at = $2 WHERE id = $1`, p.ID, h.clock.Add(-time.Second))
 	require.NoError(t, h.Sweep(ctx))
-	require.NoError(t, h.settleNotices(ctx, ""))
+	require.NoError(t, h.settleNotices(ctx, "", false))
 	assert.Equal(t, []notified{{"A change expired", about + "Nobody decided in time, so nothing changed.", true}}, h.told("admin", p.ID))
 }
 
@@ -106,6 +107,16 @@ func TestWhoeverApprovedOneOfTwoIsNotAskedAgain(t *testing.T) {
 	assert.True(t, mine[0].read)
 	assert.False(t, theirs[0].read, "it still waits for the admin")
 	assert.Equal(t, "Approval needed", theirs[0].title)
+	assert.Contains(t, mine[0].message, "You approved it. It still needs someone else.")
+
+	// Her approval lapsed, so it waits for her again
+	h.exec(`UPDATE task_action_proposals SET approval_expires_at = $2 WHERE id = $1`, p.ID, h.clock.Add(-time.Second))
+	require.NoError(t, h.Sweep(t.Context()))
+	require.NoError(t, h.settleNotices(t.Context(), "", false))
+	mine = h.told("alice", p.ID)
+	assert.False(t, mine[0].read)
+	assert.Contains(t, mine[0].message, "Approve or decline it in Marmot.")
+	assert.NotContains(t, mine[0].message, "You approved it")
 }
 
 // One planned again asks afresh and leaves nothing of the last time behind.
@@ -118,4 +129,26 @@ func TestAChangePlannedAgainAsksOnce(t *testing.T) {
 	got := h.told("admin", p.ID)
 	require.Len(t, got, 1)
 	assert.False(t, got[0].read)
+}
+
+// The owner of an agent hears once of a change that did not go ahead: in a notification of its own when it was sent, and otherwise in the one that said it waits.
+func TestAnOwnerHearsOnceOfAChangeThatDidNotGoAhead(t *testing.T) {
+	h := newHarness(t)
+	ask := func() string {
+		p := h.propose(h.request("bob", "scale"))
+		h.exec(`INSERT INTO notifications (user_id, recipient_type, recipient_id, type, title, message, data) VALUES ($1::uuid, 'user', $1::uuid, 'system', 'A change waits for approval', 'It waits.', jsonb_build_object('proposal_id', $2::text, 'status', 'pending', 'about', 'Desk asked.'))`, h.users["carol"].ID, p.ID)
+		return p.ID
+	}
+	h.hub.onExecute = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+		return nil, nil, pluginserve.ErrNotConnected
+	}
+	id := ask()
+	_, err := h.approve("alice", id)
+	require.NoError(t, err)
+	assert.Equal(t, []notified{{"A change failed", "Desk asked. Approved by alice. It did not work.", true}}, h.told("carol", id))
+
+	id = ask()
+	h.exec(`UPDATE task_action_proposals SET status = 'refused', updated_at = $2 WHERE id = $1`, id, h.clock)
+	require.NoError(t, h.settleNotices(t.Context(), "", false))
+	assert.Equal(t, []notified{{"A change was refused", "Desk asked. Marmot did not run it. Its page says why.", false}}, h.told("carol", id))
 }

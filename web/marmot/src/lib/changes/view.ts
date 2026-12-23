@@ -262,11 +262,13 @@ const LONG_TITLE = 160;
 
 /** A change's name where there is a line for it: what it does, or its tool when that would run on. The page of a change shows the whole of it below. */
 export function changeTitle(
-	change: Pick<Change, 'summary' | 'action' | 'tool_title' | 'source'>
+	change: Pick<Change, 'summary' | 'action' | 'tool_title' | 'source' | 'undo_of'>
 ): string {
-	return hasLongSummary(change) || !change.summary
-		? m.changes_heading_tool({ tool: toolName(change), pipeline: visible(change.source) })
-		: visible(change.summary);
+	const title =
+		hasLongSummary(change) || !change.summary
+			? m.changes_heading_tool({ tool: toolName(change), pipeline: visible(change.source) })
+			: visible(change.summary);
+	return change.undo_of ? m.changes_heading_undo({ title }) : title;
 }
 
 export const hasLongSummary = (change: Pick<Change, 'summary'>): boolean =>

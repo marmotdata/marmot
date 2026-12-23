@@ -1741,6 +1741,7 @@
 	"changes_filter_open": "Waiting for approval",
 	"changes_filters": "Filter changes",
 	"changes_heading_tool": "{tool} in {pipeline}",
+	"changes_heading_undo": "Undo: {title}",
 	"changes_held": "This cannot be approved now",
 	"changes_history": "History",
 	"changes_keep": "Keep waiting",

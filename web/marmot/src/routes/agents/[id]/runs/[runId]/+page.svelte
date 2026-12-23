@@ -109,11 +109,12 @@
 			if (id !== runId || gone) return;
 			waiting = list.proposals;
 			changesSeen++;
-			clearTimeout(waitingTimer);
-			if (waiting.length) waitingTimer = setTimeout(() => loadWaiting(agent, id), WAITING_POLL_MS);
 		} catch {
-			waiting = [];
+			// What was read last stays, and it looks again
+			if (id !== runId || gone) return;
 		}
+		clearTimeout(waitingTimer);
+		if (waiting.length) waitingTimer = setTimeout(() => loadWaiting(agent, id), WAITING_POLL_MS);
 	}
 
 	// Steps arrive in order and never change once written, so a poll only adds the ones not seen yet

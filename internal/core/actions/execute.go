@@ -48,7 +48,10 @@ func (s *Service) execute(parent context.Context, id string) {
 		log.Error().Err(err).Str("proposal_id", p.ID).Str("status", end.status).Msg("Recording how a change ended failed")
 		return
 	}
-	s.settled(fctx, p.ID, p.UndoOf)
+	s.settled(fctx, p.ID, true)
+	if p.UndoOf != "" {
+		s.settled(fctx, p.UndoOf, false)
+	}
 	if end.status != StatusSucceeded && s.deps.Announcer != nil {
 		if p, err := s.load(fctx, id); err == nil {
 			if by := p.AskedBy(); by.Type == ApproverUser {
@@ -250,7 +253,7 @@ func (s *Service) Run(ctx context.Context) {
 		if err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("Expiring changes failed")
 		}
-		if err := s.settleNotices(ctx, ""); err != nil && ctx.Err() == nil {
+		if err := s.settleNotices(ctx, "", false); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("Saying in notifications what became of changes failed")
 		}
 		select {
