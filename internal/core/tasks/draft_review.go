@@ -341,7 +341,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			add("event_missing", fmt.Sprintf("The description says it starts %q, but the draft runs only when asked: set when to the matching event in the catalogue, written like %s. If only a person starts it, leave it as it is.", event, c.eventExample()),
 				"The description says it starts %q, but the draft has no event for it, so it runs only when someone runs it. Set it under When.", event)
 		}
-	case manual && (len(clockTimes(said)) > 0 || scheduleWords.MatchString(said)):
+	case manual && (len(clockTimes(wantedTimes(said))) > 0 || scheduleWords.MatchString(wantedTimes(said))):
 		add("schedule_missing", "The description says when it runs, but the draft has no when.type, so it runs only when asked: set when to its schedule, written like {\"type\":\"schedule\",\"cron\":\"0 8 * * *\"}, or for one time like {\"type\":\"once\",\"run_at\":\"2027-01-31T08:00\"}.",
 			"The description says when it runs, but the draft has no schedule for it, so it runs only when someone runs it. Set it under When.")
 	}
@@ -414,6 +414,7 @@ func (c *draftCatalogue) eventExample() string {
 
 // timeIssues compares the times and days the person named with the ones the model proposed, in the person's time zone.
 func (c *draftCatalogue) timeIssues(w proposedWhen, tr Trigger, said string) []draftIssue {
+	said = wantedTimes(said)
 	times := clockTimes(said)
 	days := weekdays(said)
 	var out []draftIssue

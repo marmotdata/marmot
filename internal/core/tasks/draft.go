@@ -514,6 +514,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 		}
 	}
 	best = s.settled(ctx, actor, cat, best, in)
+	cat.keep.takeTiming(best)
 	d := best.finish()
 	d.ID, d.Model = uuid.NewString(), model.Model.Name()
 

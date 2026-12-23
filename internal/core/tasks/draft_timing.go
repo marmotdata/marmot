@@ -1,0 +1,84 @@
+package tasks
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Words about when an agent runs belong to its trigger. Left in its instructions they are read as work: an agent told "do this every 5 minutes" reports that it cannot set up a schedule. When someone changes when it runs by writing so, the trigger takes it and the sentence that said it goes.
+
+var (
+	// unwantedTime is a time someone gives up, as in "every hour instead of on weekday mornings", up to the end of the clause.
+	unwantedTime = regexp.MustCompile(`\b(?:instead of|rather than|in place of|no longer|(?:and |but )?not (?:just |only )?(?:on|at|in|every|each|daily|weekly|hourly|monthly|nightly|weekdays|weekends))\b[^,.;:\n]*?(?:,|;|:|\.|\n|\bbut\b|\band\b|$)`)
+	// timeOfDay are the ways to write a time that the schedule words leave behind.
+	timeOfDay = regexp.MustCompile(`\b(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)?\s?(?:am|pm|a\.m\.?|p\.m\.?|o'clock)?|\b(?:noon|midday|midnight)\b`)
+	// timingWords are what is left of a sentence that says only when.
+	timingWords = regexp.MustCompile(`(?i)^(?:do|does|run|runs|running|start|starts|starting|repeat|go|make|have|change|set|switch|move|keep|let|want|need|like|should|must|will|would|can|could|please|now|from|onwards?|then|also|just|only|instead|rather|than|again|it|its|this|that|the|a|an|i|we|you|agent|task|report|check|job|schedule|scheduled|time|times|to|be|is|at|on|in|of|by|for|and|or|not|but|so|past|half|quarter|utc|gmt|bst|local|london|everything|all|once|twice|day|days|week|weeks|weekday|weekdays|weekend|weekends|month|months|hour|hours|minute|minutes|morning|mornings|afternoon|afternoons|evening|evenings|night|nights|early|late|daily|hourly|weekly|monthly|nightly|every|each|other|second|few|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|january|february|march|april|may|june|july|august|september|october|november|december|asked|ask|when|manually|hand|sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?)$`)
+	lettersOnly = regexp.MustCompile(`[\p{L}']+`)
+	// sentenceEnd is where one sentence of instructions stops.
+	sentenceEnd = regexp.MustCompile(`[.!?]+(?:\s+|$)|\n+`)
+)
+
+// wantedTimes is text without the times it gives up.
+func wantedTimes(text string) string { return unwantedTime.ReplaceAllString(text, " ") }
+
+// onlySaysWhen reports whether a sentence says when the agent runs and nothing of what it does. event is set for an agent that something starts, whose clause for it says when too.
+func onlySaysWhen(sentence string, event bool) bool {
+	said := strings.ToLower(strings.ReplaceAll(sentence, "\u2019", "'"))
+	times := scheduleWords.MatchString(said) || len(clockTimes(said)) > 0 || len(weekdays(said)) > 0 || manualWords.MatchString(said)
+	if event {
+		if starts := startsWhen.FindString(said); starts != "" {
+			times, said = true, strings.Replace(said, starts, " ", 1)
+		}
+	}
+	if !times {
+		return false
+	}
+	said = timeOfDay.ReplaceAllString(scheduleWords.ReplaceAllString(said, " "), " ")
+	return !slices.ContainsFunc(lettersOnly.FindAllString(said, -1), func(w string) bool { return !timingWords.MatchString(w) })
+}
+
+// withoutTiming takes the sentences that say only when an agent runs out of its instructions, and gives them back. Instructions that say nothing else are left alone.
+func withoutTiming(prompt string, event bool) (string, []string) {
+	var out strings.Builder
+	var taken []string
+	for rest := prompt; rest != ""; {
+		end := len(rest)
+		if at := sentenceEnd.FindStringIndex(rest); at != nil {
+			end = at[1]
+		}
+		sentence := rest[:end]
+		rest = rest[end:]
+		if onlySaysWhen(sentence, event) {
+			taken = append(taken, strings.TrimRight(strings.TrimSpace(sentence), "."))
+			// The line it ended still ends
+			if strings.Contains(sentence, "\n") {
+				out.WriteString("\n")
+			}
+			continue
+		}
+		out.WriteString(sentence)
+	}
+	left := strings.TrimSpace(out.String())
+	if left == "" || len(taken) == 0 {
+		return prompt, nil
+	}
+	return left, taken
+}
+
+// takeTiming moves what the person newly wrote about when the agent runs from its instructions to its trigger, once the trigger says it.
+func (k *draftKeep) takeTiming(r reviewedDraft) {
+	if k == nil || !k.when || k.prompt == "" || slices.ContainsFunc(r.issues, func(i draftIssue) bool {
+		return strings.HasPrefix(i.Code, "when_") || strings.HasPrefix(i.Code, "schedule_") || strings.HasPrefix(i.Code, "event_") || strings.HasPrefix(i.Code, "alerts_")
+	}) {
+		return
+	}
+	prompt, taken := withoutTiming(r.d.Prompt, r.d.Trigger.Type == TriggerEvent)
+	if len(taken) == 0 || checkText("prompt", prompt, 1, maxPromptRunes, true) != nil {
+		return
+	}
+	r.d.Prompt = prompt
+	r.d.Assumptions = append(r.d.Assumptions, plainLine(truncate(fmt.Sprintf("%q says when the agent runs, so it is set under When and is no longer in the instructions.", strings.Join(taken, " ")), draftNoteRunes)))
+}

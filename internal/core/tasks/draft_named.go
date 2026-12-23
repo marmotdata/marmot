@@ -369,7 +369,7 @@ func (c *draftCatalogue) startIssues(tr Trigger) []draftIssue {
 	}
 	scheduled := tr.Type == TriggerSchedule || tr.Type == TriggerOnce
 	switch {
-	case scheduled && (scheduleWords.MatchString(c.said) || len(clockTimes(c.said)) > 0):
+	case scheduled && (scheduleWords.MatchString(wantedTimes(c.said)) || len(clockTimes(wantedTimes(c.said))) > 0):
 		return nil
 	case !n.about && (tr.On == nil || tr.On.SourceKind != SourcePipelines):
 		// The name is where something else happens: a table appears, an alert fires
