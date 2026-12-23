@@ -14374,7 +14374,7 @@ A statement that isn't a single read is refused before it reaches the source. Ev
 
 Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences, averages and percentages of those. When a figure matches none of them, the model has to write the answer again. If one still doesn't match, a line under the answer names it, such as "Marmot could not trace 1,255 to anything it read, so check it before you use it." The figure can be right all the same, so compare it with the query card. When you asked for a figure, no query worked and nothing else Marmot read gives figures, there is no card to compare with. Marmot then says why it has no figure instead of showing the answer.
 
-An answer that claims a change nobody made goes back to the model too. If it still claims one, you see a sentence that says nothing was changed in place of the answer.
+The catalog changes only when you approve a card. If an answer says that something in it was changed and you saw no card, it wasn't.
 
 An amount has a currency only when a column, the catalog or your own words name one. Otherwise Marmot removes the sign the model added.
 
