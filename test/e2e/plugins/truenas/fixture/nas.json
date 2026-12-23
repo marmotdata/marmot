@@ -1,0 +1,49 @@
+{
+  "system.info": {"version": "27.0.1", "hostname": "NAS.example.com", "physmem": 17179869184, "model": "Example CPU", "system_product": "Example Box", "system_serial": "MARMOT_CANARY", "ecc_memory": false},
+  "interface.ip_in_use": [{"type": "INET", "address": "192.0.2.10", "netmask": 24}],
+  "pool.query": [
+    {"id": 1, "name": "tank", "guid": "MARMOT_CANARY", "status": "ONLINE", "healthy": true, "warning": false, "status_detail": "MARMOT_CANARY", "path": "/mnt/tank", "size": 10000, "allocated": 9000, "free": 1000,
+     "scan": {"function": "SCRUB", "state": "FINISHED", "start_time": {"$date": 1796601600000}, "end_time": {"$date": 1796605200000}, "errors": 0},
+     "topology": {"data": [{"type": "MIRROR", "status": "ONLINE", "children": [
+       {"type": "DISK", "disk": "sda", "status": "ONLINE", "stats": {"read_errors": 0, "write_errors": 0, "checksum_errors": 0}, "children": []},
+       {"type": "DISK", "disk": "sdb", "status": "ONLINE", "stats": {"read_errors": 0, "write_errors": 0, "checksum_errors": 7}, "children": []}]}]}}
+  ],
+  "pool.dataset.query": [
+    {"id": "tank", "type": "FILESYSTEM", "pool": "tank", "mountpoint": "/mnt/tank", "encrypted": false, "locked": false, "comments": {"rawvalue": "MARMOT_CANARY"}, "used": {"rawvalue": "9000"}, "available": {"rawvalue": "1000"}, "usedbydataset": {"rawvalue": "10"}, "usedbysnapshots": {"rawvalue": "0"}, "usedbychildren": {"rawvalue": "8990"}, "quota": {"rawvalue": "0"}, "refquota": {"rawvalue": "0"}, "readonly": {"rawvalue": "off"}},
+    {"id": "tank/media", "type": "FILESYSTEM", "pool": "tank", "mountpoint": "/mnt/tank/media", "encrypted": false, "locked": false, "comments": {"rawvalue": "MARMOT_CANARY"}, "used": {"rawvalue": "8000"}, "available": {"rawvalue": "1000"}, "usedbydataset": {"rawvalue": "6000"}, "usedbysnapshots": {"rawvalue": "2000"}, "usedbychildren": {"rawvalue": "0"}, "quota": {"rawvalue": "9500"}, "refquota": {"rawvalue": "0"}, "readonly": {"rawvalue": "off"}},
+    {"id": "tank/home assistant", "type": "VOLUME", "pool": "tank", "mountpoint": null, "encrypted": true, "locked": false, "used": {"rawvalue": "990"}, "available": {"rawvalue": "1000"}, "usedbydataset": {"rawvalue": "990"}, "usedbysnapshots": {"rawvalue": "0"}, "usedbychildren": {"rawvalue": "0"}, "volsize": {"rawvalue": "4096"}, "readonly": {"rawvalue": "off"}},
+    {"id": "tank/.system", "type": "FILESYSTEM", "pool": "tank", "mountpoint": "legacy", "encrypted": false, "locked": false, "used": {"rawvalue": "1"}}
+  ],
+  "pool.snapshottask.query": [
+    {"id": 1, "dataset": "tank/media", "recursive": false, "exclude": [], "enabled": true, "lifetime_value": 2, "lifetime_unit": "WEEK", "naming_schema": "MARMOT_CANARY", "schedule": {"minute": "0", "hour": "3", "dom": "*", "month": "*", "dow": "*", "begin": "00:00", "end": "23:59"}, "state": {"state": "FINISHED"}}
+  ],
+  "replication.query": [],
+  "disk.query": [
+    {"identifier": "{serial}DISK-1", "name": "sda", "serial": "DISK-1", "model": "Example 4TB", "type": "HDD", "size": 4000, "rotationrate": 5400, "bus": "ATA", "pool": "tank", "description": "MARMOT_CANARY"},
+    {"identifier": "{serial}DISK-2", "name": "sdb", "serial": "DISK-2", "model": "Example 4TB", "type": "HDD", "size": 4000, "rotationrate": 5400, "bus": "ATA", "pool": "tank", "description": "MARMOT_CANARY"}
+  ],
+  "disk.temperatures": {"sda": 31, "sdb": 48},
+  "pool.dataset.snapshot_count": 14,
+  "service.query": [{"id": 4, "service": "cifs", "state": "RUNNING"}, {"id": 9, "service": "nfs", "state": "STOPPED"}],
+  "sharing.smb.query": [
+    {"id": 1, "name": "Media", "path": "/mnt/tank/media", "dataset": "tank/media", "relative_path": "", "enabled": true, "readonly": false, "purpose": "DEFAULT_SHARE", "comment": "MARMOT_CANARY"}
+  ],
+  "sharing.nfs.query": [],
+  "docker.status": {"status": "RUNNING", "description": "MARMOT_CANARY"},
+  "docker.config": {"pool": "tank"},
+  "app.query": [
+    {"id": "jellyfin", "name": "jellyfin", "state": "RUNNING", "version": "1.2.0", "human_version": "10.11.1_1.2.0", "latest_version": "1.3.0", "upgrade_available": true, "image_updates_available": false, "custom_app": false, "notes": "MARMOT_CANARY", "config": {"password": "MARMOT_CANARY"},
+     "active_workloads": {"containers": 1,
+       "used_ports": [{"container_port": 8096, "protocol": "tcp", "host_ports": [{"host_port": 30013, "host_ip": "0.0.0.0"}]}],
+       "container_details": [{"id": "MARMOT_CANARY", "service_name": "jellyfin", "image": "example.com/jellyfin:10", "state": "running", "volume_mounts": []}],
+       "volumes": [{"source": "/mnt/tank/media", "destination": "/media", "mode": "ro", "type": "bind"}]}}
+  ],
+  "vm.query": [
+    {"id": 1, "name": "home", "description": "MARMOT_CANARY", "vcpus": 1, "cores": 2, "threads": 1, "memory": 4096, "autostart": true, "status": {"state": "RUNNING"},
+     "devices": [{"id": 1, "attributes": {"dtype": "DISK", "path": "/dev/zvol/tank/home+assistant"}}, {"id": 2, "attributes": {"dtype": "DISPLAY", "password": "MARMOT_CANARY"}}]}
+  ],
+  "container.query": [],
+  "alert.list": [
+    {"klass": "SMART", "level": "CRITICAL", "text": "raw", "formatted": "Disk <b>sdb</b> has errors", "datetime": {"$date": 1797933600000}, "dismissed": false, "mail": {"to": "MARMOT_CANARY"}, "args": "MARMOT_CANARY"}
+  ]
+}

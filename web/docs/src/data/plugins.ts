@@ -1085,6 +1085,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Trino",
   },
   {
+    id: "truenas",
+    name: "TrueNAS",
+    description:
+      "Discover the pools, datasets, disks, shares, apps and virtual machines of a TrueNAS server, with links from the data to what uses it",
+    icon: "simple-icons:truenas",
+  },
+  {
     id: "unitycatalog",
     name: "Unity Catalog",
     description: "Discover catalogs, tables, views, volumes, functions and models from Unity Catalog servers",

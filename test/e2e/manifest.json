@@ -912,6 +912,15 @@
       ],
       "notes": "memory catalog is enough for metadata"
     },
+    "truenas": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "TrueNAS is a whole operating system, so the test serves fixture/nas.json itself over TLS and a WebSocket with answers written by hand from the public API reference"
+    },
     "unitycatalog": {
       "group": "analytics",
       "tier": "A",

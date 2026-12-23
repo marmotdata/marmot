@@ -1,0 +1,294 @@
+{
+  "plugin": "truenas",
+  "trace": [
+    "Written from fixture/nas.json and the plugin source before the first run. MRNs: assets.go mrn puts the short host name first, so NAS.example.com becomes nas; the SDK joins the levels with dots and turns a space into a dash",
+    "addDatasets: the top dataset is the pool, and tank/.system is TrueNAS's own, so two datasets are left",
+    "dataset.fields: 0 3 * * * and 2 WEEK is every day at 03:00, kept for 2 weeks; a quota of 0 is none",
+    "addApps: the app is linked to the dataset of its folder and to the pool docker.config names; addMachines: /dev/zvol/tank/home+assistant is the volume with a space in its name",
+    "linkProject: Docker calls the project of an app ix-<app> on a host with the full host name in lower case; nothing describes that project at first, and the test then adds it",
+    "system.scan: 1796605200000 is 2026-12-07T01:00Z"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/system/truenas@${ZONE}/nas",
+      "type": "System",
+      "name": "nas",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "version": "27.0.1",
+        "hostname": "nas",
+        "addresses": [
+          "192.0.2.10"
+        ],
+        "hardware": "Example Box",
+        "cpu_model": "Example CPU",
+        "memory_bytes": 17179869184,
+        "ecc_memory": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/pool/truenas@${ZONE}/nas.tank",
+      "type": "Pool",
+      "name": "tank",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "status": "ONLINE",
+        "healthy": true,
+        "layout": "mirror of 2 disks",
+        "last_scan": "scrub finished on 2026-12-07 with 0 errors",
+        "path": "/mnt/tank"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/truenas@${ZONE}/nas.tank.media",
+      "type": "Dataset",
+      "name": "tank/media",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataset_type": "FILESYSTEM",
+        "path": "/mnt/tank/media",
+        "snapshot_schedules": [
+          "every day at 03:00, kept for 2 weeks"
+        ],
+        "quota_bytes": 9500,
+        "encrypted": false,
+        "locked": false,
+        "read_only": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/truenas@${ZONE}/nas.tank.home-assistant",
+      "type": "Dataset",
+      "name": "tank/home assistant",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataset_type": "VOLUME",
+        "volume_size_bytes": 4096,
+        "encrypted": true,
+        "locked": false,
+        "read_only": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/disk/truenas@${ZONE}/nas.disk-1",
+      "type": "Disk",
+      "name": "Example 4TB DISK-1",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "device": "sda",
+        "serial": "DISK-1",
+        "model": "Example 4TB",
+        "disk_type": "HDD",
+        "capacity_bytes": 4000,
+        "rotation_rpm": 5400,
+        "bus": "ATA",
+        "pool": "tank"
+      }
+    },
+    {
+      "mrn": "mrn://asset/disk/truenas@${ZONE}/nas.disk-2",
+      "type": "Disk",
+      "name": "Example 4TB DISK-2",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "device": "sdb",
+        "serial": "DISK-2",
+        "model": "Example 4TB",
+        "disk_type": "HDD",
+        "capacity_bytes": 4000,
+        "rotation_rpm": 5400,
+        "bus": "ATA",
+        "pool": "tank"
+      }
+    },
+    {
+      "mrn": "mrn://asset/share/truenas@${ZONE}/nas.smb.media",
+      "type": "Share",
+      "name": "Media",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "protocol": "SMB",
+        "path": "/mnt/tank/media",
+        "enabled": true,
+        "reachable": true,
+        "read_only": false,
+        "purpose": "DEFAULT_SHARE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/app/truenas@${ZONE}/nas.jellyfin",
+      "type": "App",
+      "name": "jellyfin",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "state": "RUNNING",
+        "version": "1.2.0",
+        "software_version": "10.11.1_1.2.0",
+        "upgrade_available": true,
+        "image_updates_available": false,
+        "custom_app": false,
+        "images": [
+          "example.com/jellyfin:10"
+        ],
+        "listens": [
+          "30013/tcp"
+        ],
+        "paths": [
+          "/mnt/tank/media"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/virtual-machine/truenas@${ZONE}/nas.home",
+      "type": "Virtual Machine",
+      "name": "home",
+      "providers": [
+        "TrueNAS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "state": "RUNNING",
+        "start_at_boot": true,
+        "cpus": 2,
+        "memory_mib": 4096,
+        "paths": [
+          "/dev/zvol/tank/home+assistant"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/system/truenas@${ZONE}/nas",
+      "target": "mrn://asset/pool/truenas@${ZONE}/nas.tank",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/system/truenas@${ZONE}/nas",
+      "target": "mrn://asset/disk/truenas@${ZONE}/nas.disk-1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/system/truenas@${ZONE}/nas",
+      "target": "mrn://asset/disk/truenas@${ZONE}/nas.disk-2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/system/truenas@${ZONE}/nas",
+      "target": "mrn://asset/share/truenas@${ZONE}/nas.smb.media",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/system/truenas@${ZONE}/nas",
+      "target": "mrn://asset/app/truenas@${ZONE}/nas.jellyfin",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/system/truenas@${ZONE}/nas",
+      "target": "mrn://asset/virtual-machine/truenas@${ZONE}/nas.home",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pool/truenas@${ZONE}/nas.tank",
+      "target": "mrn://asset/dataset/truenas@${ZONE}/nas.tank.media",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pool/truenas@${ZONE}/nas.tank",
+      "target": "mrn://asset/dataset/truenas@${ZONE}/nas.tank.home-assistant",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/disk/truenas@${ZONE}/nas.disk-1",
+      "target": "mrn://asset/pool/truenas@${ZONE}/nas.tank",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/disk/truenas@${ZONE}/nas.disk-2",
+      "target": "mrn://asset/pool/truenas@${ZONE}/nas.tank",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/dataset/truenas@${ZONE}/nas.tank.media",
+      "target": "mrn://asset/share/truenas@${ZONE}/nas.smb.media",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/dataset/truenas@${ZONE}/nas.tank.media",
+      "target": "mrn://asset/app/truenas@${ZONE}/nas.jellyfin",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/pool/truenas@${ZONE}/nas.tank",
+      "target": "mrn://asset/app/truenas@${ZONE}/nas.jellyfin",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/dataset/truenas@${ZONE}/nas.tank.home-assistant",
+      "target": "mrn://asset/virtual-machine/truenas@${ZONE}/nas.home",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/app/truenas@${ZONE}/nas.jellyfin",
+      "target": "mrn://asset/compose-project/docker@${ZONE}/\"nas.example.com\".ix-jellyfin",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 14
+  }
+}
