@@ -490,8 +490,8 @@ func TestAnAssetKnownToBeElsewhereIsNotKept(t *testing.T) {
 // A node that joins while it is off is a new node, not a new kind of holder.
 func TestANewNodeThatIsOffKeepsNothingElse(t *testing.T) {
 	e := newTrial(t)
-	e.ok(t, things([]string{"node/a", "node/b", "vm/1", "pool/p"}, [2]string{"node/a", "vm/1"}))
-	r := e.ok(t, things([]string{"node/a", "node/c"}), NotReadInput{Under: at("node/c"), Reason: "The node c is off."})
+	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1", "pool/p"}, [2]string{"node/a", "vm/1"}, [2]string{"cluster/c", "pool/p"}))
+	r := e.ok(t, things([]string{"cluster/c", "node/a", "node/c"}), NotReadInput{Under: at("node/c"), Reason: "The node c is off."})
 	assert.ElementsMatch(t, []string{at("node/b"), at("vm/1"), at("pool/p")}, r.StaleEntitiesRemoved)
 	assert.Equal(t, []string{"The node c is off."}, r.Warnings)
 }
@@ -516,4 +516,15 @@ func TestAnAssetKeptAsAGuessStaysWhenItsHolderIsUnreadNext(t *testing.T) {
 	assert.True(t, e.has(t, at("pod/x1")))
 	e.ok(t, things([]string{"cluster/c", "namespace/y"}, [2]string{"cluster/c", "namespace/y"}), NotReadInput{Under: at("namespace/x"), Reason: "x can't be read."})
 	assert.True(t, e.has(t, at("pod/x1")), "no run could read it since")
+}
+
+// Namespaces are hidden for one run in which deployments can't be read. The deployment of x keeps its place and pod x1 is sent without one. When namespaces are shown again x itself can't be read.
+func TestAnAssetSentWithoutItsHolderStaysWhenThatIsUnreadNext(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"cluster/c", "namespace/x", "namespace/y", "deployment/x", "pod/x1"},
+		[2]string{"cluster/c", "namespace/x"}, [2]string{"cluster/c", "namespace/y"}, [2]string{"namespace/x", "deployment/x"}, [2]string{"namespace/x", "pod/x1"}))
+	e.ok(t, things([]string{"cluster/c", "pod/x1"}), NotReadInput{Type: "deployment", Reason: "Deployments can't be read."})
+	e.ok(t, things([]string{"cluster/c", "namespace/y"}, [2]string{"cluster/c", "namespace/y"}), NotReadInput{Under: at("namespace/x"), Reason: "x can't be read."})
+	assert.True(t, e.has(t, at("deployment/x")))
+	assert.True(t, e.has(t, at("pod/x1")), "x could not be read")
 }

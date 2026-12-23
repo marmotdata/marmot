@@ -90,6 +90,7 @@ type model struct {
 	unread  int
 	runs    int
 	masked  int
+	longer  int               // assets that stayed though earlier runs told they were elsewhere
 	mrns    map[string]string // the MRN each asset has in the catalog
 }
 
@@ -371,20 +372,22 @@ func (m *model) run(pipe string) {
 			stays[a] = inUnread(a) || (noDisks && strings.HasPrefix(a, "disk/")) || (a == w.storage && m.sharedByUnread(p, unread))
 		}
 	}
-	// Where nothing ever said where an asset is, it has to stay while it is there and could not be read, and may stay while anything could not.
+	// Where nothing ever said where an asset is, it has to stay while it is there and could not be read. While anything could not be read any other may stay too, since keeping too long is no loss, and a run that reads everything removes them. How many do is counted.
 	maybe := map[string]bool{}
-	if (p.wasFlat || !told || len(p.guessed) > 0) && len(parts) > 0 {
+	var have map[[2]string]bool
+	if len(parts) > 0 {
+		var there map[string]bool
+		there, have = m.lastRun()
 		off := func(v string) bool { return noGuests || w.off[w.vms[v]] }
-		there := map[string]bool{}
-		found, err := m.e.pool.Query(context.Background(), "SELECT mrn FROM assets WHERE NOT is_stub")
-		require.NoError(m.t, err)
-		for found.Next() {
-			var s string
-			require.NoError(m.t, found.Scan(&s))
-			there[short(s)] = true
-		}
 		for a := range p.speaks {
-			if sentAssets[a] || stays[a] || (placed[a] && !p.guessed[a]) {
+			if sentAssets[a] || stays[a] {
+				continue
+			}
+			if placed[a] && !p.guessed[a] {
+				if there[a] {
+					maybe[a], stays[a] = true, true
+					m.longer++
+				}
 				continue
 			}
 			_, isGuest := w.vms[a]
@@ -483,14 +486,6 @@ func (m *model) run(pipe string) {
 	}
 	if len(maybe) > 0 {
 		// The links of such an asset are as uncertain as it is.
-		found, err := m.e.pool.Query(context.Background(), "SELECT source_mrn, target_mrn FROM lineage_edges")
-		require.NoError(m.t, err)
-		have := map[[2]string]bool{}
-		for found.Next() {
-			var s, d string
-			require.NoError(m.t, found.Scan(&s, &d))
-			have[[2]string{short(s), short(d)}] = true
-		}
 		for e := range before {
 			if maybe[e[0]] || maybe[e[1]] {
 				if have[e] {
@@ -513,6 +508,25 @@ func (m *model) run(pipe string) {
 			p.docs[a], m.docs[[2]string{pipe, a}] = true, true
 		}
 	}
+}
+
+// lastRun lists the assets and links the last run still speaks for that are in the catalog, which one a person deleted is not.
+func (m *model) lastRun() (map[string]bool, map[[2]string]bool) {
+	found, err := m.e.pool.Query(context.Background(), `SELECT entity_mrn FROM run_checkpoints WHERE operation <> 'deleted' AND run_id = (SELECT id FROM runs ORDER BY started_at DESC LIMIT 1)
+		AND (entity_mrn IN (SELECT mrn FROM assets WHERE NOT is_stub) OR entity_mrn IN (SELECT 'lineage:' || lower(type) || ':' || source_mrn || ' -> ' || target_mrn FROM lineage_edges))`)
+	require.NoError(m.t, err)
+	assets, links := map[string]bool{}, map[[2]string]bool{}
+	for found.Next() {
+		var key string
+		require.NoError(m.t, found.Scan(&key))
+		if _, source, target, ok := parseLineageCheckpointKey(key); ok {
+			links[[2]string{short(source), short(target)}] = true
+		} else {
+			assets[short(key)] = true
+		}
+	}
+	require.NoError(m.t, found.Err())
+	return assets, links
 }
 
 func (m *model) sharedByUnread(p *belief, unread map[string]bool) bool {
@@ -596,7 +610,7 @@ func size(name string, otherwise int) int {
 
 func TestModel_WhatMustBeInTheCatalog(t *testing.T) {
 	seeds, steps, first := size("NOTREAD_SEEDS", 4), size("NOTREAD_STEPS", 40), size("NOTREAD_FIRST", 1)
-	runs, unread, masked := 0, 0, 0
+	runs, unread, masked, longer := 0, 0, 0, 0
 	for seed := first; seed < first+seeds; seed++ {
 		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
 			//nolint:gosec // A seeded model has to repeat itself.
@@ -633,8 +647,8 @@ func TestModel_WhatMustBeInTheCatalog(t *testing.T) {
 			var left int
 			require.NoError(t, m.e.pool.QueryRow(context.Background(), "SELECT count(*) FROM assets").Scan(&left))
 			require.Zero(t, left, "destroying the pipelines leaves nothing behind")
-			runs, unread, masked = runs+m.runs, unread+m.unread, masked+m.masked
+			runs, unread, masked, longer = runs+m.runs, unread+m.unread, masked+m.masked, longer+m.longer
 		})
 	}
-	t.Logf("%d runs that held, %d with unread parts, %d links taken for moved", runs, unread, masked)
+	t.Logf("%d runs that held, %d with unread parts, %d links taken for moved, %d assets kept longer than needed", runs, unread, masked, longer)
 }

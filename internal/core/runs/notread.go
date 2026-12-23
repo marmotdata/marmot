@@ -190,13 +190,25 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		mrn      string
 		in       []string
 		sameType bool
+		// placed is set when earlier runs told what it is in, and never found its type inside one of this type, such as a pool of a cluster for a node.
+		placed bool
 	}
 	unsentBy := map[string][]whereabouts{}
 	unsentIn := func(holderType string) []whereabouts {
 		if _, done := unsentBy[holderType]; !done {
+			var ofHolderType []string
+			for h := range children {
+				if typeOf(h) == holderType {
+					ofHolderType = append(ofHolderType, h)
+				}
+			}
+			holds := map[string]bool{}
+			for _, m := range below(children, ofHolderType) {
+				holds[typeOf(m)] = true
+			}
 			unsentBy[holderType] = make([]whereabouts, len(unsent))
 			for i, m := range unsent {
-				unsentBy[holderType][i] = whereabouts{m, insideType(m, holderType), typeOf(m) == holderType}
+				unsentBy[holderType][i] = whereabouts{m, insideType(m, holderType), typeOf(m) == holderType, told[holderType] && !holds[typeOf(m)] && len(holders[m]) > 0}
 			}
 		}
 		return unsentBy[holderType]
@@ -238,10 +250,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 				if slices.ContainsFunc(a.in, func(h string) bool { return !fromOuter || !slices.Contains(outer, h) }) {
 					continue
 				}
-				if part.Type == "" && told[holderType] && !fromOuter && (under != "" || len(before[a.mrn]) > 0) {
-					continue
-				}
-				if a.sameType && len(outer) == 0 {
+				if (part.Type == "" && a.placed && !fromOuter) || (a.sameType && len(outer) == 0) {
 					continue
 				}
 			}
@@ -282,10 +291,13 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		}
 	}
 	for holderType, outer := range outerTypes {
-		for m := range k.assets {
+		for _, a := range unsentIn(holderType) {
 			// Where a disk is follows from the guest it is in, so only what sits in nothing else is in question.
-			if inside := below(holders, []string{m})[1:]; !outer[typeOf(m)] && !slices.ContainsFunc(inside, func(h string) bool { return typeOf(h) == holderType || !outer[typeOf(h)] }) {
-				k.places[guessPrefix+m] = true
+			if !k.assets[a.mrn] || a.placed || len(a.in) > 0 || outer[typeOf(a.mrn)] {
+				continue
+			}
+			if !slices.ContainsFunc(below(holders, []string{a.mrn})[1:], func(h string) bool { return !outer[typeOf(h)] }) {
+				k.places[guessPrefix+a.mrn] = true
 			}
 		}
 	}
