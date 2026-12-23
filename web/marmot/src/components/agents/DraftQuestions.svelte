@@ -14,9 +14,16 @@
 		onanswer: (question: string, answer: string) => void;
 	} = $props();
 
-	function answerTyped(question: string, e: CustomEvent<MmValueDetail>) {
-		const answer = e.detail.value.trim();
-		if (answer) onanswer(question, answer);
+	function answerTyped(question: string, value: string) {
+		const answer = value.trim();
+		if (answer && !drafting) onanswer(question, answer);
+	}
+
+	/** Enter in a field sends the form around it, which here would save the agent without the answer. */
+	function onEnter(question: string, e: KeyboardEvent) {
+		if (e.key !== 'Enter' || e.isComposing) return;
+		e.preventDefault();
+		answerTyped(question, (e.currentTarget as HTMLElement & { value: string }).value);
 	}
 </script>
 
@@ -46,7 +53,9 @@
 							placeholder={m.agents_question_placeholder()}
 							disabled={drafting}
 							style="inline-size: min(32rem, 100%)"
-							onmm-change={(e: CustomEvent<MmValueDetail>) => answerTyped(q.question, e)}
+							onkeydowncapture={(e: KeyboardEvent) => onEnter(q.question, e)}
+							onmm-change={(e: CustomEvent<MmValueDetail>) =>
+								answerTyped(q.question, e.detail.value)}
 						></mm-text-field>
 					{/if}
 				</li>
