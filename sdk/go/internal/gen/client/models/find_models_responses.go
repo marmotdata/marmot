@@ -66,7 +66,7 @@ func NewFindModelsOK() *FindModelsOK {
 //
 // OK
 type FindModelsOK struct {
-	Payload []*models.FoundModel
+	Payload *models.FoundModels
 }
 
 // IsSuccess returns true when this find models OK response has a 2xx status code
@@ -109,14 +109,16 @@ func (o *FindModelsOK) String() string {
 	return fmt.Sprintf("[GET /api/v1/models/found][%d] findModelsOK %s", 200, payload)
 }
 
-func (o *FindModelsOK) GetPayload() []*models.FoundModel {
+func (o *FindModelsOK) GetPayload() *models.FoundModels {
 	return o.Payload
 }
 
 func (o *FindModelsOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
+	o.Payload = new(models.FoundModels)
+
 	// response payload
-	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
 		return err
 	}
 

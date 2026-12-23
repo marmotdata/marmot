@@ -189,6 +189,7 @@ export type FieldAnnotationInput = S["FieldAnnotationInput"];
 export type FieldAnnotationTerm = S["FieldAnnotationTerm"];
 export type FieldAnnotationsResponse = S["FieldAnnotationsResponse"];
 export type FoundModel = S["FoundModel"];
+export type FoundModels = S["FoundModels"];
 export type GetMetricsRequest = S["GetMetricsRequest"];
 export type GetMetricsResponse = S["GetMetricsResponse"];
 export type GlossaryListResult = S["GlossaryListResult"];

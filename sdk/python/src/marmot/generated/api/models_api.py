@@ -15,7 +15,7 @@ from pydantic import Field, StrictFloat, StrictInt, StrictStr, validate_call
 
 from marmot.generated.api_client import ApiClient, RequestSerialized
 from marmot.generated.api_response import ApiResponse
-from marmot.generated.models.found_model import FoundModel
+from marmot.generated.models.found_models import FoundModels
 from marmot.generated.models.list_models_response import ListModelsResponse
 from marmot.generated.models.model_connection import ModelConnection
 from marmot.generated.models.model_connection_input import ModelConnectionInput
@@ -714,10 +714,10 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> list[FoundModel]:
+    ) -> FoundModels:
         """Find models on Marmot's own machine
 
-        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -749,7 +749,7 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[FoundModel]",
+            "200": "FoundModels",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "429": "ErrorResponse",
@@ -772,10 +772,10 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[list[FoundModel]]:
+    ) -> ApiResponse[FoundModels]:
         """Find models on Marmot's own machine
 
-        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -807,7 +807,7 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[FoundModel]",
+            "200": "FoundModels",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "429": "ErrorResponse",
@@ -833,7 +833,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Find models on Marmot's own machine
 
-        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+        Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -865,7 +865,7 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[FoundModel]",
+            "200": "FoundModels",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "429": "ErrorResponse",
@@ -884,7 +884,7 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> list[FoundModel]:
+    ) -> FoundModels:
         """Find models on Marmot's own machine (synchronous)
 
         Synchronous variant of :meth:`find_models`. It calls the asynchronous
@@ -910,7 +910,7 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[list[FoundModel]]:
+    ) -> ApiResponse[FoundModels]:
         """Find models on Marmot's own machine (synchronous)
 
         Synchronous variant of :meth:`find_models_with_http_info`. It calls the
