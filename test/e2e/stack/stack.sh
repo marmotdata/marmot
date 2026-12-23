@@ -84,16 +84,29 @@ build_ui() {
   touch "$stamp"
 }
 
+start_db() {
+  docker run -d --name "$db_container" --memory 1g \
+    -e POSTGRES_USER=marmot -e POSTGRES_PASSWORD=marmot -e POSTGRES_DB=marmot \
+    -p "127.0.0.1:$db_port:5432" "$db_image" \
+    -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=all ${E2E_DB_ARGS:-}
+}
+
 up() {
   down
   mkdir -p "$stack/files"
   umask 077
 
   log "starting $db_container on 127.0.0.1:$db_port"
-  docker run -d --name "$db_container" --memory 1g \
-    -e POSTGRES_USER=marmot -e POSTGRES_PASSWORD=marmot -e POSTGRES_DB=marmot \
-    -p "127.0.0.1:$db_port:5432" "$db_image" \
-    -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=all ${E2E_DB_ARGS:-} >/dev/null
+  local said tries=1
+  until said="$(start_db 2>&1)"; do
+    printf '%s\n' "$said" >&2
+    # Something else may hold the port for a moment, as an outgoing connection does. That is no fault of the stack's, so it gets one retry.
+    if [ "$tries" -gt 1 ] || ! printf '%s' "$said" | grep -qiE 'port is already allocated|address already in use'; then return 1; fi
+    tries=2
+    log "port $db_port was taken, trying once more"
+    docker rm -fv "$db_container" >/dev/null 2>&1 || true
+    sleep 3
+  done
   wait_for_pg "$db_container" marmot
   docker exec "$db_container" psql -q -U marmot -d marmot -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' >/dev/null
 
