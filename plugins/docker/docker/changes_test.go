@@ -279,3 +279,14 @@ func TestAStartDockerRefuses(t *testing.T) {
 	assert.ErrorContains(t, err, "Docker could not restart vpn, which is running now: a port it publishes is already in use")
 	assert.NotContains(t, err.Error(), canary)
 }
+
+// Nobody should approve a change that the filter will not let through.
+func TestAFilterThatOnlyReadsRefusesAtThePlan(t *testing.T) {
+	f := home(t)
+	f.readOnly = true
+	for tool, name := range map[string]string{toolRestart: "vpn", toolStop: "vpn", toolStart: "torrent"} {
+		_, err := planOf(t, f, tool, name, mayChange("*"))
+		assert.ErrorContains(t, err, "the filter in front of Docker allows only reading. Start it with --level lifecycle", tool)
+		assert.NotContains(t, err.Error(), canary)
+	}
+}

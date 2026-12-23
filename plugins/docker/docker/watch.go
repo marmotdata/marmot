@@ -39,9 +39,12 @@ const (
 var (
 	conditions = []string{conditionStopped, conditionLoop, conditionUnhealthy}
 
-	// eventsEvery is how often Docker is asked who stopped a container. It remembers only its last 256 events and each health check makes three, so this is short, while the containers themselves are read every lookEvery.
-	eventsEvery = 3 * time.Second
-	lookEvery   = 30 * time.Second
+	// lookEvery is how often the containers themselves are read.
+	lookEvery = 30 * time.Second
+	// retryEvery is the least time between two tries to hear from Docker who stops a container.
+	retryEvery = 3 * time.Second
+	// holdFor is how long one call for events is held. It is less than the five minutes the filter allows, and it ends one whose other side went away without a word.
+	holdFor = 4 * time.Minute
 )
 
 // Triggers is the plugin's trigger manifest.
@@ -59,7 +62,7 @@ func (s *Source) Triggers() []pluginsdk.TriggerSpec {
 	}}
 }
 
-// Watch reads the containers over and over until ctx ends. A read that fails later on is logged and tried again, so that what is known of the containers so far is not lost with it.
+// Watch reads the containers over and over until ctx ends, and hears from Docker meanwhile who stops one. A read that fails later on is logged and tried again, so that what is known of the containers so far is not lost with it.
 func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger string, params map[string]any, emit func(pluginsdk.TriggerEvent) error) error {
 	if trigger != triggerTrouble {
 		return fmt.Errorf("unknown trigger %q", trigger)
@@ -69,64 +72,121 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 		return wireError(err)
 	}
 	defer c.close()
+	ctx, stop := context.WithCancel(ctx)
+	stops, hearing, left := make(chan handStop), make(chan error), make(chan struct{})
+	go func() {
+		defer close(left)
+		c.follow(ctx, stops, hearing)
+	}()
+	defer func() {
+		stop()
+		<-left
+	}()
 
 	w := newWatch(params)
-	tick := time.NewTicker(eventsEvery)
+	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
-	since := time.Now()
-	var looked time.Time
-	failing := false
+	begun := false
+	var deaf error
+	select {
+	case deaf = <-hearing:
+	case <-ctx.Done():
+		return nil
+	}
 	var lostAt time.Time
 	for {
-		now := time.Now()
-		err := c.stoppedByHand(ctx, since, now, w.asked)
+		err := deaf
 		if err == nil {
-			since = now
-			if now.Sub(looked) >= lookEvery {
-				var all []*containerInfo
-				if all, err = c.everyService(ctx); err == nil {
-					if !lostAt.IsZero() {
-						w.forgive(all, lostAt.Add(-dockerStops))
-						lostAt = time.Time{}
-					}
-					for _, ev := range w.look(all, now) {
-						if err := emit(ev); err != nil {
-							return err
-						}
-					}
-					looked = now
+			var all []*containerInfo
+			if all, err = c.everyService(ctx); err == nil {
+				if !lostAt.IsZero() {
+					w.forgive(all, lostAt.Add(-dockerStops))
+					lostAt = time.Time{}
 				}
+				for _, ev := range w.look(all, time.Now()) {
+					if err := emit(ev); err != nil {
+						return err
+					}
+				}
+				begun = true
 			}
 		}
 		switch {
 		case ctx.Err() != nil:
 			return nil
-		case err != nil && looked.IsZero():
+		case err != nil && !begun:
 			return wireError(err)
-		case err != nil && !failing:
+		case err != nil && lostAt.IsZero():
+			lostAt = time.Now()
 			log.Warn().Err(err).Msg("Cannot watch Docker for now")
 		}
-		if failing = err != nil; failing && lostAt.IsZero() {
-			lostAt = since
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-tick.C:
+		for looking := false; !looking; {
+			select {
+			case <-ctx.Done():
+				return nil
+			case s := <-stops:
+				w.asked[s.id] = s.at
+			case deaf = <-hearing:
+				if deaf != nil && lostAt.IsZero() {
+					lostAt = time.Now()
+					log.Warn().Err(deaf).Msg("Cannot watch Docker for now")
+				}
+			case <-tick.C:
+				looking = true
+			}
 		}
 	}
 }
 
-// stoppedByHand notes when somebody asked Docker to stop or kill a container, which no container says of itself. Both ends are in the past, so the call ends at once and holds nothing open.
-func (c *client) stoppedByHand(ctx context.Context, since, until time.Time, asked map[string]time.Time) error {
+// handStop is somebody asking Docker to stop or kill a container, which no container says of itself.
+type handStop struct {
+	id string
+	at time.Time
+}
+
+// follow listens for containers being stopped until ctx ends, and says on hearing whenever it can or cannot. Each call goes on from the last event, which Docker still has, so nothing is missed between two calls.
+func (c *client) follow(ctx context.Context, stops chan<- handStop, hearing chan<- error) {
+	since := time.Now()
+	for ctx.Err() == nil {
+		began := time.Now()
+		err := c.listen(ctx, &since, stops, hearing)
+		if err != nil {
+			select {
+			case hearing <- err:
+			case <-ctx.Done():
+				return
+			}
+		}
+		if wait := retryEvery - time.Since(began); wait > 0 {
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+			}
+		}
+	}
+}
+
+// listen holds one call for events open and moves since along with them. That the call ends is no error, only that it cannot begin or makes no sense.
+func (c *client) listen(ctx context.Context, since *time.Time, stops chan<- handStop, hearing chan<- error) error {
+	ctx, cancel := context.WithTimeout(ctx, holdFor)
+	defer cancel()
+	begin := time.AfterFunc(callTimeout, cancel)
 	body, err := c.open(ctx, "/events", url.Values{
-		"since": {strconv.FormatInt(since.Unix(), 10)}, "until": {strconv.FormatInt(until.Unix(), 10)},
+		"since":   {strconv.FormatInt(since.Unix(), 10)},
 		"filters": {`{"type":["container"],"event":["kill","stop"]}`},
 	})
+	if !begin.Stop() && err != nil {
+		return fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
+	}
 	if err != nil {
 		return err
 	}
 	defer func() { _ = body.Close() }()
+	select {
+	case hearing <- nil:
+	case <-ctx.Done():
+		return nil
+	}
 	lines := json.NewDecoder(io.LimitReader(body, maxAnswer))
 	for {
 		var e struct {
@@ -140,14 +200,22 @@ func (c *client) stoppedByHand(ctx context.Context, since, until time.Time, aske
 			Time int64 `json:"timeNano"`
 		}
 		if err := lines.Decode(&e); err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
+			var syntax *json.SyntaxError
+			var kind *json.UnmarshalTypeError
+			if errors.As(err, &syntax) || errors.As(err, &kind) {
+				return fmt.Errorf("GET /events: %w", errAnswer)
 			}
-			return fmt.Errorf("GET /events: %w", errAnswer)
+			return nil
 		}
+		at := time.Unix(0, e.Time)
+		*since = at
 		// Other signals ask a program for something else, such as to read its settings again.
 		if e.Action == "stop" || (e.Action == "kill" && slices.Contains([]string{"2", "3", "9", "15"}, e.Actor.Attributes.Signal)) {
-			asked[e.Actor.ID] = time.Unix(0, e.Time)
+			select {
+			case stops <- handStop{e.Actor.ID, at}:
+			case <-ctx.Done():
+				return nil
+			}
 		}
 	}
 }

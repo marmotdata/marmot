@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -210,31 +212,70 @@ func TestWhatAnAppRanWithout(t *testing.T) {
 	assert.Empty(t, s.pass(10, nil), "it may have gone down with it")
 }
 
-func TestWatchAsksWhoStoppedIt(t *testing.T) {
-	oldEvents, oldLook := eventsEvery, lookEvery
-	eventsEvery, lookEvery = 5*time.Millisecond, 5*time.Millisecond
-	t.Cleanup(func() { eventsEvery, lookEvery = oldEvents, oldLook })
+func TestWatchHearsWhoStoppedIt(t *testing.T) {
+	oldRetry, oldLook := retryEvery, lookEvery
+	retryEvery, lookEvery = 5*time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { retryEvery, lookEvery = oldRetry, oldLook })
 
 	f := home(t)
+	f.drop = make(chan struct{})
 	f.events = `{"Type":"container","Action":"kill","Actor":{"ID":"c1","Attributes":{"signal":"1"}},"timeNano":1796000000000000000}
 {"Type":"container","Action":"kill","Actor":{"ID":"c2","Attributes":{"signal":"15"}},"timeNano":1796000001000000000}
 {"Type":"container","Action":"stop","Actor":{"ID":"c3","Attributes":{}},"timeNano":1796000002000000005}
 `
-	asked := map[string]time.Time{}
 	_, _, c, err := open(t.Context(), f.config())
 	require.NoError(t, err)
 	defer c.close()
-	require.NoError(t, c.stoppedByHand(t.Context(), time.Unix(1, 0), time.Unix(2, 0), asked))
-	assert.Equal(t, map[string]time.Time{"c2": time.Unix(1796000001, 0), "c3": time.Unix(1796000002, 5)}, asked)
+	stops, hearing := make(chan handStop), make(chan error)
+	listen := func() (leave func()) {
+		ctx, cancel := context.WithCancel(t.Context())
+		left := make(chan struct{})
+		go func() {
+			defer close(left)
+			c.follow(ctx, stops, hearing)
+		}()
+		return func() { cancel(); <-left }
+	}
+	leave := listen()
+	for range 2 {
+		require.NoError(t, <-hearing)
+		assert.Equal(t, handStop{"c2", time.Unix(1796000001, 0)}, <-stops)
+		assert.Equal(t, handStop{"c3", time.Unix(1796000002, 5)}, <-stops)
+		f.mu.Lock()
+		close(f.drop)
+		f.drop = make(chan struct{})
+		f.mu.Unlock()
+	}
+	leave()
+	var asked []string
+	f.mu.Lock()
+	for _, call := range f.calls {
+		if strings.Contains(call, "/events") {
+			asked = append(asked, call)
+		}
+	}
+	f.calls = nil
+	f.mu.Unlock()
+	assert.Contains(t, asked[1], "since=1796000002", "it goes on from the last event")
 
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	short, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	assert.NoError(t, (&Source{}).Watch(ctx, f.config(), triggerTrouble, nil, func(pluginsdk.TriggerEvent) error { return nil }))
+	assert.NoError(t, (&Source{}).Watch(short, f.config(), triggerTrouble, nil, func(pluginsdk.TriggerEvent) error { return nil }))
+	f.mu.Lock()
 	assert.Greater(t, len(f.calls), 20)
-
+	assert.Len(t, slices.DeleteFunc(slices.Clone(f.calls), func(c string) bool { return !strings.Contains(c, "/events") }), 1, "one call is held")
 	f.fail["/events"] = refusal{403, canary}
+	f.mu.Unlock()
+
 	err = (&Source{}).Watch(t.Context(), f.config(), triggerTrouble, nil, nil)
 	assert.ErrorContains(t, err, "does not allow GET /events")
+	f.mu.Lock()
+	delete(f.fail, "/events")
+	f.events = canary
+	f.mu.Unlock()
+	defer listen()()
+	require.NoError(t, <-hearing)
+	assert.ErrorIs(t, <-hearing, errAnswer)
 	require.NoError(t, pluginsdk.ValidateTriggers((&Source{}).Triggers()))
 }
 

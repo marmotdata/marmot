@@ -76,7 +76,7 @@ type change struct {
 	call   string
 }
 
-// planChange looks at the container and everything that needs it. It only reads.
+// planChange looks at the container and everything that needs it. It changes nothing.
 func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, req pluginsdk.ToolRequest) (*change, error) {
 	verb, ok := verbs[req.Tool]
 	if !ok {
@@ -119,6 +119,10 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 		}
 	}
 
+	if err := c.passes(ctx, verb.call); err != nil {
+		return nil, err
+	}
+
 	warnings, dependants := consequences(req.Tool, target, all)
 	after := "running"
 	if req.Tool == toolStop {
@@ -134,6 +138,17 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 }
 
 func state(s string) json.RawMessage { return json.RawMessage(fmt.Sprintf(`{"state":%q}`, s)) }
+
+// nobody is an ID that no container has.
+var nobody = strings.Repeat("0", 64)
+
+// passes asks for a change of a container that does not exist, so that a filter that only lets reads through says so before somebody approves the real one. Docker answers that it does not know it and does nothing.
+func (c *client) passes(ctx context.Context, call string) error {
+	if err := c.post(ctx, nobody, call); !isNotFound(err) {
+		return err
+	}
+	return nil
+}
 
 // lenderRuns refuses to start a container whose borrowed network or processes are not there, because Docker would stop it and then fail to start it.
 func lenderRuns(target *containerInfo, all []*containerInfo) error {

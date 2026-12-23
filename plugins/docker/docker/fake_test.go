@@ -37,7 +37,7 @@ var allowed = []struct {
 	{regexp.MustCompile(`^/v1\.\d+/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/json$`), nil},
 	{regexp.MustCompile(`^/v1\.\d+/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/logs$`), []string{"stdout", "stderr", "tail", "since"}},
 	{regexp.MustCompile(`^/v1\.\d+/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/stats$`), []string{"stream"}},
-	{regexp.MustCompile(`^/v1\.\d+/events$`), []string{"since", "until", "filters"}},
+	{regexp.MustCompile(`^/v1\.\d+/events$`), []string{"since", "filters"}},
 }
 
 // fakeDocker stands in for the Engine API. It never touches a real socket.
@@ -53,8 +53,12 @@ type fakeDocker struct {
 	volumes    []obj
 	logs       []byte
 	stats      obj
-	events     string
-	posts      []string
+	// events is what the call for events answers at once, before it is held until the caller leaves or f.drop is closed.
+	events string
+	drop   chan struct{}
+	// readOnly refuses every change, as the filter does at its lowest level.
+	readOnly bool
+	posts    []string
 	// afterPost is what a change does to its container beyond the usual.
 	afterPost func(c obj)
 	// fail answers a path with a status and a message.
@@ -109,6 +113,14 @@ func (f *fakeDocker) serve(t *testing.T, w http.ResponseWriter, r *http.Request)
 		answer(w, 200, f.info)
 	case "/events":
 		_, _ = w.Write([]byte(f.events))
+		w.(http.Flusher).Flush()
+		drop := f.drop
+		f.mu.Unlock()
+		select {
+		case <-r.Context().Done():
+		case <-drop:
+		}
+		f.mu.Lock()
 	case "/images/json":
 		answer(w, 200, f.images)
 	case "/networks":
@@ -174,15 +186,19 @@ func container(id, name, image string, labels map[string]string, change func(c o
 }
 
 func (f *fakeDocker) change(w http.ResponseWriter, path, verb string) {
+	if f.readOnly {
+		answer(w, 403, obj{"message": "marmot docker-proxy: " + canary})
+		return
+	}
 	if e, ok := f.fail[path]; ok {
 		answer(w, e.status, obj{"message": e.message})
 		return
 	}
-	f.posts = append(f.posts, path)
 	for _, c := range f.containers {
 		if path != "/containers/"+c["Id"].(string)+"/"+verb {
 			continue
 		}
+		f.posts = append(f.posts, path)
 		if c["RestartCount"] = 0; verb == "stop" {
 			c["State"] = obj{"Status": "exited", "ExitCode": 143, "StartedAt": "2026-12-01T10:00:00Z", "FinishedAt": "2026-12-01T11:00:00Z"}
 		} else {
@@ -191,6 +207,8 @@ func (f *fakeDocker) change(w http.ResponseWriter, path, verb string) {
 		if f.afterPost != nil {
 			f.afterPost(c)
 		}
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	answer(w, 404, obj{"message": "No such container"})
 }
