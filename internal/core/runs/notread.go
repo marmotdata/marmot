@@ -20,6 +20,9 @@ const containsEdge = "contains"
 // placeEntity is the kind of checkpoint that remembers where a kept asset belongs when what held it is gone. It is a kind of its own because it was never lineage: no pipeline sent it and none may remove a link for it.
 const placeEntity = "place"
 
+// guessPrefix starts the key of a place that names no holder: the asset was kept as a guess, because no run told where it is.
+const guessPrefix = "guess:"
+
 // maxNotReadReason bounds the sentence a plugin gives for a part it could not read.
 const maxNotReadReason = 500
 
@@ -126,8 +129,11 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 
 	var unsent []string
 	for m, cp := range assetBaseline {
+		if cp.Operation == StatusDeleted {
+			continue
+		}
 		known[m] = true
-		if cp.Operation != StatusDeleted && !sent[m] {
+		if !sent[m] {
 			unsent = append(unsent, m)
 		}
 	}
@@ -168,7 +174,33 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			}
 		}
 	}
-	isNew := newHolders(links, known, sent)
+	// told are the types earlier runs told the contents of. Until they do for a type, nothing says that an asset is not in one.
+	told := map[string]bool{}
+	for _, l := range slices.Concat(links.before, links.places) {
+		if l.kind == containsEdge {
+			told[typeOf(l.source)] = true
+		}
+	}
+	// insideType lists the assets of a type that something is inside of.
+	insideType := func(m, holderType string) []string {
+		return slices.DeleteFunc(below(holders, []string{m})[1:], func(h string) bool { return typeOf(h) != holderType })
+	}
+	// A cluster can have many unread parts under assets of one type, so where the unsent assets are is worked out once for each type.
+	type whereabouts struct {
+		mrn      string
+		in       []string
+		sameType bool
+	}
+	unsentBy := map[string][]whereabouts{}
+	unsentIn := func(holderType string) []whereabouts {
+		if _, done := unsentBy[holderType]; !done {
+			unsentBy[holderType] = make([]whereabouts, len(unsent))
+			for i, m := range unsent {
+				unsentBy[holderType][i] = whereabouts{m, insideType(m, holderType), typeOf(m) == holderType}
+			}
+		}
+		return unsentBy[holderType]
+	}
 	for _, part := range parts {
 		if keptFor[part.Reason] == nil {
 			reasons = append(reasons, part.Reason)
@@ -192,36 +224,79 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			keep(part.Reason, inside, true)
 		}
 
-		// A run never removes what it could not read. An asset may be in the part unless earlier runs told that it is somewhere else, so those are kept as well.
-		var maybe []string
-		if under == "" {
-			// Marmot has nothing recorded under that MRN: the asset is new, a filter leaves it out or the plugin names it differently now.
-			maybe = below(children, slices.DeleteFunc(slices.Clone(unsent), func(m string) bool { return len(before[m]) > 0 }))
-			if part.Type != "" {
-				maybe = below(children, ofType(maybe, part.Type))
-			}
+		// A run never removes what it could not read. An asset may be in the part unless earlier runs told that it is somewhere else, which is inside another asset of the same type. One that was kept as a guess stays a guess until a run sends it or can read all it could be in.
+		holder, holderType := part.Under, typeOf(part.Under)
+		if under != "" {
+			holder = under
 		}
-		holderType := typeOf(part.Under)
-		if part.Type != "" {
-			// Somewhere else is inside another asset of the same type as the one the part is under. Later runs with this part come to the same answer, so nothing has to be remembered.
-			maybe = append(maybe, below(children, slices.DeleteFunc(ofType(unsent, part.Type), func(m string) bool {
-				return slices.ContainsFunc(below(holders, []string{m})[1:], func(h string) bool { return typeOf(h) == holderType })
-			}))...)
-		} else if isNew[holderType] {
-			// This run is the first to tell what is inside assets of this type, so the ones it did not send may be in this one. The next run has to know that, since by then the type is no longer new.
-			if under == "" {
-				under = part.Under
-			}
-			var tops []string
-			for _, m := range unsent {
-				if stored[m] != nil && typeOf(m) != holderType && !slices.ContainsFunc(before[m], func(h string) bool { return !sent[h] }) {
-					tops = append(tops, m)
-					k.places[placeKey(under, m)] = true
+		outer := insideType(holder, holderType)
+		var maybe []string
+		for _, a := range unsentIn(holderType) {
+			if !links.guesses[a.mrn] {
+				// A folder that is new inside a folder may hold what was only known to be in the outer one.
+				fromOuter := len(a.in) > 0 && !known[holder]
+				if slices.ContainsFunc(a.in, func(h string) bool { return h != holder && (!fromOuter || !slices.Contains(outer, h)) }) {
+					continue
+				}
+				if part.Type == "" && told[holderType] && !fromOuter && (under != "" || len(before[a.mrn]) > 0) {
+					continue
+				}
+				if a.sameType && len(outer) == 0 {
+					continue
 				}
 			}
-			maybe = append(maybe, below(children, tops)...)
+			maybe = append(maybe, a.mrn)
 		}
-		keep(part.Reason, maybe, false)
+		if part.Type != "" {
+			maybe = ofType(maybe, part.Type)
+		}
+		keep(part.Reason, below(children, maybe), false)
+		for _, m := range maybe {
+			if k.assets[m] {
+				k.places[guessPrefix+m] = true
+			}
+		}
+	}
+	// The next run may name the part in another way. So every kept asset is a guess from now on when a type may hold it and nothing says so: this run is the first to tell what that type holds, or earlier runs told and this one does not, as when a setting shows namespaces or hides them.
+	for m := range links.guesses {
+		if k.assets[m] {
+			k.places[guessPrefix+m] = true
+		}
+	}
+	tellsNow := map[string]bool{}
+	for _, l := range links.now {
+		if l.kind == containsEdge {
+			tellsNow[typeOf(l.source)] = true
+		}
+	}
+	// outerTypes are the types that the assets of a type sit inside, such as a cluster for a node, which can't be inside one in turn.
+	outerTypes := map[string]map[string]bool{}
+	for h := range children {
+		if t := typeOf(h); told[t] != tellsNow[t] {
+			if outerTypes[t] == nil {
+				outerTypes[t] = map[string]bool{t: true}
+			}
+			for _, o := range below(holders, []string{h}) {
+				outerTypes[t][typeOf(o)] = true
+			}
+		}
+	}
+	for holderType, outer := range outerTypes {
+		for m := range k.assets {
+			if !outer[typeOf(m)] && len(insideType(m, holderType)) == 0 {
+				k.places[guessPrefix+m] = true
+			}
+		}
+	}
+	// What is known to be in one part is not offered as a guess for another.
+	for m := range k.assets {
+		if slices.ContainsFunc(reasons, func(r string) bool { return keptFor[r][m] }) {
+			for _, r := range reasons {
+				if !keptFor[r][m] {
+					delete(keptFor[r], m)
+				}
+			}
+		}
 	}
 	k.rememberPlaces(links, sent)
 
@@ -250,30 +325,6 @@ func parseLinkKey(key string) (kind, source, target string, ok bool) {
 func typeOf(m string) string {
 	parsed, _ := mrn.ParseMRN(m)
 	return parsed.Type
-}
-
-// newHolders lists the asset types this run sends for the first time, or sends for the first time with something inside, such as namespaces once a setting turns them on.
-func newHolders(links runLinks, known, sent map[string]bool) map[string]bool {
-	existed, held, out := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for m := range known {
-		existed[typeOf(m)] = true
-	}
-	for _, l := range slices.Concat(links.before, links.places) {
-		if l.kind == containsEdge {
-			held[typeOf(l.source)] = true
-		}
-	}
-	for m := range sent {
-		if !existed[typeOf(m)] {
-			out[typeOf(m)] = true
-		}
-	}
-	for _, l := range links.now {
-		if l.kind == containsEdge && !held[typeOf(l.source)] {
-			out[typeOf(l.source)] = true
-		}
-	}
-	return out
 }
 
 // leftHolders lists the holders an asset is no longer in, given the ones it had before and the ones the run found. Shared storage is inside every machine and a guest is inside both its node and its pool, so an asset left a holder only when that was its only one of the type and it has a new one of the same type.
@@ -376,19 +427,25 @@ func notReadWarning(reason string, kept map[string]bool) string {
 
 type runLink struct{ kind, source, target string }
 
-// runLinks are the links of the baseline, the places it remembers and the links of this run.
-type runLinks struct{ before, places, now []runLink }
+// runLinks are the links of the baseline, the places it remembers, the links of this run and the assets that were kept as a guess.
+type runLinks struct {
+	before, places, now []runLink
+	guesses             map[string]bool
+}
 
 // baselineLinks reads the links of the baseline and of this run with the MRN each end has today, and resolves the MRNs the baseline's documents name along with them.
 func (s *service) baselineLinks(ctx context.Context, baseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, k *keptParts) (runLinks, error) {
 	var out runLinks
 	var ends []string
+	var guesses []string
 	for key, cp := range baseline {
 		if cp.Operation == StatusDeleted {
 			continue
 		}
 		if _, assetMRN, ok := parseDocumentationCheckpointKey(key); ok {
 			ends = append(ends, assetMRN)
+		} else if guess, found := strings.CutPrefix(key, guessPrefix); found {
+			guesses, ends = append(guesses, guess), append(ends, guess)
 		} else if kind, source, target, ok := parseLinkKey(key); ok {
 			if cp.EntityType == placeEntity {
 				out.places = append(out.places, runLink{kind, source, target})
@@ -419,6 +476,10 @@ func (s *service) baselineLinks(ctx context.Context, baseline map[string]*plugin
 		for i, l := range links {
 			links[i].source, links[i].target = k.resolved[l.source], k.resolved[l.target]
 		}
+	}
+	out.guesses = make(map[string]bool, len(guesses))
+	for _, g := range guesses {
+		out.guesses[k.resolved[g]] = true
 	}
 	return out, nil
 }

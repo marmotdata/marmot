@@ -340,13 +340,17 @@ func (m *model) run(pipe string) {
 		before[e] = true
 	}
 	// placed says earlier runs told which node an asset is on, or that it is not on one.
-	placed := map[string]bool{}
+	placed, told := map[string]bool{}, false
+	for e := range p.edges {
+		told = told || strings.HasPrefix(e[0], "node/")
+	}
 	for a := range p.speaks {
-		top := a
+		top, onNode := a, strings.HasPrefix(a, "node/")
 		for p.holder[top] != "" {
 			top = p.holder[top]
+			onNode = onNode || strings.HasPrefix(top, "node/")
 		}
-		placed[a] = !strings.HasPrefix(top, "vm/") && !strings.HasPrefix(top, "disk/") && a != w.storage
+		placed[a] = onNode || (told && !strings.HasPrefix(top, "vm/") && !strings.HasPrefix(top, "disk/") && a != w.storage)
 	}
 	for a, h := range sentHolder {
 		p.holder[a] = h
@@ -369,7 +373,7 @@ func (m *model) run(pipe string) {
 	}
 	// Where nothing ever said where an asset is, it has to stay while it is there and could not be read, and may stay while anything could not.
 	maybe := map[string]bool{}
-	if p.wasFlat && len(parts) > 0 {
+	if (p.wasFlat || !told || len(p.guessed) > 0) && len(parts) > 0 {
 		off := func(v string) bool { return noGuests || w.off[w.vms[v]] }
 		there := map[string]bool{}
 		found, err := m.e.pool.Query(context.Background(), "SELECT mrn FROM assets WHERE NOT is_stub")

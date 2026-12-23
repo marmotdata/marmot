@@ -495,3 +495,25 @@ func TestANewNodeThatIsOffKeepsNothingElse(t *testing.T) {
 	assert.ElementsMatch(t, []string{at("node/b"), at("vm/1"), at("pool/p")}, r.StaleEntitiesRemoved)
 	assert.Equal(t, []string{"The node c is off."}, r.Warnings)
 }
+
+// Marmot never learned which namespace holds pod y1. Keeping it for the whole of x in one run does not tell that it is in x.
+func TestAnAssetKeptAsAGuessIsNotTakenForPlaced(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"cluster/c", "pod/x1", "pod/y1"}))
+	noPodsOfY := NotReadInput{Under: at("namespace/y"), Type: "pod", Reason: "The pods of y can't be read."}
+	e.ok(t, things([]string{"cluster/c", "namespace/y"}, [2]string{"cluster/c", "namespace/y"}), NotReadInput{Under: at("namespace/x"), Reason: "x can't be read."}, noPodsOfY)
+	assert.True(t, e.has(t, at("pod/y1")), "both were unread")
+	e.ok(t, things([]string{"cluster/c", "namespace/x", "namespace/y", "pod/x1"}, [2]string{"cluster/c", "namespace/x"}, [2]string{"cluster/c", "namespace/y"}, [2]string{"namespace/x", "pod/x1"}), noPodsOfY)
+	assert.True(t, e.has(t, at("pod/y1")), "the pods of y have been unread ever since")
+}
+
+// The pods of x can't be read in the run that first shows namespaces, and x itself can't be read in the next.
+func TestAnAssetKeptAsAGuessStaysWhenItsHolderIsUnreadNext(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"cluster/c", "pod/x1"}))
+	e.ok(t, things([]string{"cluster/c", "namespace/x", "namespace/y"}, [2]string{"cluster/c", "namespace/x"}, [2]string{"cluster/c", "namespace/y"}),
+		NotReadInput{Under: at("namespace/x"), Type: "pod", Reason: "The pods of x can't be read."})
+	assert.True(t, e.has(t, at("pod/x1")))
+	e.ok(t, things([]string{"cluster/c", "namespace/y"}, [2]string{"cluster/c", "namespace/y"}), NotReadInput{Under: at("namespace/x"), Reason: "x can't be read."})
+	assert.True(t, e.has(t, at("pod/x1")), "no run could read it since")
+}
