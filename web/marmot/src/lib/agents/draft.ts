@@ -118,6 +118,11 @@ export interface AgentDraft {
 	limits: Record<LimitKey, string>;
 	/** The model connection it runs on; empty is the default for agents. */
 	modelConnectionId: string;
+	/** What the form does not show yet of the models it uses, kept so that saving does not remove it. */
+	kept: Pick<
+		AgentInput,
+		'planning_model_connection_id' | 'fallback_model_connection_id' | 'monthly_budget_usd'
+	>;
 	/** Who is told about each run; null is the agent's owner. */
 	reportsTo: ReportsTo | null;
 	/** Not saved: what the server said has to be switched on first. */
@@ -203,6 +208,7 @@ export function emptyDraft(): AgentDraft {
 		serviceAccountId: '',
 		limits: blankLimits(),
 		modelConnectionId: '',
+		kept: {},
 		reportsTo: null,
 		needs: []
 	};
@@ -229,6 +235,9 @@ type AgentDefinition = Pick<
 	| 'limits'
 	| 'actions'
 	| 'model_connection_id'
+	| 'planning_model_connection_id'
+	| 'fallback_model_connection_id'
+	| 'monthly_budget_usd'
 	| 'reports_to'
 	| 'needs_switching_on'
 >;
@@ -281,6 +290,11 @@ export function draftFromAgent(agent: AgentDefinition): AgentDraft {
 		serviceAccountId: agent.run_as?.type === 'service_account' ? agent.run_as.id : '',
 		limits,
 		modelConnectionId: agent.model_connection_id ?? '',
+		kept: {
+			planning_model_connection_id: agent.planning_model_connection_id,
+			fallback_model_connection_id: agent.fallback_model_connection_id,
+			monthly_budget_usd: agent.monthly_budget_usd
+		},
 		reportsTo: agent.reports_to ?? null,
 		needs: agent.needs_switching_on ?? []
 	};
@@ -620,6 +634,7 @@ export function inputFromDraft(draft: AgentDraft): AgentInput {
 		sources: [...draft.sources],
 		limits,
 		...(draft.modelConnectionId ? { model_connection_id: draft.modelConnectionId } : {}),
+		...draft.kept,
 		...(draft.reportsTo
 			? { reports_to: { type: draft.reportsTo.type, id: draft.reportsTo.id } }
 			: {}),

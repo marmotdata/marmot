@@ -213,7 +213,7 @@ type Draft struct {
 	// RunsOn is that connection as it is now, and absent when there is none to run on. Model is the one that wrote the draft.
 	RunsOn *DraftModel `json:"runs_on,omitempty"`
 	// PlansOn is the connection that would decide on its changes, absent when it asks for none or RunsOn decides.
-	PlansOn *DraftModel `json:"-"`
+	PlansOn *DraftModel `json:"plans_on,omitempty"`
 	// ReportsTo is the team or channel the person said the results are for. Absent is the person themselves.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// NeedsSwitchingOn is every tool and event it uses that is switched off, worked out when the draft is read. Saving the task switches none of them on.

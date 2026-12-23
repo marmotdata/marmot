@@ -355,6 +355,13 @@ export interface Agent {
 	model_connection_id?: string;
 	/** The name of the connection a run would use now; empty when there is none. */
 	model?: string;
+	/** The connection that decides on the changes a run asks for, and the one that takes over when its model fails, each with its name. */
+	planning_model_connection_id?: string;
+	planning_model?: string;
+	fallback_model_connection_id?: string;
+	fallback_model?: string;
+	/** The most its runs may spend on models in a calendar month, in UTC. */
+	monthly_budget_usd?: number;
 	/** Who is told when a run finishes; left out, its owner. */
 	reports_to?: ReportsTo;
 	/** Whoever saved it was told that it posts what starts it to its channel. Without it such a result stays in Marmot. */
@@ -400,6 +407,10 @@ export interface AgentInput {
 	limits: AgentLimits;
 	/** Left out, the agent runs on the default model for agents. */
 	model_connection_id?: string;
+	/** Left out, they are removed: see Agent. */
+	planning_model_connection_id?: string;
+	fallback_model_connection_id?: string;
+	monthly_budget_usd?: number;
 	/** Left out, its owner is told. */
 	reports_to?: Pick<ReportsTo, 'type' | 'id'>;
 	/** The person was told, before saving, that it posts what starts it to its channel: see postsReceived. */

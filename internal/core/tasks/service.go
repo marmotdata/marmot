@@ -334,18 +334,27 @@ func (s *Service) resolveModels(ctx context.Context, t *Task) (*modelconn.Resolv
 	return m, nil
 }
 
-// withModels fills in the name of the connection each task would run on now.
+// withModels fills in the name of the connection each task would run on now, and of the others it names.
 func (s *Service) withModels(ctx context.Context, list []*Task) {
 	names := map[string]string{}
-	for _, t := range list {
-		name, ok := names[t.ModelConnectionID]
+	name := func(id string) string {
+		n, ok := names[id]
 		if !ok {
-			if m, err := s.resolveModel(ctx, t.ModelConnectionID); err == nil {
-				name = m.Connection.Name
+			if m, err := s.resolveModel(ctx, id); err == nil {
+				n = m.Connection.Name
 			}
-			names[t.ModelConnectionID] = name
+			names[id] = n
 		}
-		t.Model = name
+		return n
+	}
+	for _, t := range list {
+		t.Model = name(t.ModelConnectionID)
+		if t.PlanningModelConnectionID != "" {
+			t.PlanningModel = name(t.PlanningModelConnectionID)
+		}
+		if t.FallbackModelConnectionID != "" {
+			t.FallbackModel = name(t.FallbackModelConnectionID)
+		}
 	}
 }
 
@@ -503,6 +512,11 @@ func (s *Service) GetWithResult(ctx context.Context, id string, viewer auth.Prin
 	}
 	if viewer == nil {
 		return t, nil
+	}
+	if s.access.MayRead(ctx, viewer, t) {
+		if err := s.withMonth(ctx, t); err != nil {
+			return nil, err
+		}
 	}
 	latest, err := s.store.latestResult(ctx, id)
 	if err != nil {
@@ -1079,6 +1093,12 @@ func (s *Service) GetRun(ctx context.Context, id string, viewer auth.Principal) 
 	}
 	if full {
 		if r.Steps, err = s.store.listSteps(ctx, r.ID); err != nil {
+			return nil, err
+		}
+		if r.FinishedAt != nil {
+			r.HeldClass, r.HeldWhy = r.Held.Class.Known(), r.Held.Why
+		}
+		if r.Models, err = s.usage.Models(ctx, modelusage.Filter{RunID: r.ID}); err != nil {
 			return nil, err
 		}
 	}

@@ -75,6 +75,11 @@ type ListTasksParams struct {
 	// Only agents the person asking owns or last saved, and those that run as them
 	Mine *bool
 
+	// Model.
+	//
+	// Only agents that name this model connection, to run on, to decide on changes or to fall back to
+	Model *string
+
 	// Offset.
 	//
 	// Skip this many
@@ -203,6 +208,17 @@ func (o *ListTasksParams) SetMine(mine *bool) {
 	o.Mine = mine
 }
 
+// WithModel adds the model to the list tasks params.
+func (o *ListTasksParams) WithModel(model *string) *ListTasksParams {
+	o.SetModel(model)
+	return o
+}
+
+// SetModel adds the model to the list tasks params.
+func (o *ListTasksParams) SetModel(model *string) {
+	o.Model = model
+}
+
 // WithOffset adds the offset to the list tasks params.
 func (o *ListTasksParams) WithOffset(offset *int64) *ListTasksParams {
 	o.SetOffset(offset)
@@ -305,6 +321,23 @@ func (o *ListTasksParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Reg
 		if qMine != "" {
 
 			if err := r.SetQueryParam("mine", qMine); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.Model != nil {
+
+		// query param model
+		var qrModel string
+
+		if o.Model != nil {
+			qrModel = *o.Model
+		}
+		qModel := qrModel
+		if qModel != "" {
+
+			if err := r.SetQueryParam("model", qModel); err != nil {
 				return err
 			}
 		}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/modelusage"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -139,10 +140,12 @@ type ListFilter struct {
 	Search  string
 	Owner   *Owner
 	Trigger string
-	State   string
-	Sort    string
-	Limit   int
-	Offset  int
+	// Model keeps tasks that name this connection, whether to run on, to decide on changes or to fall back to. Those that follow a default do not name one.
+	Model  string
+	State  string
+	Sort   string
+	Limit  int
+	Offset int
 	// Repeating keeps tasks that run on their own (a schedule or catalog events) when true, and tasks that run once or when asked when false.
 	Repeating *bool
 	// Viewer adds the latest result, as an excerpt, of each task whose results they may read, so a list can show answers without opening every task. Nil leaves results out.
@@ -315,13 +318,18 @@ type Task struct {
 	// ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
 	// PlanningModelConnectionID is the connection that decides on the changes a run asks for. Empty follows the instance's default, and without one the run's own model decides.
-	PlanningModelConnectionID string `json:"-"`
+	PlanningModelConnectionID string `json:"planning_model_connection_id,omitempty"`
 	// FallbackModelConnectionID is the connection that takes over when the run's model fails. Empty is none, and there is no default.
-	FallbackModelConnectionID string `json:"-"`
-	// MonthlyBudgetUSD is the most its runs may spend on models in a calendar month, in UTC. Nil is no budget.
-	MonthlyBudgetUSD *float64 `json:"-"`
+	FallbackModelConnectionID string `json:"fallback_model_connection_id,omitempty"`
+	// MonthlyBudgetUSD is the most its runs may spend on models in a calendar month, in UTC. Left out is no budget.
+	MonthlyBudgetUSD *float64 `json:"monthly_budget_usd,omitempty" extensions:"x-nullable"`
+	// Month is what its runs used of models this month. Only on getTask, for callers who may read its results.
+	Month *Month `json:"month,omitempty"`
 	// Model is the name of the connection a run would use now, to show people. It is looked up on read and never saved, and is empty when there is none.
 	Model string `json:"model,omitempty"`
+	// PlanningModel and FallbackModel are the names of the connections those two ids name, empty when there is none or it is gone. Read only.
+	PlanningModel string `json:"planning_model,omitempty"`
+	FallbackModel string `json:"fallback_model,omitempty"`
 	// AssetID is the Agent asset that stands for the task in the catalog (see Mirror). Empty until it has been made.
 	AssetID string   `json:"asset_id,omitempty"`
 	Sources []string `json:"sources"`
@@ -361,10 +369,12 @@ type Input struct {
 	RunAsServiceAccountID string `json:"run_as_service_account_id"`
 	// ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
-	// PlanningModelConnectionID, FallbackModelConnectionID and MonthlyBudgetUSD are as in Task.
-	PlanningModelConnectionID string   `json:"-"`
-	FallbackModelConnectionID string   `json:"-"`
-	MonthlyBudgetUSD          *float64 `json:"-"`
+	// PlanningModelConnectionID picks the connection that decides on the changes a run asks for; empty follows the instance's default, and without one the run's own model decides.
+	PlanningModelConnectionID string `json:"planning_model_connection_id,omitempty"`
+	// FallbackModelConnectionID picks the connection that takes over when the run's model fails; empty is none.
+	FallbackModelConnectionID string `json:"fallback_model_connection_id,omitempty"`
+	// MonthlyBudgetUSD is the most the task's runs may spend on models in a calendar month, in UTC. It needs a price for every model the task may use. Left out is no budget.
+	MonthlyBudgetUSD *float64 `json:"monthly_budget_usd,omitempty" extensions:"x-nullable"`
 	// ReportsTo picks the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Left out, it is the task's owner.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// PostsReceived says that the person saving a task that is started by text from outside Marmot (a webhook, an alert, a plugin's event, a pipeline that failed) knows it is posted to the channel in ReportsTo. Left out, a task keeps what it had while its owner, what starts it and the channel stay the same.
@@ -447,6 +457,12 @@ type Run struct {
 	// Result and Steps carry data the task read, so they are only returned to callers who may read task results.
 	Result *agent.Result `json:"result,omitempty"`
 	Steps  []Step        `json:"steps,omitempty"`
+
+	// Models tells what the run used apart by the part of the work and the model. Only on getTaskRun, for callers who may read its result.
+	Models []modelusage.ModelTotal `json:"models,omitempty"`
+	// HeldClass is how sensitive what the run was told is, and HeldWhy names what made it so. Only on getTaskRun once the run ended, for callers who may read its result.
+	HeldClass sensitivity.Class `json:"held_class,omitempty" swaggertype:"string" enums:"clean,untraced,unknown,sensitive"`
+	HeldWhy   string            `json:"held_why,omitempty"`
 
 	// Held is what the run's context held when it ended, which is as much as its result may hold. The zero value is a run nobody recorded that of, and counts as unknown.
 	Held sensitivity.Held `json:"-"`

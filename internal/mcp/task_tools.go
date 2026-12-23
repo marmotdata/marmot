@@ -29,6 +29,7 @@ type TaskService interface {
 	ListRuns(ctx context.Context, taskID string, f tasks.RunFilter, viewer auth.Principal) ([]*tasks.Run, int, tasks.RunCounts, error)
 	GetRun(ctx context.Context, id string, viewer auth.Principal) (*tasks.Run, error)
 	Get(ctx context.Context, id string) (*tasks.Task, error)
+	GetWithResult(ctx context.Context, id string, viewer auth.Principal) (*tasks.Task, error)
 	Readable(ctx context.Context, viewer auth.Principal, id string) (*tasks.Task, bool, error)
 }
 
@@ -615,6 +616,25 @@ func startedBy(trigger string) string {
 	return oneLine(trigger)
 }
 
+// spentWords says what an agent's runs cost this month, empty when they made no calls or the caller may not know. Tokens with no price are said apart, since they are not a cost of zero.
+func spentWords(m *tasks.Month) string {
+	if m == nil || m.Calls == 0 {
+		return ""
+	}
+	var parts []string
+	if m.CostUSD != nil {
+		parts = append(parts, fmt.Sprintf("$%.2f", *m.CostUSD))
+	}
+	if m.UnpricedTokens > 0 {
+		parts = append(parts, fmt.Sprintf("%d tokens on models with no price", m.UnpricedTokens))
+	}
+	out := strings.Join(parts, " and ")
+	if m.OverUntil != nil {
+		out += ", which is its whole budget: it runs again from " + m.OverUntil.UTC().Format("2006-01-02") + ", or once the budget is raised"
+	}
+	return out
+}
+
 // agentItem is what fetch says of an agent: what it is told to do, when it runs, who it acts as and what it found, or nil when there is no such agent or the caller may not see agents. ref is an id, or an exact name.
 func (tc *ToolContext) agentItem(ctx context.Context, ref string) (*FetchedItem, error) {
 	if tc.tasks == nil {
@@ -631,7 +651,7 @@ func (tc *ToolContext) agentItem(ctx context.Context, ref string) (*FetchedItem,
 		}
 		ref = found.ID
 	}
-	task, err := t.svc.Get(ctx, ref)
+	task, err := t.svc.GetWithResult(ctx, ref, tc.principal)
 	if errors.Is(err, tasks.ErrNotFound) {
 		return nil, nil
 	}
@@ -662,6 +682,12 @@ func (tc *ToolContext) agentItem(ctx context.Context, ref string) (*FetchedItem,
 	}
 	line("Acts as", oneLine(task.RunAs.Name))
 	line("Model", oneLine(task.Model))
+	line("Model that decides on changes", oneLine(task.PlanningModel))
+	line("Model when that one fails", oneLine(task.FallbackModel))
+	if b := task.MonthlyBudgetUSD; b != nil {
+		line("Budget for models", fmt.Sprintf("$%.2f a month", *b))
+	}
+	line("Spent on models this month", spentWords(task.Month))
 	line("May query", oneLine(strings.Join(task.Sources, ", ")))
 	var tools []string
 	for _, a := range task.Actions {

@@ -24,18 +24,19 @@ const (
 
 // Total is what a number of calls used and cost together.
 type Total struct {
-	Calls            int64
-	InputTokens      int64
-	OutputTokens     int64
-	CacheReadTokens  int64
-	CacheWriteTokens int64
-	// CostUSD is the known part of the cost, nil when no call had a price.
-	CostUSD *float64
-	// UnpricedTokens are the input and output tokens of the calls that had no price, which CostUSD leaves out.
-	UnpricedTokens int64
-	// CostStatus is StatusUnknown when any part of the cost is, else StatusEstimated when any part is, else StatusActual. It is empty when there were no calls.
-	CostStatus string
-}
+	Calls int64 `json:"calls"`
+	// InputTokens counts those read from the prompt cache and written to it too.
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+	// CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.
+	CostUSD *float64 `json:"cost_usd,omitempty" extensions:"x-nullable"`
+	// UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.
+	UnpricedTokens int64 `json:"unpriced_tokens"`
+	// CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.
+	CostStatus string `json:"cost_status,omitempty" enums:"actual,estimated,unknown"`
+} // @name ModelUsageTotal
 
 const totalColumns = `COALESCE(SUM(calls), 0)::bigint, COALESCE(SUM(input_tokens), 0)::bigint, COALESCE(SUM(output_tokens), 0)::bigint,
 	COALESCE(SUM(cache_read_tokens), 0)::bigint, COALESCE(SUM(cache_write_tokens), 0)::bigint,
@@ -126,16 +127,17 @@ func (l *Ledger) TotalsBy(ctx context.Context, key Key, f Filter) (map[string]To
 	return out, rows.Err()
 }
 
-// ModelTotal is what one connection used in one slot.
+// ModelTotal is what one connection used for one part of the work.
 type ModelTotal struct {
-	Slot         string
-	ConnectionID string
+	// Slot is run for the model the work began on, planning for the one that decides on changes, fallback for the one that took over when another failed, and sensitive for the one that went on where data marked sensitive may go.
+	Slot         string `json:"slot" enums:"run,planning,fallback,sensitive"`
+	ConnectionID string `json:"connection_id"`
 	// Name, Location and Model are as they were at the last call.
-	Name     string
-	Location string
-	Model    string
+	Name     string `json:"name"`
+	Location string `json:"location" enums:"local,private,external"`
+	Model    string `json:"model"`
 	Total
-}
+} // @name ModelSlotUsage
 
 // Models tells what f matches apart by slot and connection, in the order each was first used, which is which model did what in a run or for an agent.
 func (l *Ledger) Models(ctx context.Context, f Filter) ([]ModelTotal, error) {

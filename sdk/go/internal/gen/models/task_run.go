@@ -4,6 +4,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"strconv"
 
@@ -34,6 +35,13 @@ type TaskRun struct {
 	// finished at
 	FinishedAt string `json:"finished_at,omitempty"`
 
+	// HeldClass is how sensitive what the run was told is, and HeldWhy names what made it so. Only on getTaskRun once the run ended, for callers who may read its result.
+	// Enum: ["clean","untraced","unknown","sensitive"]
+	HeldClass string `json:"held_class,omitempty"`
+
+	// held why
+	HeldWhy string `json:"held_why,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
 
@@ -48,6 +56,9 @@ type TaskRun struct {
 
 	// model connection name
 	ModelConnectionName string `json:"model_connection_name,omitempty"`
+
+	// Models tells what the run used apart by the part of the work and the model. Only on getTaskRun, for callers who may read its result.
+	Models []*ModelSlotUsage `json:"models"`
 
 	// Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.
 	Outcome string `json:"outcome,omitempty"`
@@ -95,7 +106,15 @@ type TaskRun struct {
 func (m *TaskRun) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateHeldClass(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateKnowledge(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateModels(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -121,6 +140,54 @@ func (m *TaskRun) Validate(formats strfmt.Registry) error {
 	return nil
 }
 
+var taskRunTypeHeldClassPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["clean","untraced","unknown","sensitive"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		taskRunTypeHeldClassPropEnum = append(taskRunTypeHeldClassPropEnum, v)
+	}
+}
+
+const (
+
+	// TaskRunHeldClassClean captures enum value "clean"
+	TaskRunHeldClassClean string = "clean"
+
+	// TaskRunHeldClassUntraced captures enum value "untraced"
+	TaskRunHeldClassUntraced string = "untraced"
+
+	// TaskRunHeldClassUnknown captures enum value "unknown"
+	TaskRunHeldClassUnknown string = "unknown"
+
+	// TaskRunHeldClassSensitive captures enum value "sensitive"
+	TaskRunHeldClassSensitive string = "sensitive"
+)
+
+// prop value enum
+func (m *TaskRun) validateHeldClassEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, taskRunTypeHeldClassPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *TaskRun) validateHeldClass(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.HeldClass) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateHeldClassEnum("held_class", "body", m.HeldClass); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func (m *TaskRun) validateKnowledge(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Knowledge) { // not required
 		return nil
@@ -140,6 +207,36 @@ func (m *TaskRun) validateKnowledge(formats strfmt.Registry) error {
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("knowledge" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *TaskRun) validateModels(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Models) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Models); i++ {
+		if m.Models[i] == nil {
+			return validate.Required("models"+"."+strconv.Itoa(i), "body", m.Models[i])
+		}
+
+		if m.Models[i] != nil {
+			if err := m.Models[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("models" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("models" + "." + strconv.Itoa(i))
 				}
 
 				return err
@@ -243,6 +340,10 @@ func (m *TaskRun) ContextValidate(ctx context.Context, formats strfmt.Registry) 
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateModels(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateResult(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -283,6 +384,35 @@ func (m *TaskRun) contextValidateKnowledge(ctx context.Context, formats strfmt.R
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("knowledge" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *TaskRun) contextValidateModels(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Models); i++ {
+
+		if m.Models[i] != nil {
+
+			if typeutils.IsZero(m.Models[i]) { // not required
+				continue
+			}
+
+			if err := m.Models[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("models" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("models" + "." + strconv.Itoa(i))
 				}
 
 				return err

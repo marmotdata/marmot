@@ -17,10 +17,14 @@ import (
 
 // Month is what the runs of a task used in a calendar month, in UTC.
 type Month struct {
+	// Month is such as 2026-12.
+	Month string `json:"month"`
 	modelusage.Total
-	// OverUntil is when it may run again once its budget is spent, nil while it is not.
-	OverUntil *time.Time
-}
+	// OverUntil is when it may run again now that its budget is spent, and left out while it is not. Raising the budget lets it run at once.
+	OverUntil *time.Time `json:"over_until,omitempty"`
+	// Models tells the use apart by the part of the work and the model.
+	Models []modelusage.ModelTotal `json:"models"`
+} // @name TaskMonth
 
 // ThisMonth is what t used so far this month and whether that is all of its budget.
 func (s *Service) ThisMonth(ctx context.Context, t *Task) (Month, error) {
@@ -29,12 +33,25 @@ func (s *Service) ThisMonth(ctx context.Context, t *Task) (Month, error) {
 	if err != nil {
 		return Month{}, err
 	}
-	out := Month{Total: total}
+	out := Month{Month: start.Format("2006-01"), Total: total}
 	if t.MonthlyBudgetUSD != nil && total.CostUSD != nil && *total.CostUSD >= *t.MonthlyBudgetUSD {
 		until := start.AddDate(0, 1, 0)
 		out.OverUntil = &until
 	}
 	return out, nil
+}
+
+// withMonth adds what t used this month, by model.
+func (s *Service) withMonth(ctx context.Context, t *Task) error {
+	m, err := s.ThisMonth(ctx, t)
+	if err != nil {
+		return err
+	}
+	if m.Models, err = s.usage.Models(ctx, modelusage.Filter{TaskID: t.ID, Month: monthStart(s.now())}); err != nil {
+		return err
+	}
+	t.Month = &m
+	return nil
 }
 
 // checkBudget refuses a run of a task that has spent its budget. One that has less left than a call may cost starts, and the gate ends it.

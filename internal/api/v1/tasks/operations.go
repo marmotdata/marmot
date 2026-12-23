@@ -154,6 +154,7 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 // @Param search query string false "Only agents with this in their name or description"
 // @Param mine query bool false "Only agents the person asking owns or last saved, and those that run as them"
 // @Param trigger query string false "once, schedule, event or manual"
+// @Param model query string false "Only agents that name this model connection, to run on, to decide on changes or to fall back to"
 // @Param repeating query bool false "true for agents that run on their own, false for those that run once or when asked"
 // @Param state query string false "active, paused, running (a run waiting or under way) or attention (the last run failed, or Marmot paused it)"
 // @Param sort query string false "name, recent (latest run first) or attention (what needs someone first)" default(name)
@@ -170,7 +171,7 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := core.ListFilter{
-		Search: q.Get("search"), Trigger: q.Get("trigger"), State: q.Get("state"), Sort: q.Get("sort"), Viewer: principal(r),
+		Search: q.Get("search"), Trigger: q.Get("trigger"), Model: q.Get("model"), State: q.Get("state"), Sort: q.Get("sort"), Viewer: principal(r),
 		Limit: common.ParseLimit(q.Get("limit"), tasksPage, maxPage), Offset: common.ParseOffset(q.Get("offset")),
 	}
 	repeating, set, ok := flag(w, r, "repeating")

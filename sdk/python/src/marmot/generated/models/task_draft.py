@@ -56,6 +56,10 @@ class TaskDraft(BaseModel):
         default=None,
         description="NeedsSwitchingOn is every tool and event it uses that is switched off, worked out when the draft is read. Saving the task switches none of them on.",
     )
+    plans_on: TaskDraftModel | None = Field(
+        default=None,
+        description="PlansOn is the connection that would decide on its changes, absent when it asks for none or RunsOn decides.",
+    )
     prompt: StrictStr | None = None
     questions: list[TaskDraftQuestion] | None = None
     reads: list[TaskDraftAction] | None = Field(
@@ -92,6 +96,7 @@ class TaskDraft(BaseModel):
         "model_warning",
         "name",
         "needs_switching_on",
+        "plans_on",
         "prompt",
         "questions",
         "reads",
@@ -151,6 +156,9 @@ class TaskDraft(BaseModel):
                     else None
                 )
             _dict["needs_switching_on"] = _items
+        # override the default output from pydantic by calling `to_dict()` of plans_on
+        if self.plans_on:
+            _dict["plans_on"] = self.plans_on.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in questions (list)
         _items = []
         if self.questions:
@@ -202,6 +210,9 @@ class TaskDraft(BaseModel):
                     TaskSwitchOn.from_dict(_item) for _item in obj["needs_switching_on"]
                 ]
                 if obj.get("needs_switching_on") is not None
+                else None,
+                "plans_on": TaskDraftModel.from_dict(obj["plans_on"])
+                if obj.get("plans_on") is not None
                 else None,
                 "prompt": obj.get("prompt"),
                 "questions": [TaskDraftQuestion.from_dict(_item) for _item in obj["questions"]]

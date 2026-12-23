@@ -419,3 +419,17 @@ test('an agent that posts what others send says so, and saving it says it was to
 	draft.reportsTo = { type: 'channel', id: 'c' };
 	assert.equal(inputFromDraft(draft).posts_received, true);
 });
+
+test('saving an agent keeps the models and the budget the form does not show', async () => {
+	const { draftFromAgent } = await import('./draft.ts');
+	const models = {
+		planning_model_connection_id: 'big',
+		fallback_model_connection_id: 'spare',
+		monthly_budget_usd: 5
+	};
+	const agent = { name: 'a', prompt: 'p', enabled: true, trigger: { type: 'manual' } } as Agent;
+	const saved = inputFromDraft(draftFromAgent({ ...agent, ...models }));
+	assert.deepEqual({ ...saved, ...models }, saved);
+	const without = JSON.parse(JSON.stringify(inputFromDraft(draftFromAgent(agent))));
+	for (const key of Object.keys(models)) assert.ok(!(key in without), key);
+});

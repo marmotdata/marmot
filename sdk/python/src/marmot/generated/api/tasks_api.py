@@ -6186,6 +6186,12 @@ class TasksApi:
         trigger: Annotated[
             StrictStr | None, Field(description="once, schedule, event or manual")
         ] = None,
+        model: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only agents that name this model connection, to run on, to decide on changes or to fall back to"
+            ),
+        ] = None,
         repeating: Annotated[
             StrictBool | None,
             Field(
@@ -6226,6 +6232,8 @@ class TasksApi:
         :type mine: bool
         :param trigger: once, schedule, event or manual
         :type trigger: str
+        :param model: Only agents that name this model connection, to run on, to decide on changes or to fall back to
+        :type model: str
         :param repeating: true for agents that run on their own, false for those that run once or when asked
         :type repeating: bool
         :param state: active, paused, running (a run waiting or under way) or attention (the last run failed, or Marmot paused it)
@@ -6262,6 +6270,7 @@ class TasksApi:
             search=search,
             mine=mine,
             trigger=trigger,
+            model=model,
             repeating=repeating,
             state=state,
             sort=sort,
@@ -6304,6 +6313,12 @@ class TasksApi:
         trigger: Annotated[
             StrictStr | None, Field(description="once, schedule, event or manual")
         ] = None,
+        model: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only agents that name this model connection, to run on, to decide on changes or to fall back to"
+            ),
+        ] = None,
         repeating: Annotated[
             StrictBool | None,
             Field(
@@ -6344,6 +6359,8 @@ class TasksApi:
         :type mine: bool
         :param trigger: once, schedule, event or manual
         :type trigger: str
+        :param model: Only agents that name this model connection, to run on, to decide on changes or to fall back to
+        :type model: str
         :param repeating: true for agents that run on their own, false for those that run once or when asked
         :type repeating: bool
         :param state: active, paused, running (a run waiting or under way) or attention (the last run failed, or Marmot paused it)
@@ -6380,6 +6397,7 @@ class TasksApi:
             search=search,
             mine=mine,
             trigger=trigger,
+            model=model,
             repeating=repeating,
             state=state,
             sort=sort,
@@ -6422,6 +6440,12 @@ class TasksApi:
         trigger: Annotated[
             StrictStr | None, Field(description="once, schedule, event or manual")
         ] = None,
+        model: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only agents that name this model connection, to run on, to decide on changes or to fall back to"
+            ),
+        ] = None,
         repeating: Annotated[
             StrictBool | None,
             Field(
@@ -6462,6 +6486,8 @@ class TasksApi:
         :type mine: bool
         :param trigger: once, schedule, event or manual
         :type trigger: str
+        :param model: Only agents that name this model connection, to run on, to decide on changes or to fall back to
+        :type model: str
         :param repeating: true for agents that run on their own, false for those that run once or when asked
         :type repeating: bool
         :param state: active, paused, running (a run waiting or under way) or attention (the last run failed, or Marmot paused it)
@@ -6498,6 +6524,7 @@ class TasksApi:
             search=search,
             mine=mine,
             trigger=trigger,
+            model=model,
             repeating=repeating,
             state=state,
             sort=sort,
@@ -6535,6 +6562,12 @@ class TasksApi:
         ] = None,
         trigger: Annotated[
             StrictStr | None, Field(description="once, schedule, event or manual")
+        ] = None,
+        model: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only agents that name this model connection, to run on, to decide on changes or to fall back to"
+            ),
         ] = None,
         repeating: Annotated[
             StrictBool | None,
@@ -6576,6 +6609,7 @@ class TasksApi:
                 search=search,
                 mine=mine,
                 trigger=trigger,
+                model=model,
                 repeating=repeating,
                 state=state,
                 sort=sort,
@@ -6604,6 +6638,12 @@ class TasksApi:
         ] = None,
         trigger: Annotated[
             StrictStr | None, Field(description="once, schedule, event or manual")
+        ] = None,
+        model: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only agents that name this model connection, to run on, to decide on changes or to fall back to"
+            ),
         ] = None,
         repeating: Annotated[
             StrictBool | None,
@@ -6645,6 +6685,7 @@ class TasksApi:
                 search=search,
                 mine=mine,
                 trigger=trigger,
+                model=model,
                 repeating=repeating,
                 state=state,
                 sort=sort,
@@ -6673,6 +6714,12 @@ class TasksApi:
         ] = None,
         trigger: Annotated[
             StrictStr | None, Field(description="once, schedule, event or manual")
+        ] = None,
+        model: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only agents that name this model connection, to run on, to decide on changes or to fall back to"
+            ),
         ] = None,
         repeating: Annotated[
             StrictBool | None,
@@ -6714,6 +6761,7 @@ class TasksApi:
                 search=search,
                 mine=mine,
                 trigger=trigger,
+                model=model,
                 repeating=repeating,
                 state=state,
                 sort=sort,
@@ -6732,6 +6780,7 @@ class TasksApi:
         search,
         mine,
         trigger,
+        model,
         repeating,
         state,
         sort,
@@ -6764,6 +6813,9 @@ class TasksApi:
 
         if trigger is not None:
             _query_params.append(("trigger", trigger))
+
+        if model is not None:
+            _query_params.append(("model", model))
 
         if repeating is not None:
             _query_params.append(("repeating", repeating))

@@ -287,13 +287,13 @@ type model struct {
 func (m *model) Resolve(_ context.Context, _ modelconn.Purpose, id string) (*modelconn.Resolved, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if id != "" {
+	if id != "" && id != "m" {
 		return nil, modelconn.ErrNotFound
 	}
 	if m.err != nil {
 		return nil, m.err
 	}
-	return &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "m", Name: "Scripted", Model: "scripted", ContextTokens: 200000}}, nil
+	return &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "m", Name: "Scripted", Model: "scripted", ContextTokens: 200000, InputPricePerMTok: new(1.0), OutputPricePerMTok: new(2.0)}}, nil
 }
 
 // Open is the model without the rule, for the assistant.

@@ -47,6 +47,8 @@ class TestTaskRunWithOptions(unittest.TestCase):
                 error_code = '',
                 excerpt = '',
                 finished_at = '',
+                held_class = 'clean',
+                held_why = '',
                 id = '',
                 knowledge = [
                     marmot.generated.models.task_knowledge_used.TaskKnowledgeUsed(
@@ -58,6 +60,22 @@ class TestTaskRunWithOptions(unittest.TestCase):
                 model = '',
                 model_connection_id = '',
                 model_connection_name = '',
+                models = [
+                    marmot.generated.models.model_slot_usage.ModelSlotUsage(
+                        cache_read_tokens = 56,
+                        cache_write_tokens = 56,
+                        calls = 56,
+                        connection_id = '',
+                        cost_status = 'actual',
+                        cost_usd = 1.337,
+                        input_tokens = 56,
+                        location = 'local',
+                        model = '',
+                        name = '',
+                        output_tokens = 56,
+                        slot = 'run',
+                        unpriced_tokens = 56, )
+                    ],
                 outcome = '',
                 requested_by = '',
                 result = marmot.generated.models.task_result.TaskResult(

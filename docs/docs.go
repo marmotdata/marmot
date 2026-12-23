@@ -18462,6 +18462,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "Only agents that name this model connection, to run on, to decide on changes or to fall back to",
+                        "name": "model",
+                        "in": "query"
+                    },
+                    {
                         "type": "boolean",
                         "description": "true for agents that run on their own, false for those that run once or when asked",
                         "name": "repeating",
@@ -29761,6 +29767,73 @@ const docTemplate = `{
                 }
             }
         },
+        "ModelSlotUsage": {
+            "type": "object",
+            "properties": {
+                "cache_read_tokens": {
+                    "type": "integer"
+                },
+                "cache_write_tokens": {
+                    "type": "integer"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "connection_id": {
+                    "type": "string"
+                },
+                "cost_status": {
+                    "description": "CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.",
+                    "type": "string",
+                    "enum": [
+                        "actual",
+                        "estimated",
+                        "unknown"
+                    ]
+                },
+                "cost_usd": {
+                    "description": "CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "input_tokens": {
+                    "description": "InputTokens counts those read from the prompt cache and written to it too.",
+                    "type": "integer"
+                },
+                "location": {
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
+                    ]
+                },
+                "model": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name, Location and Model are as they were at the last call.",
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "slot": {
+                    "description": "Slot is run for the model the work began on, planning for the one that decides on changes, fallback for the one that took over when another failed, and sensitive for the one that went on where data marked sensitive may go.",
+                    "type": "string",
+                    "enum": [
+                        "run",
+                        "planning",
+                        "fallback",
+                        "sensitive"
+                    ]
+                },
+                "unpriced_tokens": {
+                    "description": "UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.",
+                    "type": "integer"
+                }
+            }
+        },
         "ModelTestResult": {
             "type": "object",
             "properties": {
@@ -33404,6 +33477,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/TaskSwitchOn"
                     }
                 },
+                "plans_on": {
+                    "description": "PlansOn is the connection that would decide on its changes, absent when it asks for none or RunsOn decides.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskDraftModel"
+                        }
+                    ]
+                },
                 "prompt": {
                     "type": "string"
                 },
@@ -33822,6 +33903,10 @@ const docTemplate = `{
                 "enabled": {
                     "type": "boolean"
                 },
+                "fallback_model_connection_id": {
+                    "description": "FallbackModelConnectionID picks the connection that takes over when the run's model fails; empty is none.",
+                    "type": "string"
+                },
                 "limits": {
                     "$ref": "#/definitions/TaskLimits"
                 },
@@ -33829,8 +33914,17 @@ const docTemplate = `{
                     "description": "ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.",
                     "type": "string"
                 },
+                "monthly_budget_usd": {
+                    "description": "MonthlyBudgetUSD is the most the task's runs may spend on models in a calendar month, in UTC. It needs a price for every model the task may use. Left out is no budget.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "name": {
                     "description": "Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.",
+                    "type": "string"
+                },
+                "planning_model_connection_id": {
+                    "description": "PlanningModelConnectionID picks the connection that decides on the changes a run asks for; empty follows the instance's default, and without one the run's own model decides.",
                     "type": "string"
                 },
                 "posts_received": {
@@ -33947,6 +34041,60 @@ const docTemplate = `{
                     }
                 },
                 "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskMonth": {
+            "type": "object",
+            "properties": {
+                "cache_read_tokens": {
+                    "type": "integer"
+                },
+                "cache_write_tokens": {
+                    "type": "integer"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "cost_status": {
+                    "description": "CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.",
+                    "type": "string",
+                    "enum": [
+                        "actual",
+                        "estimated",
+                        "unknown"
+                    ]
+                },
+                "cost_usd": {
+                    "description": "CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "input_tokens": {
+                    "description": "InputTokens counts those read from the prompt cache and written to it too.",
+                    "type": "integer"
+                },
+                "models": {
+                    "description": "Models tells the use apart by the part of the work and the model.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ModelSlotUsage"
+                    }
+                },
+                "month": {
+                    "description": "Month is such as 2026-12.",
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "over_until": {
+                    "description": "OverUntil is when it may run again now that its budget is spent, and left out while it is not. Raising the budget lets it run at once.",
+                    "type": "string"
+                },
+                "unpriced_tokens": {
+                    "description": "UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.",
                     "type": "integer"
                 }
             }
@@ -34410,6 +34558,19 @@ const docTemplate = `{
                 "finished_at": {
                     "type": "string"
                 },
+                "held_class": {
+                    "description": "HeldClass is how sensitive what the run was told is, and HeldWhy names what made it so. Only on getTaskRun once the run ended, for callers who may read its result.",
+                    "type": "string",
+                    "enum": [
+                        "clean",
+                        "untraced",
+                        "unknown",
+                        "sensitive"
+                    ]
+                },
+                "held_why": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -34430,6 +34591,13 @@ const docTemplate = `{
                 },
                 "model_connection_name": {
                     "type": "string"
+                },
+                "models": {
+                    "description": "Models tells what the run used apart by the part of the work and the model. Only on getTaskRun, for callers who may read its result.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ModelSlotUsage"
+                    }
                 },
                 "outcome": {
                     "description": "Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.",
@@ -34608,6 +34776,19 @@ const docTemplate = `{
                 "finished_at": {
                     "type": "string"
                 },
+                "held_class": {
+                    "description": "HeldClass is how sensitive what the run was told is, and HeldWhy names what made it so. Only on getTaskRun once the run ended, for callers who may read its result.",
+                    "type": "string",
+                    "enum": [
+                        "clean",
+                        "untraced",
+                        "unknown",
+                        "sensitive"
+                    ]
+                },
+                "held_why": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -34628,6 +34809,13 @@ const docTemplate = `{
                 },
                 "model_connection_name": {
                     "type": "string"
+                },
+                "models": {
+                    "description": "Models tells what the run used apart by the part of the work and the model. Only on getTaskRun, for callers who may read its result.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ModelSlotUsage"
+                    }
                 },
                 "outcome": {
                     "description": "Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.",
@@ -34948,6 +35136,13 @@ const docTemplate = `{
                 "enabled": {
                     "type": "boolean"
                 },
+                "fallback_model": {
+                    "type": "string"
+                },
+                "fallback_model_connection_id": {
+                    "description": "FallbackModelConnectionID is the connection that takes over when the run's model fails. Empty is none, and there is no default.",
+                    "type": "string"
+                },
                 "held_events": {
                     "description": "HeldEvents is how many events arrived in a flood and are held for a person to run or discard.",
                     "type": "integer"
@@ -34977,6 +35172,19 @@ const docTemplate = `{
                     "description": "ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.",
                     "type": "string"
                 },
+                "month": {
+                    "description": "Month is what its runs used of models this month. Only on getTask, for callers who may read its results.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskMonth"
+                        }
+                    ]
+                },
+                "monthly_budget_usd": {
+                    "description": "MonthlyBudgetUSD is the most its runs may spend on models in a calendar month, in UTC. Left out is no budget.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "name": {
                     "type": "string"
                 },
@@ -35004,6 +35212,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/TaskPausedFor"
                     }
+                },
+                "planning_model": {
+                    "description": "PlanningModel and FallbackModel are the names of the connections those two ids name, empty when there is none or it is gone. Read only.",
+                    "type": "string"
+                },
+                "planning_model_connection_id": {
+                    "description": "PlanningModelConnectionID is the connection that decides on the changes a run asks for. Empty follows the instance's default, and without one the run's own model decides.",
+                    "type": "string"
                 },
                 "posts_received": {
                     "description": "PostsReceived is set when whoever saved the task was told that it posts what starts it, such as a request to a webhook or why a pipeline failed, to the channel it reports to, and saved it so. Without it such a result stays in Marmot and the channel gets a link.",

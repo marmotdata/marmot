@@ -351,6 +351,7 @@ __all__ = [
     "ModelProtocol",
     "ModelSensitiveDataRequest",
     "ModelSensitiveDataState",
+    "ModelSlotUsage",
     "ModelTestResult",
     "ModelUsageResponse",
     "ModelUsageTotal",
@@ -540,6 +541,7 @@ __all__ = [
     "TaskLimitUsage",
     "TaskLimits",
     "TaskList",
+    "TaskMonth",
     "TaskOptions",
     "TaskOverview",
     "TaskOverviewNext",
@@ -1292,6 +1294,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.model_sensitive_data_state import (
         ModelSensitiveDataState as ModelSensitiveDataState,
     )
+    from marmot.generated.models.model_slot_usage import ModelSlotUsage as ModelSlotUsage
     from marmot.generated.models.model_test_result import ModelTestResult as ModelTestResult
     from marmot.generated.models.model_usage_response import (
         ModelUsageResponse as ModelUsageResponse,
@@ -1645,6 +1648,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.task_limit_usage import TaskLimitUsage as TaskLimitUsage
     from marmot.generated.models.task_limits import TaskLimits as TaskLimits
     from marmot.generated.models.task_list import TaskList as TaskList
+    from marmot.generated.models.task_month import TaskMonth as TaskMonth
     from marmot.generated.models.task_options import TaskOptions as TaskOptions
     from marmot.generated.models.task_overview import TaskOverview as TaskOverview
     from marmot.generated.models.task_overview_next import TaskOverviewNext as TaskOverviewNext
@@ -2160,6 +2164,7 @@ else:
         "ModelProtocol": ".models.model_protocol",
         "ModelSensitiveDataRequest": ".models.model_sensitive_data_request",
         "ModelSensitiveDataState": ".models.model_sensitive_data_state",
+        "ModelSlotUsage": ".models.model_slot_usage",
         "ModelTestResult": ".models.model_test_result",
         "ModelUsageResponse": ".models.model_usage_response",
         "ModelUsageTotal": ".models.model_usage_total",
@@ -2349,6 +2354,7 @@ else:
         "TaskLimitUsage": ".models.task_limit_usage",
         "TaskLimits": ".models.task_limits",
         "TaskList": ".models.task_list",
+        "TaskMonth": ".models.task_month",
         "TaskOptions": ".models.task_options",
         "TaskOverview": ".models.task_overview",
         "TaskOverviewNext": ".models.task_overview_next",

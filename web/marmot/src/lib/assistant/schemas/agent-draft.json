@@ -166,6 +166,9 @@
 						"$ref": "#/definitions/switchOn"
 					}
 				},
+				"plans_on": {
+					"$ref": "#/definitions/draftModel"
+				},
 				"prompt": {
 					"type": "string"
 				},

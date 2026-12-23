@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/modelusage"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -84,6 +85,10 @@ func (s *stubTasks) Get(_ context.Context, id string) (*tasks.Task, error) {
 		}
 	}
 	return nil, tasks.ErrNotFound
+}
+
+func (s *stubTasks) GetWithResult(ctx context.Context, id string, _ auth.Principal) (*tasks.Task, error) {
+	return s.Get(ctx, id)
 }
 
 func (s *stubTasks) Readable(ctx context.Context, _ auth.Principal, id string) (*tasks.Task, bool, error) {
@@ -368,7 +373,7 @@ func TestNothingAnAgentWroteStartsALine(t *testing.T) {
 	p.TaskName, p.Summary, p.Target, p.Error, p.Action, p.Source = evil, evil, evil, evil, evil, evil
 	svc := &stubTasks{
 		tasks: []*tasks.Task{{
-			ID: taskID, Name: evil, Description: evil, Prompt: evil, DisabledReason: evil, Owner: &tasks.TaskOwner{Name: evil}, RunAs: tasks.RunAs{Name: evil}, Sources: []string{evil},
+			ID: taskID, Name: evil, Description: evil, Prompt: evil, DisabledReason: evil, Owner: &tasks.TaskOwner{Name: evil}, RunAs: tasks.RunAs{Name: evil}, Sources: []string{evil}, PlanningModel: evil, FallbackModel: evil,
 			Actions: []tasks.ActionBinding{{Source: evil, Action: evil}}, NeedsSwitchingOn: []tasks.SwitchOn{{Pipeline: evil, Name: evil}}, LatestResult: &tasks.Run{Excerpt: evil},
 		}},
 		runs:     []*tasks.Run{{ID: "r1", TaskID: taskID, TaskName: evil, Status: tasks.StatusFailed, Trigger: evil, Error: evil, Excerpt: evil}},
@@ -421,4 +426,38 @@ func TestFetchReadsAnAgent(t *testing.T) {
 	res, _, err := tt.tc.fetch(t.Context(), nil, FetchInput{ID: task2ID})
 	require.NoError(t, err)
 	assert.Contains(t, resultText(t, res), "Nothing in Marmot matches")
+}
+
+// What an agent spends is said only when the service gave it, which it does for those who may read its results.
+func TestFetchSaysWhatAnAgentSpends(t *testing.T) {
+	month := func(usd *float64, unpriced int64, until *time.Time) *tasks.Month {
+		return &tasks.Month{Total: modelusage.Total{Calls: 2, CostUSD: usd, UnpricedTokens: unpriced}, OverUntil: until}
+	}
+	january := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		month *tasks.Month
+		want  string
+	}{
+		"not told":      {nil, ""},
+		"no calls":      {&tasks.Month{}, ""},
+		"known":         {month(new(1.234), 0, nil), "$1.23"},
+		"part known":    {month(new(1.0), 500, nil), "$1.00 and 500 tokens on models with no price"},
+		"not known":     {month(nil, 500, nil), "500 tokens on models with no price"},
+		"over a budget": {month(new(5.0), 0, &january), "$5.00, which is its whole budget: it runs again from 2027-01-01, or once the budget is raised"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &stubTasks{tasks: []*tasks.Task{{ID: taskID, Name: "Refund watcher", Model: "Local", PlanningModel: "Big\none", FallbackModel: "Spare", MonthlyBudgetUSD: new(5.0), Month: tc.month}}}
+			tt, _ := taskContext(viewer, svc)
+			item, err := tt.tc.agentItem(t.Context(), taskID)
+			require.NoError(t, err)
+			for _, want := range []string{"\nModel: Local\n", "\nModel that decides on changes: Big one\n", "\nModel when that one fails: Spare\n", "\nBudget for models: $5.00 a month\n"} {
+				assert.Contains(t, item.Text, want)
+			}
+			if tc.want == "" {
+				assert.NotContains(t, item.Text, "Spent on models")
+			} else {
+				assert.Contains(t, item.Text, "\nSpent on models this month: "+tc.want+"\n")
+			}
+		})
+	}
 }

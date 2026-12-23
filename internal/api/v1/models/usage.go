@@ -16,22 +16,6 @@ import (
 // maxUsageAgents is how many agents a month's usage names. The rest are added up with the others.
 const maxUsageAgents = 200
 
-// UsageTotal is what a number of calls to models used and cost.
-type UsageTotal struct {
-	Calls int64 `json:"calls"`
-	// InputTokens counts those read from the prompt cache and written to it too.
-	InputTokens      int64 `json:"input_tokens"`
-	OutputTokens     int64 `json:"output_tokens"`
-	CacheReadTokens  int64 `json:"cache_read_tokens"`
-	CacheWriteTokens int64 `json:"cache_write_tokens"`
-	// CostUSD is the known part of the cost, by the prices at the time of each call. It is left out when no call had a price, which is not a cost of zero.
-	CostUSD *float64 `json:"cost_usd,omitempty" extensions:"x-nullable"`
-	// UnpricedTokens are the tokens of calls with no price, which cost_usd leaves out.
-	UnpricedTokens int64 `json:"unpriced_tokens"`
-	// CostStatus is unknown when part of the cost is, estimated when a server did not report what it used, and actual otherwise. It is left out when there were no calls.
-	CostStatus string `json:"cost_status,omitempty" enums:"actual,estimated,unknown"`
-} // @name ModelUsageTotal
-
 // ConnectionUsage is what one connection was used for.
 type ConnectionUsage struct {
 	// ConnectionID is empty for tests of settings that were not saved yet.
@@ -41,41 +25,37 @@ type ConnectionUsage struct {
 	Location modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
 	// Connected is false for a model that was removed since.
 	Connected bool `json:"connected"`
-	UsageTotal
+	modelusage.Total
 } // @name ModelConnectionUsage
 
 // UseUsage is what models were used for one kind of work.
 type UseUsage struct {
 	Use string `json:"use" enums:"chat,agent,draft,test"`
-	UsageTotal
+	modelusage.Total
 } // @name ModelUseUsage
 
 // AgentUsage is what one agent used.
 type AgentUsage struct {
 	TaskID string `json:"task_id"`
 	Name   string `json:"name"`
-	UsageTotal
+	modelusage.Total
 } // @name ModelAgentUsage
 
 // UsageResponse is what models used and cost in a month.
 type UsageResponse struct {
 	// Month is the calendar month in UTC, such as 2026-12.
 	Month       string            `json:"month"`
-	Total       UsageTotal        `json:"total"`
+	Total       modelusage.Total  `json:"total"`
 	Connections []ConnectionUsage `json:"connections"`
 	Uses        []UseUsage        `json:"uses"`
 	Agents      []AgentUsage      `json:"agents"`
 	// OtherAgents adds up the agents the caller may not read, those deleted since and any beyond the 200 that used the most. It is left out when there are none.
-	OtherAgents *UsageTotal `json:"other_agents,omitempty"`
+	OtherAgents *modelusage.Total `json:"other_agents,omitempty"`
 } // @name ModelUsageResponse
 
-func usageTotal(t modelusage.Total) UsageTotal {
-	return UsageTotal(t)
-}
-
 // add counts b with a. What is not known of either is not known of both.
-func add(a, b UsageTotal) UsageTotal {
-	out := UsageTotal{
+func add(a, b modelusage.Total) modelusage.Total {
+	out := modelusage.Total{
 		Calls: a.Calls + b.Calls, InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens,
 		CacheReadTokens: a.CacheReadTokens + b.CacheReadTokens, CacheWriteTokens: a.CacheWriteTokens + b.CacheWriteTokens,
 		CostUSD: a.CostUSD, UnpricedTokens: a.UnpricedTokens + b.UnpricedTokens, CostStatus: a.CostStatus,
@@ -97,8 +77,8 @@ func add(a, b UsageTotal) UsageTotal {
 }
 
 // mostFirst orders usage by its cost, then by its tokens.
-func mostFirst(a, b UsageTotal) int {
-	cost := func(t UsageTotal) float64 {
+func mostFirst(a, b modelusage.Total) int {
+	cost := func(t modelusage.Total) float64 {
 		if t.CostUSD == nil {
 			return 0
 		}
@@ -149,11 +129,11 @@ func (h *Handler) monthUsage(ctx context.Context, viewer auth.Principal, month t
 		return nil, err
 	}
 	for use, t := range uses {
-		out.Uses = append(out.Uses, UseUsage{Use: use, UsageTotal: usageTotal(t)})
-		out.Total = add(out.Total, usageTotal(t))
+		out.Uses = append(out.Uses, UseUsage{Use: use, Total: t})
+		out.Total = add(out.Total, t)
 	}
 	slices.SortFunc(out.Uses, func(a, b UseUsage) int {
-		return cmp.Or(mostFirst(a.UsageTotal, b.UsageTotal), cmp.Compare(a.Use, b.Use))
+		return cmp.Or(mostFirst(a.Total, b.Total), cmp.Compare(a.Use, b.Use))
 	})
 
 	if err := h.connectionUsage(ctx, out, f); err != nil {
@@ -187,10 +167,10 @@ func (h *Handler) connectionUsage(ctx context.Context, out *UsageResponse, f mod
 			}
 			out.Connections = append(out.Connections, c)
 		}
-		out.Connections[i].UsageTotal = add(out.Connections[i].UsageTotal, usageTotal(m.Total))
+		out.Connections[i].Total = add(out.Connections[i].Total, m.Total)
 	}
 	slices.SortFunc(out.Connections, func(a, b ConnectionUsage) int {
-		return cmp.Or(mostFirst(a.UsageTotal, b.UsageTotal), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ConnectionID, b.ConnectionID))
+		return cmp.Or(mostFirst(a.Total, b.Total), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ConnectionID, b.ConnectionID))
 	})
 	return nil
 }
@@ -210,25 +190,25 @@ func (h *Handler) agentUsage(ctx context.Context, viewer auth.Principal, out *Us
 			return err
 		}
 	}
-	other := func(t UsageTotal) {
+	other := func(t modelusage.Total) {
 		if out.OtherAgents == nil {
-			out.OtherAgents = &UsageTotal{}
+			out.OtherAgents = &modelusage.Total{}
 		}
 		*out.OtherAgents = add(*out.OtherAgents, t)
 	}
 	for id, t := range totals {
 		if name, may := names[id]; may {
-			out.Agents = append(out.Agents, AgentUsage{TaskID: id, Name: name, UsageTotal: usageTotal(t)})
+			out.Agents = append(out.Agents, AgentUsage{TaskID: id, Name: name, Total: t})
 		} else {
-			other(usageTotal(t))
+			other(t)
 		}
 	}
 	slices.SortFunc(out.Agents, func(a, b AgentUsage) int {
-		return cmp.Or(mostFirst(a.UsageTotal, b.UsageTotal), cmp.Compare(a.Name, b.Name), cmp.Compare(a.TaskID, b.TaskID))
+		return cmp.Or(mostFirst(a.Total, b.Total), cmp.Compare(a.Name, b.Name), cmp.Compare(a.TaskID, b.TaskID))
 	})
 	if len(out.Agents) > maxUsageAgents {
 		for _, a := range out.Agents[maxUsageAgents:] {
-			other(a.UsageTotal)
+			other(a.Total)
 		}
 		out.Agents = out.Agents[:maxUsageAgents]
 	}

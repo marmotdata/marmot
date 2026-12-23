@@ -16,10 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.model_slot_usage import ModelSlotUsage
 from marmot.generated.models.task_knowledge_used import TaskKnowledgeUsed
 from marmot.generated.models.task_result import TaskResult
 from marmot.generated.models.task_run_as import TaskRunAs
@@ -42,6 +43,11 @@ class TaskRunWithOptions(BaseModel):
         description="Excerpt is the start of the result as plain text, on lists, for callers who may read results.",
     )
     finished_at: StrictStr | None = None
+    held_class: StrictStr | None = Field(
+        default=None,
+        description="HeldClass is how sensitive what the run was told is, and HeldWhy names what made it so. Only on getTaskRun once the run ended, for callers who may read its result.",
+    )
+    held_why: StrictStr | None = None
     id: StrictStr | None = None
     knowledge: list[TaskKnowledgeUsed] | None = Field(
         default=None,
@@ -55,6 +61,10 @@ class TaskRunWithOptions(BaseModel):
         description="ModelConnectionID and ModelConnectionName are the connection the run used, kept as they were then: the connection may since have been renamed or removed.",
     )
     model_connection_name: StrictStr | None = None
+    models: list[ModelSlotUsage] | None = Field(
+        default=None,
+        description="Models tells what the run used apart by the part of the work and the model. Only on getTaskRun, for callers who may read its result.",
+    )
     outcome: StrictStr | None = Field(
         default=None,
         description="Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.",
@@ -81,11 +91,14 @@ class TaskRunWithOptions(BaseModel):
         "error_code",
         "excerpt",
         "finished_at",
+        "held_class",
+        "held_why",
         "id",
         "knowledge",
         "model",
         "model_connection_id",
         "model_connection_name",
+        "models",
         "outcome",
         "requested_by",
         "result",
@@ -100,6 +113,18 @@ class TaskRunWithOptions(BaseModel):
         "trigger_detail",
         "usage",
     ]
+
+    @field_validator("held_class")
+    def held_class_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["clean", "untraced", "unknown", "sensitive"]):
+            raise ValueError(
+                "must be one of enum values ('clean', 'untraced', 'unknown', 'sensitive')"
+            )
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -147,6 +172,12 @@ class TaskRunWithOptions(BaseModel):
             for _item_knowledge in self.knowledge:
                 _items.append(_item_knowledge.to_dict() if _item_knowledge is not None else None)
             _dict["knowledge"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in models (list)
+        _items = []
+        if self.models:
+            for _item_models in self.models:
+                _items.append(_item_models.to_dict() if _item_models is not None else None)
+            _dict["models"] = _items
         # override the default output from pydantic by calling `to_dict()` of result
         if self.result:
             _dict["result"] = self.result.to_dict()
@@ -181,6 +212,8 @@ class TaskRunWithOptions(BaseModel):
                 "error_code": obj.get("error_code"),
                 "excerpt": obj.get("excerpt"),
                 "finished_at": obj.get("finished_at"),
+                "held_class": obj.get("held_class"),
+                "held_why": obj.get("held_why"),
                 "id": obj.get("id"),
                 "knowledge": [TaskKnowledgeUsed.from_dict(_item) for _item in obj["knowledge"]]
                 if obj.get("knowledge") is not None
@@ -188,6 +221,9 @@ class TaskRunWithOptions(BaseModel):
                 "model": obj.get("model"),
                 "model_connection_id": obj.get("model_connection_id"),
                 "model_connection_name": obj.get("model_connection_name"),
+                "models": [ModelSlotUsage.from_dict(_item) for _item in obj["models"]]
+                if obj.get("models") is not None
+                else None,
                 "outcome": obj.get("outcome"),
                 "requested_by": obj.get("requested_by"),
                 "result": TaskResult.from_dict(obj["result"])

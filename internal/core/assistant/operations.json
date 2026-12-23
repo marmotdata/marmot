@@ -464,6 +464,12 @@
         "description": "once, schedule, event or manual"
       },
       {
+        "name": "model",
+        "in": "query",
+        "type": "string",
+        "description": "Only agents that name this model connection, to run on, to decide on changes or to fall back to"
+      },
+      {
         "name": "repeating",
         "in": "query",
         "type": "boolean",

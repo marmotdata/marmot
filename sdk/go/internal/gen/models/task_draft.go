@@ -43,6 +43,11 @@ type TaskDraft struct {
 	// NeedsSwitchingOn is every tool and event it uses that is switched off, worked out when the draft is read. Saving the task switches none of them on.
 	NeedsSwitchingOn []*TaskSwitchOn `json:"needs_switching_on"`
 
+	// PlansOn is the connection that would decide on its changes, absent when it asks for none or RunsOn decides.
+	PlansOn struct {
+		TaskDraftModel
+	} `json:"plans_on,omitempty"`
+
 	// prompt
 	Prompt string `json:"prompt,omitempty"`
 
@@ -85,6 +90,10 @@ func (m *TaskDraft) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateNeedsSwitchingOn(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePlansOn(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -143,6 +152,14 @@ func (m *TaskDraft) validateNeedsSwitchingOn(formats strfmt.Registry) error {
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *TaskDraft) validatePlansOn(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PlansOn) { // not required
+		return nil
 	}
 
 	return nil
@@ -270,6 +287,10 @@ func (m *TaskDraft) ContextValidate(ctx context.Context, formats strfmt.Registry
 		res = append(res, err)
 	}
 
+	if err := m.contextValidatePlansOn(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateQuestions(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -325,6 +346,11 @@ func (m *TaskDraft) contextValidateNeedsSwitchingOn(ctx context.Context, formats
 		}
 
 	}
+
+	return nil
+}
+
+func (m *TaskDraft) contextValidatePlansOn(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

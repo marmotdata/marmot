@@ -52,6 +52,10 @@ class TestTaskDraft(unittest.TestCase):
                         pipeline_id = '',
                         title = '', )
                     ],
+                plans_on = marmot.generated.models.task_draft_model.TaskDraftModel(
+                    default = True,
+                    id = '',
+                    name = '', ),
                 prompt = '',
                 questions = [
                     marmot.generated.models.task_draft_question.TaskDraftQuestion(

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/modelusage"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 )
 
@@ -136,14 +137,14 @@ func TestAMonthsUsage(t *testing.T) {
 	f.want(t, http.StatusOK, f.admin, "GET", "/usage", "?month=2026-11", "", &got)
 	usd := func(v float64) *float64 { return &v }
 	assert.Equal(t, "2026-11", got.Month)
-	assert.Equal(t, UsageTotal{Calls: 5, InputTokens: 1345, OutputTokens: 135, CacheReadTokens: 5, CostUSD: usd(1.75), UnpricedTokens: 1100, CostStatus: "unknown"}, got.Total)
+	assert.Equal(t, modelusage.Total{Calls: 5, InputTokens: 1345, OutputTokens: 135, CacheReadTokens: 5, CostUSD: usd(1.75), UnpricedTokens: 1100, CostStatus: "unknown"}, got.Total)
 	assert.Equal(t, []ConnectionUsage{
-		{c.ID, "Local", "local", true, UsageTotal{Calls: 3, InputTokens: 340, OutputTokens: 34, CacheReadTokens: 3, CostUSD: usd(1.75), CostStatus: "estimated"}},
-		{"removed", "Removed", "external", false, UsageTotal{Calls: 1, InputTokens: 1000, OutputTokens: 100, CacheReadTokens: 1, UnpricedTokens: 1100, CostStatus: "unknown"}},
-		{"", "", "", false, UsageTotal{Calls: 1, InputTokens: 5, OutputTokens: 1, CacheReadTokens: 1, CostUSD: usd(0), CostStatus: "actual"}},
+		{c.ID, "Local", "local", true, modelusage.Total{Calls: 3, InputTokens: 340, OutputTokens: 34, CacheReadTokens: 3, CostUSD: usd(1.75), CostStatus: "estimated"}},
+		{"removed", "Removed", "external", false, modelusage.Total{Calls: 1, InputTokens: 1000, OutputTokens: 100, CacheReadTokens: 1, UnpricedTokens: 1100, CostStatus: "unknown"}},
+		{"", "", "", false, modelusage.Total{Calls: 1, InputTokens: 5, OutputTokens: 1, CacheReadTokens: 1, CostUSD: usd(0), CostStatus: "actual"}},
 	}, got.Connections)
 	require.Len(t, got.Uses, 3)
-	assert.Equal(t, UseUsage{"agent", UsageTotal{Calls: 3, InputTokens: 1300, OutputTokens: 130, CacheReadTokens: 3, CostUSD: usd(1.5), UnpricedTokens: 1100, CostStatus: "unknown"}}, got.Uses[0])
+	assert.Equal(t, UseUsage{"agent", modelusage.Total{Calls: 3, InputTokens: 1300, OutputTokens: 130, CacheReadTokens: 3, CostUSD: usd(1.5), UnpricedTokens: 1100, CostStatus: "unknown"}}, got.Uses[0])
 	require.Len(t, got.Agents, 2)
 	assert.Equal(t, []string{admins, "Agent of alex", users, "Agent of sam"}, []string{got.Agents[0].TaskID, got.Agents[0].Name, got.Agents[1].TaskID, got.Agents[1].Name})
 	require.NotNil(t, got.OtherAgents)

@@ -370,6 +370,9 @@ func taskWhere(f ListFilter, withState bool) (string, []any) {
 	if f.Trigger != "" {
 		add(fmt.Sprintf(`t.trigger_type = $%d`, len(args)+1), f.Trigger)
 	}
+	if f.Model != "" {
+		add(fmt.Sprintf(`$%d IN (t.model_connection_id, t.planning_model_connection_id, t.fallback_model_connection_id)`, len(args)+1), f.Model)
+	}
 	if f.Repeating != nil {
 		if *f.Repeating {
 			add(`t.trigger_type IN ('schedule', 'event')`)
