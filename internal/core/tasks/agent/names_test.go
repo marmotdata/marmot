@@ -220,3 +220,19 @@ func TestAResultWrittenBetweenTagsIsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestAFigureWithoutAPlaceIsRefusedWithTheLineToSend(t *testing.T) {
+	queries := map[string]*ranQuery{"q1": {handle: "q1", columns: []string{"this_week"}, rows: [][]any{{50}}}, "q2": {handle: "q2", columns: []string{"title"}, rows: [][]any{{"a"}, {"b"}}}}
+	for _, c := range []struct{ figure, want string }{
+		{`{"id":"this_week"}`, `{"id": "this_week", "query": "q1", "row": 1, "column": "this_week"}`},
+		{`{"id":"this_week","query":"q1","row":1}`, `{"id": "this_week", "query": "q1", "row": 1, "column": "this_week"}`},
+		{`{"id":"best","column":"title"}`, `{"id": "best", "query": "q2", "row": the row number, counted from 1, "column": "title"}`},
+		{`{"id":"lent"}`, `cites query ""`},
+		{`{"id":"this_week","query":"q7","row":1,"column":"this_week"}`, `cites query "q7"`},
+	} {
+		_, rej := buildResult(json.RawMessage(`{"outcome":"completed","summary":"{{this_week}} {{lent}} {{best}}","figures":[`+c.figure+`]}`), queries, &allowedNumbers{})
+		if rej == nil || !strings.Contains(strings.Join(rej.problems, ";"), c.want) {
+			t.Errorf("%s: %+v", c.figure, rej)
+		}
+	}
+}

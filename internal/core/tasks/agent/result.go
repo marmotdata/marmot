@@ -369,6 +369,21 @@ func uses(summary, id string) bool {
 	return false
 }
 
+// whereNamed is the last query with a column that a figure is named after, when the figure leaves out its query or column. It is only told to the model, which has to send it: the place of a figure is never filled in.
+func whereNamed(f submittedFigure, queries map[string]*ranQuery) *ranQuery {
+	query, column := strings.TrimSpace(f.Query), strings.TrimSpace(f.Column)
+	if query != "" && column != "" {
+		return nil
+	}
+	made := sortedQueries(queries)
+	for i := len(made) - 1; i >= 0; i-- {
+		if q := made[i]; (query == "" || q.handle == query) && columnIndex(q.columns, cmp.Or(column, f.ID)) >= 0 {
+			return q
+		}
+	}
+	return nil
+}
+
 // resolveFigure reads the cell a figure points at. Every fault it has is named at once.
 func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejection) (*Figure, bool) {
 	before := len(rej.problems)
@@ -380,7 +395,13 @@ func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejecti
 		label = labelFrom(f.ID)
 	}
 	q, col := queries[strings.TrimSpace(f.Query)], -1
-	if q == nil {
+	if at := whereNamed(f, queries); at != nil {
+		row := "the row number, counted from 1"
+		if len(at.rows) == 1 {
+			row = "1"
+		}
+		rej.add("figure %s leaves out where it stands. %s has a column of that name: if that is the one, send the figure as {\"id\": %q, \"query\": %q, \"row\": %s, \"column\": %q}", f.ID, at.handle, f.ID, at.handle, row, at.columns[columnIndex(at.columns, cmp.Or(strings.TrimSpace(f.Column), f.ID))])
+	} else if q == nil {
 		rej.add("figure %s cites query %q, which this run did not make", f.ID, f.Query)
 	} else {
 		if f.Row < 1 || f.Row > len(q.rows) {
