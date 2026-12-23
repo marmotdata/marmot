@@ -59,13 +59,14 @@ func TestTheSummaryOfEveryModel(t *testing.T) {
 	row := s.Rows[1]
 	require.InDelta(t, 0.65, row.Rate, 1e-9)
 	require.Equal(t, 2, row.Always)
+	require.Equal(t, 3, row.Once)
 	require.InDelta(t, 10.5, row.MedianSeconds, 1e-9)
 	require.InDelta(t, 18.1, row.P90Seconds, 1e-9)
 	require.InDelta(t, 10500, row.MedianInput, 1e-9)
 
 	text := s.Text(false)
 	for _, want := range []string{
-		"| small | 4     | 20   | 65.0%     | ", "2 of 4", "$0.05", "| small | chat/c01 | 3 of 5 | wrong_figure ×2",
+		"| small | 4     | 20   | 65.0%     | ", "| 2 of 4           | 3 of 4              |", "$0.05", "| small | chat/c01 | 3 of 5 | wrong_figure ×2",
 		"wrong_figure (withdrawn left in) ×1", "currency ×1", "| small | mistake_beside    | 1    | chat/c00 |",
 		"- small, chat/c00, run 2: invented_figure 12,340\n  > Revenue was £12,340.\n  > It rose.",
 		"throttled is left out: the model's API failed on three runs in a row", "small stopped at its spending limit with 3 runs to go",

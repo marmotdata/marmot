@@ -104,8 +104,10 @@ type Row struct {
 	Interval Interval
 	// Always is how many cases passed every one of their runs, which is what a person who asks once can count on
 	Always int
-	Hard   int
-	Flaky  []*CaseRuns
+	// Once is how many passed at least one run, which is what the model can do at all
+	Once  int
+	Hard  int
+	Flaky []*CaseRuns
 	// The medians and the 90th percentile are over runs
 	MedianSeconds, P90Seconds float64
 	MedianInput, MedianOutput float64
@@ -188,6 +190,9 @@ func newRow(model string, launches []Launch) Row {
 		if c.Passes() == len(c.Runs) {
 			row.Always++
 		}
+		if c.Passes() > 0 {
+			row.Once++
+		}
 		if c.Flaky() {
 			row.Flaky = append(row.Flaky, c)
 		}
@@ -232,9 +237,9 @@ func mixed(launches []Launch) []string {
 // Text is the summary as Markdown that also reads well in a terminal. With countsOnly it names no case, gives no problem and quotes no answer, for cases that must stay unseen.
 func (s Summary) Text(countsOnly bool) string {
 	var b strings.Builder
-	rows := [][]string{{"model", "cases", "runs", "pass rate", "95% interval", "cases that always pass", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
+	rows := [][]string{{"model", "cases", "runs", "pass rate", "95% interval", "right every time", "right at least once", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
 	for _, r := range s.Rows {
-		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), percent(r.Rate), percent(r.Interval.Low) + " to " + percent(r.Interval.High), fmt.Sprintf("%d of %d", r.Always, len(r.Cases)), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
+		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), percent(r.Rate), percent(r.Interval.Low) + " to " + percent(r.Interval.High), fmt.Sprintf("%d of %d", r.Always, len(r.Cases)), fmt.Sprintf("%d of %d", r.Once, len(r.Cases)), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
 			fmt.Sprintf("%.1f", r.MedianSeconds), fmt.Sprintf("%.1f", r.P90Seconds), fmt.Sprintf("%.0f", r.MedianInput), fmt.Sprintf("%.0f", r.MedianOutput), fmt.Sprintf("$%.2f", r.USD), fmt.Sprint(r.AskedAgain)})
 	}
 	b.WriteString(table(rows))
