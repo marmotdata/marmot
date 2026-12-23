@@ -15,7 +15,7 @@
 //	MARMOT_EVAL_TOKEN       an API key or token for it, or MARMOT_EVAL_USERNAME and MARMOT_EVAL_PASSWORD to sign in
 //	MARMOT_EVAL_RUNS        runs per case; default 3
 //	MARMOT_EVAL_STYLES      any value asks only the cases that messy.yaml lists, each as it is and in each other writing, and beside asks those writings and every other case
-//	MARMOT_EVAL_ASKED       a directory of launches that were stopped: a case that has an answer there is not asked again
+//	MARMOT_EVAL_ASKED       a directory of launches that were stopped: a case that has an answer there is not asked again, and a launch that its provider turns away keeps the answers it has
 //	MARMOT_EVAL_CASES_FILE  the cases; default cases.yaml, or every chat/*.yaml in MARMOT_EVAL_SEED_DIR, or its chat.yaml
 //	MARMOT_EVAL_CASES       only these case ids, comma-separated, or @path for a file with an id a line and # before a comment, where ids of another business are skipped
 //	MARMOT_EVAL_GROUPS      only the cases of these groups, comma-separated
@@ -95,10 +95,27 @@ func askedBefore(t *testing.T) []report.Launch {
 		return nil
 	}
 	launches, err := report.Load(dir)
-	if err != nil {
+	if err != nil && !errors.Is(err, report.ErrNoResults) {
 		t.Fatal(err)
 	}
 	return launches
+}
+
+// turnedAway stops a launch whose provider keeps ending its runs. It counts for nothing, unless what it did not get to is asked later, when only that is missing.
+func turnedAway(t *testing.T, meta *report.Meta, inARow, left int, save func()) {
+	t.Helper()
+	why := report.TurnedAway(inARow)
+	if why == "" {
+		return
+	}
+	if os.Getenv("MARMOT_EVAL_ASKED") != "" {
+		meta.NotRun, meta.Provider = left, why
+		save()
+		t.Fatalf("stopping, with %d not run: %s", left, why)
+	}
+	meta.Invalid = why
+	save()
+	t.Fatalf("stopping, and these results count for nothing: %s", why)
 }
 
 // twinsToAsk are the twins of the business when the launch asks for them.
@@ -389,10 +406,7 @@ cases:
 				save(results)
 				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
-			if meta.Invalid = report.TurnedAway(inARow); meta.Invalid != "" {
-				save(results)
-				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
-			}
+			turnedAway(t, &meta.Meta, inARow, (len(cases)-at)*runs-i-1, func() { save(results) })
 		}
 	}
 	meta.Finished = true

@@ -85,7 +85,10 @@ func (r runner) run(ctx context.Context, args []string) (err error) {
 		return err
 	}
 	if *models != "" {
-		return r.final(ctx, *models, *out, *rounds)
+		if *stack != "" || *keep {
+			return errors.New("-final brings up stacks of its own and takes them down: leave out -stack and -keep")
+		}
+		return r.final(ctx, *models, *out, *suites, *rounds)
 	}
 	parts, err := partsOf(*suites)
 	if err != nil {

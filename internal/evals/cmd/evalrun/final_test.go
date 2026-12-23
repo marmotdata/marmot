@@ -30,6 +30,8 @@ type lab struct {
 	launches []map[string]string
 	// at goes wrong with the launch of that number, counted from 1
 	at map[int]func(dir string, meta *report.Meta) error
+	// cutShort is the number of the launch whose run is cut short
+	cutShort int
 }
 
 func newLab(t *testing.T, models string) *lab {
@@ -63,7 +65,7 @@ func (l *lab) run(ctx context.Context) (said string, err error) {
 		}
 		d, err := report.Create(dir, report.Secret{})
 		require.NoError(l.t, err)
-		require.NoError(l.t, d.Save(meta, []report.Result{{Case: filepath.Base(dir), Run: 1, Passed: true, Hit: true}}))
+		require.NoError(l.t, d.Save(meta, []report.Result{{Case: filepath.Base(dir), Run: 1, Passed: true, Hit: true, CutShort: len(l.launches) == l.cutShort}}))
 		return failed
 	}}
 	err = r.run(ctx, []string{"-final", l.env["models"], "-out", l.out, "-rounds", "2"})
@@ -136,10 +138,39 @@ func TestAFinalRunGoesOnAfterAStop(t *testing.T) {
 
 	l = newLab(t, twoModels)
 	l.at[1] = func(string, *report.Meta) error { return errors.New("exit status 1") }
+	_, err = l.run(t.Context())
+	require.NoError(t, err)
+	require.Len(t, l.launches, 1+12+4, "the others are asked all the same, and it once more after them")
+
+	l = newLab(t, twoModels)
+	l.at[1] = func(string, *report.Meta) error { return errors.New("exit status 1") }
+	l.at[14] = l.at[1]
 	said, err = l.run(t.Context())
 	require.ErrorContains(t, err, "round 1 of claude-a")
-	require.Len(t, l.launches, 1+12, "the others are asked all the same")
+	require.Len(t, l.launches, 14)
 	require.Contains(t, said, "1 of 4 rounds are not complete")
+}
+
+func TestARoundWithARunCutShortIsNotDone(t *testing.T) {
+	l := newLab(t, "claude-a input=1 output=5 key=KEY_A\n")
+	l.cutShort = 4
+	said, err := l.run(t.Context())
+	require.NoError(t, err)
+	require.Contains(t, said, "1 of 2 rounds are not complete")
+	_, err = l.run(t.Context())
+	require.NoError(t, err)
+	require.Len(t, l.launches, 8+4)
+}
+
+func TestADirectoryIsOfTheSameCases(t *testing.T) {
+	l := newLab(t, twoModels)
+	l.env["MARMOT_EVAL_SET"] = "tuning"
+	_, err := l.run(t.Context())
+	require.NoError(t, err)
+	l.env["MARMOT_EVAL_SET"] = "all"
+	_, err = l.run(t.Context())
+	require.ErrorContains(t, err, "started for other cases")
+	require.Len(t, l.launches, 16)
 }
 
 func TestARoundThatMidnightStoppedGoesOnWithANewStack(t *testing.T) {
@@ -162,7 +193,9 @@ func TestAFileOfModelsThatCannotWorkStartsNothing(t *testing.T) {
 		"is empty":                      "claude-a input=1 output=5 key=KEY_C\n",
 		"a setting that is none of":     "claude-a input=1 output=5 sk-made-up-key\n",
 		"MARMOT_EVAL_PRICE_OUTPUT":      "claude-a input=1 key=KEY_A\n",
-		"needs its key in MARMOT_EVAL_": "claude-a input=1 output=5\n",
+		"needs key=":                    "claude-a input=1 output=5\n",
+		"with the name of the variable": "b input=1 output=5 url=https://models.example/v1\n",
+		"input is not an amount":        "claude-a input=sk-made-up-key output=5 key=KEY_A\n",
 		"twice":                         twoModels + "claude-a input=1 output=5 key=KEY_A\n",
 	} {
 		l := newLab(t, models)
@@ -171,14 +204,18 @@ func TestAFileOfModelsThatCannotWorkStartsNothing(t *testing.T) {
 		require.NotContains(t, said+err.Error(), "made-up-key")
 		require.Empty(t, l.launches)
 	}
-	l := newLab(t, twoModels)
+	l := newLab(t, "b input=1 output=5 url=https://models.example/v1\n")
+	l.env["MARMOT_EVAL_API_KEY"] = "made-up-key-of-another"
+	_, err := l.run(t.Context())
+	require.ErrorContains(t, err, "needs key=", "a key goes to no address it was not named for")
+	l = newLab(t, twoModels)
 	for _, limit := range []string{"", "0", "NaN", "abc"} {
 		l.env["MARMOT_EVAL_MAX_USD"] = limit
 		_, err := l.run(t.Context())
 		require.ErrorContains(t, err, "MAX_USD", limit)
 	}
 	l = newLab(t, "gpt-oss-32k:latest\n")
-	_, err := l.run(t.Context())
+	_, err = l.run(t.Context())
 	require.NoError(t, err)
 	require.Len(t, l.launches, 8)
 	require.Equal(t, "", l.launches[0]["MARMOT_EVAL_MAX_USD"], "a model of this machine without prices costs nothing: "+strconv.Itoa(len(l.launches)))

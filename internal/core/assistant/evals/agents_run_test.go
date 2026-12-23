@@ -185,13 +185,10 @@ cases:
 			}
 			if errors.Is(spent.Refuse(), spend.ErrUnmetered) {
 				meta.Invalid = spend.ErrUnmetered.Error()
-			} else {
-				meta.Invalid = report.TurnedAway(inARow)
-			}
-			if meta.Invalid != "" {
 				save()
 				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
+			turnedAway(t, &meta.Meta, inARow, left-1, save)
 		}
 	}
 	meta.Finished = true

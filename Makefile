@@ -91,12 +91,12 @@ evals:
 #   make evals-final MODELS=models.txt MAX_USD=20
 # A line of the file is a model, its prices for a million tokens and the variable its key is in, such as
 #   claude-haiku-5-5 input=1 output=5 cache_read=0.1 cache_write=1.25 key=ANTHROPIC_API_KEY
-# url, protocol and context are optional. After a stop, the same command carries on in OUT and counts what was spent there.
+# url, protocol and context are optional. A model with a url and no key is sent none. After a stop, the same command carries on in OUT and counts what was spent there.
 evals-final: OUT = evals-out/final
 evals-final: SET = all
 evals-final:
 	@if [ -z "$(MODELS)" ] || [ -z "$(MAX_USD)" ]; then echo "Set MODELS, a file of models, and MAX_USD, the most that all of it may cost"; exit 1; fi
-	@MARMOT_EVAL_SET="$(SET)" MARMOT_EVAL_MAX_USD="$(MAX_USD)" GOWORK=off go run ./internal/evals/cmd/evalrun -final "$(MODELS)" -out "$(OUT)" -rounds "$(or $(ROUNDS),3)"
+	@MARMOT_EVAL_SET="$(SET)" MARMOT_EVAL_MAX_USD="$(MAX_USD)" GOWORK=off go run ./internal/evals/cmd/evalrun -final "$(MODELS)" -out "$(OUT)" -rounds "$(or $(ROUNDS),3)" $(if $(SUITE),-suites "$(SUITE)")
 
 # evals-summary prints one table over any number of directories of results, and evals-compare what a change did to each model, from A before it to B after it.
 evals-summary:

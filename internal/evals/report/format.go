@@ -115,6 +115,8 @@ type Meta struct {
 	// NotRun counts the runs that never started because the spending limit was reached, or with DayOver because the day its seed holds for ended
 	NotRun  int  `json:"not_run,omitempty"`
 	DayOver bool `json:"day_over,omitempty"`
+	// Provider says why the model's API stopped a launch that is gone on with later
+	Provider string `json:"provider,omitempty"`
 	// Invalid says why the launch counts for nothing, such as a provider that kept turning it away; its results are kept for reading and left out of every table
 	Invalid string `json:"invalid,omitempty"`
 }
@@ -179,7 +181,12 @@ func (d *Dir) Write(name string, b []byte) error {
 	if d.secret.In(b) {
 		return fmt.Errorf("%s was not written: %w", name, ErrHoldsKey)
 	}
-	return os.WriteFile(filepath.Join(d.path, name), b, 0o600)
+	// Written beside it first, so that a launch that is killed leaves no half a file
+	path := filepath.Join(d.path, name)
+	if err := os.WriteFile(path+".new", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
 }
 
 // Save writes what the launch has so far. It is called after every run, so one that is cut short keeps what it paid for.
@@ -196,8 +203,9 @@ func (d *Dir) Save(meta Meta, results []Result) error {
 		}
 		files[name] = append(b, '\n')
 	}
-	for name, b := range files {
-		if err := d.Write(name, b); err != nil {
+	// A launch is known by its meta.json, so that one is last
+	for _, name := range []string{ResultsFile, MetaFile} {
+		if err := d.Write(name, files[name]); err != nil {
 			return err
 		}
 	}

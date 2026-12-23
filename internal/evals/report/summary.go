@@ -167,6 +167,9 @@ func Summarise(launches []Launch) Summary {
 			if l.Meta.DayOver {
 				why = "at midnight, when what its seed holds was no longer true,"
 			}
+			if l.Meta.Provider != "" {
+				why = "because " + l.Meta.Provider + ","
+			}
 			s.Notes = append(s.Notes, fmt.Sprintf("%s stopped %s with %d runs to go.", l.Path, why, l.Meta.NotRun))
 		}
 	}
@@ -298,6 +301,10 @@ func mixed(launches []Launch) []string {
 		}
 		fp["prompt"], fp["tools"] = strings.Join(l.Meta.Prompts, ","), strings.Join(l.Meta.Tools, ",")
 		for name, v := range fp {
+			if v == "" && name == "model that answered" {
+				// Nobody answered, as when the provider was down
+				continue
+			}
 			key := l.Meta.asked() + "/" + name
 			if before, ok := seen[key]; ok && before != v {
 				found[name] = true

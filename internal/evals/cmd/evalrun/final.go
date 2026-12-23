@@ -26,7 +26,7 @@ import (
 //
 //	claude-haiku-5-5  input=1 output=5 cache_read=0.1 cache_write=1.25 key=ANTHROPIC_API_KEY
 //
-// key names the variable that holds the key, which is MARMOT_EVAL_API_KEY when it is left out.
+// key names the variable that holds the key. Left out, it is MARMOT_EVAL_API_KEY, or none for a model with a url, which is never sent the key of another address.
 var perModel = map[string]string{
 	"input": "MARMOT_EVAL_PRICE_INPUT", "output": "MARMOT_EVAL_PRICE_OUTPUT", "cache_read": "MARMOT_EVAL_PRICE_CACHE_READ", "cache_write": "MARMOT_EVAL_PRICE_CACHE_WRITE",
 	"url": "MARMOT_EVAL_BASE_URL", "protocol": "MARMOT_EVAL_PROTOCOL", "context": "MARMOT_EVAL_CONTEXT", "key": report.KeyVariable,
@@ -68,7 +68,7 @@ func (r runner) contenders(path string) (out []contender, err error) {
 		if len(words) == 0 {
 			continue
 		}
-		c := contender{name: words[0], keyIn: report.KeyVariable, set: map[string]string{"MARMOT_EVAL_MODEL": words[0]}}
+		c := contender{name: words[0], set: map[string]string{"MARMOT_EVAL_MODEL": words[0]}}
 		for _, setting := range perModel {
 			c.set[setting] = ""
 		}
@@ -81,11 +81,22 @@ func (r runner) contenders(path string) (out []contender, err error) {
 				return nil, fmt.Errorf("%s: key is the name of an environment variable, never the key itself", c.name)
 			case name == "key":
 				c.keyIn = value
+			case strings.HasSuffix(setting, "PUT") || strings.Contains(setting, "_CACHE_"):
+				if _, err := strconv.ParseFloat(value, 64); err != nil {
+					return nil, fmt.Errorf("%s: %s is not an amount in dollars", c.name, name)
+				}
+				c.set[setting] = value
 			default:
 				c.set[setting] = value
 			}
 		}
-		if c.set[report.KeyVariable] = r.get(c.keyIn); c.set[report.KeyVariable] == "" && c.keyIn != report.KeyVariable {
+		if c.keyIn == "" && c.set["MARMOT_EVAL_BASE_URL"] == "" {
+			c.keyIn = report.KeyVariable
+		}
+		if c.keyIn != "" {
+			c.set[report.KeyVariable] = r.get(c.keyIn)
+		}
+		if c.set[report.KeyVariable] == "" && c.keyIn != "" && c.keyIn != report.KeyVariable {
 			return nil, fmt.Errorf("%s has its key in %s, which is empty", c.name, c.keyIn)
 		}
 		if slices.ContainsFunc(out, func(o contender) bool { return o.dir() == c.dir() }) {
@@ -100,7 +111,7 @@ func (r runner) contenders(path string) (out []contender, err error) {
 			return nil, fmt.Errorf("%s: %w (input and output on its line)", c.name, err)
 		}
 		if !spend.Local(address) && c.set[report.KeyVariable] == "" {
-			return nil, fmt.Errorf("%s is not on this machine or a private address, so it needs its key in %s", c.name, c.keyIn)
+			return nil, fmt.Errorf("%s is not on this machine or a private address, so it needs key= with the name of the variable that holds its key", c.name)
 		}
 		out = append(out, c)
 	}
@@ -110,10 +121,13 @@ func (r runner) contenders(path string) (out []contender, err error) {
 	return out, nil
 }
 
-func (r runner) final(ctx context.Context, models, out string, rounds int) error {
+func (r runner) final(ctx context.Context, models, out, suites string, rounds int) error {
 	limit, err := strconv.ParseFloat(r.get("MARMOT_EVAL_MAX_USD"), 64)
 	if err != nil || !(limit > 0) || out == "" || rounds < 1 {
 		return errors.New("set MARMOT_EVAL_MAX_USD (MAX_USD of make evals-final) to the most that all of it may cost, -out, and -rounds to 1 or more")
+	}
+	if _, err := partsOf(suites); err != nil {
+		return err
 	}
 	list, err := r.contenders(models)
 	if err != nil {
@@ -132,21 +146,23 @@ func (r runner) final(ctx context.Context, models, out string, rounds int) error
 		return fmt.Errorf("another run is under way in %s", out)
 	}
 
+	asks := fmt.Sprintf("suites=%s set=%s groups=%s cases=%s\n", suites, r.get("MARMOT_EVAL_SET"), r.get("MARMOT_EVAL_GROUPS"), r.get("MARMOT_EVAL_CASES"))
+	if before, err := os.ReadFile(filepath.Join(out, "asks")); err == nil && string(before) != asks { //nolint:gosec // G304: as above
+		return fmt.Errorf("%s was started for other cases (%s): name another directory", out, strings.TrimSpace(string(before)))
+	} else if err := os.WriteFile(filepath.Join(out, "asks"), []byte(asks), 0o600); err != nil {
+		return err
+	}
+
 	var failed error
-	left := 0
-	for round := 1; round <= rounds; round++ {
-		for _, c := range list {
-			done, err := r.round(ctx, c, list, out, round, limit)
-			if err != nil {
-				failed = errors.Join(failed, fmt.Errorf("round %d of %s: %w", round, c.name, err))
-			}
-			if ctx.Err() != nil {
-				return errors.Join(errors.New("interrupted: the same command carries on"), failed)
-			}
-			if !done {
-				left++
-			}
+	var left int
+	// What went wrong is tried once more at the end, since much of it has passed by then, such as a port that was taken
+	for range 2 {
+		if left, failed = r.rounds(ctx, list, out, suites, rounds, limit); failed == nil || ctx.Err() != nil {
+			break
 		}
+	}
+	if ctx.Err() != nil {
+		return errors.Join(errors.New("interrupted: the same command carries on"), failed)
 	}
 	launches, err := report.Load(out)
 	if err != nil {
@@ -163,8 +179,27 @@ func (r runner) final(ctx context.Context, models, out string, rounds int) error
 	return failed
 }
 
+// rounds asks for every round that is not done yet, and counts those that still are not.
+func (r runner) rounds(ctx context.Context, list []contender, out, suites string, rounds int, limit float64) (left int, failed error) {
+	for round := 1; round <= rounds; round++ {
+		for _, c := range list {
+			done, err := r.round(ctx, c, list, out, suites, round, limit)
+			if err != nil {
+				failed = errors.Join(failed, fmt.Errorf("round %d of %s: %w", round, c.name, err))
+			}
+			if !done {
+				left++
+			}
+			if ctx.Err() != nil {
+				return left, failed
+			}
+		}
+	}
+	return left, failed
+}
+
 // round asks one model everything once, or what is left of it. It is done once a run of it ends with nothing left out.
-func (r runner) round(ctx context.Context, c contender, all []contender, out string, round int, limit float64) (done bool, err error) {
+func (r runner) round(ctx context.Context, c contender, all []contender, out, suites string, round int, limit float64) (done bool, err error) {
 	dir := filepath.Join(out, strconv.Itoa(round), c.dir())
 	mark := filepath.Join(dir, "done")
 	if _, err := os.Stat(mark); err == nil {
@@ -203,7 +238,7 @@ func (r runner) round(ctx context.Context, c contender, all []contender, out str
 		}
 		started := today()
 		r.say("\nround %d of %s, with $%.2f of $%.2f spent", round, c.name, spent, limit)
-		failed := one.run(ctx, []string{"-out", at})
+		failed := one.run(ctx, []string{"-out", at, "-suites", suites})
 		launches, err := launchesIn(at)
 		if err != nil {
 			return false, errors.Join(failed, err)
@@ -211,7 +246,9 @@ func (r runner) round(ctx context.Context, c contender, all []contender, out str
 		if spent, err = spentBy(out); err != nil {
 			return false, errors.Join(failed, err)
 		}
-		whole := !slices.ContainsFunc(launches, func(l report.Launch) bool { return l.Meta.NotRun > 0 })
+		whole := !slices.ContainsFunc(launches, func(l report.Launch) bool {
+			return l.Meta.NotRun > 0 || slices.ContainsFunc(l.Results, func(r report.Result) bool { return r.CutShort })
+		})
 		if failed == nil && whole && (!c.priced || spent < limit) {
 			return true, os.WriteFile(mark, nil, 0o600)
 		}
@@ -224,19 +261,16 @@ func (r runner) round(ctx context.Context, c contender, all []contender, out str
 
 // settings are what a round of the model is started with: once every case that dir has no answer to, for what is left of the money.
 func (c contender) settings(all []contender, dir string, left float64) (map[string]string, error) {
-	out := map[string]string{"MARMOT_EVAL_RUNS": "1", "MARMOT_EVAL_STYLES": "beside", "MARMOT_EVAL_ASKED": "", "MARMOT_EVAL_MAX_USD": strconv.FormatFloat(left, 'f', -1, 64)}
-	before, err := launchesIn(dir)
+	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
-	if len(before) > 0 {
-		if out["MARMOT_EVAL_ASKED"], err = filepath.Abs(dir); err != nil {
-			return nil, err
-		}
-	}
+	out := map[string]string{"MARMOT_EVAL_RUNS": "1", "MARMOT_EVAL_STYLES": "beside", "MARMOT_EVAL_ASKED": dir, "MARMOT_EVAL_MAX_USD": strconv.FormatFloat(left, 'f', -1, 64)}
 	// No launch is given the key of another model
 	for _, other := range all {
-		out[other.keyIn] = ""
+		if other.keyIn != "" {
+			out[other.keyIn] = ""
+		}
 	}
 	maps.Copy(out, c.set)
 	return out, nil
