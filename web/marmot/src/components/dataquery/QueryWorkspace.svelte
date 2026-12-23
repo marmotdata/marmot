@@ -521,9 +521,14 @@
 		mq.addEventListener('change', onChange);
 		if (initialStatement) setStatement(initialStatement);
 		loadMyAccess();
-		loadSources();
-		loadRecent().then(() => {
-			const name = initialSource || recent.find((q) => q.decision === 'allowed')?.source_name || '';
+		const listed = loadSources();
+		loadRecent().then(async () => {
+			let name = initialSource || recent.find((q) => q.decision === 'allowed')?.source_name || '';
+			if (!name) {
+				await listed;
+				// Nothing to choose between, and the person may have chosen while the list loaded
+				if (!source && sources.length === 1) name = sources[0].name;
+			}
 			if (name) selectSource(name);
 			if (autoRun && initialStatement) run(initialStatement);
 		});
