@@ -52,7 +52,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 	// It can be taken back, but until then it is an outage.
 	stop.Risk, stop.Inverse = pluginsdk.RiskCostly, toolStart
 	restart := change(toolRestart, "Restart a guest",
-		"Shuts a virtual machine or container down cleanly, starts it again and looks whether it keeps running. Changes to its settings that wait for a restart take effect. One that doesn't shut down within about a minute is left running.")
+		"Shuts a virtual machine or container down cleanly, starts it again and looks whether it keeps running. For a container these are two steps, so it stays down if Marmot itself is stopped between them. Changes to its settings that wait for a restart take effect. One that doesn't shut down within about a minute is left running.")
 	restart.Reversibility = pluginsdk.ReversibilitySelfHealing
 	return []pluginsdk.ToolSpec{
 		read(toolGuest, "Read a guest's status",

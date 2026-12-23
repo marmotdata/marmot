@@ -156,6 +156,8 @@ type history struct {
 	unseen bool
 	// missed counts the looks in a row without the tasks of its node.
 	missed int
+	// start is the place of the last start that is taken into account.
+	start int
 }
 
 // request is one to stop a guest: when it was seen, and its place in the order of all tasks.
@@ -177,7 +179,9 @@ type watch struct {
 	asked, askedInVain map[string]request
 	// started holds the place of the last start of each guest.
 	started map[string]int
-	place   int
+	// places keeps the order in which the tasks of each node were first seen, by their IDs.
+	places map[string]map[string]int
+	place  int
 	// held holds when a task that brings a guest back, or works on several of a node, was last seen running.
 	held map[string]time.Time
 }
@@ -185,7 +189,7 @@ type watch struct {
 func newWatch(params map[string]any) *watch {
 	w := &watch{
 		conditions: conditions, patience: defaultForMinutes * time.Minute,
-		seen: map[string]*history{}, done: map[string]map[string]bool{}, asked: map[string]request{}, askedInVain: map[string]request{}, started: map[string]int{}, held: map[string]time.Time{},
+		seen: map[string]*history{}, done: map[string]map[string]bool{}, asked: map[string]request{}, askedInVain: map[string]request{}, started: map[string]int{}, places: map[string]map[string]int{}, held: map[string]time.Time{},
 	}
 	w.guests, _ = params["guests"].([]string)
 	if c, _ := params["conditions"].([]string); len(c) > 0 {
@@ -231,7 +235,7 @@ func (w *watch) look(sc *scene, now time.Time) []pluginsdk.TriggerEvent {
 		h := w.seen[g.id()]
 		if h == nil {
 			// One that never ran under this watch is down for a reason of its own.
-			h = &history{quiet: true}
+			h = &history{quiet: true, start: w.started[g.id()]}
 			w.seen[g.id()] = h
 		}
 		if !sc.online[g.Node] || (g.Status != "running" && g.Status != "stopped") {
@@ -257,9 +261,14 @@ func (w *watch) look(sc *scene, now time.Time) []pluginsdk.TriggerEvent {
 
 // isInTrouble moves the history of one guest on and reports whether it has been down long enough, with nobody having asked for it.
 func (w *watch) isInTrouble(g *resource, h *history, now time.Time) bool {
+	last := w.started[g.id()]
 	if g.Status == "running" {
-		*h = history{lastRunning: now}
+		*h = history{lastRunning: now, start: last}
 		return false
+	}
+	if last > h.start {
+		// It ran, if only between two looks.
+		*h = history{lastRunning: now, start: last}
 	}
 	switch {
 	case h.quiet:
@@ -291,6 +300,7 @@ func (w *watch) lookAtTasks(node string, list []task, names map[string]*resource
 	done := w.done[node]
 	first := done == nil
 	finished := map[string]bool{}
+	places := map[string]int{}
 	var out []pluginsdk.TriggerEvent
 	// Proxmox lists the newest first, and here the order in which they began counts.
 	list = slices.Clone(list)
@@ -310,17 +320,22 @@ func (w *watch) lookAtTasks(node string, list []task, names map[string]*resource
 			key = node + "/"
 		}
 		result, problem := t.result()
-		w.place++
+		place, known := w.places[node][t.UPID]
+		if !known {
+			w.place++
+			place = w.place
+		}
+		places[t.UPID] = place
 		switch {
 		case slices.Contains(stopTasks, t.Type) && (runs || result != "failed"):
-			w.asked[key] = request{now, w.place}
+			w.asked[key] = request{now, place}
 		case slices.Contains(stopTasks, t.Type):
-			w.askedInVain[key] = request{now, w.place}
+			w.askedInVain[key] = request{now, place}
 		case runs && slices.Contains(holdTasks, t.Type):
 			w.held[key] = now
 		}
 		if !runs && result != "failed" && slices.Contains(startTasks, t.Type) {
-			w.started[key] = w.place
+			w.started[key] = max(w.started[key], place)
 		}
 		if !runs && t.Type == "vzdump" && result == "failed" && slices.Contains(w.conditions, conditionBackup) {
 			if ev, ok := w.failedBackup(t.ID, node, problem, names, now); ok {
@@ -328,7 +343,7 @@ func (w *watch) lookAtTasks(node string, list []task, names map[string]*resource
 			}
 		}
 	}
-	w.done[node] = finished
+	w.done[node], w.places[node] = finished, places
 	return out
 }
 

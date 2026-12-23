@@ -50,7 +50,7 @@ pveum acl modify /vms/101 --token 'root@pam!marmot-tools' --role MarmotTools
 
 Repeat the last line for each guest. In Marmot, enter the token as `root@pam!marmot-tools=<secret>` under **Tools** in the pipeline's settings, and switch the changes on in its **Tools** tab.
 
-Marmot never stops a guest by force. One that doesn't shut down within about a minute is left running. It never changes a guest with the tag `marmot-protect`, one that Proxmox's high availability looks after, or the one Marmot runs in. If it can't tell which one that is, it asks you to enter the number. If this pipeline runs on a runner of your own, enter it yourself, because a runner can't see where Marmot runs. Marmot doesn't know which guest holds its database, your router or your DNS, so give the token no rights on those or tag them.
+Marmot never stops a guest by force. One that doesn't shut down within about a minute is left running. A container is restarted in two steps, so it stays down if Marmot itself is stopped between them. It never changes a guest with the tag `marmot-protect`, one that Proxmox's high availability looks after, or the one Marmot runs in. If it can't tell which one that is, it asks you to enter the number. If this pipeline runs on a runner of your own, enter it yourself, because a runner can't see where Marmot runs. Marmot doesn't know which guest holds its database, your router or your DNS, so give the token no rights on those or tag them.
 
 ## Hear when something goes wrong
 

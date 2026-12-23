@@ -184,14 +184,14 @@ func (c *client) isMarmots(ctx context.Context, home *cluster, g *resource, conf
 	switch {
 	case surely || told == g.id():
 		return nil, denied("%s is never changed by Marmot, because Marmot itself runs in it. Do it in Proxmox", label)
-	case !perhaps:
+	case !perhaps && (told == "" || told == "-"):
 		return nil, nil
 	case told == "":
 		return nil, denied("Marmot can't tell whether it runs in %s itself. Enter the number of the guest it runs in under Tools in the pipeline's settings, or - if it runs in none", label)
 	case told == "-":
 		return []string{"The settings say that Marmot runs outside Proxmox. If it runs in this guest, it goes down with it"}, nil
 	}
-	// A wrong number must not open the guest Marmot does run in.
+	// A wrong number must not open the guest Marmot does run in. On a runner of your own it is all there is to go by.
 	other, err := home.guest(told)
 	if err != nil {
 		return nil, denied("the settings say that Marmot runs in guest %s, but Proxmox has none with that number. Correct it under Tools in the pipeline's settings", told)
@@ -199,6 +199,8 @@ func (c *client) isMarmots(ctx context.Context, home *cluster, g *resource, conf
 	if home.online[other.Node] {
 		if st, err := c.guestState(ctx, other); err != nil {
 			return nil, err
+		} else if st.Status == "running" && !perhaps {
+			return nil, nil
 		} else if st.Status == "running" {
 			return []string{fmt.Sprintf("The settings say that Marmot runs in %s (%s). If it runs in this guest, it goes down with it", firstOf(other.Name, guestType(other.Type)), told)}, nil
 		}
@@ -281,22 +283,13 @@ func (c *client) makeChange(ctx context.Context, home *cluster, g *resource, req
 		return nil, errStale
 	}
 	deadline := time.Now().Add(taskTimeout)
-	twoCalls := req.Tool == toolRestart && g.Type == kindCT
-	call := verbs[req.Tool].call
-	if twoCalls {
-		call = verbs[toolStop].call
+	if req.Tool == toolRestart && g.Type == kindCT {
+		err = c.restartContainer(ctx, ch, deadline)
+	} else {
+		err = c.do(ctx, ch, verbs[req.Tool].call, req.Tool, deadline)
 	}
-	if err := c.do(ctx, ch, call, req.Tool, deadline); err != nil {
+	if err != nil {
 		return nil, err
-	}
-	if twoCalls {
-		// The container is down now, so it is started even if nobody waits for the answer any more.
-		if least := time.Now().Add(startAfter); deadline.Before(least) {
-			deadline = least
-		}
-		if err := c.do(context.WithoutCancel(ctx), ch, verbs[toolStart].call, toolStart, deadline); err != nil {
-			return nil, failed("%s was shut down for the restart, but starting it again did not work. Look at it and start it: %s", ch.label, err.Error())
-		}
 	}
 
 	result := &pluginsdk.ToolResult{Target: ch.plan.Target, TargetKind: kindGuest, Before: ch.plan.Before, After: ch.plan.After}
@@ -313,6 +306,33 @@ func (c *client) makeChange(ctx context.Context, home *cluster, g *resource, req
 		result.Warnings = []string{result.Summary}
 	}
 	return result, nil
+}
+
+// restartContainer shuts a container down and starts it. Once the first call is out it goes on even if nobody waits for the answer any more, because the container would stay down.
+func (c *client) restartContainer(ctx context.Context, ch *change, deadline time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := c.do(ctx, ch, verbs[toolStop].call, toolRestart, deadline); err != nil {
+		return err
+	}
+	if least := time.Now().Add(startAfter); deadline.Before(least) {
+		deadline = least
+	}
+	err := c.do(ctx, ch, verbs[toolStart].call, toolStart, deadline)
+	if err == nil {
+		return nil
+	}
+	// Someone else may have started it, or the answer alone was lost.
+	if now, stateErr := c.guestState(ctx, ch.guest); stateErr == nil && now.Status == "running" {
+		return nil
+	}
+	var e *apiError
+	if errors.Is(err, errFailed) || (errors.As(err, &e) && e.status < http.StatusInternalServerError) {
+		return failed("%s was shut down for the restart, but starting it again did not work. Look at it and start it: %s", ch.label, err.Error())
+	}
+	return fmt.Errorf("%s was shut down for the restart, and whether it started again is not known. Read its status, and start it if it is down: %s", ch.label, err.Error())
 }
 
 // do sends one call and waits for its task.
@@ -356,6 +376,10 @@ func (c *client) post(ctx context.Context, g *resource, call string) (string, er
 
 // await waits for the task to end. How it ended is read with the token that made it, which may always read its own.
 func (c *client) await(ctx context.Context, ch *change, id, tool string) error {
+	staysDown := ""
+	if tool == toolRestart && ch.guest.Type == kindCT {
+		staysDown = ". If it goes down, it stays down until someone starts it"
+	}
 	var unread error
 	for {
 		var t struct {
@@ -373,9 +397,9 @@ func (c *client) await(ctx context.Context, ch *change, id, tool string) error {
 		select {
 		case <-ctx.Done():
 			if unread != nil && !errors.Is(unread, errTimeout) {
-				return fmt.Errorf("the change was sent to Proxmox, but how it went could not be read: %s. Read the guest's status before you try again", unread.Error())
+				return fmt.Errorf("the change was sent to Proxmox, but how it went could not be read: %s. Read the guest's status before you try again%s", unread.Error(), staysDown)
 			}
-			return fmt.Errorf("Proxmox is still working on %s. Read its status before you try again", ch.label) //nolint:staticcheck // a sentence that starts with a name
+			return fmt.Errorf("Proxmox is still working on %s. Read its status before you try again%s", ch.label, staysDown) //nolint:staticcheck // a sentence that starts with a name
 		case <-time.After(checkEvery):
 		}
 	}
@@ -388,7 +412,7 @@ func (c *client) whyNot(ctx context.Context, ch *change, exit, tool string) erro
 	if err == nil {
 		doing = "it is " + plainWord(now.Status) + " now"
 	}
-	if tool != toolStart && err == nil && now.Status == "running" && (strings.Contains(exit, "powerdown failed") || strings.Contains(exit, "did not stop")) {
+	if tool != toolStart && err == nil && now.Status == "running" && (strings.Contains(exit, "powerdown failed - got timeout") || strings.Contains(exit, "did not stop")) {
 		later := ""
 		if tool == toolRestart {
 			later = ", and then it stays down until someone starts it"

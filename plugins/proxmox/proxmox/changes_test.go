@@ -100,6 +100,15 @@ func TestRestart(t *testing.T) {
 	require.ErrorContains(t, err, "was shut down for the restart, but starting it again did not work")
 	assert.Equal(t, codes.Aborted, status.Code(err))
 
+	// The answer to the start is lost, and it is down when looked at: it may still be starting.
+	f = changeable(t)
+	f.fail["/nodes/pve1/lxc/102/status/start"] = 502
+	plan, err = planOf(t, f, toolRestart, "102")
+	require.NoError(t, err)
+	_, err = run(t, f, toolRestart, "102", plan.Precondition)
+	require.ErrorContains(t, err, "was shut down for the restart, and whether it started again is not known")
+	assert.Equal(t, codes.Unknown, status.Code(err))
+
 	// Proxmox starts a machine again only after the task has ended.
 	f = changeable(t)
 	looks := 0
@@ -326,6 +335,9 @@ func TestMarmotsOwnGuest(t *testing.T) {
 		require.NoError(t, err, id)
 		assert.Contains(t, plan.Warnings[0], says, "whoever approves can see a slip")
 	}
+	at(machine{})
+	_, err = planOf(t, f, toolStop, "103", told("999"))
+	require.ErrorContains(t, err, "Proxmox has none with that number", "a slip is told also where Marmot can't be seen, as on a runner")
 	at(machine{maybeVM: true, cpus: 64})
 	_, err = planOf(t, f, toolStop, "103")
 	assert.NoError(t, err, "Marmot sees more processors than the guest has")
