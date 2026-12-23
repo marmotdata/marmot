@@ -968,12 +968,43 @@ var (
 	imagePattern = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
 	linkPattern  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	refPattern   = regexp.MustCompile(`(?m)^\s*\[[^\]]+\]:\s*\S+.*$`)
-	urlPattern   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s<>)\]]*`)
-	wwwPattern   = regexp.MustCompile(`(?i)\bwww\.[^\s<>)\]]+`)
+	urlPattern   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://` + restOfLink)
+	wwwPattern   = regexp.MustCompile(`(?i)\bwww\.` + restOfLink)
 	autoPattern  = regexp.MustCompile(`<[^<>\s]*[:@][^<>\s]*>`)
 	tagPattern   = regexp.MustCompile(`<[^<>]*>`)
 	blankPattern = regexp.MustCompile(`\n{3,}`)
 )
+
+// restOfLink is a link after its scheme, up to a space, a quote or a bracket that it did not open itself, as one in .../Foo_(bar) is.
+const restOfLink = `(?:[^\s<>"()\[\]]|\([^\s<>"()]*\)|\[[^\s<>"\[\]]*\])*`
+
+// withoutLink is what stands for a link: a sign that ends it and belongs to the sentence around it stays.
+func withoutLink(link string) string {
+	return "[link removed]" + link[len(strings.TrimRight(link, ".,;:!?'")):]
+}
+
+// sanitizePayload is sanitizeText for a request's body, which is mostly JSON: each string is read by itself, so a link or a sign that looks like markup takes nothing of the next field with it. It may be cut in the middle of a string or be no JSON at all, and what is left between the strings is read the same way.
+func sanitizePayload(s string) string {
+	if s = strings.TrimSpace(s); !strings.HasPrefix(s, "{") && !strings.HasPrefix(s, "[") {
+		return sanitizeText(s)
+	}
+	var b strings.Builder
+	at := 0
+	for _, m := range jsonString.FindAllStringIndex(s, -1) {
+		b.WriteString(sanitizeText(s[at:m[0]]))
+		quoted := s[m[0]:m[1]]
+		var text string
+		if json.Unmarshal([]byte(quoted), &text) != nil {
+			quoted = `"` + sanitizeText(quoted[1:len(quoted)-1]) + `"`
+		} else if safe := sanitizeText(text); safe != text {
+			quoted = string(mustJSON(safe))
+		}
+		b.WriteString(quoted)
+		at = m[1]
+	}
+	b.WriteString(sanitizeText(s[at:]))
+	return b.String()
+}
 
 // sanitizeText takes links, images and markup out of text the model
 // wrote. The agent has no reason to produce a link, and a link is the one
@@ -993,8 +1024,8 @@ func sanitizeText(s string) string {
 	s = linkPattern.ReplaceAllString(s, "$1")
 	s = refPattern.ReplaceAllString(s, "")
 	s = autoPattern.ReplaceAllString(s, "[link removed]")
-	s = urlPattern.ReplaceAllString(s, "[link removed]")
-	s = wwwPattern.ReplaceAllString(s, "[link removed]")
+	s = urlPattern.ReplaceAllStringFunc(s, withoutLink)
+	s = wwwPattern.ReplaceAllStringFunc(s, withoutLink)
 	// Whatever still sits between angle brackets is markup. Removing a tag
 	// can join the halves of another, so repeat until nothing is left.
 	for {

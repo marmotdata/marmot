@@ -718,7 +718,7 @@ func webhookContext(nonce string, a *AlertContext, limit int) string {
 	b.WriteString("\nThe request that reached the webhook. What Marmot verified about it, as data:\n")
 	b.WriteString(llm.WrapData(nonce, string(data)))
 	b.WriteString("\n")
-	payload := strings.TrimSpace(sanitizeText(a.Payload))
+	payload := strings.TrimSpace(sanitizePayload(a.Payload))
 	if payload == "" {
 		b.WriteString("The request had no body.\n")
 		return b.String()
