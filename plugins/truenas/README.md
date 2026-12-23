@@ -34,7 +34,7 @@ A dataset without a snapshot or replication task can still have a backup made in
 
 ## Naming
 
-Everything is named after the host name of the server, and a disk after what TrueNAS itself knows it by, which is the serial number for most. A disk without one is named after its device, such as `sdd`, and that can change when the server restarts. When you rename the server, set **Name in the catalog** to the old name to keep the same assets. Every new TrueNAS is called `truenas`, so if you have two, rename one or give each pipeline its own **Zone**.
+Everything is named after the host name of the server, and a disk after what TrueNAS itself knows it by, which starts with its serial number. A disk without one is named after its device, such as `sdd`, and that can change when the server restarts. When you rename the server, set **Name in the catalog** to the old name to keep the same assets. Every new TrueNAS is called `truenas`, so if you have two, rename one or give each pipeline its own **Zone**.
 
 ## Supported versions
 

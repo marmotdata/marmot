@@ -214,3 +214,15 @@ func TestLongReplicationTask(t *testing.T) {
 	out, _ := read(t, f, toolDataset, obj{"name": "tank/media"})
 	assert.Equal(t, []any{"fast/backup/media"}, out["replicated_to"])
 }
+
+func TestHealthSummaryOfManyOfflinePools(t *testing.T) {
+	f := newFake(t)
+	for i := range 40 {
+		f.items["pool.query"] = append(f.items["pool.query"], obj{"name": fmt.Sprintf("%s%d", strings.Repeat("p", 200), i), "status": "OFFLINE"})
+	}
+	out, summary := read(t, f, toolHealth, nil)
+	assert.Len(t, out["not_read"], 40)
+	assert.LessOrEqual(t, len(summary), 1000)
+	out, _ = read(t, f, toolPool, obj{"name": "tank"})
+	assert.NotContains(t, out, "not_read")
+}

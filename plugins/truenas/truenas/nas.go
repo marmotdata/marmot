@@ -552,18 +552,24 @@ func (n *nas) appsLeftBehind(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := n.mustHaveRead(typePool); err != nil {
+		n.leaveOut("", typeApp, "Marmot can't tell whether there are apps, because no pool is chosen for them in TrueNAS and Marmot can't read the pools.")
+		return nil //nolint:nilerr // what can't be read is named, not a failure
+	}
 	for i := range n.pools {
 		if n.pools[i].offline() {
-			continue
+			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't tell whether there are apps, because no pool is chosen for them in TrueNAS and the pool %s is offline.", n.pools[i].Name))
+			return nil
 		}
 		var count int
 		err := n.c.call(ctx, "pool.dataset.snapshot_count", &count, n.pools[i].Name+"/ix-apps")
 		var refused *callError
 		switch {
 		case err == nil:
-			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool %s still holds apps, so choose it again to get them back.", n.pools[i].Name))
+			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool %s still has what earlier apps kept there, so choose it again to get them back.", n.pools[i].Name))
 			return nil
-		case !errors.As(err, &refused) || refused.denied():
+		case !errors.As(err, &refused) || refused.name != "EINVAL" && refused.name != "ENOENT":
+			// Those two are how the versions of TrueNAS answer for a dataset that isn't there.
 			return err
 		}
 	}

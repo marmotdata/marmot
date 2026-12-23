@@ -223,6 +223,7 @@ func (d *discovery) addDatasets() {
 	for _, s := range d.datasets {
 		if !strings.Contains(s.ID, "/") {
 			// The dataset at the top of a pool is the pool to people, so it is not told apart.
+			d.locked[d.data[s.ID]] = s.Locked
 			if s.Mountpoint != "" && d.data[s.ID] != "" {
 				d.data[s.Mountpoint] = d.data[s.ID]
 			}

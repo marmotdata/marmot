@@ -151,7 +151,11 @@ func (h *nasHealth) summary() string {
 		text = strings.Join(parts, ", ")
 	}
 	if len(h.notRead) > 0 {
-		text = "Not everything could be read. " + strings.Join(cut(h.notRead, maxNamed), " ") + " Of the rest: " + text
+		var reasons []string
+		for _, r := range h.notRead {
+			reasons = append(reasons, clip(r, 180))
+		}
+		text = "Not everything could be read. " + strings.Join(cut(reasons, maxNamed), " ") + " Of the rest: " + text
 	}
 	return text
 }
@@ -309,6 +313,7 @@ func (n *nas) poolStatus(ctx context.Context, name string) (shortened, string, e
 		}
 	}
 	out.Disks = disks
+	n.notRead = slices.DeleteFunc(n.notRead, func(part notRead) bool { return part.under != "" && part.under != p.Name })
 	out.NotRead = n.reasons()
 
 	summary := fmt.Sprintf("%s is %s", p.Name, firstOf(map[bool]string{true: "healthy"}[out.Problem == "" && !p.Warning], strings.ToLower(p.Status)))
@@ -456,7 +461,7 @@ func (n *nas) users(of *dataset) (*list[string], string) {
 	}
 	above := func(kind, name string, paths ...string) {
 		for _, p := range paths {
-			if p = path.Clean(p); of.Mountpoint != "" && p != of.Mountpoint && within(of.Mountpoint, p) {
+			if p = path.Clean(p); of.Mountpoint != "" && p != of.Mountpoint && within(of.Mountpoint, p) && !slices.Contains(out.Items, kind+" "+name) {
 				out.add(kind + " " + name + " (through " + p + ")")
 				return
 			}

@@ -290,13 +290,28 @@ func TestReplication(t *testing.T) {
 func TestAppsPoolTakenAway(t *testing.T) {
 	f := newFake(t)
 	f.answers["docker.status"], f.leftover = obj{"status": "UNCONFIGURED"}, "fast/ix-apps"
-	const says = "Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool fast still holds apps, so choose it again to get them back."
+	const says = "Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool fast still has what earlier apps kept there, so choose it again to get them back."
 	_, err := run(t, f)
 	require.EqualError(t, err, says)
 	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})
 	require.ErrorContains(t, err, says)
 	out, _ := read(t, f, toolHealth, nil)
 	assert.Equal(t, []any{says}, out["not_read"])
+
+	f.leftover, f.refuse["pool.dataset.snapshot_count"] = "", "EFAULT"
+	_, err = run(t, f)
+	require.ErrorContains(t, err, "EFAULT", "a failure is not the answer that there are no apps")
+	f.refuse["pool.dataset.snapshot_count"] = "EINVAL"
+	_, err = run(t, f)
+	require.NoError(t, err)
+	delete(f.refuse, "pool.dataset.snapshot_count")
+
+	f.edit("pool.query", "fast", obj{"status": "OFFLINE", "topology": nil})
+	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})
+	require.ErrorContains(t, err, "the pool fast is offline")
+	f.refuse["pool.query"] = "EACCES"
+	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})
+	require.ErrorContains(t, err, "Marmot can't read the pools")
 }
 
 func TestDiskIdentity(t *testing.T) {
@@ -322,5 +337,10 @@ func TestLockedShareAndPausedScrub(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, false, got.assets["share/truenas/nas.smb.media"].Metadata["reachable"])
 	assert.Equal(t, true, got.assets["share/truenas/nas.smb.media"].Metadata["enabled"])
+	f.edit("pool.dataset.query", "tank", obj{"locked": true})
+	f.items["sharing.smb.query"][0]["path"] = "/mnt/tank"
+	root, err := run(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, false, root.assets["share/truenas/nas.smb.media"].Metadata["reachable"])
 	assert.Equal(t, "scrub paused since 2026-12-21", got.assets["pool/truenas/nas.tank"].Metadata["last_scan"])
 }
