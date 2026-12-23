@@ -60,6 +60,8 @@ type openAIModel struct {
 	api       string
 	maxOutput int64
 	client    *http.Client
+	// deepSeek is set at DeepSeek's own address. It answers a request with tools only when all it thought before is in it, so there the reasoning is part of the history.
+	deepSeek bool
 }
 
 // NewOpenAIModel returns a ChatModel backed by an OpenAI-compatible chat completions API, or by the Responses API at OpenAI's own address, where the newest models take tools through nothing else. Nothing is read from the environment.
@@ -84,7 +86,7 @@ func NewOpenAIModel(cfg OpenAIConfig) (ChatModel, error) {
 	if client == nil {
 		client = modelHTTPClient()
 	}
-	m := &openAIModel{cfg: cfg, endpoint: base + "/chat/completions", api: "chat completions api", maxOutput: maxOutput, client: client}
+	m := &openAIModel{cfg: cfg, endpoint: base + "/chat/completions", api: "chat completions api", maxOutput: maxOutput, client: client, deepSeek: ownDeepSeek(base)}
 	if ownOpenAI(base) {
 		m.endpoint, m.api = base+"/responses", "responses api"
 		return &responsesModel{m}, nil
@@ -117,6 +119,12 @@ func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.R
 			return nil, ErrForeignHistory
 		}
 		c.messages = stored.Messages
+		if !m.deepSeek {
+			// What DeepSeek thought is for DeepSeek alone
+			for i := range c.messages {
+				c.messages[i].Reasoned = ""
+			}
+		}
 		// A history kept before arguments were made an object is brought up to that rule, or its conversation could never go on
 		for _, m := range c.messages {
 			for i := range m.ToolCalls {
@@ -178,6 +186,8 @@ type openAIMessage struct {
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	// IsError is kept in the stored history only, so TrimResults can report it; it is never sent.
 	IsError bool `json:"is_error,omitempty"`
+	// Reasoned is what DeepSeek thought before this reply. It is stored and goes back to DeepSeek only, and is never shown or logged.
+	Reasoned string `json:"reasoning_content,omitempty"`
 	// thought is the reasoning a reply came with in a field its server takes back. It is held in memory only: never stored, shown or logged, and never sent to another model.
 	thought thought
 }
@@ -189,9 +199,9 @@ type thought struct {
 	content bool
 }
 
-// thoughtIn is the reasoning in a piece of a reply that its server takes back, in the field it came in. What came in reasoning_content goes back only to llama.cpp's server, which reads it there: others that use that field ignore it, refuse it or have rules of their own for it.
-func thoughtIn(resp *http.Response, m openAIChoiceMessage) thought {
-	if m.Reasoning == "" && resp.Header.Get("Server") == llamaServer {
+// thoughtIn is the reasoning in a piece of a reply that its server takes back, in the field it came in. What came in reasoning_content goes back only to llama.cpp's server, which reads it there: DeepSeek has a rule of its own (see Reasoned), and others that use that field ignore or refuse it.
+func (c *openAIConversation) thoughtIn(resp *http.Response, m openAIChoiceMessage) thought {
+	if c.model.deepSeek || m.Reasoning == "" && resp.Header.Get("Server") == llamaServer {
 		return thought{text: m.ReasoningContent, content: true}
 	}
 	return thought{text: m.Reasoning}
@@ -203,13 +213,13 @@ const llamaServer = "llama.cpp"
 // wire is the message as the API takes it, without the fields only the stored history keeps.
 func (m openAIMessage) wire() openAIWireMessage {
 	m.IsError = false
-	return openAIWireMessage{openAIMessage: m}
+	return openAIWireMessage{openAIMessage: m, ReasoningContent: m.Reasoned}
 }
 
 // openAIWireMessage is a message as it is sent.
 type openAIWireMessage struct {
 	openAIMessage
-	// Reasoning is the model's own, sent back to it (see withThoughts).
+	// Reasoning is the model's own, sent back to it (see withThoughts and Reasoned).
 	Reasoning        string `json:"reasoning,omitempty"`
 	ReasoningContent string `json:"reasoning_content,omitempty"`
 }
@@ -244,10 +254,16 @@ type openAIRequest struct {
 	Tools           []openAITool        `json:"tools,omitempty"`
 	MaxTokens       int64               `json:"max_tokens,omitempty"`
 	ReasoningEffort string              `json:"reasoning_effort,omitempty"`
+	Thinking        *deepSeekThinking   `json:"thinking,omitempty"`
 	Stream          bool                `json:"stream,omitempty"`
 	StreamOptions   *struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options,omitempty"`
+}
+
+// deepSeekThinking turns DeepSeek's thinking off or on.
+type deepSeekThinking struct {
+	Type string `json:"type"`
 }
 
 type openAIUsage struct {
@@ -408,6 +424,10 @@ func (c *openAIConversation) request(messages []openAIMessage, stream bool) open
 		ReasoningEffort: c.model.cfg.Effort,
 		Stream:          stream,
 	}
+	// A reply without its reasoning, such as one another model gave, is refused while DeepSeek thinks
+	if c.model.deepSeek && len(c.tools) > 0 && slices.ContainsFunc(messages, func(m openAIMessage) bool { return m.Role == "assistant" && m.Reasoned == "" }) {
+		req.Thinking = &deepSeekThinking{Type: "disabled"}
+	}
 	if stream {
 		req.StreamOptions = &struct {
 			IncludeUsage bool `json:"include_usage"`
@@ -510,7 +530,7 @@ func (c *openAIConversation) sendOnce(ctx context.Context, turn Turn) (*Reply, e
 	if choice.FinishReason != nil {
 		finish = *choice.FinishReason
 	}
-	reply := c.keep(messages, out.Model, choice.Message.Content, thoughtIn(resp, choice.Message), choice.Message.ToolCalls, finish, out.Usage)
+	reply := c.keep(messages, out.Model, choice.Message.Content, c.thoughtIn(resp, choice.Message), choice.Message.ToolCalls, finish, out.Usage)
 	reply.CutFrom = c.model.cutFrom(req, reply.Usage.Input)
 	return reply, nil
 }
@@ -574,7 +594,7 @@ func (c *openAIConversation) streamOnce(ctx context.Context, turn Turn, onText f
 		if choice.FinishReason != nil && *choice.FinishReason != "" {
 			finish = *choice.FinishReason
 		}
-		if part := thoughtIn(resp, choice.Delta); part.text != "" {
+		if part := c.thoughtIn(resp, choice.Delta); part.text != "" {
 			reasoned.WriteString(part.text)
 			inContent = part.content
 		}
@@ -701,7 +721,9 @@ func (c *openAIConversation) keep(messages []openAIMessage, model, content strin
 	if answer != "" || len(kept) == 0 {
 		assistant.Content = &answer
 	}
-	if len(kept) > 0 && strings.TrimSpace(reasoned.text) != "" {
+	if c.model.deepSeek {
+		assistant.Reasoned = PlainMarkers(Scrub(reasoned.text))
+	} else if len(kept) > 0 && strings.TrimSpace(reasoned.text) != "" {
 		assistant.thought = thought{PlainMarkers(Scrub(reasoned.text)), reasoned.content}
 	}
 	c.seed = nil

@@ -47,6 +47,12 @@ func ownOpenAI(base string) bool {
 	return host == "api.openai.com" || strings.HasSuffix(host, ".api.openai.com") && !strings.ContainsAny(host, ":%")
 }
 
+// ownDeepSeek reports whether base is DeepSeek's own API.
+func ownDeepSeek(base string) bool {
+	u, err := url.Parse(base)
+	return err == nil && strings.EqualFold(u.Hostname(), "api.deepseek.com")
+}
+
 // suggestOpenAI marks the first of openAIModels that found has, and fills in what the API leaves out.
 func suggestOpenAI(found []OfferedModel) []OfferedModel {
 	suggested := false
