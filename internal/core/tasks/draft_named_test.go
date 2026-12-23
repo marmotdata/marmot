@@ -94,6 +94,13 @@ func TestADraftHearsWhatThePersonNamed(t *testing.T) {
 			continue
 		}
 		p, note, ok := cat.settleStart(proposedTask{When: proposedWhen{Type: c.tr.Type, Event: c.tr.On}}, c.said)
+		if n := cat.namedAsStart(); n.mayBeAWord {
+			// One bare word: the model and the person are told what would hear it, and Marmot changes nothing itself
+			if ok || cat.rightStart(n).words() != c.want {
+				t.Errorf("%q: put right %t, told %s", c.said, ok, cat.rightStart(n).words())
+			}
+			continue
+		}
 		if !ok || note == "" {
 			t.Errorf("%q is certain enough to put right", c.said)
 			continue
@@ -185,6 +192,23 @@ func TestADraftForAPipelineOfMarmotsOwnIsPutRight(t *testing.T) {
 	}
 	if _, err := a.svc.Create(t.Context(), a.alice, Input{Name: d.Name, Prompt: d.Prompt, Trigger: d.Trigger, DraftID: d.ID}); err != nil {
 		t.Errorf("it saves: %v", err)
+	}
+}
+
+// A pipeline may be called by a word people use for something else, and then only the note says what the draft would not hear.
+func TestAStartIsNotReplacedOverAWordThatMayBeNoName(t *testing.T) {
+	for said, settled := range map[string]bool{
+		"When stock runs low, tell me what to order":                false,
+		"When the till is down to 10 pounds, tell me":               false,
+		"When stock in the shop fails to match the orders, list it": false,
+		"When the stock pipeline fails, say why":                    true,
+		"When the pipeline called stock fails, say why":             true,
+		"Whenever fleet gps loader errors out, say why":             true,
+	} {
+		p := proposedTask{Instructions: "Work it out.", When: proposedWhen{Type: TriggerEvent, Event: onDAG.On}}
+		if _, _, ok := namedCatalogue(said).settleStart(p, said); ok != settled {
+			t.Errorf("%q: %t", said, ok)
+		}
 	}
 }
 

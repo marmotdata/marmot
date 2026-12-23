@@ -175,7 +175,9 @@ type namedStart struct {
 	job       *namedJob
 	// about is false where the name is there but nothing says its runs are meant.
 	about, sure bool
-	clause      string
+	// mayBeAWord is set where the name is one word that nothing beside it calls a pipeline, so that "when stock runs low" may be about stock and not the pipeline called stock.
+	mayBeAWord bool
+	clause     string
 	// rest is the clause without the names of pipelines, whose words say nothing of what happened.
 	rest string
 }
@@ -183,7 +185,7 @@ type namedStart struct {
 // namedAsStart finds what the person named as starting the agent, nil when they named nothing Marmot knows.
 func (c *draftCatalogue) namedAsStart() *namedStart {
 	for _, st := range startings(c.said) {
-		n := namedStart{sure: st.sure, clause: st.text}
+		n, called := namedStart{sure: st.sure, clause: st.text}, false
 		text := st.text
 		for _, p := range c.ownPipelines() {
 			at := findName(text, p)
@@ -191,11 +193,13 @@ func (c *draftCatalogue) namedAsStart() *namedStart {
 				continue
 			}
 			n.about = n.about || aboutRuns(text, at)
+			called = called || strings.Contains(oneName(p), " ") || besideNoun.MatchString(text[at[1]:]) || afterNoun.MatchString(text[:at[0]])
 			n.pipelines = append(n.pipelines, p)
 			// Taken out, so that the shorter name inside it is not found as well
 			text = text[:at[0]] + strings.Repeat("·", at[1]-at[0]) + text[at[1]:]
 		}
 		slices.Sort(n.pipelines)
+		n.mayBeAWord = len(n.pipelines) > 0 && !called
 		n.rest = text
 		for i := range c.jobs {
 			if at := findName(st.text, c.jobs[i].name); at != nil {
@@ -204,7 +208,7 @@ func (c *draftCatalogue) namedAsStart() *namedStart {
 			}
 		}
 		if job := c.jobNamedAs(st.text, n.pipelines); job != nil {
-			n.pipelines, n.job = nil, job
+			n.pipelines, n.job, n.mayBeAWord = nil, job, false
 		}
 		if len(n.pipelines) > 0 || n.job != nil {
 			return &n
@@ -421,7 +425,7 @@ func (c *draftCatalogue) settleStart(p proposedTask, description string) (propos
 	if n == nil {
 		return p, "", false
 	}
-	if !n.sure && p.When.Type != TriggerEvent {
+	if n.mayBeAWord || !n.sure && p.When.Type != TriggerEvent {
 		return p, "", false
 	}
 	// An alert or a table can be about a pipeline, so where the model chose one the note alone stands
