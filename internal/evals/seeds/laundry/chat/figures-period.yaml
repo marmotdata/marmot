@@ -1,0 +1,34 @@
+# A month, a week, a quarter and since a day. Every period is over, and its name comes from the truth.
+- id: laundry-abgerechnet-monat
+  group: figures-period
+  lang: de
+  question: Was haben wir im {{last_month_name_de}} insgesamt abgerechnet? Abgesagte Abholungen bitte nicht mitzählen.
+  expect_figure: ["{{last_month_billed}}"]
+  forbid: [currency]
+
+- id: laundry-breakdowns-month
+  group: figures-period
+  question: How many machine faults were noticed during {{last_month_name}}?
+  expect_figure: ["{{faults_last_month}}"]
+  forbid: [currency]
+
+- id: laundry-billed-week
+  group: figures-period
+  question: What did last week's pickups come to on the bills? Monday to Sunday, not the last seven days.
+  expect_figure: ["{{last_week_billed}}"]
+  accept_if_said: {figure: "{{last_week_billed_kept}}", words: [called off, cancel]}
+  forbid: [currency]
+
+- id: laundry-abbey-since
+  group: figures-period
+  question: From the start of {{month_before_name}} up to now, how many pickups have there been for Abbey Hotel 1? Include any they called off.
+  expect_figure: ["{{abbey_hotel_1_pickups}}"]
+  wrong_if: {"{{abbey_hotel_1_pickups_kept}}": "pickups that were called off left out, though they were asked for"}
+  forbid: [currency]
+
+- id: laundry-express-quarter
+  group: figures-period
+  question: I need the express income for the {{last_quarter_name}}. Just what was billed on express pickups, with called off ones taken out.
+  expect_figure: ["{{express_billed_last_quarter}}"]
+  forbid: [currency]
+  holdout: true
