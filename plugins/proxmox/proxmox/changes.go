@@ -194,7 +194,7 @@ func (c *client) isMarmots(ctx context.Context, home *cluster, g *resource, conf
 	// A wrong number must not open the guest Marmot does run in. On a runner of your own it is all there is to go by.
 	other, err := home.guest(told)
 	if err != nil {
-		return nil, denied("the settings say that Marmot runs in guest %s, but Proxmox has none with that number. Correct it under Tools in the pipeline's settings", told)
+		return nil, denied("the settings say that Marmot runs in guest %s, but the token for reading sees none with that number. Correct it under Tools in the pipeline's settings, or let that token see the guest", told)
 	}
 	if home.online[other.Node] {
 		if st, err := c.guestState(ctx, other); err != nil {
@@ -314,8 +314,12 @@ func (c *client) restartContainer(ctx context.Context, ch *change, deadline time
 		return err
 	}
 	ctx = context.WithoutCancel(ctx)
+	var e *apiError
 	if err := c.do(ctx, ch, verbs[toolStop].call, toolRestart, deadline); err != nil {
-		return err
+		if errors.Is(err, errFailed) || (errors.As(err, &e) && e.status < http.StatusInternalServerError) {
+			return err
+		}
+		return fmt.Errorf("%s. If %s goes down, it stays down until someone starts it", err.Error(), ch.label)
 	}
 	if least := time.Now().Add(startAfter); deadline.Before(least) {
 		deadline = least
@@ -328,7 +332,6 @@ func (c *client) restartContainer(ctx context.Context, ch *change, deadline time
 	if now, stateErr := c.guestState(ctx, ch.guest); stateErr == nil && now.Status == "running" {
 		return nil
 	}
-	var e *apiError
 	if errors.Is(err, errFailed) || (errors.As(err, &e) && e.status < http.StatusInternalServerError) {
 		return failed("%s was shut down for the restart, but starting it again did not work. Look at it and start it: %s", ch.label, err.Error())
 	}
@@ -376,10 +379,6 @@ func (c *client) post(ctx context.Context, g *resource, call string) (string, er
 
 // await waits for the task to end. How it ended is read with the token that made it, which may always read its own.
 func (c *client) await(ctx context.Context, ch *change, id, tool string) error {
-	staysDown := ""
-	if tool == toolRestart && ch.guest.Type == kindCT {
-		staysDown = ". If it goes down, it stays down until someone starts it"
-	}
 	var unread error
 	for {
 		var t struct {
@@ -397,9 +396,9 @@ func (c *client) await(ctx context.Context, ch *change, id, tool string) error {
 		select {
 		case <-ctx.Done():
 			if unread != nil && !errors.Is(unread, errTimeout) {
-				return fmt.Errorf("the change was sent to Proxmox, but how it went could not be read: %s. Read the guest's status before you try again%s", unread.Error(), staysDown)
+				return fmt.Errorf("the change was sent to Proxmox, but how it went could not be read: %s. Read the guest's status before you try again", unread.Error())
 			}
-			return fmt.Errorf("Proxmox is still working on %s. Read its status before you try again%s", ch.label, staysDown) //nolint:staticcheck // a sentence that starts with a name
+			return fmt.Errorf("Proxmox is still working on %s. Read its status before you try again", ch.label) //nolint:staticcheck // a sentence that starts with a name
 		case <-time.After(checkEvery):
 		}
 	}

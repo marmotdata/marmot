@@ -337,7 +337,7 @@ func TestMarmotsOwnGuest(t *testing.T) {
 	}
 	at(machine{})
 	_, err = planOf(t, f, toolStop, "103", told("999"))
-	require.ErrorContains(t, err, "Proxmox has none with that number", "a slip is told also where Marmot can't be seen, as on a runner")
+	require.ErrorContains(t, err, "sees none with that number", "a slip is told also where Marmot can't be seen, as on a runner")
 	at(machine{maybeVM: true, cpus: 64})
 	_, err = planOf(t, f, toolStop, "103")
 	assert.NoError(t, err, "Marmot sees more processors than the guest has")
