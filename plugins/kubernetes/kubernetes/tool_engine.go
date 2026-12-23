@@ -40,8 +40,8 @@ const (
 var (
 	// ErrStale is returned when the object changed after it was planned.
 	ErrStale = errors.New("the object changed since the tool was planned; plan it again")
-	// ErrGitOpsManaged is returned for an object Flux or Argo CD manages.
-	ErrGitOpsManaged = errors.New("managed by GitOps")
+	// ErrGitOpsManaged is returned for an object that Flux, Argo CD, Helm, an operator or anything else defines and would change back.
+	ErrGitOpsManaged = errors.New("managed by something else")
 	// ErrOutOfScope is returned for an object the runner's tools config
 	// does not allow.
 	ErrOutOfScope = errors.New("outside the tools scope")
@@ -158,54 +158,46 @@ func (e *ToolEngine) resolve(req pluginsdk.ToolRequest) (*target, error) {
 	return nil, fmt.Errorf("tool %s does not apply to kind %q", req.Tool, kind)
 }
 
-// admit refuses an object the runner's config does not let tools touch.
-func (e *ToolEngine) admit(t *target, obj object) error {
+// admit refuses an object the runner's config does not let tools touch, and returns a warning per manager when the config allows a managed one.
+func (e *ToolEngine) admit(t *target, obj object, tool string) ([]string, error) {
 	if !e.selector.Matches(labels.Set(obj.GetLabels())) {
-		return fmt.Errorf("%s does not match tools.selector %q: %w", t.label, e.config.Selector, ErrOutOfScope)
+		return nil, fmt.Errorf("%s does not match tools.selector %q: %w", t.label, e.config.Selector, ErrOutOfScope)
 	}
-	if e.config.AllowGitOpsManaged {
-		return nil
+	managers := slices.DeleteFunc(managersOf(kindName(t.kind), obj), func(m managedBy) bool {
+		// Whatever creates nodes, such as Karpenter, does not uncordon them.
+		if t.kind == kindNode && m.manager != managerFlux && m.manager != managerArgoCD {
+			return true
+		}
+		return !m.undoes(tool)
+	})
+	if len(managers) == 0 {
+		return nil, nil
 	}
-	if manager, key, ok := gitOpsManager(obj); ok {
-		return fmt.Errorf("%s is %w by %s (%s): make the change in Git, or the next reconcile may revert it. Set tools.allow_gitops_managed to act on it anyway",
-			t.label, ErrGitOpsManaged, manager, key)
+	if !e.config.AllowGitOpsManaged {
+		return nil, managedError(t.label, managers)
 	}
-	return nil
+	var warnings []string
+	for _, m := range managers {
+		warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which may undo this change", t.label, m))
+	}
+	return warnings, nil
 }
 
-// gitOpsPrefixes are the Flux label and annotation prefixes, and
-// gitOpsKeys Argo CD's. app.kubernetes.io/instance is deliberately absent:
-// Argo CD can track by it, but every Helm chart sets it too.
-var (
-	gitOpsPrefixes = map[string]string{
-		"kustomize.toolkit.fluxcd.io/": "Flux",
-		"helm.toolkit.fluxcd.io/":      "Flux",
+// kindName is a target kind as manifests write it.
+func kindName(kind pluginsdk.TargetKind) string {
+	switch kind {
+	case kindDeployment:
+		return "Deployment"
+	case kindStatefulSet:
+		return "StatefulSet"
+	case kindDaemonSet:
+		return "DaemonSet"
+	case kindCronJob:
+		return "CronJob"
+	case kindNode:
+		return "Node"
 	}
-	gitOpsKeys = map[string]string{
-		"argocd.argoproj.io/instance":    "Argo CD",
-		"argocd.argoproj.io/tracking-id": "Argo CD",
-	}
-)
-
-func gitOpsManager(obj metav1.Object) (manager, key string, ok bool) {
-	for _, m := range []map[string]string{obj.GetLabels(), obj.GetAnnotations()} {
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			if manager, ok := gitOpsKeys[k]; ok {
-				return manager, k, true
-			}
-			for prefix, manager := range gitOpsPrefixes {
-				if strings.HasPrefix(k, prefix) {
-					return manager, k, true
-				}
-			}
-		}
-	}
-	return "", "", false
+	return ""
 }
 
 // change is what one verb does to the object it was given.
@@ -322,7 +314,8 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading %s: %w", t.label, err)
 	}
-	if err := e.admit(t, obj); err != nil {
+	warnings, err := e.admit(t, obj, req.Tool)
+	if err != nil {
 		return nil, nil, nil, err
 	}
 
@@ -334,6 +327,8 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 		ch, err = e.restart(t, obj)
 	case toolRolloutUndo:
 		ch, err = e.rollbackDeployment(ctx, t, obj.(*appsv1.Deployment), req)
+	case toolSetImage:
+		ch, err = setImage(t, obj, req)
 	case toolCordon, toolUncordon:
 		ch, err = e.cordon(ctx, t, obj.(*corev1.Node), req.Tool == toolCordon)
 	case toolSuspendCronJob, toolResumeCronJob:
@@ -344,9 +339,7 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if ref := metav1.GetControllerOf(obj); ref != nil {
-		ch.warnings = append(ch.warnings, fmt.Sprintf("%s is controlled by %s %s, which may revert this change", t.label, ref.Kind, ref.Name))
-	}
+	ch.warnings = append(ch.warnings, warnings...)
 	return t, obj, ch, nil
 }
 
@@ -552,6 +545,80 @@ func (e *ToolEngine) rollbackDeployment(ctx context.Context, t *target, dep *app
 			"namespace": dep.Namespace, "name": dep.Name, "to_revision": current,
 		}},
 	}, nil
+}
+
+// setImage changes the image of one container, found by name, and nothing else in the pod template.
+func setImage(t *target, obj object, req pluginsdk.ToolRequest) (*change, error) {
+	var spec corev1.PodSpec
+	var warnings []string
+	switch o := obj.(type) {
+	case *appsv1.Deployment:
+		if o.Spec.Paused {
+			return nil, fmt.Errorf("%s is paused; resume it before changing its image", t.label)
+		}
+		spec = o.Spec.Template.Spec
+	case *appsv1.StatefulSet:
+		spec = o.Spec.Template.Spec
+		if o.Spec.UpdateStrategy.Type == appsv1.OnDeleteStatefulSetStrategyType {
+			warnings = append(warnings, "the update strategy is OnDelete, so pods take the new image only when deleted")
+		}
+	case *appsv1.DaemonSet:
+		spec = o.Spec.Template.Spec
+		if o.Spec.UpdateStrategy.Type == appsv1.OnDeleteDaemonSetStrategyType {
+			warnings = append(warnings, "the update strategy is OnDelete, so pods take the new image only when deleted")
+		}
+	default:
+		return nil, fmt.Errorf("%s has no image to change", t.label)
+	}
+
+	name, image := req.StringParam("container"), req.StringParam("image")
+	list, containers := "containers", spec.Containers
+	byName := func(c corev1.Container) bool { return c.Name == name }
+	i := slices.IndexFunc(containers, byName)
+	if i < 0 {
+		list, containers = "initContainers", spec.InitContainers
+		i = slices.IndexFunc(containers, byName)
+	}
+	if i < 0 {
+		var names []string
+		for _, c := range slices.Concat(spec.Containers, spec.InitContainers) {
+			names = append(names, c.Name)
+		}
+		return nil, fmt.Errorf("%s has no container %q; it has %s", t.label, name, strings.Join(names, ", "))
+	}
+	previous := containers[i].Image
+	if previous == image {
+		return nil, fmt.Errorf("container %s of %s already uses %s", name, t.label, image)
+	}
+
+	repository, version := splitImage(image)
+	if version == "" || version == "latest" {
+		warnings = append(warnings, fmt.Sprintf("%s names no fixed version, so what runs can change without another change here", image))
+	}
+	if old, _ := splitImage(previous); old != repository {
+		warnings = append(warnings, fmt.Sprintf("the image comes from another repository: %s instead of %s", repository, old))
+	}
+
+	return &change{
+		ops:      []patchOp{{Op: "replace", Path: fmt.Sprintf("/spec/template/spec/%s/%d/image", list, i), Value: image}},
+		summary:  fmt.Sprintf("Change the image of container %s in %s from %s to %s", name, t.label, previous, image),
+		warnings: warnings,
+		undo: &pluginsdk.ToolRequest{Tool: toolSetImage, Params: map[string]any{
+			"kind": req.StringParam("kind"), "namespace": obj.GetNamespace(), "name": obj.GetName(), "container": name, "image": previous,
+		}},
+	}, nil
+}
+
+// splitImage splits an image into its repository and its digest or, without one, its tag. A colon before the last slash is the registry's port.
+func splitImage(image string) (repository, version string) {
+	repository, digest, _ := strings.Cut(image, "@")
+	if i := strings.LastIndex(repository, ":"); i > strings.LastIndex(repository, "/") {
+		repository, version = repository[:i], repository[i+1:]
+	}
+	if digest != "" {
+		version = digest
+	}
+	return repository, version
 }
 
 func (e *ToolEngine) cordon(ctx context.Context, t *target, node *corev1.Node, cordon bool) (*change, error) {

@@ -18,7 +18,7 @@ rules:
     resources: ["namespaces", "services", "pods"]
     verbs: ["get", "list"]
   - apiGroups: ["apps"]
-    resources: ["deployments", "statefulsets", "replicasets"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
     verbs: ["get", "list"]
   - apiGroups: ["batch"]
     resources: ["cronjobs", "jobs"]
@@ -63,8 +63,17 @@ Pass it to the API server with `--authentication-config`, which cannot be combin
 
 The API server caps a service account token's lifetime whatever `kubectl create token --duration` asks for, so a scheduled pipeline fails once it expires. For unattended discovery, prefer in-cluster sign-in or Marmot's identity, or rotate the token on a schedule.
 
+## Who manages a workload
+
+Each workload lists what defines it in `managed_by`: Flux, Argo CD, Helm, the custom resource that owns it, or whatever its `app.kubernetes.io/managed-by` label names. A pod takes the list of the workload it belongs to. The list comes from labels, annotations, field managers and owner references on the object, so it misses two cases:
+
+- `kubectl apply` from a repository, or Kustomize without its `managedByLabel` build option, leaves no name on the object. The list is then empty.
+- A manifest copied from a Helm release or a Flux Kustomization keeps their marks, and the copy counts as managed until you remove them.
+
+A chart installed with `helm upgrade` counts for every change except a restart, which an upgrade leaves alone.
+
 ## Tools and triggers
 
-No tool reads a Secret, reaches into a pod, or creates or deletes anything, and objects that Flux or Argo CD manage are refused unless allowed, since the next reconcile would revert the change. Changes use the field manager `marmot` and leave `marmot.io/origin` and `marmot.io/actor` annotations.
+No tool reads a Secret, reaches into a pod, or creates or deletes anything. A change to a managed object is refused unless allowed, because the manager would undo it. Changes use the field manager `marmot` and leave `marmot.io/origin` and `marmot.io/actor` annotations.
 
-The [`marmot-kubernetes-tools` chart](https://github.com/marmotdata/marmot/tree/main/charts/marmot-kubernetes-tools) creates a service account with exactly the access the built-in tools need, and an admission policy that refuses anything else from it. It does not cover the Flux tools yet: they need `get` and `patch` on the Flux types above. `patch` lets its holder change any field of them, so bind it only to the runner's service account, and only in the namespaces the tools may change. Triggers on nodes, or on every namespace, need the chart's `triggers.clusterWide`.
+The [`marmot-kubernetes-tools` chart](https://github.com/marmotdata/marmot/tree/main/charts/marmot-kubernetes-tools) creates a service account with the access most built-in tools need, and an admission policy that refuses anything else from it. It does not cover `rollout_undo` and `set_image`, because its admission policy refuses any other change to a pod template. It does not cover the Flux tools yet: they need `get` and `patch` on the Flux types above. `patch` lets its holder change any field of them, so bind it only to the runner's service account, and only in the namespaces the tools may change. Triggers on nodes, or on every namespace, need the chart's `triggers.clusterWide`.

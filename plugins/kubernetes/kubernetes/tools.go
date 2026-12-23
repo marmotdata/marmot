@@ -24,7 +24,7 @@ type ToolsConfig struct {
 	MaxReplicas        int      `json:"max_replicas,omitempty" description:"Highest replica count the scale tool may set, from 1 to 1000" default:"20"`
 	Namespaces         []string `json:"namespaces,omitempty" description:"Namespaces tools may change. Empty allows every namespace except kube-system, kube-public and kube-node-lease"`
 	Selector           string   `json:"selector,omitempty" description:"Label selector every target must match, nodes included (e.g. marmot.io/tools=enabled)"`
-	AllowGitOpsManaged bool     `json:"allow_gitops_managed,omitempty" label:"Allow GitOps-managed objects" description:"Allow tools on objects that Flux or Argo CD manage. Their changes normally belong in Git, and the next reconcile may revert them"`
+	AllowGitOpsManaged bool     `json:"allow_gitops_managed,omitempty" label:"Allow managed objects" description:"Allow tools on objects that something else manages, such as Flux, Argo CD, Helm or an operator. Their changes belong where the object is defined, and the next sync or upgrade may undo them"`
 }
 
 const (
@@ -76,6 +76,7 @@ const (
 	toolScale          = "scale"
 	toolRolloutRestart = "rollout_restart"
 	toolRolloutUndo    = "rollout_undo"
+	toolSetImage       = "set_image"
 	toolCordon         = "cordon"
 	toolUncordon       = "uncordon"
 	toolSuspendCronJob = "suspend_cronjob"
@@ -87,6 +88,8 @@ const (
 const (
 	dns1123Label     = `[a-z0-9]([-a-z0-9]*[a-z0-9])?`
 	dns1123Subdomain = `[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*`
+	// imageReference is a registry with an optional port, a repository, a tag and a digest, all but the repository optional.
+	imageReference = `([a-zA-Z0-9]([-.a-zA-Z0-9]*[a-zA-Z0-9])?(:[0-9]+)?/)?[a-z0-9]+([._-]+[a-z0-9]+)*(/[a-z0-9]+([._-]+[a-z0-9]+)*)*(:[a-zA-Z0-9_][-.a-zA-Z0-9_]{0,127})?(@sha(256:[a-f0-9]{64}|512:[a-f0-9]{128}))?`
 )
 
 var (
@@ -158,6 +161,22 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			// It changes what code runs.
 			Risk:    pluginsdk.RiskCostly,
 			Inverse: toolRolloutUndo,
+		},
+		{
+			Name:        toolSetImage,
+			Version:     1,
+			Title:       "Change a container image",
+			Description: "Sets the image of one named container of a Deployment, StatefulSet or DaemonSet, as kubectl set image does, which replaces its pods with a rolling update. Undone by setting the previous image.",
+			Targets:     []pluginsdk.TargetKind{kindDeployment, kindStatefulSet, kindDaemonSet},
+			Params: []pluginsdk.ToolParam{
+				workloadKind("deployment", "statefulset", "daemonset"), namespaceParam, nameParam,
+				{Name: "container", Description: "Name of the container or init container", Type: pluginsdk.ParamString, Required: true, MaxLength: 63, Pattern: dns1123Label},
+				{Name: "image", Description: "New image with its tag or digest, such as ghcr.io/example/orders:1.4.2", Type: pluginsdk.ParamString, Required: true, MaxLength: 512, Pattern: imageReference},
+			},
+			Reversibility: pluginsdk.ReversibilityReversible,
+			// It changes what code runs.
+			Risk:    pluginsdk.RiskCostly,
+			Inverse: toolSetImage,
 		},
 		{
 			Name:          toolCordon,

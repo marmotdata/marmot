@@ -295,23 +295,20 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 			return nil, nil, nil, fmt.Errorf("listing pods: %w", err)
 		}
 
-		deploymentByReplicaSet := map[string]string{}
-		if d.config.DiscoverDeployments {
-			deploymentByReplicaSet, err = d.mapReplicaSetsToDeployments(ctx, namespace)
-			if err != nil {
-				log.Warn().Err(err).Str("namespace", namespace).Msg("Failed to list replica sets; skipping deployment-to-pod lineage")
-			}
-		}
-
+		owners := newOwnerIndex(d, namespace)
 		for _, pod := range pods {
-			assets = append(assets, d.createPodAsset(pod))
+			asset := d.createPodAsset(pod)
+			if managers, ok := owners.managers(ctx, "Pod", &pod.ObjectMeta); ok {
+				asset.Metadata["managed_by"] = managedByMetadata(managers)
+			}
+			assets = append(assets, asset)
 			d.catalogue.addObject("", "Pod", pod.ObjectMeta)
 			lineage = append(lineage, d.namespaceEdge("Pod", namespace, pod.Name)...)
 
 			ownerKind, ownerName := podController(pod)
 			switch ownerKind {
 			case "ReplicaSet":
-				if deployment, ok := deploymentByReplicaSet[ownerName]; ok {
+				if deployment := owners.deploymentOf(ctx, ownerName); deployment != "" && d.config.DiscoverDeployments {
 					lineage = append(lineage, pluginsdk.LineageEdge{
 						Source: d.assetMRN("Deployment", namespace, deployment),
 						Target: d.assetMRN("Pod", namespace, pod.Name),
@@ -453,31 +450,6 @@ func (d *Discoverer) listPods(ctx context.Context, namespace string) ([]corev1.P
 		pods = append(pods, page.Items...)
 		if page.Continue == "" {
 			return pods, nil
-		}
-		opts.Continue = page.Continue
-	}
-}
-
-// mapReplicaSetsToDeployments maps replica set names to the deployment
-// that owns them, so pods (owned by replica sets) can be linked to
-// their deployment.
-func (d *Discoverer) mapReplicaSetsToDeployments(ctx context.Context, namespace string) (map[string]string, error) {
-	result := make(map[string]string)
-	opts := metav1.ListOptions{Limit: listPageSize}
-	for {
-		page, err := d.client.AppsV1().ReplicaSets(namespace).List(ctx, opts)
-		if err != nil {
-			return nil, err
-		}
-		for _, rs := range page.Items {
-			for _, ref := range rs.OwnerReferences {
-				if ref.Controller != nil && *ref.Controller && ref.Kind == "Deployment" {
-					result[rs.Name] = ref.Name
-				}
-			}
-		}
-		if page.Continue == "" {
-			return result, nil
 		}
 		opts.Continue = page.Continue
 	}

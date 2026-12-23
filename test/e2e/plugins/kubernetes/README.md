@@ -8,7 +8,7 @@ kubelet fails on Docker hosts with user namespaces or cgroup v2.
 `fixture/seed.yaml` is applied with `kubectl` and creates:
 
 - two namespaces;
-- a deployment, a stateful set, two headless services and a suspended cron job in `e2e-shop`;
+- a deployment marked as Helm marks a release, a stateful set, two headless services and a suspended cron job in `e2e-shop`;
 - a two-container deployment in `e2e-ops`;
 - a service account bound to the built-in `view` role, whose token the plugin uses with the server CA.
 

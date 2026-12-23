@@ -148,6 +148,7 @@ func (d *Discoverer) createDeploymentAsset(dep appsv1.Deployment) pluginsdk.Asse
 	if sa := dep.Spec.Template.Spec.ServiceAccountName; sa != "" {
 		metadata["service_account"] = sa
 	}
+	metadata["managed_by"] = managedByMetadata(managersOf("Deployment", &dep.ObjectMeta))
 	d.addObjectMeta(metadata, dep.ObjectMeta)
 
 	return d.newAsset("Deployment", d.assetName(dep.Namespace, dep.Name), metadata)
@@ -179,6 +180,7 @@ func (d *Discoverer) createStatefulSetAsset(sts appsv1.StatefulSet) pluginsdk.As
 	if claims := formatVolumeClaims(sts.Spec.VolumeClaimTemplates); claims != "" {
 		metadata["volume_claims"] = claims
 	}
+	metadata["managed_by"] = managedByMetadata(managersOf("StatefulSet", &sts.ObjectMeta))
 	d.addObjectMeta(metadata, sts.ObjectMeta)
 
 	return d.newAsset("StatefulSet", d.assetName(sts.Namespace, sts.Name), metadata)
@@ -208,6 +210,7 @@ func (d *Discoverer) createCronJobAsset(cj batchv1.CronJob) pluginsdk.Asset {
 	if cj.Status.LastSuccessfulTime != nil {
 		metadata["last_successful_time"] = cj.Status.LastSuccessfulTime.UTC().Format(time.RFC3339)
 	}
+	metadata["managed_by"] = managedByMetadata(managersOf("CronJob", &cj.ObjectMeta))
 	d.addObjectMeta(metadata, cj.ObjectMeta)
 
 	return d.newAsset("CronJob", d.assetName(cj.Namespace, cj.Name), metadata)

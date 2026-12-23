@@ -477,6 +477,7 @@ func TestEngineOnlyReadsAndPatches(t *testing.T) {
 		request(toolScale, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "replicas": int64(4)}),
 		request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"}),
 		request(toolRolloutUndo, map[string]any{"namespace": "payments", "name": "api"}),
+		request(toolSetImage, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "container": "app", "image": "app:v3"}),
 		request(toolCordon, map[string]any{"name": "a"}),
 		request(toolSuspendCronJob, map[string]any{"namespace": "payments", "name": "nightly"}),
 	} {

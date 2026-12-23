@@ -16,7 +16,9 @@ kind: Deployment
 metadata:
   name: web
   namespace: e2e-shop
-  labels: {app: web, team: shop}
+  labels: {app: web, team: shop, app.kubernetes.io/managed-by: Helm}
+  # What helm install writes on every object of a release.
+  annotations: {meta.helm.sh/release-name: shop, meta.helm.sh/release-namespace: e2e-shop}
 spec:
   replicas: 0
   selector: {matchLabels: {app: web}}
