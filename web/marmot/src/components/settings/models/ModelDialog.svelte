@@ -21,6 +21,7 @@
 		type SensitiveData
 	} from '#lib/models/api.ts';
 	import {
+		addressOf,
 		inferProtocol,
 		nameFor,
 		onLocalhost,
@@ -90,6 +91,13 @@
 	let answer: Promise<void> = Promise.resolve();
 	let timer: ReturnType<typeof setTimeout>;
 	let modelField = $state<HTMLElement>();
+
+	// The address filled in for the key, which goes when the key does
+	let addressed = '';
+	function belongs() {
+		if (editing || (baseURL && baseURL !== addressed)) return;
+		baseURL = addressed = addressOf(apiKey);
+	}
 
 	const service = () => ({
 		protocol,
@@ -166,6 +174,7 @@
 
 	async function use(f: FoundModel) {
 		if (saving) return;
+		unplace();
 		baseURL = f.base_url;
 		model = f.model;
 		// A key typed for another service is not for this one
@@ -175,7 +184,7 @@
 		tried = typing = false;
 		found = [];
 		if (!f.here) return askNow();
-		location = 'local';
+		place('local');
 		vouched = true;
 		await save();
 	}
@@ -244,10 +253,36 @@
 
 	// Set when a local-looking model was said to run somewhere else
 	let elsewhere = $state(false);
-	/** Takes the answer to whether a local-looking model is local. The choice takes the buttons' place, and so the focus. */
-	async function said(where: 'local' | '') {
+	// Said and asked in one sentence, so what follows from the answer is not said again
+	let asksContract = $derived(
+		blocked &&
+			allowed === 'local_private' &&
+			!location &&
+			!elsewhere &&
+			suggestion?.location_suggested === 'external'
+	);
+	let told = $state(false);
+	function contract(yes: boolean) {
+		told = true;
+		return said(yes ? 'private' : 'external');
+	}
+	// The address an answer here was about, since what holds for one provider says nothing of the next. A stored one has none, and is asked about when its address changes
+	let placedAt: string | null = null;
+	function place(where: ModelLocation | '') {
 		location = where;
-		vouched = !!where;
+		placedAt = withScheme(baseURL);
+		vouched = false;
+	}
+	function unplace() {
+		location = '';
+		placedAt = null;
+		vouched = elsewhere = told = false;
+	}
+
+	/** Takes the answer to where a model runs. The choice takes the buttons' place, and so the focus. */
+	async function said(where: ModelLocation | '') {
+		place(where);
+		vouched = where === 'local';
 		elsewhere = !where;
 		await tick();
 		form?.querySelector<HTMLElement>('mm-segmented-control')?.focus();
@@ -274,7 +309,8 @@
 		outputPrice = number(conn?.output_price_per_mtok);
 		cachedPrice = number(conn?.cached_input_price_per_mtok);
 		location = conn?.location ?? '';
-		vouched = elsewhere = false;
+		vouched = elsewhere = told = false;
+		placedAt = null;
 		more = false;
 		apiKey = '';
 		removeKey = false;
@@ -282,7 +318,7 @@
 		problem = conn?.last_test_ok === false ? (conn.last_test_message ?? '') : '';
 		tried = false;
 		offered = null;
-		guessed = asked = '';
+		guessed = asked = addressed = '';
 		typing = false;
 		opened = true;
 		dialog?.show();
@@ -320,8 +356,10 @@
 
 	function check(): boolean {
 		const next: Record<string, string> = {};
-		if (protocol === 'openai' && !baseURL.trim()) next.base_url = m.models_error_base_url();
-		if (!model.trim() && !offered?.problem) next.model = m.models_error_model();
+		if (protocol === 'openai' && !baseURL.trim())
+			next.base_url = apiKey.trim() ? m.models_error_base_url_for_key() : m.models_error_base_url();
+		// With the address or a key the model may fill itself in
+		if (!model.trim() && !offered?.problem && !next.base_url) next.model = m.models_error_model();
 		else if (!contextTokens && servedContext && servedContext < MIN_CONTEXT)
 			next.model = m.models_error_context_small({ min: MIN_CONTEXT });
 		if (contextTokens && Number(contextTokens) < MIN_CONTEXT)
@@ -406,6 +444,7 @@
 			if (vouched) location = '';
 			vouched = elsewhere = false;
 		}
+		if (placedAt !== null && placedAt !== withScheme(baseURL)) unplace();
 		problem = '';
 		errors = {};
 		tried = false;
@@ -468,6 +507,7 @@
 			autocomplete="off"
 			onmm-input={text((v) => {
 				apiKey = v;
+				belongs();
 				typing = true;
 				askFor(600);
 			})}
@@ -539,14 +579,22 @@
 							{m.models_location_elsewhere()}
 						</mm-button>
 					</div>
+				{:else if asksContract}
+					<span>{m.models_location_contract()}</span>
+					<div class="mm-row" style="--mm-gap: var(--space-2)">
+						<mm-button onclick={() => contract(true)}>
+							{m.models_location_contract_yes()}
+						</mm-button>
+						<mm-button onclick={() => contract(false)}>
+							{m.models_location_contract_no()}
+						</mm-button>
+					</div>
 				{:else}
 					<mm-segmented-control
 						label={m.models_location_label()}
 						value={location}
-						onmm-change={(e: CustomEvent<{ value: string }>) => (
-							(location = e.detail.value as ModelLocation),
-							(vouched = false)
-						)}
+						onmm-change={(e: CustomEvent<{ value: string }>) =>
+							place(e.detail.value as ModelLocation)}
 					>
 						{#each locations as l (l.value)}
 							<mm-segment value={l.value}>{l.label()}</mm-segment>
@@ -559,7 +607,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#if blocked && asksWhere}
+		{#if blocked && asksWhere && !asksContract && !told}
 			<mm-callout tone="warning" compact>
 				{location ? m.models_location_blocked() : m.models_location_until()}
 			</mm-callout>

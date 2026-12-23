@@ -121,8 +121,12 @@
 			await testModel(before.id, m.models_test_error()).catch(() => {}); // Then it shows as never tested
 	}
 
+	// The only model, while whoever connected it on this visit has just read in the form what the warning says
+	let answered = $state('');
+
 	async function saved(conn: ModelConnection, added: boolean) {
 		const first = added && !models.length;
+		answered = first && conn.location ? conn.id : '';
 		const before = models.find((c) => c.id === conn.id);
 		models = added
 			? [...models, conn].sort((a, b) => a.name.localeCompare(b.name))
@@ -384,6 +388,7 @@
 		const agents = stopsAt(rule, models, defaults.tasks_in_use_id);
 		const unplaced = [chat, agents].find((c) => c && !c.location && !c.read_only);
 		if (unplaced && canEdit) return m.models_stops_unplaced({ name: unplaced.name });
+		if (answered && !rule.chosen && models.length === 1 && models[0].id === answered) return '';
 		if (chat) return m.models_stops_chat({ name: chat.name });
 		return agents ? m.models_stops_agents({ name: agents.name }) : '';
 	});

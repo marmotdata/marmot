@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ModelConnection } from './api.ts';
 import {
+	addressOf,
 	inferProtocol,
 	inputOf,
 	nameFor,
@@ -16,10 +17,40 @@ test('the API is told from the address, and without one from the model or the ke
 	assert.equal(inferProtocol('', 'claude-x'), 'anthropic');
 	assert.equal(inferProtocol('', 'x', 'sk-ant-1'), 'anthropic');
 	assert.equal(inferProtocol('', 'gpt-oss:20b'), 'openai');
+	// The key of some gateway is not sent to Anthropic for the model's name
+	assert.equal(inferProtocol('', 'claude-x', 'sk-1234'), 'openai');
 	// A gateway that serves Claude speaks the common API
 	assert.equal(inferProtocol('http://litellm:4000/v1', 'claude-x', 'sk-ant-1'), 'openai');
 	assert.equal(inferProtocol('https://notanthropic.com/v1', 'x'), 'openai');
 	assert.equal(inferProtocol('https://anthropic.com.example.org/v1', 'x'), 'openai');
+});
+
+test('a key names its service only when no other service gives out its form', () => {
+	const body = 'a1B2_c3-'.repeat(8);
+	const hex = '0123456789abcdef'.repeat(4);
+	for (const [key, want] of [
+		[` sk-proj-${body}T3BlbkFJ${body} `, 'https://api.openai.com/v1'],
+		[`sk-svcacct-${body}T3BlbkFJ${body}`, 'https://api.openai.com/v1'],
+		[`sk-or-v1-${hex}`, 'https://openrouter.ai/api/v1'],
+		// Not whole, or without the mark that makes it certain
+		[`sk-or-v1-${hex.slice(1)}`, ''],
+		[`sk-or-v1-${hex}0`, ''],
+		[`sk-proj-${body}`, ''],
+		// It manages an organization and answers nothing
+		[`sk-admin-${body}T3BlbkFJ${body}`, ''],
+		// DeepSeek, LiteLLM and many others
+		['sk-0123456789abcdef0123456789abcdef', ''],
+		['sk-1234', ''],
+		// Named only in examples of their services' documentation
+		['gsk_0123456789', ''],
+		['xai-0123456789', ''],
+		// One form for every Google service
+		['AIza0123456789', ''],
+		// It needs no address
+		['sk-ant-api03-x', ''],
+		['', '']
+	])
+		assert.equal(addressOf(key), want, key);
 });
 
 test('a model nobody named is called by its own name, once', () => {

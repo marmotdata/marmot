@@ -31,9 +31,9 @@ Marmot needs the address of the service that runs the model, and a key if the se
 
 1. Open **Settings → Models**. With no model connected, the form is already open. Otherwise select **Add model**.
    If the form offers a model that already runs on Marmot's machine, such as **Use gpt-oss:20b on this machine**, select it and you're done.
-2. Enter the **API key** if the service needs one, then its **Address**. For Anthropic, enter only the key.
+2. Enter the **API key** if the service needs one, then its **Address**. For Anthropic, OpenAI and OpenRouter, enter only the key. Marmot knows whose it is by its form, and asks for the address when it can't tell.
 3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
-4. If the form asks, say [where the model runs](#choose-where-sensitive-data-may-go). For an address on your own machine or network, select **Yes, it's local**, or **No** to choose something else.
+4. If the form asks, say [where the model runs](#choose-where-sensitive-data-may-go). For an address on your own machine or network, select **Yes, it's local**, or **No** to choose something else. For another provider, say whether it is under your own contract.
 5. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter prices. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
 6. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
 
@@ -374,7 +374,7 @@ docker run -d \
 
 #### Reach Ollama from a container
 
-In a container, `localhost` is the container itself, and the machine it runs on is `host.docker.internal`. The address to enter for Ollama is then `http://host.docker.internal:11434/v1`. Docker Desktop knows that name. On Linux, start the container with `--add-host=host.docker.internal:host-gateway`, or add this to the Marmot service in Docker Compose:
+In a container, `localhost` is the container itself, and the machine it runs on is `host.docker.internal`. The address to enter for Ollama is then `http://host.docker.internal:11434/v1`. Docker Desktop knows that name, and so does Marmot from the Compose file in the [quick start](../quick-start.md). Otherwise, on Linux, start the container with `--add-host=host.docker.internal:host-gateway`, or add this to the Marmot service in Docker Compose:
 
 ```yaml
 services:

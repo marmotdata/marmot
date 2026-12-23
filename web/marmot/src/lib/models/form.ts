@@ -4,7 +4,17 @@ import type { ModelConnection, ModelConnectionInput, ModelProtocol } from './api
 export function inferProtocol(baseURL: string, model: string, key = ''): ModelProtocol {
 	const address = baseURL.trim().toLowerCase();
 	if (address) return /(^|[/.])anthropic\.com(?=[:/]|$)/.test(address) ? 'anthropic' : 'openai';
-	return /^claude/i.test(model.trim()) || key.trim().startsWith('sk-ant-') ? 'anthropic' : 'openai';
+	// A gateway's key is not Anthropic's to see because the model behind it is Claude
+	if (key.trim()) return key.trim().startsWith('sk-ant-') ? 'anthropic' : 'openai';
+	return /^claude/i.test(model.trim()) ? 'anthropic' : 'openai';
+}
+
+/** Where a key belongs, when its form leaves no doubt. OpenAI's hold its name in base64, which its documentation does not say and secret scanners go by, and OpenRouter documents its form. Many services give out keys that only start with sk-, so those get no address, since a guess would hand one to a stranger. */
+export function addressOf(key: string): string {
+	if (/^sk-(proj|svcacct)-[\w-]+T3BlbkFJ[\w-]+$/.test(key.trim()))
+		return 'https://api.openai.com/v1';
+	if (/^sk-or-v1-[\da-f]{64}$/.test(key.trim())) return 'https://openrouter.ai/api/v1';
+	return '';
 }
 
 /** An address with the scheme people leave out: plain HTTP only for this machine or a private network, so a key never crosses the internet in the open. */
