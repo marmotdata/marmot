@@ -549,7 +549,7 @@ func TestADraftThatWouldBeRefusedOffersNoSave(t *testing.T) {
 	view, err := s.View(r.ctx, me, out.action.ConversationID)
 	require.NoError(t, err)
 	card := cardOf(t, view.Actions[0])
-	assert.Contains(t, card.DoesNotSave, "Must be at most ")
+	assert.Contains(t, card.DoesNotSave, "Approvals: must be at most ")
 	assert.False(t, card.SavesPaused, "one that is refused is not saved paused either")
 	assert.NotEmpty(t, card.EditURL)
 	refusedAs(t, s.DecideOn(r.ctx, me, out.action.ID, assistant.Decision{Approve: true, Version: card.Version}, &sink{}), http.StatusBadRequest, "invalid")

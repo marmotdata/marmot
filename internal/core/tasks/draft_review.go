@@ -159,7 +159,7 @@ func (s *Service) saveIssues(ctx context.Context, actor Actor, d *Draft) []draft
 func (s *Service) WhyUnsaved(ctx context.Context, actor Actor, d *Draft) string {
 	var ve *ValidationError
 	if _, err := s.checkNew(ctx, actor, d.Input()); errors.As(err, &ve) {
-		return capitalize(strings.TrimSuffix(ve.Message, ".")) + "."
+		return capitalize(strings.TrimSuffix(ve.Words(), ".")) + "."
 	}
 	return ""
 }

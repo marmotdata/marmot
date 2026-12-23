@@ -4,9 +4,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/rs/zerolog/log"
 
@@ -93,7 +91,7 @@ var codes = []struct {
 func classify(err error) (status int, out Refusal, known bool) {
 	var invalid *core.ValidationError
 	if errors.As(err, &invalid) {
-		out.Error, out.Code = invalidWords(invalid), codeInvalid
+		out.Error, out.Code = invalid.Words(), codeInvalid
 		if errors.Is(err, core.ErrSecretRefused) {
 			out.Code = codeSecret
 		}
@@ -122,21 +120,6 @@ func classify(err error) (status int, out Refusal, known bool) {
 	}
 	out.Error, out.Code = "Marmot could not do this. Its log says why", codeFailed
 	return http.StatusInternalServerError, out, false
-}
-
-// boundField is a field of one tool or source, whose place in the list means nothing to a person: Fields has it for a client.
-var boundField = regexp.MustCompile(`^(?:actions|sources)\[\d+\](?:\.([a-z_]+).*)?$`)
-
-// invalidWords is a problem with a definition as a person reads it.
-func invalidWords(err *core.ValidationError) string {
-	m := boundField.FindStringSubmatch(err.Field)
-	switch {
-	case m == nil:
-		return err.Error()
-	case m[1] == "":
-		return err.Message
-	}
-	return strings.ReplaceAll(m[1], "_", " ") + ": " + err.Message
 }
 
 func respond(w http.ResponseWriter, r *http.Request, err error) {

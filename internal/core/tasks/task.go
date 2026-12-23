@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -190,6 +191,21 @@ func (e *ValidationError) Error() string {
 }
 
 func (e *ValidationError) Unwrap() error { return e.Err }
+
+// boundField is a field of one tool or source, whose place in the list means nothing to a person.
+var boundField = regexp.MustCompile(`^(?:actions|sources)\[\d+\](?:\.([a-z_]+).*)?$`)
+
+// Words is the problem as a person reads it: Field has the exact place for a client.
+func (e *ValidationError) Words() string {
+	m := boundField.FindStringSubmatch(e.Field)
+	switch {
+	case m == nil:
+		return e.Error()
+	case m[1] == "":
+		return e.Message
+	}
+	return strings.ReplaceAll(m[1], "_", " ") + ": " + e.Message
+}
 
 func invalid(field, message string) error {
 	return &ValidationError{Field: field, Message: message}
