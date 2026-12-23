@@ -82,13 +82,14 @@
 		no_default: m.assistant_error_no_default,
 		secret_refused: m.assistant_error_secret_refused,
 		context_too_small: m.assistant_error_context_too_small,
+		sensitive_data: m.assistant_error_sensitive_data,
 		unavailable: m.assistant_error_failed,
 		failed: m.assistant_error_failed
 	};
-	// How much room a model has and needs is known only to the server, so its words are shown after ours. Why a model gave no answer is also its to say, and trying again may not help, so its words replace ours
+	// How much room a model has and needs is known only to the server, so its words are shown after ours. Why a model gave no answer or was not sent something is also its to say, and trying again may not help, so its words replace ours
 	const errorText = (code: string | undefined | null, retryAfter?: number, detail?: string) => {
 		if (code === 'model_busy') return busyText(retryAfter);
-		if (code === 'model_failed' && detail) return detail;
+		if ((code === 'model_failed' || code === 'sensitive_data') && detail) return detail;
 		const words = (errorWords[code ?? ''] ?? m.assistant_error_failed)();
 		return code === 'context_too_small' && detail ? `${words} ${detail}` : words;
 	};

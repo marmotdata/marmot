@@ -59,6 +59,8 @@ export interface QueryCard {
 	chart?: Chart;
 	/** An earlier query of the turn that the answer does not rest on: shown folded, without its chart. */
 	superseded?: boolean;
+	/** The result was shown to the person and not sent to the model, which may not have it. */
+	withheld?: boolean;
 	/** What the query covers, in the server's words, such as which rows it leaves out; absent when that is not certain. */
 	basis?: string;
 }
@@ -313,7 +315,7 @@ export async function saveSettings(settings: AssistantSettings): Promise<Assista
 export type StreamEvent =
 	| { event: 'conversation'; data: Conversation }
 	/** Sent before the first word of a reply, with the model that writes it. */
-	| { event: 'turn'; data: { id: string; model?: string; connection?: string } }
+	| { event: 'turn'; data: { id: string; model?: string; connection?: string; location?: string } }
 	| { event: 'message'; data: Message }
 	| { event: 'text'; data: { text: string } }
 	/** The text streamed so far was written beside a lookup, before its result, and is not part of the reply. */

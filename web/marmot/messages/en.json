@@ -1534,6 +1534,7 @@
 	"assistant_error_reauth_required": "Confirm it's you to approve a removal.",
 	"assistant_error_refused": "Marmot can't help with that.",
 	"assistant_error_secret_refused": "That message looks like it holds a password, key or token, so it wasn't sent or saved. Remove it and send the message again.",
+	"assistant_error_sensitive_data": "Marmot didn't send this to the model, which may not receive sensitive data.",
 	"assistant_error_too_long": "That took too many steps, so Marmot stopped. Try a narrower question.",
 	"assistant_error_undo_changed": "This has been changed since, so it wasn't undone.",
 	"assistant_error_undo_closed": "That change can no longer be undone.",
