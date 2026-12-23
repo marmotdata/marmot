@@ -641,6 +641,8 @@ Marmot reads up to 40 messages of a thread and shortens long ones. It leaves out
 
 What people wrote in the thread goes to the model as your own message does, also to one outside your network. What a bot or an agent posted there may hold personal or confidential data, so Marmot treats it [as it treats such data elsewhere](../Configure/models.md#choose-where-sensitive-data-may-go) and tells a model that may not have it that something was left out. In Slack, it does the same with a message that has a file or was written with `/me`, because it can't tell whether a bot wrote it.
 
+A message you forward to Marmot or reply to in a direct message counts as your own words too when a person with a linked Marmot account wrote it. Marmot doesn't read one that anyone else or a bot wrote.
+
 ### Who sees what
 
 In a direct message, an answer holds what you may see in Marmot.
@@ -5473,6 +5475,7 @@ Create an agent that starts on the alert source and fire a test alert. A run app
 | The sender gets `202` and no run starts | Check that the agent is on, listens to this source and isn't narrowed to another severity or label. The same alert starts it again only after 30 minutes. |
 | `Agents here have used all the tokens they may use this month` | Wait until the date it gives, or raise [`agents.tokens_per_month`](#set-a-monthly-limit) and restart Marmot. |
 | `No default model is chosen for agents` | Choose one under **Settings → Models**. The agent runs again by itself at its next time. |
+| `whose runner is not running yet` | Nothing at first: the run waits and is tried again for 15 minutes. If it still fails, check that the pipeline's tools are running. |
 | A run says the model's context window is too small | Raise the context window the model runs with, or give the agent fewer tools. |
 
 ### Next steps
@@ -6895,7 +6898,11 @@ When you test the connection, Marmot asks Ollama which context window it runs th
 
 #### An OpenAI-compatible hosted API
 
-Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API. Use these settings:
+Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API.
+
+OpenAI's newest models use tools only through its Responses API, which Marmot doesn't speak, so not every model on its list works with Marmot. With an OpenAI key, the form suggests one that does.
+
+Use these settings:
 
 **UI**
 
@@ -6966,7 +6973,7 @@ models:
       api_key_env: ANTHROPIC_API_KEY
 ```
 
-Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**.
+Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**. The OpenAI models that Marmot suggests use tools only while they don't reason, so leave their **Effort** at **Model default**.
 
 ### Choose the defaults
 
@@ -7759,6 +7766,7 @@ Values of `marmotdata/marmot-kubernetes-tools`:
 | `namespaces` | Namespaces tools may change. Each gets its own Role. Match the plugin's `tools.namespaces` | `[]` |
 | `tools.scale` | Grant scaling Deployments and StatefulSets | `true` |
 | `tools.rolloutRestart` | Grant restarting Deployments, StatefulSets and DaemonSets | `true` |
+| `tools.setImage` | Grant changing the image of one container of a Deployment, StatefulSet or DaemonSet | `false` |
 | `tools.cronJobs` | Grant suspending and resuming CronJobs | `true` |
 | `tools.cordon` | Grant cordoning and uncordoning nodes, through a ClusterRole | `false` |
 | `tools.observe` | Grant the reads: pods, their logs and events | `true` |
@@ -8115,6 +8123,7 @@ If your Compose file already sets `MARMOT_SERVER_ENCRYPTION_KEY`, keep it and le
 ### Next steps
 
 - [Configuration reference](../Configure/index.md): every setting and its environment variable.
+- [Catalog a Docker host](../Populating/docker.md): see the containers on this machine.
 - [Plugins](../Plugins/index.md): catalog your first source.
 - [Single sign-on](../Configure/Authentication/index.md): let your team sign in with your identity provider.
 
@@ -12436,6 +12445,189 @@ Declare the decisions people make, and leave discovery to plugins and daily edit
 
 ---
 
+## Act on Docker containers
+
+Let [agents](../create-an-agent.md) find out why a container fails, restart it once someone approves, and start by themselves when something breaks. The filter from [Catalog a Docker host](docker.md) stays between Marmot and Docker and decides which calls are possible at all.
+
+### Before you start
+
+- A pipeline [catalogs your Docker host](docker.md).
+- You can manage tools and pipelines (`tool:manage` and `ingestion:manage`).
+- [Ask Marmot](../Configure/ask-marmot.md) and agents have a model connected.
+
+### Read status, logs and resource use
+
+Open the pipeline's **Tools** tab and switch on **Read a container's status**, **Read a container's logs** and **Read a container's resource use**. They need no change to the filter and no approval.
+
+Logs are shown as the program wrote them, so a password that a program logs is shown too.
+
+### Restart, stop and start
+
+In `docker-compose.override.yaml`, add the level to the filter's command and run `docker compose up -d`:
+
+```yaml
+    command: ["docker-proxy", "--listen", "docker-proxy:2375", "--level", "lifecycle"]
+```
+
+This adds restart, stop and start. No level creates containers, because whoever can create a container can create one that controls the machine.
+
+Select **Edit pipeline**, open **Tools** under **Configure** and add containers or compose projects by name under **Containers tools may change**. `*` stands for all of them. While the list is empty, nothing can be changed.
+
+On the **Tools** tab, switch on **Restart a container**, **Stop a container** and **Start a container**. Starting undoes stopping, so undo needs both.
+
+In Ask Marmot, write this and save the agent it drafts:
+
+```text
+Give me a button that restarts the jellyfin container
+```
+
+On the agent's page, select **Run now**. The change waits under **Changes**, where it names the containers that depend on this one, directly or through another. After you approve it, Marmot restarts the container and says whether it runs and is healthy.
+
+#### Containers Marmot never changes
+
+Marmot refuses to change a container it relies on, whatever the list says:
+
+- the one it runs in, and any other that runs the Marmot image, such as the filter;
+- the one whose network it uses, such as a VPN container, and all others that use it too;
+- the one it reaches Docker through, if you use another proxy;
+- those its Compose file says it depends on;
+- a PostgreSQL on the same network, because it may be Marmot's database.
+
+It can't tell when its database is somewhere else on the machine and reached through a published port. Protect that one, and any other container, with a label:
+
+```yaml
+    labels:
+      marmot.tools: "false"
+```
+
+### Hear when a container is in trouble
+
+On the **Tools** tab, switch on **Container in trouble** under **Events it watches for**. Then describe an agent that starts on it:
+
+```text
+When a container on my Docker host is in trouble, read its status and logs and tell me why
+```
+
+| What it reports | When |
+| --- | --- |
+| Stopped | The container ended by itself with an error and is still down |
+| Crash loop | It restarted at least 3 times and still does |
+| Unhealthy | Its own health check fails |
+
+Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
+
+### Check that it worked
+
+Open **Changes**. The change says **Done**, and its **History** shows who asked and who approved.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `the filter in front of Docker allows only reading` | Add `--level lifecycle` to the filter's command and run `docker compose up -d`. |
+| `tools.containers does not let tools change` a container | Add it under **Containers tools may change**. |
+| `is never changed by Marmot, because` | Marmot relies on this container. Change it on the Docker host. |
+| `the container has changed since this was planned` | Ask again. Someone or something changed it in the meantime. |
+| `Start that one first` | It uses the network or processes of a container that is down. Start the one it names. |
+| `was started with --rm` | Stopping it would delete it. Stop it on the Docker host if you mean to. |
+
+### Next steps
+
+- [Approving changes](../approve-changes.md): who may approve and what each state means.
+- [What starts an agent](../agent-triggers.md): what happens to events that repeat or arrive in a flood.
+- [Run plugin tools on your server](../Configure/plugin-tools.md): limit what tools may do and keep the audit log.
+
+---
+
+## Catalog a Docker host
+
+See what runs on a machine: its compose projects, containers, images, networks and volumes, and what depends on what. Marmot reads them through `marmot docker-proxy`, a small filter that passes on a short, fixed list of calls. The filter connects to Docker, and Marmot connects to the filter.
+
+### Before you start
+
+- Marmot runs on the machine with [Docker Compose](../Deploy/Docker-Compose.md).
+- You can create pipelines (`ingestion:manage`).
+
+### Set it up
+
+Whoever controls the Docker socket controls the whole machine, so only the filter gets it and Marmot doesn't. Save this as `docker-compose.override.yaml` next to your Compose file:
+
+```yaml
+services:
+  marmot:
+    networks: [default, docker]
+
+  docker-proxy:
+    image: ghcr.io/marmotdata/marmot:latest
+    command: ["docker-proxy", "--listen", "docker-proxy:2375"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    group_add: ["${DOCKER_GID}"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [docker]
+
+networks:
+  docker:
+    internal: true
+```
+
+Add the group that owns the socket to `.env` and start the filter. With Docker Desktop, set `DOCKER_GID=0` instead:
+
+```bash
+echo "DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)" >> .env
+docker compose up -d
+```
+
+On **Plugins**, select **Add plugin**, choose **Docker** and give the pipeline a name, such as `home-server`.
+
+Under **Configure**, enter `tcp://docker-proxy:2375` as the **Docker endpoint**. Nothing else is needed. Continue to the end and select **Create pipeline**, then **Run now** on its row.
+
+Open **Discover** to see the host with everything on it. If [Ask Marmot](../ask-marmot.md) has a model connected, ask it something:
+
+```text
+What runs on my Docker host, and what shares a network with jellyfin?
+```
+
+### What the filter lets through
+
+Through the filter Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names, ports and mount paths pass as they are, including any secret in them.
+
+The filter has no sign-in, so don't publish its port or add other containers to the `docker` network.
+
+### Rootless Docker
+
+Mount your own socket into the filter in place of the machine's:
+
+```yaml
+    volumes:
+      - /run/user/1000/docker.sock:/var/run/docker.sock
+```
+
+Inside a rootless container the socket's group has another number than on the machine. Read it there and put it in `.env` as `DOCKER_GID`:
+
+```bash
+docker run --rm -v /run/user/1000/docker.sock:/s alpine stat -c '%g' /s
+```
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `cannot reach Docker at tcp://docker-proxy:2375` | Check that the filter runs with `docker compose ps`, and that `marmot` is on the `docker` network. |
+| `the filter in front of Docker got no usable answer from it` | The filter may not use the socket. Check `DOCKER_GID` in `.env`. |
+| `the endpoint does not allow` a call | You use another proxy. Allow the calls that [the plugin's page](https://plugins.marmotdata.io) lists. |
+| `what answers there is not Docker` | Check the port. |
+
+### Next steps
+
+- [Act on Docker containers](docker-tools.md): read logs, restart containers and hear when one breaks.
+- [Read pipeline runs](runs.md): check a run worked and find out why one failed.
+
+---
+
 ## Populate the catalog
 
 There are two ways to fill the catalog. A pipeline points a plugin at a source and discovers what is there on a schedule. Declaring assets as code describes them yourself, next to the infrastructure that creates them. Most catalogs use both: pipelines for the bulk of the catalog, code for the services and APIs no plugin can see.
@@ -12485,7 +12677,7 @@ helm install marmot-tools marmotdata/marmot-kubernetes-tools \
   --set 'namespaces={payments,checkout}'
 ```
 
-Scale, restart, the reads and namespaced triggers are on by default. Cordoning nodes, and triggers that watch nodes or every namespace, are off until you turn them on with `tools.cordon` and `triggers.clusterWide`. `discovery.enabled` lets the pipeline catalog the same namespaces with this account. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
+Scale, restart, the reads and namespaced triggers are on by default. Changing images, cordoning nodes and triggers that watch nodes or every namespace are off. Turn them on with `tools.setImage`, `tools.cordon` and `triggers.clusterWide`. `discovery.enabled` lets the pipeline catalog the same namespaces with this account. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
 
 The pipeline catalogs the cluster and sets the plugin's own limits on tools. Keep `tools.namespaces` the same as the chart's `namespaces`:
 
@@ -12603,6 +12795,28 @@ To check the runner's own record:
 marmot ingest verify-audit-log /var/log/marmot/audit.jsonl
 ```
 
+### Change a container image
+
+`set_image` changes the image of one container of a Deployment, StatefulSet or DaemonSet. Turn on `tools.setImage` in the chart and name `set_image` in the runner's policy. The admission policy then admits a new image for one container and refuses every other change to the pod template, except a restart.
+
+Whoever may use it decides what code runs with that workload's service account and Secrets, so ask for an approval.
+
+### Change a managed workload
+
+Marmot refuses to change a workload that something else defines, because the change would be undone. The refusal names the manager and where to make the change:
+
+| Managed by | Make the change in |
+| --- | --- |
+| Flux or Argo CD | The Git repository or other source it deploys from |
+| Helm | The chart's values, then run `helm upgrade` |
+| Terraform, Pulumi or kapp | The code or files it applies |
+| An operator | The custom resource that owns the workload |
+| Another tool named in the `app.kubernetes.io/managed-by` label | That tool |
+
+You can still restart what Flux, Argo CD or Helm manages, because they leave a restart in place.
+
+To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`.
+
 ### Use the runner that comes with Marmot
 
 When Marmot runs in the cluster from its [Helm chart](../Deploy/Helm.md), it can use its own service account for the tools. The access covers only the namespace Marmot is installed in, and it's off by default. Name the tools to grant access for:
@@ -12636,7 +12850,7 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | A tool is listed under **Not allowed by the runner** | The policy doesn't name it. Add it and restart the runner. |
 | An approved change fails with `forbidden` | The chart doesn't grant it, or the namespace isn't in the chart's `namespaces`. Upgrade the chart with the same namespaces as the pipeline. |
 | An approved change fails with `denied request` from the admission policy | The change touches more than the tool may, or the object lacks a label in `selector`. |
-| A change is refused because the object is managed by Flux or Argo CD | Make the change in Git. |
+| A change is refused because the object is managed by something else | Make it where the refusal says. See [Change a managed workload](#change-a-managed-workload). |
 | `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
 | A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
@@ -14514,7 +14728,7 @@ It can also draft an [agent](create-an-agent.md) that works on its own, and answ
 Every Monday at 08:00, tell me how many orders were cancelled last week
 ```
 
-A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save agent**. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
+A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save agent**. **Save and run** also starts a first run. It is offered when the agent waits for no event, asks before every change and posts to no channel. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
 
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
@@ -14574,7 +14788,7 @@ Marmot shows a conversation only to the person who had it. Administrators have n
 
 When you mention Marmot in a Slack thread, it reads that thread and nothing else in the channel. If you mention it there again, it reads only what was written since. The words of the others in the thread, including people without a Marmot account, are kept with your conversation, which nobody else can open in Marmot, and they're deleted with it. Deleting a message in Slack after Marmot has read it doesn't remove it from your conversation, so delete the conversation too. What others wrote counts as something to read, never as a request or an approval.
 
-A conversation keeps your messages, the answers, the results on query cards and the start of each lookup's result. By default, it's deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
+A conversation keeps your messages, the answers, the results on query cards and what the assistant looked up for them. Long conversations keep only the outline of older lookups. By default, it's deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
 
 Marmot keeps a separate record of what the assistant did for each person: the lookups it made and the changes that were asked for, approved or declined. This record holds no messages or answers, and it stays in the database after the conversation is deleted.
 
@@ -15424,7 +15638,7 @@ Data queries let people and agents run read-only SQL against a catalogued source
 4. The plugin runs the statement with the source's own credentials and returns the rows, up to the row limit.
 5. Marmot returns the rows alongside what the catalog knows about each table read: its owners, description and which columns hold personal data.
 
-Marmot doesn't keep the rows, except those [Ask Marmot](ask-marmot.md#conversations-and-privacy) shows in a conversation. The query audit records the statement, who ran it, the tables it read, how many rows came back and the outcome.
+Marmot doesn't keep the rows, except those [Ask Marmot](ask-marmot.md#conversations-and-privacy) reads for a conversation. The query audit records the statement, who ran it, the tables it read, how many rows came back and the outcome.
 
 The source's own permissions are still the hard boundary. Give the pipeline a database user that can only read what people may query.
 
@@ -15652,7 +15866,7 @@ It shows:
 - The most viewed assets, top searches, top owners, asset types and top data providers.
 - **Searches that found nothing**: each entry is something people looked for and the catalog couldn't answer. It's the list most worth acting on, by adding the asset, a [glossary term](glossary.md) or a tag people search for.
 
-Seeing the catalog view needs `metrics:view`.
+If you cannot see the catalog view, ask an administrator for access to it.
 
 ### Data queries view
 
