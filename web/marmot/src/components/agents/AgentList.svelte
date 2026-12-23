@@ -13,6 +13,7 @@
 	import type { Asset } from '#lib/assets/types.ts';
 	import { assetHref, providerKey } from '#components/asset/assetFormat.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { MediaQuery } from 'svelte/reactivity';
 	import OutcomeBadge from './OutcomeBadge.svelte';
 	import AgentLogos from './AgentLogos.svelte';
 
@@ -30,27 +31,31 @@
 		/** The step each running agent is on, by agent id. */
 		steps?: Record<string, string>;
 	} = $props();
+
+	// On a phone how the last run went stands under what it found instead of beside it, so the words have the whole width
+	const phone = new MediaQuery('max-width: 40rem', false);
+	let metaSlot = $derived(phone.current ? 'secondary' : 'end');
 </script>
 
 <mm-list aria-label={label}>
 	{#each agents as agent (agent.id)}
 		{@const pill = agentPill(agent)}
 		{@const next = nextLine(agent)}
-		<mm-list-item
-			href={resolve('/agents/[id]', { id: agent.id })}
-			secondary={foundLine(agent, steps[agent.id])}
-		>
+		<mm-list-item href={resolve('/agents/[id]', { id: agent.id })}>
+			<span slot="secondary" class="found">{foundLine(agent, steps[agent.id])}</span>
 			<span slot="start"><AgentLogos providers={agentProviders(agent)} /></span>
 			{agent.name}
-			<span slot="end" class="meta" use:opensRow>
-				<span class="last">
-					{#if pill}
-						<OutcomeBadge {pill} />
-					{/if}
-					{#if agent.last_run}
-						<span>{formatStamp(runAt(agent.last_run))}</span>
-					{/if}
-				</span>
+			<span slot={metaSlot} class="meta" use:opensRow>
+				{#if pill || agent.last_run}
+					<span class="last">
+						{#if pill}
+							<OutcomeBadge {pill} />
+						{/if}
+						{#if agent.last_run}
+							<span>{formatStamp(runAt(agent.last_run))}</span>
+						{/if}
+					</span>
+				{/if}
 				{#if next}
 					<span>{next}</span>
 				{/if}
@@ -58,14 +63,14 @@
 		</mm-list-item>
 	{/each}
 	{#each observed as asset (asset.id)}
-		<mm-list-item
-			href={assetHref(asset)}
-			secondary={asset.user_description || asset.description || m.agents_observed_line()}
-		>
+		<mm-list-item href={assetHref(asset)}>
+			<span slot="secondary" class="found">
+				{asset.user_description || asset.description || m.agents_observed_line()}
+			</span>
 			<span slot="start"><AgentLogos providers={[providerKey(asset)]} /></span>
 			<span class="name">{asset.name}<mm-tag>{m.agents_badge_observed()}</mm-tag></span>
 			{#if asset.last_sync_at}
-				<span slot="end" class="meta" use:opensRow>
+				<span slot={metaSlot} class="meta" use:opensRow>
 					{m.agents_observed_seen({ when: formatStamp(asset.last_sync_at) })}
 				</span>
 			{/if}
@@ -94,16 +99,23 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	/* What starts it next can be a sentence, which would leave the name no room */
+	.found {
+		display: block;
+	}
 	@media (max-width: 40rem) {
-		.meta {
-			max-width: 8rem;
-			text-align: end;
-			white-space: normal;
+		.found {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			overflow: hidden;
 		}
-		.last {
+		.meta {
+			display: flex;
 			flex-wrap: wrap;
-			justify-content: flex-end;
+			gap: 0 var(--space-3);
+			margin-block-start: var(--space-1);
+			white-space: normal;
 		}
 	}
 </style>

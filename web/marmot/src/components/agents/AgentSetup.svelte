@@ -3,6 +3,7 @@
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { draftFromAgent, type DraftBinding } from '#lib/agents/draft.ts';
 	import { triggerSummary } from '#lib/agents/format.ts';
+	import { limitsInWords } from '#lib/agents/limits.ts';
 	import { modelLabel, type AgentModels } from '#lib/agents/models.ts';
 	import { accessWords, ownerName } from '#lib/agents/ownership.ts';
 	import { bySource, readLabel, targetWords } from '#lib/agents/review.ts';
@@ -31,6 +32,7 @@
 	let bindings = $derived(draftFromAgent(agent).actions);
 	let reads = $derived(bySource(bindings.filter((b) => b.risk === 0)));
 	let writes = $derived(bindings.filter((b) => b.risk > 0));
+	let limits = $derived(limitsInWords(agent.limits));
 	let owner = $derived(ownerName(agent));
 	// Usually the agent uses its owner's access, and then one line says both
 	let ownerDiffers = $derived(
@@ -110,6 +112,9 @@
 			<mm-description term={m.agents_model_label()}>
 				{modelLabel(models, agent.model_connection_id, agent.model)}
 			</mm-description>
+		{/if}
+		{#if limits.length}
+			<mm-description term={m.agents_fact_limits()}>{limits.join(' · ')}</mm-description>
 		{/if}
 		{#if !writes.length}
 			<mm-description term={m.agents_steps_may()}>{m.agents_steps_nothing()}</mm-description>

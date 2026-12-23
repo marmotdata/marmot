@@ -740,7 +740,7 @@
 							{#each results as r (r.type + r.id)}
 								<mm-list-item
 									href={resolve(r.url as '/')}
-									title={r.description || undefined}
+									title={r.description ?? ''}
 									secondary={caption(r)}
 									selected={selectedAsset?.id === r.id || selectedProduct?.id === r.id}
 									onclick={(e: MouseEvent) =>

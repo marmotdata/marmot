@@ -40,6 +40,7 @@ const { draftRefusal } = await import('./redraft.ts');
 const { differences } = await import('./steps.ts');
 const { proposalItem, waitingItem } = await import('./waiting.ts');
 const { shortTools } = await import('./steps.ts');
+const { limitsInWords } = await import('./limits.ts');
 const { startEvents } = await import('./trigger.ts');
 
 const ada = { type: 'user', id: 'b', name: 'Ada' } as const;
@@ -254,4 +255,17 @@ test('a review of changed instructions says only what else changes', () => {
 	assert.match(said[1], /Pause a DAG/);
 	assert.equal(differences(after, before).length, 2);
 	assert.equal(differences(before, { ...before, actions: [{ ...pause, approvals: 2 }] }).length, 1);
+});
+
+test('an agent’s limits are said with their names, and a time that is not whole minutes is not rounded', () => {
+	const limits = { max_steps: 25, max_queries: 10, max_rows: 500, max_tokens: 200000 };
+	assert.deepEqual(limitsInWords({ ...limits, timeout_seconds: 300 }), [
+		'Steps: 25',
+		'Queries: 10',
+		'Rows per query: 500',
+		'Tokens: 200,000',
+		'Time limit: 5 minutes'
+	]);
+	assert.deepEqual(limitsInWords({ timeout_seconds: 90 }), ['Time limit: 90 seconds']);
+	assert.deepEqual(limitsInWords(undefined), []);
 });

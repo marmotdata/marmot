@@ -154,7 +154,7 @@
 					]
 						.filter(Boolean)
 						.join(' · ')}
-					title={run.error_message || undefined}
+					title={run.error_message ?? ''}
 				>
 					{run.job_name}
 					<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-2); flex-wrap: nowrap">

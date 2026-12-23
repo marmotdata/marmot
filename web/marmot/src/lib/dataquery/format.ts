@@ -59,6 +59,8 @@ export function outcomeReasonLabel(reason: string | undefined): string {
 
 // The audit row names an agent by the client it identified itself as, with the service account or person it acted as alongside
 export function actorName(query: QueryRecord): string {
+	// Ask Marmot connects under a name of its own that no one reads it by
+	if (query.client === 'assistant') return clientLabel(query.client);
 	return query.agent || subjectParts(query.audit_subject).name;
 }
 
@@ -134,6 +136,7 @@ export function decisionClasses(decision: QueryDecision): string {
 }
 
 export function clientLabel(client: string): string {
+	if (client === 'assistant') return m.assistant_open();
 	if (client === 'mcp') return m.dataquery_client_mcp();
 	if (client === 'api') return m.dataquery_client_api();
 	if (client === 'cli') return m.dataquery_client_cli();

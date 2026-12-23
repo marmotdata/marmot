@@ -700,4 +700,13 @@
 	:global(mm-sidebar-nav[collapsed]) .logo mm-logo {
 		--mm-logo-monogram: 1;
 	}
+	/* A phone has room for the way back but not for the page's own name as well, which is the heading right under it */
+	@media (max-width: 560px) {
+		mm-breadcrumb:last-child:not(:first-child) {
+			display: none;
+		}
+		mm-breadcrumb:nth-last-child(2)::part(separator) {
+			display: none;
+		}
+	}
 </style>

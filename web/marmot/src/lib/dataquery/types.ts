@@ -15,7 +15,7 @@ export type QueryOutcomeReason =
 	| 'unreachable'
 	| 'cancelled';
 
-export type QueryClient = 'api' | 'mcp' | 'cli' | 'editor';
+export type QueryClient = 'api' | 'mcp' | 'cli' | 'editor' | 'assistant';
 
 export interface QuerySource {
 	id: string;

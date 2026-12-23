@@ -195,7 +195,7 @@ See [serve queries from your network](./serving-plugins.md).
 
 ## Language models
 
-Define the models Marmot's assistant and agents use. Each entry of `models.connections` takes these settings:
+Define the models Ask Marmot and agents use. Each entry of `models.connections` takes these settings:
 
 | Key | Description | Default |
 | --- | --- | --- |
@@ -216,7 +216,7 @@ These settings choose the default models:
 
 | Key | Description | Default |
 | --- | --- | --- |
-| `models.defaults.chat` | Name of the model that answers people in the assistant | Chosen in Marmot |
+| `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
 
 This setting keeps the list of models to the configuration:

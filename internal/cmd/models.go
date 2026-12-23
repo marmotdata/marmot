@@ -16,7 +16,7 @@ import (
 
 var modelsCmd = &cobra.Command{
 	Use:   "models",
-	Short: "Manage the language models the assistant and agents use",
+	Short: "Manage the language models Ask Marmot and agents use",
 }
 
 var modelsListCmd = &cobra.Command{
@@ -203,7 +203,7 @@ var modelsDeleteCmd = &cobra.Command{
 		if err := refuseReadOnlyModel(m); err != nil {
 			return err
 		}
-		if err := confirm(cmd, fmt.Sprintf("Delete model %s? The assistant and agents stop using it, and a default that names it needs choosing again.", m.Name)); err != nil {
+		if err := confirm(cmd, fmt.Sprintf("Delete model %s? Ask Marmot and agents stop using it, and a default that names it needs choosing again.", m.Name)); err != nil {
 			return err
 		}
 		if err := c.Models.Delete(cmd.Context(), m.ID); err != nil {

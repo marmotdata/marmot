@@ -9,25 +9,19 @@
 		renderNotificationMessage,
 		notificationPath
 	} from '#lib/notifications/copy.ts';
+	import { drawnType } from '#lib/notifications/type.ts';
 	import '@marmotdata/elements/notification-list.js';
-	import type {
-		NotificationType,
-		NotificationReadDetail
+	import {
+		NOTIFICATION_TYPES,
+		type NotificationType,
+		type NotificationReadDetail
 	} from '@marmotdata/elements/classes/notification-list.js';
 
-	const KNOWN: NotificationType[] = [
-		'system',
-		'schema_change',
-		'asset_change',
-		'team_invite',
-		'mention',
-		'job_complete',
-		'upstream_schema_change',
-		'downstream_schema_change',
-		'lineage_change',
-		'asset_deleted',
-		'access_expiry'
-	];
+	// The list has one icon for a pipeline that ended, a tick, so the two endings that are not a success are added to it
+	Object.assign(NOTIFICATION_TYPES, {
+		job_failed: { icon: 'error', word: () => m.notif_word_pipeline() },
+		job_cancelled: { icon: 'cancel', word: () => m.notif_word_pipeline() }
+	});
 
 	setCrumbs([{ label: m.notif_heading() }]);
 
@@ -40,10 +34,6 @@
 	onMount(() => {
 		notifications.refresh();
 	});
-
-	function typeOf(n: Notification): NotificationType {
-		return KNOWN.includes(n.type as NotificationType) ? (n.type as NotificationType) : 'system';
-	}
 
 	function hrefOf(n: Notification): string {
 		const path = notificationPath(n);
@@ -121,7 +111,7 @@
 				{#each list as n (n.id)}
 					<mm-notification-item
 						notification-id={n.id}
-						type={typeOf(n)}
+						type={drawnType(n) as NotificationType}
 						heading={renderNotificationTitle(n)}
 						message={messageOf(n)}
 						href={hrefOf(n)}

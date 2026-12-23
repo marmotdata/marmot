@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MyAccess } from '#lib/iam/myAccess.ts';
 	import { attentionChecks, publishAttention, type Attention } from '#lib/settings/attention.ts';
@@ -35,6 +36,8 @@
 	const RANK = { danger: 0, warning: 1, info: 2 } as const;
 	let sorted = $derived([...attention].sort((a, b) => RANK[a.tone] - RANK[b.tone]));
 	let hasChecks = $derived(attentionChecks(access).length > 0);
+	// On a phone the button stands under the words, which beside it would have room for a few letters a line
+	const phone = new MediaQuery('max-width: 40rem', false);
 	let loading = $derived(pendingChecks > 0 && sorted.length === 0);
 </script>
 
@@ -49,7 +52,8 @@
 	>
 		<mm-list style="--mm-list-lead-size: 6.5rem">
 			{#each sorted as row (row.id)}
-				<mm-list-item secondary={row.detail ?? ''}>
+				<mm-list-item>
+					<span slot="secondary" class="detail">{row.detail ?? ''}</span>
 					<mm-status-pill
 						slot="start"
 						status={row.tone}
@@ -58,7 +62,13 @@
 						{row.pill}
 					</mm-status-pill>
 					{row.title}
-					<mm-button slot="end" size="sm" href={resolve(row.href as '/')}>{row.action}</mm-button>
+					<mm-button
+						slot={phone.current ? 'secondary' : 'end'}
+						size="sm"
+						href={resolve(row.href as '/')}
+					>
+						{row.action}
+					</mm-button>
 				</mm-list-item>
 			{/each}
 		</mm-list>
@@ -77,3 +87,12 @@
 		{/if}
 	</mm-panel>
 {/if}
+
+<style>
+	.detail {
+		display: block;
+	}
+	mm-button[slot='secondary'] {
+		margin-block-start: var(--space-2);
+	}
+</style>

@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 # Connect language models
 
-Marmot's assistant and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
+Ask Marmot and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
 
 You can connect several models and choose one default for chat and one for agents. The first model you connect answers both until you choose, and adding another doesn't change that.
 
@@ -250,14 +250,14 @@ Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: 
 
 ## Choose the defaults
 
-One default answers people in the assistant, and the other runs agents that work on their own.
+One default answers people in Ask Marmot, and the other runs agents that work on their own.
 
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>
 
 Under **Defaults** in **Settings → Models**, choose:
 
-- **Default model for chat**, which answers people in the assistant.
+- **Default model for chat**, which answers people in Ask Marmot.
 - **Default model for agents**, which runs agents that work on their own.
 
 A default that the configuration sets is shown there and can't be changed.

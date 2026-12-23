@@ -369,7 +369,7 @@ marmot models <list | get | add | edit | test | delete> [flags]
 marmot models defaults <show | set> [flags]
 ```
 
-Manage the [language models](Configure/models.md) the assistant and agents use. Every command that takes a model accepts its name or its ID. Models that come from the server's configuration are listed and can be tested, but not edited or deleted. A name that a model in the configuration shares with one added in Marmot means the one in the configuration, so use the other's ID.
+Manage the [language models](Configure/models.md) Ask Marmot and agents use. Every command that takes a model accepts its name or its ID. Models that come from the server's configuration are listed and can be tested, but not edited or deleted. A name that a model in the configuration shares with one added in Marmot means the one in the configuration, so use the other's ID.
 
 ```bash
 marmot models add --name "Local GPU" \

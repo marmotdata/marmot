@@ -4,6 +4,7 @@ import '@marmotdata/icons/define.js';
 import '@marmotdata/elements/app-shell.js';
 import '@marmotdata/elements/sidebar-nav.js';
 import '@marmotdata/elements/top-bar.js';
+import './topBar.ts';
 import '@marmotdata/elements/breadcrumbs.js';
 import '@marmotdata/elements/logo.js';
 import '@marmotdata/elements/banner.js';

@@ -200,7 +200,7 @@
 		},
 		{
 			key: 'protocol',
-			header: m.models_col_protocol(),
+			header: m.models_col_api(),
 			width: 116,
 			minWidth: 116,
 			value: (c) =>

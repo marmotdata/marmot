@@ -18,6 +18,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { setupHidden, setupRemoved, skippedSteps } from '#lib/stores/setup.svelte.ts';
+	import { listObservedAgents } from '#lib/agents/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { assetRouteParamsFor, mrnShortName } from '#lib/mrn.ts';
 	import { formatNumber, formatRelativeTime } from '#lib/utils/format.ts';
@@ -96,6 +97,7 @@
 	let usersTotal = $state(1);
 	let history = $state<QueryHistory | null>(null);
 	let agentQueries = $state(0);
+	let clientAgents = $state(0);
 	let failedRuns = $state(0);
 	let day = $state<QueryStats | null>(null);
 	let yesterday = $state<QueryStats | null>(null);
@@ -121,12 +123,11 @@
 			0
 		)
 	);
-	let agentCount = $derived(summary.types['Agent']?.count ?? 0);
 
 	let done = $derived<Record<SetupStep, boolean>>({
 		source: sourceAssets > 0,
-		// An agent counts once one is catalogued or any query has come through MCP or the CLI, which is how coding agents reach Marmot
-		agent: agentCount > 0 || agentQueries > 0,
+		// A client counts once an agent that runs elsewhere is in the catalog or any query has come through MCP or the CLI, which is how coding agents reach Marmot. Marmot's own agents and Ask Marmot are not clients
+		agent: clientAgents > 0 || agentQueries > 0,
 		query: queriesTotal > 0,
 		context: glossaryTotal + productsTotal > 0,
 		team: usersTotal > 1
@@ -489,6 +490,9 @@
 		usersTotal = users?.total ?? 1;
 		history = hist;
 		agentQueries = agentHistory?.total ?? 0;
+		// Only the setup list asks, and only while no query has answered it, as this reads the agents themselves
+		if (!agentQueries && summary.types['Agent']?.count && !setupHidden.value && !setupRemoved.value)
+			clientAgents = (await listObservedAgents().catch(() => [])).length;
 		day = stats;
 		yesterday = prevStats;
 		week = weekStats;
