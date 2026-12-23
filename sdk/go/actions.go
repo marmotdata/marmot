@@ -22,7 +22,7 @@ type ActionEvent = models.ActionsEvent
 // ActionTool is a tool that can be asked for.
 type ActionTool = models.ActionsTool
 
-// ActionSettings says whether every change is paused.
+// ActionSettings says whether every agent and every change is paused.
 type ActionSettings = models.ActionsSettings
 
 // ActionLogVerification is what checking the action log found.
@@ -50,7 +50,7 @@ type ActionListOptions struct {
 	Offset   int64
 }
 
-// ActionsService reads the changes asked for through plugin tools and can pause them all. People decide changes in Marmot, signed in as themselves, so nothing here approves one.
+// ActionsService reads the changes asked for through plugin tools and can pause them all, and every agent with them. People decide changes in Marmot, signed in as themselves, so nothing here approves one.
 type ActionsService struct {
 	gen *apiclient.Marmot
 }
@@ -111,7 +111,7 @@ func (s *ActionsService) ForAsset(ctx context.Context, assetID string) ([]*Actio
 	return resp.Payload.Tools, nil
 }
 
-// Settings returns whether every change is paused, by whom and why.
+// Settings returns whether every agent and every change is paused, by whom and why.
 func (s *ActionsService) Settings(ctx context.Context) (*ActionSettings, error) {
 	resp, err := s.gen.Actions.GetToolActionSettings(actions.NewGetToolActionSettingsParams().WithContext(ctx), nil)
 	if err != nil {
@@ -120,7 +120,7 @@ func (s *ActionsService) Settings(ctx context.Context) (*ActionSettings, error) 
 	return resp.Payload, nil
 }
 
-// Pause stops every change until a person resumes them in Marmot.
+// Pause stops every agent and every change until a person resumes them in Marmot.
 func (s *ActionsService) Pause(ctx context.Context, reason string) (*ActionSettings, error) {
 	paused := true
 	p := actions.NewSetToolActionSettingsParams().WithContext(ctx).WithSettings(&models.ToolActionSettingsRequest{Paused: &paused, Reason: reason})
