@@ -179,6 +179,11 @@ func (r runner) final(ctx context.Context, models, out, suites string, rounds in
 		return errors.Join(failed, err)
 	}
 	r.say("\n%s\n$%.2f of $%.2f is spent. The results are in %s", report.Summarise(launches).Text(r.get("MARMOT_EVAL_SET") != "tuning"), spent, limit, out)
+	if n, err := entries(out, launches); err != nil {
+		failed = errors.Join(failed, err)
+	} else if n > 0 {
+		r.say("%d knowledge entries wait for a person to read them in %s", n, filepath.Join(out, "entries.md"))
+	}
 	if left > 0 {
 		r.say("%d of %d rounds are not complete: the same command carries on, with a higher limit if it was reached.", left, rounds*len(list))
 	}

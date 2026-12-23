@@ -359,7 +359,7 @@ cases:
 					}
 					r.Reply += tr.Reply
 					count(&r, steps)
-					script.Turns = append(script.Turns, transcriptTurn{Question: turn.Question, Steps: steps, Events: sink.events, Stored: stored, Problems: tr.Problems})
+					script.Turns = append(script.Turns, transcriptTurn{Question: turn.Question, Thread: threadOf(turn), Steps: steps, Events: sink.events, Stored: stored, Problems: tr.Problems})
 				}
 				r.Seconds = time.Since(start).Seconds()
 				r.USD = prices.Cost(llm.TokenUsage{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite})

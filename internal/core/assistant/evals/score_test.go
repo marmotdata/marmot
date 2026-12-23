@@ -1028,13 +1028,23 @@ func cutShort(steps []step) bool {
 }
 
 type transcriptTurn struct {
-	Question string               `json:"question"`
-	Steps    []step               `json:"steps"`
-	Events   []event              `json:"events"`
-	Stored   []*assistant.Message `json:"stored"`
+	Question string `json:"question"`
+	// Thread is the chat thread that the question was asked in, for a person who reads what was made of it
+	Thread string               `json:"thread,omitempty"`
+	Steps  []step               `json:"steps"`
+	Events []event              `json:"events"`
+	Stored []*assistant.Message `json:"stored"`
 	// Refused is a message that held a secret and was not sent
 	Refused  bool     `json:"refused,omitempty"`
 	Problems []string `json:"problems,omitempty"`
+}
+
+// threadOf is the text of the chat thread a question is asked in.
+func threadOf(c evalCase) string {
+	if c.Page == nil || c.Page.Thread == nil {
+		return ""
+	}
+	return c.Page.Thread.Text
 }
 
 // count adds what a turn's requests used to its run.
