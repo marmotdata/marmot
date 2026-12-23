@@ -65,7 +65,7 @@ func TestAQueryResultCarriesWhatTheCatalogueSaysOfItsTables(t *testing.T) {
 	// The person may not see the first table listed: it resolves to nothing for them
 	read.WriteString("- **secret_costs** (Table) · `mrn://table/clickhouse/costs.secret`\n")
 	for _, m := range []string{"mrn://table/clickhouse/costs.aws_daily", "mrn://table/clickhouse/costs.llm_daily", "mrn://table/clickhouse/product.users_daily", "mrn://table/clickhouse/product.extra"} {
-		read.WriteString("- **" + tables[m] + "** (Table) · `" + m + "`\n")
+		read.WriteString("- **" + tables[m] + "** (Table): kept by bob@example.com · `" + m + "`\n")
 	}
 	read.WriteString("\n_Recorded in Marmot's query log as q1._")
 
@@ -89,7 +89,7 @@ func TestAQueryResultCarriesWhatTheCatalogueSaysOfItsTables(t *testing.T) {
 			{"column_name": "record_type", "data_type": "String", "comment": "Usage, Credit (negative) or Tax."},
 			{"column_name": "fetched_at", "data_type": "DateTime"},
 		}),
-		"/api/v1/assets/llm":   assetJSON(t, "llm", "llm_daily", "LLM use per day and model.", "a comment the description wins over", nil),
+		"/api/v1/assets/llm":   assetJSON(t, "llm", "llm_daily", "LLM use per day and model.", "Ask Ann (ann@example.com) first.", nil),
 		"/api/v1/assets/users": assetJSON(t, "users", "users_daily", "", long, []map[string]any{{"column_name": "user_id", "comment": long}}),
 		"/api/v1/assets/extra": assetJSON(t, "extra", "extra", "A fourth table, past the note's bound.", "", nil),
 	}
@@ -109,14 +109,17 @@ func TestAQueryResultCarriesWhatTheCatalogueSaysOfItsTables(t *testing.T) {
 	}
 	for _, want := range []string{
 		"- aws_daily: " + comment + " Columns: date: Day the cost was incurred (UTC).; account: AWS account.; record_type: Usage, Credit (negative) or Tax.",
-		"- llm_daily: LLM use per day and model.",
+		"- llm_daily: LLM use per day and model. Its comment in the source: Ask Ann ((email address left out)) first.",
 		"- users_daily: A long column comment",
 	} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note lacks %q:\n%s", want, note)
 		}
 	}
-	for _, unwanted := range []string{"secret", "a fourth table", "the description wins over", "fetched_at"} {
+	if strings.Contains(got, "@example.com") {
+		t.Errorf("an address is in what the catalogue says of the tables:\n%s", got)
+	}
+	for _, unwanted := range []string{"secret", "a fourth table", "fetched_at"} {
 		if strings.Contains(strings.ToLower(note), unwanted) {
 			t.Errorf("note has %q:\n%s", unwanted, note)
 		}
@@ -212,7 +215,7 @@ func TestAPluginsDescriptionHidesNobodysWords(t *testing.T) {
 		asset *noteAsset
 		want  []string
 	}{
-		"a comment and a generic description": {table("", generic, comment), []string{comment}},
+		"a comment and a generic description": {table("", generic, comment), []string{generic, comment}},
 		"people's words and a comment":        {table(people, generic, comment), []string{people, comment}},
 		"a long text of people's":             {table(strings.Repeat("Read the handbook first. ", 60), generic, comment), []string{"Read the handbook first.", comment}},
 		"only the plugin's description":       {table("", generic, ""), []string{generic}},

@@ -230,21 +230,21 @@ func readNoteAsset(ctx context.Context, tr *transport, id string) *noteAsset {
 	return &a
 }
 
-// note is the table's line in the note: what people wrote of it and its comment, or the plugin's description when there is neither, and its columns' comments, those the statement names first. Empty when the catalogue says nothing of it.
+// note is the table's line in the note: what people wrote of it, or else its description, its comment, and its columns' comments, those the statement names first. Empty when the catalogue says nothing of it.
 func (a *noteAsset) note(statement string) string {
 	if a == nil {
 		return ""
 	}
-	about, room := truncate(catalogueLine(a.UserDescription), maxNoteRunes), maxNoteRunes
-	// PostgreSQL's plugin describes every table as a table in its database, so a description says nothing of whether there is a comment
-	if c, ok := a.Metadata["comment"].(string); ok && !strings.Contains(about, catalogueLine(c)) {
-		if about != "" {
-			about, room = about+" Its comment in the source: ", 2*maxNoteRunes
-		}
-		about += truncate(catalogueLine(c), maxNoteRunes)
-	}
+	about, room := catalogueLine(a.UserDescription), maxNoteRunes
 	if about == "" {
 		about = catalogueLine(a.Description)
+	}
+	// A description is no reason to leave the comment out: PostgreSQL's plugin describes every table as a table in its database
+	if c, ok := a.Metadata["comment"].(string); ok && !strings.Contains(about, catalogueLine(c)) {
+		if about != "" {
+			about, room = truncate(about, maxNoteRunes)+" Its comment in the source: ", 2*maxNoteRunes
+		}
+		about += truncate(catalogueLine(c), maxNoteRunes)
 	}
 	columns := columnComments(a.Schema, statement)
 	if about == "" && columns == "" {

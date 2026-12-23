@@ -167,6 +167,9 @@ func hasAddresses(s string) bool {
 	return found
 }
 
+// withoutAddresses is s with noAddress for every email address in it.
+func withoutAddresses(s string) string { return addresses(s, func() {}) }
+
 // withAddresses is the origin of a text that may name people with their email addresses, which are not the catalogue's. One that is sensitive for more than that stays as it is.
 func withAddresses(ctx context.Context, from sensitivity.Origin, text string) sensitivity.Origin {
 	if canLeave(from) || !hasAddresses(text) {
@@ -190,7 +193,7 @@ func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, 
 	if len(from.MRNs) > 0 {
 		rest = sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: from.MRNs}
 	}
-	return addresses(text, func() {}), rest, true
+	return withoutAddresses(text), rest, true
 }
 
 // QueryLog finds what the query log recorded of the queries the assistant ran. *dataquery's service implements it.
