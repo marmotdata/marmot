@@ -56,6 +56,9 @@ type RunSummary struct {
 
 	// total entities
 	TotalEntities int64 `json:"total_entities,omitempty"`
+
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings"`
 }
 
 // Validate validates this run summary

@@ -278,6 +278,7 @@ export type ModelTestResult = S["ModelTestResult"];
 export type ModelUsageResponse = S["ModelUsageResponse"];
 export type ModelUsageTotal = S["ModelUsageTotal"];
 export type ModelUseUsage = S["ModelUseUsage"];
+export type NotRead = S["NotRead"];
 export type OAuthErrorResponse = S["OAuthErrorResponse"];
 export type OAuthLinkRequest = S["OAuthLinkRequest"];
 export type OAuthScopeDescription = S["OAuthScopeDescription"];

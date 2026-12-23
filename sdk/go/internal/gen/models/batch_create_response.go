@@ -34,7 +34,7 @@ type BatchCreateResponse struct {
 	// stale entities removed
 	StaleEntitiesRemoved []string `json:"stale_entities_removed"`
 
-	// Warnings are identity problems the run worked around.
+	// Warnings are the parts the run could not read and the identity problems it worked around.
 	Warnings []string `json:"warnings"`
 }
 

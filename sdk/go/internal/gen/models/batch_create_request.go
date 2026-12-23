@@ -34,6 +34,9 @@ type BatchCreateRequest struct {
 	// lineage
 	Lineage []*CreateLineageRequest `json:"lineage"`
 
+	// NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.
+	NotRead []*NotRead `json:"not_read"`
+
 	// pipeline name
 	// Required: true
 	PipelineName *string `json:"pipeline_name"`
@@ -73,6 +76,10 @@ func (m *BatchCreateRequest) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateLineage(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateNotRead(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -226,6 +233,36 @@ func (m *BatchCreateRequest) validateLineage(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *BatchCreateRequest) validateNotRead(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.NotRead) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.NotRead); i++ {
+		if m.NotRead[i] == nil {
+			return validate.Required("not_read"+"."+strconv.Itoa(i), "body", m.NotRead[i])
+		}
+
+		if m.NotRead[i] != nil {
+			if err := m.NotRead[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *BatchCreateRequest) validatePipelineName(formats strfmt.Registry) error {
 
 	if err := validate.Required("pipeline_name", "body", m.PipelineName); err != nil {
@@ -363,6 +400,10 @@ func (m *BatchCreateRequest) ContextValidate(ctx context.Context, formats strfmt
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateNotRead(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateRunHistory(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -486,6 +527,35 @@ func (m *BatchCreateRequest) contextValidateLineage(ctx context.Context, formats
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("lineage" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *BatchCreateRequest) contextValidateNotRead(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.NotRead); i++ {
+
+		if m.NotRead[i] != nil {
+
+			if typeutils.IsZero(m.NotRead[i]) { // not required
+				continue
+			}
+
+			if err := m.NotRead[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("not_read" + "." + strconv.Itoa(i))
 				}
 
 				return err

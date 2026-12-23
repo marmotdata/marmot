@@ -61,6 +61,9 @@ class TestListJobRunsResponse(unittest.TestCase):
                         started_at = '',
                         status = '',
                         updated_at = '',
+                        warnings = [
+                            ''
+                            ],
                         writing_at = '', )
                     ],
                 total = 56

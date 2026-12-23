@@ -86,6 +86,9 @@ type JobRun struct {
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
 
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings"`
+
 	// writing at
 	WritingAt string `json:"writing_at,omitempty"`
 }

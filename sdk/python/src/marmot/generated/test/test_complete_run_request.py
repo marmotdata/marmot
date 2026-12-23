@@ -50,7 +50,10 @@ class TestCompleteRunRequest(unittest.TestCase):
                     lineage_created = 56,
                     lineage_deleted = 56,
                     lineage_updated = 56,
-                    total_entities = 56, )
+                    total_entities = 56,
+                    warnings = [
+                        ''
+                        ], )
             )
         else:
             return CompleteRunRequest(

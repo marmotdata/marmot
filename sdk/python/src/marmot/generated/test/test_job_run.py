@@ -57,6 +57,9 @@ class TestJobRun(unittest.TestCase):
                 started_at = '',
                 status = '',
                 updated_at = '',
+                warnings = [
+                    ''
+                    ],
                 writing_at = ''
             )
         else:

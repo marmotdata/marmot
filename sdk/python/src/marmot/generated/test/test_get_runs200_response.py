@@ -45,6 +45,7 @@ class TestGetRuns200Response(unittest.TestCase):
                         created_by = '',
                         error_message = '',
                         id = '',
+                        keeps_not_read = True,
                         owner = '',
                         pipeline_name = '',
                         run_id = '',
@@ -65,7 +66,10 @@ class TestGetRuns200Response(unittest.TestCase):
                             lineage_created = 56,
                             lineage_deleted = 56,
                             lineage_updated = 56,
-                            total_entities = 56, ), )
+                            total_entities = 56,
+                            warnings = [
+                                ''
+                                ], ), )
                     ],
                 total = 56
             )

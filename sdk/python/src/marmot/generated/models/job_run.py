@@ -53,6 +53,10 @@ class JobRun(BaseModel):
     started_at: StrictStr | None = None
     status: StrictStr | None = None
     updated_at: StrictStr | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None,
+        description="Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.",
+    )
     writing_at: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "assets_created",
@@ -79,6 +83,7 @@ class JobRun(BaseModel):
         "started_at",
         "status",
         "updated_at",
+        "warnings",
         "writing_at",
     ]
 
@@ -155,6 +160,7 @@ class JobRun(BaseModel):
                 "started_at": obj.get("started_at"),
                 "status": obj.get("status"),
                 "updated_at": obj.get("updated_at"),
+                "warnings": obj.get("warnings"),
                 "writing_at": obj.get("writing_at"),
             }
         )

@@ -312,6 +312,7 @@ __all__ = [
     "ModelUsageResponse",
     "ModelUsageTotal",
     "ModelUseUsage",
+    "NotRead",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
     "OAuthScopeDescription",
@@ -918,6 +919,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.model_usage_response import ModelUsageResponse
     from marmot.generated.models.model_usage_total import ModelUsageTotal
     from marmot.generated.models.model_use_usage import ModelUseUsage
+    from marmot.generated.models.not_read import NotRead
     from marmot.generated.models.o_auth_error_response import OAuthErrorResponse
     from marmot.generated.models.o_auth_link_request import OAuthLinkRequest
     from marmot.generated.models.o_auth_scope_description import OAuthScopeDescription
@@ -1513,6 +1515,7 @@ else:
         "ModelUsageResponse": ".model_usage_response",
         "ModelUsageTotal": ".model_usage_total",
         "ModelUseUsage": ".model_use_usage",
+        "NotRead": ".not_read",
         "OAuthErrorResponse": ".o_auth_error_response",
         "OAuthLinkRequest": ".o_auth_link_request",
         "OAuthScopeDescription": ".o_auth_scope_description",

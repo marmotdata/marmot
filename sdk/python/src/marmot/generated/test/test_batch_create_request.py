@@ -110,6 +110,12 @@ class TestBatchCreateRequest(unittest.TestCase):
                         target = '',
                         type = '', )
                     ],
+                not_read = [
+                    marmot.generated.models.not_read.NotRead(
+                        reason = '',
+                        type = '',
+                        under = '', )
+                    ],
                 pipeline_name = '',
                 run_history = [
                     marmot.generated.models.create_run_history_request.CreateRunHistoryRequest(

@@ -25,6 +25,7 @@ from marmot.generated.models.create_glossary_term_request import CreateGlossaryT
 from marmot.generated.models.create_lineage_request import CreateLineageRequest
 from marmot.generated.models.create_run_history_request import CreateRunHistoryRequest
 from marmot.generated.models.create_stat_request import CreateStatRequest
+from marmot.generated.models.not_read import NotRead
 from marmot.generated.models.run_create_asset_request import RunCreateAssetRequest
 from marmot.generated.models.zone_binding import ZoneBinding
 
@@ -42,6 +43,10 @@ class BatchCreateRequest(BaseModel):
     documentation: list[CreateDocRequest] | None = None
     glossary_terms: list[CreateGlossaryTermRequest] | None = None
     lineage: list[CreateLineageRequest] | None = None
+    not_read: list[NotRead] | None = Field(
+        default=None,
+        description="NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.",
+    )
     pipeline_name: StrictStr
     run_history: list[CreateRunHistoryRequest] | None = None
     run_id: StrictStr
@@ -57,6 +62,7 @@ class BatchCreateRequest(BaseModel):
         "documentation",
         "glossary_terms",
         "lineage",
+        "not_read",
         "pipeline_name",
         "run_history",
         "run_id",
@@ -130,6 +136,12 @@ class BatchCreateRequest(BaseModel):
             for _item_lineage in self.lineage:
                 _items.append(_item_lineage.to_dict() if _item_lineage is not None else None)
             _dict["lineage"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in not_read (list)
+        _items = []
+        if self.not_read:
+            for _item_not_read in self.not_read:
+                _items.append(_item_not_read.to_dict() if _item_not_read is not None else None)
+            _dict["not_read"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in run_history (list)
         _items = []
         if self.run_history:
@@ -181,6 +193,9 @@ class BatchCreateRequest(BaseModel):
                 else None,
                 "lineage": [CreateLineageRequest.from_dict(_item) for _item in obj["lineage"]]
                 if obj.get("lineage") is not None
+                else None,
+                "not_read": [NotRead.from_dict(_item) for _item in obj["not_read"]]
+                if obj.get("not_read") is not None
                 else None,
                 "pipeline_name": obj.get("pipeline_name"),
                 "run_history": [

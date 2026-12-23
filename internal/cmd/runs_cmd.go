@@ -176,5 +176,8 @@ func runSummaryRows(r *marmot.Run) [][2]string {
 	if r.Summary.LineageDeleted > 0 {
 		rows = append(rows, [2]string{"Lineage Deleted", fmt.Sprintf("%d", r.Summary.LineageDeleted)})
 	}
+	for _, warning := range r.Summary.Warnings {
+		rows = append(rows, [2]string{"Warning", warning})
+	}
 	return append(rows, [2]string{"Errors", fmt.Sprintf("%d", r.Summary.ErrorsCount)})
 }

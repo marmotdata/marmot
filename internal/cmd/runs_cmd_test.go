@@ -38,6 +38,11 @@ func TestRunSummaryRows_LeaveOutDeletedEdgesWhenThereAreNone(t *testing.T) {
 	assert.Contains(t, rows, [2]string{"Assets Created", "4"})
 }
 
+func TestRunSummaryRows_ShowWhatTheRunCouldNotRead(t *testing.T) {
+	rows := runSummaryRows(decodeRun(t, `{"summary":{"warnings":["The node pve2 is off."]}}`))
+	assert.Contains(t, rows, [2]string{"Warning", "The node pve2 is off."})
+}
+
 func TestRunSummaryRows_AreEmptyWithoutASummary(t *testing.T) {
 	assert.Empty(t, runSummaryRows(decodeRun(t, `{}`)))
 }

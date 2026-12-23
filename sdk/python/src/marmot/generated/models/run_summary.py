@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -46,6 +46,10 @@ class RunSummary(BaseModel):
     )
     lineage_updated: StrictInt | None = None
     total_entities: StrictInt | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None,
+        description="Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.",
+    )
     __properties: ClassVar[list[str]] = [
         "assets_created",
         "assets_deleted",
@@ -61,6 +65,7 @@ class RunSummary(BaseModel):
         "lineage_deleted",
         "lineage_updated",
         "total_entities",
+        "warnings",
     ]
 
     model_config = ConfigDict(
@@ -126,5 +131,6 @@ class RunSummary(BaseModel):
                 "lineage_deleted": obj.get("lineage_deleted"),
                 "lineage_updated": obj.get("lineage_updated"),
                 "total_entities": obj.get("total_entities"),
+                "warnings": obj.get("warnings"),
             }
         )
