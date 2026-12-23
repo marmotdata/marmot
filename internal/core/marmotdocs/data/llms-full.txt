@@ -5391,7 +5391,7 @@ How often agents run matters as much as how large each run is: one that runs eve
 
 #### Set a monthly limit
 
-By default, agents have no limit for the month. To set one for all agents together, choose the number of tokens and restart Marmot:
+An agent can have a [monthly limit in US dollars](../create-an-agent.md#set-a-monthly-limit) of its own. To limit all agents together, choose the number of tokens and restart Marmot:
 
 ```yaml
 agents:
@@ -6190,6 +6190,7 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
 | `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
 | `output_price_per_mtok` | US dollars per million output tokens | The list price |
+| `cached_input_price_per_mtok` | US dollars per million input tokens read from the provider's cache. Needs both other prices | The input price |
 | `api_key_env` | Name of the environment variable that holds the API key | - |
 | `api_key_path` | Path to a file that holds the API key | - |
 | `api_key` | The API key itself. Set only one of the three key settings | - |
@@ -6200,13 +6201,14 @@ These settings choose the default models:
 | --- | --- | --- |
 | `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
+| `models.defaults.planning` | Name of the model that takes over a run when the agent is about to make a change | The agent's model |
 
 These settings control how models are added in Marmot:
 
 | Key | Description | Default |
 | --- | --- | --- |
 | `models.managed` | Whether only the configuration can add models. Marmot then lists them and refuses to add, change or delete any | `false` |
-| `models.find_local` | Whether the form for a first model looks for [Ollama and LM Studio on Marmot's machine](./models.md#models-marmot-finds-by-itself) | `true` |
+| `models.find_local` | Whether the form for a first model looks for [Ollama, LM Studio and llama.cpp on Marmot's machine](./models.md#models-marmot-finds-by-itself) | `true` |
 
 An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
 
@@ -6838,7 +6840,7 @@ Marmot multiplies the tokens the model's API reports by the model's prices:
 - **List prices** count when you leave the prices empty and connect to Anthropic, OpenAI or Amazon Bedrock directly. Marmot has the standard prices of their common models, as published on 23 December 2026. A new version of Marmot can bring newer ones, and Marmot never looks them up itself.
 - **A local model** costs nothing. That is one you said [runs on your own machine or network](#choose-where-sensitive-data-may-go).
 
-The cost of any other model is unknown, and an agent with a budget can't use it until you enter its prices. That includes OpenAI's regional addresses and dated model versions. On Amazon Bedrock, Marmot knows Claude and GPT in every commercial region, and other models only in `us-east-1`, `us-east-2` and `us-west-2`.
+The cost of any other model is unknown, and an agent with a monthly limit can't use it until you enter its prices. That includes OpenAI's regional addresses and dated model versions. On Amazon Bedrock, Marmot knows Claude and GPT in every commercial region, and other models only in `us-east-1`, `us-east-2` and `us-west-2`.
 
 Some providers charge more for a long prompt. The list prices include that, such as for Claude Haiku 5.5 with more than 100,000 tokens. Prices you enter are the same for any length.
 
@@ -6849,9 +6851,9 @@ Providers keep part of a conversation in a prompt cache and charge for it differ
 
 #### Models Marmot finds by itself
 
-When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434 and LM Studio on port 1234. It looks on its own machine and, when it runs in a container, on the machine underneath. It asks no other address and sends no key, and nothing is connected until you select the model.
+When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434, LM Studio on port 1234 and llama.cpp's server on ports 9931 and 8080. Anything else on those ports is passed over. It looks on its own machine and, when it runs in a container, on the machine underneath. It asks no other address and sends no key, and nothing is connected until you select the model.
 
-Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot leaves out the models Ollama says run in its cloud, because they send what they receive to Ollama. Marmot goes by what the service says, so if port 11434 is a tunnel to another machine, enter its model yourself and choose where it runs. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
+Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot leaves out the models Ollama says run in its cloud, because they send what they receive to Ollama. Marmot goes by what the service says, so if one of these ports is a tunnel to another machine, enter its model yourself and choose where it runs. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
 
 To turn this off, set `models.find_local` to `false`. It's also off when [only the configuration can add models](./index.md#language-models).
 
@@ -6902,13 +6904,31 @@ FROM gpt-oss:20b
 PARAMETER num_ctx 32768
 ```
 
-When you test the connection, Marmot asks Ollama which context window it runs the model with. In the form, an empty **Context window** takes that size. If it is smaller than the number you entered, or than 32,768 tokens, Marmot warns that long conversations will be cut off. Other servers do not say, so the test tells you that Marmot could not check it.
+When you test the connection, Marmot asks Ollama which context window it runs the model with. In the form, an empty **Context window** takes that size. If it is smaller than the number you entered, or than 32,768 tokens, Marmot warns that long conversations will be cut off. It asks [llama.cpp](#llamacpp) the same. Other servers do not say, so the test tells you that Marmot could not check it.
+
+#### llama.cpp
+
+llama.cpp's `llama-server` serves models from your own machine. Start it with a model and a context window of at least 32,768 tokens:
+
+```shell
+llama-server -hf ggml-org/gpt-oss-20b-GGUF -c 32768 --jinja
+```
+
+Marmot's tools need `--jinja`. Recent versions of llama.cpp have it on by default.
+
+While no model is connected, Marmot [looks for it](#models-marmot-finds-by-itself). To enter it yourself, set **Address** to `http://localhost:9931/v1`. Older versions use port 8080, as Marmot does, so when both run on one machine, start `llama-server` with `--port 9931`.
+
+If you set `-np`, `llama-server` shares the context window out between that many conversations, so multiply `-c` by the same number.
+
+`llama-server` answers only its own machine unless told otherwise. When Marmot runs in a container, add `--host 0.0.0.0` and use `http://host.docker.internal:9931/v1`. Keep other machines away from the port with a firewall, or set a key with `--api-key`.
+
+If you start `llama-server` with `--rpc`, other machines do part of the work. Choose where the model runs with those in mind.
 
 #### An OpenAI-compatible hosted API
 
 Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API.
 
-At OpenAI's own address, `api.openai.com`, Marmot uses OpenAI's Responses API instead, because its newest models use tools only there. Marmot asks OpenAI not to store the replies. OpenAI can still keep what it receives for a time to look for abuse and to cache it, as its [data controls](https://developers.openai.com/api/docs/guides/your-data) describe.
+At OpenAI's own address, `api.openai.com`, Marmot uses OpenAI's Responses API instead, because its newest models use tools only there. Marmot asks OpenAI not to store the replies. OpenAI can still keep what it receives for a time to look for abuse and to cache it, as its [data controls](https://developers.openai.com/api/docs/guides/your-data) describe. An API key with restricted permissions needs **Model capabilities** and **Responses**.
 
 Use these settings:
 
@@ -7001,6 +7021,8 @@ Name a model for chat, for agents or for both:
 ```shell
 marmot models defaults set --chat "Claude" --agents "Local GPU"
 ```
+
+With `--planning`, name a model that takes over an agent's run when it is about to make a change. An agent that names its own keeps it.
 
 To see the defaults and where each is set:
 
@@ -7236,7 +7258,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `this default is set by models.defaults.chat in Marmot's configuration` | Change `models.defaults.chat` in the configuration and restart Marmot, or remove it to choose the default in the console |
 | `models are managed in Marmot's configuration` | `models.managed` is on. Change the model in the configuration and restart Marmot, see [keep models to the configuration](#keep-models-to-the-configuration) |
 | **Two models are called** the same | The configuration uses the same name. Rename or delete the model added in Marmot |
-| A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, or lower **Context window** to match |
+| A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH` for Ollama, or `-c` for `llama-server`, or lower **Context window** to match |
 
 ### Next steps
 
@@ -7281,6 +7303,7 @@ approvals:
   trust: marmot
   max_age: 15m
   sole_admin: true
+  standing: true
 defaults:
   approvals: 1
 deny:
@@ -7298,6 +7321,7 @@ sources:
 | --- | --- | --- |
 | `approvals.max_age` | How long an approval lasts, at most `1h` | `15m` |
 | `approvals.sole_admin` | Let one administrator approve a change of the highest risk when nobody else may | `true` in the file Marmot writes |
+| `approvals.standing` | Let someone approve one tool on one target until a date, so Marmot runs it there without asking again. It never covers a tool of the highest risk, one that can't be undone or one that needs 2 people | `true` in the file Marmot writes |
 | `defaults.approvals` | People who must approve each change, `0` to `2` | `1` |
 | `deny` | Tools never to run, as `pipeline/tool`. `*` matches anything | None |
 | `sources.<pipeline>` | Rules for one pipeline. It takes the `tools`, `actors`, `origins` and `manifest` keys of the [runner reference](serving-reference.md#sources) | None |
@@ -7700,6 +7724,7 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 | `approvals.max_age` | The longest an approval stays valid, at most `1h` |
 | `approvals.key_fingerprint` | Accept only the approval key with this fingerprint, from `marmot admin serve-keys` |
 | `approvals.sole_admin` | With `true`, 1 admin can approve a tool of the highest risk in place of 2 people when nobody else in Marmot may approve it. `false` when unset |
+| `approvals.standing` | With `true`, the runner accepts an approval someone gave in advance for one tool on one target until a date. It never covers a tool of the highest risk, one that can't be undone or one that needs 2 people. `false` when unset |
 | `sources.<name>` | A source the runner serves, by its pipeline name |
 
 #### Sources
@@ -9782,6 +9807,33 @@ asset.PreviousMRNs = []string{"mrn://table/postgresql/orders"}
 ```
 
 Marmot already tries the older form built from the asset's type, provider and `Name`, and the same MRN without a zone, so list only names that differ from those.
+
+#### Keep what a run could not read
+
+Marmot removes the assets a successful run no longer sends. When your plugin can't read one part of the source, such as a server that is off, name that part in `NotRead` instead of failing the run:
+
+```go
+result.NotRead = append(result.NotRead,
+    pluginsdk.NotRead{Under: nodeMRN, Reason: "The node pve2 is off."},
+    pluginsdk.NotRead{Type: "Tunnel", Reason: "The token can't read tunnels. Add the permission Cloudflare Tunnel Read."},
+)
+```
+
+Marmot keeps what earlier runs of the pipeline sent of each part, with its links and documentation, and shows the run as succeeded with a warning.
+
+| Field | What it covers |
+| --- | --- |
+| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. Use the MRN earlier runs sent it with: under one Marmot has no record of, it keeps only the assets nothing contains. |
+| `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
+| `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
+
+Three rules keep the catalog right:
+
+- **Leave the assets you couldn't read out of `Assets`.** What you send counts as read, and replaces what Marmot knew. An asset that moved to a part you did read is sent as usual, and its old `CONTAINS` edge goes.
+- **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets for good.
+- **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
+
+A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.
 
 #### Add to assets other plugins own
 
@@ -12986,12 +13038,24 @@ Select a run in the **Runs** table to open it:
 A run shows:
 
 - **The outcome and error**: a failed run shows the error the plugin reported, such as a timeout reaching the source.
+- **Warnings**: a run that succeeded without reading everything says which part it couldn't read and why.
 - **Phases**: when the run was queued, picked up, started, connecting, extracting, writing and finished, and how long each took. A failed or cancelled run marks the phase it stopped in. Runs from the CLI and older runs record only when they started and finished.
 - **Assets added, changed and removed**: how the run changed the catalog. **What it changed** lists the assets themselves.
 - **The log**: the end of the plugin's log. **Download full log** saves all of it.
 - **More details**: the run ID, the plugin's own run ID, the worker that ran it and the settings it ran with.
 
 A run that changed nothing reports 0 for each count. Marmot compares what the plugin found with what the catalog already holds, so an unchanged asset, lineage edge or documentation page doesn't count as changed.
+
+### When part of a source can't be read
+
+A plugin can read most of a source while one part is out of reach, such as a server that is off or a list the token has no permission for. The run then reads **Succeeded with a warning**. Marmot updates what the plugin read and keeps what earlier runs found in the other part, with its links and documentation.
+
+What Marmot kept stays until a run can read that part again. That run updates the assets that are still there and removes the ones that are gone. When the part is gone for good:
+
+- **Remove it from the source**, such as a retired node from its cluster. The next run no longer finds it and removes its assets.
+- **Delete the assets in Marmot** when you can't change the source. Later runs that can't read the part don't bring them back.
+
+A run that can read nothing at all fails, and so does one of a plugin that doesn't tell its parts apart. A failed run removes nothing.
 
 ### Find runs from the terminal
 
@@ -14796,7 +14860,7 @@ Marmot shows a conversation only to the person who had it. Administrators have n
 
 When you mention Marmot in a Slack thread, it reads that thread and nothing else in the channel. If you mention it there again, it reads only what was written since. The words of the others in the thread, including people without a Marmot account, are kept with your conversation, which nobody else can open in Marmot, and they're deleted with it. Deleting a message in Slack after Marmot has read it doesn't remove it from your conversation, so delete the conversation too. What others wrote counts as something to read, never as a request or an approval.
 
-A conversation keeps your messages, the answers, the results on query cards and what the assistant looked up for them. Long conversations keep only the outline of older lookups. By default, it's deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
+A conversation keeps your messages, the answers, the results on query cards and what the assistant looked up for them. Long conversations keep only the outline of older lookups. With DeepSeek's own API, a conversation also keeps the model's reasoning, which DeepSeek has to be sent back. By default, a conversation is deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
 
 Marmot keeps a separate record of what the assistant did for each person: the lookups it made and the changes that were asked for, approved or declined. This record holds no messages or answers, and it stays in the database after the conversation is deleted.
 
@@ -15332,7 +15396,7 @@ marmot models defaults set --chat "Local GPU"
 | `--clear-key` | `edit` | Remove the stored key. |
 | `--test` | `add`, `edit` | Test the connection first and save only if it works. |
 | `--force` | `add`, `edit` | With `--test`, save even if the test fails. |
-| `--chat`, `--agents` | `defaults set` | Name or ID of the default model. An empty value chooses none. |
+| `--chat`, `--agents`, `--planning` | `defaults set` | Name or ID of the default model. An empty value chooses none. |
 | `--yes`, `-y` | `delete` | Skip the confirmation prompt. |
 
 The global `--api-key` flag is your key for Marmot, not the model's. `test` exits with code 1 when the model doesn't answer.
@@ -15577,6 +15641,21 @@ An agent can post what it finds to [Slack, Discord or Telegram](Chat/index.md). 
 Everyone in the channel sees the results, also people who can't read them in Marmot. When the agent read data marked sensitive, the channel gets only a title and a link. When it finds nothing new, it posts nothing and the run is kept in Marmot.
 
 An agent that starts on a webhook, an alert or a failed pipeline works on text from outside Marmot. The page then says **Posts what it receives to** your channel, and saving the agent allows that. Until you save it that way, the channel gets a title and a link and the agent's owner is told where to read the result. An agent on a schedule posts why your pipelines failed, but one that an event started and that then looks up other failures keeps its result in Marmot.
+
+### Set a monthly limit
+
+To cap what an agent spends on models, open **More settings** when you create or edit it and enter a **Monthly limit** in US dollars. Every model it uses needs a [price](Configure/models.md#how-marmot-estimates-cost).
+
+The agent's page shows what it spent this month. Marmot checks the limit before each call to a model, so a run can stop part-way. Once the limit is spent, no run starts until the next month, in UTC, or until you raise the limit.
+
+### Use more than one model
+
+With several [models connected](Configure/models.md), **More settings** also offers:
+
+- **If the model fails, use**: takes over the run when the agent's model returns an error, can't be reached, runs out of context or keeps writing tool calls that can't be read. A model that is only busy or slow doesn't count as failed.
+- **Model that decides on changes**: takes over when the agent is about to change something. It appears once the agent may change something.
+
+Neither gets [sensitive data that may not go to it](Configure/models.md#choose-where-sensitive-data-may-go).
 
 ### Check that it worked
 
