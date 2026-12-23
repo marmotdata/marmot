@@ -96,7 +96,7 @@ func readFrame(r io.Reader) (*frame, error) {
 		return nil, fmt.Errorf("reading from Marmot: %w", err)
 	}
 	if size > maxFrame {
-		return nil, errors.New("Marmot sent too much")
+		return nil, errors.New("what Marmot sent is too long")
 	}
 	data := make([]byte, size)
 	if _, err := io.ReadFull(r, data); err != nil {
@@ -105,10 +105,10 @@ func readFrame(r io.Reader) (*frame, error) {
 	var f frame
 	// The decoder's error is not wrapped, since it can quote what it read.
 	if err := json.Unmarshal(data, &f); err != nil {
-		return nil, errors.New("Marmot sent something that does not decode")
+		return nil, errors.New("what Marmot sent does not decode")
 	}
 	if f.Version != frameVersion {
-		return nil, fmt.Errorf("Marmot speaks version %d and this runner version %d", f.Version, frameVersion)
+		return nil, fmt.Errorf("this runner speaks version %d and Marmot version %d", frameVersion, f.Version)
 	}
 	return &f, nil
 }
