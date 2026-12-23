@@ -214,3 +214,24 @@ func TestRepositoriesAreReadFromURLsAndNames(t *testing.T) {
 		assert.Equal(t, want, repositoryOf(in), in)
 	}
 }
+
+// Kubernetes workloads pay/ments-api and pay-ments/api have the same MRN, so the catalog holds one asset for both, named after one of them.
+func TestTwoWorkloadsWithOneMRNAreNotTakenForEachOther(t *testing.T) {
+	h := newHarness(t)
+	mrn := h.catalog("Deployment", "prod/pay/ments-api", map[string]any{"managed_by": []any{map[string]any{"manager": "argocd", "name": "payments"}}}, true)
+	planned := func(namespace, name string) *Proposal {
+		req := h.request("bob", "scale")
+		req.Params["namespace"], req.Params["name"] = namespace, name
+		return h.propose(req)
+	}
+	p := planned("pay", "ments-api")
+	assert.Equal(t, mrn, p.TargetMRN)
+	assert.NotEmpty(t, p.PathEvidence)
+
+	other := planned("pay-ments", "api")
+	assert.Empty(t, other.TargetMRN)
+	assert.Empty(t, other.PathEvidence)
+	card, err := h.Card(t.Context(), h.principal("admin"), other)
+	require.NoError(t, err)
+	assert.Contains(t, card.How, "cannot tell which asset")
+}
