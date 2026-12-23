@@ -382,7 +382,7 @@ func (p *PageContext) from() sensitivity.Origin {
 }
 
 // userTurn is what the person said with who they are and where they are, the page part marked as data. What someone else said beside it is data too, and comes before the person's own words.
-func userTurn(nonce string, caller Caller, said []modelconn.Piece, page *PageContext, today string) []modelconn.Piece {
+func userTurn(ctx context.Context, nonce string, caller Caller, said []modelconn.Piece, page *PageContext, today string) []modelconn.Piece {
 	var out []modelconn.Piece
 	var b strings.Builder
 	// A display name can come from an identity provider, so hidden characters are dropped before the model reads it.
@@ -407,7 +407,7 @@ func userTurn(nonce string, caller Caller, said []modelconn.Piece, page *PageCon
 		if page.Detail != "" {
 			fmt.Fprintf(&p, "\n%s", page.Detail)
 		}
-		out = append(out, modelconn.Piece{Text: llm.WrapData(nonce, p.String()) + "\n", From: page.from()})
+		out = append(out, modelconn.Piece{Text: llm.WrapData(nonce, p.String()) + "\n", From: withAddresses(ctx, page.from(), p.String())})
 	}
 	if page != nil && page.Thread != nil {
 		out = append(out, modelconn.Piece{Text: threadWords(nonce, page.Thread), From: page.Thread.from()})

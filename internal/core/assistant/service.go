@@ -449,7 +449,7 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
 	q.named = append([]recap{undid}, named...)
-	turn := modelconn.Turn{Results: results, Text: slices.Concat(undone, stayNote, cardNote, userTurn(state.nonce, c, said, page, now.UTC().Format("Monday 2 January 2006")))}
+	turn := modelconn.Turn{Results: results, Text: slices.Concat(undone, stayNote, cardNote, userTurn(ctx, state.nonce, c, said, page, now.UTC().Format("Monday 2 January 2006")))}
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
 	defer cancel()
 	// A tool a message plainly asks for gets the message alone, and one in a thread may mean what the thread says

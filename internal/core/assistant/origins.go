@@ -127,19 +127,22 @@ func canLeave(o sensitivity.Origin) bool {
 }
 
 // addressLike is anything written as one name at another, since a mail server takes far more than the usual form.
-var addressLike = regexp.MustCompile(`(?:"[^"\n]{1,64}"|[^\s@<>()",;]+)(?:@|\b%40)[^\s@<>()",;]+`)
+var addressLike = regexp.MustCompile(`(?:"[^"\n]{1,64}"|[^\s@<>()",;]+)(?:@|%(?:25)*40)[^\s@<>()",;]+`)
 
 // zoned is the one place an asset's MRN, or the link to its page, names a zone, which is written like an address and is none.
-var zoned = regexp.MustCompile(`((?:mrn://asset|/discover)/[^\s/@"|]+/[^\s/@"|]+)@([^\s/@"|]+/)`)
+var zoned = regexp.MustCompile(`((?:mrn://asset|/discover)/[^\s/@"|]+/[^\s/@"|]+)(@|%40)([^\s/@"|]+/)`)
 
 // addresses is s with f for every email address in it.
 func addresses(s string, f func()) string {
-	const at = "\x00"
-	s = addressLike.ReplaceAllStringFunc(zoned.ReplaceAllString(s, "${1}"+at+"${2}"), func(string) string {
+	hide, show := strings.NewReplacer("@", "\x00", "%40", "\x01"), strings.NewReplacer("\x00", "@", "\x01", "%40")
+	s = zoned.ReplaceAllStringFunc(s, func(found string) string {
+		m := zoned.FindStringSubmatch(found)
+		return m[1] + hide.Replace(m[2]) + m[3]
+	})
+	return show.Replace(addressLike.ReplaceAllStringFunc(s, func(string) string {
 		f()
 		return "(email address left out)"
-	})
-	return strings.ReplaceAll(s, at, "@")
+	}))
 }
 
 func hasAddresses(s string) bool {
@@ -242,7 +245,7 @@ func (s *Service) catalogOrigin(ctx context.Context, tool, text string, structur
 		if strings.HasPrefix(text, "# ") {
 			return withAddresses(ctx, entryIn(text), text)
 		}
-		return ofCatalog
+		return withAddresses(ctx, ofCatalog, text)
 	case "fetch":
 		return withAddresses(ctx, s.fetchOrigin(ctx, structured), text)
 	}
