@@ -1,0 +1,261 @@
+package unraid
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+)
+
+const (
+	typeServer    = "Server"
+	typeDisk      = "Disk"
+	typeShare     = "Share"
+	typeVM        = "Virtual Machine"
+	typeContainer = "Container"
+
+	// The names the Docker plugin gives a host and its containers, so that both plugins describe the same assets.
+	dockerProvider = "Docker"
+	dockerHost     = "Host"
+
+	// Both edges run from what is needed to what needs it, so an asset's downstream is what a change to it touches.
+	edgeContains  = "CONTAINS"
+	edgeDependsOn = "DEPENDS_ON"
+)
+
+// notRead decides what a run does about the parts Unraid gave no answer for. It is the one place for that: a run has no way yet to say that a part is unknown, and what a successful run leaves out is removed from the catalog, so the run fails and nothing is removed.
+func notRead(s *server) error {
+	if len(s.gaps) == 0 {
+		return nil
+	}
+	var says, parts []string
+	for _, g := range s.gaps {
+		says, parts = append(says, g.String()), append(parts, string(g.part))
+	}
+	return errors.New(strings.Join(says, ", and ") + ". Mend that in Unraid, or add " + strings.Join(parts, " and ") + " to the parts to leave out in the advanced settings. The catalog keeps what it knew")
+}
+
+// discovery builds the assets of one server.
+type discovery struct {
+	config *Config
+	server *server
+	result pluginsdk.DiscoveryResult
+	// known holds the MRNs given out, with the exact name behind each.
+	known map[string]string
+}
+
+func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.DiscoveryResult, error) {
+	s, err := gather(ctx, c, config, optionalParts...)
+	if err != nil {
+		return nil, err
+	}
+	if err := notRead(s); err != nil {
+		return nil, err
+	}
+	d := &discovery{config: config, server: s, known: map[string]string{}}
+	d.build()
+	return &d.result, nil
+}
+
+func (d *discovery) serverMRN() string {
+	return d.config.AssetMRN(typeServer, provider, d.server.name)
+}
+
+// mrn names an asset of this server. MRNs ignore case and Unraid may not, so of two things named Web and web the second carries a digest of its name, as in the Docker plugin.
+func (d *discovery) mrn(assetType, of, name string) string {
+	config := d.config.BaseConfig
+	if of == dockerProvider {
+		config.Zone = d.config.dockerZone()
+	}
+	mrn := config.AssetMRN(assetType, of, d.server.name, name)
+	if other, taken := d.known[mrn]; taken && other != name {
+		mrn = config.AssetMRN(assetType, of, d.server.name, fmt.Sprintf("%s~%.4x", name, sha256.Sum256([]byte(name))))
+	}
+	d.known[mrn] = name
+	return mrn
+}
+
+func (d *discovery) build() {
+	s, home := d.server, d.serverMRN()
+	fields := ServerFields{HostName: s.name, Version: s.version, API: s.api}
+	if s.array != nil {
+		fields.ArrayState = stateWords(s.array.State)
+	}
+	d.add(typeServer, provider, s.name, home, fields)
+	if s.array != nil {
+		for _, k := range s.array.all {
+			d.addDisk(k)
+		}
+	}
+	shares := map[string]string{}
+	for _, sh := range s.shares {
+		mrn := d.mrn(typeShare, provider, sh.Name)
+		shares[sh.Name] = mrn
+		d.add(typeShare, provider, sh.Name, mrn, ShareFields{Path: "/mnt/user/" + sh.Name})
+		d.link(home, mrn, edgeContains)
+		d.count(mrn, "free_bytes", sh.Free.times(kilobyte))
+	}
+	for _, v := range s.vms {
+		mrn := d.mrn(typeVM, provider, v.Name)
+		d.add(typeVM, provider, v.Name, mrn, VMFields{State: vmWords(v.State)})
+		d.link(home, mrn, edgeContains)
+	}
+	if !s.has(partContainers) {
+		return
+	}
+	// The Docker plugin describes the machine as a Docker host. The link alone is sent, so nothing appears without that plugin.
+	docker := d.config.BaseConfig
+	docker.Zone = d.config.dockerZone()
+	d.link(home, docker.AssetMRN(dockerHost, dockerProvider, s.name), edgeContains)
+	for _, c := range s.containers {
+		mrn := d.mrn(typeContainer, dockerProvider, c.name)
+		state, health := c.state()
+		d.add(typeContainer, dockerProvider, c.name, mrn, ContainerFields{Host: s.name, Image: c.Image, State: state, Health: health, AutoStart: c.AutoStart, Update: c.Update})
+		d.link(home, mrn, edgeContains)
+		for _, name := range s.sharesOf(c) {
+			d.link(shares[name], mrn, edgeDependsOn)
+		}
+	}
+}
+
+func (d *discovery) addDisk(k *disk) {
+	mrn := d.mrn(typeDisk, provider, k.Name)
+	fields := DiskFields{Role: k.role, Pool: k.pool(), Status: diskWords(k.Status), FileSystem: k.FileSystem, Size: int64(k.Size.times(diskBlock).n)}
+	if k.Rotational != nil && k.role != roleBoot {
+		fields.Kind = "SSD"
+		if *k.Rotational {
+			fields.Kind = "hard disk"
+		}
+	}
+	d.add(typeDisk, provider, k.Name, mrn, fields)
+	d.link(d.serverMRN(), mrn, edgeContains)
+	d.count(mrn, "temperature_celsius", k.Temp)
+	d.count(mrn, "errors", k.Errors)
+	if k.FSSize.n > 0 {
+		d.count(mrn, "used_bytes", k.FSUsed.times(kilobyte))
+		d.count(mrn, "free_bytes", k.FSFree.times(kilobyte))
+	}
+}
+
+// add sends one asset, tagged as the config says.
+func (d *discovery) add(assetType, of, name, mrn string, fields any) {
+	metadata := metadataOf(fields)
+	d.result.Assets = append(d.result.Assets, pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrn,
+		Type:      assetType,
+		Providers: []string{of},
+		Metadata:  metadata,
+		Tags:      pluginsdk.InterpolateTags(d.config.Tags, metadata),
+	})
+}
+
+func metadataOf(fields any) map[string]any {
+	data, err := json.Marshal(fields)
+	if err != nil {
+		panic(fmt.Sprintf("unraid: encoding %T: %v", fields, err))
+	}
+	var out map[string]any
+	if err := json.Unmarshal(data, &out); err != nil {
+		panic(fmt.Sprintf("unraid: decoding %T: %v", fields, err))
+	}
+	return out
+}
+
+func (d *discovery) link(source, target, edge string) {
+	d.result.Lineage = append(d.result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: edge})
+}
+
+func (d *discovery) count(mrn, metric string, value count) {
+	if value.known {
+		d.result.Statistics = append(d.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: metric, Value: value.n})
+	}
+}
+
+var onShare = regexp.MustCompile(`^/mnt/([^/]+)/([^/]+)`)
+
+// sharesOf returns the shares a container has a folder of. A share is reached through all disks at once, through one disk or through a pool.
+func (s *server) sharesOf(c *container) []string {
+	var out []string
+	for _, folder := range c.folders {
+		m := onShare.FindStringSubmatch(folder)
+		if m == nil || (m[1] != "user" && m[1] != "user0" && !wholeDisk.MatchString(m[1]) && !s.isPool(m[1])) {
+			continue
+		}
+		if slices.ContainsFunc(s.shares, func(sh share) bool { return sh.Name == m[2] }) && !slices.Contains(out, m[2]) {
+			out = append(out, m[2])
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (s *server) isPool(name string) bool {
+	return s.array != nil && slices.ContainsFunc(s.array.Pools, func(d *disk) bool { return d.pool() == name })
+}
+
+// state reads what Docker says about a container, since Unraid's own state calls everything that isn't running or paused exited.
+func (c *container) state() (state, health string) {
+	first, _, _ := strings.Cut(c.Status, " ")
+	switch first {
+	case "Up":
+		state = "running"
+		if strings.Contains(c.Status, "(Paused)") {
+			state = "paused"
+		}
+	case "Exited", "Created", "Restarting", "Dead":
+		state = strings.ToLower(first)
+	default:
+		state = strings.ToLower(c.State)
+	}
+	for text, word := range map[string]string{"(healthy)": "healthy", "(unhealthy)": "unhealthy", "(health: starting)": "starting"} {
+		if strings.Contains(c.Status, text) {
+			health = word
+		}
+	}
+	return state, health
+}
+
+// The words below are for people. A value of a later Unraid is shown as it comes.
+
+func stateWords(state string) string {
+	if words, ok := map[string]string{
+		arrayStarted: "started", "STOPPED": "stopped", "NEW_ARRAY": "stopped, with a new set of disks", "RECON_DISK": "stopped, and a disk will be rebuilt when it starts",
+		"DISABLE_DISK": "stopped, and it would start without a disk", "SWAP_DSBL": "stopped, to copy the parity disk to a larger one", "INVALID_EXPANSION": "stopped, because too many disks were changed at once",
+		"PARITY_NOT_BIGGEST": "stopped, because the parity disk is smaller than a data disk", "TOO_MANY_MISSING_DISKS": "stopped, because too many disks are missing or wrong",
+		"NEW_DISK_TOO_SMALL": "stopped, because a new disk is too small", "NO_DATA_DISKS": "stopped, because there is no data disk",
+	}[state]; ok {
+		return words
+	}
+	return plain(state)
+}
+
+const (
+	diskOK      = "DISK_OK"
+	diskUnknown = "unknown"
+)
+
+func diskWords(status string) string {
+	if words, ok := map[string]string{
+		diskOK: "in use", "DISK_NP": "not present", "DISK_NP_MISSING": "missing", "DISK_INVALID": "being rebuilt or not valid", "DISK_WRONG": "not the disk Unraid expects",
+		"DISK_DSBL": "disabled", "DISK_NP_DSBL": "disabled and not present", "DISK_DSBL_NEW": "disabled, with a new disk in its place", "DISK_NEW": "new", "": diskUnknown,
+	}[status]; ok {
+		return words
+	}
+	return plain(status)
+}
+
+func vmWords(state string) string {
+	if words, ok := map[string]string{"NOSTATE": diskUnknown, "IDLE": "running", "SHUTDOWN": "shutting down", "SHUTOFF": "shut off", "PMSUSPENDED": "suspended"}[state]; ok {
+		return words
+	}
+	return plain(state)
+}
+
+func plain(text string) string { return strings.ToLower(strings.ReplaceAll(text, "_", " ")) }
