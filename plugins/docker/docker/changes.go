@@ -139,8 +139,8 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 
 func state(s string) json.RawMessage { return json.RawMessage(fmt.Sprintf(`{"state":%q}`, s)) }
 
-// nobody is an ID that no container has.
-var nobody = strings.Repeat("0", 64)
+// nobody is what no container is called: Docker takes no name of one letter, and an ID has no z.
+const nobody = "z"
 
 // passes asks for a change of a container that does not exist, so that a filter that only lets reads through says so before somebody approves the real one. Docker answers that it does not know it and does nothing.
 func (c *client) passes(ctx context.Context, call string) error {
