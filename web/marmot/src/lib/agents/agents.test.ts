@@ -495,6 +495,9 @@ test('a monthly limit that is no amount is refused, and More settings opens on i
 	const same = { ...emptyDraft(), modelConnectionId: 'a', fallbackModelId: 'a' };
 	assert.ok(validateDraft(same, null).fallbackModel);
 	assert.ok(!validateDraft({ ...same, fallbackModelId: 'b' }, null).fallbackModel);
+	const both = { ...same, modelConnectionId: '' };
+	assert.ok(validateDraft(both, null, null, 'a').fallbackModel);
+	assert.ok(!validateDraft(both, null, null, 'b').fallbackModel);
 	const { errors, rest } = draftErrorsFrom([
 		{ field: 'monthly_budget_usd', message: 'a' },
 		{ field: 'planning_model_connection_id', message: 'b' },

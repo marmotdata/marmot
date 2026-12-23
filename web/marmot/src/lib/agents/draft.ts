@@ -473,7 +473,8 @@ function wholeNumber(text: string, signed = false): number | null {
 export function validateDraft(
 	draft: AgentDraft,
 	capabilities: AgentCapabilities | null,
-	sources: EventSource[] | null = null
+	sources: EventSource[] | null = null,
+	defaultModelId = ''
 ): DraftErrors {
 	const errors: DraftErrors = {};
 	if (draft.name.trim().length > NAME_MAX)
@@ -542,7 +543,10 @@ export function validateDraft(
 	const limit = draft.monthlyLimit.trim();
 	if (limit && !(AMOUNT.test(limit) && Number(limit) > 0))
 		errors.monthlyLimit = m.agents_limit_error();
-	if (draft.fallbackModelId && draft.fallbackModelId === draft.modelConnectionId)
+	if (
+		draft.fallbackModelId &&
+		draft.fallbackModelId === (draft.modelConnectionId || defaultModelId)
+	)
 		errors.fallbackModel = m.agents_fallback_model_same();
 
 	for (const key of LIMIT_KEYS) {

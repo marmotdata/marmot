@@ -122,6 +122,7 @@
 		if (drafting || saving) return;
 		if (!draft.prompt.trim()) {
 			errors = { prompt: m.agents_error_prompt_required() };
+			focusFirstError(form);
 			return;
 		}
 		drafting = true;
@@ -177,7 +178,7 @@
 		}
 		error = '';
 		refused = [];
-		errors = validateDraft(draft, capabilities, eventSources);
+		errors = validateDraft(draft, capabilities, eventSources, models.defaultId);
 		if (Object.keys(errors).length) {
 			openErrors();
 			return;
