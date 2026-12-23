@@ -153,6 +153,9 @@ func TestCallsArePublished(t *testing.T) {
 		if c.part == partZones {
 			permission = "Zone Zone Read"
 		}
+		if c.path == groupsCall {
+			permission = groupPermission
+		}
 		assert.Contains(t, p.Permissions, permission, c.path)
 	}
 }

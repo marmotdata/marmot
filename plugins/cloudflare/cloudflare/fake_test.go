@@ -44,7 +44,11 @@ var allowed = []call{
 	{"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations", partTunnels, nil, []string{"result.source", "result.config.ingress[].hostname", "result.config.ingress[].path", "result.config.ingress[].service", "result.config.ingress[].originRequest.access.required", "result.config.originRequest.access.required"}},
 	{"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/connections", partTunnels, nil, []string{"result[].id", "result[].version", "result[].conns[].origin_ip"}},
 	{"/accounts/{account_id}/access/apps", partAccess, []string{"page", "per_page"}, []string{"result[].id", "result[].name", "result[].type", "result[].domain", "result[].self_hosted_domains", "result[].destinations[].type", "result[].destinations[].uri", "result[].destinations[].overrides[].path_pattern", "result[].destinations[].overrides[].behavior", "result[].policies[].name", "result[].policies[].decision", "result[].policies[].precedence", "result[].policies[].include", "result[].policies[].exclude", "result[].policies[].require", "result_info.per_page", "result_info.total_count"}},
+	{groupsCall, partAccess, []string{"page", "per_page"}, []string{"result[].id", "result[].include", "result[].require", "result_info.per_page", "result_info.total_count"}},
 }
+
+// groupsCall needs a permission of its own, which nobody has to give.
+const groupsCall = "/accounts/{account_id}/access/groups"
 
 var pathPart = regexp.MustCompile(`\\\{[a-z_]+\\\}`)
 
@@ -81,6 +85,7 @@ func newFake(t *testing.T) *fakeCloudflare {
 const (
 	tunnelsPath = "/accounts/" + accountID + "/cfd_tunnel"
 	appsPath    = "/accounts/" + accountID + "/access/apps"
+	groupsPath  = "/accounts/" + accountID + "/access/groups"
 	recordsPath = "/zones/" + zoneID + "/dns_records"
 )
 
@@ -213,6 +218,11 @@ func (f *fakeCloudflare) app(id, name, kind string, policies any, destinations .
 	}
 	f.data[appsPath] = append(f.data[appsPath].([]obj), a)
 	return a
+}
+
+func (f *fakeCloudflare) group(id string, include []obj, require ...obj) {
+	groups, _ := f.data[groupsPath].([]obj)
+	f.data[groupsPath] = append(groups, obj{"id": id, "name": canary, "include": include, "exclude": []obj{family}, "require": require, "is_default": []obj{}})
 }
 
 func public(uri string, paths ...string) obj {

@@ -26,7 +26,7 @@ type RecordFields struct {
 type TunnelFields struct {
 	ID         string   `json:"tunnel_id" metadata:"tunnel_id" description:"Id of the tunnel, which DNS records use to point at it"`
 	Status     string   `json:"status,omitempty" metadata:"status" description:"State Cloudflare reports: healthy, degraded, down, or inactive when it never ran"`
-	Configured string   `json:"configured" metadata:"configured" description:"Where it is set what the tunnel publishes: in Cloudflare, or in a file on the machine it runs on, which Marmot can't see"`
+	Configured string   `json:"configured" metadata:"configured" description:"Where it is set what the tunnel publishes: in Cloudflare, in a file on the machine it runs on, which Marmot can't see, or unknown"`
 	Versions   []string `json:"connector_versions,omitempty" metadata:"connector_versions" description:"Versions of cloudflared that connect the tunnel at the moment"`
 }
 

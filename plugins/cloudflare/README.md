@@ -20,13 +20,19 @@ The token should have these four permissions:
 - **Zone Read** and **DNS Read** for your domains
 - **Cloudflare Tunnel Read** and **Access: Apps and Policies Read** for your account
 
+If your Access policies use rule groups, you can add the account permission **Access: Groups Read**. Without it, a name that rests on one is shown as "unknown".
+
 To keep a domain out of Marmot, choose the domains when you make the token. A token that belongs to the account works too.
 
 Marmot only reads. If the token seems able to change something, the plugin's tools say so and still work.
 
 ## When a permission is missing
 
-A run fails and names the permission that is missing, and the catalog keeps what it knew. If you don't want to give it, add that part to the parts to leave out in the advanced settings. That takes the part out of the catalog.
+A run warns and names the permission that is missing. The catalog keeps what it knew about that part, and everything else is brought up to date. If you don't want to give the permission, add that part to the parts to leave out in the advanced settings. That ends the warning and takes the part out of the catalog.
+
+A run also warns about a tunnel that Cloudflare has no settings for, such as one you never finished setting up.
+
+An older Marmot can't keep a part. There the run fails with the same reasons, and nothing is removed.
 
 Without the Access applications, Marmot says "unknown" for every name that Access could protect.
 
@@ -38,7 +44,7 @@ Marmot works it out from your settings in Cloudflare and never visits a name. Wh
 - A proxied record hides an address and Access guards its name, but someone who knows the address can still go around both. Let only Cloudflare in at your router or server, or use a tunnel.
 - An Access policy keeps strangers out only when it names people, accounts, groups at a sign-in provider, service tokens or a small range of addresses. One for a country, a sign-in method or an email ending such as `gmail.com` lets in anyone who meets it.
 - A wildcard such as `*.example.com` in Access covers one level of names. A wildcard DNS record answers for deeper ones too, such as `a.b.example.com`, so it is shown as open in part.
-- Marmot can't see inside a rule group, an IP list or a device check, and it doesn't know who can get an address at a mail domain that isn't one of yours. A policy that rests on one of these is shown as "unknown".
+- Marmot can't see inside an IP list or a device check, and into a rule group only with the permission above, and it doesn't know who can get an address at a mail domain that isn't one of yours. A policy that rests on one of these is shown as "unknown".
 
 When you ask what is open, names that start with an underscore are listed apart and not counted, such as those of mail providers and certificates. One that leads to an address or a tunnel counts as any other.
 

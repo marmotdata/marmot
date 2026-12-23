@@ -33,6 +33,8 @@ type condition struct {
 	scope scope
 	// domain is the ending of an email condition, held only until it is known whether it is one of the account's own.
 	domain string
+	// group is the ID of the rule group the condition names.
+	group string
 }
 
 // narrowKinds name people, machines or groups that someone chose.
@@ -70,6 +72,13 @@ func (c *condition) UnmarshalJSON(data []byte) error {
 		}
 		if json.Unmarshal(fields["ip"], &ip) == nil {
 			c.scope = scopeOfRange(ip.IP)
+		}
+	case c.kind == "group":
+		var g struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(fields["group"], &g) == nil {
+			c.group = g.ID
 		}
 	case c.kind == "email_domain":
 		var email struct {
@@ -129,16 +138,41 @@ func settle(conditions []condition, zones []zone) {
 }
 
 // scope says how many people a policy applies to: whoever meets one of the first conditions and all of the required ones. Whom it excludes doesn't count, since that still leaves nearly everyone.
-func (p *policy) scope() scope {
+func (p *policy) scope() scope { return scopeOf(p.Include, p.Require) }
+
+func scopeOf(include, require []condition) scope {
 	out := narrow
-	for _, c := range p.Include {
+	for _, c := range include {
 		out = max(out, c.scope)
 	}
-	for _, c := range p.Require {
+	for _, c := range require {
 		out = min(out, c.scope)
 	}
 	return out
 }
+
+// maxNesting is how deep rule groups are followed into each other.
+const maxNesting = 5
+
+// resolve sets the scope of conditions that name a rule group, also of those inside the group. One that isn't there, is empty or leads back to itself stays unsure.
+func resolve(conditions []condition, groups map[string]*group, inside []string) {
+	for i := range conditions {
+		c := &conditions[i]
+		g := groups[c.group]
+		if c.group == "" || g == nil || len(g.Include) == 0 || slices.Contains(inside, c.group) || len(inside) == maxNesting {
+			continue
+		}
+		// The group's own conditions stay as they are, since what they mean depends on the way there.
+		include, require := slices.Clone(g.Include), slices.Clone(g.Require)
+		way := append(slices.Clone(inside), c.group)
+		resolve(include, groups, way)
+		resolve(require, groups, way)
+		c.scope = scopeOf(include, require)
+	}
+}
+
+// groupPermission is the one permission nobody has to give.
+const groupPermission = "Access: Groups Read"
 
 // who says whom the application lets in. The most open of its policies counts.
 func (a *application) who() (who, why string) {
@@ -155,7 +189,10 @@ func (a *application) who() (who, why string) {
 	}
 	found := false
 	for _, p := range *a.Policies {
-		got, says := whoUnknown, app+" has a condition that Marmot can't look into, such as a rule group, so strangers may meet it"
+		got, says := whoUnknown, app+" has a condition that Marmot can't look into, such as an IP list or a device check, so strangers may meet it"
+		if a.hidden {
+			says = app + " rests on a rule group, and the token can't read those. With the permission " + groupPermission + " Marmot can look into it"
+		}
 		s := p.scope()
 		switch p.Decision {
 		case "deny":

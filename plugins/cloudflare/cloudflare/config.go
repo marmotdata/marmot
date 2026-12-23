@@ -19,7 +19,7 @@ type Config struct {
 
 	Token string `json:"api_token" label:"API token" description:"API token with the permissions Zone Read, DNS Read, Cloudflare Tunnel Read and Access: Apps and Policies Read. The plugin's documentation has a link that fills in most of them." validate:"required" sensitive:"true"`
 
-	LeaveOut []string `json:"leave_out,omitempty" group:"Advanced" label:"Parts to leave out" description:"Parts that Marmot doesn't read: dns, tunnels or access. A run fails when the token may not read a part that isn't left out here, so that the catalog keeps what it knows about it. Leaving a part out takes it out of the catalog."`
+	LeaveOut []string `json:"leave_out,omitempty" group:"Advanced" label:"Parts to leave out" description:"Parts that Marmot doesn't read: dns, tunnels or access. A run warns when the token may not read a part that isn't left out here, and the catalog keeps what it knows about it. Leaving a part out takes it out of the catalog."`
 	API      string   `json:"api_url,omitempty" group:"Advanced" label:"API address" description:"Address of Cloudflare's API. Change it only if your account is in a separate environment, such as Cloudflare for Government." default:"https://api.cloudflare.com/client/v4"`
 }
 

@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package cloudflare runs the cloudflare plugin through Marmot against a fake of Cloudflare's API that this test serves from fixture/api.json. It checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a missing permission fails the run and removes nothing, that a part left out needs no permission, that a name no longer published goes and that both tools answer.
+// Package cloudflare runs the cloudflare plugin through Marmot against a fake of Cloudflare's API that this test serves from fixture/api.json. It checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a run without a permission warns and keeps what was known of that part, that a part left out needs no permission, that a name no longer published goes and that both tools answer.
 package cloudflare
 
 import (
@@ -26,6 +26,7 @@ const (
 	token  = "cfut_0123456789abcdefghijABCDEFGHIJ0123456789e2e"
 	access = "/accounts/699d98642c564d2e855e9661899b7252/access/apps"
 	home   = "c1744f8b-faa1-48a4-9e5c-02ac921467fa"
+	routes = "/accounts/699d98642c564d2e855e9661899b7252/cfd_tunnel/" + home + "/configurations"
 )
 
 var zone = harness.UniqueName("e2e-cloudflare")
@@ -121,14 +122,27 @@ func TestCloudflare(t *testing.T) {
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
 	t.Run("MissingPermission", func(t *testing.T) {
-		f.refuse(access)
 		defer f.refuse("")
-		run := c.RunPipeline(t, p.ID, 2*time.Minute)
-		if run.Status != "failed" || run.AssetsDeleted != 0 || run.ErrorMessage == nil || !strings.Contains(*run.ErrorMessage, "Access: Apps and Policies Read") || strings.Contains(*run.ErrorMessage, canary) {
-			t.Errorf("a run without the permission to read Access ended %s, removed %d and said %v", run.Status, run.AssetsDeleted, run.ErrorMessage)
+		for path, says := range map[string]string{access: "Access: Apps and Policies Read", routes: "Cloudflare Tunnel Read"} {
+			f.refuse(path)
+			run := c.RunPipeline(t, p.ID, 2*time.Minute)
+			harness.RequireSucceeded(t, run)
+			if run.AssetsCreated != 0 || run.AssetsDeleted != 0 || len(run.Warnings) != 1 || !strings.Contains(run.Warnings[0], says) || strings.Contains(run.Warnings[0], canary) {
+				t.Errorf("a run without %s created %d and removed %d and warned %q", says, run.AssetsCreated, run.AssetsDeleted, run.Warnings)
+			}
+			for _, mrn := range want.MRNs() {
+				c.Resolve(t, mrn)
+			}
+			f.refuse("")
+			back := c.RunPipeline(t, p.ID, 2*time.Minute)
+			harness.RequireSucceeded(t, back)
+			if back.AssetsCreated != 0 || back.LineageCreated != 0 || len(back.Warnings) != 0 {
+				t.Errorf("the run after one without %s created %d assets and %d edges and warned %q, so something was not kept", says, back.AssetsCreated, back.LineageCreated, back.Warnings)
+			}
+			harness.AssertCatalog(t, c, want)
 		}
-		harness.AssertCatalog(t, c, want)
 
+		f.refuse(access)
 		less := maps.Clone(config)
 		less["leave_out"], less["zone"] = []string{"access"}, zone+"-less"
 		q := c.CreatePipeline(t, harness.UniqueName("e2e-cloudflare-less"), "cloudflare", less)

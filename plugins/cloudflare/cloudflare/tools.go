@@ -123,7 +123,7 @@ func (e *estate) notRead() []string {
 		out = append(out, g.String())
 	}
 	for _, t := range e.tunnels {
-		if t.unset {
+		if t.unset && !t.partial {
 			out = append(out, "Cloudflare has no settings for the tunnel "+t.Name+", so where it leads is unknown")
 		}
 	}
@@ -201,6 +201,8 @@ func (a *atlas) nameStatus(host string) (*nameAnswer, string, error) {
 			out.Tunnel.Configured = "on the machine it runs on, so Marmot can't see where the name leads"
 			if t.unset {
 				out.Tunnel.Configured = "unknown, because Cloudflare has no settings for it"
+			} else if t.partial {
+				out.Tunnel.Configured = "unknown, because the token can't read it"
 			}
 		}
 		for _, rule := range r.rules {
@@ -424,6 +426,8 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 				n.LeadsTo = []string{"set on the machine the tunnel runs on, so Marmot can't see it"}
 				if r.tunnel.unset {
 					n.LeadsTo = []string{"unknown, because Cloudflare has no settings for the tunnel"}
+				} else if r.tunnel.partial {
+					n.LeadsTo = []string{"unknown, because the token can't read the tunnel"}
 				}
 			}
 		case len(r.addresses) > 0 || r.other != "":

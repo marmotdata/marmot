@@ -250,12 +250,12 @@
     {
       "source": "mrn://asset/tunnel/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa",
       "target": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"photos.example.com\"",
-      "type": "DEPENDS_ON"
+      "type": "CONTAINS"
     },
     {
       "source": "mrn://asset/tunnel/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa",
       "target": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"books.example.com\"",
-      "type": "DEPENDS_ON"
+      "type": "CONTAINS"
     },
     {
       "source": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"photos.example.com\"",

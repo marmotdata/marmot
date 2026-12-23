@@ -101,6 +101,48 @@
       ]
     }
   },
+  "/accounts/{account_id}/access/groups": {
+    "query": [
+      "name",
+      "page",
+      "per_page",
+      "search"
+    ],
+    "permissions": [
+      "Access: Groups Read",
+      "Access: Groups Write",
+      "Access: Organizations, Identity Providers, and Groups Read",
+      "Access: Organizations, Identity Providers, and Groups Write",
+      "Zero Trust Read",
+      "Zero Trust Write"
+    ],
+    "fields": {
+      "result": [
+        "array"
+      ],
+      "result[]": [
+        "object"
+      ],
+      "result[].id": [
+        "string"
+      ],
+      "result[].include": [
+        "array"
+      ],
+      "result[].require": [
+        "array"
+      ],
+      "result_info": [
+        "object"
+      ],
+      "result_info.per_page": [
+        "number"
+      ],
+      "result_info.total_count": [
+        "number"
+      ]
+    }
+  },
   "/accounts/{account_id}/cfd_tunnel": {
     "query": [
       "exclude_prefix",

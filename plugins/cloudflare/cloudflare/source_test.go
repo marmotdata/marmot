@@ -104,12 +104,12 @@ func TestHome(t *testing.T) {
 		"Tunnel Route books.example.com DEPENDS_ON DNS Record books.example.com (CNAME)",
 		"Tunnel Route photos.example.com DEPENDS_ON DNS Record photos.example.com (CNAME)",
 		"Tunnel attic DEPENDS_ON DNS Record attic.example.com (CNAME)",
+		"Tunnel home CONTAINS Tunnel Route api.example.com",
+		"Tunnel home CONTAINS Tunnel Route books.example.com",
+		"Tunnel home CONTAINS Tunnel Route ghost.example.com",
+		"Tunnel home CONTAINS Tunnel Route photos.example.com",
 		"Tunnel home DEPENDS_ON DNS Record stray.example.com (CNAME)",
 		"Tunnel home DEPENDS_ON DNS Record www.example.com (CNAME)",
-		"Tunnel home DEPENDS_ON Tunnel Route api.example.com",
-		"Tunnel home DEPENDS_ON Tunnel Route books.example.com",
-		"Tunnel home DEPENDS_ON Tunnel Route ghost.example.com",
-		"Tunnel home DEPENDS_ON Tunnel Route photos.example.com",
 		zone + "api.example.com (CNAME)", zone + "attic.example.com (CNAME)", zone + "blog.example.com (CNAME)", zone + "books.example.com (CNAME)", zone + "example.com (MX)",
 		zone + "nas.example.com (A)", zone + "old.example.com (A)", zone + "photos.example.com (CNAME)", zone + "stray.example.com (CNAME)", zone + "vpn.example.com (A)", zone + "www.example.com (CNAME)",
 	}, edges(t, res))
@@ -119,35 +119,110 @@ func TestHome(t *testing.T) {
 	assert.Equal(t, res, discoverFake(t, f, obj{"tags": []string{"home"}}), "a second run differs")
 }
 
-// A run with less than it should read would remove the rest from the catalog, so it fails and names the permission (R-PLUGIN-8).
+// missed returns what a run says it could not read: whose asset it is under, the type and the reason.
+func missed(res *pluginsdk.DiscoveryResult) [][3]string {
+	var out [][3]string
+	for _, p := range res.NotRead {
+		out = append(out, [3]string{p.Under, p.Type, p.Reason})
+	}
+	return out
+}
+
+// A refused part is named with the permission it needs and nothing of it is sent, so that Marmot keeps what it knew (R-PLUGIN-8).
 func TestMissingPermission(t *testing.T) {
-	for path, says := range map[string]string{
-		recordsPath: "DNS Read", tunnelsPath: "Cloudflare Tunnel Read", appsPath: "Access: Apps and Policies Read",
-		tunnelsPath + "/" + homeID + "/configurations": "Cloudflare Tunnel Read", tunnelsPath + "/" + homeID + "/connections": "Cloudflare Tunnel Read",
+	const advice = " to the parts to leave out in the advanced settings."
+	dns := [3]string{"", "DNS Record", "The token can't read the DNS records, which needs the permission DNS Read. Edit the token in Cloudflare to add it, or add dns" + advice}
+	tunnels := [3]string{"", "Tunnel", "The token can't read the tunnels, which needs the permission Cloudflare Tunnel Read. Edit the token in Cloudflare to add it, or add tunnels" + advice}
+	access := [3]string{"", "Access Application", "The token can't read the Access applications, which needs the permission Access: Apps and Policies Read. Edit the token in Cloudflare to add it, or add access" + advice}
+	for path, want := range map[string][3]string{
+		recordsPath: dns, tunnelsPath: tunnels, appsPath: access, tunnelsPath + "/" + homeID + "/configurations": tunnels, tunnelsPath + "/" + homeID + "/connections": tunnels,
 	} {
 		f := home(t)
 		f.fail[path] = http.StatusForbidden
-		_, err := (&Source{}).Discover(t.Context(), f.config())
-		require.ErrorContains(t, err, "needs the permission "+says, path)
-		assert.ErrorContains(t, err, "The catalog keeps what it knew")
-		assert.NotContains(t, err.Error(), canary)
+		res := discoverFake(t, f)
+		assert.Equal(t, [][3]string{want}, missed(res), path)
+		for _, a := range res.Assets {
+			assert.NotEqual(t, want[1], a.Type, path)
+			assert.False(t, want == tunnels && a.Type == "Tunnel Route", path)
+			if want == tunnels {
+				assert.NotContains(t, fmt.Sprint(a.Metadata["why"]), "no service for this name", path)
+			}
+		}
 	}
 	f := home(t)
 	f.fail[recordsPath], f.fail[tunnelsPath], f.fail[appsPath] = 403, 403, 403
-	_, err := (&Source{}).Discover(t.Context(), f.config())
-	for _, says := range []string{"DNS Read", "Cloudflare Tunnel Read", "Access: Apps and Policies Read", "add access and dns and tunnels to the parts to leave out"} {
-		assert.ErrorContains(t, err, says, "all that is missing is named at once")
-	}
-	got := byName(t, discoverFake(t, f, obj{"leave_out": []string{"dns", " Tunnels", "access"}}))
-	assert.Len(t, got, 1)
-}
+	res := discoverFake(t, f)
+	assert.Equal(t, [][3]string{access, dns, tunnels}, missed(res), "all that is missing is named at once")
+	assert.Len(t, res.Assets, 1)
+	res = discoverFake(t, f, obj{"leave_out": []string{"dns", " Tunnels", "access"}})
+	assert.Empty(t, res.NotRead)
+	assert.Len(t, res.Assets, 1)
 
-func TestMissingPermissionOnOneDomain(t *testing.T) {
-	f := home(t)
+	f = home(t)
 	f.zone("second", "example.org")
 	f.fail["/zones/second/dns_records"] = http.StatusForbidden
+	res = discoverFake(t, f)
+	require.Len(t, res.NotRead, 1)
+	assert.Equal(t, "mrn://asset/zone/cloudflare/example.org", res.NotRead[0].Under)
+	assert.Equal(t, "DNS Record", res.NotRead[0].Type)
+	assert.Contains(t, res.NotRead[0].Reason, "The token can't read the DNS records of example.org, ")
+	assert.Contains(t, edges(t, res), "Zone example.com CONTAINS DNS Record vpn.example.com (A)")
+
+	// A Marmot that can't keep an unread part gets an error, so that it removes nothing.
+	bin := plugintest.Build(t, "..")
+	_, err := bin.Discover(t.Context(), f.config())
+	assert.ErrorContains(t, err, "The token can't read the DNS records of example.org, ")
+	_, err = bin.Discover(pluginsdk.AcceptNotRead(t.Context()), f.config())
+	assert.NoError(t, err)
+}
+
+// A policy that rests on a rule group is judged by what is in it, once the token may read that.
+func TestRuleGroups(t *testing.T) {
+	named := func(id string) obj { return obj{"group": obj{"id": id}} }
+	country := obj{"geo": obj{"country_code": canary}}
+	for name, tc := range map[string]struct {
+		groups func(*fakeCloudflare)
+		want   string
+	}{
+		"named people":              {func(f *fakeCloudflare) { f.group("g", []obj{family}) }, whoAccess},
+		"everyone":                  {func(f *fakeCloudflare) { f.group("g", []obj{everyone}) }, whoSignedIn},
+		"people or a country":       {func(f *fakeCloudflare) { f.group("g", []obj{family, country}) }, whoSignedIn},
+		"everyone among the family": {func(f *fakeCloudflare) { f.group("g", []obj{everyone}, family) }, whoAccess},
+		"the account's own domain":  {func(f *fakeCloudflare) { f.group("g", []obj{{"email_domain": obj{"domain": "example.com"}}}) }, whoAccess},
+		"a group of people inside":  {func(f *fakeCloudflare) { f.group("g", []obj{named("h")}); f.group("h", []obj{family}) }, whoAccess},
+		"a group of all inside":     {func(f *fakeCloudflare) { f.group("g", []obj{family, named("h")}); f.group("h", []obj{everyone}) }, whoSignedIn},
+		"a circle":                  {func(f *fakeCloudflare) { f.group("g", []obj{family, named("h")}); f.group("h", []obj{named("g")}) }, whoUnknown},
+		"a device check":            {func(f *fakeCloudflare) { f.group("g", []obj{{"device_posture": obj{"integration_uid": canary}}}) }, whoUnknown},
+		"nothing":                   {func(f *fakeCloudflare) { f.group("g", []obj{}) }, whoUnknown},
+		"a group that isn't there":  {func(f *fakeCloudflare) { f.group("other", []obj{family}) }, whoUnknown},
+	} {
+		f := home(t)
+		tc.groups(f)
+		f.app("app-books", "Books", "self_hosted", []obj{policyOf("Readers", "allow", named("g"))}, public("books.example.com"))
+		res := discoverFake(t, f)
+		assert.Equal(t, tc.want, byName(t, res)["DNS Record books.example.com (CNAME)"].Metadata["who_can_reach"], name)
+		assert.Empty(t, res.NotRead)
+		data, err := json.Marshal(res)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), canary, name)
+	}
+
+	// Without the permission nothing is missing. The answer says what would settle it.
+	f := home(t)
+	f.app("app-books", "Books", "self_hosted", []obj{policyOf("Readers", "allow", named("g"))}, public("books.example.com"))
+	f.fail[groupsPath] = http.StatusForbidden
+	res := discoverFake(t, f)
+	assert.Empty(t, res.NotRead)
+	books := byName(t, res)["DNS Record books.example.com (CNAME)"].Metadata
+	assert.Equal(t, whoUnknown, books["who_can_reach"])
+	assert.Contains(t, books["why"], "With the permission Access: Groups Read Marmot can look into it")
+	f.fail[groupsPath] = http.StatusBadGateway
 	_, err := (&Source{}).Discover(t.Context(), f.config())
-	assert.ErrorContains(t, err, "can't read the DNS records of example.org")
+	assert.ErrorContains(t, err, "Cloudflare answered 502")
+
+	f = home(t)
+	discoverFake(t, f)
+	assert.NotContains(t, strings.Join(f.calls, " "), "groups", "nobody asks for groups that no policy names")
 }
 
 func TestLeavingOut(t *testing.T) {
@@ -224,8 +299,9 @@ func TestTunnelWithoutSettingsOrRemovedMeanwhile(t *testing.T) {
 	assert.Equal(t, whoUnknown, byName(t, discoverFake(t, f))["DNS Record photos.example.com (CNAME)"].Metadata["who_can_reach"])
 	delete(f.data, tunnelsPath+"/"+homeID+"/configurations")
 	delete(f.data, tunnelsPath+"/"+homeID+"/connections")
-	_, err := (&Source{}).Discover(t.Context(), f.config())
-	assert.ErrorContains(t, err, "lists the tunnel home and has no settings for it", "a run that went on would remove its routes")
+	res := discoverFake(t, f)
+	assert.Equal(t, [][3]string{{"mrn://asset/tunnel/cloudflare/" + homeID, "", "Cloudflare lists the tunnel home and has no settings for it, so where it leads is unknown. If you never set it up, remove it in Cloudflare."}}, missed(res), "its routes are kept")
+	assert.Equal(t, "unknown, because Cloudflare has no settings for it", byName(t, res)["Tunnel home"].Metadata["configured"])
 	books, _ := read[nameAnswer](t, f, toolName, map[string]any{"name": "books.example.com"})
 	assert.Equal(t, []string{"Cloudflare has no settings for the tunnel home, so where it leads is unknown"}, books.NotRead)
 	assert.Equal(t, whoAnyone, books.Who, "settings that weren't read are not settings that aren't there")

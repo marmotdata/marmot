@@ -3,7 +3,6 @@ package cloudflare
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -24,26 +23,30 @@ const (
 	edgeDependsOn = "DEPENDS_ON"
 )
 
-// notRead decides what a run does about the parts the token could not read. It is the one place for that: a run has no way yet to say that a part is unknown, and what a successful run leaves out is removed from the catalog, so the run fails and nothing is removed.
-func notRead(e *estate) error {
-	// Whether Cloudflare answers so for a tunnel nobody set up isn't known.
-	for _, t := range e.tunnels {
-		if t.unset {
-			return errors.New("Cloudflare lists the tunnel " + t.Name + " and has no settings for it. If you removed it just now, run this again. If you never set it up, remove it in Cloudflare, or add tunnels to the parts to leave out in the advanced settings. The catalog keeps what it knew") //nolint:staticcheck // a sentence that starts with a name
-		}
+// notRead names the parts the token could not read, so that Marmot keeps what it knew of them and warns. In several accounts a refused part covers its type in all of them, since no asset stands for an account.
+func (d *discovery) notRead(e *estate) {
+	add := func(under, assetType, reason string) {
+		d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Under: under, Type: assetType, Reason: reason})
 	}
-	if len(e.gaps) == 0 {
-		return nil
-	}
-	var says, parts []string
 	for _, g := range e.gaps {
-		says = append(says, g.String())
-		if !slices.Contains(parts, string(g.part)) {
-			parts = append(parts, string(g.part))
+		under := ""
+		for i := range e.zones {
+			if g.zone != "" && e.zones[i].Name == g.zone {
+				under = d.zoneMRN(&e.zones[i])
+			}
+		}
+		says := g.String()
+		add(under, holds[g.part], strings.ToUpper(says[:1])+says[1:]+". Edit the token in Cloudflare to add it, or add "+string(g.part)+" to the parts to leave out in the advanced settings.")
+	}
+	for _, t := range e.tunnels {
+		if t.unset && !t.partial {
+			add(d.tunnelMRN(t), "", "Cloudflare lists the tunnel "+t.Name+" and has no settings for it, so where it leads is unknown. If you never set it up, remove it in Cloudflare.")
 		}
 	}
-	return errors.New(strings.Join(says, ", and ") + ". Edit the token in Cloudflare to add it, or add " + strings.Join(parts, " and ") + " to the parts to leave out in the advanced settings. The catalog keeps what it knew")
 }
+
+// holds is the type of the assets in each part. The routes are inside their tunnels.
+var holds = map[part]string{partDNS: typeRecord, partTunnels: typeTunnel, partAccess: typeApplication}
 
 // discovery builds the assets of everything one token sees.
 type discovery struct {
@@ -57,14 +60,15 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	if err := notRead(e); err != nil {
-		return nil, err
-	}
 	if warning := e.changeWarning(); warning != "" {
 		log.Warn().Msg(warning)
 	}
 	d := &discovery{config: config, atlas: newAtlas(e)}
-	return &d.result, d.build()
+	if err := d.build(); err != nil {
+		return nil, err
+	}
+	d.notRead(e)
+	return &d.result, nil
 }
 
 func (d *discovery) zoneMRN(z *zone) string { return d.config.AssetMRN(typeZone, provider, z.Name) }
@@ -95,7 +99,9 @@ func (d *discovery) build() error {
 		d.add(typeZone, z.Name, d.zoneMRN(z), ZoneFields{Status: z.Status, Kind: z.Type, Plan: z.Plan.Name, Paused: z.Paused})
 	}
 	for _, t := range a.tunnels {
-		d.addTunnel(t)
+		if !t.partial {
+			d.addTunnel(t)
+		}
 	}
 	for _, app := range a.apps {
 		if covers := app.covers(); len(covers) > 0 {
@@ -106,7 +112,9 @@ func (d *discovery) build() error {
 		d.addRecord(s)
 	}
 	for _, t := range a.tunnels {
-		d.addRoutes(t)
+		if !t.partial {
+			d.addRoutes(t)
+		}
 	}
 	return nil
 }
@@ -180,6 +188,9 @@ func (d *discovery) addTunnel(t *tunnel) {
 	if !t.known() {
 		fields.Configured = "on the machine it runs on, so Marmot can't see where it leads"
 	}
+	if t.unset {
+		fields.Configured = "unknown, because Cloudflare has no settings for it"
+	}
 	conns := 0
 	for _, c := range t.connectors {
 		conns += len(c.Conns)
@@ -237,7 +248,8 @@ func (d *discovery) addRoutes(t *tunnel) {
 			name = "every other name"
 		}
 		d.add(typeRoute, name, mrn, fields)
-		d.link(d.tunnelMRN(t), mrn, edgeDependsOn)
+		// A tunnel holds its routes, so one that can't be read keeps them.
+		d.link(d.tunnelMRN(t), mrn, edgeContains)
 		// Where a record is known, the application is linked to that instead.
 		if r.app != nil && !slices.ContainsFunc(d.result.Lineage, func(e pluginsdk.LineageEdge) bool { return e.Source == mrn }) {
 			d.link(d.appMRN(r.app), mrn, edgeDependsOn)

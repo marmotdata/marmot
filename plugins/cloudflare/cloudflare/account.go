@@ -54,10 +54,14 @@ type tunnel struct {
 	connectors []connector
 	// unset is set when Cloudflare has no settings for a tunnel it lists.
 	unset bool
+	// partial is set when the token was refused something about the tunnels of its account.
+	partial bool
 }
 
 // known says whether Cloudflare can tell where the tunnel leads. For one configured in a file on its machine it can't, which is also what a tunnel without a source is.
-func (t *tunnel) known() bool { return t.Source != configuredLocally && t.Source != "" && !t.unset }
+func (t *tunnel) known() bool {
+	return t.Source != configuredLocally && t.Source != "" && !t.unset && !t.partial
+}
 
 type access struct {
 	Required bool `json:"required"`
@@ -101,6 +105,15 @@ type application struct {
 	Policies *[]policy `json:"policies"`
 
 	account string
+	// hidden is set when a policy rests on a rule group and the token may not read those.
+	hidden bool
+}
+
+// group is a rule group, which policies share. Its conditions work as those of a policy do.
+type group struct {
+	ID      string      `json:"id"`
+	Include []condition `json:"include"`
+	Require []condition `json:"require"`
 }
 
 // gap is a part the token could not read, and the domain it was refused for when it isn't all of them.
@@ -194,6 +207,9 @@ func gather(ctx context.Context, c *client, config *Config) (*estate, error) {
 		}
 		try(gap{part: partTunnels, account: at}, func() error {
 			tunnels, err := c.tunnels(ctx, account)
+			for _, t := range tunnels {
+				t.partial = err != nil
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			e.tunnels = append(e.tunnels, tunnels...)
@@ -206,6 +222,9 @@ func gather(ctx context.Context, c *client, config *Config) (*estate, error) {
 			}
 			for _, a := range apps {
 				a.account = account
+			}
+			if err == nil {
+				err = c.lookIntoGroups(ctx, account, apps, e.zones)
 			}
 			mu.Lock()
 			defer mu.Unlock()
@@ -249,6 +268,40 @@ func (e *estate) tidy() {
 		return strings.Compare(string(a.part)+a.zone+a.account, string(b.part)+b.zone+b.account)
 	})
 	e.gaps = slices.Compact(e.gaps)
+}
+
+// lookIntoGroups gives each condition that names a rule group the scope of what is in it. The permission for that is one nobody needs to give: without it such a condition stays unsure.
+func (c *client) lookIntoGroups(ctx context.Context, account string, apps []*application, zones []zone) error {
+	var with []*application
+	for _, a := range apps {
+		if a.Policies != nil && slices.ContainsFunc(*a.Policies, func(p policy) bool {
+			return slices.ContainsFunc(slices.Concat(p.Include, p.Require), func(c condition) bool { return c.group != "" })
+		}) {
+			with = append(with, a)
+		}
+	}
+	if len(with) == 0 {
+		return nil
+	}
+	all, err := list(ctx, c, path("accounts", account, "access", "groups"), url.Values{"per_page": {"1000"}}, func(g *group) string { return g.ID })
+	refused := hasStatus(err, http.StatusForbidden) || hasStatus(err, http.StatusUnauthorized)
+	if err != nil && !refused {
+		return err
+	}
+	groups := map[string]*group{}
+	for _, g := range all {
+		settle(g.Include, zones)
+		settle(g.Require, zones)
+		groups[g.ID] = g
+	}
+	for _, a := range with {
+		a.hidden = refused
+		for _, p := range *a.Policies {
+			resolve(p.Include, groups, nil)
+			resolve(p.Require, groups, nil)
+		}
+	}
+	return nil
 }
 
 // tunnels reads the tunnels of one account, what each publishes and what connects it.
