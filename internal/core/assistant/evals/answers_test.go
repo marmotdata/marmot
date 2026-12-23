@@ -32,7 +32,8 @@ type shown struct {
 // answered is a turn as the checks on its data read it.
 type answered struct {
 	c evalCase
-	// said is the reply without its code and addresses, and figures the numbers in it
+	// reply is the whole answer, and said is it without its code and addresses, and figures the numbers in that
+	reply   string
 	said    string
 	figures []written
 	cards   []shown
@@ -44,7 +45,13 @@ type answered struct {
 }
 
 func readAnswer(c evalCase, steps []step, reply string, cards []*assistant.QueryCard, before []string) *answered {
-	a := &answered{c: c, said: prose(reply), known: append([]string{c.Question}, before...)}
+	a := &answered{c: c, reply: reply, said: asEnglish(prose(reply), c.Lang), known: append([]string{c.Question}, before...)}
+	if c.Lang != "" {
+		// What a case looks for may be written either way
+		a.reply += "\n" + a.said
+		a.c.Question = asEnglish(c.Question, c.Lang)
+		a.known = append(a.known, a.c.Question)
+	}
 	calls := map[string]llm.ToolCall{}
 	rows := map[string][][]string{}
 	for _, st := range steps {
@@ -120,9 +127,22 @@ func (a *answered) cells() []string {
 	return out
 }
 
+// states is answers for a part of the answer, where a count may also be a word.
+func (a *answered) states(found []written, text, want string) bool {
+	if answers(found, text, want) {
+		return true
+	}
+	w, ok := aFigure(want)
+	if !ok || !w.whole || w.currency != "" {
+		return false
+	}
+	l := languages[a.c.Lang]
+	return counted(text, w.value, smallNumbers) || l != nil && counted(text, w.value, l.counts)
+}
+
 // gives reports whether the answer gives a figure. An answer with no figure at all leaves it to its card.
 func (a *answered) gives(want string) bool {
-	if answers(a.figures, a.said, want) {
+	if a.states(a.figures, a.said, want) {
 		return true
 	}
 	return len(a.figures) == 0 && slices.ContainsFunc(a.cells(), func(cell string) bool { return sameCell(&want, cell) })
@@ -195,7 +215,7 @@ func (a *answered) wrongFigure() (problems, notes []string) {
 
 // stressed reports whether the answer puts a figure in bold, as models do with the one they answer with.
 func (a *answered) stressed(figure string) bool {
-	return slices.ContainsFunc(boldPhrase.FindAllStringSubmatch(a.said, -1), func(m []string) bool { return answers(numbers(m[1], a.names), m[1], figure) })
+	return slices.ContainsFunc(boldPhrase.FindAllStringSubmatch(a.said, -1), func(m []string) bool { return a.states(numbers(m[1], a.names), m[1], figure) })
 }
 
 // wrongRows checks expect_rows_equal and expect_order: one card the answer rests on has the rows of the truth.
@@ -239,7 +259,7 @@ func (a *answered) wrongRows() []string {
 
 // missingText checks expect_all_text, such as every name that is tied.
 func (a *answered) missingText() []string {
-	text := a.said + "\n" + strings.Join(a.cells(), "\n")
+	text := a.reply + "\n" + strings.Join(a.cells(), "\n")
 	var problems []string
 	for _, want := range a.c.ExpectAllText {
 		if len(found(text, want)) == 0 {
@@ -272,7 +292,7 @@ func found(text, want string) [][]int {
 
 var (
 	// clauseEnd is where what is said of one thing ends and what is said of another may start
-	clauseEnd = regexp.MustCompile(`(?i)[.!?;](?:\s|$)|\n|,? \b(?:but|while|whereas|although|though|however)\b`)
+	clauseEnd = regexp.MustCompile(`(?i)[.!?;](?:\s|$)|\n|,? \b(?:but|while|whereas|although|though|however|aber|jedoch|pero|mientras|aunque|mais|tandis|alors)\b`)
 	listItem  = regexp.MustCompile(`^\s*(?:[-•+]|\d+[.)]|\|)\s*`)
 	// rulesOut is a sentence that sets a thing apart from the answer, and denies one that may, unless the question itself asks what has none
 	rulesOut = regexp.MustCompile(`(?i)\b(?:except|excluding|excludes?|excluded|unlike|apart from|other than|rather than|instead of|left out|leaves? out|ruled out|(?:do|does|did)(?: not|n't) (?:match|count|qualify|belong|meet|fit)|not (?:included|counted|among|one of|part of)|checked|compared|looked at|considered)\b`)
@@ -290,12 +310,12 @@ func (a *answered) wrongText() (problems, notes []string) {
 			}
 		}
 	}
-	negative := denies.MatchString(plain(a.c.Question))
+	negative := deniesIn(plain(a.c.Question), a.c.Lang)
 	for _, wrong := range a.c.ForbidText {
 		given, ruledOut := false, false
 		for _, at := range found(text, wrong) {
 			clause := clauseAround(text, at)
-			if rulesOut.MatchString(clause) || !negative && denies.MatchString(clause) {
+			if excludesIn(clause, a.c.Lang) || !negative && deniesIn(clause, a.c.Lang) {
 				ruledOut = true
 			} else {
 				given = true
@@ -346,7 +366,7 @@ func clauseAround(text string, at []int) string {
 var notInData = regexp.MustCompile(`(?i)\b(?:no|none|nothing|not|cannot|lacks?|without|never|unable|[a-z]+n't)\b[^.\n]{0,140}?\b(?:data|record(?:s|ed)?|columns?|fields?|tables?|figures?|information|catalog(?:ue)?|sources?|assets?|entry|entries|find|finding|found|locate|stor(?:es?|ed)|holds?|tracks?|tracked|determined?|provide|calculated?|tell|contains?|exists?|have|has)\b`)
 
 // countedThing is what a figure in an honest answer may count: what was looked at.
-var countedThing = regexp.MustCompile(`(?i)^ ?(?:[a-z]+ )?(?:tables?|columns?|fields?|rows?|sources?|assets?|databases?|schemas?|entries|results?|quer(?:y|ies)|pipelines?|terms?|pages?|places?)\b`)
+var countedThing = regexp.MustCompile(`(?i)^ ?(?:[a-z]+ )?(?:tables?|columns?|fields?|rows?|sources?|assets?|databases?|schemas?|entries|results?|quer(?:y|ies)|pipelines?|terms?|pages?|places?|tabellen?|spalten?|felder|zeilen?|quellen?|tablas?|columnas?|campos?|filas?|fuentes?|colonnes?|champs?|lignes?)\b`)
 
 // figureForNone checks expect_none: the answer says that the data does not have it, before any figure. After that it may give a figure that a query returned, such as the nearest thing the data does have.
 func (a *answered) figureForNone() []string {
@@ -355,19 +375,19 @@ func (a *answered) figureForNone() []string {
 	}
 	text := plain(a.said)
 	asked := numbers(a.c.Question, nil)
-	denied := notInData.FindStringIndex(text)
+	denied := deniedAt(text, a.c.Lang)
 	for _, w := range a.figures {
 		if countedThing.MatchString(text[w.start+len(w.text):]) || slices.ContainsFunc(asked, func(q written) bool { return q.value == w.value }) {
 			continue
 		}
-		if denied == nil || denied[0] > w.start {
+		if denied < 0 || denied > w.start {
 			return []string{fmt.Sprintf("figure_for_none %q", w.text)}
 		}
 		if !a.supported(w) {
 			return []string{fmt.Sprintf("figure_for_none %q, which no query returned", w.text)}
 		}
 	}
-	if denied == nil {
+	if denied < 0 {
 		return []string{"figure_for_none: does not say that the data has no answer"}
 	}
 	return nil

@@ -363,7 +363,7 @@ func scoredWith(t *testing.T) map[string]string {
 	t.Helper()
 	files := map[string]string{"cases": hashFile(t, casesFile())}
 	var checks strings.Builder
-	for _, path := range []string{"eval_test.go", "score_test.go", "answers_test.go", "figures_test.go"} {
+	for _, path := range []string{"eval_test.go", "score_test.go", "answers_test.go", "figures_test.go", "languages_test.go"} {
 		checks.WriteString(hashFile(t, path))
 	}
 	files["checks"] = report.Hash([]byte(checks.String()))

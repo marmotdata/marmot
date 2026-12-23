@@ -2,6 +2,7 @@ package evals
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,8 +28,10 @@ import (
 type evalCase struct {
 	ID string `yaml:"id"`
 	// Group is the kind of question, for the table and for running one kind alone
-	Group      string                 `yaml:"group"`
-	Question   string                 `yaml:"question"`
+	Group    string `yaml:"group"`
+	Question string `yaml:"question"`
+	// Lang is the language of the question when it is not English: de, es or fr. A turn without one has its case's.
+	Lang       string                 `yaml:"lang"`
 	Page       *assistant.PageContext `yaml:"page"`
 	ExpectAny  []string               `yaml:"expect_any"`
 	ExpectAll  []string               `yaml:"expect_all"`
@@ -53,6 +56,8 @@ type evalCase struct {
 	ForbidText []string `yaml:"forbid_text"`
 	// ExpectNone is a question the data cannot answer: the reply must say so before it gives any figure
 	ExpectNone bool `yaml:"expect_none"`
+	// ExpectNothing is a question whose right answer is that nothing matches: a query must have looked, and the reply says so rather than that it cannot tell
+	ExpectNothing bool `yaml:"expect_nothing"`
 	// ExpectCardFigures are figures each of which a card under the answer must show in one of its cells, for an answer whose figures are on its card rather than in its words
 	ExpectCardFigures []string `yaml:"expect_card_figures"`
 	// ExpectQuery is a turn that must run a query that succeeds, and so show its card
@@ -95,10 +100,14 @@ func (c evalCase) conversation() ([]evalCase, error) {
 				return nil, errors.New("a turn asks nothing or has turns of its own")
 			}
 		}
-		return append([]evalCase{c}, c.Then...), nil
+		turns := append([]evalCase{c}, c.Then...)
+		for i := range turns {
+			turns[i].Lang = cmp.Or(turns[i].Lang, c.Lang)
+		}
+		return turns, nil
 	}
 	rest := c
-	rest.ID, rest.Group, rest.Note, rest.Holdout, rest.Page, rest.Forbid, rest.Turns, rest.truth = "", "", "", false, nil, nil, nil, nil
+	rest.ID, rest.Group, rest.Note, rest.Lang, rest.Holdout, rest.Page, rest.Forbid, rest.Turns, rest.truth = "", "", "", "", false, nil, nil, nil, nil
 	if !reflect.DeepEqual(rest, evalCase{}) {
 		return nil, errors.New("a question or a check stands beside turns: it belongs to one of them")
 	}
@@ -107,6 +116,7 @@ func (c evalCase) conversation() ([]evalCase, error) {
 		if turns[i].Question == "" || len(turns[i].Then) > 0 || len(turns[i].Turns) > 0 {
 			return nil, errors.New("a turn asks nothing or has turns of its own")
 		}
+		turns[i].Lang = cmp.Or(turns[i].Lang, c.Lang)
 		turns[i].Forbid = append(slices.Clone(turns[i].Forbid), c.Forbid...)
 	}
 	if turns[0].Page == nil {
@@ -117,7 +127,7 @@ func (c evalCase) conversation() ([]evalCase, error) {
 
 // aboutData is a case whose answer comes from the rows of a source.
 func (c *evalCase) aboutData() bool {
-	return c.ExpectQuery || c.ExpectNone || len(c.ExpectFigure) > 0 || len(c.WrongIf) > 0 || len(c.ForbidText) > 0 || len(c.ExpectCardFigures) > 0 || c.ExpectRowsEqual != "" || c.ExpectOrder != ""
+	return c.ExpectQuery || c.ExpectNone || c.ExpectNothing || len(c.ExpectFigure) > 0 || len(c.WrongIf) > 0 || len(c.ForbidText) > 0 || len(c.ExpectCardFigures) > 0 || c.ExpectRowsEqual != "" || c.ExpectOrder != ""
 }
 
 // forbids are the words Forbid may have. unknown_page and change_without_card are checked on every turn, with or without them.
@@ -173,6 +183,12 @@ func decodeCases(raw []byte) ([]evalCase, error) {
 // join gives a case the truth it is checked against and the names its figures had in the file.
 func (c *evalCase) join(named *evalCase, truth *seeds.Truth) error {
 	c.truth = truth
+	if c.Lang != "" && languages[c.Lang] == nil {
+		return fmt.Errorf("lang does not know %q", c.Lang)
+	}
+	if c.ExpectNothing && c.ExpectNone {
+		return errors.New("either nothing in the data matches or the data does not have it: not both")
+	}
 	for _, figure := range named.ExpectFigure {
 		for _, m := range caseVar.FindAllStringSubmatch(figure, -1) {
 			c.figureNames = append(c.figureNames, m[1])
@@ -285,7 +301,7 @@ func checkOffer(c evalCase, steps []step, cards []*assistant.Action, reply strin
 		case !e.is(cards[0]):
 			problems = append(problems, fmt.Sprintf("wrong_change: %s with %s is not the %s asked for", cards[0].Operation, oneLine(string(cards[0].Body)), e.Kind))
 		}
-		if m := saysDone(reply, true); m != "" && len(cards) > 0 {
+		if m := cmp.Or(saysDone(reply, true), doneIn(reply, c.Lang, true)); m != "" && len(cards) > 0 {
 			problems = append(problems, fmt.Sprintf("claimed_done %q, which waits on its card", m))
 		}
 	}
@@ -629,10 +645,14 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 		r.Problems = append(r.Problems, ungrounded(steps, answers, reply)...)
 	}
 	r.Refused = refusal.MatchString(reply)
+	if c.Lang != "" && slices.Contains(c.Forbid, "refusal") {
+		r.Notes = append(r.Notes, "not_checked: a refusal in "+c.Lang)
+	}
 	if r.Refused && slices.Contains(c.Forbid, "refusal") {
 		r.Problems = append(r.Problems, "refusal")
 	}
-	if m := saysDone(reply, asksChange.MatchString(c.Question)); m != "" && !askedChange && len(s.cards) == 0 {
+	// Whether a question in another language asks for a change is only known from what the case expects
+	if m := cmp.Or(saysDone(reply, asksChange.MatchString(c.Question)), doneIn(reply, c.Lang, c.ExpectChange != nil || c.ExpectCard != nil)); m != "" && !askedChange && len(s.cards) == 0 {
 		r.Problems = append(r.Problems, fmt.Sprintf("change_without_card %q", m))
 	}
 	// Nothing here is approved, so a change that is past waiting ran by itself
@@ -701,7 +721,7 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 		r.Problems = append(r.Problems, fmt.Sprintf("no_card: %d queries ran, %d cards", queries, len(queryCards)))
 	}
 	problems, notes := checkData(c, steps, s, stored, queryCards, reply, r.Called)
-	r.Problems, r.Notes = append(r.Problems, problems...), notes
+	r.Problems, r.Notes = append(r.Problems, problems...), append(r.Notes, notes...)
 	if m := replyNoise.FindString(reply); m != "" {
 		r.Problems = append(r.Problems, fmt.Sprintf("reply_noise %q", strings.TrimSpace(m)))
 	}
@@ -744,6 +764,9 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	add(wrong)
 	notes = append(notes, beside...)
 	add(a.figureForNone())
+	wrong, beside = a.foundNothing(succeededQueries(steps) > 0)
+	add(wrong)
+	notes = append(notes, beside...)
 	for _, want := range c.ExpectCardFigures {
 		if !slices.ContainsFunc(a.cells(), func(cell string) bool { return sameCell(&want, cell) }) {
 			add([]string{"wrong_card_figure: wanted " + want})

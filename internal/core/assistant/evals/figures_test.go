@@ -234,6 +234,22 @@ func answers(found []written, text, want string) bool {
 	return strings.Contains(words(text), words(want))
 }
 
+// smallNumbers are the counts that people write as words, from two.
+var smallNumbers = []string{"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"}
+
+// lengthOfTime comes after a number that says how long, such as the period a question asks about, and is no count.
+var lengthOfTime = regexp.MustCompile(`^(?:full |whole |calendar |last |vollen? |ganzen? |letzten? )*(?:minute|hour|day|week|month|quarter|year|stunde|tag|woche|monat|quartal|jahr|minuto|hora|día|semana|mes|trimestre|año|heure|jour|semaine|mois|an)(?:s|n|e|en|es)?(?: |$)`)
+
+// counted reports whether a text gives a count as a word: "Ten repairs are unfinished".
+func counted(text string, count float64, numbers []string) bool {
+	i := int(count) - 2
+	if i < 0 || i >= len(numbers) {
+		return false
+	}
+	parts := strings.Split(words(text), " "+numbers[i]+" ")
+	return slices.ContainsFunc(parts[1:], func(after string) bool { return !lengthOfTime.MatchString(after) })
+}
+
 // sameDay reports whether a date in an answer is this day. One written without its year is taken to be of the year wanted.
 func sameDay(s string, day time.Time) bool {
 	s = strings.TrimSpace(ordinalInDate.ReplaceAllString(strings.Replace(s, " of ", " ", 1), "$1"))

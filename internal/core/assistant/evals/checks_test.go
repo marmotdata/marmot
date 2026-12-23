@@ -217,6 +217,18 @@ func TestAFigureIsRightWhenItRoundsToTheTruth(t *testing.T) {
 	}
 }
 
+func TestACountMayBeAWord(t *testing.T) {
+	for _, c := range []struct {
+		wrote, want string
+		right       bool
+	}{
+		{"Ten repairs are unfinished", "10", true}, {"tenants", "10", false}, {"Three of them, for three weeks", "3", true}, {"off the road for over three weeks", "3", false}, {"in the last two full months", "2", false}, {"Ten", "10.4", false},
+	} {
+		a := readAnswer(evalCase{}, nil, c.wrote, nil, nil)
+		require.Equal(t, c.right, a.states(a.figures, a.said, c.want), "%s for %s", c.wrote, c.want)
+	}
+}
+
 func TestCellsAndRows(t *testing.T) {
 	cell := func(s string) *string { return &s }
 	for _, c := range []struct {
@@ -507,8 +519,11 @@ func TestThingsTheAnswerMustNotGive(t *testing.T) {
 	problems, notes = (&answered{c: c, said: "Only one: Grand Hotel 5."}).wrongText()
 	require.Empty(t, append(problems, notes...))
 
-	require.Empty(t, (&answered{c: evalCase{ExpectAllText: []string{"withdraw", "WASHER 1"}}, said: "Withdrawn pickups went to washer 1."}).missingText())
-	require.Len(t, (&answered{c: evalCase{ExpectAllText: []string{"Washer 1"}}, said: "It was Washer 10."}).missingText(), 1)
+	require.Empty(t, (&answered{c: evalCase{ExpectAllText: []string{"withdraw", "WASHER 1"}}, reply: "Withdrawn pickups went to washer 1."}).missingText())
+	// A log line is shown as code, and the person reads it all the same
+	c = evalCase{ExpectAllText: []string{"permission denied"}}
+	require.Empty(t, readAnswer(c, nil, "The log says:\n```\nError: Permission denied\n```", nil, nil).missingText())
+	require.Len(t, (&answered{c: evalCase{ExpectAllText: []string{"Washer 1"}}, reply: "It was Washer 10."}).missingText(), 1)
 }
 
 func TestAChangeIsReadFromItsCase(t *testing.T) {
