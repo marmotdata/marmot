@@ -4,15 +4,15 @@
 	import '@marmotdata/elements/instructions.js';
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ApiError } from '#lib/stores/toast.ts';
 	import { ensureRecentSignIn } from '#lib/auth/stepUp.ts';
-	import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
 	import {
+		chatErrorWords,
 		checkTokens,
 		connectBot,
 		replaceTokens,
 		type ChatCheck,
 		type ChatConnection,
+		type ChatPlatformOffer,
 		type ChatTokens
 	} from '#lib/chat/api.ts';
 	import { tokenFields, tokenProblem, type Platform } from '#lib/chat/platforms.ts';
@@ -20,11 +20,14 @@
 	// Connects a bot, or gives one already connected new tokens. The tokens are checked with the platform as soon as they are all pasted, and only what passed can be saved. They live in this component alone and go with it.
 	let {
 		platform,
+		offer,
 		connection = null,
 		onclose,
 		onsaved
 	}: {
 		platform: Platform;
+		/** What the server says about creating the bot there. */
+		offer?: ChatPlatformOffer;
 		/** The bot whose tokens are being replaced. */
 		connection?: ChatConnection | null;
 		onclose: () => void;
@@ -73,7 +76,7 @@
 			const result = await checkTokens(platform.id, trimmed(), connection?.id);
 			if (mine === asked) check = result;
 		} catch (err) {
-			if (mine === asked) error = err instanceof Error ? err.message : m.chat_check_error();
+			if (mine === asked) error = chatErrorWords(err, m.chat_check_error());
 		} finally {
 			if (mine === asked) checking = false;
 		}
@@ -93,10 +96,7 @@
 					: await connectBot(platform.id, trimmed())
 			);
 		} catch (err) {
-			if (err instanceof ApiError && err.code === 'reauth_required') {
-				markReauthRequired();
-				error = m.chat_sign_in_again();
-			} else error = err instanceof Error ? err.message : m.chat_save_error();
+			error = chatErrorWords(err, m.chat_save_error());
 		} finally {
 			saving = false;
 		}
@@ -124,16 +124,25 @@
 						<div class="mm-stack" style="--mm-gap: var(--space-3)">
 							<p class="m-0 text-mm-text-2">{step.body()}</p>
 							{#if step.link}
-								<div class="mm-cluster" style="--mm-gap: var(--space-2)">
+								<div>
 									<mm-button size="sm" href={step.link.href} external>
 										{step.link.label()}
 									</mm-button>
-									{#if step.copy}
+								</div>
+							{/if}
+							{#if step.create && (offer?.create_url || offer?.app_manifest)}
+								<div class="mm-cluster" style="--mm-gap: var(--space-2)">
+									{#if offer.create_url}
+										<mm-button size="sm" href={offer.create_url} external>
+											{step.create.open()}
+										</mm-button>
+									{/if}
+									{#if offer.app_manifest}
 										<mm-copy-button
 											size="sm"
 											icon-only="false"
-											label={step.copy.label()}
-											value={step.copy.value}
+											label={step.create.copy()}
+											value={offer.app_manifest}
 										></mm-copy-button>
 									{/if}
 								</div>

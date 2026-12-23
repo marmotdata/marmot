@@ -1,7 +1,7 @@
 import { registerProviders } from '@marmotdata/icons';
 import { m } from '#lib/paraglide/messages.js';
 
-// What each chat platform needs in the console: its name, the three steps that make a bot and the tokens to paste. A new platform is one more entry here and its messages.
+// What each chat platform needs in the console: its name, the three steps that make a bot and the tokens to paste. A new platform is one more entry here and its messages. Which of them are on offer is for the server to say.
 
 export interface TokenField {
 	key: 'bot_token' | 'app_token';
@@ -15,8 +15,8 @@ export interface PlatformStep {
 	body: () => string;
 	/** Where the step is done. */
 	link?: { label: () => string; href: string };
-	/** Text the link fills in, to paste when it did not. */
-	copy?: { label: () => string; value: string };
+	/** The step is done at the address the server gives, which fills in the platform's form. Its label, and that of the text to paste when the form stayed empty. */
+	create?: { open: () => string; copy: () => string };
 	field?: TokenField;
 	/** The step's link comes from the check of the tokens. */
 	invite?: boolean;
@@ -29,6 +29,8 @@ export interface Platform {
 	channelPrefix: string;
 	/** How a channel gets into the list to choose from. */
 	noChannels: () => string;
+	/** What people have to know to ask in a channel, where a plain mention is not enough. */
+	asking?: () => string;
 	steps: PlatformStep[];
 }
 
@@ -44,40 +46,6 @@ registerProviders({
 		tone: 'artwork'
 	}
 });
-
-/** The Slack app Marmot needs: a bot that hears direct messages, mentions and /marmot over Socket Mode, so Slack never has to reach Marmot. */
-export const slackManifest = JSON.stringify(
-	{
-		display_information: { name: 'Marmot' },
-		features: {
-			app_home: { messages_tab_enabled: true, messages_tab_read_only_enabled: false },
-			bot_user: { display_name: 'marmot', always_online: true },
-			slash_commands: [
-				{ command: '/marmot', description: 'Link your account', usage_hint: 'link CODE' }
-			]
-		},
-		oauth_config: {
-			scopes: {
-				bot: [
-					'app_mentions:read',
-					'channels:read',
-					'chat:write',
-					'commands',
-					'groups:read',
-					'im:history',
-					'im:write'
-				]
-			}
-		},
-		settings: {
-			event_subscriptions: { bot_events: ['app_mention', 'message.im'] },
-			interactivity: { is_enabled: true },
-			socket_mode_enabled: true
-		}
-	},
-	null,
-	2
-);
 
 export const platforms: Platform[] = [
 	{
@@ -108,11 +76,7 @@ export const platforms: Platform[] = [
 			{
 				heading: m.chat_slack_create,
 				body: m.chat_slack_create_body,
-				link: {
-					label: m.chat_slack_open,
-					href: `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(JSON.parse(slackManifest)))}`
-				},
-				copy: { label: m.chat_slack_copy_manifest, value: slackManifest }
+				create: { open: m.chat_slack_open, copy: m.chat_slack_copy_manifest }
 			},
 			{
 				heading: m.chat_slack_bot_token,
@@ -131,6 +95,7 @@ export const platforms: Platform[] = [
 		name: m.chat_platform_telegram,
 		channelPrefix: '',
 		noChannels: m.chat_no_channels_telegram,
+		asking: m.chat_channel_answers_telegram,
 		steps: [
 			{
 				heading: m.chat_telegram_open_botfather,
@@ -148,6 +113,27 @@ export const platforms: Platform[] = [
 ];
 
 export const platformOf = (id: string) => platforms.find((p) => p.id === id);
+
+export interface PlatformRow<C> {
+	platform: Platform;
+	connection: C | null;
+}
+
+/** One row for each platform on offer and one for each bot, in the server's order. A bot on a platform no longer on offer keeps its row, so it can still be disconnected. */
+export function platformRows<C extends { provider: string }>(
+	offered: { provider: string }[],
+	connections: C[]
+): PlatformRow<C>[] {
+	const ids = [...new Set([...offered, ...connections].map((x) => x.provider))];
+	return ids.flatMap((id): PlatformRow<C>[] => {
+		const platform = platformOf(id);
+		if (!platform) return [];
+		const mine = connections.filter((c) => c.provider === id);
+		return mine.length
+			? mine.map((connection) => ({ platform, connection }))
+			: [{ platform, connection: null }];
+	});
+}
 
 export const platformName = (id: string) => platformOf(id)?.name() ?? id;
 

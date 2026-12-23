@@ -1,7 +1,25 @@
 import { fetchApi } from '#lib/api.ts';
-import { throwApiError } from '#lib/stores/toast.ts';
+import { ApiError, throwApiError } from '#lib/stores/toast.ts';
+import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
+import { m } from '#lib/paraglide/messages.js';
 
-// Every request Settings > Chat makes: the bots Marmot answers through, the channels each may use and the chat accounts people linked. Tokens only ever go to the server, which never returns one.
+// Every request about chat: the bots Marmot answers through, the channels teams chose and the chat accounts people linked. Tokens only ever go to the server, which never returns one.
+
+/** A platform a bot can be connected on. */
+export interface ChatPlatformOffer {
+	provider: string;
+	/** The app to create there, as JSON, where the platform takes one. */
+	app_manifest?: string;
+	/** Opens the platform's page for creating the app, with the manifest filled in. */
+	create_url?: string;
+}
+
+/** What chat can do here, as everyone may see it. */
+export interface ChatStatus {
+	/** False when chat is turned off in the server's configuration. */
+	enabled: boolean;
+	platforms: { provider: string; connected: boolean; listening: boolean }[];
+}
 
 /** One bot on one platform. */
 export interface ChatConnection {
@@ -72,20 +90,48 @@ export interface ChatDestination {
 	workspace_name?: string;
 	/** Marmot answers questions asked in the channel. */
 	answers: boolean;
+	enabled: boolean;
 	/** What it hears of the team's agents; empty for nothing. */
 	events: string[];
+	/** Updates show the start of a result, where everyone in the team may read it, and not only that one is ready. */
+	include_results: boolean;
 	last_error?: string | null;
+}
+
+/** A connected bot, as someone choosing a channel sees it. */
+export interface ChatWorkspace {
+	connection_id: string;
+	provider: string;
+	name: string;
+	/** Whether its token works. */
+	ok: boolean;
+	listening: boolean;
 }
 
 /** A chat account someone proved is theirs. */
 export interface ChatLink {
 	id: string;
 	provider: string;
-	user_id: string;
-	user_name: string;
+	workspace_name: string;
 	/** The account's name on the platform. */
 	external_name: string;
 	created_at: string;
+}
+
+/** A linked account as an administrator sees it. */
+export interface ChatLinkedUser extends ChatLink {
+	user_id: string;
+	user_name: string;
+}
+
+/** A code to send to the bot from the account to link. It works once. */
+export interface ChatLinkCode {
+	provider: string;
+	/** What to send, code included. */
+	command: string;
+	/** Each opens a bot with the code filled in, on a platform that can. */
+	urls?: { name: string; url: string }[];
+	expires_at: string;
 }
 
 /** The choices that hold for every bot. */
@@ -113,6 +159,21 @@ const at = (id: string) => encodeURIComponent(id);
 const connection = (id: string) => `/chat/connections/${at(id)}`;
 const destination = (d: ChatDestination) => `/teams/${at(d.team_id)}/chat-destinations/${at(d.id)}`;
 
+/** What went wrong, in words for whoever asked. A refusal for want of a recent sign-in is remembered, so the next try asks for one first. */
+export function chatErrorWords(err: unknown, fallback: string): string {
+	if (err instanceof ApiError && err.code === 'reauth_required') {
+		markReauthRequired();
+		return m.chat_sign_in_again();
+	}
+	if (err instanceof ApiError && err.code === 'own_sign_in_required') return m.chat_own_sign_in();
+	return err instanceof Error && err.message ? err.message : fallback;
+}
+
+export const getStatus = () => send<ChatStatus>('/chat/status');
+
+export const listPlatforms = async () =>
+	(await send<{ platforms: ChatPlatformOffer[] }>('/chat/platforms')).platforms;
+
 export const listConnections = () => send<ChatConnections>('/chat/connections');
 
 /** Checks tokens with the platform without saving them. With id, also that they are for the same bot. */
@@ -134,27 +195,49 @@ export const disconnectBot = (id: string) => send<void>(connection(id), 'DELETE'
 
 export const listChannels = (id: string) => send<ChatChannels>(`${connection(id)}/channels`);
 
-/** Posts a test message in a channel. */
-export const sendTest = (connectionId: string, channelId: string) =>
-	send<void>(`${connection(connectionId)}/test`, 'POST', { channel_id: channelId });
+/** The bots a team can choose a channel of. */
+export const listWorkspaces = async (teamId: string) =>
+	(await send<{ workspaces: ChatWorkspace[] }>(`/teams/${at(teamId)}/chat-workspaces`)).workspaces;
+
+/** A bot's channels, for whoever manages the team's and may not manage the bot. */
+export const listTeamChannels = (teamId: string, connectionId: string) =>
+	send<ChatChannels>(`/teams/${at(teamId)}/chat-channels?connection_id=${at(connectionId)}`);
+
+/** Posts a test message in a team's channel. */
+export const sendTest = (d: ChatDestination) => send<void>(`${destination(d)}/test`, 'POST');
 
 export const listDestinations = async () =>
 	(await send<{ destinations: ChatDestination[] }>('/chat/destinations')).destinations;
 
+export const listTeamDestinations = async (teamId: string) =>
+	(await send<{ destinations: ChatDestination[] }>(`/teams/${at(teamId)}/chat-destinations`))
+		.destinations;
+
 export const addDestination = (
 	teamId: string,
-	input: { connection_id: string; channel_id: string; answers: boolean; events: string[] }
+	input: {
+		connection_id: string;
+		channel_id: string;
+		answers: boolean;
+		events: string[];
+		include_results: boolean;
+	}
 ) => send<ChatDestination>(`/teams/${at(teamId)}/chat-destinations`, 'POST', input);
 
 export const updateDestination = (
 	d: ChatDestination,
-	change: Partial<Pick<ChatDestination, 'answers' | 'events'>>
+	change: Partial<Pick<ChatDestination, 'answers' | 'events' | 'include_results'>>
 ) => send<ChatDestination>(destination(d), 'PUT', change);
 
 export const removeDestination = (d: ChatDestination) => send<void>(destination(d), 'DELETE');
 
 export const listLinks = async (connectionId: string) =>
-	(await send<{ links: ChatLink[] }>(`${connection(connectionId)}/links`)).links;
+	(await send<{ links: ChatLinkedUser[] }>(`${connection(connectionId)}/links`)).links;
+
+export const listMyLinks = async () => (await send<{ links: ChatLink[] }>('/chat/links')).links;
+
+export const createLinkCode = (provider: string) =>
+	send<ChatLinkCode>('/chat/links/code', 'POST', { provider });
 
 export const unlinkAccount = (id: string) => send<void>(`/chat/links/${at(id)}`, 'DELETE');
 

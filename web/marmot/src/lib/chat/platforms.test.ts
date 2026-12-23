@@ -10,7 +10,7 @@ registerHooks({
 	}
 });
 
-const { channelLabel, platformOf, platforms, slackManifest, tokenFields, tokenProblem } =
+const { channelLabel, platformOf, platforms, platformRows, tokenFields, tokenProblem } =
 	await import('./platforms.ts');
 
 test('every platform takes three steps and one or two tokens', () => {
@@ -35,11 +35,46 @@ test('swapped Slack tokens are caught before they are sent', () => {
 	assert.equal(tokenProblem(tokenFields(platformOf('discord')!)[0], 'anything'), '');
 });
 
-test('the Slack link carries the same manifest as the one to copy', () => {
-	const href = platformOf('slack')!.steps[0].link!.href;
-	const manifest = JSON.parse(new URL(href).searchParams.get('manifest_json')!);
-	assert.deepEqual(manifest, JSON.parse(slackManifest));
-	assert.equal(manifest.settings.socket_mode_enabled, true);
+test('the page lists what the server offers, and keeps a bot whose platform is off offer', () => {
+	const rows = (offered: string[], connected: { id: string; provider: string }[]) =>
+		platformRows(
+			offered.map((provider) => ({ provider })),
+			connected
+		).map((r) => [r.platform.id, r.connection?.id ?? null]);
+
+	assert.deepEqual(rows(['slack'], []), [['slack', null]]);
+	assert.deepEqual(rows(['telegram', 'slack'], []), [
+		['telegram', null],
+		['slack', null]
+	]);
+	// The configuration and the page may each connect a bot to one platform
+	assert.deepEqual(
+		rows(
+			['slack', 'discord'],
+			[
+				{ id: 'a', provider: 'slack' },
+				{ id: 'b', provider: 'slack' }
+			]
+		),
+		[
+			['slack', 'a'],
+			['slack', 'b'],
+			['discord', null]
+		]
+	);
+	assert.deepEqual(rows(['slack'], [{ id: 't', provider: 'telegram' }]), [
+		['slack', null],
+		['telegram', 't']
+	]);
+	assert.deepEqual(rows(['matrix'], []), []);
+});
+
+test('only Telegram needs words about how to ask in a channel', () => {
+	assert.deepEqual(
+		platforms.filter((p) => p.asking).map((p) => p.id),
+		['telegram']
+	);
+	assert.match(platformOf('telegram')!.asking!(), /\/ask/);
 });
 
 test('a channel is named as its platform writes it', () => {

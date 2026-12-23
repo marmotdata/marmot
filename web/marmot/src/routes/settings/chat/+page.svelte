@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import type { MmSwitchDetail } from '@marmotdata/elements/classes/switch.js';
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
@@ -8,32 +7,26 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { formatDate } from '#lib/utils/format.ts';
 	import {
-		AGENT_EVENTS,
+		chatErrorWords,
 		disconnectBot,
 		getSettings,
 		listConnections,
 		listDestinations,
 		listLinks,
-		removeDestination,
+		listPlatforms,
 		saveSettings,
-		sendTest,
 		unlinkAccount,
-		updateDestination,
 		type ChatConnection,
 		type ChatConnections,
 		type ChatDestination,
-		type ChatLink,
+		type ChatLinkedUser,
+		type ChatPlatformOffer,
 		type ChatSettings
 	} from '#lib/chat/api.ts';
-	import {
-		channelLabel,
-		platformName,
-		platforms,
-		platformOf,
-		type Platform
-	} from '#lib/chat/platforms.ts';
+	import { platformName, platformRows, type PlatformRow } from '#lib/chat/platforms.ts';
 	import ConnectBlade from '#components/settings/chat/ConnectBlade.svelte';
-	import AddChannelBlade from '#components/settings/chat/AddChannelBlade.svelte';
+	import AddChannelBlade from '#components/chat/AddChannelBlade.svelte';
+	import ChannelList from '#components/chat/ChannelList.svelte';
 
 	// Where people talk to Marmot outside the console: one row a platform, then the channels it uses and whose chat accounts are linked. The layout sees to people who may not manage it.
 
@@ -43,38 +36,25 @@
 	let error = $state('');
 	let destinations = $state<ChatDestination[] | null>(null);
 	let destinationsError = $state('');
-	let links = $state<ChatLink[] | null>(null);
+	let links = $state<ChatLinkedUser[] | null>(null);
 	let linksError = $state('');
 	let settings = $state<ChatSettings | null>(null);
 	let settingsError = $state('');
-	let connecting = $state<{ platform: Platform; connection: ChatConnection | null } | null>(null);
+	let offers = $state<ChatPlatformOffer[]>([]);
+	let connecting = $state<PlatformRow<ChatConnection> | null>(null);
 	let adding = $state(false);
 
 	let connections = $derived(chat?.connections ?? []);
 	let canConnect = $derived(!!chat?.enabled && !chat.needs_encryption_key);
-	// A platform has one row until the configuration and this page each connect a bot to it
-	let rows = $derived(
-		platforms.flatMap((platform): { platform: Platform; connection: ChatConnection | null }[] => {
-			const mine = connections.filter((c) => c.provider === platform.id);
-			return mine.length
-				? mine.map((connection) => ({ platform, connection }))
-				: [{ platform, connection: null }];
-		})
-	);
+	let rows = $derived(platformRows(offers, connections));
 	let noAddress = $derived(connections.some((c) => !c.link_base));
-
-	// On a phone a channel's switches stand under its name, which beside them would have no room
-	const phone = new MediaQuery('max-width: 40rem', false);
-
-	const messageOf = (err: unknown, fallback: string) =>
-		err instanceof Error ? err.message : fallback;
 
 	async function load() {
 		error = '';
 		try {
-			chat = await listConnections();
+			[offers, chat] = await Promise.all([listPlatforms(), listConnections()]);
 		} catch (err) {
-			error = messageOf(err, m.chat_load_error());
+			error = chatErrorWords(err, m.chat_load_error());
 			return;
 		}
 		if (chat.connections.length) {
@@ -89,7 +69,7 @@
 		try {
 			destinations = await listDestinations();
 		} catch (err) {
-			destinationsError = messageOf(err, m.chat_channels_error());
+			destinationsError = chatErrorWords(err, m.chat_channels_error());
 		}
 	}
 
@@ -98,7 +78,7 @@
 		try {
 			links = (await Promise.all(connections.map((c) => listLinks(c.id)))).flat();
 		} catch (err) {
-			linksError = messageOf(err, m.chat_links_error());
+			linksError = chatErrorWords(err, m.chat_links_error());
 		}
 	}
 
@@ -107,7 +87,7 @@
 		try {
 			settings = await getSettings();
 		} catch (err) {
-			settingsError = messageOf(err, m.chat_settings_error());
+			settingsError = chatErrorWords(err, m.chat_settings_error());
 		}
 	}
 
@@ -119,7 +99,7 @@
 			settings = await saveSettings({ approve_from_chat: on });
 		} catch (err) {
 			settings = before;
-			toasts.error(messageOf(err, m.chat_settings_save_error()));
+			toasts.error(chatErrorWords(err, m.chat_settings_save_error()));
 		}
 	}
 
@@ -160,52 +140,11 @@
 			toasts.success(m.chat_disconnected({ platform }));
 			await load();
 		} catch (err) {
-			toasts.error(messageOf(err, m.chat_disconnect_error()));
+			toasts.error(chatErrorWords(err, m.chat_disconnect_error()));
 		}
 	}
 
-	async function change(d: ChatDestination, next: Partial<ChatDestination>) {
-		const set = (value: ChatDestination) =>
-			(destinations = destinations?.map((x) => (x.id === d.id ? value : x)) ?? null);
-		set({ ...d, ...next });
-		try {
-			await updateDestination(d, next);
-		} catch (err) {
-			set(d);
-			toasts.error(messageOf(err, m.chat_channel_save_error()));
-		}
-	}
-
-	async function test(d: ChatDestination) {
-		const channel = channelLabel(d.provider, d.channel_name);
-		try {
-			await sendTest(d.connection_id, d.channel_id);
-			toasts.success(m.chat_test_sent({ channel }));
-		} catch (err) {
-			toasts.error(messageOf(err, m.chat_test_error()));
-		}
-	}
-
-	async function remove(d: ChatDestination) {
-		const channel = channelLabel(d.provider, d.channel_name);
-		const ok = await MmConfirmDialog.confirm({
-			heading: m.chat_channel_remove_heading({ channel }),
-			body: m.chat_channel_remove_body(),
-			confirmLabel: m.chat_channel_remove(),
-			confirmIcon: 'delete',
-			tone: 'danger'
-		});
-		if (!ok) return;
-		try {
-			await removeDestination(d);
-			destinations = destinations?.filter((x) => x.id !== d.id) ?? null;
-			toasts.success(m.chat_channel_removed({ channel }));
-		} catch (err) {
-			toasts.error(messageOf(err, m.chat_channel_remove_error()));
-		}
-	}
-
-	async function unlink(link: ChatLink) {
+	async function unlink(link: ChatLinkedUser) {
 		const ok = await MmConfirmDialog.confirm({
 			heading: m.chat_unlink_heading({ name: link.user_name }),
 			body: m.chat_unlink_body({ platform: platformName(link.provider) }),
@@ -219,7 +158,7 @@
 			links = links?.filter((l) => l.id !== link.id) ?? null;
 			toasts.success(m.chat_unlinked({ name: link.user_name }));
 		} catch (err) {
-			toasts.error(messageOf(err, m.chat_unlink_error()));
+			toasts.error(chatErrorWords(err, m.chat_unlink_error()));
 		}
 	}
 
@@ -335,71 +274,7 @@
 				{:else if !destinations.length}
 					<p class="m-0 text-mm-text-2">{m.chat_channels_empty()}</p>
 				{:else}
-					<mm-list aria-label={m.chat_channels()}>
-						{#each destinations as d (d.id)}
-							{@const channel = channelLabel(d.provider, d.channel_name)}
-							{#snippet switches()}
-								<mm-switch
-									label={m.chat_channel_answers_short()}
-									checked={d.answers}
-									onmm-change={(e: CustomEvent<MmSwitchDetail>) =>
-										change(d, { answers: e.detail.checked })}
-								></mm-switch>
-								<mm-switch
-									label={m.chat_channel_updates_short()}
-									checked={d.events.length > 0}
-									onmm-change={(e: CustomEvent<MmSwitchDetail>) =>
-										change(d, { events: e.detail.checked ? AGENT_EVENTS : [] })}
-								></mm-switch>
-							{/snippet}
-							<mm-list-item>
-								<mm-provider-logo
-									slot="start"
-									provider={d.provider}
-									size={20}
-									label={platformName(d.provider)}
-								></mm-provider-logo>
-								{channel}
-								{#if d.last_error}
-									<mm-status-pill slot="badges" status="danger" icon="error">
-										{m.chat_channel_failed()}
-									</mm-status-pill>
-								{/if}
-								<div slot="secondary" class="mm-stack" style="--mm-gap: var(--space-2)">
-									<span>
-										{d.workspace_name
-											? m.chat_channel_team_in({ team: d.team_name, workspace: d.workspace_name })
-											: m.chat_channel_team_line({ team: d.team_name })}
-									</span>
-									{#if d.last_error}<span>{d.last_error}</span>{/if}
-									{#if phone.current}{@render switches()}{/if}
-								</div>
-								<div slot="end" class="mm-cluster" style="--mm-gap: var(--space-5)">
-									{#if !phone.current}{@render switches()}{/if}
-									<mm-menu-button
-										variant="ghost"
-										size="sm"
-										icon="more-horiz"
-										icon-only
-										label={m.chat_actions_for({ name: channel })}
-										placement="bottom-end"
-									>
-										<mm-menu
-											label={m.chat_actions_for({ name: channel })}
-											onmm-select={(e: CustomEvent<MenuSelectDetail>) =>
-												e.detail.value === 'test' ? test(d) : remove(d)}
-										>
-											<mm-menu-item value="test" icon="chat">{m.chat_test()}</mm-menu-item>
-											<mm-menu-separator></mm-menu-separator>
-											<mm-menu-item value="remove" icon="delete" danger>
-												{m.chat_channel_remove()}
-											</mm-menu-item>
-										</mm-menu>
-									</mm-menu-button>
-								</div>
-							</mm-list-item>
-						{/each}
-					</mm-list>
+					<ChannelList bind:destinations teams />
 				{/if}
 			</mm-section>
 
@@ -447,17 +322,22 @@
 	{/if}
 </div>
 
-{#if connecting && platformOf(connecting.platform.id)}
+{#if connecting}
 	<ConnectBlade
 		platform={connecting.platform}
 		connection={connecting.connection}
+		offer={offers.find((o) => o.provider === connecting?.platform.id)}
 		onclose={() => (connecting = null)}
 		onsaved={saved}
 	/>
 {/if}
 {#if adding && connections.length}
 	<AddChannelBlade
-		{connections}
+		bots={connections.map((c) => ({
+			id: c.id,
+			provider: c.provider,
+			place: c.workspace_name || c.bot_name
+		}))}
 		onclose={() => (adding = false)}
 		onadded={(channel) => {
 			adding = false;
