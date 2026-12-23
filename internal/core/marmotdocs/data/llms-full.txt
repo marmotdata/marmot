@@ -6920,6 +6920,8 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 
 In patterns, `*` matches any run of characters.
 
+An undo is signed as the person who asked for the undo, not as whoever asked for the change. If you limit `actors`, include the people who may undo.
+
 #### Tools
 
 | Key | Description |
