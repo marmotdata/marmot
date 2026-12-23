@@ -2055,6 +2055,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if problem == "" {
 			problem = readyEntry(ctx, tr, &in)
 		}
+		if problem == "" {
+			problem = readyColumn(ctx, tr, &in)
+		}
 		p, err := prepare(in)
 		if err != nil {
 			return fail(err.Error())

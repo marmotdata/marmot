@@ -3,11 +3,13 @@ package assetdetail
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -38,6 +40,7 @@ type FieldTerm struct {
 
 // FieldAnnotationInput sets the markers on one field. Omitted markers keep their current value, so a client can flip one without knowing the rest.
 type FieldAnnotationInput struct {
+	// Schema is the key of the schema the field belongs to. When the asset has no schema of that key, or none is given, the one that has the field is taken.
 	Schema      string    `json:"schema"`
 	Path        string    `json:"path"`
 	PII         *bool     `json:"pii,omitempty"`
@@ -90,7 +93,7 @@ func (s *Store) ListFieldAnnotations(ctx context.Context, assetID string) ([]Fie
 	return out, rows.Err()
 }
 
-// SetFieldAnnotation merges the input into the field's markers. A field left with no markers at all is removed rather than kept as an empty row.
+// SetFieldAnnotation merges the input into the field's markers. A field left with no markers at all is removed rather than kept as an empty row. One the asset does not have is refused, unless it has markers already, which can still be changed and cleared.
 func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in FieldAnnotationInput, updatedBy string) error {
 	in.Path = strings.TrimSpace(in.Path)
 	in.Schema = strings.TrimSpace(in.Schema)
@@ -122,6 +125,9 @@ func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in Field
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after commit
 
+	if in.Schema, err = place(ctx, tx, assetID, in.Schema, in.Path); err != nil {
+		return err
+	}
 	if termIDs != nil {
 		var known int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM glossary_terms WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`, termIDs).Scan(&known); err != nil {
@@ -180,6 +186,29 @@ func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in Field
 		return fmt.Errorf("pruning field annotation: %w", err)
 	}
 	return tx.Commit(ctx)
+}
+
+// place is PlaceField for a field of a stored asset, where markers that are there already stay under the key they have.
+func place(ctx context.Context, tx pgx.Tx, assetID, key, path string) (string, error) {
+	var raw []byte
+	var marked bool
+	err := tx.QueryRow(ctx, `
+		SELECT schema, EXISTS (SELECT 1 FROM asset_field_annotations WHERE asset_id = $1 AND schema_name = $2 AND field_path = $3)
+		FROM assets WHERE id = $1`, assetID, key, path).Scan(&raw, &marked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("%w: asset not found", ErrInvalidInput)
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading an asset's schema: %w", err)
+	}
+	if marked || len(raw) == 0 {
+		return key, nil
+	}
+	var schema map[string]string
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		return "", fmt.Errorf("reading an asset's schema: %w", err)
+	}
+	return PlaceField(schema, key, path)
 }
 
 // DeleteFieldAnnotation removes every marker from a field, its glossary terms included. Removing one that is not there is not an error.

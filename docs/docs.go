@@ -27603,6 +27603,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "schema": {
+                    "description": "Schema is the key of the schema the field belongs to. When the asset has no schema of that key, or none is given, the one that has the field is taken.",
                     "type": "string"
                 }
             }

@@ -29,7 +29,7 @@ type FieldAnnotationInput struct {
 	// pii
 	Pii bool `json:"pii,omitempty"`
 
-	// schema
+	// Schema is the key of the schema the field belongs to. When the asset has no schema of that key, or none is given, the one that has the field is taken.
 	Schema string `json:"schema,omitempty"`
 }
 
