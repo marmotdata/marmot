@@ -24,6 +24,7 @@
 	import Tags from '#components/shared/Tags.svelte';
 	import MetadataView from '#components/shared/MetadataView.svelte';
 	import TeamMemberPicker from '#components/team/TeamMemberPicker.svelte';
+	import TeamChannels from '#components/team/TeamChannels.svelte';
 	import WebhookDrawer from '#components/team/WebhookDrawer.svelte';
 	import EditTeamDrawer from '#components/team/EditTeamDrawer.svelte';
 	import AssetMark from '#components/asset/AssetMark.svelte';
@@ -60,6 +61,8 @@
 		members.some((member) => member.user_id === currentUserId && member.role === 'owner')
 	);
 	let canEditTeam = $derived(canManageTeams || isTeamOwner);
+	// Whoever manages the chat bots may set every team's channels
+	let canSetChannels = $derived(canEditTeam || holdsAtRoot($myAccess, 'chat:manage'));
 	let sso = $derived(!!team?.created_via_sso);
 
 	// The tab lives in the query string so a link can open a team on its integrations
@@ -589,6 +592,9 @@
 			</mm-tab-panel>
 
 			<mm-tab-panel value="integrations">
+				{#if canSetChannels}
+					<TeamChannels {team} />
+				{/if}
 				{#if canEditTeam}
 					<mm-section heading={m.teams_webhooks_heading()}>
 						{#if webhooks.length}
@@ -698,7 +704,7 @@
 							</div>
 						{/if}
 					</mm-section>
-				{:else}
+				{:else if !canSetChannels}
 					<NoAccess compact thing={m.teams_integrations_no_access_thing()} />
 				{/if}
 			</mm-tab-panel>
