@@ -93,7 +93,7 @@ func TestWhoIsNotAnswered(t *testing.T) {
 
 	w.say(w.mention("alice", "C2", "T1", "What is in orders?"))
 	calls := w.platform.Calls()
-	assert.Contains(t, calls[len(calls)-1].Out.Text, "does not answer in this channel")
+	assert.Contains(t, calls[len(calls)-1].Out.Text, "does not answer in that channel")
 	assert.Equal(t, "alice", calls[len(calls)-1].Out.OnlyTo)
 
 	w.say(w.dm("alice", "my key is AKIAIOSFODNN7EXAMPLE and secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"))
@@ -232,8 +232,11 @@ func (f sinkFunc) Event(name string, data any) { f(name, data) }
 func TestATeamWithNoAudienceIsNotAnswered(t *testing.T) {
 	w := newWorld(t)
 	w.answersIn("C1")
-	require.Error(t, w.svc.Message(w.ctx, w.conn, w.mention("alice", "C1", "T1", "hi")))
+	require.NoError(t, w.svc.Message(w.ctx, w.conn, w.mention("alice", "C1", "T1", "hi")), "asking again would change nothing")
 	w.settle()
+	require.Len(t, w.platform.Calls(), 1)
+	assert.Contains(t, w.last(), "nobody is in its team")
+	assert.Equal(t, "alice", w.platform.Calls()[0].Out.OnlyTo)
 	assert.Empty(t, w.model.Turns)
 }
 

@@ -29,6 +29,8 @@ var (
 	errNoAnswers = errors.New("nobody is answered in this channel")
 	// errExternal is an errNoAnswers for a channel another company reads, which nobody confirmed yet.
 	errExternal = fmt.Errorf("%w: another company reads it", errNoAnswers)
+	// errNobody is an errNoAnswers for a channel whose team has nobody in it, so that nothing may be said there.
+	errNobody = fmt.Errorf("%w: its team is empty", errNoAnswers)
 )
 
 // audience returns who a channel's answers are for, or errNoAnswers where Marmot answers nobody.
@@ -44,6 +46,9 @@ func (s *Service) audience(ctx context.Context, connectionID, channelID string) 
 		return audience{}, err
 	}
 	p, err := s.deps.Audience.Audience(ctx, d.TeamID)
+	if errors.Is(err, auth.ErrNoMembers) {
+		return audience{teamID: d.TeamID}, errNobody
+	}
 	if err != nil {
 		return audience{}, err
 	}

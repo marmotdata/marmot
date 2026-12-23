@@ -27,6 +27,8 @@ var (
 	ErrChatToken = errors.New("a chat token is only for the assistant's own calls")
 	// ErrAudience is returned when what a channel's audience may do cannot be told, and nothing is then allowed.
 	ErrAudience = errors.New("could not tell what the channel's audience may do")
+	// ErrNoMembers is an ErrAudience for a team nobody active is in, or that is gone.
+	ErrNoMembers = fmt.Errorf("%w: the team has no active member", ErrAudience)
 )
 
 // AudienceResolver says what the people who read a channel may all do. An error allows nothing.
@@ -187,7 +189,7 @@ type FlatAudience struct {
 // NewFlatAudience returns the audience of teams kept in db.
 func NewFlatAudience(db *pgxpool.Pool) *FlatAudience { return &FlatAudience{db: db} }
 
-// Audience implements AudienceResolver. It reads members, roles and permissions in one statement, so it never mixes two moments. An admin among others counts for what the admin role lists, which is what a route asks of them too. A team with no active member, or that is gone, is an error.
+// Audience implements AudienceResolver. It reads members, roles and permissions in one statement, so it never mixes two moments. An admin among others counts for what the admin role lists, which is what a route asks of them too. A team with no active member, or that is gone, is ErrNoMembers.
 func (f *FlatAudience) Audience(ctx context.Context, teamID string) (Principal, error) {
 	if f == nil || f.db == nil || teamID == "" {
 		return nil, ErrAudience
@@ -204,7 +206,7 @@ func (f *FlatAudience) Audience(ctx context.Context, teamID string) (Principal, 
 		return nil, fmt.Errorf("%w: %w", ErrAudience, err)
 	}
 	if members == 0 {
-		return nil, fmt.Errorf("%w: the team has no active member", ErrAudience)
+		return nil, ErrNoMembers
 	}
 	a.admin = slices.Contains(a.roles, AdminRoleName)
 	return a, nil

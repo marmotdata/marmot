@@ -27,10 +27,16 @@ var (
 // Connected implements chat.Handler.
 func (h *handler) Connected(on bool) { h.onConnected(on) }
 
-// Message implements chat.Handler. A message from a workspace nobody connected is dropped, and one that could not be recorded and queued is left for the platform to deliver again.
+// Message implements chat.Handler. A mention in a workspace nobody connected is answered with that and nothing else, and one that could not be recorded and queued is left for the platform to deliver again.
 func (h *handler) Message(ctx context.Context, in chat.Inbound) error {
 	id, err := h.connectionFor(ctx, &in.Actor, in.Direct)
-	if errors.Is(err, ErrConnection) || (err == nil && h.svc.talk == nil) {
+	if err == nil && h.svc.talk == nil {
+		return nil
+	}
+	if errors.Is(err, ErrConnection) {
+		if h.svc.talk != nil && !in.Direct && len(h.connections) > 0 {
+			h.svc.talk.NotConnected(h.connections[0], in)
+		}
 		return nil
 	}
 	if err != nil {

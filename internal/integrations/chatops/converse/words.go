@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
@@ -18,6 +20,7 @@ const (
 	tryLater      = "Something went wrong. Try again in a minute."
 	interrupted   = "This answer was interrupted. Ask again."
 	secretRefused = "That message looks like it holds a password, key or token, so I did not save it or send it to a model. Please delete it here and change the secret."
+	cannotPost    = "I could not post my answer where you just asked. If that is a channel, ask me here instead, or ask whoever manages the channel to let me post in it."
 	mentionAgain  = "_To go on, mention me again in this thread._"
 )
 
@@ -31,6 +34,29 @@ func (s *Service) notLinked(ctx context.Context, connectionID, provider string, 
 		return chat.Outgoing{Text: "Your Marmot user may not ask Marmot in chat. Ask a Marmot administrator to allow it, or link another user with " + chat.CodeSpan(link) + "."}
 	}
 	return chatops.HowToLink(provider, s.deps.Bots.URL(ctx, connectionID, chatops.LinkPath(provider)))
+}
+
+// noAnswers says why a mention in a channel is not answered, to whoever wrote it alone. That reaches them in a direct message, so "here" is there. Whoever can put it right gets the page that does.
+func (s *Service) noAnswers(ctx context.Context, connectionID, teamID string, may auth.Principal, why error) chat.Outgoing {
+	manages := func(what string) bool { return may != nil && (may.IsAdmin() || may.HasPermission(what, "manage")) }
+	open := func(text, label, path string) chat.Outgoing {
+		out := chat.Outgoing{Text: text}
+		if to := s.deps.Bots.URL(ctx, connectionID, path); to != "" {
+			out.Buttons = []chat.Button{{Label: label, URL: to}}
+		}
+		return out
+	}
+	switch {
+	case errors.Is(why, errExternal):
+		return chat.Outgoing{Text: "People outside your company can read the channel where you just asked, so Marmot does not answer there until whoever manages its team allows it in Marmot. Ask me here instead."}
+	case errors.Is(why, errNobody) && manages("teams"):
+		return open("I could not answer in that channel, because nobody is in its team. Add someone to the team, then ask again.", "Open the team", "/settings/teams/"+url.PathEscape(teamID))
+	case errors.Is(why, errNobody):
+		return chat.Outgoing{Text: "I could not answer in that channel, because nobody is in its team. Ask me here instead, or ask a Marmot administrator to add someone to the team."}
+	case manages("chat"):
+		return open("Marmot does not answer in that channel yet. Add the channel in Marmot, or ask me here instead.", "Open chat settings", "/settings/chat")
+	}
+	return chat.Outgoing{Text: "Marmot does not answer in that channel. Ask me here instead, or ask a Marmot administrator to add the channel."}
 }
 
 func help(provider string) string {

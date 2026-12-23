@@ -52,6 +52,8 @@ type Deps struct {
 type Conversation interface {
 	// Allow reports whether an account may send or press anything more just now. It is asked before anything of an event is recorded. channelID is empty for a direct message.
 	Allow(connectionID string, from chat.Actor, channelID string) bool
+	// NotConnected answers a mention in a workspace nobody connected, through a connection of the same bot. The event was not recorded.
+	NotConnected(connectionID string, in chat.Inbound)
 	// TooFast answers a message Allow held back.
 	TooFast(connectionID string, in chat.Inbound)
 	Message(ctx context.Context, connectionID string, in chat.Inbound) error

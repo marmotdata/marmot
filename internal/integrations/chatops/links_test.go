@@ -369,6 +369,21 @@ func TestALinkCodeIsNotPrinted(t *testing.T) {
 	assert.NotContains(t, c.String()+c.GoString(), "ABCD")
 }
 
+func TestAMentionWhereNobodyConnectedMarmotIsHandedOverForThat(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	heard := &talk{}
+	w.svc.SetConversation(heard)
+	from := actor("U1")
+	from.WorkspaceID = "elsewhere"
+	require.NoError(t, h.Message(w.ctx, chat.Inbound{EventID: "1", Actor: from, Text: "hello"}))
+	require.NoError(t, h.Message(w.ctx, chat.Inbound{EventID: "2", Actor: from, Direct: true, Text: "hello"}))
+	require.Len(t, heard.lost, 1, "a direct message from a stranger's workspace is left alone")
+	assert.Equal(t, "elsewhere", heard.lost[0].Actor.WorkspaceID)
+	assert.Empty(t, heard.messages)
+	assert.Zero(t, w.count(`chat_seen`))
+}
+
 func TestHowToLinkOpensThePageThatMakesACode(t *testing.T) {
 	out := HowToLink("slack", "https://marmot.example"+LinkPath("slack"))
 	require.Len(t, out.Buttons, 1)

@@ -151,6 +151,14 @@ type talk struct {
 	// full has it allow nothing, and heldBack counts the messages that met it.
 	full     bool
 	heldBack int
+	// lost are the mentions in a workspace nobody connected.
+	lost []chat.Inbound
+}
+
+func (c *talk) NotConnected(_ string, in chat.Inbound) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lost = append(c.lost, in)
 }
 
 func (c *talk) Allow(string, chat.Actor, string) bool { return !c.full }

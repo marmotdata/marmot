@@ -29,8 +29,10 @@ const (
 	// accountPerMinute and channelPerMinute bound what one chat account and one channel may send before the assistant is asked anything.
 	accountPerMinute = 20
 	channelPerMinute = 60
-	// hintEvery is how often one account is told the same thing about how to use the bot.
+	// hintEvery is how often one account nobody linked, or a workspace nobody connected, is told so.
 	hintEvery = 10 * time.Minute
+	// againEvery is how often someone Marmot knows is told the same reason again, so that asking again after a while is not met with silence.
+	againEvery = time.Minute
 	// openFor is how long a conversation without threads stays the one a message belongs to.
 	openFor = 12 * time.Hour
 	// replyWait bounds sending a short reply, rate limits included.
@@ -185,16 +187,48 @@ func (s *Service) Allow(connectionID string, from chat.Actor, channelID string) 
 // TooFast implements chatops.Conversation.
 func (s *Service) TooFast(connectionID string, in chat.Inbound) {
 	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
-	if err := s.hint(at, "fast", time.Minute, chat.Outgoing{Text: "You are sending messages quickly. Wait a minute and try again."}); err != nil {
+	if err := s.hint(at, "fast", againEvery, chat.Outgoing{Text: "Messages are coming too quickly, so I skipped this one. Try again in a minute."}); err != nil {
 		log.Debug().Err(err).Msg("Nobody was told to slow down in chat")
 	}
 }
 
-// Message implements chatops.Conversation. It finds out who asks and which conversation it belongs to, holds that conversation and leaves the answer to a turn of its own.
+// NotConnected implements chatops.Conversation. A bot can be added to places nobody at Marmot knows of, so each is told once in a while, whoever asks there.
+func (s *Service) NotConnected(connectionID string, in chat.Inbound) {
+	if !s.Allow(connectionID, in.Actor, in.Target.ChannelID) || !s.hints.due("place "+in.Actor.Provider+" "+in.Actor.WorkspaceID, hintEvery, s.now()) {
+		return
+	}
+	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
+	where := "workspace"
+	if in.Actor.Provider == chat.ProviderDiscord {
+		where = "server"
+	}
+	if err := s.say(at, "Your "+where+" is not connected to Marmot, so I cannot answer. Ask a Marmot administrator to connect it."); err != nil {
+		log.Debug().Err(err).Msg("Nobody was told that a chat workspace is not connected")
+	}
+}
+
+// Message implements chatops.Conversation. When Marmot fails, whoever asked is told, and the message is left for the platform to deliver again only when that fails as well.
 func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbound) error {
+	err := s.message(ctx, connectionID, in)
+	if err == nil || errors.Is(err, errClosed) || ctx.Err() != nil {
+		return err
+	}
+	log.Error().Err(err).Str("connection_id", connectionID).Msg("Taking in a chat message failed")
+	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
+	if !s.hints.due(at.account()+" failed", againEvery, s.now()) {
+		return nil
+	}
+	if serr := s.send(ctx, at, chat.Outgoing{Text: tryLater}); serr != nil {
+		return errors.Join(err, serr)
+	}
+	return nil
+}
+
+// message finds out who asks and which conversation it belongs to, holds that conversation and leaves the answer to a turn of its own.
+func (s *Service) message(ctx context.Context, connectionID string, in chat.Inbound) error {
 	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
 	now := s.now()
-	u, _, err := s.deps.Bots.LinkedUser(ctx, in.Actor)
+	u, may, err := s.deps.Bots.LinkedUser(ctx, in.Actor)
 	if errors.Is(err, chatops.ErrNotLinked) {
 		// Slack takes no command of an app in a thread, so what says to send one stands outside it
 		at.target.ThreadID, at.target.ReplyTo = "", ""
@@ -205,10 +239,8 @@ func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbo
 	}
 	who := audience{}
 	if !in.Direct {
-		if who, err = s.audience(ctx, connectionID, in.Target.ChannelID); errors.Is(err, errExternal) {
-			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, chat.Outgoing{Text: "People outside your company can read this channel, so Marmot does not answer here until whoever manages the team allows it in Marmot. Ask me in a direct message."})
-		} else if errors.Is(err, errNoAnswers) {
-			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, chat.Outgoing{Text: "Marmot does not answer in this channel. Ask me here in a direct message, or ask a Marmot administrator to connect the channel to a team."})
+		if who, err = s.audience(ctx, connectionID, in.Target.ChannelID); errors.Is(err, errNoAnswers) {
+			return s.hint(at, "channel "+in.Target.ChannelID, againEvery, s.noAnswers(ctx, connectionID, who.teamID, may, err))
 		}
 		if err != nil {
 			return err

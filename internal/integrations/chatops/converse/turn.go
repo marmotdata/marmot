@@ -38,8 +38,8 @@ type turn struct {
 	caller assistant.Caller
 	// quiet is set for a turn that decides on a change: its card says what became of it, and a message is posted only when there is more to say.
 	quiet bool
-	// cut is set once the answer says that it was interrupted.
-	cut bool
+	// mute is set when the answer could not be posted, and cut once it says that it was interrupted.
+	mute, cut bool
 	// bare is set where it is not known who reads the channel now, so that its messages keep nothing but how a change ended.
 	bare bool
 
@@ -84,6 +84,10 @@ func (t *turn) run(base context.Context, ask func(ctx context.Context, c assista
 		}
 		err = ask(ctx, c, t)
 		ended = s.now()
+	}
+	if t.mute && base.Err() == nil {
+		t.fail(base, cannotPost)
+		return
 	}
 	if err != nil && base.Err() == nil {
 		if text := refusal(err); text == tryLater {
@@ -151,6 +155,7 @@ func (t *turn) begin(ctx context.Context, conversationID string) {
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Warn().Err(chatops.Clean(t.creds, err)).Str("connection_id", t.at.connectionID).Msg("An answer could not be posted in chat")
+			t.mute = true
 		}
 		t.stop()
 		return
