@@ -1619,6 +1619,26 @@
 	"assistant_suggest_warehouse": "How do I connect my data warehouse?",
 	"assistant_suggestions_label": "Suggested questions",
 	"assistant_thinking": "Thinking",
+	"assistant_thread_read": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Read {formatted} message from this thread",
+				"countPlural=other": "Read {formatted} messages from this thread"
+			}
+		}
+	],
+	"assistant_thread_secrets": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Left out {formatted} message that may hold a secret",
+				"countPlural=other": "Left out {formatted} messages that may hold a secret"
+			}
+		}
+	],
 	"assistant_tool_fetch": "Read from the catalog",
 	"assistant_tool_get_lineage": "Traced lineage",
 	"assistant_tool_list_queryable_sources": "Listed the sources you can query",

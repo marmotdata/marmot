@@ -151,6 +151,7 @@ Each message sends the model:
 - your message and the conversation so far, including any change you undid;
 - your name, username and browser language, and the date;
 - the page you're on, unless you leave it out: its address and title and, in **Query**, the source and the SQL in the editor;
+- in Slack, the thread you mention Marmot in, and in Discord and Telegram the message you reply to: names, times and text, but no files;
 - the results of lookups, which can include rows from your data when it runs a query and what plugin tools read, such as log lines.
 
 With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them.
@@ -160,6 +161,7 @@ Your sign-in is never sent. Marmot also looks for credentials, such as private k
 | Where it finds one | What happens |
 | --- | --- |
 | In your message | The message is refused. It's neither sent nor saved, and it stays in the box for you to edit. |
+| In a chat thread | The whole message is left out, and Marmot is told that one was. |
 | In a lookup's result or the page you're on | The credential is replaced with `[redacted]` or `[redacted credential]` before the model sees it. |
 
 This check recognises common formats and can miss a credential in another form. It doesn't remove personal data. To keep rows away from the model, leave `assets:query` out of people's roles.
@@ -167,6 +169,8 @@ This check recognises common formats and can miss a credential in another form. 
 ## Conversations and privacy
 
 Marmot shows a conversation only to the person who had it. Administrators have no page or API that shows other people's conversations. Conversations are stored in Marmot's database, so anyone with direct access to the database can read them.
+
+When you mention Marmot in a Slack thread, it reads that thread and nothing else in the channel. If you mention it there again, it reads only what was written since. The words of the others in the thread, including people without a Marmot account, are kept with your conversation, which nobody else can open in Marmot, and they're deleted with it. They count as something to read, never as a request or an approval.
 
 A conversation keeps your messages, the answers, the results on query cards and the start of each lookup's result. By default, it's deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
 

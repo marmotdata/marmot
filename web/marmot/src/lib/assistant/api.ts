@@ -104,6 +104,8 @@ export interface MessageBody {
 	/** On a reply: the name of the connection that model was reached through. */
 	connection?: string;
 	page?: { path: string; title?: string };
+	/** On a message written in a chat thread: how many of the thread's messages were read with it, and how many were left out because they may hold a secret. */
+	thread?: { read: number; secrets?: number };
 	tool?: string;
 	label?: string;
 	status?: string;

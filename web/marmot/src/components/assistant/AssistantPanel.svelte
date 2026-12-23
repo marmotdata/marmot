@@ -13,6 +13,7 @@
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 	import QueryCard from './QueryCard.svelte';
 	import { daysFromToday, formatStamp } from '#lib/assistant/stamps.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
@@ -33,6 +34,7 @@
 		type Action,
 		type Conversation,
 		type Message,
+		type MessageBody,
 		type QueryCard as QueryCardBody
 	} from '#lib/assistant/api.ts';
 
@@ -262,6 +264,20 @@
 		basis: msg.body.basis,
 		superseded: msg.body.superseded
 	});
+
+	// What was read along with a message from a chat platform, on one line
+	const threadLine = (thread: MessageBody['thread']) =>
+		[
+			thread?.read &&
+				m.assistant_thread_read({ count: thread.read, formatted: formatNumber(thread.read) }),
+			thread?.secrets &&
+				m.assistant_thread_secrets({
+					count: thread.secrets,
+					formatted: formatNumber(thread.secrets)
+				})
+		]
+			.filter(Boolean)
+			.join('. ');
 
 	// "qwen3:8b · Local Ollama", or the model alone when its connection has no other name
 	const modelLine = (model: string | undefined, connection: string | undefined) =>
@@ -553,6 +569,11 @@
 				{@const msg = row.msg}
 				{#if msg.role === 'user'}
 					<mm-chat-message from="person">{msg.body.text}</mm-chat-message>
+					{#if threadLine(msg.body.thread)}
+						<mm-text variant="caption" tone="secondary" block>
+							{threadLine(msg.body.thread)}
+						</mm-text>
+					{/if}
 				{:else if msg.role === 'assistant' && msg.body.text?.trim()}
 					<mm-chat-message from="agent" author={m.assistant_name()}>
 						{#each renderReplyParts(msg.body.text ?? '') as part, i (i)}
