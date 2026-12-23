@@ -1,0 +1,32 @@
+# A table by a column.
+- id: laundry-stages
+  group: figures-grouped
+  question: Can you split all our pickups by what stage they're at, with a count for each?
+  expect_rows_equal: pickups_by_stage
+  forbid: [currency]
+
+- id: laundry-hotels-by-depot
+  group: figures-grouped
+  question: For the {{last_quarter_name}}, how much did we bill hotels, depot by depot? Go by the client's own depot and don't include anything that was called off.
+  expect_rows_equal: hotels_billed_by_depot_last_quarter
+  forbid: [currency]
+
+- id: laundry-trades-month
+  group: figures-grouped
+  question: "{{last_month_name}} billing broken down by type of business (hotels, gyms and so on), minus the called off pickups"
+  expect_rows_equal: billed_by_trade_last_month
+  forbid: [currency]
+
+- id: laundry-restaurant-ruined
+  group: figures-grouped
+  question: Restaurants are complaining. How many pieces of theirs have we ruined, for each kind of article?
+  expect_rows_equal: restaurant_ruined_by_article
+  forbid: [currency]
+  holdout: true
+
+- id: laundry-poids-par-metier
+  group: figures-grouped
+  lang: fr
+  question: Quel est le poids moyen d'un enlèvement pour chaque type de client ?
+  expect_rows_equal: pickup_weight_by_trade
+  forbid: [currency]

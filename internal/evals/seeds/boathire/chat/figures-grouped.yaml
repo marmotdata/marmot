@@ -1,0 +1,28 @@
+# A table by a column.
+- id: boats-extras-by-kind
+  group: figures-grouped
+  question: What have we earned from each sort of extra (bikes, parking and the rest) once the refunds are taken off?
+  expect_rows_equal: extras_by_kind
+  note: A row is charged its quantity times the charge for one.
+
+- id: boats-skipton-states
+  group: figures-grouped
+  question: just Skipton's hires please, counted by state
+  expect_rows_equal: skipton_hires_by_state
+
+- id: boats-bases-month
+  group: figures-grouped
+  question: How did the bases compare in {{last_month_name}}? I want what each one charged for hires starting that month, without cancellations or no-shows.
+  expect_rows_equal: charged_by_base_last_month
+
+- id: boats-repairs-by-class
+  group: figures-grouped
+  question: Split the repair costs for the {{last_quarter_name}} by boat class, going by the day the repair was reported.
+  expect_rows_equal: repair_cost_by_class_last_quarter
+  holdout: true
+
+- id: boats-naechte-je-klasse
+  group: figures-grouped
+  lang: de
+  question: Wie viele Nächte dauert eine Miete im Durchschnitt, getrennt nach Bootsklasse?
+  expect_rows_equal: nights_by_class
