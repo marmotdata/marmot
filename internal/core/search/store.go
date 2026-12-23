@@ -286,9 +286,10 @@ func (r *PostgresRepository) buildPrefixSearchQuery(searchQuery string, filter F
 	paramCount := 0
 
 	// Add search query parameter
+	match, arg := textMatch(searchQuery)
 	paramCount++
 	queryParam := paramCount
-	params = append(params, strings.ToLower(searchQuery))
+	params = append(params, arg)
 
 	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, paramCount)
 
@@ -313,11 +314,11 @@ func (r *PostgresRepository) buildPrefixSearchQuery(searchQuery string, filter F
 			END::real as rank,
 			updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
 		FROM search_index%s
-		WHERE (lower(name) = $%d OR lower(name) LIKE $%d || '%%')
+		WHERE %s
 		%s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, queryParam, popularJoin(filter.Sort), queryParam, queryParam, whereSQL, orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
+	`, queryParam, popularJoin(filter.Sort), match, whereSQL, orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
 
 	return sqlQuery, params
 }
@@ -328,9 +329,10 @@ func (r *PostgresRepository) buildFuzzySearchQuery(searchQuery string, filter Fi
 	paramCount := 0
 
 	// Add search query parameter
+	match, arg := textMatch(searchQuery)
 	paramCount++
 	queryParam := paramCount
-	params = append(params, searchQuery)
+	params = append(params, arg)
 
 	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, paramCount)
 
@@ -350,11 +352,11 @@ func (r *PostgresRepository) buildFuzzySearchQuery(searchQuery string, filter Fi
 		       (word_similarity($%d, name) * 100.0)::real as rank,
 		       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
 		FROM search_index%s
-		WHERE name %%> $%d
+		WHERE %s
 		%s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, queryParam, popularJoin(filter.Sort), queryParam, whereSQL, orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
+	`, queryParam, popularJoin(filter.Sort), match, whereSQL, orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
 
 	return sqlQuery, params
 }
@@ -364,7 +366,8 @@ func (r *PostgresRepository) buildFullTextSearchQuery(searchQuery string, filter
 	var params []interface{}
 	paramCount := 0
 
-	tsFunc, tsArg := fullTextQuery(searchQuery)
+	match, tsArg := textMatch(searchQuery)
+	tsFunc, _ := fullTextQuery(searchQuery)
 	paramCount++
 	queryParam := paramCount
 	params = append(params, tsArg)
@@ -390,9 +393,9 @@ func (r *PostgresRepository) buildFullTextSearchQuery(searchQuery string, filter
 			SELECT entity_id, type, name, description, url_path, search_text,
 			       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
 			FROM search_index
-			WHERE search_text @@ %s('english', $%d)
+			WHERE %s
 			%s
-			LIMIT 1000
+			LIMIT %d
 		)
 		SELECT
 			type, entity_id, name, description, url_path,
@@ -401,9 +404,21 @@ func (r *PostgresRepository) buildFullTextSearchQuery(searchQuery string, filter
 		FROM candidates%s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, tsFunc, queryParam, whereSQL, tsFunc, queryParam, popularJoin(filter.Sort), orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
+	`, match, whereSQL, structuredResultWindow, tsFunc, queryParam, popularJoin(filter.Sort), orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
 
 	return sqlQuery, params
+}
+
+// textMatch is the condition a row meets to match a search's text, with the text as its $1, and what to pass for it. The list of results and its counts both use it, so they never disagree about what matched.
+func textMatch(searchQuery string) (condition string, arg any) {
+	switch classifyQuery(searchQuery) {
+	case queryTypePrefix:
+		return "(lower(name) = $1 OR lower(name) LIKE $1 || '%')", strings.ToLower(searchQuery)
+	case queryTypeFuzzy:
+		return "name %> $1", searchQuery
+	}
+	fn, text := fullTextQuery(searchQuery)
+	return "search_text @@ " + fn + "('english', $1)", text
 }
 
 // fullTextQuery picks the tsquery function for a full-text search. A plain
@@ -563,42 +578,16 @@ func (r *PostgresRepository) scanSearchResults(rows pgx.Rows) ([]*Result, error)
 	return results, nil
 }
 
-// structuredResultWindow is how many rows a filter-only listing considers before sorting and paging, which keeps unindexed filters bounded.
+// structuredResultWindow is how many rows a filter-only listing or a full-text search considers before sorting and paging, which keeps unindexed filters and common words bounded.
 const structuredResultWindow = 1000
 
-// buildFacets computes facet counts.
-// For search queries with text, we skip facet computation entirely (too expensive).
-// Facets are only computed for listing queries (no search text).
+// buildFacetsParallel counts what a search matches, in all and by kind, type, provider, tag and owner. A search with text or filters in its query counts within the window of rows its results are paged from, so counting stays as bounded as listing.
 func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query) (*Facets, int, error) {
-	facets := &Facets{
-		Types:      make(map[ResultType]int),
-		AssetTypes: []FacetValue{},
-		Providers:  []FacetValue{},
-		Tags:       []FacetValue{},
-		Owners:     []OwnerFacetValue{},
+	if strings.TrimSpace(searchQuery) != "" || parsedQuery != nil && parsedQuery.HasStructuredFilters() {
+		return r.buildWindowFacets(ctx, searchQuery, filter, parsedQuery)
 	}
 
-	// For search queries, skip expensive facet computation
-	// The search results themselves provide the filtering - facets aren't needed
-	if searchQuery != "" {
-		return facets, 0, nil
-	}
-
-	// Filter-only queries (such as @term or @type with no search text) are cheap to count, and without a total the UI cannot page past the first page. The count stops at the same 1000-row window the listing query pages through.
-	if parsedQuery != nil && parsedQuery.HasStructuredFilters() {
-		whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, nil, 0)
-		whereSQL := ""
-		if len(whereClauses) > 0 {
-			whereSQL = "WHERE " + strings.Join(whereClauses, " AND ")
-		}
-		var total int
-		countQuery := fmt.Sprintf(`SELECT count(*) FROM (SELECT 1 FROM search_index %s LIMIT %d) matches`, whereSQL, structuredResultWindow)
-		if err := r.db.QueryRow(ctx, countQuery, params...).Scan(&total); err != nil {
-			return facets, 0, nil
-		}
-		r.addOwnerFacets(ctx, facets, whereSQL, params, structuredResultWindow)
-		return facets, total, nil
-	}
+	facets := emptyFacets()
 
 	baseWhere, baseParams := r.buildListingFacetWhereClause(filter)
 
@@ -668,6 +657,66 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		return facets, total, nil
 	}
 
+	return facets, total, nil
+}
+
+// buildWindowFacets counts the first structuredResultWindow rows that match a search's text and filters. The owner facet is best effort, as it is for a listing.
+func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query) (*Facets, int, error) {
+	facets := emptyFacets()
+	var conditions []string
+	var params []interface{}
+	if strings.TrimSpace(searchQuery) != "" {
+		match, arg := textMatch(searchQuery)
+		conditions, params = append(conditions, match), append(params, arg)
+	}
+	filters, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
+	conditions = append(conditions, filters...)
+	whereSQL := ""
+	if len(conditions) > 0 {
+		whereSQL = "WHERE " + strings.Join(conditions, " AND ")
+	}
+	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+		WITH matches AS (
+			SELECT type, asset_type, providers, tags FROM search_index %s LIMIT %d
+		)
+		SELECT 'kind', type, COUNT(*) FROM matches GROUP BY type
+		UNION ALL
+		SELECT 'type', asset_type, COUNT(*) FROM matches WHERE type = 'asset' AND asset_type IS NOT NULL GROUP BY asset_type
+		UNION ALL
+		SELECT 'provider', p, COUNT(*) FROM matches, unnest(providers) p WHERE type = 'asset' GROUP BY p
+		UNION ALL
+		SELECT 'tag', t, COUNT(*) FROM matches, unnest(tags) t GROUP BY t
+		ORDER BY 3 DESC, 2 ASC`, whereSQL, structuredResultWindow), params...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("counting matches: %w", err)
+	}
+	defer rows.Close()
+	total := 0
+	for rows.Next() {
+		var dimension string
+		var v FacetValue
+		if err := rows.Scan(&dimension, &v.Value, &v.Count); err != nil {
+			return nil, 0, fmt.Errorf("scanning a count of matches: %w", err)
+		}
+		switch dimension {
+		case "kind":
+			facets.Types[ResultType(v.Value)] = v.Count
+			total += v.Count
+		case "type":
+			facets.AssetTypes = append(facets.AssetTypes, v)
+		case "provider":
+			facets.Providers = append(facets.Providers, v)
+		case "tag":
+			facets.Tags = append(facets.Tags, v)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("reading the counts of matches: %w", err)
+	}
+	facets.AssetTypes = facets.AssetTypes[:min(len(facets.AssetTypes), maxFacetResults)]
+	facets.Providers = facets.Providers[:min(len(facets.Providers), maxFacetResults)]
+	facets.Tags = facets.Tags[:min(len(facets.Tags), maxFacetResults)]
+	r.addOwnerFacets(ctx, facets, whereSQL, params, structuredResultWindow)
 	return facets, total, nil
 }
 

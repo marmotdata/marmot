@@ -139,7 +139,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, response)
 }
 
-// matchedCount is how many results a search found for its metrics: text searches skip the count and report a total of zero, so the page's results and offset stand in for it and a page past the end of a matching search is not counted as empty.
+// matchedCount is how many results a search found for its metrics: a total never covers more than the rows a search considers, so a page of results past it still counts and a page past the end of a matching search is not counted as empty.
 func matchedCount(response *search.Response) int {
 	return max(response.Total, response.Offset+len(response.Results))
 }
