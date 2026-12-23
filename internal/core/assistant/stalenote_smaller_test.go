@@ -84,3 +84,14 @@ func TestATableThatEndedIsRemarkedOnHoweverItIsCounted(t *testing.T) {
 		})
 	}
 }
+
+// Only the newest date of the column itself says how far a table reaches, not a later date that was read beside it.
+func TestALaterDateBesideTheNewestDoesNotSayTheTableReachesThePeriod(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	note, _ := readTurnAt(now, honeyTables(), "How many jars did we sell in November?",
+		ranQuery{"SELECT max(sold_on) AS sold, max(best_before) AS best FROM jars", [][]string{{"sold", "best"}, {"2026-06-30", "2027-05-01"}}},
+		ranQuery{"SELECT count(*) AS n FROM jars WHERE sold_on >= '2026-11-01' AND sold_on < '2026-12-01'", one("n", "0")})
+	if !strings.Contains(note, "Nothing was found for") {
+		t.Errorf("not remarked on: %q", note)
+	}
+}
