@@ -65,6 +65,7 @@
 		reauth_required: m.assistant_error_reauth_required,
 		action_closed: m.assistant_error_action_closed,
 		not_found: m.assistant_error_not_found,
+		link_missing: m.assistant_error_link_missing,
 		invalid: m.assistant_error_invalid,
 		own_sign_in_required: m.assistant_error_own_sign_in_required,
 		model_busy: m.assistant_error_model_busy,

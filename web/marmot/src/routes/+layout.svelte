@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '#lib/icon-bundle.ts';
 	import '#lib/mm/index.ts';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import '../app.css';
 	import { page } from '$app/state';
 	import { auth, isAnonymousMode } from '#lib/stores/auth.ts';
@@ -20,6 +20,7 @@
 	import { encryptionConfigured, allowUnencrypted } from '#lib/stores/encryption.ts';
 	import { fetchApi } from '#lib/api.ts';
 	import { recordView, viewedItem } from '#lib/home/api.ts';
+	import { toasts } from '#lib/stores/toast.ts';
 	import { chrome, mmIcon, type Crumb } from '#lib/mm/index.ts';
 	import Banner from '#lib/components/Banner.svelte';
 	import PluginAdvisoryBanner from '#lib/components/PluginAdvisoryBanner.svelte';
@@ -27,6 +28,7 @@
 	import AssistantPanel from '#components/assistant/AssistantPanel.svelte';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
+	import { keepLink, takeLink, withoutLink } from '#lib/assistant/link.ts';
 	import ToastContainer from '#components/ui/ToastContainer.svelte';
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import { addedSearchKind } from '#components/query/catalogSearch.ts';
@@ -473,6 +475,25 @@
 	$effect(() => {
 		if (browser && $auth && !bare) assistant.check();
 	});
+
+	// A link to a conversation, such as one from chat, opens it in Marmot's panel once its person is signed in
+	$effect(() => {
+		if (!browser) return;
+		const linked = page.url.searchParams.has('ask');
+		if (linked) keepLink(page.url.searchParams.get('ask'));
+		if (!$auth || bare) return;
+		const id = takeLink();
+		if (linked) goto(resolve(withoutLink(page.url) as '/'), { replace: true, reset: false });
+		if (id) untrack(() => openLinked(id));
+	});
+
+	async function openLinked(id: string) {
+		const opened = await assistant.openLinked(id);
+		// The session had ended, so the link waits for the next sign-in
+		if (!$auth) keepLink(id);
+		else if (!opened) toasts.error(m.assistant_error_link_missing());
+	}
+
 	let dockWidth = $state(0);
 	const askable = $derived(!!$auth && !bare && assistant.offered);
 

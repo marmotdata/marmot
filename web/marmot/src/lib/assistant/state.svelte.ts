@@ -155,6 +155,25 @@ class AssistantState {
 		await this.load(id).catch((err) => this.fail(err));
 	}
 
+	/** Opens the panel on the conversation a link names, such as one from chat. One that is gone or someone else's gets the same words, and leaves what was open. Returns false when this instance has no Marmot to open it in. */
+	async openLinked(id: string): Promise<boolean> {
+		await this.check();
+		if (!this.offered) return false;
+		this.open = true;
+		this.view = 'chat';
+		if (this.ready || isNoModelReason(this.availability)) {
+			try {
+				await this.load(id);
+			} catch (err) {
+				const missing =
+					err instanceof AssistantError && (err.code === 'not_found' || err.code === 'invalid');
+				this.fail(missing ? new AssistantError('link_missing') : err);
+			}
+		}
+		this.save();
+		return true;
+	}
+
 	async loadHistory(): Promise<void> {
 		this.view = 'history';
 		this.clearError();

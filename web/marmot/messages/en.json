@@ -1503,6 +1503,7 @@
 	"assistant_error_failed": "Marmot couldn't answer. Try again.",
 	"assistant_error_invalid": "That message can't be sent.",
 	"assistant_error_limit_reached": "Marmot has reached this instance's limit for now. Try again later.",
+	"assistant_error_link_missing": "That conversation isn't here. It was deleted, or it is someone else's.",
 	"assistant_error_model_busy": "Marmot is busy. Try again in a minute.",
 	"assistant_error_model_busy_hours": [
 		{
