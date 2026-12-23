@@ -1068,25 +1068,31 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		hold := check != nil && !called && !nudged || first.text != ""
 		fitResults(chat, state.nonce, overhead+turnTokens(turn), conn.ContextTokens)
 		var written strings.Builder
-		shown, g := 0, gate{review: rv}
-		show := func(to int) {
-			if to > shown {
-				sink.Event("text", map[string]string{"text": written.String()[shown:to]})
-				shown = to
+		shown, g := "", gate{review: rv}
+		show := func(text string) {
+			if strings.HasPrefix(shown, text) {
+				return
 			}
+			if !strings.HasPrefix(text, shown) {
+				// Its start turned out to be the model's reasoning, whose opening tag never came
+				sink.Event("retract", map[string]string{})
+				shown = ""
+			}
+			sink.Event("text", map[string]string{"text": text[len(shown):]})
+			shown = text
 		}
 		// What the person read of a reply that broke off is taken back when the reply is asked for again
 		takeBack := func() {
-			if shown > 0 {
+			if shown != "" {
 				sink.Event("retract", map[string]string{})
 			}
 			written.Reset()
-			shown, g = 0, gate{review: rv}
+			shown, g = "", gate{review: rv}
 		}
 		reply, err := chat.Send(llm.WithTakeBack(ctx, takeBack), turn, func(t string) {
 			written.WriteString(t)
 			if !hold {
-				show(g.clear(written.String()))
+				show(rv.showable(written.String()[:g.clear(written.String())]))
 			}
 		})
 		if spent := (llm.TokenUsage{}).Plus(llm.Broken(err)...); spent != (llm.TokenUsage{}) {
@@ -1160,7 +1166,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		if err != nil && !garbled && ctx.Err() == nil && llm.UnreadableCall(err) {
 			// Sent the same again it writes the same, so it is told
 			garbled = true
-			if !hold && shown > 0 {
+			if !hold && shown != "" {
 				sink.Event("retract", map[string]string{})
 			}
 			turn.Text = slices.Concat(note(llm.CallAgain), turn.Text)
@@ -1172,9 +1178,9 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				status = "cancelled"
 			}
 			log.Warn().Err(err).Str("conversation", convID).Msg("Assistant turn failed")
-			if shown > 0 && !errors.Is(ctx.Err(), context.Canceled) {
+			if shown != "" && !errors.Is(ctx.Err(), context.Canceled) {
 				// The start of an answer that never came is not kept, so it does not stay on screen either
-				shown = 0
+				shown = ""
 				sink.Event("retract", map[string]string{})
 			}
 			// The turn the model did not answer is not in its history, so what it owed goes back to being held for the next message.
@@ -1186,8 +1192,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			switch {
 			case errors.Is(ctx.Err(), context.Canceled):
 				// The person stopped it, so what they had read of it stays and nothing went wrong
-				partial := written.String()[:shown]
-				if text := strings.TrimSpace(withAddress(sanitize(ownLinks(partial, s.address)), s.address)); text != "" && !leakedToolCall(partial) {
+				if text := strings.TrimSpace(withAddress(sanitize(ownLinks(shown, s.address)), s.address)); text != "" {
 					if _, serr := s.store.addMessage(saveCtx, convID, "assistant", said(text, true), s.now()); serr != nil {
 						log.Warn().Err(serr).Str("conversation", convID).Msg("Could not keep a stopped answer")
 					}
@@ -1231,7 +1236,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			worded, _ = resolveWorded(s.docs, label, dest, rows.docsRead)
 		}
 		// What the model wrote before a tool call it wrote out as text is still its answer. The docs write https://<your-marmot-server> for Marmot's address, and models copy it: the person gets their own
-		text := strings.TrimSpace(withAddress(sanitize(ownLinks(body, s.address)), s.address))
+		text := strings.TrimSpace(withAddress(rv.withoutLastTools(sanitize(ownLinks(body, s.address))), s.address))
 		if worded.docs != nil && !strings.Contains(text, worded.docs.URL) {
 			text = strings.TrimSpace(text + "\n\n[" + strings.Trim(worded.docs.Title, "[]") + "](" + worded.docs.URL + ")")
 		}
@@ -1365,7 +1370,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			if hold {
 				sink.Event("text", map[string]string{"text": body["text"]})
 			} else {
-				show(written.Len())
+				show(rv.withoutLastTools(withoutLeaks(written.String())))
 				if line := strings.TrimPrefix(body["text"], text); line != "" {
 					sink.Event("text", map[string]string{"text": line})
 				}

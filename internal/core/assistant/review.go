@@ -31,6 +31,8 @@ type review struct {
 	read *evidence
 	// asked is what the person wrote, empty in a turn that carries on after a decision.
 	asked string
+	// called are the tools the turn called.
+	called []string
 	// aboutData is set when the message asks for something query_data may answer, and queried once a query was tried in the conversation.
 	aboutData, queried bool
 	// canQuery reports whether there is a query_data to call.
@@ -379,6 +381,7 @@ func withoutLines(text string, parts []string) string {
 
 // ran notes a tool call that ran and what it returned.
 func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
+	r.called = append(r.called, call.Name)
 	switch {
 	case call.Name == "query_data" && result.IsError:
 		// Its error may quote the statement, whose numbers are the model's own

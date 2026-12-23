@@ -25,7 +25,6 @@
 	import {
 		renderReply,
 		renderReplyParts,
-		withoutLeaks,
 		withoutLinksTo,
 		withoutNavigateLine
 	} from '#lib/assistant/render.ts';
@@ -206,8 +205,8 @@
 		return { messages, waiting };
 	});
 
-	// A reply still streaming, without any tool-call markup the model wrote out as text
-	const streamed = $derived(renderReply(withoutNavigateLine(withoutLeaks(assistant.streaming))));
+	// A reply still streaming. The server holds back what the kept answer will not have (internal/core/assistant/showable.go)
+	const streamed = $derived(renderReply(withoutNavigateLine(assistant.streaming)));
 
 	// Steps of one kind in a row become one line that opens to show each
 	function grouped(messages: Message[]): Row[] {

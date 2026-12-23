@@ -506,27 +506,41 @@ func (c *selfCheck) nudge(leaked bool) string {
 }
 
 // assistantTools are the names of every tool the assistant offers, as a regexp alternation.
-const assistantTools = `search|fetch|get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|navigate|show_items|discover_link|search_docs|read_docs_page|draft_agent`
+const assistantTools = plainTools + `|` + ourTools
+
+const (
+	// plainTools have a name that could be somebody's table or column, or a word of an answer.
+	plainTools = `search|fetch|navigate`
+	ourTools   = `get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|show_items|discover_link|search_docs|read_docs_page|draft_agent`
+	// callOpens is what stands between a tool's name and its first field in a call written as text.
+	callOpens = "[*_`]*\\s*(?:(?:```)?json\\s*)?(?:\\(\\s*\\{?|\\{)\\s*[\"']?"
+	// plainFields are the fields of the plain tools.
+	plainFields = `(?:query|q|kinds?|types?|providers?|tags?|owner|limit|cursor|ids?|path|label)`
+)
 
 // ownItem is one of Marmot's tools or operations in a list, with what the model says of it in brackets, when that has no figure in it. ownName is a tool whose name cannot be somebody's own word, as search can: it is in code marks or is made of several words.
 const (
 	ownRemark = `(?:[ \t]*\([^\n0-9]*?\))?`
 	ownItem   = "`?(?:" + assistantTools + "|(?:get|post|put|patch|delete)[A-Z][A-Za-z]+)\\b`?" + ownRemark
-	ownName   = "(?:`(?:" + assistantTools + ")`|(?:get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|show_items|discover_link|search_docs|read_docs_page|draft_agent)\\b)" + ownRemark
+	ownName   = "(?:`(?:" + assistantTools + ")`|(?:" + ourTools + ")\\b)" + ownRemark
 )
 
 var (
 	// toolCallText matches a bare call to one of the tools followed by JSON at the start of a reply, written as text instead of made.
 	toolCallText = regexp.MustCompile(`^\s*<?(?:` + assistantTools + `)\b[^\n]*\{`)
 	// toolMarkup matches the chat or tool-call markup a model leaks into its text anywhere: gpt-oss's harmony tokens ("<|channel|>commentary to=functions.search"), a tool written as a tag ("<show_items items=...] />"), and chat or tool tags such as </assistant> or <tool_call>.
-	// toolCallFunc matches a tool written as a function call at the start of a line, as Qwen wrote .navigate(path="/pipelines/new?plugin=kafka", label="Add Kafka").
-	toolCallFunc = regexp.MustCompile(`(?m)^\s*\.?(?:` + assistantTools + `)\s*\(\s*[a-z_]+\s*[=:]`)
+	// toolCallFunc matches a tool written as a function call at the start of a line, as Qwen wrote .navigate(path="/pipelines/new?plugin=kafka", label="Add Kafka"), or with its input as JSON after its name, as in navigate({"label": …}) and search {"query": …}. A name that could be somebody's own, as in JavaScript's fetch({url: …}) or a column fetch (type: date), counts with a field of the tool's alone that has a quoted value or a list. The group is a call further on in a line, which is no value of somebody's own code.
+	toolCallFunc = regexp.MustCompile(`(?m)^[ \t>\[*_.-]*(?:functions\.)?(?:` +
+		`(?:` + plainTools + `)[*_` + "`" + `]*(?:\(\s*` + plainFields + `\s*[=:]|:?\s*(?:(?:` + "```" + `)?json\s*)?(?:\(\s*)?\{\s*["']` + plainFields + `["']\s*:)\s*["'\[{]` +
+		`|navigate[*_` + "`" + `]*\s*\(?\s*\{\s*(?:path|label)\s*:\s*["']` +
+		`|(?:` + ourTools + `)(?:` + callOpens + `[A-Za-z_]+["']?\s*[=:]|[*_` + "`" + `]*(?:\(["'\[{]|\s*\(?\s*[\[{])))` +
+		`|(?:^|[^=\s]\s+|[^\w` + "`" + `=\s])((?:` + ourTools + `)\(\s*[a-z_]+\s*=\s*["'\[{])`)
 	// leakedPath is the page a navigate written out names, as path="/plugins" or path: '/plugins'.
-	leakedPath  = regexp.MustCompile(`(?i)\bpath\s*[=:]\s*["']([^"'\s]+)["']`)
-	leakedLabel = regexp.MustCompile(`(?i)\blabel\s*[=:]\s*["']([^"'\n]{1,60})["']`)
-	toolMarkup  = regexp.MustCompile(`(?i)to=functions\.|<\|[a-z_]*\|?>|</?\s*(?:` + assistantTools + `|assistant|user|system|tool|tools|tool_call|tool_calls|tool_use|tool_result|function|functions|function_call|function_calls|invoke|parameter|antml:[a-z_]+|im_start|im_end|start_of_turn|end_of_turn)\b`)
+	leakedPath  = regexp.MustCompile(`(?i)\bpath["']?\s*[=:]\s*["']([^"'\s]+)["']`)
+	leakedLabel = regexp.MustCompile(`(?i)\blabel["']?\s*[=:]\s*["']([^"'\n]{1,60})["']`)
+	toolMarkup  = regexp.MustCompile(`(?i)(?:<commentary\s+)?to=functions\.|<\|[a-z_]*\|?>|</?\s*(?:` + assistantTools + `|assistant|user|system|tool|tools|tool_call|tool_calls|tool_use|tool_result|function|functions|function_call|function_calls|invoke|parameter|antml:[a-z_]+|im_start|im_end|start_of_turn|end_of_turn)\b`)
 	// foreignCall matches the tool-call markup of other model families, which a gateway can pass through as text: DeepSeek's ｜DSML｜ and <｜ tokens, Mistral's [TOOL_CALLS], and a call written as a bare JSON object.
-	foreignCall = regexp.MustCompile(`｜DSML｜|<｜|\[TOOL_CALLS\]|\{\s*"(?:name|tool|function)"\s*:\s*"[a-z_]+"\s*,\s*"(?:arguments|input|parameters)"\s*:`)
+	foreignCall = regexp.MustCompile(`｜DSML｜|<｜|\[TOOL_CALLS\]|\{\s*"(?:name|tool|function)"\s*:\s*"[a-z_]+"\s*,\s*"(?:arguments|input|parameters)"\s*:|\{\s*"type"\s*:\s*"function"\s*,\s*"name"\s*:\s*"[a-z_]+"\s*,\s*"(?:arguments|input|parameters)"\s*:\s*["{]`)
 	// reasoningBlock is a model's reasoning written into its reply, whole; reasoningEnd is the close of one whose opening the gateway dropped, everything before which is reasoning too.
 	reasoningBlock = regexp.MustCompile(`(?is)<(think|thinking|reasoning|analysis)\b[^>]*>.*?</(?:think|thinking|reasoning|analysis)\s*>`)
 	reasoningEnd   = regexp.MustCompile(`(?is)^.*</(?:think|thinking|reasoning|analysis)\s*>`)
@@ -580,23 +594,50 @@ func leakedNavigate(text string) (path, label string, ok bool) {
 
 // withoutLeaks is text cut where leaked tool or chat markup starts, which is never meant for the person: the prose before it is the answer. A list of Marmot's own tools goes too, and what follows it stays.
 func withoutLeaks(text string) string {
-	text = reasoningBlock.ReplaceAllString(text, "")
-	text = strings.TrimLeft(reasoningEnd.ReplaceAllString(text, ""), " \t\r\n")
+	if strings.Contains(text, "</") {
+		text = reasoningBlock.ReplaceAllString(text, "")
+		text = reasoningEnd.ReplaceAllString(text, "")
+	}
+	text = strings.TrimLeft(text, " \t\r\n")
 	if toolCallText.MatchString(text) {
 		return ""
 	}
 	cut := -1
-	for _, re := range []*regexp.Regexp{toolMarkup, toolCallFunc, foreignCall, reasoningOpen} {
-		if loc := re.FindStringIndex(text); loc != nil && (cut < 0 || loc[0] < cut) {
-			cut = loc[0]
+	// It is read again with every piece of a reply that streams, so each pattern runs only where there is a sign it can match
+	for signs, re := range map[string]*regexp.Regexp{"<=": toolMarkup, "({": toolCallFunc, "{｜[": foreignCall, "<": reasoningOpen} {
+		if !strings.ContainsAny(text, signs) {
+			continue
+		}
+		loc := re.FindStringSubmatchIndex(text)
+		if loc == nil {
+			continue
+		}
+		at := loc[0]
+		if len(loc) > 2 && loc[2] >= 0 {
+			at = loc[2]
+		}
+		if cut < 0 || at < cut {
+			cut = at
 		}
 	}
 	if cut >= 0 {
-		text = strings.TrimRight(text[:cut], " \t\r\n")
+		before := strings.TrimRight(text[:cut], " \t\r\n")
+		// What follows a code block with a call in it is said to the person again
+		if out := withoutOpenFence(before); out != before {
+			if end := closedFence.FindStringIndex(text[cut:]); end != nil {
+				if after := strings.TrimSpace(text[cut+end[1]:]); after != "" {
+					return withoutLeaks(out + "\n\n" + after)
+				}
+			}
+			before = out
+		}
+		text = before
 	}
 	// Someone who asks which tools were used gets the list
-	if left := strings.TrimSpace(ownList.ReplaceAllString(text, "")); left != "" && ownList.MatchString(text) {
-		return left
+	if strings.Contains(text, " used") || strings.Contains(text, " may fit") {
+		if left := strings.TrimSpace(ownList.ReplaceAllString(text, "")); left != "" && ownList.MatchString(text) {
+			return left
+		}
 	}
 	return text
 }
