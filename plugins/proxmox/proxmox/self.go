@@ -24,15 +24,14 @@ var guestVolume = regexp.MustCompile(`(?:vm|subvol)-{1,2}(\d+)-{1,2}disk`)
 
 // thisMachine is a variable so that tests can put Marmot elsewhere.
 var thisMachine = func() machine {
-	if runtime.GOARCH != "amd64" {
-		// Proxmox VE runs on nothing else.
-		return machine{}
-	}
 	read := func(path string) string {
 		data, _ := os.ReadFile(path)
 		return string(data)
 	}
-	return seeMachine(read("/proc/cpuinfo"), read("/proc/sys/kernel/osrelease"), read("/sys/devices/system/cpu/present"), read("/proc/self/mountinfo"), ownMACs())
+	m := seeMachine(read("/proc/cpuinfo"), read("/proc/sys/kernel/osrelease"), read("/sys/devices/system/cpu/present"), read("/proc/self/mountinfo"), ownMACs())
+	// Only x86 processors tell a virtual machine from a real one.
+	m.maybeVM = m.maybeVM || runtime.GOARCH != "amd64"
+	return m
 }
 
 func seeMachine(cpuinfo, kernel, cpus, mounts string, macs []string) machine {
@@ -84,9 +83,9 @@ func countCPUs(text string) int {
 	return n
 }
 
-// isIn says whether Marmot runs in a guest: surely, or perhaps when nothing rules it out.
-func (m machine) isIn(g *resource, conf *guestConfig) (surely, perhaps bool) {
-	if g.Status == "stopped" {
+// isIn says whether Marmot runs in a guest with this state: surely, or perhaps when nothing rules it out.
+func (m machine) isIn(g *resource, conf *guestConfig, status string) (surely, perhaps bool) {
+	if status == "stopped" {
 		return false, false
 	}
 	if slices.ContainsFunc(conf.macs, func(mac string) bool { return slices.Contains(m.macs, mac) }) {
@@ -98,8 +97,7 @@ func (m machine) isIn(g *resource, conf *guestConfig) (surely, perhaps bool) {
 		}
 		return false, m.maybeContainer
 	}
-	// A machine whose processors can be changed while it runs may show any number of them.
-	sameCPUs := m.cpus == 0 || conf.VCPUs > 0 || strings.Contains(conf.Hotplug, "cpu") || conf.Hotplug == "1" || m.cpus == max(int(conf.Cores), 1)*max(int(conf.Sockets), 1)
-	// In a container on Proxmox itself, its kernel and not the guest's is seen.
-	return false, m.container == "" && m.maybeVM && sameCPUs
+	// Marmot can be in a smaller machine inside the guest but never sees more processors than the guest has, unless those can be changed while it runs.
+	fits := m.cpus == 0 || conf.VCPUs > 0 || strings.Contains(conf.Hotplug, "cpu") || conf.Hotplug == "1" || m.cpus <= max(int(conf.Cores), 1)*max(int(conf.Sockets), 1)
+	return false, m.maybeVM && fits
 }

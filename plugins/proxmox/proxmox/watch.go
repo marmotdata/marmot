@@ -1,6 +1,7 @@
 package proxmox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,8 @@ const (
 	// askedMargin is how long before a guest was last seen running a request to stop it may have ended, and lateMargin the same for one that failed: a guest may still do what it was asked after Proxmox gave up on it.
 	askedMargin = time.Minute
 	lateMargin  = 15 * time.Minute
+	// missedLooks is how many looks in a row a node that is up may fail to list its tasks before it counts as away. The next list holds what was missed.
+	missedLooks = 4
 )
 
 var (
@@ -42,6 +45,8 @@ var (
 		"qmstop", "vzstop", "qmshutdown", "vzshutdown", "hastop", "hashutdown", "qmsuspend", "vzsuspend", "qmrollback", "vzrollback",
 		"qmrestore", "vzrestore", "qmdestroy", "vzdestroy", "qmtemplate", "vztemplate", "stopall", "suspendall",
 	}
+	// startTasks end what an earlier request to stop excuses.
+	startTasks = []string{"qmstart", "vzstart", "qmreboot", "vzreboot", "qmresume", "vzresume"}
 	// holdTasks take a guest down for a while and bring it back.
 	holdTasks = []string{"qmreboot", "vzreboot", "qmigrate", "vzmigrate", "hamigrate", "migrateall", "vzdump", "qmstart", "vzstart", "hastart", "startall"}
 )
@@ -149,6 +154,14 @@ type history struct {
 	quiet bool
 	// unseen says that it could not be looked at since.
 	unseen bool
+	// missed counts the looks in a row without the tasks of its node.
+	missed int
+}
+
+// request is one to stop a guest: when it was seen, and its place in the order of all tasks.
+type request struct {
+	at    time.Time
+	place int
 }
 
 type watch struct {
@@ -161,7 +174,10 @@ type watch struct {
 	// done holds the tasks already seen as finished, by node. They are known by their IDs and not by their times, because the clocks of Proxmox and Marmot can differ.
 	done map[string]map[string]bool
 	// asked and askedInVain hold when a request to stop a guest, or all of a node, was last seen running or newly finished.
-	asked, askedInVain map[string]time.Time
+	asked, askedInVain map[string]request
+	// started holds the place of the last start of each guest.
+	started map[string]int
+	place   int
 	// held holds when a task that brings a guest back, or works on several of a node, was last seen running.
 	held map[string]time.Time
 }
@@ -169,7 +185,7 @@ type watch struct {
 func newWatch(params map[string]any) *watch {
 	w := &watch{
 		conditions: conditions, patience: defaultForMinutes * time.Minute,
-		seen: map[string]*history{}, done: map[string]map[string]bool{}, asked: map[string]time.Time{}, askedInVain: map[string]time.Time{}, held: map[string]time.Time{},
+		seen: map[string]*history{}, done: map[string]map[string]bool{}, asked: map[string]request{}, askedInVain: map[string]request{}, started: map[string]int{}, held: map[string]time.Time{},
 	}
 	w.guests, _ = params["guests"].([]string)
 	if c, _ := params["conditions"].([]string); len(c) > 0 {
@@ -218,8 +234,13 @@ func (w *watch) look(sc *scene, now time.Time) []pluginsdk.TriggerEvent {
 			h = &history{quiet: true}
 			w.seen[g.id()] = h
 		}
-		if _, readable := sc.tasks[g.Node]; !readable || (g.Status != "running" && g.Status != "stopped") {
+		if !sc.online[g.Node] || (g.Status != "running" && g.Status != "stopped") {
 			h.unseen = true
+			continue
+		}
+		if _, readable := sc.tasks[g.Node]; !readable {
+			h.missed++
+			h.unseen = h.unseen || h.missed > missedLooks
 			continue
 		}
 		if w.isInTrouble(g, h, now) && w.covers(g) && slices.Contains(w.conditions, conditionStopped) {
@@ -228,7 +249,7 @@ func (w *watch) look(sc *scene, now time.Time) []pluginsdk.TriggerEvent {
 				"node": g.Node, "minutes": int64(now.Sub(h.downSince).Minutes()),
 			})))
 		}
-		h.unseen = false
+		h.unseen, h.missed = false, 0
 	}
 	w.begun = true
 	return out
@@ -251,7 +272,10 @@ func (w *watch) isInTrouble(g *resource, h *history, now time.Time) bool {
 		h.downSince = now
 	}
 	for _, key := range []string{g.id(), g.Node + "/"} {
-		if w.asked[key].After(h.lastRunning.Add(-askedMargin)) || w.askedInVain[key].After(h.lastRunning.Add(-lateMargin)) {
+		excuses := func(r request, margin time.Duration) bool {
+			return r.place > w.started[g.id()] && r.at.After(h.lastRunning.Add(-margin))
+		}
+		if excuses(w.asked[key], askedMargin) || excuses(w.askedInVain[key], lateMargin) {
 			h.quiet = true
 			return false
 		}
@@ -268,6 +292,10 @@ func (w *watch) lookAtTasks(node string, list []task, names map[string]*resource
 	first := done == nil
 	finished := map[string]bool{}
 	var out []pluginsdk.TriggerEvent
+	// Proxmox lists the newest first, and here the order in which they began counts.
+	list = slices.Clone(list)
+	slices.Reverse(list)
+	slices.SortStableFunc(list, func(a, b task) int { return cmp.Compare(a.Start, b.Start) })
 	for i := range list {
 		t := &list[i]
 		runs := t.End == 0
@@ -282,13 +310,17 @@ func (w *watch) lookAtTasks(node string, list []task, names map[string]*resource
 			key = node + "/"
 		}
 		result, problem := t.result()
+		w.place++
 		switch {
 		case slices.Contains(stopTasks, t.Type) && (runs || result != "failed"):
-			w.asked[key] = now
+			w.asked[key] = request{now, w.place}
 		case slices.Contains(stopTasks, t.Type):
-			w.askedInVain[key] = now
+			w.askedInVain[key] = request{now, w.place}
 		case runs && slices.Contains(holdTasks, t.Type):
 			w.held[key] = now
+		}
+		if !runs && result != "failed" && slices.Contains(startTasks, t.Type) {
+			w.started[key] = w.place
 		}
 		if !runs && t.Type == "vzdump" && result == "failed" && slices.Contains(w.conditions, conditionBackup) {
 			if ev, ok := w.failedBackup(t.ID, node, problem, names, now); ok {

@@ -63,7 +63,8 @@ var allowed = []call{
 var changes = []call{
 	{"/nodes/{node}/qemu/{vmid}/status/start", nil, nil}, {"/nodes/{node}/lxc/{vmid}/status/start", nil, nil},
 	{"/nodes/{node}/qemu/{vmid}/status/shutdown", []string{"timeout"}, nil}, {"/nodes/{node}/lxc/{vmid}/status/shutdown", []string{"timeout"}, nil},
-	{"/nodes/{node}/qemu/{vmid}/status/reboot", []string{"timeout"}, nil}, {"/nodes/{node}/lxc/{vmid}/status/reboot", []string{"timeout"}, nil},
+	// The reboot of a container is left out, because it kills one that is slow to shut down.
+	{"/nodes/{node}/qemu/{vmid}/status/reboot", []string{"timeout"}, nil},
 }
 
 func init() {

@@ -26,7 +26,7 @@ func newStage(t *testing.T, params map[string]any) *stage {
 		return resource{Type: kindVM, VMID: id, Name: name, Node: node, Status: status}
 	}
 	s := &stage{t: t, w: newWatch(params), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), sc: &scene{
-		cluster: &cluster{nodes: []string{"pve1", "pve2"}, resources: []resource{guest(101, "docker", "pve1", "running"), guest(102, "dns", "pve1", "running"), guest(103, "old", "pve2", "stopped"), guest(104, "web", "pve2", "running")}},
+		cluster: &cluster{nodes: []string{"pve1", "pve2"}, online: map[string]bool{"pve1": true, "pve2": true}, resources: []resource{guest(101, "docker", "pve1", "running"), guest(102, "dns", "pve1", "running"), guest(103, "old", "pve2", "stopped"), guest(104, "web", "pve2", "running")}},
 		tasks:   map[string][]task{"pve1": {}, "pve2": {}},
 	}}
 	s.ended("pve1", "vzdump", "101", "job errors")
@@ -38,7 +38,7 @@ func (s *stage) set(id int, status string) { s.sc.resources[id-101].Status = sta
 
 func (s *stage) began(node, kind, id string) *task {
 	s.tasks++
-	s.sc.tasks[node] = append(s.sc.tasks[node], task{UPID: fmt.Sprint("UPID:", s.tasks), Type: kind, ID: id, Start: 1})
+	s.sc.tasks[node] = append(s.sc.tasks[node], task{UPID: fmt.Sprint("UPID:", s.tasks), Type: kind, ID: id, Start: number(s.tasks)})
 	return &s.sc.tasks[node][len(s.sc.tasks[node])-1]
 }
 
@@ -114,6 +114,20 @@ func TestStoppedByRequest(t *testing.T) {
 	s.set(101, "stopped")
 	assert.Equal(t, []string{"101 stopped"}, s.pass(10))
 
+	// So is one stopped and started again between two looks.
+	s = newStage(t, nil)
+	s.ended("pve1", "stopall", "", "OK")
+	s.ended("pve1", "qmstart", "101", "OK")
+	s.set(101, "stopped")
+	assert.Equal(t, []string{"101 stopped"}, s.pass(10))
+
+	// A start that failed excuses nothing and ends nothing.
+	s = newStage(t, nil)
+	s.ended("pve1", "qmstop", "101", "OK")
+	s.ended("pve1", "qmstart", "101", "start failed")
+	s.set(101, "stopped")
+	assert.Empty(t, s.pass(30))
+
 	// A request for another guest excuses nobody.
 	s = newStage(t, nil)
 	s.ended("pve1", "qmstop", "102", "OK")
@@ -139,10 +153,12 @@ func TestNodeOrProxmoxAway(t *testing.T) {
 	// The node loses power, and one guest doesn't start again with it.
 	s := newStage(t, nil)
 	delete(s.sc.tasks, "pve1")
+	s.sc.online["pve1"] = false
 	s.set(101, "unknown")
 	s.set(102, "unknown")
 	assert.Empty(t, s.pass(10))
 	s.sc.tasks["pve1"] = nil
+	s.sc.online["pve1"] = true
 	s.set(101, "stopped")
 	s.set(102, "running")
 	assert.Empty(t, s.pass(30), "nobody saw how it went down")

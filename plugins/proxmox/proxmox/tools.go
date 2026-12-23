@@ -48,11 +48,11 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 		"Starts a virtual machine or container that is stopped, waits for Proxmox to do it and looks whether it keeps running. Undone by shutting it down.")
 	start.Inverse = toolStop
 	stop := change(toolStop, "Shut down a guest",
-		"Asks a virtual machine or container to shut down cleanly and waits up to 70 seconds. It is never stopped by force, so one that hangs is left running. What it serves is down until it is started again. Undone by starting it.")
+		"Asks a virtual machine or container to shut down cleanly and waits about a minute. It is never stopped by force, so one that hangs is left running. What it serves is down until it is started again. Undone by starting it.")
 	// It can be taken back, but until then it is an outage.
 	stop.Risk, stop.Inverse = pluginsdk.RiskCostly, toolStart
 	restart := change(toolRestart, "Restart a guest",
-		"Shuts a virtual machine or container down cleanly, starts it again and looks whether it keeps running. Changes to its settings that wait for a restart take effect. One that doesn't shut down within 70 seconds is left running.")
+		"Shuts a virtual machine or container down cleanly, starts it again and looks whether it keeps running. Changes to its settings that wait for a restart take effect. One that doesn't shut down within about a minute is left running.")
 	restart.Reversibility = pluginsdk.ReversibilitySelfHealing
 	return []pluginsdk.ToolSpec{
 		read(toolGuest, "Read a guest's status",
@@ -254,6 +254,8 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, errStale), errors.Is(err, errRefused):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, errFailed):
+		return status.Error(codes.Aborted, err.Error())
 	case errors.Is(err, errDenied):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case !errors.As(err, &e):

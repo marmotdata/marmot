@@ -89,7 +89,16 @@ func TestRestart(t *testing.T) {
 	res, err := run(t, f, toolRestart, "102", plan.Precondition)
 	require.NoError(t, err)
 	assert.Nil(t, res.Undo)
-	assert.Equal(t, []string{"/nodes/pve1/lxc/102/status/reboot"}, f.posts)
+	assert.Equal(t, []string{"/nodes/pve1/lxc/102/status/shutdown", "/nodes/pve1/lxc/102/status/start"}, f.posts, "Proxmox's own reboot kills a slow container")
+
+	// A container that goes down and can't be started again must not look as if nothing happened.
+	f = changeable(t)
+	f.fail["/nodes/pve1/lxc/102/status/start"] = 403
+	plan, err = planOf(t, f, toolRestart, "102")
+	require.NoError(t, err)
+	_, err = run(t, f, toolRestart, "102", plan.Precondition)
+	require.ErrorContains(t, err, "was shut down for the restart, but starting it again did not work")
+	assert.Equal(t, codes.Aborted, status.Code(err))
 
 	// Proxmox starts a machine again only after the task has ended.
 	f = changeable(t)
@@ -114,7 +123,7 @@ func TestRestart(t *testing.T) {
 	require.NoError(t, err)
 	res, err = run(t, f, toolRestart, "101", plan.Precondition)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"docker (101) shut down and did not start again"}, res.Warnings)
+	assert.Equal(t, []string{"docker (101) shut down and is not running again after some 20 seconds"}, res.Warnings)
 }
 
 func TestWhatIsNeverChanged(t *testing.T) {
@@ -207,8 +216,8 @@ func TestAChangeThatFailsIsSaid(t *testing.T) {
 	f.exit = "VM quit/powerdown failed - got timeout " + canary
 	f.afterPost = func(string, obj) {}
 	_, err := do(f, toolStop, "101")
-	require.ErrorContains(t, err, "didn't shut down within 70 seconds and still runs")
-	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
+	require.ErrorContains(t, err, "didn't shut down within about a minute and still runs")
+	assert.Equal(t, codes.Aborted, status.Code(err))
 
 	f.exit = "no space left on device " + canary
 	_, err = do(f, toolStart, "105")
@@ -281,7 +290,7 @@ func TestWhereMarmotRuns(t *testing.T) {
 			r *resource
 			c *guestConfig
 		}{{g4, c4}, {t1, tc1}, {g2, c2}, {hot, hotConf}} {
-			switch s, p := tc.m.isIn(g.r, g.c); {
+			switch s, p := tc.m.isIn(g.r, g.c, g.r.Status); {
 			case s:
 				surely = append(surely, g.r.id())
 			case p:
@@ -312,11 +321,13 @@ func TestMarmotsOwnGuest(t *testing.T) {
 	require.ErrorContains(t, err, "can't tell whether it runs in web (103)")
 	_, err = planOf(t, f, toolStop, "103", told("103"))
 	require.ErrorContains(t, err, "Marmot itself runs in it")
-	for _, id := range []string{"-", "101"} {
-		_, err = planOf(t, f, toolStop, "103", told(id))
-		assert.NoError(t, err, id)
+	for id, says := range map[string]string{"-": "outside Proxmox", "101": "runs in docker (101)"} {
+		plan, err := planOf(t, f, toolStop, "103", told(id))
+		require.NoError(t, err, id)
+		assert.Contains(t, plan.Warnings[0], says, "whoever approves can see a slip")
 	}
-	_, err = planOf(t, f, toolStop, "101")
-	assert.NoError(t, err, "it has four processors and Marmot's machine has one")
+	at(machine{maybeVM: true, cpus: 64})
+	_, err = planOf(t, f, toolStop, "103")
+	assert.NoError(t, err, "Marmot sees more processors than the guest has")
 	assert.Empty(t, f.posts)
 }

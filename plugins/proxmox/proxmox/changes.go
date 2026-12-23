@@ -27,9 +27,12 @@ const (
 	protectTag     = "marmot-protect"
 	privilegePower = "VM.PowerMgmt"
 
-	// shutdownSeconds is how long a guest may take to shut down. Marmot gives a change two minutes in all, and what comes before and after needs its share.
-	shutdownSeconds = 70
-	taskTimeout     = 85 * time.Second
+	// A guest has about a minute to shut down. Marmot gives a change two minutes in all, and what comes before and after needs its share. For a container Proxmox waits this long, and then as long again and 5 seconds more.
+	shutdownSecondsVM = 65
+	shutdownSecondsCT = 30
+	taskTimeout       = 85 * time.Second
+	// startAfter is what starting a container again gets at least, however long its shutdown took.
+	startAfter = 15 * time.Second
 	// settleChecks is how often a guest is looked at after a change, and steadyChecks how often in a row it has to run.
 	settleChecks = 20
 	steadyChecks = 4
@@ -43,10 +46,10 @@ var checkEvery = time.Second
 // ToolsConfig is what a change needs. Which guests may be changed is set in Proxmox, by what the token has rights on.
 type ToolsConfig struct {
 	Token       string `json:"token,omitempty" label:"API token for changes" description:"The whole of a second API token, such as root@pam!marmot-tools=secret, with the right VM.PowerMgmt on the guests that tools may start, stop and restart. Empty allows no changes." sensitive:"true"`
-	MarmotGuest string `json:"marmot_guest,omitempty" label:"Guest Marmot runs in" description:"Number of the virtual machine or container that Marmot runs in, which is never changed. Enter - if it runs outside Proxmox. Leave empty until a change asks for it."`
+	MarmotGuest string `json:"marmot_guest,omitempty" label:"Guest Marmot runs in" description:"Number of the virtual machine or container that Marmot runs in, which is never changed. Enter - if it runs outside Proxmox. You can leave this empty until a change asks for it, unless the pipeline runs on a runner of your own, which can't see where Marmot runs."`
 }
 
-// verbs are the only changes there are: the last part of the call, and the state a guest has to be in.
+// verbs are the only changes there are: the last part of the call, and the state a guest has to be in. A container is restarted by two calls, because Proxmox's reboot kills one that is slow to shut down.
 var verbs = map[string]struct{ call, title, from, after string }{
 	toolStart:   {"start", "Start", "stopped", "running"},
 	toolStop:    {"shutdown", "Shut down", "running", "stopped"},
@@ -57,6 +60,8 @@ var (
 	errStale   = errors.New("the guest has changed since this was planned: plan it again")
 	errRefused = errors.New("refused")
 	errDenied  = errors.New("not allowed")
+	// errFailed is for a change that was sent and didn't come out as planned, which must never look as if nothing was done.
+	errFailed = errors.New("failed")
 )
 
 func refused(format string, args ...any) error {
@@ -65,6 +70,10 @@ func refused(format string, args ...any) error {
 
 func denied(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", errDenied, fmt.Sprintf(format, args...))
+}
+
+func failed(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", errFailed, fmt.Sprintf(format, args...))
 }
 
 // guestState is what a guest is doing at this moment.
@@ -113,13 +122,15 @@ func (c *client) planChange(ctx context.Context, home *cluster, g *resource, too
 	if err != nil {
 		return nil, err
 	}
+	readAt := time.Now()
 	for _, tag := range splitList(g.Tags) {
 		// Any tag that begins like it counts, so a slip in writing it never leaves a guest open.
 		if strings.HasPrefix(strings.ToLower(tag), protectTag) {
 			return nil, denied("%s has the tag %s, which keeps tools away from it", label, tag)
 		}
 	}
-	if err := c.isMarmots(g, conf, label); err != nil {
+	warnings, err := c.isMarmots(ctx, home, g, conf, now, label)
+	if err != nil {
 		return nil, err
 	}
 	switch {
@@ -127,6 +138,8 @@ func (c *client) planChange(ctx context.Context, home *cluster, g *resource, too
 		return nil, refused("%s is a template, which never runs", label)
 	case bool(now.HA.Managed) || (g.HAState != "" && g.HAState != "ignored"):
 		return nil, refused("Proxmox's high availability looks after %s and would work against this. Change its requested state in Proxmox under Datacenter, HA", label)
+	case now.Lock == "suspended":
+		return nil, refused("%s is suspended to disk. Resume it in Proxmox", label)
 	case now.Lock != "":
 		return nil, refused("Proxmox has locked %s for a task, such as a backup or a snapshot. Wait until that is done", label)
 	case now.Status == "running" && now.QMP != "" && now.QMP != "running":
@@ -140,7 +153,7 @@ func (c *client) planChange(ctx context.Context, home *cluster, g *resource, too
 
 	ch := &change{guest: g, label: label}
 	if now.Status == "running" {
-		ch.started = time.Now().Unix() - int64(now.Uptime)
+		ch.started = readAt.Unix() - int64(now.Uptime)
 	}
 	ch.plan = pluginsdk.ToolPlan{
 		Target: "guest/" + g.id(), TargetKind: kindGuest, Summary: verb.title + " " + label,
@@ -149,7 +162,7 @@ func (c *client) planChange(ctx context.Context, home *cluster, g *resource, too
 		Precondition: fingerprint(tool, g, conf.Digest) + "@" + strconv.FormatInt(ch.started, 10),
 	}
 	if tool != toolStart {
-		ch.warn = func() []string { return c.consequences(ctx, home, g, conf, tool) }
+		ch.warn = func() []string { return append(warnings, c.consequences(ctx, home, g, conf, tool)...) }
 	}
 	return ch, nil
 }
@@ -164,17 +177,33 @@ func plainWord(text string) string {
 	return "in a state the plugin doesn't know"
 }
 
-// isMarmots refuses the guest Marmot runs in, and one that may be it.
-func (c *client) isMarmots(g *resource, conf *guestConfig, label string) error {
-	surely, perhaps := thisMachine().isIn(g, conf)
+// isMarmots refuses the guest Marmot runs in, and one that may be it unless the settings name another. It returns what the person who approves has to know then.
+func (c *client) isMarmots(ctx context.Context, home *cluster, g *resource, conf *guestConfig, now *guestState, label string) ([]string, error) {
+	surely, perhaps := thisMachine().isIn(g, conf, now.Status)
 	told := c.s.Tools.MarmotGuest
 	switch {
 	case surely || told == g.id():
-		return denied("%s is never changed by Marmot, because Marmot itself runs in it. Do it in Proxmox", label)
-	case perhaps && told == "":
-		return denied("Marmot can't tell whether it runs in %s itself. Enter the number of the guest it runs in under Tools in the pipeline's settings, or - if it runs in none", label)
+		return nil, denied("%s is never changed by Marmot, because Marmot itself runs in it. Do it in Proxmox", label)
+	case !perhaps:
+		return nil, nil
+	case told == "":
+		return nil, denied("Marmot can't tell whether it runs in %s itself. Enter the number of the guest it runs in under Tools in the pipeline's settings, or - if it runs in none", label)
+	case told == "-":
+		return []string{"The settings say that Marmot runs outside Proxmox. If it runs in this guest, it goes down with it"}, nil
 	}
-	return nil
+	// A wrong number must not open the guest Marmot does run in.
+	other, err := home.guest(told)
+	if err != nil {
+		return nil, denied("the settings say that Marmot runs in guest %s, but Proxmox has none with that number. Correct it under Tools in the pipeline's settings", told)
+	}
+	if home.online[other.Node] {
+		if st, err := c.guestState(ctx, other); err != nil {
+			return nil, err
+		} else if st.Status == "running" {
+			return []string{fmt.Sprintf("The settings say that Marmot runs in %s (%s). If it runs in this guest, it goes down with it", firstOf(other.Name, guestType(other.Type)), told)}, nil
+		}
+	}
+	return nil, denied("the settings say that Marmot runs in guest %s, but that one isn't running. Correct it under Tools in the pipeline's settings", told)
 }
 
 // mayChange asks Proxmox what the second token may do to this guest, so that a change that would fail is never put before anyone.
@@ -251,15 +280,23 @@ func (c *client) makeChange(ctx context.Context, home *cluster, g *resource, req
 	if !sameRun(ch.plan.Precondition, req.Precondition) {
 		return nil, errStale
 	}
-	task, err := c.withTools().post(ctx, g, verbs[req.Tool].call)
-	if errors.Is(err, errTimeout) {
-		return nil, fmt.Errorf("Proxmox did not answer in time, so %s may have been changed or not. Read its status before you try again", ch.label) //nolint:staticcheck // a sentence that starts with a name
+	deadline := time.Now().Add(taskTimeout)
+	twoCalls := req.Tool == toolRestart && g.Type == kindCT
+	call := verbs[req.Tool].call
+	if twoCalls {
+		call = verbs[toolStop].call
 	}
-	if err != nil {
+	if err := c.do(ctx, ch, call, req.Tool, deadline); err != nil {
 		return nil, err
 	}
-	if err := c.await(ctx, ch, task, req.Tool); err != nil {
-		return nil, err
+	if twoCalls {
+		// The container is down now, so it is started even if nobody waits for the answer any more.
+		if least := time.Now().Add(startAfter); deadline.Before(least) {
+			deadline = least
+		}
+		if err := c.do(context.WithoutCancel(ctx), ch, verbs[toolStart].call, toolStart, deadline); err != nil {
+			return nil, failed("%s was shut down for the restart, but starting it again did not work. Look at it and start it: %s", ch.label, err.Error())
+		}
 	}
 
 	result := &pluginsdk.ToolResult{Target: ch.plan.Target, TargetKind: kindGuest, Before: ch.plan.Before, After: ch.plan.After}
@@ -278,16 +315,32 @@ func (c *client) makeChange(ctx context.Context, home *cluster, g *resource, req
 	return result, nil
 }
 
+// do sends one call and waits for its task.
+func (c *client) do(ctx context.Context, ch *change, call, tool string, deadline time.Time) error {
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	task, err := c.withTools().post(ctx, ch.guest, call)
+	if errors.Is(err, errTimeout) {
+		return fmt.Errorf("Proxmox did not answer in time, so %s may have been changed or not. Read its status before you try again", ch.label) //nolint:staticcheck // a sentence that starts with a name
+	}
+	if err != nil {
+		return err
+	}
+	return c.await(ctx, ch, task, tool)
+}
+
 var taskID = regexp.MustCompile(`^UPID:[\x21-\x7e]{1,250}$`)
 
 // post sends one of the three changes and returns the task Proxmox makes of it.
 func (c *client) post(ctx context.Context, g *resource, call string) (string, error) {
 	form := url.Values{}
-	switch call {
-	case "start":
-	case "shutdown", "reboot":
+	switch {
+	case call == "start":
+	case g.Type == kindVM && (call == "shutdown" || call == "reboot"):
 		// Without forceStop, which is never sent, a guest that doesn't shut down in time is left running.
-		form.Set("timeout", strconv.Itoa(shutdownSeconds))
+		form.Set("timeout", strconv.Itoa(shutdownSecondsVM))
+	case g.Type == kindCT && call == "shutdown":
+		form.Set("timeout", strconv.Itoa(shutdownSecondsCT))
 	default:
 		return "", refused("there is no change called %q", call)
 	}
@@ -303,17 +356,15 @@ func (c *client) post(ctx context.Context, g *resource, call string) (string, er
 
 // await waits for the task to end. How it ended is read with the token that made it, which may always read its own.
 func (c *client) await(ctx context.Context, ch *change, id, tool string) error {
-	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
-	defer cancel()
-	var failed error
+	var unread error
 	for {
 		var t struct {
 			Status string `json:"status"`
 			Exit   string `json:"exitstatus"`
 		}
 		// A look that fails is tried again, because the task goes on without it.
-		failed = c.withTools().get(ctx, path("nodes", ch.guest.Node, "tasks", id, "status"), nil, &t)
-		if failed == nil && t.Status == "stopped" {
+		unread = c.withTools().get(ctx, path("nodes", ch.guest.Node, "tasks", id, "status"), nil, &t)
+		if unread == nil && t.Status == "stopped" {
 			if t.Exit == "OK" || strings.HasPrefix(t.Exit, "WARNINGS") {
 				return nil
 			}
@@ -321,8 +372,8 @@ func (c *client) await(ctx context.Context, ch *change, id, tool string) error {
 		}
 		select {
 		case <-ctx.Done():
-			if failed != nil && !errors.Is(failed, errTimeout) {
-				return fmt.Errorf("the change was sent to Proxmox, but how it went could not be read: %s. Read the guest's status before you try again", failed.Error())
+			if unread != nil && !errors.Is(unread, errTimeout) {
+				return fmt.Errorf("the change was sent to Proxmox, but how it went could not be read: %s. Read the guest's status before you try again", unread.Error())
 			}
 			return fmt.Errorf("Proxmox is still working on %s. Read its status before you try again", ch.label) //nolint:staticcheck // a sentence that starts with a name
 		case <-time.After(checkEvery):
@@ -337,10 +388,14 @@ func (c *client) whyNot(ctx context.Context, ch *change, exit, tool string) erro
 	if err == nil {
 		doing = "it is " + plainWord(now.Status) + " now"
 	}
-	if tool != toolStart && err == nil && now.Status == "running" {
-		return refused("%s didn't shut down within %d seconds and still runs. It was asked to, so it may yet do it. If it hangs, stop it in Proxmox", ch.label, shutdownSeconds)
+	if tool != toolStart && err == nil && now.Status == "running" && (strings.Contains(exit, "powerdown failed") || strings.Contains(exit, "did not stop")) {
+		later := ""
+		if tool == toolRestart {
+			later = ", and then it stays down until someone starts it"
+		}
+		return failed("%s didn't shut down within about a minute and still runs. It was asked to, so it may yet do it%s. If it hangs, stop it in Proxmox", ch.label, later)
 	}
-	return refused("Proxmox could not %s %s, and %s: %s", strings.ToLower(verbs[tool].title), ch.label, doing, taskProblem(exit))
+	return failed("Proxmox could not %s %s, and %s: %s", strings.ToLower(verbs[tool].title), ch.label, doing, taskProblem(exit))
 }
 
 // settle watches a guest after a change until it is clear how it went, and returns its state, a few words and whether all is well.
@@ -371,7 +426,7 @@ func (c *client) settle(ctx context.Context, g *resource, tool string) (now, not
 		}
 	}
 	if tool == toolRestart {
-		return now, "shut down and did not start again", false
+		return now, "shut down and is not running again after some 20 seconds", false
 	}
 	return now, "is still " + now, false
 }
