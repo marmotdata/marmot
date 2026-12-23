@@ -112,6 +112,10 @@
 		<mm-callout slot="meta" tone="warning" compact heading={m.changes_unknown()}>
 			{m.changes_unknown_body()}
 		</mm-callout>
+	{:else if action.undo_unknown}
+		<mm-callout slot="meta" tone="warning" compact heading={m.assistant_change_undo_unknown()}>
+			{m.assistant_change_undo_unknown_body()}
+		</mm-callout>
 	{:else if action.undone_at}
 		<mm-status-pill slot="meta" status="neutral" icon="undo">
 			{m.assistant_change_undone()}

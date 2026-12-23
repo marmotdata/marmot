@@ -558,23 +558,23 @@ func (s *Service) undoExtra(ctx context.Context, c Caller, a *Action, now time.T
 	if err := s.admit(ctx, c); err != nil {
 		return nil, err
 	}
-	ok, err := s.store.markUndone(ctx, a.ID, now)
+	ok, err := s.store.beginUndo(ctx, a.ID, now)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return nil, ErrUndoClosed
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), extraTimeout)
+	saveCtx := context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(saveCtx, extraTimeout)
 	defer cancel()
 	if _, err := s.extras.Undo(ctx, c, a.Ref); err != nil {
-		if cerr := s.store.clearUndone(ctx, a.ID); cerr != nil {
+		if cerr := s.store.clearUndo(saveCtx, a.ID); cerr != nil {
 			log.Warn().Err(cerr).Str("action", a.ID).Msg("Could not clear a failed undo")
 		}
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_undo_failed", map[string]any{"operation": a.Operation, "ref": a.Ref})
 		return nil, extraError(err, a, ErrUndoFailed, ErrUndoClosed, ErrReauthRequired)
 	}
-	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_undone", map[string]any{"operation": a.Operation, "ref": a.Ref})
-	a.UndoneAt = &now
-	return a, nil
+	s.audit(saveCtx, c.UserID, a.ConversationID, a.ID, "action_undone", map[string]any{"operation": a.Operation, "ref": a.Ref})
+	return s.undone(saveCtx, a), nil
 }

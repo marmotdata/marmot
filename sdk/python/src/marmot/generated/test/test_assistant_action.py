@@ -71,6 +71,7 @@ class TestAssistantAction(unittest.TestCase):
                     query = {
                         'key' : null
                         }, ),
+                undo_unknown = True,
                 undone_at = ''
             )
         else:

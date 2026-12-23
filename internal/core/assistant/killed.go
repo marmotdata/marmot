@@ -27,7 +27,7 @@ func (s *Service) WithReadBack(token func(ctx context.Context, userID string) (s
 	return s
 }
 
-// CloseKilled ends the changes whose process went away while making them: as done when what they left is there, and otherwise as outcome unknown. None is made again.
+// CloseKilled ends the changes and undos whose process went away while making them: as done when what they left is there, and otherwise as outcome unknown. None is made again.
 func (s *Service) CloseKilled(ctx context.Context) error {
 	if s.transport(Caller{}).api == nil {
 		return errNoAPI
@@ -39,9 +39,15 @@ func (s *Service) CloseKilled(ctx context.Context) error {
 	}
 	for _, a := range running {
 		status := ActionFailed
-		if s.isMade(ctx, a) {
-			status = ActionDone
-		}
+		s.lookBack(ctx, a, func(ctx context.Context, tr *transport) {
+			change, params, err := restore(a)
+			if err != nil {
+				return
+			}
+			if stands, known := changeStands(ctx, tr, change, params); stands && known {
+				status = ActionDone
+			}
+		})
 		ok, err := s.store.closeKilled(ctx, a.ID, status)
 		if err != nil {
 			return err
@@ -50,27 +56,48 @@ func (s *Service) CloseKilled(ctx context.Context) error {
 			s.audit(ctx, a.userID, a.ConversationID, a.ID, "action_"+status, map[string]any{"operation": a.Operation, "process_stopped": true, "outcome_unknown": status == ActionFailed})
 		}
 	}
+	return s.closeKilledUndos(ctx, now)
+}
+
+// closeKilledUndos settles the undos nobody heard the end of. A change that still stands was not undone and can be undone again, one put back to what it was before was, and where nobody can tell its card says so.
+func (s *Service) closeKilledUndos(ctx context.Context, now time.Time) error {
+	begun, err := s.store.undoingSince(ctx, now.Add(-killedAfter))
+	if err != nil {
+		return err
+	}
+	for _, a := range begun {
+		end := undoUnknown
+		s.lookBack(ctx, a, func(ctx context.Context, tr *transport) { end = howUndoEnded(ctx, tr, a, a.undoing) })
+		kind := "action_undone"
+		switch end {
+		case undoUnknown:
+			kind, err = "action_undo_failed", s.store.giveUpUndo(ctx, a.ID, now)
+		case undoNotMade:
+			kind, err = "action_undo_failed", s.store.clearUndo(ctx, a.ID)
+		case undoMade:
+			err = s.store.endUndo(ctx, a.ID, now)
+		}
+		if err != nil {
+			return err
+		}
+		s.audit(ctx, a.userID, a.ConversationID, a.ID, kind, map[string]any{"operation": a.Operation, "process_stopped": true, "outcome_unknown": end == undoUnknown})
+	}
 	return nil
 }
 
-// isMade reports whether a change is seen to have been made, by the same look an undo takes before it puts one back.
-func (s *Service) isMade(ctx context.Context, a *Action) bool {
+// lookBack lets look read what a change left as the person who approved it, for a moment. It does nothing where that cannot be done.
+func (s *Service) lookBack(ctx context.Context, a *Action, look func(ctx context.Context, tr *transport)) {
 	if s.readBack == nil || a.Ref != "" {
-		return false
-	}
-	change, params, err := restore(a)
-	if err != nil {
-		return false
+		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, executeTimeout)
 	defer cancel()
 	token, err := s.readBack(ctx, a.userID)
 	if err != nil {
 		log.Warn().Err(err).Str("action", a.ID).Msg("What a change left could not be looked at")
-		return false
+		return
 	}
-	stands, known := changeStands(ctx, s.transport(Caller{UserID: a.userID, Token: token}), change, params)
-	return stands && known
+	look(ctx, s.transport(Caller{UserID: a.userID, Token: token}))
 }
 
 // ended fills in what the model is owed for changes that were decided on while nobody was left to tell it, except the one named. The caller holds the conversation, so one that still reads as running has nobody making it.
@@ -129,6 +156,24 @@ func (s *store) closeKilled(ctx context.Context, id, status string) (bool, error
 		return false, fmt.Errorf("closing a change that never ended: %w", err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// undoingSince are the changes whose undo began before a time and has not ended.
+func (s *store) undoingSince(ctx context.Context, before time.Time) ([]*Action, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+actionColumns+` FROM assistant_actions
+		WHERE (undo->>'began_at')::timestamptz <= $1 AND NOT undo ? 'unknown_at' AND undone_at IS NULL ORDER BY decided_at LIMIT 100`, before)
+	if err != nil {
+		return nil, fmt.Errorf("reading the undos that never ended: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Action, error) { return scanAction(r) })
+}
+
+// giveUpUndo records that nobody can tell how an undo ended.
+func (s *store) giveUpUndo(ctx context.Context, id string, now time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE assistant_actions SET undo = undo || jsonb_build_object('unknown_at', $2::timestamptz) WHERE id::text = $1 AND undone_at IS NULL`, id, now); err != nil {
+		return fmt.Errorf("giving up on an undo: %w", err)
+	}
+	return nil
 }
 
 // errNoAPI holds the look back until the server's routes are there to be read through.

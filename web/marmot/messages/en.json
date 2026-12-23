@@ -1435,6 +1435,8 @@
 	"assistant_change_kicker_wanted": "Wanted to make a change",
 	"assistant_change_kicker_wanted_removal": "Wanted to remove something",
 	"assistant_change_undo": "Undo",
+	"assistant_change_undo_unknown": "This may have been undone",
+	"assistant_change_undo_unknown_body": "Marmot stopped while undoing it. Look at how it stands before you change it again.",
 	"assistant_change_undone": "Undone",
 	"assistant_changed": "Marmot changed something. Reload the page to see it.",
 	"assistant_chart_bar_label": "Bar chart of {y} by {x}: {items}.",

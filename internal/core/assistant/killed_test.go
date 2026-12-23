@@ -88,3 +88,99 @@ func TestALateAnswerReplacesAnUnknownOutcome(t *testing.T) {
 		t.Fatalf("%+v %v", a, err)
 	}
 }
+
+// killedWriting is an API that takes its server down on the way into a write, or once it has made it.
+type killedWriting struct {
+	theme string
+	made  bool
+}
+
+func (a *killedWriting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/users/me":
+		_, _ = w.Write([]byte(`{"id":"u1","preferences":{"theme":"` + a.theme + `"}}`))
+	case r.Method == http.MethodPut:
+		if a.made {
+			a.theme = "light"
+		}
+		panic("killed")
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func TestAnUndoCutOffWithItsProcessIsSettled(t *testing.T) {
+	signIn := func(context.Context, string) (string, error) { return "read-token", nil }
+	for name, c := range map[string]struct {
+		made                   bool
+		readBack               func(context.Context, string) (string, error)
+		undone, unknown, again bool
+		hears                  string
+	}{
+		"killed before it was made": {made: false, readBack: signIn, again: true},
+		"killed after it was made":  {made: true, readBack: signIn, undone: true, hears: "no longer hold"},
+		"nobody can look":           {made: true, unknown: true, hears: "may or may not hold"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, PlanLimits{}, calls(call("c1", toolCallAPI, map[string]any{"operation": "putUsersPreferences", "body": map[string]any{"preferences": map[string]any{"theme": "dark"}}, "reason": "Dark mode."})), answer("Done."), answer("Noted."))
+			h.svc.WithReadBack(c.readBack)
+			h.api.get = map[string]string{"/api/v1/users/me": `{"id":"u1","preferences":{"theme":"light"}}`}
+			e := &events{}
+			if err := h.svc.Send(t.Context(), h.alice, "", "dark mode please", nil, e); err != nil {
+				t.Fatal(err)
+			}
+			convID, id := conversationID(t, e), pendingAction(t, e).ID
+			if err := h.svc.Decide(t.Context(), h.alice, id, true, &events{}); err != nil {
+				t.Fatal(err)
+			}
+			h.svc.SetAPI(&killedWriting{theme: "dark", made: c.made})
+			h.clock = h.clock.Add(time.Minute)
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Fatal("the undo was not cut off")
+					}
+				}()
+				_, _ = h.svc.Undo(t.Context(), h.alice, id)
+			}()
+			look := func() *Action {
+				t.Helper()
+				if err := h.svc.CloseKilled(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				a, err := h.svc.store.action(t.Context(), h.alice.UserID, id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return a
+			}
+			h.clock = h.clock.Add(killedAfter - time.Second)
+			if a := look(); a.Status != ActionDone || a.UndoneAt != nil || a.UndoUnknown || a.Undo != nil {
+				t.Fatalf("while it might still run: %+v", a)
+			}
+			if _, err := h.svc.Undo(t.Context(), h.alice, id); !errors.Is(err, ErrUndoClosed) {
+				t.Fatalf("undone a second time while it might still run: %v", err)
+			}
+			h.clock = h.clock.Add(2 * time.Second)
+			for range 2 {
+				if a := look(); a.Status != ActionDone || (a.UndoneAt != nil) != c.undone || a.UndoUnknown != c.unknown || (c.again && a.Undo == nil) {
+					t.Fatalf("settled as undone %v, unknown %v, can be undone %v", a.UndoneAt, a.UndoUnknown, a.Undo != nil)
+				}
+			}
+			heard := len(h.model.Turns)
+			if err := h.svc.Send(t.Context(), h.alice, convID, "is it dark now?", nil, &events{}); err != nil {
+				t.Fatal(err)
+			}
+			told := h.model.Turns[heard].Text
+			if c.hears == "" && strings.Contains(told, "undid") || c.hears != "" && !strings.Contains(told, c.hears) {
+				t.Fatalf("the model heard %q", told)
+			}
+			if c.again {
+				h.svc.SetAPI(readsAPI{"/api/v1/users/me": `{"id":"u1","preferences":{"theme":"dark"}}`})
+				if _, err := h.svc.Undo(t.Context(), h.alice, id); errors.Is(err, ErrUndoClosed) {
+					t.Fatal("it cannot be undone again")
+				}
+			}
+		})
+	}
+}

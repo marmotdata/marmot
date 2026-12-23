@@ -55,6 +55,7 @@ class TestAssistantConversationDetail(unittest.TestCase):
                         stays = True,
                         summary = '',
                         undo = null,
+                        undo_unknown = True,
                         undone_at = '', )
                     ],
                 created_at = '',

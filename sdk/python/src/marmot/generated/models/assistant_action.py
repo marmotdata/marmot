@@ -75,6 +75,10 @@ class AssistantAction(BaseModel):
         default=None,
         description="Undo is the request that puts the change back, when one allowed request can and the change has run.",
     )
+    undo_unknown: StrictBool | None = Field(
+        default=None,
+        description="UndoUnknown is set on a change that ran and may have been undone since: Marmot stopped while it was being undone.",
+    )
     undone_at: StrictStr | None = Field(
         default=None, description="UndoneAt is when the person undid the change."
     )
@@ -99,6 +103,7 @@ class AssistantAction(BaseModel):
         "stays",
         "summary",
         "undo",
+        "undo_unknown",
         "undone_at",
     ]
 
@@ -182,6 +187,7 @@ class AssistantAction(BaseModel):
                 "undo": AssistantUndoRequest.from_dict(obj["undo"])
                 if obj.get("undo") is not None
                 else None,
+                "undo_unknown": obj.get("undo_unknown"),
                 "undone_at": obj.get("undone_at"),
             }
         )

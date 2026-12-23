@@ -80,6 +80,9 @@ type AssistantAction struct {
 		AssistantUndoRequest
 	} `json:"undo,omitempty"`
 
+	// UndoUnknown is set on a change that ran and may have been undone since: Marmot stopped while it was being undone.
+	UndoUnknown bool `json:"undo_unknown,omitempty"`
+
 	// UndoneAt is when the person undid the change.
 	UndoneAt string `json:"undone_at,omitempty"`
 }

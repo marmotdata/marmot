@@ -448,7 +448,7 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
-	q.named = append([]recap{undid}, named...)
+	q.named = slices.Concat(undid, named)
 	if page != nil && page.Thread != nil {
 		q.named = append(q.named, page.Thread.named(state.nonce))
 	}
@@ -677,18 +677,19 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	if err != nil {
 		return nil, ErrUndoClosed
 	}
-	ok, err := s.store.markUndone(ctx, a.ID, now)
+	ok, err := s.store.beginUndo(ctx, a.ID, now)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return nil, ErrUndoClosed
 	}
-	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
+	saveCtx := context.WithoutCancel(ctx)
+	runCtx, cancel := context.WithTimeout(saveCtx, executeTimeout)
 	defer cancel()
 	tr := s.transport(c)
 	if stands, known := changeStands(runCtx, tr, change, params); !stands || !known {
-		if cerr := s.store.clearUndone(runCtx, a.ID); cerr != nil {
+		if cerr := s.store.clearUndo(saveCtx, a.ID); cerr != nil {
 			log.Warn().Err(cerr).Str("action", a.ID).Msg("Could not clear a refused undo")
 		}
 		s.audit(runCtx, c.UserID, a.ConversationID, a.ID, "action_undo_refused", map[string]any{"operation": p.op.Name, "changed_since": known})
@@ -702,16 +703,37 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	if res != nil {
 		code = res.Status
 	}
+	if err != nil || code >= 500 {
+		// It may have been made all the same. What cannot be told now the sweep looks at again
+		lookCtx, stop := context.WithTimeout(saveCtx, executeTimeout)
+		defer stop()
+		switch howUndoEnded(lookCtx, tr, a, a.Undo) {
+		case undoMade:
+			err, code = nil, http.StatusOK
+		case undoUnknown:
+			return nil, ErrUndoFailed
+		case undoNotMade:
+		}
+	}
 	if err != nil || code >= 400 {
-		if cerr := s.store.clearUndone(runCtx, a.ID); cerr != nil {
+		if cerr := s.store.clearUndo(saveCtx, a.ID); cerr != nil {
 			log.Warn().Err(cerr).Str("action", a.ID).Msg("Could not clear a failed undo")
 		}
 		s.audit(runCtx, c.UserID, a.ConversationID, a.ID, "action_undo_failed", map[string]any{"operation": p.op.Name, "status": code})
 		return nil, ErrUndoFailed
 	}
 	s.audit(runCtx, c.UserID, a.ConversationID, a.ID, "action_undone", map[string]any{"operation": p.op.Name, "method": p.method, "path": p.target, "status": code})
+	return s.undone(saveCtx, a), nil
+}
+
+// undone is a change whose undo was made. When that cannot be recorded, the sweep of what a killed process left finds it later.
+func (s *Service) undone(ctx context.Context, a *Action) *Action {
+	now := s.now()
+	if err := s.store.endUndo(ctx, a.ID, now); err != nil {
+		log.Warn().Err(err).Str("action", a.ID).Msg("Could not record that a change was undone")
+	}
 	a.UndoneAt = &now
-	return a, nil
+	return a
 }
 
 // refreshUndo works out a change's undo again just before the change runs, so undoing it puts back what was there then and not what was there when its card was shown. A change that no longer changes anything, such as a tag someone else has added since, keeps no undo.
@@ -734,25 +756,38 @@ func (s *Service) refreshUndo(ctx context.Context, tr *transport, a *Action) {
 }
 
 // undoneNote tells the model which of its changes the person undid since it last answered, which its history does not show: gpt-oss went on saying a tag was there after its undo.
-func (s *Service) undoneNote(ctx context.Context, convID string, state *claimed) (said []modelconn.Piece, named recap) {
-	undone, err := s.store.undoneSince(ctx, convID)
+func (s *Service) undoneNote(ctx context.Context, convID string, state *claimed) (said []modelconn.Piece, named []recap) {
+	all, err := s.store.undoneSince(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undone changes")
-		return nil, recap{}
+		return nil, nil
 	}
-	if len(undone) == 0 {
-		return nil, recap{}
-	}
-	lines, plain := make([]string, 0, len(undone)), make([]string, 0, len(undone))
-	for _, a := range undone {
-		title := a.Summary
-		if a.Display != nil && a.Display.DoneTitle != "" {
-			title = a.Display.DoneTitle
+	tell := func(why string, changes []*Action) {
+		if len(changes) == 0 {
+			return
 		}
-		lines, plain = append(lines, title), append(plain, unnamed)
+		lines, plain := make([]string, 0, len(changes)), make([]string, 0, len(changes))
+		for _, a := range changes {
+			title := a.Summary
+			if a.Display != nil && a.Display.DoneTitle != "" {
+				title = a.Display.DoneTitle
+			}
+			lines, plain = append(lines, title), append(plain, unnamed)
+		}
+		r := recap{text: strings.Join(lines, "\n"), from: titles(ctx, changes, state.holds), plain: strings.Join(plain, "\n")}.wrapped(state.nonce)
+		said, named = slices.Concat(said, note(why+"\n"), say(r.text, r.from), note("\n\n")), append(named, r)
 	}
-	named = recap{text: strings.Join(lines, "\n"), from: titles(ctx, undone, state.holds), plain: strings.Join(plain, "\n")}.wrapped(state.nonce)
-	return slices.Concat(note("(Since your last reply the person undid these changes, so they no longer hold:)\n"), say(named.text, named.from), note("\n\n")), named
+	var undone, unknown []*Action
+	for _, a := range all {
+		if a.UndoUnknown {
+			unknown = append(unknown, a)
+		} else {
+			undone = append(undone, a)
+		}
+	}
+	tell("(Since your last reply the person undid these changes, so they no longer hold:)", undone)
+	tell("(Marmot stopped while the person was undoing these changes, so they may or may not hold: look before you speak of them.)", unknown)
+	return said, named
 }
 
 // admit checks the person's rate and the instance's limits.

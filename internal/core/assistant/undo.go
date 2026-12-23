@@ -58,6 +58,13 @@ func changeStands(ctx context.Context, tr *transport, change *preparedCall, para
 		return has == (change.op.Name == "postAssetsTermsID"), true
 	case opAddOwner, opRemoveOwner:
 		return d.ownerStands(change.op.Name == opAddOwner)
+	case "postProductsAssetsID":
+		ids := asSlice(d.body["asset_ids"])
+		if len(ids) != 1 {
+			return false, false
+		}
+		id, _ := ids[0].(string)
+		return d.inProduct(d.params["id"], id)
 	case "deleteProductsAssetsIDAssetID":
 		in, ok := d.inProduct(d.params["id"], d.params["assetId"])
 		return ok && !in, ok
@@ -72,6 +79,38 @@ func changeStands(ctx context.Context, tr *transport, change *preparedCall, para
 		return stands(d)
 	}
 	return false, false
+}
+
+// How things stand after an undo that nobody answered for.
+type undoEnd int
+
+const (
+	undoUnknown undoEnd = iota
+	// undoNotMade is when the change still stands.
+	undoNotMade
+	// undoMade is when what the undo writes is there. That the change is gone does not say so: someone may have changed the same thing since.
+	undoMade
+)
+
+// howUndoEnded looks at whether an undo was made.
+func howUndoEnded(ctx context.Context, tr *transport, a *Action, u *UndoRequest) undoEnd {
+	change, params, err := restore(a)
+	if err != nil || u == nil {
+		return undoUnknown
+	}
+	if stands, known := changeStands(ctx, tr, change, params); !known {
+		return undoUnknown
+	} else if stands {
+		return undoNotMade
+	}
+	p, err := prepare(apiCall{Operation: u.Operation, PathParams: u.PathParams, Query: u.Query, Body: u.Body})
+	if err != nil {
+		return undoUnknown
+	}
+	if back, known := changeStands(ctx, tr, p, u.PathParams); back && known {
+		return undoMade
+	}
+	return undoUnknown
 }
 
 // sameFields reports whether now holds every field of written. Space around text does not count, since the API trims some of it.

@@ -93,6 +93,9 @@
 		"undo": {
 			"$ref": "#/definitions/undoRequest"
 		},
+		"undo_unknown": {
+			"type": "boolean"
+		},
 		"undone_at": {
 			"type": "string",
 			"format": "date-time"

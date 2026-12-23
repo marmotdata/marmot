@@ -206,6 +206,8 @@ export interface Action {
 	/** Set when one request can put the change back. */
 	undo?: UndoRequest;
 	undone_at?: string;
+	/** It may have been undone since, as Marmot stopped while undoing it. */
+	undo_unknown?: boolean;
 	/** What it is known by outside Marmot's own API, when it came from a tool beside it. */
 	ref?: string;
 	/** Kept outside the conversation, so a new message leaves it waiting. */

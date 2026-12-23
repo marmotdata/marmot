@@ -24461,6 +24461,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "undo_unknown": {
+                    "description": "UndoUnknown is set on a change that ran and may have been undone since: Marmot stopped while it was being undone.",
+                    "type": "boolean"
+                },
                 "undone_at": {
                     "description": "UndoneAt is when the person undid the change.",
                     "type": "string"

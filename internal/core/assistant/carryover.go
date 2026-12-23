@@ -104,6 +104,9 @@ func (a *Action) ended() string {
 	if a.UndoneAt != nil {
 		return "done, then undone by the person"
 	}
+	if a.UndoUnknown {
+		return "done, though Marmot stopped while the person was undoing it, so it may or may not hold"
+	}
 	return a.Status
 }
 

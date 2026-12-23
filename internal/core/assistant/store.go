@@ -78,8 +78,10 @@ type Action struct {
 	// Undo is the request that puts the change back, when one allowed request can and the change has run.
 	Undo *UndoRequest `json:"undo,omitempty"`
 	// UndoneAt is when the person undid the change.
-	UndoneAt    *time.Time `json:"undone_at,omitempty"`
-	Destructive bool       `json:"destructive"`
+	UndoneAt *time.Time `json:"undone_at,omitempty"`
+	// UndoUnknown is set on a change that ran and may have been undone since: Marmot stopped while it was being undone.
+	UndoUnknown bool `json:"undo_unknown,omitempty"`
+	Destructive bool `json:"destructive"`
 	// Status is pending, running, done, failed, rejected, expired or dismissed, and for a change that Stays also waiting, while it waits for someone else, or stale, when its target moved on before it ran.
 	Status         string `json:"status"`
 	ResponseStatus *int   `json:"response_status,omitempty"`
@@ -92,6 +94,8 @@ type Action struct {
 	userID     string
 	toolCallID string
 	digest     string
+	// undoing is the undo that began and has not ended.
+	undoing *UndoRequest
 } // @name AssistantAction
 
 // UndoRequest is the request that puts a change back: an allowed operation, checked again when it runs.
@@ -101,6 +105,13 @@ type UndoRequest struct {
 	Query      map[string]any    `json:"query,omitempty"`
 	Body       json.RawMessage   `json:"body,omitempty" swaggertype:"object"`
 } // @name AssistantUndoRequest
+
+// storedUndo is an undo as it is kept: with when it began while nobody has heard how it ended, and with when it was given up on.
+type storedUndo struct {
+	UndoRequest
+	BeganAt   *time.Time `json:"began_at,omitempty"`
+	UnknownAt *time.Time `json:"unknown_at,omitempty"`
+}
 
 // held is a tool result waiting to go back to the model with the others from the same reply. A pending one stands for a change not yet decided. One with no call is what became of a change the model went on without, which it reads as words.
 type held struct {
@@ -513,10 +524,16 @@ func scanAction(row pgx.Row) (*Action, error) {
 	}
 	a.OutcomeUnknown = a.Status == ActionFailed && a.ResponseStatus == nil && !a.Stays
 	if len(undo) > 0 {
-		a.Undo = &UndoRequest{}
-		if err := json.Unmarshal(undo, a.Undo); err != nil {
-			a.Undo = nil
+		var u storedUndo
+		if err := json.Unmarshal(undo, &u); err == nil {
+			if u.BeganAt == nil {
+				a.Undo = &u.UndoRequest
+			} else {
+				// One that has begun is not offered again
+				a.undoing = &u.UndoRequest
+			}
 		}
+		a.UndoUnknown = u.UnknownAt != nil && a.UndoneAt == nil
 	}
 	return a, nil
 }
@@ -592,24 +609,25 @@ func (s *store) setUndo(ctx context.Context, id string, undo *UndoRequest) error
 	return nil
 }
 
-// markUndone records that the person undid a change, once: a change that has not run, has no undo or was already undone is left as it is.
-func (s *store) markUndone(ctx context.Context, id string, now time.Time) (bool, error) {
+// beginUndo records that a change is being undone, once: a change that has not run, has no undo, is being undone or was undone is left as it is.
+func (s *store) beginUndo(ctx context.Context, id string, now time.Time) (bool, error) {
 	tag, err := s.db.Exec(ctx, `
-		UPDATE assistant_actions SET undone_at = $2
-		WHERE id::text = $1 AND status = 'done' AND undo IS NOT NULL AND undone_at IS NULL`, id, now)
+		UPDATE assistant_actions SET undo = undo || jsonb_build_object('began_at', $2::timestamptz)
+		WHERE id::text = $1 AND status = 'done' AND undo IS NOT NULL AND NOT undo ? 'began_at' AND undone_at IS NULL`, id, now)
 	if err != nil {
 		return false, fmt.Errorf("undoing an action: %w", err)
 	}
 	return tag.RowsAffected() == 1, nil
 }
 
-// undoneSince are the changes of a conversation the person undid since its last turn began, by what their cards say once done.
+// undoneSince are the changes of a conversation the person undid since its last turn began, those whose undo nobody knows the end of among them.
 func (s *store) undoneSince(ctx context.Context, conversationID string) ([]*Action, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT `+actionColumns+` FROM assistant_actions
+		SELECT `+actionColumns+`
+		FROM assistant_actions, LATERAL (SELECT COALESCE(undone_at, (undo->>'unknown_at')::timestamptz) AS at) ended
 		WHERE conversation_id::text = $1
-			AND undone_at >= (SELECT max(started_at) FROM assistant_turns WHERE conversation_id::text = $1)
-		ORDER BY undone_at`, conversationID)
+			AND ended.at >= (SELECT max(started_at) FROM assistant_turns WHERE conversation_id::text = $1)
+		ORDER BY ended.at`, conversationID)
 	if err != nil {
 		return nil, fmt.Errorf("reading undone changes: %w", err)
 	}
@@ -620,9 +638,17 @@ func (s *store) undoneSince(ctx context.Context, conversationID string) ([]*Acti
 	return undone, nil
 }
 
-// clearUndone takes back markUndone when the undo did not run.
-func (s *store) clearUndone(ctx context.Context, id string) error {
-	if _, err := s.db.Exec(ctx, `UPDATE assistant_actions SET undone_at = NULL WHERE id::text = $1`, id); err != nil {
+// endUndo records that an undo that began was made.
+func (s *store) endUndo(ctx context.Context, id string, now time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE assistant_actions SET undone_at = $2, undo = undo - 'began_at' - 'unknown_at' WHERE id::text = $1`, id, now); err != nil {
+		return fmt.Errorf("recording an undo: %w", err)
+	}
+	return nil
+}
+
+// clearUndo takes back beginUndo when the undo did not run.
+func (s *store) clearUndo(ctx context.Context, id string) error {
+	if _, err := s.db.Exec(ctx, `UPDATE assistant_actions SET undo = undo - 'began_at' WHERE id::text = $1`, id); err != nil {
 		return fmt.Errorf("clearing an undo: %w", err)
 	}
 	return nil
