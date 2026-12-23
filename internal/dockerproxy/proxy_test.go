@@ -118,6 +118,8 @@ func TestErrorsNeverRepeatDockersText(t *testing.T) {
 		`invalid tmpfs option \"LEAK\"`: "Docker reported an error: run docker inspect on the host to read it",
 		`error mounting \"/a\" to rootfs at \"proto:/LEAK@h/db\"`:                "a mount failed",
 		`error during container init: exec: \"/bin/nope --password=LEAK\": stat`: "its command could not be run",
+		`error during container init: exec: \"/bin/mount-LEAK\": stat`:           "its command could not be run",
+		"open sysctl LEAK: unsafe procfs detected: fsmount:fscontext:proc":       "Docker reported an error: run docker inspect on the host to read it",
 		"Bind for 0.0.0.0:80 failed: port is already allocated LEAK":             "a port it publishes is already in use",
 	} {
 		_, url, logged := start(t, LevelLifecycle, func(w http.ResponseWriter, r *http.Request) {

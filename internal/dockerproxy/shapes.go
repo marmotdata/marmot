@@ -147,8 +147,9 @@ func reason(text string) string {
 		{"address already in use", "a port it publishes is already in use"},
 		{"unable to find user", "its user does not exist in the image"},
 		{"unable to find group", "its group does not exist in the image"},
-		{"mount", "a mount failed"},
 		{"exec: ", "its command could not be run"},
+		{"error mounting", "a mount failed"},
+		{"failed to mount", "a mount failed"},
 	} {
 		if strings.Contains(text, known.part) {
 			return known.reason
