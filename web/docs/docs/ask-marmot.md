@@ -70,7 +70,9 @@ The card for "How many orders did each country place?", with its SQL open:
 
 A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with Ask Marmot as the client.
 
-Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences and percentages of those. When a figure matches none of them, the model has to write the answer again. If it still doesn't match, you don't see the answer. A sentence says why Marmot could not get the figure, such as the query's error, and what you can do. An answer that claims a change nobody made is held back in the same way.
+Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences, averages and percentages of those. When a figure matches none of them, the model has to write the answer again. If one still doesn't match, a line under the answer names it, such as "Marmot could not trace 1,255 to anything it read, so check it before you use it." The figure can be right all the same, so compare it with the query card.
+
+An answer that claims a change nobody made goes back to the model too. If it still claims one, you see a sentence that says nothing was changed in place of the answer.
 
 An amount has a currency only when a column, the catalog or your own words name one. Otherwise Marmot removes the sign the model added.
 

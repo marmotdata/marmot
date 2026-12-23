@@ -14,7 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
-// An answer may give a figure only when the conversation read it, the person wrote it or it follows from such figures by simple arithmetic. gpt-oss, whose queries had all failed, answered "A £12,340, B £8,720" for categories that were boards and cables. So every answer is held to what was read: the model is told once which figures nothing holds, and an answer that still gives one is never shown (withheld).
+// An answer may give a figure only when the conversation read it, the person wrote it or it follows from such figures by simple arithmetic. gpt-oss, whose queries had all failed, answered "A £12,340, B £8,720" for categories that were boards and cables. So every answer is held to what was read: the model is told once which figures nothing holds, and an answer that still gives one says so under it (untraced).
 //
 // A figure is told from the other numbers an answer has, such as a date, a version, a port or a step, by what stands around it (namesThing). Where the question is not about the data and no query was tried, only amounts of money, figures with a multiplier and numbers from 1,000 up are held to it, since a small number there is mostly a count of what is listed.
 
@@ -34,9 +34,16 @@ type evidence struct {
 	sources strings.Builder
 }
 
-// said adds the person's own words, or an answer they were shown, which was itself held to what was read.
+// said adds the person's own words.
 func (e *evidence) said(text string) {
 	e.numbers = append(e.numbers, numbersIn(text)...)
+	e.text.WriteString(text + "\n")
+}
+
+// answered adds an answer the person was shown, which was itself held to what was read, less the figures it was shown with although nothing held them.
+func (e *evidence) answered(text string) {
+	refused := numbersIn(strings.Join(e.refused, "\n"))
+	e.numbers = append(e.numbers, slices.DeleteFunc(numbersIn(text), func(n float64) bool { return slices.Contains(refused, n) })...)
 	e.text.WriteString(text + "\n")
 }
 
@@ -448,21 +455,27 @@ func ownAddress(address, own string) bool {
 	return own != "" && ok && (path == "" || strings.HasPrefix(path, "/api/") || KnownPage(address[len(own):]))
 }
 
-// readSoFar is what a conversation has read before a turn: what the person wrote, what they were shown and what the model's history still holds of its lookups. What the model wrote and the person never saw is left out, or a figure refused in one turn would pass in the next.
+// readSoFar is what a conversation has read before a turn: what the person wrote, what they were shown and what the model's history still holds of its lookups. What the model wrote and the person never saw is left out, and so is a figure they saw that nothing held, or one refused in one turn would pass in the next.
 func readSoFar(msgs []*Message, chat llm.Chat) *evidence {
 	e := &evidence{}
 	for _, m := range msgs {
 		var body struct {
 			Text     string `json:"text"`
 			Withheld string `json:"withheld"`
+			Untraced string `json:"untraced"`
 		}
 		switch m.Role {
-		case "user", "assistant":
-			if json.Unmarshal(m.Body, &body) == nil && body.Withheld == "" {
+		case "user":
+			if json.Unmarshal(m.Body, &body) == nil {
 				e.said(body.Text)
-				if m.Role == "user" {
-					e.sources.WriteString(body.Text + "\n")
+				e.sources.WriteString(body.Text + "\n")
+			}
+		case "assistant":
+			if json.Unmarshal(m.Body, &body) == nil && body.Withheld == "" {
+				if body.Untraced != "" {
+					e.refused = append(e.refused, strings.Split(body.Untraced, "\n")...)
 				}
+				e.answered(body.Text)
 			}
 		case "query":
 			var card QueryCard

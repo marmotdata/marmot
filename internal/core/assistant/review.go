@@ -13,7 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
-// Every answer is reviewed before the person reads it. One that gives a figure nothing read holds, claims a change nobody made or names a web address of its own making goes back to the model once, with what is wrong with it. One that still does is not shown: the person reads what Marmot could not do, why and what to do instead. What streams is reviewed too, a sentence at a time, so none of it is on screen in the meantime.
+// Every answer is reviewed before the person reads it. One that gives a figure nothing read holds, claims a change nobody made or names a web address of its own making goes back to the model once, with what is wrong with it. After that, a claim of a change that is still there is not shown, an address goes with its sentence, and a figure is shown with a line under the answer that says Marmot could not trace it: this check withheld more right answers than wrong ones. What streams is reviewed too, a sentence at a time, so nothing that goes back is on screen in the meantime.
 
 // fault is what is wrong with an answer.
 type fault int
@@ -190,8 +190,10 @@ func (r *review) fault(answer string) (fault, string) {
 	if r.claims(answer) {
 		return faultClaim, notChanged
 	}
-	if figures := r.invented(answer); len(figures) > 0 {
-		return faultFigures, r.figuresAgain(figures)
+	if !r.told[faultFigures] {
+		if figures := r.invented(answer); len(figures) > 0 {
+			return faultFigures, r.figuresAgain(figures)
+		}
 	}
 	if addresses := r.read.unknownAddresses(answer, r.address); len(addresses) > 0 {
 		return faultAddress, fmt.Sprintf("Your answer gives the address %s, which nothing you read holds, so the person has not seen it. Never make up an address. Write the answer again without it, and say where to find the page if you know.", strings.Join(addresses, " and "))
@@ -291,44 +293,32 @@ func (g *gate) clear(partial string) int {
 	return end
 }
 
-// withheld is what the person reads instead of an answer that was wrong twice, or the answer without the address it made up.
-func (r *review) withheld(f fault, answer string) string {
-	switch f {
-	case faultClaim:
-		return "Nothing was changed. The model said that it made a change, but it never asked for one. Ask again and name the thing to change and what it should be."
-	case faultAddress:
-		return withoutLines(answer, r.read.unknownAddresses(answer, r.address))
-	}
-	switch {
-	case len(r.cards()) > 0:
-		return "The query ran, but the answer the model wrote about it gave figures that its result does not hold, so it is not shown. What the query returned is below. Marmot has not checked that it answers your question, so read what it covers first."
-	case r.failure != "":
-		return fmt.Sprintf("Marmot could not get this figure, because the query failed: %s. %s", r.failure, whatToDo(r.failure))
-	case r.aboutData && !r.canQuery:
-		return "Marmot could not get this figure, because you have no source here that answers queries. An administrator can let a pipeline's source answer them."
-	case r.strict():
-		return "Marmot could not get this figure, because the model ran no query that gives it. Ask again and name the table that holds it, or write the query yourself on the Query page."
-	}
-	return "Marmot could not confirm a figure in the model's answer, so the answer is not shown. Ask again in other words."
-}
+// claimWithheld is what the person reads instead of an answer that said twice that it made a change nobody made.
+const claimWithheld = "Nothing was changed. The model said that it made a change, but it never asked for one. Ask again and name the thing to change and what it should be."
 
-var (
-	noSuchName = regexp.MustCompile(`(?i)does ?n[o']t exist|unknown (?:table|column|identifier)|not found|no such|cannot be resolved|invalid identifier`)
-	noAccessTo = regexp.MustCompile(`(?i)permission denied|access denied|not authori[sz]ed|insufficient privileges`)
-	noAnswer   = regexp.MustCompile(`(?i)connection|connect:|refused the|timed? ?out|deadline|unreachable|no such host`)
-)
+// maxNamed is how many figures the line under an answer names.
+const maxNamed = 5
 
-// whatToDo is what a person can do about a query's error.
-func whatToDo(failure string) string {
-	switch {
-	case noSuchName.MatchString(failure):
-		return "Ask again and name the table or column to use, or write the query yourself on the Query page."
-	case noAccessTo.MatchString(failure):
-		return "Ask whoever manages the source to let the account Marmot uses read it."
-	case noAnswer.MatchString(failure):
-		return "Check that the source is running, then ask again."
+// untraced is the line under an answer that names the figures in it that nothing read holds.
+func untraced(figures []string) string {
+	var named []string
+	for _, f := range figures {
+		if !slices.Contains(named, f) {
+			named = append(named, f)
+		}
 	}
-	return "Ask again in other words, or write the query yourself on the Query page."
+	it := "it"
+	if len(named) > 1 {
+		it = "them"
+	}
+	if more := len(named) - maxNamed; more > 0 {
+		named = append(named[:maxNamed], fmt.Sprintf("%d more", more))
+	}
+	list := named[len(named)-1]
+	if len(named) > 1 {
+		list = strings.Join(named[:len(named)-1], ", ") + " and " + list
+	}
+	return fmt.Sprintf("Marmot could not trace %s to anything it read, so check %s before you use %s.", list, it, it)
 }
 
 // withoutLines is text less the sentences that hold one of parts.

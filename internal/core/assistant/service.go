@@ -908,9 +908,13 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	if rv.withheldBefore {
 		turn.Text = answerWithheld + turn.Text
 	}
-	// said is a reply as it is stored, with the model that wrote it
+	// said is a reply as it is shown and stored, with the model that wrote it and what to know of its figures
 	said := func(text string) map[string]string {
-		return map[string]string{"text": text, "model": model, "connection": conn.Name}
+		body := map[string]string{"text": text, "model": model, "connection": conn.Name}
+		if figures := rv.invented(text); len(figures) > 0 {
+			body["text"], body[untracedKey] = text+"\n\n"+untraced(figures), strings.Join(figures, "\n")
+		}
+		return body
 	}
 	// overhead is what every call sends and leaves room for beside the conversation
 	overhead := llm.EstimateTokens(sess.system, tools) + modelconn.ReplyTokens(conn)
@@ -944,7 +948,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			next, first, seen, cerr := s.carryOver(saveCtx, convID, state, sess, turn, q, told, sink)
 			if cerr == nil {
 				chat, turn, carried = next, first, true
-				rv.read.said(seen)
+				rv.read.answered(seen)
 				continue
 			}
 		}
@@ -1111,8 +1115,10 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 					sink.Event("retract", map[string]string{})
 				}
 				switch {
+				case rv.told[f] && f == faultAddress:
+					text = withoutLines(text, rv.read.unknownAddresses(text, rv.address))
 				case rv.told[f]:
-					withheld, text = f != faultAddress, rv.withheld(f, text)
+					withheld, text = true, claimWithheld
 				case len(reply.Calls) == 0:
 					if f == faultQuery {
 						first.keep(text, rv.cards())
@@ -1134,12 +1140,15 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			text, hold = plain, true
 		}
 		if text != "" {
+			body := said(text)
 			if hold {
-				sink.Event("text", map[string]string{"text": text})
+				sink.Event("text", map[string]string{"text": body["text"]})
 			} else {
 				show(written.Len())
+				if line := strings.TrimPrefix(body["text"], text); line != "" {
+					sink.Event("text", map[string]string{"text": line})
+				}
 			}
-			body := said(text)
 			if withheld {
 				body[withheldKey] = "true"
 			}
@@ -1149,10 +1158,6 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			answer = append(answer, text)
 		}
 		if withheld {
-			if rv.strict() && rv.canQuery && !slices.Contains(rows.navigated, queryPage) {
-				rows.navigated = append(rows.navigated, queryPage)
-				s.offerPage(ctx, saveCtx, convID, tr, queryPage, "Write the query", sink)
-			}
 			break
 		}
 		if worded.path != "" && !slices.Contains(rows.navigated, worded.path) {
@@ -1191,8 +1196,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			// A turn never ends in silence: what the model wrote beside its last lookup is the answer when it wrote no other, and a turn with no words for the person after being asked says it could not finish
 			if reply.Stop == llm.StopEnd && text == "" && !leaked && len(answer) == 0 {
 				if f, _ := rv.fault(narration); narration != "" && f == noFault {
-					sink.Event("text", map[string]string{"text": narration})
-					if m, err := s.store.addMessage(saveCtx, convID, "assistant", said(narration), s.now()); err == nil {
+					body := said(narration)
+					sink.Event("text", map[string]string{"text": body["text"]})
+					if m, err := s.store.addMessage(saveCtx, convID, "assistant", body, s.now()); err == nil {
 						sink.Event("message", m)
 					}
 					answer = append(answer, narration)
@@ -1358,14 +1364,14 @@ func turnTokens(t llm.Turn) int {
 	return n
 }
 
-// queryPage is where a person writes a query of their own.
-const queryPage = "/query"
-
 // answerWithheld is what the model hears with the message after an answer of its that was not shown.
 const answerWithheld = "(The person was not shown your last answer, because nothing you read held up what it said. Do not repeat it.)\n\n"
 
-// withheldKey marks a message shown instead of an answer nothing held up.
-const withheldKey = "withheld"
+// withheldKey marks a message shown instead of an answer nothing held up, and untracedKey holds the figures of an answer that was shown although nothing held them, one to a line.
+const (
+	withheldKey = "withheld"
+	untracedKey = "untraced"
+)
 
 // reviewOf is what a turn's answers are held to, from what the conversation has read and done so far. A turn that carries on after a decision starts from its results.
 func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat llm.Chat, turn llm.Turn, before string) (*review, error) {
@@ -1376,7 +1382,7 @@ func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat
 	}
 	r.read = readSoFar(msgs, chat)
 	r.read.year = s.now().Year()
-	r.read.said(before)
+	r.read.answered(before)
 	for _, result := range turn.Results {
 		r.read.looked(result.Content)
 	}

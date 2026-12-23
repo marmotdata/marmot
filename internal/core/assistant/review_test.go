@@ -42,8 +42,8 @@ func ask(t *testing.T, h *harness, conv, text string) (*events, string, []string
 	return e, streamed, replies
 }
 
-// Seen in use: every query gpt-oss wrote failed, and it answered with a table of made up categories and amounts in pounds.
-func TestAFigureNoQueryGaveIsNeverShown(t *testing.T) {
+// Seen in use: every query gpt-oss wrote failed, and it answered with a table of made up categories and amounts in pounds. It hears of them once, and after that the person is told of them.
+func TestAFigureNothingHoldsIsShownWithAWordOfIt(t *testing.T) {
 	made := answer("Here is our revenue:\n\n| Category | Revenue |\n| --- | --- |\n| A | £12,340 |\n| B | £8,720 |")
 	h := failingQueries(t, queryRefused,
 		calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT category, sum(total) FROM sales GROUP BY 1"})),
@@ -51,26 +51,50 @@ func TestAFigureNoQueryGaveIsNeverShown(t *testing.T) {
 		answer("I have no figures for that."),
 	)
 	e, streamed, replies := ask(t, h, "", "What is our revenue by category?")
-	if len(replies) != 1 || !strings.Contains(replies[0], `the query failed: relation "sales" does not exist. Ask again and name the table`) {
+	want := made.Text + "\n\nMarmot could not trace £12,340 and £8,720 to anything it read, so check them before you use them."
+	if !slices.Equal(replies, []string{want}) {
 		t.Fatalf("replies = %q", replies)
 	}
-	if strings.Contains(streamed, "12,340") || strings.Contains(streamed, "8,720") {
-		t.Errorf("a made up figure was streamed: %q", streamed)
+	if !strings.HasSuffix(streamed, want) {
+		t.Errorf("streamed %q", streamed)
 	}
 	if told := h.model.Turns[2].Text; !strings.Contains(told, "£12,340 and £8,720") || !strings.Contains(told, `relation "sales" does not exist`) {
 		t.Errorf("the model was told %q", told)
 	}
-	// The step that failed says why, and the page to write a query on is offered
+	// The step that failed says why
 	if step := messagesOf(t, e, "step"); len(step) != 1 || step[0]["reason"] != `relation "sales" does not exist` {
 		t.Errorf("steps = %v", step)
 	}
-	if nav := messagesOf(t, e, "navigate"); len(nav) != 1 || nav[0]["path"] != queryPage {
-		t.Errorf("navigate = %v", nav)
+}
+
+// A figure that was shown although nothing held it is no figure that was read: told again in the next turn it goes back again, and taken back it stands.
+func TestAnUntracedFigureIsStillUntracedInTheNextTurn(t *testing.T) {
+	made := answer("Revenue was **£12,340**.")
+	h := failingQueries(t, queryRefused,
+		calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT sum(total) FROM sales"})),
+		made, made,
+		calls(call("q2", "query_data", queryIn{Source: "shop", Statement: "SELECT sum(total) FROM sales"})),
+		answer("As I said, it was **£12,340**."),
+		answer("I was wrong to give £12,340, as no query succeeded."),
+	)
+	e, _, _ := ask(t, h, "", "What is our total revenue?")
+	next, _, _ := ask(t, h, conversationID(t, e), "Is that right?")
+	if told := h.model.Turns[len(h.model.Turns)-1].Text; !strings.Contains(told, "£12,340") || !strings.Contains(told, "has not seen it") {
+		t.Errorf("the model was told %q", told)
 	}
-	// The next turn does not take the refused figures for something that was read, and the model hears they were not shown
-	ask(t, h, conversationID(t, e), "And in pounds?")
-	if last := h.model.Turns[len(h.model.Turns)-1].Text; !strings.Contains(last, answerWithheld) {
-		t.Errorf("the model was told %q", last)
+	if last := messagesOf(t, next, "assistant"); len(last) != 1 || last[0]["text"] != "I was wrong to give £12,340, as no query succeeded." {
+		t.Errorf("answers = %v", last)
+	}
+}
+
+func TestUntraced(t *testing.T) {
+	for want, figures := range map[string][]string{
+		"Marmot could not trace 1,255 to anything it read, so check it before you use it.":                        {"1,255", "1,255"},
+		"Marmot could not trace 1, 2, 3, 4, 5 and 2 more to anything it read, so check them before you use them.": {"1", "2", "3", "4", "5", "6", "7"},
+	} {
+		if got := untraced(figures); got != want {
+			t.Errorf("untraced = %q", got)
+		}
 	}
 }
 
@@ -94,7 +118,7 @@ func TestAQueryOfAConstantHoldsNothing(t *testing.T) {
 		calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT 75 AS running"})),
 		answer("There are 75."), answer("There are 75."),
 	)
-	if _, _, replies := ask(t, h, "", "How many instances are running in total?"); len(replies) != 1 || strings.Contains(replies[0], "75") {
+	if _, _, replies := ask(t, h, "", "How many instances are running in total?"); len(replies) != 1 || !strings.HasPrefix(replies[0], "There are 75.\n\nMarmot could not trace 75 ") {
 		t.Errorf("replies = %q", replies)
 	}
 }
