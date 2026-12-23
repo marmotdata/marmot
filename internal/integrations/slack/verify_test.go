@@ -64,7 +64,8 @@ func TestTheManifestAsksForWhatIsUsedAndNoMore(t *testing.T) {
 		"app_mention": {"app_mentions:read"}, "message.im": {"im:history"}, "member_joined_channel": {"channels:read", "groups:read"},
 		"channel_left": {"channels:read"}, "group_left": {"groups:read"}, "channel_id_changed": nil,
 	}
-	want := map[string]bool{"chat:write": true, "commands": true}
+	// Besides those, posting, the command, and conversations.replies and users.info for a thread the bot is mentioned in
+	want := map[string]bool{"chat:write": true, "commands": true, "channels:history": true, "groups:history": true, "users:read": true}
 	var events []string
 	for e, scopes := range needs {
 		events = append(events, e)
@@ -79,9 +80,10 @@ func TestTheManifestAsksForWhatIsUsedAndNoMore(t *testing.T) {
 	for _, p := range permissions {
 		checked = append(checked, p.scope)
 	}
-	assert.ElementsMatch(t, events, m.Settings.Events["bot_events"])
+	assert.ElementsMatch(t, events, m.Settings.Events["bot_events"], "a channel's messages are not among them")
 	assert.ElementsMatch(t, scopes, m.OAuth.Scopes["bot"])
 	assert.ElementsMatch(t, scopes, checked, "what Verify checks is what the manifest asks for")
+	assert.NotContains(t, Manifest(), "users:read.email")
 	assert.Len(t, m.OAuth.Scopes, 1, "nothing is asked for on behalf of a person")
 	assert.NotContains(t, Manifest(), "http", "everything arrives over Socket Mode")
 }
@@ -96,7 +98,7 @@ func TestCreateURLCarriesTheManifest(t *testing.T) {
 }
 
 func TestVerify(t *testing.T) {
-	all := "app_mentions:read,channels:read,chat:write,commands,groups:read,im:history"
+	all := "app_mentions:read,channels:history,channels:read,chat:write,commands,groups:history,groups:read,im:history,users:read"
 	who := func(scopes string) chattest.Reply {
 		r := ok(map[string]any{"team": "Example", "user": "marmot", "team_id": "T01", "user_id": "U0BOT", "bot_id": "B01"})
 		r.Header = map[string]string{"X-OAuth-Scopes": scopes}
@@ -119,6 +121,13 @@ func TestVerify(t *testing.T) {
 	require.Len(t, bot.Missing, 1)
 	assert.Contains(t, bot.Missing[0], "hear direct messages")
 	assert.Contains(t, bot.Missing[0], "im:history")
+
+	api.Next("/auth.test", who(strings.Replace(all, "groups:history,", "", 1)))
+	bot, err = c.Verify(ctx, creds())
+	require.NoError(t, err)
+	assert.Empty(t, bot.Missing, "it works without reading threads")
+	require.Len(t, bot.Notes, 1)
+	assert.Contains(t, bot.Notes[0], "groups:history")
 
 	api.Next("/auth.test", who(all))
 	silent := creds()

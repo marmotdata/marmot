@@ -29,14 +29,20 @@ func CreateURL() string {
 	return "https://api.slack.com/apps?" + url.Values{"new_app": {"1"}, "manifest_json": {manifest}}.Encode()
 }
 
-// permissions are the scopes the bot's token needs, and what each is for.
-var permissions = []struct{ scope, use string }{
-	{"app_mentions:read", "hear mentions in channels"},
-	{"channels:read", "list the public channels it is in"},
-	{"chat:write", "post and edit its messages"},
-	{"commands", "take the /marmot command"},
-	{"groups:read", "list the private channels it is in"},
-	{"im:history", "hear direct messages"},
+// permissions are the scopes the bot's token needs, and what each is for. Without an optional one the bot works, and reads less.
+var permissions = []struct {
+	scope, use string
+	optional   bool
+}{
+	{"app_mentions:read", "hear mentions in channels", false},
+	{"channels:history", "read a thread it is mentioned in, in a public channel", true},
+	{"channels:read", "list the public channels it is in", false},
+	{"chat:write", "post and edit its messages", false},
+	{"commands", "take the /marmot command", false},
+	{"groups:history", "read a thread it is mentioned in, in a private channel", true},
+	{"groups:read", "list the private channels it is in", false},
+	{"im:history", "hear direct messages", false},
+	{"users:read", "see the names of the people who wrote in a thread it reads", true},
 }
 
 // Verify implements chat.Platform.
@@ -68,8 +74,14 @@ func (c *Client) Verify(ctx context.Context, creds *chat.Credentials) (*chat.Bot
 	}
 	if have, known := granted.list(); known {
 		for _, p := range permissions {
-			if !slices.Contains(have, p.scope) {
-				bot.Missing = append(bot.Missing, fmt.Sprintf("The app may not %s. Add the bot token scope %s in Slack under OAuth & Permissions, then install the app again.", p.use, p.scope))
+			if slices.Contains(have, p.scope) {
+				continue
+			}
+			says := fmt.Sprintf("The app may not %s. Add the bot token scope %s in Slack under OAuth & Permissions, then install the app again.", p.use, p.scope)
+			if p.optional {
+				bot.Notes = append(bot.Notes, says)
+			} else {
+				bot.Missing = append(bot.Missing, says)
 			}
 		}
 	}
