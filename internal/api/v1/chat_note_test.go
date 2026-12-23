@@ -49,3 +49,11 @@ func TestTheCardOfAPageSaysWhichTableItIsFor(t *testing.T) {
 	_, card := askedNote(t, invoicesMRN)
 	require.Contains(t, card.text, "Add the page Retention to invoices")
 }
+
+// A page that says it was added has to be where the table's own page looks for it.
+func TestAPageAddedByAnAssetsIDIsOnTheAsset(t *testing.T) {
+	s, card := askedNote(t, invoicesID)
+	s.presses("ada", card, "Approve")
+	s.sees("DADA", "Added the page Retention to invoices")
+	require.Equal(t, 1, s.count(`SELECT COUNT(*) FROM doc_pages WHERE entity_id = '`+invoicesMRN+`'`), "the page is kept where the table's page does not show it")
+}
