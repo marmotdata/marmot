@@ -143,7 +143,7 @@ var vetCases = []vetCase{
 	{"rare events", dec23, pg, "How many complaints have we had each month this year?", "SELECT date_trunc('month', made_on) AS month, count(*) FROM complaints GROUP BY 1 ORDER BY 1", only("2026-01-01", "2026-02-01", "2026-04-01", "2026-06-01"), false},
 	{"daily live", dec23, pg, "How many visits this month?", "SELECT day, visits FROM visits_by_day ORDER BY day", periodRows(d0, "2026-10-01", "2026-12-22", eachDay), false},
 	// The largest few, whose newest happens to come first
-	{"busiest three months", dec23, pg, "What were our three busiest months this year?", pgLive[:strings.Index(pgLive, " ORDER")] + " ORDER BY 2 DESC LIMIT 3", only("2026-06-01", "2026-05-01", "2026-03-01"), false},
+	{"busiest three months", dec23, pg, "What were our three busiest months this year?", strings.Replace(pgLive, "ORDER BY 1", "ORDER BY 2 DESC LIMIT 3", 1), only("2026-06-01", "2026-05-01", "2026-03-01"), false},
 	{"busiest three clickhouse", dec23, ch, "Which three months were busiest this year?", "SELECT month, visits FROM vet.visits_by_month ORDER BY visits DESC LIMIT 3", only("2026-07-01", "2026-04-01", "2026-03-01"), false},
 	{"quietest days", dec23, bq, "What were the two quietest days this year?", "SELECT day, visits FROM vet.visits_by_day ORDER BY visits LIMIT 2", only("2026-04-06", "2026-04-05"), false},
 	{"busiest, the newest not first", dec23, pg, "What were our three busiest months this year?", "SELECT month, visits FROM visits_by_month ORDER BY visits DESC LIMIT 3", only("2026-03-01", "2026-06-01", "2026-05-01"), false},
