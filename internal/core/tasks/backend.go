@@ -39,6 +39,8 @@ type governed struct {
 	byEvent bool
 	// proposed are the changes the run asked for, in order. A run makes its calls one at a time.
 	proposed []string
+	// lost is set when the answer to a proposal was no answer, until the changes on record are read.
+	lost bool
 	// reads are what the run read that returned data, which decide whether a write may run without approval.
 	readsMu sync.Mutex
 	reads   []runRead

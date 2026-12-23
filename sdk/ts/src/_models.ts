@@ -459,6 +459,7 @@ export type TaskSystem = S["TaskSystem"];
 export type TaskTakeover = S["TaskTakeover"];
 export type TaskTrigger = S["TaskTrigger"];
 export type TaskTriggerSpec = S["TaskTriggerSpec"];
+export type TaskUnknownChange = S["TaskUnknownChange"];
 export type TaskUsage = S["TaskUsage"];
 export type TaskWebhookAccepted = S["TaskWebhookAccepted"];
 export type TaskWithOptions = S["TaskWithOptions"];

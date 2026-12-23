@@ -76,7 +76,13 @@ class TestTaskResult(unittest.TestCase):
                         title = '',
                         truncated = True, )
                     ],
-                template = ''
+                template = '',
+                unknown_changes = [
+                    marmot.generated.models.task_unknown_change.TaskUnknownChange(
+                        action = '',
+                        id = '',
+                        source = '', )
+                    ]
             )
         else:
             return TaskResult(

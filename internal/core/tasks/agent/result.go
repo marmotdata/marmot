@@ -47,7 +47,17 @@ type Result struct {
 	// Knowledge is the knowledge entries the run read in full, so a reader
 	// can see which of the organisation's definitions the answer rests on.
 	Knowledge []KnowledgeUsed `json:"knowledge,omitempty"`
+	// UnknownChanges is the changes the run asked for and was never told the outcome of, because Marmot lost the answer. The page of each says how it stands now.
+	UnknownChanges []UnknownChange `json:"unknown_changes,omitempty"`
 } // @name TaskResult
+
+// UnknownChange is a change a run asked for without learning what became of it.
+type UnknownChange struct {
+	// ID is the change's, by which its page and the API find it.
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	Source string `json:"source"`
+} // @name TaskUnknownChange
 
 // KnowledgeUsed is a knowledge entry a run read.
 type KnowledgeUsed struct {

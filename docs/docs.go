@@ -34486,6 +34486,13 @@ const docTemplate = `{
                 },
                 "template": {
                     "type": "string"
+                },
+                "unknown_changes": {
+                    "description": "UnknownChanges is the changes the run asked for and was never told the outcome of, because Marmot lost the answer. The page of each says how it stands now.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskUnknownChange"
+                    }
                 }
             }
         },
@@ -35090,6 +35097,21 @@ const docTemplate = `{
                 "version": {
                     "description": "Version is bumped whenever the trigger's meaning changes.",
                     "type": "integer"
+                }
+            }
+        },
+        "TaskUnknownChange": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the change's, by which its page and the API find it.",
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
                 }
             }
         },

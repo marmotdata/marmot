@@ -351,7 +351,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		}
 	}
 	// It asked for a change and only the words about it are missing, so what it asked for is its result
-	if f.status == StatusFailed && f.result == nil && len(g.proposed) > 0 {
+	if f.status == StatusFailed && f.result == nil && g.mayHaveProposed() {
 		if asked := g.account(bg, true); asked != "" {
 			switch f.code {
 			case agent.CodeNoResult, agent.CodeUntraceable, agent.CodeStepLimit:

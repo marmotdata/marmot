@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -331,7 +332,7 @@ func TestAResultSaysThatEveryChangeWasRefused(t *testing.T) {
 		"refused":              {backend: &actingBackend{refuses: reject("It was not done.")}, lead: line},
 		"taken and refused":    {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeRefused}}}, lead: line},
 		"refused, then waits":  {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeRefused}, {ID: "p2", State: ChangeWaiting}}}},
-		"no answer to trust":   {backend: &actingBackend{refuses: errors.New("connection reset by peer")}},
+		"no answer to trust":   {backend: &actingBackend{refuses: errors.New("connection reset by peer")}, lead: "Marmot lost the answer to a change this run asked for, so it is not known here whether it was made.\n\n"},
 		"nobody knows how":     {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeUnknown}}}},
 		"waits for its answer": {backend: &actingBackend{changes: []Change{{ID: "p1", State: ChangeWaiting}}}},
 	} {
@@ -435,5 +436,31 @@ func TestARunThatOnlyAskedForItsChangeIsComplete(t *testing.T) {
 		} else if out.Result.Outcome != c.want {
 			t.Errorf("%s: %s, want %s", c.name, out.Result.Outcome, c.want)
 		}
+	}
+}
+
+// losingBackend makes every change and loses the answer.
+type losingBackend struct{ actingBackend }
+
+func (b *losingBackend) ProposeAction(_ context.Context, c ProposeCall) (*Change, error) {
+	b.changes = append(b.changes, Change{ID: fmt.Sprint("p", len(b.changes)+1), Action: c.Action, Source: c.Source, State: ChangeSucceeded})
+	return nil, errors.New("connection reset by peer")
+}
+
+// The run read how the first change stands with check_changes, so only the second is unknown to it.
+func TestAChangeTheRunCheckedIsNotUnknown(t *testing.T) {
+	cfg := actingConfig()
+	cfg.Actions.MaxProposals = 3
+	propose := map[string]any{"source": "k8s", "action": "rollout_restart", "params": map[string]any{}, "reason": "It has a stale lock."}
+	model := &llmtest.Scripted{Replies: []any{
+		calls(call("p1", toolProposeAction, propose)), calls(call("k1", toolCheckChanges, map[string]any{})),
+		calls(call("p2", toolProposeAction, propose)), calls(submitCall("c1", "Done as far as I know.")),
+	}}
+	out := runOn(context.Background(), model, &losingBackend{}, &recorder{}, cfg)
+	if out.Failure != nil {
+		t.Fatal(out.Failure)
+	}
+	if u := out.Result.UnknownChanges; len(u) != 1 || u[0].ID != "p2" {
+		t.Errorf("%+v", u)
 	}
 }

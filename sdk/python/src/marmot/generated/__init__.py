@@ -572,6 +572,7 @@ __all__ = [
     "TaskTakeover",
     "TaskTrigger",
     "TaskTriggerSpec",
+    "TaskUnknownChange",
     "TaskUsage",
     "TaskWebhookAccepted",
     "TaskWithOptions",
@@ -1683,6 +1684,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.task_takeover import TaskTakeover as TaskTakeover
     from marmot.generated.models.task_trigger import TaskTrigger as TaskTrigger
     from marmot.generated.models.task_trigger_spec import TaskTriggerSpec as TaskTriggerSpec
+    from marmot.generated.models.task_unknown_change import TaskUnknownChange as TaskUnknownChange
     from marmot.generated.models.task_usage import TaskUsage as TaskUsage
     from marmot.generated.models.task_webhook_accepted import (
         TaskWebhookAccepted as TaskWebhookAccepted,
@@ -2385,6 +2387,7 @@ else:
         "TaskTakeover": ".models.task_takeover",
         "TaskTrigger": ".models.task_trigger",
         "TaskTriggerSpec": ".models.task_trigger_spec",
+        "TaskUnknownChange": ".models.task_unknown_change",
         "TaskUsage": ".models.task_usage",
         "TaskWebhookAccepted": ".models.task_webhook_accepted",
         "TaskWithOptions": ".models.task_with_options",

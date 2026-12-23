@@ -41,6 +41,9 @@ type TaskResult struct {
 
 	// template
 	Template string `json:"template,omitempty"`
+
+	// UnknownChanges is the changes the run asked for and was never told the outcome of, because Marmot lost the answer. The page of each says how it stands now.
+	UnknownChanges []*TaskUnknownChange `json:"unknown_changes"`
 }
 
 // Validate validates this task result
@@ -60,6 +63,10 @@ func (m *TaskResult) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateTables(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateUnknownChanges(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -189,6 +196,36 @@ func (m *TaskResult) validateTables(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *TaskResult) validateUnknownChanges(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.UnknownChanges) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.UnknownChanges); i++ {
+		if m.UnknownChanges[i] == nil {
+			return validate.Required("unknown_changes"+"."+strconv.Itoa(i), "body", m.UnknownChanges[i])
+		}
+
+		if m.UnknownChanges[i] != nil {
+			if err := m.UnknownChanges[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unknown_changes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unknown_changes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this task result based on the context it is used
 func (m *TaskResult) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -206,6 +243,10 @@ func (m *TaskResult) ContextValidate(ctx context.Context, formats strfmt.Registr
 	}
 
 	if err := m.contextValidateTables(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateUnknownChanges(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -320,6 +361,35 @@ func (m *TaskResult) contextValidateTables(ctx context.Context, formats strfmt.R
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("tables" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *TaskResult) contextValidateUnknownChanges(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.UnknownChanges); i++ {
+
+		if m.UnknownChanges[i] != nil {
+
+			if typeutils.IsZero(m.UnknownChanges[i]) { // not required
+				continue
+			}
+
+			if err := m.UnknownChanges[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unknown_changes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unknown_changes" + "." + strconv.Itoa(i))
 				}
 
 				return err

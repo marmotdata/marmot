@@ -193,7 +193,9 @@ type run struct {
 	proposals    int
 	// asked is set once the run asked for a change, whatever came of it, and unsure once it was not told whether one was accepted.
 	asked, unsure bool
-	handles       map[string]Evidence
+	// told is the ids of the changes the run was told of.
+	told    []string
+	handles map[string]Evidence
 	// lookups counts the uses of the other tools that look something up, whose handles are l1, l2 and so on.
 	lookups int
 	// failing are the calls of troubleTools that did not do what was asked and that no later call made up for.
@@ -577,7 +579,10 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 		r.allowed.noValue = true
 	}
 	if rej == nil {
-		if r.allRefused(ctx) {
+		if r.unsure {
+			corrected = true
+			res.Lead(r.leadUnsure(ctx, res))
+		} else if r.allRefused(ctx) {
 			// Always, whatever the summary says of it: models that are told only that a change was refused write that it was proposed, in more ways than can be looked for
 			corrected = true
 			res.Lead("No change this run asked for was accepted, so it changed nothing and nobody will be asked to approve anything")
@@ -1353,6 +1358,39 @@ func (r *run) onlyAsked(ctx context.Context, res *Result) bool {
 	return len(changes) == r.proposals && !slices.ContainsFunc(changes, func(c Change) bool { return c.State != ChangeWaiting && c.State != ChangeSucceeded })
 }
 
+// leadUnsure says that the answer to a change was lost, and what its record said when the run ended if there is one, whose changes it names in res.
+func (r *run) leadUnsure(ctx context.Context, res *Result) string {
+	const lost = "Marmot lost the answer to a change this run asked for"
+	var said []string
+	for _, c := range r.untold(ctx) {
+		res.UnknownChanges = append(res.UnknownChanges, UnknownChange{ID: c.ID, Action: c.Action, Source: c.Source})
+		if c.State == ChangeWaiting {
+			c.Became = "A change waits for approval"
+		}
+		if c.Became != "" && !slices.Contains(said, c.Became) {
+			said = append(said, c.Became)
+		}
+	}
+	if len(said) == 0 {
+		return lost + ", so it is not known here whether it was made"
+	}
+	return lost + ". When the run ended, its record said: " + strings.Join(said, "; ")
+}
+
+// untold is the changes on record for the run that it was not told of, none when they cannot be read.
+func (r *run) untold(ctx context.Context) []Change {
+	ab, ok := r.actionBackend()
+	if !ok {
+		return nil
+	}
+	changes, err := ab.Changes(ctx)
+	if err != nil {
+		log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("Could not read the changes a run lost the answer to")
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(changes), func(c Change) bool { return slices.Contains(r.told, c.ID) })
+}
+
 // allRefused reports whether a run asked for changes and was refused every one. An answer that is no refusal, such as a database that could not be read, may have come after the change was saved or made, so then it is not known.
 func (r *run) allRefused(ctx context.Context) bool {
 	if !r.asked || r.unsure {
@@ -1372,7 +1410,8 @@ func (r *run) allRefused(ctx context.Context) bool {
 
 // untrueClaim is how the run's changes stand, when a summary says that one of the changes the task may ask for was made and none was, and empty otherwise. A change is named by its target, which its plugin wrote, only in a run that was told what plugins say already, or this would be the way it gets in.
 func (r *run) untrueClaim(ctx context.Context, summary string) string {
-	if !saysMade(summary, r.cfg.Actions.writes()) {
+	// Without the answer to a change, nobody here can say that the claim is false
+	if r.unsure || !saysMade(summary, r.cfg.Actions.writes()) {
 		return ""
 	}
 	if r.proposals == 0 {

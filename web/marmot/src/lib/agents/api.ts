@@ -216,6 +216,8 @@ export interface RunResult {
 	tables?: ResultTable[];
 	queries?: ResultQuery[];
 	knowledge?: KnowledgeUsed[];
+	/** Changes the run asked for and got no answer about; the page of each says how it stands. */
+	unknown_changes?: { id: string; action: string; source: string }[];
 }
 
 export type StepKind = 'message' | 'tool' | 'note';

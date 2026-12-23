@@ -24,6 +24,7 @@ from marmot.generated.models.task_knowledge_used import TaskKnowledgeUsed
 from marmot.generated.models.task_result_figure import TaskResultFigure
 from marmot.generated.models.task_result_query import TaskResultQuery
 from marmot.generated.models.task_result_table import TaskResultTable
+from marmot.generated.models.task_unknown_change import TaskUnknownChange
 
 
 class TaskResult(BaseModel):
@@ -44,6 +45,10 @@ class TaskResult(BaseModel):
     summary: StrictStr | None = None
     tables: list[TaskResultTable] | None = None
     template: StrictStr | None = None
+    unknown_changes: list[TaskUnknownChange] | None = Field(
+        default=None,
+        description="UnknownChanges is the changes the run asked for and was never told the outcome of, because Marmot lost the answer. The page of each says how it stands now.",
+    )
     __properties: ClassVar[list[str]] = [
         "figures",
         "knowledge",
@@ -52,6 +57,7 @@ class TaskResult(BaseModel):
         "summary",
         "tables",
         "template",
+        "unknown_changes",
     ]
 
     model_config = ConfigDict(
@@ -115,6 +121,14 @@ class TaskResult(BaseModel):
             for _item_tables in self.tables:
                 _items.append(_item_tables.to_dict() if _item_tables is not None else None)
             _dict["tables"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in unknown_changes (list)
+        _items = []
+        if self.unknown_changes:
+            for _item_unknown_changes in self.unknown_changes:
+                _items.append(
+                    _item_unknown_changes.to_dict() if _item_unknown_changes is not None else None
+                )
+            _dict["unknown_changes"] = _items
         return _dict
 
     @classmethod
@@ -143,5 +157,10 @@ class TaskResult(BaseModel):
                 if obj.get("tables") is not None
                 else None,
                 "template": obj.get("template"),
+                "unknown_changes": [
+                    TaskUnknownChange.from_dict(_item) for _item in obj["unknown_changes"]
+                ]
+                if obj.get("unknown_changes") is not None
+                else None,
             }
         )

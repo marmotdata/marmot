@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -240,7 +241,8 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 	}
 	open, err := g.waitingAlready(ctx, req)
 	if err != nil {
-		return nil, err
+		// Nothing was asked for yet, so no answer was lost
+		return nil, unread("the changes this agent asked for", err)
 	}
 	if open != nil {
 		if !slices.Contains(g.proposed, open.ID) {
@@ -251,7 +253,11 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 	}
 	out, err := svc.actions.Propose(ctx, req)
 	if err != nil {
-		return nil, g.actionError(ctx, actions.EventProposalRefused, b, err)
+		err = g.actionError(ctx, actions.EventProposalRefused, b, err)
+		var refused *agent.ToolError
+		// It may have been saved, and even made, before the answer was lost
+		g.lost = g.lost || !errors.As(err, &refused)
+		return nil, err
 	}
 	if out.Proposal == nil {
 		return nil, fmt.Errorf("%s on %s was to change something and only read", b.Action, b.Source)
@@ -329,12 +335,17 @@ func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b Actio
 
 // Changes reports what has become of the run's changes. It reads each as the principal the run acts as, so one who may no longer use tools is told nothing.
 func (g *governed) Changes(ctx context.Context) ([]agent.Change, error) {
-	if g.svc.actions == nil || len(g.proposed) == 0 {
+	if g.svc.actions == nil || !g.mayHaveProposed() {
 		return nil, nil
 	}
 	id, ctx, err := g.identity(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if g.lost {
+		if err := g.findLost(ctx, id.Principal()); err != nil {
+			return nil, err
+		}
 	}
 	out := make([]agent.Change, 0, len(g.proposed))
 	for _, pid := range g.proposed {
@@ -351,9 +362,27 @@ func (g *governed) Changes(ctx context.Context) ([]agent.Change, error) {
 	return out, nil
 }
 
+// mayHaveProposed reports whether the run has changes, as far as is known.
+func (g *governed) mayHaveProposed() bool { return g.lost || len(g.proposed) > 0 }
+
+// findLost adds the changes on record for the run that it was given no answer for.
+func (g *governed) findLost(ctx context.Context, by auth.Principal) error {
+	list, _, err := g.svc.actions.List(ctx, by, actions.Filter{TaskID: g.taskID, Limit: 100})
+	if err != nil {
+		return fmt.Errorf("looking for the changes a run lost the answer to: %w", err)
+	}
+	for _, p := range list {
+		if p.RunID == g.runID && !slices.Contains(g.proposed, p.ID) {
+			g.proposed = append(g.proposed, p.ID)
+		}
+	}
+	g.lost = false
+	return nil
+}
+
 // waits reports whether a change the run asked for waits for a person.
 func (g *governed) waits(ctx context.Context) bool {
-	if len(g.proposed) == 0 {
+	if !g.mayHaveProposed() {
 		return false
 	}
 	changes, err := g.Changes(ctx)
@@ -376,6 +405,7 @@ func changeOf(p *actions.Proposal) agent.Change {
 		ID: p.ID, Action: p.Action, Source: p.Source, Target: p.Target, Summary: p.Summary, State: changeState(p),
 		Approvals: p.ApprovalsRequired, Approved: len(p.Approvals), Because: p.ApprovalReason, ExpiresAt: p.ExpiresAt, Why: p.Error,
 	}
+	c.Became, _ = actions.WhatBecame(p)
 	if p.Plan != nil {
 		c.Warnings = slices.Clone(p.Plan.Warnings)
 	}

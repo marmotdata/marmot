@@ -122,7 +122,13 @@ class TestTaskRunWithOptions(unittest.TestCase):
                             title = '',
                             truncated = True, )
                         ],
-                    template = '', ),
+                    template = '',
+                    unknown_changes = [
+                        marmot.generated.models.task_unknown_change.TaskUnknownChange(
+                            action = '',
+                            id = '',
+                            source = '', )
+                        ], ),
                 run_as = marmot.generated.models.task_run_as.TaskRunAs(
                     id = '',
                     name = '',

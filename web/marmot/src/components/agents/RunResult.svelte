@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { changeHref } from '#lib/agents/links.ts';
 	import { renderResult, type Inline } from '#lib/agents/template.ts';
 	import type { RunResult } from '#lib/agents/api.ts';
 	import FigureChip from './FigureChip.svelte';
@@ -8,7 +9,7 @@
 	import QueriesUsed from './QueriesUsed.svelte';
 	import ShowMore from './ShowMore.svelte';
 
-	// The text of a result. It was written by a model that read data nobody vetted, so every piece is printed as text: no markup, link or image in it is ever interpreted. The only links here are the ones this app builds itself, from figures and tables to the query audit.
+	// The text of a result. It was written by a model that read data nobody vetted, so every piece is printed as text: no markup, link or image in it is ever interpreted. The only links here are the ones this app builds itself, from figures and tables to the query audit and to the page of a change.
 	// A preview shows the first paragraph, with its figures, and keeps the rest one click away; tables start folded unless tablesOpen
 	let {
 		result,
@@ -110,6 +111,9 @@
 			/>
 		{/if}
 	{/if}
+	{#each result.unknown_changes ?? [] as change (change.id)}
+		<mm-link href={changeHref(change.id)}>{m.changes_open()}</mm-link>
+	{/each}
 	<QueriesUsed queries={result.queries ?? []} />
 	<KnowledgeUsed entries={result.knowledge ?? []} />
 </div>

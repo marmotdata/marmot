@@ -53,8 +53,7 @@ const (
 type ActionBackend interface {
 	Observe(ctx context.Context, call ObserveCall) (*Observation, error)
 	ProposeAction(ctx context.Context, call ProposeCall) (*Change, error)
-	// Changes reports what has become of every change the run proposed, in
-	// the order it proposed them.
+	// Changes reports what has become of every change the run proposed, in the order it proposed them, with those it was given no answer for last.
 	Changes(ctx context.Context) ([]Change, error)
 }
 
@@ -154,6 +153,8 @@ type Change struct {
 	Summary  string
 	Warnings []string
 	State    ChangeState
+	// Became says in Marmot's words what became of it, empty while it waits.
+	Became string
 	// Approvals is how many people must approve it, none for one that runs
 	// at once, and Approved how many have. Because says why one that could
 	// have run at once waits.
@@ -555,6 +556,7 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 	if err != nil {
 		return "", err
 	}
+	r.told = append(r.told, change.ID)
 	r.cleanChange(change)
 	switch {
 	case change.State == ChangeWaiting:
@@ -626,6 +628,8 @@ func (r *run) checkChanges(ctx context.Context, step *Step) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Read from the record, so whatever answer was lost is known now
+	r.unsure = false
 	if len(changes) == 0 {
 		r.from = fromMarmot
 		step.Summary = "Checked its changes: it has proposed none"
@@ -634,6 +638,7 @@ func (r *run) checkChanges(ctx context.Context, step *Step) (string, error) {
 	var b strings.Builder
 	states, all := make([]string, 0, len(changes)), make([]*Change, 0, len(changes))
 	for i := range changes {
+		r.told = append(r.told, changes[i].ID)
 		r.cleanChange(&changes[i])
 		all = append(all, &changes[i])
 	}
