@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
@@ -74,10 +75,8 @@ var pagePatterns = []string{
 	"/users/new",
 }
 
-// pipelinesPage is the page that lists pipelines, with one pipeline's own page under it by its id. A build whose console has them elsewhere sets it from an init function and registers both pages.
-var pipelinesPage = "/runs"
-
-func pipelineHref(id string) string { return pipelinesPage + "/" + url.PathEscape(id) }
+// pipelineHref is a pipeline's page. A build whose console has pipelines elsewhere sets consolepages.Pipelines and registers both pages here.
+func pipelineHref(id string) string { return consolepages.Pipeline(id) }
 
 // pageRoutes are pagePatterns split into segments, one for one, and routeWords the fixed parts of them, such as settings and api-keys. They are set with the package's variables, before any init function can call RegisterPages.
 var pageRoutes, routeWords = indexPages(pagePatterns, nil, map[string]bool{})
@@ -157,7 +156,7 @@ func pageFor(p string) (string, bool) {
 	}
 	// The page titled Plugins is where pipelines are listed
 	if strings.TrimSuffix(path, "/") == "/plugins" {
-		return pipelinesPage + rest, true
+		return consolepages.Pipelines + rest, true
 	}
 	if ref, ok := strings.CutPrefix(path, "/assets/"); ok {
 		if dp := assetPage(ref); dp != "" {

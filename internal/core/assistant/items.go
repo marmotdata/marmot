@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 )
 
 // maxItems bounds one show_items list: a panel of rows, not a report.
@@ -240,7 +242,7 @@ func resolveRun(ctx context.Context, tr *transport, id string) (Item, bool) {
 		CreatedAt    time.Time  `json:"created_at"`
 	}
 	if getJSON(ctx, tr, "/api/v1/ingestion/runs/"+id, &job) && job.PipelineName != "" {
-		it := Item{Name: job.PipelineName, State: jobState(job.Status), At: firstTime(job.FinishedAt, job.StartedAt, &job.CreatedAt), Href: pipelinesPage}
+		it := Item{Name: job.PipelineName, State: jobState(job.Status), At: firstTime(job.FinishedAt, job.StartedAt, &job.CreatedAt), Href: consolepages.Pipelines}
 		if sid := deref(job.ScheduleID); sid != "" {
 			var s pipelineRecord
 			if getJSON(ctx, tr, "/api/v1/ingestion/schedules/"+url.PathEscape(sid), &s) {
@@ -259,7 +261,7 @@ func resolveRun(ctx context.Context, tr *transport, id string) (Item, bool) {
 	if !getJSON(ctx, tr, "/api/v1/runs/"+id, &run) || run.PipelineName == "" {
 		return Item{}, false
 	}
-	it := Item{Name: run.PipelineName, State: pillState(run.Status), At: firstTime(run.CompletedAt, &run.StartedAt), Href: pipelinesPage}
+	it := Item{Name: run.PipelineName, State: pillState(run.Status), At: firstTime(run.CompletedAt, &run.StartedAt), Href: consolepages.Pipelines}
 	var list struct {
 		Schedules []pipelineRecord `json:"schedules"`
 	}

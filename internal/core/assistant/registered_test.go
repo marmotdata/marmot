@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 )
 
@@ -145,13 +146,13 @@ func TestPipelinesCanBeOnAnotherPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	usual := systemPrompt(nil, docs, "", DocsSelfHosted)
-	patterns, routes, page := pagePatterns, pageRoutes, pipelinesPage
+	patterns, routes, page := pagePatterns, pageRoutes, consolepages.Pipelines
 	t.Cleanup(func() {
-		pagePatterns, pageRoutes, pipelinesPage = patterns, routes, page
+		pagePatterns, pageRoutes, consolepages.Pipelines = patterns, routes, page
 		delete(routeWords, "flows")
 	})
 	RegisterPages("/flows", "/flows/[id]")
-	pipelinesPage = "/flows"
+	consolepages.Pipelines = "/flows"
 	const id = "66f51745-c0f2-4579-a873-b53f4e8f975b"
 	for in, want := range map[string]string{"/plugins": "/flows", "/pipelines/" + id + "?tab=runs": "/flows/" + id + "?tab=runs"} {
 		if got, ok := cleanPath(in); !ok || got != want {
@@ -173,6 +174,9 @@ func TestPipelinesCanBeOnAnotherPage(t *testing.T) {
 	}
 	if got, want := strings.Join(hrefs, " "), "/flows/s1 /flows/s1 /flows /flows /flows/s1"; got != want {
 		t.Errorf("rows link to %s, want %s", got, want)
+	}
+	if got := attentionRefs("1 thing needs you:\n- [Nightly](https://marmot.example/flows/s1): pipeline, last run failed"); len(got) != 1 || got[0] != (itemRef{Kind: "pipeline", ID: "s1", Status: "failed"}) {
+		t.Errorf("what needs attention reads as %+v", got)
 	}
 	if got := pluginOfPath(t.Context(), tr, "/flows/s1"); got != "snowflake" {
 		t.Errorf("a button to the pipeline shows the logo of %q", got)

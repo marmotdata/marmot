@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
@@ -65,7 +66,7 @@ func TestLinksOpenConsolePages(t *testing.T) {
 		"pipeline of a run":         tc.pageURL(pluginRunRow(&plugin.Run{Owner: "schedule:s1"}).path),
 		"pipeline of a job":         tc.pageURL(jobRunRow(&runs.JobRun{ID: "j1", ScheduleID: strPtr("s1")}).path),
 		"job of a deleted pipeline": tc.pageURL(jobRunRow(&runs.JobRun{ID: "j1"}).path),
-		"all pipelines":             tc.pageURL(pipelinesPath),
+		"all pipelines":             tc.pageURL(consolepages.Pipelines),
 		"query":                     tc.queryPageURL("shop", "SELECT 1"),
 	} {
 		u, err := url.Parse(link)
@@ -77,4 +78,14 @@ func TestLinksOpenConsolePages(t *testing.T) {
 		assert.NotEmpty(t, link, name)
 		assert.True(t, found, "%s links to %s, which is no page of the console", name, link)
 	}
+}
+
+// A build whose console has pipelines on another page links there from every answer.
+func TestPipelineLinksFollowThePageOfTheBuild(t *testing.T) {
+	usual := consolepages.Pipelines
+	t.Cleanup(func() { consolepages.Pipelines = usual })
+	consolepages.Pipelines = "/flows"
+	assert.Equal(t, "/flows/s%201", attentionPath(AttentionItem{Kind: "pipeline", ScheduleID: "s 1"}))
+	assert.Equal(t, "/flows/s1", pluginRunRow(&plugin.Run{Owner: "schedule:s1"}).path)
+	assert.Equal(t, "/flows", jobRunRow(&runs.JobRun{ID: "j1"}).path)
 }

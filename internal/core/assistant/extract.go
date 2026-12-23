@@ -3,11 +3,13 @@ package assistant
 import (
 	"encoding/json"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 )
 
@@ -52,7 +54,12 @@ func attentionRefs(text string) []itemRef {
 		if len(segs) < 2 {
 			continue
 		}
-		ref := itemRef{Kind: attentionPages[segs[len(segs)-2]], ID: segs[len(segs)-1]}
+		page := segs[len(segs)-2]
+		ref := itemRef{Kind: attentionPages[page], ID: segs[len(segs)-1]}
+		// Pipelines may be on a page of a build's own
+		if page == path.Base(consolepages.Pipelines) {
+			ref.Kind = "pipeline"
+		}
 		if ref.Kind == "" {
 			continue
 		}

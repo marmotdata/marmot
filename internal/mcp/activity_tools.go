@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/discoverlink"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/recent"
@@ -409,24 +410,13 @@ func attentionPath(it AttentionItem) string {
 	case it.Kind == "knowledge" && it.AssetID != "":
 		return "/knowledge/" + url.PathEscape(it.AssetID)
 	case it.Kind == "pipeline" && it.ScheduleID != "":
-		return pipelinePath(it.ScheduleID)
+		return consolepages.Pipeline(it.ScheduleID)
 	case it.Kind == "connection" && it.ConnectionID != "":
 		return "/settings/connections/" + url.PathEscape(it.ConnectionID)
 	case it.Kind == "chat_routing":
 		return "/tasks"
 	}
 	return ""
-}
-
-// pipelinesPath is the page that lists every pipeline and its runs.
-const pipelinesPath = "/runs"
-
-// pipelinePath is a pipeline's page, which takes the id of its schedule, or the list of pipelines when the id is unknown.
-func pipelinePath(scheduleID string) string {
-	if scheduleID == "" {
-		return pipelinesPath
-	}
-	return pipelinesPath + "/" + url.PathEscape(scheduleID)
 }
 
 // attentionWords says what an item is waiting for, in the words Home uses.
@@ -630,7 +620,7 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 			fmt.Fprintf(&b, "\n  error: %s", truncate(oneLine(r.err), 300))
 		}
 	}
-	if u := tc.pageURL(pipelinesPath); u != "" {
+	if u := tc.pageURL(consolepages.Pipelines); u != "" {
 		fmt.Fprintf(&b, "\n\nAll pipelines and their runs: %s", u)
 	}
 	return textResult(b.String()), nil, nil
@@ -646,7 +636,7 @@ func pluginRunRow(r *plugin.Run) runRow {
 		row.changes = changesText(r.Summary.AssetsCreated, r.Summary.AssetsUpdated, r.Summary.AssetsDeleted, r.Summary.LineageCreated)
 	}
 	if id, ok := strings.CutPrefix(r.Owner, "schedule:"); ok && id != "" {
-		row.path = pipelinePath(id)
+		row.path = consolepages.Pipeline(id)
 	} else {
 		row.cli = true
 	}
@@ -654,7 +644,7 @@ func pluginRunRow(r *plugin.Run) runRow {
 }
 
 func jobRunRow(j *runs.JobRun) runRow {
-	row := runRow{pipeline: j.PipelineName, status: "failed before its plugin started", at: j.CreatedAt, err: deref(j.ErrorMessage), path: pipelinePath(deref(j.ScheduleID))}
+	row := runRow{pipeline: j.PipelineName, status: "failed before its plugin started", at: j.CreatedAt, err: deref(j.ErrorMessage), path: consolepages.Pipeline(deref(j.ScheduleID))}
 	if j.FinishedAt != nil {
 		row.at = *j.FinishedAt
 	}
