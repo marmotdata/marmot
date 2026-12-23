@@ -139,11 +139,27 @@ test('a waiting change says why nobody can approve it, before who would', () => 
 		'run'
 	);
 	assert.equal(held.sub, 'The agent is paused.');
+	assert.equal(held.yours, false);
 	const others = proposalItem(
 		{ ...change, can: can('not_allowed', 'You may not approve this.') } as unknown as AgentProposal,
 		'run'
 	);
 	assert.match(others.sub, /0 of 2/);
+	assert.equal(
+		others.yours,
+		false,
+		'a member who may not approve it is not told that it needs them'
+	);
+	const yours = proposalItem(
+		{ ...change, can: { approve: { allowed: true } } } as unknown as AgentProposal,
+		'run'
+	);
+	assert.equal(yours.yours, true);
+	const starting = proposalItem(
+		{ ...change, can: can('starting', 'Try again in a moment.') } as unknown as AgentProposal,
+		'run'
+	);
+	assert.match(starting.sub, /0 of 2/, 'what passes by itself is not worth a word');
 	const undo = proposalItem(
 		{
 			...change,

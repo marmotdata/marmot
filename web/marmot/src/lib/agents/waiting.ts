@@ -4,9 +4,9 @@ import { dayAt, expiresLine } from './rows.ts';
 import { approverNames } from './tools.ts';
 import type { AgentProposal, WaitingProposal } from './api.ts';
 import { changeHref } from './links.ts';
-import { askerName, phaseOf, visible } from '#lib/changes/view.ts';
+import { askerName, isStarting, phaseOf, visible } from '#lib/changes/view.ts';
 
-/** A change waiting for approval. */
+/** A change waiting for approval, by the person looking or by someone else. */
 export interface NeedsItem {
 	key: string;
 	href: string;
@@ -15,6 +15,8 @@ export interface NeedsItem {
 	end: string;
 	/** Sooner sorts first: when a change expires. */
 	urgency: number;
+	/** Whether the server says the person looking may approve it. */
+	yours: boolean;
 }
 
 const LATER = Number.MAX_SAFE_INTEGER;
@@ -47,7 +49,9 @@ export function waitingItem(p: WaitingProposal): NeedsItem {
 		what: visible(p.summary),
 		sub: waitingSub(p),
 		end: m.agents_expires_when({ when: formatAhead(p.expires_at) }),
-		urgency: expiry(p)
+		urgency: expiry(p),
+		// The overview lists only what the viewer may approve
+		yours: true
 	};
 }
 
@@ -58,7 +62,7 @@ export function proposalItem(p: AgentProposal, from: 'agent' | 'run'): NeedsItem
 	if (p.undo_of) parts.push(m.agents_needs_undo({ name: askerName(p) }));
 	else if (from === 'agent') parts.push(m.agents_needs_from_run({ when: dayAt(p.proposed_at) }));
 	// Nobody can approve it for now, such as while the agent is paused, and that matters more than who will
-	if (phaseOf(p) === 'held') parts.push(visible(p.can.approve.reason ?? ''));
+	if (phaseOf(p) === 'held' && !isStarting(p)) parts.push(visible(p.can.approve.reason ?? ''));
 	else if (p.approvals_required > 1)
 		parts.push(m.agents_approvals_of({ have: p.approvals.length, need: p.approvals_required }));
 	else if (p.approvers?.length)
@@ -69,7 +73,8 @@ export function proposalItem(p: AgentProposal, from: 'agent' | 'run'): NeedsItem
 		what: visible(p.summary),
 		sub: parts.join('. '),
 		end: expiresLine(p),
-		urgency: expiry(p)
+		urgency: expiry(p),
+		yours: phaseOf(p) === 'yours'
 	};
 }
 
