@@ -21,6 +21,12 @@
   expect_agent: true
   holdout: true
 
+- id: laundry-agent-called
+  group: agent-asked
+  question: "Our maintenance planner can call a webhook whenever an engineer opens a job, and it'll pass the machine's number along as machine_id. Every time that happens I'd like it to get back the machine's name and whatever is still broken on it, with what the trouble is and when it was first noticed. If nothing's outstanding on that machine, it should just say so. The planner shows the answer on the job itself, so there's no need to go chasing any of us with it."
+  expect_agent: true
+  holdout: true
+
 - id: laundry-check-vans
   group: agent-asked
   question: Check how many vans have been off the road for more than two weeks.
