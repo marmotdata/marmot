@@ -86,6 +86,7 @@
 		"decided_by": {
 			"type": "string"
 		},
+		"decided_by_name": { "type": "string" },
 		"error": {
 			"type": "string"
 		},
