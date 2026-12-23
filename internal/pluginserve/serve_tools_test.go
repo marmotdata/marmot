@@ -73,6 +73,8 @@ type fakePluginTools struct {
 	fail error
 	// during, when set, runs in the middle of every plan and execute, as slow work of the plugin's would.
 	during func(ctx context.Context, tool string)
+	// starting, when set, runs before the gate of an execute, as a plugin that is slow to start would.
+	starting func(ctx context.Context)
 }
 
 func newFakePluginTools() *fakePluginTools {
@@ -104,6 +106,9 @@ func (f *fakePluginTools) PlanTool(ctx context.Context, _ string, _ map[string]a
 }
 
 func (f *fakePluginTools) ExecuteTool(ctx context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolResult, error) {
+	if f.starting != nil {
+		f.starting(ctx)
+	}
 	if err := gate(f.specs); err != nil {
 		return nil, err
 	}

@@ -169,6 +169,11 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		}
 		// A read changes nothing, so like a plan it is audited after it ran, with no intent before it.
 		if execute && !read {
+			// Asked at the last moment before the line that says the tool is about to run: whoever sent it may have stopped it while the plugin started or the checks above were made.
+			if ctx.Err() != nil {
+				refusal = &toolRefusal{reason: calledOff}
+				return refusal
+			}
 			if err := p.recordIntent(q, digest, approval); err != nil {
 				log.Error().Err(err).Msg("Failed to write a tool's intent to the audit log")
 				refusal = &toolRefusal{reason: "the audit log could not be written, so the tool was not run"}
@@ -195,6 +200,9 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 	}
 	return p.answerTool(op, q, redact, digest, output, redact.err(err), started, read, approval)
 }
+
+// calledOff is why a write that Marmot no longer waits for is refused. Only the audit log says it: gRPC drops the answer to a cancelled call, so Marmot has to take the outcome as unknown.
+const calledOff = "it was stopped, or ran out of time, before it began, so the tool was not run"
 
 func isReadTool(specs []pluginsdk.ToolSpec, tool string) bool {
 	for _, s := range specs {
