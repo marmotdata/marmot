@@ -2,6 +2,7 @@ package v1
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -56,4 +57,12 @@ func TestAPageAddedByAnAssetsIDIsOnTheAsset(t *testing.T) {
 	s.presses("ada", card, "Approve")
 	s.sees("DADA", "Added the page Retention to invoices")
 	require.Equal(t, 1, s.count(`SELECT COUNT(*) FROM doc_pages WHERE entity_id = (SELECT mrn FROM assets WHERE id = '`+invoicesID+`')`), "the page is kept where the table's page does not show it")
+}
+
+// A model or a client can name a parent that is no id at all, which is their mistake and not the server's.
+func TestAPageUnderAParentThatIsNoIDIsRefused(t *testing.T) {
+	s := newSlackServer(t, withSlackBot)
+	s.exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'invoices', $2, 'Table', '{postgres}', 'ada')`, invoicesID, invoicesMRN)
+	w := s.as["ada"](http.MethodPost, "/api/v1/docs/entity/asset/pages?entity_id="+invoicesID, `{"title":"Retention","parent_id":"the runbook"}`)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
