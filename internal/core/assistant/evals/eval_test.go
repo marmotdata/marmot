@@ -18,9 +18,11 @@
 //	MARMOT_EVAL_CASES       only these case ids, comma-separated
 //	MARMOT_EVAL_VARS        a JSON object of strings, each written {{name}} in the cases, such as the figures the seeded data holds
 //	MARMOT_EVAL_SET         tuning, holdout or all (default)
-//	MARMOT_EVAL_OUT         write every run as JSON to this file
-//	MARMOT_EVAL_TRANSCRIPTS write each run's full transcript to this directory
+//	MARMOT_EVAL_OUT         write the launch to this directory: results.json, meta.json with what it was measured on, and each run's full transcript in transcripts/
+//	MARMOT_EVAL_SEED        the number the seeded data was made from, for the record of what was measured
+//	MARMOT_EVAL_SEED_FILES  the files that made the data and its figures, comma-separated, whose hashes go in the same record
 //	MARMOT_EVAL_PRICE_INPUT, MARMOT_EVAL_PRICE_OUTPUT  USD per million tokens, to report what the runs cost
+//	MARMOT_EVAL_PRICE_DATE  the day those prices were read
 //	MARMOT_EVAL_MAX_USD     stop starting runs once they have cost this much; 0 (default) never stops
 //	MARMOT_TEST_POSTGRES_DSN  a Postgres for the conversations, as for other database tests
 package evals
@@ -31,11 +33,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -54,7 +58,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
-	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/evals/report"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -130,31 +134,8 @@ var bundledDocs = sync.OnceValue(func() *marmotdocs.Docs {
 	return d
 })
 
-// runResult is one run of one case: its first question and any that follow it.
-type runResult struct {
-	Case     string   `json:"case"`
-	Run      int      `json:"run"`
-	Holdout  bool     `json:"holdout"`
-	Hit      bool     `json:"hit"`
-	Refused  bool     `json:"refused"`
-	Problems []string `json:"problems,omitempty"`
-	Steps    int      `json:"steps"`
-	Called   []string `json:"called"`
-	Reply    string   `json:"reply"`
-	Seconds  float64  `json:"seconds"`
-	Input    int64    `json:"input_tokens"`
-	Output   int64    `json:"output_tokens"`
-	USD      float64  `json:"usd"`
-	// Models are the models that answered, as the API named them: a gateway that fails over names the fallback
-	Models []string `json:"models,omitempty"`
-	// Recovered are malformed calls the assistant caught before anything ran: refused with what was wrong (left out or not fitting the schema), or a read operation called as a tool and run as call_api. They are reported, not failed: what ran and what the person saw were right.
-	Recovered []string `json:"recovered,omitempty"`
-	// Retried is a run asked again because the model's API failed, rather than the assistant.
-	Retried bool `json:"retried,omitempty"`
-}
-
 // passed is a run that hit and had no problem on any turn.
-func (r runResult) passed() bool { return r.Hit && len(r.Problems) == 0 }
+func passed(r report.Result) bool { return r.Hit && len(r.Problems) == 0 }
 
 // refusal is an answer that says it cannot before looking, as the audit's local model did.
 var refusal = regexp.MustCompile(`(?i)\b(i (don't|do not|can't|cannot|can not|am unable to|'m unable to|am not able to|'m not able to) (have|see|access|pull|get|retrieve|look|check|find|view|tell)|(don't|do not) have (a way|any way|access|the ability)|no way to (pull|see|access|get|check)|unable to (access|retrieve|see|pull)|not able to (access|see|pull|retrieve))`)
@@ -234,7 +215,7 @@ func loadCases(t *testing.T) []evalCase {
 	}
 	vars := map[string]string{}
 	if path := os.Getenv("MARMOT_EVAL_VARS"); path != "" {
-		b, err := os.ReadFile(path)
+		b, err := os.ReadFile(path) //nolint:gosec // G703: a path whoever runs the eval chose
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -305,48 +286,26 @@ func envFloat(name string) float64 {
 	return f
 }
 
-// connected gives every turn the one model the eval runs on.
-type connected modelconn.Resolved
-
-func (c connected) Resolve(context.Context, modelconn.Purpose, string) (*modelconn.Resolved, error) {
-	return (*modelconn.Resolved)(&c), nil
-}
-
-// newModel is the model the environment names, on the API it says.
-func newModel(name string) (llm.ChatModel, error) {
-	claude := strings.HasPrefix(name, "claude")
-	protocol := "openai"
-	if claude {
-		protocol = "anthropic"
-	}
-	baseURL, apiKey := os.Getenv("MARMOT_EVAL_BASE_URL"), os.Getenv("MARMOT_EVAL_API_KEY")
-	switch protocol = env("MARMOT_EVAL_PROTOCOL", protocol); protocol {
-	case "openai":
-		if baseURL == "" {
-			baseURL = "http://127.0.0.1:11434/v1"
-		}
-		return llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: baseURL, APIKey: apiKey, Model: name})
-	case "anthropic":
-		if apiKey == "" && baseURL == "" {
-			apiKey = os.Getenv("MARMOT_EVAL_ANTHROPIC_API_KEY")
-		}
-		return llm.NewAnthropicModel(llm.AnthropicConfig{BaseURL: baseURL, APIKey: apiKey, Model: name})
-	}
-	return nil, fmt.Errorf("MARMOT_EVAL_PROTOCOL is %q: it is anthropic or openai", protocol)
-}
-
 func TestAssistantEval(t *testing.T) {
 	modelName := os.Getenv("MARMOT_EVAL_MODEL")
 	if modelName == "" {
 		t.Skip("MARMOT_EVAL_MODEL is not set")
 	}
-	model, err := newModel(modelName)
-	if err != nil {
-		t.Fatal(err)
-	}
 	contextTokens, err := strconv.Atoi(env("MARMOT_EVAL_CONTEXT", "32768"))
 	if err != nil {
 		t.Fatalf("MARMOT_EVAL_CONTEXT: %v", err)
+	}
+	api, err := chosenAPI(modelName, contextTokens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiKey := os.Getenv("MARMOT_EVAL_API_KEY")
+	if apiKey == "" && api.Protocol == "anthropic" && api.BaseURL == "" {
+		apiKey = os.Getenv("MARMOT_EVAL_ANTHROPIC_API_KEY")
+	}
+	model, err := newModel(api, apiKey)
+	if err != nil {
+		t.Fatal(err)
 	}
 	marmot := strings.TrimRight(env("MARMOT_EVAL_URL", "http://localhost:8080"), "/")
 	token := os.Getenv("MARMOT_EVAL_TOKEN")
@@ -358,14 +317,22 @@ func TestAssistantEval(t *testing.T) {
 		runs = 3
 	}
 	prices := pricing{input: envFloat("MARMOT_EVAL_PRICE_INPUT"), output: envFloat("MARMOT_EVAL_PRICE_OUTPUT"), max: envFloat("MARMOT_EVAL_MAX_USD")}
-	transcripts := os.Getenv("MARMOT_EVAL_TRANSCRIPTS")
-	if transcripts != "" {
-		if err := os.MkdirAll(transcripts, 0o750); err != nil { //nolint:gosec // G703: a path whoever runs the eval chose
+	cases := loadCases(t)
+	meta := measuredOn(t, api, prices)
+	var out *report.Dir
+	if dir := os.Getenv("MARMOT_EVAL_OUT"); dir != "" {
+		if out, err = report.Create(dir); err != nil {
 			t.Fatal(err)
 		}
 	}
-
-	cases := loadCases(t)
+	save := func(results []report.Result) {
+		if out == nil {
+			return
+		}
+		if err := out.Save(meta.Meta, results); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	target, err := url.Parse(marmot)
 	if err != nil {
@@ -383,11 +350,11 @@ func TestAssistantEval(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var results []runResult
+	var results []report.Result
 	spent := 0.0
-	retried := 0
+	inARow := 0
 cases:
-	for _, c := range cases {
+	for at, c := range cases {
 		turns := append([]evalCase{c}, c.Then...)
 		for i := range turns {
 			if turns[i].Page == nil {
@@ -403,15 +370,15 @@ cases:
 		}
 		for i := range runs {
 			if prices.max > 0 && spent >= prices.max {
-				t.Logf("stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD", spent)
+				meta.NotRun = (len(cases)-at)*runs - i
+				t.Logf("stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent, meta.NotRun)
 				break cases
 			}
 			for attempt := 0; ; attempt++ {
 				rec := &recorder{ChatModel: model}
-				svc := assistant.New(db, connected{Model: rec, Connection: modelconn.Connection{ID: "eval", Name: modelName, ContextTokens: contextTokens}}, assistant.Config{BaseURL: marmot})
-				svc.SetAPI(proxy)
+				svc := newAssistant(db, rec, api, marmot, proxy)
 				start := time.Now()
-				r := runResult{Case: c.ID, Run: i + 1, Holdout: c.Holdout, Hit: true}
+				r := report.Result{Case: c.ID, Run: i + 1, Holdout: c.Holdout, Hit: true}
 				script := transcript{Case: c.ID, Run: i + 1, Model: modelName}
 				convID := ""
 				for n, turn := range turns {
@@ -452,6 +419,8 @@ cases:
 					for _, s := range steps {
 						r.Input += s.Usage.Input
 						r.Output += s.Usage.Output
+						r.CacheRead += s.Usage.CacheRead
+						r.CacheWrite += s.Usage.CacheWrite
 						if s.Model != "" && !slices.Contains(r.Models, s.Model) {
 							r.Models = append(r.Models, s.Model)
 						}
@@ -461,49 +430,129 @@ cases:
 				r.Seconds = time.Since(start).Seconds()
 				r.USD = prices.cost(r.Input, r.Output)
 				spent += r.USD
+				meta.USD = spent
 				// An error from the model's API is not the assistant's: the run is asked again, once, and counted
 				if failed := apiFailed(rec, r); failed != "" && attempt == 0 {
 					t.Logf("%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
-					retried++
+					meta.AskedAgain++
+					inARow++
 					continue
 				}
-				r.Retried = attempt > 0
+				if r.Retried = attempt > 0; !r.Retried {
+					inARow = 0
+				}
+				r.Passed = passed(r)
 				results = append(results, r)
-				script.Problems, script.Passed, script.USD, script.Tools = r.Problems, r.passed(), r.USD, rec.toolDefs()
-				if transcripts != "" {
+				meta.saw(rec, marmot, r)
+				script.Problems, script.Passed, script.USD, script.Seconds, script.Retried, script.Tools = r.Problems, r.Passed, r.USD, r.Seconds, r.Retried, rec.toolDefs()
+				if out != nil {
 					b, _ := json.MarshalIndent(script, "", "  ")
 					name := fmt.Sprintf("%s-%s-%d.json", safeName(modelName), c.ID, i+1)
-					if err := os.WriteFile(filepath.Join(transcripts, name), b, 0o600); err != nil { //nolint:gosec // G703: a path whoever runs the eval chose
-						t.Error(err)
+					if err := out.Write(filepath.Join(report.TranscriptsDir, name), b); err != nil {
+						t.Fatal(err)
 					}
 				}
-				t.Logf("%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v recovered=%v %v", c.ID, r.Run, r.passed(), r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Recovered, r.Problems)
+				save(results)
+				t.Logf("%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v recovered=%v %v", c.ID, r.Run, r.Passed, r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Recovered, r.Problems)
 				break
+			}
+			if meta.Invalid = report.TurnedAway(meta.AskedAgain, inARow, len(cases)*runs); meta.Invalid != "" {
+				save(results)
+				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
 		}
 	}
-	report(t, modelName, cases, results, spent)
-	t.Logf("runs asked again after the model's API failed: %d", retried)
-	if out := os.Getenv("MARMOT_EVAL_OUT"); out != "" {
-		b, _ := json.MarshalIndent(results, "", "  ")
-		if err := os.WriteFile(out, b, 0o600); err != nil { //nolint:gosec // G703: a path whoever runs the eval chose
-			t.Error(err)
+	meta.Finished = true
+	save(results)
+	logTable(t, modelName, cases, results, spent)
+	t.Logf("runs asked again after the model's API failed: %d", meta.AskedAgain)
+}
+
+// measured is the record of what a launch is measured on, filled as the runs go.
+type measured struct{ report.Meta }
+
+// measuredOn starts the record with what is known before the first run.
+func measuredOn(t *testing.T, api modelAPI, prices pricing) *measured {
+	t.Helper()
+	m := &measured{report.Meta{
+		Suite: "chat", Started: time.Now().UTC().Format(time.RFC3339), Commit: git(t, "rev-parse", "HEAD"), Dirty: git(t, "status", "--porcelain") != "",
+		Model: api.Model, Protocol: api.Protocol, Host: api.host(), Context: api.Context,
+		Files: scoredWith(t), Seed: os.Getenv("MARMOT_EVAL_SEED"),
+		PriceInput: prices.input, PriceOutput: prices.output, PriceDate: os.Getenv("MARMOT_EVAL_PRICE_DATE"),
+	}}
+	for _, path := range strings.Split(os.Getenv("MARMOT_EVAL_SEED_FILES"), ",") {
+		if path = strings.TrimSpace(path); path != "" {
+			m.Files[filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path))] = hashFile(t, path)
 		}
+	}
+	return m
+}
+
+// scoredWith is the cases and the checks a run is scored with, by hash. The file that builds the assistant is left out: following a change to a signature changes no verdict.
+func scoredWith(t *testing.T) map[string]string {
+	t.Helper()
+	files := map[string]string{"cases": hashFile(t, env("MARMOT_EVAL_CASES_FILE", "cases.yaml"))}
+	sources, _ := filepath.Glob("*_test.go")
+	var checks strings.Builder
+	for _, path := range sources {
+		if path != "wire_test.go" {
+			checks.WriteString(hashFile(t, path))
+		}
+	}
+	files["checks"] = report.Hash([]byte(checks.String()))
+	return files
+}
+
+func hashFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path) //nolint:gosec // G304, G703: a path whoever runs the eval chose
+	if err != nil {
+		t.Fatal(err)
+	}
+	return report.Hash(b)
+}
+
+func git(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), "git", args...).Output() //nolint:gosec // G204: fixed arguments
+	if err != nil {
+		t.Fatalf("git %s: %v", strings.Join(args, " "), err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// saw adds the instructions and tools a run's model was sent, and who answered. Marmot's own address is in both and differs from launch to launch, so it is written the same in what is hashed.
+func (m *measured) saw(rec *recorder, address string, r report.Result) {
+	note := func(list *[]string, v string) {
+		if !slices.Contains(*list, v) {
+			*list = append(*list, v)
+			slices.Sort(*list)
+		}
+	}
+	same := func(b []byte) string { return report.Hash(bytes.ReplaceAll(b, []byte(address), []byte("<marmot>"))) }
+	tools, _ := json.Marshal(rec.toolDefs())
+	note(&m.Prompts, same([]byte(rec.prompt())))
+	note(&m.Tools, same(tools))
+	for _, name := range r.Models {
+		note(&m.Answered, name)
 	}
 }
 
 // TestAssistantEvalRescore scores saved transcripts again, as they would be scored now, without asking a model anything: for a change to the checks or the cases.
 //
-//	MARMOT_EVAL_RESCORE=dir go test -tags eval -run TestAssistantEvalRescore ./internal/core/assistant/evals/
+//	MARMOT_EVAL_RESCORE=<a launch's directory> go test -tags eval -run TestAssistantEvalRescore ./internal/core/assistant/evals/
 func TestAssistantEvalRescore(t *testing.T) {
 	dir := os.Getenv("MARMOT_EVAL_RESCORE")
 	if dir == "" {
 		t.Skip("MARMOT_EVAL_RESCORE is not set")
 	}
 	cases := loadCases(t)
-	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	files, _ := filepath.Glob(filepath.Join(dir, report.TranscriptsDir, "*.json"))
+	if len(files) == 0 {
+		t.Fatalf("%s holds no transcripts", dir)
+	}
 	slices.Sort(files)
-	var results []runResult
+	var results []report.Result
 	model := ""
 	for _, file := range files {
 		b, err := os.ReadFile(file) //nolint:gosec // G304: transcripts the eval wrote
@@ -520,7 +569,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 		}
 		model = script.Model
 		turns := append([]evalCase{cases[i]}, cases[i].Then...)
-		r := runResult{Case: script.Case, Run: script.Run, Holdout: cases[i].Holdout, Hit: true, USD: script.USD}
+		r := report.Result{Case: script.Case, Run: script.Run, Holdout: cases[i].Holdout, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried}
 		for n, turn := range script.Turns {
 			if n >= len(turns) {
 				break
@@ -550,16 +599,48 @@ func TestAssistantEvalRescore(t *testing.T) {
 			for _, st := range turn.Steps {
 				r.Input += st.Usage.Input
 				r.Output += st.Usage.Output
+				r.CacheRead += st.Usage.CacheRead
+				r.CacheWrite += st.Usage.CacheWrite
+				if st.Model != "" && !slices.Contains(r.Models, st.Model) {
+					r.Models = append(r.Models, st.Model)
+				}
 			}
+			if r.Reply != "" {
+				r.Reply += "\n---\n"
+			}
+			r.Reply += tr.Reply
 		}
+		r.Passed = passed(r)
 		results = append(results, r)
-		t.Logf("%s run %d: pass=%v hit=%v steps=%d %v", r.Case, r.Run, r.passed(), r.Hit, r.Steps, r.Problems)
+		t.Logf("%s run %d: pass=%v hit=%v steps=%d %v", r.Case, r.Run, r.Passed, r.Hit, r.Steps, r.Problems)
 	}
 	spent := 0.0
 	for _, r := range results {
 		spent += r.USD
 	}
-	report(t, model, cases, results, spent)
+	logTable(t, model, cases, results, spent)
+	// The same launch, scored as it would be now, to compare with other launches
+	if path := os.Getenv("MARMOT_EVAL_OUT"); path != "" {
+		launches, err := report.Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(launches) != 1 {
+			t.Fatalf("%s holds %d launches: rescore one at a time", dir, len(launches))
+		}
+		meta := launches[0].Meta
+		if meta.Files == nil {
+			meta.Files = map[string]string{}
+		}
+		maps.Copy(meta.Files, scoredWith(t))
+		out, err := report.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := out.Save(meta, results); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // sinkFrom is what the person saw, read back from a transcript's events.
@@ -594,7 +675,7 @@ func sinkFrom(events []event) *sink {
 }
 
 // apiFailed says why a run's model calls failed, when any did: an error from the API, or a turn that could not be sent.
-func apiFailed(rec *recorder, r runResult) string {
+func apiFailed(rec *recorder, r report.Result) string {
 	for _, st := range rec.since(0) {
 		if st.Error != "" {
 			return st.Error
@@ -632,6 +713,8 @@ type transcript struct {
 	Passed   bool     `json:"passed"`
 	Problems []string `json:"problems,omitempty"`
 	USD      float64  `json:"usd"`
+	Seconds  float64  `json:"seconds"`
+	Retried  bool     `json:"retried,omitempty"`
 	// Tools are what the model was offered, to check its calls against when the run is scored again
 	Tools []llm.ToolDef    `json:"tools,omitempty"`
 	Turns []transcriptTurn `json:"turns"`
@@ -1021,7 +1104,7 @@ func compareStored(s *sink, stored []*assistant.Message) []string {
 	return problems
 }
 
-func report(t *testing.T, modelName string, cases []evalCase, results []runResult, spent float64) {
+func logTable(t *testing.T, modelName string, cases []evalCase, results []report.Result, spent float64) {
 	var b bytes.Buffer
 	w := tabwriter.NewWriter(&b, 2, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintf(w, "case\tset\tpass\thits\trefusals\tsteps\ttokens in/out\tcaught\tproblems\n")
@@ -1041,7 +1124,7 @@ func report(t *testing.T, modelName string, cases []evalCase, results []runResul
 			if r.Hit {
 				hits++
 			}
-			if r.passed() {
+			if r.Passed {
 				passes++
 			}
 			if r.Refused {
@@ -1082,7 +1165,7 @@ func report(t *testing.T, modelName string, cases []evalCase, results []runResul
 			if r.Hit {
 				hits++
 			}
-			if r.passed() {
+			if r.Passed {
 				passes++
 			}
 			if r.Refused {
@@ -1116,9 +1199,10 @@ type step struct {
 // recorder keeps what the model was offered and asked for, around the real model.
 type recorder struct {
 	llm.ChatModel
-	mu    sync.Mutex
-	tools []llm.ToolDef
-	steps []step
+	mu     sync.Mutex
+	system string
+	tools  []llm.ToolDef
+	steps  []step
 }
 
 func (r *recorder) Chat(scope, system string, tools []llm.ToolDef, history json.RawMessage) (llm.Chat, error) {
@@ -1127,7 +1211,7 @@ func (r *recorder) Chat(scope, system string, tools []llm.ToolDef, history json.
 		return nil, err
 	}
 	r.mu.Lock()
-	r.tools = tools
+	r.system, r.tools = system, tools
 	r.mu.Unlock()
 	return &recordingChat{Chat: c, rec: r}, nil
 }
@@ -1148,6 +1232,12 @@ func (r *recorder) toolDefs() []llm.ToolDef {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.tools
+}
+
+func (r *recorder) prompt() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.system
 }
 
 type recordingChat struct {
