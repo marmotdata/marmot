@@ -30428,7 +30428,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "reports_to": {
-                    "description": "ReportsTo picks the person or team told when a run finishes. Left out, it is the task's owner.",
+                    "description": "ReportsTo picks the person, team or chat channel told when a run finishes. Left out, it is the task's owner.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/TaskReportsTo"
@@ -30831,17 +30831,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "id": {
+                    "description": "ID is the person's or team's, or that of the channel a team set up for chat.",
                     "type": "string"
                 },
                 "name": {
-                    "description": "Name is the person's or team's name now. Read only.",
+                    "description": "Name is the person's, team's or channel's name now. Read only.",
                     "type": "string"
                 },
                 "type": {
                     "type": "string",
                     "enum": [
                         "user",
-                        "team"
+                        "team",
+                        "channel"
                     ]
                 }
             }
@@ -31589,7 +31591,7 @@ const docTemplate = `{
                     ]
                 },
                 "reports_to": {
-                    "description": "ReportsTo is the person or team told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account or team was removed.",
+                    "description": "ReportsTo is the person, team or chat channel told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/TaskReportsTo"

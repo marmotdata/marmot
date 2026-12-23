@@ -31,7 +31,7 @@ func NewNotificationReporter(access Access, notifier Notifier) *NotificationRepo
 	return &NotificationReporter{access: access, notifier: notifier}
 }
 
-// RunFinished implements Reporter. It tells who the task reports to, or its owner, and its owner as well when a run fails. A cancelled run is not news to whoever cancelled it.
+// RunFinished implements Reporter. It tells who the task reports to, or its owner, and its owner as well when a run fails. A chat channel is not told here: whatever keeps the chat bots posts to it. A cancelled run is not news to whoever cancelled it.
 func (n *NotificationReporter) RunFinished(ctx context.Context, t *Task, r *Run) {
 	if r.Status != StatusSucceeded && r.Status != StatusFailed {
 		return
@@ -88,7 +88,7 @@ func (n *NotificationReporter) NeedsYou(ctx context.Context, t *Task, title, mes
 
 // reaches reports whether to can be told anything, with the person as they are now. A team is always told, as a nil principal: its members and webhooks are looked up by the notifications, so nothing is known here of what they may read.
 func (n *NotificationReporter) reaches(ctx context.Context, to ReportsTo) (auth.Principal, bool) {
-	if to.ID == "" {
+	if to.ID == "" || to.Type == ReportsToChannel {
 		return nil, false
 	}
 	if to.Type == ApproverTeam {

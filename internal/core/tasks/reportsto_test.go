@@ -1,0 +1,130 @@
+package tasks
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/marmotdata/marmot/internal/core/notification"
+)
+
+// addChannel makes a team with a chat channel and returns the ids of both.
+func (h *harness) addChannel(t *testing.T, name string) (team, channel string) {
+	t.Helper()
+	db := h.svc.store.db
+	if err := db.QueryRow(t.Context(), `INSERT INTO teams (name) VALUES ($1) RETURNING id::text`, "Team "+name).Scan(&team); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(t.Context(), `INSERT INTO chat_connections (id, provider, name, workspace_id) VALUES ('bot', 'slack', 'Acme', 'T1') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(t.Context(), `INSERT INTO chat_destinations (team_id, provider, connection_id, channel_id, channel_name, events, answers)
+		VALUES ($1, 'slack', 'bot', $2, $2, '{}', TRUE) RETURNING id::text`, team, name).Scan(&channel); err != nil {
+		t.Fatal(err)
+	}
+	return team, channel
+}
+
+func (h *harness) join(t *testing.T, team, userID string) {
+	t.Helper()
+	if _, err := h.svc.store.db.Exec(t.Context(), `INSERT INTO team_members (team_id, user_id, role, source) VALUES ($1, $2, 'member', 'manual')`, team, userID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnAgentReportsToAChannelOfATeamItsSaverIsIn(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	team, channel := h.addChannel(t, "sales")
+	_, other := h.addChannel(t, "finance")
+	in := ordersTask()
+	in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel, Name: "ignored"}
+	refused := func(who string, by Actor, to *ReportsTo, field string) {
+		t.Helper()
+		again := in
+		again.ReportsTo = to
+		_, err := h.svc.Create(ctx, by, again)
+		if err == nil {
+			t.Fatalf("%s: accepted", who)
+		}
+		wantInvalid(t, err, field)
+	}
+	refused("someone outside the team", h.alice, in.ReportsTo, "reports_to")
+	h.join(t, team, h.alice.Principal.ID())
+	refused("another team's channel", h.alice, &ReportsTo{Type: ReportsToChannel, ID: other}, "reports_to")
+	refused("no such channel", h.alice, &ReportsTo{Type: ReportsToChannel, ID: uuid.NewString()}, "reports_to")
+	refused("the channel's id on the platform", h.alice, &ReportsTo{Type: ReportsToChannel, ID: "sales"}, "reports_to.id")
+	refused("not a kind", h.alice, &ReportsTo{Type: "room", ID: channel}, "reports_to.type")
+
+	want := ReportsTo{Type: ReportsToChannel, ID: channel, Name: "sales"}
+	task, err := h.svc.Create(ctx, h.alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.ReportsTo == nil || *task.ReportsTo != want {
+		t.Fatalf("created: %+v", task.ReportsTo)
+	}
+	if task, err = h.svc.Get(ctx, task.ID); err != nil || task.ReportsTo == nil || *task.ReportsTo != want {
+		t.Fatalf("read: %+v %v", task, err)
+	}
+
+	// Leaving the team keeps the channel on an edit, and choosing it anew takes being in it
+	if _, err := h.svc.store.db.Exec(ctx, `DELETE FROM team_members WHERE team_id = $1`, team); err != nil {
+		t.Fatal(err)
+	}
+	if task, err = h.svc.Update(ctx, h.alice, task.ID, in); err != nil || task.ReportsTo == nil || *task.ReportsTo != want {
+		t.Fatalf("kept: %+v %v", task, err)
+	}
+	in.ReportsTo = nil
+	if task, err = h.svc.Update(ctx, h.alice, task.ID, in); err != nil || task.ReportsTo != nil {
+		t.Fatalf("cleared: %+v %v", task, err)
+	}
+	in.ReportsTo = &want
+	_, err = h.svc.Update(ctx, h.alice, task.ID, in)
+	wantInvalid(t, err, "reports_to")
+
+	// An administrator may choose any channel in use, and nobody one that is switched off
+	bob := person(bobID)
+	bob.Roles = asRole("admin")
+	h.addUser(t, bob)
+	admin := Actor{Principal: asUser(bob)}
+	in.Name, in.ReportsTo = "by an admin", &ReportsTo{Type: ReportsToChannel, ID: other}
+	if task, err = h.svc.Create(ctx, admin, in); err != nil || task.ReportsTo == nil || task.ReportsTo.Name != "finance" {
+		t.Fatalf("an administrator: %+v %v", task, err)
+	}
+	if _, err := h.svc.store.db.Exec(ctx, `UPDATE chat_destinations SET enabled = FALSE WHERE id = $1`, channel); err != nil {
+		t.Fatal(err)
+	}
+	refused("a channel switched off", admin, &want, "reports_to")
+
+	// Removing the channel leaves the agent with its owner
+	if _, err := h.svc.store.db.Exec(ctx, `DELETE FROM chat_destinations WHERE id = $1`, other); err != nil {
+		t.Fatal(err)
+	}
+	if task, err = h.svc.Get(ctx, task.ID); err != nil || task.ReportsTo != nil {
+		t.Errorf("the channel was removed: %+v %v", task, err)
+	}
+}
+
+// The channel is posted to by whatever keeps the chat bots. Marmot's own notifications must not take its id for a person's.
+func TestAChannelIsNotToldInMarmot(t *testing.T) {
+	n, sent, _ := newReport()
+	task, run := reportedRun(StatusSucceeded)
+	task.ReportsTo = to(ReportsToChannel, bobID)
+	n.RunFinished(t.Context(), task, run)
+	if len(sent.sent) != 0 {
+		t.Errorf("a result: %+v", sent.sent)
+	}
+	task, run = reportedRun(StatusFailed)
+	task.ReportsTo = to(ReportsToChannel, bobID)
+	n.RunFinished(t.Context(), task, run)
+	if len(sent.sent) != 1 || sent.sent[0].Recipients[0] != (notification.Recipient{Type: "user", ID: reportOwner}) {
+		t.Errorf("a failure is still for the owner: %+v", sent.sent)
+	}
+	n, sent, _ = newReport()
+	task.Owner = nil
+	n.NeedsYou(t.Context(), task, "Task events held", "Many.", nil)
+	if len(sent.sent) != 0 {
+		t.Errorf("needs you: %+v", sent.sent)
+	}
+}

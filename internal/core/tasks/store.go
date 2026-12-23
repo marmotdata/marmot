@@ -55,10 +55,11 @@ const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disable
 	t.next_run_at, t.created_by, t.updated_by, t.created_at, t.updated_at,
 	t.actions_paused, t.actions_paused_reason, t.actions_paused_by, t.actions_paused_at, t.on_event,
 	t.model_connection_id, COALESCE(t.asset_id, ''), ` + ownerColumns + `,
-	CASE WHEN t.reports_to_user_id IS NOT NULL THEN 'user' WHEN t.reports_to_team_id IS NOT NULL THEN 'team' ELSE '' END,
-	COALESCE(t.reports_to_user_id, t.reports_to_team_id)::text,
+	CASE WHEN t.reports_to_user_id IS NOT NULL THEN 'user' WHEN t.reports_to_team_id IS NOT NULL THEN 'team' WHEN t.reports_to_chat_destination_id IS NOT NULL THEN 'channel' ELSE '' END,
+	COALESCE(t.reports_to_user_id, t.reports_to_team_id, t.reports_to_chat_destination_id)::text,
 	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id = t.reports_to_user_id),
-		(SELECT tm.name FROM teams tm WHERE tm.id = t.reports_to_team_id), ''),
+		(SELECT tm.name FROM teams tm WHERE tm.id = t.reports_to_team_id),
+		(SELECT cd.channel_name FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	(SELECT COUNT(*) FROM task_trigger_matches m WHERE m.task_id = t.id AND m.outcome = 'held')`
 
 func scanTask(row pgx.Row) (*Task, error) {
@@ -133,11 +134,17 @@ func taskArgs(t *Task) ([]any, error) {
 			return nil, err
 		}
 	}
-	var toUser, toTeam string
-	if to := t.ReportsTo; to != nil && to.Type == ApproverTeam {
-		toTeam = to.ID
-	} else if to != nil {
+	var toUser, toTeam, toChannel string
+	switch to := t.ReportsTo; {
+	case to == nil:
+	case to.Type == ApproverUser:
 		toUser = to.ID
+	case to.Type == ApproverTeam:
+		toTeam = to.ID
+	case to.Type == ReportsToChannel:
+		toChannel = to.ID
+	default:
+		return nil, fmt.Errorf("unknown kind of reports_to %q", to.Type)
 	}
 	var ownerUser, ownerAccount string
 	switch o := t.Owner; {
@@ -159,7 +166,7 @@ func taskArgs(t *Task) ([]any, error) {
 		t.RunAs.Type, t.RunAs.ID, t.RunAs.Name, sources,
 		t.Limits.MaxSteps, t.Limits.MaxQueries, t.Limits.MaxRows, t.Limits.MaxTokens, t.Limits.TimeoutSeconds,
 		t.NextRunAt, on, t.ModelConnectionID, nullUUID(ownerUser), nullUUID(ownerAccount),
-		nullUUID(toUser), nullUUID(toTeam), t.DisabledReason, pausedFor,
+		nullUUID(toUser), nullUUID(toTeam), nullUUID(toChannel), t.DisabledReason, pausedFor,
 	}, nil
 }
 
@@ -201,9 +208,9 @@ func (s *store) createTask(ctx context.Context, t *Task, actor Actor, draftID st
 			run_as_type, run_as_id, run_as_name, sources,
 			max_steps, max_queries, max_rows, max_tokens, timeout_seconds,
 			next_run_at, on_event, model_connection_id, owner_user_id, owner_service_account_id,
-			reports_to_user_id, reports_to_team_id, disabled_reason, paused_for, created_by, updated_by, draft_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $29,
-			(SELECT id FROM task_drafts WHERE id = $30 AND user_id = $31))
+			reports_to_user_id, reports_to_team_id, reports_to_chat_destination_id, disabled_reason, paused_for, created_by, updated_by, draft_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $30,
+			(SELECT id FROM task_drafts WHERE id = $31 AND user_id = $32))
 		RETURNING `+taskColumns, args...)
 	created, err := scanTask(row)
 	if nameTaken(err) {
@@ -245,8 +252,8 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 			run_as_type = $11, run_as_id = $12, run_as_name = $13, sources = $14,
 			max_steps = $15, max_queries = $16, max_rows = $17, max_tokens = $18, timeout_seconds = $19,
 			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23, owner_service_account_id = $24,
-			reports_to_user_id = $25, reports_to_team_id = $26, disabled_reason = $27, paused_for = $28, updated_by = $29, updated_at = NOW()
-		WHERE t.id = $30
+			reports_to_user_id = $25, reports_to_team_id = $26, reports_to_chat_destination_id = $27, disabled_reason = $28, paused_for = $29, updated_by = $30, updated_at = NOW()
+		WHERE t.id = $31
 		RETURNING `+taskColumns, args...)
 	updated, err := scanTask(row)
 	if nameTaken(err) {
