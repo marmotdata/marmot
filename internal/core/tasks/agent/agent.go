@@ -191,8 +191,10 @@ type run struct {
 	// which is all a proposal may cite as evidence.
 	observations int
 	proposals    int
-	// asked is set once the run asked for a change, whatever came of it, and unsure once it was not told whether one was accepted.
-	asked, unsure bool
+	// asked is set once the run asked for a change, whatever came of it.
+	asked bool
+	// lost counts the changes the run asked for and was not told of whether they were accepted.
+	lost int
 	// told is the ids of the changes the run was told of.
 	told    []string
 	handles map[string]Evidence
@@ -579,7 +581,7 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 		r.allowed.noValue = true
 	}
 	if rej == nil {
-		if r.unsure {
+		if r.lost > 0 {
 			corrected = true
 			res.Lead(r.leadUnsure(ctx, res))
 		} else if r.allRefused(ctx) {
@@ -741,7 +743,9 @@ func (r *run) dispatch(ctx context.Context, call llm.ToolCall, step *Step) (stri
 				refused  *ToolError
 				rejected *rejectedCall
 			)
-			r.unsure = r.unsure || err != nil && !errors.As(err, &refused) && !errors.As(err, &rejected)
+			if err != nil && !errors.As(err, &refused) && !errors.As(err, &rejected) {
+				r.lost++
+			}
 			return told, err
 		}
 	case toolCheckChanges:
@@ -1358,23 +1362,32 @@ func (r *run) onlyAsked(ctx context.Context, res *Result) bool {
 	return len(changes) == r.proposals && !slices.ContainsFunc(changes, func(c Change) bool { return c.State != ChangeWaiting && c.State != ChangeSucceeded })
 }
 
-// leadUnsure says that the answer to a change was lost, and what its record said when the run ended if there is one, whose changes it names in res.
+// leadUnsure says how many answers to changes were lost, and what became of each by its record when the run ended. It names those on record in res.
 func (r *run) leadUnsure(ctx context.Context, res *Result) string {
-	const lost = "Marmot lost the answer to a change this run asked for"
+	changes := r.untold(ctx)
 	var said []string
-	for _, c := range r.untold(ctx) {
+	for _, c := range changes {
 		res.UnknownChanges = append(res.UnknownChanges, UnknownChange{ID: c.ID, Action: c.Action, Source: c.Source})
 		if c.State == ChangeWaiting {
 			c.Became = "A change waits for approval"
 		}
-		if c.Became != "" && !slices.Contains(said, c.Became) {
+		if c.Became != "" {
 			said = append(said, c.Became)
 		}
 	}
-	if len(said) == 0 {
-		return lost + ", so it is not known here whether it was made"
+	n := max(r.lost, len(changes))
+	lost, it, record := "Marmot lost the answer to a change this run asked for", "it was", "its record"
+	if n > 1 {
+		lost, it, record = fmt.Sprintf("Marmot lost the answers to %d changes this run asked for", n), "they were", "their records"
 	}
-	return lost + ". When the run ended, its record said: " + strings.Join(said, "; ")
+	if len(said) == 0 {
+		return lost + ", so it is not known here whether " + it + " made"
+	}
+	rest := ""
+	if len(said) < n {
+		record, rest = "the records found", ". It is not known whether the rest were made"
+	}
+	return lost + ". When the run ended, " + record + " said: " + strings.Join(said, "; ") + rest
 }
 
 // untold is the changes on record for the run that it was not told of, none when they cannot be read.
@@ -1393,7 +1406,7 @@ func (r *run) untold(ctx context.Context) []Change {
 
 // allRefused reports whether a run asked for changes and was refused every one. An answer that is no refusal, such as a database that could not be read, may have come after the change was saved or made, so then it is not known.
 func (r *run) allRefused(ctx context.Context) bool {
-	if !r.asked || r.unsure {
+	if !r.asked || r.lost > 0 {
 		return false
 	}
 	ab, ok := r.actionBackend()
@@ -1411,7 +1424,7 @@ func (r *run) allRefused(ctx context.Context) bool {
 // untrueClaim is how the run's changes stand, when a summary says that one of the changes the task may ask for was made and none was, and empty otherwise. A change is named by its target, which its plugin wrote, only in a run that was told what plugins say already, or this would be the way it gets in.
 func (r *run) untrueClaim(ctx context.Context, summary string) string {
 	// Without the answer to a change, nobody here can say that the claim is false
-	if r.unsure || !saysMade(summary, r.cfg.Actions.writes()) {
+	if r.lost > 0 || !saysMade(summary, r.cfg.Actions.writes()) {
 		return ""
 	}
 	if r.proposals == 0 {

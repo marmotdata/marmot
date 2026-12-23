@@ -629,7 +629,7 @@ func (r *run) checkChanges(ctx context.Context, step *Step) (string, error) {
 		return "", err
 	}
 	// Read from the record, so whatever answer was lost is known now
-	r.unsure = false
+	r.lost = 0
 	if len(changes) == 0 {
 		r.from = fromMarmot
 		step.Summary = "Checked its changes: it has proposed none"
