@@ -86,3 +86,17 @@ func TestAnAnswerCutOffByAStoppingServerSaysSoOnce(t *testing.T) {
 	s.stop()
 	require.Equal(t, 1, strings.Count(s.sees("DBOB", "interrupted").text, "This answer was interrupted."), "%+v", s.shown("DBOB"))
 }
+
+// Nobody can decide on a change that expired, in Marmot either.
+func TestAPressOnAnExpiredChangeDoesNotSendAnyoneToDecideIt(t *testing.T) {
+	s := newSlackServer(t, withSlackBot)
+	s.opened()
+	s.link("alice")
+	s.says("alice", "", "scale web to 3")
+	card := s.sees("DALICE", "Approve")
+	s.exec(`UPDATE task_action_proposals SET expires_at = NOW() - INTERVAL '1 second'`)
+	s.exec(`UPDATE chat_buttons SET expires_at = NOW() - INTERVAL '1 second'`)
+	s.presses("alice", card, "Approve")
+	require.Eventually(t, func() bool { return len(s.fake.Requests("/respond")) > 0 }, slackPatience, 20*time.Millisecond)
+	require.NotContains(t, string(s.fake.Requests("/respond")[0].Body), "Open Marmot to decide it")
+}
