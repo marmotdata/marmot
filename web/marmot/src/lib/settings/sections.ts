@@ -14,7 +14,6 @@ export type SettingsHref =
 	| '/settings/plugins'
 	| '/settings/integrations'
 	| '/settings/models'
-	| '/settings/assistant'
 	| '/settings/chat'
 	| '/settings/alert-sources'
 	| '/settings/system';
@@ -135,16 +134,6 @@ export const settingsGroups: SettingsGroup[] = [
 				keywords: m.settings_models_keywords,
 				icon: 'material-symbols:psychology-outline',
 				anyOf: ['models:view', 'models:manage']
-			},
-			{
-				id: 'assistant',
-				href: '/settings/assistant',
-				label: m.assistant_settings,
-				description: m.assistant_settings_description,
-				summary: m.assistant_settings_summary,
-				keywords: m.assistant_settings_keywords,
-				icon: 'material-symbols:forum-outline',
-				anyOf: ['assistant:manage']
 			},
 			{
 				id: 'chat',

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { html, nothing } from 'lit';
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
@@ -75,6 +76,13 @@
 		}
 	}
 
+	// Someone who followed a link here to connect a model, from Ask Marmot or an agent, goes back to it once one is
+	let cameFrom = $state('');
+	afterNavigate(({ type, from }) => {
+		if (type === 'link' && from && !from.route.id?.startsWith('/settings'))
+			cameFrom = from.url.pathname + from.url.search;
+	});
+
 	onMount(() => {
 		void load();
 		void loadUsage();
@@ -96,6 +104,14 @@
 		void assistant.refresh();
 	}
 
+	// With no model there is only one thing to do here, so the form is already open
+	let offered = false;
+	$effect(() => {
+		if (offered || loading || error || !dialog) return;
+		offered = true;
+		if (!models.length) dialog.open(null);
+	});
+
 	let conflicts = $derived(models.filter((c) => c.name_conflict));
 
 	// Saving forgets the last test, so a model that did not work is tried again rather than looking well
@@ -104,7 +120,8 @@
 			await testModel(before.id, m.models_test_error()).catch(() => {}); // Then it shows as never tested
 	}
 
-	function saved(conn: ModelConnection, added: boolean) {
+	async function saved(conn: ModelConnection, added: boolean) {
+		const first = added && !models.length;
 		const before = models.find((c) => c.id === conn.id);
 		models = added
 			? [...models, conn].sort((a, b) => a.name.localeCompare(b.name))
@@ -112,6 +129,11 @@
 		toasts.success(
 			added ? m.models_created({ name: conn.name }) : m.models_updated({ name: conn.name })
 		);
+		if (first && cameFrom) {
+			await assistant.refresh();
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- an address this app was at
+			return goto(cameFrom);
+		}
 		void (conn.last_test_ok == null ? stillFails(before) : Promise.resolve()).then(refresh);
 	}
 
@@ -311,19 +333,19 @@
 			{
 				key: 'name',
 				header: m.models_col_model(),
-				minWidth: phone.current ? 200 : 260,
+				minWidth: phone.current ? 200 : 230,
 				render: (c) => modelCell(c, d, u, asks)
 			},
 			!phone.current && {
 				key: 'agent_count',
 				header: m.models_col_used_for(),
-				minWidth: 140,
+				minWidth: 230,
 				value: (c) => usedFor(c, d)
 			},
 			!phone.current && {
 				key: 'month',
 				header: m.models_col_month(),
-				minWidth: 140,
+				minWidth: 130,
 				render: (c) => cost(c, u)
 			},
 			{
@@ -351,8 +373,10 @@
 		if (!defaults.tasks_in_use_id) return m.models_no_agents();
 		if (!rule) return '';
 		const chat = stopsAt(rule, models, defaults.chat_in_use_id);
-		if (chat) return m.models_stops_chat({ name: chat.name });
 		const agents = stopsAt(rule, models, defaults.tasks_in_use_id);
+		const unplaced = [chat, agents].find((c) => c && !c.location && !c.read_only);
+		if (unplaced && canEdit) return m.models_stops_unplaced({ name: unplaced.name });
+		if (chat) return m.models_stops_chat({ name: chat.name });
 		return agents ? m.models_stops_agents({ name: agents.name }) : '';
 	});
 </script>

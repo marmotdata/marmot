@@ -24,16 +24,17 @@ Add models in the console or with the CLI, or define them in the server's config
 
 ## Connect a model
 
-Marmot needs the model's address and its name. The sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic) have the values for each.
+Marmot needs the address of the service that runs the model, and a key if the service asks for one. In the console it then lists the models the service has. The sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic) have the values for each.
 
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>
 
-1. Open **Settings → Models** and select **Add model**.
-2. Enter the **Base URL** and **Model** for your provider, as described in the sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic), and an **API key** if it needs one.
-3. Under **Where does it run?**, choose [where the model runs](#choose-where-sensitive-data-may-go).
-4. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter prices. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
-5. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
+1. Open **Settings → Models**. With no model connected, the form is already open. Otherwise select **Add model**.
+2. Enter the **Base URL**, and an **API key** if the service needs one. For Anthropic, enter only the key.
+3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
+4. Under **Where does it run?**, choose [where the model runs](#choose-where-sensitive-data-may-go).
+5. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter prices. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
+6. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
 
   </TabItem>
   <TabItem value="cli" label="CLI">
@@ -166,7 +167,7 @@ Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat
 | --- | --- |
 | **Base URL** | Where the provider's API starts, usually ending in `/v1`, such as `https://api.openai.com/v1` |
 | **Model** | The model name from the provider's documentation |
-| **Context window**, under **More settings** | The model's context window from the provider's documentation. Left empty, Marmot uses 32,768 tokens |
+| **Context window**, under **More settings** | The model's context window from the provider's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the provider |
 
   </TabItem>
@@ -209,7 +210,7 @@ Use these settings for Claude models through Anthropic's API, or through a gatew
 | --- | --- |
 | **Base URL** | Leave empty for Anthropic's public API, or enter your gateway's address without `/v1` and choose **Anthropic-compatible** as the **Protocol** under **More settings** |
 | **Model** | The model ID from Anthropic's documentation |
-| **Context window**, under **More settings** | The model's context window from Anthropic's documentation. Left empty, Marmot uses 32,768 tokens |
+| **Context window**, under **More settings** | The model's context window from Anthropic's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the Claude Console |
 
   </TabItem>

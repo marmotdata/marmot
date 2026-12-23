@@ -173,6 +173,25 @@ export const setModelDefaults = (defaults: ModelDefaults, fallback: string) =>
 	);
 
 /** Where a model at this address seems to run. Nothing is called or stored. */
+/** What a service said it has when asked for its models; empty when it does not say. */
+export interface OfferedModels {
+	models: { id: string; context_tokens?: number }[];
+	/** The one to start with, which can use tools, when that can be told. */
+	suggested?: string;
+	/** Where they were found: the address asked, with the /v1 it lacked. */
+	base_url: string;
+}
+
+export const offeredModels = (
+	service: { protocol: ModelProtocol; base_url: string; api_key?: string; id?: string },
+	signal: AbortSignal
+) =>
+	send<OfferedModels>(
+		'/models/offered',
+		{ method: 'POST', body: JSON.stringify(service), signal },
+		''
+	);
+
 export const suggestLocation = (
 	address: { base_url: string; model: string },
 	signal: AbortSignal,

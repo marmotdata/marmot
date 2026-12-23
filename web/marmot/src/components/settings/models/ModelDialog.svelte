@@ -1,9 +1,11 @@
 <script lang="ts">
+	import '@marmotdata/elements/combobox.js';
 	import { tick } from 'svelte';
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		createModel,
+		offeredModels,
 		updateModel,
 		suggestLocation,
 		testModelInput,
@@ -13,9 +15,10 @@
 		type ModelConnectionInput,
 		type ModelLocation,
 		type ModelProtocol,
+		type OfferedModels,
 		type SensitiveData
 	} from '#lib/models/api.ts';
-	import { inferProtocol, nameFor } from '#lib/models/form.ts';
+	import { inferProtocol, nameFor, startingContext, withScheme } from '#lib/models/form.ts';
 	import { permits } from '#lib/models/sensitive.ts';
 	import { locationHelp, locations } from '#lib/models/location.ts';
 
@@ -65,6 +68,54 @@
 	let outcome = $state<HTMLElement>();
 
 	let protocol = $derived(format || inferProtocol(baseURL, model, apiKey));
+
+	// What the service at the address says it has, so nobody has to know a model's exact name
+	let offered = $state<OfferedModels | null>(null);
+	// The model filled in from it, which another answer may replace. One that was typed or picked stays
+	let guessed = $state('');
+	let asking: AbortController | null = null;
+	let asked = '';
+	let answer: Promise<void> = Promise.resolve();
+	let timer: ReturnType<typeof setTimeout>;
+	let modelField = $state<HTMLElement>();
+
+	const service = () => ({
+		protocol,
+		base_url: withScheme(baseURL),
+		api_key: apiKey.trim() || undefined,
+		id: editing?.id
+	});
+
+	/** Asks which models the service has. A half-typed address never gets the key: with one in the form, the address is asked only once it is left. */
+	function askFor(delay: number) {
+		clearTimeout(timer);
+		timer = setTimeout(askNow, delay);
+	}
+
+	function askNow() {
+		clearTimeout(timer);
+		const to = service();
+		if (!opened || JSON.stringify(to) === asked) return;
+		asking?.abort();
+		asked = JSON.stringify(to);
+		offered = null;
+		if (!to.base_url && (to.protocol !== 'anthropic' || (!to.api_key && !editing))) return;
+		const stop = (asking = new AbortController());
+		answer = offeredModels(to, stop.signal)
+			.then((found) => {
+				if (stop.signal.aborted) return;
+				// The field changes into a list, which would take the cursor from someone typing in it
+				if (modelField?.contains(document.activeElement) && model.trim())
+					offered = { ...found, models: [] };
+				else offered = found;
+				if (!model.trim() || model === guessed) model = guessed = found.suggested ?? '';
+			})
+			.catch(() => {}); // Then the name is typed, and saving says what is wrong with the address or the key
+	}
+
+	let servedContext = $derived(
+		offered?.models.find((o) => o.id === model.trim())?.context_tokens ?? 0
+	);
 	let efforts = $derived(
 		protocol === 'anthropic' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high']
 	);
@@ -83,7 +134,7 @@
 	// Anthropic's own API is what an empty address means there; the other protocol needs one
 	let address = $derived(
 		opened && (baseURL.trim() || (protocol === 'anthropic' && model.trim()))
-			? JSON.stringify({ base_url: baseURL.trim(), model: model.trim() })
+			? JSON.stringify({ base_url: withScheme(baseURL), model: model.trim() })
 			: ''
 	);
 	// A suggestion is only a help, so without one the form says what it says of any address
@@ -136,8 +187,11 @@
 		errors = {};
 		problem = conn?.last_test_ok === false ? (conn.last_test_message ?? '') : '';
 		tried = false;
+		offered = null;
+		guessed = asked = '';
 		opened = true;
 		dialog?.show();
+		if (conn) askNow();
 	}
 
 	function price(value: string): number | undefined {
@@ -150,9 +204,12 @@
 		const out: ModelConnectionInput = {
 			name: name.trim() || nameFor(model, others),
 			protocol,
-			base_url: baseURL.trim(),
+			base_url:
+				offered?.models.length && withScheme(baseURL) !== editing?.base_url
+					? offered.base_url
+					: withScheme(baseURL),
 			model: model.trim(),
-			context_tokens: Number(contextTokens) || MIN_CONTEXT,
+			context_tokens: Number(contextTokens) || startingContext(servedContext) || MIN_CONTEXT,
 			max_output_tokens: Number(maxOutputTokens) || 0,
 			effort: efforts.includes(effort) ? effort : '',
 			input_price_per_mtok: price(inputPrice),
@@ -169,6 +226,8 @@
 		const next: Record<string, string> = {};
 		if (protocol === 'openai' && !baseURL.trim()) next.base_url = m.models_error_base_url();
 		if (!model.trim()) next.model = m.models_error_model();
+		else if (!contextTokens && servedContext && servedContext < MIN_CONTEXT)
+			next.model = m.models_error_context_small({ min: MIN_CONTEXT });
 		if (contextTokens && Number(contextTokens) < MIN_CONTEXT)
 			next.context_tokens = m.models_error_context_small({ min: MIN_CONTEXT });
 		errors = next;
@@ -184,7 +243,7 @@
 		const at = problem
 			? outcome
 			: form?.querySelector(
-					':is(mm-text-field, mm-number-field, mm-select)[error]:not([error=""])'
+					':is(mm-text-field, mm-combobox, mm-number-field, mm-select)[error]:not([error=""])'
 				);
 		at?.scrollIntoView({ block: 'nearest' });
 	}
@@ -196,8 +255,15 @@
 	async function save(e?: Event) {
 		e?.preventDefault();
 		if (saving) return;
-		if (!check()) return reveal();
 		saving = true;
+		askNow();
+		const unseen = !model.trim();
+		await answer;
+		// A model filled in only now is for the person to see before it is saved
+		if ((unseen && model) || !check()) {
+			saving = false;
+			return reveal();
+		}
 		const fallback = editing ? m.models_update_error() : m.models_create_error();
 		const next = input();
 		const same =
@@ -249,6 +315,8 @@
 	onmm-close={() => {
 		apiKey = '';
 		opened = false;
+		clearTimeout(timer);
+		asking?.abort();
 	}}
 >
 	<form bind:this={form} class="mm-stack" style="--mm-gap: var(--space-5)" onsubmit={save}>
@@ -259,15 +327,11 @@
 			mono
 			value={baseURL}
 			error={errors.base_url ?? ''}
-			onmm-input={text((v) => (baseURL = v))}
-		></mm-text-field>
-		<mm-text-field
-			label={m.models_model_label()}
-			placeholder={m.models_model_placeholder()}
-			mono
-			value={model}
-			error={errors.model ?? ''}
-			onmm-input={text((v) => (model = v))}
+			onmm-input={text((v) => {
+				baseURL = v;
+				if (!apiKey.trim() && !editing?.has_api_key) askFor(600);
+			})}
+			onmm-change={askNow}
 		></mm-text-field>
 		<mm-text-field
 			label={m.models_api_key_label()}
@@ -277,8 +341,37 @@
 			value={apiKey}
 			error={errors.api_key ?? ''}
 			autocomplete="off"
-			onmm-input={text((v) => (apiKey = v))}
+			onmm-input={text((v) => {
+				apiKey = v;
+				askFor(600);
+			})}
+			onmm-change={askNow}
 		></mm-text-field>
+		<div bind:this={modelField}>
+			{#if offered?.models.length}
+				<mm-combobox
+					label={m.models_model_label()}
+					allow-custom
+					style="inline-size: 100%"
+					value={model}
+					error={errors.model ?? ''}
+					onmm-change={text((v) => (model = v))}
+				>
+					{#each offered.models as o (o.id)}
+						<mm-option value={o.id} label={o.id}></mm-option>
+					{/each}
+				</mm-combobox>
+			{:else}
+				<mm-text-field
+					label={m.models_model_label()}
+					placeholder={m.models_model_placeholder()}
+					mono
+					value={model}
+					error={errors.model ?? ''}
+					onmm-input={text((v) => (model = v))}
+				></mm-text-field>
+			{/if}
+		</div>
 		{#if location || (asksLocation && address)}
 			<div class="mm-stack" style="--mm-gap: var(--space-2)">
 				<mm-segmented-control

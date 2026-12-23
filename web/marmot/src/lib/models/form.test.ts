@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ModelConnection } from './api.ts';
-import { inferProtocol, inputOf, nameFor } from './form.ts';
+import { inferProtocol, inputOf, nameFor, startingContext, withScheme } from './form.ts';
 
 test('the API is told from the address, and without one from the model or the key', () => {
 	assert.equal(inferProtocol('https://api.anthropic.com', 'claude-x'), 'anthropic');
@@ -38,4 +38,23 @@ test('changing one part of a connection sends the rest as it was', () => {
 	assert.equal(sent.cached_input_price_per_mtok, 0);
 	assert.equal(sent.effort, 'high');
 	assert.ok(!('api_key' in sent) && !('clear_api_key' in sent) && !('id' in sent));
+});
+
+test('an address gets the scheme it lacks, and only a near one goes unencrypted', () => {
+	for (const [typed, want] of [
+		['localhost:11434', 'http://localhost:11434'],
+		[' 192.168.1.20:8000/v1 ', 'http://192.168.1.20:8000/v1'],
+		['172.20.0.4', 'http://172.20.0.4'],
+		['172.40.0.4', 'https://172.40.0.4'],
+		['api.openai.com/v1', 'https://api.openai.com/v1'],
+		['http://models.example.com', 'http://models.example.com'],
+		['', '']
+	])
+		assert.equal(withScheme(typed), want);
+});
+
+test('a service that names a huge window does not set a huge one', () => {
+	assert.equal(startingContext(1_000_000), 200_000);
+	assert.equal(startingContext(65_536), 65_536);
+	assert.equal(startingContext(undefined), 0);
 });

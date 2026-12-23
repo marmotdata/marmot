@@ -29,9 +29,9 @@ Until a model is connected, Ask Marmot offers the way to add one:
 />
 
 
-1. Open **Settings → Models** and select **Add model**.
-2. Fill in the form. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
-3. Select **Add model**. Marmot tests the model before it adds it.
+1. Select **Connect a model**.
+2. Enter the address of the service that runs the model, or only the key for Anthropic, and check the model Marmot fills in. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
+3. Select **Add model**. Marmot tests the model, adds it and takes you back to your question.
 
 Ask Marmot works from the next message, with no restart. Small local models make more mistakes than large ones, so ask a few questions you know the answers to before you invite others.
 
@@ -47,18 +47,8 @@ A new default also applies to conversations already under way, and the new model
 
 Changing this needs `assistant:manage`, which the `admin` role holds.
 
-1. Open **Settings → Ask Marmot**.
-2. Under **Keep conversations for**, enter the days to keep them, from 1 to 365. The default is 30.
-3. Select **Save**.
-
-The page with the default of 30 days:
-
-<ThemedImg
-  lightSrc="/img/settings-ask-marmot-light.png"
-  darkSrc="/img/settings-ask-marmot-dark.png"
-  alt="The Ask Marmot settings page with Keep conversations for set to 30 days and a Save button"
-  size="dialog"
-/>
+1. Open **Settings → Models**, then **More settings** at the bottom of the page.
+2. Under **Keep conversations for**, enter the days to keep them, from 1 to 365. The default is 30. Marmot saves it when you leave the field.
 
 The days count from the last message in each conversation. Marmot deletes old conversations about once an hour, so a shorter time soon removes existing ones. They can't be restored.
 

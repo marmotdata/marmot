@@ -7,9 +7,12 @@
 		type SensitiveData,
 		type SensitiveDataState
 	} from '#lib/models/api.ts';
+	import { page } from '$app/state';
+	import { holdsAtRoot, myAccess } from '#lib/iam/myAccess.ts';
 	import { changedRule, permits } from '#lib/models/sensitive.ts';
+	import KeepConversations from './KeepConversations.svelte';
 
-	// Where personal and confidential data may go: one choice for everyone, and in a fold two that few people need. Each is saved as it is chosen, and someone who may not change them sees them switched off.
+	// Where personal and confidential data may go: one choice for everyone, and in a fold what few people need. Each is saved as it is chosen, and someone who may not change them sees them switched off.
 
 	let {
 		rule = $bindable(),
@@ -28,6 +31,7 @@
 		local: m.models_sensitive_allowed_local_help
 	};
 
+	let mayKeep = $derived(holdsAtRoot($myAccess, 'assistant:manage'));
 	let receivers = $derived(models.filter((c) => permits(rule.allowed, c.location)));
 	// One that cannot be used any more stays listed, so what was chosen can be seen and changed
 	let stale = $derived(
@@ -73,42 +77,48 @@
 			<mm-option {value} label={label()} description={allowedHelp[value]?.() ?? ''}></mm-option>
 		{/each}
 	</mm-select>
-	{#if rule.allowed !== 'any'}
+	{#if rule.allowed !== 'any' || mayKeep}
 		<mm-disclosure
 			summary={m.models_more_settings()}
-			open={!!rule.continue_on_removed || !!rule.continue_on_not_allowed}
+			open={!!rule.continue_on_removed ||
+				!!rule.continue_on_not_allowed ||
+				page.url.hash === '#conversations'}
 		>
 			<div class="mm-stack" style="--mm-gap: var(--space-5)">
-				<mm-switch
-					label={m.models_sensitive_untraced_label()}
-					description={fixedHelp(rule.untraced_from_config, 'untraced')}
-					checked={rule.untraced === 'sensitive'}
-					disabled={!canManage || !!rule.untraced_from_config}
-					onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
-						save({ untraced: e.detail.checked ? 'sensitive' : 'allowed' })}
-				></mm-switch>
-				<mm-select
-					label={m.models_sensitive_continue_label()}
-					help={fixedHelp(rule.continue_on_from_config, 'continue_on')}
-					error={rule.continue_on_removed
-						? m.models_sensitive_continue_removed()
-						: rule.continue_on_not_allowed
-							? m.models_sensitive_continue_not_allowed()
-							: ''}
-					value={rule.continue_on}
-					disabled={!canManage || !!rule.continue_on_from_config}
-					style="inline-size: min(28rem, 100%)"
-					onmm-change={(e: CustomEvent<{ value: string }>) => save({ continue_on: e.detail.value })}
-				>
-					<mm-option value="" label={m.models_sensitive_continue_stop()}></mm-option>
-					{#if stale}
-						<mm-option value={rule.continue_on} label={stale} disabled></mm-option>
-					{/if}
-					{#each receivers as c (c.id)}
-						<mm-option value={c.id} label={m.models_sensitive_continue_on({ name: c.name })}
-						></mm-option>
-					{/each}
-				</mm-select>
+				{#if rule.allowed !== 'any'}
+					<mm-switch
+						label={m.models_sensitive_untraced_label()}
+						description={fixedHelp(rule.untraced_from_config, 'untraced')}
+						checked={rule.untraced === 'sensitive'}
+						disabled={!canManage || !!rule.untraced_from_config}
+						onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
+							save({ untraced: e.detail.checked ? 'sensitive' : 'allowed' })}
+					></mm-switch>
+					<mm-select
+						label={m.models_sensitive_continue_label()}
+						help={fixedHelp(rule.continue_on_from_config, 'continue_on')}
+						error={rule.continue_on_removed
+							? m.models_sensitive_continue_removed()
+							: rule.continue_on_not_allowed
+								? m.models_sensitive_continue_not_allowed()
+								: ''}
+						value={rule.continue_on}
+						disabled={!canManage || !!rule.continue_on_from_config}
+						style="inline-size: min(28rem, 100%)"
+						onmm-change={(e: CustomEvent<{ value: string }>) =>
+							save({ continue_on: e.detail.value })}
+					>
+						<mm-option value="" label={m.models_sensitive_continue_stop()}></mm-option>
+						{#if stale}
+							<mm-option value={rule.continue_on} label={stale} disabled></mm-option>
+						{/if}
+						{#each receivers as c (c.id)}
+							<mm-option value={c.id} label={m.models_sensitive_continue_on({ name: c.name })}
+							></mm-option>
+						{/each}
+					</mm-select>
+				{/if}
+				{#if mayKeep}<KeepConversations />{/if}
 			</div>
 		</mm-disclosure>
 	{/if}

@@ -7,6 +7,19 @@ export function inferProtocol(baseURL: string, model: string, key = ''): ModelPr
 	return /^claude/i.test(model.trim()) || key.trim().startsWith('sk-ant-') ? 'anthropic' : 'openai';
 }
 
+/** An address with the scheme people leave out: plain HTTP only for this machine or a private network, so a key never crosses the internet in the open. */
+export function withScheme(typed: string): string {
+	const address = typed.trim();
+	if (!address || /^[a-z][a-z\d+.-]*:\/\//i.test(address)) return address;
+	const near =
+		/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|host\.docker\.internal|\[::1\])/i;
+	return (near.test(address) ? 'http://' : 'https://') + address;
+}
+
+/** The context window to start with for a model whose service names one. A long conversation is sent whole each time, so a huge window would also be a huge bill. */
+export const startingContext = (offered: number | undefined) =>
+	offered ? Math.min(offered, 200_000) : 0;
+
 /** A name for a model nobody named: its own, with a number when that is taken. */
 export function nameFor(model: string, taken: string[]): string {
 	const base = model.trim();
