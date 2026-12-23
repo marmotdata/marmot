@@ -32,7 +32,7 @@
 	import { loadModels, noModels } from '#lib/agents/models.ts';
 	import { needsSwitchingOn } from '#lib/agents/switching.ts';
 	import { redraft, draftRefusal, type DraftAnswer } from '#lib/agents/redraft.ts';
-	import type { StepPart } from '#lib/agents/steps.ts';
+	import { differences, type StepPart } from '#lib/agents/steps.ts';
 	import type {
 		EventSource,
 		Agent,
@@ -66,6 +66,8 @@
 	let applied = $state(untrack(() => draft.prompt));
 	/** The steps the last Update changed, marked until the next edit. */
 	let updated = $state<StepPart[]>([]);
+	/** What saving the last Update would change besides the words, null before one and after the next edit. */
+	let differs = $state<string[] | null>(null);
 	let proposed = $state<AgentDraftProposal | null>(null);
 	let answers = $state<DraftAnswer[]>([]);
 	let drafting = $state(false);
@@ -120,7 +122,8 @@
 		drafting = true;
 		draftError = '';
 		try {
-			const result = await redraft(draft, answers);
+			const result = await redraft(draft, applied, answers);
+			differs = differences(draftFromAgent(agent), result.draft);
 			// Nothing here is created from the draft, so it is not named on save
 			draft = { ...result.draft, draftId: undefined };
 			applied = result.draft.prompt;
@@ -146,6 +149,7 @@
 	/** The marks stay until the person changes something. */
 	function edited() {
 		updated = [];
+		differs = null;
 		draftError = '';
 	}
 
@@ -219,6 +223,19 @@
 		onupdate={canDraft ? update : undefined}
 		onedit={edited}
 	/>
+	{#if differs}
+		<mm-callout
+			tone="info"
+			compact
+			heading={differs.length ? m.agents_differs_heading() : m.agents_differs_nothing()}
+		>
+			{#if differs.length}
+				<ul class="differs">
+					{#each differs as line (line)}<li>{line}</li>{/each}
+				</ul>
+			{/if}
+		</mm-callout>
+	{/if}
 	<DraftQuestions questions={proposed?.questions ?? []} {drafting} onanswer={answer} />
 
 	<AgentPlan
@@ -289,6 +306,10 @@
 	.overview {
 		display: grid;
 		gap: var(--space-3);
+	}
+	.differs {
+		margin: 0;
+		padding-inline-start: var(--space-4);
 	}
 	footer {
 		display: flex;

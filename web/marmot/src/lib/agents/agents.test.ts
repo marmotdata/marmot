@@ -37,6 +37,7 @@ const { isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
 const { costWords } = await import('./cost.ts');
 const { draftRefusal } = await import('./redraft.ts');
+const { differences } = await import('./steps.ts');
 const { proposalItem, waitingItem } = await import('./waiting.ts');
 const { shortTools } = await import('./steps.ts');
 const { startEvents } = await import('./trigger.ts');
@@ -172,6 +173,16 @@ test('a draft refusal the person can act on is said, anything else is not', () =
 		draftRefusal(new ApiError({ message: 'broke', status: 502, code: 'draft_failed' })),
 		''
 	);
+	assert.equal(
+		draftRefusal(
+			new ApiError({
+				message: 'Marmot could not reach the model.',
+				status: 502,
+				code: 'model_failed'
+			})
+		),
+		'Marmot could not reach the model.'
+	);
 	const secret = new AgentFieldsError({ message: 'x', status: 400, code: 'secret_refused' }, [
 		{ field: 'description', message: 'Looks like it holds a password' }
 	]);
@@ -221,4 +232,26 @@ test('a short card names what runs without asking before anything it leaves out'
 	assert.equal(large.changes.filter((c) => !c.asks).length, 4);
 	assert.equal(large.changes[0].title, 'Post on chat');
 	assert.equal(large.more, 2);
+});
+
+test('a review of changed instructions says only what else changes', () => {
+	const pause = {
+		source: 'airflow',
+		action: 'pause_dag',
+		title: 'Pause a DAG',
+		approvals: 1,
+		approvers: [],
+		anyTarget: false,
+		params: {},
+		risk: 1,
+		reversibility: 'reversible'
+	};
+	const before = { ...emptyDraft(), prompt: 'Look at the DAGs', actions: [pause] };
+	assert.deepEqual(differences(before, { ...before, prompt: 'Look at every DAG' }), []);
+	const after = { ...before, when: 'event' as const, actions: [] };
+	const said = differences(before, after);
+	assert.equal(said.length, 2);
+	assert.match(said[1], /Pause a DAG/);
+	assert.equal(differences(after, before).length, 2);
+	assert.equal(differences(before, { ...before, actions: [{ ...pause, approvals: 2 }] }).length, 1);
 });

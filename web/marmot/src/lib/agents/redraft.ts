@@ -25,7 +25,8 @@ const FOR_THE_PERSON = new Set([
 	'no_model',
 	'no_default',
 	'context_too_small',
-	'model_unavailable'
+	'model_unavailable',
+	'model_failed'
 ]);
 
 /** Why a draft was refused, when the person can do something about it, and otherwise nothing. */
@@ -91,14 +92,18 @@ export interface Redrafted {
 	updated: StepPart[];
 }
 
-/** Drafts the agent again from its words as they now stand, starting from the agent as it is. */
-export async function redraft(draft: AgentDraft, answers: DraftAnswer[]): Promise<Redrafted> {
+/** Drafts the agent again from its words as they now stand, starting from the agent as it is. was is its words before the person changed them, so that only what they changed changes. */
+export async function redraft(
+	draft: AgentDraft,
+	was: string,
+	answers: DraftAnswer[]
+): Promise<Redrafted> {
 	const input = inputFromDraft(draft);
 	const proposal = await draftAgent({
 		description: draft.prompt.trim(),
 		guidance: guidanceText(answers) || undefined,
 		time_zone: timeZone() || undefined,
-		current: { name: input.name, trigger: input.trigger, actions: input.actions }
+		current: { name: input.name, prompt: was, trigger: input.trigger, actions: input.actions }
 	});
 	const next = keepChoices(draft, draftFromProposal(proposal));
 	return { draft: next, proposal, updated: changedSteps(draft, next) };

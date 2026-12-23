@@ -164,6 +164,33 @@ export function changedSteps(before: AgentDraft, after: AgentDraft): StepPart[] 
 	return STEP_PARTS.filter((part) => was[part] !== now[part]);
 }
 
+/** What saving would change about an agent besides its instructions, a line each, and nothing about what stays. */
+export function differences(before: AgentDraft, after: AgentDraft): string[] {
+	const parts = changedSteps(before, after);
+	const lines: string[] = [];
+	if (parts.includes('when')) {
+		const was = startsLead(before);
+		const now = startsLead(after);
+		lines.push(was === now ? m.agents_differs_when_details() : m.agents_differs_when({ was, now }));
+	}
+	if (!parts.includes('reads') && !parts.includes('changes')) return lines;
+	const tool = (b: DraftBinding) =>
+		m.assistant_draft_tool_on({ tool: b.title || b.action, source: b.source });
+	const same = (a: DraftBinding) => (b: DraftBinding) =>
+		a.source === b.source && a.action === b.action;
+	const input = (draft: AgentDraft, b: DraftBinding) =>
+		JSON.stringify(inputFromDraft({ ...draft, actions: [b] }).actions);
+	for (const b of after.actions) {
+		const old = before.actions.find(same(b));
+		if (!old) lines.push(m.agents_differs_added({ tool: tool(b) }));
+		else if (input(before, old) !== input(after, b))
+			lines.push(m.agents_differs_limits({ tool: tool(b) }));
+	}
+	for (const b of before.actions)
+		if (!after.actions.some(same(b))) lines.push(m.agents_differs_removed({ tool: tool(b) }));
+	return lines;
+}
+
 /** The most changes the short form names before it says how many more there are. */
 const SHORT_CHANGES = 3;
 

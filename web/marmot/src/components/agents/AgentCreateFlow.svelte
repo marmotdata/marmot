@@ -243,7 +243,7 @@
 		drafting = true;
 		draftError = '';
 		try {
-			const result = await redraft(draft, answers);
+			const result = await redraft(draft, applied, answers);
 			draft = result.draft;
 			applied = result.draft.prompt;
 			proposed = result.proposal;

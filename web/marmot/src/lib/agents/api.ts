@@ -415,6 +415,8 @@ export interface AgentDraftInput {
 /** An agent's present name, trigger and tools, for a draft to start from. */
 export interface AgentDraftCurrent {
 	name: string;
+	/** Its instructions before the person changed them. */
+	prompt: string;
 	trigger: AgentTrigger;
 	actions: ActionBinding[];
 }
