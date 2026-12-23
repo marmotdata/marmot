@@ -50,7 +50,7 @@ func TestConnection(ctx context.Context, source plugin.Source, config plugin.Raw
 	defer cancel()
 
 	started := time.Now()
-	result, err := source.Discover(ctx, config)
+	result, err := source.Discover(pluginsdk.AcceptNotRead(ctx), config)
 	out := &ConnectionTestResult{DurationMs: time.Since(started).Milliseconds()}
 	if err != nil {
 		out.TimedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)

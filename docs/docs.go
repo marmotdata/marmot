@@ -33741,6 +33741,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/pluginsdk.ToolParam"
                     }
                 },
+                "path": {
+                    "description": "Path says which way the tool changes its target. Leave it empty for a tool that acts on the target itself.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/pluginsdk.ToolPath"
+                        }
+                    ]
+                },
                 "reversibility": {
                     "$ref": "#/definitions/pluginsdk.Reversibility"
                 },
@@ -38590,6 +38598,19 @@ const docTemplate = `{
                 }
             }
         },
+        "pluginsdk.ToolPath": {
+            "type": "string",
+            "enum": [
+                "source",
+                "request",
+                "break_glass"
+            ],
+            "x-enum-varnames": [
+                "PathSource",
+                "PathRequest",
+                "PathBreakGlass"
+            ]
+        },
         "pluginsdk.ToolSpec": {
             "type": "object",
             "properties": {
@@ -38609,6 +38630,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/pluginsdk.ToolParam"
                     }
+                },
+                "path": {
+                    "description": "Path says which way the tool changes its target. Leave it empty for a tool that acts on the target itself.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/pluginsdk.ToolPath"
+                        }
+                    ]
                 },
                 "reversibility": {
                     "$ref": "#/definitions/pluginsdk.Reversibility"

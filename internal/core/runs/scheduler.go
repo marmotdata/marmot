@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -590,7 +591,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if w.watchInterval > 0 {
 		go w.watchRun(runCtx, stopRun, run.ID)
 	}
-	result, err := source.Discover(discoverCtx, validatedConfig)
+	result, err := source.Discover(pluginsdk.AcceptNotRead(discoverCtx), validatedConfig)
 	if errors.Is(context.Cause(runCtx), errJobRunStopped) {
 		w.abandonRun(ctx, run.ID, pluginRun.RunID)
 		return nil

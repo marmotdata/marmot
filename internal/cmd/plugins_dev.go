@@ -428,7 +428,7 @@ func discoverDev(ctx context.Context, source plugin.Source, config plugin.RawPlu
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 	printStep("Discovering...")
-	result, err := source.Discover(ctx, config)
+	result, err := source.Discover(pluginsdk.AcceptNotRead(ctx), config)
 	if err != nil {
 		return nil, fmt.Errorf("discovery failed: %w", err)
 	}

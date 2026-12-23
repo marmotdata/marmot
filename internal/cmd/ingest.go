@@ -630,7 +630,11 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	printSuccess(fmt.Sprintf("Run started (ID: %s)", ingestionRun.RunID))
 
 	printStep("Discovering assets...")
-	result, err := source.Discover(ctx, rawConfig)
+	discoverCtx := ctx
+	if ingestionRun.KeepsNotRead {
+		discoverCtx = pluginsdk.AcceptNotRead(ctx)
+	}
+	result, err := source.Discover(discoverCtx, rawConfig)
 	discoveryTime := time.Since(startTime)
 	// A result from the dev container was read before the server was asked, and an older server would remove what it could not read.
 	if err == nil && len(result.NotRead) > 0 && !ingestionRun.KeepsNotRead {
