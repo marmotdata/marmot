@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -473,4 +474,75 @@ func splitHostPort(addr string) (string, int, error) {
 		return "", 0, err
 	}
 	return addr[:i], port, nil
+}
+
+// The statement's result is a million million rows, so a call that reads on after it has its rows never comes back.
+func TestExecuteQueryStopsTheStatement(t *testing.T) {
+	dsn := os.Getenv("MARMOT_TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("this test does not run in CI, which has no MySQL server for it; set MARMOT_TEST_MYSQL_DSN, such as root:root@tcp(127.0.0.1:3306)/shop, to run it")
+	}
+	cc, err := mysql.ParseDSN(dsn)
+	require.NoError(t, err)
+	host, port, err := splitHostPort(cc.Addr)
+	require.NoError(t, err)
+	admin, err := sql.Open("mysql", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = admin.Close() })
+	database := cc.DBName
+	if database == "" {
+		database = "mysql"
+	}
+	raw := pluginsdk.RawConfig{"host": host, "port": port, "user": cc.User, "password": cc.Passwd, "database": database}
+
+	// The hint keeps MySQL from joining the tables in memory before it sends a row.
+	const endless = `WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+		SELECT /*+ NO_BNL() */ a.i AS marmot_test_limit, repeat('x', 100) AS padding FROM n a, n b, n c, n d`
+	s := &Source{}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	// Reading on ignores the deadline, so each call is waited for here instead.
+	run := func(ctx context.Context, maxRows int64, emit func(pluginsdk.QueryResultChunk) error) error {
+		done := make(chan error, 1)
+		go func() {
+			done <- s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: endless, MaxRows: maxRows}, emit)
+		}()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(20 * time.Second):
+			t.Fatal("the call is still reading the result")
+			return nil
+		}
+	}
+
+	// More calls than the pool has connections, so one that is never given back would block the last ones.
+	for range 8 {
+		var rows int
+		err := run(ctx, 1001, func(chunk pluginsdk.QueryResultChunk) error {
+			rows += len(chunk.Rows)
+			return nil
+		})
+		require.NoError(t, err)
+		require.Equal(t, 1001, rows)
+	}
+
+	gone := errors.New("the reader went away")
+	err = run(ctx, 0, func(pluginsdk.QueryResultChunk) error { return gone })
+	require.ErrorIs(t, err, gone)
+
+	callCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	err = run(callCtx, 0, func(pluginsdk.QueryResultChunk) error {
+		stop()
+		return nil
+	})
+	require.ErrorIs(t, err, context.Canceled, "a caller's own cancel is still an error")
+
+	require.Eventually(t, func() bool {
+		var running int
+		err := admin.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.processlist WHERE id <> connection_id() AND info LIKE '%marmot_test_limit%'`).Scan(&running)
+		return err == nil && running == 0
+	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
 }
