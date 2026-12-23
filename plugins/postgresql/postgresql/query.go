@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"strconv"
 	"sync"
 	"time"
 
@@ -47,11 +45,7 @@ type cachedPool struct {
 }
 
 // connect returns a pool for the source and a release to call when the call is done. A source signing in with Marmot's identity gets a pool of its own, closed on release, since its passwords are made from this call's identity token, which ends with the call.
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*pgxpool.Pool, func(), error) {
-	config, err := parseConfig(raw)
-	if err != nil {
-		return nil, nil, err
-	}
+func (s *Source) connect(ctx context.Context, config *Config) (*pgxpool.Pool, func(), error) {
 	if config.federated() {
 		pool, err := openQueryPool(ctx, config)
 		if err != nil {
@@ -111,15 +105,7 @@ func (q *queryPools) closeIdle(now time.Time) {
 }
 
 func openQueryPool(ctx context.Context, config *Config) (*pgxpool.Pool, error) {
-	connURL := url.URL{
-		Scheme:   "postgres",
-		User:     url.UserPassword(config.User, config.Password),
-		Host:     config.Host + ":" + strconv.Itoa(config.Port),
-		Path:     "/" + config.QueryDatabase,
-		RawQuery: url.Values{"sslmode": {config.SSLMode}}.Encode(),
-	}
-
-	poolConfig, err := pgxpool.ParseConfig(connURL.String())
+	poolConfig, err := pgxpool.ParseConfig(queryURL(config, config.QueryDatabase))
 	if err != nil {
 		return nil, fmt.Errorf("parsing connection string: %w", err)
 	}
@@ -255,21 +241,21 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 // server does the SQL parsing, and maps each relation to the MRN discovery
 // gives it so grants written against catalog assets bind here too.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	pool, release, err := s.connect(ctx, raw)
+	config, err := s.queryConfig(ctx, raw, true)
+	if err != nil {
+		return nil, err
+	}
+	pool, release, err := s.connect(ctx, config)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	config, err := parseConfig(raw)
-	if err != nil {
-		return nil, err
-	}
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
 		var planJSON []byte
 		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement, pgx.QueryExecModeExec).Scan(&planJSON); err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		summary, err := parsePlan(planJSON)
@@ -311,7 +297,11 @@ func relationType(ctx context.Context, tx pgx.Tx, r relation) string {
 // ExecuteQuery runs the statement in a read-only transaction and streams rows
 // back in chunks, the first carrying the column schema.
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
-	pool, release, err := s.connect(ctx, raw)
+	config, err := s.queryConfig(ctx, raw, false)
+	if err != nil {
+		return err
+	}
+	pool, release, err := s.connect(ctx, config)
 	if err != nil {
 		return err
 	}
@@ -320,7 +310,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)
 		if err != nil {
-			return fmt.Errorf("executing statement: %w", err)
+			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 		defer rows.Close()
 
@@ -359,7 +349,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterating rows: %w", err)
+			return fmt.Errorf("iterating rows: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		// Always emit the final chunk, even empty, so the schema reaches

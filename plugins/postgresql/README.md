@@ -23,6 +23,12 @@ CREATE ROLE marmot_writer LOGIN PASSWORD '...';
 GRANT app_owner TO marmot_writer;
 ```
 
+## Which database queries run in
+
+A PostgreSQL connection reads one database, while the pipeline catalogues every database on the server. Without **Query Database**, queries run in the only database that holds a table or view the pipeline catalogues. The `postgres` database comes first: when it holds any table or view, queries stay there.
+
+When several databases hold tables, queries run in `postgres` until you set **Query Database**. Set it as well when a second database may be added later, because the choice then no longer depends on what the server holds. To query two databases, create a pipeline for each.
+
 ## Sign in with Marmot's identity
 
 On Amazon RDS and Aurora, Cloud SQL and Azure Database for PostgreSQL, the pipeline can sign in without a password. Marmot exchanges the pipeline's identity token for the cloud's credentials and makes a short-lived database password from them for each connection, always over TLS.

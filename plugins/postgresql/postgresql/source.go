@@ -68,7 +68,10 @@ type Config struct {
 	ExcludeSystemSchemas bool `json:"exclude_system_schemas" group:"Discovery" description:"Whether to exclude system schemas (pg_*)" default:"true"`
 
 	// Data query configuration
-	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries" default:"postgres"`
+	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries. Leave empty to use the only database that holds tables. With tables in several databases, set it, or queries run against postgres."`
+
+	// queryDatabaseSet is whether the config names the query database, which then always wins over the one found on the server.
+	queryDatabaseSet bool
 
 	// Tools configuration
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"What tools may change. Empty allows no changes; reads need no entry."`
@@ -98,6 +101,8 @@ type Source struct {
 
 	// query is the connection pool data queries share across calls.
 	query queryPools
+	// defaults is the database queries run in for each config that names none.
+	defaults queryDefaults
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
@@ -139,8 +144,9 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 		config.SSLMode = "require"
 	}
 
-	if config.QueryDatabase == "" {
-		config.QueryDatabase = "postgres"
+	config.queryDatabaseSet = config.QueryDatabase != ""
+	if !config.queryDatabaseSet {
+		config.QueryDatabase = defaultQueryDatabase
 	}
 
 	// Go's zero value for a missing bool is false, so options documented as
