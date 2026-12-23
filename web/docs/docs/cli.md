@@ -462,6 +462,19 @@ marmot agent schema
 
 Print every command, flag, exit code and setting as one JSON document, with whether each command reads, writes to the server or changes local configuration. See [read-only mode and exit codes](#read-only-mode-and-exit-codes).
 
+### marmot verify
+
+```
+marmot verify [--head-file <path>] [--file <export>]
+```
+
+Check that the record of every change has not been altered. It exits with `1` when something is wrong.
+
+| Flag | What it does |
+| --- | --- |
+| `--head-file` | Compare with what the last check wrote to this file, then write what this one found |
+| `--file` | Check an export of the log instead, with no server |
+
 ### marmot plugins
 
 ```

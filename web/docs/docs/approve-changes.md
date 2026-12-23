@@ -39,7 +39,7 @@ You can also approve from a [direct message in Slack, Discord or Telegram](Chat/
 
 ## Approve in advance
 
-To stop being asked about the same change, select **Don't ask again** before you approve. For 30 days, Marmot then makes that kind of change to that target by itself. The line under the box says what may differ next time, such as the number of replicas.
+To stop being asked about the same change, select **Don't ask again** before you approve. For 30 days, Marmot then makes that kind of change to that target by itself, whichever person or agent asks. The line under the box says what may differ next time, such as the number of replicas.
 
 The box is missing when Marmot has to ask each time, such as when:
 
@@ -48,7 +48,13 @@ The box is missing when Marmot has to ask each time, such as when:
 - the change needs 2 approvals;
 - the pipeline runs on [a server of your own](Configure/serving-reference.md) that doesn't take approvals in advance.
 
-What was approved in advance is listed under **Changes**. Select **Ask again** beside an entry to end it.
+What was approved in advance is listed under **Changes**. Select **Ask each time** beside an entry to end it.
+
+## Go round what manages a target
+
+A plugin can offer a tool that changes a target directly although something else manages it, such as Argo CD. It's for when the usual way is broken and the change can't wait. The card warns that the change may be put back, and the first person to approve it has to say why it's needed now. The next approver reads that reason on the card.
+
+Once the change ran, it stays on the Changes page under **To follow up**. Make the same change where the target is defined, so it isn't put back, then select **Close**.
 
 ## Risk
 
@@ -76,6 +82,7 @@ Whoever runs Marmot can ask for more approvals, or let small changes that can be
 | **Waiting for you** | You can approve it. |
 | **Waiting on others**, **Partly approved** | It needs someone else, or one more person. The first approval lapses after 15 minutes by default. |
 | **On hold** | Nobody can approve it now. The page says why, such as a tool that was switched off. |
+| **Stopped** | Someone [stopped everything](#stop-everything). It keeps waiting. |
 | **Running** | It was approved and sent. This takes up to 2 minutes. |
 | **Done**, **Undone** | It ran, or it ran and was undone later. |
 | **Failed**, **Refused** | It ran into an error, or it was turned down before anything ran. |
@@ -99,9 +106,13 @@ A change has no undo when:
 
 Before you approve, the card says under **Undo** whether that will be possible.
 
-## Stop all changes
+## Stop everything
 
-An administrator can stop every change at once: select **Stop all changes** under **Changes**. Nothing can be approved until someone selects **Go on** there. A change that has started carries on.
+An administrator can stop every agent and every change at once: select **Stop everything** under **Changes**, or run `marmot changes stop`. Agents under way are cancelled within seconds, none starts and nothing can be approved.
+
+A change that was already sent may or may not have happened, and its card says so. Look at the target before you ask for it again.
+
+To let everything go on, select **Resume** there. Changes that were waiting can then be approved.
 
 ## Limitations
 

@@ -99,14 +99,13 @@ docker exec marmot marmot ingest verify-audit-log \
 
 When nothing is wrong it says that the audit log is intact and matches what the database recorded. Otherwise it names each file that was edited, cut short or removed.
 
-To check the change log, call the API with a key that holds `tool:manage`:
+To check the change log, run this from any machine, with an account that holds `tool:manage`:
 
 ```bash
-curl -H "X-API-Key: ${MARMOT_API_KEY}" \
-  https://marmot.example.com/api/v1/actions/log/verify
+marmot verify --head-file marmot-head.json
 ```
 
-The answer says whether the log is `valid`, how many `entries` it has and its `head`, the last hash. Keep `entries` and `head` somewhere outside the database. Pass both as query parameters next time to check that the log still contains that entry.
+It says that the log is intact, or names the first entry that was altered. It also writes the log's length and last hash to the file, and the next check compares with them, which shows a log that was cut short or rebuilt since. Keep the file somewhere other than the database.
 
 ### When a file is missing or changed
 
