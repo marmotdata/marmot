@@ -350,8 +350,8 @@ func (r *run) loop(ctx context.Context) (*Result, *Failure) {
 	r.cfg.Alerts = r.toldAlerts(ctx)
 	turn := modelconn.Turn{Text: opening(r.cfg, r.nonce, r.dataMap(ctx))}
 	for _, p := range turn.Text {
-		// The last result is the one piece the backend judges, by what the run that wrote it read
-		if p.From.Kind != sensitivity.Derived {
+		// The backend judges the last result, by what the run that wrote it read. The facts of an event are judged by their values before they come here, and by name alone the health of an application would count
+		if p.From.Kind != sensitivity.Derived && p.From.Kind != sensitivity.Record {
 			r.read = r.read.With(r.session.Classify(ctx, p.From))
 		}
 	}
