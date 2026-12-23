@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package agents takes agents through a running Marmot from a sentence to an undone change: two scripted models are connected, an agent is drafted, saved, run by hand and on its schedule, found in search, and the change it asks for is approved, run, undone and read back from the log. Then an agent is started by a signed webhook, one that is paused is not, and a member who may not read results is told so. The models are fakes/model, the changes are made by the test plugin faketools, which keeps a counter in a file, and the numbers come from a real PostgreSQL through the postgresql plugin.
+// Package agents takes agents through a running Marmot from a sentence to an undone change: two scripted models are connected, an agent is drafted, saved, run by hand and on its schedule, found in search, and the change it asks for is approved, run, undone and read back from the log. Then agents are started by a signed webhook and by what happens in the catalog and to a pipeline, those that are paused or listen for something else are not, and a member who may not read results is told so. The models are fakes/model, the changes are made by the test plugin faketools, which keeps a counter in a file, and the numbers come from a real PostgreSQL through the postgresql plugin.
 package agents
 
 import (
@@ -59,6 +59,7 @@ func TestAgents(t *testing.T) {
 	s := open(t)
 	t.Run("from a sentence to an undone change", s.fromASentence)
 	t.Run("a signed webhook starts an agent and not one that is paused", s.webhook)
+	t.Run("a change in the catalog and a failed pipeline start agents", s.ownEvents)
 	t.Run("a member who may not read results", s.notForEveryone)
 }
 
@@ -626,6 +627,16 @@ func signed(t *testing.T, url, secret string, at time.Time, body string) *harnes
 	return &harness.Response{Status: resp.StatusCode, Body: raw}
 }
 
+// listens saves an agent that an event starts, on a model of its own, so a run nobody scripted fails the test.
+func (s *shop) listens(t *testing.T, what, prompt string, on map[string]any) (*model.Model, agent) {
+	t.Helper()
+	m, id := s.connect(t, "e2e-"+what)
+	return m, s.save(t, map[string]any{
+		"name": harness.UniqueName("e2e-" + what), "prompt": prompt, "model_connection_id": id,
+		"trigger": map[string]any{"type": "event", "on": on},
+	})
+}
+
 // webhook has two agents listen to one webhook, each on a model of its own, so a run of the wrong one shows as a request nobody scripted.
 func (s *shop) webhook(t *testing.T) {
 	var hook struct {
@@ -638,15 +649,9 @@ func (s *shop) webhook(t *testing.T) {
 	t.Cleanup(func() { s.ada.Do(t, http.MethodDelete, "/api/v1/task-alert-sources/"+hook.ID, nil) })
 	refused(t, s.alice.Do(t, http.MethodPost, "/api/v1/task-alert-sources", map[string]string{"name": name + "-hers", "provider": "generic"}), http.StatusForbidden, "admin_only")
 
-	listens := func(what string) (*model.Model, agent) {
-		m, id := s.connect(t, "e2e-"+what)
-		return m, s.save(t, map[string]any{
-			"name": harness.UniqueName("e2e-" + what), "prompt": "Say which load failed.", "model_connection_id": id,
-			"trigger": map[string]any{"type": "event", "on": map[string]any{"source_kind": "alert", "plugin": "generic", "events": []string{"webhook.received"}, "sources": []string{name}}},
-		})
-	}
-	firstModel, first := listens("first")
-	secondModel, second := listens("second")
+	on := map[string]any{"source_kind": "alert", "plugin": "generic", "events": []string{"webhook.received"}, "sources": []string{name}}
+	firstModel, first := s.listens(t, "first", "Say which load failed.", on)
+	secondModel, second := s.listens(t, "second", "Say which load failed.", on)
 	pause := func(a agent) {
 		t.Helper()
 		s.alice.JSON(t, http.MethodPost, "/api/v1/tasks/"+a.ID+"/pause", nil, http.StatusOK, nil)
@@ -700,6 +705,117 @@ func (s *shop) webhook(t *testing.T) {
 	wakes(at.Add(time.Second), weekly, "The weekly load failed", second, first, secondModel)
 	if len(firstModel.Sent()) != 1 {
 		t.Errorf("the paused agent asked its model %d times, want once from before", len(firstModel.Sent()))
+	}
+}
+
+// ownEvents makes an asset, an edge and a failed pipeline run, each of which an agent listens for, while other agents listen for what does not happen. Everything is of a type only this test uses, so nothing else on the stack starts them.
+func (s *shop) ownEvents(t *testing.T) {
+	sheet := harness.UniqueName("E2eSheet")
+	var broken harness.Pipeline
+	s.c.JSON(t, http.MethodPost, "/api/v1/ingestion/schedules", map[string]any{
+		"name": harness.UniqueName("e2e-agents-broken"), "plugin_id": "postgresql", "cron_expression": "", "enabled": false,
+		"config": map[string]any{"host": "127.0.0.1", "port": 1, "user": "shop", "password": "shop", "ssl_mode": "disable"},
+	}, http.StatusCreated, &broken)
+	t.Cleanup(func() { s.c.DeletePipeline(t, broken.ID) })
+
+	catalog := func(filter map[string]any, events ...string) map[string]any {
+		return map[string]any{"source_kind": "catalogue", "events": events, "filter": filter}
+	}
+	pipeline := func(result string) map[string]any {
+		return map[string]any{"source_kind": "pipelines", "events": []string{"ingestion.finished"}, "filter": map[string]any{"pipelines": []string{broken.Name}, "result": result}}
+	}
+	sheets := map[string]any{"asset_types": []string{sheet}}
+	addedModel, added := s.listens(t, "added", "Say what was added.", catalog(sheets, "asset.created"))
+	edgesModel, edges := s.listens(t, "edges", "Say what feeds what.", catalog(sheets, "lineage.changed"))
+	failedModel, failed := s.listens(t, "failed", "Say why it failed.", pipeline("failed"))
+	ofAgentsModel, ofAgents := s.listens(t, "of-agents", "Say which agent changed.", catalog(map[string]any{"asset_types": []string{"Agent"}, "providers": []string{"Marmot"}}, "asset.created", "asset.updated", "asset.deleted"))
+	_, otherType := s.listens(t, "other-type", "Say what was added.", catalog(map[string]any{"asset_types": []string{sheet + "2"}}, "asset.created"))
+	_, removed := s.listens(t, "removed", "Say what was removed.", catalog(sheets, "asset.deleted"))
+	_, succeeded := s.listens(t, "succeeded", "Say what it found.", pipeline("succeeded"))
+
+	// Other agents' own assets have been added since ofAgents began to listen, and one now gets a new name.
+	const renamed = "e2e-renamed"
+	name := harness.UniqueName(renamed)
+	s.alice.JSON(t, http.MethodPut, "/api/v1/tasks/"+removed.ID, map[string]any{
+		"name": name, "prompt": "Say what was removed.", "trigger": map[string]any{"type": "event", "on": catalog(sheets, "asset.deleted")},
+	}, http.StatusOK, nil)
+	harness.Until(t, time.Minute, "the agent's asset having its new name", func() bool {
+		id := s.agent(t, s.alice.Client, removed.ID).AssetID
+		if id == "" {
+			return false
+		}
+		as := s.c.Asset(t, id)
+		return as.Name != nil && *as.Name == name
+	})
+
+	says := func(m *model.Model, text string) {
+		m.Script(model.Use("submit_result", map[string]any{"outcome": "completed", "summary": text}))
+	}
+	says(addedModel, "Two sheets.")
+	says(edgesModel, "One edge.")
+	says(failedModel, "It cannot connect.")
+	// An ingestion brings both sheets and the edge, as a pipeline outside Marmot sends them.
+	pipelineName := harness.UniqueName("e2e-agents-sheets")
+	var started struct {
+		RunID string `json:"run_id"`
+	}
+	s.c.JSON(t, http.MethodPost, "/api/v1/runs/start", map[string]any{"pipeline_name": pipelineName, "source_name": "e2e"}, http.StatusOK, &started)
+	t.Cleanup(func() { s.c.Do(t, http.MethodDelete, "/api/v1/pipelines/"+pipelineName, nil) })
+	mrn := func(name string) string { return "mrn://asset/" + strings.ToLower(sheet) + "/e2e/" + name }
+	asset := func(name string) map[string]any {
+		return map[string]any{"name": name, "mrn": mrn(name), "type": sheet, "providers": []string{"E2E"}}
+	}
+	s.c.JSON(t, http.MethodPost, "/api/v1/runs/assets/batch", map[string]any{
+		"pipeline_name": pipelineName, "source_name": "e2e", "run_id": started.RunID, "assets": []any{asset("budget"), asset("forecast")},
+		"lineage": []any{map[string]any{"source": mrn("budget"), "target": mrn("forecast"), "type": "FEEDS"}},
+	}, http.StatusOK, nil)
+	s.c.JSON(t, http.MethodPost, "/api/v1/runs/complete", map[string]any{"run_id": started.RunID, "status": "completed"}, http.StatusOK, nil)
+	if r := s.c.RunPipeline(t, broken.ID, 2*time.Minute); r.Status != "failed" {
+		t.Fatalf("the pipeline that cannot connect %s", r.Status)
+	}
+
+	wakes := func(what string, a agent, m *model.Model, summary string, told ...string) {
+		t.Helper()
+		var runs []run
+		harness.Until(t, 2*time.Minute, what+" starting a run", func() bool {
+			runs = s.runs(t, s.alice.Client, a.ID)
+			return len(runs) > 0
+		})
+		if len(runs) != 1 {
+			t.Fatalf("%s started %d runs, want one", what, len(runs))
+		}
+		if r := s.finished(t, runs[0].ID); r.Trigger != "event" || r.Result.Summary != summary {
+			t.Errorf("the run on %s, started by %s: %q", what, r.Trigger, r.Result.Summary)
+		}
+		sent := m.Sent()
+		if len(sent) != 1 {
+			t.Fatalf("the model had %d requests about %s, want one", len(sent), what)
+		}
+		wantIn(t, "what the agent was told of "+what, sent[0].Told(), told...)
+	}
+	wakes("two new assets", added, addedModel, "Two sheets.", "asset.created", mrn("budget"), mrn("forecast"))
+	wakes("a new edge", edges, edgesModel, "One edge.", "lineage.changed", mrn("budget"), mrn("forecast"), "edge added")
+	wakes("a failed pipeline", failed, failedModel, "It cannot connect.", "ingestion.finished", broken.Name, "failed")
+
+	// An asset like those of agents that stands for none starts the agent that heard nothing of theirs, although they changed first.
+	if got := s.runs(t, s.alice.Client, ofAgents.ID); len(got) != 0 {
+		t.Fatalf("the assets that stand for agents started %+v", got)
+	}
+	says(ofAgentsModel, "One that Marmot does not run.")
+	var outside struct {
+		ID string `json:"id"`
+	}
+	outsider := harness.UniqueName("e2e-outsider")
+	s.c.JSON(t, http.MethodPost, "/api/v1/assets", map[string]any{"name": outsider, "mrn": "mrn://asset/agent/marmot/" + outsider, "type": "Agent", "providers": []string{"Marmot"}}, http.StatusCreated, &outside)
+	t.Cleanup(func() { s.c.Do(t, http.MethodDelete, "/api/v1/assets/"+outside.ID, nil) })
+	wakes("another agent's asset", ofAgents, ofAgentsModel, "One that Marmot does not run.", outsider)
+	if told := ofAgentsModel.Sent()[0].Told(); strings.Contains(told, renamed) || strings.Contains(told, added.Name) {
+		t.Errorf("it was told of the assets that stand for agents: %s", told)
+	}
+	for what, a := range map[string]agent{"assets of another type": otherType, "assets removed": removed, "the pipeline succeeding": succeeded} {
+		if got := s.runs(t, s.alice.Client, a.ID); len(got) != 0 {
+			t.Errorf("an agent that listens for %s was started: %+v", what, got)
+		}
 	}
 }
 

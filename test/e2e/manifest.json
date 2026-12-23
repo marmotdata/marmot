@@ -1942,7 +1942,7 @@
         "postgresql",
         "faketools"
       ],
-      "notes": "agents from a drafted sentence to an undone change, a signed webhook, a paused agent and results a member may not read, on scripted models (fakes/model); faketools is the test plugin in internal/plugin/testdata; about four minutes, most of it waiting for a schedule and for events to gather"
+      "notes": "agents from a drafted sentence to an undone change, a signed webhook, changes in the catalog and a failed pipeline that start agents, a paused agent and results a member may not read, on scripted models (fakes/model); faketools is the test plugin in internal/plugin/testdata; about six minutes, most of it waiting for a schedule and for events to gather"
     },
     "plugin-tools": {
       "group": "tools",
