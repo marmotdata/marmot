@@ -1,0 +1,158 @@
+package v1
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	mcpAPI "github.com/marmotdata/marmot/internal/api/v1/mcp"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+func init() {
+	proofPaths = append(proofPaths, proofPath{name: "assistant: a query it ran", use: modelconn.UseChat, run: proveQuery})
+}
+
+// warehouse is a source that answers every query with one row, says which tables it read, and can fail with a value in what it says.
+type warehouse struct {
+	canary string
+	plan   *pluginsdk.QueryPlan
+	fails  bool
+	done   bool
+}
+
+func (w *warehouse) source() *dataquery.Source {
+	return &dataquery.Source{ID: uuid.NewString(), Name: "warehouse", PluginID: "proof-warehouse", Config: map[string]any{}}
+}
+
+func (w *warehouse) ListQueryableSources(context.Context, string, int, int) ([]*dataquery.Source, int, error) {
+	return []*dataquery.Source{w.source()}, 1, nil
+}
+
+func (w *warehouse) GetQueryableSource(context.Context, string) (*dataquery.Source, error) {
+	return w.source(), nil
+}
+
+func (w *warehouse) PlanQuery(context.Context, string, map[string]any, pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
+	return w.plan, nil
+}
+
+func (w *warehouse) ExecuteQuery(context.Context, string, map[string]any, pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+	if w.fails {
+		return nil, errors.New("invalid input syntax for type integer: " + w.canary)
+	}
+	w.done = false
+	return w, nil
+}
+
+func (w *warehouse) Status() []plugin.InstanceStatus { return nil }
+
+func (w *warehouse) Recv() (*pluginsdk.QueryResultChunk, error) {
+	if w.done {
+		return nil, io.EOF
+	}
+	w.done = true
+	return &pluginsdk.QueryResultChunk{Columns: []pluginsdk.QueryColumn{{Name: "note", Type: "text"}}, Rows: [][]any{{w.canary}}}, nil
+}
+
+func (w *warehouse) Close() error { return nil }
+
+func (*warehouse) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfig, error) { return c, nil }
+
+func (*warehouse) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	return &plugin.DiscoveryResult{}, nil
+}
+
+// A query's result is judged by the tables the query log says it read, from the real tool to the real log.
+func proveQuery(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	house := &warehouse{}
+	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "proof-warehouse", Name: "Proof warehouse", SupportsQuery: true}, house))
+	users := user.NewService(user.NewPostgresRepository(p.db))
+	assets := asset.NewService(asset.NewPostgresRepository(p.db, p.server.metricsService.GetRecorder()))
+	queries := dataquery.NewService(dataquery.NewPostgresRepository(p.db), house, assets, house, nil, nil, dataquery.Options{QueryTimeout: time.Minute, MaxRowsDefault: 10, MaxRowsCap: 10})
+	tools := mcpAPI.NewHandler(assets, nil, users, nil, nil, nil, nil, queries, auth.NewService(auth.NewPostgresRepository(p.db), users), p.server.config, nil, nil, nil)
+	rest, mcp := http.NewServeMux(), http.HandlerFunc(nil)
+	p.server.RegisterRoutes(rest)
+	for _, r := range tools.Routes() {
+		if r.Method == http.MethodPost {
+			mcp = r.Handler
+			for i := len(r.Middleware) - 1; i >= 0; i-- {
+				mcp = r.Middleware[i](mcp)
+			}
+		}
+	}
+	require.NotNil(t, mcp)
+	c.service.SetAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/mcp" {
+			mcp(w, r)
+			return
+		}
+		rest.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() { p.server.RegisterRoutes(http.NewServeMux()) })
+
+	tagged, open := p.catalogued(t, "guests", "PII"), p.catalogued(t, "parcels")
+	for name, plan := range map[string]*pluginsdk.QueryPlan{
+		"a tagged table":                  {ReferencedMRNs: []string{tagged}},
+		"a tagged table beside another":   {ReferencedMRNs: []string{open, tagged}},
+		"a table the catalog has not got": {ReferencedMRNs: []string{"mrn://table/postgresql/nowhere"}},
+		"a plan that is not complete":     {ReferencedMRNs: []string{open}, Incomplete: true},
+		"no plan":                         nil,
+	} {
+		for _, way := range proofWays[:3] {
+			for _, fails := range []bool{false, true} {
+				how := "/its rows"
+				if fails {
+					how = "/its error"
+				}
+				t.Run(way.name+"/"+name+how, func(t *testing.T) {
+					p.setRule(t, way.rule)
+					canary, who := newCanary(), c.queryAsker(t)
+					house.canary, house.plan, house.fails = canary, plan, fails
+					c.calling("query_data", map[string]any{"source": "warehouse", "statement": "SELECT note FROM somewhere"})
+					h := c.say(t, who, "", person("look it up"), nil)
+					c.settled(t, way, who, h, canary)
+				})
+			}
+		}
+	}
+	t.Run("a table with nothing marked", func(t *testing.T) {
+		p.setRule(t, modelconn.SensitiveData{})
+		canary := newCanary()
+		house.canary, house.plan, house.fails = canary, &pluginsdk.QueryPlan{ReferencedMRNs: []string{open}}, false
+		c.calling("query_data", map[string]any{"source": "warehouse", "statement": "SELECT note FROM parcels"})
+		h := c.say(t, c.queryAsker(t), "", person("look it up"), nil)
+		assert.Equal(t, "done", h.status, strings.Join(h.errors, "\n"))
+		p.check(t, goesThrough, canary)
+		assert.Empty(t, p.local.Find(canary))
+	})
+}
+
+// queryAsker is someone new who signs in as themselves, since the query log says who ran a query.
+func (c *chatProof) queryAsker(t *testing.T) assistant.Caller {
+	t.Helper()
+	users := user.NewService(user.NewPostgresRepository(c.db))
+	u, err := users.Create(t.Context(), user.CreateUserInput{Username: uuid.NewString(), Name: "Analyst", Password: "a-long-password", RoleNames: []string{auth.AdminRoleName}})
+	require.NoError(t, err)
+	_, err = c.db.Exec(t.Context(), `UPDATE users SET must_change_password = false WHERE id = $1`, u.ID)
+	require.NoError(t, err)
+	token, err := auth.NewService(auth.NewPostgresRepository(c.db), users).GenerateToken(t.Context(), u, nil)
+	require.NoError(t, err)
+	return assistant.Caller{UserID: u.ID, Username: u.Username, Name: u.Name, Token: token}
+}

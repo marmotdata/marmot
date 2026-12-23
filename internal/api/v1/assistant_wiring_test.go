@@ -32,6 +32,8 @@ func newTestServer(t *testing.T) (s *Server, db *pgxpool.Pool, token string, cal
 	cfg := &config.Config{}
 	cfg.Server.RootURL = "https://marmot.example.com"
 	cfg.Query.Enabled = true // as it is by default
+	limits := config.AgentLimitsConfig{MaxSteps: 5, MaxQueries: 5, MaxRows: 10, MaxTokens: 100_000, TimeoutSeconds: 60}
+	cfg.Agents = config.AgentsConfig{Enabled: true, MaxConcurrentRuns: 1, Defaults: limits, Ceilings: limits}
 	s = New(cfg, db, lookups.NewRecorder())
 	t.Cleanup(s.Stop)
 	mux := http.NewServeMux()
