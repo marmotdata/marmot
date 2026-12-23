@@ -38,6 +38,7 @@ func (g *governed) RecentPipelineRuns(ctx context.Context, in agent.PipelineRunS
 		return nil, fmt.Errorf("listing pipeline runs: %w", err)
 	}
 	page := &agent.PipelineRunPage{Runs: []agent.PipelineRun{}}
+	failure := false
 	// Newest first, so the first run older than the window ends it
 	for _, r := range runs {
 		if r.StartedAt.Before(in.Since) {
@@ -59,8 +60,12 @@ func (g *governed) RecentPipelineRuns(ctx context.Context, in agent.PipelineRunS
 		}
 		if r.Status == "failed" {
 			out.Error = truncate(runErrorFor(id, r), 300)
+			failure = failure || out.Error != ""
 		}
 		page.Runs = append(page.Runs, out)
+	}
+	if failure {
+		g.recordRead(runRead{Failure: true})
 	}
 	return page, nil
 }

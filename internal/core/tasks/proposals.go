@@ -253,6 +253,9 @@ const reasonWebhook = "Its run was started by a request to a webhook"
 // reasonOutsideText is the same for a run that was told what an alert or an event with text in it says.
 const reasonOutsideText = "Its run was started by an alert or event with text written outside Marmot"
 
+// reasonFailureRead is the same for a run an event started that looked up what a pipeline's failure says.
+const reasonFailureRead = "Its run was started by an event and read why a pipeline failed, which is written outside Marmot"
+
 // mustWait is why every change of the run waits for approval, whatever its task's bindings say, or nothing. Whoever can send to a webhook, or write what an alert says, chooses what such a run reads first.
 func (g *governed) mustWait() string {
 	if g.webhook {

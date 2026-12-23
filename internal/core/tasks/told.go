@@ -106,6 +106,11 @@ func (d *triggerDetail) bare() (*triggerDetail, bool) {
 	return &out, left
 }
 
+// any reports whether anything started the run other than its schedule or a person.
+func (d *triggerDetail) any() bool {
+	return d != nil && len(d.Events)+len(d.Alerts)+d.Dropped > 0
+}
+
 // mayActUnasked reports whether a run of t could change something with nobody asked. A tool it cannot find out about counts when the task asks for no approval of it.
 func (s *Service) mayActUnasked(ctx context.Context, t *Task) (bool, error) {
 	if s.actions == nil {

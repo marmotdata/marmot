@@ -703,7 +703,7 @@ func alertContext(nonce string, a *AlertContext, several bool) string {
 		b.WriteString("A change you propose must act on that target, unless the task's binding allows any target within its scope.\n")
 	}
 	if a.TextLeftOut {
-		b.WriteString("What others wrote in it, such as a message or a title, was left out. It can be looked up with a tool.\n")
+		b.WriteString("What others wrote in it, such as a message or a title, was left out. It can be looked up with a tool, but then changes this run asks for may wait for approval.\n")
 	}
 	var untrusted []string
 	if d := strings.TrimSpace(a.Detail); d != "" {

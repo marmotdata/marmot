@@ -21,6 +21,8 @@ type runRead struct {
 	Query *queryRead
 	// Tool is set for a bound read through a runner: its output has no asset behind it, so it can never be shown clean.
 	Tool *toolRead
+	// Failure is set when the run read why a pipeline failed. That is written outside Marmot, and it counts only in a run an event started.
+	Failure bool
 }
 
 type queryRead struct {
@@ -41,13 +43,19 @@ func (g *governed) recordRead(r runRead) {
 	g.reads = append(g.reads, r)
 }
 
-// sensitiveReason says in one line why the run's reads keep a write from running without approval, or "" when every read is shown clean. Anything that cannot be traced to the catalogue counts as sensitive. For a delivery, what bound reads returned (metrics, logs, alerts, workload status) does not count: only the catalogue's data does.
+// sensitiveReason says in one line why the run's reads keep a write from running without approval, or "" when every read is shown clean. Anything that cannot be traced to the catalogue counts as sensitive. For a delivery, what bound reads returned (metrics, logs, alerts, workload status) does not count: only the catalogue's data does. Why a pipeline failed counts for both in a run an event started, since whoever can cause the failure writes what the run then reads, and in no other: an agent that checks the pipelines each morning may report them.
 func (g *governed) sensitiveReason(ctx context.Context, delivery bool) (string, error) {
 	g.readsMu.Lock()
 	reads := append([]runRead(nil), g.reads...)
 	g.readsMu.Unlock()
 	cache := map[string]*tableRead{}
 	for _, r := range reads {
+		if r.Failure {
+			if g.byEvent {
+				return reasonFailureRead, nil
+			}
+			continue
+		}
 		if r.Tool != nil {
 			if delivery {
 				continue

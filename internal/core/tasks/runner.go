@@ -182,7 +182,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 
 	alerts := alertsOf(r.TriggerDetail)
 	var tools *agent.ActionsConfig
-	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail), outsideText: fetchedAlert(r.TriggerDetail)}
+	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail), outsideText: fetchedAlert(r.TriggerDetail), byEvent: r.Trigger == TriggerEvent || visible.any()}
 	told, withheld := visible, false
 	err = s.withBindings(bg, []*Task{t})
 	if err == nil {
@@ -563,7 +563,7 @@ func triggerContext(d *triggerDetail, withheld bool) string {
 		fmt.Fprintf(&b, "%d more event(s) not shown.\n", d.Dropped)
 	}
 	if withheld && len(d.Events) > 0 {
-		b.WriteString("What others wrote in these events, such as an error message, was left out. It can be looked up with a tool.\n")
+		b.WriteString("What others wrote in these events, such as an error message, was left out. It can be looked up with a tool, but once this run has read why a pipeline failed, every change it asks for waits for approval.\n")
 	}
 	return strings.TrimSpace(b.String())
 }

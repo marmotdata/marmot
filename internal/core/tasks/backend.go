@@ -34,6 +34,8 @@ type governed struct {
 	webhook bool
 	// outsideText is set when an alert Marmot fetched had a part in starting the run, or the run was told what an event says in words others wrote.
 	outsideText bool
+	// byEvent is set when an event had a part in starting the run, whatever it was told of it. Someone outside may have caused the event, and with it chosen what the run looks up.
+	byEvent bool
 	// proposed are the changes the run asked for, in order. A run makes its calls one at a time.
 	proposed []string
 	// reads are what the run read that returned data, which decide whether a write may run without approval.

@@ -53,7 +53,11 @@ An event from a system you catalog, a pipeline or the catalog can carry text oth
 | May [change something without asking](agent-access.md#changes-that-run-without-asking) | What happened, to what, when, and a link if there is one. The text is left out, and the agent is told so |
 | Asks before every change, or changes nothing | Everything, including the text |
 
-So an agent that posts to #ops when a workload keeps crashing does so at once. If it needs the message, it can look it up with a tool that reads, such as one for logs. A name longer than 128 characters, or with a space in it, counts as text.
+So an agent that posts to #ops when a workload keeps crashing does so at once. If it needs the message, it can look it up with a tool that reads, such as one for logs.
+
+If an event started the run and the agent then looks up why a pipeline failed, every change it asks for after that waits for approval. An agent on a schedule can still check your pipelines and post to a channel without asking.
+
+A name longer than 128 characters, or with a space in it, counts as text.
 
 The run's page shows everything the event said to those who may read its results.
 
