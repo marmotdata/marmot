@@ -111,6 +111,16 @@ func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
 	assert.Equal(t, 1, got.State.Health.Log[0].ExitCode)
 }
 
+func TestInspectSaysThatAContainerIsDeletedWhenItStops(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		_, url, _ := start(t, LevelRead, says(fmt.Sprintf(`{"HostConfig":{"AutoRemove":%t,"Binds":["/secret:/a"]}}`, want)))
+		status, body := call(t, "GET", url+"/containers/web/json")
+		assert.Equal(t, 200, status)
+		assert.Contains(t, body, fmt.Sprintf(`"AutoRemove":%t`, want))
+		assert.NotContains(t, body, "Binds")
+	}
+}
+
 func namesOf(entries ...string) []string {
 	var c containerDetail
 	c.Config.Env = entries

@@ -96,9 +96,11 @@ type containerDetail struct {
 		Labels map[string]string
 	}
 	HostConfig struct {
-		NetworkMode   string
-		PidMode       string
-		Privileged    bool
+		NetworkMode string
+		PidMode     string
+		Privileged  bool
+		// Docker deletes such a container when it stops, so whoever stops one has to see this first.
+		AutoRemove    bool
 		RestartPolicy struct {
 			Name              string
 			MaximumRetryCount int
