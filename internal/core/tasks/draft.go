@@ -1317,6 +1317,11 @@ func shiftWeekdays(field string, days int) (string, error) {
 	return strings.Join(parts, ","), nil
 }
 
+// plainFences is a person's words without the tags draftUserTurn puts round its parts. The catalogue and the current task are JSON, which holds no <.
+func plainFences(s string) string {
+	return llm.PlainTags(s, "catalogue", "description", "guidance", "current_task")
+}
+
 func draftUserTurn(cat *draftCatalogue, in DraftInput) (string, error) {
 	raw, err := json.Marshal(cat)
 	if err != nil {
@@ -1326,11 +1331,11 @@ func draftUserTurn(cat *draftCatalogue, in DraftInput) (string, error) {
 	b.WriteString("<catalogue>\n")
 	b.Write(raw)
 	b.WriteString("\n</catalogue>\n\n<description>\n")
-	b.WriteString(in.Description)
+	b.WriteString(plainFences(in.Description))
 	b.WriteString("\n</description>\n")
 	if in.Guidance != "" {
 		b.WriteString("\n<guidance>\n")
-		b.WriteString(in.Guidance)
+		b.WriteString(plainFences(in.Guidance))
 		b.WriteString("\n</guidance>\n")
 	}
 	if in.Current != nil {

@@ -543,7 +543,7 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 	}
 	feedback := "The result was not accepted and nothing was delivered. Fix these and call submit_result again:\n- " +
 		strings.Join(rej.problems, "\n- ") + "\n" + shape(r.queries) + "\nKeep the rest as it was."
-	return nil, clean(feedback), nil
+	return nil, llm.PlainTags(clean(feedback), llm.DataTag(r.nonce)), nil
 }
 
 // call runs one tool call that is not submit_result and returns what the
@@ -582,7 +582,8 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	case errors.As(err, &rejected):
 		step.Status = StepRejected
 		step.Summary = clean(rejected.msg)
-		return step.Summary, true
+		// It can quote what the model wrote, which is not data and may not pass for its tag
+		return llm.PlainTags(step.Summary, llm.DataTag(r.nonce)), true
 	case errors.As(err, &toolErr):
 		step.Status = StepError
 		if toolErr.Denied {

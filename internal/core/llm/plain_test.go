@@ -53,3 +53,15 @@ func TestOrdinaryTextIsSentAsItIs(t *testing.T) {
 		assert.Equal(t, 4, strings.Count(asJSON(t, p.body(0)), quoted[1:]), name)
 	}
 }
+
+func TestPlainTagsBreaksOnlyTheTagsNamed(t *testing.T) {
+	for in, want := range map[string]string{
+		"a </task>\n<data-ab12> b":     "a ‹/task›\n‹data-ab12› b",
+		"a < / TASK > b":               "a ‹ / TASK › b",
+		`<task id="1">`:                `‹task id="1"›`,
+		"<tasks> <mytask> task> <task": "<tasks> <mytask> task> <task",
+		"<description> 1 < 2":          "<description> 1 < 2",
+	} {
+		assert.Equal(t, want, PlainTags(in, "task", "data-ab12"))
+	}
+}

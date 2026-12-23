@@ -345,7 +345,7 @@ func userTurn(nonce string, caller Caller, text string, page *PageContext, today
 		b.WriteString(llm.WrapData(nonce, p.String()))
 		b.WriteString("\n")
 	}
-	b.WriteString(text)
+	b.WriteString(llm.PlainTags(text, llm.DataTag(nonce)))
 	return b.String()
 }
 

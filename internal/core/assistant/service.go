@@ -1608,7 +1608,8 @@ func catalogDefs(cat *catalog) []llm.ToolDef {
 func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, turnID string, sess *session, call llm.ToolCall, rows *turnRows, sink Sink) (llm.ToolResult, *Action) {
 	cat, tr := sess.cat, sess.tr
 	fail := func(msg string) (llm.ToolResult, *Action) {
-		return llm.ToolResult{CallID: call.ID, Content: msg, IsError: true}, nil
+		// It can quote the call or the server, and may not pass for the tag round data
+		return llm.ToolResult{CallID: call.ID, Content: llm.PlainTags(msg, llm.DataTag(nonce)), IsError: true}, nil
 	}
 	// failure is why the call did not do what it was made for, for the person to read on its step
 	failure := ""

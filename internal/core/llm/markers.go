@@ -147,6 +147,18 @@ func plainJSON(raw json.RawMessage) json.RawMessage {
 	return out
 }
 
+// PlainTags takes the brackets off every tag of those names in s, opening or closing, as PlainMarkers does off a marker. A person's or a model's words need it before they go into or beside a tag that marks them, so that they cannot close it or open another.
+func PlainTags(s string, names ...string) string {
+	if !strings.ContainsAny(s, "<＜") {
+		return s
+	}
+	names = slices.Clone(names)
+	for i := range names {
+		names[i] = regexp.QuoteMeta(names[i])
+	}
+	return regexp.MustCompile(`(?i)[<＜]\s*/?\s*(?:`+strings.Join(names, "|")+`)(?:\s[^<>＜＞]*)?[>＞]`).ReplaceAllStringFunc(s, plainBrackets)
+}
+
 // found is text shaped like a marker.
 type found struct {
 	marker string
