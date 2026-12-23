@@ -46,6 +46,8 @@ type heldValues struct {
 	seen []string
 	// whole is set once a result listed every value in the column
 	whole bool
+	// looked is set once a query listed the column's values, all of them or as many as a result has room for
+	looked bool
 	// blank is set once a row had no value, and blanks is how many had none, when a result counted them. An empty text is a value, so it sets neither
 	blank  bool
 	blanks string
@@ -272,6 +274,7 @@ func (r *reading) learn(result string, columns []string, rows [][]string, whole 
 	if len(listed) != len(columns) {
 		return
 	}
+	looked := len(r.selects) == 1 && len(s.tables) == 1 && s.where == nil && (s.grouped || s.distinct)
 	whole = whole && len(r.selects) == 1 && len(s.tables) == 1 && s.where == nil && !s.limited && !s.having && !s.nested && !s.partial
 	count := slices.IndexFunc(listed, func(it selectItem) bool { return it.countsAll })
 	for i, it := range listed {
@@ -298,7 +301,7 @@ func (r *reading) learn(result string, columns []string, rows [][]string, whole 
 				h.blanks = row[count]
 			}
 		}
-		h.whole = h.whole || whole
+		h.whole, h.looked = h.whole || whole, h.looked || looked
 	}
 }
 
@@ -319,6 +322,11 @@ func (c *QueryCard) doubts() []doubt {
 			}
 		}
 		for _, c := range s.conditions() {
+			for _, t := range c.kept() {
+				if d, ok := r.unmatched(s, t); ok && !has(d.key) {
+					out = append(out, d)
+				}
+			}
 			for _, t := range c.always() {
 				// A look at the values shows whether any are missing too
 				if d, ok := r.blanksLost(s, t); ok && !has(d.key) && !has("look "+strings.ToLower(t.column.name)) {
@@ -469,7 +477,11 @@ func (t columnTest) String() string {
 	case "is not true", "is not false":
 		return column + " " + strings.ToUpper(t.op)
 	}
-	return column + " " + strings.ToUpper(t.op) + " " + strings.Join(values, ", ")
+	op := strings.ToUpper(t.op)
+	if t.anyCase {
+		op = strings.Replace(op, "LIKE", "ILIKE", 1)
+	}
+	return column + " " + op + " " + strings.Join(values, ", ")
 }
 
 // leavesOut reports whether a test keeps what is not one of its values, so a row with no value is lost with them.
@@ -556,6 +568,60 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with SELECT %s, count(*) FROM %s GROUP BY %s, then run your query again if they differ.", t, why, t.column.name, table.name, t.column.name)}, true
 	}
 	return doubt{}, false
+}
+
+// matches reports whether a value fits a LIKE pattern.
+func matches(pattern, value string, fold bool) bool {
+	expr := strings.NewReplacer("%", ".*", "_", ".").Replace(regexp.QuoteMeta(pattern))
+	if fold {
+		expr = "(?i)" + expr
+	}
+	re, err := regexp.Compile(`(?s)^(?:` + expr + `)$`)
+	return err == nil && re.MatchString(value)
+}
+
+// unmatched is the doubt that a query found nothing because its LIKE is on a column that holds nothing like that, as with a town looked for in the names of branches. It is unheld for a pattern: a look at the column's values settles it, and when they show nothing like it that may be the answer.
+func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
+	if t.op != "like" || !r.empty || t.through == "day" {
+		return doubt{}, false
+	}
+	pattern := t.values[0].text
+	word := strings.Trim(pattern, "%_")
+	table, info, ok := r.column(s, t.column)
+	if !ok || bareWord(word) == "" || info.typ != "" && !textType.MatchString(info.typ) {
+		return doubt{}, false
+	}
+	h := r.held(table, t.column.name)
+	a := r.tables[strings.ToLower(table.name)]
+	fold := t.anyCase || t.through != "" || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
+	if slices.ContainsFunc(h.seen, func(v string) bool { return matches(pattern, v, fold) }) || matches("%"+word+"%", info.comment, fold) {
+		return doubt{}, false
+	}
+	key := strings.ToLower(t.column.name)
+	column := table.short() + "." + t.column.name
+	var near []string
+	for _, v := range h.seen {
+		if strings.Contains(bareWord(v), bareWord(word)) {
+			near = append(near, v)
+		}
+	}
+	switch {
+	case len(near) > 0 && (h.whole || h.looked):
+		return doubt{"value " + key, fmt.Sprintf("%s found nothing, and %s writes it another way. It holds %s. Run the query again with the values the column holds.", t, column, quotedList(near))}, true
+	case !h.whole && h.looked:
+		// Its values are too many to list, so another look would show no more
+		return doubt{}, false
+	case !h.whole:
+		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with SELECT %s, count(*) FROM %s GROUP BY %s, then run your query again if they write it another way.", t, t.column.name, table.name, t.column.name)}, true
+	}
+	note := fmt.Sprintf("%s never holds anything like %s, so that condition finds nothing.", column, quotedList([]string{pattern}))
+	if len(h.seen) > 0 {
+		note += " It holds " + quotedList(h.seen) + "."
+	}
+	if others := a.textColumns(t.column.name); len(others) > 0 {
+		note += " The person's word may be in another column of " + table.short() + ": " + strings.Join(others, ", ") + ". Look there, and run the query again if it is."
+	}
+	return doubt{"value " + key, note + " If it is nowhere, there are none, so say so."}, true
 }
 
 // textColumns are the names of a table's text columns but one.

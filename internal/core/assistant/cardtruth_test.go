@@ -176,3 +176,84 @@ func TestAnAliasThatHidesAColumn(t *testing.T) {
 		t.Errorf("an unknown table is told %q and says %q", note, card.basis())
 	}
 }
+
+func TestATextThatIsNowhereInAColumnIsLookedFor(t *testing.T) {
+	names := func(values ...string) ranQuery {
+		return ranQuery{"SELECT branch_name, count(*) AS n FROM branches GROUP BY branch_name", column("branch_name", values...)}
+	}
+	loans := func(where string) string {
+		return "SELECT count(*) AS n FROM loans l JOIN branches b ON b.branch_id = l.branch_id WHERE " + where
+	}
+	for name, c := range map[string]struct {
+		queries []ranQuery
+		want    []string
+	}{
+		"not looked at":              {[]ranQuery{{loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}}, []string{"found nothing", "SELECT branch_name, count(*) FROM branches GROUP BY branch_name"}},
+		"a sum of nothing":           {[]ranQuery{{"SELECT sum(deposit) AS n FROM loans WHERE insurer LIKE 'Fen%'", one("n", none)}}, []string{"GROUP BY insurer"}},
+		"no rows":                    {[]ranQuery{{"SELECT branch_id FROM branches WHERE branch_name ILIKE '%Ludlow%'", [][]string{{"branch_id"}}}}, []string{"GROUP BY branch_name"}},
+		"looked at before":           {[]ranQuery{names("Castle Yard"), {loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}}, []string{"never holds anything like '%Ludlow%'", "It holds 'Castle Yard'", "another column of branches: town", "say so"}},
+		"looked at after":            {[]ranQuery{{loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}, names("Castle Yard")}, []string{"Your earlier query", "another column of branches: town"}},
+		"written another way":        {[]ranQuery{conditions, {"SELECT count(*) AS n FROM loans WHERE condition LIKE '%written-off%'", one("n", "0")}}, []string{"It holds 'written_off'"}},
+		"in another case":            {[]ranQuery{conditions, {"SELECT count(*) AS n FROM loans WHERE condition LIKE 'Worn%'", one("n", "0")}}, []string{"It holds 'worn'"}},
+		"in any case":                {[]ranQuery{conditions, {"SELECT count(*) AS n FROM loans WHERE condition ILIKE 'Worn%' AND deposit > 900", one("n", "0")}}, nil},
+		"held, and none that day":    {[]ranQuery{names("Ludlow Bridge"), {loans("b.branch_name ILIKE '%ludlow%'"), one("n", "0")}}, nil},
+		"it found rows":              {[]ranQuery{{loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "4")}}, nil},
+		"anything at all":            {[]ranQuery{{loans("b.branch_name LIKE '%'"), one("n", "0")}}, nil},
+		"left out rather than kept":  {[]ranQuery{{loans("NOT (b.branch_name ILIKE '%Ludlow%')"), one("n", "0")}}, nil},
+		"left out in the usual form": {[]ranQuery{{loans("b.branch_name NOT ILIKE '%Ludlow%'"), one("n", "0")}}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			note, _ := readTurn("", c.queries...)
+			for _, w := range c.want {
+				if !strings.Contains(note, w) {
+					t.Errorf("the note does not say %q:\n%s", w, note)
+				}
+			}
+			if c.want == nil && note != "" {
+				t.Errorf("it was remarked on:\n%s", note)
+			}
+		})
+	}
+}
+
+// The values of a column of names may be more than a result has room for, and a second look would show the same ones.
+func TestAColumnTooLongToListIsLookedAtOnce(t *testing.T) {
+	const look, query = "SELECT branch_name, count(*) AS n FROM branches GROUP BY branch_name", "SELECT count(*) AS n FROM branches WHERE branch_name ILIKE '%Ludlow%'"
+	rows := &turnRows{tables: libraryTables(), read: &evidence{}}
+	var notes []string
+	for _, q := range []struct{ statement, result string }{
+		{query, resultOf("| n |", "| --- |", "| 0 |")},
+		{look, "# Query result: 2 row(s), truncated at the row limit\n\n| branch_name | n |\n| --- | --- |\n| Clun | 1 |\n| Knighton | 1 |\n"},
+		{query, resultOf("| n |", "| --- |", "| 0 |")},
+	} {
+		card, _ := queryCard("tools", q.statement, q.result)
+		notes = append(notes, rows.readQuery(t.Context(), nil, card, q.statement, q.result))
+		rows.cards = append(rows.cards, card)
+	}
+	if !strings.Contains(notes[0], "GROUP BY branch_name") || notes[1] != "" || notes[2] != "" {
+		t.Errorf("told %q", notes)
+	}
+}
+
+// A model that looks where it is told to and still finds nothing has its "none" read.
+func TestATrueNoneIsStillAnswered(t *testing.T) {
+	const query = "SELECT count(*) AS n FROM branches WHERE branch_name ILIKE '%Ludlow%'"
+	h := newHarness(t, PlanLimits{},
+		calls(call("q1", "query_data", queryIn{Source: "tools", Statement: query})),
+		answer("There were none."),
+		calls(call("q2", "query_data", queryIn{Source: "tools", Statement: "SELECT branch_name, count(*) FROM branches GROUP BY branch_name"})),
+		answer("There is no Ludlow branch."),
+		answer("There is no Ludlow branch."),
+	)
+	h.api.mcp = queryServer(
+		resultOf("| n |", "| --- |", "| 0 |"),
+		resultOf("| branch_name | count |", "| --- | --- |", "| Clun | 1 |", "| Knighton | 1 |", "| Bishop's Castle | 1 |"),
+	)
+	_, _, replies := ask(t, h, "", "How many Ludlow branches are there?")
+	if !slices.Equal(replies, []string{"There is no Ludlow branch."}) {
+		t.Fatalf("replies = %q after %d turns", replies, len(h.model.Turns))
+	}
+	if back := h.model.Turns[2].Text; !strings.Contains(back, "has not seen your answer") || !strings.Contains(back, "GROUP BY branch_name") {
+		t.Errorf("sent back with %q", back)
+	}
+}

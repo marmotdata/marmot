@@ -181,6 +181,8 @@ type columnTest struct {
 	// op is =, <>, <, <=, >, >=, in, not in, between, not between, like, not like, null, not null, true or false
 	op     string
 	values []sqlValue
+	// anyCase is set for an ILIKE
+	anyCase bool
 }
 
 // sqlValue is a value a statement writes out.
@@ -673,7 +675,7 @@ func readTest(tokens []sqlToken) (columnTest, bool) {
 		return t, ok1 && ok2
 	case rest[0].is("like", "ilike"):
 		v, ok := readValue(rest[1:])
-		t.op, t.values = not("like"), []sqlValue{v}
+		t.op, t.values, t.anyCase = not("like"), []sqlValue{v}, rest[0].is("ilike")
 		return t, ok && v.kind == tokString
 	case !negated && rest[0].is("=", "==", "<>", "!=", "<", "<=", ">", ">="):
 		v, ok := readValue(rest[1:])
@@ -800,6 +802,21 @@ func (c *condition) all() []columnTest {
 	var out []columnTest
 	for _, k := range c.kids {
 		out = append(out, k.all()...)
+	}
+	return out
+}
+
+// kept are the tests a row may pass to be kept, those under an OR too, less those a NOT turns round.
+func (c *condition) kept() []columnTest {
+	if c == nil || c.op == "not" {
+		return c.always()
+	}
+	if c.op == "test" {
+		return []columnTest{c.test}
+	}
+	var out []columnTest
+	for _, k := range c.kids {
+		out = append(out, k.kept()...)
 	}
 	return out
 }
