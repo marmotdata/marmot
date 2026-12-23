@@ -157,11 +157,28 @@ func TestAFigureSaidToBeLessHasNoMinus(t *testing.T) {
 		{"That is {{d}} loans less.", "-3", "3"},
 		{"The difference is {{d}}.", "-20", "-20"},
 		{"{{d}} fewer", "n/a", "n/a"},
+		{"50 this week, a decline of {{d}}", "-20", "20"},
+		{"down {{d}} on last week", "-20", "20"},
+		{"The balance fell to {{d}}", "-20", "-20"},
 	} {
 		got := f(c.display)
 		asLess(c.template, got)
 		if got["d"].Display != c.want {
 			t.Errorf("%s with %s reads %s", c.template, c.display, got["d"].Display)
+		}
+	}
+}
+
+func TestTimesInTheTextAreWrittenPlainly(t *testing.T) {
+	for in, want := range map[string]string{
+		"last ran 2026\u201112\u201123\u202fT05:20:54.694718\u202fZ (ok)": "last ran 2026-12-23 05:20:54 UTC (ok)",
+		"since 2026-12-21T00:00:00Z":                                      "since 2026-12-21",
+		"at 2026-12-21T09:30:00Z.":                                        "at 2026-12-21 09:30 UTC.",
+		"at 2026-13-41T09:30:00Z":                                         "at 2026-13-41T09:30:00Z",
+		"at 2026-12-21T09:30:00+01:00":                                    "at 2026-12-21T09:30:00+01:00",
+	} {
+		if got := plainTimes(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
 }

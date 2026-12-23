@@ -339,6 +339,7 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 		return nil, rej
 	}
 
+	template = plainTimes(template)
 	asMoney(template, figures)
 	asLess(template, figures)
 	for i := range res.Figures {
@@ -550,6 +551,21 @@ func displayTime(at time.Time) string {
 	return at.Format("2006-01-02 15:04:05 UTC")
 }
 
+// writtenTime finds an RFC 3339 time in UTC in prose, also with the hyphens and spaces that some models put in one.
+var writtenTime = regexp.MustCompile(`\b(\d{4})[-\x{2010}\x{2011}](\d\d)[-\x{2010}\x{2011}](\d\d)[ \x{A0}\x{2009}\x{202F}]?T(\d\d:\d\d:\d\d(?:\.\d+)?)[ \x{A0}\x{2009}\x{202F}]?Z\b`)
+
+// plainTimes writes the times the model copied into its text the way displayTime does.
+func plainTimes(text string) string {
+	return writtenTime.ReplaceAllStringFunc(text, func(s string) string {
+		m := writtenTime.FindStringSubmatch(s)
+		at, ok := parseTime(m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + "Z")
+		if !ok {
+			return s
+		}
+		return displayTime(at)
+	})
+}
+
 // moneyFigure finds a figure with a currency sign in front of it.
 var moneyFigure = regexp.MustCompile(`[$£€]\s?\{\{\s*([A-Za-z0-9_]+)\s*\}\}`)
 
@@ -565,13 +581,13 @@ func asMoney(template string, figures map[string]*Figure) {
 	}
 }
 
-// lessFigure finds a figure the words after it already say is less.
-var lessFigure = regexp.MustCompile(`(?i)\{\{\s*([A-Za-z0-9_]+)\s*\}\}%?(?: [a-z]+){0,2} (?:less|fewer|lower|below|down)\b`)
+// lessFigure finds a figure the words after it, or right before it, already say is less.
+var lessFigure = regexp.MustCompile(`(?i)\{\{\s*([A-Za-z0-9_]+)\s*\}\}%?(?: [a-z]+){0,2} (?:less|fewer|lower|below|down)\b|\b(?:decline|decrease|drop|fall|reduction|down|fell|dropped|decreased)(?: (?:of|by))? \{\{\s*([A-Za-z0-9_]+)\s*\}\}`)
 
 // asLess takes the minus sign off a figure that is said to be less, which would otherwise say it twice: "-20 fewer than last week".
 func asLess(template string, figures map[string]*Figure) {
 	for _, m := range lessFigure.FindAllStringSubmatch(template, -1) {
-		if f := figures[m[1]]; f != nil && len(f.Display) > 1 && f.Display[0] == '-' && f.Display[1] >= '0' && f.Display[1] <= '9' {
+		if f := figures[m[1]+m[2]]; f != nil && len(f.Display) > 1 && f.Display[0] == '-' && f.Display[1] >= '0' && f.Display[1] <= '9' {
 			f.Display = f.Display[1:]
 		}
 	}
