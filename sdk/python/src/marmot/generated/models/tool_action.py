@@ -52,10 +52,7 @@ class ToolAction(BaseModel):
         default=None,
         description="ApprovalsRequired is how many different people must approve under ApprovalRule.",
     )
-    approver_record: ActionsApproverRecord | None = Field(
-        default=None,
-        description="ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.",
-    )
+    approver_record: ActionsApproverRecord | None = None
     approvers: list[ActionsApproverRef] | None = Field(
         default=None,
         description="Approvers are the people and teams named to approve or, while it waits, those of them who still count. Empty means the pipeline's owner and the admins.",
@@ -68,9 +65,7 @@ class ToolAction(BaseModel):
         default=None,
         description="Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.",
     )
-    card: ActionsCard | None = Field(
-        default=None, description="Card is what to know before deciding, left out of a list."
-    )
+    card: ActionsCard | None = None
     confirm_name: StrictStr | None = Field(
         default=None,
         description="ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.",
@@ -158,6 +153,10 @@ class ToolAction(BaseModel):
     )
     undo_asked_by_id: StrictStr | None = None
     undo_of: StrictStr | None = None
+    undo_unknown: StrictBool | None = Field(
+        default=None,
+        description="UndoUnknown is set when an undo of it may have run and nobody can say.",
+    )
     undo_waiting: StrictStr | None = Field(
         default=None,
         description="UndoWaiting is the change that would undo this one, while it waits or runs.",
@@ -233,6 +232,7 @@ class ToolAction(BaseModel):
         "undo_asked_by",
         "undo_asked_by_id",
         "undo_of",
+        "undo_unknown",
         "undo_waiting",
         "undoable",
         "undone_by",
@@ -416,6 +416,7 @@ class ToolAction(BaseModel):
                 "undo_asked_by": obj.get("undo_asked_by"),
                 "undo_asked_by_id": obj.get("undo_asked_by_id"),
                 "undo_of": obj.get("undo_of"),
+                "undo_unknown": obj.get("undo_unknown"),
                 "undo_waiting": obj.get("undo_waiting"),
                 "undoable": obj.get("undoable"),
                 "undone_by": obj.get("undone_by"),

@@ -60,6 +60,7 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                                     required = True,
                                     type = 'string', )
                                 ],
+                            path = null,
                             reversibility = 'reversible',
                             risk = 0,
                             targets = [

@@ -132,7 +132,14 @@ class TestToolAction(unittest.TestCase):
                 can_approve = True,
                 cancelled = True,
                 card = marmot.generated.models.actions_card.ActionsCard(
-                    dependents = null,
+                    dependents = marmot.generated.models.actions_dependents.ActionsDependents(
+                        assets = [
+                            marmot.generated.models.actions_card_asset.ActionsCardAsset(
+                                mrn = '',
+                                name = '', )
+                            ],
+                        count = 56,
+                        unsure = 56, ),
                     how = '',
                     owners = [
                         ''
@@ -219,6 +226,7 @@ class TestToolAction(unittest.TestCase):
                 undo_asked_by = '',
                 undo_asked_by_id = '',
                 undo_of = '',
+                undo_unknown = True,
                 undo_waiting = '',
                 undoable = True,
                 undone_by = '',

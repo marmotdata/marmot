@@ -28,10 +28,7 @@ class ActionsCard(BaseModel):
     ActionsCard
     """
 
-    dependents: ActionsDependents | None = Field(
-        default=None,
-        description="Dependents is absent when Marmot cannot tell which asset the change is about, which is not the same as none.",
-    )
+    dependents: ActionsDependents | None = None
     how: StrictStr | None = Field(
         default=None,
         description="How is the way it reaches its target and what else manages that, in words. Proposal.PathEvidence is what they rest on.",

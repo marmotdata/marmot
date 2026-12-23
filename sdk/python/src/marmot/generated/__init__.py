@@ -409,6 +409,7 @@ __all__ = [
     "PluginsdkShowWhen",
     "PluginsdkSignInMethod",
     "PluginsdkToolParam",
+    "PluginsdkToolPath",
     "PluginsdkToolSpec",
     "PluginsdkTriggerSpec",
     "PluginsdkTrustStep",
@@ -1422,6 +1423,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_tool_param import (
         PluginsdkToolParam as PluginsdkToolParam,
     )
+    from marmot.generated.models.pluginsdk_tool_path import PluginsdkToolPath as PluginsdkToolPath
     from marmot.generated.models.pluginsdk_tool_spec import PluginsdkToolSpec as PluginsdkToolSpec
     from marmot.generated.models.pluginsdk_trigger_spec import (
         PluginsdkTriggerSpec as PluginsdkTriggerSpec,
@@ -2254,6 +2256,7 @@ else:
         "PluginsdkShowWhen": ".models.pluginsdk_show_when",
         "PluginsdkSignInMethod": ".models.pluginsdk_sign_in_method",
         "PluginsdkToolParam": ".models.pluginsdk_tool_param",
+        "PluginsdkToolPath": ".models.pluginsdk_tool_path",
         "PluginsdkToolSpec": ".models.pluginsdk_tool_spec",
         "PluginsdkTriggerSpec": ".models.pluginsdk_trigger_spec",
         "PluginsdkTrustStep": ".models.pluginsdk_trust_step",

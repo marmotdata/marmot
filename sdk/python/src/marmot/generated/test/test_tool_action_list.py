@@ -49,7 +49,50 @@ class TestToolActionList(unittest.TestCase):
                                 username = '', )
                             ],
                         approvals_required = 56,
-                        approver_record = null,
+                        approver_record = marmot.generated.models.actions_approver_record.ActionsApproverRecord(
+                            deactivated = [
+                                marmot.generated.models.actions_account.ActionsAccount(
+                                    changed_at = '',
+                                    created_at = '',
+                                    id = '',
+                                    username = '', )
+                                ],
+                            joined = [
+                                marmot.generated.models.actions_account.ActionsAccount(
+                                    changed_at = '',
+                                    created_at = '',
+                                    id = '',
+                                    username = '', )
+                                ],
+                            left = [
+                                marmot.generated.models.actions_account.ActionsAccount(
+                                    changed_at = '',
+                                    created_at = '',
+                                    id = '',
+                                    username = '', )
+                                ],
+                            now = [
+                                marmot.generated.models.actions_account.ActionsAccount(
+                                    changed_at = '',
+                                    created_at = '',
+                                    id = '',
+                                    username = '', )
+                                ],
+                            other_count = 56,
+                            others = [
+                                marmot.generated.models.actions_account.ActionsAccount(
+                                    changed_at = '',
+                                    created_at = '',
+                                    id = '',
+                                    username = '', )
+                                ],
+                            when_planned = [
+                                marmot.generated.models.actions_account.ActionsAccount(
+                                    changed_at = '',
+                                    created_at = '',
+                                    id = '',
+                                    username = '', )
+                                ], ),
                         approvers = [
                             marmot.generated.models.actions_approver_ref.ActionsApproverRef(
                                 id = '',
@@ -90,7 +133,22 @@ class TestToolActionList(unittest.TestCase):
                                 reason = '', ), ),
                         can_approve = True,
                         cancelled = True,
-                        card = null,
+                        card = marmot.generated.models.actions_card.ActionsCard(
+                            dependents = marmot.generated.models.actions_dependents.ActionsDependents(
+                                assets = [
+                                    marmot.generated.models.actions_card_asset.ActionsCardAsset(
+                                        mrn = '',
+                                        name = '', )
+                                    ],
+                                count = 56,
+                                unsure = 56, ),
+                            how = '',
+                            owners = [
+                                ''
+                                ],
+                            risk = '',
+                            undo = '',
+                            what = '', ),
                         confirm_name = '',
                         decided_at = '',
                         decided_by = '',
@@ -168,6 +226,7 @@ class TestToolActionList(unittest.TestCase):
                         undo_asked_by = '',
                         undo_asked_by_id = '',
                         undo_of = '',
+                        undo_unknown = True,
                         undo_waiting = '',
                         undoable = True,
                         undone_by = '',
