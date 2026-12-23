@@ -9595,7 +9595,7 @@ When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant
 
 Open the link, check the change and select **Approve change**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
 
-Each person or service account can make 20 reads in a burst, then 30 a minute, and ask for 5 changes in a burst, then 5 a minute. Every read and request is logged. If the assistant says a plugin has to be updated first, an administrator updates it under **Settings → Plugins**.
+Each person or service account can make 20 reads in a burst, then 30 a minute, and ask for 5 changes in a burst, then 5 a minute. Every read and request is logged. If the assistant says a plugin runs its tools only for agents, [have an agent do it](../plugin-tools.md#ask-through-an-agent).
 
 ### Next steps
 
@@ -13275,6 +13275,19 @@ An agent starts when you run it, at a set time or when something happens. Each a
 
 You can narrow an event to what matters, such as one pipeline, asset type, namespace, severity or alert label. Catalog events say what changed about an asset. None of them says that rows in a table changed, so use a schedule and a query for that.
 
+### Run an agent yourself
+
+**Run now** on the agent's page starts it at once. An agent that waits for an event is given the last one that would have started it: the last request its webhook took, the last run of its pipeline that failed, or the last change or alert it was sent. The run's page says which, such as "Run manually with the request received today at 10:12".
+
+| What starts the agent | If there has been no such event yet |
+| --- | --- |
+| A webhook | **Run now** is off. [Send a signed test request](#webhooks), and the agent runs on it |
+| An alert | **Run now** is off. Send a test alert from your alerting system |
+| A pipeline run or a change in the catalog | **Run now** is off until one happens |
+| A system you catalog | It runs without one and looks at the system itself |
+
+Marmot keeps the events it sent to agents for 14 days. A run has only events the agent was sent while it ran with the same person's access, and only what that person may see.
+
 ### Schedules and time zones
 
 Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC. When an agent ran and when it runs next are shown in your own time zone.
@@ -13589,7 +13602,13 @@ Ask Marmot can propose these changes:
 - Create a team without members, or edit a team's name and description.
 - Change your own preferences, such as the theme and language.
 
-It can also draft an [agent](create-an-agent.md) that works on its own, for you to save, and answer questions about your agents and what they found.
+It can also draft an [agent](create-an-agent.md) that works on its own, and answer questions about your agents and what they found. Say what should happen and when, all in one message:
+
+```text
+Every Monday at 08:00, tell me how many orders were cancelled last week
+```
+
+A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save agent**. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
 
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
@@ -14395,17 +14414,17 @@ Open **Agents**, select **New agent** if you already have some, describe the job
 Every weekday at 9:00, tell me which pipelines failed in the last 24 hours and why
 ```
 
-You can ask for the same thing in [Ask Marmot](ask-marmot.md). Say what to check, when to do it and what you want to know. Marmot reads the time in your browser's time zone.
+You can write the same sentence in [Ask Marmot](ask-marmot.md), which answers with the draft on a card. Say what to check, when to do it and what you want to know. Marmot reads the time in your browser's time zone.
 
 The draft shows when the agent runs, what it may use, what it may ask to change and what Marmot assumed. Read all of it before you save:
 
-A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
+A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. Marmot picks the tables and columns from the catalog and lists its choice among what it assumed, such as which date a week is counted by. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
 
 Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it. When it asks you something about the draft, answer in the chat to get a new one, or save the draft as it is.
 
 Select **Save agent**. It now belongs to you, runs with your access and waits for its time.
 
-On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00.
+On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00. An agent that waits for an event [runs on the last one it had](agent-triggers.md#run-an-agent-yourself).
 
 The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error Marmot recorded for each. For a job that runs in another system, such as an Airflow DAG, the agent needs a tool that reads that system's logs to say why it failed. For Airflow that is **Read a task's log**. See [Change your systems from Ask Marmot](plugin-tools.md) for switching a tool on.
 
@@ -14431,6 +14450,7 @@ In Ask Marmot, ask "What did my agents find today?". The agent's own page shows 
 | **This looks like it contains a password or secret** | Remove it. Agents use the credentials of their pipelines. |
 | **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |
 | **The result had numbers that could not be traced to a query** | Run it again. If it keeps happening, use a larger model for agents. |
+| **This agent has nothing to run on yet** | It waits for an event that hasn't happened. The message says how to try it. See [run an agent yourself](agent-triggers.md#run-an-agent-yourself). |
 | The agent is paused | Its page says why. See [why an agent is paused](agent-access.md#why-an-agent-is-paused). |
 
 ### Next steps
@@ -15312,7 +15332,7 @@ To see what one team owns, filter **Discover** by that team under **Owner**.
 
 Let people ask Marmot to act on the systems you catalog, such as pausing an Airflow DAG or restarting a workload. Marmot shows what will change and waits for someone to approve it. [Approving changes](approve-changes.md) explains who can.
 
-This page pauses a DAG. Every plugin with tools works the same way.
+An agent can use the tools of every plugin. Ask Marmot can use them only where the installed version of the plugin takes changes from chat, and many plugins take them only from agents. This page pauses a DAG both ways.
 
 ### Before you start
 
@@ -15337,7 +15357,7 @@ Open Ask Marmot and ask in your own words:
 Pause the orders_daily DAG in Airflow
 ```
 
-If Ask Marmot says it can't do this, or that the plugin has to be updated, the installed version of the plugin may take changes only from agents. [Ask through an agent](#ask-through-an-agent) instead.
+If Ask Marmot says that the plugin runs its tools only for agents, [ask through an agent](#ask-through-an-agent) instead.
 
 Otherwise a card shows what will change. Nothing has happened yet:
 
@@ -15351,7 +15371,7 @@ Select **Undo** on the card, or open the change under **Changes** and select it 
 
 An agent can use every plugin's tools, whichever version is installed, and can make the change on a schedule too:
 
-1. Open **Agents** and describe the job, such as "When I run it, pause the orders_daily DAG in Airflow". See [Create an agent](create-an-agent.md).
+1. In Ask Marmot, write "Give me a button that pauses the orders_daily DAG in Airflow". You can also describe the job under **Agents**. See [Create an agent](create-an-agent.md).
 2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then select **Save agent**.
 3. On the agent's page, select **Run now**.
 
@@ -15365,7 +15385,8 @@ Open **Changes**. The first change says **Undone**, and its **History** shows wh
 
 | What you see | What to do |
 | --- | --- |
-| Ask Marmot says it can't make the change, or that a plugin has to be updated first | Check that the tool is switched on, and update the plugin under **Settings → Plugins** if it has an update. If neither helps, [ask through an agent](#ask-through-an-agent). |
+| Ask Marmot says that the plugin runs its tools only for agents | [Ask through an agent](#ask-through-an-agent). |
+| Ask Marmot says it can't make the change | Check that the tool is switched on for the pipeline. |
 | The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
