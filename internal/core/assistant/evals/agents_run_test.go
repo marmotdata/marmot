@@ -140,6 +140,10 @@ cases:
 				if used.Input > 0 || used.Output > 0 {
 					spent.Add(used.tokens())
 				}
+				// The server leaves the request that failed out of what a run used
+				if got.Run != nil && got.Run.ErrorCode == "model_error" {
+					spent.BrokeOff(int(s.context) / 2)
+				}
 				meta.USD = spent.Total()
 				if failed := got.apiFailed(); failed != "" && attempt == 0 {
 					say(t, launch.secret, "%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
@@ -294,7 +298,6 @@ type agentScript struct {
 	Case     string     `json:"case"`
 	Run      int        `json:"run"`
 	Model    string     `json:"model"`
-	Asks     string     `json:"asks"`
 	Passed   bool       `json:"passed"`
 	Problems []string   `json:"problems,omitempty"`
 	USD      float64    `json:"usd"`

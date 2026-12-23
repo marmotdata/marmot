@@ -28,6 +28,8 @@ import (
 )
 
 func main() {
+	// Whoever reads the output may be gone after an interrupt, and the stack is to be taken down all the same
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	if err := command(ctx, os.Args[1:]); err != nil {

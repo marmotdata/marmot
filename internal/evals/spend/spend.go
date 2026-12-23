@@ -123,6 +123,13 @@ func (s *Spending) Add(u llm.TokenUsage) {
 	}
 }
 
+// BrokeOff counts a request of about this many tokens whose reply never came whole, and so names none.
+func (s *Spending) BrokeOff(about int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.usd += max(s.dearest, s.Cost(llm.TokenUsage{Input: int64(about)}))
+}
+
 // Total is what the launch has cost so far, in USD.
 func (s *Spending) Total() float64 {
 	s.mu.Lock()
@@ -204,9 +211,7 @@ func (s *Spending) ask(about int, send func() (*llm.Reply, error)) (*llm.Reply, 
 	case err == nil:
 		s.Add(reply.Usage)
 	case !errors.As(err, &refused) || refused.StatusCode < 400:
-		s.mu.Lock()
-		s.usd += max(s.dearest, s.Cost(llm.TokenUsage{Input: int64(about)}))
-		s.mu.Unlock()
+		s.BrokeOff(about)
 	}
 	return reply, err
 }
