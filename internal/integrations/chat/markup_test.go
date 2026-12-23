@@ -166,7 +166,7 @@ func TestParseIsLinearOnHostileText(t *testing.T) {
 		require.Less(t, long, 6*short, "%q", s)
 
 		// What is done around that has no count, so it gets a large text and far more time than the fraction of a second it needs.
-		text, start := strings.Repeat(s, 320_000/len(s)), time.Now()
+		text, start := strings.Repeat(s, 640_000/len(s)), time.Now()
 		Parse(text, ParseOptions{LinkBase: base})
 		Settled(text)
 		require.Less(t, time.Since(start), 20*time.Second, "%q", s)
