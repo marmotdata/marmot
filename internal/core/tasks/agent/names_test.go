@@ -183,26 +183,6 @@ func TestTimesInTheTextAreWrittenPlainly(t *testing.T) {
 	}
 }
 
-func TestAFigureIsFoundWhereItCanOnlyBeInOnePlace(t *testing.T) {
-	queries := map[string]*ranQuery{
-		"q1": {handle: "q1", columns: []string{"id", "both"}, rows: [][]any{{"7", 1}, {"8", 2}}},
-		"q2": {handle: "q2", columns: []string{"this_week", "both"}, rows: [][]any{{50, 3}}},
-	}
-	for _, c := range []struct{ in, want submittedFigure }{
-		{submittedFigure{ID: "this_week"}, submittedFigure{ID: "this_week", Query: "q2", Column: "this_week"}},
-		{submittedFigure{ID: "lent", Column: "this_week"}, submittedFigure{ID: "lent", Query: "q2", Column: "this_week"}},
-		{submittedFigure{ID: "this_week", Query: "q2", Row: 1}, submittedFigure{ID: "this_week", Query: "q2", Column: "this_week", Row: 1}},
-		{submittedFigure{ID: "both"}, submittedFigure{ID: "both"}},
-		{submittedFigure{ID: "id"}, submittedFigure{ID: "id", Query: "q1", Column: "id"}},
-		{submittedFigure{ID: "lent"}, submittedFigure{ID: "lent"}},
-		{submittedFigure{ID: "this_week", Query: "q9"}, submittedFigure{ID: "this_week", Query: "q9"}},
-	} {
-		if got := located(c.in, queries); got != c.want {
-			t.Errorf("%+v became %+v, want %+v", c.in, got, c.want)
-		}
-	}
-}
-
 func TestWhatADivisionLeavesIsRounded(t *testing.T) {
 	four := 4
 	for _, c := range []struct {

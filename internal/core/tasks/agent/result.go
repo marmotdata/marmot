@@ -369,34 +369,8 @@ func uses(summary, id string) bool {
 	return false
 }
 
-// located fills in what a figure leaves out of where it stands when there is one place it can be: a figure named as a column is that column, and a column that one query alone has is that query's. The row is never filled in. gpt-oss names its columns well and then leaves both empty until its run is given up.
-func located(f submittedFigure, queries map[string]*ranQuery) submittedFigure {
-	column := cmp.Or(strings.TrimSpace(f.Column), f.ID)
-	if f.Query = strings.TrimSpace(f.Query); f.Query == "" {
-		for handle, q := range queries {
-			if columnIndex(q.columns, column) < 0 {
-				continue
-			}
-			if f.Query != "" {
-				f.Query = ""
-				return f
-			}
-			f.Query = handle
-		}
-	}
-	q := queries[f.Query]
-	if q == nil {
-		return f
-	}
-	if strings.TrimSpace(f.Column) == "" && columnIndex(q.columns, column) >= 0 {
-		f.Column = column
-	}
-	return f
-}
-
 // resolveFigure reads the cell a figure points at. Every fault it has is named at once.
 func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejection) (*Figure, bool) {
-	f = located(f, queries)
 	before := len(rej.problems)
 	if !idPattern.MatchString(f.ID) {
 		rej.add("figure id %q is not valid: use lower case letters, digits and underscores, starting with a letter", f.ID)
