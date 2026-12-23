@@ -28,6 +28,8 @@ func TestALabelIsReadBackAsItWasStored(t *testing.T) {
 		{Kind: sensitivity.Knowledge, MRNs: []string{"mrn://decision/marmot/a"}},
 		{Kind: sensitivity.Record, Fields: []string{"email"}},
 		derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read people"}),
+		withLooks(sensitivity.Origin{Kind: sensitivity.Rows, MRNs: []string{"mrn://table/postgresql/a"}, Statement: "SELECT 1"},
+			sensitivity.Origin{Kind: sensitivity.Rows, MRNs: []string{"mrn://table/postgresql/b"}, Statement: "SELECT 2", Columns: []string{"b"}}),
 	} {
 		raw, err := json.Marshal(label(o))
 		require.NoError(t, err)
@@ -55,6 +57,9 @@ func TestATextMadeOfSeveralIsAsSensitiveAsTheWorst(t *testing.T) {
 	assert.Equal(t, entry, together(t.Context(), ofCatalog, entry))
 	assert.Equal(t, []string{entry.MRNs[0], other.MRNs[0]}, together(t.Context(), entry, other).MRNs)
 	assert.Len(t, entry.MRNs, 1, "the first is not changed")
+	looked := withLooks(rows, rows)
+	assert.Equal(t, looked, together(t.Context(), ofCatalog, looked))
+	assert.False(t, clean(t.Context(), withLooks(byMarmot, rows)))
 
 	// and beside anything else it counts as sensitive, since nothing looks it up
 	assert.Equal(t, sensitivity.Sensitive, classOf(t, together(t.Context(), entry, rows)))

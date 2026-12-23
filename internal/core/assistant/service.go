@@ -2295,9 +2295,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 
 // withLooks is the origin of what a query gave and what looks at columns showed, as one text.
 func withLooks(from sensitivity.Origin, looks ...sensitivity.Origin) sensitivity.Origin {
-	for _, l := range looks {
-		from.Statement, from.Columns, from.MRNs = from.Statement+"\n;\n"+l.Statement, slices.Concat(from.Columns, l.Columns), slices.Concat(from.MRNs, l.MRNs)
-	}
+	from.Beside = slices.Concat(from.Beside, looks)
 	return from
 }
 

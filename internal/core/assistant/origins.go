@@ -54,6 +54,10 @@ func toolResult(call llm.ToolCall, content string, isErr bool, from sensitivity.
 // withoutLookup judges the origins that need nothing from the catalogue.
 var withoutLookup = sensitivity.NewClassifier(nil)
 
+func needsLookup(o sensitivity.Origin) bool {
+	return len(o.MRNs) > 0 && (o.Kind == sensitivity.Rows || o.Kind == sensitivity.Knowledge) || slices.ContainsFunc(o.Beside, needsLookup)
+}
+
 // together is the origin of one text made of several. What the gate must look up in the catalogue can stand alone or beside clean text; beside anything else the whole counts as sensitive, since one origin cannot say both.
 func together(ctx context.Context, origins ...sensitivity.Origin) sensitivity.Origin {
 	if i := slices.IndexFunc(origins, canLeave); i >= 0 {
@@ -71,7 +75,7 @@ func together(ctx context.Context, origins ...sensitivity.Origin) sensitivity.Or
 	held := sensitivity.Held{Class: sensitivity.Clean}
 	var lookups []sensitivity.Origin
 	for _, o := range origins {
-		if len(o.MRNs) > 0 && (o.Kind == sensitivity.Rows || o.Kind == sensitivity.Knowledge) {
+		if needsLookup(o) {
 			lookups = append(lookups, o)
 			continue
 		}
@@ -86,7 +90,7 @@ func together(ctx context.Context, origins ...sensitivity.Origin) sensitivity.Or
 			held = held.With(sensitivity.Held{Class: sensitivity.Sensitive, Why: "Used several results together, which may hold sensitive data"})
 			break
 		}
-		first.MRNs = slices.Concat(first.MRNs, o.MRNs)
+		first.MRNs, first.Beside = slices.Concat(first.MRNs, o.MRNs), slices.Concat(first.Beside, o.Beside)
 	}
 	if held.Class == sensitivity.Clean {
 		return first
@@ -105,7 +109,7 @@ func fromOf(ctx context.Context, pieces []modelconn.Piece) sensitivity.Origin {
 
 // clean reports whether an origin is one the gate lets through to any model without a look at the catalogue.
 func clean(ctx context.Context, o sensitivity.Origin) bool {
-	if len(o.MRNs) > 0 && (o.Kind == sensitivity.Rows || o.Kind == sensitivity.Knowledge) {
+	if needsLookup(o) {
 		return false
 	}
 	return withoutLookup.Classify(ctx, o).Class == sensitivity.Clean
@@ -645,12 +649,17 @@ type storedLabel struct {
 	Fields    []string          `json:"fields,omitempty"`
 	Class     sensitivity.Class `json:"class,omitempty"`
 	Why       string            `json:"why,omitempty"`
+	Beside    []label           `json:"beside,omitempty"`
 }
 
-func (l label) IsZero() bool { return l.Kind == sensitivity.Untraced }
+func (l label) IsZero() bool { return l.Kind == sensitivity.Untraced && len(l.Beside) == 0 }
 
 func (l label) MarshalJSON() ([]byte, error) {
-	return json.Marshal(storedLabel{Kind: kindNames[l.Kind], MRNs: l.MRNs, Source: l.Source, Statement: l.Statement, Columns: l.Columns, Fields: l.Fields, Class: l.From.Class, Why: l.From.Why})
+	out := storedLabel{Kind: kindNames[l.Kind], MRNs: l.MRNs, Source: l.Source, Statement: l.Statement, Columns: l.Columns, Fields: l.Fields, Class: l.From.Class, Why: l.From.Why}
+	for _, b := range l.Beside {
+		out.Beside = append(out.Beside, label(b))
+	}
+	return json.Marshal(out)
 }
 
 // UnmarshalJSON reads a kind it does not know, such as one a later release wrote, as untraced.
@@ -660,6 +669,9 @@ func (l *label) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 	*l = label{MRNs: in.MRNs, Source: in.Source, Statement: in.Statement, Columns: in.Columns, Fields: in.Fields, From: sensitivity.Held{Class: in.Class, Why: in.Why}}
+	for _, b := range in.Beside {
+		l.Beside = append(l.Beside, sensitivity.Origin(b))
+	}
 	for kind, name := range kindNames {
 		if name == in.Kind {
 			l.Kind = kind

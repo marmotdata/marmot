@@ -393,3 +393,32 @@ func TestAnAliasDoesNotHideAColumnTheCatalogueDoesNotList(t *testing.T) {
 	got := NewClassifier(catalog).Classify(t.Context(), rows("SELECT title AS x FROM health.public.card_games", []string{"x"}, cards))
 	assert.Equal(t, Clean, got.Class, "a table's own name is no column: %s", got.Why)
 }
+
+// What stands beside a query's result is judged by itself, so what is not known of the one never makes the other less.
+func TestWhatIsBesideIsJudgedByItself(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	class := func(o Origin) Class { return c.Classify(t.Context(), o).Class }
+	const wholeSource = "mrn://source/warehouse"
+	count := rows("SELECT count(*) FROM stock WHERE sku = 'x'", []string{"count"}, stock)
+	look := rows("SELECT sku FROM stock GROUP BY sku", []string{"sku"}, stock)
+	hidden := rows("SELECT sku FROM stock UNION ALL SELECT id FROM leads", []string{"sku"}, stock)
+	unplanned := rows("SELECT sku FROM stock GROUP BY sku", []string{"sku"}, stock, wholeSource)
+	marked := rows("SELECT note FROM stock GROUP BY note", []string{"note"}, stock)
+	for name, o := range map[string]struct {
+		one, beside Origin
+		want        Class
+	}{
+		"both clean":                         {count, look, Clean},
+		"a query that hides a table":         {hidden, look, Sensitive},
+		"the same beside an incomplete plan": {hidden, unplanned, Sensitive},
+		"an incomplete plan":                 {count, unplanned, UntracedText},
+		"a marked column":                    {count, marked, Sensitive},
+		"the source's own words":             {count, Origin{}, UntracedText},
+	} {
+		for _, pair := range [][2]Origin{{o.one, o.beside}, {o.beside, o.one}} {
+			both := pair[0]
+			both.Beside = []Origin{pair[1]}
+			assert.Equal(t, o.want, class(both), name)
+		}
+	}
+}

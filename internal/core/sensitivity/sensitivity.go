@@ -39,6 +39,8 @@ type Origin struct {
 	Address bool
 	// From is for Derived: what that other context held. For Untraced its Why alone is used, to say what the text is, such as "Used what Get logs on prod-k8s returned".
 	From Held
+	// Beside are the origins of what was put into the same text, such as what Marmot looked up to go with a query's result. Each is judged by itself, and the strictest answer is the text's.
+	Beside []Origin
 }
 
 // Class is how sensitive what a context holds is. Anything but the values here, the empty string included, is read as Unknown.

@@ -165,21 +165,3 @@ func TestNamesAllFoldsANameWithoutQuotes(t *testing.T) {
 		assert.Equal(t, c.want, namesAll("SELECT v FROM "+c.from, tables, unset), "%s: %s for %s", c.provider, c.from, c.name)
 	}
 }
-
-// Each of several statements is read as strictly as one alone, and what WITH names in one means nothing in the next.
-func TestNamesAllReadsSeveralStatements(t *testing.T) {
-	for statement, want := range map[string]bool{
-		"SELECT count(*) FROM open WHERE v = 'x'\n;\nSELECT v, count(*) FROM open GROUP BY v": true,
-		"SELECT v FROM open -- all\n;\nSELECT v FROM orders":                                  true,
-		"SELECT v FROM open;\n;\nSELECT v FROM open;":                                         true,
-		"WITH a AS (SELECT v FROM open) SELECT v FROM a; SELECT v FROM open":                  true,
-		"SELECT v FROM open; SELECT v FROM shut":                                              false,
-		"WITH shut AS (SELECT v FROM open) SELECT v FROM shut; SELECT v FROM shut":            false,
-		"SELECT v FROM open; SELECT v FROM OPEN":                                              false,
-		"SELECT v FROM open; TABLE open":                                                      false,
-		"SELECT v FROM open SELECT v FROM open":                                               false,
-		";":                                                                                   false,
-	} {
-		assert.Equal(t, want, namesOnly(statement, named, unset), statement)
-	}
-}

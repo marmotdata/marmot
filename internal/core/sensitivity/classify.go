@@ -55,6 +55,9 @@ func (c *classifier) Classify(ctx context.Context, o Origin) Held {
 	if o.Address {
 		h = h.With(Held{Class: UntracedText, Why: "Read text that holds an email address"})
 	}
+	for _, b := range o.Beside {
+		h = h.With(c.Classify(ctx, b))
+	}
 	h.Class = h.Class.Known()
 	h.Why = oneLine(h.Why)
 	return h
