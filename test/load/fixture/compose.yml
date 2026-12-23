@@ -10,7 +10,7 @@ services:
     # The init script creates every object in one transaction, which needs more lock slots than the default.
     command: ["postgres", "-c", "max_locks_per_transaction=1024"]
     ports:
-      - "127.0.0.1:${LOAD_FIXTURE_PORT:-55641}:5432"
+      - "127.0.0.1:${LOAD_FIXTURE_PORT:-28281}:5432"
     volumes:
       - ./big.sql:/docker-entrypoint-initdb.d/big.sql:ro
     mem_limit: 512m
@@ -27,7 +27,7 @@ services:
       POSTGRES_DB: tiny
     command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=60"]
     ports:
-      - "127.0.0.1:${LOAD_TINY_PORT:-55642}:5432"
+      - "127.0.0.1:${LOAD_TINY_PORT:-28282}:5432"
     volumes:
       - ./tiny.sql:/docker-entrypoint-initdb.d/tiny.sql:ro
     mem_limit: 128m

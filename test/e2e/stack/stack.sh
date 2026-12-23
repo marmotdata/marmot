@@ -9,7 +9,7 @@
 #   E2E_PLUGINS        comma-separated plugin ids to build into the plugins dir (default: none); faketools is the test plugin in internal/plugin/testdata
 #   E2E_PORT           Marmot HTTP port (18080)
 #   E2E_METRICS_PORT   Prometheus metrics port (19090)
-#   E2E_DB_PORT        Marmot database port (55460)
+#   E2E_DB_PORT        Marmot database port (28080), below 32768 so that no outgoing connection holds it
 #   E2E_DB_IMAGE       Postgres image for the Marmot database (postgres:19), such as postgres:15 to run on the oldest supported version
 #   E2E_STACK_NAME     a name for a second stack (its dir is .stack-<name>, its env file .stack-<name>/env)
 #   E2E_DB_ARGS        extra Postgres server flags for the Marmot database, such as "-c log_lock_waits=on"
@@ -23,7 +23,7 @@ name="${E2E_STACK_NAME:-}"
 stack="$here/.stack${name:+-$name}"
 port="${E2E_PORT:-18080}"
 metrics_port="${E2E_METRICS_PORT:-19090}"
-db_port="${E2E_DB_PORT:-55460}"
+db_port="${E2E_DB_PORT:-28080}"
 db_container="marmot-e2e-db${name:+-$name}"
 db_image="${E2E_DB_IMAGE:-postgres:19}"
 

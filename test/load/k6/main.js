@@ -14,8 +14,8 @@ const catalog = JSON.parse(open(__ENV.CATALOG || '../.results/catalog-S.json'));
 const RUN = __ENV.RUN_ID || String(Date.now());
 const RESULTS_DIR = __ENV.RESULTS_DIR || '../.results';
 const FIXTURE_HOST = __ENV.LOAD_FIXTURE_HOST || '127.0.0.1';
-const FIXTURE_PORT = parseInt(__ENV.LOAD_FIXTURE_PORT || '55641', 10);
-const TINY_PORT = parseInt(__ENV.LOAD_TINY_PORT || '55642', 10);
+const FIXTURE_PORT = parseInt(__ENV.LOAD_FIXTURE_PORT || '28281', 10);
+const TINY_PORT = parseInt(__ENV.LOAD_TINY_PORT || '28282', 10);
 
 const ingestPerAsset = new Trend('ingest_ms_per_asset', true);
 const pluginRunSeconds = new Trend('plugin_run_seconds', false);
