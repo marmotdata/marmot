@@ -69,21 +69,21 @@ type nameReader struct {
 	setting func(key string) (value string, known bool)
 }
 
-// namesAll reports whether it is certain that a statement reads no table but those given by their MRNs. setting answers what its source is set up with.
-func namesAll(statement string, mrns []string, setting func(key string) (string, bool)) bool {
+// namesAll reports whether it is certain that a statement reads no table but those given, by their MRNs and names. setting answers what its source is set up with.
+func namesAll(statement string, tables []Asset, setting func(key string) (string, bool)) bool {
 	statement, plain := withoutComments(statement)
 	toks, raw, ok := strictTokens(statement)
 	if !plain || !ok {
 		return false
 	}
 	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]string{}, raw: raw, written: map[*Asset]string{}, setting: setting}
-	for _, id := range mrns {
+	for _, t := range tables {
 		// A view's name says nothing of the tables under it
-		if isView(id) {
+		if isView(t.MRN) {
 			continue
 		}
-		r.assets = append(r.assets, Asset{MRN: id})
-		provider := providerOf(id)
+		r.assets = append(r.assets, t)
+		provider := providerOf(t.MRN)
 		r.mysql = r.mysql || provider == "mysql" || provider == "mariadb"
 	}
 	if r.take("with") && !r.with() || !r.query() {
@@ -302,7 +302,7 @@ func (r *nameReader) table() bool {
 			}
 		}
 		// Written in two ways it may be two tables, one of which the plan left out
-		if found == nil || r.written[found] != "" && r.written[found] != raw || !r.filledIn(found.MRN, len(path)) {
+		if found == nil || r.written[found] != "" && r.written[found] != raw || !r.filledIn(found.MRN, len(path)) || !r.sameCase(found, raw) {
 			return false
 		}
 		r.written[found] = raw
@@ -346,6 +346,35 @@ func (r *nameReader) filledIn(id string, written int) bool {
 	for i, part := range path[:missing] {
 		if !strings.EqualFold(part, filled[i]) {
 			return false
+		}
+	}
+	return true
+}
+
+// sameCase reports whether a table's path is written as its source has it, where Orders and orders are two tables. An MRN has only small letters, so the asset's own name tells, and a database is told by what the source is set up with.
+func (r *nameReader) sameCase(t *Asset, raw string) bool {
+	switch providerOf(t.MRN) {
+	case "mysql", "mariadb", "clickhouse", "bigquery":
+	default:
+		return true
+	}
+	path := pathOf(t.MRN)
+	written := strings.Split(strings.NewReplacer("`", "", `"`, "").Replace(raw), ".")
+	if len(written) > len(path) {
+		return false
+	}
+	path = path[len(path)-len(written):]
+	for i, part := range written {
+		last := i == len(written)-1
+		switch {
+		case last && t.Name != "":
+			if part != t.Name[strings.LastIndex(t.Name, ".")+1:] {
+				return false
+			}
+		case part != path[i]:
+			if last || !slices.ContainsFunc([]string{"database", "query_database", "project_id"}, func(key string) bool { value, _ := r.setting(key); return part == value }) {
+				return false
+			}
 		}
 	}
 	return true

@@ -119,8 +119,16 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, counted) {
 		return held
 	}
+	var named []Asset
+	for _, mrn := range slices.Compact(slices.Sorted(slices.Values(o.MRNs))) {
+		t := Asset{MRN: mrn}
+		if i := slices.IndexFunc(tables, func(a Asset) bool { return a.MRN == mrn }); i >= 0 {
+			t.Name = tables[i].Name
+		}
+		named = append(named, t)
+	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
-	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !namesAll(o.Statement, slices.Compact(slices.Sorted(slices.Values(o.MRNs))), func(key string) (string, bool) { return c.setting(ctx, o.Source, key) }) {
+	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !namesAll(o.Statement, named, func(key string) (string, bool) { return c.setting(ctx, o.Source, key) }) {
 		held = Held{Class: Sensitive, Why: "Ran a query" + on + " that may read a table Marmot could not check"}
 	}
 	for _, a := range tables {

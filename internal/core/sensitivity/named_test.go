@@ -10,6 +10,15 @@ var named = []string{"mrn://asset/table/postgresql/shop.public.open", "mrn://ass
 
 func unset(string) (string, bool) { return "", false }
 
+// namesOnly is namesAll for tables whose own names are not known.
+func namesOnly(statement string, mrns []string, setting func(string) (string, bool)) bool {
+	var tables []Asset
+	for _, id := range mrns {
+		tables = append(tables, Asset{MRN: id})
+	}
+	return namesAll(statement, tables, setting)
+}
+
 func TestNamesAll(t *testing.T) {
 	for _, q := range []string{
 		"SELECT v FROM open",
@@ -33,7 +42,7 @@ func TestNamesAll(t *testing.T) {
 		"SELECT v FROM `shop.public.open`",
 		`SELECT "Some Column" FROM "public"."orders"`,
 	} {
-		assert.True(t, namesAll(q, named, unset), q)
+		assert.True(t, namesOnly(q, named, unset), q)
 	}
 }
 
@@ -77,13 +86,13 @@ func TestNamesAllIsNotCertain(t *testing.T) {
 		"SELECT v FROM [open] UNION ALL SELECT v FROM [shut]",
 		"FROM shut", "TABLE shut", "SHOW TABLES", "EXPLAIN SELECT v FROM open", "SELECT 1; DROP TABLE open", "", "SELECT v FROM",
 	} {
-		assert.False(t, namesAll(q, named, unset), q)
+		assert.False(t, namesOnly(q, named, unset), q)
 	}
-	assert.False(t, namesAll("SELECT v FROM open", nil, unset))
-	assert.False(t, namesAll("SELECT v FROM open", []string{"mrn://asset/table/postgresql/a.open", "mrn://asset/table/postgresql/b.open"}, unset), "it may be either")
+	assert.False(t, namesOnly("SELECT v FROM open", nil, unset))
+	assert.False(t, namesOnly("SELECT v FROM open", []string{"mrn://asset/table/postgresql/a.open", "mrn://asset/table/postgresql/b.open"}, unset), "it may be either")
 	for _, view := range []string{"mrn://asset/view/mysql/shop.v", "mrn://view/mysql/shop.v"} {
-		assert.False(t, namesAll("SELECT v FROM v", append([]string{view}, named...), unset), "the plan may have left out a table under it")
-		assert.True(t, namesAll("SELECT v FROM open", append([]string{view}, named...), unset))
+		assert.False(t, namesOnly("SELECT v FROM v", append([]string{view}, named...), unset), "the plan may have left out a table under it")
+		assert.True(t, namesOnly("SELECT v FROM open", append([]string{view}, named...), unset))
 	}
 }
 
@@ -108,6 +117,7 @@ func TestNamesAllKnowsWhatASourceFillsIn(t *testing.T) {
 		{"mariadb/shop.open", "open", map[string]string{"database": "shop"}, true},
 		{"mariadb/reporting.open", "open", map[string]string{"database": "shop", "query_database": "reporting"}, true},
 		{"mariadb/shop.open", "open", map[string]string{"database": "shop", "query_database": "reporting"}, false},
+		{"mysql/shop.open", "Shop.open", map[string]string{"database": "Shop"}, true},
 		{"clickhouse/default.open", "open", map[string]string{}, true},
 		{"clickhouse/default.open", "open", nil, false},
 		{"clickhouse/default.open", "open", map[string]string{"database": "shop"}, false},
@@ -121,6 +131,17 @@ func TestNamesAllKnowsWhatASourceFillsIn(t *testing.T) {
 		{"trino/lake.sales.open", "open", nil, false},
 	} {
 		setting := func(key string) (string, bool) { v := c.set[key]; return v, c.set != nil }
-		assert.Equal(t, c.want, namesAll("SELECT v FROM "+c.from, []string{at + c.table}, setting), "%s from %s with %v", c.from, c.table, c.set)
+		assert.Equal(t, c.want, namesOnly("SELECT v FROM "+c.from, []string{at + c.table}, setting), "%s from %s with %v", c.from, c.table, c.set)
+	}
+}
+
+// Beside the table Bills, bills can be a view over it and over more.
+func TestNamesAllKnowsATableByItsOwnName(t *testing.T) {
+	setting := func(string) (string, bool) { return "shop", true }
+	for provider, want := range map[string]bool{"mysql": false, "clickhouse": false, "postgresql": true} {
+		bills := []Asset{{MRN: "mrn://asset/table/" + provider + "/shop.bills", Name: "Bills"}}
+		assert.True(t, namesAll("SELECT v FROM Bills", bills, setting), provider)
+		assert.True(t, namesAll("SELECT v FROM `shop`.`Bills`", bills, setting), provider)
+		assert.Equal(t, want, namesAll("SELECT v FROM bills", bills, setting), provider)
 	}
 }

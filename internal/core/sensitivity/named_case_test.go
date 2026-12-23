@@ -12,11 +12,11 @@ func TestNamesAllIsNotCertainOfANameInAnotherCase(t *testing.T) {
 	for _, provider := range []string{"mysql", "clickhouse"} {
 		for _, from := range []string{"Open", "OPEN", "`Open`", "shop.Open", "Shop.open"} {
 			t.Run(provider+" "+from, func(t *testing.T) {
-				assert.False(t, namesAll("SELECT v FROM "+from, []string{"mrn://asset/table/" + provider + "/shop.open"}, setting))
+				assert.False(t, namesOnly("SELECT v FROM "+from, []string{"mrn://asset/table/" + provider + "/shop.open"}, setting))
 			})
 		}
 		for _, from := range []string{"open", "shop.open"} {
-			assert.True(t, namesAll("SELECT v FROM "+from, []string{"mrn://asset/table/" + provider + "/shop.open"}, setting), "%s %s", provider, from)
+			assert.True(t, namesOnly("SELECT v FROM "+from, []string{"mrn://asset/table/" + provider + "/shop.open"}, setting), "%s %s", provider, from)
 		}
 	}
 }
