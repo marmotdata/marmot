@@ -147,13 +147,12 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		})
 	}
 
-	// Parts with the same reason read as one line.
+	// Parts with the same reason read as one line. An asset kept for one of them is true when it is known to be in the part and false when it is a guess.
 	var reasons []string
 	keptFor := map[string]map[string]bool{}
-	guessed := map[string]bool{}
 	var scopes [][]string
 	for _, part := range parts {
-		covered := unsent
+		covered, isGuess := unsent, false
 		if part.Under != "" {
 			under, err := s.knownParent(ctx, part.Under, func(m string) bool { return sent[m] || known[m] })
 			if err != nil {
@@ -163,7 +162,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			if under == "" {
 				// Marmot has nothing recorded under that MRN: the asset is new, a filter leaves it out or the plugin names it differently now. An asset with no recorded holder may belong to it, so those are kept too.
 				roots = slices.DeleteFunc(slices.Clone(unsent), func(m string) bool { return len(before[m]) > 0 })
-				guessed[part.Reason] = true
+				isGuess = true
 			} else if part.Type == "" {
 				k.under[under] = true
 			}
@@ -183,7 +182,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			cp := assetBaseline[m]
 			if cp != nil && cp.Operation != StatusDeleted && !sent[m] && stored[m] != nil {
 				k.assets[m] = true
-				keptFor[part.Reason][m] = true
+				keptFor[part.Reason][m] = keptFor[part.Reason][m] || !isGuess
 			}
 		}
 	}
@@ -194,7 +193,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			response.Warnings = append(response.Warnings, fmt.Sprintf("%d more parts were not read.", len(reasons)-i))
 			break
 		}
-		response.Warnings = append(response.Warnings, notReadWarning(reason, len(keptFor[reason]), guessed[reason]))
+		response.Warnings = append(response.Warnings, notReadWarning(reason, keptFor[reason]))
 	}
 	return k, nil
 }
@@ -276,19 +275,32 @@ func (k *keptParts) rememberPlaces(children map[string][]string, scopes [][]stri
 	}
 }
 
-func notReadWarning(reason string, kept int, guessed bool) string {
-	switch {
-	case kept == 0:
-		return reason
-	case guessed && kept == 1:
-		return reason + " Marmot has no record of what was there, so it kept an asset that may belong to it."
-	case guessed:
-		return fmt.Sprintf("%s Marmot has no record of what was there, so it kept %d assets that may belong to it.", reason, kept)
-	case kept == 1:
-		return reason + " Marmot kept the asset it already had from there."
-	default:
-		return fmt.Sprintf("%s Marmot kept the %d assets it already had from there.", reason, kept)
+func notReadWarning(reason string, kept map[string]bool) string {
+	known, guessed := 0, 0
+	for _, isKnown := range kept {
+		if isKnown {
+			known++
+		} else {
+			guessed++
+		}
 	}
+	count := func(n int, one, more string) string {
+		if n == 1 {
+			return one
+		}
+		return fmt.Sprintf(more, n)
+	}
+	switch {
+	case len(kept) == 0:
+		return reason
+	case known == 0:
+		return reason + " Marmot has no record of what was there, so it kept " + count(guessed, "an asset", "%d assets") + " that may belong to it."
+	}
+	line := reason + " Marmot kept the " + count(known, "asset", "%d assets") + " it already had from there"
+	if guessed > 0 {
+		line += ", and " + count(guessed, "one", "%d") + " more that may belong to it"
+	}
+	return line + "."
 }
 
 type runLink struct{ kind, source, target string }

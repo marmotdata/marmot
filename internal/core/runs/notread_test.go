@@ -236,6 +236,31 @@ func TestAPersonCanDeleteAnAssetOfAnUnreadPart(t *testing.T) {
 	}
 }
 
+// A plugin names every guest the source still lists on a node that is off, and one of them may be new.
+func TestTheWarningTellsKnownFromGuessed(t *testing.T) {
+	newGuest := NotReadInput{Under: labMRN("vm", "300"), Reason: pve2Off}
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	r := e.harvest(t, pve1Only(), off, newGuest)
+	assert.Equal(t, []string{pve2Off + " Marmot kept the 3 assets it already had from there."}, r.Warnings)
+
+	e = newNotReadEnv(t)
+	full := homelab()
+	full.assets = append(full.assets, lab("pool", "a"), lab("pool", "b"))
+	e.harvest(t, full)
+	r = e.harvest(t, pve1Only(), off, newGuest)
+	assert.Equal(t, []string{pve2Off + " Marmot kept the 3 assets it already had from there, and 2 more that may belong to it."}, r.Warnings)
+}
+
+// A guest that moved to a node after the last run and before that node went off is still known under the node it left.
+func TestAGuestNamedByItselfStaysWhenItsNewNodeIsOff(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	moved := harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas)}}
+	e.harvest(t, moved, off, NotReadInput{Under: vm20, Reason: pve2Off})
+	assert.True(t, e.has(t, vm20))
+}
+
 func TestARunThatReadNothingFails(t *testing.T) {
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
