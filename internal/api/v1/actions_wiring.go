@@ -26,14 +26,19 @@ type actionsSetup struct {
 	done   chan struct{}
 }
 
-// newActions joins the approval service to the runners and starts expiring what nobody decides. serveHub is the hub runners outside Marmot connect to, or nil. Every server of an instance has one of these on the same database.
+// toolHub is where this server's tools run: the hub runners outside Marmot connect to when there is one, or else the local runner's. It is nil when nothing on this server can run a tool.
+func toolHub(runner *localrunner.Runner, runnerEnabled bool, serveHub *pluginserve.Hub) actions.Hub {
+	if runnerEnabled || serveHub != nil {
+		return runner.ToolHub(serveHub)
+	}
+	return nil
+}
+
+// newActions joins the approval service to where tools run and starts expiring what nobody decides. fromChat says whether people may approve from chat. Every server of an instance has one of these on the same database.
 //
 // What asks for changes sets its own guard here: until it has, everything of its kind is refused. StartAgents sets the one for actions.OriginTaskRun.
-func newActions(db *pgxpool.Pool, runner *localrunner.Runner, runnerEnabled bool, serveHub *pluginserve.Hub, tokens actions.TokenValidator, announcer actions.Announcer) *actionsSetup {
-	s := &actionsSetup{done: make(chan struct{})}
-	if runnerEnabled || serveHub != nil {
-		s.hub = runner.ToolHub(serveHub)
-	}
+func newActions(db *pgxpool.Pool, runner *localrunner.Runner, hub actions.Hub, tokens actions.TokenValidator, announcer actions.Announcer, fromChat func(ctx context.Context) (bool, error)) *actionsSetup {
+	s := &actionsSetup{hub: hub, done: make(chan struct{})}
 	s.service = actions.NewService(actions.Config{}, actions.Deps{
 		DB:        db,
 		Hub:       s.hub,
@@ -43,6 +48,8 @@ func newActions(db *pgxpool.Pool, runner *localrunner.Runner, runnerEnabled bool
 		Tokens:    tokens,
 		OnBehalf:  origin.IsAssistant,
 		Announcer: announcer,
+
+		ChatApprovals: fromChat,
 	})
 	for _, kind := range []actions.OriginKind{actions.OriginChatTurn, actions.OriginMCPCall} {
 		if err := s.service.SetGuard(kind, actions.Unguarded{}); err != nil {

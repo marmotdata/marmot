@@ -1,20 +1,36 @@
 package v1
 
 import (
+	"context"
+	"sync/atomic"
+	"time"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	chatAPI "github.com/marmotdata/marmot/internal/api/v1/chat"
+	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/core/tasks"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
+	"github.com/marmotdata/marmot/internal/integrations/chatops/converse"
+	"github.com/marmotdata/marmot/internal/integrations/discord"
 	"github.com/marmotdata/marmot/internal/integrations/slack"
+	"github.com/marmotdata/marmot/internal/integrations/telegram"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
+// finishChat is how long answers under way in chat may take to say that they were interrupted when the server stops.
+const finishChat = 5 * time.Second
+
 // ChatPlatforms are the chat platforms this server speaks. A new one is added here, and to chatPlatformViews when it takes an app manifest.
 func ChatPlatforms() []chat.Platform {
-	return []chat.Platform{slack.New()}
+	return []chat.Platform{discord.New(), slack.New(), telegram.New()}
 }
 
 // chatPlatformViews are the platforms as the settings page lists them.
@@ -30,21 +46,79 @@ func chatPlatformViews(platforms []chat.Platform) []chatAPI.Platform {
 	return out
 }
 
-// chatSetup is chat on this server.
+// chatGate says whether this instance lets people approve changes from chat. What asks is made before the bots are, so they are given later, and until then nobody may.
+type chatGate struct {
+	bots atomic.Pointer[chatops.Service]
+}
+
+func (g *chatGate) mayApprove(ctx context.Context) (bool, error) {
+	bots := g.bots.Load()
+	if !bots.Enabled() {
+		return false, nil
+	}
+	s, err := bots.Settings(ctx)
+	return s.ApproveFromChat, err
+}
+
+// chatDeps are what chat is joined to.
+type chatDeps struct {
+	DB *pgxpool.Pool
+	// Encryptor is nil without an encryption key, and then only the configuration can set up a bot.
+	Encryptor *crypto.Encryptor
+	Settings  settings.Store
+	Users     user.Service
+	Teams     chatops.Teams
+	Tokens    auth.Service
+	Audience  auth.AudienceResolver
+	Assistant *assistant.Service
+	Changes   *actions.Service
+	// Agents is nil where the configuration switches agents off, and then channels are told of nothing by themselves.
+	Agents    *tasks.Service
+	Platforms []chat.Platform
+}
+
+// chatSetup is chat on this server: the bots, what listens to them once StartChat is called and what answers.
 type chatSetup struct {
 	service     *chatops.Service
 	connections *chatops.Connections
 	platforms   []chat.Platform
+	talk        *converse.Service
 }
 
-// newChat puts chat together. encryptor is nil without an encryption key, and then only the configuration can set up a bot.
-func newChat(cfg *config.Config, db *pgxpool.Pool, encryptor *crypto.Encryptor, st settings.Store, users chatops.Users, teams chatops.Teams, platforms []chat.Platform) *chatSetup {
-	connections := chatops.NewConnections(db, encryptor, platforms...)
-	return &chatSetup{
-		connections: connections, platforms: platforms,
-		service: chatops.NewService(
-			chatops.Config{RootURL: cfg.Server.RootURL, Disabled: !cfg.Chat.Enabled, ApproveFromChat: cfg.Chat.ApproveFromChat},
-			chatops.Deps{DB: db, Conns: connections, Platforms: platforms, Users: users, Teams: teams, Settings: st},
-		),
+// newChat puts chat together. announcer and gate are what the changes in deps already tell people and ask through, and work from here on.
+func newChat(cfg *config.Config, deps chatDeps, announcer *converse.Announcer, gate *chatGate) *chatSetup {
+	connections := chatops.NewConnections(deps.DB, deps.Encryptor, deps.Platforms...)
+	bots := chatops.Deps{
+		DB: deps.DB, Conns: connections, Platforms: deps.Platforms, Users: deps.Users, Teams: deps.Teams, Settings: deps.Settings,
+		Changes: deps.Changes, Audience: deps.Audience,
 	}
+	if deps.Agents != nil {
+		bots.Agents = deps.Agents
+	}
+	service := chatops.NewService(chatops.Config{RootURL: cfg.Server.RootURL, Disabled: !cfg.Chat.Enabled, ApproveFromChat: cfg.Chat.ApproveFromChat}, bots)
+	talk := converse.New(converse.Deps{
+		DB: deps.DB, Bots: service, Assistant: deps.Assistant, Tokens: deps.Tokens, Audience: deps.Audience, Actions: deps.Changes, Users: deps.Users, Claim: service.Claim,
+		Authenticate: func(ctx context.Context, token string) (auth.Principal, auth.Credential, int) {
+			return common.AuthenticateChatToken(ctx, deps.Users, deps.Tokens, cfg, token)
+		},
+	})
+	service.SetConversation(talk)
+	announcer.Use(talk)
+	gate.bots.Store(service)
+	return &chatSetup{service: service, connections: connections, platforms: deps.Platforms, talk: talk}
+}
+
+// stop closes the connections to the platforms, and then ends the answers under way.
+func (c *chatSetup) stop() {
+	c.service.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), finishChat)
+	defer cancel()
+	c.talk.Close(ctx)
+}
+
+// StartChat takes the bots of the configuration and starts listening. A connection to a platform is opened only once a bot is set up there, by one replica at a time.
+func (s *Server) StartChat(bots chatops.ConfigBots) {
+	s.chat.connections.UseConfig(bots)
+	s.assistant.SetChatApprovals(s.chatGate.mayApprove)
+	s.chat.service.Start(context.Background())
 }

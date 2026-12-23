@@ -16,6 +16,8 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/health"
 	workloadidentityAPI "github.com/marmotdata/marmot/internal/api/v1/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/integrations/chat"
+	"github.com/marmotdata/marmot/internal/integrations/chatops/converse"
 	"github.com/marmotdata/marmot/internal/integrations/githubapp"
 	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/integrations/oauthconnect"
@@ -58,6 +60,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/users"
 	webhooksAPI "github.com/marmotdata/marmot/internal/api/v1/webhooks"
 	"github.com/marmotdata/marmot/internal/core/accessexpiry"
+	actionsService "github.com/marmotdata/marmot/internal/core/actions"
 	agentService "github.com/marmotdata/marmot/internal/core/agent"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
@@ -174,10 +177,25 @@ type Server struct {
 	// agents runs the agents people made, or is nil where they are switched off
 	agents *tasks.Service
 
+	// chat is the bots people ask Marmot through, which are listened to once StartChat is called
+	chat     *chatSetup
+	chatGate *chatGate
+
 	handlers []interface{ Routes() []common.Route }
 }
 
+// outside is what a server reaches outside itself, which tests put something of their own in place of.
+type outside struct {
+	platforms []chat.Platform
+	hub       func(runner *localrunner.Runner, runnerEnabled bool, serveHub *pluginserve.Hub) actionsService.Hub
+}
+
+// New puts a server together and starts what it does in the background. Nothing listens to chat or runs an agent until StartChat and StartAgents.
 func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Recorder) *Server {
+	return newServer(config, db, lookupsRecorder, outside{platforms: ChatPlatforms(), hub: toolHub})
+}
+
+func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Recorder, out outside) *Server {
 	guardPluginFiles(config)
 
 	metricsStore := metrics.NewPostgresStore(db)
@@ -199,7 +217,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	settingsStore := settingsService.NewPostgresStore(db)
 	userSvc := userService.NewService(userRepo, userService.WithSettings(settingsStore))
 	common.SetLastSeenTracker(userService.NewLastSeenTracker(userRepo))
-	common.SetAudienceResolver(authService.NewFlatAudience(db))
+	audience := authService.NewFlatAudience(db)
+	common.SetAudienceResolver(audience)
 	common.SetChatWrites(chatWrites())
 	roleStore := roleService.NewPostgresStore(db)
 	roleSvc := roleService.NewService(roleStore)
@@ -717,12 +736,14 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 
 	agentAccess := newAgentAccess(userSvc, serviceAccountSvc)
 	agentReporter := tasks.NewNotificationReporter(agentAccess, notificationSvc)
-	chatBots := newChat(config, db, scheduleEncryptor, settingsStore, userSvc, teamSvc, ChatPlatforms())
+	announcer, gate := converse.NewAnnouncer(actionsService.NewAnnouncer(notificationSvc)), &chatGate{}
 	server := &Server{
-		config:                     config,
-		localRunner:                localRunner.runner,
-		pluginSockets:              pluginSockets,
-		actions:                    newActions(db, localRunner.runner, config.Plugins.LocalRunner.Enabled, serveHub, authSvc, newAgentAnnouncer(db, notificationSvc, agentReporter)),
+		config:        config,
+		localRunner:   localRunner.runner,
+		pluginSockets: pluginSockets,
+		actions: newActions(db, localRunner.runner, out.hub(localRunner.runner, config.Plugins.LocalRunner.Enabled, serveHub), authSvc,
+			newAgentAnnouncer(db, announcer, agentReporter), gate.mayApprove),
+		chatGate:                   gate,
 		metricsService:             metricsService,
 		wsHub:                      wsHub,
 		scheduler:                  scheduler,
@@ -756,6 +777,10 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	if server.agents != nil {
 		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc, runsSvc, scheduleSvc)
 	}
+	server.chat = newChat(config, chatDeps{
+		DB: db, Encryptor: scheduleEncryptor, Settings: settingsStore, Users: userSvc, Teams: teamSvc, Tokens: authSvc, Audience: audience,
+		Assistant: server.assistant, Changes: server.actions.service, Agents: server.agents, Platforms: out.platforms,
+	}, announcer, gate)
 	// Once everything that hears of what a run changes is in place
 	if err := scheduler.Start(context.Background()); err != nil {
 		log.Error().Err(err).Msg("Failed to start scheduler")
@@ -827,7 +852,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
 		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
 		chatAPI.NewHandler(chatAPI.Deps{
-			Service: chatBots.service, Connections: chatBots.connections, Platforms: chatPlatformViews(chatBots.platforms), Teams: teamSvc, HasKey: scheduleEncryptor != nil,
+			Service: server.chat.service, Connections: server.chat.connections, Platforms: chatPlatformViews(server.chat.platforms), Teams: teamSvc, HasKey: scheduleEncryptor != nil,
 		}, userSvc, authSvc, config),
 		actionsHandler,
 		tasksHandler,
@@ -890,6 +915,10 @@ func (s *Server) CommunityPlugins() *communityApprovals.Manager {
 }
 
 func (s *Server) Stop() {
+	// Before the assistant, so that nobody asks it anything while it stops
+	if s.chat != nil {
+		s.chat.stop()
+	}
 	if s.assistant != nil {
 		s.assistant.Stop()
 	}

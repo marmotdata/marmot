@@ -226,6 +226,7 @@ func testChangeFromChat(t *testing.T, s *Server, db *pgxpool.Pool) {
 
 func TestThePageGetsTheManifestTheAdapterNeeds(t *testing.T) {
 	views := chatPlatformViews(ChatPlatforms())
+	assert.Equal(t, []string{"discord", "slack", "telegram"}, []string{views[0].Provider, views[1].Provider, views[2].Provider})
 	i := slices.IndexFunc(views, func(p chatAPI.Platform) bool { return p.Provider == "slack" })
 	require.GreaterOrEqual(t, i, 0)
 	assert.Equal(t, slack.Manifest(), views[i].AppManifest)

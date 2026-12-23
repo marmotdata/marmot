@@ -83,9 +83,9 @@ func (t agentTriggers) SubscribeTriggers(fn pluginserve.TriggerSubscriber) (unsu
 	return t.runner.SubscribeTriggers(t.shared, fn)
 }
 
-// newAgentAnnouncer tells the people a change waits on, and besides them the owner of the agent that asked for it.
-func newAgentAnnouncer(db *pgxpool.Pool, notifier actions.Notifier, reporter tasks.Reporter) actions.Announcer {
-	return tasks.NewAnnouncer(actions.NewAnnouncer(notifier), db, reporter)
+// newAgentAnnouncer has people tell those a change waits on, and besides them the owner of the agent that asked for it.
+func newAgentAnnouncer(db *pgxpool.Pool, people actions.Announcer, reporter tasks.Reporter) actions.Announcer {
+	return tasks.NewAnnouncer(people, db, reporter)
 }
 
 // StartAgents lets what agents ask for through and starts running them. Call it once the models the configuration names are in use and before StartLocalRunner, so that no event of its triggers comes too early to be heard.

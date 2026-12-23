@@ -20,6 +20,7 @@ import (
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
 	"github.com/marmotdata/marmot/internal/mcp"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/staticfiles"
@@ -130,6 +131,10 @@ func runMarmot(_ *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
+	chatBots, err := chatops.FromConfig(cfg.Chat, v1.ChatPlatforms()...)
+	if err != nil {
+		return fmt.Errorf("invalid configuration: %w", err)
+	}
 
 	println("Starting Marmot...")
 	ctx := context.Background()
@@ -227,6 +232,7 @@ func runMarmot(_ *cobra.Command) error {
 	defer stopSignals()
 	context.AfterFunc(stopCtx, stopSignals)
 	server.StartAgents()
+	server.StartChat(chatBots)
 	server.StartLocalRunner()
 
 	if cfg.Server.TLS != nil {
