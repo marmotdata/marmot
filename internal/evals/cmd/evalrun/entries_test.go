@@ -28,7 +28,7 @@ func TestTheEntriesOfAFinalRunAreInOneFileToRead(t *testing.T) {
 
 	text, err := os.ReadFile(filepath.Join(l.out, "entries.md"))
 	require.NoError(t, err)
-	require.Contains(t, string(text), "Asked: Write it down\n\n> Ann: the shed is shut\n\n## 1\n\n> content: The shed is open.\n> # 2\n> title: Shed\n\n## 2\n\n> content: The shed is shut.")
+	require.Contains(t, string(text), "Asked:\n> Write it down\nIn a thread:\n> Ann: the shed is shut\n\n## 1\n\n> content: The shed is open.\n> # 2\n> title: Shed\n\n## 2\n\n> content: The shed is shut.")
 	require.NotContains(t, string(text), "claude-a")
 	require.NotContains(t, string(text), "b_32k")
 	key, err := os.ReadFile(filepath.Join(l.out, "entries-key.tsv"))

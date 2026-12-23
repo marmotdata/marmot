@@ -60,17 +60,22 @@ func entries(out string, launches []report.Launch) (int, error) {
 			if run.CutShort {
 				continue
 			}
+			question := ""
+			seen := map[string]bool{}
 			for _, turn := range run.Turns {
-				question := "Asked: " + turn.Question + "\n"
+				// What an entry says may rest on an earlier question too
+				question += "Asked:\n" + quoted(turn.Question)
 				if turn.Thread != "" {
-					question += "\n" + quoted(turn.Thread)
+					question += "In a thread:\n" + quoted(turn.Thread)
 				}
 				for _, e := range turn.Events {
 					var action struct {
+						ID        string          `json:"id"`
 						Operation string          `json:"operation"`
 						Body      json.RawMessage `json:"body"`
 					}
-					if e.Name == "action" && json.Unmarshal(e.Data, &action) == nil && (action.Operation == "postKnowledgeEntry" || action.Operation == "putKnowledgeEntry") {
+					if e.Name == "action" && json.Unmarshal(e.Data, &action) == nil && (action.Operation == "postKnowledgeEntry" || action.Operation == "putKnowledgeEntry") && (action.ID == "" || !seen[action.ID]) {
+						seen[action.ID] = true
 						body := quoted(readable(action.Body))
 						if action.Operation == "putKnowledgeEntry" {
 							body = "A change to an entry:\n" + body
