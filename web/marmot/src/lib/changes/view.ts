@@ -219,7 +219,7 @@ export function fieldChanges(before: unknown, after: unknown): FieldChange[] | n
 
 // Characters that take no room or turn the text around them, less the joiners and selectors that ordinary words and emoji need, which are one at a time or a joiner after the emoji selector
 const UNSEEN =
-	/\u034F|\u17B4|\u17B5|[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFEFF\uFFA0]|[\u{E0000}-\u{E0FFF}]|(?<=[\u200C\u200D\uFE00-\uFE0E])[\u200C\u200D\uFE00-\uFE0F]|(?<=\uFE0F)[\u200C\uFE00-\uFE0F]/gu;
+	/\u034F|\u17B4|\u17B5|[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFEFF\uFFA0]|[\u{E0000}-\u{E0FFF}]|(?<=\u200C|\u200D|[\uFE00-\uFE0E])(?:\u200C|\u200D|[\uFE00-\uFE0F])|(?<=\uFE0F)(?:\u200C|[\uFE00-\uFE0F])/gu;
 
 const codePoint = (c: string) =>
 	(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0');
