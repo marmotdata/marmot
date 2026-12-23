@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/url"
@@ -65,7 +66,7 @@ func together(ctx context.Context, origins ...sensitivity.Origin) sensitivity.Or
 			return leavable(hasAddress, slices.Concat(part.MRNs, rest.MRNs)...)
 		}
 		// With anything else in it the text is not fit to send once the part is left out
-		return derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: withoutLookup.Classify(ctx, rest).Why})
+		return derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: cmp.Or(rest.From.Why, "Used several results together, which may hold sensitive data")})
 	}
 	held := sensitivity.Held{Class: sensitivity.Clean}
 	var lookups []sensitivity.Origin
