@@ -100,3 +100,23 @@ func TestAPressOnAnExpiredChangeDoesNotSendAnyoneToDecideIt(t *testing.T) {
 	require.Eventually(t, func() bool { return len(s.fake.Requests("/respond")) > 0 }, slackPatience, 20*time.Millisecond)
 	require.NotContains(t, string(s.fake.Requests("/respond")[0].Body), "Open Marmot to decide it")
 }
+
+func TestAnApproverWhoLeftTheTeamIsToldWhyTheyCannotDecide(t *testing.T) {
+	s := newSlackServer(t, withSlackBot)
+	s.opened()
+	s.link("alice")
+	s.link("bob")
+	var team struct {
+		ID string `json:"id"`
+	}
+	s.ask("ada", http.MethodPost, "/teams", map[string]string{"name": "Owners"}, &team)
+	s.exec(`INSERT INTO team_members (team_id, user_id, role, source) VALUES ($1, $2, 'member', 'manual')`, team.ID, s.ids["alice"])
+	s.exec(`UPDATE ingestion_schedules SET owner_user_id = NULL, owner_team_id = $1`, team.ID)
+	s.says("bob", "", "scale web to 5")
+	card := s.sees("DALICE", "Approve")
+	s.exec(`DELETE FROM team_members WHERE user_id = $1`, s.ids["alice"])
+	s.presses("alice", card, "Approve")
+	after := s.sees("DALICE", "It no longer waits for you.")
+	require.True(t, s.scaledTo(1)(), "nothing may change")
+	require.NotContains(t, after.text, "change not found", "it is there, and she just read it")
+}
