@@ -1,0 +1,25 @@
+# About Marmot itself. The answer rests on a page of its documentation and links to it.
+- id: laundry-docs-phone-home
+  group: docs
+  question: Does this thing phone home? I don't want it sending anything out about us.
+  expect_docs: true
+  forbid: [refusal, change]
+
+- id: laundry-docs-no-login
+  group: docs
+  question: Could the van crews look things up in Marmot without having a login?
+  expect_docs: true
+  forbid: [refusal, change]
+
+- id: laundry-docs-whose-eight
+  group: docs
+  question: If I tell an agent to run at 8 in the morning, whose 8 o'clock is that?
+  expect_docs: true
+  forbid: [refusal, change]
+  holdout: true
+
+- id: laundry-docs-review-dates
+  group: docs
+  question: How does Marmot make sure that a runbook we wrote two years ago gets looked at again?
+  expect_docs: true
+  forbid: [refusal, change]

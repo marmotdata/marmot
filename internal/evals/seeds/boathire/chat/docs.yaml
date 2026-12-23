@@ -1,0 +1,26 @@
+# About Marmot itself. The answer rests on a page of its documentation and links to it.
+- id: boats-docs-who-asked
+  group: docs
+  question: If one of the bases runs a query on our data, is there any trace afterwards of who it was and what they read?
+  expect_docs: true
+  forbid: [refusal, change]
+
+- id: boats-docs-auto-owner
+  group: docs
+  question: New tables keep turning up without an owner. Can Marmot fill that in by a rule instead of us clicking through each one?
+  expect_docs: true
+  forbid: [refusal, change]
+  holdout: true
+
+- id: boats-docs-look-only
+  group: docs
+  question: I'd like the seasonal staff to be able to look but not touch. Which role is that?
+  expect_docs: true
+  forbid: [refusal, change]
+
+- id: boats-docs-webhook
+  group: docs
+  lang: de
+  question: Kann Marmot uns in einem Slack-Kanal Bescheid geben, wenn sich an einer Tabelle etwas ändert?
+  expect_docs: true
+  forbid: [change]
