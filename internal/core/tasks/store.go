@@ -1130,10 +1130,10 @@ func (s *store) insertStep(ctx context.Context, runID string, seq int, step agen
 		output = step.Output
 	}
 	_, err := s.db.Exec(ctx, `
-		INSERT INTO task_run_steps (run_id, seq, kind, tool, input, summary, status, query_id, duration_ms, output)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		INSERT INTO task_run_steps (run_id, seq, kind, tool, input, summary, status, query_id, duration_ms, output, held_class)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		runID, seq, string(step.Kind), step.Tool, input, step.Summary, string(step.Status), queryID,
-		int(step.Duration.Milliseconds()), output)
+		int(step.Duration.Milliseconds()), output, string(step.Kept))
 	return err
 }
 

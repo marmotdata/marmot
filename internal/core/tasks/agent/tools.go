@@ -565,7 +565,10 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 		step.Summary = truncateRunes(fmt.Sprintf("Asked to run %s on %s without approval, and it ended as %s: %s", tool.Action, tool.Source, change.State, sanitizeText(change.Summary)), 500)
 	}
 	r.allowed.addTrusted(cleanJSON(mustJSON(params)))
-	r.from = r.tellOf(ctx, change)
+	if r.from = r.tellOf(ctx, change); r.from.Kind != sensitivity.Untraced {
+		// The step quotes the plugin all the same
+		step.Kept = sensitivity.UntracedText
+	}
 	var b strings.Builder
 	writeChange(&b, change)
 	if change.State == ChangeWaiting {

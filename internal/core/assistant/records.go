@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
@@ -80,6 +82,29 @@ func (s *Service) ownWords(ctx context.Context, op *Operation, res *apiResult) (
 			return true
 		})
 	}
+	if parts := strings.Split(op.Path, "/"); len(parts) > 3 && parts[3] == "task-runs" {
+		eachObject(body, func(o map[string]any) bool {
+			steps, _ := o["steps"].([]any)
+			if len(steps) == 0 {
+				return true
+			}
+			id, _ := o["id"].(string)
+			kept, err := s.store.keptSteps(ctx, id)
+			for _, step := range steps {
+				step, _ := step.(map[string]any)
+				if seq, _ := step["seq"].(json.Number); err != nil || slices.Contains(kept, seq.String()) {
+					drop(step, "input", "summary", "output")
+				}
+			}
+			if err != nil {
+				log.Warn().Err(err).Msg("Could not read what an agent's model was not given, so all its steps count as that")
+			}
+			return false
+		})
+		for i, name := range names {
+			names[i] = "a step's " + name
+		}
+	}
 	if len(names) == 0 {
 		return nil, nil, sensitivity.Held{}
 	}
@@ -90,4 +115,13 @@ func (s *Service) ownWords(ctx context.Context, op *Operation, res *apiResult) (
 	}
 	slices.Sort(names)
 	return &apiResult{Status: res.Status, Body: raw}, names, held
+}
+
+// keptSteps are the numbers of the steps of a run that hold what its model was not given.
+func (s *store) keptSteps(ctx context.Context, runID string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT seq::text FROM task_run_steps WHERE run_id::text = $1 AND held_class <> ''`, runID)
+	if err != nil {
+		return nil, fmt.Errorf("reading what a run's steps hold: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

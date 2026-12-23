@@ -229,6 +229,8 @@ type Step struct {
 	Duration time.Duration
 	// Handle is the step's handle (q1, o1, ...) when a proposal may cite it.
 	Handle string
+	// Kept is how sensitive the words in it are that the run's model was not given, and empty when there are none. The run's class says nothing of those.
+	Kept sensitivity.Class
 	// Output is what an observation returned, bounded, kept so the people
 	// who approve can read the evidence a proposal cites.
 	Output string

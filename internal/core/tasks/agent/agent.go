@@ -667,6 +667,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 		step.Summary = truncateRunes(message, 500)
 		if call.Name == toolProposeAction && r.from.Kind == sensitivity.Untraced && !r.mayRead(ctx) {
 			// People read why in the run
+			step.Kept = sensitivity.UntracedText
 			r.from = fromMarmot
 			return "It was not done. " + leftOut, true
 		}

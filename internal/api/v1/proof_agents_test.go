@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -420,6 +421,9 @@ type proofData struct {
 
 	said    string
 	refused error
+	// unplanned is why a plan fails, and planned what one says it will do.
+	unplanned error
+	planned   string
 }
 
 func (d *proofData) rows(canary string, failed error, mrns ...string) {
@@ -466,8 +470,11 @@ func (*proofData) SubscribeTriggers(pluginserve.TriggerSubscriber) func() { retu
 
 func (*proofData) SignApproval(pluginserve.ToolCall, *pluginserve.Approval) error { return nil }
 
-func (*proofData) PlanTool(context.Context, pluginserve.ToolCall) (*pluginsdk.ToolPlan, *pluginserve.ToolReceipt, error) {
-	return &pluginsdk.ToolPlan{Target: "deployment/api", TargetKind: "kubernetes/deployment", Summary: "restart api", Precondition: "rv1"}, &pluginserve.ToolReceipt{Status: "verified"}, nil
+func (d *proofData) PlanTool(context.Context, pluginserve.ToolCall) (*pluginsdk.ToolPlan, *pluginserve.ToolReceipt, error) {
+	if d.unplanned != nil {
+		return nil, &pluginserve.ToolReceipt{Status: "verified"}, d.unplanned
+	}
+	return &pluginsdk.ToolPlan{Target: "deployment/api", TargetKind: "kubernetes/deployment", Summary: cmp.Or(d.planned, "restart api"), Precondition: "rv1"}, &pluginserve.ToolReceipt{Status: "verified"}, nil
 }
 
 func (d *proofData) ExecuteTool(context.Context, pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
