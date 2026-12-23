@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -294,13 +295,23 @@ func pgMRN(name string) string { return "mrn://asset/table/postgresql/shop.publi
 
 func jobMRN(name string) string { return "mrn://asset/job/openlineage/shop." + name }
 
-var clock = time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+var (
+	clockMu sync.Mutex
+	clock   = time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+)
+
+// tick is the next event's time, a second after the last.
+func tick() time.Time {
+	clockMu.Lock()
+	defer clockMu.Unlock()
+	clock = clock.Add(time.Second)
+	return clock
+}
 
 func runEvent(eventType, runID, job string, inputs, outputs []ds) map[string]any {
-	clock = clock.Add(time.Second)
 	ev := map[string]any{
 		"eventType": eventType,
-		"eventTime": clock.Format(time.RFC3339Nano),
+		"eventTime": tick().Format(time.RFC3339Nano),
 		"producer":  producer,
 		"schemaURL": runURL,
 		"run":       map[string]any{"runId": runID},
