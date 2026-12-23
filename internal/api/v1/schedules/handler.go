@@ -387,8 +387,8 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A connection is exchanged for a read credential, in this request's copy of the config only; it is never stored. Whatever the plugin says back is swept for that credential.
-	var secrets []string
+	// A connection is exchanged for a read credential, in this request's copy of the config only; it is never stored. Whatever the plugin says back is swept for that credential and for the config's secrets, which may be stored ones the caller only has masked.
+	secrets := plugin.SecretValues(req.Config, entry.Meta.ConfigSpec)
 	if h.connections != nil {
 		injected, err := h.connections.Inject(plugin.WithScheduleID(r.Context(), testedAs.ID), req.PluginID, req.Config, false)
 		if err != nil {
@@ -403,12 +403,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	redact := func(msg string) string {
-		for _, v := range secrets {
-			msg = strings.ReplaceAll(msg, v, "[redacted]")
-		}
-		return msg
-	}
+	redact := plugin.SecretRedactor(secrets)
 
 	validated, err := entry.Source.Validate(req.Config)
 	if err != nil {

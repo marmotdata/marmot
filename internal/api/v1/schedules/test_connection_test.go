@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -149,4 +150,31 @@ func TestTestConnectionWarnsWhenQueriesHaveSeveralDatabases(t *testing.T) {
 	_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db", "query_database": "shop"}})
 	require.NotNil(t, resp.Result)
 	assert.Empty(t, resp.Result.Warnings)
+}
+
+// quotingSource puts its whole config in every error, as some drivers do with a connection string.
+type quotingSource struct{ probeSource }
+
+func (quotingSource) Discover(_ context.Context, c plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	return nil, fmt.Errorf("cannot connect with %v", c)
+}
+
+func TestTestConnectionNeverQuotesAStoredSecret(t *testing.T) {
+	plugin.GetLoadState().MarkReady()
+	if _, err := plugin.GetRegistry().Get("schedtest-quoting"); err != nil {
+		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{
+			ID:         "schedtest-quoting",
+			ConfigSpec: []pluginsdk.ConfigField{{Name: "host"}, {Name: "password", Sensitive: true}},
+		}, quotingSource{}))
+	}
+	for _, key := range []string{"password", "Password"} {
+		stored := storedSchedule("schedtest-quoting")
+		delete(stored.Config, "password")
+		stored.Config[key] = "hunter2"
+		h, _, _ := newTestHandler(t, stored)
+		rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-quoting", ScheduleID: stored.ID, Config: map[string]interface{}{"host": "db.internal", key: plugin.SensitiveMask}})
+		require.NotNil(t, resp.Result, rec.Body.String())
+		assert.Contains(t, resp.Result.Error, "db.internal")
+		assert.NotContains(t, rec.Body.String(), "hunter2")
+	}
 }
