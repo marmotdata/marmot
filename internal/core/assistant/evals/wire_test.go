@@ -9,12 +9,20 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
 
+	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/tasks"
+	"github.com/marmotdata/marmot/internal/core/user"
 )
 
 // This file is all of the evals that builds the assistant and its model. A change to how either is built is followed here, in the same commit, and nowhere else in the evals.
@@ -30,7 +38,34 @@ func (c connected) Resolve(context.Context, modelconn.Purpose, string) (*modelco
 func newAssistant(db *pgxpool.Pool, model llm.ChatModel, api modelAPI, address string, handler http.Handler) *assistant.Service {
 	svc := assistant.New(db, connected{Model: model, Connection: modelconn.Connection{ID: "eval", Name: api.Model, ContextTokens: api.Context}}, assistant.Config{BaseURL: address})
 	svc.SetAPI(handler)
-	return svc
+	return svc.WithTools(assistant.JoinTools(assistant.ToolSet{Name: "agents", Tools: agentDrafts{tasksAPI.NewHandler(&tasks.Service{}, nil, nil, nil, nil, nil).AssistantTools()}}))
+}
+
+// agentDrafts offers the tool that drafts an agent as the product does, by the same name and description and to the same messages, and answers it with a card that waits and holds no draft: whether an agent is offered is the assistant's doing, and how good a draft is has a suite of its own.
+type agentDrafts struct{ assistant.ExtraTools }
+
+// mayDraft is the caller as someone who may manage agents, which is all the product asks before it offers the tool.
+func mayDraft(c assistant.Caller) assistant.Caller {
+	c.Principal = auth.NewUserPrincipal(&user.User{Roles: []user.Role{{Name: "admin"}}})
+	return c
+}
+
+func (a agentDrafts) Defs(ctx context.Context, c assistant.Caller) []llm.ToolDef {
+	return a.ExtraTools.Defs(ctx, mayDraft(c))
+}
+
+func (a agentDrafts) Meant(ctx context.Context, c assistant.Caller, text string) (llm.ToolCall, bool) {
+	return a.ExtraTools.(assistant.Meaner).Meant(ctx, mayDraft(c), text)
+}
+
+func (a agentDrafts) Call(_ context.Context, _ assistant.Caller, _ string, call llm.ToolCall) (llm.ToolResult, *assistant.Action) {
+	return llm.ToolResult{CallID: call.ID}, &assistant.Action{
+		Ref: "agent_draft:" + uuid.NewString(), Body: call.Input, Summary: "Save an agent", Display: &assistant.Display{Title: "Save the agent", Verb: "Save agent"}, ExpiresAt: time.Now().Add(time.Hour), Say: "Here is a draft of an agent that does this. An agent is saved only when you save it, and runs only after that.",
+	}
+}
+
+func (agentDrafts) State(context.Context, assistant.Caller, []string) map[string]*assistant.ActionState {
+	return nil
 }
 
 // modelAPI is the model the environment names, and the API it is asked through.
@@ -78,4 +113,15 @@ func newModel(a modelAPI, apiKey string) (llm.ChatModel, error) {
 		return llm.NewAnthropicModel(llm.AnthropicConfig{BaseURL: a.BaseURL, APIKey: apiKey, Model: a.Model})
 	}
 	return llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: a.BaseURL, APIKey: apiKey, Model: a.Model})
+}
+
+func TestTheAssistantIsGivenTheToolThatDraftsAnAgent(t *testing.T) {
+	tools := agentDrafts{tasksAPI.NewHandler(&tasks.Service{}, nil, nil, nil, nil, nil).AssistantTools()}
+	defs := tools.Defs(t.Context(), assistant.Caller{})
+	require.Len(t, defs, 1)
+	require.Equal(t, offersAgent, defs[0].Name)
+	_, meant := tools.Meant(t.Context(), assistant.Caller{}, "Every Monday at 9, tell me which repairs are late")
+	require.True(t, meant)
+	_, meant = tools.Meant(t.Context(), assistant.Caller{}, "Which repairs are late?")
+	require.False(t, meant)
 }

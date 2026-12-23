@@ -254,7 +254,7 @@ cases:
 						convID = sink.conversation
 					}
 					steps := rec.since(from)
-					if !slices.ContainsFunc(rec.toolDefs(), func(d llm.ToolDef) bool { return d.Name == "search" }) {
+					if len(steps) > 0 && !slices.ContainsFunc(rec.toolDefs(), func(d llm.ToolDef) bool { return d.Name == "search" }) {
 						t.Fatalf("%s: the model was offered no catalog tools: is %s's MCP server reachable?", c.ID, marmot)
 					}
 					var stored []*assistant.Message
