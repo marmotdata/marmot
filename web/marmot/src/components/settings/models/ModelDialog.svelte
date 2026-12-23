@@ -142,7 +142,8 @@
 		if (saving) return;
 		baseURL = f.base_url;
 		model = f.model;
-		contextTokens = '';
+		// A key typed for another service is not for this one
+		apiKey = format = contextTokens = '';
 		errors = {};
 		problem = '';
 		tried = typing = false;
