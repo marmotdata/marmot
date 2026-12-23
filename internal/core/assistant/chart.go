@@ -234,7 +234,7 @@ func (t chartTable) category(c int) bool {
 }
 
 // identifying matches a column whose numbers say which thing or when rather than how much: an id, a key, a code or a year, as client_id, clientId or postcode. A word that only ends in the same letters, such as paid, is not one.
-var identifying = regexp.MustCompile(`(?i:^|[_\s.-])(?i:u?u?ids?|key|code|ref|reference|year|zip|postcode|zipcode|phone|telephone)$|[a-z0-9](?:Id|ID|Key|Code|Ref|Year)$`)
+var identifying = regexp.MustCompile(`(?i:^|[_\s.-])(?i:u?u?ids?|key|code|ref|reference|year|zip|postcode|zipcode|phone|telephone|port|version)$|[a-z0-9](?:Id|ID|Key|Code|Ref|Year)$`)
 
 // names reports whether a column's numbers name things, so that no length or shade says anything of them.
 func (t chartTable) names(c int) bool {
