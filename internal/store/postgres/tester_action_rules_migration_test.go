@@ -10,7 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
-const actionRulesMigration = 119
+const actionRulesMigration = 121
 
 func TestTesterActionRulesGoDownAndUpAgain(t *testing.T) {
 	pool := pgtest.EmptyDB(t)
