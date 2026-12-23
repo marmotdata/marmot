@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/notification"
@@ -133,7 +134,7 @@ const maxNoticeSummary = 160
 
 // noticeSentence says what p would do and who asked, for someone who may open it, starting with the part that is read where a list shows one line. The words are the plugin's, so they stand in quotes and cannot pass for Marmot's own. Without any, or with some that are too long, hold what a reader would not see or could look like the end of the quote, it is ApprovalSentence.
 func noticeSentence(p *Proposal) string {
-	if out, ok := AskedSentence(p); ok {
+	if out, ok := WaitingSentence(p); ok {
 		return out + toDecide(p)
 	}
 	return ApprovalSentence(p)
@@ -153,7 +154,25 @@ func said(p *Proposal) (string, bool) {
 }
 
 // AskedSentence says what p would do in the plan's own words and who asked, with no full stop, for someone who may open it. It is false where those words are not fit to be quoted, and then the tool is named instead.
-func AskedSentence(p *Proposal) (string, bool) {
+func AskedSentence(p *Proposal) (string, bool) { return asked(p, "") }
+
+// WaitingSentence is AskedSentence with the risk before who asked, for a change that waits for someone to weigh it.
+func WaitingSentence(p *Proposal) (string, bool) { return asked(p, ". "+riskWords(p.Risk)) }
+
+// riskWords are the console's words for a risk.
+func riskWords(risk int) string {
+	switch pluginsdk.RiskTier(risk) {
+	case pluginsdk.RiskRead:
+		return "Only looks"
+	case pluginsdk.RiskBounded:
+		return "Small change"
+	case pluginsdk.RiskCostly:
+		return "Can cost money or interrupt work"
+	}
+	return "Can destroy data"
+}
+
+func asked(p *Proposal, risk string) (string, bool) {
 	out, ok := said(p)
 	if !ok {
 		return "", false
@@ -162,7 +181,7 @@ func AskedSentence(p *Proposal) (string, bool) {
 	if undo != "" {
 		out += ", " + undo
 	}
-	return out + ". Asked for by " + who, true
+	return out + risk + ". Asked for by " + who, true
 }
 
 // AskedNote says who asked for p and why it needs approval, for where the plan's sentence stands right above it. Without one it names the tool.

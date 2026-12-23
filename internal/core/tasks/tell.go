@@ -41,7 +41,7 @@ func (a *ownerAnnouncer) Waiting(ctx context.Context, p *actions.Proposal, userI
 		what = undoWords(t, p)
 	}
 	what += ": " + changeWords(p)
-	if said, ok := actions.AskedSentence(p); ok && a.opens(ctx, t) {
+	if said, ok := actions.WaitingSentence(p); ok && a.opens(ctx, t) {
 		what = said
 	}
 	a.tell(ctx, t, p, "A change waits for approval", what+". The people who may approve it have been told.")

@@ -106,7 +106,7 @@ func TestAnUndoIsAnnouncedInTheNameOfWhoeverAskedForIt(t *testing.T) {
 	_, err = h.Undo(ctx, h.person("bob"), p.ID)
 	require.NoError(t, err)
 	require.Len(t, notes.sent, 1)
-	assert.Equal(t, `"scale deployment/payments/api" on k8s, to undo an earlier change. Asked for by bob. Approve or decline it in Marmot.`, notes.sent[0].Message)
+	assert.Equal(t, `"scale deployment/payments/api" on k8s, to undo an earlier change. Can cost money or interrupt work. Asked for by bob. Approve or decline it in Marmot.`, notes.sent[0].Message)
 	assert.Len(t, notes.sent[0].Recipients, 2, "alice and the admin")
 }
 

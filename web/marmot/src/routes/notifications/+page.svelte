@@ -120,7 +120,12 @@
 						onmm-activate={() => onActivate(n)}
 						onmm-read={onRead}
 						onmm-delete={() => notifications.deleteNotification(n.id)}
-					></mm-notification-item>
+					>
+						{#if n.data?.proposal_id}
+							<!-- A change says its risk and who asked after what it does, so its line wraps and is not cut -->
+							<span class="whole">{messageOf(n)}</span>
+						{/if}
+					</mm-notification-item>
 				{/each}
 			</mm-notification-list>
 			{#if inbox.hasMore && list.length > 0}
@@ -142,5 +147,10 @@
 <style>
 	.page {
 		max-width: 60rem;
+	}
+
+	.whole {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 </style>

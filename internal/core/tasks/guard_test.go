@@ -526,14 +526,14 @@ func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 		t.Errorf("who asked for the undo: %q", said)
 	}
 	// The plan's own words lead where she may open the change, and only there.
-	planned := &actions.Proposal{ID: p.ID, TaskID: hers.ID, TaskName: hers.Name, Source: servedSource, Action: "scale", Summary: "Run 4 copies of api", RunAs: actions.RunAs{Type: RunAsUser, ID: a.aliceU.ID, Name: "Alice"}, Error: "It was refused."}
+	planned := &actions.Proposal{ID: p.ID, TaskID: hers.ID, TaskName: hers.Name, Source: servedSource, Action: "scale", Summary: "Run 4 copies of api", Risk: 2, RunAs: actions.RunAs{Type: RunAsUser, ID: a.aliceU.ID, Name: "Alice"}, Error: "It was refused."}
 	last := func() string {
 		a.report.mu.Lock()
 		defer a.report.mu.Unlock()
 		return a.report.messages[len(a.report.messages)-1]
 	}
 	ann.Waiting(ctx, planned, nil)
-	if want := `"Run 4 copies of api" on ` + servedSource + `. Asked for by agent "hers to approve" as Alice. The people who may approve it have been told.`; last() != want {
+	if want := `"Run 4 copies of api" on ` + servedSource + `. Can cost money or interrupt work. Asked for by agent "hers to approve" as Alice. The people who may approve it have been told.`; last() != want {
 		t.Errorf("she is told what it would do: %q", last())
 	}
 	perms := a.access.perms

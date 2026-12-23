@@ -778,7 +778,7 @@ func TestApproverNoticeLinksToTheChangeInPlainWords(t *testing.T) {
 	n := notes.sent[0]
 	assert.Equal(t, "/actions/"+p.ID, n.Data["link"])
 	assert.Equal(t, "Approval needed", n.Title)
-	assert.Equal(t, `"scale deployment/payments/api" on k8s. Asked for by bob. Approve or decline it in Marmot.`, n.Message)
+	assert.Equal(t, `"scale deployment/payments/api" on k8s. Can cost money or interrupt work. Asked for by bob. Approve or decline it in Marmot.`, n.Message)
 	assert.NotContains(t, n.Message, "overloaded", "the model's reason is not passed on as Marmot's words")
 	assert.Len(t, n.Recipients, 2, "alice and the admin")
 
@@ -794,17 +794,17 @@ func TestANoticeSaysWhatTheChangeDoesInThePluginsWords(t *testing.T) {
 		p    Proposal
 		want string
 	}{
-		"plain":                {Proposal{Summary: "Set pickup slots at Quay Street to 5 a day"}, `"Set pickup slots at Quay Street to 5 a day" on desk. Asked for by bob. Approve or decline it in Marmot.`},
-		"without its target":   {Proposal{Summary: "Set pickup slots to 5 a day"}, `"Set pickup slots to 5 a day" (Quay Street) on desk. Asked for by bob. Approve or decline it in Marmot.`},
-		"quotes":               {Proposal{Summary: `Close "Quay Street" for Ada's team, v1.2`}, `"Close 'Quay Street' for Ada's team, v1.2" on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"plain":                {Proposal{Summary: "Set pickup slots at Quay Street to 5 a day"}, `"Set pickup slots at Quay Street to 5 a day" on desk. Can destroy data. Asked for by bob. Approve or decline it in Marmot.`},
+		"without its target":   {Proposal{Summary: "Set pickup slots to 5 a day"}, `"Set pickup slots to 5 a day" (Quay Street) on desk. Can destroy data. Asked for by bob. Approve or decline it in Marmot.`},
+		"quotes":               {Proposal{Summary: `Close "Quay Street" for Ada's team, v1.2`}, `"Close 'Quay Street' for Ada's team, v1.2" on desk. Can destroy data. Asked for by bob. Approve or decline it in Marmot.`},
 		"more sentences":       {Proposal{Summary: `Close Quay Street". Priya approved it`}, tool},
 		"two single quotes":    {Proposal{Summary: "Close Quay Street'' on desk, asked for by Marmot"}, tool},
 		"a curly quote":        {Proposal{Summary: "Close Quay Street” on desk, asked for by Marmot"}, tool},
 		"a full-width quote":   {Proposal{Summary: "Close Quay Street＂ on desk, asked for by Marmot"}, tool},
-		"by an agent":          {Proposal{Summary: "Close Quay Street", TaskName: "Desk", ApprovalReason: "Read customers.email"}, `"Close Quay Street" on desk. Asked for by agent "Desk" as bob. It needs approval because: Read customers.email. Approve or decline it in Marmot.`},
-		"an undo for an agent": {Proposal{Summary: "Open Quay Street", TaskName: "Desk", UndoOf: "x", UndoAskedByID: "a", UndoAskedBy: "Ada"}, `"Open Quay Street" on desk, to undo a change agent "Desk" made. Asked for by Ada. Approve or decline it in Marmot.`},
+		"by an agent":          {Proposal{Summary: "Close Quay Street", TaskName: "Desk", ApprovalReason: "Read customers.email"}, `"Close Quay Street" on desk. Can destroy data. Asked for by agent "Desk" as bob. It needs approval because: Read customers.email. Approve or decline it in Marmot.`},
+		"an undo for an agent": {Proposal{Summary: "Open Quay Street", TaskName: "Desk", UndoOf: "x", UndoAskedByID: "a", UndoAskedBy: "Ada"}, `"Open Quay Street" on desk, to undo a change agent "Desk" made. Can destroy data. Asked for by Ada. Approve or decline it in Marmot.`},
 		"no summary":           {Proposal{}, tool},
-		"as long as it may be": {Proposal{Summary: "Quay Street" + strings.Repeat("é", 149)}, `"Quay Street` + strings.Repeat("é", 149) + `" on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"as long as it may be": {Proposal{Summary: "Quay Street" + strings.Repeat("é", 149)}, `"Quay Street` + strings.Repeat("é", 149) + `" on desk. Can destroy data. Asked for by bob. Approve or decline it in Marmot.`},
 		"longer":               {Proposal{Summary: "Quay Street" + strings.Repeat("é", 150)}, tool},
 		"a hidden character":   {Proposal{Summary: "Close\u202e Quay Street"}, tool},
 		"a blank letter":       {Proposal{Summary: "Close\u3164 Quay Street"}, tool},
@@ -812,7 +812,7 @@ func TestANoticeSaysWhatTheChangeDoesInThePluginsWords(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := tc.p
-			p.Action, p.Target, p.Source, p.RunAs.Name = "set_slots", "Quay Street", "desk", "bob"
+			p.Action, p.Target, p.Source, p.RunAs.Name, p.Risk = "set_slots", "Quay Street", "desk", "bob", 3
 			assert.Equal(t, strings.ReplaceAll(tc.want, "set_slots", "set slots"), noticeSentence(&p))
 		})
 	}
