@@ -321,6 +321,32 @@ func TestRestoreMaskedFieldsFromSpec_ListDefaultsInEitherFormAreUnchanged(t *tes
 	}
 }
 
+// toolsConfig has tool settings the way the zendesk plugin does: one that limits what tools may touch and one that decides which server they send the token to.
+type toolsConfig struct {
+	Subdomain string `json:"subdomain"`
+	Token     string `json:"token" sensitive:"true"`
+	Tools     struct {
+		Groups []string `json:"groups,omitempty"`
+		Brand  string   `json:"help_center_brand,omitempty"`
+	} `json:"tools,omitempty" group:"Tools"`
+}
+
+func TestRestoreMaskedFieldsFromSpec_ToolSettingsCountAsTheConnection(t *testing.T) {
+	spec := pluginsdk.GenerateConfigSpec(&toolsConfig{})
+	stored := map[string]interface{}{"subdomain": "acme", "token": "stored-token"}
+	for name, tools := range map[string]map[string]interface{}{
+		"another server": {"help_center_brand": "elsewhere"},
+		"a wider limit":  {"groups": []interface{}{"support"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			config := map[string]interface{}{"subdomain": "acme", "token": SensitiveMask, "tools": tools}
+			var reentry *SecretReentryError
+			require.ErrorAs(t, RestoreMaskedFieldsFromSpec(config, stored, spec), &reentry)
+			assert.Equal(t, SensitiveMask, config["token"])
+		})
+	}
+}
+
 func TestRestoreMaskedFieldsFromSpec_ListAndScalarChangesAreStillRefused(t *testing.T) {
 	spec := pluginsdk.GenerateConfigSpec(&listDefaultConfig{})
 	tests := []struct {

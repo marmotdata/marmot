@@ -256,7 +256,7 @@ func containsMask(value interface{}) bool {
 	return false
 }
 
-// sameConnection reports whether two configs agree on every setting except their secrets and the settings every plugin shares, compared as JSON values
+// sameConnection reports whether two configs agree on every setting except their secrets and the settings every plugin shares, compared as JSON values. A plugin's settings for its tools count as well: most only limit what tools may touch, but one can name where the secret is sent, as Zendesk's help center brand does, and nothing in the spec tells the two apart
 func sameConnection(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField, sensitive []string) bool {
 	a, errA := connectionSettings(config, configSpec, sensitive)
 	b, errB := connectionSettings(previous, configSpec, sensitive)
