@@ -72,6 +72,13 @@ func testTools(t *testing.T, direct, filtered string) {
 	still := map[string][2]map[string]any{}
 	for i, host := range []string{direct, filtered} {
 		loop := read(host, "container_status", map[string]any{"container": "loop"})
+		// Between two crashes it runs for a moment, and Docker has no exit code then.
+		for deadline := time.Now().Add(30 * time.Second); loop["state"] == "running" && time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+			if code, shown := loop["last_exit_code"]; shown {
+				t.Errorf("a running container has the exit code %v", code)
+			}
+			loop = read(host, "container_status", map[string]any{"container": "loop"})
+		}
 		if loop["last_exit_code"] != 5.0 || loop["restart_policy"] != "always" || loop["restart_count"].(float64) < 1 {
 			t.Errorf("container_status of a crash loop: %v", loop)
 		}

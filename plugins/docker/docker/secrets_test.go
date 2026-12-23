@@ -33,7 +33,7 @@ func plantSecrets(f *fakeDocker) {
 		config["Healthcheck"] = obj{"Test": []string{"CMD-SHELL", "curl -H X-Key:" + canary + " localhost"}}
 		config["OnBuild"] = []string{canary}
 		c["State"] = obj{
-			"Status": "running", "ExitCode": 127, "StartedAt": "2026-12-01T10:00:00Z", "FinishedAt": "2026-12-01T09:00:00Z",
+			"Status": "restarting", "ExitCode": 127, "StartedAt": "2026-12-01T10:00:00Z", "FinishedAt": "2026-12-01T09:00:00Z",
 			"Error": `exec: "--url=postgres://a:` + canary + `@db": no such file: ` + canary,
 			"Health": obj{"Status": "unhealthy", "FailingStreak": 4, "Log": []obj{
 				{"ExitCode": 1, "Output": "older " + canary},

@@ -72,8 +72,8 @@ func (c *client) containerStatus(ctx context.Context, info *containerInfo) (any,
 	if out.ManagedBy == nil {
 		out.ManagedBy = []manager{}
 	}
-	// Docker keeps the last exit code while a container runs again, and says 0 for one that never exited.
-	if out.FinishedAt != nil || st.ExitCode != 0 {
+	// Docker says 0 for a container that never exited, and sets the code back to 0 when one starts again, which would make a crash loop look clean.
+	if st.Status != "running" && st.Status != "paused" && (out.FinishedAt != nil || st.ExitCode != 0) {
 		out.ExitCode = &st.ExitCode
 	}
 	if h := st.Health; h != nil && len(h.Log) > 0 {

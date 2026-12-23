@@ -60,6 +60,11 @@ func TestContainerStatus(t *testing.T) {
 	assert.Nil(t, got.FinishedAt)
 	assert.Equal(t, "2026-12-01T10:00:00Z", got.StartedAt.Format("2006-01-02T15:04:05Z07:00"))
 
+	f.containers[1]["State"] = obj{"Status": "running", "ExitCode": 0, "StartedAt": "2026-12-01T10:00:00Z", "FinishedAt": "2026-12-01T09:59:59Z"}
+	again, _ := read[containerStatus](t, f, toolStatus, obj{"container": strings.TrimPrefix(f.containers[1]["Name"].(string), "/")})
+	assert.Nil(t, again.ExitCode, "Docker forgot it when the container started again")
+	assert.NotNil(t, again.FinishedAt)
+
 	// The catalog and the tool decide by the same function what manages a container.
 	for _, a := range discoverFake(t, f).Assets {
 		if *a.Name == "media-db-1" {
