@@ -13,7 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
-// Every answer is reviewed before the person reads it. One that gives a figure nothing read holds, claims a change nobody made or names a web address of its own making goes back to the model once, with what is wrong with it. After that, a claim of a change that is still there is not shown, an address goes with its sentence, and a figure is shown with a line under the answer that says Marmot could not trace it: this check withheld more right answers than wrong ones. What streams is reviewed too, a sentence at a time, so nothing that goes back is on screen in the meantime.
+// Every answer is reviewed before the person reads it. One that gives a figure nothing read holds, claims a change nobody made or names a web address of its own making goes back to the model once, with what is wrong with it. After that, a claim of a change that is still there is not shown, an address goes with its sentence, and a figure is shown with a line under the answer that says Marmot could not trace it: this check withheld more right answers than wrong ones. Only where no query worked (nothingBehind) does the person read why there is no figure instead. What streams is reviewed too, a sentence at a time, so nothing that goes back is on screen in the meantime.
 
 // fault is what is wrong with an answer.
 type fault int
@@ -37,6 +37,8 @@ type review struct {
 	canQuery bool
 	// failure is the last query's error, empty once one succeeds.
 	failure string
+	// worked is set once a query of the turn succeeded.
+	worked bool
 	// docsRead is set once the turn read the documentation, whose limits and defaults are figures of its own.
 	docsRead bool
 	// mayChange is set when what fits the message includes a change, and changed once one was made in the turn or asked for.
@@ -189,7 +191,7 @@ func (r *review) fault(answer string) (fault, string) {
 	if r.claims(answer) {
 		return faultClaim, notChanged
 	}
-	if !r.told[faultFigures] {
+	if !r.told[faultFigures] || r.nothingBehind() {
 		if figures := r.invented(answer); len(figures) > 0 {
 			return faultFigures, r.figuresAgain(figures)
 		}
@@ -307,6 +309,42 @@ func (g *gate) clear(partial string) int {
 	return end
 }
 
+// nothingBehind reports whether the message is for a figure and there is no query behind the answer, so that a figure nothing holds leaves the person nothing to check it with. A query that was tried and failed says what the message is for when its words do not, as "What is our revenue by category?" does not.
+func (r *review) nothingBehind() bool { return !r.worked && (r.failure != "" || r.wantsFigure()) }
+
+// noFigure is what the person reads then in place of the answer.
+func (r *review) noFigure() string {
+	why, then := "nothing it read holds it", "ask again in other words"
+	switch {
+	case r.failure != "":
+		why, then = "the query failed ("+strings.TrimRight(r.failure, ". ")+")", whatToDo(r.failure)
+	case r.aboutData && !r.canQuery:
+		why, then = "none of your sources answers queries", "ask an administrator to turn that on for the pipeline that brings the data in"
+	case r.aboutData:
+		why, then = "the model ran no query for it", "ask again and name the table that holds it"
+	}
+	return fmt.Sprintf("Marmot could not get this figure because %s, so %s.", why, then)
+}
+
+var (
+	noSuchName = regexp.MustCompile(`(?i)does ?n[o']t exist|unknown (?:table|column|identifier|expression)|not found|no such|cannot be resolved|invalid identifier`)
+	noAccessTo = regexp.MustCompile(`(?i)permission denied|access denied|not authori[sz]ed|insufficient privileges`)
+	noAnswer   = regexp.MustCompile(`(?i)connection|connect:|refused the|timed? ?out|deadline|unreachable|no such host`)
+)
+
+// whatToDo is what a person can do about a query's error.
+func whatToDo(failure string) string {
+	switch {
+	case noAnswer.MatchString(failure):
+		return "check that the source is running and ask again"
+	case noAccessTo.MatchString(failure):
+		return "ask whoever manages the source to let Marmot read it"
+	case noSuchName.MatchString(failure):
+		return "ask again and name the table or column to use"
+	}
+	return "ask again in other words"
+}
+
 // claimWithheld is what the person reads instead of an answer that said twice that it made a change nobody made.
 const claimWithheld = "Nothing was changed. The model said that it made a change, but it never asked for one. Ask again and name the thing to change and what it should be."
 
@@ -366,7 +404,7 @@ func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
 		// Its error may quote the statement, whose numbers are the model's own
 		r.queried, r.failure = true, shortReason(result.Content)
 	case call.Name == "query_data":
-		r.queried, r.failure = true, ""
+		r.queried, r.worked, r.failure = true, true, ""
 		var in struct {
 			Statement string `json:"statement"`
 		}

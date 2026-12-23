@@ -93,6 +93,7 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "Ask an administrator to check the model in Settings." | The model did not answer. Someone who can manage models sees the full reason. |
 | "Marmot couldn't finish that answer. Try again." | The model answered, but not in a form Marmot can use. If it happens often, use a larger model. |
 | "Marmot could not trace 1,255 to anything it read" | The model gave a figure that matches nothing it looked up. Compare it with the query card, or ask again and name the table. If it happens often, use a larger model. |
+| "Marmot could not get this figure because" | No query worked and the model still gave a figure. The message says why the query failed and what to do. |
 | "The model wrote out a lookup instead of an answer." | Ask again. If it happens often, use a larger model. |
 | "Marmot is busy. Try again in a minute." | The model's API is over its rate limit. Wait, or raise the limit with your provider. |
 | "The model reached the most it can write at once before it finished." | Ask for one thing at a time, or raise **Maximum output tokens** for the model in **Settings → Models**. |

@@ -1117,6 +1117,12 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				switch {
 				case rv.told[f] && f == faultAddress:
 					text = withoutLines(text, rv.read.unknownAddresses(text, rv.address))
+				case rv.told[f] && f == faultFigures && len(reply.Calls) > 0:
+					// The answer may yet come from what it looks up now
+					text = ""
+				case rv.told[f] && f == faultFigures:
+					log.Info().Str("conversation", convID).Str("model", model).Bool("query_failed", rv.failure != "").Msg("An answer was not shown, because no query worked and nothing holds its figure")
+					withheld, text = true, rv.noFigure()
 				case rv.told[f]:
 					withheld, text = true, claimWithheld
 				case len(reply.Calls) == 0:

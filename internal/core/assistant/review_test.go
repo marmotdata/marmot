@@ -42,8 +42,8 @@ func ask(t *testing.T, h *harness, conv, text string) (*events, string, []string
 	return e, streamed, replies
 }
 
-// Seen in use: every query gpt-oss wrote failed, and it answered with a table of made up categories and amounts in pounds. It hears of them once, and after that the person is told of them.
-func TestAFigureNothingHoldsIsShownWithAWordOfIt(t *testing.T) {
+// Seen in use: every query gpt-oss wrote failed, and it answered with a table of made up categories and amounts in pounds. It hears of them once, and after that the person reads why there is no figure.
+func TestAFigureNoQueryGaveIsNotShown(t *testing.T) {
 	made := answer("Here is our revenue:\n\n| Category | Revenue |\n| --- | --- |\n| A | £12,340 |\n| B | £8,720 |")
 	h := failingQueries(t, queryRefused,
 		calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT category, sum(total) FROM sales GROUP BY 1"})),
@@ -51,11 +51,11 @@ func TestAFigureNothingHoldsIsShownWithAWordOfIt(t *testing.T) {
 		answer("I have no figures for that."),
 	)
 	e, streamed, replies := ask(t, h, "", "What is our revenue by category?")
-	want := made.Text + "\n\nMarmot could not trace £12,340 and £8,720 to anything it read, so check them before you use them."
+	want := `Marmot could not get this figure because the query failed (relation "sales" does not exist), so ask again and name the table or column to use.`
 	if !slices.Equal(replies, []string{want}) {
 		t.Fatalf("replies = %q", replies)
 	}
-	if !strings.HasSuffix(streamed, want) {
+	if strings.Contains(streamed, "12,340") || strings.Contains(streamed, "8,720") || !strings.HasSuffix(streamed, want) {
 		t.Errorf("streamed %q", streamed)
 	}
 	if told := h.model.Turns[2].Text; !strings.Contains(told, "£12,340 and £8,720") || !strings.Contains(told, `relation "sales" does not exist`) {
@@ -67,22 +67,77 @@ func TestAFigureNothingHoldsIsShownWithAWordOfIt(t *testing.T) {
 	}
 }
 
+// With no query to look at and nothing else that holds the figure, a line under it is too little. Everywhere else the answer is shown.
+func TestOnlyAFigureWithNothingBehindItIsNotShown(t *testing.T) {
+	const asked = "How many instances are running in total?"
+	fetched := calls(call("f1", "fetch", map[string]any{"ids": []string{"mrn://asset/table/postgres/orders"}}))
+	query := calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT count(*) FROM instances"}))
+	none := "Marmot could not get this figure because the model ran no query for it, so ask again and name the table that holds it."
+	for name, tc := range map[string]struct {
+		asked   string
+		replies []any
+		want    string
+	}{
+		"no query ran":                    {asked, []any{fetched, answer("There are 62."), answer("There are 62.")}, none},
+		"it says it could not":            {asked, []any{fetched, answer("There are 62."), answer("I could not find out.")}, "I could not find out."},
+		"a query worked":                  {asked, []any{query, answer("There are 62."), answer("There are 62.")}, "There are 62.\n\nMarmot could not trace 62 to anything it read, so check it before you use it."},
+		"the person's own figure":         {"How many instances are running in total? It was 62 last week.", []any{fetched, answer("There were 62 last week. I could not find out for today.")}, "There were 62 last week. I could not find out for today."},
+		"a figure the lookup holds":       {asked, []any{fetched, answer("I found 2 dashboards and no count of them.")}, "I found 2 dashboards and no count of them."},
+		"a question that wants no figure": {"Who runs the instances?", []any{fetched, answer("Sam runs £1,962 worth of them."), answer("Sam runs £1,962 worth of them.")}, "Sam runs £1,962 worth of them.\n\nMarmot could not trace £1,962 to anything it read, so check it before you use it."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := dataHarness(t, tc.replies...)
+			_, streamed, replies := ask(t, h, "", tc.asked)
+			if !slices.Equal(replies, []string{tc.want}) {
+				t.Errorf("replies = %q", replies)
+			}
+			if tc.want == none && strings.Contains(streamed, "62") {
+				t.Errorf("streamed %q", streamed)
+			}
+		})
+	}
+}
+
+// Words beside a lookup are no answer yet, so the lookup still runs and what it finds is answered from.
+func TestAFigureBesideALookupDoesNotEndTheTurn(t *testing.T) {
+	beside := calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT count(*) FROM instances"}))
+	beside.Text = "I think there are 62, so let me check."
+	h := dataHarness(t, calls(call("f1", "fetch", map[string]any{"ids": []string{"mrn://asset/table/postgres/orders"}})), answer("There are 62."), beside, answer("There are **75**."))
+	if _, _, replies := ask(t, h, "", "How many instances are running in total?"); !slices.Equal(replies, []string{"There are **75**."}) {
+		t.Errorf("replies = %q", replies)
+	}
+}
+
+func TestNoFigure(t *testing.T) {
+	for want, r := range map[string]*review{
+		"Marmot could not get this figure because the query failed (permission denied for table pay), so ask whoever manages the source to let Marmot read it.":            {failure: "permission denied for table pay", canQuery: true},
+		"Marmot could not get this figure because the query failed (dial tcp: connection refused), so check that the source is running and ask again.":                     {failure: "dial tcp: connection refused", canQuery: true},
+		"Marmot could not get this figure because the query failed (syntax error), so ask again in other words.":                                                           {failure: "syntax error.", canQuery: true},
+		"Marmot could not get this figure because none of your sources answers queries, so ask an administrator to turn that on for the pipeline that brings the data in.": {aboutData: true},
+		"Marmot could not get this figure because nothing it read holds it, so ask again in other words.":                                                                  {canQuery: true},
+	} {
+		if got := r.noFigure(); got != want {
+			t.Errorf("noFigure = %q, want %q", got, want)
+		}
+	}
+}
+
 // A figure that was shown although nothing held it is no figure that was read: told again in the next turn it goes back again, and taken back it stands.
 func TestAnUntracedFigureIsStillUntracedInTheNextTurn(t *testing.T) {
-	made := answer("Revenue was **£12,340**.")
-	h := failingQueries(t, queryRefused,
+	made := answer("Revenue was **12,340**.")
+	h := dataHarness(t,
 		calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT sum(total) FROM sales"})),
 		made, made,
 		calls(call("q2", "query_data", queryIn{Source: "shop", Statement: "SELECT sum(total) FROM sales"})),
-		answer("As I said, it was **£12,340**."),
-		answer("I was wrong to give £12,340, as no query succeeded."),
+		answer("As I said, it was **12,340**."),
+		answer("I was wrong to give 12,340, as no result holds it."),
 	)
 	e, _, _ := ask(t, h, "", "What is our total revenue?")
 	next, _, _ := ask(t, h, conversationID(t, e), "Is that right?")
-	if told := h.model.Turns[len(h.model.Turns)-1].Text; !strings.Contains(told, "£12,340") || !strings.Contains(told, "has not seen it") {
+	if told := h.model.Turns[len(h.model.Turns)-1].Text; !strings.Contains(told, "Your answer gives 12,340") {
 		t.Errorf("the model was told %q", told)
 	}
-	if last := messagesOf(t, next, "assistant"); len(last) != 1 || last[0]["text"] != "I was wrong to give £12,340, as no query succeeded." {
+	if last := messagesOf(t, next, "assistant"); len(last) != 1 || last[0]["text"] != "I was wrong to give 12,340, as no result holds it." {
 		t.Errorf("answers = %v", last)
 	}
 }
