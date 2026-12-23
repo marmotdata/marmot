@@ -218,6 +218,29 @@ A sandboxed plugin sees none of the machine's files or environment. The SDK buil
 
 `pluginsdk.Brokered()` reports whether the plugin runs this way. Outside the sandbox the helpers return the standard library's dialer, resolver and HTTP transport.
 
+### Connect to a server with a self-made certificate
+
+A server at home usually has a certificate no authority signed. Let people trust it by its fingerprint, and never offer to switch the check off:
+
+```go
+trust := pluginsdk.CertificateTrust{
+    Product:     "Proxmox",
+    Where:       "the one Proxmox shows under System, Certificates",
+    Fingerprint: config.Fingerprint,
+}
+transport := pluginsdk.HTTPTransport(ctx)
+transport.TLSClientConfig = trust.TLSConfig()
+
+resp, err := (&http.Client{Transport: transport}).Do(req)
+if err != nil {
+    return trust.Explain(err)
+}
+```
+
+Without a fingerprint the usual checks apply. When they fail, `Explain` returns a `*pluginsdk.CertificateError` that shows the fingerprint and says where to compare it. With a fingerprint the plugin connects to exactly that certificate. When the server shows another one, the run fails before anything is sent.
+
+Name the config field `certificate_fingerprint` and check it with `pluginsdk.ParseFingerprint` in `Validate`. Return the error from `Discover` as it is or wrapped with `%w`, so that Marmot can read the fingerprint from it. `Where` finishes the sentence "compare it with" and should name a place on the server itself.
+
 The credential helpers refuse credentials from the machine itself in the sandbox with `pluginsdk.ErrAmbientCredentials`. The ones they accept send their requests through Marmot like every other connection:
 
 | Helper | Accepted | Refused |
