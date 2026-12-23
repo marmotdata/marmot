@@ -4855,7 +4855,8 @@ An alert source is an address that an alerting system or your own script sends t
 
 1. Open **Settings → Alert sources** and select **Add alert source**.
 2. Choose the system: Alertmanager, Grafana, Datadog, or a webhook for anything else. Then enter a name, such as `production`.
-3. Copy the address and the secret. Marmot shows the secret only once.
+3. Copy the address and the secret. Marmot shows the secret only once:
+
 4. Set up the sender:
 
 | System | Where the secret goes |
@@ -13394,6 +13395,8 @@ When someone uses a [plugin's tools](plugin-tools.md) to change a system, the ch
 3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone.
 4. Someone approves. If the target is still as it was when planned, the change runs.
 
+An approver sees the plan, who asked and why on the change's page:
+
 What you approve is that exact plan. If the plan changes while you read it, your approval doesn't count and Marmot shows you the new one.
 
 ### Who can approve
@@ -14345,7 +14348,7 @@ Every weekday at 9:00, tell me which pipelines failed in the last 24 hours and w
 
 You can ask for the same thing in [Ask Marmot](ask-marmot.md). Say what to check, when to do it and what you want to know. Marmot reads the time in your browser's time zone.
 
-The draft shows when the agent runs, what it may use, what it may ask to change and what Marmot assumed. Read all of it before you save.
+The draft shows when the agent runs, what it may use, what it may ask to change and what Marmot assumed. Read all of it before you save:
 
 A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
 
@@ -14357,13 +14360,15 @@ On the agent's page, select **Run now**, so you see an answer today and not tomo
 
 The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error from each.
 
-Open the run to see every step the agent took. When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
+Open the run and then **What it did** to see every step the agent took:
+
+When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
 
 If the answer isn't what you wanted, edit the instructions and run it again. You also get a [notification](Notifications/index.md) each time a run ends.
 
 ### Check that it worked
 
-The agent's page shows its latest result and when it runs next. You can also ask Ask Marmot "What did my agents find today?".
+In Ask Marmot, ask "What did my agents find today?". The agent's own page shows its latest result and when it runs next:
 
 ### Troubleshooting
 
@@ -15272,7 +15277,7 @@ Many plugins change nothing until you list what they may act on. Open the pipeli
 
 The account the pipeline signs in with also needs permission to make the change. The plugin's own page says which.
 
-Open **Plugins**, select the pipeline and open its **Tools** tab. Under **What it can change**, switch on **Pause a DAG** and **Unpause a DAG**. The second is what undoes the first, so undo needs both.
+Open **Plugins**, select the pipeline and open its **Tools** tab. Under **What it can change**, switch on **Pause a DAG** and **Unpause a DAG**. The second is what undoes the first, so undo needs both:
 
 Each tool shows **Starting** until it's ready, usually within half a minute.
 
@@ -15282,7 +15287,7 @@ Open Ask Marmot and ask in your own words:
 Pause the orders_daily DAG in Airflow
 ```
 
-A card shows what will change. Nothing has happened yet.
+A card shows what will change. Nothing has happened yet:
 
 Check the target, then select **Approve change** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
 
@@ -15292,7 +15297,7 @@ Select **Undo** on the card, or open the change under **Changes** and select it 
 
 ### Check that it worked
 
-Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran.
+Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran. In this one, one person asked and another approved:
 
 ### Troubleshooting
 
