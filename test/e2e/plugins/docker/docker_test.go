@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package docker runs the docker plugin through Marmot against a Docker daemon in its own container, seeded by fixture/seed.sh, and checks what lands against expected.json, that no planted secret does, that a second run changes nothing and that a removed container's asset goes.
+// Package docker runs the docker plugin through Marmot against a Docker daemon in its own container, seeded by fixture/seed.sh, and checks what lands against expected.json, that no planted secret does, that a second run changes nothing that a removed container's asset goes and that the tools read what the daemon says.
 package docker
 
 import (
@@ -85,4 +85,6 @@ func TestDocker(t *testing.T) {
 		t.Errorf("run after removing a container deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+
+	t.Run("Tools", func(t *testing.T) { testTools(t, host) })
 }
