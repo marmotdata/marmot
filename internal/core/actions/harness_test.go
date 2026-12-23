@@ -52,9 +52,11 @@ func testManifest() []pluginsdk.ToolSpec {
 
 // fakeHub is a runner behind the hub's interface. It checks approvals as a real serving process does: the signature over what it was sent, and enough people for its own policy.
 type fakeHub struct {
-	mu        sync.Mutex
-	served    pluginserve.ServedTools
-	offline   bool
+	mu      sync.Mutex
+	served  pluginserve.ServedTools
+	offline bool
+	// unserved has no runner that ever reported the pipeline.
+	unserved  bool
 	plans     []pluginserve.ToolCall
 	executes  []pluginserve.ToolCall
 	signed    [][]byte
@@ -105,7 +107,7 @@ func (f *fakeHub) sent() (plans, executes int) {
 func (f *fakeHub) ServedTools(_ context.Context, source string) (*pluginserve.ServedTools, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if source != pipeline {
+	if source != pipeline || f.unserved {
 		return nil, false, pluginserve.ErrNotConnected
 	}
 	served := f.served

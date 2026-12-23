@@ -440,3 +440,29 @@ func TestAToolSwitchedOffAtTheLastMomentReadsAsNothingRun(t *testing.T) {
 	assert.Contains(t, got.Error, "switched off")
 	assert.Equal(t, "none", r.counter())
 }
+
+func TestAChangeAskedForWhileTheRunnerStartsIsToldSo(t *testing.T) {
+	r := newRig(t)
+	s := r.pipeline("shop")
+	// The real wait before a runner starts, which is what someone meets after a restart
+	runner := r.server("a", 0)
+	svc := actions.NewService(actions.Config{}, actions.Deps{
+		DB: r.db, Hub: runner.ToolHub(nil), Switches: runner.Tools(), Bindings: runner, Starting: runner.Starting, Tokens: tokens{}, OnBehalf: func(context.Context) bool { return false },
+	})
+	require.NoError(t, svc.SetGuard(actions.OriginTaskRun, actions.Unguarded{}))
+	_, err := svc.Propose(r.ctx, r.request("shop", "set_count", map[string]any{"count": 1}))
+	require.ErrorIs(t, err, actions.ErrToolOff)
+
+	r.turnOn(runner, s)
+	_, err = svc.Propose(r.ctx, r.request("shop", "set_count", map[string]any{"count": 1}))
+	require.ErrorContains(t, err, `The runner for pipeline "shop" is starting.`)
+
+	on, _, err := runner.Starting(r.ctx, "no such pipeline")
+	require.NoError(t, err)
+	assert.False(t, on)
+	_, err = r.db.Exec(r.ctx, `UPDATE ingestion_schedules SET served_by_type = 'service_account', served_by_id = $1 WHERE id = $2`, uuid.NewString(), s.ID)
+	require.NoError(t, err)
+	on, starting, err := runner.Starting(r.ctx, "shop")
+	require.NoError(t, err)
+	assert.False(t, on || starting, "a runner outside Marmot serves it")
+}

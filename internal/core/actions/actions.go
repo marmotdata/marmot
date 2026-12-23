@@ -108,6 +108,8 @@ type Deps struct {
 	OnBehalf func(ctx context.Context) bool
 	// Bindings is needed for the pipelines Marmot runs itself, whose tools are refused without it.
 	Bindings Bindings
+	// Starting says about a pipeline whose tools nothing serves whether Marmot's own runner is to serve them, and whether it is about to. Optional: without it such a pipeline is taken to have its tools off.
+	Starting func(ctx context.Context, pipeline string) (on, starting bool, err error)
 	// People says who may approve. Unset, it is the instance's own roles, teams and pipeline owners.
 	People    People
 	Announcer Announcer

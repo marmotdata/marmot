@@ -216,6 +216,45 @@ func (r *Runner) Owner(ctx context.Context, schedule *runs.Schedule) (pluginserv
 	return pluginserve.Owner{Type: string(auth.PrincipalTypeServiceAccount), ID: id}, true, nil
 }
 
+// startLimit is how long a replica waiting for the lock is taken to be about to serve: a server that stopped without giving the lock up loses it well within this.
+const startLimit = time.Minute
+
+// Starting says about a pipeline whose tools nothing serves whether this runner is to serve them, and whether it is about to. Neither holds for a pipeline with no tools on or one a runner outside Marmot serves. A runner that is stuck, such as on a mistake in its policy, is not starting.
+func (r *Runner) Starting(ctx context.Context, pipeline string) (on, starting bool, err error) {
+	if !r.opts.Enabled {
+		return false, false, nil
+	}
+	schedule, err := r.opts.Schedules.GetScheduleByName(ctx, pipeline)
+	if errors.Is(err, runs.ErrScheduleNotFound) {
+		return false, false, nil
+	}
+	if err != nil || schedule.Served() {
+		return false, false, err
+	}
+	settings, err := r.tools.Get(ctx, schedule.ID)
+	if err != nil || settings == nil || len(settings.Tools) == 0 {
+		return false, false, err
+	}
+	return true, r.sup.current().starting(pipeline, time.Now()), nil
+}
+
+// starting reports whether the runner in this state is on its way to serving a pipeline that has tools on.
+func (s State) starting(pipeline string, now time.Time) bool {
+	if slices.ContainsFunc(s.Problems, func(p Problem) bool { return p.Pipeline == pipeline }) {
+		return false
+	}
+	switch s.Status {
+	case StatusIdle:
+		// It has not looked since the tools were switched on or the server started
+		return true
+	case StatusWaiting:
+		return s.Message == "" && now.Sub(s.Since) < startLimit
+	case StatusLeading:
+		return s.Message == "" || s.Message == "starting" || s.Message == "reconnecting"
+	}
+	return false
+}
+
 // accountID is the system account the child enrols as, made the first time something is switched on.
 func (r *Runner) accountID(ctx context.Context) (string, error) {
 	r.mu.Lock()

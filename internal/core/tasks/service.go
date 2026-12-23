@@ -106,6 +106,8 @@ type Deps struct {
 	People actions.People
 	// Triggers says what the runners serve and delivers their events; nil when plugin serving is off.
 	Triggers Triggers
+	// Starting is the one the actions service has, for the same words about a pipeline nothing serves. Optional.
+	Starting func(ctx context.Context, pipeline string) (on, starting bool, err error)
 	// Pipelines reads the pipelines Marmot's own runner could serve, so that a task can name a tool or an event that is still switched off. Optional: without it only what a runner reports can be named.
 	Pipelines pipelinetools.Schedules
 	// Secrets encrypts the webhook secrets Marmot must keep, those a sender signs with (Grafana and generic webhooks). Optional: without it those are refused. It must encrypt: a box that keeps text as it is would store the secrets readable.
@@ -149,6 +151,7 @@ type Service struct {
 	// people is never nil.
 	people   actions.People
 	triggers Triggers
+	starting func(ctx context.Context, pipeline string) (on, starting bool, err error)
 	secrets  SecretBox
 	reporter Reporter
 	mirror   Mirror
@@ -214,6 +217,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		actions:    deps.Actions,
 		people:     deps.People,
 		triggers:   deps.Triggers,
+		starting:   deps.Starting,
 		pipelines:  deps.Pipelines,
 		secrets:    deps.Secrets,
 		reporter:   deps.Reporter,

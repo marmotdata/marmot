@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -169,7 +170,7 @@ func TestWhatMarmotsRunnerCannotServeIsNotOffered(t *testing.T) {
 	if _, err := a.svc.SourceActions(ctx, "inside"); !errors.Is(err, ErrSourceNotServed) {
 		t.Errorf("its tools: %v", err)
 	}
-	if _, err := a.svc.Create(ctx, a.alice, onSource("inside", writeTask(scaleBinding()))); err == nil || !strings.Contains(err.Error(), "nothing runs actions for source") {
+	if _, err := a.svc.Create(ctx, a.alice, onSource("inside", writeTask(scaleBinding()))); err == nil || !strings.Contains(err.Error(), "nothing runs tools for source") {
 		t.Errorf("saving with one: %v", err)
 	}
 	in := listenTo("inside", writeTask())
@@ -180,5 +181,25 @@ func TestWhatMarmotsRunnerCannotServeIsNotOffered(t *testing.T) {
 	list, err := a.svc.ListEventSources(ctx, false)
 	if err != nil || slices.ContainsFunc(list.Sources, func(s EventSource) bool { return s.Plugin == builtinPlugin }) {
 		t.Errorf("its events are listed: %v", err)
+	}
+}
+
+func TestASourceNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
+	a := newActionHarness(t)
+	for _, c := range []struct {
+		on, starting bool
+		err          error
+		want         string
+	}{
+		{false, false, nil, "switch its tools on or connect a runner"},
+		{true, true, nil, `the runner for source "elsewhere" is starting: try again in a moment`},
+		{true, false, nil, `the runner for source "elsewhere" is not running: try again once it is back`},
+		{false, false, errors.New("no database"), "no database"},
+	} {
+		a.svc.starting = func(context.Context, string) (bool, bool, error) { return c.on, c.starting, c.err }
+		_, err := a.svc.lookupServed(t.Context(), "elsewhere", "scale")
+		if err == nil || !strings.Contains(err.Error(), c.want) || errors.Is(err, errReportUnknown) != (c.err != nil) {
+			t.Errorf("on %v, starting %v: %v", c.on, c.starting, err)
+		}
 	}
 }

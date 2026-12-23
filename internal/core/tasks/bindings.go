@@ -40,7 +40,7 @@ func (s *Service) lookupServed(ctx context.Context, source, action string) (*ser
 	}
 	served, _, err := s.triggers.ServedTools(ctx, source)
 	if errors.Is(err, pluginserve.ErrNotConnected) {
-		return nil, notServed(source)
+		return nil, s.notServed(ctx, source)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%w %q serves: %w", errReportUnknown, source, err)
@@ -51,8 +51,22 @@ func (s *Service) lookupServed(ctx context.Context, source, action string) (*ser
 // errReportUnknown is a runner's report that could not be read, which says nothing about what it serves.
 var errReportUnknown = errors.New("reading the actions source")
 
-func notServed(source string) error {
-	return fmt.Errorf("nothing runs actions for source %q: switch its tools on or connect a runner", source)
+// notServed says why nothing serves a source's tools, as far as that can be told.
+func (s *Service) notServed(ctx context.Context, source string) error {
+	var on, starting bool
+	if s.starting != nil {
+		var err error
+		if on, starting, err = s.starting(ctx, source); err != nil {
+			return fmt.Errorf("%w %q serves: %w", errReportUnknown, source, err)
+		}
+	}
+	switch {
+	case starting:
+		return fmt.Errorf("the runner for source %q is starting: try again in a moment", source)
+	case on:
+		return fmt.Errorf("the runner for source %q is not running: try again once it is back", source)
+	}
+	return fmt.Errorf("nothing runs tools for source %q: switch its tools on or connect a runner", source)
 }
 
 // pickServed finds an action in a report, or says why it cannot be used.

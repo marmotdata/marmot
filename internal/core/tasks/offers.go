@@ -132,7 +132,7 @@ func (s *Service) lookupOffered(ctx context.Context, source, action string) (*se
 	}
 	o, err := s.offered(ctx, source)
 	if errors.Is(err, ErrSourceNotServed) {
-		return nil, notServed(source)
+		return nil, s.notServed(ctx, source)
 	}
 	if err != nil {
 		return nil, err

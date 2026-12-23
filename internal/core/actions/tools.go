@@ -43,7 +43,7 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 	}
 	served, connected, err := s.deps.Hub.ServedTools(ctx, pipeline)
 	if errors.Is(err, pluginserve.ErrNotConnected) {
-		return nil, false, refused("Nothing runs tools for pipeline %q yet. Switch its tools on, or connect a runner that allows them.", pipeline)
+		return nil, false, s.notServed(ctx, pipeline)
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("reading the tools pipeline %q serves: %w", pipeline, err)
@@ -58,6 +58,24 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 		return nil, false, refused("The runner for pipeline %q does not allow tools.", pipeline)
 	}
 	return served, connected, nil
+}
+
+// notServed says why nothing serves a pipeline's tools, as far as that can be told.
+func (s *Service) notServed(ctx context.Context, pipeline string) error {
+	var on, starting bool
+	if s.deps.Starting != nil {
+		var err error
+		if on, starting, err = s.deps.Starting(ctx, pipeline); err != nil {
+			return fmt.Errorf("reading whether pipeline %q has tools on: %w", pipeline, err)
+		}
+	}
+	switch {
+	case starting:
+		return refused("The runner for pipeline %q is starting. Try again in a moment.", pipeline)
+	case on:
+		return refused("The runner for pipeline %q is not running. Try again once it is back.", pipeline)
+	}
+	return refused("Nothing runs tools for pipeline %q yet. Switch its tools on, or connect a runner that allows them.", pipeline)
 }
 
 func pick(served *pluginserve.ServedTools, connected bool, pipeline, tool string) (*servedTool, error) {

@@ -32,6 +32,7 @@ func newAgents(cfg *config.Config, deps tasks.Deps, setup *actionsSetup, runner 
 	deps.Actions = setup.service
 	if setup.hub != nil {
 		deps.Triggers = agentTriggers{served: setup.hub, runner: runner, shared: serveHub}
+		deps.Starting = runner.Starting
 		deps.AlertWatch = &tasks.AlertWatch{Reader: setup.hub, Bindings: runner}
 	}
 	deps.Ready = plugin.GetLoadState().Done()

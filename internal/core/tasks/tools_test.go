@@ -472,7 +472,7 @@ func TestBindingsAreValidatedAndNeverWiderThanTheManifest(t *testing.T) {
 		contains string
 	}{
 		"an action the source does not have": {ActionBinding{Source: servedSource, Action: "drop_cluster"}, "has no action"},
-		"a source nothing serves":            {ActionBinding{Source: "elsewhere", Action: "scale"}, "nothing runs actions for source"},
+		"a source nothing serves":            {ActionBinding{Source: "elsewhere", Action: "scale"}, "nothing runs tools for source"},
 		"approvals on a read":                {ActionBinding{Source: servedSource, Action: "workload_status", Approvals: 1}, "needs no approval"},
 		"one approval for risk 3":            {ActionBinding{Source: servedSource, Action: "delete_deployment", Approvals: 1}, "at least 2"},
 		"a value the manifest refuses":       {ActionBinding{Source: servedSource, Action: "scale", Params: map[string]ParamNarrowing{"kind": {Values: []string{"daemonset"}}}}, "values"},

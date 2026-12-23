@@ -444,3 +444,28 @@ func TestALongLineDoesNotSilenceTheOnesAfterIt(t *testing.T) {
 	assert.Contains(t, logs.String(), "still heard [redacted]")
 	assert.NotContains(t, logs.String(), "hunter2")
 }
+
+func TestWhichStatesAreStarting(t *testing.T) {
+	now := time.Now()
+	for name, c := range map[string]struct {
+		state State
+		want  bool
+	}{
+		"it has not looked yet":                    {State{Status: StatusIdle}, true},
+		"it took the lock":                         {State{Status: StatusLeading, Message: "starting"}, true},
+		"it lost its connection":                   {State{Status: StatusLeading, Message: "reconnecting"}, true},
+		"it is up and has yet to say what it runs": {State{Status: StatusLeading, Healthy: true}, true},
+		"the lock is held for now":                 {State{Status: StatusWaiting, Since: now.Add(-10 * time.Second)}, true},
+		"the lock is held for good":                {State{Status: StatusWaiting, Since: now.Add(-time.Hour)}, false},
+		"the lock could not be asked for":          {State{Status: StatusWaiting, Message: "could not ask the database for the lock", Since: now}, false},
+		"it ended":                                 {State{Status: StatusLeading, Message: "it ended unexpectedly"}, false},
+		"switched off":                             {State{Status: StatusDisabled}, false},
+		"no encryption key":                        {State{Status: StatusNeedsEncryptionKey}, false},
+		"a mistake in the policy":                  {State{Status: StatusPolicyInvalid}, false},
+		"a pooler":                                 {State{Status: StatusPooler}, false},
+		"the pipeline cannot be served":            {State{Status: StatusLeading, Message: "starting", Problems: []Problem{{Pipeline: "shop"}}}, false},
+		"another pipeline cannot be served":        {State{Status: StatusLeading, Message: "starting", Problems: []Problem{{Pipeline: "other"}}}, true},
+	} {
+		assert.Equal(t, c.want, c.state.starting("shop", now), name)
+	}
+}

@@ -768,3 +768,27 @@ func TestApproverNoticeLinksToTheChangeInPlainWords(t *testing.T) {
 	h.propose(h.request("alice", "scale"))
 	assert.Empty(t, notes.sent, "alice can approve her own and is already looking at it")
 }
+
+func TestAPipelineNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
+	h := newHarness(t)
+	h.hub.unserved = true
+	var on, starting bool
+	var fails error
+	h.deps.Starting = func(_ context.Context, name string) (bool, bool, error) {
+		assert.Equal(t, pipeline, name)
+		return on, starting, fails
+	}
+	ask := func() string {
+		t.Helper()
+		_, err := h.Propose(context.Background(), h.request("bob", "scale"))
+		require.Error(t, err)
+		return err.Error()
+	}
+	assert.Contains(t, ask(), "Switch its tools on", "its tools are off")
+	on, starting = true, true
+	assert.Equal(t, `The runner for pipeline "`+pipeline+`" is starting. Try again in a moment.`, ask())
+	starting = false
+	assert.Equal(t, `The runner for pipeline "`+pipeline+`" is not running. Try again once it is back.`, ask())
+	fails = errors.New("no database")
+	assert.NotContains(t, ask(), "Switch its tools on", "nobody can say that they are off")
+}
