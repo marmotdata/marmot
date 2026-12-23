@@ -30,14 +30,14 @@ One Role and RoleBinding in each namespace in `namespaces`, with only what the s
 | `scale` | Deployments, StatefulSets | get, list, watch, patch |
 | | HorizontalPodAutoscalers | get, list, to warn when one would override a scale |
 | `rollout_restart` | Deployments, StatefulSets, DaemonSets | get, list, watch, patch |
-| | ReplicaSets | get, list, to find the revision to restore |
+| `set_image`, off by default | Deployments, StatefulSets, DaemonSets | get, list, watch, patch |
 | `suspend_cronjob`, `resume_cronjob` | CronJobs | get, list, watch, patch |
 | `workload_status`, `pod_logs`, `recent_events` (`tools.observe`) | Pods, Events (core and `events.k8s.io`) | get, list, watch |
 | | `pods/log` | get |
 | | Deployments, StatefulSets, DaemonSets, Jobs, CronJobs | get, list |
 | Triggers (`triggers.enabled`) | Pods, Events, PersistentVolumeClaims, ReplicaSets, Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, HorizontalPodAutoscalers | get, list, watch |
 | Discovery (`discovery.enabled`) | The namespace itself | get |
-| | Services, Pods, Deployments, StatefulSets, ReplicaSets, Jobs, CronJobs | get, list |
+| | Services, Pods, Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs, CronJobs | get, list |
 
 `discovery.enabled` is off by default. Turn it on when the pipeline signs in as this ServiceAccount, since its runs read what the tools never do and fail without it.
 
@@ -56,7 +56,7 @@ A ValidatingAdmissionPolicy, bound to every namespace but matching only requests
 - creating or deleting anything, or writing through a subresource
 - changing any label
 - changing any annotation other than `marmot.io/origin` and `marmot.io/actor`, which record the run and the person behind each change
-- changing a pod template in any way other than its `kubectl.kubernetes.io/restartedAt` annotation
+- changing a pod template in any way other than its `kubectl.kubernetes.io/restartedAt` annotation and, with `tools.setImage` on, the image of one container
 - more than `maxReplicas` replicas
 - changing a CronJob's schedule, time zone or job template
 - changing a node's taints
@@ -64,9 +64,13 @@ A ValidatingAdmissionPolicy, bound to every namespace but matching only requests
 
 If the policy cannot be evaluated, the change is refused.
 
+### Changing an image
+
+With `tools.setImage` on, the policy compares the whole pod template and admits a new image for one container and nothing else. It does not judge the image: whoever may use `set_image` can run any image with the service account, Secrets and volumes of the workload it changes. Leave it off where that is too much.
+
 ### Rolling back
 
-The chart does not grant `rollout_undo`, and its admission policy refuses every pod template change except the restart annotation. A rollback restores an earlier template, and admission cannot see a Deployment's history, so it cannot tell a genuine rollback from a new image or a privileged sidecar. In a test against a real API server, a rule that only kept the pod's identity, volumes and security context fixed still let the service account add a privileged container. Roll back through Git or by hand.
+The chart does not grant `rollout_undo`, and its admission policy refuses the pod template change it makes. A rollback restores an earlier template, and admission cannot see a Deployment's history, so it cannot tell a genuine rollback from a new image or a privileged sidecar. In a test against a real API server, a rule that only kept the pod's identity, volumes and security context fixed still let the service account add a privileged container. Roll back through Git or by hand.
 
 ## Requirements
 
@@ -82,6 +86,7 @@ Kubernetes 1.30 or later, where ValidatingAdmissionPolicy is generally available
 | `namespaces` | `[]` | Namespaces tools may change; required for any namespaced verb |
 | `tools.scale` | `true` | Grant `scale` |
 | `tools.rolloutRestart` | `true` | Grant `rollout_restart` |
+| `tools.setImage` | `false` | Grant `set_image` |
 | `tools.cronJobs` | `true` | Grant `suspend_cronjob` and `resume_cronjob` |
 | `tools.cordon` | `false` | Grant `cordon` and `uncordon` |
 | `tools.observe` | `true` | Grant the reads `workload_status`, `pod_logs` and `recent_events` |

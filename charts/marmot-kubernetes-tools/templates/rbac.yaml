@@ -20,17 +20,17 @@ metadata:
   labels:
     {{- include "marmot-tools.labels" $ | nindent 4 }}
 rules:
-  {{- if or $a.scale $a.rolloutRestart }}
+  {{- if or $a.scale $a.rolloutRestart $a.setImage }}
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if or $a.scale $a.rolloutRestart }}
+  {{- if or $a.scale $a.rolloutRestart $a.setImage }}
   - apiGroups: ["apps"]
     resources: ["statefulsets"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if $a.rolloutRestart }}
+  {{- if or $a.rolloutRestart $a.setImage }}
   - apiGroups: ["apps"]
     resources: ["daemonsets"]
     verbs: ["get", "list", "watch", "patch"]
@@ -80,7 +80,7 @@ rules:
     resources: ["services", "pods"]
     verbs: ["get", "list"]
   - apiGroups: ["apps"]
-    resources: ["deployments", "statefulsets", "replicasets"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
     verbs: ["get", "list"]
   - apiGroups: ["batch"]
     resources: ["cronjobs", "jobs"]

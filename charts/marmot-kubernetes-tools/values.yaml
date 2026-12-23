@@ -19,6 +19,10 @@ tools:
   scale: true
   # rollout_restart: patch Deployments, StatefulSets and DaemonSets.
   rolloutRestart: true
+  # set_image: patch Deployments, StatefulSets and DaemonSets. Off by
+  # default, since whoever may use it decides what code runs in the
+  # namespaces, with the access of the workload it changes.
+  setImage: false
   # rollout_undo is not offered: see "Rolling back" in the README.
   # suspend_cronjob and resume_cronjob: patch CronJobs.
   cronJobs: true
@@ -46,7 +50,8 @@ triggers:
 # signs in as this ServiceAccount for its runs as well as for its tools.
 discovery:
   # get on each namespace in namespaces, and get and list in it on services,
-  # pods, Deployments, StatefulSets, ReplicaSets, Jobs and CronJobs.
+  # pods, Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs and
+  # CronJobs.
   enabled: false
 
 # Highest replica count the admission policy admits from the runner. Keep it

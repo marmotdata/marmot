@@ -25,7 +25,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{/* Whether any namespaced verb, the reads, the triggers or discovery are on, so a Role has something to grant. */}}
 {{- define "marmot-tools.namespaced" -}}
 {{- with .Values.tools -}}
-{{- if or .scale .rolloutRestart .cronJobs .observe -}}true{{- end -}}
+{{- if or .scale .rolloutRestart .setImage .cronJobs .observe -}}true{{- end -}}
 {{- end -}}
 {{- if or .Values.triggers.enabled .Values.discovery.enabled -}}true{{- end -}}
 {{- end -}}

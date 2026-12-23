@@ -44,18 +44,51 @@ spec:
       expression: object.metadata.?annotations.orValue({})
     - name: oldAnnotations
       expression: oldObject.metadata.?annotations.orValue({})
-    # The two stamps the plugin writes on everything it changes.
+    # The two stamps the plugin writes on everything it changes, and the
+    # count the API server itself keeps of a DaemonSet's template changes.
     - name: stamps
-      expression: "['marmot.io/origin', 'marmot.io/actor']"
+      expression: >-
+        ['marmot.io/origin', 'marmot.io/actor'] +
+        (variables.resource == 'daemonsets' ? ['deprecated.daemonset.template.generation'] : [])
     - name: templateAnnotations
       expression: object.spec.template.metadata.?annotations.orValue({})
     - name: oldTemplateAnnotations
       expression: oldObject.spec.template.metadata.?annotations.orValue({})
-    # Everything in the pod template except the restartedAt stamp that
-    # rollout_restart writes is as it was.
+    {{- if .Values.tools.setImage }}
+    # As dyn, an object is walked key by key, so a field this policy has never
+    # heard of is compared too.
+    - name: podSpec
+      expression: dyn(object.spec.template.spec)
+    - name: oldPodSpec
+      expression: dyn(oldObject.spec.template.spec)
+    - name: containers
+      expression: >-
+        variables.podSpec.containers + (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+    - name: oldContainers
+      expression: >-
+        variables.oldPodSpec.containers + (has(variables.oldPodSpec.initContainers) ? variables.oldPodSpec.initContainers : [])
+    # The pod spec is as it was except for the image of one container, which
+    # set_image writes. Container names are unique across both lists, and
+    # each list keeps its names in their order.
+    - name: podSpecUnchanged
+      expression: >-
+        variables.podSpec.all(k, k in ['containers', 'initContainers'] ||
+          (k in variables.oldPodSpec && variables.oldPodSpec[k] == variables.podSpec[k])) &&
+        variables.oldPodSpec.all(k, k in variables.podSpec) &&
+        variables.podSpec.containers.map(c, c.name) == variables.oldPodSpec.containers.map(c, c.name) &&
+        variables.containers.map(c, c.name) == variables.oldContainers.map(c, c.name) &&
+        variables.containers.all(c, variables.oldContainers.exists(o, o.name == c.name &&
+          c.all(k, k == 'image' || (k in o && o[k] == c[k])) && o.all(k, k in c))) &&
+        variables.containers.filter(c, variables.oldContainers.exists(o, o.name == c.name && o.image != c.image)).size() <= 1
+    {{- else }}
+    - name: podSpecUnchanged
+      expression: object.spec.template.spec == oldObject.spec.template.spec
+    {{- end }}
+    # Everything in the pod template except what the granted tools write,
+    # such as the restartedAt stamp of rollout_restart, is as it was.
     - name: templateUnchanged
       expression: >-
-        object.spec.template.spec == oldObject.spec.template.spec &&
+        variables.podSpecUnchanged &&
         object.spec.template.metadata.?labels.orValue({}) == oldObject.spec.template.metadata.?labels.orValue({}) &&
         variables.templateAnnotations.all(k, k == 'kubectl.kubernetes.io/restartedAt' ||
           (k in variables.oldTemplateAnnotations && variables.oldTemplateAnnotations[k] == variables.templateAnnotations[k])) &&
@@ -78,7 +111,7 @@ spec:
       message: The Marmot runner may only change the marmot.io/origin and marmot.io/actor annotations.
     - expression: >-
         request.operation != 'UPDATE' || !variables.workload || variables.templateUnchanged
-      message: The Marmot runner may only change a pod template's kubectl.kubernetes.io/restartedAt annotation.
+      message: The Marmot runner may only change a pod template's kubectl.kubernetes.io/restartedAt annotation{{ if .Values.tools.setImage }} and the image of one container{{ end }}.
     - expression: >-
         request.operation != 'UPDATE' || !(variables.resource in ['deployments', 'statefulsets']) ||
         object.spec.?replicas.orValue(1) <= {{ int .Values.maxReplicas }}
