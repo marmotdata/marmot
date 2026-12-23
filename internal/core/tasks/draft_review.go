@@ -94,6 +94,7 @@ func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p 
 	}
 	unclear := p.When.Type == whenUnclear
 	if c.keep != nil {
+		c.keep.when = c.keep.when || c.movedTo(Trigger{Type: p.When.Type, On: p.When.Event})
 		p = c.keep.proposal(c, p)
 	}
 	d := c.check(p, description)
@@ -325,11 +326,15 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			"The description names #%s, but the draft does not post there.", channel)
 	}
 
-	// A source the person named is one the task uses
+	// A source the person named is one the task uses, but for the one it no longer waits for
+	var left []string
+	if c.movedTo(d.Trigger) {
+		left = startNames(c.keep.current.Trigger)
+	}
 	for _, src := range c.Sources {
 		name := strings.ToLower(src.Name)
 		// One that can be queried needs no tool of its own
-		if len([]rune(name)) < 4 || !containsWord(said, name) || slices.Contains(c.CanQuery, src.Name) || boundOn(func(s, _ string) bool { return s == src.Name }) ||
+		if len([]rune(name)) < 4 || !containsWord(said, name) || slices.Contains(c.CanQuery, src.Name) || slices.Contains(left, src.Name) || boundOn(func(s, _ string) bool { return s == src.Name }) ||
 			(d.Trigger.On != nil && slices.ContainsFunc(append(slices.Clone(d.Trigger.On.Sources), d.Trigger.On.Filter.Pipelines...), func(s string) bool { return strings.EqualFold(s, src.Name) })) {
 			continue
 		}

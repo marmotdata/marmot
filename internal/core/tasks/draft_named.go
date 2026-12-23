@@ -355,11 +355,21 @@ func (n *namedStart) other() string {
 // startIssues checks that the draft starts on what the person named. One that would never hear it goes back with the trigger that does.
 func (c *draftCatalogue) startIssues(tr Trigger) []draftIssue {
 	n := c.namedAsStart()
+	moved := c.movedTo(tr)
+	if n == nil && moved {
+		return nil
+	}
 	if n == nil {
 		return c.unknownStart(tr)
 	}
 	issue := func(code, fix, format string, args ...any) []draftIssue {
 		return []draftIssue{{Code: code, Note: sanitizeLine(truncate(fmt.Sprintf(format, args...), draftNoteRunes)), Fix: sanitizeLine(truncate(fix, draftFixRunes))}}
+	}
+	if moved {
+		if insteadWords.MatchString(c.said) {
+			return nil
+		}
+		return issue("event_moved", "", "It starts on %s now and no longer on %s. Change it under When if you only meant to mention it.", andList(startNames(tr)), n.whatIs())
 	}
 	if c.hears(tr, n) {
 		if len(n.pipelines) == 1 && n.job != nil && !c.speaksOf(tr.On, n.rest) {
@@ -387,6 +397,28 @@ func (c *draftCatalogue) startIssues(tr Trigger) []draftIssue {
 	raw, _ := json.Marshal(proposedWhenJSON{Type: TriggerEvent, Event: right})
 	return issue(codeCannotHear, fmt.Sprintf("What the description says starts the task is %s, and the draft's when never hears it. Set when to %s, and take out the instructions, steps and tools that are for something else.", n.whatIs(), raw),
 		"The description says it starts on %s, which this agent would never hear. Set it under When.", n.whatIs())
+}
+
+// startNames are the pipelines and sources a trigger waits for by name.
+func startNames(tr Trigger) []string {
+	if tr.On == nil {
+		return nil
+	}
+	return append(slices.Clone(tr.On.Sources), tr.On.Filter.Pipelines...)
+}
+
+// insteadWords are how a person says that an agent should wait for something else.
+var insteadWords = regexp.MustCompile(`\b(?:instead|rather than|watch|switch|swap|change|move|listen|wait|follow|no longer|(?:start|run)s? (?:it )?(?:on|when|after))\b`)
+
+// movedTo reports whether a changed agent waits for what the new words name and the old ones did not: "watch orders-load instead" stands beside the sentence that named the pipeline it watched before.
+func (c *draftCatalogue) movedTo(tr Trigger) bool {
+	if c.keep == nil || tr.Type != TriggerEvent {
+		return false
+	}
+	names, was := startNames(tr), strings.ToLower(c.keep.current.Prompt)
+	return len(names) > 0 && !slices.ContainsFunc(names, func(name string) bool {
+		return findName(c.said, name) == nil || findName(was, name) != nil
+	})
 }
 
 // proposedWhenJSON is a trigger as propose_task takes it.
