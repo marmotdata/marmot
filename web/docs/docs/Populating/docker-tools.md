@@ -42,7 +42,7 @@ Select **Edit pipeline**, open **Tools** under **Configure** and add containers 
 </Step>
 <Step title="Switch the tools on">
 
-On the **Tools** tab, switch on **Restart a container**, **Stop a container** and **Start a container**. Starting undoes stopping, so undo needs both.
+On the **Tools** tab, switch on **Restart a container**, **Stop a container** and **Start a container**. Starting undoes stopping, so undo needs both. Restarting also starts a container that is stopped.
 
 </Step>
 <Step title="Ask for a change">

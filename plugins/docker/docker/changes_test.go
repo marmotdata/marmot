@@ -290,3 +290,24 @@ func TestAFilterThatOnlyReadsRefusesAtThePlan(t *testing.T) {
 		assert.NotContains(t, err.Error(), canary)
 	}
 }
+
+// An agent that has only this one tool can help a container that stopped too.
+func TestRestartOfAStoppedContainerStartsIt(t *testing.T) {
+	quickly(t)
+	f := home(t)
+	running, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	require.NoError(t, err)
+	f.containers[2]["State"].(obj)["Status"] = "exited"
+	plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	require.NoError(t, err)
+	assert.Equal(t, "vpn is stopped; this starts it", plan.Summary)
+	assert.Empty(t, plan.Warnings, "nobody loses a network that is not there")
+	assert.JSONEq(t, `{"state":"exited"}`, string(plan.Before))
+
+	_, err = run(t, f, toolRestart, "vpn", running.Precondition)
+	assert.ErrorContains(t, err, errStale.Error(), "what was approved was a restart of a running one")
+	res, err := run(t, f, toolRestart, "vpn", plan.Precondition)
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary, "vpn runs")
+	assert.Equal(t, []string{"/containers/c3/restart"}, f.posts)
+}

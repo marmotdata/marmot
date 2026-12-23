@@ -50,7 +50,7 @@ var verbs = map[string]struct {
 	call, title string
 	from        []string
 }{
-	toolRestart: {"restart", "Restart", []string{"running", "restarting", "paused"}},
+	toolRestart: {"restart", "Restart", []string{"running", "restarting", "paused", "exited", "created"}},
 	toolStop:    {"stop", "Stop", []string{"running", "restarting", "paused"}},
 	toolStart:   {"start", "Start", []string{"exited", "created"}},
 }
@@ -123,14 +123,19 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 		return nil, err
 	}
 
-	warnings, dependants := consequences(req.Tool, target, all)
+	// A restart of a container that is down only starts it, so nobody loses anything and the card says what it does.
+	summary, effect := verb.title+" "+target.Name, req.Tool
+	if req.Tool == toolRestart && slices.Contains(verbs[toolStart].from, target.State.Status) {
+		summary, effect = target.Name+" is stopped; this starts it", toolStart
+	}
+	warnings, dependants := consequences(effect, target, all)
 	after := "running"
 	if req.Tool == toolStop {
 		after = "exited"
 	}
 	return &change{target: target, call: verb.call, plan: pluginsdk.ToolPlan{
 		Target: "container/" + target.Name, TargetKind: kindContainer,
-		Summary: verb.title + " " + target.Name,
+		Summary: summary,
 		Before:  state(target.State.Status), After: state(after),
 		Diff:         fmt.Sprintf("- state: %s\n+ state: %s\n", target.State.Status, after),
 		Precondition: fingerprint(req.Tool, target, dependants), Warnings: warnings,

@@ -49,7 +49,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 			"Returns one sample of a running container's processor and memory use, the bytes it moved over the network and disk since it started, and its number of processes. Memory is left out where the host does not measure it. It takes about two seconds."),
 		{
 			Name: toolRestart, Version: 1, Title: "Restart a container",
-			Description: "Stops a running container and starts it again with the same settings, then watches for up to half a minute whether it runs and is healthy. The plan names the containers that depend on it.",
+			Description: "Stops a running container and starts it again with the same settings, or starts one that is stopped, then watches for up to half a minute whether it runs and is healthy. The plan names the containers that depend on it.",
 			Targets:     []pluginsdk.TargetKind{kindContainer}, Params: []pluginsdk.ToolParam{containerParam},
 			Reversibility: pluginsdk.ReversibilitySelfHealing, Risk: pluginsdk.RiskBounded,
 		},
