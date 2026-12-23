@@ -1,8 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import { GENERIC_WEBHOOK } from './api.ts';
-import type { AgentApprover, AgentProposal, ServedActions } from './api.ts';
-import type { Change } from '#lib/changes/api.ts';
-import { phaseOf, pillOf, type Pill } from '#lib/changes/view.ts';
+import type { AgentApprover, ServedActions } from './api.ts';
 
 // Words for agents that act: risk, reversibility, proposal states and the action log, said the way a person would. Values the server adds later and this file does not know are shown as the server sent them.
 
@@ -25,13 +23,6 @@ export function alertAuthWords(provider: string | undefined): string {
 		default:
 			return '';
 	}
-}
-
-/** A change's state in the same words as its own page. */
-export function proposalPill(p: Pick<AgentProposal, 'status' | 'outcome_unknown'>): Pill {
-	return pillOf(phaseOf({ ...p, can: { approve: { allowed: false } } } as Change), {
-		approvals: []
-	});
 }
 
 /** The counts a change's approvals can be set to, from its least. */

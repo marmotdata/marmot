@@ -1,6 +1,6 @@
 import { fetchApi } from '#lib/api.ts';
 import type { Asset } from '#lib/assets/types.ts';
-import { listPipelineTools, type Option } from '#lib/changes/api.ts';
+import { listPipelineTools, type Change, type Option } from '#lib/changes/api.ts';
 import { ApiError, parseApiError, throwApiError } from '#lib/stores/toast.ts';
 
 // Every shape and call of the Agents pages, in one place. The console and the docs say agents; the API keeps its first name, so routes are /api/v1/tasks, /task-runs, /task-proposals, /task-event-sources and /task-alert-sources and its fields say task_id and task_name. Fields the server only returns are optional because Go leaves out empty ones.
@@ -638,38 +638,8 @@ export type ProposalStatus =
 	| 'refused'
 	| 'undone';
 
-export interface ProposalApproval {
-	user_id: string;
-	username: string;
-	authenticated_at: string;
-	approved_at: string;
-}
-
-/** One change an agent proposed, as these pages list it. The change's own page shows the rest and takes the decisions. */
-export interface AgentProposal {
-	id: string;
-	task_id?: string;
-	run_id?: string;
-	source: string;
-	action: string;
-	summary: string;
-	status: ProposalStatus;
-	/** It may have run and nobody can say. */
-	outcome_unknown: boolean;
-	/** Whether the person looking may approve it now. */
-	can_approve: boolean;
-	approvals_required: number;
-	/** Who it waits on; empty is the pipeline's owner or an administrator. */
-	approvers?: AgentApprover[];
-	approvals: ProposalApproval[];
-	proposed_at: string;
-	expires_at: string;
-	approval_expires_at?: string;
-	decided_by?: string;
-	decided_at?: string;
-	executed_at?: string;
-	finished_at?: string;
-}
+/** One change an agent asked for: the change as its own page has it, with what the person looking may do about it. */
+export type AgentProposal = Change & { task_id?: string; run_id?: string };
 
 /** A proposal as the overview lists it, for the rail. */
 export interface WaitingProposal {

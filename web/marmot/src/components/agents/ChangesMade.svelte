@@ -3,12 +3,11 @@
 	import type { MmPageChangeDetail } from '@marmotdata/elements/classes/pagination.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ApiError } from '#lib/stores/toast.ts';
-	import { actorName, visible } from '#lib/changes/view.ts';
+	import { actorName, phaseOf, pillOf, visible } from '#lib/changes/view.ts';
 	import { listProposals } from '#lib/agents/api.ts';
 	import { changeHref } from '#lib/agents/links.ts';
 	import { opensRow } from '#lib/agents/rowClick.ts';
 	import { dayAt } from '#lib/agents/rows.ts';
-	import { proposalPill } from '#lib/agents/tools.ts';
 	import type { AgentProposal, ProposalStatus } from '#lib/agents/api.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
@@ -75,7 +74,9 @@
 	// Who let it through, or why nobody did
 	function who(p: AgentProposal): string {
 		if (p.status === 'rejected' && p.decided_by)
-			return m.agents_rejected_by({ name: actorName(p.decided_by) });
+			return p.cancelled
+				? m.changes_cancelled_by({ name: actorName(p.decided_by) })
+				: m.agents_rejected_by({ name: actorName(p.decided_by) });
 		if (p.approvals.length)
 			return m.agents_approved_by({ names: p.approvals.map((a) => a.username).join(', ') });
 		if (p.approvals_required === 0) return m.agents_no_approval_needed();
@@ -106,7 +107,7 @@
 			<div class="mm-stack" style="--mm-gap: var(--space-3)">
 				<mm-list aria-label={m.agents_changes_made()}>
 					{#each changes as change (change.id)}
-						{@const pill = proposalPill(change)}
+						{@const pill = pillOf(phaseOf(change), change)}
 						<mm-list-item href={changeHref(change.id)} secondary={line(change)}>
 							{visible(change.summary)}
 							<mm-status-pill slot="end" status={pill.status} icon={pill.icon} use:opensRow>

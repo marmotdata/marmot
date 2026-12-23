@@ -36,7 +36,8 @@
 	} from '#lib/agents/api.ts';
 	import AgentCreateFlow from '#components/agents/AgentCreateFlow.svelte';
 	import AgentList from '#components/agents/AgentList.svelte';
-	import AgentNeedsYou, { byUrgency, waitingItem } from '#components/agents/AgentNeedsYou.svelte';
+	import { byUrgency, waitingItem } from '#lib/agents/waiting.ts';
+	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
 	import NoModel from '#components/agents/NoModel.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 

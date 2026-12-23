@@ -20,7 +20,8 @@
 	import RunResult from '#components/agents/RunResult.svelte';
 	import RunSteps from '#components/agents/RunSteps.svelte';
 	import RunStart from '#components/agents/RunStart.svelte';
-	import AgentNeedsYou, { byUrgency, proposalItem } from '#components/agents/AgentNeedsYou.svelte';
+	import { byUrgency, proposalItem } from '#lib/agents/waiting.ts';
+	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import AskMarmot from '#components/agents/AskMarmot.svelte';

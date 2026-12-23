@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import type { Agent, TriggerDetail } from './api.ts';
+import type { Agent, AgentProposal, TriggerDetail } from './api.ts';
 
 // These modules reach the API client, which needs the app's router and leaves file extensions to the bundler; node has neither, and no test here sends a request
 const stub = (code: string) => ({ url: `data:text/javascript,${code}`, shortCircuit: true });
@@ -14,7 +14,14 @@ registerHooks({
 				'export const resolve=(p)=>p;export const goto=()=>{};export const browser=false;'
 			);
 		if (specifier.endsWith('/models/api.ts'))
-			return stub('export const listModels=()=>[];export const getModelDefaults=()=>({});');
+			return stub(
+				'export const listModels=()=>({models:[]});export const getModelDefaults=()=>({});'
+			);
+		// It reads the ready-made agents, whose schema checks node cannot strip the types of
+		if (specifier.endsWith('/rows.ts'))
+			return stub(
+				"export const dayAt=()=>'';export const expiresLine=()=>'';export const waitingSub=()=>'';"
+			);
 		try {
 			return next(specifier, context);
 		} catch (err) {
@@ -32,7 +39,7 @@ const { isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
 const { costWords } = await import('./cost.ts');
 const { draftRefusal } = await import('./redraft.ts');
-const { proposalPill } = await import('./tools.ts');
+const { proposalItem } = await import('./waiting.ts');
 const { shortTools } = await import('./steps.ts');
 const { startEvents } = await import('./trigger.ts');
 
@@ -114,11 +121,28 @@ test('a takeover names who loses the agent and whose access it gets', () => {
 	assert.match(kept, /reporter/);
 });
 
-test('a change whose outcome nobody knows does not read as failed', () => {
-	const unknown = proposalPill({ status: 'failed', outcome_unknown: true });
-	const failed = proposalPill({ status: 'failed', outcome_unknown: false });
-	assert.notEqual(unknown.label, failed.label);
-	assert.notEqual(unknown.tone, 'success');
+test('a waiting change says why nobody can approve it, before who would', () => {
+	const change = {
+		id: 'c1',
+		summary: 'Pause orders_daily',
+		status: 'pending',
+		approvals: [],
+		approvals_required: 2,
+		approvers: [],
+		proposed_at: new Date().toISOString(),
+		expires_at: new Date(Date.now() + 3_600_000).toISOString()
+	};
+	const can = (code: string, reason: string) => ({ approve: { allowed: false, code, reason } });
+	const held = proposalItem(
+		{ ...change, can: can('paused', 'The agent is paused.') } as unknown as AgentProposal,
+		'run'
+	);
+	assert.equal(held.sub, 'The agent is paused.');
+	const others = proposalItem(
+		{ ...change, can: can('not_allowed', 'You may not approve this.') } as unknown as AgentProposal,
+		'run'
+	);
+	assert.match(others.sub, /0 of 2/);
 });
 
 test('a draft refusal the person can act on is said, anything else is not', () => {

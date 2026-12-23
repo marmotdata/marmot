@@ -1,0 +1,65 @@
+import { m } from '#lib/paraglide/messages.js';
+import { formatAhead } from './format.ts';
+import { dayAt, expiresLine, waitingSub } from './rows.ts';
+import { approverNames } from './tools.ts';
+import type { AgentProposal, WaitingProposal } from './api.ts';
+import { changeHref } from './links.ts';
+import { phaseOf, visible } from '#lib/changes/view.ts';
+
+/** A change waiting for approval. */
+export interface NeedsItem {
+	key: string;
+	href: string;
+	what: string;
+	sub: string;
+	end: string;
+	/** Sooner sorts first: when a change expires. */
+	urgency: number;
+}
+
+const LATER = Number.MAX_SAFE_INTEGER;
+
+function expiry(p: { expires_at: string; approval_expires_at?: string }): number {
+	const t = new Date(p.approval_expires_at || p.expires_at).getTime();
+	return Number.isNaN(t) ? LATER - 1 : t;
+}
+
+/** A change waiting for the viewer, from the Agents overview. */
+export function waitingItem(p: WaitingProposal): NeedsItem {
+	return {
+		key: `p-${p.id}`,
+		href: changeHref(p.id),
+		what: visible(p.summary),
+		sub: waitingSub(p),
+		end: m.agents_expires_when({ when: formatAhead(p.expires_at) }),
+		urgency: expiry(p)
+	};
+}
+
+/** A change an agent or one of its runs proposed, on that agent's or run's page. */
+export function proposalItem(p: AgentProposal, from: 'agent' | 'run'): NeedsItem {
+	const parts: string[] = [];
+	if (from === 'agent') parts.push(m.agents_needs_from_run({ when: dayAt(p.proposed_at) }));
+	// Nobody can approve it for now, such as while the agent is paused, and that matters more than who will
+	if (phaseOf(p) === 'held') parts.push(visible(p.can.approve.reason ?? ''));
+	else if (p.approvals_required > 1)
+		parts.push(m.agents_approvals_of({ have: p.approvals.length, need: p.approvals_required }));
+	else if (p.approvers?.length)
+		parts.push(m.agents_waiting_on_names({ names: approverNames(p.approvers) }));
+	return {
+		key: `p-${p.id}`,
+		href: changeHref(p.id),
+		what: visible(p.summary),
+		sub: parts.join('. '),
+		end: expiresLine(p),
+		urgency: expiry(p)
+	};
+}
+
+/** Most urgent first, by when they expire. */
+export function byUrgency(items: NeedsItem[]): NeedsItem[] {
+	return items
+		.map((item, index) => ({ item, index }))
+		.sort((a, b) => a.item.urgency - b.item.urgency || a.index - b.index)
+		.map(({ item }) => item);
+}

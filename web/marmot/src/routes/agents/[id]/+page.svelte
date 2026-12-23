@@ -29,7 +29,8 @@
 	import OutcomeBadge from '#components/agents/OutcomeBadge.svelte';
 	import RunHistory from '#components/agents/RunHistory.svelte';
 	import AgentLogos from '#components/agents/AgentLogos.svelte';
-	import AgentNeedsYou, { byUrgency, proposalItem } from '#components/agents/AgentNeedsYou.svelte';
+	import { byUrgency, proposalItem } from '#lib/agents/waiting.ts';
+	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 	import AgentSetup from '#components/agents/AgentSetup.svelte';
 	import AskMarmot from '#components/agents/AskMarmot.svelte';
@@ -71,13 +72,13 @@
 		].filter(Boolean);
 	});
 	let needs = $derived(byUrgency(waiting.map((p) => proposalItem(p, 'agent'))));
-	// Why a button is off, once each: running and resuming usually share a reason
+	// Why a button is off, once each. That the agent is paused is said below when there is a reason for it.
 	let refusals = $derived(
 		agent
 			? [
 					...new Set(
 						[agent.can.change, agent.can.run]
-							.filter((o) => !o.allowed && o.reason)
+							.filter((o) => !o.allowed && o.reason && !(o.code === 'paused' && pausedReason))
 							.map((o) => o.reason as string)
 					)
 				]
