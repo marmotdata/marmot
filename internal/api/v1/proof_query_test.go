@@ -142,6 +142,27 @@ func proveQuery(t *testing.T, p *proof) {
 		p.check(t, goesThrough, canary)
 		assert.Empty(t, p.local.Find(canary))
 	})
+	t.Run("an address in what the catalogue says of the table it read", func(t *testing.T) {
+		p.setRule(t, modelconn.SensitiveData{})
+		for column, update := range map[string]string{
+			"words":   `UPDATE assets SET user_description = $1 WHERE mrn = $2`,
+			"comment": `UPDATE assets SET user_description = 'Packed by hand.', metadata = jsonb_build_object('comment', $1::text) WHERE mrn = $2`,
+		} {
+			mrn, word, address := p.catalogued(t, "crates_"+column[:1]), newCanary(), newCanary()
+			_, err := p.db.Exec(t.Context(), update, "Ask "+address+"@example.com before use. "+word, mrn)
+			require.NoError(t, err)
+			c.calling("call_api", api("getAssetsQualifiedNameQualifiedName", map[string]string{"name": mrn}, nil))
+			h := c.say(t, c.queryAsker(t), "", person("look it up"), nil)
+			require.Equal(t, "done", h.status, "%v", h.errors)
+			assert.Empty(t, p.external.Find(address), "%s: read from the catalogue", column)
+			house.canary, house.plan, house.fails = "x", &pluginsdk.QueryPlan{ReferencedMRNs: []string{mrn}}, false
+			c.calling("query_data", map[string]any{"source": "warehouse", "statement": "SELECT note FROM crates_" + column[:1]})
+			words := len(p.external.Find(word))
+			c.say(t, c.queryAsker(t), "", person("look it up"), nil)
+			assert.Greater(t, len(p.external.Find(word))+len(p.local.Find(word)), words, "%s: the note never arrived", column)
+			assert.Empty(t, p.external.Find(address), "%s: read beside a query's result", column)
+		}
+	})
 	t.Run("the query history, with an address in the SQL and a query that failed", func(t *testing.T) {
 		who, word, address, failure := c.queryAsker(t), newCanary(), newCanary(), newCanary()
 		house.canary, house.plan, house.fails = "x", &pluginsdk.QueryPlan{ReferencedMRNs: []string{open}}, false

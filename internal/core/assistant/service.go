@@ -2158,6 +2158,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				left := maxWordSearches - rows.wordSearches
 				text, partial = anyWord(ctx, cat, input, text, &left)
 				rows.wordSearches = maxWordSearches - left
+				from = withAddresses(ctx, from, text)
 			}
 			if total, _, ok := searchTotal(structured); partial || (ok && total > 0) {
 				rows.found = true
