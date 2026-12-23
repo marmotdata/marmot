@@ -31,6 +31,7 @@ type frame struct {
 	Tier3Approvals   int        `json:"tier3_approvals"`
 	Audit            auditFrame `json:"audit"`
 	AllowedFilePaths []string   `json:"allowed_file_paths"`
+	DeniedFilePath   string     `json:"denied_file_path"`
 	// PluginsDir and PluginCacheDir are the server's. The child is not handed the MARMOT_ variables that set them.
 	PluginsDir     string `json:"plugins_dir"`
 	PluginCacheDir string `json:"plugin_cache_dir"`

@@ -11,7 +11,7 @@ import (
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
-// OwnAddresses are the endpoints of this Marmot that no community plugin reaches, from its configuration: the database, the search backend, the address it listens on and its public root URL, as host:port, and the ports of its API and metrics, refused on every address of this machine. A database reached over a Unix socket gives the socket's directory instead, in dirs.
+// OwnAddresses are the endpoints of this Marmot that no community plugin reaches, from its configuration: the database, the search backend, the address it listens on and its public root URL, as host:port, and the ports of its API and metrics, refused on every address of this machine. A database reached over a Unix socket gives the socket's directory instead, in dirs, which also holds the encryption key file.
 func OwnAddresses(c *config.Config) (endpoints []string, ports []int, dirs []string) {
 	if c == nil {
 		return nil, nil, nil
@@ -30,6 +30,11 @@ func OwnAddresses(c *config.Config) (endpoints []string, ports []int, dirs []str
 		dirs = append(dirs, filepath.Clean(host))
 	} else {
 		add(host, c.Database.Port)
+	}
+	if file := c.Server.EncryptionKeyFile; file != "" {
+		if abs, err := filepath.Abs(file); err == nil {
+			dirs = append(dirs, abs)
+		}
 	}
 	if es := c.Search.Elasticsearch; es != nil {
 		for _, address := range es.Addresses {

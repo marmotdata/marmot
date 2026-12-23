@@ -34,6 +34,10 @@ func TestOwnAddressesComeFromTheConfig(t *testing.T) {
 	endpoints, _, dirs = approvals.OwnAddresses(c)
 	assert.NotContains(t, endpoints, "/var/run/postgresql:5432")
 	assert.Equal(t, []string{"/var/run/postgresql"}, dirs)
+
+	c.Server.EncryptionKeyFile = "/var/lib/marmot/encryption.key"
+	_, _, dirs = approvals.OwnAddresses(c)
+	assert.Equal(t, []string{"/var/run/postgresql", "/var/lib/marmot/encryption.key"}, dirs)
 }
 
 // fixedResolver answers every name with one address.

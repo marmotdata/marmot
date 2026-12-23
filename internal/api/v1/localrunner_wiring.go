@@ -49,6 +49,7 @@ func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.
 		OpenOnEveryReplica: s.reachesReplicas(),
 		Dir:                filepath.Dir(plugin.CacheDir()),
 		AllowedFilePaths:   cfg.Plugins.AllowedFilePaths,
+		DeniedFilePath:     cfg.Server.EncryptionKeyFile,
 	})
 	return s
 }

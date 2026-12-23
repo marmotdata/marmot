@@ -36,6 +36,8 @@ type Policy struct {
 	// Allowed are files or directories an admin mounted for plugins
 	// (plugins.allowed_file_paths). Any file setting may name them.
 	Allowed []string
+	// Denied is a file no setting may name, nor a directory it is in, even under a broader allowed path: the server's encryption key file. Empty for none.
+	Denied string
 }
 
 // CheckConfig checks every file setting in config against the policy,
@@ -116,6 +118,12 @@ func (p Policy) CheckPath(value string) error {
 	}
 	if match == "" {
 		return fmt.Errorf("%w: ask an admin to add it to plugins.allowed_file_paths", ErrNotAllowed)
+	}
+	if p.Denied != "" {
+		_, denied, err := resolve(p.Denied)
+		if err != nil || within(denied, resolved) {
+			return fmt.Errorf("%w: it is or holds the server's encryption key file", ErrNotAllowed)
+		}
 	}
 	// A denied directory counts as written and resolved, and the allowed path
 	// lies inside it if it lies inside either: on Alpine /var/run is a

@@ -79,7 +79,7 @@ func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func
 func (f *frame) applySettings() {
 	plugin.TiePluginsToProcess()
 	plugin.UseDirs(f.PluginsDir, f.PluginCacheDir)
-	plugin.SetFileGuard(pluginfiles.Policy{Allowed: f.AllowedFilePaths}.CheckConfig)
+	plugin.SetFileGuard(pluginfiles.Policy{Allowed: f.AllowedFilePaths, Denied: f.DeniedFilePath}.CheckConfig)
 }
 
 func serveFrame(ctx context.Context, cutOff <-chan struct{}, f *frame, reports *reporter, newHost func() (ToolHost, pluginserve.Querier, func())) error {

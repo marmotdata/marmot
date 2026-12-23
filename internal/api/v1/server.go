@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -240,6 +241,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		}
 	}
 	if err := authService.PrepareSigningKey(context.Background(), authRepo, signingKeyEnc); err != nil {
+		if errors.Is(err, authService.ErrSigningKeyUnreadable) {
+			log.Fatal().Err(err).Msg("This database was used with another encryption key. Put that key back in server.encryption_key or server.encryption_key_file. If it is lost, see https://marmotdata.io/docs/Configure#session-signing-key")
+		}
 		log.Fatal().Err(err).Msg("Failed to prepare the session signing key")
 	}
 	// Signed-out tokens are refused before they expire rather than only being forgotten by the browser
@@ -378,6 +382,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Then set it via:")
 			fmt.Fprintln(os.Stderr, "  export MARMOT_SERVER_ENCRYPTION_KEY=\"your-generated-key\"")
+			fmt.Fprintln(os.Stderr, "")
+			fmt.Fprintln(os.Stderr, "Or have Marmot make a key and keep it in a file:")
+			fmt.Fprintln(os.Stderr, "  export MARMOT_SERVER_ENCRYPTION_KEY_FILE=/path/to/encryption.key")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Or to run WITHOUT encryption (NOT RECOMMENDED):")
 			fmt.Fprintln(os.Stderr, "  export MARMOT_SERVER_ALLOW_UNENCRYPTED=true")

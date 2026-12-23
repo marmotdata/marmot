@@ -81,8 +81,10 @@ type Config struct {
 		RootURL               string            `mapstructure:"root_url"`
 		CustomResponseHeaders map[string]string `mapstructure:"custom_response_headers"`
 		EncryptionKey         string            `mapstructure:"encryption_key"`
-		AllowUnencrypted      bool              `mapstructure:"allow_unencrypted"`
-		TLS                   *ServerTLSConfig  `mapstructure:"tls"`
+		// EncryptionKeyFile is a file holding the encryption key, which Marmot makes on first start. The server reads it into EncryptionKey once the database is up.
+		EncryptionKeyFile string           `mapstructure:"encryption_key_file"`
+		AllowUnencrypted  bool             `mapstructure:"allow_unencrypted"`
+		TLS               *ServerTLSConfig `mapstructure:"tls"`
 		// MaxRequestBodyBytes is the most a request body may carry on any route without a limit of its own; zero means DefaultMaxRequestBodyBytes.
 		MaxRequestBodyBytes int64 `mapstructure:"max_request_body_bytes"`
 		// MaxIngestBodyBytes is the most an ingestion run's batch may carry, which is larger because a run sends every asset it found in one request; zero means DefaultMaxIngestBodyBytes.
@@ -489,6 +491,7 @@ func loadConfig(configPath string) error {
 
 	v.BindEnv("server.root_url")
 	v.BindEnv("server.encryption_key")
+	v.BindEnv("server.encryption_key_file")
 	v.BindEnv("server.allow_unencrypted")
 	v.BindEnv("server.tls.cert_path")
 	v.BindEnv("server.tls.key_path")
@@ -889,7 +892,10 @@ func validate(cfg *Config) error {
 	if cfg.Auth.TOTP.Required && !cfg.Auth.TOTP.Enabled {
 		return fmt.Errorf("auth.totp.required requires auth.totp.enabled")
 	}
-	if cfg.Auth.TOTP.Required && cfg.Server.EncryptionKey == "" {
+	if cfg.Server.EncryptionKey != "" && cfg.Server.EncryptionKeyFile != "" {
+		return fmt.Errorf("server.encryption_key and server.encryption_key_file are both set: keep the one that holds the key this Marmot already uses and remove the other")
+	}
+	if cfg.Auth.TOTP.Required && cfg.Server.EncryptionKey == "" && cfg.Server.EncryptionKeyFile == "" {
 		return fmt.Errorf("auth.totp.required requires server.encryption_key")
 	}
 	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {

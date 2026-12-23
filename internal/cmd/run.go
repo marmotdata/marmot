@@ -144,6 +144,9 @@ func runMarmot(_ *cobra.Command) error {
 		return fmt.Errorf("Failed to initialize database: %v", err)
 	}
 	defer closeDatabase(db)
+	if err := useEncryptionKeyFile(ctx, cfg, db); err != nil {
+		return err
+	}
 
 	// Telemetry
 	if cfg.Telemetry.Enabled {

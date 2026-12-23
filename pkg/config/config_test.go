@@ -403,3 +403,21 @@ func TestBuildDirectDSN(t *testing.T) {
 		t.Fatalf("the ordinary dsn reaches %q (%v)", parsed.Host, err)
 	}
 }
+
+func TestLoadConfig_EncryptionKeyFile(t *testing.T) {
+	t.Setenv("MARMOT_SERVER_ENCRYPTION_KEY_FILE", "/var/lib/marmot/encryption.key")
+	t.Setenv("MARMOT_AUTH_TOTP_ENABLED", "true")
+	t.Setenv("MARMOT_AUTH_TOTP_REQUIRED", "true")
+	if err := loadConfig(""); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if config.Server.EncryptionKeyFile != "/var/lib/marmot/encryption.key" {
+		t.Fatalf("got %q", config.Server.EncryptionKeyFile)
+	}
+
+	t.Setenv("MARMOT_SERVER_ENCRYPTION_KEY", "hunter2")
+	err := loadConfig("")
+	if err == nil || !strings.Contains(err.Error(), "both set") || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("both settings: got %v", err)
+	}
+}

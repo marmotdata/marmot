@@ -72,6 +72,8 @@ type Options struct {
 	// Dir holds the policy file and the audit files.
 	Dir              string
 	AllowedFilePaths []string
+	// DeniedFilePath is the server's encryption key file, which no plugin is pointed at.
+	DeniedFilePath string
 	// Tier3Approvals is how many people must approve a tool of the highest risk, 2 when unset.
 	Tier3Approvals int
 	// Command starts the child; Command when unset.
@@ -510,6 +512,7 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 		Tier3Approvals:   r.opts.Tier3Approvals,
 		Audit:            *audit,
 		AllowedFilePaths: r.opts.AllowedFilePaths,
+		DeniedFilePath:   r.opts.DeniedFilePath,
 		PluginsDir:       pluginsDir,
 		PluginCacheDir:   cacheDir,
 		LogLevel:         zerolog.GlobalLevel().String(),
