@@ -353,28 +353,35 @@ func (r *nameReader) filledIn(id string, written int) bool {
 
 // sameCase reports whether a table's path is written as its source has it, where Orders and orders are two tables. An MRN has only small letters, so the asset's own name tells, and a database is told by what the source is set up with.
 func (r *nameReader) sameCase(t *Asset, raw string) bool {
+	// fold is what the source makes of a name without quotes
+	fold := func(s string) string { return s }
 	switch providerOf(t.MRN) {
 	case "mysql", "mariadb", "clickhouse", "bigquery":
+	case "cockroachdb", "risingwave":
+		fold = strings.ToLower
+	case "snowflake":
+		fold = strings.ToUpper
 	default:
 		return true
 	}
 	path := pathOf(t.MRN)
-	written := strings.Split(strings.NewReplacer("`", "", `"`, "").Replace(raw), ".")
+	written := strings.Split(raw, ".")
 	if len(written) > len(path) {
 		return false
 	}
 	path = path[len(path)-len(written):]
 	for i, part := range written {
-		last := i == len(written)-1
-		switch {
-		case last && t.Name != "":
-			if part != t.Name[strings.LastIndex(t.Name, ".")+1:] {
-				return false
-			}
-		case part != path[i]:
-			if last || !slices.ContainsFunc([]string{"database", "query_database", "project_id"}, func(key string) bool { value, _ := r.setting(key); return part == value }) {
-				return false
-			}
+		plain := strings.Trim(part, "`\"")
+		quoted := plain != part
+		if !quoted {
+			plain = fold(plain)
+		}
+		own := fold(path[i])
+		if i == len(written)-1 && t.Name != "" {
+			own = t.Name[strings.LastIndex(t.Name, ".")+1:]
+		}
+		if plain != own && (i == len(written)-1 || !slices.ContainsFunc([]string{"database", "query_database", "project_id"}, func(key string) bool { value, _ := r.setting(key); return plain == value })) {
+			return false
 		}
 	}
 	return true

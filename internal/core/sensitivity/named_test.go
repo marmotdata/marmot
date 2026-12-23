@@ -145,3 +145,23 @@ func TestNamesAllKnowsATableByItsOwnName(t *testing.T) {
 		assert.Equal(t, want, namesAll("SELECT v FROM bills", bills, setting), provider)
 	}
 }
+
+// A name without quotes means the one its source folds it to.
+func TestNamesAllFoldsANameWithoutQuotes(t *testing.T) {
+
+	for _, c := range []struct {
+		provider, name, from string
+		want                 bool
+	}{
+		{"snowflake", "ORDERS", "shop.public.orders", true},
+		{"snowflake", "ORDERS", `SHOP.PUBLIC."ORDERS"`, true},
+		{"snowflake", "ORDERS", `shop.public."orders"`, false},
+		{"snowflake", "orders", "shop.public.orders", false},
+		{"cockroachdb", "orders", "Orders", true},
+		{"cockroachdb", "Orders", "Orders", false},
+		{"cockroachdb", "Orders", `public."Orders"`, true},
+	} {
+		tables := []Asset{{MRN: "mrn://asset/table/" + c.provider + "/shop.public.orders", Name: c.name}}
+		assert.Equal(t, c.want, namesAll("SELECT v FROM "+c.from, tables, unset), "%s: %s for %s", c.provider, c.from, c.name)
+	}
+}
