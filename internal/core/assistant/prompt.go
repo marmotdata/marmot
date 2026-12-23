@@ -370,6 +370,14 @@ var describedPages = []string{"asset", "glossary term", "glossary", "data produc
 // emptyEditor is what the Query page says of itself before anything is typed (QueryWorkspace.svelte), which names a source and nothing else.
 var emptyEditor = regexp.MustCompile(`^Source: [^\n]{1,200}\nThe editor is empty\.$`)
 
+// editorSQL is how the Query page (QueryWorkspace.svelte) starts what it says of itself when there is SQL in its editor.
+var editorSQL = regexp.MustCompile(`^Source: [^\n]{1,200}\nSQL in the editor:\n`)
+
+// typed reports whether what the page shows is what the person has in the query editor, which counts as their own words as a message does.
+func (p *PageContext) typed() bool {
+	return p.Kind == "query editor" && editorSQL.MatchString(p.Detail)
+}
+
 // from is where what is on the page came from. Its address and names are Marmot's own.
 func (p *PageContext) from() sensitivity.Origin {
 	switch {
@@ -377,6 +385,8 @@ func (p *PageContext) from() sensitivity.Origin {
 		return byMarmot
 	case slices.Contains(describedPages, p.Kind), p.Kind == "query editor" && emptyEditor.MatchString(p.Detail):
 		return ofCatalog
+	case p.typed():
+		return byPerson
 	}
 	return sensitivity.Origin{From: sensitivity.Held{Why: "Used what is on the page the message was sent from"}}
 }
@@ -404,10 +414,14 @@ func userTurn(ctx context.Context, nonce string, caller Caller, said []modelconn
 		if page.Title != "" {
 			fmt.Fprintf(&p, ", titled %q", page.Title)
 		}
+		others := p.String()
 		if page.Detail != "" {
 			fmt.Fprintf(&p, "\n%s", page.Detail)
 		}
-		out = append(out, modelconn.Piece{Text: llm.WrapData(nonce, p.String()) + "\n", From: withAddresses(ctx, page.from(), p.String())})
+		if !page.typed() {
+			others = p.String()
+		}
+		out = append(out, modelconn.Piece{Text: llm.WrapData(nonce, p.String()) + "\n", From: withAddresses(ctx, page.from(), others)})
 	}
 	if page != nil && page.Thread != nil {
 		out = append(out, modelconn.Piece{Text: threadWords(nonce, page.Thread), From: page.Thread.from()})

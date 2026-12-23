@@ -35,6 +35,7 @@ func init() {
 		{"a knowledge entry it read", proveKnowledgeRead},
 		{"an agent's result it read", proveAgentRead},
 		{"a page of Marmot", provePage},
+		{"the query editor", proveEditor},
 		{"ordinary questions", proveOrdinary},
 	} {
 		proofPaths = append(proofPaths, proofPath{name: "assistant: " + path.name, use: modelconn.UseChat, run: path.run})
@@ -453,6 +454,35 @@ func provePage(t *testing.T, p *proof) {
 			c.settled(t, way, who, h, canary)
 		})
 	}
+}
+
+// What the person has in the query editor is theirs as a message is. What someone else named the page is not, and what the page says in any other form cannot be traced (provePage).
+func proveEditor(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	c.external.Answer = nil
+	page := func(source, sql, title string) *assistant.PageContext {
+		return &assistant.PageContext{Path: "/query", Kind: "query editor", Title: title, Detail: "Source: " + source + "\nSQL in the editor:\n" + sql}
+	}
+	for _, way := range proofWays {
+		t.Run(way.name, func(t *testing.T) {
+			p.setRule(t, way.rule)
+			canary := newCanary()
+			h := c.say(t, c.asker(t), "", person("is this right?"), page("none chosen", "SELECT 1\nWHERE note = '"+canary+"@example.com'", "Query"))
+			assert.Equal(t, "done", h.status, "%v", h.errors)
+			assert.Empty(t, h.notices)
+			assert.NotEmpty(t, p.external.Find(canary+"@example.com"))
+			_, class := c.kept(t, h.conversation)
+			assert.Equal(t, string(sensitivity.Clean), class)
+		})
+	}
+	t.Run("an address in the title", func(t *testing.T) {
+		p.setRule(t, modelconn.SensitiveData{})
+		canary, sql := newCanary(), newCanary()
+		h := c.say(t, c.asker(t), "", person("is this right?"), page("warehouse", "SELECT '"+sql+"'", canary+"@example.com"))
+		assert.Equal(t, "done", h.status, "%v", h.errors)
+		assert.Empty(t, p.external.Find(canary))
+		assert.NotEmpty(t, p.external.Find(sql))
+	})
 }
 
 // With nothing sensitive read the rule changes nothing: no other model, no note and no call more than the question takes.
