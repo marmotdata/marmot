@@ -9772,6 +9772,8 @@ asset.AttachOnly = true
 
 Marmot adds your plugin's description, metadata and tags to the asset only when another source already holds it. When nothing else does, or only an OpenLineage event has mentioned it, the run reports the asset as skipped and creates nothing. Your details land on the first run after the owning plugin catalogs the asset. When your plugin stops sending the asset, or the owning plugin stops finding it, your contribution is withdrawn like any other. An attach-only asset never moves an asset listed in `PreviousMRNs`. Marmot releases before attach-only existed ignore the field and create the asset.
 
+To only link to an asset another plugin owns, send the lineage edge without the asset. While the catalog doesn't hold the other asset, the run records the edge as `waiting` and still succeeds. The link appears on your plugin's first run after the owning plugin catalogs the asset, and goes when that asset goes.
+
 #### Describe how your systems are told apart
 
 Two fields on `Meta` tell Marmot how your plugin's systems relate to others:
