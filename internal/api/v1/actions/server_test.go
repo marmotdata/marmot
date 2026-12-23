@@ -302,6 +302,7 @@ func TestToolsOverTheAPI(t *testing.T) {
 	t.Run("whoever asked withdraws a change with no permission to approve", func(t *testing.T) { r.t = t; testWithdrawn(t, r, alice) })
 	t.Run("a destructive change takes two people or a typed name", func(t *testing.T) { r.t = t; testDestructive(t, r, bob, asAdmin, asAlice) })
 	t.Run("an asset has the tools made for its type", func(t *testing.T) { r.t = t; testAssetTools(t, r, asAlice, schedule.ID) })
+	t.Run("what is never done, and what is only approved each time", func(t *testing.T) { r.t = t; testRules(t, r, alice, asAdmin, asAlice, asBob, schedule.ID) })
 	t.Run("everything is paused and resumed", func(t *testing.T) { r.t = t; testPausing(t, r, admin, asAdmin, alice, asAlice) })
 	t.Run("every route asks for its permissions", func(t *testing.T) { r.t = t; testPermissions(t, r, schedule.ID) })
 	t.Run("the log still holds", func(t *testing.T) {
@@ -406,6 +407,36 @@ func testApprovedRunAndUndone(t *testing.T, r *rig, alice, admin *user.User, as,
 	v, err := r.server.Actions().VerifyLog(r.ctx, core.LogHead{})
 	require.NoError(t, err)
 	assert.True(t, v.Valid, v.Problem)
+}
+
+// The runner's policy here takes no approval given in advance, so Marmot offers none.
+func testRules(t *testing.T, r *rig, alice *user.User, asAdmin, asAlice, asBob caller, pipelineID string) {
+	p := r.ask(alice, "counter", "put_count", map[string]any{"count": 7})
+	var a actionsAPI.Action
+	r.ok(asAlice, http.StatusOK, http.MethodGet, base+p.ID, "", &a)
+	assert.Equal(t, "not_in_advance", a.Can.DontAskAgain.Code)
+	assert.Empty(t, a.Can.Says)
+	require.NotNil(t, a.Card)
+	assert.Equal(t, "Can be undone afterwards.", a.Card.Undo)
+	r.refused(asAlice, http.StatusConflict, "not_in_advance", http.MethodPost, base+p.ID+"/approve", `{"version":"`+a.Version+`","dont_ask_again":true}`)
+
+	deny := `{"pipeline_id":"` + pipelineID + `","tool":"put_count"}`
+	r.refused(asBob, http.StatusForbidden, "not_allowed", http.MethodPost, "/api/v1/action-rules", deny)
+	r.refused(r.apiKey(alice), http.StatusForbidden, "not_signed_in", http.MethodPost, "/api/v1/action-rules", deny)
+	r.refused(asAlice, http.StatusBadRequest, "invalid", http.MethodPost, "/api/v1/action-rules", `{"pipeline_id":"counter"}`)
+	var rule core.StandingRule
+	r.ok(asAlice, http.StatusCreated, http.MethodPost, "/api/v1/action-rules", deny, &rule)
+	assert.Equal(t, "Marmot never uses put count through counter.", rule.Says)
+	r.refused(asAlice, http.StatusForbidden, "denied", http.MethodPost, base+p.ID+"/approve", approval(a.Version, ""))
+	var list actionsAPI.RuleList
+	r.ok(asBob, http.StatusOK, http.MethodGet, "/api/v1/action-rules", "", &list)
+	assert.Empty(t, list.Rules)
+	r.ok(asAdmin, http.StatusOK, http.MethodGet, "/api/v1/action-rules", "", &list)
+	assert.Len(t, list.Rules, 1)
+	r.refused(asBob, http.StatusNotFound, "not_found", http.MethodDelete, "/api/v1/action-rules/"+rule.ID, "")
+	w := r.call(asAlice, http.MethodDelete, "/api/v1/action-rules/"+rule.ID, "")
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	r.ok(asAlice, http.StatusOK, http.MethodPost, base+p.ID+"/reject", "", &a)
 }
 
 func testPlanChanged(t *testing.T, r *rig, alice *user.User, as caller) {
@@ -681,6 +712,9 @@ func testPermissions(t *testing.T, r *rig, pipeline string) {
 		{"GET", "/api/v1/actions/settings", base + "settings", "", []string{"tool:manage"}},
 		{"PUT", "/api/v1/actions/settings", base + "settings", `{"paused":false}`, []string{"tool:manage"}},
 		{"GET", "/api/v1/actions/log/verify", base + "log/verify", "", []string{"tool:manage"}},
+		{"GET", "/api/v1/action-rules", "/api/v1/action-rules", "", []string{"tool:use"}},
+		{"POST", "/api/v1/action-rules", "/api/v1/action-rules", `{"pipeline_id":"` + id + `"}`, []string{"tool:use", "tool:approve"}},
+		{"DELETE", "/api/v1/action-rules/{id}", "/api/v1/action-rules/" + id, "", []string{"tool:use"}},
 		{"GET", "/api/v1/actions/{id}", base + id, "", []string{"tool:use"}},
 		{"GET", "/api/v1/actions/{id}/events", base + id + "/events", "", []string{"tool:use"}},
 		{"POST", "/api/v1/actions/{id}/approve", base + id + "/approve", `{"version":"1"}`, []string{"tool:use", "tool:approve"}},
@@ -722,7 +756,7 @@ func testPermissions(t *testing.T, r *rig, pipeline string) {
 		}
 		w := r.call(as(n.permissions), n.method, n.path, n.body)
 		want := http.StatusOK
-		if strings.Contains(n.path, id) {
+		if strings.Contains(n.path+n.body, id) {
 			want = http.StatusNotFound
 		}
 		if n.permissions == nil {

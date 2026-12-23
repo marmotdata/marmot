@@ -395,7 +395,11 @@ type Proposal struct {
 	// TargetMRN is the asset the target is in the catalog, empty when that cannot be told.
 	TargetMRN string `json:"target_mrn,omitempty"`
 	ForTarget string `json:"for_target,omitempty"`
-	Status    string `json:"status"`
+	// StandingRuleID is the rule it ran on, when somebody approved it in advance.
+	StandingRuleID string `json:"standing_rule_id,omitempty"`
+	// exactTarget is set while planning when Target is the plugin's own words, letter for letter.
+	exactTarget bool
+	Status      string `json:"status"`
 	// ApprovalsRequired is how many different people must approve under ApprovalRule.
 	ApprovalsRequired int `json:"approvals_required"`
 	// ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.
@@ -566,7 +570,10 @@ func (f *facts) mayRun(ctx context.Context, p *Proposal) error {
 	if err != nil {
 		return err
 	}
-	return g.Allowed(ctx, p)
+	if err := g.Allowed(ctx, p); err != nil {
+		return err
+	}
+	return f.refuseDenied(ctx, p)
 }
 
 func (s *Service) guard(p *Proposal) (Guard, error) {

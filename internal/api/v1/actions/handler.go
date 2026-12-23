@@ -19,7 +19,7 @@ import (
 // maxBody bounds a decision, which is a version and a line of text.
 const maxBody = 16 << 10
 
-// Handler serves /api/v1/actions.
+// Handler serves /api/v1/actions and /api/v1/action-rules.
 type Handler struct {
 	service     *core.Service
 	db          *pgxpool.Pool
@@ -56,6 +56,11 @@ func (h *Handler) Routes() []common.Route {
 		route(http.MethodGet, "/api/v1/actions", h.list, use),
 		route(http.MethodGet, "/api/v1/actions/settings", h.getSettings, manage),
 		route(http.MethodPut, "/api/v1/actions/settings", h.putSettings, manage),
+		// Not /actions/rules/{id}, which would clash with /actions/{id}/approve.
+		route(http.MethodGet, "/api/v1/action-rules", h.listRules, use),
+		route(http.MethodPost, "/api/v1/action-rules", h.denyRule, decide, h.signedIn),
+		// Somebody who may no longer approve can still end what they said.
+		route(http.MethodDelete, "/api/v1/action-rules/{id}", h.withdrawRule, use, h.signedIn),
 		// Checking the log reads all of it.
 		route(http.MethodGet, "/api/v1/actions/log/verify", h.verifyLog, manage, common.WithRateLimit(h.config, 10, 60)),
 		route(http.MethodGet, "/api/v1/actions/{id}", h.get, use),

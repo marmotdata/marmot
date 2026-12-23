@@ -139,16 +139,16 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.settle(ctx, req.By, p, p.actor)
+	return s.settle(ctx, req.By, p, sa)
 }
 
-// settle runs a saved change that needs no approval, or tells the people it waits on.
-func (s *Service) settle(ctx context.Context, by auth.Principal, p *Proposal, actor string) (*Outcome, error) {
+// settle runs a saved change that needs no approval or has one from before, or tells the people it waits on.
+func (s *Service) settle(ctx context.Context, by auth.Principal, p *Proposal, sa *servedTool) (*Outcome, error) {
 	if p.approvalsFloor == 0 {
-		if err := s.runWithoutApproval(ctx, p.ID, actor); err != nil {
+		if err := s.runWithoutApproval(ctx, p.ID, p.actor); err != nil {
 			return nil, err
 		}
-	} else {
+	} else if !s.runInAdvance(ctx, p, sa) {
 		s.announceWaiting(ctx, p.ID)
 	}
 	v, err := s.viewerOf(ctx, by)
@@ -178,6 +178,7 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 		return nil, nil, hubRefusal("The plan", p, receipt, err)
 	}
 	p.Plan = planOf(planned)
+	p.exactTarget = planned != nil && planned.Target == p.Plan.Target && string(planned.TargetKind) == p.Plan.TargetKind
 	if p.Plan.Precondition == "" {
 		return nil, nil, refused("Nothing was changed: %v.", errNoPrecondition)
 	}
@@ -186,6 +187,9 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	}
 	p.ManifestDigest, p.precondition = sa.digest, p.Plan.Precondition
 	p.Target, p.TargetKind, p.Summary = p.Plan.Target, p.Plan.TargetKind, p.Plan.Summary
+	if err := s.facts().refuseDenied(ctx, p); err != nil {
+		return nil, nil, err
+	}
 	if err := s.findPath(ctx, p); err != nil {
 		return nil, nil, err
 	}
@@ -316,8 +320,8 @@ func (s *Service) runWithoutApproval(ctx context.Context, id, actor string) erro
 func (s *Service) start(ctx context.Context, tx pgx.Tx, p *Proposal, by string, now time.Time) error {
 	tag, err := tx.Exec(ctx, `
 		UPDATE task_action_proposals SET status = 'executing', executed_at = $2, decided_by = $3, decided_at = $2, updated_at = $2,
-			approval_expires_at = $4, approval_digest = $5, approvals_required = $6, approval_rule = $7, approver_record = $8
-		WHERE id = $1 AND status IN ('pending', 'approving')`, p.ID, now, cleanLine(by, 255), p.ApprovalExpiresAt, p.approvalDigest, p.approvalsFloor, p.ApprovalRule, p.ApproverRecord)
+			approval_expires_at = $4, approval_digest = $5, approvals_required = $6, approval_rule = $7, approver_record = $8, standing_rule_id = $9
+		WHERE id = $1 AND status IN ('pending', 'approving')`, p.ID, now, cleanLine(by, 255), p.ApprovalExpiresAt, p.approvalDigest, p.approvalsFloor, p.ApprovalRule, p.ApproverRecord, nullUUID(p.StandingRuleID))
 	if err != nil {
 		return fmt.Errorf("starting the change: %w", err)
 	}

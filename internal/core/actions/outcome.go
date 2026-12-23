@@ -29,6 +29,9 @@ func WhatBecame(p *Proposal) (title, text string) {
 			names = append(names, a.Name)
 		}
 		approved = "Approved by " + listed(names) + "."
+		if p.ApprovalRule == RuleStanding {
+			approved = "Approved in advance by " + listed(names) + "."
+		}
 	} else if p.ApprovalRule == RuleNone || p.ApprovalRule == RuleEarlier {
 		approved = "It needed no approval."
 	}

@@ -22,6 +22,8 @@ type servedTool struct {
 	digest    string
 	policy    pluginserve.ToolSummary
 	soleAdmin bool
+	// standing is whether the runner takes an approval given in advance.
+	standing bool
 	// maxAge is the longest the runner lets an approval run.
 	maxAge    time.Duration
 	connected bool
@@ -98,7 +100,7 @@ func pick(served *pluginserve.ServedTools, connected bool, pipeline, tool string
 	if err != nil {
 		maxAge = 0
 	}
-	return &servedTool{spec: spec, digest: served.ManifestDigest, policy: policy, soleAdmin: served.Policy.SoleAdmin, maxAge: maxAge, connected: connected}, nil
+	return &servedTool{spec: spec, digest: served.ManifestDigest, policy: policy, soleAdmin: served.Policy.SoleAdmin, standing: served.Policy.Standing, maxAge: maxAge, connected: connected}, nil
 }
 
 func (s *Service) lookup(ctx context.Context, pipeline, tool string) (*servedTool, error) {

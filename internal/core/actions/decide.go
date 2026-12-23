@@ -20,6 +20,11 @@ import (
 //
 // The first approval fixes the digest and the window, so everyone approves exactly the same thing. How many must approve is worked out again on each approval, in the same transaction, from who may approve at that moment.
 func (s *Service) Approve(ctx context.Context, who Person, id, version, typed string) (*Proposal, error) {
+	return s.ApproveWith(ctx, who, id, version, typed, false)
+}
+
+// ApproveWith is Approve that can also say not to ask who again about this tool on this target, for 30 days. When Marmot has to ask each time it answers ErrNotInAdvance and approves nothing.
+func (s *Service) ApproveWith(ctx context.Context, who Person, id, version, typed string, dontAskAgain bool) (*Proposal, error) {
 	if err := s.mayGive(ctx, s.db, who); err != nil {
 		return nil, err
 	}
@@ -48,7 +53,7 @@ func (s *Service) Approve(ctx context.Context, who Person, id, version, typed st
 			refusal = err
 			return nil
 		}
-		ready, err = s.approve(ctx, tx, p, sa, who, version, typed, now)
+		ready, err = s.approve(ctx, tx, p, sa, who, version, typed, dontAskAgain, now)
 		var r *approvalRefusal
 		if errors.As(err, &r) {
 			refusal = r.error
@@ -89,7 +94,7 @@ func (s *Service) refuseApproval(ctx context.Context, p *Proposal, who Person, w
 }
 
 // approve is Approve's transaction, with p locked. It reports whether p may now be sent.
-func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, version, typed string, now time.Time) (bool, error) {
+func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, version, typed string, dontAskAgain bool, now time.Time) (bool, error) {
 	no := func(err error) (bool, error) { return false, &approvalRefusal{error: err} }
 	ask := func(err error) (bool, error) { return false, &approvalRefusal{error: err, silent: true} }
 	if !isOpen(p.Status) || !p.ExpiresAt.After(now) {
@@ -128,6 +133,11 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 	if slices.Contains(st.needs, NeedsConfirmName) && typed != confirmName(p) {
 		return ask(ErrConfirmTarget)
 	}
+	if dontAskAgain {
+		if err := inAdvance(p, sa); err != nil {
+			return ask(err)
+		}
+	}
 	me, pool, rule, floor := st.me, st.pool, st.rule, st.floor
 	// Nothing is refused from here on, so every row changed below is logged with the events it causes.
 	var events []Entry
@@ -150,7 +160,7 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 		events = append(events, p.entry(EventApprovalDropped, byMarmot, map[string]any{"user": a.Username, "reason": "they may no longer approve it"}))
 	}
 	if p.Status == StatusPending {
-		if err := openWindow(p, sa, now); err != nil {
+		if err := openWindow(p, sa, now, p.ExpiresAt); err != nil {
 			return false, err
 		}
 		events = append(events, p.entry(EventApprovalOpened, who.subject(), map[string]any{
@@ -180,6 +190,13 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 		detail["typed_target"] = true
 	}
 	events = append(events, p.entry(EventApproved, who.subject(), detail))
+	if dontAskAgain {
+		set, err := setAllow(ctx, tx, p, sa, who, now)
+		if err != nil {
+			return false, err
+		}
+		events = append(events, set)
+	}
 	ready := given >= need
 	if ready {
 		if err := s.start(ctx, tx, p, who.subject(), now); err != nil {
@@ -197,11 +214,11 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 	return ready, nil
 }
 
-// openWindow fixes what is being approved and until when.
-func openWindow(p *Proposal, sa *servedTool, now time.Time) error {
+// openWindow fixes what is being approved and until when, which is never after last.
+func openWindow(p *Proposal, sa *servedTool, now, last time.Time) error {
 	until := now.Add(sa.window())
-	if p.ExpiresAt.Before(until) {
-		until = p.ExpiresAt
+	if last.Before(until) {
+		until = last
 	}
 	until = until.Truncate(time.Second)
 	digest, err := digestOf(p, until)
@@ -384,7 +401,7 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 		}
 		_, err := tx.Exec(ctx, `
 			UPDATE task_action_proposals SET status = 'pending', approval_expires_at = NULL, approval_digest = NULL, updated_at = $14, params = $2, plan = $3, target = $4, target_kind = $5, manifest_digest = $6, plan_receipt = $7,
-				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, version = $12, approver_record = NULL, planned_approvers = $15, expires_at = $13, source = $16, config_hash = $17, path = $18, path_evidence = $19, target_mrn = $20, approval_reason = $21,
+				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, version = $12, approver_record = NULL, standing_rule_id = NULL, planned_approvers = $15, expires_at = $13, source = $16, config_hash = $17, path = $18, path_evidence = $19, target_mrn = $20, approval_reason = $21,
 				error_code = '', error = '', execute_receipt = NULL, result = NULL, executed_at = NULL, finished_at = NULL, decided_by = '', decided_at = NULL
 			WHERE id = $1`, id, p.Params, plan, p.Target, p.TargetKind, p.ManifestDigest, receiptJSON(receipt),
 			p.Risk, p.Reversibility, p.approvalsFloor, p.ApprovalRule, p.Version, now.Add(s.cfg.ProposalTTL), now, planned, p.Source, configHash(p), p.Path, evidence, p.TargetMRN, p.ApprovalReason)

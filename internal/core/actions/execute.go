@@ -25,6 +25,8 @@ type ending struct {
 	message string
 	result  *Result
 	receipt *pluginserve.ToolReceipt
+	// notTaken is set when the runner turned it down before the plugin was asked.
+	notTaken bool
 }
 
 // execute sends a change to its runner and records how it ended. It is called only by whoever moved the row to executing, and nothing moves a row there twice, so a change is sent at most once. It outlives the request that asked for it.
@@ -47,6 +49,12 @@ func (s *Service) execute(parent context.Context, id string) {
 	if err := s.finish(fctx, p, end); err != nil {
 		log.Error().Err(err).Str("proposal_id", p.ID).Str("status", end.status).Msg("Recording how a change ended failed")
 		return
+	}
+	if end.notTaken && p.StandingRuleID != "" {
+		// It would turn down the next one too, and nobody would ever be asked
+		if err := s.withdraw(fctx, p.StandingRuleID, byMarmot, end.message); err != nil && !errors.Is(err, ErrNoRule) {
+			log.Warn().Err(err).Str("rule_id", p.StandingRuleID).Msg("Withdrawing an approval the runner does not take failed")
+		}
 	}
 	s.settled(fctx, p.ID, true)
 	if p.UndoOf != "" {
@@ -96,7 +104,7 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 	call := p.call()
 	// A change that needs no approval is sent with none, and the runner's policy decides whether that will do.
 	if p.approvalsFloor > 0 {
-		approval, err := s.approval(p, sa)
+		approval, err := s.approval(ctx, p, sa)
 		if err != nil {
 			return notSent(CodeRefused, err)
 		}
@@ -119,7 +127,7 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 }
 
 // approval builds the approval to sign from what was saved, checking that every person approved exactly what is about to be sent and that there are enough of them.
-func (s *Service) approval(p *Proposal, sa *servedTool) (*pluginserve.Approval, error) {
+func (s *Service) approval(ctx context.Context, p *Proposal, sa *servedTool) (*pluginserve.Approval, error) {
 	if p.ApprovalExpiresAt == nil || !p.ApprovalExpiresAt.After(s.now()) {
 		return nil, errors.New("the approvals ran out before it was sent")
 	}
@@ -139,6 +147,12 @@ func (s *Service) approval(p *Proposal, sa *servedTool) (*pluginserve.Approval, 
 	}
 	if len(out.Approvers) < max(1, p.ApprovalsRequired) {
 		return nil, errors.New("too few people have approved it")
+	}
+	if p.ApprovalRule == RuleStanding {
+		if out.Standing, err = s.signedInAdvance(ctx, p, sa); err != nil {
+			return nil, err
+		}
+		out.Rule = pluginserve.ApprovalRuleStanding
 	}
 	if p.ApprovalRule == RuleSoleAdmin {
 		if err := soleAdminAccepted(p.approvalsFloor, sa); err != nil {
@@ -169,6 +183,7 @@ func ended(origin string, result *Result, receipt *pluginserve.ToolReceipt, err 
 	case receipt == nil && pluginserve.IsPipelineChanged(err):
 		return set(StatusStale, CodeStale, pipelineChangedMessage)
 	case receipt == nil && pluginserve.IsApprovedTooEarly(err):
+		e.notTaken = true
 		return set(StatusStale, CodeStale, "Nothing was run: it was approved before the runner's audit log was lost, damaged or left on another server, so the runner takes none of the approvals from before. Plan it again and approve it again.")
 	case isOldPlugin(origin, err):
 		return set(StatusRefused, CodePluginOutdated, oldPluginMessage)
@@ -189,6 +204,9 @@ func ended(origin string, result *Result, receipt *pluginserve.ToolReceipt, err 
 		return set(StatusFailed, CodeUnavailable, "Nothing was run: Marmot could not send it to the runner. Its log says why.")
 	case notConnected(err):
 		return set(StatusFailed, CodeUnavailable, "The runner for this pipeline is not connected, so nothing was run.")
+	case code == codes.PermissionDenied && receipt == nil:
+		e.notTaken = true
+		return set(StatusRefused, CodeRefused, "Nothing was run. It was "+msg)
 	case code == codes.PermissionDenied, code == codes.InvalidArgument, code == codes.NotFound:
 		return set(StatusRefused, CodeRefused, "Nothing was run. It was "+msg)
 	}

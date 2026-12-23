@@ -54,6 +54,9 @@ const (
 	EventUndoProposed         = "undo_proposed"
 	EventUndone               = "undone"
 	EventRanWithoutApproval   = "ran_without_approval"
+	EventRuleSet              = "rule_set"
+	EventRuleRevoked          = "rule_revoked"
+	EventRuleApplied          = "rule_applied"
 	EventPaused               = "instance_actions_paused"
 	EventResumed              = "instance_actions_resumed"
 )

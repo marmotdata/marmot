@@ -22,6 +22,9 @@ type Options struct {
 	Reject  common.Option `json:"reject"`
 	Replan  common.Option `json:"replan"`
 	Undo    common.Option `json:"undo"`
+	// DontAskAgain approves it and does not ask again about this tool on this target for 30 days: send dont_ask_again with the approval. Says is what the person agrees to, to show with it, and is empty when it is not allowed.
+	DontAskAgain common.Option `json:"dont_ask_again"`
+	Says         string        `json:"dont_ask_again_says,omitempty"`
 } // @name ToolActionOptions
 
 // present adds to changes what whoever sent r may do about them.
@@ -46,6 +49,7 @@ func (h *Handler) Present(ctx context.Context, in core.SignIn, ps ...*core.Propo
 		p.CanApprove = o.Approve.Allowed
 		out = append(out, &Action{Proposal: p, Can: Options{
 			Approve: option(o.Approve), Reject: option(o.Reject), Replan: option(o.Replan), Undo: option(o.Undo),
+			DontAskAgain: option(o.DontAskAgain), Says: o.Says,
 		}})
 	}
 	return out, nil

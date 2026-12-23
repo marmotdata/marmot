@@ -178,11 +178,14 @@ func (f *fakeHub) checkApproval(call pluginserve.ToolCall) error {
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(a.Signature, fakeSignature(a.Rule, digest, a.Approvers)) {
+	if !bytes.Equal(a.Signature, fakeSignature(a, digest)) {
 		return errors.New("not signed for this tool")
 	}
 	if a.Rule == pluginserve.ApprovalRuleSoleAdmin && f.served.Policy.SoleAdmin {
 		need = 1
+	}
+	if (a.Rule == pluginserve.ApprovalRuleStanding) != (a.Standing != nil) || (a.Standing != nil && !f.served.Policy.Standing) {
+		return errors.New("a standing approval is not accepted here")
 	}
 	if len(a.Approvers) < need {
 		return fmt.Errorf("the tool needs %d distinct approvers", need)
@@ -190,8 +193,8 @@ func (f *fakeHub) checkApproval(call pluginserve.ToolCall) error {
 	return nil
 }
 
-func fakeSignature(rule string, digest []byte, approvers []pluginserve.Approver) []byte {
-	sum := sha256.Sum256(pluginserve.ApprovalSignedMessageUnder(rule, digest, approvers))
+func fakeSignature(a *pluginserve.Approval, digest []byte) []byte {
+	sum := sha256.Sum256(a.SignedMessage(digest))
 	return sum[:]
 }
 
@@ -207,7 +210,7 @@ func (f *fakeHub) SignApproval(call pluginserve.ToolCall, a *pluginserve.Approva
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.signed = append(f.signed, digest)
-	a.Signature = fakeSignature(a.Rule, digest, a.Approvers)
+	a.Signature = fakeSignature(a, digest)
 	return nil
 }
 

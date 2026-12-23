@@ -1,0 +1,337 @@
+package actions
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+// newStanding is a harness whose runner takes approvals given in advance.
+func newStanding(t *testing.T) *harness {
+	h := newHarness(t)
+	h.hub.mu.Lock()
+	h.hub.served.Policy.Standing = true
+	h.hub.mu.Unlock()
+	return h
+}
+
+// dontAsk has name approve a new change of tool and not be asked again, and returns the rule that made.
+func (h *harness) dontAsk(name, tool string) *StandingRule {
+	h.t.Helper()
+	p := h.propose(h.request("bob", tool))
+	p, err := h.ApproveWith(h.t.Context(), h.person(name), p.ID, p.Version, "", true)
+	require.NoError(h.t, err)
+	require.Equal(h.t, StatusSucceeded, p.Status, p.Error)
+	rules, err := h.StandingRules(h.t.Context(), h.principal(name))
+	require.NoError(h.t, err)
+	require.NotEmpty(h.t, rules)
+	return rules[0]
+}
+
+func TestAnApprovalGivenInAdvanceRunsTheNextOne(t *testing.T) {
+	h := newStanding(t)
+	first := h.propose(h.request("bob", "scale"))
+	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), first.ID)
+	require.NoError(t, err)
+	until := h.clock.Add(standingFor)
+	want := "Marmot will do this by itself here until " + until.Format("2 January") + ", whatever it is given for replicas."
+	assert.True(t, can[first.ID].DontAskAgain.Allowed)
+	assert.Equal(t, want, can[first.ID].Says)
+
+	rule := h.dontAsk("alice", "scale")
+	assert.Equal(t, want, rule.Says)
+	assert.Equal(t, "alice", rule.SetBy.Name)
+	assert.Equal(t, until, *rule.ExpiresAt)
+	h.announcer.take()
+
+	h.clock = h.clock.Add(time.Hour)
+	p := h.propose(h.request("carol", "scale"))
+	assert.Equal(t, StatusSucceeded, p.Status, p.Error)
+	assert.Equal(t, RuleStanding, p.ApprovalRule)
+	assert.Equal(t, rule.ID, p.StandingRuleID)
+	assert.Empty(t, h.announcer.take(), "nobody is asked")
+	_, text := WhatBecame(p)
+	assert.Equal(t, "Approved in advance by alice. Done.", text)
+
+	sent := h.hub.executes[len(h.hub.executes)-1].Approval
+	assert.Equal(t, pluginserve.ApprovalRuleStanding, sent.Rule)
+	assert.Equal(t, &pluginserve.Standing{RuleID: rule.ID, Target: "deployment/payments/api", ToolVersion: 1, Until: until, SignedAt: h.clock}, sent.Standing)
+	require.Len(t, sent.Approvers, 1)
+	assert.Equal(t, h.users["alice"].ID, sent.Approvers[0].UserID)
+	assert.Equal(t, rule.CreatedAt, sent.Approvers[0].ApprovedAt)
+
+	assert.Equal(t, []string{EventProposed, EventRuleApplied, EventExecuting, EventSucceeded}, kinds(h.events(p.ID)))
+	assert.Equal(t, rule.ID, h.detail(p.ID, EventRuleApplied)["rule_id"])
+	h.logVerifies()
+
+	other := h.request("bob", "scale")
+	other.Params["name"] = "web"
+	assert.Equal(t, StatusPending, h.propose(other).Status, "another target is another question")
+	assert.Equal(t, StatusPending, h.propose(h.request("bob", "label")).Status, "and so is another tool")
+}
+
+func TestARestartCanBeApprovedInAdvanceWhateverManagesItsTarget(t *testing.T) {
+	h := newStanding(t)
+	h.catalog("Deployment", "payments/api", map[string]any{"managed_by": []any{map[string]any{"manager": "compose", "name": "media"}}}, true)
+	rule := h.dontAsk("alice", "rollout_restart")
+	assert.NotContains(t, rule.Says, "whatever")
+	assert.Equal(t, StatusSucceeded, h.propose(h.request("bob", "rollout_restart")).Status)
+}
+
+func TestWhatBringsTheQuestionBack(t *testing.T) {
+	for name, change := range map[string]func(h *harness, r *StandingRule, req *Request){
+		"it ran out": func(h *harness, _ *StandingRule, _ *Request) { h.clock = h.clock.Add(standingFor) },
+		"it was withdrawn": func(h *harness, r *StandingRule, _ *Request) {
+			require.NoError(h.t, h.Withdraw(h.t.Context(), h.person("alice"), r.ID))
+		},
+		"its person left": func(h *harness, _ *StandingRule, _ *Request) { h.deactivate("alice") },
+		"its person was deleted": func(h *harness, _ *StandingRule, _ *Request) {
+			h.exec(`UPDATE ingestion_schedules SET owner_user_id = NULL`)
+			h.exec(`DELETE FROM users WHERE username = 'alice'`)
+		},
+		"the pipeline has another owner": func(h *harness, _ *StandingRule, _ *Request) {
+			h.exec(`UPDATE ingestion_schedules SET owner_user_id = $1`, h.users["carol"].ID)
+		},
+		"its person lost the right to approve": func(h *harness, _ *StandingRule, _ *Request) {
+			h.exec(`DELETE FROM user_roles WHERE user_id = $1`, h.users["alice"].ID)
+		},
+		"the runner names other approvers": func(h *harness, _ *StandingRule, _ *Request) {
+			h.hub.policy("scale", func(t *pluginserve.ToolSummary) { t.Approvers = []string{"admin"} })
+		},
+		"the runner wants two": func(h *harness, _ *StandingRule, _ *Request) {
+			h.hub.policy("scale", func(t *pluginserve.ToolSummary) { t.Approvals = 2 })
+		},
+		"the runner stopped taking them": func(h *harness, _ *StandingRule, _ *Request) { h.hub.served.Policy.Standing = false },
+		"the tool has a new version": func(h *harness, _ *StandingRule, _ *Request) {
+			h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Version = 2 })
+		},
+		"the tool changed and kept its version": func(h *harness, _ *StandingRule, _ *Request) {
+			h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Description = "Change replicas and memory" })
+		},
+		"the tool became destructive": func(h *harness, _ *StandingRule, _ *Request) {
+			h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Risk = pluginsdk.RiskDestructive })
+			h.hub.policy("scale", func(t *pluginserve.ToolSummary) { t.Approvals = 2 })
+		},
+		"the pipeline's settings changed": func(h *harness, _ *StandingRule, _ *Request) {
+			h.exec(`UPDATE ingestion_schedules SET config = '{"context": "production"}'`)
+		},
+		"something manages the target now": func(h *harness, _ *StandingRule, _ *Request) {
+			h.exec(`UPDATE assets SET metadata = '{"managed_by": [{"manager": "flux"}]}'`)
+		},
+		"the catalog no longer knows the target": func(h *harness, _ *StandingRule, _ *Request) { h.exec(`DELETE FROM assets`) },
+		"the target's kind is another": func(h *harness, _ *StandingRule, _ *Request) {
+			h.hub.plan = func(p *pluginsdk.ToolPlan) { p.TargetKind = "kubernetes/statefulset" }
+		},
+		"the target's name holds what nobody can see": func(h *harness, _ *StandingRule, _ *Request) {
+			h.hub.plan = func(p *pluginsdk.ToolPlan) { p.Target += "\u200b" }
+		},
+		"the run read something sensitive": func(_ *harness, _ *StandingRule, req *Request) { req.Rule.Because = "Read customers.email" },
+		"it asks for two approvals":        func(_ *harness, _ *StandingRule, req *Request) { req.Rule.Approvals = 2 },
+		"it waits on somebody else": func(h *harness, _ *StandingRule, req *Request) {
+			req.Origin = Origin(OriginTaskRun, uuid.NewString())
+			req.Rule.Approvers = []ApproverRef{{Type: ApproverUser, ID: h.users["carol"].ID}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			h.catalog("Deployment", "payments/api", nil, true)
+			rule := h.dontAsk("alice", "scale")
+			before := h.executes()
+			req := h.request("bob", "scale")
+			change(h, rule, &req)
+			p := h.propose(req)
+			assert.Equal(t, StatusPending, p.Status)
+			assert.Empty(t, p.StandingRuleID)
+			assert.Equal(t, before, h.executes())
+			h.logVerifies()
+		})
+	}
+}
+
+func TestWhatIsNeverApprovedInAdvance(t *testing.T) {
+	for name, tc := range map[string]struct {
+		tool  string
+		setUp func(h *harness, req *Request)
+		why   string
+	}{
+		"what can destroy": {"delete_deployment", nil, "it can destroy data"},
+		"what cannot be undone": {"scale", func(h *harness, _ *Request) {
+			h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Reversibility, s.Inverse = pluginsdk.ReversibilityIrreversible, "" })
+		}, "it cannot be undone"},
+		"what needs two": {"scale", func(_ *harness, req *Request) { req.Rule.Approvals = 2 }, "it needs more than one approval"},
+		"what something else manages": {"scale", func(h *harness, _ *Request) {
+			h.catalog("Deployment", "payments/api", map[string]any{"managed_by": []any{map[string]any{"manager": "flux"}}}, true)
+		}, "something else manages its target"},
+		"what a run that read something sensitive asks": {"scale", func(_ *harness, req *Request) { req.Rule.Because = "Read customers.email" }, "somebody has to look at"},
+		"what the runner does not take":                 {"scale", func(h *harness, _ *Request) { h.hub.served.Policy.Standing = false }, "the runner for this pipeline does not take"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			req := h.request("bob", tc.tool)
+			if tc.setUp != nil {
+				tc.setUp(h, &req)
+			}
+			p := h.propose(req)
+			can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
+			require.NoError(t, err)
+			assert.True(t, can[p.ID].Approve.Allowed)
+			assert.False(t, can[p.ID].DontAskAgain.Allowed)
+			assert.Contains(t, can[p.ID].DontAskAgain.Reason, tc.why)
+			assert.Empty(t, can[p.ID].Says)
+			_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+			require.ErrorIs(t, err, ErrNotInAdvance)
+			assert.Equal(t, StatusPending, h.reload(p.ID).Status, "and nothing was approved")
+			rules, err := h.StandingRules(t.Context(), h.principal("admin"))
+			require.NoError(t, err)
+			assert.Empty(t, rules)
+		})
+	}
+}
+
+func TestAnUndoAsksEvenWhereItsToolWasApprovedInAdvance(t *testing.T) {
+	h := newStanding(t)
+	h.dontAsk("alice", "scale")
+	p := h.propose(h.request("bob", "scale"))
+	require.Equal(t, StatusSucceeded, p.Status)
+	undo, err := h.Undo(t.Context(), h.person("alice"), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusPending, undo.Status)
+}
+
+func TestARuleIsCheckedAgainWhenItsChangeIsSent(t *testing.T) {
+	for name, change := range map[string]func(h *harness, r *StandingRule){
+		"withdrawn": func(h *harness, r *StandingRule) {
+			require.NoError(h.t, h.Withdraw(h.t.Context(), h.person("alice"), r.ID))
+		},
+		"its person left": func(h *harness, _ *StandingRule) { h.deactivate("alice") },
+		"something denies": func(h *harness, r *StandingRule) {
+			_, err := h.Deny(h.t.Context(), h.person("admin"), r.PipelineID, "", "")
+			require.NoError(h.t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			rule := h.dontAsk("alice", "scale")
+			before := h.executes()
+			// Withdrawn after the change started and before it is sent, which the switches are read between
+			seen := 0
+			s := h.server(h.hub)
+			s.deps.Switches = switchFunc(func() {
+				if seen++; seen == 2 {
+					change(h, rule)
+				}
+			})
+			out, err := s.Propose(t.Context(), h.request("bob", "scale"))
+			require.NoError(t, err)
+			assert.Equal(t, StatusRefused, out.Proposal.Status)
+			assert.Equal(t, before, h.executes(), "nothing was sent")
+			h.logVerifies()
+		})
+	}
+}
+
+// switchFunc has every tool on and calls itself each time that is asked.
+type switchFunc func()
+
+func (f switchFunc) ToolOn(context.Context, string, string) (bool, error) { f(); return true, nil }
+
+func TestTwoPeopleCannotBothMakeARuleFromOneChange(t *testing.T) {
+	h := newStanding(t)
+	p := h.propose(h.request("bob", "scale"))
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, name := range []string{"alice", "admin"} {
+		who := h.person(name)
+		wg.Go(func() { _, errs[i] = h.ApproveWith(context.Background(), who, p.ID, p.Version, "", true) })
+	}
+	wg.Wait()
+	assert.True(t, (errs[0] == nil) != (errs[1] == nil), "%v", errs)
+	assert.Equal(t, 1, h.executes())
+	rules, err := h.StandingRules(t.Context(), h.principal("admin"))
+	require.NoError(t, err)
+	assert.Len(t, rules, 1)
+}
+
+func TestARunnerThatTurnsARuleDownBringsTheQuestionBack(t *testing.T) {
+	h := newStanding(t)
+	h.dontAsk("alice", "scale")
+	h.hub.onExecute = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+		return nil, nil, status.Error(codes.PermissionDenied, "refused by the serving process: the tool version is another")
+	}
+	assert.Equal(t, StatusRefused, h.propose(h.request("bob", "scale")).Status)
+	h.hub.onExecute = nil
+	assert.Equal(t, StatusPending, h.propose(h.request("bob", "scale")).Status)
+	rules, err := h.StandingRules(t.Context(), h.principal("alice"))
+	require.NoError(t, err)
+	assert.Empty(t, rules)
+	h.logVerifies()
+}
+
+func TestADenyWinsOverEveryApproval(t *testing.T) {
+	h := newStanding(t)
+	rule := h.dontAsk("alice", "scale")
+	waiting := h.propose(h.request("bob", "label"))
+	deny, err := h.Deny(t.Context(), h.person("alice"), rule.PipelineID, "", "Deployment/payments/API")
+	require.NoError(t, err)
+	assert.Equal(t, "Marmot never changes anything on Deployment/payments/API.", deny.Says)
+
+	var r *Refusal
+	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
+	require.ErrorAs(t, err, &r)
+	assert.True(t, r.Denied)
+	_, err = h.approve("alice", waiting.ID)
+	require.ErrorAs(t, err, &r)
+	_, err = h.Propose(t.Context(), h.request("bob", "workload_status"))
+	require.NoError(t, err, "reading changes nothing")
+	other := h.request("bob", "scale")
+	other.Params["name"] = "web"
+	assert.Equal(t, StatusPending, h.propose(other).Status)
+
+	_, err = h.Deny(t.Context(), h.person("bob"), rule.PipelineID, "", "")
+	require.ErrorIs(t, err, ErrNotAllowed)
+	_, err = h.Deny(t.Context(), h.person("alice"), rule.PipelineID, "scael", "")
+	require.ErrorAs(t, err, &r)
+	require.NoError(t, h.Withdraw(t.Context(), h.person("alice"), deny.ID))
+	assert.Equal(t, StatusSucceeded, h.propose(h.request("bob", "scale")).Status)
+	h.logVerifies()
+}
+
+func TestWhoSeesAndWithdrawsARule(t *testing.T) {
+	h := newStanding(t)
+	rule := h.dontAsk("admin", "scale")
+	deny, err := h.Deny(t.Context(), h.person("admin"), rule.PipelineID, "label", "")
+	require.NoError(t, err)
+	seen := func(name string) int {
+		rules, err := h.StandingRules(t.Context(), h.principal(name))
+		require.NoError(t, err)
+		return len(rules)
+	}
+	assert.Equal(t, []int{2, 2, 0}, []int{seen("admin"), seen("alice"), seen("bob")})
+	require.ErrorIs(t, h.Withdraw(t.Context(), h.person("bob"), rule.ID), ErrNoRule)
+	require.ErrorIs(t, h.Withdraw(t.Context(), h.person("alice"), deny.ID), ErrNotAllowed)
+	require.ErrorIs(t, h.Withdraw(asAssistant(t.Context()), h.person("admin"), deny.ID), ErrNotSignedIn)
+	require.NoError(t, h.Withdraw(t.Context(), h.person("alice"), rule.ID), "the pipeline's owner can have the question back")
+	require.ErrorIs(t, h.Withdraw(t.Context(), h.person("alice"), rule.ID), ErrNoRule)
+	require.NoError(t, h.Withdraw(t.Context(), h.person("admin"), deny.ID))
+	assert.Zero(t, seen("admin"))
+}
+
+func TestTheDatabaseKeepsAStandingApprovalToWhatItMayBe(t *testing.T) {
+	h := newStanding(t)
+	p := h.propose(h.request("bob", "delete_deployment"))
+	_, err := h.pool.Exec(t.Context(), `UPDATE task_action_proposals SET approval_rule = 'standing', standing_rule_id = $2 WHERE id = $1`, p.ID, uuid.NewString())
+	require.ErrorContains(t, err, "task_action_proposals_standing_check")
+	h.dontAsk("alice", "scale")
+	_, err = h.pool.Exec(t.Context(), `UPDATE action_rules SET expires_at = expires_at + INTERVAL '1 day'`)
+	require.ErrorContains(t, err, "action_rules_allow_check")
+}

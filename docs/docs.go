@@ -61,6 +61,186 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/action-rules": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List what people said about changes that are still to come: an allow is an approval somebody gave in advance with \"Don't ask again\", and a deny is something Marmot never does. An admin sees every rule and anyone else those they set or that are for a pipeline whose changes they may approve. One in the list can still ask a person, such as when its tool changed since.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "List rules for changes",
+                "operationId": "listToolActionRules",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolActionRuleList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Refuse a tool, or every tool, on one target or on everything a pipeline reaches, whoever approves it. It takes the pipeline's owner or an admin, signed in to Marmot, and stands until somebody lifts it. An allow is never made here: it comes from approving a change.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Never allow a change",
+                "operationId": "denyToolAction",
+                "parameters": [
+                    {
+                        "description": "What is never done",
+                        "name": "rule",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DenyToolActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/actions.StandingRule"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/action-rules/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "End a rule at once. Whoever set it can, and so can anyone who may manage tools. An allow can also be ended by anyone who may approve changes to its pipeline. Only a person signed in to Marmot can.",
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Withdraw a rule for changes",
+                "operationId": "withdrawToolActionRule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Rule ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The rule is withdrawn"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/actions": {
             "get": {
                 "security": [
@@ -23703,6 +23883,10 @@ const docTemplate = `{
         "ApproveToolActionRequest": {
             "type": "object",
             "properties": {
+                "dont_ask_again": {
+                    "description": "DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days, in the name of whoever approves. Send it only when can.dont_ask_again allows it: otherwise the answer is not_in_advance and nothing is approved.",
+                    "type": "boolean"
+                },
                 "typed": {
                     "description": "Typed is what the person typed when can.approve needs confirm_name: the change's confirm_name, exactly.",
                     "type": "string"
@@ -27298,6 +27482,25 @@ const docTemplate = `{
                 "outputFacets": {
                     "type": "object",
                     "additionalProperties": true
+                }
+            }
+        },
+        "DenyToolActionRequest": {
+            "type": "object",
+            "required": [
+                "pipeline_id"
+            ],
+            "properties": {
+                "pipeline_id": {
+                    "type": "string"
+                },
+                "target": {
+                    "description": "Target is a target exactly as a change names it, or empty for everything.",
+                    "type": "string"
+                },
+                "tool": {
+                    "description": "Tool is a tool's name, or empty for every tool that changes something.",
+                    "type": "string"
                 }
             }
         },
@@ -35849,6 +36052,10 @@ const docTemplate = `{
                 "source": {
                     "type": "string"
                 },
+                "standing_rule_id": {
+                    "description": "StandingRuleID is the rule it ran on, when somebody approved it in advance.",
+                    "type": "string"
+                },
                 "status": {
                     "type": "string"
                 },
@@ -35950,6 +36157,17 @@ const docTemplate = `{
                 "approve": {
                     "$ref": "#/definitions/AllowedOption"
                 },
+                "dont_ask_again": {
+                    "description": "DontAskAgain approves it and does not ask again about this tool on this target for 30 days: send dont_ask_again with the approval. Says is what the person agrees to, to show with it, and is empty when it is not allowed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                },
+                "dont_ask_again_says": {
+                    "type": "string"
+                },
                 "reject": {
                     "$ref": "#/definitions/AllowedOption"
                 },
@@ -35958,6 +36176,17 @@ const docTemplate = `{
                 },
                 "undo": {
                     "$ref": "#/definitions/AllowedOption"
+                }
+            }
+        },
+        "ToolActionRuleList": {
+            "type": "object",
+            "properties": {
+                "rules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.StandingRule"
+                    }
                 }
             }
         },
@@ -37195,6 +37424,50 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_by": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.StandingRule": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "allow",
+                        "deny"
+                    ]
+                },
+                "pipeline": {
+                    "type": "string"
+                },
+                "pipeline_id": {
+                    "type": "string"
+                },
+                "says": {
+                    "description": "Says is the rule in a sentence, as whoever set it read it.",
+                    "type": "string"
+                },
+                "set_by": {
+                    "$ref": "#/definitions/actions.ApproverRef"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "target_mrn": {
+                    "type": "string"
+                },
+                "tool": {
+                    "description": "Tool is empty in a deny for every tool, and Target in one for every target.",
                     "type": "string"
                 }
             }

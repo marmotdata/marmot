@@ -46,6 +46,9 @@ type Options struct {
 	Reject  Option
 	Replan  Option
 	Undo    Option
+	// DontAskAgain is approving it and not being asked again, in one press. Says is what the person would agree to.
+	DontAskAgain Option
+	Says         string
 }
 
 // refusalCodes name the refusals a client acts on. The first that matches counts, so one that wraps another comes before it.
@@ -63,6 +66,9 @@ var refusalCodes = []struct {
 	{ErrClosed, "closed"},
 	{ErrAlreadyApproved, "already_approved"},
 	{ErrNotSignedIn, "not_signed_in"},
+	{ErrNoRule, "not_found"},
+	{ErrNoPipeline, "not_found"},
+	{ErrNotInAdvance, "not_in_advance"},
 	{ErrDecideInMarmot, "decide_in_marmot"},
 	{ErrReauthRequired, "reauth_required"},
 	{ErrConfirmTarget, NeedsConfirmName},
@@ -144,16 +150,22 @@ func (s *Service) can(ctx context.Context, who Person, notSignedIn error, ids []
 	for _, p := range ps {
 		if notSignedIn != nil {
 			no := optionOf(nil, notSignedIn)
-			out[p.ID] = Options{Approve: no, Reject: no, Replan: no, Undo: no}
+			out[p.ID] = Options{Approve: no, Reject: no, Replan: no, Undo: no, DontAskAgain: no}
 			continue
 		}
 		var o Options
 		var needs []string
-		_, err := f.mayApprove(ctx, who, p)
+		sa, err := f.mayApprove(ctx, who, p)
 		if err == nil {
 			needs, err = f.approvalNeeds(ctx, who, p)
 		}
 		o.Approve = optionOf(needs, err)
+		if err == nil {
+			if err = inAdvance(p, sa); err == nil {
+				o.Says = standingSentence(p, sa, s.now().Add(standingFor))
+			}
+		}
+		o.DontAskAgain = optionOf(needs, err)
 		o.Reject = optionOf(nil, f.mayReject(ctx, s.db, who, p))
 		again := *p
 		_, err = f.mayReplan(ctx, who, &again)
@@ -167,13 +179,15 @@ func (s *Service) can(ctx context.Context, who Person, notSignedIn error, ids []
 
 // facts looks up what decisions depend on, each thing once: an action has facts of its own, and a list shares them between its changes.
 type facts struct {
-	s         *Service
-	open      func(context.Context) error
-	pipelines map[string]pipelineFact
-	switches  map[[2]string]switchFact
-	tools     map[[2]string]toolFact
-	voters    map[string]*electorate
-	use       map[[2]string]error
+	s           *Service
+	open        func(context.Context) error
+	pipelines   map[string]pipelineFact
+	switches    map[[2]string]switchFact
+	tools       map[[2]string]toolFact
+	voters      map[string]*electorate
+	use         map[[2]string]error
+	denies      []*StandingRule
+	askedDenies bool
 	// list is what only a list keeps between its changes, nil for an action, which asks for each of these again.
 	list *listFacts
 }

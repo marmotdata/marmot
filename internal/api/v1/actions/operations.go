@@ -41,6 +41,8 @@ type ApproveRequest struct {
 	Version string `json:"version"`
 	// Typed is what the person typed when can.approve needs confirm_name: the change's confirm_name, exactly.
 	Typed string `json:"typed,omitempty"`
+	// DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days, in the name of whoever approves. Send it only when can.dont_ask_again allows it: otherwise the answer is not_in_advance and nothing is approved.
+	DontAskAgain bool `json:"dont_ask_again,omitempty"`
 } // @name ApproveToolActionRequest
 
 // RejectRequest turns a change down.
@@ -203,7 +205,7 @@ func (h *Handler) approve(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "version is needed: send the one of the plan that was shown")
 		return
 	}
-	p, err := h.service.Approve(r.Context(), personOf(r), r.PathValue("id"), req.Version, req.Typed)
+	p, err := h.service.ApproveWith(r.Context(), personOf(r), r.PathValue("id"), req.Version, req.Typed, req.DontAskAgain)
 	h.answer(w, r, http.StatusOK, p, err)
 }
 
