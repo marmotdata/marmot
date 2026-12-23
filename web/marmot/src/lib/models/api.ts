@@ -180,6 +180,8 @@ export interface OfferedModels {
 	suggested?: string;
 	/** Where they were found: the address asked, with the /v1 it lacked. */
 	base_url: string;
+	/** Why there is no list, when the address or the key is to blame. */
+	problem?: 'key_refused' | 'no_answer';
 }
 
 export const offeredModels = (

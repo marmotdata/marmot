@@ -105,13 +105,18 @@
 			.then((found) => {
 				if (stop.signal.aborted) return;
 				// The field changes into a list, which would take the cursor from someone typing in it
-				if (modelField?.contains(document.activeElement) && model.trim())
-					offered = { ...found, models: [] };
-				else offered = found;
+				const here = !!modelField?.contains(document.activeElement);
+				offered = here && model.trim() ? { ...found, models: [] } : found;
 				if (!model.trim() || model === guessed) model = guessed = found.suggested ?? '';
+				if (here && offered.models.length)
+					void tick().then(() => modelField?.querySelector('mm-combobox')?.focus());
 			})
 			.catch(() => {}); // Then the name is typed, and saving says what is wrong with the address or the key
 	}
+
+	// Said once the field is left, not to someone still typing
+	let typing = $state(false);
+	let blamed = $derived(typing ? undefined : offered?.problem);
 
 	let servedContext = $derived(
 		offered?.models.find((o) => o.id === model.trim())?.context_tokens ?? 0
@@ -189,6 +194,7 @@
 		tried = false;
 		offered = null;
 		guessed = asked = '';
+		typing = false;
 		opened = true;
 		dialog?.show();
 		if (conn) askNow();
@@ -225,13 +231,16 @@
 	function check(): boolean {
 		const next: Record<string, string> = {};
 		if (protocol === 'openai' && !baseURL.trim()) next.base_url = m.models_error_base_url();
-		if (!model.trim()) next.model = m.models_error_model();
+		if (!model.trim() && !offered?.problem) next.model = m.models_error_model();
 		else if (!contextTokens && servedContext && servedContext < MIN_CONTEXT)
 			next.model = m.models_error_context_small({ min: MIN_CONTEXT });
 		if (contextTokens && Number(contextTokens) < MIN_CONTEXT)
 			next.context_tokens = m.models_error_context_small({ min: MIN_CONTEXT });
+		if (!!inputPrice.trim() !== !!outputPrice.trim())
+			next[inputPrice.trim() ? 'output_price_per_mtok' : 'input_price_per_mtok'] =
+				m.models_error_both_prices();
 		errors = next;
-		return Object.keys(next).length === 0;
+		return Object.keys(next).length === 0 && !!model.trim();
 	}
 
 	const SHOWN = ['base_url', 'model', 'api_key', 'location'];
@@ -256,6 +265,7 @@
 		e?.preventDefault();
 		if (saving) return;
 		saving = true;
+		typing = false;
 		askNow();
 		const unseen = !model.trim();
 		await answer;
@@ -300,6 +310,7 @@
 	const text = (set: (v: string) => void) => (e: CustomEvent<{ value: string }>) => {
 		set(e.detail.value);
 		problem = '';
+		errors = {};
 		tried = false;
 	};
 
@@ -326,12 +337,16 @@
 			placeholder={m.models_base_url_placeholder()}
 			mono
 			value={baseURL}
-			error={errors.base_url ?? ''}
+			error={errors.base_url ?? (blamed === 'no_answer' ? m.models_error_no_answer() : '')}
 			onmm-input={text((v) => {
 				baseURL = v;
+				typing = true;
 				if (!apiKey.trim() && !editing?.has_api_key) askFor(600);
 			})}
-			onmm-change={askNow}
+			onmm-change={() => {
+				typing = false;
+				askNow();
+			}}
 		></mm-text-field>
 		<mm-text-field
 			label={m.models_api_key_label()}
@@ -339,13 +354,22 @@
 			optional
 			placeholder={editing?.has_api_key ? m.models_api_key_keep() : ''}
 			value={apiKey}
-			error={errors.api_key ?? ''}
+			error={errors.api_key ??
+				(blamed === 'key_refused'
+					? apiKey.trim() || editing?.has_api_key
+						? m.models_error_key_refused()
+						: m.models_error_key_needed()
+					: '')}
 			autocomplete="off"
 			onmm-input={text((v) => {
 				apiKey = v;
+				typing = true;
 				askFor(600);
 			})}
-			onmm-change={askNow}
+			onmm-change={() => {
+				typing = false;
+				askNow();
+			}}
 		></mm-text-field>
 		<div bind:this={modelField}>
 			{#if offered?.models.length}

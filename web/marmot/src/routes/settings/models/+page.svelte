@@ -3,6 +3,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { html, nothing } from 'lit';
+	import { page } from '$app/state';
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -109,7 +110,7 @@
 	$effect(() => {
 		if (offered || loading || error || !dialog) return;
 		offered = true;
-		if (!models.length) dialog.open(null);
+		if (!models.length && page.url.hash !== '#conversations') dialog.open(null);
 	});
 
 	let conflicts = $derived(models.filter((c) => c.name_conflict));
@@ -126,10 +127,13 @@
 		models = added
 			? [...models, conn].sort((a, b) => a.name.localeCompare(b.name))
 			: models.map((c) => (c.id === conn.id ? conn : c));
-		toasts.success(
-			added ? m.models_created({ name: conn.name }) : m.models_updated({ name: conn.name })
-		);
-		if (first && cameFrom) {
+		const fails = conn.last_test_ok === false;
+		if (fails) toasts.warning(m.models_saved_failing({ name: conn.name }));
+		else
+			toasts.success(
+				added ? m.models_created({ name: conn.name }) : m.models_updated({ name: conn.name })
+			);
+		if (first && cameFrom && !fails) {
 			await assistant.refresh();
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- an address this app was at
 			return goto(cameFrom);
@@ -284,7 +288,10 @@
 		>`;
 	};
 
-	const phone = new MediaQuery('max-width: 40rem', false);
+	const small = new MediaQuery('max-width: 40rem', false);
+	const medium = new MediaQuery('max-width: 90rem', false);
+	// The open Ask Marmot panel leaves the table as little room as a phone does
+	let narrow = $derived(small.current || (medium.current && assistant.open));
 
 	// Cells are drawn inside the table, where this page's styles do not reach
 	const CELL =
@@ -320,9 +327,7 @@
 							>`
 						: nothing
 				}${unplaced ? placeMenu(c, !under) : nothing}</span
-			>${
-				phone.current ? html`<span style=${LINE}>${usedFor(c, d)} ${cost(c, u)}</span>` : nothing
-			}</span
+			>${narrow ? html`<span>${usedFor(c, d)}</span>${cost(c, u)}` : nothing}</span
 		>`;
 	}
 
@@ -333,16 +338,16 @@
 			{
 				key: 'name',
 				header: m.models_col_model(),
-				minWidth: phone.current ? 200 : 230,
+				minWidth: narrow ? 200 : 230,
 				render: (c) => modelCell(c, d, u, asks)
 			},
-			!phone.current && {
+			!narrow && {
 				key: 'agent_count',
 				header: m.models_col_used_for(),
 				minWidth: 230,
 				value: (c) => usedFor(c, d)
 			},
-			!phone.current && {
+			!narrow && {
 				key: 'month',
 				header: m.models_col_month(),
 				minWidth: 130,
@@ -424,11 +429,14 @@
 	{/if}
 
 	{#if !loading && !error && models.length === 0}
-		<mm-empty-state heading={m.models_none_yet()} description={m.models_empty_hint()} seed={4}
+		<mm-empty-state
+			heading={m.models_none_yet()}
+			description={canManage ? m.models_empty_hint() : m.models_empty_ask_admin()}
+			seed={4}
 		></mm-empty-state>
 	{:else}
 		<mm-data-table
-			style:--mm-row={phone.current ? '104px' : '68px'}
+			style:--mm-row={narrow ? '132px' : '68px'}
 			label={m.settings_models()}
 			{columns}
 			rows={models}
@@ -437,12 +445,12 @@
 			{error}
 			onmm-retry={load}
 		></mm-data-table>
-		{#if rule}
-			<!-- The banner asks the same until someone has chosen -->
-			<div hidden={canManage && models.length > 0 && awaitsChoice(rule)}>
-				<SensitiveData bind:this={sensitive} bind:rule {models} {canManage} />
-			</div>
-		{/if}
+	{/if}
+	{#if rule && (models.length || page.url.hash === '#conversations')}
+		<!-- The banner asks the same until someone has chosen -->
+		<div hidden={canManage && models.length > 0 && awaitsChoice(rule)}>
+			<SensitiveData bind:this={sensitive} bind:rule {models} {canManage} />
+		</div>
 	{/if}
 </div>
 

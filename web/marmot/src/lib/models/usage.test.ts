@@ -32,6 +32,7 @@ test('a cost known in part says so', () => {
 		cost_status: 'unknown' as const
 	};
 	assert.equal(costWords(part), 'at least $4.20');
+	assert.equal(costWords({ ...part, cost_usd: 0.0004 }), 'Cost unknown');
 	assert.equal(costWords(part, true), '$4.20, plus 300K tokens on models with no price');
 });
 

@@ -25,6 +25,9 @@ export function costWords(t: UsageTotal, long = false): string {
 	const amount = small ? m.models_cost_under({ amount: money(CENT) }) : money(t.cost_usd);
 	if (t.unpriced_tokens > 0 && long)
 		return m.models_cost_plus({ amount, tokens: formatRowCount(t.unpriced_tokens) });
+	// Less than a cent and more on top: no amount says it
+	if (small && !long && (t.unpriced_tokens > 0 || t.cost_status === 'unknown'))
+		return m.models_cost_unknown();
 	if (t.unpriced_tokens > 0 || t.cost_status === 'unknown') return m.models_cost_part({ amount });
 	return t.cost_status === 'estimated' && !small ? m.models_cost_about({ amount }) : amount;
 }
