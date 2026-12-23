@@ -368,3 +368,37 @@ func TestTesterNotKnowingWhatDependsOnItIsNotNothing(t *testing.T) {
 		})
 	}
 }
+
+// What the server leaves out stays out through the SDK, and what it sends empty stays there.
+func TestTesterAbsentAndEmptyAreToldApart(t *testing.T) {
+	account := []actions.Account{{Username: "alice"}}
+	for name, tc := range map[string]struct {
+		card   *actions.Card
+		record *actions.ApproverRecord
+	}{
+		"absent":           {},
+		"no dependents":    {card: &actions.Card{What: "x"}},
+		"empty dependents": {card: &actions.Card{Dependents: &actions.Dependents{}}},
+		"empty":            {card: &actions.Card{}, record: &actions.ApproverRecord{}},
+		"full": {
+			card:   &actions.Card{What: "w", How: "h", Risk: "r", Undo: "u", Owners: []string{"o"}, Dependents: &actions.Dependents{Count: 3, Unsure: 1, Assets: []actions.CardAsset{{MRN: "m", Name: "n"}}}},
+			record: &actions.ApproverRecord{WhenPlanned: account, Now: account, Joined: account, Left: account, Deactivated: account, Others: account, OtherCount: 4},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sent, err := json.Marshal(struct {
+				*actions.Proposal
+				Card *actions.Card `json:"card,omitempty"`
+			}{&actions.Proposal{ApproverRecord: tc.record}, tc.card})
+			require.NoError(t, err)
+			var a marmot.Action
+			require.NoError(t, json.Unmarshal(sent, &a))
+			assert.Equal(t, tc.record == nil, a.ApproverRecord == nil)
+			assert.Equal(t, tc.card == nil, a.Card == nil)
+			c, err := readChange(&a)
+			require.NoError(t, err)
+			assert.Equal(t, tc.card, c.Card)
+			assert.Equal(t, tc.record, c.ApproverRecord)
+		})
+	}
+}
