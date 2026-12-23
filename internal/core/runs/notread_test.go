@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -382,4 +383,38 @@ func TestAScheduledRunShowsWhatItCouldNotRead(t *testing.T) {
 
 	RedactJobRunConfig(listed[0])
 	assert.NotContains(t, listed[0].Warnings[0], "192.0.2.7", "a viewer sees it as they see an error")
+}
+
+// A pipeline that sent no namespaces before has no link that says what is in one. A type it can't read there is kept all the same.
+func TestAnUnreadTypeUnderAHolderNoEarlierRunNamed(t *testing.T) {
+	e := newNotReadEnv(t)
+	k8s := func(kind, name string) (string, CreateAssetInput) {
+		m := "mrn://asset/" + strings.ToLower(kind) + "/kubernetes/" + name
+		return m, CreateAssetInput{Name: name, MRN: &m, Type: kind, Providers: []string{"Kubernetes"}}
+	}
+	prod, cluster := k8s("Cluster", "prod")
+	pay, payNamespace := k8s("Namespace", "prod-pay")
+	shop, shopNamespace := k8s("Namespace", "prod-shop")
+	deployment, api := k8s("Deployment", "prod-pay-api")
+	service, front := k8s("Service", "prod-pay-api")
+	pod, p1 := k8s("Pod", "prod-pay-p1")
+	loose, stays := k8s("Pod", "prod-shop-stays")
+	e.harvest(t, harvest{
+		assets: []CreateAssetInput{cluster, api, front, p1, stays},
+		edges:  []LineageInput{edge("EXPOSES", service, deployment), edge("CONTAINS", deployment, pod)},
+	})
+
+	var unread []NotReadInput
+	for _, kind := range []string{"Service", "Deployment", "Pod"} {
+		for _, under := range []string{pay, shop} {
+			unread = append(unread, NotReadInput{Under: under, Type: kind, Reason: "The plugin may not list " + kind + "."})
+		}
+	}
+	e.harvest(t, harvest{
+		assets: []CreateAssetInput{cluster, payNamespace, shopNamespace},
+		edges:  []LineageInput{edge("CONTAINS", prod, pay), edge("CONTAINS", prod, shop)},
+	}, unread...)
+	for _, m := range []string{deployment, service, pod, loose} {
+		assert.True(t, e.has(t, m), m)
+	}
 }
