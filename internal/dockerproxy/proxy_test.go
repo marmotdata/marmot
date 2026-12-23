@@ -128,7 +128,7 @@ func TestOnlyNamesOfVariablesPass(t *testing.T) {
 		assert.Equal(t, []string{name}, namesOf(name+"=a=b"), name)
 	}
 	for _, entry := range []string{
-		"", "=", "=a", "_=a", "BARE", "QUJD=", "EMPTY=", "QUJD=\r", "QUJD== ", "bGFzdA==", "bGFzdDE=", "QUJD==", "1ST=a", "a b=c", "A-B=c", "A/B=c", "a+b=c", "A:B=c", "\tA=b", "A\n=b", "Ä=b", `"key": "a=b"`, "-----BEGIN PRIVATE KEY-----", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln=",
+		"", "=", "=a", "_=a", "BARE", "QUJD=", "EMPTY=", "QUJD=\r", "QUJD=\v", "QUJD== ", "AB_CD==", `QUJD=="`, "QUJD== # key", "bGFzdA==", "bGFzdDE=", "QUJD==", "1ST=a", "a b=c", "A-B=c", "A/B=c", "a+b=c", "A:B=c", "\tA=b", "A\n=b", "Ä=b", `"key": "a=b"`, "-----BEGIN PRIVATE KEY-----", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln=",
 	} {
 		assert.Empty(t, namesOf(entry), "%q", entry)
 	}

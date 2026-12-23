@@ -134,8 +134,9 @@ func (c *containerDetail) clean() {
 	names := []string{}
 	for _, entry := range c.Config.Env {
 		name, value, set := strings.Cut(entry, "=")
-		// The last line of a pasted key ends in "=" or "==", so it looks like a variable whose value is empty or "=". Base64 has no "_" and no ".", so a name that has one is still a name.
-		keyEnd := strings.Trim(value, "= \t\r\n") == "" && !strings.ContainsAny(name, "_.")
+		// The last line of a pasted key ends in "=" or "==", so it looks like a variable whose value is empty or starts with "=". An empty one still passes with a "_" or "." in its name, which the base64 of keys has not.
+		value = strings.TrimSpace(value)
+		keyEnd := strings.HasPrefix(value, "=") || value == "" && !strings.ContainsAny(name, "_.")
 		if set && !keyEnd && variable.MatchString(name) {
 			names = append(names, name)
 		}
