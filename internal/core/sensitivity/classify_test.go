@@ -342,3 +342,54 @@ func TestPayInATableNobodyMarkedIsSensitive(t *testing.T) {
 		assert.Equal(t, want, got.Class, "%s: %s", q, got.Why)
 	}
 }
+
+// A column can be in the database and not in the catalogue, which was read before it came or after it went.
+func TestAnAliasDoesNotHideAColumnTheCatalogueDoesNotList(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	for _, tc := range []struct {
+		q    string
+		mrn  string
+		want Class
+	}{
+		{"SELECT home_address AS x FROM stock", stock, Sensitive},
+		{"SELECT s.salary AS x FROM stock s", stock, Sensitive},
+		{`SELECT "salary" AS x FROM stock`, stock, Sensitive},
+		{"SELECT upper(iban) AS x FROM stock", stock, Sensitive},
+		{"SELECT s.salary * 12 AS x FROM (SELECT round(salary) AS salary FROM stock) s", stock, Sensitive},
+		{"WITH w AS (SELECT sku, lower(email) AS email FROM stock) SELECT sku, email AS x FROM w", stock, Sensitive},
+		// Of a people table any column will do
+		{"SELECT shoe_size AS x FROM customers", customers, Sensitive},
+		{"SELECT sku AS x FROM stock WHERE sku = 'email'", stock, Clean},
+		{"SELECT sku AS x FROM stock -- not the address", stock, Clean},
+		{"SELECT shelf AS x FROM stock", stock, Clean},
+		{"SELECT count(*) AS x FROM customers", customers, Clean},
+	} {
+		got := c.Classify(t.Context(), rows(tc.q, []string{"x"}, tc.mrn))
+		assert.Equal(t, tc.want, got.Class, "%s: %s", tc.q, got.Why)
+	}
+	for _, name := range []string{"homeAddress", "BaseSalary", `"dateOfBirth"`} {
+		got := c.Classify(t.Context(), rows("SELECT "+name+" AS x FROM stock", []string{"x"}, stock))
+		assert.Equal(t, Sensitive, got.Class, "%s: %s", name, got.Why)
+	}
+	for _, q := range []string{
+		"WITH card_stock AS (SELECT sku FROM stock WHERE note IS NULL) SELECT sku AS x FROM card_stock",
+		"WITH card_stock (sku) AS (SELECT sku FROM stock) SELECT sku AS x FROM card_stock",
+		"WITH card_stock AS MATERIALIZED (SELECT sku FROM stock) SELECT sku AS x FROM card_stock",
+		"SELECT s.by_card AS x FROM (SELECT count(*) AS by_card FROM stock) s",
+	} {
+		catalog := testCatalog()
+		catalog.assets[stock] = Asset{MRN: stock, Name: "stock", Columns: []Column{{Name: "sku"}, {Name: "note"}}}
+		got := NewClassifier(catalog).Classify(t.Context(), rows(q, []string{"x"}, stock))
+		assert.Equal(t, Clean, got.Class, "a name the statement gives is no column: %s: %s", q, got.Why)
+	}
+	const campaigns = "mrn://asset/table/mysql/shop.campaigns"
+	mysql := testCatalog()
+	mysql.assets[campaigns] = Asset{MRN: campaigns, Name: "campaigns", Columns: []Column{{Name: "title"}, {Name: "channel"}}}
+	quoted := NewClassifier(mysql).Classify(t.Context(), rows(`SELECT title AS x FROM shop.campaigns WHERE channel = "email"`, []string{"x"}, campaigns))
+	assert.Equal(t, Clean, quoted.Class, "MySQL has text between double quotes: %s", quoted.Why)
+	const cards = "mrn://asset/table/postgresql/health.public.card_games"
+	catalog := testCatalog()
+	catalog.assets[cards] = Asset{MRN: cards, Name: "card_games", Columns: []Column{{Name: "title"}}}
+	got := NewClassifier(catalog).Classify(t.Context(), rows("SELECT title AS x FROM health.public.card_games", []string{"x"}, cards))
+	assert.Equal(t, Clean, got.Class, "a table's own name is no column: %s", got.Why)
+}

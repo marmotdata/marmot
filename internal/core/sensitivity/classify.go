@@ -139,6 +139,11 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 			held = held.With(Held{Class: UntracedText, Why: "Read " + a.Name + ", whose columns are not in the catalog"})
 		}
 	}
+	if held.Class == Clean {
+		if word := unlistedColumn(o.Statement, tables); word != "" {
+			return Held{Class: Sensitive, Why: "Ran a query" + on + " that names a column for " + word}
+		}
+	}
 	// A result's own names count however little is known of its tables
 	for _, name := range o.Columns {
 		if word := sensitiveColumnWord(name); word != "" {
@@ -227,6 +232,52 @@ func sensitiveColumnWord(name string) string {
 	return cmp.Or(matchList(ws, sensitiveColumns), matchList(ws, sensitiveNames))
 }
 
+// unlistedColumn is the word that makes a name in a statement sensitive, or "". A column can be in the database and not in the catalogue, which was read before it came or after it went, and an alias would hide it. Names of tables, and names the statement gives with AS or WITH, are not columns.
+func unlistedColumn(statement string, tables []Asset) string {
+	statement, _ = withoutComments(statement)
+	toks, written, _ := strictTokens(statement)
+	var given []string
+	stringsInDouble := false
+	for _, a := range tables {
+		given = append(slices.Concat(given, tableNames(a)), pathOf(strings.ToLower(a.MRN))...)
+		stringsInDouble = stringsInDouble || slices.Contains([]string{"mysql", "mariadb", "bigquery"}, providerOf(a.MRN))
+	}
+	is := func(i int, text string) bool {
+		return i >= 0 && i < len(toks) && toks[i].text == text && toks[i].kind != quotedToken
+	}
+	// madeOf reports whether what stands before the AS at i uses name, as in round(salary) AS salary
+	madeOf := func(i int, name string) bool {
+		depth := 0
+		for i--; i >= 0 && depth >= 0; i-- {
+			switch {
+			case toks[i].text == name:
+				return true
+			case is(i, ")"):
+				depth++
+			case is(i, "("):
+				depth--
+			case depth == 0 && (is(i, ",") || is(i, "select")):
+				return false
+			}
+		}
+		return false
+	}
+	for i, t := range toks {
+		if is(i-1, "with") || is(i+1, "as") && (is(i+2, "(") || is(i+2, "materialized") || is(i+2, "not")) || is(i-1, "as") && !madeOf(i-1, t.text) {
+			given = append(given, t.text)
+		}
+	}
+	for i, t := range toks {
+		if t.kind != wordToken && t.kind != quotedToken || slices.Contains(given, t.text) || stringsInDouble && written[i][0] == '"' {
+			continue
+		}
+		if word := sensitiveColumnWord(strings.Trim(written[i], "`\"")); word != "" {
+			return word
+		}
+	}
+	return ""
+}
+
 // tableNames is what a statement may call a table: the last part of its name and of its MRN, in lower case.
 func tableNames(a Asset) []string {
 	var out []string
@@ -294,7 +345,8 @@ func sensitiveRead(t Asset, statement string, resultColumns []string) string {
 				return "Read " + t.Name + "." + c.Name
 			}
 		}
-		if len(t.Columns) == 0 && slices.ContainsFunc(resultColumns, func(c string) bool { return !isAggregate(c) }) {
+		// None of its columns that the catalogue lists, so one it does not
+		if len(selected) == 0 && slices.ContainsFunc(resultColumns, func(c string) bool { return !isAggregate(c) }) {
 			return "Read columns of " + t.Name
 		}
 	}
