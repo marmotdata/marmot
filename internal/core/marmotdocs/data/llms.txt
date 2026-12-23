@@ -11,6 +11,11 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [Claude Agent SDK](https://marmotdata.io/docs/Agents/claude-agent): The Claude Agent SDK integration ships in the Python and TypeScript SDKs. It has two halves:
 - [Marmot for agents](https://marmotdata.io/docs/Agents/): Connect an agent that runs outside Marmot, such as a coding assistant or one you built. To have Marmot run an agent for you, create an agent.
 - [LangChain](https://marmotdata.io/docs/Agents/langchain): The LangChain integration ships in the Python and TypeScript SDKs. It has two halves:
+- [Approve changes in chat](https://marmotdata.io/docs/next/Chat/approvals-in-chat): Approve or decline a change from a direct message in Slack, Discord or Telegram, see which changes need Marmot instead and turn chat approvals off.
+- [Connect Discord](https://marmotdata.io/docs/next/Chat/discord): Create a Discord bot for Marmot, add it to your server, ask it in a direct message or a channel and see which permissions it needs.
+- [Marmot in Slack, Discord and Telegram](https://marmotdata.io/docs/next/Chat/): How people ask Marmot from chat, what an answer in a shared channel may hold, how accounts are linked and which connections Marmot makes.
+- [Connect Slack](https://marmotdata.io/docs/next/Chat/slack): Create Marmot's Slack app, connect it with two tokens, ask in a direct message or a channel, let an agent report there and approve a change.
+- [Connect Telegram](https://marmotdata.io/docs/next/Chat/telegram): Make a Telegram bot for Marmot with BotFather, ask it in a private chat or a group and find out which messages it receives.
 - [Connect AWS](https://marmotdata.io/docs/Cloud/Guides/aws): Your first pipeline on Marmot Cloud, cataloging the Glue Data Catalog with no access key.
 - [Connect Azure](https://marmotdata.io/docs/Cloud/Guides/azure): Your first pipeline on Marmot Cloud, cataloging Blob Storage with no client secret.
 - [Connect Databricks](https://marmotdata.io/docs/Cloud/Guides/databricks): Catalog Unity Catalog on Databricks with a pipeline that signs in as a service principal through a federation policy, with no personal access token...
@@ -60,6 +65,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [Anonymous access](https://marmotdata.io/docs/Configure/anonymous-access): Anonymous access lets people browse the catalog without signing in. Requests without credentials get the permissions of one role, and anyone who si...
 - [Set up Ask Marmot](https://marmotdata.io/docs/next/Configure/ask-marmot): Turn on Marmot's assistant by connecting a language model, then choose how long conversations are kept and who can use it.
 - [Banner](https://marmotdata.io/docs/Configure/banner): Show a message across the top of Marmot, such as a maintenance notice.
+- [Set up chat bots in the configuration](https://marmotdata.io/docs/next/Configure/chat): Define Marmot's Slack, Discord and Telegram bots in a configuration file, with Docker environment variables or with Helm.
 - [Search backend](https://marmotdata.io/docs/Configure/elasticsearch): Use Elasticsearch for fuzzy search across every field of the catalog.
 - [GitHub App](https://marmotdata.io/docs/Configure/github-app): A GitHub App lets GitHub pipelines use **Connect to GitHub** instead of an access token. Marmot holds the App's private key and gives each run a on...
 - [Configuration reference](https://marmotdata.io/docs/Configure/): Every setting for a self-hosted Marmot server, its environment variable and its default.
@@ -79,6 +85,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [Self-host](https://marmotdata.io/docs/Deploy/): Run Marmot on your own infrastructure with Docker Compose, Docker, Helm or the binary.
 - [Run Marmot in production](https://marmotdata.io/docs/Deploy/production): A checklist for moving a self-hosted Marmot from a trial to production, from the encryption key and database backups to sign-in, monitoring and upg...
 - [Upgrade to 0.13](https://marmotdata.io/docs/Deploy/upgrade-0.13): What happens to a catalog from an earlier release when Marmot 0.13 moves it to qualified MRNs, and how to resolve tables that collided before.
+- [Add a chat platform](https://marmotdata.io/docs/next/Develop/add-a-chat-platform): Implement the Platform interface so people can ask Marmot from another chat service, test it against a fake server and register it.
 - [Add a sign-in to your plugin](https://marmotdata.io/docs/Develop/add-sign-in): Let a community plugin sign in with OAuth, GitHub, Marmot's identity or an AWS role, so the plugin holds only a short-lived token and never the sec...
 - [Create a community plugin](https://marmotdata.io/docs/Develop/create-community-plugin): Create a Marmot plugin from the template with marmot plugins new, test it in the sandbox with marmot plugins dev, release it by tag and see it list...
 - [Local development](https://marmotdata.io/docs/Develop/local-development): 1. Start PostgreSQL:

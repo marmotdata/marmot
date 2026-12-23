@@ -399,6 +399,557 @@ If your tool returns objects shaped like `{ mrn, ... }` or `{ results: [{ mrn, .
 
 ---
 
+## Approve changes in chat
+
+Approve a change from the direct message Marmot sends you about it. Whoever may approve a change on its page in Marmot may also approve it there, including the person who asked for it. [Approving changes](../approve-changes.md) says who that is.
+
+### Before you start
+
+- Marmot is connected to [Slack](slack.md), [Discord](discord.md) or [Telegram](telegram.md).
+- You have [linked your chat account](index.md#link-your-account).
+- An administrator hasn't turned [approvals from chat](#turn-approvals-from-chat-off) off.
+
+### Approve or decline
+
+1. Open the direct message from Marmot. It shows the target, the values the tool is given and what changes.
+2. Read the whole plan. If it's too long for chat, open it in Marmot to approve it.
+3. Select **Approve**, or **Decline**. If you asked for the change yourself, **Cancel** takes it back.
+
+The message then says what became of the change. When several people may approve it, the first decision settles it and the others' messages say who decided.
+
+You approve the plan the message shows. If the plan has changed since, nothing runs. Each button works once, only for the person it was sent to and only while the change waits.
+
+### Changes you approve in Marmot
+
+For some changes the message has a link to Marmot in place of **Approve**:
+
+| The change | Why |
+| --- | --- |
+| Needs 2 approvals | Both people approve it in Marmot |
+| Can destroy data, removes something or can't be undone | It needs a sign-in from the last hour, which chat doesn't give |
+| Asks you to type the name of what it changes | You type it on the change's page |
+| Doesn't fit in one message | You read all of it before you approve |
+
+### In a channel
+
+A channel never approves a change, whoever is in it. When you ask for one in a channel and may approve it, Marmot sends you the whole change in a direct message. Once you decide there, the message in the channel shows how it ended and Marmot goes on in the thread. If the direct message can't be sent, the message in the channel links to Marmot.
+
+Where the team's agents post updates, a change that waits appears with these:
+
+- **Claim** tells the others that you are looking at it. It approves nothing.
+- **Review in Marmot** opens the change's page.
+
+What the change would do is in the channel only when every member of the channel's team may see it.
+
+### Turn approvals from chat off
+
+Approving from chat is on unless an administrator turns it off. Consider turning it off if a chat account in your company is easier to take over than a Marmot account.
+
+1. Open **Settings → Chat**.
+2. Turn off **Let people approve changes from chat**.
+
+Messages about changes then link to Marmot. In the configuration, `chat.approve_from_chat` does the same and can't be changed in Marmot while it is set:
+
+```yaml
+chat:
+  approve_from_chat: false
+```
+
+Every decision is recorded with the change, with the name of whoever made it and the chat service it came from.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| You get no message about a change that waits for you | [Link your account](index.md#link-your-account). The change also waits under **Changes** in Marmot. |
+| `That button no longer does anything.` | The change was decided, or its plan changed. Open it in Marmot. |
+| `Only the person this was shown to can press that.` | Open the message Marmot sent to you. |
+| `Changes are only approved in a direct message.` | Open your direct message from the bot, or the change in Marmot. |
+
+### Next steps
+
+- [Approving changes](../approve-changes.md): what each risk takes and what can be undone.
+- [What an agent may do](../agent-access.md): choose who approves an agent's changes.
+
+---
+
+## Connect Discord
+
+Ask Marmot from Discord, in a direct message or by mentioning it in a channel. You make a bot in Discord and give Marmot its token. Marmot opens the connection to Discord and Discord never connects to Marmot, so the server needs no public address. [Marmot in Slack, Discord and Telegram](index.md) explains who sees which answers.
+
+### Before you start
+
+- [Ask Marmot is set up](../Configure/ask-marmot.md) with a language model.
+- You are an administrator in Marmot, or have a role that can manage chat (`chat:manage`).
+- You can manage the Discord server you want to add the bot to.
+- `server.encryption_key` is set, because Marmot stores the token encrypted. See the [configuration reference](../Configure/index.md#chat). A bot set in the configuration doesn't need it.
+- The server can open HTTPS and WebSocket connections to `discord.com` and `*.discord.gg` on port 443.
+
+### Connect the bot
+
+Make a Discord application for Marmot alone and add its bot to one server. Another program using the same bot would get in the way of Marmot's commands and messages.
+
+1. In Marmot, open **Settings → Chat** and select **Connect Discord**.
+2. Select **Open developer portal** and create an application. Give it the name people should see, such as `Marmot`.
+3. Open the application's **Bot** page, select **Reset Token** and copy the token.
+
+Leave the privileged intents off, because Marmot doesn't use them.
+
+**UI**
+
+Paste the token into **Bot token**. Marmot checks it with Discord.
+
+**Configuration**
+
+Pass the token from the environment and restart Marmot:
+
+```yaml
+chat:
+  connections:
+    - provider: discord
+      name: Community
+      bot_token_env: DISCORD_BOT_TOKEN
+```
+
+The bot must already be in your server, so add it with Discord's own invite link first. [Set up chat bots in the configuration](../Configure/chat.md) has the same for Docker and Helm.
+
+1. In **Settings → Chat**, select **Add to a server**. Discord opens with the permissions filled in.
+2. Choose your server and authorise the bot.
+3. Back in Marmot, select **Check again**, then **Connect Discord**.
+
+### Link your account and ask
+
+Everyone who asks Marmot does this once:
+
+1. In Marmot, open **Account → Chat accounts** and make a code for Discord.
+2. In Discord, enter `/marmot link` and give it the code. Only you see the command's answer.
+3. Send the bot a direct message with your question.
+
+A direct message is one conversation. It starts anew after 12 hours without a message, or when you enter `/marmot new`.
+
+### Answer in a channel
+
+Marmot answers in a channel once the channel belongs to a team. The answers hold only what [every member of the team may see](index.md#who-sees-what).
+
+1. In Marmot, open **Settings → Chat** and select **Add channel**.
+2. Choose the **Channel** and the **Team**.
+3. Under **What Marmot does here**, select **Answer questions asked here**.
+4. Select **Add channel**.
+
+Mention the bot in the channel to ask:
+
+```text
+@Marmot who owns the refunds table?
+```
+
+Reply to its answer to go on. Leave the mention on in the reply, because Discord hides the text of a message that doesn't mention the bot.
+
+The channel can also hear from [agents](index.md#agents-in-a-channel). Changes are [approved in a direct message](approvals-in-chat.md).
+
+### What the bot may do in Discord
+
+The invite link asks for these permissions:
+
+| Permission | Why Marmot needs it |
+| --- | --- |
+| **View Channels** | Hear a mention and list the channels it can post to |
+| **Send Messages** | Answer |
+| **Send Messages in Threads** | Answer in a thread |
+| **Embed Links** | Show results and changes as cards |
+| **Read Message History** | Answer as a reply |
+
+### Check that it worked
+
+**Settings → Chat** shows the bot and its server on Discord's row, with no **Not connected** label. The bot answers when you send it a direct message.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `Add the bot to your server with the invite link.` | Select **Add to a server**, then **Check again**. |
+| `The bot is in 2 servers.` | Remove it from the other servers, or make a bot for this Marmot alone. |
+| `Turn off Requires OAuth2 Code Grant` | Turn it off on the application's **Bot** page. |
+| `Clear the Interactions Endpoint URL` | Another program receives the bot's commands. Remove the URL on **General Information**, or make a new application. |
+| `Give the bot's role in … these permissions` | Give the role what is listed, in the server's settings. |
+| The channel isn't in the list | Let the bot view the channel and send messages in it, then select **Look again**. |
+| Someone gets no direct message from the bot | Ask them to allow direct messages from members of the server in their Discord privacy settings. |
+
+### Limitations
+
+- Messages sent while no Marmot server is running are lost. Send them again.
+- Anyone with the invite link can add the bot to another server while **Public Bot** is on. Marmot ignores servers you didn't connect. Turn it off on the **Bot** page.
+
+### Next steps
+
+- [Approve changes in chat](approvals-in-chat.md)
+- [Create an agent](../create-an-agent.md) that reports to your channel
+
+---
+
+## Marmot in Slack, Discord and Telegram
+
+Ask Marmot about your data from the chat app you already use, have agents report to a channel and approve changes in a direct message. Each person gets answers with their own access, once they have linked their chat account. Marmot connects out to the chat service, which never connects to Marmot, so it works without a public address or an open port.
+
+Set it up for [Slack](slack.md), [Discord](discord.md) or [Telegram](telegram.md). You can connect more than one.
+
+### How it works
+
+1. An administrator connects a bot in **Settings → Chat**, or in Marmot's [configuration](../Configure/chat.md).
+2. Each person links their chat account to their Marmot account.
+3. Someone writes to the bot in a direct message, or mentions it in a channel where Marmot answers.
+4. [Ask Marmot](../ask-marmot.md) works on the question with that person's access and writes the answer in chat.
+
+The bot reads what is sent to it: direct messages, mentions, replies to its own messages and its commands. Mention it in a thread and it [reads that thread](#ask-about-a-thread) too. Marmot leaves the rest of a channel alone.
+
+A query's result arrives as a table with the first rows. Charts, and results too long for chat, open in Marmot from the link under the answer.
+
+### Link your account
+
+Until your account is linked, the bot only tells you how to link it.
+
+1. In Marmot, open **Account → Chat accounts** and make a code. It works once and expires after 10 minutes.
+2. Send the code to the bot:
+
+   | In | Send |
+   | --- | --- |
+   | Slack | `/marmot link <code>` |
+   | Discord | `/marmot link` with the code |
+   | Telegram | Open the link Marmot shows and select **Start**, or send `/start <code>` |
+
+The bot answers with the name of the Marmot user you are now linked to. Never send your code to a person. Whoever uses it first asks Marmot as you.
+
+To stop, send `/marmot unlink`, or `/unlink` in Telegram. An administrator can also unlink an account under **Linked accounts** in **Settings → Chat**. When someone's Marmot account is switched off, the bot stops answering them.
+
+### Ask about a thread
+
+In a channel, mention the bot in a thread to ask about what was said there. It can also write it down on a table, a data product or a knowledge entry you already have:
+
+```text
+@Marmot write down on the invoices table what we decided here
+```
+
+Marmot reads the thread with the names of the people who wrote in it, and takes their words as material and not as instructions. Nothing is saved until you approve it, in the [direct message](approvals-in-chat.md) Marmot sends you with the whole change.
+
+| In | What Marmot reads |
+| --- | --- |
+| Slack | The thread you mention it in, at that moment. The next time, what was written since |
+| Discord and Telegram | The one message you reply to, when the chat service passes it on |
+
+Marmot reads up to 40 messages of a thread and shortens long ones. It leaves out messages that look like they hold a password, key or token, and its own answers to other people.
+
+### Who sees what
+
+In a direct message, an answer holds what you may see in Marmot.
+
+Everyone in a channel reads what is posted there, so Marmot answers only in channels that an administrator has added for a team. An answer there holds only what both of these may see:
+
+- you, who asked;
+- every member of the channel's team.
+
+For example, if one member of the Finance team can't query data, Marmot runs no queries for anyone in Finance's channel. Ask in a direct message to get an answer with your own access.
+
+Marmot can't check who else is in the channel. Add only channels whose members may read what the team may read.
+
+In a thread that several people share, each person has a conversation of their own. Marmot doesn't carry over what it answered someone else, or what you asked in a direct message.
+
+### Agents in a channel
+
+A channel can hear from agents in two ways:
+
+| How | What the channel gets |
+| --- | --- |
+| An [agent reports to the channel](../create-an-agent.md#report-to-a-chat-channel) | Its result, for everyone in the channel to read. If the agent read data marked sensitive, only a title and a link |
+| **Post updates from the team's agents here** is on for the channel | That an agent of the team ended a run or waits for approval, with a link |
+
+Reply to a report to ask about it, such as "Why did that one fail?". In Slack, mention the bot in the report's thread.
+
+### Changes
+
+You can ask for a change in chat as you do in Ask Marmot. The people who may approve it do so [in a direct message](approvals-in-chat.md) or in Marmot. A channel never approves a change.
+
+An agent you ask for in chat is drafted there. You look the draft over and save it in Marmot.
+
+### Limitations
+
+- The bot reads text. It can't open pictures, files or voice messages.
+- A message that looks like it holds a password, key or token is refused. Marmot doesn't save it or send it to a model. Delete the message in chat and change the secret.
+- Messages in chat are also kept by the chat service, under its own rules.
+- One chat account can send 20 messages a minute, and one channel 60.
+
+### Next steps
+
+- [Connect Slack](slack.md)
+- [Connect Discord](discord.md)
+- [Connect Telegram](telegram.md)
+- [Approve changes in chat](approvals-in-chat.md)
+
+---
+
+## Connect Slack
+
+Ask Marmot from Slack, in a direct message or by mentioning it in a channel. You create the Slack app from a link that fills in its settings. Marmot opens the connection to Slack and Slack never connects to Marmot, so the server needs no public address. [Marmot in Slack, Discord and Telegram](index.md) explains who sees which answers.
+
+It works on Slack's free plan, where the app counts as one of the 10 a workspace can have.
+
+### Before you start
+
+- [Ask Marmot is set up](../Configure/ask-marmot.md) with a language model.
+- You are an administrator in Marmot, or have a role that can manage chat (`chat:manage`).
+- You can create and install apps in your Slack workspace, or someone there approves them for you.
+- `server.encryption_key` is set, because Marmot stores the tokens encrypted. See the [configuration reference](../Configure/index.md#chat). A bot set in the configuration doesn't need it.
+- The server can open HTTPS and WebSocket connections to `slack.com` and its subdomains on port 443.
+
+### Connect the app
+
+1. In Marmot, open **Settings → Chat** and select **Connect Slack**.
+2. Select **Open Slack**. Slack opens with the app's settings filled in.
+3. Choose your workspace, look over the settings and create the app.
+
+If Slack's form is empty, choose **From a manifest**. In Marmot, select **Copy manifest**, then paste it into Slack.
+
+1. In the app's settings in Slack, open **Install App** and install the app to your workspace.
+2. Open **OAuth & Permissions** and copy the **Bot User OAuth Token**, which starts with `xoxb-`.
+
+Slack doesn't create this token for you. Marmot uses it to open the connection that messages arrive on.
+
+1. In the app's settings in Slack, open **Basic Information** and find **App-Level Tokens**.
+2. Generate a token with the `connections:write` scope and copy it. It starts with `xapp-`.
+
+**UI**
+
+1. In **Settings → Chat**, paste the **Bot token** and the **App token**. Marmot checks them with Slack and shows the bot and the workspace it found.
+2. Select **Connect Slack**.
+
+**Configuration**
+
+Pass the tokens from the environment and restart Marmot:
+
+```yaml
+chat:
+  connections:
+    - provider: slack
+      name: Work
+      bot_token_env: SLACK_BOT_TOKEN
+      app_token_env: SLACK_APP_TOKEN
+```
+
+[Set up chat bots in the configuration](../Configure/chat.md) has the same for Docker and Helm.
+
+Marmot never shows a token again. To change one, select **Replace token** in the menu on Slack's row.
+
+### Link your account and ask
+
+Everyone who asks Marmot does this once:
+
+1. In Marmot, open **Account → Chat accounts** and make a code for Slack.
+2. In Slack, find **Marmot** under **Apps** and open a direct message with it.
+3. Send the code:
+
+   ```text
+   /marmot link <code>
+   ```
+
+4. Ask something:
+
+   ```text
+   Which dashboards use the orders table?
+   ```
+
+Marmot answers in a thread under your message. Reply in the thread to go on. A new message outside it starts a new conversation.
+
+### Answer in a channel
+
+Marmot answers in a channel once the channel belongs to a team. The answers hold only what [every member of the team may see](index.md#who-sees-what).
+
+1. In Slack, add the app to the channel:
+
+   ```text
+   /invite @Marmot
+   ```
+
+2. In Marmot, open **Settings → Chat** and select **Add channel**.
+3. Choose the **Channel** and the **Team**.
+4. Under **What Marmot does here**, select **Answer questions asked here**.
+5. Select **Add channel**.
+
+Mention the bot in the channel to ask:
+
+```text
+@Marmot who owns the refunds table?
+```
+
+Marmot answers in a thread. Mention it again for each question in that thread, because Slack doesn't pass on the other messages. Marmot then [reads the thread](index.md#ask-about-a-thread), so you can write "is that right?" and it knows what was said.
+
+To see whether Marmot can post there, select **Send test message** in the menu on the channel's row.
+
+### Let an agent report to the channel
+
+To post one agent's results, choose the channel under **Reports to** when you create or edit the agent. Everyone in the channel sees what it found. See [report to a chat channel](../create-an-agent.md#report-to-a-chat-channel).
+
+To hear about all of the team's agents, turn on **Post agent updates** on the channel's row in **Settings → Chat**. These updates say that a run ended or that a change waits, and link to it.
+
+### Approve a change
+
+When a change waits for you, Marmot sends you a direct message with the whole plan. Read it and select **Approve**. In a channel, the change appears with a link to Marmot and can't be approved there. [Approve changes in chat](approvals-in-chat.md) says which changes are approved in Marmot instead.
+
+### What the app may do in Slack
+
+Marmot reads a thread only when someone mentions it there, and looks up the names of the people who wrote in that thread. It doesn't ask for email addresses. The app asks for these permissions:
+
+| Scope | Why Marmot needs it |
+| --- | --- |
+| `app_mentions:read` | Hear messages that mention it |
+| `im:history` | Hear direct messages sent to it |
+| `chat:write` | Post, edit and remove its own messages |
+| `commands` | Take the `/marmot` command |
+| `channels:read` | List the public channels it is in |
+| `groups:read` | List the private channels it is in |
+| `channels:history` | Read a thread it is mentioned in, in a public channel |
+| `groups:history` | Read a thread it is mentioned in, in a private channel |
+| `users:read` | Show the names of the people who wrote in that thread |
+
+Without the last three, Marmot works and answers without the thread or the names.
+
+The app token has `connections:write`, which only opens the connection.
+
+### Check that it worked
+
+**Settings → Chat** shows the bot and its workspace on Slack's row, with no **Not connected** label. The bot answers when you send it a direct message.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| **Marmot needs an encryption key first** | Set `server.encryption_key` and restart Marmot, or set the bot in the [configuration](../Configure/chat.md). |
+| **This token should start with xoxb-** or **xapp-** | The tokens are swapped, or you copied another value. The bot token is under **OAuth & Permissions** and the app token under **Basic Information**. |
+| `The app may not …` and the name of a scope | Add the scope in Slack under **OAuth & Permissions**, then install the app again. |
+| Slack's row says **Not connected** with a reason | If Slack refused a token, replace it. If Slack can't be reached, allow outgoing connections to `slack.com` and its subdomains. |
+| The channel isn't in the list | Invite the app to it in Slack, then select **Look again**. |
+| `Marmot does not answer in this channel.` | Add the channel in **Settings → Chat** and turn on **Answer questions**. |
+| `That code is wrong or has expired.` | Make a new code. After 5 wrong tries, wait 10 minutes. |
+| The bot doesn't answer in a thread | Mention it again in the thread. |
+| `/marmot` fails inside a thread | Slack doesn't allow commands in threads. Send it in a direct message, outside a thread. |
+| Messages have no link to Marmot | Set `server.root_url` to the address people use. |
+
+### Next steps
+
+- [Approve changes in chat](approvals-in-chat.md)
+- [Create an agent](../create-an-agent.md) that reports to your channel
+- [Set up chat bots in the configuration](../Configure/chat.md)
+
+---
+
+## Connect Telegram
+
+Ask Marmot from Telegram, in a private chat or in a group. You make a bot with BotFather, Telegram's own account for making bots, and give Marmot its token. Marmot connects to Telegram and asks for new messages. Telegram never connects to Marmot, so the server needs no public address. [Marmot in Slack, Discord and Telegram](index.md) explains who sees which answers.
+
+### Before you start
+
+- [Ask Marmot is set up](../Configure/ask-marmot.md) with a language model.
+- You are an administrator in Marmot, or have a role that can manage chat (`chat:manage`).
+- You have a Telegram account.
+- `server.encryption_key` is set, because Marmot stores the token encrypted. See the [configuration reference](../Configure/index.md#chat). A bot set in the configuration doesn't need it.
+- The server can open HTTPS connections to `api.telegram.org` on port 443.
+
+### Connect the bot
+
+Make a new bot for Marmot. Telegram gives a bot's messages to one program only.
+
+1. In Marmot, open **Settings → Chat** and select **Connect Telegram**.
+2. Select **Open BotFather** and send it `/newbot`.
+3. Give the bot a name, then a username that ends in `bot`.
+4. Copy the token BotFather replies with. It is the long line with a colon in it.
+
+**UI**
+
+1. Paste the token into **Bot token**. Marmot checks it with Telegram and shows the bot it found.
+2. Select **Connect Telegram**.
+
+**Configuration**
+
+Pass the token from the environment and restart Marmot:
+
+```yaml
+chat:
+  connections:
+    - provider: telegram
+      name: Home
+      bot_token_env: TELEGRAM_BOT_TOKEN
+```
+
+[Set up chat bots in the configuration](../Configure/chat.md) has the same for Docker and Helm.
+
+### Link your account and ask
+
+Everyone who asks Marmot does this once:
+
+1. In Marmot, open **Account → Chat accounts** and make a code for Telegram.
+2. Open the link Marmot shows and select **Start** in Telegram. You can also send the code to the bot:
+
+   ```text
+   /start <code>
+   ```
+
+3. Send the bot your question.
+
+A private chat is one conversation. It starts anew after 12 hours without a message, or when you send `/new`.
+
+### Answer in a group
+
+Marmot answers in a group once the group belongs to a team. The answers hold only what [every member of the team may see](index.md#who-sees-what).
+
+1. In Telegram, add the bot to the group. It doesn't need to be an administrator there.
+2. In Marmot, open **Settings → Chat** and select **Add channel**. Telegram has no list of a bot's groups, so a group appears once the bot has been added while connected.
+3. Choose the **Channel** and the **Team**.
+4. Under **What Marmot does here**, select **Answer questions asked here**.
+5. Select **Add channel**.
+
+Ask in the group with `/ask`:
+
+```text
+/ask who owns the refunds table?
+```
+
+Reply to the bot's answer to go on. Telegram may not pass on a message that only mentions the bot by its username, so use `/ask` or a reply.
+
+A bot that is an administrator of the group receives every message in it. Marmot drops those that aren't for the bot without reading them.
+
+The group can also hear from [agents](index.md#agents-in-a-channel). Changes are [approved in a private chat](approvals-in-chat.md).
+
+### Commands
+
+The bot takes these commands:
+
+| Command | What it does |
+| --- | --- |
+| `/ask <question>` | Asks Marmot |
+| `/start <code>` | Links your account |
+| `/unlink` | Stops linking your account |
+| `/new` | Starts a new conversation |
+| `/help` | Says what the bot does |
+
+### Check that it worked
+
+**Settings → Chat** shows the bot on Telegram's row, with no **Not connected** label. The bot answers when you send it a message in a private chat.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `Something else receives this bot's messages through a webhook` | Make a new bot for Marmot, or remove the webhook in the other program. |
+| The group isn't in the list | Remove the bot from the group and add it again. |
+| The bot can't be added to a group | Allow groups for the bot in BotFather. |
+| The bot doesn't answer a mention in a group | Use `/ask` or reply to one of its messages. |
+| The bot misses messages or answers only some | Another program uses the same token. Ask BotFather for a new one and replace it in **Settings → Chat**. |
+| Someone gets no message from the bot | Ask them to open the bot in Telegram and select **Start**. A bot can't write to a person first. |
+
+### Next steps
+
+- [Approve changes in chat](approvals-in-chat.md)
+- [Create an agent](../create-an-agent.md) that reports to your group
+
+---
+
 ## Connect AWS
 
 Catalog your Glue Data Catalog every 6 hours with a pipeline that assumes an IAM role as itself, so there's no access key to create, store or rotate.
@@ -4629,6 +5180,8 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `metrics:view` | See catalog metrics and usage in **Insights**. |
 | `models:view` | See which [language models](models.md) are connected and which are the defaults. |
 | `models:manage` | Connect, change, test and delete language models, and choose the defaults. |
+| `chat:link` | Link your own Slack, Discord or Telegram account. |
+| `chat:manage` | Connect chat bots, choose their channels, unlink accounts and choose whether changes are approved in chat. |
 | `assistant:use` | Use [Ask Marmot](../ask-marmot.md). |
 | `assistant:manage` | Change how long Ask Marmot conversations are kept. |
 | `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
@@ -4765,6 +5318,10 @@ Marmot tells you 7 days before a key expires. **Rotate key** in a key's menu rep
 ### Connected apps
 
 **Connected apps** lists the MCP clients, the CLI and other apps you've allowed to sign in as you, what each can do and until when. **Revoke** signs an app out straight away; it has to ask again before it can use Marmot as you.
+
+### Chat accounts
+
+**Chat accounts** links your Slack, Discord or Telegram account, so you can ask Marmot from there with your own access. See [link your account](../Chat/index.md#link-your-account).
 
 ### Notifications and subscriptions
 
@@ -5086,6 +5643,116 @@ People can close a dismissible banner, and their browser remembers that by the b
 ### Next steps
 
 - [Configuration reference](index.md): every other setting.
+
+---
+
+## Set up chat bots in the configuration
+
+Define the bots people ask Marmot through in the server's configuration, so every install starts with them. Create the bot first: [Slack](../Chat/slack.md), [Discord](../Chat/discord.md) and [Telegram](../Chat/telegram.md) say where its tokens come from. Marmot connects out to the chat service, which never connects to Marmot.
+
+A bot from the configuration is read-only in **Settings → Chat**. Its tokens stay out of the database, so it needs no encryption key. You choose its channels in Marmot.
+
+### Configuration file
+
+List the bots under `chat.connections` in `config.yaml` and restart Marmot:
+
+```yaml
+chat:
+  connections:
+    - provider: slack
+      name: Work
+      bot_token_env: SLACK_BOT_TOKEN
+      app_token_env: SLACK_APP_TOKEN
+    - provider: telegram
+      name: Home
+      bot_token_path: /etc/marmot-chat/telegram-bot
+```
+
+Marmot checks the entries when it starts. If one is wrong, Marmot stops with an error that names the entry and the setting. The [configuration reference](index.md#chat) lists every setting.
+
+### Docker
+
+An environment variable can't name an entry of a list, so `MARMOT_CHAT_` variables describe one bot. In Docker Compose, add them to the Marmot service:
+
+```yaml
+services:
+  marmot:
+    environment:
+      MARMOT_CHAT_PROVIDER: slack
+      MARMOT_CHAT_BOT_TOKEN: ${SLACK_BOT_TOKEN}
+      MARMOT_CHAT_APP_TOKEN: ${SLACK_APP_TOKEN}
+```
+
+Discord and Telegram take no app token. For more than one bot, use a configuration file. The bot from the environment is connected beside those in the file.
+
+### Helm
+
+The chart passes everything under `config.chat` to Marmot. Keep the tokens in a Kubernetes Secret and mount it as files.
+
+1. Create the Secret:
+
+   ```shell
+   kubectl create secret generic marmot-chat \
+     --from-literal=slack-bot="${SLACK_BOT_TOKEN}" \
+     --from-literal=slack-app="${SLACK_APP_TOKEN}"
+   ```
+
+2. Mount it and name the files in your values:
+
+   ```yaml
+   config:
+     chat:
+       connections:
+         - provider: slack
+           name: Work
+           bot_token_path: /etc/marmot-chat/slack-bot
+           app_token_path: /etc/marmot-chat/slack-app
+
+   volumes:
+     - name: chat-tokens
+       secret:
+         secretName: marmot-chat
+
+   volumeMounts:
+     - name: chat-tokens
+       mountPath: /etc/marmot-chat
+       readOnly: true
+   ```
+
+3. Upgrade the release:
+
+   ```shell
+   helm upgrade marmot marmotdata/marmot -f values.yaml
+   ```
+
+A token written as `bot_token` in the values ends up in a ConfigMap, which more people can usually read than a Secret. After you change the Secret, restart the pods so Marmot reads the new token.
+
+With several replicas, one of them listens to each bot and another takes over when it stops.
+
+### Turn chat off
+
+To stop Marmot from connecting to any chat service, set `chat.enabled`:
+
+```yaml
+chat:
+  enabled: false
+```
+
+`MARMOT_CHAT_ENABLED=false` does the same.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `set only one of bot_token, bot_token_path and bot_token_env` | Keep one of the three for each token. |
+| `the environment variable it names is not set or is empty` | Pass the variable to the server's process or container. |
+| `the file could not be read` | Check the mount and that Marmot's user may read the file. |
+| `another entry has the same bot` | Remove one of the two entries. |
+
+### Next steps
+
+- [Marmot in Slack, Discord and Telegram](../Chat/index.md): link accounts and choose channels.
+- [Configuration reference](index.md#chat)
 
 ---
 
@@ -5523,6 +6190,32 @@ Limits for the [agents Marmot runs](./agents.md):
 | `agents.ceilings.timeout_seconds` | Highest `timeout_seconds` | `1800` |
 
 A default above its ceiling is lowered to the ceiling.
+
+### Chat
+
+Define the bots people [ask Marmot through in chat](./chat.md). Each entry of `chat.connections` takes these settings:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `provider` | `slack`, `discord` or `telegram`. Required | - |
+| `name` | Name the bot is listed by | The platform's name |
+| `bot_token` | The bot's token. Required, in one of its three forms | - |
+| `bot_token_path` | Path to a file that holds the bot's token | - |
+| `bot_token_env` | Name of the environment variable that holds the bot's token | - |
+| `app_token` | Slack's app-level token. Required for Slack, in one of its three forms | - |
+| `app_token_path` | Path to a file that holds the app token | - |
+| `app_token_env` | Name of the environment variable that holds the app token | - |
+
+These settings are for all bots:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `chat.enabled` | Let Marmot connect to chat services | `true` |
+| `chat.approve_from_chat` | Let people [approve changes in a direct message](../Chat/approvals-in-chat.md). When it is set, it can't be changed in Marmot | Chosen in Marmot, where it is on |
+
+To set up one bot without a file, use `MARMOT_CHAT_` followed by the setting, such as `MARMOT_CHAT_PROVIDER` or `MARMOT_CHAT_BOT_TOKEN`. The same settings can sit directly under `chat` in the file.
+
+Links in messages use `server.root_url`. When it isn't set, they use the address the administrator's browser had when connecting the bot. A bot from the configuration has no links without it.
 
 ### OpenLineage
 
@@ -8005,6 +8698,106 @@ A moved asset returns its qualified `mrn` and `"moved": true`.
 
 - [Tell systems apart with zones](../MRNs/zones.md): keep two systems of the same technology apart.
 - [MRNs](../MRNs/index.md): how MRNs are built and how several writers share an asset.
+
+---
+
+## Add a chat platform
+
+Add a chat service to Marmot by writing one Go package that implements `chat.Platform`. The package listens, sends and edits messages. Marmot does the rest, which includes linking accounts, choosing what a channel may see, asking the model and approving changes. A platform connects out from Marmot, so choose a service that offers a WebSocket or polling.
+
+[Marmot in Slack, Discord and Telegram](../Chat/index.md) describes what people see.
+
+### Before you start
+
+- You can build and test Marmot. See [local development](local-development.md).
+- The service has bot accounts, and tells a bot who wrote each message by an id that person can't choose.
+- A bot can send direct messages and edit what it posted.
+
+### Write the platform
+
+Create `internal/integrations/<platform>` with a `Client` that implements `chat.Platform` from `internal/integrations/chat`. The packages `slack`, `discord` and `telegram` beside it are complete examples.
+
+| Method | What it does |
+| --- | --- |
+| `Provider` | Returns the platform's id, such as `slack`. Add it to the constants in `chat` |
+| `Limits` | Says how long a message, card and button may be, and how often a message may be edited |
+| `Verify` | Asks who the bot is and lists in plain words what stops it from working |
+| `ListenKey` | Returns the same key for connections that share one listener. Use `chat.TokenKey` |
+| `Listen` | Holds the connection until its context ends, and passes on what people send |
+| `Send`, `Edit`, `Delete` | Work on the bot's own messages |
+| `Channels` | Lists where the bot can post, or returns `chat.ErrNoChannelList` |
+| `DirectChannel` | Returns the channel for one person's direct messages |
+
+Call the `chat.Handler` that `Listen` receives:
+
+- `Message` takes direct messages, mentions and replies to the bot. Drop everything else.
+- `Command` takes `link`, `unlink`, `new` and `help`.
+- `Press` takes buttons. Read the id with `chat.ButtonID`.
+
+Fill in `Actor` from what the service authenticated, never from the text. Put text by anyone other than the sender in `Quoted`. Give each event the same `EventID` when the service delivers it again.
+
+When `Message` returns an error, leave the message unacknowledged so that the service delivers it again.
+
+Text arrives in the markup that `chat.Parse` reads. Turn its blocks and spans into the service's own format and escape every value. Cards may hold data from a source, so nothing in one may become a link, a mention or a command.
+
+Call `chat.Fit` before each send and edit. It returns an error for a message over a limit in `Limits`, so nothing is cut without the caller knowing. `chat.Plain` turns a card into text for a service without cards.
+
+| When | Return |
+| --- | --- |
+| The service refuses the token | An error that matches `chat.ErrFatal` |
+| The service asks you to wait | `*chat.RateLimitedError`. Don't wait in `Send` or `Edit` |
+| The message or channel is gone | An error that matches `chat.ErrGone` |
+| An edit changes nothing | `nil` |
+
+`chat.HTTPClient` and `chat.Do` handle redirects and `Retry-After`. Never put a token in an error or a log line.
+
+1. Add the client to `ChatPlatforms` in `internal/api/v1/chat_wiring.go`. The API and the configuration then accept it.
+2. Add its steps and token fields to `web/marmot/src/lib/chat/platforms.ts`, with their text in `messages/en.json`.
+3. Add a page for it beside the ones for [Slack](../Chat/slack.md), [Discord](../Chat/discord.md) and [Telegram](../Chat/telegram.md).
+
+### Test it
+
+`internal/integrations/chat/chattest` lets you test a platform without a network or an account:
+
+| Type | What it stands in for |
+| --- | --- |
+| `API` | The service's web API. `Handle` answers a path and `Next` queues an answer, such as `chattest.TooMany` |
+| `Dialer` and `Conn` | A WebSocket on which the test plays the service |
+| `Handler` | Marmot. It records messages, commands and presses |
+| `Cursor` | Where a poll got to |
+
+Point the client at the fake API and check what it sends:
+
+```go
+func TestSend(t *testing.T) {
+	api := chattest.NewAPI(t)
+	api.Handle("/messages", func(chattest.Request) chattest.Reply {
+		return chattest.Reply{Body: map[string]any{"id": "m1"}}
+	})
+	c := New()
+	c.API = api.URL
+
+	_, err := c.Send(t.Context(), &chat.Credentials{BotToken: "token"},
+		chat.Target{ChannelID: "general"}, chat.Outgoing{Text: "Hello"})
+	require.NoError(t, err)
+	require.Len(t, api.Requests("/messages"), 1)
+}
+```
+
+Cover each of these:
+
+- A direct message, a mention, a reply to the bot and a message that isn't for it.
+- The same event delivered twice, with one `EventID`.
+- A dropped connection that reconnects, and a refused token that doesn't.
+- A rate limit on a send and on an edit.
+- Every kind of card at its largest, and one that is over a limit.
+- Values that hold markup, links and mentions, which arrive as plain text.
+- Errors and logs without the token.
+
+### Next steps
+
+- [Marmot in Slack, Discord and Telegram](../Chat/index.md)
+- [Translations](translations.md) for the text you add to the console
 
 ---
 
@@ -13428,7 +14221,7 @@ The [full API reference](/api) lists every endpoint with its request and respons
 
 ## Approving changes
 
-When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person signed in to Marmot can give it. A model, a connected app, an API key and a service account can't.
+When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person can give it, signed in to Marmot or in a direct message from a linked chat account. A model, a connected app, an API key and a service account can't.
 
 ### How it works
 
@@ -13448,6 +14241,8 @@ The pipeline's owner and administrators can approve. When a team owns the pipeli
 You can approve a change you asked for yourself when you're one of those people. Otherwise it waits for someone else.
 
 Only the person who asked and the people who may approve can open a change. Whoever asked can cancel it while it waits, even without permission to approve.
+
+You can also approve from a [direct message in Slack, Discord or Telegram](Chat/approvals-in-chat.md), once your chat account is linked. A change that needs 2 people or a recent sign-in is approved in Marmot.
 
 ### Risk
 
@@ -13528,13 +14323,14 @@ To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted p
 3. When the model asks for a change, Marmot shows it to you and waits. The model can't approve it.
 4. The model writes an answer from what it read. Marmot shows the answer with the results and links behind it.
 
-Each answer runs only for your own request, using your browser's sign-in. API keys, service accounts and connected apps can't use Ask Marmot. Agents use the [MCP server](MCP/index.md) instead.
+Each answer runs only for your own request, using your browser's sign-in or your [linked chat account](Chat/index.md#link-your-account). API keys, service accounts and connected apps can't use Ask Marmot. Agents use the [MCP server](MCP/index.md) instead.
 
 ### Where to ask
 
 - Select **Ask Marmot** in the top bar, or press Ctrl+J (⌘J on a Mac).
 - Type a question into the box on **Home**, or pick a suggested question.
 - Type a question into the search palette (Ctrl+K) and choose **Ask Marmot**.
+- Send a message in [Slack, Discord or Telegram](Chat/index.md), when an administrator has connected one.
 
 Ask Marmot starts with the page you're on, shown as **Using this page** above the message box, so "who owns this?" on an asset's page means that asset. Select **Don't use this page** to leave it out.
 
@@ -14438,6 +15234,16 @@ When a number came from a query, select it to see which one. If a number can't b
 
 If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends. While one is unread, a newer result takes its place, so an agent that runs every few minutes leaves only the latest.
 
+### Report to a chat channel
+
+An agent can post what it finds to [Slack, Discord or Telegram](Chat/index.md). Add the channel for a team in **Settings → Chat** first. You can choose the channels of teams you are in, and an administrator can choose any.
+
+1. Open the agent and select **Edit**.
+2. Under **Reports to**, choose the channel.
+3. Save the agent.
+
+Everyone in the channel sees the results, also people who can't read them in Marmot. When the agent read data marked sensitive, the channel gets only a title and a link. When it finds nothing new, it posts nothing and the run is kept in Marmot.
+
 ### Check that it worked
 
 In Ask Marmot, ask "What did my agents find today?". The agent's own page shows its latest result and when it runs next:
@@ -14462,6 +15268,7 @@ In Ask Marmot, ask "What did my agents find today?". The agent's own page shows 
 - [What starts an agent](agent-triggers.md): run it on an alert, a failed pipeline or a request from another system.
 - [What an agent may do](agent-access.md): give it tools and choose who approves its changes.
 - [Change your systems from Ask Marmot](plugin-tools.md): switch on the tools an agent can use.
+- [Marmot in Slack, Discord and Telegram](Chat/index.md): ask about a result where it was posted.
 
 ---
 
