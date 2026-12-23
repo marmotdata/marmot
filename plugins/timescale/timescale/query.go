@@ -7,9 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
-	"strconv"
 	"sync"
 	"time"
 
@@ -47,11 +44,7 @@ type cachedPool struct {
 	lastUsed time.Time
 }
 
-func (s *Source) queryPool(ctx context.Context, raw pluginsdk.RawConfig) (*pgxpool.Pool, error) {
-	config, err := parseConfig(raw)
-	if err != nil {
-		return nil, err
-	}
+func (s *Source) queryPool(ctx context.Context, config *Config) (*pgxpool.Pool, error) {
 	hash := configHash(config)
 
 	if pool := s.query.get(hash); pool != nil {
@@ -104,15 +97,7 @@ func (q *queryPools) closeIdle(now time.Time) {
 }
 
 func openQueryPool(ctx context.Context, config *Config) (*pgxpool.Pool, error) {
-	connURL := url.URL{
-		Scheme:   "postgres",
-		User:     url.UserPassword(config.User, config.Password),
-		Host:     net.JoinHostPort(config.Host, strconv.Itoa(config.Port)),
-		Path:     "/" + config.QueryDatabase,
-		RawQuery: url.Values{"sslmode": {config.SSLMode}}.Encode(),
-	}
-
-	poolConfig, err := pgxpool.ParseConfig(connURL.String())
+	poolConfig, err := pgxpool.ParseConfig(queryURL(config, config.QueryDatabase))
 	if err != nil {
 		return nil, fmt.Errorf("parsing connection string: %w", err)
 	}
@@ -327,12 +312,11 @@ func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relat
 // materialization hypertable's chunk, is resolved to the object discovery
 // catalogues rather than left as the internal name.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	pool, err := s.queryPool(ctx, raw)
+	config, err := s.queryConfig(ctx, raw, true)
 	if err != nil {
 		return nil, err
 	}
-
-	config, err := parseConfig(raw)
+	pool, err := s.queryPool(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +325,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
 		var planJSON []byte
 		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement, pgx.QueryExecModeExec).Scan(&planJSON); err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		summary, err := parsePlan(planJSON)
@@ -401,7 +385,11 @@ func relationType(ctx context.Context, tx pgx.Tx, r relation) string {
 // ExecuteQuery runs the statement in a read-only transaction and streams rows
 // back in chunks, the first carrying the column schema.
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
-	pool, err := s.queryPool(ctx, raw)
+	config, err := s.queryConfig(ctx, raw, false)
+	if err != nil {
+		return err
+	}
+	pool, err := s.queryPool(ctx, config)
 	if err != nil {
 		return err
 	}
@@ -409,7 +397,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)
 		if err != nil {
-			return fmt.Errorf("executing statement: %w", err)
+			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 		defer rows.Close()
 
@@ -448,7 +436,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterating rows: %w", err)
+			return fmt.Errorf("iterating rows: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		// Always emit the final chunk, even empty, so the schema reaches

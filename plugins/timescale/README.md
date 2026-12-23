@@ -18,4 +18,6 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO marmot_reader;
 
 Marmot can run read-only SQL against this source. Each statement is planned with `EXPLAIN`, refused if the plan writes or locks rows, and run alone in a `READ ONLY` transaction. A query over a hypertable or continuous aggregate is planned as a scan of hidden chunk tables, which the plugin maps back to the catalogued asset, so a grant on that asset applies to queries too. The connecting user's own privileges are the real boundary on what can be read: use a dedicated read-only role.
 
-Queries connect to `query_database`, which defaults to `database`, or to `postgres` when `database` is empty and discovery reads every database on the server.
+Queries run in one database. Without **Query Database** that is **Database**, when you set it. When the pipeline reads every database on the server, it is the only one that holds a table or view the pipeline catalogues. The `postgres` database comes first: when it holds any table or view of its own, queries stay there.
+
+When several databases hold tables, queries run in `postgres` until you set **Query Database**. Set it as well when a second database may be added later.

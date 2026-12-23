@@ -74,7 +74,10 @@ type Config struct {
 	IncludeChunks               bool `json:"include_chunks" group:"Discovery" description:"Whether to read the oldest and newest chunk range. Off by default because a busy hypertable has thousands of chunks" default:"false"`
 
 	// Data query configuration
-	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries" default:"postgres"`
+	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries. Leave empty to use the database discovery is limited to, or the only one that holds tables. With tables in several databases, set it, or queries run against postgres."`
+
+	// queryDatabaseSet is whether the config settles the query database, by naming it or by limiting discovery to one, which then always wins over the one found on the server.
+	queryDatabaseSet bool
 }
 
 // Example configuration for the plugin
@@ -98,6 +101,8 @@ type Source struct {
 
 	// query is the connection pool data queries share across calls.
 	query queryPools
+	// defaults is the database queries run in for each config that names none.
+	defaults queryDefaults
 }
 
 // Validate validates and normalises the plugin configuration.
@@ -121,15 +126,13 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 
 	pluginsdk.ApplyDefaults(config, rawConfig)
 
-	// Queries need one database to connect to. Left unset, they run against
-	// whatever discovery was pointed at, or "postgres" when discovery reads
-	// every database on the server.
-	if _, set := rawConfig["query_database"]; !set {
-		if config.Database != "" {
-			config.QueryDatabase = config.Database
-		} else {
-			config.QueryDatabase = "postgres"
-		}
+	// Queries need one database to connect to. Left unset, they run against whatever discovery was pointed at, or against the one queryConfig finds when discovery reads every database on the server.
+	if config.QueryDatabase == "" {
+		config.QueryDatabase = config.Database
+	}
+	config.queryDatabaseSet = config.QueryDatabase != ""
+	if !config.queryDatabaseSet {
+		config.QueryDatabase = defaultQueryDatabase
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
