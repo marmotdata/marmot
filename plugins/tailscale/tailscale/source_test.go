@@ -304,7 +304,7 @@ func TestPolicySaysWhatItsRulesLeaveOpen(t *testing.T) {
 	for text, want := range map[string]any{
 		`{"acls": []}`:                 noAccess,
 		`{"acls": [], "grants": []}`:   noAccess,
-		`{` + grants + `}`:             unclearAccess,
+		`{` + grants + `}`:             nil, // The console converts acls to equivalent grants and removes acls.
 		`{"grants": []}`:               unclearAccess,
 		`{"acls": [], ` + grants + `}`: nil,
 		`{}`:                           nil,

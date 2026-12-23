@@ -507,3 +507,78 @@ func TestAttack2ScopesAndRights(t *testing.T) {
 	_, _, err = run(t, f)
 	require.Error(t, err, "a refusal although the right is there")
 }
+
+// Third round. Whatever happens to an IP set is named, beside a change of another: every list of up to 4 entries out of 3 against every other.
+func TestAttack3EveryChangeOfAnIPSet(t *testing.T) {
+	lists := [][]string{{}}
+	for from := 0; len(lists[from]) < 4; from++ {
+		for _, e := range []string{"add a", "remove b", "add c"} {
+			lists = append(lists, append(slices.Clone(lists[from]), e))
+		}
+	}
+	for _, before := range lists {
+		for _, after := range lists {
+			named := len(compareNames("", map[string][]string{"ipset:x": before}, map[string][]string{"ipset:x": after})) > 0
+			if named == slices.Equal(before, after) {
+				t.Fatalf("%v to %v: named %v", before, after, named)
+			}
+		}
+	}
+	t.Logf("%d pairs", len(lists)*len(lists))
+}
+
+func TestAttack3LongestSummaries(t *testing.T) {
+	long := func(prefix string) (out []string) {
+		for i := range 90 {
+			out = append(out, fmt.Sprintf("%s%d %s", prefix, i, strings.Repeat("x", 500)))
+		}
+		return out
+	}
+	d := &difference{AddedRules: append(long("r"), openToAll), RemovedRules: long("s"), AddedTests: long("t"), Names: long("n"), Hidden: append([]string{"the section nodeAttrs"}, long("h")...)}
+	s := "Tailscale would accept this policy. " + d.summary() + ". This was only a check"
+	t.Logf("%d bytes", len(s))
+	for _, part := range []string{"lets everyone reach everything", "the section nodeAttrs", "Names that change: n0"} {
+		at := strings.Index(s, part)
+		assert.True(t, at >= 0 && at+len(part) < 1000, part)
+	}
+}
+
+func TestAttack3DeviceWithEverything(t *testing.T) {
+	f := newFake(t)
+	var routes, tags []string
+	for i := range 3000 {
+		routes, tags = append(routes, fmt.Sprintf("fd7a:115c:a1e0:b1a:0:%x:c0a8:%x/128", i, i)), append(tags, fmt.Sprintf("tag:a-rather-long-name-of-a-tag-%d", i))
+	}
+	d := f.devices.([]obj)[0]
+	d["advertisedRoutes"], d["tags"], d["updateAvailable"], d["authorized"], d["tailnetLockError"], d["connectedToControl"], d["lastSeen"] = routes, tags, true, false, "x", false, in(-99)
+	res, err := execute(t, f, toolDevice, obj{"name": "nas", "from": "phone", "port": 443})
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(res.Output), maxOutput)
+	assert.Less(t, len(res.Summary), 1000)
+	assert.Contains(t, string(res.Output), "3000 in all")
+	// The device read for the target is untouched by the shortening.
+	_, whole, err := run(t, f)
+	require.NoError(t, err)
+	assert.Contains(t, text(whole), routes[2999])
+}
+
+// Tailscale's console converts a policy by removing the section acls and putting equivalent grants in its place (docs/reference/migrate-acls-grants), so grants without acls allow what they name and nothing else.
+func TestAttack3PolicyConvertedToGrants(t *testing.T) {
+	const acls = `{"acls": [{"action": "accept", "src": ["a@example.com"], "dst": ["tag:x:443"]}]}`
+	const grants = `{"grants": [{"src": ["a@example.com"], "dst": ["tag:x"], "ip": ["443"]}]}`
+	out, _ := checkFrom(t, acls, grants)
+	assert.NotContains(t, text(out["warnings"]), "lets everyone reach everything")
+	f := newFake(t)
+	f.policy = grants
+	assets, _, err := run(t, f)
+	require.NoError(t, err)
+	assert.NotContains(t, assets[policyMRN].Metadata, "rules_note")
+}
+
+// With no grant in the file either, nothing documented says that it is closed.
+func TestAttack3EmptyGrantsAreUnclear(t *testing.T) {
+	for _, now := range []string{`{}`, `{"acls": []}`, `{"grants": []}`} {
+		out, _ := checkFrom(t, now, `{"grants": []}`)
+		assert.Contains(t, text(out["warnings"]), "no section acls", now)
+	}
+}

@@ -237,7 +237,7 @@ func (r *rule) sshLine() string {
 // described pairs each rule in words with its exact form.
 type described struct{ line, exact string }
 
-// openToAll is the rule Tailscale applies to a file without the section acls. Its documentation doesn't say whether that also holds beside grants.
+// openToAll is the rule Tailscale applies to a file without the section acls. It doesn't hold beside grants, since the admin console replaces acls with equivalent grants.
 const openToAll = "everyone can reach everything, because the policy file has no section acls"
 
 func (p *policy) has(section string) bool {
@@ -246,11 +246,11 @@ func (p *policy) has(section string) bool {
 
 func (p *policy) open() bool { return !p.has("acls") && !p.has("grants") }
 
-// unclear reports whether the file leaves open what Tailscale does with access that no rule names.
-func (p *policy) unclear() bool { return !p.has("acls") && p.has("grants") }
+// unclear reports a file with an empty list of grants and no acls. Grants deny what they do not name, and no acls and no grants allow everything, but Tailscale documents nothing for this one.
+func (p *policy) unclear() bool { return !p.has("acls") && p.has("grants") && len(p.Grants) == 0 }
 
 const (
-	unclearAccess = "The policy file has grants and no section acls. Without that section Tailscale lets everyone reach everything, and its documentation doesn't say whether grants change that. Keep an empty section acls to be sure"
+	unclearAccess = "The policy file has an empty list of grants and no section acls. Tailscale's documentation doesn't say whether that allows everything or nothing. To allow nothing, keep an empty section acls"
 	noAccess      = "The policy file has no access rule, so no device could reach another"
 )
 

@@ -34,7 +34,7 @@ The policy's page lists each rule in words. To answer whether your phone can rea
 
 An agent can also have Tailscale check a new policy file before you use it. Tailscale runs the file's tests, and Marmot shows which rules, groups and hosts it changes and warns when access may get wider. Marmot has no way to save the file. It can check a file of up to 64 KiB. Save a file from Windows with Unix line endings (LF) first, or Marmot refuses it.
 
-A policy file with neither the section `acls` nor `grants` lets everyone reach everything. Tailscale doesn't say what holds when a file has only `grants`, so Marmot says that it can't tell. To allow nothing beyond your rules, keep `acls` and leave it empty.
+A policy file with neither the section `acls` nor `grants` lets everyone reach everything. To allow nothing, keep `acls` and leave it empty.
 
 When a rule also asks something of the device itself, such as its operating system, Marmot may answer that it can't tell.
 

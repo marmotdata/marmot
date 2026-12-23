@@ -539,7 +539,7 @@ func warnings(now, next *policy, d *difference) []string {
 	}
 	touched := func(section string) bool { return now.sections[section] != next.sections[section] }
 	add(next.open(), "The file has no section acls, and then Tailscale lets everyone reach everything. To allow nothing, keep an empty section acls")
-	add(next.unclear() && (!now.unclear() || len(next.Grants) == 0), unclearAccess)
+	add(next.unclear(), unclearAccess)
 	add(next.note() == noAccess, noAccess)
 	add(touched("groups") || touched("hosts") || touched("ipsets"), "The change touches groups, hosts or IP sets, so rules that stay the same reach other people or machines")
 	add(touched("tagowners"), "The change touches who may give devices a tag, and a tag brings the access of its rules")
