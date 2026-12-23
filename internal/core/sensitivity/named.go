@@ -355,12 +355,17 @@ func (r *nameReader) filledIn(id string, written int) bool {
 	return true
 }
 
-// sameCase reports whether a table's path is written as its source has it, where Orders and orders are two tables. An MRN has only small letters, so the asset's own name tells, and a database is told by what the source is set up with.
+// sameCase reports whether a table's path is written as its source has it, where Orders and orders are two tables. An MRN has only small letters, so what the catalogue says of the table tells.
 func (r *nameReader) sameCase(t *Asset, raw string) bool {
 	// fold is what the source makes of a name without quotes
 	fold := func(s string) string { return s }
+	anyCase := false
 	switch providerOf(t.MRN) {
 	case "mysql", "mariadb", "clickhouse", "bigquery":
+	case "sql-server":
+		// Its Turkish collations take i and I for two letters
+		c := strings.ToUpper(t.Collation)
+		anyCase = strings.Contains(c, "_CI_") && !strings.HasPrefix(c, "TURKISH") && !strings.HasPrefix(c, "AZERI")
 	case "cockroachdb", "risingwave":
 		fold = strings.ToLower
 	case "snowflake":
@@ -370,22 +375,50 @@ func (r *nameReader) sameCase(t *Asset, raw string) bool {
 	}
 	path := pathOf(t.MRN)
 	written := strings.Split(raw, ".")
-	if len(written) > len(path) {
+	above := len(path) - len(written)
+	if above < 0 {
 		return false
 	}
-	above := len(path) - len(written)
-	path = path[above:]
+	own := make([]string, len(path))
+	for i, part := range path {
+		own[i] = fold(part)
+	}
+	known := func(i int, name string) {
+		if i >= 0 && strings.EqualFold(name, path[i]) {
+			own[i] = name
+		}
+	}
+	last := len(path) - 1
+	if last > 0 {
+		known(0, t.Database)
+	}
+	if last > 1 {
+		known(last-1, t.Schema)
+	}
+	if t.Name != "" {
+		own[last] = t.Name[strings.LastIndex(t.Name, ".")+1:]
+	}
+	if last > 0 {
+		database := t.Database
+		for _, key := range []string{"database", "query_database", "project_id"} {
+			set, _ := r.setting(key)
+			switch {
+			case !strings.EqualFold(set, path[0]) || set == own[0]:
+			case database == "":
+				own[0], database = set, set
+			case !anyCase:
+				// The source answers from a database of the same name in other capitals
+				return false
+			}
+		}
+	}
 	for i, part := range written {
 		plain := strings.Trim(part, "`\"")
-		quoted := plain != part
-		if !quoted {
+		if plain == part {
 			plain = fold(plain)
 		}
-		own := fold(path[i])
-		if i == len(written)-1 && t.Name != "" {
-			own = t.Name[strings.LastIndex(t.Name, ".")+1:]
-		}
-		if plain != own && (above+i > 0 || len(written) == 1 || !slices.ContainsFunc([]string{"database", "query_database", "project_id"}, func(key string) bool { value, _ := r.setting(key); return plain == value })) {
+		// A database's collation says nothing of its own name, which the server's decides
+		if plain != own[above+i] && (!anyCase || above+i == 0 || !strings.EqualFold(plain, own[above+i])) {
 			return false
 		}
 	}

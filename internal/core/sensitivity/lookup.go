@@ -50,6 +50,15 @@ func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {
 	if a.Name != nil {
 		out.Name = *a.Name
 	}
+	said := func(keys ...string) string {
+		for _, key := range keys {
+			if s, _ := a.Metadata[key].(string); s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	out.Database, out.Schema, out.Collation = said("database", "project_id"), said("schema", "dataset_id"), said("collation")
 	// A person's description stands beside the plugin's rather than in its place, since either may say what the data is
 	for _, d := range []*string{a.UserDescription, a.Description} {
 		if d != nil {

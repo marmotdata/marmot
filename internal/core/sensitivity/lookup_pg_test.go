@@ -42,7 +42,15 @@ func TestTheCatalogueIsReadWhole(t *testing.T) {
 	require.NoError(t, marks.SetFieldAnnotation(t.Context(), "a1", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "note", PII: &yes}, "sam"))
 	require.NoError(t, marks.SetFieldAnnotation(t.Context(), "a1", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "ref", TermIDs: &terms}, "sam"))
 
-	c := NewClassifier(NewLookup(asset.NewService(asset.NewPostgresRepository(db, noRecorder{})), marks, nil))
+	lookup := NewLookup(asset.NewService(asset.NewPostgresRepository(db, noRecorder{})), marks, nil)
+	exec(`UPDATE assets SET metadata = '{"database": "Shop", "schema": "Sales", "collation": "Latin1_General_CI_AS"}' WHERE id = 'a1'`)
+	exec(`UPDATE assets SET metadata = '{"project_id": "acme", "dataset_id": "Sales", "collation": 7}' WHERE id = 'a2'`)
+	for table, want := range map[string][3]string{"orders": {"Shop", "Sales", "Latin1_General_CI_AS"}, "prices": {"acme", "Sales", ""}, "plans": {}} {
+		a, err := lookup.Asset(t.Context(), "mrn://table/postgresql/shop."+table)
+		require.NoError(t, err)
+		assert.Equal(t, want, [3]string{a.Database, a.Schema, a.Collation}, table)
+	}
+	c := NewClassifier(lookup)
 	query := func(table, column string) Held {
 		return c.Classify(t.Context(), rows("SELECT "+column+" FROM "+table, []string{column}, "mrn://table/postgresql/shop."+table))
 	}

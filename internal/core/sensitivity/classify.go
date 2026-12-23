@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 )
 
@@ -14,8 +15,12 @@ type Asset struct {
 	MRN         string
 	Name        string
 	Description string
-	Tags        []string
-	Terms       []string
+	// Database and Schema are the names of those a table is in, as its source writes them, empty when the catalogue does not know them. An MRN has them in small letters.
+	Database, Schema string
+	// Collation is how a database compares text and names, for one that says so.
+	Collation string
+	Tags      []string
+	Terms     []string
 	// Columns are those the schema lists, empty when the catalogue does not know them.
 	Columns []Column
 	// Marked are columns with what people marked on them, whether or not the schema still lists them.
@@ -123,10 +128,11 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		return held
 	}
 	var named []Asset
-	for _, mrn := range slices.Compact(slices.Sorted(slices.Values(o.MRNs))) {
-		t := Asset{MRN: mrn}
-		if i := slices.IndexFunc(tables, func(a Asset) bool { return a.MRN == mrn }); i >= 0 {
-			t.Name = tables[i].Name
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(o.MRNs))) {
+		t := Asset{MRN: id}
+		if i := slices.IndexFunc(tables, func(a Asset) bool { return a.MRN == id }); i >= 0 {
+			t = tables[i]
+			t.MRN, t.Collation = id, c.collation(ctx, id)
 		}
 		named = append(named, t)
 	}
@@ -154,6 +160,20 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		}
 	}
 	return held
+}
+
+// collation is that of the database a SQL Server table is in, or empty when it is not known.
+func (c *classifier) collation(ctx context.Context, table string) string {
+	m, err := mrn.ParseMRN(table)
+	if err != nil || providerOf(table) != "sql-server" {
+		return ""
+	}
+	m.Type, m.Name = "database", m.Path()[0]
+	a, failed := c.lookup(ctx, m.String())
+	if failed != nil || a == nil {
+		return ""
+	}
+	return a.Collation
 }
 
 // isSource reports whether an MRN stands for a whole source.
