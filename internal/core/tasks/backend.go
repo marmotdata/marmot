@@ -177,14 +177,30 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if detail.HeldBack, err = g.heldBack(ctx, a); err != nil {
 		return nil, err
 	}
-	detail.Key = tablefacts.Of(a.Providers, a.Schema, a.Metadata).KeyLine()
+	marks, err := g.svc.marks.ListFieldAnnotations(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks)
+	if len(facts.Words) > 0 {
+		terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
+		if err != nil {
+			return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
+		}
+		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
+	}
+	detail.Key = facts.KeyLine()
 	pointsTo, _ := asset.ColumnReferences(a.Metadata)
 	columns := asset.Columns(a.Schema)
 	if n := len(columns) - maxAssetColumns; n > 0 {
 		columns, detail.MoreColumns = columns[:maxAssetColumns], n
 	}
 	for _, c := range columns {
-		detail.Columns = append(detail.Columns, agent.AssetColumn{Name: c.Name, Type: c.Type, PointsTo: pointsTo[c.Name], Description: truncate(c.Comment, maxColumnWords)})
+		column := agent.AssetColumn{Name: c.Name, Type: c.Type, PointsTo: pointsTo[c.Name], Description: truncate(c.Comment, maxColumnWords)}
+		if w, ok := facts.On(c.Name); ok {
+			column.PeopleSay = w.Said(maxColumnWords)
+		}
+		detail.Columns = append(detail.Columns, column)
 	}
 	if len(a.Metadata) > 0 {
 		detail.Metadata = map[string]string{}
@@ -282,16 +298,18 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 		return nil, err
 	}
 	read := queryReadOf(source, statement, res)
+	notes, from := g.tableNotes(ctx, id, statement, res, *read.From)
+	read.From = &from
 	g.recordRead(read)
-	out := &agent.QueryData{From: *read.From, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated, Notes: g.tableNotes(ctx, id, statement, res)}
+	out := &agent.QueryData{From: from, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated, Notes: notes}
 	for _, c := range res.Columns {
 		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})
 	}
 	return out, nil
 }
 
-// tableNotes is what the catalogue knows of the tables a query read that bears on its statement, for those the principal may see.
-func (g *governed) tableNotes(ctx context.Context, id Identity, statement string, res *dataquery.QueryResult) []string {
+// tableNotes is what the catalogue knows of the tables a query read that bears on its statement, for those the principal may see, and the origin of the result with it.
+func (g *governed) tableNotes(ctx context.Context, id Identity, statement string, res *dataquery.QueryResult, from sensitivity.Origin) ([]string, sensitivity.Origin) {
 	var out []string
 	for _, c := range res.Context[:min(len(res.Context), tablefacts.MaxTables)] {
 		if ok := id.SeesEveryAsset("view"); !ok {
@@ -304,11 +322,17 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read a table to say what is known of it beside a query's result")
 			continue
 		}
-		for _, l := range tablefacts.Of(a.Providers, a.Schema, a.Metadata).Lines(statement, tablefacts.Room) {
+		marks, err := g.svc.marks.ListFieldAnnotations(ctx, a.ID)
+		if err != nil {
+			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read what people wrote of a table's columns to say it beside a query's result")
+		}
+		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks)
+		facts, from = facts.Told(statement, c.MRN, from, func(o sensitivity.Origin) sensitivity.Held { return g.svc.sensitive.Classify(ctx, o) })
+		for _, l := range facts.Lines(statement, tablefacts.Room) {
 			out = append(out, sensitivity.NoAddress(tableName(c)+": "+l))
 		}
 	}
-	return out
+	return out, from
 }
 
 // tableName is a table with its database and schema, since a query may read two of one name.

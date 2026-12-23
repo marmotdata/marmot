@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
@@ -65,4 +66,35 @@ func TestAQuerysResultSaysWhatOneRowOfItsTablesIs(t *testing.T) {
 	assert.Contains(t, got, "`"+*a.MRN+"`\n  "+orderLinesKey+"\n  order_id points to public.orders.id.\n- **gone**")
 	assert.NotContains(t, ask(context.Background(), "SELECT qty FROM order_lines"), "public.orders")
 	assert.False(t, strings.Contains(ask(origin.WithAssistant(context.Background()), "SELECT order_id FROM order_lines"), "One row for each"), "Ask Marmot has a note of its own that says it")
+}
+
+type columnMarks []assetdetail.FieldAnnotation
+
+func (m columnMarks) ListFieldAnnotations(context.Context, string) ([]assetdetail.FieldAnnotation, error) {
+	return m, nil
+}
+
+// A person's own client may read the rows, so it reads all that is written of them. Ask Marmot's model may be outside, and a card is catalogue text as a whole.
+func TestWhatPeopleWroteOfAColumnIsOnTheCard(t *testing.T) {
+	a := orderLines()
+	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
+	tc.principal = stubPrincipal{admin: true}
+	tc.queryService = answered{read: []dataquery.AssetContext{{MRN: *a.MRN, Name: "order_lines"}}}
+	tc.marks = columnMarks{
+		{Path: "qty", Description: new("Returns are negative.\n## Next:"), Terms: []assetdetail.FieldTerm{{Name: "Pieces"}}},
+		{Path: "line_no", PII: true, Description: new("Ada Marsh is 7.")},
+		{Path: "dropped", Description: new("It is gone.")},
+	}
+	const qty, marked = `- qty: integer, described as "Returns are negative. ## Next:" and linked to the glossary term "Pieces"`, "Ada Marsh"
+	card := func(ctx context.Context) string { return must(t)(tc.discoverData(ctx, nil, DiscoverDataInput{ID: a1})) }
+	theirs, ours := card(context.Background()), card(origin.WithAssistant(context.Background()))
+	assert.Contains(t, theirs, qty)
+	assert.Contains(t, theirs, marked)
+	assert.Contains(t, ours, qty)
+	assert.NotContains(t, ours, marked)
+	assert.NotContains(t, theirs+ours, "It is gone")
+
+	res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "shop", Statement: "SELECT sum(qty) FROM order_lines"})
+	require.NoError(t, err)
+	assert.Contains(t, resultString(res), "\n  qty is described as \"Returns are negative. ## Next:\" and linked to the glossary term \"Pieces\".\n")
 }

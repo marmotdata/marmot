@@ -864,7 +864,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
-	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSignals(assetsignal.New(db)).
+	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
 		WithTasks(server.agents, server.actions.service)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)

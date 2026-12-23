@@ -144,7 +144,8 @@ func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryRe
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read a table to say what is known of it beside a query's result")
 			continue
 		}
-		out[c.MRN] = tablefacts.Of(a.Providers, a.Schema, a.Metadata).Lines(statement, tablefacts.Room)
+		facts, _ := tc.factsOf(ctx, a)
+		out[c.MRN] = facts.Lines(statement, tablefacts.Room)
 	}
 	return out
 }

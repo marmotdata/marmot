@@ -10,6 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/mcp"
@@ -57,6 +58,12 @@ func (h *Handler) WithSignals(signals mcp.StaleChecker) *Handler {
 // WithNotes passes what makes knowledge entries through to create_knowledge.
 func (h *Handler) WithNotes(n mcp.Notes) *Handler {
 	h.mcpServer.WithNotes(n)
+	return h
+}
+
+// WithColumnWords passes what people wrote of tables' columns through to the MCP tools.
+func (h *Handler) WithColumnWords(marks sensitivity.FieldMarks) *Handler {
+	h.mcpServer.WithColumnWords(marks)
 	return h
 }
 

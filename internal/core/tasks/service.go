@@ -158,7 +158,9 @@ type Service struct {
 	runs     PipelineRuns
 	// sensitive tells whether what a run read is sensitive.
 	sensitive sensitivity.Classifier
-	actions   Actions
+	// marks is what people marked and wrote on the columns of assets.
+	marks   sensitivity.FieldMarks
+	actions Actions
 	// people is never nil.
 	people   actions.People
 	triggers Triggers
@@ -240,6 +242,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		hooks:      ratelimit.New(webhookBurst, webhookPerMin),
 		drafts:     ratelimit.New(draftBurst, draftPerMin),
 		sensitive:  sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, assetdetail.NewStore(deps.DB), deps.SourceSettings)),
+		marks:      assetdetail.NewStore(deps.DB),
 		replica:    host + "/" + uuid.NewString()[:8],
 		now:        time.Now,
 		usage:      modelusage.New(deps.DB),

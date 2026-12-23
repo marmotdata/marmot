@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -86,6 +87,7 @@ type Server struct {
 	knowledgeService   KnowledgeService
 	docsService        DocsService
 	notes              Notes
+	marks              sensitivity.FieldMarks
 	signals            StaleChecker
 	// previewKey signs create_knowledge previews; it lives as long as the process, so a restart only means previewing again.
 	previewKey []byte
@@ -138,6 +140,12 @@ func newPreviewKey() []byte {
 // WithSignals lets answers say when an asset's pipeline has stopped refreshing it.
 func (s *Server) WithSignals(signals StaleChecker) *Server {
 	s.signals = signals
+	return s
+}
+
+// WithColumnWords adds what people wrote of a table's columns to its card and to the results of queries.
+func (s *Server) WithColumnWords(marks sensitivity.FieldMarks) *Server {
+	s.marks = marks
 	return s
 }
 
@@ -195,6 +203,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		knowledgeService:   s.knowledgeService,
 		docsService:        s.docsService,
 		notes:              s.notes,
+		marks:              s.marks,
 		previewKey:         s.previewKey,
 		signals:            s.signals,
 		activity:           s.activity,

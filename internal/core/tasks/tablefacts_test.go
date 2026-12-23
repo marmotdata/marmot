@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -9,8 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -68,14 +71,55 @@ func TestAnAgentsQueryResultSaysWhatItsTablesHold(t *testing.T) {
 	assert.Less(t, strings.Index(told, want), strings.LastIndex(told, "</"), "it stays inside the data tag")
 }
 
+type noMarks struct{}
+
+func (noMarks) ListFieldAnnotations(context.Context, string) ([]assetdetail.FieldAnnotation, error) {
+	return nil, nil
+}
+
 // A principal may query a table through a view, or one it may no longer see: it hears nothing of it that it could not read itself.
 func TestAnAgentHearsNothingOfATableItMayNotSee(t *testing.T) {
-	s := &Service{catalog: &fakeCatalog{assets: map[string]*asset.Asset{orderLinesMRN: orderLinesAsset()}}}
+	s := &Service{marks: noMarks{}, catalog: &fakeCatalog{assets: map[string]*asset.Asset{orderLinesMRN: orderLinesAsset()}}}
 	res := &dataquery.QueryResult{Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}
 	for visible, want := range map[bool]int{true: 1, false: 0} {
 		id := scopedIdentity{visible: map[string]bool{orderLinesMRN: visible}}
-		if got := (&governed{svc: s}).tableNotes(t.Context(), id, "SELECT qty FROM order_lines", res); len(got) != want {
+		if got, _ := (&governed{svc: s}).tableNotes(t.Context(), id, "SELECT qty FROM order_lines", res, sensitivity.Origin{}); len(got) != want {
 			t.Errorf("visible %v: %q", visible, got)
 		}
 	}
+}
+
+// What people wrote of a column goes to an agent with the origin of the rows it stands beside, so a mark holds it back, at once and also when it comes later.
+func TestWhatPeopleWroteOfAColumnKeepsToItsMarks(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lines', 'order_lines', $1, 'Table', '{postgresql}', 't')`, orderLinesMRN)
+	a.exec(t, `INSERT INTO glossary_terms (id, name, definition) VALUES ('11111111-1111-1111-1111-111111111111', 'Pieces sold', 'x')`)
+	table := orderLinesAsset()
+	table.Schema["columns"] = strings.TrimSuffix(table.Schema["columns"], "]") + `,{"column_name":"gift_note","data_type":"text"}]`
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	yes, terms := true, []string{"11111111-1111-1111-1111-111111111111"}
+	require.NoError(t, a.svc.marks.(*assetdetail.Store).SetFieldAnnotation(ctx, "lines", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "qty", Description: new("Counts returns as negative. Ask ann@example.com."), TermIDs: &terms}, "alice"))
+	require.NoError(t, a.svc.marks.(*assetdetail.Store).SetFieldAnnotation(ctx, "lines", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "gift_note", Description: new("Often reads: from Ada Marsh, with love."), PII: &yes}, "alice"))
+
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	got, err := g.GetAsset(ctx, orderLinesMRN)
+	require.NoError(t, err)
+	assert.Equal(t, `described as "Counts returns as negative. Ask ann@example.com." and linked to the glossary term "Pieces sold"`, got.Columns[2].PeopleSay)
+	assert.Equal(t, agent.AssetColumn{Name: "gift_note", Type: "text"}, got.Columns[3], "a marked column's words may quote what it holds")
+
+	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "n"}}, ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}
+	data, err := g.Query(ctx, "warehouse", "SELECT sum(qty) AS n FROM order_lines WHERE gift_note IS NULL", 10)
+	require.NoError(t, err)
+	told := strings.Join(data.Notes, "\n")
+	assert.NotContains(t, told, "Ada")
+	assert.Equal(t, sensitivity.Clean, a.svc.sensitive.Classify(ctx, data.From).Class)
+
+	data, err = g.Query(ctx, "warehouse", "SELECT sum(qty) AS n FROM order_lines", 10)
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(data.Notes, "\n"), `shop.order_lines: qty is described as "Counts returns as negative. Ask ann.`, "without the address")
+	assert.Equal(t, sensitivity.Clean, a.svc.sensitive.Classify(ctx, data.From).Class)
+	assert.Empty(t, g.sensitiveReason(ctx, false))
+	require.NoError(t, a.svc.marks.(*assetdetail.Store).SetFieldAnnotation(ctx, "lines", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "qty", PII: &yes}, "alice"))
+	assert.Equal(t, sensitivity.Sensitive, a.svc.sensitive.Classify(ctx, data.From).Class, "marked since")
 }

@@ -899,7 +899,7 @@ func (r *run) getAsset(ctx context.Context, raw json.RawMessage, step *Step) (st
 	r.from = FromCatalog
 	texts := []*string{&a.Description}
 	for i := range a.Columns {
-		texts = append(texts, &a.Columns[i].Description)
+		texts = append(texts, &a.Columns[i].Description, &a.Columns[i].PeopleSay)
 	}
 	r.addresses(ctx, texts...)
 	addressesIn(r, ctx, &a.Metadata)

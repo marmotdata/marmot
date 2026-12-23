@@ -13,6 +13,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
@@ -21,6 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
@@ -45,6 +48,7 @@ type ToolContext struct {
 	knowledgeService   KnowledgeService
 	docsService        DocsService
 	notes              Notes
+	marks              sensitivity.FieldMarks
 	previewKey         []byte
 	signals            StaleChecker
 	activity           Activity
@@ -663,7 +667,8 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		sort.Strings(tags)
 		b.WriteString("\nTags: " + oneLine(strings.Join(tags, ", ")))
 	}
-	if terms, err := tc.assetService.GetTerms(ctx, a.ID); err == nil && len(terms) > 0 {
+	terms, termsErr := tc.assetService.GetTerms(ctx, a.ID)
+	if termsErr == nil && len(terms) > 0 {
 		names := make([]string, len(terms))
 		for i, t := range terms {
 			names[i] = t.TermName
@@ -681,7 +686,13 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		b.WriteString("\nCaution: tagged deprecated. Don't build anything new on it; look for what replaced it.")
 	}
 
-	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
+	facts, marks := tc.factsOf(ctx, a)
+	if origin.IsAssistant(ctx) {
+		if termsErr != nil {
+			facts.Words = nil
+		}
+		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
+	}
 	if key := facts.KeyLine(); key != "" {
 		b.WriteString("\n" + key)
 	}
@@ -695,7 +706,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	}
 
 	keys, all := asset.ColumnReferences(metadata)
-	if shown := writeSchema(&after, a.Schema, keys); all && shown == len(keys) {
+	if shown := writeSchema(&after, a.Schema, keys, facts); all && shown == len(keys) {
 		delete(metadata, "foreign_keys")
 	}
 	writeMetadata(&after, metadata)
@@ -867,8 +878,22 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 	}
 }
 
-// writeSchema lists the columns, each with what it points to when keys has it, and gives back how many of keys it wrote.
-func writeSchema(b *strings.Builder, schema, keys map[string]string) (shown int) {
+// factsOf is what the catalogue knows of a table, and what people marked on its columns.
+func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.Table, []assetdetail.FieldAnnotation) {
+	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
+	if tc.marks == nil {
+		return facts, nil
+	}
+	marks, err := tc.marks.ListFieldAnnotations(ctx, a.ID)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what people wrote of a table's columns")
+		return facts, nil
+	}
+	return facts.With(a.Schema, marks), marks
+}
+
+// writeSchema lists the columns, each with what it points to when keys has it and what people wrote of it, and gives back how many of keys it wrote.
+func writeSchema(b *strings.Builder, schema, keys map[string]string, facts tablefacts.Table) (shown int) {
 	cols := asset.Columns(schema)
 	if len(cols) == 0 {
 		return 0
@@ -885,12 +910,15 @@ func writeSchema(b *strings.Builder, schema, keys map[string]string) (shown int)
 			fmt.Fprintf(b, " -> %s", truncate(oneLine(key), maxColumnKey))
 			shown++
 		}
+		long := maxColumnComment
+		if b.Len()-start > schemaBudget {
+			long = maxListSummary
+		}
 		if col.Comment != "" {
-			long := maxColumnComment
-			if b.Len()-start > schemaBudget {
-				long = maxListSummary
-			}
 			fmt.Fprintf(b, ", %s", truncate(oneLine(col.Comment), long))
+		}
+		if w, ok := facts.On(col.Name); ok {
+			fmt.Fprintf(b, ", %s", w.Said(long))
 		}
 	}
 	return shown

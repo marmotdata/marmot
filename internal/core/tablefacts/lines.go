@@ -1,4 +1,4 @@
-// Package tablefacts says what the catalogue knows of a table that changes how a query of it is written: its key, and so what one row is, and what its columns point to. Chat, MCP and agents all take their words from here.
+// Package tablefacts says what the catalogue knows of a table that changes how a query of it is written: its key, and so what one row is, what its columns point to and what people wrote of them. Chat, MCP and agents all take their words from here.
 package tablefacts
 
 import (
@@ -28,6 +28,8 @@ type Table struct {
 	// Key is the columns of its primary key, or none when the source declares none or says two different things.
 	Key        []string
 	References []asset.ForeignKey
+	// Words are what people wrote of its columns, which With adds. They are data like a row is, so whoever hands them to a model of Marmot's says where they came from: see Told.
+	Words []Word
 }
 
 // Of reads the facts of a table from what its plugins store. Nothing is guessed: a key or reference that names a column the table does not have is left out.
@@ -151,7 +153,7 @@ func (t Table) KeyLine() string {
 	return fmt.Sprintf("One row for each %s together (primary key). One of them alone may repeat.", and(t.Key))
 }
 
-// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first. A line that does not fit is left out whole, since half a key is a wrong one.
+// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names. A line that does not fit is left out whole, since half a key is a wrong one.
 func (t Table) Lines(statement string, room int) []string {
 	words := strings.ToLower(statement)
 	var joined, named []string
@@ -164,8 +166,12 @@ func (t Table) Lines(statement string, room int) []string {
 			named = append(named, referenceLine(ref))
 		}
 	}
+	var said []string
+	for _, w := range t.named(statement) {
+		said = append(said, w.Column()+" is "+w.Said(maxSaid)+".")
+	}
 	var out []string
-	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named) {
+	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said) {
 		if n := utf8.RuneCountInString(l); n > 0 && n <= room {
 			out = append(out, l)
 			room -= n

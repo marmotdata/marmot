@@ -2313,7 +2313,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					rows.cards = append(rows.cards, card)
 				}
 			}
-			notes += withoutAddresses(rows.tableNote(ctx, tr, in.Source, in.Statement, text, isErr))
+			about, both := rows.tableNote(ctx, tr, in.Source, in.Statement, text, isErr, from, func(o sensitivity.Origin) sensitivity.Held { return sess.chat.Classify(ctx, o) })
+			from = both
+			notes += withoutAddresses(about)
 			// from is where the rows came from and says nothing of what the catalogue adds to them, so that goes without the addresses in it
 			if i := strings.LastIndex(text, tablesReadHeading); i >= 0 && !isErr {
 				text = text[:i] + withoutAddresses(text[i:])

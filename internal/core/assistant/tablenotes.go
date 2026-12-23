@@ -13,6 +13,8 @@ import (
 	"github.com/marmotdata/plugin-sdk/mrn"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 )
 
@@ -55,13 +57,15 @@ func newNoteTables() *noteTables {
 	return &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}, near: map[string][]string{}}
 }
 
-// tableNote is what the catalogue says about the tables a query_data call read, read as the person, or empty. result is the call's answer: on success it lists the tables read by MRN; on failure the statement's own table names are looked up in the source.
-func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, statement, result string, failed bool) string {
+// tableNote is what the catalogue says about the tables a query_data call read, read as the person, or empty, and the origin of the result with it. result is the call's answer and from its origin: on success it lists the tables read by MRN; on failure the statement's own table names are looked up in the source.
+func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, statement, result string, failed bool, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) (string, sensitivity.Origin) {
 	if t.tables == nil {
 		t.tables = newNoteTables()
 	}
 	nt := t.tables
 	var ids, near []string
+	// listed is each table's MRN as the result and the query log have it
+	listed := map[string]string{}
 	add := func(id string) {
 		if id != "" && !slices.Contains(ids, id) && len(ids) < maxNoteTables {
 			ids = append(ids, id)
@@ -70,7 +74,9 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 	if !failed {
 		if i := strings.Index(result, tablesReadHeading); i >= 0 {
 			for _, m := range tablesReadLine.FindAllStringSubmatch(result[i:], -1) {
-				add(nt.assetByMRN(ctx, tr, m[1]))
+				id := nt.assetByMRN(ctx, tr, m[1])
+				add(id)
+				listed[id] = m[1]
 			}
 		}
 	} else if strings.TrimSpace(source) != "" {
@@ -98,7 +104,9 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 			// Two schemas can each have an orders, and what is said of one is not true of the other
 			a = a.inFull()
 		}
-		note := a.note(statement, a.facts(statement, failed)...)
+		facts := a.facts(failed)
+		facts, from = facts.Told(statement, listed[id], from, judge)
+		note := a.note(statement, facts.Lines(statement, tablefacts.Room)...)
 		if columns := a.columns(maxNoteColumns); failed && columns != "" {
 			// A statement that failed over a name is put right from the real ones
 			note = strings.TrimPrefix(note+"\n- The columns of "+catalogueLine(a.Name)+": "+columns, "\n")
@@ -112,9 +120,9 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 		b.WriteString(line + "\n")
 	}
 	if b.Len() == 0 {
-		return ""
+		return "", from
 	}
-	return tableNoteHeading + strings.TrimRight(b.String(), "\n")
+	return tableNoteHeading + strings.TrimRight(b.String(), "\n"), from
 }
 
 // maxEveryTable bounds the tables listed whole, each with its columns: past it a list says little and costs a lookup for each.
@@ -233,6 +241,8 @@ type noteAsset struct {
 	UserDescription string            `json:"user_description"`
 	Metadata        map[string]any    `json:"metadata"`
 	Schema          map[string]string `json:"schema"`
+	// FieldAnnotations are what people marked and wrote on its columns.
+	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations"`
 }
 
 // readNoteAsset reads an asset as the person, or nil when they may not read it.
@@ -253,16 +263,16 @@ func (a *noteAsset) inFull() *noteAsset {
 	return &full
 }
 
-// facts is what one row of the table is and what its columns point to, as far as the statement bears on it. One that failed is answered with every column and what it points to, so there only the key is left to say.
-func (a *noteAsset) facts(statement string, failed bool) []string {
+// facts is what the catalogue knows of the table. A statement that failed is answered with every column and what it points to, so there only the key is left to say.
+func (a *noteAsset) facts(failed bool) tablefacts.Table {
 	if a == nil {
-		return nil
+		return tablefacts.Table{}
 	}
 	t := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
 	if failed {
-		t.References = nil
+		return tablefacts.Table{Key: t.Key}
 	}
-	return t.Lines(statement, tablefacts.Room)
+	return t.With(a.Schema, a.FieldAnnotations)
 }
 
 // note is the table's part of the note: what people wrote of it, or else its description, its comment, and its columns' comments, those the statement names first, with each of facts on a line below. Empty when the catalogue says nothing of it.
