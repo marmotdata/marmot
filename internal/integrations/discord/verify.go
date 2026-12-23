@@ -33,7 +33,7 @@ var needed = []struct {
 	{permSend, "Send Messages"},               // answer
 	{permThreads, "Send Messages in Threads"}, // answer in a thread, which the one above does not cover
 	{permEmbed, "Embed Links"},                // show a card
-	{permHistory, "Read Message History"},     // answer as a reply
+	{permHistory, "Read Message History"},     // answer as a reply, and find what was asked during a restart
 }
 
 func invite(appID string) string {
@@ -144,6 +144,7 @@ type channel struct {
 	Name       string      `json:"name"`
 	Type       int         `json:"type"`
 	ParentID   string      `json:"parent_id"`
+	LastID     string      `json:"last_message_id"`
 	Overwrites []overwrite `json:"permission_overwrites"`
 }
 

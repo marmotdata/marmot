@@ -54,6 +54,17 @@ func (l *listener) server(ctx context.Context, p payload) error {
 			}
 		}
 		l.guilds[g.ID] = s
+		if !l.awaited[g.ID] {
+			return nil // joined just now, or back from an outage
+		}
+		delete(l.awaited, g.ID)
+		var places []place
+		for _, ch := range append(g.Channels, g.Threads...) {
+			if ch.postable() || isThread(ch.Type) {
+				places = append(places, place{id: ch.ID, parent: s.threads[ch.ID], last: ch.LastID})
+			}
+		}
+		return l.later(ctx, func(ctx context.Context) { l.catchUp(ctx, g.ID, s.role, places) })
 	case "GUILD_DELETE":
 		var g struct {
 			ID          string `json:"id"`
@@ -151,11 +162,7 @@ type message struct {
 // message queues what a person wrote to the bot, and drops the rest.
 func (l *listener) message(ctx context.Context, data []byte) error {
 	var m message
-	if json.Unmarshal(data, &m) != nil || (m.Type != messageDefault && m.Type != messageReply) {
-		return nil
-	}
-	// No bot is answered, this one included: two that answer each other would never stop.
-	if m.Author.ID == "" || m.Author.ID == l.botID || m.Author.Bot || m.Author.System || m.WebhookID != "" {
+	if json.Unmarshal(data, &m) != nil {
 		return nil
 	}
 	guild := l.guilds[m.GuildID]
@@ -163,7 +170,7 @@ func (l *listener) message(ctx context.Context, data []byte) error {
 	if guild != nil {
 		roleID = guild.role
 	}
-	if m.GuildID != "" && !l.addressed(m, roleID) {
+	if !l.forBot(m, roleID) {
 		return nil
 	}
 	in := l.inbound(m, roleID)
@@ -188,11 +195,26 @@ func (l *listener) message(ctx context.Context, data []byte) error {
 	})
 }
 
+// forBot reports whether a person wrote a message to the bot. No bot is answered, this one included: two that answer each other would never stop.
+func (l *listener) forBot(m message, roleID string) bool {
+	if m.Type != messageDefault && m.Type != messageReply {
+		return false
+	}
+	if m.Author.ID == "" || m.Author.ID == l.botID || m.Author.Bot || m.Author.System || m.WebhookID != "" {
+		return false
+	}
+	return m.GuildID == "" || l.addressed(m, roleID)
+}
+
 // deliver offers a message until the handler has it.
 func (l *listener) deliver(ctx context.Context, id string, f func() error) {
 	for try := range messageTries {
 		err := f()
-		if err == nil || ctx.Err() != nil {
+		if err == nil {
+			l.reached(ctx, number(id))
+			return
+		}
+		if ctx.Err() != nil {
 			return
 		}
 		if try == messageTries-1 {

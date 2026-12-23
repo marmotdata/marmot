@@ -62,6 +62,12 @@ type ChannelWatcher interface {
 	ChannelChanged(ctx context.Context, change ChannelChange)
 }
 
+// DirectChannels is implemented by a Handler that knows where people write to the bot directly, for platforms that tell a bot of its servers' channels alone.
+type DirectChannels interface {
+	// DirectChannels returns the direct message channels of people whose account is linked, those written in last first.
+	DirectChannels(ctx context.Context) ([]string, error)
+}
+
 // ChannelChange says that the bot was added to a channel, removed from it, or that the channel has a new id.
 type ChannelChange struct {
 	WorkspaceID string
@@ -72,7 +78,7 @@ type ChannelChange struct {
 	Gone bool
 }
 
-// Cursor keeps where a poll got to. Load returns 0 when nothing is kept, or when what is kept belongs to another token.
+// Cursor keeps where a poll, or a connection that begins anew, got to. Load returns 0 when nothing is kept, or when what is kept belongs to another token.
 type Cursor interface {
 	Load(ctx context.Context) (int64, error)
 	Save(ctx context.Context, n int64) error

@@ -140,3 +140,35 @@ func TestAMessageIDOfTwoPartsFits(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, first)
 }
+
+func TestDirectMessagesReadAgainAreThoseOfLinkedPeople(t *testing.T) {
+	w, h, _ := shared(t, "discord")
+	wrote := func(userID, connection, channel string, minutes int, team *string) {
+		w.exec(`INSERT INTO chat_threads (connection_id, channel_id, user_id, audience_team_id, last_message_at) VALUES ($1, $2, $3, $4::uuid, NOW() - make_interval(mins => $5))`, connection, channel, userID, team, minutes)
+	}
+	w.link(w.alice.ID, "discord", "one", "U1")
+	wrote(w.alice.ID, h.connections[0], "11", 30, nil)
+	wrote(w.alice.ID, h.connections[1], "12", 5, nil)
+	wrote(w.alice.ID, h.connections[0], "13", 1, &w.team)
+	wrote(w.alice.ID, "gone", "14", 1, nil)
+	wrote(w.bob.ID, h.connections[0], "15", 1, nil)
+
+	got, err := h.DirectChannels(w.ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"12", "11"}, got, "neither a channel of a team, another bot's nor someone's who unlinked")
+}
+
+func TestAMessageThatComesAgainIsNotTooFast(t *testing.T) {
+	w, h, _ := shared(t, "discord")
+	heard := &talk{}
+	w.svc.SetConversation(heard)
+	in := chat.Inbound{EventID: "1", Actor: chat.Actor{Provider: "discord", UserID: "U1"}, Direct: true}
+	require.NoError(t, h.Message(w.ctx, in))
+	heard.full = true
+	require.NoError(t, h.Message(w.ctx, in))
+	assert.Zero(t, heard.heldBack, "the limit is not asked, so it is left for what is new")
+	in.EventID = "2"
+	require.NoError(t, h.Message(w.ctx, in))
+	assert.Equal(t, 1, heard.heldBack)
+	assert.Len(t, heard.messages, 1)
+}

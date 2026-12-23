@@ -32,6 +32,7 @@ type world struct {
 	api  *chattest.API
 	dial *chattest.Dialer
 	h    *chattest.Handler
+	cur  *chattest.Cursor
 	c    *Client
 	done chan error
 	stop context.CancelFunc
@@ -43,7 +44,7 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, api: chattest.NewAPI(t), dial: chattest.NewDialer(), h: chattest.NewHandler(), done: make(chan error, 1)}
+	w := &world{t: t, api: chattest.NewAPI(t), dial: chattest.NewDialer(), h: chattest.NewHandler(), cur: chattest.NewCursor(0), done: make(chan error, 1)}
 	w.c = New()
 	w.c.API, w.c.Dial = w.api.URL, w.dial.Dial
 	w.c.sleep = func(ctx context.Context, d time.Duration) error {
@@ -73,7 +74,7 @@ func refused(status, code int, text string) chattest.Reply {
 func (w *world) listen() {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.stop = cancel
-	go func() { w.done <- w.c.Listen(ctx, creds(), chattest.NewCursor(0), w.h) }()
+	go func() { w.done <- w.c.Listen(ctx, creds(), w.cur, w.h) }()
 	w.t.Cleanup(cancel)
 }
 

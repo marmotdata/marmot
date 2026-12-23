@@ -107,7 +107,7 @@ The invite link asks for these permissions:
 | **Send Messages** | Answer |
 | **Send Messages in Threads** | Answer in a thread |
 | **Embed Links** | Show results and changes as cards |
-| **Read Message History** | Answer as a reply |
+| **Read Message History** | Answer as a reply, and find questions sent while Marmot restarted |
 
 ## Check that it worked
 
@@ -127,7 +127,7 @@ The invite link asks for these permissions:
 
 ## Limitations
 
-- Messages sent while no Marmot server is running are lost. Send them again.
+- A message sent while no Marmot server is running is answered when one starts within 10 minutes. If you sent several, the first is. After 10 minutes, or when it was your first question since you linked your account, send it again.
 - Anyone with the invite link can add the bot to another server while **Public Bot** is on. Marmot ignores servers you didn't connect. Turn it off on the **Bot** page.
 
 ## Next steps

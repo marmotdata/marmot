@@ -250,12 +250,40 @@ func (s *store) firstTime(ctx context.Context, connectionID, eventID string, now
 	return tag.RowsAffected() == 1, nil
 }
 
+// seen reports whether an event was taken in before, and records nothing.
+func (s *store) seen(ctx context.Context, connectionID, eventID string) (seen bool, err error) {
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_seen WHERE connection_id = $1 AND event_id = $2)`, connectionID, eventID).Scan(&seen); err != nil {
+		return false, fmt.Errorf("looking for a chat event: %w", err)
+	}
+	return seen, nil
+}
+
 // notSeen takes back firstTime.
 func (s *store) notSeen(ctx context.Context, connectionID, eventID string) error {
 	if _, err := s.db.Exec(ctx, `DELETE FROM chat_seen WHERE connection_id = $1 AND event_id = $2`, connectionID, eventID); err != nil {
 		return fmt.Errorf("taking back a chat event: %w", err)
 	}
 	return nil
+}
+
+// maxDirect is how many people's direct messages are read again after a restart.
+const maxDirect = 100
+
+// directChannels returns where people with a linked account wrote to the bot directly, those written in last first.
+func (s *store) directChannels(ctx context.Context, provider string, connections []string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT t.channel_id FROM chat_threads t
+		WHERE t.connection_id = ANY($2) AND t.audience_team_id IS NULL
+			AND EXISTS (SELECT 1 FROM chat_account_links l WHERE l.user_id = t.user_id AND l.provider = $1)
+		GROUP BY t.channel_id ORDER BY max(t.last_message_at) DESC LIMIT $3`, provider, connections, maxDirect)
+	if err != nil {
+		return nil, fmt.Errorf("listing direct messages: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing direct messages: %w", err)
+	}
+	return out, nil
 }
 
 const (

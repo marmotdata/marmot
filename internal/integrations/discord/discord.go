@@ -25,16 +25,17 @@ type Client struct {
 	HTTP *http.Client
 	Dial chat.Dialer
 
-	// sleep waits between tries, and steady is how long a connection stays up before earlier failures are forgotten. Tests replace them.
-	sleep  func(context.Context, time.Duration) error
-	steady time.Duration
+	// sleep waits between tries, steady is how long a connection stays up before earlier failures are forgotten, and missedWait how long reading what one server, or the direct messages, missed may keep live messages waiting. Tests replace them.
+	sleep      func(context.Context, time.Duration) error
+	steady     time.Duration
+	missedWait time.Duration
 }
 
 var _ chat.Platform = (*Client)(nil)
 
 // New returns a client for discord.com.
 func New() *Client {
-	return &Client{API: defaultAPI, HTTP: chat.HTTPClient(20 * time.Second), Dial: chat.DialWebsocket, sleep: chat.Sleep, steady: time.Minute}
+	return &Client{API: defaultAPI, HTTP: chat.HTTPClient(20 * time.Second), Dial: chat.DialWebsocket, sleep: chat.Sleep, steady: time.Minute, missedWait: time.Minute}
 }
 
 // Provider implements chat.Platform.

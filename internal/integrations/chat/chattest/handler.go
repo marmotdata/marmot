@@ -15,6 +15,8 @@ type Handler struct {
 	OnMessage func(ctx context.Context, in chat.Inbound) error
 	OnCommand func(ctx context.Context, cmd chat.Command) chat.Outgoing
 	OnPress   func(ctx context.Context, p chat.Press) chat.PressResult
+	// Direct is what DirectChannels returns.
+	Direct []string
 
 	mu        sync.Mutex
 	messages  []chat.Inbound
@@ -66,6 +68,9 @@ func (h *Handler) ChannelChanged(_ context.Context, c chat.ChannelChange) {
 	defer h.mu.Unlock()
 	h.changes = append(h.changes, c)
 }
+
+// DirectChannels implements chat.DirectChannels.
+func (h *Handler) DirectChannels(context.Context) ([]string, error) { return h.Direct, nil }
 
 // Connected implements chat.Handler.
 func (h *Handler) Connected(on bool) {

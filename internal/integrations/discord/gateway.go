@@ -80,25 +80,31 @@ type listener struct {
 	c     *Client
 	creds *chat.Credentials
 	h     chat.Handler
+	cur   chat.Cursor
 	sess  session
 	botID string
 
 	guilds     map[string]*guildState
 	registered bool
+	// awaited are the servers a new session has yet to tell about, each of which is then caught up with.
+	awaited map[string]bool
 
 	// queue holds what the handler takes in order. It outlives a connection, so nothing that was read is lost when one ends.
 	queue chan func(context.Context)
 	// parents is the queue's own, for threads the connection did not tell about.
 	parents map[string]string
-	wg      sync.WaitGroup
+	// since is where the session began to carry on from, newest the newest message taken in and at the one kept for the next session, which stays behind while behind, the number of places still to be caught up with, is not 0. All are the queue's own.
+	since, newest, at int64
+	behind            int
+	wg                sync.WaitGroup
 }
 
-// Listen implements chat.Platform. cur is not used: Discord resumes a session by itself, and a new session starts from now.
-func (c *Client) Listen(ctx context.Context, creds *chat.Credentials, _ chat.Cursor, h chat.Handler) error {
+// Listen implements chat.Platform. Discord resumes a session by itself, and cur keeps the last message taken in for when it does not.
+func (c *Client) Listen(ctx context.Context, creds *chat.Credentials, cur chat.Cursor, h chat.Handler) error {
 	if !tokenPattern.MatchString(creds.BotToken) {
 		return errToken
 	}
-	l := &listener{c: c, creds: creds, h: h, botID: creds.BotUserID, guilds: map[string]*guildState{}, queue: make(chan func(context.Context), queued), parents: map[string]string{}}
+	l := &listener{c: c, creds: creds, h: h, cur: cur, botID: creds.BotUserID, guilds: map[string]*guildState{}, queue: make(chan func(context.Context), queued), parents: map[string]string{}}
 	workCtx, stop := context.WithCancel(ctx)
 	// A button that was acknowledged is seen through, so this waits for it. Queued messages are not.
 	defer func() {
@@ -347,6 +353,9 @@ func (l *listener) dispatch(ctx context.Context, p payload) error {
 			App       struct {
 				ID string `json:"id"`
 			} `json:"application"`
+			Guilds []struct {
+				ID string `json:"id"`
+			} `json:"guilds"`
 		}
 		if json.Unmarshal(p.D, &r) != nil {
 			return nil
@@ -361,6 +370,12 @@ func (l *listener) dispatch(ctx context.Context, p payload) error {
 			l.registered = true
 			l.wg.Go(func() { l.register(r.App.ID) })
 		}
+		l.awaited = map[string]bool{}
+		for _, g := range r.Guilds {
+			l.awaited[g.ID] = true
+		}
+		servers := len(l.awaited)
+		return l.later(ctx, func(ctx context.Context) { l.newSession(ctx, servers) })
 	case "RESUMED":
 		l.h.Connected(true)
 	case "MESSAGE_CREATE":

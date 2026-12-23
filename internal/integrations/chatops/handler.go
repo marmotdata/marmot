@@ -22,6 +22,7 @@ type handler struct {
 var (
 	_ chat.Handler        = (*handler)(nil)
 	_ chat.ChannelWatcher = (*handler)(nil)
+	_ chat.DirectChannels = (*handler)(nil)
 )
 
 // Connected implements chat.Handler.
@@ -40,6 +41,10 @@ func (h *handler) Message(ctx context.Context, in chat.Inbound) error {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	// Looked up before the limit, since a message that comes again after a restart is not a person writing too fast
+	if again, err := h.svc.store.seen(ctx, id, in.EventID); err != nil || again {
 		return err
 	}
 	if !h.allow(id, in.Actor, in.Target.ChannelID, in.Direct) {
@@ -168,6 +173,19 @@ func (h *handler) ChannelChanged(ctx context.Context, c chat.ChannelChange) {
 			log.Error().Err(err).Str("provider", h.provider).Msg("Recording a channel the bot was added to failed")
 		}
 	}
+}
+
+// DirectChannels implements chat.DirectChannels.
+func (h *handler) DirectChannels(ctx context.Context) ([]string, error) {
+	ws, err := h.workspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(ws))
+	for i, w := range ws {
+		ids[i] = w.ConnectionID
+	}
+	return h.svc.store.directChannels(ctx, h.provider, ids)
 }
 
 // sameEverywhere reports whether a provider's user ids name the same person in every workspace. Slack's do not: each workspace gives out its own.
