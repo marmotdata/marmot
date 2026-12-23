@@ -68,3 +68,39 @@ func TestRowsThatEndBeforeThePeriodAskedAboutAreRemarkedOn(t *testing.T) {
 		})
 	}
 }
+
+// Asked about a period after a table's last, a sum over it is empty and a list has no rows, so there is no last month to go by: gpt-oss answered that there were 0.
+func TestNothingFoundForAPeriodIsNotTakenForNone(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	nothing := [][]string{{"month", "visits"}}
+	for name, c := range map[string]struct {
+		asked, statement string
+		rows             [][]string
+		// want is the newest what in which table the model is to look for, or empty when nothing is said
+		want string
+	}{
+		"a sum":                       {"How many visits in the third quarter?", "SELECT SUM(visits) AS n FROM public.visits_by_month WHERE month >= '2026-07-01' AND month <= '2026-09-30'", one("n", none), "month in public.visits_by_month"},
+		"a sum given as 0":            {"How many visits in November?", "SELECT COALESCE(SUM(visits), 0) AS n FROM visits_by_month WHERE month = '2026-11-01'", one("n", "0"), "month in visits_by_month"},
+		"two sums in a list":          {"How many more visits in November than in October?", "SELECT SUM(CASE WHEN month = '2026-11-01' THEN visits END) AS a, SUM(CASE WHEN month = '2026-10-01' THEN visits END) AS b FROM visits_by_month", [][]string{{"a", "b"}, {none, none}}, "month in visits_by_month"},
+		"no rows":                     {"How many visits in November?", "SELECT * FROM visits_by_month WHERE month = DATE '2026-11-01'", nothing, "month in visits_by_month"},
+		"a count, through an alias":   {"How many visits in November?", "SELECT count(*) AS n FROM visits v WHERE v.seen_on >= '2026-11-01' AND v.seen_on < '2026-12-01'", one("n", "0"), "seen_on in visits"},
+		"a sum that found some":       {"How many visits in November?", "SELECT SUM(visits) AS n FROM visits_by_month WHERE month = '2026-11-01'", one("n", "410"), ""},
+		"a year long gone":            {"How many visits in November 2019?", "SELECT SUM(visits) AS n FROM visits_by_month WHERE month = '2019-11-01'", one("n", none), ""},
+		"no period in the question":   {"How many visits do we have on the books?", "SELECT SUM(visits) AS n FROM visits_by_month WHERE month >= '2026-07-01'", one("n", none), ""},
+		"a condition on more":         {"How many visits by cats in November?", "SELECT count(*) AS n FROM visits JOIN patients USING (patient_id) WHERE species = 'cat' AND seen_on >= '2026-11-01'", one("n", "0"), ""},
+		"no dates in the statement":   {"How many visits in November?", "SELECT SUM(visits) AS n FROM visits_by_month", one("n", none), ""},
+		"the table named in question": {"What does visits_by_month hold for November?", "SELECT * FROM visits_by_month WHERE month = '2026-11-01'", nothing, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			note, card := readTurnAt(now, vetTables("PostgreSQL"), c.asked, ranQuery{c.statement, c.rows})
+			if got := strings.Contains(note, "Nothing was found for"); got != (c.want != "") || !strings.Contains(note, c.want) {
+				t.Errorf("note = %q, want %q", note, c.want)
+			}
+			for _, d := range card.doubts() {
+				if d.kind() == "stale" && !d.besideOnly() {
+					t.Error("an answer is sent back for it")
+				}
+			}
+		})
+	}
+}

@@ -91,11 +91,11 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 	r.fixed = append(r.fixed, r.stale(t.asked, t.now, columns, rows, q.whole)...)
 	card.reading = r
 	found := card.doubts()
-	// What a look at a column's values shows is wrong with an earlier query is said beside that look
+	// What a look at a column's values shows is wrong with an earlier query is said beside that look, but not that the earlier rows ended early, which the look shows itself
 	for _, c := range t.cards {
 		if c.reading != nil && r.looksAt(c.reading) {
 			for _, d := range c.doubts() {
-				if !slices.Contains(found, d) {
+				if d.kind() != "stale" && !slices.Contains(found, d) {
 					found = append(found, doubt{d.key, "Your earlier query: " + d.note})
 				}
 			}

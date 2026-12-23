@@ -127,16 +127,34 @@ func series(rows [][]string) (newest, end time.Time, ok bool) {
 // stale is the doubt that a result's rows end before the period the question asks about begins, and that a whole period more could have been added since. It goes by the question, the statement and the rows alone, so it says nothing where the rows have no dates, where a condition picks out some of the rows, which may be all there are of them, or where a LIMIT may have cut newer ones off.
 func (r *reading) stale(asked string, now time.Time, columns []string, rows [][]string, whole bool) []doubt {
 	from, words, ok := askedFrom(asked, now)
-	if !ok || len(rows) < 2 || r.picksOut() {
+	if !ok || r.picksOut() || r.named(asked) {
+		return nil
+	}
+	if r.empty {
+		return r.nothingFor(words)
+	}
+	if len(rows) < 2 {
 		return nil
 	}
 	newest, end, ok := series(rows)
 	limited := !whole || slices.ContainsFunc(r.selects, func(s *sqlSelect) bool { return s.limited })
 	switch next := end.AddDate(0, max(1, 12*(end.Year()-newest.Year())+int(end.Month()-newest.Month())), 0); {
-	case !ok, end.After(from), next.After(now), limited && !r.newestFirst(columns, rows), r.named(asked):
+	case !ok, end.After(from), next.After(now), limited && !r.newestFirst(columns, rows):
 		return nil
 	}
 	return []doubt{{"stale", fmt.Sprintf("These rows end with %s, and the question is about %s. If the statement's own dates leave out newer rows, change them. Otherwise this table may be a summary that is no longer filled, and newer rows may be in another table: find the one with a row for each single thing counted here, with search and fetch, and query that. Do not answer with an earlier year in place of the one asked about, unless no table has newer rows, and then say so first.", newest.Format("January 2006"), words)}}
+}
+
+// nothingFor is the doubt that a sum or a list of a period came back empty because the table ends before it: gpt-oss summed the third quarter of a table that stops in June and answered that there were 0 hires. What the rows do not show the newest date does, so the model is told to look at that.
+func (r *reading) nothingFor(words string) []doubt {
+	for _, s := range r.selects {
+		for _, t := range s.tests() {
+			if table, _, ok := r.column(s, t.column); ok {
+				return []doubt{{"stale", fmt.Sprintf("Nothing was found for %s. If the statement's dates are not that period, change them. Before you say there was none, query the newest %s in %s with max. If that is before then, the table may be a summary that is no longer filled, and none is not the answer: find the table with a row for each single thing counted here, with search and fetch, and query that.", words, t.column.name, table.name)}}
+			}
+		}
+	}
+	return nil
 }
 
 // named reports whether a question names a table of the statement as the database does, as someone does who means that one.
