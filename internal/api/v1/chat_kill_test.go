@@ -3,6 +3,7 @@ package v1
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -152,4 +153,26 @@ func TestTheCardOfAChangeMadeJustBeforeAKillSaysSo(t *testing.T) {
 	s.later("1 hour")
 	s.process(scripted)
 	s.neverLeaves(card, "It is running")
+}
+
+// The message of an answer cut off by a kill says to ask again, so asking again there is answered.
+func TestAskingAgainAfterAKillIsAnswered(t *testing.T) {
+	s := newSlackServer(t, withSlackBot)
+	s.opened()
+	s.stop()
+	p := s.process(func(modelconn.Purpose) (llm.ChatModel, error) {
+		return endless{&llmtest.Recorder{}, make(chan struct{})}, nil
+	})
+	s.link("alice")
+	s.says("alice", "", "Who owns orders?")
+	thread := fmt.Sprintf("%d.1", 100+s.sent)
+	s.sees("DALICE", "Working on it")
+	p.kill()
+	s.later("100 seconds")
+	s.process(scripted)
+	s.sees("DALICE", "Ask again")
+	s.deliver("events_api", map[string]any{"type": "event_callback", "team_id": "T1", "event_id": "Ev-again", "authorizations": []map[string]any{{"team_id": "T1", "user_id": "UBOT", "is_bot": true}}, "event": map[string]any{
+		"type": "message", "channel": "DALICE", "channel_type": "im", "user": "UALICE", "team": "T1", "ts": "900.1", "thread_ts": thread, "text": "Who owns orders?",
+	}})
+	s.sees("DALICE", "Ada owns orders.")
 }
