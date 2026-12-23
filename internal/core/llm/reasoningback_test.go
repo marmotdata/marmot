@@ -209,6 +209,29 @@ func TestReasoningFromLlamaServerInPiecesGoesBackWhole(t *testing.T) {
 	}
 }
 
+// A chat template that raises on a message makes llama.cpp's server answer 500.
+func TestATemplateThatTurnsReasoningDownIsAskedWithout(t *testing.T) {
+	first, _ := step("a", `"reasoning_content":"I should search.",`)
+	second, _ := step("b", `"reasoning_content":"I should look again.",`)
+	last, _ := finalAnswer("Two.")
+	byLlama := func(do func(http.ResponseWriter)) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) { w.Header().Set("Server", "llama.cpp"); do(w) }
+	}
+	raises := statusReply(500, nil, `{"error":{"code":500,"message":"Unexpected reasoning","type":"server_error"}}`)
+	m, f := newFakeOpenAI(t, OpenAIConfig{}, byLlama(first), byLlama(raises), byLlama(second), byLlama(last))
+	c, err := m.Chat("c", "s", []ToolDef{searchTool}, nil)
+	require.NoError(t, err)
+	ctx := context.WithValue(context.Background(), retriesKey{}, 0)
+	for _, turn := range []Turn{{Text: "How many?"}, result("a"), result("b")} {
+		_, err = c.Send(ctx, turn)
+		require.NoError(t, err)
+	}
+	require.Len(t, f.bodies, 4)
+	for i, with := range []bool{false, true, false, false} {
+		assert.Equal(t, with, strings.Contains(asJSON(t, f.bodies[i]), "I should"), "request %d", i)
+	}
+}
+
 func TestAServerThatRefusesReasoningIsSentNoneAgain(t *testing.T) {
 	for name, refusal := range map[string]scriptedReply{
 		"by name":     fails(400, `{"error":{"message":"property 'reasoning' is unsupported"}}`),

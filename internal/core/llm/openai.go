@@ -451,7 +451,7 @@ func (c *openAIConversation) ask(ctx context.Context, messages []openAIMessage, 
 	plain := c.request(messages, stream)
 	req, thoughts := c.withThoughts(plain, messages)
 	resp, err := c.model.post(ctx, req)
-	if thoughts && refusesRequest(err) {
+	if thoughts && (refusesRequest(err) || failsOnReasoning(err, req)) {
 		req = plain
 		if resp, err = c.model.post(ctx, req); err == nil {
 			c.refusesThoughts = true
@@ -471,6 +471,13 @@ func refusesRequest(err error) bool {
 		return false
 	}
 	return status.StatusCode == http.StatusBadRequest || status.StatusCode == http.StatusUnprocessableEntity || errors.Is(err, ErrContextOverflow)
+}
+
+// failsOnReasoning reports whether err can be llama.cpp's server refusing the reasoning in req: a chat template that turns a message down makes it answer 500, not 400.
+func failsOnReasoning(err error, req openAIRequest) bool {
+	var status *StatusError
+	return errors.As(err, &status) && status.StatusCode == http.StatusInternalServerError &&
+		slices.ContainsFunc(req.Messages, func(m openAIWireMessage) bool { return m.ReasoningContent != "" })
 }
 
 // sendOnce asks for the reply to turn and keeps both.
