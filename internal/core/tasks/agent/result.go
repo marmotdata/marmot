@@ -689,6 +689,8 @@ type allowedNumbers struct {
 	ids []string
 	// names are the text cells of the run's queries that have letters and digits in them, such as "Store 12", in lower case.
 	names map[string]bool
+	// spelled are the numbers the author wrote in words, as digits.
+	spelled map[string]bool
 	// noValue is set once the model was told that a figure has no value.
 	noValue bool
 }
@@ -772,11 +774,12 @@ func (a *allowedNumbers) addID(id string) {
 	}
 }
 
-// newAllowedNumbers collects the numeric tokens and the digit-bearing
-// words of the given trusted texts.
+// newAllowedNumbers collects the numeric tokens, the digit-bearing words
+// and the numbers written in words of the given trusted texts.
 func newAllowedNumbers(trusted ...string) *allowedNumbers {
 	a := &allowedNumbers{numbers: map[string]bool{}, words: map[string]bool{}}
 	for _, text := range trusted {
+		a.addSpelled(text)
 		a.addIdentifiers(text)
 		for _, tok := range numericTokens(text) {
 			a.numbers[tok.digits] = true
@@ -909,7 +912,7 @@ func checkNumbers(rej *rejection, allowed *allowedNumbers, where, text string) {
 	var bad []string
 	seen := map[string]bool{}
 	for _, tok := range numericTokens(text) {
-		if allowed.numbers[tok.digits] {
+		if allowed.numbers[tok.digits] || tok.word == "" && allowed.spelled[tok.text] {
 			continue
 		}
 		show := tok.text
