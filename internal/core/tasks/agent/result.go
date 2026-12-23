@@ -346,10 +346,7 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 		res.Figures[i].Display = figures[res.Figures[i].ID].Display
 	}
 	res.Template = template
-	res.Summary = fillTemplate(res,
-		func(f *Figure) string { return escapeValue(f.Display) },
-		func(t *Table) string { return "\n\n" + renderTable(t) + "\n\n" },
-	)
+	res.deliver()
 
 	for _, q := range sortedQueries(queries) {
 		if cited[q.handle] {

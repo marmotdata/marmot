@@ -140,7 +140,10 @@ type run struct {
 	allowed    *allowedNumbers
 	// toldClaim is set once the model was told that its result claims a change nobody made.
 	toldClaim bool
-	refused   int
+	// currencies are those named in what the run was given and read, and weighs is set when that speaks of weights.
+	currencies map[string]bool
+	weighs     bool
+	refused    int
 	// knowledge is what read_knowledge returned, in the order it was read.
 	knowledge []KnowledgeUsed
 	// observations and proposals count the action tools' uses; handles maps
@@ -184,6 +187,7 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 		handles: map[string]Evidence{},
 		allowed: newAllowedNumbers(cfg.Goal, cfg.TaskName, cfg.Now.UTC().Format("2006-01-02 15:04:05")),
 	}
+	r.readCurrency(strings.Join([]string{cfg.Goal, cfg.TaskName, cfg.TriggerContext, string(mustJSON(cfg.Alerts))}, "\n"))
 	if _, ok := r.actionBackend(); !ok {
 		// Without an ActionBackend nothing could serve the tools, so they
 		// are not offered at all rather than offered and refused.
@@ -441,6 +445,10 @@ func (r *run) note(ctx context.Context, status StepStatus, text string) {
 // failure when the run has used up its attempts.
 func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *Failure) {
 	res, rej := buildResult(call.Input, r.queries, r.allowed)
+	if rej == nil {
+		r.plainMoney(res)
+		res.deliver()
+	}
 	// An answer must not say a change was proposed when none was: the person reading it would wait for an approval that never comes. Weaker models describe the fix instead of calling the tool; the refusal tells them which.
 	if rej == nil && r.proposals == 0 && len(r.cfg.Actions.writes()) > 0 && saysProposed(res.Summary) {
 		rej = &rejection{}
@@ -505,6 +513,9 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 
 	out, err := r.dispatch(ctx, call, &step)
 	if err == nil {
+		if call.Name != toolRunQuery {
+			r.readCurrency(out)
+		}
 		if step.Handle == "" && len(r.cfg.Actions.writes()) > 0 && slices.Contains(lookupTools, call.Name) {
 			r.lookups++
 			step.Handle = "l" + strconv.Itoa(r.lookups)
@@ -935,6 +946,7 @@ func (r *run) runQuery(ctx context.Context, raw json.RawMessage, step *Step) (st
 	text, shown := r.formatRows(q, data)
 	q.rows = data.Rows[:shown]
 	r.queries[q.handle] = q
+	r.readQueryCurrency(q)
 	for _, row := range q.rows {
 		for _, cell := range row {
 			r.allowed.addName(cell)
