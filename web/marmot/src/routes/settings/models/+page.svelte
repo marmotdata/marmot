@@ -12,14 +12,23 @@
 	import {
 		listModels,
 		deleteModel,
+		getModelUsage,
+		getSensitiveData,
 		testModel,
 		getModelDefaults,
 		setModelDefaults,
 		type ModelConnection,
 		type ModelDefaults,
-		type ModelTestResult
+		type ModelTestResult,
+		type ModelUsage as Usage,
+		type SensitiveDataState
 	} from '#lib/models/api.ts';
 	import { locationName } from '#lib/models/location.ts';
+	import { awaitsChoice } from '#lib/models/sensitive.ts';
+	import { costWords, lastMonths, tokenWords } from '#lib/models/usage.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
+	import ModelUsage from '#components/settings/models/ModelUsage.svelte';
+	import SensitiveData from '#components/settings/models/SensitiveData.svelte';
 	import ModelDialog from '#components/settings/models/ModelDialog.svelte';
 	import ConfiguredModelDialog from '#components/settings/models/ConfiguredModelDialog.svelte';
 	import ModelTestOutcome from '#components/settings/models/ModelTestOutcome.svelte';
@@ -31,6 +40,10 @@
 	let managed = $state(false);
 	let canEdit = $derived(canManage && !managed);
 	let defaults = $state<ModelDefaults>({ chat_model_id: '', tasks_model_id: '' });
+	let rule = $state<SensitiveDataState | null>(null);
+	let usage = $state<Usage | null>(null);
+	let usageRead = $state(false);
+	let sensitive = $state<SensitiveData>();
 	let loading = $state(true);
 	let error = $state('');
 	let dialog = $state<ModelDialog>();
@@ -44,9 +57,10 @@
 		loading = true;
 		error = '';
 		try {
-			[{ models, managed }, defaults] = await Promise.all([
+			[{ models, managed }, defaults, rule] = await Promise.all([
 				listModels(m.models_list_error()),
-				getModelDefaults(m.models_list_error())
+				getModelDefaults(m.models_list_error()),
+				getSensitiveData(m.models_list_error())
 			]);
 		} catch (err) {
 			error = err instanceof Error ? err.message : m.models_list_error();
@@ -55,15 +69,31 @@
 		}
 	}
 
-	onMount(load);
+	// What was used says nothing about what is connected, so the page does without it when it cannot be read
+	async function loadUsage() {
+		try {
+			usage = await getModelUsage(lastMonths(1)[0], m.models_usage_error());
+		} catch {
+			usage = null;
+		} finally {
+			usageRead = true;
+		}
+	}
+
+	onMount(() => {
+		void load();
+		void loadUsage();
+	});
 
 	// A change to one model can change which one answers and whether a name is shared, which the server decides
 	async function refresh() {
 		try {
-			[{ models, managed }, defaults] = await Promise.all([
+			[{ models, managed }, defaults, rule] = await Promise.all([
 				listModels(m.models_list_error()),
-				getModelDefaults(m.models_list_error())
+				getModelDefaults(m.models_list_error()),
+				getSensitiveData(m.models_list_error())
 			]);
+			void loadUsage();
 		} catch {
 			// The change was made, and the page is right again on the next load
 		}
@@ -132,6 +162,7 @@
 			else if (afterSave) toasts.warning(m.models_saved_no_answer({ name: conn.name }));
 			// The server records the outcome on the connection, so reload it to show the new last result
 			({ models, managed } = await listModels(m.models_list_error()));
+			void loadUsage();
 		} catch (err) {
 			toasts.error(err instanceof Error ? err.message : m.models_test_error());
 		} finally {
@@ -191,6 +222,37 @@
 
 	const runsWhere = (c: ModelConnection) => locationName(c.location) || m.models_location_unknown();
 
+	function usedBy(c: ModelConnection, defaults: ModelDefaults): string[] {
+		const chat = c.id === (defaults.chat_model_id || defaults.chat_in_use_id);
+		const agents = c.id === (defaults.tasks_model_id || defaults.tasks_in_use_id);
+		const count = c.agent_count ?? 0;
+		return [
+			chat && agents
+				? m.models_default_for_both()
+				: chat
+					? m.models_default_for_chat()
+					: agents
+						? m.models_default_for_agents()
+						: '',
+			count ? m.models_agents_count({ count, formatted: formatNumber(count) }) : ''
+		].filter(Boolean);
+	}
+
+	const lines = (first: string, second: string) =>
+		html`<span style="display:flex;flex-direction:column;gap:var(--space-1)"
+			><span>${first}</span>${
+				second ? html`<span class="mm-caption">${second}</span>` : nothing
+			}</span
+		>`;
+
+	function month(c: ModelConnection, usage: Usage | null) {
+		if (!usage) return '';
+		const used = usage.connections.find((u) => u.connection_id === c.id);
+		return used?.calls
+			? lines(costWords(used), tokenWords(used))
+			: html`<span class="mm-muted">${m.models_usage_none_yet()}</span>`;
+	}
+
 	// On a phone the model and how its test went stand under its name, so the button that tests it is on screen too
 	const phone = new MediaQuery('max-width: 40rem', false);
 	const stacked = (c: ModelConnection) =>
@@ -207,118 +269,124 @@
 			}<mm-text variant="caption" tone="secondary" truncate style="max-inline-size:100%"
 				>${c.model}</mm-text
 			><span class="mm-caption">${runsWhere(c)}</span
-			><span class="mm-dense">${tested(c)}</span></span
+			>${usedBy(c, defaults).length ? html`<span class="mm-caption">${usedBy(c, defaults).join(' · ')}</span>` : nothing}<span
+				class="mm-dense"
+				>${tested(c)}</span
+			></span
 		>`;
 
 	// The least widths together fit the page at 1280px with the assistant closed
-	let allColumns = $derived<DataTableColumn<ModelConnection>[]>([
-		{
-			key: 'name',
-			header: m.common_name(),
-			minWidth: 124,
-			render: (c) =>
-				c.read_only || c.name_conflict
-					? html`<span
-							style="display:inline-flex;flex-direction:column;align-items:flex-start;gap:var(--space-1)"
-							><span>${c.name}</span>${
-								c.read_only
-									? html`<span class="mm-caption">${m.models_from_config()}</span>`
-									: html`<mm-status-pill status="warning" icon="warning"
-											>${m.models_name_conflict()}</mm-status-pill
-										>`
-							}</span
-						>`
-					: c.name
-		},
-		{
-			key: 'protocol',
-			header: m.models_col_api(),
-			width: 116,
-			minWidth: 116,
-			value: (c) =>
-				c.protocol === 'anthropic'
-					? m.models_protocol_anthropic_short()
-					: m.models_protocol_openai_short()
-		},
-		{
-			key: 'model',
-			header: m.models_col_model(),
-			minWidth: 136,
-			render: (c) =>
-				html`<span
-					style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);max-inline-size:100%"
-					><mm-text variant="mono" truncate title=${c.model} style="max-inline-size:100%"
-						>${c.model}</mm-text
-					><span class="mm-caption">${runsWhere(c)}</span></span
-				>`
-		},
-		{
-			key: 'context_tokens',
-			header: m.models_col_context(),
-			width: 88,
-			minWidth: 88,
-			align: 'end',
-			value: (c) => c.context_tokens.toLocaleString()
-		},
-		{
-			key: 'last_test_at',
-			header: m.models_col_last_test(),
-			width: 112,
-			minWidth: 112,
-			value: (c) =>
-				c.last_test_ok == null
-					? ''
-					: c.last_test_ok
-						? m.models_test_passed()
-						: m.models_test_failed(),
-			render: tested
-		},
-		{
-			key: 'actions',
-			header: m.common_actions(),
-			width: 132,
-			minWidth: 132,
-			align: 'end',
-			render: (c) =>
-				canManage || c.read_only
-					? html`<span
-							style="display:flex;align-items:center;gap:var(--space-1);justify-content:flex-end"
-						>
-							${
-								canManage
-									? html`<mm-button
-											size="sm"
-											icon="play-arrow"
-											?loading=${testingID === c.id}
-											label=${m.models_test_named({ name: c.name })}
-											@click=${() => runTest(c)}
-											>${m.models_test_row_button()}</mm-button
-										>`
-									: nothing
-							}
-							${
-								canEdit || c.read_only
-									? rowMenu(
-											m.models_actions_for({ name: c.name }),
-											c.read_only
-												? [{ value: 'view', label: m.models_view_button(), icon: 'visibility' }]
-												: [
-														{ value: 'edit', label: m.models_edit_button(), icon: 'edit' },
-														{
-															value: 'delete',
-															label: m.models_delete_button(),
-															icon: 'delete',
-															danger: true
-														}
-													],
-											(value) => onRowMenu(c, value)
-										)
-									: nothing
-							}
-						</span>`
-					: nothing
-		}
-	]);
+	let allColumns = $derived.by<DataTableColumn<ModelConnection>[]>(() => {
+		// The table draws its cells again only for new columns, so what they show besides the row is read here
+		const [chosen, used] = [defaults, usage];
+		return [
+			{
+				key: 'name',
+				header: m.common_name(),
+				minWidth: 112,
+				render: (c) =>
+					c.read_only || c.name_conflict
+						? html`<span
+								style="display:inline-flex;flex-direction:column;align-items:flex-start;gap:var(--space-1)"
+								><span>${c.name}</span>${
+									c.read_only
+										? html`<span class="mm-caption">${m.models_from_config()}</span>`
+										: html`<mm-status-pill status="warning" icon="warning"
+												>${m.models_name_conflict()}</mm-status-pill
+											>`
+								}</span
+							>`
+						: c.name
+			},
+			{
+				key: 'model',
+				header: m.models_col_model(),
+				minWidth: 136,
+				render: (c) =>
+					html`<span
+						style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);max-inline-size:100%"
+						><mm-text variant="mono" truncate title=${c.model} style="max-inline-size:100%"
+							>${c.model}</mm-text
+						><span class="mm-caption">${runsWhere(c)}</span></span
+					>`
+			},
+			{
+				key: 'agent_count',
+				header: m.models_col_used_by(),
+				minWidth: 116,
+				value: (c) => usedBy(c, chosen).join(', '),
+				render: (c) => {
+					const [first, second = ''] = usedBy(c, chosen);
+					return first ? lines(first, second) : '';
+				}
+			},
+			{
+				key: 'month',
+				header: m.models_col_month(),
+				minWidth: 116,
+				value: (c) => used?.connections.find((u) => u.connection_id === c.id)?.cost_usd ?? 0,
+				render: (c) => month(c, used)
+			},
+			{
+				key: 'last_test_at',
+				header: m.models_col_last_test(),
+				width: 96,
+				minWidth: 96,
+				value: (c) =>
+					c.last_test_ok == null
+						? ''
+						: c.last_test_ok
+							? m.models_test_passed()
+							: m.models_test_failed(),
+				render: tested
+			},
+			{
+				key: 'actions',
+				header: m.common_actions(),
+				width: 132,
+				minWidth: 132,
+				align: 'end',
+				render: (c) =>
+					canManage || c.read_only
+						? html`<span
+								style="display:flex;align-items:center;gap:var(--space-1);justify-content:flex-end"
+							>
+								${
+									canManage
+										? html`<mm-button
+												size="sm"
+												icon="play-arrow"
+												?loading=${testingID === c.id}
+												label=${m.models_test_named({ name: c.name })}
+												@click=${() => runTest(c)}
+												>${m.models_test_row_button()}</mm-button
+											>`
+										: nothing
+								}
+								${
+									canEdit || c.read_only
+										? rowMenu(
+												m.models_actions_for({ name: c.name }),
+												c.read_only
+													? [{ value: 'view', label: m.models_view_button(), icon: 'visibility' }]
+													: [
+															{ value: 'edit', label: m.models_edit_button(), icon: 'edit' },
+															{
+																value: 'delete',
+																label: m.models_delete_button(),
+																icon: 'delete',
+																danger: true
+															}
+														],
+												(value) => onRowMenu(c, value)
+											)
+										: nothing
+								}
+							</span>`
+						: nothing
+			}
+		];
+	});
 	let columns = $derived(
 		phone.current
 			? allColumns
@@ -353,6 +421,18 @@
 		<mm-callout tone="info" compact>{m.models_read_only()}</mm-callout>
 	{/if}
 
+	{#if canManage && rule && awaitsChoice(rule)}
+		<mm-callout tone="warning" heading={m.models_sensitive_banner_heading()}>
+			{m.models_sensitive_banner_body()}
+			<mm-button slot="actions" size="sm" onclick={() => sensitive?.reveal()}>
+				{m.models_sensitive_banner_choose()}
+			</mm-button>
+			<mm-button slot="actions" size="sm" variant="secondary" onclick={() => sensitive?.save({})}>
+				{m.models_sensitive_banner_keep()}
+			</mm-button>
+		</mm-callout>
+	{/if}
+
 	{#each conflicts as c (c.id)}
 		<mm-callout tone="warning" compact>
 			{m.models_name_conflict_detail({ name: c.name })}
@@ -367,7 +447,7 @@
 		></mm-empty-state>
 	{:else}
 		<mm-data-table
-			style:--mm-row={phone.current ? (marked ? '136px' : '112px') : '60px'}
+			style:--mm-row={phone.current ? (marked ? '160px' : '136px') : '60px'}
 			label={m.settings_models()}
 			{columns}
 			rows={models}
@@ -431,13 +511,19 @@
 					</mm-select>
 				</div>
 			</mm-section>
+			{#if rule}
+				<SensitiveData bind:this={sensitive} bind:rule {models} {canManage} />
+			{/if}
+			{#if usageRead}
+				<ModelUsage current={usage} />
+			{/if}
 		{/if}
 	{/if}
 </div>
 
 <ConfiguredModelDialog bind:this={configDialog} {canManage} onTested={refresh} />
 {#if canEdit}
-	<ModelDialog bind:this={dialog} onSaved={saved} />
+	<ModelDialog bind:this={dialog} {models} allowed={rule?.allowed} onSaved={saved} />
 {/if}
 
 <style>

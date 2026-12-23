@@ -6,22 +6,31 @@
 	import {
 		createModel,
 		updateModel,
+		suggestLocation,
 		testModelInput,
 		ModelApiError,
 		type ModelConnection,
 		type ModelConnectionInput,
+		type LocationSuggestion,
 		type ModelLocation,
 		type ModelProtocol,
-		type ModelTestResult
+		type ModelTestResult,
+		type SensitiveData
 	} from '#lib/models/api.ts';
+	import { permits } from '#lib/models/sensitive.ts';
 	import { locationHelp, locations } from '#lib/models/location.ts';
 	import ModelTestOutcome from './ModelTestOutcome.svelte';
 
 	// Adds a model connection or edits one. The stored API key is never sent to the browser, so an edit offers to keep, replace or clear it rather than showing it.
 
 	let {
+		models,
+		allowed,
 		onSaved
 	}: {
+		models: ModelConnection[];
+		/** Where sensitive data may go, once known. */
+		allowed: SensitiveData['allowed'] | undefined;
 		onSaved: (saved: ModelConnection) => void;
 	} = $props();
 
@@ -41,7 +50,9 @@
 	let outputPrice = $state('');
 	let cachedPrice = $state('');
 	let location = $state<ModelLocation | ''>('');
+	let suggestion = $state<LocationSuggestion | null>(null);
 	let more = $state(false);
+	let opened = $state(false);
 	let apiKey = $state('');
 	let keyAction = $state<'keep' | 'replace' | 'clear'>('keep');
 
@@ -67,6 +78,42 @@
 		max: m.models_effort_max
 	};
 
+	let edited = $derived(
+		!!editing && (editing.base_url !== baseURL.trim() || editing.model !== model.trim())
+	);
+	// Anthropic's own API is what an empty address means there; the other protocol needs one
+	let address = $derived(
+		opened && (baseURL.trim() || protocol === 'anthropic')
+			? JSON.stringify({ base_url: baseURL.trim(), model: model.trim() })
+			: ''
+	);
+	// A suggestion is only a help, so without one the form says what it says of any address
+	$effect(() => {
+		const asked = address;
+		suggestion = null;
+		if (!asked) return;
+		const stop = new AbortController();
+		const wait = setTimeout(async () => {
+			try {
+				const found = await suggestLocation(JSON.parse(asked), stop.signal, '');
+				if (!stop.signal.aborted) suggestion = found;
+			} catch {
+				// See above
+			}
+		}, 300);
+		return () => {
+			clearTimeout(wait);
+			stop.abort();
+		};
+	});
+	// Nobody should first meet the rule in a run it stopped
+	let blocked = $derived(
+		!!allowed &&
+			(!!location || !!suggestion) &&
+			!permits(allowed, location) &&
+			!models.some((c) => c.id !== editing?.id && permits(allowed, c.location))
+	);
+
 	/** Opens the dialog empty to add a model, or filled in from conn to edit it. */
 	export function open(conn: ModelConnection | null) {
 		editing = conn;
@@ -88,6 +135,7 @@
 		errors = {};
 		formError = '';
 		result = null;
+		opened = true;
 		dialog?.show();
 	}
 
@@ -207,7 +255,10 @@
 	bind:this={dialog}
 	heading={editing ? m.models_edit_heading({ name: editing.name }) : m.models_add_heading()}
 	size="md"
-	onmm-close={() => (apiKey = '')}
+	onmm-close={() => {
+		apiKey = '';
+		opened = false;
+	}}
 >
 	<form bind:this={form} class="mm-stack" style="--mm-gap: var(--space-5)" onsubmit={save}>
 		<mm-text-field
@@ -299,7 +350,7 @@
 		{/if}
 		<mm-select
 			label={m.models_location_label()}
-			help={locationHelp(editing, { baseURL, model, location })}
+			help={locationHelp(location, suggestion, edited)}
 			value={location}
 			error={errors.location ?? ''}
 			style="inline-size: 100%"
@@ -311,6 +362,9 @@
 				<mm-option value={l.value} label={l.label()} description={l.help()}></mm-option>
 			{/each}
 		</mm-select>
+		{#if blocked}
+			<mm-callout tone="warning" compact>{m.models_location_blocked()}</mm-callout>
+		{/if}
 		<mm-disclosure
 			summary={m.models_more_settings()}
 			open={more}

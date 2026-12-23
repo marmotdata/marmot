@@ -1,0 +1,25 @@
+import type { ModelConnection, ModelLocation, SensitiveData, SensitiveDataState } from './api.ts';
+
+/** Whether sensitive data may go to a model that runs at location. One that was never set counts as external. */
+export function permits(
+	allowed: SensitiveData['allowed'],
+	location: ModelLocation | '' | undefined
+): boolean {
+	if (allowed === 'any') return true;
+	return location === 'local' || (allowed === 'local_private' && location === 'private');
+}
+
+/** The rule to send when part of it changes. The server takes it whole and refuses a model to continue on that may not receive sensitive data, so one the change rules out is taken off, unless the configuration sets it. */
+export function changedRule(
+	rule: SensitiveDataState,
+	change: Partial<SensitiveData>,
+	models: Pick<ModelConnection, 'id' | 'location'>[]
+): SensitiveData {
+	const { allowed, untraced, continue_on } = { ...rule, ...change };
+	const next = models.find((c) => c.id === continue_on);
+	const keeps = rule.continue_on_from_config || (next && permits(allowed, next.location));
+	return { allowed, untraced, continue_on: keeps ? continue_on : '' };
+}
+
+/** An upgrade left every model allowed, and nobody has said yet whether that is right. */
+export const awaitsChoice = (rule: SensitiveDataState) => !rule.chosen && rule.allowed === 'any';

@@ -7,6 +7,22 @@ export type ModelProtocol = 'openai' | 'anthropic';
 /** Where a model runs: on hardware you control, at a provider under your own contract, or anywhere else. */
 export type ModelLocation = 'local' | 'private' | 'external';
 
+export type LocationReason =
+	| 'no_base_url'
+	| 'unreadable'
+	| 'not_your_network'
+	| 'hosted_behind_local'
+	| 'this_machine'
+	| 'private_network'
+	| 'local_name'
+	| 'no_domain';
+
+export interface LocationSuggestion {
+	location_suggested: ModelLocation;
+	location_reason: string;
+	location_reason_code: LocationReason;
+}
+
 export interface ModelConnection {
 	id: string;
 	name: string;
@@ -25,6 +41,9 @@ export interface ModelConnection {
 	/** What the saved address and model suggest, and why. It decides nothing. */
 	location_suggested?: ModelLocation;
 	location_reason?: string;
+	location_reason_code?: LocationReason;
+	/** The agents that name it. Those that run on the default are not counted. */
+	agent_count?: number;
 	has_api_key: boolean;
 	/** Where a connection from the configuration takes its key from, sent only to people who may manage models. */
 	api_key_source?: { type: 'value' | 'file' | 'env'; name?: string };
@@ -152,3 +171,75 @@ export const setModelDefaults = (defaults: ModelDefaults, fallback: string) =>
 		{ method: 'PUT', body: JSON.stringify(defaults) },
 		fallback
 	);
+
+/** Where a model at this address seems to run. Nothing is called or stored. */
+export const suggestLocation = (
+	address: { base_url: string; model: string },
+	signal: AbortSignal,
+	fallback: string
+) =>
+	send<LocationSuggestion>(
+		'/models/suggest-location',
+		{ method: 'POST', body: JSON.stringify(address), signal },
+		fallback
+	);
+
+/** The rule for where sensitive data may go. A save takes all of it. */
+export interface SensitiveData {
+	allowed: 'local_private' | 'local' | 'any';
+	untraced: 'sensitive' | 'allowed';
+	/** The model that takes over; empty to stop. */
+	continue_on: string;
+}
+
+export interface SensitiveDataState extends SensitiveData {
+	/** False until someone chooses the rule. */
+	chosen: boolean;
+	/** Set for a part the server's configuration fixes. */
+	allowed_from_config?: boolean;
+	untraced_from_config?: boolean;
+	continue_on_from_config?: boolean;
+	/** Why the model to continue on cannot be used, so Marmot stops instead. */
+	continue_on_removed?: boolean;
+	continue_on_not_allowed?: boolean;
+}
+
+export const getSensitiveData = (fallback: string) =>
+	send<SensitiveDataState>('/models/sensitive-data', {}, fallback);
+
+export const setSensitiveData = (rule: SensitiveData, fallback: string) =>
+	send<SensitiveDataState>(
+		'/models/sensitive-data',
+		{ method: 'PUT', body: JSON.stringify(rule) },
+		fallback
+	);
+
+export interface UsageTotal {
+	calls: number;
+	input_tokens: number;
+	output_tokens: number;
+	/** The part of the cost that is known; left out when none of it is. */
+	cost_usd?: number;
+	unpriced_tokens: number;
+	cost_status?: 'actual' | 'estimated' | 'unknown';
+}
+
+export interface ModelUsage {
+	/** In UTC, such as 2026-12. */
+	month: string;
+	total: UsageTotal;
+	/** One without an id is the tests of settings that were not saved yet. */
+	connections: (UsageTotal & {
+		connection_id: string;
+		name: string;
+		location?: ModelLocation;
+		connected: boolean;
+	})[];
+	uses: (UsageTotal & { use: string })[];
+	agents: (UsageTotal & { task_id: string; name: string })[];
+	/** Agents the person may not see, and those deleted since. */
+	other_agents?: UsageTotal;
+}
+
+export const getModelUsage = (month: string, fallback: string) =>
+	send<ModelUsage>(`/models/usage?month=${encodeURIComponent(month)}`, {}, fallback);

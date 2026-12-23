@@ -1,5 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { ModelConnection, ModelLocation } from './api.ts';
+import type { LocationReason, LocationSuggestion, ModelConnection, ModelLocation } from './api.ts';
 
 export const locations: { value: ModelLocation; label: () => string; help: () => string }[] = [
 	{ value: 'local', label: m.models_location_local, help: m.models_location_local_help },
@@ -15,21 +15,29 @@ export const locationName = (location: ModelLocation | undefined): string =>
 export const modelAndLocation = (c: Pick<ModelConnection, 'model' | 'location'>): string =>
 	[c.model, locationName(c.location)].filter(Boolean).join(' · ');
 
-/** The line under the choice of where a model runs. The server's suggestion is for the saved address and model, so it goes once either is edited, and it is only ever words: a local address does not show that the model runs there. */
+const reasons: Record<LocationReason, () => string> = {
+	no_base_url: m.models_location_no_base_url,
+	unreadable: m.models_location_unreadable,
+	not_your_network: m.models_location_not_your_network,
+	hosted_behind_local: m.models_location_hosted_behind_local,
+	this_machine: m.models_location_this_machine,
+	private_network: m.models_location_private_network,
+	local_name: m.models_location_local_name,
+	no_domain: m.models_location_no_domain
+};
+
+/** The line under the choice of where a model runs. The suggestion is for the address in the form and only ever words: a local address does not show that the model runs there. edited is set once the address or model is no longer the one the choice was saved for. */
 export function locationHelp(
-	saved:
-		| Pick<ModelConnection, 'base_url' | 'model' | 'location_suggested' | 'location_reason'>
-		| null
-		| undefined,
-	form: { baseURL: string; model: string; location: ModelLocation | '' }
+	location: ModelLocation | '',
+	suggestion: LocationSuggestion | null,
+	edited: boolean
 ): string {
-	const edited =
-		!!saved && (saved.base_url !== form.baseURL.trim() || saved.model !== form.model.trim());
-	if (edited && form.location) return m.models_location_changed();
-	const reason = saved?.location_reason;
-	if (form.location === 'local') return m.models_location_caution();
-	if (form.location || edited || !reason) return m.models_location_help();
-	return saved.location_suggested === 'local'
+	if (location && edited) return m.models_location_changed();
+	if (location === 'local') return m.models_location_caution();
+	if (location || !suggestion) return m.models_location_help();
+	// A reason newer than this page is shown in the server's words
+	const reason = reasons[suggestion.location_reason_code]?.() ?? suggestion.location_reason;
+	return suggestion.location_suggested === 'local'
 		? `${m.models_location_suggested_local({ reason })} ${m.models_location_caution()}`
 		: m.models_location_suggested_external({ reason });
 }
