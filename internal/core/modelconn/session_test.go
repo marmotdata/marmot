@@ -620,3 +620,19 @@ func TestNoSequenceOfSwitchesReachesAModelThatMayNotHaveIt(t *testing.T) {
 		require.NotZero(t, seen[k], "the sequences never came to %q", k)
 	}
 }
+
+// A server that dropped the start of a request counted only what it kept, so its count says nothing of what the next one takes.
+func TestACountOfWhatWasCutIsNotBelieved(t *testing.T) {
+	small := member("run", LocationLocal)
+	small.ContextTokens = 10_000
+	f := newFleet(t, "", small)
+	f.models["run"].Answer = func(llmtest.Request) (*llm.Reply, error) {
+		return &llm.Reply{Text: "ok", CutFrom: 6000, Usage: llm.TokenUsage{Input: 2000, Output: 10}}, nil
+	}
+	s := f.run(t, nil)
+	half := strings.Repeat("word ", 4000)
+	_, err := s.Send(t.Context(), piece(half, sensitivity.Person), nil)
+	require.NoError(t, err)
+	_, err = s.Send(t.Context(), piece(half, sensitivity.Person), nil)
+	require.ErrorIs(t, err, llm.ErrContextOverflow)
+}

@@ -420,7 +420,8 @@ func (n *session) try(ctx context.Context, turn llm.Turn, held sensitivity.Held,
 	}
 	n.garbled, n.answered = 0, true
 	n.counted = 0
-	if reply.Usage.Input > 0 {
+	// A server that left out the oldest messages counted only the rest
+	if reply.Usage.Input > 0 && reply.CutFrom == 0 {
 		n.counted = int(reply.Usage.Input + reply.Usage.Output)
 	}
 	if n.keeps() {
