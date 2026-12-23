@@ -1,6 +1,7 @@
 {
   "plugin": "snowflake",
   "trace": [
+    "foreignkeys.go: SHOW IMPORTED KEYS IN SCHEMA per schema; fixture/mappings/analytics-foreign-keys-raw.json gives RAW one key, ORDERS.CUSTOMER_ID to CUSTOMERS.ID in the same database, so it is named RAW.CUSTOMERS; MART and PIPELINES.ETL have none",
     "Fixture: fixture/seed.sql seeds fakesnow 0.14.2 (ANALYTICS, an empty PIPELINES so SHOW DATABASES lists it, and SNOWFLAKE.ACCOUNT_USAGE as plain tables); fixture/mappings answers every per-database statement for PIPELINES, the ANALYTICS statements fakesnow cannot run (no rows), SHOW WAREHOUSES and EXPLAIN, and passes the rest to fakesnow (zz-fakesnow.json)",
     "plugins/snowflake/snowflake/discover.go databases: SHOW DATABASES, SNOWFLAKE left out by exclude_system_databases; metadata database, owner, kind, retention_time, created; comment and origin only when non-empty (fakesnow sends none)",
     "fakesnow 0.14.2 measured over the SQL API on 2026-12-20: CREATED is 0 (1970-01-01T00:00:00Z) for databases, schemas, tables and views, SHOW STAGES created_on is the creation time (volatile), schema, view and inline column comments are not stored (COMMENT ON COLUMN is), INFORMATION_SCHEMA.TABLES lists no views, views lose the database in VIEW_DEFINITION, and view columns are all nullable",
@@ -153,6 +154,18 @@
       "description": "One row per order",
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {
+            "name": "FK_ORDERS_CUSTOMER",
+            "columns": [
+              "CUSTOMER_ID"
+            ],
+            "referenced_table": "RAW.CUSTOMERS",
+            "referenced_columns": [
+              "ID"
+            ]
+          }
+        ],
         "database": "ANALYTICS",
         "schema": "RAW",
         "table_name": "ORDERS",

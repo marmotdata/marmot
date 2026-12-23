@@ -1,6 +1,8 @@
 The Snowflake plugin catalogues a Snowflake account: databases, schemas, tables, views and their columns, stages, Snowpipe pipes, streams, tasks, user-defined functions, stored procedures and warehouses. Object and column tags become metadata. Lineage comes from the account usage views: views and dynamic tables depend on what they reference, writes in the access history feed the objects they wrote, down to columns and through the task that made them, and stages, pipes, streams and tasks link to what they load, read or run after.
 
-Everything goes through the [SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/index), one fixed statement at a time, so the plugin needs no driver and nothing but HTTPS to your account. If any statement fails, the run fails, so a missing grant never withdraws the assets it would have read. Only edges between catalogued objects are kept, and the account usage views lag by up to three hours, so lineage from recent statements arrives on a later run.
+Everything goes through the [SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/index), one fixed statement at a time, so the plugin needs no driver and nothing but HTTPS to your account. If any statement fails, the run fails, so a missing grant never withdraws the assets it would have read. Foreign keys are the exception: when they cannot be read the run goes on without them and logs a warning. Only edges between catalogued objects are kept, and the account usage views lag by up to three hours, so lineage from recent statements arrives on a later run.
+
+Each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references, with the database when it is another one. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`. Snowflake does not enforce these keys, but they say how the tables join.
 
 ## Required permissions
 
