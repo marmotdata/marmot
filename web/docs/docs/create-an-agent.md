@@ -22,7 +22,7 @@ An agent can do only what you can, and a change to another system waits for a pe
 <Steps>
 <Step title="Say what it should do">
 
-Open **Agents**, start a new agent and describe the job:
+Open **Agents**, select **New agent** if you already have some, describe the job and select **Draft agent**:
 
 ```text
 Every weekday at 9:00, tell me which pipelines failed in the last 24 hours and why
@@ -47,7 +47,7 @@ Select **Save agent**. It now belongs to you, runs with your access and waits fo
 </Step>
 <Step title="Run it once">
 
-Open the agent and select **Run now**, so you see an answer today and not tomorrow at 9:00.
+On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00.
 
 </Step>
 <Step title="Read what it found">
@@ -71,9 +71,9 @@ The agent's page shows its latest result and when it runs next. You can also ask
 | --- | --- |
 | **Connect a language model to run agents** | An administrator [connects a model](Configure/models.md). You can save the agent in the meantime. |
 | **Choose a default model for agents** | An administrator chooses the [default for agents](Configure/models.md#choose-the-defaults). |
-| `the agent could not be drafted` | Try again or set the agent up yourself. A larger model for chat drafts more reliably. |
-| `too many drafts in a short time` | Wait a minute. |
-| `the text looks like it holds a credential` | Remove the password or key. Agents use the credentials of their pipelines. |
+| **Marmot could not draft this agent** | Fill in the page that opens yourself, or go back and try again. A larger model for chat drafts more reliably. |
+| **Too many drafts in a short time** | Wait a minute, or select **Set up manually**. |
+| **This looks like it contains a password or secret** | Remove it. Agents use the credentials of their pipelines. |
 | **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |
 | **The result had numbers that could not be traced to a query** | Run it again. If it keeps happening, use a larger model for agents. |
 | The agent is paused | Its page says why. See [why an agent is paused](agent-access.md#why-an-agent-is-paused). |

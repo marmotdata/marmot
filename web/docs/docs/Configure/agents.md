@@ -81,7 +81,7 @@ It is an estimate, and your provider's bill is what counts. See [how Marmot esti
 An alert source is an address that an alerting system or your own script sends to, with a secret that proves who sent it. One source can start any number of agents. Only administrators can add one.
 
 1. Open **Settings → Alert sources** and select **Add alert source**.
-2. Enter a name, such as `production`, and choose the system: Alertmanager, Grafana, Datadog, or a webhook for anything else.
+2. Choose the system: Alertmanager, Grafana, Datadog, or a webhook for anything else. Then enter a name, such as `production`.
 3. Copy the address and the secret. Marmot shows the secret only once.
 4. Set up the sender:
 
