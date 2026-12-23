@@ -66,12 +66,12 @@ func TestSensitiveColumnNamesAreMatchedOnWholeWords(t *testing.T) {
 }
 
 func TestSensitiveLabelsAndText(t *testing.T) {
-	for _, label := range []string{"PII", "pii", "Personal data", "confidential", "Restricted", "GDPR"} {
+	for _, label := range []string{"not public, confidential", "non-EU personal data", "PII", "pii", "Personal data", "confidential", "Restricted", "GDPR"} {
 		if !sensitiveLabel(label) {
 			t.Errorf("%q is a sensitive label", label)
 		}
 	}
-	for _, label := range []string{"finance", "orders", "gold", "public"} {
+	for _, label := range []string{"not confidential", "Non-PII", "not personal data", "finance", "orders", "gold", "public"} {
 		if sensitiveLabel(label) {
 			t.Errorf("%q is not a sensitive label", label)
 		}

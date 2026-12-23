@@ -106,7 +106,12 @@ func sensitiveText(text string) bool {
 
 // sensitiveLabel reports whether a tag or a glossary term marks data as sensitive.
 func sensitiveLabel(label string) bool {
-	return matchList(words(label), sensitiveLabels) != ""
+	ws := words(label)
+	// "Not confidential" and "non-PII" say the opposite when nothing else is said
+	if len(ws) > 1 && slices.Contains([]string{"not", "non"}, ws[0]) && matchList(ws[1:], sensitiveLabels) == strings.Join(ws[1:], " ") {
+		return false
+	}
+	return matchList(ws, sensitiveLabels) != ""
 }
 
 // personTable reports whether a table's name says it is about people.
