@@ -100,14 +100,21 @@ func (g *governed) SearchCatalog(ctx context.Context, in agent.CatalogSearch) (*
 		return nil, fmt.Errorf("searching the catalog: %w", err)
 	}
 	page := &agent.CatalogPage{Assets: make([]agent.AssetSummary, 0, len(assets)), Total: total}
+	owners, err := g.svc.store.assetOwners(ctx, assets...)
+	if err != nil {
+		return nil, err
+	}
 	for _, a := range assets {
-		page.Assets = append(page.Assets, summarize(a))
+		page.Assets = append(page.Assets, summarize(a, owners))
 	}
 	return page, nil
 }
 
-func summarize(a *asset.Asset) agent.AssetSummary {
-	out := agent.AssetSummary{Type: a.Type, Providers: a.Providers, Tags: a.Tags}
+func summarize(a *asset.Asset, owners map[string][]string) agent.AssetSummary {
+	out := agent.AssetSummary{Type: a.Type, Providers: a.Providers, Tags: a.Tags, Owners: owners[a.ID]}
+	if out.Owners == nil {
+		out.Owners = []string{}
+	}
 	if a.MRN != nil {
 		out.MRN = *a.MRN
 	}
@@ -146,7 +153,11 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if err != nil {
 		return nil, fmt.Errorf("reading asset: %w", err)
 	}
-	detail := &agent.AssetDetail{AssetSummary: summarize(a)}
+	owners, err := g.svc.store.assetOwners(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	detail := &agent.AssetDetail{AssetSummary: summarize(a, owners)}
 	names := make([]string, 0, len(a.Schema))
 	for name := range a.Schema {
 		names = append(names, name)
@@ -269,4 +280,30 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(r[:n])
+}
+
+// assetOwners are the names of who owns each of assets, by its id.
+func (s *store) assetOwners(ctx context.Context, assets ...*asset.Asset) (map[string][]string, error) {
+	ids := make([]string, 0, len(assets))
+	for _, a := range assets {
+		ids = append(ids, a.ID)
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT o.asset_id, COALESCE(t.name, NULLIF(u.name, ''), u.username) FROM asset_owners o
+		LEFT JOIN users u ON u.id = o.user_id
+		LEFT JOIN teams t ON t.id = o.team_id
+		WHERE o.asset_id = ANY($1) AND COALESCE(t.name, u.username) IS NOT NULL ORDER BY 1, 2`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading who owns assets: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], name)
+	}
+	return out, rows.Err()
 }

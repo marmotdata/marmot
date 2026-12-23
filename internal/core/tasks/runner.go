@@ -274,6 +274,21 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		f.status, f.code, f.msg = StatusFailed, CodeLimitExceeded, "This run stopped before it finished. "+monthUsedUp(s.now())
 	default:
 		f.status, f.code, f.msg = StatusFailed, outcome.Failure.Code, capitalize(outcome.Failure.Message)+"."
+		if outcome.Failure.Err != nil {
+			f.msg = modelconn.Explain(model.Connection, outcome.Failure.Err, false)
+		}
+	}
+	// It asked for a change and only the words about it are missing, so what it asked for is its result
+	if f.status == StatusFailed && f.result == nil && len(g.proposed) > 0 {
+		if asked := g.asked(bg); asked != "" {
+			switch f.code {
+			case agent.CodeNoResult, agent.CodeUntraceable, agent.CodeStepLimit:
+				f.result = agent.Unwritten(asked)
+				f.status, f.code, f.msg = StatusSucceeded, "", ""
+			default:
+				f.msg += " " + asked
+			}
+		}
 	}
 	end(f)
 }

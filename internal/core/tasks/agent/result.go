@@ -26,6 +26,8 @@ const (
 	maxTableRows    = 50
 	maxTableColumns = 20
 	maxValueRunes   = 300
+	// maxProblems is how many faults a refusal names, more than a result that can be put right has.
+	maxProblems = 40
 )
 
 // Result is what a run produced. Summary is the text with every value
@@ -93,6 +95,15 @@ const (
 	OutcomeDeclined     = "declined"
 )
 
+// Unwritten is the result of a run that asked for changes and ended before it wrote one. asked is how they stand, in Marmot's own words from the record of them.
+func Unwritten(asked string) *Result {
+	text := escapeText(asked) + " The agent stopped before it wrote a result."
+	return &Result{Outcome: OutcomePartial, Summary: text, Template: text, Figures: []Figure{}, Tables: []Table{}, Queries: []QuerySource{}}
+}
+
+// escapeText keeps text that quotes a plugin inert in the result's markdown.
+func escapeText(s string) string { return valueEscaper.Replace(s) }
+
 // submission is the input of the submit_result tool.
 type submission struct {
 	Outcome string            `json:"outcome"`
@@ -140,7 +151,7 @@ type rejection struct {
 }
 
 func (r *rejection) add(format string, args ...any) {
-	if len(r.problems) < 12 {
+	if len(r.problems) < maxProblems {
 		r.problems = append(r.problems, fmt.Sprintf(format, args...))
 	}
 }
@@ -215,9 +226,13 @@ func kindOf(k reflect.Kind) string {
 func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *allowedNumbers) (*Result, *rejection) {
 	rej := &rejection{}
 	var sub submission
-	if err := json.Unmarshal(raw, &sub); err != nil {
+	if err := json.Unmarshal(looseSubmission(raw), &sub); err != nil {
 		rej.add("%s", inputProblem(err))
-		return nil, rej
+		// One field of the wrong kind leaves the rest to check, so its other faults are named with it
+		var typeErr *json.UnmarshalTypeError
+		if !errors.As(err, &typeErr) || typeErr.Field == "" {
+			return nil, rej
+		}
 	}
 	sub.Summary = unescapeBreaks(strings.TrimSpace(sub.Summary))
 	if sub.Summary == "" {
@@ -252,6 +267,10 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 	refused := map[string]bool{}
 
 	for _, f := range sub.Figures {
+		// An entry left empty that the summary does not use is nothing at all
+		if strings.TrimSpace(f.Query) == "" && strings.TrimSpace(f.Column) == "" && !uses(sub.Summary, f.ID) {
+			continue
+		}
 		fig, ok := resolveFigure(f, queries, rej)
 		if !ok {
 			refused[strings.TrimSpace(f.ID)] = true
@@ -267,6 +286,9 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 		checkNumbers(rej, allowed, "the label of figure "+fig.ID, fig.Label)
 	}
 	for _, t := range sub.Tables {
+		if strings.TrimSpace(t.Query) == "" && !uses(sub.Summary, t.ID) {
+			continue
+		}
 		tab, ok := resolveTable(t, queries, rej)
 		if !ok {
 			continue
@@ -322,32 +344,41 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 	return res, nil
 }
 
+// uses reports whether a summary shows the figure or table with an id.
+func uses(summary, id string) bool {
+	for _, m := range placeholderPattern.FindAllStringSubmatch(summary, -1) {
+		if m[2] == id {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveFigure reads the cell a figure points at. Every fault it has is named at once.
 func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejection) (*Figure, bool) {
+	before := len(rej.problems)
 	if !idPattern.MatchString(f.ID) {
 		rej.add("figure id %q is not valid: use lower case letters, digits and underscores, starting with a letter", f.ID)
-		return nil, false
 	}
-	label := strings.TrimSpace(f.Label)
-	if label == "" || utf8.RuneCountInString(label) > maxLabelRunes {
-		rej.add("figure %s needs a label of at most %d characters", f.ID, maxLabelRunes)
-		return nil, false
+	label := fit(strings.TrimSpace(f.Label))
+	if label == "" && f.ID != "" {
+		label = labelFrom(f.ID)
 	}
-	q := queries[strings.TrimSpace(f.Query)]
+	q, col := queries[strings.TrimSpace(f.Query)], -1
 	if q == nil {
 		rej.add("figure %s cites query %q, which this run did not make", f.ID, f.Query)
-		return nil, false
-	}
-	if f.Row < 1 || f.Row > len(q.rows) {
-		rej.add("figure %s cites row %d of %s, which returned %d rows (rows count from 1)", f.ID, f.Row, q.handle, len(q.rows))
-		return nil, false
-	}
-	col := columnIndex(q.columns, f.Column)
-	if col < 0 {
-		rej.add("figure %s cites column %q, which %s does not have (columns: %s)", f.ID, f.Column, q.handle, strings.Join(q.columns, ", "))
-		return nil, false
+	} else {
+		if f.Row < 1 || f.Row > len(q.rows) {
+			rej.add("figure %s cites row %d of %s, which returned %d rows (rows count from 1)", f.ID, f.Row, q.handle, len(q.rows))
+		}
+		if col = columnIndex(q.columns, f.Column); col < 0 {
+			rej.add("figure %s cites column %q, which %s does not have (columns: %s)", f.ID, f.Column, q.handle, strings.Join(q.columns, ", "))
+		}
 	}
 	if f.Decimals != nil && (*f.Decimals < 0 || *f.Decimals > 6) {
-		rej.add("figure %s: decimals must be between 0 and 6", f.ID)
+		f.Decimals = nil
+	}
+	if len(rej.problems) > before {
 		return nil, false
 	}
 	value := q.rows[f.Row-1][col]
@@ -364,15 +395,11 @@ func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejecti
 }
 
 func resolveTable(t submittedTable, queries map[string]*ranQuery, rej *rejection) (*Table, bool) {
+	before := len(rej.problems)
 	if !idPattern.MatchString(t.ID) {
 		rej.add("table id %q is not valid: use lower case letters, digits and underscores, starting with a letter", t.ID)
-		return nil, false
 	}
-	title := strings.TrimSpace(t.Title)
-	if utf8.RuneCountInString(title) > maxLabelRunes {
-		rej.add("table %s: the title is longer than %d characters", t.ID, maxLabelRunes)
-		return nil, false
-	}
+	title := fit(strings.TrimSpace(t.Title))
 	q := queries[strings.TrimSpace(t.Query)]
 	if q == nil {
 		rej.add("table %s cites query %q, which this run did not make", t.ID, t.Query)
@@ -388,12 +415,14 @@ func resolveTable(t submittedTable, queries map[string]*ranQuery, rej *rejection
 		i := columnIndex(q.columns, name)
 		if i < 0 {
 			rej.add("table %s names column %q, which %s does not have (columns: %s)", t.ID, name, q.handle, strings.Join(q.columns, ", "))
-			return nil, false
+			continue
 		}
 		indexes = append(indexes, i)
 	}
 	if len(indexes) > maxTableColumns {
 		rej.add("table %s has more than %d columns: name the ones to show in columns", t.ID, maxTableColumns)
+	}
+	if len(rej.problems) > before {
 		return nil, false
 	}
 	tab := &Table{ID: t.ID, Title: cleanProse(title), QueryID: q.id, Query: q.handle, Rows: [][]any{}}
@@ -527,6 +556,15 @@ func renderTable(t *Table) string {
 type allowedNumbers struct {
 	numbers map[string]bool
 	words   map[string]bool
+	// ids are ids of this run's own records, whose digits say how much of nothing.
+	ids []string
+}
+
+// addID lets the text name a record by its id. Only the id written whole is allowed, not a number that is part of it.
+func (a *allowedNumbers) addID(id string) {
+	if len(id) >= 8 {
+		a.ids = append(a.ids, id)
+	}
 }
 
 // newAllowedNumbers collects the numeric tokens and the digit-bearing
@@ -649,6 +687,12 @@ func isListMarker(r []rune, start, end int) bool {
 // long (q1, Q3, sha256, p99), or a word the task or one of the run's
 // statements contains (orders_2024). Everything else has to be a figure.
 func checkNumbers(rej *rejection, allowed *allowedNumbers, where, text string) {
+	for _, id := range allowed.ids {
+		// Some models write the hyphens of an id as ones that do not break
+		for _, hyphen := range []string{"-", "\u2010", "\u2011"} {
+			text = strings.ReplaceAll(text, strings.ReplaceAll(id, "-", hyphen), " ")
+		}
+	}
 	var bad []string
 	seen := map[string]bool{}
 	for _, tok := range numericTokens(text) {

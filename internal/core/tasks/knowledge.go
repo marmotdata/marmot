@@ -119,7 +119,7 @@ func (g *governed) ReadKnowledge(ctx context.Context, mrn string) (*agent.Knowle
 		return nil, fmt.Errorf("reading knowledge entry: %w", err)
 	}
 	out := &agent.KnowledgeEntry{
-		KnowledgeSummary: agent.KnowledgeSummary{ID: a.ID, MRN: mrn, Title: deref(a.Name), Kind: kind.ID, Status: statusOf(e.Status, e.State)},
+		KnowledgeSummary: agent.KnowledgeSummary{ID: a.ID, MRN: mrn, Title: deref(a.Name), Kind: kind.ID, Status: statusOf(e.Status, e.State), ReviewBy: deref(e.ReviewBy)},
 		Fields:           e.Fields,
 	}
 	if a.UserDescription != nil {
@@ -173,7 +173,11 @@ func (g *governed) mayView(ctx context.Context, id Identity, mrn string) (bool, 
 }
 
 func knowledgeSummary(s knowledge.Summary) agent.KnowledgeSummary {
-	return agent.KnowledgeSummary{ID: s.AssetID, MRN: s.MRN, Title: s.Name, Kind: kindID(s.Kind), Status: statusOf(s.Status, s.State), Summary: s.Summary}
+	out := agent.KnowledgeSummary{ID: s.AssetID, MRN: s.MRN, Title: s.Name, Kind: kindID(s.Kind), Status: statusOf(s.Status, s.State), Summary: s.Summary, ReviewBy: deref(s.ReviewBy)}
+	for _, o := range s.Owners {
+		out.Owners = append(out.Owners, o.Name)
+	}
+	return out
 }
 
 // kindID turns an entry's kind, which lists carry as the asset type, into the id the tool's kinds filter takes.

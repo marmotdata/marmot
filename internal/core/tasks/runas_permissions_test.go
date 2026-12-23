@@ -30,6 +30,13 @@ func TestAnAgentUsesToolsWithNoPermissionToQuery(t *testing.T) {
 		t.Errorf("changing: %v %+v", err, done)
 	}
 
+	// Its instructions may ask for the change outright, and it can look things up in the catalog
+	alone := writeTask(scaleBinding())
+	alone.Name, alone.Sources = "Only a change", nil
+	if _, err := a.svc.Create(ctx, a.alice, alone); err != nil {
+		t.Errorf("a change without a tool that reads: %v", err)
+	}
+
 	for name, tc := range map[string]struct {
 		in    func() Input
 		perms []string
@@ -37,8 +44,6 @@ func TestAnAgentUsesToolsWithNoPermissionToQuery(t *testing.T) {
 		want  string
 	}{
 		"a source it is to query": {func() Input { return writeTask(status) }, a.access.perms, "sources[0]", "alice has no permission to query warehouse"},
-		"a change with nothing to rest on": {func() Input { in := writeTask(scaleBinding()); in.Sources = nil; return in }, a.access.perms,
-			"actions", "give it a tool that reads"},
 		"a read without tool:use": {func() Input { in := writeTask(status); in.Sources = nil; return in }, []string{"assets:view", "assets:query"},
 			"actions[0]", "alice could not use Status: they have no permission to use tools on k8s"},
 		"a change without tool:use": {func() Input { return writeTask(scaleBinding()) }, []string{"assets:view", "assets:query"},

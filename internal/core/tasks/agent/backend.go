@@ -57,6 +57,8 @@ type AssetSummary struct {
 	Providers   []string `json:"providers,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
+	// Owners are the people and teams it belongs to by name. An asset nobody owns says so with an empty list.
+	Owners []string `json:"owners"`
 }
 
 // AssetDetail is an asset with its schema and metadata.
@@ -99,6 +101,9 @@ type KnowledgeSummary struct {
 	Kind    string `json:"kind"`
 	Status  string `json:"status,omitempty"`
 	Summary string `json:"summary,omitempty"`
+	// ReviewBy is the date it is to be looked at again, and Owners who by.
+	ReviewBy string   `json:"review_by,omitempty"`
+	Owners   []string `json:"owners,omitempty"`
 	// AppliesVia says why an entry found by About applies: linked to the
 	// asset itself, to something that contains it, or matched by a rule.
 	AppliesVia string `json:"applies_via,omitempty"`

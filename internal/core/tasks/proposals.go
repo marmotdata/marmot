@@ -307,6 +307,20 @@ func (g *governed) Changes(ctx context.Context) ([]agent.Change, error) {
 	return out, nil
 }
 
+// asked says what became of the changes the run asked for, for a run that ends without saying it, and nothing when that cannot be read.
+func (g *governed) asked(ctx context.Context) string {
+	changes, err := g.Changes(ctx)
+	if err != nil {
+		log.Warn().Err(err).Str("run", g.runID).Msg("Reading the changes of a run that ended without a result failed")
+		return ""
+	}
+	out := make([]string, 0, len(changes))
+	for _, c := range changes {
+		out = append(out, fmt.Sprintf("%s %s: %s.", cmp.Or(c.Target, c.Action), c.Plainly(), strings.TrimSuffix(sanitizeLine(c.Summary), ".")))
+	}
+	return strings.Join(out, " ")
+}
+
 // changeOf is a change as its run is told of it.
 func changeOf(p *actions.Proposal) agent.Change {
 	c := agent.Change{

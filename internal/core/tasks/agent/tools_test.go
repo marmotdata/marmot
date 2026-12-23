@@ -92,7 +92,7 @@ func TestProposalsCiteOnlyWhatTheRunDidAndAreCapped(t *testing.T) {
 	if r := model.Turns[2].Results[0]; strings.Count(r.Content, "<data-") != 1 || !strings.Contains(r.Content, "untrusted") {
 		t.Errorf("the observation is wrapped once and marked untrusted: %q", r.Content)
 	}
-	if !strings.Contains(model.Turns[3].Results[0].Content, "not an observation or query this run made") {
+	if !strings.Contains(model.Turns[3].Results[0].Content, "not a lookup, observation or query this run made. It can cite o1.") {
 		t.Errorf("evidence the run never made: %q", model.Turns[3].Results[0].Content)
 	}
 	if !strings.Contains(model.Turns[4].Results[0].Content, "not a change this task is bound to") {
@@ -236,5 +236,97 @@ func TestTheOpeningMessageDropsHiddenCharactersFromTheTask(t *testing.T) {
 	}
 	if !strings.Contains(got, "Task: Nightly check") || !strings.Contains(got, "Check the tables.") {
 		t.Errorf("the task lost its visible text: %q", got)
+	}
+}
+
+func proposeRestart(id string, evidence any) llm.ToolCall {
+	return call(id, toolProposeAction, map[string]any{"source": "k8s", "action": "rollout_restart", "reason": "The task asks for it.", "params": map[string]any{"name": "api"}, "evidence": evidence})
+}
+
+// A task that says "pause orders_daily" is reason enough where a person approves, who is told that nothing was looked up. What runs at once still has to rest on something.
+func TestAChangeTheTaskAsksForNeedsNoEvidenceWhereAPersonApproves(t *testing.T) {
+	b := &actingBackend{}
+	model := &llmtest.Scripted{Replies: []any{calls(proposeRestart("c1", nil)), calls(submitCall("c2", "A restart of api is proposed and waits for approval."))}}
+	if out := Run(t.Context(), model, b, &recorder{}, actingConfig()); out.Failure != nil {
+		t.Fatal(out.Failure)
+	}
+	if len(b.proposed) != 1 || len(b.proposed[0].Evidence) != 0 || !strings.HasSuffix(b.proposed[0].Reason, "The agent looked nothing up before it asked for this.") {
+		t.Fatalf("proposed %+v", b.proposed)
+	}
+
+	b = &actingBackend{}
+	cfg := actingConfig()
+	cfg.Actions.Writes[0].Approvals = 0
+	model = &llmtest.Scripted{Replies: []any{
+		calls(proposeRestart("c1", []string{})),
+		calls(call("c2", toolSearchCatalog, map[string]any{"query": "api"})),
+		calls(proposeRestart("c3", []string{"l1"})),
+		calls(submitCall("c4", "A restart of api is proposed.")),
+	}}
+	if out := Run(t.Context(), model, b, &recorder{}, cfg); out.Failure != nil {
+		t.Fatal(out.Failure)
+	}
+	if got := resultText(model.Turns[1], 0); !strings.Contains(got, "runs without approval") {
+		t.Errorf("a change that runs at once needs evidence: %s", got)
+	}
+	if got := resultText(model.Turns[2], 0); !strings.HasPrefix(got, "lookup: l1\n") {
+		t.Errorf("a catalog search can be cited: %s", got)
+	}
+	if len(b.proposed) != 1 || len(b.proposed[0].Evidence) != 1 || b.proposed[0].Evidence[0].Tool != toolSearchCatalog || strings.Contains(b.proposed[0].Reason, "The agent") {
+		t.Fatalf("a lookup in the catalog is evidence: %+v", b.proposed)
+	}
+}
+
+// A model that is told it can only read, or is shown a list of sources without the one its tool acts on, says that it cannot make the change.
+func TestAnActingRunIsToldWhatItMayAskForAndWhere(t *testing.T) {
+	model := &llmtest.Scripted{Replies: []any{calls(call("c1", toolListSources, map[string]any{})), calls(submitCall("c2", "Nothing."))}}
+	Run(t.Context(), model, &actingBackend{}, &recorder{}, actingConfig())
+	if strings.Contains(model.System, "cannot change data") || !strings.Contains(model.System, "rollout_restart on k8s") || !strings.Contains(model.System, "workload_status on k8s") {
+		t.Errorf("the prompt contradicts itself or names nothing: %s", model.System)
+	}
+	for _, text := range []string{model.Turns[0].Text, resultText(model.Turns[1], 0)} {
+		if !strings.Contains(text, "k8s") || !strings.Contains(text, "cannot be queried; observe reads workload_status; propose_action asks for rollout_restart") {
+			t.Errorf("k8s is not among what the run reaches: %s", text)
+		}
+	}
+
+	model = &llmtest.Scripted{Replies: []any{calls(submitCall("c1", "Nothing."))}}
+	Run(t.Context(), model, &actingBackend{}, &recorder{}, testConfig())
+	if !strings.Contains(model.System, "cannot change data") || strings.Contains(model.System, "propose_action") {
+		t.Errorf("a run that only reads: %s", model.System)
+	}
+}
+
+func TestAResultMayNameAChangeByItsID(t *testing.T) {
+	const id = "3f0a7c11-5521-4e0b-9d77-204810248192"
+	b := &actingBackend{changes: []Change{{ID: id, Action: "rollout_restart", Source: "k8s", Target: "api", State: ChangeWaiting, Approvals: 1, ExpiresAt: time.Date(2031, 5, 17, 9, 0, 0, 0, time.UTC)}}}
+	model := &llmtest.Scripted{Replies: []any{
+		calls(call("c1", toolCheckChanges, map[string]any{})),
+		calls(submitCall("c2", "Change "+id+" waits, with 5521 pods to go.")),
+		calls(submitCall("c3", "Change "+strings.ReplaceAll(id, "-", "\u2011")+" waits until 2031-05-17T09:00:00Z.")),
+	}}
+	out := Run(t.Context(), model, b, &recorder{}, actingConfig())
+	if out.Failure != nil {
+		t.Fatal(out.Failure)
+	}
+	if got := resultText(model.Turns[2], 0); !strings.Contains(got, "(5521)") {
+		t.Errorf("part of an id is still a number when it stands alone: %s", got)
+	}
+}
+
+func TestSayingThatNothingIsProposedIsNoClaim(t *testing.T) {
+	for text, claims := range map[string]bool{
+		"I proposed a restart; it has not been approved yet.": true,
+		"A restart is proposed.":                              true,
+		"The proposal has not been approved.":                 true,
+		"No change was proposed.":                             false,
+		"I could not propose the restart.":                    false,
+		"The run proposed nothing.":                           false,
+		"A proposal could not be made.":                       false,
+		"Not everything is well, so a restart is proposed.":   true,
+	} {
+		if got := saysProposed(text); got != claims {
+			t.Errorf("%q: %v", text, got)
+		}
 	}
 }

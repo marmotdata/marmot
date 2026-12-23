@@ -704,22 +704,15 @@ func (s *Service) checkRunAsMay(ctx context.Context, t *Task) error {
 			return invalid(fmt.Sprintf("sources[%d]", i), fmt.Sprintf("%s has no permission to query %s", t.RunAs.Name, name))
 		}
 	}
-	reads, writes := false, false
 	for i := range t.Actions {
 		b := &t.Actions[i]
 		does := "use"
 		if b.Risk > int(pluginsdk.RiskRead) {
-			does, writes = "ask for", true
-		} else {
-			reads = true
+			does = "ask for"
 		}
 		if !id.MayUseSource(ctx, b.Source) {
 			return invalid(fmt.Sprintf("actions[%d]", i), fmt.Sprintf("%s could not %s %s: they have no permission to use tools on %s", t.RunAs.Name, does, bindingTitle(b), b.Source))
 		}
-	}
-	// A change has to cite something its run read, through a tool or a query.
-	if writes && !reads && !id.MayQuery(ctx, "") {
-		return invalid("actions", fmt.Sprintf("it could ask for no change, since each has to rest on something it read: give it a tool that reads, as %s has no permission to query data", t.RunAs.Name))
 	}
 	return nil
 }

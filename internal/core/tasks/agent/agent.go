@@ -103,6 +103,8 @@ type Usage struct {
 type Failure struct {
 	Code    string
 	Message string
+	// Err is what the model's client said when the model did not answer. It can name the server, so it is not for the record.
+	Err error
 }
 
 func (f *Failure) Error() string { return f.Code + ": " + f.Message }
@@ -140,6 +142,8 @@ type run struct {
 	observations int
 	proposals    int
 	handles      map[string]Evidence
+	// lookups counts the uses of the other tools that look something up, whose handles are l1, l2 and so on.
+	lookups int
 }
 
 // workingTokens is the least room a run needs beside its instructions for the map of sources and its first tool results.
@@ -147,9 +151,8 @@ const workingTokens = 4000
 
 // Needs is about how many tokens a run of cfg has to fit in its model's context window besides a reply: its instructions, tools and opening message, and room to work in. A window that cannot hold that ends the run before anything is sent.
 func Needs(cfg Config) int {
-	system, tools := systemPrompt, toolDefs()
+	system, tools := systemPrompt(cfg.Actions), toolDefs()
 	if cfg.Actions.any() {
-		system += actionsPrompt
 		tools = append(tools, actionToolDefs(cfg.Actions)...)
 	}
 	return llm.EstimateTokens(system+openingMessage(cfg, "", ""), tools) + workingTokens
@@ -174,15 +177,12 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 		handles: map[string]Evidence{},
 		allowed: newAllowedNumbers(cfg.Goal, cfg.TaskName, cfg.Now.UTC().Format("2006-01-02 15:04:05")),
 	}
-	system, tools := systemPrompt, toolDefs()
-	if _, ok := r.actionBackend(); ok {
-		system += actionsPrompt
-		tools = append(tools, actionToolDefs(cfg.Actions)...)
-	} else {
+	if _, ok := r.actionBackend(); !ok {
 		// Without an ActionBackend nothing could serve the tools, so they
 		// are not offered at all rather than offered and refused.
 		r.cfg.Actions = nil
 	}
+	system, tools := systemPrompt(r.cfg.Actions), append(toolDefs(), actionToolDefs(r.cfg.Actions)...)
 	r.sent = int64(llm.EstimateTokens(system, tools))
 	res, failure := r.loop(ctx, model.Start(system, tools))
 	if failure != nil {
@@ -205,8 +205,9 @@ const (
 // starts knowing where the data is instead of having to find it. A source
 // that cannot be listed is left out; the tools still work.
 func (r *run) dataMap(ctx context.Context) string {
+	acting := r.cfg.Actions.pipelines()
 	sources, err := r.backend.ListSources(ctx)
-	if err != nil || len(sources) == 0 {
+	if err != nil {
 		return ""
 	}
 	var b strings.Builder
@@ -236,14 +237,17 @@ func (r *run) dataMap(ctx context.Context) string {
 		}
 		b.WriteString("\n")
 	}
+	for _, p := range acting {
+		fmt.Fprintf(&b, "%s: %s\n", p.name, p.uses(slices.ContainsFunc(sources, func(s Source) bool { return s.Name == p.name })))
+	}
 	if shownSources == 0 {
-		return ""
+		return llm.Scrub(strings.TrimSpace(b.String()))
 	}
 	r.record(ctx, Step{
 		Kind: StepNote, Status: StepOK,
 		Summary: fmt.Sprintf("Gave the agent the sources and tables it may query: %d source(s), %d table(s)", shownSources, shownTables),
 	})
-	return strings.TrimSpace(b.String())
+	return llm.Scrub(strings.TrimSpace(b.String()))
 }
 
 func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failure) {
@@ -273,7 +277,7 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 				return nil, &Failure{Code: CodeModelBusy, Message: busyMessage(err)}
 			}
 			log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model call failed")
-			return nil, &Failure{Code: CodeModelError, Message: "the model could not be reached or returned an error"}
+			return nil, &Failure{Code: CodeModelError, Message: "the model could not be reached or returned an error", Err: err}
 		}
 		r.usage.Steps++
 		if reply.Model != "" {
@@ -293,7 +297,7 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 		r.reportUsage(ctx)
 		if text := strings.TrimSpace(reply.Text); text != "" {
 			// Some models write a tool call out as text before (or instead of) making it; that is not something to show anyone
-			if leakedToolCall(text) {
+			if _, result := resultInText(text); result || leakedToolCall(text) {
 				r.record(ctx, Step{Kind: StepNote, Summary: "The model wrote a tool call as text instead of making it", Status: StepOK})
 			} else {
 				r.record(ctx, Step{Kind: StepMessage, Summary: truncateRunes(clean(sanitizeText(text)), maxMessageRunes), Status: StepOK})
@@ -327,6 +331,15 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 		}
 
 		if len(reply.Calls) == 0 {
+			// Smaller models often write the result out instead of calling the tool; it is read, and checked, all the same
+			if raw, ok := resultInText(reply.Text); ok {
+				res, content, failure := r.submit(ctx, llm.ToolCall{Name: toolSubmitResult, Input: raw})
+				if res != nil || failure != nil {
+					return res, failure
+				}
+				turn = llm.Turn{Text: content}
+				continue
+			}
 			if nudges >= maxNudges {
 				return nil, &Failure{Code: CodeNoResult, Message: "the model stopped without submitting a result"}
 			}
@@ -414,7 +427,7 @@ func (r *run) note(ctx context.Context, status StepStatus, text string) {
 func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *Failure) {
 	res, rej := buildResult(call.Input, r.queries, r.allowed)
 	// An answer must not say a change was proposed when none was: the person reading it would wait for an approval that never comes. Weaker models describe the fix instead of calling the tool; the refusal tells them which.
-	if rej == nil && r.proposals == 0 && len(r.cfg.Actions.writes()) > 0 && claimsProposal.MatchString(res.Summary) {
+	if rej == nil && r.proposals == 0 && len(r.cfg.Actions.writes()) > 0 && saysProposed(res.Summary) {
 		rej = &rejection{}
 		rej.add("the summary says a change is proposed, but this run proposed nothing: call propose_action for the change, then submit again, or take the claim out of the summary")
 	}
@@ -441,7 +454,7 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 		}
 	}
 	feedback := "The result was not accepted and nothing was delivered. Fix these and call submit_result again:\n- " +
-		strings.Join(rej.problems, "\n- ")
+		strings.Join(rej.problems, "\n- ") + "\n" + shape(r.queries) + "\nKeep the rest as it was."
 	return nil, clean(feedback), nil
 }
 
@@ -461,6 +474,11 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 
 	out, err := r.dispatch(ctx, call, &step)
 	if err == nil {
+		if step.Handle == "" && len(r.cfg.Actions.writes()) > 0 && slices.Contains(lookupTools, call.Name) {
+			r.lookups++
+			step.Handle = "l" + strconv.Itoa(r.lookups)
+			out = "lookup: " + step.Handle + "\n" + out
+		}
 		return out, false
 	}
 	var rejected *rejectedCall
@@ -764,7 +782,9 @@ func (r *run) pipelineRuns(ctx context.Context, raw json.RawMessage, step *Step)
 		step.Summary += ", more not shown"
 	}
 	if len(page.Runs) == 0 {
-		return fmt.Sprintf("No pipeline runs matched in the last %d hour(s).", in.Hours), nil
+		none := fmt.Sprintf("No pipeline runs matched in the last %d hour(s).", in.Hours)
+		r.allowed.addTrusted(none)
+		return none, nil
 	}
 	out := map[string]any{"window_hours": in.Hours, "runs": page.Runs, "returned_by_status": byStatus}
 	if page.More {
@@ -791,10 +811,30 @@ func (r *run) listSources(ctx context.Context, step *Step) (string, error) {
 		return "", err
 	}
 	step.Summary = fmt.Sprintf("Listed queryable sources: %d", len(sources))
-	if len(sources) == 0 {
+	acting := r.cfg.Actions.pipelines()
+	if len(sources) == 0 && len(acting) == 0 {
 		return "There are no sources this task may query.", nil
 	}
-	return r.wrapJSON(map[string]any{"sources": sources}), nil
+	type listed struct {
+		Source
+		CanQuery bool   `json:"can_query"`
+		Tools    string `json:"tools,omitempty"`
+	}
+	out := make([]listed, 0, len(sources)+len(acting))
+	for _, s := range sources {
+		out = append(out, listed{Source: s, CanQuery: true})
+	}
+	for _, p := range acting {
+		if i := slices.IndexFunc(out, func(l listed) bool { return l.Name == p.name }); i >= 0 {
+			out[i].Tools = p.uses(true)
+			continue
+		}
+		out = append(out, listed{Source: Source{Name: p.name}, Tools: p.uses(false)})
+	}
+	if len(acting) > 0 {
+		step.Summary += fmt.Sprintf(", and the pipelines its tools use: %d", len(acting))
+	}
+	return r.wrapJSON(map[string]any{"sources": out}), nil
 }
 
 func (r *run) listTables(ctx context.Context, raw json.RawMessage, step *Step) (string, error) {
@@ -978,5 +1018,23 @@ func leakedToolCall(text string) bool {
 	return toolCallText.MatchString(text)
 }
 
-// claimsProposal matches a summary that says a change was or will be proposed.
-var claimsProposal = regexp.MustCompile(`(?i)\b(propos(e|ed|es|ing|al)|recommend(ed)? (a|an|the) (restart|change|fix))\b`)
+// lookupTools are the tools besides observe and run_query whose answers a proposal may cite.
+var lookupTools = []string{toolSearchCatalog, toolGetAsset, toolSearchKnowledge, toolReadKnowledge, toolListSources, toolListTables, toolPipelineRuns}
+
+var (
+	// claimsProposal matches a summary that says a change was or will be proposed.
+	claimsProposal = regexp.MustCompile(`(?i)\b(propos(e|ed|es|ing|al|als)|recommend(ed)? (a|an|the) (restart|change|fix))\b`)
+	// deniedBefore and deniedAfter match the words around one that say it was not.
+	deniedBefore = regexp.MustCompile(`(?i)(\b(no|not|never|cannot|nothing|without|unable to)|n't)\b[^.!?\n;,]{0,24}$`)
+	deniedAfter  = regexp.MustCompile(`(?i)^\s*(nothing|no (change|restart|fix)|(could|was|were|is|has)( not|n't)( been| be)? (made|proposed|possible|needed|accepted))\b`)
+)
+
+// saysProposed reports whether a summary says that a change is proposed, and not that none was.
+func saysProposed(summary string) bool {
+	for _, at := range claimsProposal.FindAllStringIndex(summary, -1) {
+		if !deniedBefore.MatchString(summary[:at[0]]) && !deniedAfter.MatchString(summary[at[1]:]) {
+			return true
+		}
+	}
+	return false
+}
