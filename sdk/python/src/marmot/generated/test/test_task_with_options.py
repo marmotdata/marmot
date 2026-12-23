@@ -76,6 +76,8 @@ class TestTaskWithOptions(unittest.TestCase):
                 description = '',
                 disabled_reason = '',
                 enabled = True,
+                fallback_model = '',
+                fallback_model_connection_id = '',
                 held_events = 56,
                 id = '',
                 last_run = marmot.generated.models.task_run.TaskRun(
@@ -84,6 +86,8 @@ class TestTaskWithOptions(unittest.TestCase):
                     error_code = '',
                     excerpt = '',
                     finished_at = '',
+                    held_class = 'clean',
+                    held_why = '',
                     id = '',
                     knowledge = [
                         marmot.generated.models.task_knowledge_used.TaskKnowledgeUsed(
@@ -95,6 +99,22 @@ class TestTaskWithOptions(unittest.TestCase):
                     model = '',
                     model_connection_id = '',
                     model_connection_name = '',
+                    models = [
+                        marmot.generated.models.model_slot_usage.ModelSlotUsage(
+                            cache_read_tokens = 56,
+                            cache_write_tokens = 56,
+                            calls = 56,
+                            connection_id = '',
+                            cost_status = 'actual',
+                            cost_usd = 1.337,
+                            input_tokens = 56,
+                            location = 'local',
+                            model = '',
+                            name = '',
+                            output_tokens = 56,
+                            slot = 'run',
+                            unpriced_tokens = 56, )
+                        ],
                     outcome = '',
                     requested_by = '',
                     result = null,
@@ -134,6 +154,8 @@ class TestTaskWithOptions(unittest.TestCase):
                     error_code = '',
                     excerpt = '',
                     finished_at = '',
+                    held_class = 'clean',
+                    held_why = '',
                     id = '',
                     knowledge = [
                         marmot.generated.models.task_knowledge_used.TaskKnowledgeUsed(
@@ -145,6 +167,22 @@ class TestTaskWithOptions(unittest.TestCase):
                     model = '',
                     model_connection_id = '',
                     model_connection_name = '',
+                    models = [
+                        marmot.generated.models.model_slot_usage.ModelSlotUsage(
+                            cache_read_tokens = 56,
+                            cache_write_tokens = 56,
+                            calls = 56,
+                            connection_id = '',
+                            cost_status = 'actual',
+                            cost_usd = 1.337,
+                            input_tokens = 56,
+                            location = 'local',
+                            model = '',
+                            name = '',
+                            output_tokens = 56,
+                            slot = 'run',
+                            unpriced_tokens = 56, )
+                        ],
                     outcome = '',
                     requested_by = '',
                     result = null,
@@ -186,6 +224,34 @@ class TestTaskWithOptions(unittest.TestCase):
                     timeout_seconds = 56, ),
                 model = '',
                 model_connection_id = '',
+                month = marmot.generated.models.task_month.TaskMonth(
+                    cache_read_tokens = 56,
+                    cache_write_tokens = 56,
+                    calls = 56,
+                    cost_status = 'actual',
+                    cost_usd = 1.337,
+                    input_tokens = 56,
+                    models = [
+                        marmot.generated.models.model_slot_usage.ModelSlotUsage(
+                            cache_read_tokens = 56,
+                            cache_write_tokens = 56,
+                            calls = 56,
+                            connection_id = '',
+                            cost_status = 'actual',
+                            cost_usd = 1.337,
+                            input_tokens = 56,
+                            location = 'local',
+                            model = '',
+                            name = '',
+                            output_tokens = 56,
+                            slot = 'run',
+                            unpriced_tokens = 56, )
+                        ],
+                    month = '',
+                    output_tokens = 56,
+                    over_until = '',
+                    unpriced_tokens = 56, ),
+                monthly_budget_usd = 1.337,
                 name = '',
                 needs_switching_on = [
                     marmot.generated.models.task_switch_on.TaskSwitchOn(
@@ -209,6 +275,8 @@ class TestTaskWithOptions(unittest.TestCase):
                         pipeline_id = '',
                         title = '', )
                     ],
+                planning_model = '',
+                planning_model_connection_id = '',
                 posts_received = True,
                 prompt = '',
                 reach = marmot.generated.models.task_reach.TaskReach(

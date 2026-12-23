@@ -16,12 +16,13 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.task_action_binding import TaskActionBinding
 from marmot.generated.models.task_limits import TaskLimits
+from marmot.generated.models.task_month import TaskMonth
 from marmot.generated.models.task_options import TaskOptions
 from marmot.generated.models.task_owner import TaskOwner
 from marmot.generated.models.task_paused_for import TaskPausedFor
@@ -61,6 +62,11 @@ class TaskWithOptions(BaseModel):
     description: StrictStr | None = None
     disabled_reason: StrictStr | None = None
     enabled: StrictBool | None = None
+    fallback_model: StrictStr | None = None
+    fallback_model_connection_id: StrictStr | None = Field(
+        default=None,
+        description="FallbackModelConnectionID is the connection that takes over when the run's model fails. Empty is none, and there is no default.",
+    )
     held_events: StrictInt | None = Field(
         default=None,
         description="HeldEvents is how many events arrived in a flood and are held for a person to run or discard.",
@@ -80,6 +86,14 @@ class TaskWithOptions(BaseModel):
         default=None,
         description="ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.",
     )
+    month: TaskMonth | None = Field(
+        default=None,
+        description="Month is what its runs used of models this month. Only on getTask, for callers who may read its results.",
+    )
+    monthly_budget_usd: StrictFloat | StrictInt | None = Field(
+        default=None,
+        description="MonthlyBudgetUSD is the most its runs may spend on models in a calendar month, in UTC. Left out is no budget.",
+    )
     name: StrictStr | None = None
     needs_switching_on: list[TaskSwitchOn] | None = Field(
         default=None,
@@ -93,6 +107,14 @@ class TaskWithOptions(BaseModel):
     paused_for: list[TaskPausedFor] | None = Field(
         default=None,
         description="PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.",
+    )
+    planning_model: StrictStr | None = Field(
+        default=None,
+        description="PlanningModel and FallbackModel are the names of the connections those two ids name, empty when there is none or it is gone. Read only.",
+    )
+    planning_model_connection_id: StrictStr | None = Field(
+        default=None,
+        description="PlanningModelConnectionID is the connection that decides on the changes a run asks for. Empty follows the instance's default, and without one the run's own model decides.",
     )
     posts_received: StrictBool | None = Field(
         default=None,
@@ -130,6 +152,8 @@ class TaskWithOptions(BaseModel):
         "description",
         "disabled_reason",
         "enabled",
+        "fallback_model",
+        "fallback_model_connection_id",
         "held_events",
         "id",
         "last_run",
@@ -137,11 +161,15 @@ class TaskWithOptions(BaseModel):
         "limits",
         "model",
         "model_connection_id",
+        "month",
+        "monthly_budget_usd",
         "name",
         "needs_switching_on",
         "next_run_at",
         "owner",
         "paused_for",
+        "planning_model",
+        "planning_model_connection_id",
         "posts_received",
         "prompt",
         "reach",
@@ -210,6 +238,9 @@ class TaskWithOptions(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of limits
         if self.limits:
             _dict["limits"] = self.limits.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of month
+        if self.month:
+            _dict["month"] = self.month.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in needs_switching_on (list)
         _items = []
         if self.needs_switching_on:
@@ -250,6 +281,11 @@ class TaskWithOptions(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of trigger
         if self.trigger:
             _dict["trigger"] = self.trigger.to_dict()
+        # set to None if monthly_budget_usd (nullable) is None
+        # and model_fields_set contains the field
+        if self.monthly_budget_usd is None and "monthly_budget_usd" in self.model_fields_set:
+            _dict["monthly_budget_usd"] = None
+
         return _dict
 
     @classmethod
@@ -277,6 +313,8 @@ class TaskWithOptions(BaseModel):
                 "description": obj.get("description"),
                 "disabled_reason": obj.get("disabled_reason"),
                 "enabled": obj.get("enabled"),
+                "fallback_model": obj.get("fallback_model"),
+                "fallback_model_connection_id": obj.get("fallback_model_connection_id"),
                 "held_events": obj.get("held_events"),
                 "id": obj.get("id"),
                 "last_run": TaskRun.from_dict(obj["last_run"])
@@ -290,6 +328,10 @@ class TaskWithOptions(BaseModel):
                 else None,
                 "model": obj.get("model"),
                 "model_connection_id": obj.get("model_connection_id"),
+                "month": TaskMonth.from_dict(obj["month"])
+                if obj.get("month") is not None
+                else None,
+                "monthly_budget_usd": obj.get("monthly_budget_usd"),
                 "name": obj.get("name"),
                 "needs_switching_on": [
                     TaskSwitchOn.from_dict(_item) for _item in obj["needs_switching_on"]
@@ -303,6 +345,8 @@ class TaskWithOptions(BaseModel):
                 "paused_for": [TaskPausedFor.from_dict(_item) for _item in obj["paused_for"]]
                 if obj.get("paused_for") is not None
                 else None,
+                "planning_model": obj.get("planning_model"),
+                "planning_model_connection_id": obj.get("planning_model_connection_id"),
                 "posts_received": obj.get("posts_received"),
                 "prompt": obj.get("prompt"),
                 "reach": TaskReach.from_dict(obj["reach"])

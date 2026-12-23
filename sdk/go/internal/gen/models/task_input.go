@@ -31,14 +31,23 @@ type TaskInput struct {
 	// enabled
 	Enabled bool `json:"enabled,omitempty"`
 
+	// FallbackModelConnectionID picks the connection that takes over when the run's model fails; empty is none.
+	FallbackModelConnectionID string `json:"fallback_model_connection_id,omitempty"`
+
 	// limits
 	Limits *TaskLimits `json:"limits,omitempty"`
 
 	// ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
 
+	// MonthlyBudgetUSD is the most the task's runs may spend on models in a calendar month, in UTC. It needs a price for every model the task may use. Left out is no budget.
+	MonthlyBudgetUsd *float64 `json:"monthly_budget_usd,omitempty"`
+
 	// Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.
 	Name string `json:"name,omitempty"`
+
+	// PlanningModelConnectionID picks the connection that decides on the changes a run asks for; empty follows the instance's default, and without one the run's own model decides.
+	PlanningModelConnectionID string `json:"planning_model_connection_id,omitempty"`
 
 	// PostsReceived says that the person saving a task that is started by text from outside Marmot (a webhook, an alert, a plugin's event, a pipeline that failed) knows it is posted to the channel in ReportsTo. Left out, a task keeps what it had while its owner, what starts it and the channel stay the same.
 	PostsReceived bool `json:"posts_received,omitempty"`

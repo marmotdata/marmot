@@ -55,6 +55,12 @@ type TaskWithOptions struct {
 	// enabled
 	Enabled bool `json:"enabled,omitempty"`
 
+	// fallback model
+	FallbackModel string `json:"fallback_model,omitempty"`
+
+	// FallbackModelConnectionID is the connection that takes over when the run's model fails. Empty is none, and there is no default.
+	FallbackModelConnectionID string `json:"fallback_model_connection_id,omitempty"`
+
 	// HeldEvents is how many events arrived in a flood and are held for a person to run or discard.
 	HeldEvents int64 `json:"held_events,omitempty"`
 
@@ -78,6 +84,14 @@ type TaskWithOptions struct {
 	// ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
 
+	// Month is what its runs used of models this month. Only on getTask, for callers who may read its results.
+	Month struct {
+		TaskMonth
+	} `json:"month,omitempty"`
+
+	// MonthlyBudgetUSD is the most its runs may spend on models in a calendar month, in UTC. Left out is no budget.
+	MonthlyBudgetUsd *float64 `json:"monthly_budget_usd,omitempty"`
+
 	// name
 	Name string `json:"name,omitempty"`
 
@@ -94,6 +108,12 @@ type TaskWithOptions struct {
 
 	// PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.
 	PausedFor []*TaskPausedFor `json:"paused_for"`
+
+	// PlanningModel and FallbackModel are the names of the connections those two ids name, empty when there is none or it is gone. Read only.
+	PlanningModel string `json:"planning_model,omitempty"`
+
+	// PlanningModelConnectionID is the connection that decides on the changes a run asks for. Empty follows the instance's default, and without one the run's own model decides.
+	PlanningModelConnectionID string `json:"planning_model_connection_id,omitempty"`
 
 	// PostsReceived is set when whoever saved the task was told that it posts what starts it, such as a request to a webhook or why a pipeline failed, to the channel it reports to, and saved it so. Without it such a result stays in Marmot and the channel gets a link.
 	PostsReceived bool `json:"posts_received,omitempty"`
@@ -156,6 +176,10 @@ func (m *TaskWithOptions) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateLimits(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateMonth(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -303,6 +327,14 @@ func (m *TaskWithOptions) validateLimits(formats strfmt.Registry) error {
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *TaskWithOptions) validateMonth(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Month) { // not required
+		return nil
 	}
 
 	return nil
@@ -500,6 +532,10 @@ func (m *TaskWithOptions) ContextValidate(ctx context.Context, formats strfmt.Re
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateMonth(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateNeedsSwitchingOn(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -647,6 +683,11 @@ func (m *TaskWithOptions) contextValidateLimits(ctx context.Context, formats str
 			return err
 		}
 	}
+
+	return nil
+}
+
+func (m *TaskWithOptions) contextValidateMonth(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -41,14 +41,26 @@ class TaskInput(BaseModel):
         description="DraftID names the draft a new task was made from, for the action log. It changes nothing about the task, which is checked like any other.",
     )
     enabled: StrictBool | None = None
+    fallback_model_connection_id: StrictStr | None = Field(
+        default=None,
+        description="FallbackModelConnectionID picks the connection that takes over when the run's model fails; empty is none.",
+    )
     limits: TaskLimits | None = None
     model_connection_id: StrictStr | None = Field(
         default=None,
         description="ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.",
     )
+    monthly_budget_usd: StrictFloat | StrictInt | None = Field(
+        default=None,
+        description="MonthlyBudgetUSD is the most the task's runs may spend on models in a calendar month, in UTC. It needs a price for every model the task may use. Left out is no budget.",
+    )
     name: StrictStr | None = Field(
         default=None,
         description="Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.",
+    )
+    planning_model_connection_id: StrictStr | None = Field(
+        default=None,
+        description="PlanningModelConnectionID picks the connection that decides on the changes a run asks for; empty follows the instance's default, and without one the run's own model decides.",
     )
     posts_received: StrictBool | None = Field(
         default=None,
@@ -70,9 +82,12 @@ class TaskInput(BaseModel):
         "description",
         "draft_id",
         "enabled",
+        "fallback_model_connection_id",
         "limits",
         "model_connection_id",
+        "monthly_budget_usd",
         "name",
+        "planning_model_connection_id",
         "posts_received",
         "prompt",
         "reports_to",
@@ -133,6 +148,11 @@ class TaskInput(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of trigger
         if self.trigger:
             _dict["trigger"] = self.trigger.to_dict()
+        # set to None if monthly_budget_usd (nullable) is None
+        # and model_fields_set contains the field
+        if self.monthly_budget_usd is None and "monthly_budget_usd" in self.model_fields_set:
+            _dict["monthly_budget_usd"] = None
+
         return _dict
 
     @classmethod
@@ -152,11 +172,14 @@ class TaskInput(BaseModel):
                 "description": obj.get("description"),
                 "draft_id": obj.get("draft_id"),
                 "enabled": obj.get("enabled"),
+                "fallback_model_connection_id": obj.get("fallback_model_connection_id"),
                 "limits": TaskLimits.from_dict(obj["limits"])
                 if obj.get("limits") is not None
                 else None,
                 "model_connection_id": obj.get("model_connection_id"),
+                "monthly_budget_usd": obj.get("monthly_budget_usd"),
                 "name": obj.get("name"),
+                "planning_model_connection_id": obj.get("planning_model_connection_id"),
                 "posts_received": obj.get("posts_received"),
                 "prompt": obj.get("prompt"),
                 "reports_to": TaskReportsTo.from_dict(obj["reports_to"])

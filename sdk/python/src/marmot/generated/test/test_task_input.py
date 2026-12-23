@@ -64,6 +64,7 @@ class TestTaskInput(unittest.TestCase):
                 description = '',
                 draft_id = '',
                 enabled = True,
+                fallback_model_connection_id = '',
                 limits = marmot.generated.models.task_limits.TaskLimits(
                     max_queries = 56,
                     max_rows = 56,
@@ -71,7 +72,9 @@ class TestTaskInput(unittest.TestCase):
                     max_tokens = 56,
                     timeout_seconds = 56, ),
                 model_connection_id = '',
+                monthly_budget_usd = 1.337,
                 name = '',
+                planning_model_connection_id = '',
                 posts_received = True,
                 prompt = '',
                 reports_to = marmot.generated.models.task_reports_to.TaskReportsTo(
