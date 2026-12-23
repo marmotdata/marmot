@@ -10,6 +10,8 @@ import {
 	phaseOf,
 	pillOf,
 	riskLine,
+	shownValues,
+	undoneKicker,
 	until,
 	visible,
 	warningsHeading,
@@ -157,4 +159,22 @@ test('only someone who can approve a change now is told to check its warnings fi
 	assert.equal(warningsHeading('yours'), 'Check before you approve');
 	for (const phase of ['others', 'held', 'running', 'done', 'undone', 'expired'] as Phase[])
 		assert.equal(warningsHeading(phase), 'Warnings', phase);
+});
+
+test('a change that was undone says so and shows its values going back', () => {
+	assert.equal(undoneKicker(change({ risk: 1 })), 'Made a change that was undone');
+	assert.equal(undoneKicker(change({ risk: 3 })), 'Removed something that was put back');
+	const of = { target: 'counter', target_kind: 'Counter', summary: 'Set counter to 3' };
+	const plan = { ...of, before: { count: 1 }, after: { count: 3 }, diff: '+3' };
+	const result = { ...of, before: { count: 2 }, after: { count: 3 } };
+	const values = (over: Partial<Change>, phase: Phase) => {
+		const shown = shownValues(change(over), phase);
+		return [shown?.before, shown?.after];
+	};
+	assert.deepEqual(values({ plan }, 'yours'), [{ count: 1 }, { count: 3 }]);
+	assert.deepEqual(values({ plan, result }, 'done'), [{ count: 2 }, { count: 3 }]);
+	assert.deepEqual(values({ plan, result }, 'undone'), [{ count: 3 }, { count: 2 }]);
+	assert.deepEqual(values({ plan }, 'undone'), [{ count: 3 }, { count: 1 }]);
+	const onlyDiff = { ...of, diff: '+3' };
+	assert.equal(shownValues(change({ plan: onlyDiff }), 'undone'), onlyDiff);
 });

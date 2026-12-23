@@ -89,6 +89,24 @@ export function warningsHeading(phase: Phase): string {
 	return phase === 'yours' ? m.changes_warnings() : m.changes_warnings_after();
 }
 
+/** The line above a change that was undone. Unlike a change to Marmot itself, someone other than the reader may have undone it. */
+export function undoneKicker(change: Pick<Change, 'risk'>): string {
+	return change.risk >= 3 ? m.changes_kicker_undone_removal() : m.changes_kicker_undone();
+}
+
+/** The values a change's card shows: what it did once it ran, back to what they were when it was undone, and otherwise what it would do. */
+export function shownValues(
+	change: Pick<Change, 'plan' | 'result'>,
+	phase: Phase
+): Change['plan'] | Change['result'] {
+	if (phase === 'done') return change.result ?? change.plan;
+	const did = change.result ?? change.plan;
+	if (phase !== 'undone' || !did) return change.plan;
+	// A plugin's diff reads one way only, so it stays where there are no values to turn round
+	if (did.before === undefined && did.after === undefined) return change.plan;
+	return { ...did, before: did.after, after: did.before, diff: undefined };
+}
+
 export interface Pill {
 	label: string;
 	status: StatusTone;

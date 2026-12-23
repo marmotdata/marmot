@@ -1715,6 +1715,8 @@
 	"changes_keep": "Keep waiting",
 	"changes_link_undo_of": "This undoes an earlier change",
 	"changes_link_undo_waiting": "An undo of this waits for approval",
+	"changes_kicker_undone": "Made a change that was undone",
+	"changes_kicker_undone_removal": "Removed something that was put back",
 	"changes_link_undone_by": "Open the change that undid this",
 	"changes_lost": "The connection dropped",
 	"changes_lost_body": "Marmot carries on with the change if it had the approval. This page keeps checking.",

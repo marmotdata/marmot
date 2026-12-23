@@ -38,7 +38,9 @@
 		phaseOf,
 		pillOf,
 		riskLine,
+		shownValues,
 		toolName,
+		undoneKicker,
 		until,
 		visible,
 		warningsHeading
@@ -103,7 +105,7 @@
 		!!change?.can.reject.allowed && !!change && isOpen(change) && phase !== 'expired'
 	);
 	let heading = $derived(change ? changeTitle(change) : '');
-	let shownPlan = $derived(phase === 'done' && change?.result ? change.result : change?.plan);
+	let shownPlan = $derived(change && phase ? shownValues(change, phase) : undefined);
 	let warnings = $derived([
 		...new Set([...(change?.plan?.warnings ?? []), ...(change?.result?.warnings ?? [])])
 	]);
@@ -425,7 +427,9 @@
 			{#key NATIVE[phase] ?? phase}
 				<mm-change-request
 					level={chat ? 3 : 1}
-					kicker={changeKicker({ status: KICKER[phase], destructive: change.risk >= 3 })}
+					kicker={phase === 'undone'
+						? undoneKicker(change)
+						: changeKicker({ status: KICKER[phase], destructive: change.risk >= 3 })}
 					{heading}
 					state={NATIVE[phase] ?? 'dismissed'}
 					destructive={change.risk >= 3}
