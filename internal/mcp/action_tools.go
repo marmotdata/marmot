@@ -612,7 +612,7 @@ func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *
 			if name := a.sources.Plugin(ctx, pipeline); name != "" {
 				which = "The " + named(name) + " plugin"
 			}
-			return toolError(codeRefused, fmt.Sprintf("%s of pipeline %s has to be updated first: the installed version refuses tools asked for from chat or MCP. Nothing was run. Tell the user that an administrator has to update it, and don't try again until then.", which, named(pipeline)))
+			return toolError(codeRefused, fmt.Sprintf("%s of pipeline %s runs its tools only for agents, in the version that is installed. Nothing was run, and asking again gives the same answer. The tool is switched on and an agent can run it: tell the user that, and that they can have an agent do it, which they run themselves and whose change they approve. Do not say that the tool is switched off or that updating the plugin helps: nothing here says so.", which, named(pipeline)))
 		}
 		if r.Denied {
 			return toolError(codePermission, oneLine(r.Message))

@@ -45,12 +45,12 @@ const oldPluginAnswer = "origin %q is not a task run: tools are only run by task
 // refusedByProcess is what a serving process puts before a refusal of its own.
 const refusedByProcess = "refused by the serving process: "
 
-const oldPluginMessage = "This plugin's installed version only runs tools for agents. Update the plugin to use it from chat or MCP."
+const oldPluginMessage = "The installed version of this plugin runs its tools only for agents, not from chat or MCP. An agent can make this change."
 
 // ErrPluginOutdated is what a refusal is when the pipeline's plugin was built before chat and MCP could run tools. errors.As with a PluginOutdatedError says which pipeline.
 var ErrPluginOutdated = errors.New("the plugin's version only runs tools for agents")
 
-// PluginOutdatedError is a Refusal that asking again does not change until the plugin of Pipeline is updated.
+// PluginOutdatedError is a Refusal that asking again does not change while the plugin of Pipeline stays at its version. Whether a later one takes other callers is not known here.
 type PluginOutdatedError struct {
 	Refusal
 	// Pipeline is the pipeline's name.

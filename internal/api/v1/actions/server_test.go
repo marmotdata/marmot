@@ -315,10 +315,10 @@ func TestToolsOverTheAPI(t *testing.T) {
 
 // The fixture is built with the released plugin SDK, whose tools take no call from chat or MCP. Whoever asks is told which plugin to update, and nothing runs.
 func testOldPlugin(t *testing.T, r *rig, alice *user.User, asAlice caller) {
-	const want = `The \"Fake Actor\" plugin of pipeline \"counter\" has to be updated first`
+	const want = `The \"Fake Actor\" plugin of pipeline \"counter\" runs its tools only for agents`
 	model := &llmtest.Scripted{Replies: []any{
 		&llm.Reply{Calls: []llm.ToolCall{{ID: "1", Name: "run_action", Input: json.RawMessage(`{"pipeline":"counter","tool":"put_count","params":{"count":3}}`)}}, Stop: llm.StopToolUse},
-		&llm.Reply{Text: "It has to be updated.", Stop: llm.StopEnd},
+		&llm.Reply{Text: "Only an agent can run it.", Stop: llm.StopEnd},
 	}}
 	require.NoError(t, r.server.ModelConnections().AddProvided(modelconn.Provided{
 		Connection: modelconn.Connection{ID: "scripted", Name: "Scripted", Model: "scripted", ContextTokens: 200_000, ReadOnly: true},

@@ -452,7 +452,7 @@ func (s *shop) pause(t *testing.T) {
 }
 
 func (s *shop) oldPlugin(t *testing.T) {
-	const want = `The "Counter" plugin of pipeline "counter" has to be updated first`
+	const want = `The "Counter" plugin of pipeline "counter" runs its tools only for agents`
 	for _, args := range []map[string]any{readCount, putOne} {
 		for _, srv := range []*server{s.runs, s.waits} {
 			if got := s.useOverMCP(t, srv, args); !got.failed || !strings.Contains(got.text, want) {
@@ -460,7 +460,7 @@ func (s *shop) oldPlugin(t *testing.T) {
 			}
 		}
 		before := len(s.model.Sent())
-		s.model.Script(model.Use("run_action", args), model.Say("The plugin has to be updated."))
+		s.model.Script(model.Use("run_action", args), model.Say("Only an agent can run it."))
 		if got := s.alice.Do(t, http.MethodPost, "/api/v1/assistant/messages", map[string]string{"text": "What does the counter say, and could it be 1?"}); got.Status != http.StatusOK {
 			t.Fatalf("the chat was answered %d %s", got.Status, got.Body)
 		}

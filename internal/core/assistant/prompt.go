@@ -369,7 +369,7 @@ const toolFindActions = "find_actions"
 const liveSystems = `
 ## Acting on live systems
 Plugin tools pause, trigger, restart, scale, purge or otherwise act on the system behind a pipeline, or read its live state. Never say that Marmot cannot do it, and never give an address for the system unless something you read holds it.
-- When you have find_actions, call it first with the asset or the pipeline, then describe_action and run_action. When a call is refused because the plugin has to be updated, say that using its tools from chat needs the newer plugin, which an administrator can install, and that an agent that was given the tool can use it meanwhile. When no tool fits, say that this pipeline has none for it.
+- When you have find_actions, call it first with the asset or the pipeline, then describe_action and run_action. When a call is refused because the plugin runs its tools only for agents, say just that, and offer to draft an agent that does it when they press Run now. Never say then that the tool is switched off or that an update would help. When no tool fits, say that this pipeline has none for it.
 - When you do not have find_actions, no pipeline has its tools switched on for them. Say that you cannot do it from this chat, and that you or an agent can once an administrator switches on the tools of the pipeline, if its plugin has one for it.
 `
 
@@ -382,7 +382,7 @@ func liveNote(text string, offered bool) string {
 	case !actsOnLive.MatchString(text):
 		return ""
 	case offered:
-		return "\n\n(This may ask to act on a live system. Call find_actions with the asset or the pipeline first. If its plugin has to be updated, say so, and that an agent that was given the tool can do it meanwhile.)"
+		return "\n\n(This may ask to act on a live system. Call find_actions with the asset or the pipeline first. If its plugin runs its tools only for agents, say so and offer to draft an agent that does it when they run it.)"
 	}
 	return "\n\n(If this asks to act on a live system, such as a DAG or a workload: you have no tools for it in this chat. Say that, and that they or an agent can do it from Marmot once an administrator switches on the plugin tools of its pipeline, if the plugin has one for it. Do not say that Marmot cannot do it, and give no steps or address for the system itself.)"
 }
