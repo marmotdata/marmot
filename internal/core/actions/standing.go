@@ -116,19 +116,42 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
 func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
-	// A value a tool needs that is a part of the target's name only says which target it is, unless another could be that part as well
-	name := p.Target
-	if kind, rest, ok := strings.Cut(name, "/"); ok && suits(p.TargetKind, kind) {
-		name = rest
+	name, kind := p.Target, ""
+	if first, rest, ok := strings.Cut(name, "/"); ok && suits(p.TargetKind, first) {
+		kind, name = first, rest
+	} else if mrn, ok := strings.CutPrefix(name, "mrn://asset/"); ok {
+		// Its type and provider are nobody's choice
+		if parts := strings.SplitN(mrn, "/", 3); len(parts) == 3 {
+			name = parts[2]
+		}
 	}
-	given := map[string]int{}
+	// A value a tool needs that is a part of the target's name only says which target it is, unless another value could be that part as well
+	spare := map[string]int{}
+	for _, part := range partsOf(name) {
+		spare[part]++
+	}
 	for _, v := range p.Params {
-		given[fmt.Sprint(v)]++
+		for _, part := range partsOf(fmt.Sprint(v)) {
+			spare[part]--
+		}
+	}
+	const edge = "\x00"
+	whole := edge + strings.Join(partsOf(name), edge) + edge
+	names := func(param pluginsdk.ToolParam) bool {
+		v, ok := p.Params[param.Name]
+		said := fmt.Sprint(v)
+		if !ok || !param.Required {
+			return false
+		}
+		if kind != "" && len(param.Enum) > 0 && strings.EqualFold(said, kind) {
+			return true
+		}
+		parts := partsOf(said)
+		return len(parts) > 0 && strings.Contains(whole, edge+strings.Join(parts, edge)+edge) && !slices.ContainsFunc(parts, func(part string) bool { return spare[part] < 0 })
 	}
 	var free []string
 	for _, param := range sa.spec.Params {
-		v, ok := p.Params[param.Name]
-		if said := fmt.Sprint(v); !ok || !param.Required || given[said] > timesNamed(name, said) {
+		if !names(param) {
 			free = append(free, strings.ReplaceAll(cleanLine(param.Name, 60), "_", " "))
 		}
 	}
@@ -139,22 +162,9 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 	return out + "."
 }
 
-// timesNamed counts how often part stands by itself in a target's name, such as deploy and 12 in acme/deploy#12.
-func timesNamed(name, part string) int {
-	const between = "/:#"
-	n := 0
-	for at := 0; part != ""; {
-		i := strings.Index(name[at:], part)
-		if i < 0 {
-			break
-		}
-		from, to := at+i, at+i+len(part)
-		if (from == 0 || strings.ContainsRune(between, rune(name[from-1]))) && (to == len(name) || strings.ContainsRune(between, rune(name[to]))) {
-			n++
-		}
-		at = from + 1
-	}
-	return n
+// partsOf splits a target's name, or a value that may be some of it, where plugins put one name after another, as in acme/deploy#12.
+func partsOf(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune("/:#!. ", r) })
 }
 
 // runsOn is what p's pipeline is set up as. A runner outside Marmot holds its own settings and reports them, with secrets masked, each time it connects, so there it is that report and who made it.
