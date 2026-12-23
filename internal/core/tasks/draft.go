@@ -926,15 +926,25 @@ func (c *draftCatalogue) settleTools(p proposedTask) []proposedTool {
 	return out
 }
 
-// checkReportsTo resolves the team or channel the model said the results are for. One that is not there is dropped with a note, which leaves the person drafting.
+// checkReportsTo resolves the team or channel the model said the results are for. One that is not there, or that two could be, is dropped with a note, which leaves the person drafting.
 func (c *draftCatalogue) checkReportsTo(name string, drop dropFunc) *ReportsTo {
 	if name = sanitizeLine(truncate(strings.TrimSpace(name), 64)); name == "" {
 		return nil
 	}
+	var found []ApproverRef
 	for _, a := range c.approvers[strings.ToLower(name)] {
 		if a.Type == ApproverTeam {
-			return &ReportsTo{Type: ApproverTeam, ID: a.ID, Name: a.Name}
+			found = append(found, a)
 		}
+	}
+	switch len(found) {
+	case 1:
+		return &ReportsTo{Type: ApproverTeam, ID: found[0].ID, Name: found[0].Name}
+	case 0:
+	default:
+		// The model is shown one name for them, so only the person can say which
+		drop("reports_to_ambiguous", "", "More than one team here is called %s, so the results come to you. Pick the team if they are for one.", name)
+		return nil
 	}
 	switch channels := c.channelsCalled(name); len(channels) {
 	case 0:
@@ -978,7 +988,12 @@ func (c *draftCatalogue) checkApprovers(in []proposedApprover, what string, drop
 			}
 			drop("approver_unknown", fix, "Nobody here is called %s, so they do not approve %s.", name, what)
 		default:
-			drop("approver_ambiguous", fmt.Sprintf("More than one in the catalogue is called %s: name who approves %s by username.", name, what),
+			// Only a person has a username to be told apart by
+			fix := ""
+			if slices.ContainsFunc(found, func(a ApproverRef) bool { return a.Type == ApproverUser }) {
+				fix = fmt.Sprintf("More than one in the catalogue is called %s: name who approves %s by username.", name, what)
+			}
+			drop("approver_ambiguous", fix,
 				"More than one here is called %s, so pick who approves %s.", name, what)
 		}
 	}

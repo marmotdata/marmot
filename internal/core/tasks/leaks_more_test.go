@@ -659,3 +659,31 @@ func TestLeaksTheClassOfAResultMarmotWrote(t *testing.T) {
 		})
 	}
 }
+
+// Two teams that are the same before the @ are shown as one name, so neither is chosen by a guess.
+func TestLeaksResultsDoNotGoToAGuessedTeam(t *testing.T) {
+	h := newHarness(t)
+	for _, n := range []string{"data@corp.example", "data@partner.example", "ops"} {
+		if _, err := h.svc.store.db.Exec(t.Context(), `INSERT INTO teams (name) VALUES ($1)`, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cat := &draftCatalogue{}
+	if err := h.svc.draftPeople(t.Context(), cat); err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	drop := func(_, _, format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	if got := cat.checkReportsTo("ops", drop); got == nil || got.Name != "ops" {
+		t.Fatalf("control: %+v", got)
+	}
+	if got := cat.checkReportsTo("data", drop); got != nil {
+		t.Errorf("two teams are shown as data, and the results go to %q without a word (%q)", got.Name, said)
+	}
+	if len(said) != 1 || !strings.HasPrefix(said[0], "More than one team here is called data") {
+		t.Errorf("the person is told %q", said)
+	}
+	if got := cat.checkReportsTo("data@partner.example", drop); got == nil || got.Name != "data@partner.example" {
+		t.Errorf("the full name finds %+v", got)
+	}
+}
