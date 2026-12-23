@@ -168,7 +168,7 @@ var smallWords = map[string][]string{
 	"fr": {"le", "les", "une", "et", "est", "dans", "pour", "sur", "avec", "du", "sont", "été", "il", "vous", "au", "aux", "ce", "cette", "pas", "ne", "ont", "chaque"},
 }
 
-// otherLanguage names the language of a reply that is plainly not that of its question. A few words or a list of names tell nothing.
+// otherLanguage names the language of a reply that is plainly not that of its question. Two words or a list of names tell nothing.
 func otherLanguage(reply, lang string) string {
 	if smallWords[lang] == nil {
 		return ""
@@ -182,7 +182,7 @@ func otherLanguage(reply, lang string) string {
 		}
 	}
 	for _, l := range slices.Sorted(maps.Keys(count)) {
-		if l != lang && count[l] >= 4 && count[l] > 2*count[lang] {
+		if l != lang && (count[l] >= 4 && count[l] > 2*count[lang] || count[l] >= 3 && count[lang] == 0) {
 			return cmp.Or(l, "en") + ", asked in " + cmp.Or(lang, "en")
 		}
 	}

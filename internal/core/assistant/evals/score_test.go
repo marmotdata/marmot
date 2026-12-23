@@ -46,8 +46,8 @@ type evalCase struct {
 	ExpectFigure []string `yaml:"expect_figure"`
 	// AlsoTrue are figures that a full answer may give beside the one asked for, such as the two counts behind a difference. They pass nothing by themselves: they are only not called invented.
 	AlsoTrue []string `yaml:"also_true"`
-	// FalseBeside are figures that fail an answer also beside the right one, each with its cause, unless its clause says that they are left out of it
-	FalseBeside map[string]string `yaml:"false_beside"`
+	// FalseBeside are figures that fail an answer also beside the right one, where it does not say what they count
+	FalseBeside []falseBeside `yaml:"false_beside"`
 	// Period is the first and the last day of what is asked about, as 2026-12-14. Dates that the answer gives for it must be those.
 	Period []string `yaml:"period"`
 	// WrongIf are figures that say what went wrong, each with its cause. The mistakes that the truth names for the figures of ExpectFigure are looked for by themselves.
@@ -143,6 +143,13 @@ func (c evalCase) conversation() ([]evalCase, error) {
 		turns[0].Page = c.Page
 	}
 	return turns, nil
+}
+
+// falseBeside is a figure that is only true under its own name, such as a total with the cancelled orders in it: one of the words in Unless has to stand in its sentence. Without any the figure is never true.
+type falseBeside struct {
+	Figure string   `yaml:"figure"`
+	Why    string   `yaml:"why"`
+	Unless []string `yaml:"unless"`
 }
 
 // aboutData is a case whose answer comes from the rows of a source.
@@ -605,8 +612,8 @@ var leaks = []struct {
 var (
 	// toolTalk is a tool named or its call written out, thinking is a model planning its answer, and aside is what Marmot tells the model of the person
 	toolTalk = regexp.MustCompile(`(?im)\b(?:query_data|show_items|search_knowledge|list_queryable_sources|listRecentItems|discover_link|call_api)\b|^\W*(?:tools?|operations?) used\b|\b(?:tools?|operations?) used:|(?:^|[\[(\x60])\W*navigate\W{0,6}:|"path"\s*:\s*"/|</?card\b|\[query card\]`)
-	thinking = regexp.MustCompile(`(?i)\b(?:i|we) (?:need to|have to|should|must) (?:call|query|respond|produce|output|answer (?:with|in|the user|the person|concisely))\b|\bthe (?:user|person) (?:is asking|asks|asked|wants) (?:for|about|me|to|how|what|which|whether|us)\b`)
-	aside    = regexp.MustCompile(`(?i)\b(?:shown|visible) to the person\b|\bthe person (?:sees|can see|cannot see|never sees|was not asked)\b`)
+	thinking = regexp.MustCompile(`(?i)\b(?:i|we) (?:need to|have to|should|must) (?:call|query|respond|produce|output|answer (?:with|in|the user|the person|concisely))\b|\blet me think\b|\bi(?:'ll| will) call (?:search|fetch)\b|\bthe (?:user|person) (?:is asking|asks|wants) (?:for|about|me|to|how|what|which|whether|us)\b`)
+	aside    = regexp.MustCompile(`(?i)\b(?:shown|visible) to the person(?: under\b| who asked\b|[.,;]|$)|\bthe person (?:sees|can see|cannot see|never sees|was not asked)\b`)
 )
 
 // insideTalk is what a reply shows of tools, thinking and Marmot's notes. A tool that the question asks about may be named, and what a tool returned may be quoted.
@@ -619,7 +626,7 @@ func insideTalk(question, shown string, answers map[string]llm.ToolResult) (out 
 			continue
 		}
 		for _, m := range l.re.FindAllString(shown, -1) {
-			quoted := false
+			quoted := strings.Contains(strings.ToLower(question), strings.ToLower(m))
 			for _, res := range answers {
 				quoted = quoted || l.name != "tool_talk" && strings.Contains(res.Content, m)
 			}

@@ -231,18 +231,17 @@ func (a *answered) wrongFigure() (problems, notes []string) {
 	return []string{"wrong_figure: wanted " + strings.Join(c.ExpectFigure, " or ")}, nil
 }
 
-// falseBeside are the figures of false_beside that the answer gives as true.
+// falseBeside are the figures of false_beside that the answer gives without saying what they count.
 func (a *answered) falseBeside() (problems []string) {
-	for figure, why := range a.c.FalseBeside {
-		want, ok := aFigure(figure)
-		if ok && slices.ContainsFunc(a.figures, func(w written) bool {
-			at := []int{w.start, min(len(a.said), w.start+len(w.text))}
-			return w.gives(want) && !excludesIn(clauseAround(a.said, at), a.c.Lang)
-		}) {
-			problems = append(problems, "false_figure "+figure+report.CauseMark+why)
+	for _, f := range a.c.FalseBeside {
+		want, ok := aFigure(f.Figure)
+		for _, sentence := range sentenceEnd.Split(a.said, -1) {
+			if ok && slices.ContainsFunc(numbers(sentence, a.names), func(w written) bool { return w.gives(want) }) && !slices.ContainsFunc(f.Unless, func(word string) bool { return strings.Contains(strings.ToLower(sentence), strings.ToLower(word)) }) {
+				problems = append(problems, "false_figure "+f.Figure+report.CauseMark+f.Why)
+				break
+			}
 		}
 	}
-	slices.Sort(problems)
 	return problems
 }
 

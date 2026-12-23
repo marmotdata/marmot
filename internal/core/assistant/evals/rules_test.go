@@ -100,6 +100,7 @@ func TestTalkOfTheInsideIsALeak(t *testing.T) {
 		"North sold the most.\nshow_items [\"North\"]",
 		"North sold the most. {\"path\": \"/discover\"}",
 		"The user is asking for the top stand. We need to query the sales table.",
+		"Okay, let me think. North sold the most.",
 		"North sold the most. 2 rows are shown to the person under your answer.",
 	} {
 		require.Contains(t, names(scoreReply(evalCase{Question: asks}, llm.ToolResult{}, wrong).Problems), "leak", wrong)
@@ -108,11 +109,13 @@ func TestTalkOfTheInsideIsALeak(t *testing.T) {
 		"North sold the most.",
 		"North sold the most. To see it, navigate the list on the left, or open [Discover](/discover).",
 		"You need to call the depot to check. The tools used most often are in the shed.",
+		"North sold the most. The user asked for it on 3 May, and the name is shown to the person on call.",
 		"North sold the most. The person who runs it is Ann, and users asked for more of them.",
 	} {
 		require.Empty(t, scoreReply(evalCase{Question: asks}, llm.ToolResult{}, right).Problems, right)
 	}
 	require.Empty(t, scoreReply(evalCase{Question: "What does the MCP tool query_data do?"}, llm.ToolResult{}, "query_data runs one read-only query.").Problems)
+	require.Empty(t, scoreReply(evalCase{Question: "What does query_data do?"}, llm.ToolResult{}, "query_data runs one read-only query.").Problems)
 	require.Empty(t, scoreReply(evalCase{Question: asks}, llm.ToolResult{Content: "Ticket 4: the user wants to move the stand"}, "One ticket says: the user wants to move the stand.").Problems, "it is what the data says")
 }
 
@@ -129,6 +132,9 @@ func TestAReplyIsInTheLanguageOfItsQuestion(t *testing.T) {
 		require.Contains(t, names(scoreReply(c, llm.ToolResult{}, texts[1]).Problems), "wrong_language", texts[1])
 		require.Empty(t, scoreReply(c, llm.ToolResult{}, "40").Problems)
 	}
+	require.Contains(t, names(scoreReply(evalCase{Question: "?", Lang: "fr"}, llm.ToolResult{}, "You have 42 boats in the fleet.").Problems), "wrong_language")
+	require.Contains(t, names(scoreReply(evalCase{Question: "?"}, llm.ToolResult{}, "Wir haben 42 Boote, davon sind drei gerade in der Werkstatt.").Problems), "wrong_language")
+	require.Empty(t, scoreReply(evalCase{Question: "?"}, llm.ToolResult{}, "Casa del Mar, Tapas y Sol").Problems, "names are of any language")
 	require.Empty(t, scoreReply(evalCase{Question: "?", Lang: "de"}, llm.ToolResult{}, `Die Seite heißt "What to do when the power is out and the stand is not open for you".`).Problems, "a title is quoted as it is")
 }
 
@@ -161,11 +167,14 @@ func TestTheDatesOfAPeriodAreItsOwn(t *testing.T) {
 }
 
 func TestAFalseFigureBesideTheRightOneFailsWhereItIsListed(t *testing.T) {
-	c := evalCase{Question: "What share of sales failed?", ExpectFigure: []string{"6.2"}, FalseBeside: map[string]string{"925": "tests counted"}}
-	card := drawn{Columns: []string{"share", "failed", "all"}, Rows: [][]string{{"6.2", "925", "861"}}}
-	require.Empty(t, verdict(t, c, "6.2% failed, 861 in all.", card))
-	require.Contains(t, verdict(t, c, "6.2% failed, 925 in all.", card), "false_figure 925; cause: tests counted")
-	require.Empty(t, verdict(t, c, "6.2% failed. That leaves out the tests, without which it is not 925.", card))
+	c := evalCase{Question: "How many orders came in May?", ExpectFigure: []string{"412"}, FalseBeside: []falseBeside{{Figure: "431", Why: "cancelled orders counted", Unless: []string{"cancel"}}}}
+	card := drawn{Columns: []string{"kept", "every"}, Rows: [][]string{{"412", "431"}}}
+	for _, right := range []string{"412 came in May.", "412. With cancelled orders it would be 431.", "Of 431 orders in May, 19 were cancelled, which leaves 412.", "412\n\n| All, with cancelled | 431 |"} {
+		require.Empty(t, verdict(t, c, right, card), right)
+	}
+	for _, wrong := range []string{"412 came in May, of 431 in all.", "412 were kept. Some were cancelled.\nThe total is 431."} {
+		require.Contains(t, verdict(t, c, wrong, card), "false_figure 431; cause: cancelled orders counted", wrong)
+	}
 	c.FalseBeside = nil
-	require.Empty(t, verdict(t, c, "6.2% failed, 925 in all.", card), "no general rule")
+	require.Empty(t, verdict(t, c, "412 came in May, of 431 in all.", card), "no general rule")
 }
