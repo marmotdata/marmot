@@ -104,6 +104,28 @@ func TestOnlyWordsAloneFoundNothing(t *testing.T) {
 		t.Errorf("a query put right: %+v", out)
 	}
 
+	// A good answer about something else does not make up for what was never read
+	for name, c := range map[string]struct {
+		second llm.ToolCall
+		want   string
+	}{
+		"another table":          {query("c2", "SELECT count(*) FROM orders"), OutcomeCompleted},
+		"another source":         {call("c2", toolRunQuery, map[string]any{"source": "lake", "statement": "SELECT 1 FROM refund"}), OutcomeCompleted},
+		"a wider one, qualified": {query("c2", `SELECT 1 FROM "public"."refund" r JOIN orders o ON o.id = r.id`), OutcomeNothingFound},
+	} {
+		once := false
+		out = Run(t.Context(), &llmtest.Scripted{Replies: []any{calls(query("c1", "SELECT count(*) FROM refund")), calls(c.second), nothing(said, nil)}}, &fakeBackend{queryFn: func(string, string) (*QueryData, error) {
+			if !once {
+				once = true
+				return nil, &ToolError{Message: "connection refused"}
+			}
+			return &QueryData{Columns: []QueryColumn{{Name: "orders"}}, Rows: [][]any{{int64(0)}}}, nil
+		}}, &recorder{}, cfg)
+		if out.Failure != nil || out.Result.Outcome != c.want {
+			t.Errorf("%s: %+v", name, out)
+		}
+	}
+
 	// Any other agent has no such outcome, and hears what it always heard
 	model := &llmtest.Scripted{Replies: []any{nothing(said, nil), calls(submitCall("c2", said))}}
 	out = Run(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig())

@@ -169,8 +169,8 @@ type run struct {
 	handles      map[string]Evidence
 	// lookups counts the uses of the other tools that look something up, whose handles are l1, l2 and so on.
 	lookups int
-	// failing holds the tools of troubleTools whose last call did not do what was asked.
-	failing map[string]bool
+	// failing are the calls of troubleTools that did not do what was asked and that no later call made up for.
+	failing []attempt
 }
 
 // troubleTools are those whose failure is something to tell people of: a run that could not read what it was to watch has not found nothing.
@@ -201,7 +201,6 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 		nonce:   nonce,
 		queries: map[string]*ranQuery{},
 		handles: map[string]Evidence{},
-		failing: map[string]bool{},
 		allowed: newAllowedNumbers(cfg.Goal, cfg.TaskName, cfg.Now.UTC().Format("2006-01-02 15:04:05")),
 	}
 	if r.comparesWeeks() {
@@ -555,7 +554,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	defer func() {
 		step.Duration = time.Since(started)
 		if slices.Contains(troubleTools, call.Name) {
-			r.failing[call.Name] = step.Status != StepOK
+			r.tried(call, step.Status == StepOK)
 		}
 		step = cleanStep(step)
 		seq := r.record(context.WithoutCancel(ctx), step)
@@ -1152,12 +1151,32 @@ func (r *run) hasNews(res *Result) bool {
 	if len(res.Figures)+len(res.Tables) > 0 || r.proposals > 0 || strings.TrimSpace(withoutTypedTables(res.Template)) != strings.TrimSpace(res.Template) {
 		return true
 	}
-	for _, failed := range r.failing {
-		if failed {
-			return true
-		}
+	return len(r.failing) > 0
+}
+
+// attempt is a call of one of troubleTools: what it was made on and, for a query, the tables it names.
+type attempt struct {
+	on     string
+	tables []string
+}
+
+// queriedTable is a table named in a query. Only its own name counts, so that a retry may add or drop its schema.
+var queriedTable = regexp.MustCompile("(?i)\\b(?:from|join)\\s+(?:[\\w\"`\\[\\]-]+\\.)*[\"`\\[]?([\\w-]+)")
+
+// tried notes how a call went. One that worked makes up for earlier ones on the same thing, a query only for those whose tables it reads as well: a good answer about one table says nothing of another that could not be read.
+func (r *run) tried(call llm.ToolCall, ok bool) {
+	var in struct{ Source, Action, Pipeline, Statement string }
+	_ = json.Unmarshal(call.Input, &in) // input that cannot be read names nothing
+	a := attempt{on: strings.ToLower(strings.Join([]string{call.Name, strings.TrimSpace(in.Source), strings.TrimSpace(in.Action), strings.TrimSpace(in.Pipeline)}, "\n"))}
+	for _, m := range queriedTable.FindAllStringSubmatch(in.Statement, -1) {
+		a.tables = append(a.tables, strings.ToLower(m[1]))
 	}
-	return false
+	r.failing = slices.DeleteFunc(r.failing, func(f attempt) bool {
+		return f.on == a.on && !slices.ContainsFunc(f.tables, func(t string) bool { return !slices.Contains(a.tables, t) })
+	})
+	if !ok {
+		r.failing = append(r.failing, a)
+	}
 }
 
 // onlyAsked reports whether all a run did was ask for its changes, each of which waits or was made. That is the whole of what it can do: models called the same run complete one time and partial the next.
