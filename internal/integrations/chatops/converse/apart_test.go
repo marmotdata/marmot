@@ -132,6 +132,7 @@ func notes(content string) *llm.Reply {
 // savesNotes has the world save documentation pages as the server does.
 func (w *world) savesNotes() {
 	common.SetChatWrites([]common.Route{{Method: http.MethodPost, Path: "/api/v1/docs/entity/{entityType}/{entityId}/pages"}, {Method: http.MethodPut, Path: "/api/v1/assets/{id}"}})
+	w.exec(`INSERT INTO data_products (id, name) VALUES ('7b0f7c1e-6f0e-4a63-9d55-0d2d5c1d9a11', 'Refunds')`)
 	h := docpages.NewHandler(docs.NewService(docs.NewPostgresRepository(w.db)), w.users, w.api.auth, &config.Config{})
 	for _, r := range h.Routes() {
 		f := r.Handler

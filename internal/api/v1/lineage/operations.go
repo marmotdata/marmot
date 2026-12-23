@@ -118,6 +118,7 @@ func (h *Handler) createDirectLineage(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Success 200 "OK"
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID deleteLineageDirectID
 // @Router /api/v1/lineage/direct/{id} [delete]
@@ -138,7 +139,15 @@ func (h *Handler) deleteDirectLineage(w http.ResponseWriter, r *http.Request) {
 		Str("remote_addr", r.RemoteAddr).
 		Msg("Deleting direct lineage connection")
 
-	if err := h.lineageService.DeleteDirectLineage(r.Context(), edgeID); err != nil {
+	edge, err := h.lineageService.GetDirectLineage(r.Context(), edgeID)
+	if err == nil && edge == nil {
+		common.RespondError(w, http.StatusNotFound, "Lineage edge not found")
+		return
+	}
+	if err == nil {
+		err = h.lineageService.DeleteDirectLineage(r.Context(), edgeID)
+	}
+	if err != nil {
 		log.Error().Err(err).
 			Str("edge_id", edgeID).
 			Msg("Failed to delete direct lineage")

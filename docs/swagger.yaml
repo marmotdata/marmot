@@ -14486,7 +14486,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID, URL-encoded
+      - description: Asset ID or MRN, or data product ID, URL-encoded
         in: path
         name: entityId
         required: true
@@ -14500,6 +14500,10 @@ paths:
             $ref: '#/definitions/docs.PageTree'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -14529,7 +14533,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID, URL-encoded
+      - description: Asset ID or MRN, or data product ID, URL-encoded
         in: path
         name: entityId
         required: true
@@ -14549,6 +14553,10 @@ paths:
             $ref: '#/definitions/docs.Page'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -14577,7 +14585,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID, URL-encoded
+      - description: Asset ID or MRN, or data product ID, URL-encoded
         in: path
         name: entityId
         required: true
@@ -14605,6 +14613,10 @@ paths:
             $ref: '#/definitions/DocsSearchPagesResponse'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -14633,7 +14645,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID, URL-encoded
+      - description: Asset ID or MRN, or data product ID, URL-encoded
         in: path
         name: entityId
         required: true
@@ -14647,6 +14659,10 @@ paths:
             $ref: '#/definitions/docs.StorageStats'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -14674,7 +14690,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID
+      - description: Asset ID or MRN, or data product ID
         in: query
         name: entity_id
         required: true
@@ -14688,6 +14704,10 @@ paths:
             $ref: '#/definitions/docs.PageTree'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -14716,7 +14736,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID
+      - description: Asset ID or MRN, or data product ID
         in: query
         name: entity_id
         required: true
@@ -14736,6 +14756,10 @@ paths:
             $ref: '#/definitions/docs.Page'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -14763,7 +14787,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID
+      - description: Asset ID or MRN, or data product ID
         in: query
         name: entity_id
         required: true
@@ -14793,6 +14817,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -14818,7 +14846,7 @@ paths:
         name: entityType
         required: true
         type: string
-      - description: Asset MRN or data product ID
+      - description: Asset ID or MRN, or data product ID
         in: query
         name: entity_id
         required: true
@@ -14832,6 +14860,10 @@ paths:
             $ref: '#/definitions/docs.StorageStats'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -16924,6 +16956,10 @@ paths:
           description: OK
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":

@@ -51,6 +51,7 @@ func TestDisplayForCommonChanges(t *testing.T) {
 		"/api/v1/users/me":                    `{"id":"u1","preferences":{"theme":"light","language":"en","notifications":{"mention":true,"digest":false}}}`,
 		"/api/v1/assets/a1":                   `{"id":"a1","name":"orders","description":"Orders placed online.","tags":["finance"],"metadata":{"tier":"gold"}}`,
 		"/api/v1/assets/a2":                   `{"id":"a2","name":"customers"}`,
+		"/api/v1/assets/qualified-name":       `{"id":"a3","name":"shipments"}`,
 		"/api/v1/assets/terms/a1":             `[{"term_id":"g2","term_name":"Revenue"}]`,
 		"/api/v1/assets/field-annotations/a1": `{"annotations":[{"schema":"","path":"email","pii":false,"certified":true}]}`,
 		"/api/v1/glossary/g1":                 `{"id":"g1","name":"Churn (old)","definition":"Customers who left."}`,
@@ -136,6 +137,8 @@ func TestDisplayForCommonChanges(t *testing.T) {
 			Display{Title: "Delete the saved query Big orders", DoneTitle: "Deleted the saved query Big orders", Verb: "Delete", Changes: []FieldChange{{Field: "Saved query", Before: "Big orders", After: "Deleted"}}}, nil},
 		{"new page", apiCall{Operation: "postDocsEntityPages", PathParams: map[string]string{"entityType": "asset", "entityId": "a1"}, Body: body(map[string]string{"title": "How to load", "content": "Run the loader twice."})},
 			Display{Title: "Add the page How to load to orders", DoneTitle: "Added the page How to load to orders", Verb: "Add page", Changes: []FieldChange{{Field: "Content", After: "4 words"}}}, nil},
+		{"new page of an asset named by its MRN", apiCall{Operation: "postDocsEntityPages", PathParams: map[string]string{"entityType": "asset", "entityId": "mrn://asset/table/postgres/shipments"}, Body: body(map[string]string{"title": "How to load", "content": "Run the loader twice."})},
+			Display{Title: "Add the page How to load to shipments", DoneTitle: "Added the page How to load to shipments", Verb: "Add page", Changes: []FieldChange{{Field: "Content", After: "4 words"}}}, nil},
 		{"edit page", apiCall{Operation: "putDocsPage", PathParams: map[string]string{"pageId": "d1"}, Body: body(map[string]string{"content": "one two three four"})},
 			Display{Title: "Update the page Runbook", DoneTitle: "Updated the page Runbook", Verb: "Update", Changes: []FieldChange{{Field: "Content", Before: "3 words", After: "4 words"}}},
 			&apiCall{Operation: "putDocsPage", PathParams: map[string]string{"pageId": "d1"}, Body: body(map[string]string{"content": "one two three"})}},
@@ -211,5 +214,20 @@ func TestDisplayCapsItsLines(t *testing.T) {
 	got, _ := describeFor(t, readsAPI{}, apiCall{Operation: "putAssetsID", PathParams: map[string]string{"id": "a1"}, Body: body(map[string]any{"metadata": meta})})
 	if len(got.Changes) != maxChangeLines || got.Changes[maxChangeLines-1].After != "3 more fields" {
 		t.Errorf("changes = %+v", got.Changes)
+	}
+}
+
+// A page on something that does not exist is refused before a card is shown for it.
+func TestAPageOnNothingIsNotAskedFor(t *testing.T) {
+	api := readsAPI{"/api/v1/docs/entity/asset/a1/pages": `{"pages":[]}`}
+	for id, want := range map[string]bool{"a1": false, "a9": true} {
+		params := map[string]string{"entityType": "asset", "entityId": id}
+		p, err := prepare(apiCall{Operation: "postDocsEntityPages", PathParams: params, Body: body(map[string]string{"title": "Notes"})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := (&transport{api: api, token: "t"}).missing(t.Context(), p, params); got != want {
+			t.Errorf("%s: missing = %v", id, got)
+		}
 	}
 }

@@ -68,6 +68,7 @@ func TestTheServerAndItsAssistant(t *testing.T) {
 	t.Run("every allowed operation is served", func(t *testing.T) { testOperationsServed(t, s) })
 	t.Run("asking whether a change is allowed never makes it", func(t *testing.T) { testAccessChecks(t, s, token, call) })
 	t.Run("a chat token is held to its audience on every route", func(t *testing.T) { testChatTokens(t, s, db) })
+	t.Run("a change that names no asset is never answered as made", func(t *testing.T) { testNoAssetNoChange(t, s, db) })
 	connectFakeModel(s.modelConnections)
 	t.Run("a change runs through the server once approved", func(t *testing.T) { testChangeOnceApproved(t, call) })
 	t.Run("a change runs through the server once approved in a direct message", func(t *testing.T) { testChangeFromChat(t, s, db) })

@@ -50,7 +50,7 @@ func (t *transport) missing(ctx context.Context, p *preparedCall, params map[str
 		target = "/api/v1/assets/" + url.PathEscape(id)
 	} else if id := queryOf(p.target, "asset_id"); id != "" {
 		target = "/api/v1/assets/" + url.PathEscape(id)
-	} else if strings.HasSuffix(p.op.Path, "}") && hasRead(p.op.Path) {
+	} else if strings.Contains(p.op.Path, "{") && hasRead(p.op.Path) {
 		target, _, _ = strings.Cut(p.target, "?")
 	}
 	if target == "" {

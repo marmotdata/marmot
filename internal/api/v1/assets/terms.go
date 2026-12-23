@@ -72,6 +72,8 @@ func (h *Handler) addTerms(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, asset.ErrAssetNotFound):
 			common.RespondError(w, http.StatusNotFound, "Asset not found")
+		case errors.Is(err, asset.ErrTermNotFound):
+			common.RespondError(w, http.StatusNotFound, "Glossary term not found")
 		default:
 			log.Error().Err(err).Str("id", id).Msg("Failed to add terms to asset")
 			common.RespondError(w, http.StatusInternalServerError, "Internal server error")

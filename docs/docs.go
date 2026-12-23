@@ -6139,7 +6139,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6154,6 +6154,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6201,7 +6207,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6225,6 +6231,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6271,7 +6283,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6306,6 +6318,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6352,7 +6370,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6367,6 +6385,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6414,7 +6438,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6429,6 +6453,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6477,7 +6507,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6501,6 +6531,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6548,7 +6584,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6583,6 +6619,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6630,7 +6672,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6645,6 +6687,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -9919,6 +9967,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }

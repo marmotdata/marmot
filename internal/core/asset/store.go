@@ -1377,6 +1377,15 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 		author = &createdBy
 	}
 
+	// A deleted term keeps its row, and a link to it would be saved and shown nowhere
+	var gone bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($1::text[]) AS want(id) WHERE NOT EXISTS (SELECT 1 FROM glossary_terms t WHERE t.id::text = LOWER(want.id) AND t.deleted_at IS NULL))`, termIDs).Scan(&gone); err != nil {
+		return fmt.Errorf("checking the glossary terms: %w", err)
+	}
+	if gone {
+		return ErrTermNotFound
+	}
+
 	for _, termID := range termIDs {
 		query := `
 			INSERT INTO asset_terms (asset_id, glossary_term_id, source, created_by, created_at)

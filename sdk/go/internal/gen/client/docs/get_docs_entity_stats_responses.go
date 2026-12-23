@@ -34,6 +34,12 @@ func (o *GetDocsEntityStatsReader) ReadResponse(response runtime.ClientResponse,
 			return nil, err
 		}
 		return nil, result
+	case 404:
+		result := NewGetDocsEntityStatsNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewGetDocsEntityStatsInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -170,6 +176,74 @@ func (o *GetDocsEntityStatsBadRequest) GetPayload() *models.ErrorResponse {
 }
 
 func (o *GetDocsEntityStatsBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewGetDocsEntityStatsNotFound creates a GetDocsEntityStatsNotFound with default headers values
+func NewGetDocsEntityStatsNotFound() *GetDocsEntityStatsNotFound {
+	return &GetDocsEntityStatsNotFound{}
+}
+
+// GetDocsEntityStatsNotFound describes a response with status code 404, with default header values.
+//
+// Not Found
+type GetDocsEntityStatsNotFound struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this get docs entity stats not found response has a 2xx status code
+func (o *GetDocsEntityStatsNotFound) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get docs entity stats not found response has a 3xx status code
+func (o *GetDocsEntityStatsNotFound) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this get docs entity stats not found response has a 4xx status code
+func (o *GetDocsEntityStatsNotFound) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this get docs entity stats not found response has a 5xx status code
+func (o *GetDocsEntityStatsNotFound) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this get docs entity stats not found response a status code equal to that given
+func (o *GetDocsEntityStatsNotFound) IsCode(code int) bool {
+	return code == 404
+}
+
+// Code gets the status code for the get docs entity stats not found response
+func (o *GetDocsEntityStatsNotFound) Code() int {
+	return 404
+}
+
+func (o *GetDocsEntityStatsNotFound) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/docs/entity/{entityType}/{entityId}/stats][%d] getDocsEntityStatsNotFound %s", 404, payload)
+}
+
+func (o *GetDocsEntityStatsNotFound) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/docs/entity/{entityType}/{entityId}/stats][%d] getDocsEntityStatsNotFound %s", 404, payload)
+}
+
+func (o *GetDocsEntityStatsNotFound) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *GetDocsEntityStatsNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

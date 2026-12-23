@@ -34,6 +34,12 @@ func (o *PostDocsEntityPagesReader) ReadResponse(response runtime.ClientResponse
 			return nil, err
 		}
 		return nil, result
+	case 404:
+		result := NewPostDocsEntityPagesNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewPostDocsEntityPagesInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -170,6 +176,74 @@ func (o *PostDocsEntityPagesBadRequest) GetPayload() *models.ErrorResponse {
 }
 
 func (o *PostDocsEntityPagesBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostDocsEntityPagesNotFound creates a PostDocsEntityPagesNotFound with default headers values
+func NewPostDocsEntityPagesNotFound() *PostDocsEntityPagesNotFound {
+	return &PostDocsEntityPagesNotFound{}
+}
+
+// PostDocsEntityPagesNotFound describes a response with status code 404, with default header values.
+//
+// Not Found
+type PostDocsEntityPagesNotFound struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post docs entity pages not found response has a 2xx status code
+func (o *PostDocsEntityPagesNotFound) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post docs entity pages not found response has a 3xx status code
+func (o *PostDocsEntityPagesNotFound) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post docs entity pages not found response has a 4xx status code
+func (o *PostDocsEntityPagesNotFound) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post docs entity pages not found response has a 5xx status code
+func (o *PostDocsEntityPagesNotFound) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post docs entity pages not found response a status code equal to that given
+func (o *PostDocsEntityPagesNotFound) IsCode(code int) bool {
+	return code == 404
+}
+
+// Code gets the status code for the post docs entity pages not found response
+func (o *PostDocsEntityPagesNotFound) Code() int {
+	return 404
+}
+
+func (o *PostDocsEntityPagesNotFound) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/docs/entity/{entityType}/{entityId}/pages][%d] postDocsEntityPagesNotFound %s", 404, payload)
+}
+
+func (o *PostDocsEntityPagesNotFound) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/docs/entity/{entityType}/{entityId}/pages][%d] postDocsEntityPagesNotFound %s", 404, payload)
+}
+
+func (o *PostDocsEntityPagesNotFound) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostDocsEntityPagesNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

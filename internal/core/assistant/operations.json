@@ -1493,7 +1493,7 @@
         "in": "path",
         "type": "string",
         "required": true,
-        "description": "Asset MRN or data product ID, URL-encoded"
+        "description": "Asset ID or MRN, or data product ID, URL-encoded"
       }
     ]
   },
@@ -1522,7 +1522,7 @@
         "in": "path",
         "type": "string",
         "required": true,
-        "description": "Asset MRN or data product ID, URL-encoded"
+        "description": "Asset ID or MRN, or data product ID, URL-encoded"
       },
       {
         "name": "q",
@@ -1590,7 +1590,7 @@
         "in": "path",
         "type": "string",
         "required": true,
-        "description": "Asset MRN or data product ID, URL-encoded"
+        "description": "Asset ID or MRN, or data product ID, URL-encoded"
       }
     ],
     "body": {

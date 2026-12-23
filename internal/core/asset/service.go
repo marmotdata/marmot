@@ -197,6 +197,7 @@ type AssetTerm struct {
 
 var (
 	ErrInvalidInput  = errors.New("invalid input")
+	ErrTermNotFound  = errors.New("glossary term not found")
 	ErrAssetNotFound = errors.New("asset not found")
 	ErrAlreadyExists = errors.New("asset already exists")
 )

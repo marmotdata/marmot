@@ -34,6 +34,12 @@ func (o *DeleteLineageDirectIDReader) ReadResponse(response runtime.ClientRespon
 			return nil, err
 		}
 		return nil, result
+	case 404:
+		result := NewDeleteLineageDirectIDNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewDeleteLineageDirectIDInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -156,6 +162,74 @@ func (o *DeleteLineageDirectIDBadRequest) GetPayload() *models.ErrorResponse {
 }
 
 func (o *DeleteLineageDirectIDBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewDeleteLineageDirectIDNotFound creates a DeleteLineageDirectIDNotFound with default headers values
+func NewDeleteLineageDirectIDNotFound() *DeleteLineageDirectIDNotFound {
+	return &DeleteLineageDirectIDNotFound{}
+}
+
+// DeleteLineageDirectIDNotFound describes a response with status code 404, with default header values.
+//
+// Not Found
+type DeleteLineageDirectIDNotFound struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this delete lineage direct ID not found response has a 2xx status code
+func (o *DeleteLineageDirectIDNotFound) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this delete lineage direct ID not found response has a 3xx status code
+func (o *DeleteLineageDirectIDNotFound) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this delete lineage direct ID not found response has a 4xx status code
+func (o *DeleteLineageDirectIDNotFound) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this delete lineage direct ID not found response has a 5xx status code
+func (o *DeleteLineageDirectIDNotFound) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this delete lineage direct ID not found response a status code equal to that given
+func (o *DeleteLineageDirectIDNotFound) IsCode(code int) bool {
+	return code == 404
+}
+
+// Code gets the status code for the delete lineage direct ID not found response
+func (o *DeleteLineageDirectIDNotFound) Code() int {
+	return 404
+}
+
+func (o *DeleteLineageDirectIDNotFound) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDNotFound %s", 404, payload)
+}
+
+func (o *DeleteLineageDirectIDNotFound) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDNotFound %s", 404, payload)
+}
+
+func (o *DeleteLineageDirectIDNotFound) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *DeleteLineageDirectIDNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

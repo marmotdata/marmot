@@ -6131,7 +6131,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6146,6 +6146,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6193,7 +6199,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6217,6 +6223,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6263,7 +6275,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6298,6 +6310,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6344,7 +6362,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID",
+                        "description": "Asset ID or MRN, or data product ID",
                         "name": "entity_id",
                         "in": "query",
                         "required": true
@@ -6359,6 +6377,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6406,7 +6430,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6421,6 +6445,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6469,7 +6499,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6493,6 +6523,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6540,7 +6576,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6575,6 +6611,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6622,7 +6664,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Asset MRN or data product ID, URL-encoded",
+                        "description": "Asset ID or MRN, or data product ID, URL-encoded",
                         "name": "entityId",
                         "in": "path",
                         "required": true
@@ -6637,6 +6679,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -9911,6 +9959,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }

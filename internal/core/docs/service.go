@@ -2,6 +2,7 @@ package docs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -44,6 +45,19 @@ func (s *Service) SetSearchObserver(observer SearchObserver) {
 func (s *Service) CreatePage(ctx context.Context, entityType EntityType, entityID string, input CreatePageInput, createdBy *string) (*Page, error) {
 	if entityType != EntityTypeAsset && entityType != EntityTypeDataProduct {
 		return nil, fmt.Errorf("%w: invalid entity type", ErrInvalidInput)
+	}
+	entityID, err := s.repo.ResolveEntity(ctx, entityType, entityID)
+	if err != nil {
+		return nil, err
+	}
+	if input.ParentID != nil {
+		parentType, parentID, err := s.repo.GetPageEntityInfo(ctx, *input.ParentID)
+		if errors.Is(err, ErrPageNotFound) || err == nil && (parentType != entityType || parentID != entityID) {
+			return nil, errParent
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	count, err := s.repo.CountPages(ctx, entityType, entityID)
@@ -163,6 +177,10 @@ func (s *Service) MovePage(ctx context.Context, pageID string, input MovePageInp
 }
 
 func (s *Service) GetPageTree(ctx context.Context, entityType EntityType, entityID string) (*PageTree, error) {
+	entityID, err := s.repo.ResolveEntity(ctx, entityType, entityID)
+	if err != nil {
+		return nil, err
+	}
 	return s.repo.GetPageTree(ctx, entityType, entityID)
 }
 
@@ -172,6 +190,10 @@ func (s *Service) SearchPages(ctx context.Context, entityType EntityType, entity
 	}
 	if limit > 100 {
 		limit = 100
+	}
+	entityID, err := s.repo.ResolveEntity(ctx, entityType, entityID)
+	if err != nil {
+		return nil, 0, err
 	}
 	return s.repo.SearchPages(ctx, entityType, entityID, query, limit, offset)
 }
@@ -248,6 +270,10 @@ func (s *Service) ListPageImages(ctx context.Context, pageID string) ([]*ImageMe
 }
 
 func (s *Service) GetStorageStats(ctx context.Context, entityType EntityType, entityID string) (*StorageStats, error) {
+	entityID, err := s.repo.ResolveEntity(ctx, entityType, entityID)
+	if err != nil {
+		return nil, err
+	}
 	stats, err := s.repo.GetStorageStats(ctx, entityType, entityID)
 	if err != nil {
 		return nil, err

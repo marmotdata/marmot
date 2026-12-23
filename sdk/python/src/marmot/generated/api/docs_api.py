@@ -669,7 +669,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -685,7 +685,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -726,6 +726,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsPageTree",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -740,7 +741,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -756,7 +757,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -797,6 +798,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsPageTree",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -811,7 +813,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -827,7 +829,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -868,6 +870,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsPageTree",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -878,7 +881,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -910,7 +913,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -942,7 +945,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -1027,7 +1030,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
@@ -1048,7 +1051,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param q: Search text
         :type q: str
@@ -1098,6 +1101,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsSearchPagesResponse",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1112,7 +1116,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
@@ -1133,7 +1137,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param q: Search text
         :type q: str
@@ -1183,6 +1187,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsSearchPagesResponse",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1197,7 +1202,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
@@ -1218,7 +1223,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param q: Search text
         :type q: str
@@ -1268,6 +1273,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsSearchPagesResponse",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1278,7 +1284,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
@@ -1318,7 +1324,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
@@ -1358,7 +1364,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
@@ -1463,7 +1469,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -1479,7 +1485,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1520,6 +1526,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsStorageStats",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1534,7 +1541,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -1550,7 +1557,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1591,6 +1598,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsStorageStats",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1605,7 +1613,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -1621,7 +1629,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1662,6 +1670,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsStorageStats",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1672,7 +1681,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -1704,7 +1713,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -1736,7 +1745,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
@@ -1820,7 +1829,7 @@ class DocsApi:
     async def get_docs_entity_type_pages(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1835,7 +1844,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1871,6 +1880,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsPageTree",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1884,7 +1894,7 @@ class DocsApi:
     async def get_docs_entity_type_pages_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1899,7 +1909,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1935,6 +1945,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsPageTree",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1948,7 +1959,7 @@ class DocsApi:
     async def get_docs_entity_type_pages_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1963,7 +1974,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1999,6 +2010,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsPageTree",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2008,7 +2020,7 @@ class DocsApi:
     def get_docs_entity_type_pages_sync(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2038,7 +2050,7 @@ class DocsApi:
     def get_docs_entity_type_pages_sync_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2068,7 +2080,7 @@ class DocsApi:
     def get_docs_entity_type_pages_sync_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2152,7 +2164,7 @@ class DocsApi:
     async def get_docs_entity_type_search(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
             StrictInt | None, Field(description="Maximum number of pages to return")
@@ -2172,7 +2184,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param q: Search text
         :type q: str
@@ -2217,6 +2229,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsSearchPagesResponse",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2230,7 +2243,7 @@ class DocsApi:
     async def get_docs_entity_type_search_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
             StrictInt | None, Field(description="Maximum number of pages to return")
@@ -2250,7 +2263,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param q: Search text
         :type q: str
@@ -2295,6 +2308,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsSearchPagesResponse",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2308,7 +2322,7 @@ class DocsApi:
     async def get_docs_entity_type_search_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
             StrictInt | None, Field(description="Maximum number of pages to return")
@@ -2328,7 +2342,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param q: Search text
         :type q: str
@@ -2373,6 +2387,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsSearchPagesResponse",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2382,7 +2397,7 @@ class DocsApi:
     def get_docs_entity_type_search_sync(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
             StrictInt | None, Field(description="Maximum number of pages to return")
@@ -2420,7 +2435,7 @@ class DocsApi:
     def get_docs_entity_type_search_sync_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
             StrictInt | None, Field(description="Maximum number of pages to return")
@@ -2458,7 +2473,7 @@ class DocsApi:
     def get_docs_entity_type_search_sync_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         q: Annotated[StrictStr | None, Field(description="Search text")] = None,
         limit: Annotated[
             StrictInt | None, Field(description="Maximum number of pages to return")
@@ -2562,7 +2577,7 @@ class DocsApi:
     async def get_docs_entity_type_stats(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2577,7 +2592,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2613,6 +2628,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsStorageStats",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2626,7 +2642,7 @@ class DocsApi:
     async def get_docs_entity_type_stats_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2641,7 +2657,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2677,6 +2693,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsStorageStats",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2690,7 +2707,7 @@ class DocsApi:
     async def get_docs_entity_type_stats_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2705,7 +2722,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2741,6 +2758,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "200": "DocsStorageStats",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2750,7 +2768,7 @@ class DocsApi:
     def get_docs_entity_type_stats_sync(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2780,7 +2798,7 @@ class DocsApi:
     def get_docs_entity_type_stats_sync_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -2810,7 +2828,7 @@ class DocsApi:
     def get_docs_entity_type_stats_sync_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -3824,7 +3842,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
@@ -3843,7 +3861,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param docs_create_page_request: The new page (required)
         :type docs_create_page_request: DocsCreatePageRequest
@@ -3887,6 +3905,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "201": "DocsPage",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -3901,7 +3920,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
@@ -3920,7 +3939,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param docs_create_page_request: The new page (required)
         :type docs_create_page_request: DocsCreatePageRequest
@@ -3964,6 +3983,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "201": "DocsPage",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -3978,7 +3998,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
@@ -3997,7 +4017,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID, URL-encoded (required)
+        :param entity_id: Asset ID or MRN, or data product ID, URL-encoded (required)
         :type entity_id: str
         :param docs_create_page_request: The new page (required)
         :type docs_create_page_request: DocsCreatePageRequest
@@ -4041,6 +4061,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "201": "DocsPage",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4051,7 +4072,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
@@ -4087,7 +4108,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
@@ -4123,7 +4144,7 @@ class DocsApi:
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
         entity_id: Annotated[
-            StrictStr, Field(description="Asset MRN or data product ID, URL-encoded")
+            StrictStr, Field(description="Asset ID or MRN, or data product ID, URL-encoded")
         ],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
@@ -4222,7 +4243,7 @@ class DocsApi:
     async def post_docs_entity_type_pages(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
         ],
@@ -4240,7 +4261,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param docs_create_page_request: The new page (required)
         :type docs_create_page_request: DocsCreatePageRequest
@@ -4279,6 +4300,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "201": "DocsPage",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4292,7 +4314,7 @@ class DocsApi:
     async def post_docs_entity_type_pages_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
         ],
@@ -4310,7 +4332,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param docs_create_page_request: The new page (required)
         :type docs_create_page_request: DocsCreatePageRequest
@@ -4349,6 +4371,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "201": "DocsPage",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4362,7 +4385,7 @@ class DocsApi:
     async def post_docs_entity_type_pages_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
         ],
@@ -4380,7 +4403,7 @@ class DocsApi:
 
         :param entity_type: Kind of entity the pages belong to (required)
         :type entity_type: str
-        :param entity_id: Asset MRN or data product ID (required)
+        :param entity_id: Asset ID or MRN, or data product ID (required)
         :type entity_id: str
         :param docs_create_page_request: The new page (required)
         :type docs_create_page_request: DocsCreatePageRequest
@@ -4419,6 +4442,7 @@ class DocsApi:
         _response_types_map: dict[str, str | None] = {
             "201": "DocsPage",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4428,7 +4452,7 @@ class DocsApi:
     def post_docs_entity_type_pages_sync(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
         ],
@@ -4462,7 +4486,7 @@ class DocsApi:
     def post_docs_entity_type_pages_sync_with_http_info(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
         ],
@@ -4496,7 +4520,7 @@ class DocsApi:
     def post_docs_entity_type_pages_sync_without_preload_content(
         self,
         entity_type: Annotated[StrictStr, Field(description="Kind of entity the pages belong to")],
-        entity_id: Annotated[StrictStr, Field(description="Asset MRN or data product ID")],
+        entity_id: Annotated[StrictStr, Field(description="Asset ID or MRN, or data product ID")],
         docs_create_page_request: Annotated[
             DocsCreatePageRequest, Field(description="The new page")
         ],

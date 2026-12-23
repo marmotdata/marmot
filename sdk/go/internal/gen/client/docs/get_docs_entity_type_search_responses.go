@@ -34,6 +34,12 @@ func (o *GetDocsEntityTypeSearchReader) ReadResponse(response runtime.ClientResp
 			return nil, err
 		}
 		return nil, result
+	case 404:
+		result := NewGetDocsEntityTypeSearchNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewGetDocsEntityTypeSearchInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -170,6 +176,74 @@ func (o *GetDocsEntityTypeSearchBadRequest) GetPayload() *models.ErrorResponse {
 }
 
 func (o *GetDocsEntityTypeSearchBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewGetDocsEntityTypeSearchNotFound creates a GetDocsEntityTypeSearchNotFound with default headers values
+func NewGetDocsEntityTypeSearchNotFound() *GetDocsEntityTypeSearchNotFound {
+	return &GetDocsEntityTypeSearchNotFound{}
+}
+
+// GetDocsEntityTypeSearchNotFound describes a response with status code 404, with default header values.
+//
+// Not Found
+type GetDocsEntityTypeSearchNotFound struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this get docs entity type search not found response has a 2xx status code
+func (o *GetDocsEntityTypeSearchNotFound) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get docs entity type search not found response has a 3xx status code
+func (o *GetDocsEntityTypeSearchNotFound) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this get docs entity type search not found response has a 4xx status code
+func (o *GetDocsEntityTypeSearchNotFound) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this get docs entity type search not found response has a 5xx status code
+func (o *GetDocsEntityTypeSearchNotFound) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this get docs entity type search not found response a status code equal to that given
+func (o *GetDocsEntityTypeSearchNotFound) IsCode(code int) bool {
+	return code == 404
+}
+
+// Code gets the status code for the get docs entity type search not found response
+func (o *GetDocsEntityTypeSearchNotFound) Code() int {
+	return 404
+}
+
+func (o *GetDocsEntityTypeSearchNotFound) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/docs/entity/{entityType}/search][%d] getDocsEntityTypeSearchNotFound %s", 404, payload)
+}
+
+func (o *GetDocsEntityTypeSearchNotFound) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/docs/entity/{entityType}/search][%d] getDocsEntityTypeSearchNotFound %s", 404, payload)
+}
+
+func (o *GetDocsEntityTypeSearchNotFound) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *GetDocsEntityTypeSearchNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

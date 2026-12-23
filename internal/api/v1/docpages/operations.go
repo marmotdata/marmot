@@ -51,11 +51,12 @@ type UploadImageRequest struct {
 // @Tags docs
 // @Produce json
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entityId path string true "Asset MRN or data product ID, URL-encoded"
+// @Param entityId path string true "Asset ID or MRN, or data product ID, URL-encoded"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} docs.PageTree
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntityPages
 // @Deprecated
@@ -74,6 +75,10 @@ func (h *Handler) getPageTree(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tree, err := h.docsService.GetPageTree(r.Context(), entityType, entityID)
+	if errors.Is(err, docs.ErrEntityNotFound) {
+		common.RespondError(w, http.StatusNotFound, "Asset or data product not found")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Str("entity_type", string(entityType)).Str("entity_id", entityID).Msg("Failed to get page tree")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to get page tree")
@@ -89,12 +94,13 @@ func (h *Handler) getPageTree(w http.ResponseWriter, r *http.Request) {
 // @Accept json
 // @Produce json
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entityId path string true "Asset MRN or data product ID, URL-encoded"
+// @Param entityId path string true "Asset ID or MRN, or data product ID, URL-encoded"
 // @Param request body CreatePageRequest true "The new page"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 201 {object} docs.Page
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postDocsEntityPages
 // @Deprecated
@@ -131,6 +137,14 @@ func (h *Handler) createPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, docs.ErrMaxPagesExceeded) {
 			common.RespondError(w, http.StatusBadRequest, "Maximum pages limit exceeded")
+			return
+		}
+		if errors.Is(err, docs.ErrEntityNotFound) {
+			common.RespondError(w, http.StatusNotFound, "Asset or data product not found")
+			return
+		}
+		if errors.Is(err, docs.ErrInvalidInput) {
+			common.RespondError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		log.Error().Err(err).Msg("Failed to create page")
@@ -286,6 +300,10 @@ func (h *Handler) movePage(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusNotFound, "Page not found")
 			return
 		}
+		if errors.Is(err, docs.ErrInvalidInput) {
+			common.RespondError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		log.Error().Err(err).Str("page_id", pageID).Msg("Failed to move page")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to move page")
 		return
@@ -299,7 +317,7 @@ func (h *Handler) movePage(w http.ResponseWriter, r *http.Request) {
 // @Tags docs
 // @Produce json
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entityId path string true "Asset MRN or data product ID, URL-encoded"
+// @Param entityId path string true "Asset ID or MRN, or data product ID, URL-encoded"
 // @Param q query string false "Search text"
 // @Param limit query int false "Maximum number of pages to return" default(20)
 // @Param offset query int false "Number of pages to skip" default(0)
@@ -307,6 +325,7 @@ func (h *Handler) movePage(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Success 200 {object} SearchPagesResponse
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntitySearch
 // @Deprecated
@@ -336,6 +355,10 @@ func (h *Handler) searchPages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pages, total, err := h.docsService.SearchPages(r.Context(), entityType, entityID, query, limit, offset)
+	if errors.Is(err, docs.ErrEntityNotFound) {
+		common.RespondError(w, http.StatusNotFound, "Asset or data product not found")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to search pages")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to search pages")
@@ -350,11 +373,12 @@ func (h *Handler) searchPages(w http.ResponseWriter, r *http.Request) {
 // @Tags docs
 // @Produce json
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entityId path string true "Asset MRN or data product ID, URL-encoded"
+// @Param entityId path string true "Asset ID or MRN, or data product ID, URL-encoded"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} docs.StorageStats
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntityStats
 // @Deprecated
@@ -368,6 +392,10 @@ func (h *Handler) getStorageStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stats, err := h.docsService.GetStorageStats(r.Context(), entityType, entityID)
+	if errors.Is(err, docs.ErrEntityNotFound) {
+		common.RespondError(w, http.StatusNotFound, "Asset or data product not found")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to get storage stats")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to get storage stats")
@@ -556,8 +584,12 @@ func (h *Handler) deleteImage(w http.ResponseWriter, r *http.Request) {
 
 // entityIDOf reads the entity from the path, or from ?entity_id= on the routes that leave it out of the path.
 func entityIDOf(r *http.Request) (string, error) {
-	if encoded := r.PathValue("entityId"); encoded != "" {
-		return url.QueryUnescape(encoded)
+	if id := r.PathValue("entityId"); id != "" {
+		// The router has decoded it once already. Only an MRN encoded twice is decoded again, so that a plus or a percent sign in a name stays what it is
+		if strings.Contains(id, "://") {
+			return id, nil
+		}
+		return url.QueryUnescape(id)
 	}
 	if id := r.URL.Query().Get("entity_id"); id != "" {
 		return id, nil
@@ -572,9 +604,10 @@ func entityIDOf(r *http.Request) (string, error) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entity_id query string true "Asset MRN or data product ID"
+// @Param entity_id query string true "Asset ID or MRN, or data product ID"
 // @Success 200 {object} docs.PageTree
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntityTypePages
 // @Router /api/v1/docs/entity/{entityType}/pages [get]
@@ -590,10 +623,11 @@ func (h *Handler) getPageTreeByQuery(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entity_id query string true "Asset MRN or data product ID"
+// @Param entity_id query string true "Asset ID or MRN, or data product ID"
 // @Param request body CreatePageRequest true "The new page"
 // @Success 201 {object} docs.Page
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postDocsEntityTypePages
 // @Router /api/v1/docs/entity/{entityType}/pages [post]
@@ -608,9 +642,10 @@ func (h *Handler) createPageByQuery(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entity_id query string true "Asset MRN or data product ID"
+// @Param entity_id query string true "Asset ID or MRN, or data product ID"
 // @Success 200 {object} docs.StorageStats
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntityTypeStats
 // @Router /api/v1/docs/entity/{entityType}/stats [get]
@@ -625,12 +660,13 @@ func (h *Handler) getStorageStatsByQuery(w http.ResponseWriter, r *http.Request)
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
-// @Param entity_id query string true "Asset MRN or data product ID"
+// @Param entity_id query string true "Asset ID or MRN, or data product ID"
 // @Param q query string false "Search text"
 // @Param limit query int false "Maximum number of pages to return" default(20)
 // @Param offset query int false "Number of pages to skip" default(0)
 // @Success 200 {object} SearchPagesResponse
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntityTypeSearch
 // @Router /api/v1/docs/entity/{entityType}/search [get]
