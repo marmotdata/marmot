@@ -80,4 +80,9 @@ func TestUnknownAddresses(t *testing.T) {
 	if want := []string{"http://localhost:8080/dags/orders"}; !slices.Equal(got, want) {
 		t.Errorf("unknown = %q, want %q", got, want)
 	}
+	e.looked("url: http://marmot.test/webhooks/w1")
+	got = e.unknownAddresses("Go to http://marmot.test, http://marmot.test/settings/models, http://marmot.test/api/v1/mcp or http://marmot.test/webhooks/w1, not http://marmot.test/airflow/dags/orders_daily.", "http://marmot.test")
+	if want := []string{"http://marmot.test/airflow/dags/orders_daily"}; !slices.Equal(got, want) {
+		t.Errorf("unknown on Marmot's own address = %q, want %q", got, want)
+	}
 }

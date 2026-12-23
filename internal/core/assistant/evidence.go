@@ -403,23 +403,34 @@ func roundedTo(digits string) float64 {
 	return math.Pow(10, float64(zeros))
 }
 
-// unknownAddresses are the web addresses an answer writes outside code whose host nothing read names, less this Marmot's own: gpt-oss gave one of its own making for Airflow.
+// unknownAddresses are the web addresses an answer writes outside code whose host nothing read names, and those on this Marmot's own address that are no page or API of it: gpt-oss made up one for Airflow, and then a page of Marmot for it.
 func (e *evidence) unknownAddresses(answer, own string) []string {
 	answer = fence.ReplaceAllString(answer, "\n")
-	read := strings.ToLower(e.text.String()) + strings.ToLower(own)
+	read := strings.ToLower(e.text.String())
 	var out []string
 	for _, m := range webAddress.FindAllString(answer, -1) {
 		m = strings.TrimRight(m, ".,;:!?")
 		u, err := url.Parse(m)
-		if err != nil || u.Host == "" || strings.Contains(read, strings.ToLower(u.Host)) || slices.Contains(out, m) {
+		if err != nil || u.Host == "" || slices.Contains(out, m) {
 			continue
 		}
-		if _, ok := docsLink(m); ok {
+		// Marmot's own host is in much of what is read, so an address on it has to be real or read whole
+		known := u.Host
+		if o, err := url.Parse(own); err == nil && strings.EqualFold(o.Host, u.Host) {
+			known = m
+		}
+		if _, ok := docsLink(m); ok || ownAddress(m, own) || strings.Contains(read, strings.ToLower(known)) {
 			continue
 		}
 		out = append(out, m)
 	}
 	return out
+}
+
+// ownAddress reports whether an address is this Marmot's own: the address itself, a page of it or its API.
+func ownAddress(address, own string) bool {
+	path, ok := strings.CutPrefix(strings.ToLower(address), strings.ToLower(own))
+	return own != "" && ok && (path == "" || strings.HasPrefix(path, "/api/") || KnownPage(address[len(own):]))
 }
 
 // readSoFar is what a conversation has read before a turn: what the person wrote, what they were shown and what the model's history still holds of its lookups. What the model wrote and the person never saw is left out, or a figure refused in one turn would pass in the next.
