@@ -169,7 +169,6 @@ func TestCrossPluginLink_WaitingIsToldApartFromAFailure(t *testing.T) {
 		{"nobody describes the target yet", hostMRN, StatusWaiting},
 		{"this run sent the target and could not write it", brokenMRN, StatusFailed},
 		{"the target is no asset", "mrn://team/platform", StatusFailed},
-		{"the target is the source", guestMRN, StatusFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newAttachEnv(t)

@@ -599,6 +599,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if err != nil {
 			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
 		}
+		if refs[0] != "" && refs[0] == refs[1] {
+			// A link of an asset to itself, such as a table whose foreign key points at its own rows, says nothing in a lineage graph.
+			continue
+		}
 		lineageKey := lineageCheckpointKey(lin.Type, refs[0], refs[1])
 		// Every edge the run sent counts as still sent, refused or failed ones too, so none of them reads as withdrawn.
 		current[lineageKey] = true
