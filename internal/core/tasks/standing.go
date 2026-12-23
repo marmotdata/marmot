@@ -21,7 +21,10 @@ const (
 	standingClock = `(?:at|by|around|before|after|from) (?:` + standingHour + `|` + standingTime + `|noon|midnight|midday)`
 	// standingHappens are the present forms of what starts an agent. The past ones ask about something that has happened.
 	standingHappens = `(?:fails?|fires?|breaks?|changes?|appears?|crash(?:es)?|goes (?:down|wrong)|is down|is unhealthy|finish(?:es)?|completes?|calls?|sends?|posts?|arrives?|comes in|come in|turns up|shows up|gets? (?:created|added|deleted|removed|dropped)|(?:is|are) (?:created|added|deleted|removed|dropped|received|raised))`
-	standingOn      = `(?:whenever|when|if|as soon as|every time|each time|once|after)`
+	// standingCalls says that a system calls a webhook, now or soon, and standingThen leads from that into the work.
+	standingCalls = ` (?:(?:will|is going to|are going to|is about to|is set up to|can|should) (?:send|post|call|hit|ping|notify)|(?:sends|posts|calls|hits|pings)|'ll (?:send|post|call|hit|ping))\b[^?]*\b(?:webhook|request|alert)s?\b`
+	standingThen  = `(?:(?:whenever|when|as soon as|every time|each time|any ?time|once|after) (?:it|that|this|one) (?:does|happens|arrives),? |(?:whenever|when|as soon as|every time|each time|any ?time|once|after|for (?:each|every)|on (?:each|every)|with (?:each|every))\b[^,?]{0,80}, ?)`
+	standingOn    = `(?:whenever|when|if|as soon as|every time|each time|once|after)`
 )
 
 var (
@@ -34,8 +37,14 @@ var (
 	standingPress = regexp.MustCompile(`^` + standingAsk + `(?:(?:i|we)(?:'d| would)? (?:want|need|like)|give (?:me|us)|make(?: me| us)?|create|add|build|set up|draft) (?:to (?:have|be able to) )?(?:an? |some)?(?:[a-z]+ ){0,2}?(?:button\b|(?:something|thing|one) (?:that |which )?(?:i|we|anyone|people|the team) can (?:press|run|start|trigger|push|hit)\b|(?:one|single)[- ](?:click|press|tap) (?:way|report|check|list|action)\b|agent (?:that|to|which|who|for)\b)`)
 	standingTap   = regexp.MustCompile(`^` + standingAsk + `(?:i|we)(?:'d| would)? (?:want|need|like) to (?:be able to )?(?:just )?(?:press|push|tap|hit) (?:something|a button|one button|one thing)\b`)
 	// standingWill says that a system is going to call, and standingDo is the work asked for in the sentence after it.
-	standingWill = regexp.MustCompile(`^[^?]{2,80}? (?:will|is going to|are going to) (?:send|post|call|hit)\b[^?]*\b(?:webhook|request|alert)\b[^?]*$`)
-	standingDo   = regexp.MustCompile(`^` + standingAsk + standingWork + `\b[^?]*$`)
+	standingWill = regexp.MustCompile(`^[^?]{2,80}?` + standingCalls + `[^?]*$`)
+	standingDo   = regexp.MustCompile(`^` + standingAsk + `(?:` + standingThen + `)?` + standingAsk + standingWork + `\b[^?]*$`)
+	// standingWillDo is both in one sentence.
+	standingWillDo = regexp.MustCompile(`^[^?]{2,80}?` + standingCalls + `[^?]*?(?:[,;:]| -| \x{2013}| \x{2014}| and) ?(?:and |so )?` + standingThen + standingAsk + standingWork + `\b[^?]*$`)
+	// standingAgain is work for each time what the sentence before it told of happens.
+	standingAgain = regexp.MustCompile(`^` + standingAsk + `(?:whenever|every time|each time|any ?time) (?:it|this|that|one|they|these|those) (?:(?:does|do|happens?),? |(?:does|do|happens?|comes? (?:in|up)|arrives?|turns? up|calls?|occurs?)\b[^?,]{0,40}, ?)` + standingAsk + standingWork + `\b[^?]*$`)
+	// countedAs is a rule for how to count, which corrects an answer and asks for no work.
+	countedAs = regexp.MustCompile(`\b(?:it|them|that|those|this|these) (?:as|to|from|with|out|twice|once)\b|\binstead\b`)
 	// notStanding is what makes the rest no request for an agent: a span of time that is over, a question of how or which, and work that points back at something said before.
 	notStanding = regexp.MustCompile(`\b(?:how (?:do|does|can|could|would|should|to)|what (?:happens|would happen)|why (?:do|does|did|is|are)|(?:every|each) (?:day|week|month|hour|quarter|night|morning) (?:last|this|in|since|of|between|during|from|over|for)|(?:mon|tues|wednes|thurs|fri|satur|sun)days? (?:last|this|in|since|between|during|over)|(?:last|past) (?:week|month|year|quarter)'?s? (?:every|each))\b`)
 	pointsBack  = regexp.MustCompile(`^(?:it|this|that|these|those|they|you|i|we|he|she|there)\b`)
@@ -53,7 +62,8 @@ func StandingRequest(text string) bool {
 		if standingPress.MatchString(sentence) || standingTap.MatchString(sentence) {
 			return true
 		}
-		if i > 0 && standingWill.MatchString(sentences[i-1]) && standingDo.MatchString(sentence) {
+		if standingWillDo.MatchString(sentence) || i > 0 && !strings.HasSuffix(sentences[i-1], "?") && !countedAs.MatchString(sentence) &&
+			(standingWill.MatchString(sentences[i-1]) && standingDo.MatchString(sentence) || standingAgain.MatchString(sentence)) {
 			return true
 		}
 		if strings.HasSuffix(sentence, "?") && !politeAsk.MatchString(sentence) {
