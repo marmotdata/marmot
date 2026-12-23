@@ -166,3 +166,19 @@ func TestALongSummaryAndDescriptionLeaveRoomForTheColumns(t *testing.T) {
 		assert.Contains(t, text, fmt.Sprintf("- column_%d: text", i))
 	}
 }
+
+// What a table's columns leave free is not wasted: two tables with a page that fits beside them give the whole page.
+func TestAPageThatFitsBesideTheColumnsOfABatchIsWhole(t *testing.T) {
+	page := strings.Repeat("Weights are net of the frame and wax. ", 100) + "Returned jars count twice."
+	var assets []*asset.Asset
+	var ids []string
+	for i := range 2 {
+		a := tableAsset(fmt.Sprintf("0b6f3c1e-8d0a-4c55-9a59-2b7c0c7a%04d", i), fmt.Sprintf("honey.batches_%d", i), "Table", "ClickHouse")
+		a.Schema = map[string]string{"batch_id": `{"type":"integer"}`, "weight": `{"type":"numeric"}`}
+		assets, ids = append(assets, a), append(ids, a.ID)
+	}
+	tc := readContext(&readAssets{assets: assets})
+	tc.docsService = pageDocs{pages: []*docs.Page{{Title: "How it is weighed", Content: &page}}}
+	text, _ := must2[FetchOutput](t)(tc.fetch(origin.WithAssistant(context.Background()), nil, FetchInput{IDs: ids}))
+	assert.Equal(t, 2, strings.Count(text, "Returned jars count twice."), "the pages are cut in an answer of %d characters, of %d the assistant reads", len([]rune(text)), assistantReads)
+}

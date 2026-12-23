@@ -26,7 +26,9 @@ import (
 const (
 	cardBudget = 24000
 	// assistantBudget is what a batch takes for Ask Marmot, whose model is given the first 16,000 characters of a result
-	assistantBudget   = 15000
+	assistantBudget = 15000
+	// cardEnd is left for a card's headings and next steps when the rest of it is shared out
+	cardEnd           = 500
 	docsBudget        = 9000
 	maxSchemaColumns  = 80
 	maxColumnComment  = 300

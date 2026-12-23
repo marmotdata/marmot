@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -566,19 +567,10 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 	return assets
 }
 
-// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget. room is what it may take in a batch, or 0 for one read alone: what people wrote then shares a quarter of it, so that the columns still fit.
+// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget. room is what it may take in a batch, or 0 for one read alone: what people wrote then shares what the rest leaves of it, or a quarter if that is more, so that the columns still fit.
 func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) string {
-	quarter := room / 4
-	prose := func(text string, most int) string {
-		if room > 0 {
-			// truncate takes 0 for no limit
-			most = max(1, min(most, quarter))
-			quarter -= min(quarter, len([]rune(text)))
-		}
-		return truncate(text, most)
-	}
-
-	var b strings.Builder
+	// b goes before what people wrote, long between it and the pages, and after behind them
+	var b, long, after strings.Builder
 	kind, isEntry := knowledge.KindOfType(a.Type)
 	fmt.Fprintf(&b, "# %s\n%s", oneLine(deref(a.Name)), oneLine(a.Type))
 	if len(a.Providers) > 0 {
@@ -631,31 +623,19 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		b.WriteString("\nCaution: tagged deprecated. Don't build anything new on it; look for what replaced it.")
 	}
 
-	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
-		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(prose(s, 3000)))
-	}
-	if s := strings.TrimSpace(deref(a.Description)); s != "" {
-		b.WriteString("\n\n## Description (from the source system)\n" + quoted(prose(s, 3000)))
-	}
-
-	metadata := writeLongMetadata(&b, a.Metadata)
+	metadata := writeLongMetadata(&long, a.Metadata)
 	if !isEntry {
-		pages := docsBudget
-		if room > 0 {
-			pages = quarter
-		}
-		tc.writeDocPages(ctx, &b, a, pages)
-		tc.writeAppliedKnowledge(ctx, &b, a)
+		tc.writeAppliedKnowledge(ctx, &after, a)
 	}
 
-	writeSchema(&b, a.Schema)
-	writeMetadata(&b, metadata)
+	writeSchema(&after, a.Schema)
+	writeMetadata(&after, metadata)
 	if a.Query != nil && strings.TrimSpace(*a.Query) != "" {
 		lang := "sql"
 		if a.QueryLanguage != nil && *a.QueryLanguage != "" {
 			lang = *a.QueryLanguage
 		}
-		b.WriteString("\n\n## Query\n" + quoted(fenced(lang, truncate(*a.Query, maxQueryText))))
+		after.WriteString("\n\n## Query\n" + quoted(fenced(lang, truncate(*a.Query, maxQueryText))))
 	}
 
 	lineageShown := false
@@ -663,7 +643,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		if resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, 2, "both"); err == nil && resp != nil {
 			tc.recordLookup(ctx, lookups.CategoryLineage)
 			if s := lineageSection(resp, maxLineageInCard, a, "both"); s != "" {
-				b.WriteString("\n\n## Lineage (up to 2 hops, nearest first)\n" + s)
+				after.WriteString("\n\n## Lineage (up to 2 hops, nearest first)\n" + s)
 				lineageShown = true
 			}
 		}
@@ -671,12 +651,42 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 
 	if tc.dataProductService != nil {
 		if products, err := tc.dataProductService.GetDataProductsForAsset(ctx, a.ID); err == nil && len(products) > 0 {
-			b.WriteString("\n\n## Data products it belongs to")
+			after.WriteString("\n\n## Data products it belongs to")
 			for _, p := range products {
-				fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(p.Name), p.ID)
+				fmt.Fprintf(&after, "\n- %s (id %s)", oneLine(p.Name), p.ID)
 			}
 		}
 	}
+
+	words := room
+	for _, part := range []string{b.String(), long.String(), after.String()} {
+		words -= utf8.RuneCountInString(part)
+	}
+	words = max(words-cardEnd, room/4)
+	prose := func(text string, most int) string {
+		if room > 0 {
+			// truncate takes 0 for no limit
+			most = max(1, min(most, words))
+		}
+		text = truncate(text, most)
+		words = max(0, words-utf8.RuneCountInString(text))
+		return text
+	}
+	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
+		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(prose(s, 3000)))
+	}
+	if s := strings.TrimSpace(deref(a.Description)); s != "" {
+		b.WriteString("\n\n## Description (from the source system)\n" + quoted(prose(s, 3000)))
+	}
+	b.WriteString(long.String())
+	if !isEntry {
+		pages := docsBudget
+		if room > 0 {
+			pages = min(pages, words)
+		}
+		tc.writeDocPages(ctx, &b, a, pages)
+	}
+	b.WriteString(after.String())
 
 	out := b.String()
 	if len([]rune(out)) > cardBudget {
