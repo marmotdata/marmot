@@ -26,9 +26,12 @@ class TaskReportsTo(BaseModel):
     TaskReportsTo
     """
 
-    id: StrictStr | None = None
+    id: StrictStr | None = Field(
+        default=None,
+        description="ID is the person's or team's, or that of the channel a team set up for chat.",
+    )
     name: StrictStr | None = Field(
-        default=None, description="Name is the person's or team's name now. Read only."
+        default=None, description="Name is the person's, team's or channel's name now. Read only."
     )
     type: StrictStr | None = None
     __properties: ClassVar[list[str]] = ["id", "name", "type"]
@@ -39,8 +42,8 @@ class TaskReportsTo(BaseModel):
         if value is None:
             return value
 
-        if value not in set(["user", "team"]):
-            raise ValueError("must be one of enum values ('user', 'team')")
+        if value not in set(["user", "team", "channel"]):
+            raise ValueError("must be one of enum values ('user', 'team', 'channel')")
         return value
 
     model_config = ConfigDict(

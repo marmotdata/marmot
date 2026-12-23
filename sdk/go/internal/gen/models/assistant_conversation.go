@@ -20,6 +20,9 @@ type AssistantConversation struct {
 	// ID
 	ID string `json:"id,omitempty"`
 
+	// Surface is where it began: web, or a chat platform's name such as slack. Absent for one from before that was kept.
+	Surface string `json:"surface,omitempty"`
+
 	// title
 	Title string `json:"title,omitempty"`
 

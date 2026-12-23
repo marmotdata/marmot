@@ -103,7 +103,7 @@ type TaskWithOptions struct {
 		TaskReach
 	} `json:"reach,omitempty"`
 
-	// ReportsTo is the person or team told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account or team was removed.
+	// ReportsTo is the person, team or chat channel told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.
 	ReportsTo struct {
 		TaskReportsTo
 	} `json:"reports_to,omitempty"`

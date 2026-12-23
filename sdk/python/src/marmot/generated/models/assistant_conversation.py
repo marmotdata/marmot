@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,9 +28,13 @@ class AssistantConversation(BaseModel):
 
     created_at: StrictStr | None = None
     id: StrictStr | None = None
+    surface: StrictStr | None = Field(
+        default=None,
+        description="Surface is where it began: web, or a chat platform's name such as slack. Absent for one from before that was kept.",
+    )
     title: StrictStr | None = None
     updated_at: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["created_at", "id", "title", "updated_at"]
+    __properties: ClassVar[list[str]] = ["created_at", "id", "surface", "title", "updated_at"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -83,6 +87,7 @@ class AssistantConversation(BaseModel):
             {
                 "created_at": obj.get("created_at"),
                 "id": obj.get("id"),
+                "surface": obj.get("surface"),
                 "title": obj.get("title"),
                 "updated_at": obj.get("updated_at"),
             }

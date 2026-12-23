@@ -49,7 +49,7 @@ type TaskRun struct {
 	// model connection name
 	ModelConnectionName string `json:"model_connection_name,omitempty"`
 
-	// Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.
+	// Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.
 	Outcome string `json:"outcome,omitempty"`
 
 	// requested by

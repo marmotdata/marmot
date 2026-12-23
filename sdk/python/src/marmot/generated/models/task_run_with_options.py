@@ -57,7 +57,7 @@ class TaskRunWithOptions(BaseModel):
     model_connection_name: StrictStr | None = None
     outcome: StrictStr | None = Field(
         default=None,
-        description="Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.",
+        description="Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.",
     )
     requested_by: StrictStr | None = None
     result: TaskResult | None = Field(

@@ -18,14 +18,14 @@ import (
 // swagger:model TaskReportsTo
 type TaskReportsTo struct {
 
-	// ID
+	// ID is the person's or team's, or that of the channel a team set up for chat.
 	ID string `json:"id,omitempty"`
 
-	// Name is the person's or team's name now. Read only.
+	// Name is the person's, team's or channel's name now. Read only.
 	Name string `json:"name,omitempty"`
 
 	// type
-	// Enum: ["user","team"]
+	// Enum: ["user","team","channel"]
 	Type string `json:"type,omitempty"`
 }
 
@@ -47,7 +47,7 @@ var taskReportsToTypeTypePropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["user","team"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["user","team","channel"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -62,6 +62,9 @@ const (
 
 	// TaskReportsToTypeTeam captures enum value "team"
 	TaskReportsToTypeTeam string = "team"
+
+	// TaskReportsToTypeChannel captures enum value "channel"
+	TaskReportsToTypeChannel string = "channel"
 )
 
 // prop value enum

@@ -65,6 +65,7 @@ class TestAssistantConversationDetail(unittest.TestCase):
                         id = 56,
                         role = '', )
                     ],
+                surface = '',
                 title = '',
                 updated_at = ''
             )

@@ -53,7 +53,7 @@ class TaskInput(BaseModel):
     prompt: StrictStr | None = None
     reports_to: TaskReportsTo | None = Field(
         default=None,
-        description="ReportsTo picks the person or team told when a run finishes. Left out, it is the task's owner.",
+        description="ReportsTo picks the person, team or chat channel told when a run finishes. Left out, it is the task's owner.",
     )
     run_as_service_account_id: StrictStr | None = Field(
         default=None,

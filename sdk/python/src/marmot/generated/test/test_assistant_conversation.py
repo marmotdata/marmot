@@ -35,6 +35,7 @@ class TestAssistantConversation(unittest.TestCase):
             return AssistantConversation(
                 created_at = '',
                 id = '',
+                surface = '',
                 title = '',
                 updated_at = ''
             )

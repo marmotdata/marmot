@@ -37,6 +37,7 @@ class TestAssistantConversationList(unittest.TestCase):
                     marmot.generated.models.assistant_conversation.AssistantConversation(
                         created_at = '',
                         id = '',
+                        surface = '',
                         title = '',
                         updated_at = '', )
                     ],

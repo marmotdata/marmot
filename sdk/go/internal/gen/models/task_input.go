@@ -43,7 +43,7 @@ type TaskInput struct {
 	// prompt
 	Prompt string `json:"prompt,omitempty"`
 
-	// ReportsTo picks the person or team told when a run finishes. Left out, it is the task's owner.
+	// ReportsTo picks the person, team or chat channel told when a run finishes. Left out, it is the task's owner.
 	ReportsTo struct {
 		TaskReportsTo
 	} `json:"reports_to,omitempty"`

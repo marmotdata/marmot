@@ -27,7 +27,7 @@ type TaskResult struct {
 	Knowledge []*TaskKnowledgeUsed `json:"knowledge"`
 
 	// Outcome is how the agent says the task went: completed, partial,
-	// not_completed or declined.
+	// not_completed, declined or, for one that reports to a channel, nothing_found.
 	Outcome string `json:"outcome,omitempty"`
 
 	// queries

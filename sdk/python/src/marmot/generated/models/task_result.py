@@ -38,7 +38,7 @@ class TaskResult(BaseModel):
     )
     outcome: StrictStr | None = Field(
         default=None,
-        description="Outcome is how the agent says the task went: completed, partial, not_completed or declined.",
+        description="Outcome is how the agent says the task went: completed, partial, not_completed, declined or, for one that reports to a channel, nothing_found.",
     )
     queries: list[TaskResultQuery] | None = None
     summary: StrictStr | None = None
