@@ -40,7 +40,10 @@ func TestManifest(t *testing.T) {
 	specs := (&Source{}).Tools()
 	require.NoError(t, pluginsdk.ValidateManifest(specs))
 	for _, s := range specs {
-		assert.True(t, s.ReadOnly(), s.Name)
+		if !s.ReadOnly() {
+			assert.Contains(t, verbs, s.Name)
+			continue
+		}
 		_, err := (&Source{}).PlanTool(t.Context(), nil, pluginsdk.ToolRequest{Tool: s.Name})
 		assert.Equal(t, codes.InvalidArgument, status.Code(err))
 	}

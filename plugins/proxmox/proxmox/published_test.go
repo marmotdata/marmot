@@ -58,6 +58,15 @@ func TestPublishedAPI(t *testing.T) {
 		}
 	}
 	walk(roots)
+	for _, c := range changes {
+		post, ok := known[c.path].Info["POST"]
+		if assert.True(t, ok, "POST %s is not published", c.path) {
+			assert.EqualValues(t, 1, post.AllowToken, c.path)
+			for _, q := range c.query {
+				assert.Contains(t, post.Parameters.Properties, q, c.path)
+			}
+		}
+	}
 	for _, c := range allowed {
 		get, ok := known[c.path].Info["GET"]
 		if !assert.True(t, ok, "GET %s is not published", c.path) {

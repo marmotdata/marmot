@@ -1,4 +1,4 @@
-// Package proxmox catalogues what runs on Proxmox VE: nodes, virtual machines, containers and storages, with links between them and to the Docker hosts inside guests. It only reads, and it never decodes notes, cloud-init settings or a container's environment.
+// Package proxmox catalogues what runs on Proxmox VE: nodes, virtual machines, containers and storages, with links between them and to the Docker hosts inside guests. It changes nothing but whether a guest runs, and only when a tool is asked to. It never decodes notes, cloud-init settings or a container's environment.
 package proxmox
 
 import (

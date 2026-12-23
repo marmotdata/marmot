@@ -24,9 +24,13 @@ type guestConfig struct {
 	Template     flag   `json:"template"`
 	Protection   flag   `json:"protection"`
 	Unprivileged flag   `json:"unprivileged"`
-	Agent        string `json:"-"`
-	disks        []disk
-	macs         []string
+	VCPUs        number `json:"vcpus"`
+	Hotplug      string `json:"hotplug"`
+	// Digest changes with every edit of the configuration.
+	Digest string `json:"digest"`
+	Agent  string `json:"-"`
+	disks  []disk
+	macs   []string
 }
 
 // disk is one volume or passed-through path of a guest.

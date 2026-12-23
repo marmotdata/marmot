@@ -26,9 +26,11 @@ type Config struct {
 	Token       string `json:"token" label:"API token" description:"Secret of the API token root@pam!marmot with the role PVEAuditor. For a token with another name, paste the whole of it, such as monitor@pve!marmot=secret." validate:"required" sensitive:"true"`
 	Fingerprint string `json:"certificate_fingerprint,omitempty" label:"Certificate fingerprint" description:"SHA-256 fingerprint of the certificate to trust. Leave it empty at first: if Marmot can't check the certificate, the connection test shows the fingerprint to compare and paste here."`
 
-	Name       string   `json:"name,omitempty" group:"Advanced" label:"Name in the catalog" description:"Name that guests and storages are catalogued under. Leave empty to use the cluster's name, or the node's name when it is alone. Set it to keep the old names when a node joins a cluster."`
-	SkipNodes  []string `json:"skip_nodes,omitempty" group:"Advanced" label:"Nodes to leave out" description:"Nodes that Marmot doesn't read, such as one that is usually off. A run fails while any other node is down, so that the catalog keeps what it knows about it."`
-	DockerZone string   `json:"docker_zone,omitempty" group:"Advanced" label:"Zone of your Docker pipelines" description:"Zone set in the Docker pipelines that read what runs inside your guests, so that guests are linked to it. Leave empty if it is the same as here, and write - if they have none."`
+	Name      string      `json:"name,omitempty" group:"Advanced" label:"Name in the catalog" description:"Name that guests and storages are catalogued under. Leave empty to use the cluster's name, or the node's name when it is alone. Set it to keep the old names when a node joins a cluster."`
+	SkipNodes []string    `json:"skip_nodes,omitempty" group:"Advanced" label:"Nodes to leave out" description:"Nodes that Marmot doesn't read, such as one that is usually off. A run fails while any other node is down, so that the catalog keeps what it knows about it."`
+	Tools     ToolsConfig `json:"tools,omitempty" group:"Tools" description:"What tools need to start, stop and restart guests. A tool runs only once it is switched on, and each change waits for approval."`
+
+	DockerZone string `json:"docker_zone,omitempty" group:"Advanced" label:"Zone of your Docker pipelines" description:"Zone set in the Docker pipelines that read what runs inside your guests, so that guests are linked to it. Leave empty if it is the same as here, and write - if they have none."`
 }
 
 // Example configuration for the plugin
@@ -42,13 +44,19 @@ type settings struct {
 	*Config
 	// address is the host and port, and hostname the name its certificate should carry.
 	address, hostname string
-	// tokenName is the token without its secret, which may be shown.
-	tokenName, tokenSecret string
-	fingerprint            string
+	apiToken
+	// tools is the token for changes, or nil for none.
+	tools       *apiToken
+	fingerprint string
 }
+
+// apiToken is a token without its secret, which may be shown, and the secret.
+type apiToken struct{ name, secret string }
 
 // tokenForm is the token as Proxmox writes it: user@realm!name=secret. A user's name may hold any of the marks, so the match is from the end.
 var tokenForm = regexp.MustCompile(`^([^\s:/]+@[A-Za-z][A-Za-z0-9.\-_]+![A-Za-z][A-Za-z0-9.\-_]*)=([^\s=]+)$`)
+
+var marmotGuest = regexp.MustCompile(`^(?:[1-9][0-9]*|-)?$`)
 
 // parseConfig decodes and checks a config without calling anything. No error repeats what a secret field holds.
 func parseConfig(raw pluginsdk.RawConfig) (*settings, error) {
@@ -65,8 +73,19 @@ func parseConfig(raw pluginsdk.RawConfig) (*settings, error) {
 	if err := s.parseHost(); err != nil {
 		return nil, err
 	}
-	if err := s.parseToken(); err != nil {
+	if s.apiToken, err = parseToken("token", config.Token); err != nil {
 		return nil, err
+	}
+	if text := strings.TrimSpace(config.Tools.Token); text != "" {
+		tools, err := parseToken("tools.token", text)
+		if err != nil {
+			return nil, err
+		}
+		s.tools = &tools
+	}
+	s.Tools.MarmotGuest = strings.TrimSpace(config.Tools.MarmotGuest)
+	if !marmotGuest.MatchString(s.Tools.MarmotGuest) {
+		return nil, invalid("tools.marmot_guest", "enter the number of the guest, such as 101, or - if Marmot runs outside Proxmox")
 	}
 	if text := strings.TrimSpace(config.Fingerprint); text != "" {
 		if s.fingerprint, err = parseFingerprint(text); err != nil {
@@ -108,17 +127,19 @@ func (s *settings) parseHost() error {
 	return nil
 }
 
-func (s *settings) parseToken() error {
-	text := strings.TrimSpace(strings.TrimPrefix(s.Token, "PVEAPIToken="))
+// parseToken reads a token as Proxmox writes it. Only the token for reading has a name the README gives, so only its secret can stand alone.
+func parseToken(field, text string) (apiToken, error) {
+	text = strings.TrimSpace(strings.TrimPrefix(text, "PVEAPIToken="))
 	if m := tokenForm.FindStringSubmatch(text); m != nil {
-		s.tokenName, s.tokenSecret = m[1], m[2]
-		return nil
+		return apiToken{name: m[1], secret: m[2]}, nil
 	}
-	if strings.ContainsAny(text, "!=@ \t\r\n") {
-		return invalid("token", "the token must be its secret alone, or the whole of it in the form user@realm!name=secret")
+	switch {
+	case field != "token":
+		return apiToken{}, invalid(field, "the token must be the whole of it, in the form user@realm!name=secret")
+	case strings.ContainsAny(text, "!=@ \t\r\n"):
+		return apiToken{}, invalid(field, "the token must be its secret alone, or the whole of it in the form user@realm!name=secret")
 	}
-	s.tokenName, s.tokenSecret = defaultToken, text
-	return nil
+	return apiToken{name: defaultToken, secret: text}, nil
 }
 
 // dockerZone is the zone of the assets the Docker plugin describes.

@@ -98,10 +98,10 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	if err := checkAccess(rights, c.s.tokenName); err != nil {
+	if err := checkAccess(rights, c.s.apiToken.name); err != nil {
 		return nil, err
 	}
-	if warning := tooStrong(rights, c.s.tokenName); warning != "" {
+	if warning := tooStrong(rights, c.s.apiToken.name); warning != "" {
 		log.Warn().Msg(warning)
 	}
 	members, err := c.members(ctx)

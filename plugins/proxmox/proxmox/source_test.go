@@ -156,7 +156,7 @@ func TestNodeDown(t *testing.T) {
 
 func TestAFailedReadFailsTheRun(t *testing.T) {
 	for path := range home(t).data {
-		if strings.HasPrefix(path, "/nodes/pve/") ||
+		if strings.HasPrefix(path, "/nodes/pve/") || strings.HasSuffix(path, "/status/current") ||
 			slices.ContainsFunc([]string{"/disks/list", "/disks/zfs", "/apt/update", "/tasks", "/storage"}, func(s string) bool { return strings.HasPrefix(path, "/nodes/") && strings.HasSuffix(path, s) }) {
 			continue
 		}

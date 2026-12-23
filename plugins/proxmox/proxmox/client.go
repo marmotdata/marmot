@@ -37,6 +37,8 @@ func (e *apiError) Error() string {
 	switch {
 	case e.status == http.StatusUnauthorized:
 		return fmt.Sprintf("Proxmox doesn't accept the token %s. Check its name and secret, and that it hasn't expired or been removed", e.token) //nolint:staticcheck // a sentence that starts with a name
+	case e.status == http.StatusForbidden && strings.HasPrefix(e.call, http.MethodPost):
+		return fmt.Sprintf("the token %s may not call %s. Give it a role with %s on that guest", e.token, e.call, privilegePower)
 	case e.status == http.StatusForbidden:
 		return fmt.Sprintf("the token %s may not call %s. Give it the role PVEAuditor on /, with Propagate ticked", e.token, e.call)
 	case e.status < 400, e.status == http.StatusNotFound:
@@ -53,16 +55,18 @@ var (
 	errTimeout = errors.New("did not answer in time")
 )
 
-// client reads the Proxmox VE API. It has no way to send anything but a GET.
+// client reads the Proxmox VE API. The one thing it sends besides is the change in post.
 type client struct {
 	http *http.Client
 	s    *settings
+	// as is the token it calls with.
+	as apiToken
 	// timeout bounds one call.
 	timeout time.Duration
 }
 
 func newClient(s *settings) *client {
-	return &client{s: s, timeout: callTimeout, http: &http.Client{
+	return &client{s: s, as: s.apiToken, timeout: callTimeout, http: &http.Client{
 		// Proxy stays unset: the server is reached directly, whatever HTTPS_PROXY says.
 		Transport: &http.Transport{
 			TLSClientConfig:     tlsConfig(s.hostname, s.fingerprint),
@@ -73,6 +77,13 @@ func newClient(s *settings) *client {
 		// A redirect would carry the token to wherever it points.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
+}
+
+// withTools is the same client with the token for changes.
+func (c *client) withTools() *client {
+	other := *c
+	other.as = *c.s.tools
+	return &other
 }
 
 func (c *client) close() { c.http.CloseIdleConnections() }
@@ -87,18 +98,30 @@ func path(segments ...string) string {
 
 // get reads the data of one answer into out.
 func (c *client) get(ctx context.Context, path string, query url.Values, out any) error {
+	return c.send(ctx, http.MethodGet, path, query, nil, out)
+}
+
+// send makes one call and reads the data of its answer into out.
+func (c *client) send(ctx context.Context, method, path string, query, form url.Values, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	call := "GET " + path
+	call := method + " " + path
 	target := "https://" + c.s.address + "/api2/json" + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
 		return fmt.Errorf("%s: %w", call, err)
 	}
-	req.Header.Set("Authorization", "PVEAPIToken="+c.s.tokenName+"="+c.s.tokenSecret)
+	req.Header.Set("Authorization", "PVEAPIToken="+c.as.name+"="+c.as.secret)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	req.Header.Set("User-Agent", "marmot-plugin-proxmox")
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -106,7 +129,7 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return &apiError{status: res.StatusCode, call: call, token: c.s.tokenName}
+		return &apiError{status: res.StatusCode, call: call, token: c.as.name}
 	}
 	var answer struct {
 		Data json.RawMessage `json:"data"`

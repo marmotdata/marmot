@@ -33,8 +33,8 @@ func TestToken(t *testing.T) {
 	} {
 		s, err := parseConfig(pluginsdk.RawConfig{"host": "pve", "token": token})
 		require.NoError(t, err, token)
-		assert.Equal(t, want, s.tokenName)
-		assert.Equal(t, secret, s.tokenSecret)
+		assert.Equal(t, want, s.apiToken.name)
+		assert.Equal(t, secret, s.secret)
 	}
 }
 
@@ -43,15 +43,17 @@ func TestValidateRefuses(t *testing.T) {
 		config pluginsdk.RawConfig
 		says   string
 	}{
-		"no address":     {pluginsdk.RawConfig{"token": canary}, "host is required"},
-		"no token":       {pluginsdk.RawConfig{"host": "pve"}, "token is required"},
-		"plain http":     {pluginsdk.RawConfig{"host": "http://pve:8006", "token": canary}, "only over https"},
-		"password":       {pluginsdk.RawConfig{"host": "https://me:" + canary + "@pve:8006", "token": canary}, "leave the user and password out"},
-		"broken address": {pluginsdk.RawConfig{"host": "https://me:" + canary + "@pve:x", "token": canary}, "must look like"},
-		"path":           {pluginsdk.RawConfig{"host": "https://pve:8006/api2", "token": canary}, "a name and a port only"},
-		"half a token":   {pluginsdk.RawConfig{"host": "pve", "token": "root@pam!" + canary}, "the token must be"},
-		"SHA-1":          {pluginsdk.RawConfig{"host": "pve", "token": canary, "certificate_fingerprint": strings.Repeat("ab:", 19) + "ab"}, "SHA-1"},
-		"not one":        {pluginsdk.RawConfig{"host": "pve", "token": canary, "certificate_fingerprint": "yes"}, "64 characters"},
+		"no address":         {pluginsdk.RawConfig{"token": canary}, "host is required"},
+		"no token":           {pluginsdk.RawConfig{"host": "pve"}, "token is required"},
+		"plain http":         {pluginsdk.RawConfig{"host": "http://pve:8006", "token": canary}, "only over https"},
+		"password":           {pluginsdk.RawConfig{"host": "https://me:" + canary + "@pve:8006", "token": canary}, "leave the user and password out"},
+		"broken address":     {pluginsdk.RawConfig{"host": "https://me:" + canary + "@pve:x", "token": canary}, "must look like"},
+		"path":               {pluginsdk.RawConfig{"host": "https://pve:8006/api2", "token": canary}, "a name and a port only"},
+		"half a token":       {pluginsdk.RawConfig{"host": "pve", "token": "root@pam!" + canary}, "the token must be"},
+		"half a tools token": {pluginsdk.RawConfig{"host": "pve", "token": secret, "tools": obj{"token": canary}}, "the whole of it"},
+		"a guest by name":    {pluginsdk.RawConfig{"host": "pve", "token": secret, "tools": obj{"marmot_guest": "docker"}}, "number of the guest"},
+		"SHA-1":              {pluginsdk.RawConfig{"host": "pve", "token": canary, "certificate_fingerprint": strings.Repeat("ab:", 19) + "ab"}, "SHA-1"},
+		"not one":            {pluginsdk.RawConfig{"host": "pve", "token": canary, "certificate_fingerprint": "yes"}, "64 characters"},
 	} {
 		_, err := (&Source{}).Validate(tc.config)
 		require.Error(t, err, name)
@@ -66,6 +68,16 @@ func TestFieldsInView(t *testing.T) {
 	for _, f := range Meta().ConfigSpec {
 		assert.NotEmpty(t, f.Description, f.Name)
 		assert.Equal(t, f.Name == "token", f.Sensitive, f.Name)
+		if f.Name == "tools" {
+			assert.Equal(t, "Tools", f.Group)
+			assert.False(t, f.Required)
+			for _, child := range f.Fields {
+				assert.NotEmpty(t, child.Description, child.Name)
+				assert.Equal(t, child.Name == "token", child.Sensitive, child.Name)
+			}
+			assert.Len(t, f.Fields, 2)
+			continue
+		}
 		if f.Group == "" {
 			inView = append(inView, f.Name)
 			continue

@@ -27,7 +27,7 @@ const (
 	defaultHours = 24
 )
 
-// Tools is the plugin's tool manifest. Every tool here only reads.
+// Tools is the plugin's tool manifest: three reads and three changes, each of one guest that exists.
 func (s *Source) Tools() []pluginsdk.ToolSpec {
 	read := func(name, title, description string, target pluginsdk.TargetKind, param pluginsdk.ToolParam) pluginsdk.ToolSpec {
 		return pluginsdk.ToolSpec{
@@ -36,41 +36,105 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		}
 	}
+	guest := pluginsdk.ToolParam{Name: "name", Description: "Number or name of the virtual machine or container. Use the number when two have the same name", Type: pluginsdk.ParamString, Required: true, MaxLength: 255}
+	change := func(name, title, description string) pluginsdk.ToolSpec {
+		return pluginsdk.ToolSpec{
+			Name: name, Version: 1, Title: title, Description: description,
+			Targets: []pluginsdk.TargetKind{kindGuest}, Params: []pluginsdk.ToolParam{guest},
+			Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskBounded,
+		}
+	}
+	start := change(toolStart, "Start a guest",
+		"Starts a virtual machine or container that is stopped, waits for Proxmox to do it and looks whether it keeps running. Undone by shutting it down.")
+	start.Inverse = toolStop
+	stop := change(toolStop, "Shut down a guest",
+		"Asks a virtual machine or container to shut down cleanly and waits up to 70 seconds. It is never stopped by force, so one that hangs is left running. What it serves is down until it is started again. Undone by starting it.")
+	// It can be taken back, but until then it is an outage.
+	stop.Risk, stop.Inverse = pluginsdk.RiskCostly, toolStart
+	restart := change(toolRestart, "Restart a guest",
+		"Shuts a virtual machine or container down cleanly, starts it again and looks whether it keeps running. Changes to its settings that wait for a restart take effect. One that doesn't shut down within 70 seconds is left running.")
+	restart.Reversibility = pluginsdk.ReversibilitySelfHealing
 	return []pluginsdk.ToolSpec{
 		read(toolGuest, "Read a guest's status",
-			"Returns whether a virtual machine or container runs and on which node, its processor and memory use, its snapshots, whether a backup job covers it, how the last backup runs on its node ended, and whether its guest agent answers. The backups themselves can't be seen with a token that only reads. Notes and cloud-init settings are never returned.", kindGuest,
-			pluginsdk.ToolParam{Name: "name", Description: "Number or name of the virtual machine or container. Use the number when two have the same name", Type: pluginsdk.ParamString, Required: true, MaxLength: 255}),
+			"Returns whether a virtual machine or container runs and on which node, its processor and memory use, its snapshots, whether a backup job covers it, how the last backup runs on its node ended, and whether its guest agent answers. The backups themselves can't be seen with a token that only reads. Notes and cloud-init settings are never returned.", kindGuest, guest),
 		read(toolNode, "Read the nodes' status",
 			"Returns whether each node is up, its load, memory and root disk, how full its storages are, the health of its disks and ZFS pools, and how many updates wait, with a list of what looks wrong. Use it first when something in Proxmox seems broken.", kindNode,
 			pluginsdk.ToolParam{Name: "name", Description: "Name of one node. Leave it out for all of them", Type: pluginsdk.ParamString, MaxLength: 255}),
 		read(toolTasks, "Read the tasks that went wrong",
 			"Returns the backups, starts, migrations and other tasks that failed or ended with warnings, newest first, with the kind of problem where Proxmox names a known one. The text of a task's log is never returned.", kindCluster,
 			pluginsdk.ToolParam{Name: "hours", Description: "How many hours to look back. Leave it out for the last 24", Type: pluginsdk.ParamInt, Min: 1, Max: maxHours}),
+		start, stop, restart,
 	}
 }
 
-// PlanTool refuses, because a read has no plan.
-func (s *Source) PlanTool(_ context.Context, _ pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
-	return nil, status.Errorf(codes.InvalidArgument, "%s only reads, so there is nothing to plan", req.Tool)
-}
-
-// ExecuteTool runs a read.
-func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
-	if _, err := pluginsdk.CheckToolRequest(s.Tools(), req, true); err != nil {
-		return nil, err
+// PlanTool says what a change would do, without doing it.
+func (s *Source) PlanTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
+	spec, err := pluginsdk.CheckToolRequest(s.Tools(), req, false)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	set, err := parseConfig(raw)
+	if spec.ReadOnly() {
+		return nil, status.Errorf(codes.InvalidArgument, "%s only reads, so there is nothing to plan", req.Tool)
+	}
+	c, home, err := open(ctx, raw)
+	if err != nil {
+		return nil, wireError(err)
+	}
+	defer c.close()
+	g, err := home.guest(req.StringParam("name"))
 	if err != nil {
 		return nil, err
 	}
-	c := newClient(set)
-	c.timeout = toolTimeout
+	ch, err := c.planChange(ctx, home, g, req.Tool)
+	if err != nil {
+		return nil, wireError(err)
+	}
+	if ch.warn != nil {
+		ch.plan.Warnings = ch.warn()
+	}
+	return &ch.plan, nil
+}
+
+// ExecuteTool runs a read, or a change against the state its plan saw.
+func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	spec, err := pluginsdk.CheckToolRequest(s.Tools(), req, true)
+	if err != nil {
+		return nil, err
+	}
+	c, home, err := open(ctx, raw)
+	if err != nil {
+		return nil, wireError(err)
+	}
 	defer c.close()
-	result, err := c.read(ctx, req)
+	if spec.ReadOnly() {
+		result, err := c.read(ctx, home, req)
+		return result, wireError(err)
+	}
+	g, err := home.guest(req.StringParam("name"))
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.makeChange(ctx, home, g, req)
 	return result, wireError(err)
 }
 
-func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+// open connects for a tool and reads what every tool needs to know first.
+func open(ctx context.Context, raw pluginsdk.RawConfig) (*client, *cluster, error) {
+	set, err := parseConfig(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	c := newClient(set)
+	c.timeout = toolTimeout
+	home, err := c.cluster(ctx)
+	if err != nil {
+		c.close()
+		return nil, nil, err
+	}
+	return c, home, nil
+}
+
+func (c *client) cluster(ctx context.Context) (*cluster, error) {
 	resources, err := c.resources(ctx)
 	if err != nil {
 		return nil, err
@@ -93,7 +157,11 @@ func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if home.name == "" && len(home.nodes) > 0 {
 		home.name = home.nodes[0]
 	}
+	return home, nil
+}
 
+func (c *client) read(ctx context.Context, home *cluster, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	var err error
 	result := &pluginsdk.ToolResult{}
 	var out any
 	switch req.Tool {
@@ -117,7 +185,7 @@ func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		}
 		out, result.Summary = c.nodesStatus(ctx, home, nodes)
 		if rights, err := c.permissions(ctx); err == nil {
-			if warning := tooStrong(rights, c.s.tokenName); warning != "" {
+			if warning := tooStrong(rights, c.s.apiToken.name); warning != "" {
 				result.Warnings = []string{warning}
 			}
 		}
@@ -183,7 +251,12 @@ func (h *cluster) guest(asked string) (*resource, error) {
 // wireError gives an error the gRPC code that says what to do about it, since errors otherwise all arrive as Unknown.
 func wireError(err error) error {
 	var e *apiError
-	if !errors.As(err, &e) {
+	switch {
+	case errors.Is(err, errStale), errors.Is(err, errRefused):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, errDenied):
+		return status.Error(codes.PermissionDenied, err.Error())
+	case !errors.As(err, &e):
 		return err
 	}
 	switch {

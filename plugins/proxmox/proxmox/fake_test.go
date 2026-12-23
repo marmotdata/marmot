@@ -20,6 +20,9 @@ const (
 	// canary is planted wherever Proxmox could return a secret. It must never come out of the plugin.
 	canary = "MARMOT_CANARY_7f3a91"
 	secret = "11111111-2222-3333-4444-555555555555"
+	// toolsToken is the token for changes, whose secret must not come out either.
+	toolsSecret = "99999999-2222-3333-4444-555555555555"
+	toolsToken  = "root@pam!marmot-tools=" + toolsSecret
 )
 
 type obj = map[string]any
@@ -33,7 +36,10 @@ type call struct {
 
 // allowed is every call there is. The fake refuses any other, and TestPublishedAPI holds the list against Proxmox's own description.
 var allowed = []call{
-	{"/access/permissions", nil, nil},
+	{"/access/permissions", []string{"path"}, nil},
+	{"/nodes/{node}/qemu/{vmid}/status/current", nil, []string{"status", "qmpstatus", "lock", "uptime", "ha"}},
+	{"/nodes/{node}/lxc/{vmid}/status/current", nil, []string{"status", "lock", "uptime", "ha"}},
+	{"/nodes/{node}/tasks/{upid}/status", nil, []string{"status", "exitstatus"}},
 	{"/cluster/status", nil, []string{"type", "name", "online"}},
 	{"/cluster/resources", nil, []string{"type", "node", "vmid", "name", "status", "template", "tags", "pool", "hastate", "lock", "uptime", "cpu", "maxcpu", "mem", "maxmem", "disk", "maxdisk", "storage", "plugintype", "content", "shared"}},
 	{"/cluster/backup-info/not-backed-up", nil, []string{"vmid"}},
@@ -43,14 +49,26 @@ var allowed = []call{
 	{"/nodes/{node}/disks/list", nil, []string{"devpath", "model", "size", "health", "used"}},
 	{"/nodes/{node}/disks/zfs", nil, []string{"name", "health"}},
 	{"/nodes/{node}/apt/update", nil, nil},
-	{"/nodes/{node}/tasks", []string{"errors", "since", "limit", "typefilter"}, []string{"type", "id", "starttime", "endtime", "status"}},
-	{"/nodes/{node}/qemu/{vmid}/config", []string{"current"}, []string{"name", "ostype", "cores", "sockets", "memory", "onboot", "template", "protection", "agent", "scsi[n]", "net[n]", "efidisk0", "tpmstate0"}},
+	{"/nodes/{node}/tasks", []string{"errors", "since", "limit", "typefilter", "source"}, []string{"upid", "type", "id", "starttime", "endtime", "status"}},
+	{"/nodes/{node}/qemu/{vmid}/config", []string{"current"}, []string{"name", "ostype", "cores", "sockets", "memory", "onboot", "template", "protection", "agent", "digest", "vcpus", "hotplug", "scsi[n]", "net[n]", "efidisk0", "tpmstate0"}},
 	{"/nodes/{node}/lxc/{vmid}/config", []string{"current"}, []string{"hostname", "ostype", "cores", "memory", "onboot", "template", "protection", "unprivileged", "rootfs", "mp[n]", "net[n]"}},
 	{"/nodes/{node}/qemu/{vmid}/snapshot", nil, []string{"name", "snaptime", "vmstate"}},
 	{"/nodes/{node}/lxc/{vmid}/snapshot", nil, []string{"name", "snaptime"}},
 	{"/nodes/{node}/lxc/{vmid}/interfaces", nil, []string{"name", "hardware-address", "ip-addresses"}},
 	{"/nodes/{node}/qemu/{vmid}/agent/get-host-name", nil, nil},
 	{"/nodes/{node}/qemu/{vmid}/agent/network-get-interfaces", nil, nil},
+}
+
+// changes is every call that changes something, with the fields it may carry.
+var changes = []call{
+	{"/nodes/{node}/qemu/{vmid}/status/start", nil, nil}, {"/nodes/{node}/lxc/{vmid}/status/start", nil, nil},
+	{"/nodes/{node}/qemu/{vmid}/status/shutdown", []string{"timeout"}, nil}, {"/nodes/{node}/lxc/{vmid}/status/shutdown", []string{"timeout"}, nil},
+	{"/nodes/{node}/qemu/{vmid}/status/reboot", []string{"timeout"}, nil}, {"/nodes/{node}/lxc/{vmid}/status/reboot", []string{"timeout"}, nil},
+}
+
+func init() {
+	// Where the tests run must not decide what they find.
+	thisMachine = func() machine { return machine{} }
 }
 
 var placeholder = regexp.MustCompile(`\\\{[a-z]+\\\}`)
@@ -72,11 +90,18 @@ type fakeProxmox struct {
 	// before runs ahead of each answer.
 	before func(path string)
 	token  string
+	// posts are the changes made, and exit is how their tasks end.
+	posts []string
+	exit  string
+	// toolRights is what the token for changes may do, by path.
+	toolRights map[string]obj
+	// afterPost puts a guest in the state a change leaves it in.
+	afterPost func(call string, state obj)
 }
 
 func newFake(t *testing.T) *fakeProxmox {
 	t.Helper()
-	f := &fakeProxmox{t: t, fail: map[string]int{}, token: "PVEAPIToken=root@pam!marmot=" + secret}
+	f := &fakeProxmox{t: t, fail: map[string]int{}, toolRights: map[string]obj{}, exit: "OK", token: "PVEAPIToken=root@pam!marmot=" + secret}
 	f.data = map[string]any{
 		"/access/permissions":                rights(auditor()),
 		"/cluster/status":                    []obj{{"type": "node", "id": "node/pve", "name": "pve", "online": 1, "local": 1, "ip": "192.0.2.10"}},
@@ -121,6 +146,10 @@ func (f *fakeProxmox) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	path := strings.TrimPrefix(r.URL.EscapedPath(), "/api2/json")
 	f.calls = append(f.calls, path)
+	if r.Method == http.MethodPost {
+		f.change(w, r, path)
+		return
+	}
 	i := slices.IndexFunc(allowed, func(c call) bool { return c.matches(path) })
 	if r.Method != http.MethodGet || i < 0 {
 		f.t.Errorf("the plugin made a call it may not: %s %s", r.Method, r.URL)
@@ -135,7 +164,17 @@ func (f *fakeProxmox) serve(w http.ResponseWriter, r *http.Request) {
 	if f.before != nil {
 		f.before(path)
 	}
-	if r.Header.Get("Authorization") != f.token {
+	signed := r.Header.Get("Authorization")
+	own := strings.Contains(path, "/tasks/UPID") || r.URL.Query().Has("path")
+	if own && signed == "PVEAPIToken="+toolsToken {
+		if where := r.URL.Query().Get("path"); where != "" {
+			_ = json.NewEncoder(w).Encode(obj{"data": f.toolRights[where]})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(obj{"data": obj{"status": "stopped", "exitstatus": f.exit, "user": canary, "upid": canary}})
+		return
+	}
+	if signed != f.token || own {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
@@ -154,6 +193,46 @@ func (f *fakeProxmox) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(obj{"data": data})
+}
+
+// change takes one of the three posts, with the token for changes only.
+func (f *fakeProxmox) change(w http.ResponseWriter, r *http.Request, path string) {
+	i := slices.IndexFunc(changes, func(c call) bool { return c.matches(path) })
+	if i < 0 || r.URL.RawQuery != "" {
+		f.t.Errorf("the plugin made a change it may not: %s", r.URL)
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	_ = r.ParseForm()
+	for key := range r.PostForm {
+		if !slices.Contains(changes[i].query, key) {
+			f.t.Errorf("the plugin sent %q with %s", key, path)
+		}
+	}
+	if r.Header.Get("Authorization") != "PVEAPIToken="+toolsToken {
+		f.t.Errorf("a change was sent with another token")
+	}
+	f.posts = append(f.posts, path)
+	if status, ok := f.fail[path]; ok {
+		w.WriteHeader(status)
+		return
+	}
+	guest, call, _ := strings.Cut(path, "/status/")
+	state := f.data[guest+"/status/current"].(obj)
+	switch {
+	case f.afterPost != nil:
+		f.afterPost(call, state)
+	case call == "shutdown":
+		state["status"], state["uptime"] = "stopped", 0
+	default:
+		state["status"], state["uptime"] = "running", 0
+	}
+	for _, r := range f.data["/cluster/resources"].([]obj) {
+		if id, ok := r["vmid"].(json.Number); ok && strings.HasSuffix(guest, "/"+id.String()) {
+			r["status"] = state["status"]
+		}
+	}
+	_ = json.NewEncoder(w).Encode(obj{"data": "UPID:pve1:0001:0002:6949:qm" + call + ":101:root@pam!marmot-tools:"})
 }
 
 // config points a pipeline at the fake and trusts its certificate.
@@ -182,6 +261,7 @@ func (f *fakeProxmox) guest(kind, node, id, name, status string, config obj, ent
 	}
 	maps.Copy(c, config)
 	f.data[base+"/config"] = c
+	f.data[base+"/status/current"] = obj{"status": status, "uptime": 3600, "ha": obj{"managed": 0}, "name": name}
 	f.data[base+"/snapshot"] = []obj{{"name": "current", "description": "You are here!"}}
 }
 
