@@ -45,7 +45,16 @@
 		}
 	}
 
+	// A result Marmot refused is told in its terms to the model; those stay inside the step, and its line says what happened
+	function line(step: RunStep): string {
+		return step.tool === 'submit_result' && step.status === 'rejected'
+			? m.agents_step_result_refused()
+			: step.summary;
+	}
+
 	function statusWord(step: RunStep): string {
+		if (step.tool === 'submit_result' && step.status === 'rejected')
+			return m.agents_step_status_sent_back();
 		if (step.status === 'error') return m.agents_step_status_error();
 		if (step.status === 'denied') return m.agents_step_status_denied();
 		if (step.status === 'rejected') return m.agents_step_status_rejected();
@@ -93,7 +102,7 @@
 		<details class="tool" class:bad={step.status !== 'ok'}>
 			<summary>
 				<span class="name">{step.tool ?? m.agents_step_tool()}</span>
-				<span class="summary">{step.summary}</span>
+				<span class="summary">{line(step)}</span>
 				{#if word}
 					<span class="word">{word}</span>
 				{/if}

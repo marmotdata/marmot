@@ -330,3 +330,40 @@ func TestSayingThatNothingIsProposedIsNoClaim(t *testing.T) {
 		}
 	}
 }
+
+// The same run was called complete one time and partial the next, when all it could do was ask for a change that waits.
+func TestARunThatOnlyAskedForItsChangeIsComplete(t *testing.T) {
+	propose := call("c1", toolProposeAction, map[string]any{"source": "k8s", "action": "rollout_restart", "reason": "asked for", "params": map[string]any{}})
+	handIn := func(outcome string) *llm.Reply {
+		return calls(call("c9", toolSubmitResult, map[string]any{"outcome": outcome, "summary": "A restart waits for approval."}))
+	}
+	change := func(state ChangeState) []Change {
+		return []Change{{ID: "p1", Action: "rollout_restart", Source: "k8s", Target: "deployment/api", State: state}}
+	}
+	for _, c := range []struct {
+		name    string
+		changes []Change
+		replies []any
+		want    string
+	}{
+		{"it waits", change(ChangeWaiting), []any{calls(propose), handIn(OutcomePartial)}, OutcomeCompleted},
+		{"it looked at what became of it", change(ChangeWaiting), []any{calls(propose), calls(call("c2", toolCheckChanges, map[string]any{})), handIn(OutcomePartial)}, OutcomeCompleted},
+		{"it was made", change(ChangeSucceeded), []any{calls(propose), handIn(OutcomePartial)}, OutcomeCompleted},
+		{"it said so itself", change(ChangeWaiting), []any{calls(propose), handIn(OutcomeCompleted)}, OutcomeCompleted},
+		{"the change failed", change(ChangeFailed), []any{calls(propose), handIn(OutcomePartial)}, OutcomePartial},
+		{"it had to query as well", change(ChangeWaiting), []any{calls(query("q", "SELECT count(*) AS orders FROM orders")), calls(propose), handIn(OutcomePartial)}, OutcomePartial},
+		{"a call failed", change(ChangeWaiting), []any{calls(call("c0", toolObserve, map[string]any{})), calls(propose), handIn(OutcomePartial)}, OutcomePartial},
+		{"it asked for nothing", nil, []any{handIn(OutcomePartial)}, OutcomePartial},
+		{"it says it did not", change(ChangeWaiting), []any{calls(propose), handIn(OutcomeNotCompleted)}, OutcomeNotCompleted},
+	} {
+		if c.name == "it asked for nothing" {
+			c.replies = []any{calls(call("c9", toolSubmitResult, map[string]any{"outcome": OutcomePartial, "summary": "Nothing is stuck."}))}
+		}
+		out := Run(context.Background(), &llmtest.Scripted{Replies: c.replies}, &actingBackend{changes: c.changes}, &recorder{}, actingConfig())
+		if out.Failure != nil {
+			t.Errorf("%s: %v", c.name, out.Failure)
+		} else if out.Result.Outcome != c.want {
+			t.Errorf("%s: %s, want %s", c.name, out.Result.Outcome, c.want)
+		}
+	}
+}

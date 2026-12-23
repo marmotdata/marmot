@@ -140,6 +140,8 @@ type run struct {
 	allowed    *allowedNumbers
 	// toldClaim is set once the model was told that its result claims a change nobody made.
 	toldClaim bool
+	// beyond is set once the run did something besides asking for its changes and seeing what they act on, or something it tried failed.
+	beyond bool
 	// currencies are those named in what the run was given and read, and weighs is set when that speaks of weights.
 	currencies map[string]bool
 	weighs     bool
@@ -256,7 +258,7 @@ func (r *run) dataMap(ctx context.Context) string {
 	}
 	r.record(ctx, Step{
 		Kind: StepNote, Status: StepOK,
-		Summary: fmt.Sprintf("Gave the agent the sources and tables it may query: %d source(s), %d table(s)", shownSources, shownTables),
+		Summary: fmt.Sprintf("Gave the agent the sources and tables it may query: %s, %s", counted(shownSources, "source"), counted(shownTables, "table")),
 	})
 	return llm.Scrub(strings.TrimSpace(b.String()))
 }
@@ -471,10 +473,13 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 		r.allowed.noValue = true
 	}
 	if rej == nil {
+		if res.Outcome == OutcomePartial && r.onlyAsked(ctx, res) {
+			res.Outcome = OutcomeCompleted
+		}
 		res.Knowledge = r.knowledge
 		r.record(ctx, Step{
 			Kind: StepTool, Tool: toolSubmitResult, Status: StepOK,
-			Summary: fmt.Sprintf("Submitted the result (%s): %d figure(s) and %d table(s), each read from a query", strings.ReplaceAll(res.Outcome, "_", " "), len(res.Figures), len(res.Tables)),
+			Summary: handedIn(res),
 		})
 		return res, "", nil
 	}
@@ -512,6 +517,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	}()
 
 	out, err := r.dispatch(ctx, call, &step)
+	r.beyond = r.beyond || err != nil || !slices.Contains(changeTools, call.Name)
 	if err == nil {
 		if call.Name != toolRunQuery {
 			r.readCurrency(out)
@@ -819,7 +825,7 @@ func (r *run) pipelineRuns(ctx context.Context, raw json.RawMessage, step *Step)
 		page.Runs[i].Error = truncateRunes(clean(sanitizeText(page.Runs[i].Error)), maxPipelineErrorRunes)
 		byStatus[page.Runs[i].Status]++
 	}
-	step.Summary = fmt.Sprintf("Read pipeline runs from the last %d hour(s): %d run(s)", in.Hours, len(page.Runs))
+	step.Summary = fmt.Sprintf("Read pipeline runs from the last %s: %s", counted(in.Hours, "hour"), counted(len(page.Runs), "run"))
 	if page.More {
 		step.Summary += ", more not shown"
 	}
@@ -955,7 +961,7 @@ func (r *run) runQuery(ctx context.Context, raw json.RawMessage, step *Step) (st
 
 	step.QueryID = data.QueryID
 	step.Handle = q.handle
-	step.Summary = fmt.Sprintf("Ran query %s on %s: %d row(s)", q.handle, in.Source, len(data.Rows))
+	step.Summary = fmt.Sprintf("Ran query %s on %s: %s", q.handle, in.Source, counted(len(data.Rows), "row"))
 	if data.Truncated {
 		step.Summary += " (more rows exist than the row limit returns)"
 	}
@@ -1064,6 +1070,50 @@ var toolCallText = regexp.MustCompile(`to=functions\.|<\|(channel|call|message|c
 // leakedToolCall reports whether text is a tool call the model wrote out instead of making.
 func leakedToolCall(text string) bool {
 	return toolCallText.MatchString(text)
+}
+
+// counted is a number of things as a person reads it: 1 table, 7 tables.
+func counted(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
+}
+
+// handedIn is the step of a result that was accepted.
+func handedIn(res *Result) string {
+	how := strings.ReplaceAll(res.Outcome, "_", " ")
+	var parts []string
+	if n := len(res.Figures); n > 0 {
+		parts = append(parts, counted(n, "figure"))
+	}
+	if n := len(res.Tables); n > 0 {
+		parts = append(parts, counted(n, "table"))
+	}
+	if len(parts) == 0 {
+		return "Handed in the result: " + how
+	}
+	return fmt.Sprintf("Handed in the result: %s, with %s read from its queries", how, strings.Join(parts, " and "))
+}
+
+// changeTools are what a run needs to ask for a change and no more.
+var changeTools = []string{toolProposeAction, toolCheckChanges, toolObserve, toolListSources}
+
+// onlyAsked reports whether all a run did was ask for its changes, each of which waits or was made. That is the whole of what it can do: models called the same run complete one time and partial the next.
+func (r *run) onlyAsked(ctx context.Context, res *Result) bool {
+	if r.beyond || r.proposals == 0 || len(res.Figures)+len(res.Tables) > 0 {
+		return false
+	}
+	ab, ok := r.actionBackend()
+	if !ok {
+		return false
+	}
+	changes, err := ab.Changes(ctx)
+	if err != nil {
+		log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("Could not read a run's changes to say how it went")
+		return false
+	}
+	return len(changes) == r.proposals && !slices.ContainsFunc(changes, func(c Change) bool { return c.State != ChangeWaiting && c.State != ChangeSucceeded })
 }
 
 // untrueClaim is how the run's changes stand, when a summary says that one of the changes the task may ask for was made and none was, and empty otherwise.

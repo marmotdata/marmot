@@ -287,7 +287,7 @@ func TestTheAgentStartsWithAMapOfItsData(t *testing.T) {
 	if tag == "" {
 		t.Errorf("the opening turn has no data map: %q", opening)
 	}
-	if !strings.Contains(rec.steps[0].Summary, "1 source(s), 1 table(s)") {
+	if !strings.Contains(rec.steps[0].Summary, "1 source, 1 table") {
 		t.Errorf("first step = %+v", rec.steps[0])
 	}
 	if got := resultText(model.Turns[1], 0); !strings.Contains(got, "list_sources and list_tables") {
