@@ -172,7 +172,7 @@ func resolveItem(ctx context.Context, tr *transport, ref itemRef) (Item, bool) {
 		if !getJSON(ctx, tr, "/api/v1/tasks/"+id, &t) || t.ID == "" {
 			return Item{}, false
 		}
-		it := Item{Name: t.Name, Href: "/agents/" + url.PathEscape(t.ID)}
+		it := Item{Name: t.Name, Href: consolepages.Agent(t.ID)}
 		if t.LastRun != nil {
 			it.State, it.At = t.LastRun.state(), t.LastRun.at()
 		}
@@ -183,7 +183,7 @@ func resolveItem(ctx context.Context, tr *transport, ref itemRef) (Item, bool) {
 		if !getJSON(ctx, tr, "/api/v1/task-runs/"+id, &r) || r.ID == "" {
 			return Item{}, false
 		}
-		return Item{Name: r.TaskName, State: r.state(), At: r.at(), Href: "/agents/" + url.PathEscape(r.TaskID) + "/runs/" + url.PathEscape(r.ID)}, true
+		return Item{Name: r.TaskName, State: r.state(), At: r.at(), Href: consolepages.AgentRun(r.TaskID, r.ID)}, true
 
 	case "change":
 		var c struct {

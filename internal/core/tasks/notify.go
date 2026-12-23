@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -39,12 +40,12 @@ func (s *Service) withBindings(ctx context.Context, list []*Task) error {
 
 // TaskPath is the task's page in Marmot, which people know as an agent.
 func TaskPath(taskID string) string {
-	return "/agents/" + taskID
+	return consolepages.Agent(taskID)
 }
 
 // RunPath is the page in Marmot of one run of a task.
 func RunPath(taskID, runID string) string {
-	return TaskPath(taskID) + "/runs/" + runID
+	return consolepages.AgentRun(taskID, runID)
 }
 
 // providerName is the plugin's name as people know it, or empty when the plugin is not registered here.

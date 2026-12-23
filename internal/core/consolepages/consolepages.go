@@ -13,3 +13,12 @@ func Pipeline(scheduleID string) string {
 	}
 	return Pipelines + "/" + url.PathEscape(scheduleID)
 }
+
+// Agents is the page that lists agents.
+const Agents = "/agents"
+
+// Agent is an agent's page.
+func Agent(id string) string { return Agents + "/" + url.PathEscape(id) }
+
+// AgentRun is the page of one run of an agent.
+func AgentRun(agentID, runID string) string { return Agent(agentID) + "/runs/" + url.PathEscape(runID) }

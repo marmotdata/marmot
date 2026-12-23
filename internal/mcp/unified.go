@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
 	"github.com/marmotdata/marmot/internal/core/discoverlink"
 	"github.com/marmotdata/marmot/internal/core/glossary"
@@ -457,7 +458,7 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 	case search.ResultTypeTeam:
 		h.Kind, h.Type, h.ID, h.URL = kindTeam, "Team", r.ID, teamURL(tc.rootURL, r.ID)
 	case search.ResultTypeTask:
-		h.Kind, h.Type, h.ID, h.URL = kindAgent, "Agent", r.ID, tc.pageURL("/agents/"+r.ID)
+		h.Kind, h.Type, h.ID, h.URL = kindAgent, "Agent", r.ID, tc.pageURL(consolepages.Agent(r.ID))
 	}
 	if r.Description != nil {
 		h.Snippet = truncate(oneLine(*r.Description), maxListSummary)

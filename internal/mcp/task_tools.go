@@ -15,6 +15,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 )
 
@@ -203,13 +204,11 @@ func (t *taskTools) overview(ctx context.Context, _ *mcpsdk.CallToolRequest, _ T
 			fmt.Fprintf(&b, " %d of %d tokens this month.", u.TokensThisMonth, u.TokensPerMonth)
 		}
 	}
-	if p := t.tc.pageURL(agentsPath); p != "" {
+	if p := t.tc.pageURL(consolepages.Agents); p != "" {
 		fmt.Fprintf(&b, "\n\nAgents: %s", p)
 	}
 	return textResult(b.String()), nil, nil
 }
-
-const agentsPath = "/agents"
 
 // agent links to an agent by name, or names it alone once it is gone.
 func (t *taskTools) agent(id, name string) string {
@@ -296,7 +295,7 @@ func (t *taskTools) list(ctx context.Context, _ *mcpsdk.CallToolRequest, in List
 			fmt.Fprintf(&b, "\n  latest result: %s", written(r.Excerpt, 240))
 		}
 	}
-	if p := t.tc.pageURL(agentsPath); p != "" {
+	if p := t.tc.pageURL(consolepages.Agents); p != "" {
 		fmt.Fprintf(&b, "\n\nAll agents: %s", p)
 	}
 	return textResult(b.String()), nil, nil
