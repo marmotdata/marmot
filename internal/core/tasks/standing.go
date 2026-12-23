@@ -28,7 +28,7 @@ const (
 )
 
 var (
-	standingLead = regexp.MustCompile(`^` + standingAsk + `(?:` + standingClock + `,? )?` + standingWhen + `(?: ` + standingClock + `)?(?: (?:in|on) (?:the )?[a-z/]{2,20})?(?: utc)?[,:]? ` + standingAsk + standingWork + `\b`)
+	standingLead = regexp.MustCompile(`^` + standingAsk + `(?:` + standingClock + `,? )?` + standingWhen + `(?: ` + standingClock + `)?(?: (?:in|on) (?:the )?[a-z/]{2,20})?(?: utc)?[,:]? (?:` + standingAsk + standingWork + `|(?:i|we)(?:'d| would) like|(?:i|we) want)\b`)
 	// standingTail is an instruction that ends with when: with a time of day, or one that reaches the person at that time.
 	standingTail  = regexp.MustCompile(`^` + standingAsk + standingWork + `\b[^?]*\b(?:` + standingWhen + `,? ` + standingClock + `|` + standingClock + `,? ` + standingWhen + `)\W*$`)
 	standingTold  = regexp.MustCompile(`^` + standingAsk + standingSends + ` (?:me|us|it|them|the team|#\S+|to \S+)\b(?: know)?(?:[^?]{0,20}\b` + standingWhen + `\b|[^?]{0,20}\b(?:whenever|when|if|as soon as|every time|each time) (?P<what>[^,?.]{2,80}?) ` + standingHappens + `\b)`)
