@@ -494,7 +494,7 @@ func (c *selfCheck) nudge(leaked bool) string {
 	if leaked {
 		b.WriteString("Your reply wrote a tool call out as text, so nothing ran and the person saw nothing. Make the call with the tool itself.")
 	} else {
-		b.WriteString("Before you answer: this is about Marmot and you have not looked anything up. Do not say you cannot until you have looked.")
+		b.WriteString("Before you answer: this is about Marmot and you have not looked anything up since the person wrote it. Do not say you cannot until you have looked.")
 	}
 	if len(c.matches) > 0 {
 		b.WriteString(" Call one of these, or repeat your answer if none fits:\n")
@@ -502,7 +502,7 @@ func (c *selfCheck) nudge(leaked bool) string {
 	} else {
 		b.WriteString(" Call a tool, or repeat your answer if none fits.")
 	}
-	return b.String()
+	return b.String() + afresh
 }
 
 // assistantTools are the names of every tool the assistant offers, as a regexp alternation.

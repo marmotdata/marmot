@@ -1763,7 +1763,7 @@ func notRun(calls []llm.ToolCall) []modelconn.Result {
 }
 
 // runIt is what the model hears when it answers a question about the data with a statement for the person to run.
-const runIt = "Your answer gives the person a SQL statement to run, and they asked for what it returns. Run it yourself with query_data, with names from list_queryable_sources and fetch, and answer with the result. If you cannot, say why in one sentence."
+const runIt = "Your answer gives the person a SQL statement to run, and they asked for what it returns. Run it yourself with query_data, with names from list_queryable_sources and fetch, and answer with the result. If you cannot, say why in one sentence." + afresh
 
 // capReached is what the model hears once an answer has made all the calls it may.
 func capReached(limit int) string {

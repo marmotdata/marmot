@@ -49,7 +49,7 @@ func ungroundedPaths(reply string, pages []*marmotdocs.Page) []string {
 
 // groundAgain is what the model hears when its docs answer named a place the pages it read do not.
 func groundAgain(paths []string) string {
-	return fmt.Sprintf("Your answer names %s, which the documentation you read does not name. Name only the screens, menus and settings the page names, where it says they are, and leave out what it does not say. Write your answer again, in full.", strings.Join(paths, " and "))
+	return fmt.Sprintf("Your answer names %s, which the documentation you read does not name. Name only the screens, menus and settings the page names, where it says they are, and leave out what it does not say.", strings.Join(paths, " and ")) + afresh
 }
 
 // pagesRead is the bundled pages at the addresses a turn read.

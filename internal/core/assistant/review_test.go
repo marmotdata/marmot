@@ -314,4 +314,9 @@ func TestEveryNoteThatSendsAnAnswerBackSaysWhoReadsTheNext(t *testing.T) {
 			t.Errorf("%s: %v %q", name, f, note)
 		}
 	}
+	for _, note := range []string{(&selfCheck{}).nudge(false), (&selfCheck{}).nudge(true), groundAgain([]string{"Settings"}), runIt} {
+		if !strings.HasSuffix(note, afresh) {
+			t.Errorf("%q", note)
+		}
+	}
 }
