@@ -257,7 +257,7 @@ func (s *Service) finish(ctx context.Context, p *Proposal, e ending) error {
 				return fmt.Errorf("marking a change undone: %w", err)
 			}
 		}
-		detail := map[string]any{"error_code": e.code, "error": e.message}
+		detail := map[string]any{"error_code": e.code, "error": e.message, receiptKey: receiptHash(receiptJSON(e.receipt))}
 		if e.result != nil {
 			detail["summary"], detail["target"] = e.result.Summary, e.result.Target
 		}

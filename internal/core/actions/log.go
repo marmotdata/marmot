@@ -198,14 +198,7 @@ func verifyLog(ctx context.Context, q Queryer, noted LogHead) (*LogVerification,
 		return nil, fmt.Errorf("reading the action log: %w", err)
 	}
 	defer rows.Close()
-	out := &LogVerification{Valid: true}
-	fail := func(at *int64, problem string) {
-		if out.Valid {
-			out.Valid, out.BrokenAt, out.Problem = false, at, problem
-		}
-	}
-	prev := genesisHash
-	var want int64 = 1
+	c, receipts := newChain(noted), receiptsLogged{}
 	for rows.Next() {
 		var (
 			row            eventBody
@@ -216,37 +209,67 @@ func verifyLog(ctx context.Context, q Queryer, noted LogHead) (*LogVerification,
 		if err := rows.Scan(&row.Seq, &row.ProposalID, &row.TaskID, &row.Kind, &row.Actor, &body, &prevHash, &hash, &at); err != nil {
 			return nil, fmt.Errorf("reading an action log entry: %w", err)
 		}
-		out.Entries++
-		if problem := checkEntry(row, body, at, want, prev, prevHash, hash); problem != "" {
-			seq := row.Seq
-			fail(&seq, problem)
-		}
-		if row.Seq == noted.Entries && hex.EncodeToString(hash) != noted.Head {
-			seq := row.Seq
-			fail(&seq, "it is not the entry that was noted there: the log was rebuilt")
-		}
-		prev, want = hash, row.Seq+1
+		c.next(row, body, at, prevHash, hash)
+		receipts.note(row, body)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if out.Entries > 0 {
-		out.Head = hex.EncodeToString(prev)
-	}
-	if out.Entries < noted.Entries {
-		fail(nil, fmt.Sprintf("the log has %d entries and had %d: entries were removed from its end", out.Entries, noted.Entries))
-	}
+	out := c.end()
 	if !out.Valid {
 		return out, nil
 	}
-	problem, err := unlogged(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	if problem != "" {
-		fail(nil, problem)
+	for _, check := range []func(context.Context, Queryer) (string, error){unlogged, receipts.swapped} {
+		problem, err := check(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		if problem != "" {
+			out.Valid, out.Problem = false, problem
+			break
+		}
 	}
 	return out, nil
+}
+
+// chain checks entries one after the other.
+type chain struct {
+	noted LogHead
+	out   LogVerification
+	prev  []byte
+	want  int64
+}
+
+func newChain(noted LogHead) *chain {
+	return &chain{noted: noted, out: LogVerification{Valid: true}, prev: genesisHash, want: 1}
+}
+
+// fail keeps the first problem only.
+func (c *chain) fail(at *int64, problem string) {
+	if c.out.Valid {
+		c.out.Valid, c.out.BrokenAt, c.out.Problem = false, at, problem
+	}
+}
+
+func (c *chain) next(row eventBody, body string, at time.Time, prevHash, hash []byte) {
+	c.out.Entries++
+	if problem := checkEntry(row, body, at, c.want, c.prev, prevHash, hash); problem != "" {
+		c.fail(&row.Seq, problem)
+	}
+	if row.Seq == c.noted.Entries && hex.EncodeToString(hash) != c.noted.Head {
+		c.fail(&row.Seq, "it is not the entry that was noted there: the log was rebuilt")
+	}
+	c.prev, c.want = hash, row.Seq+1
+}
+
+func (c *chain) end() *LogVerification {
+	if c.out.Entries > 0 {
+		c.out.Head = hex.EncodeToString(c.prev)
+	}
+	if c.out.Entries < c.noted.Entries {
+		c.fail(nil, fmt.Sprintf("the log has %d entries and had %d: entries were removed from its end", c.out.Entries, c.noted.Entries))
+	}
+	return &c.out
 }
 
 // leftAt is the status each entry leaves its change in. An entry that is not here changes no status.

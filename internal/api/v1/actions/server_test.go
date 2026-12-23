@@ -318,6 +318,17 @@ func TestToolsOverTheAPI(t *testing.T) {
 		r.ok(asAdmin, http.StatusOK, http.MethodGet, base+"log/verify", "", &v)
 		assert.True(t, v.Valid, v.Problem)
 		r.refused(asAdmin, http.StatusBadRequest, "invalid", http.MethodGet, base+"log/verify?entries=3", "")
+
+		w := r.call(asAdmin, http.MethodGet, base+"log/export", "")
+		require.Equal(t, http.StatusOK, w.Code)
+		exported, err := core.VerifyExport(w.Body, core.LogHead{Entries: v.Entries, Head: v.Head})
+		require.NoError(t, err)
+		assert.Equal(t, v, *exported)
+		var page actionsAPI.LogPage
+		r.ok(asAdmin, http.StatusOK, http.MethodGet, base+"log?kind=approved&actor=user:alice&limit=1", "", &page)
+		require.Len(t, page.Entries, 1)
+		assert.Equal(t, []string{"approved", "user:alice"}, []string{page.Entries[0].Kind, page.Entries[0].Actor})
+		r.refused(asAdmin, http.StatusBadRequest, "invalid", http.MethodGet, base+"log?since=yesterday", "")
 	})
 }
 
@@ -741,6 +752,8 @@ func testPermissions(t *testing.T, r *rig, pipeline string) {
 		{"GET", "/api/v1/actions", "/api/v1/actions", "", []string{"tool:use"}},
 		{"GET", "/api/v1/actions/settings", base + "settings", "", []string{"tool:manage"}},
 		{"PUT", "/api/v1/actions/settings", base + "settings", `{"paused":false}`, []string{"tool:manage"}},
+		{"GET", "/api/v1/actions/log", base + "log", "", []string{"tool:manage", "assets:view"}},
+		{"GET", "/api/v1/actions/log/export", base + "log/export", "", []string{"tool:manage", "assets:view"}},
 		{"GET", "/api/v1/actions/log/verify", base + "log/verify", "", []string{"tool:manage"}},
 		{"GET", "/api/v1/action-rules", "/api/v1/action-rules", "", []string{"tool:use"}},
 		{"POST", "/api/v1/action-rules", "/api/v1/action-rules", `{"pipeline_id":"` + id + `"}`, []string{"tool:use", "tool:approve"}},

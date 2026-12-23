@@ -332,6 +332,151 @@
                 }
             }
         },
+        "/api/v1/actions/log": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Read the log of everything asked for, approved, refused and run through plugin tools, of what was read through them and of the rules and switches for them, newest first. For the next page send the seq of the last entry as before.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Read the action log",
+                "operationId": "listToolActionLog",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only entries of this kind, such as approved",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only entries by this actor, as the log writes it, such as user:alice",
+                        "name": "actor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only entries about the agent with this ID",
+                        "name": "task",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only entries from this time on, as RFC 3339",
+                        "name": "since",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only entries before this time, as RFC 3339",
+                        "name": "until",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Only entries before the one with this seq",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 25,
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolActionLogPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/log/export": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Export the whole action log, oldest first, as one JSON object to a line: each entry's body exactly as it was hashed, the hash before it and its own. The last line has how many entries there are and the last hash. An export without it was cut short.",
+                "produces": [
+                    "application/x-ndjson"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Export the action log",
+                "operationId": "exportToolActionLog",
+                "responses": {
+                    "200": {
+                        "description": "One JSON object to a line",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/actions/log/verify": {
             "get": {
                 "security": [
@@ -36267,6 +36412,17 @@
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "ToolActionLogPage": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Event"
+                    }
                 }
             }
         },

@@ -49,6 +49,8 @@ func (h *Handler) Routes() []common.Route {
 		decide = [][2]string{{"tool", "use"}, {"tool", "approve"}}
 		plan   = [][2]string{{"tool", "use"}, {"tool", "approve"}, {"assets", "view"}}
 		manage = [][2]string{{"tool", "manage"}}
+		// The log says what the catalog said
+		readsLog = [][2]string{{"tool", "manage"}, {"assets", "view"}}
 	)
 	return []common.Route{
 		// Not /assets/{id}/tools, which would clash with routes such as /assets/tags/{id}.
@@ -61,6 +63,8 @@ func (h *Handler) Routes() []common.Route {
 		route(http.MethodPost, "/api/v1/action-rules", h.denyRule, decide, h.signedIn),
 		// Somebody who may no longer approve can still end what they said.
 		route(http.MethodDelete, "/api/v1/action-rules/{id}", h.withdrawRule, use, h.signedIn),
+		route(http.MethodGet, "/api/v1/actions/log", h.readLog, readsLog),
+		route(http.MethodGet, "/api/v1/actions/log/export", h.exportLog, readsLog, common.WithRateLimit(h.config, 10, 60)),
 		// Checking the log reads all of it.
 		route(http.MethodGet, "/api/v1/actions/log/verify", h.verifyLog, manage, common.WithRateLimit(h.config, 10, 60)),
 		route(http.MethodGet, "/api/v1/actions/{id}", h.get, use),

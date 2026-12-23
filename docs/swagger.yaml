@@ -9067,6 +9067,13 @@ definitions:
       total:
         type: integer
     type: object
+  ToolActionLogPage:
+    properties:
+      entries:
+        items:
+          $ref: '#/definitions/actions.Event'
+        type: array
+    type: object
   ToolActionOptions:
     properties:
       approve:
@@ -11617,6 +11624,104 @@ paths:
       security:
       - BearerAuth: []
       summary: Undo a change
+      tags:
+      - actions
+  /api/v1/actions/log:
+    get:
+      description: Read the log of everything asked for, approved, refused and run
+        through plugin tools, of what was read through them and of the rules and switches
+        for them, newest first. For the next page send the seq of the last entry as
+        before.
+      operationId: listToolActionLog
+      parameters:
+      - description: Only entries of this kind, such as approved
+        in: query
+        name: kind
+        type: string
+      - description: Only entries by this actor, as the log writes it, such as user:alice
+        in: query
+        name: actor
+        type: string
+      - description: Only entries about the agent with this ID
+        in: query
+        name: task
+        type: string
+      - description: Only entries from this time on, as RFC 3339
+        in: query
+        name: since
+        type: string
+      - description: Only entries before this time, as RFC 3339
+        in: query
+        name: until
+        type: string
+      - description: Only entries before the one with this seq
+        in: query
+        name: before
+        type: integer
+      - default: 25
+        description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolActionLogPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read the action log
+      tags:
+      - actions
+  /api/v1/actions/log/export:
+    get:
+      description: 'Export the whole action log, oldest first, as one JSON object
+        to a line: each entry''s body exactly as it was hashed, the hash before it
+        and its own. The last line has how many entries there are and the last hash.
+        An export without it was cut short.'
+      operationId: exportToolActionLog
+      produces:
+      - application/x-ndjson
+      responses:
+        "200":
+          description: One JSON object to a line
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Export the action log
       tags:
       - actions
   /api/v1/actions/log/verify:

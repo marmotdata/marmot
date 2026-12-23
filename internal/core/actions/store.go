@@ -251,6 +251,7 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 		if err != nil {
 			return fmt.Errorf("saving the change: %w", err)
 		}
+		event.Detail[planReceiptKey] = receiptHash(receiptJSON(receipt))
 		return Append(ctx, tx, p.ProposedAt, event)
 	})
 }

@@ -429,7 +429,7 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 			return fmt.Errorf("saving the new plan: %w", err)
 		}
 		return Append(ctx, tx, now, cur.entry(EventReplanned, who.subject(), map[string]any{
-			"source": p.Source, "summary": p.Plan.Summary, "target": p.Target, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN, "was": was, "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "may_approve": may}))
+			"source": p.Source, "summary": p.Plan.Summary, "target": p.Target, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN, "was": was, planReceiptKey: receiptHash(receiptJSON(receipt)), "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "may_approve": may}))
 	})
 	if err != nil {
 		return nil, err
