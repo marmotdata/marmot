@@ -18,14 +18,14 @@ func mayChange(names ...string) obj { return obj{"tools": obj{"containers": name
 func planOf(t *testing.T, f *fakeDocker, tool, name string, extra ...obj) (*pluginsdk.ToolPlan, error) {
 	t.Helper()
 	before := len(f.posts)
-	plan, err := (&Source{}).PlanTool(t.Context(), f.config(extra...), request(tool, obj{"container": name}))
+	plan, err := (&Source{}).PlanTool(t.Context(), f.config(extra...), request(tool, obj{"name": name}))
 	assert.Len(t, f.posts, before, "a plan changed something")
 	return plan, err
 }
 
 func run(t *testing.T, f *fakeDocker, tool, name, precondition string) (*pluginsdk.ToolResult, error) {
 	t.Helper()
-	req := request(tool, obj{"container": name})
+	req := request(tool, obj{"name": name})
 	req.Precondition = precondition
 	return (&Source{}).ExecuteTool(t.Context(), f.config(mayChange("*")), req)
 }
@@ -50,7 +50,7 @@ func TestStopAndStartAgain(t *testing.T) {
 	assert.Equal(t, []string{"/containers/c2/stop"}, f.posts)
 	assert.Equal(t, "media-db-1 is stopped, with exit code 143", res.Summary)
 	assert.Empty(t, res.Warnings)
-	assert.Equal(t, &pluginsdk.ToolRequest{Tool: toolStart, Params: obj{"container": "media-db-1"}}, res.Undo)
+	assert.Equal(t, &pluginsdk.ToolRequest{Tool: toolStart, Params: obj{"name": "media-db-1"}}, res.Undo)
 
 	_, err = run(t, f, toolStop, "media-db-1", plan.Precondition)
 	assert.Equal(t, codes.FailedPrecondition, status.Code(err), "it is stopped already")
@@ -137,6 +137,7 @@ func TestContainerIn(t *testing.T) {
 	id := strings.Repeat("ab", 32)
 	assert.Equal(t, id, containerIn("812 796 254:0 /home/me/.local/share/docker/containers/"+id+"/hosts /etc/hosts rw - ext4"))
 	assert.Empty(t, containerIn("812 796 254:0 / / rw - ext4\n"))
+	assert.Empty(t, containerIn("90 28 0:51 / /var/lib/docker/containers/"+id+"/mounts/shm rw - tmpfs shm rw"), "seen from the host")
 }
 
 func TestAPlanHoldsOnlyForWhatItSaw(t *testing.T) {
@@ -206,9 +207,9 @@ func TestTheRawSocketTakesNoChange(t *testing.T) {
 	require.NoError(t, err)
 	defer c.close()
 	for _, socket := range []string{"/var/run/docker.sock", "/run//docker.sock"} {
-		_, err = c.planChange(t.Context(), config, &endpoint{socket: socket}, request(toolRestart, obj{"container": "vpn"}))
+		_, err = c.planChange(t.Context(), config, &endpoint{socket: socket}, request(toolRestart, obj{"name": "vpn"}))
 		assert.ErrorContains(t, err, "marmot docker-proxy")
 	}
-	_, err = c.planChange(t.Context(), config, &endpoint{socket: "/run/user/1000/docker.sock"}, request(toolRestart, obj{"container": "vpn"}))
+	_, err = c.planChange(t.Context(), config, &endpoint{socket: "/run/user/1000/docker.sock"}, request(toolRestart, obj{"name": "vpn"}))
 	assert.NoError(t, err)
 }

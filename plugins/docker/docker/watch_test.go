@@ -164,3 +164,15 @@ func TestEventsCarryNoSecret(t *testing.T) {
 		assert.NotEqual(t, canary, v)
 	}
 }
+
+// An agent that such an event started may change only what the event is about, and Marmot compares the parameter called name and the end of the plan's target with it.
+func TestAnEventAndAPlanNameTheSameThing(t *testing.T) {
+	plan, err := planOf(t, home(t), toolRestart, "vpn", mayChange("*"))
+	require.NoError(t, err)
+	target := (&history{trouble: conditionLoop}).event(running("vpn", nil), time.Now()).Target
+	assert.Equal(t, target.Kind, plan.TargetKind)
+	assert.Equal(t, "container/"+target.Name, plan.Target)
+	for _, spec := range (&Source{}).Tools() {
+		assert.Equal(t, "name", spec.Params[0].Name, spec.Name)
+	}
+}

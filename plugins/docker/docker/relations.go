@@ -36,7 +36,7 @@ type marmot struct {
 	remote *net.TCPAddr
 }
 
-// ownContainer finds the container this process runs in: Docker mounts files such as /etc/hosts from a folder named after the container's ID.
+// ownContainer finds the container this process runs in: Docker mounts /etc/hosts and two more files from a folder named after the container's ID. The host itself shows other mounts of its containers, which do not count.
 var ownContainer = func() string {
 	mounts, err := os.ReadFile("/proc/self/mountinfo")
 	if err != nil {
@@ -45,7 +45,7 @@ var ownContainer = func() string {
 	return containerIn(string(mounts))
 }
 
-var containerFolder = regexp.MustCompile(`/containers/([0-9a-f]{64})/`)
+var containerFolder = regexp.MustCompile(`/containers/([0-9a-f]{64})/(?:hosts|hostname|resolv\.conf) `)
 
 func containerIn(mounts string) string {
 	if m := containerFolder.FindStringSubmatch(mounts); m != nil {

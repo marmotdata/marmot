@@ -81,7 +81,7 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 	if !ok {
 		return nil, refused("%s only reads, so there is nothing to plan", req.Tool)
 	}
-	target, err := c.named(ctx, req.StringParam("container"))
+	target, err := c.named(ctx, req.StringParam("name"))
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (c *client) makeChange(ctx context.Context, config *Config, ep *endpoint, r
 	result := &pluginsdk.ToolResult{Target: ch.plan.Target, TargetKind: kindContainer, Before: ch.plan.Before, After: ch.plan.After}
 	undo := map[string]string{toolStop: toolStart, toolStart: toolStop}[req.Tool]
 	if undo != "" {
-		result.Undo = &pluginsdk.ToolRequest{Tool: undo, Params: map[string]any{"container": name}}
+		result.Undo = &pluginsdk.ToolRequest{Tool: undo, Params: map[string]any{"name": name}}
 	}
 	// The change is made, so from here on nothing is an error: what could not be seen is said.
 	now, note, good := c.settle(ctx, ch.target.ID, req.Tool == toolStop)

@@ -25,7 +25,7 @@ const (
 
 // containerParam takes a name in Docker's own form, so it can only ever name a container and never smuggle a path.
 var containerParam = pluginsdk.ToolParam{
-	Name: "container", Description: "Name of the container, as docker ps shows it", Type: pluginsdk.ParamString,
+	Name: "name", Description: "Name of the container, as docker ps shows it", Type: pluginsdk.ParamString,
 	Required: true, MaxLength: 255, Pattern: `[a-zA-Z0-9][a-zA-Z0-9_.-]*`,
 }
 
@@ -115,7 +115,7 @@ func open(ctx context.Context, raw pluginsdk.RawConfig) (*Config, *endpoint, *cl
 }
 
 func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
-	info, err := c.named(ctx, req.StringParam("container"))
+	info, err := c.named(ctx, req.StringParam("name"))
 	if err != nil {
 		return nil, err
 	}
