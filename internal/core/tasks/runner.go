@@ -254,6 +254,10 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		f.status, f.code, f.msg = StatusFailed, CodeRunAsUnavailable, lost.msg
 	case errors.Is(cause, errPausedDuring):
 		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, reasonPausedDuring
+	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeNotCompleted && g.waits(bg):
+		// Its part is done: the rest is for whoever approves
+		outcome.Result.Outcome = agent.OutcomePartial
+		f.status, f.result = StatusSucceeded, outcome.Result
 	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeNotCompleted:
 		// An explanation of why there is no answer is not a success; the explanation is kept as the result.
 		f.status, f.code, f.result = StatusFailed, CodeNotCompleted, outcome.Result

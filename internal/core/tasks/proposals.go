@@ -307,6 +307,15 @@ func (g *governed) Changes(ctx context.Context) ([]agent.Change, error) {
 	return out, nil
 }
 
+// waits reports whether a change the run asked for waits for a person.
+func (g *governed) waits(ctx context.Context) bool {
+	if len(g.proposed) == 0 {
+		return false
+	}
+	changes, err := g.Changes(ctx)
+	return err == nil && slices.ContainsFunc(changes, func(c agent.Change) bool { return c.State == agent.ChangeWaiting })
+}
+
 // asked says what became of the changes the run asked for, for a run that ends without saying it, and nothing when that cannot be read.
 func (g *governed) asked(ctx context.Context) string {
 	changes, err := g.Changes(ctx)

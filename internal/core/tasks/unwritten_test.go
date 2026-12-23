@@ -47,6 +47,31 @@ func TestARunThatAskedForAChangeAndWroteNothingSaysWhatWaits(t *testing.T) {
 	}
 }
 
+// Some models call a job not completed because its change still waits, which is how it is meant to go.
+func TestARunWhoseChangeWaitsHasNotFailed(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	task := a.mustCreate(t, writeTask(scaleBinding()))
+	propose := reply(toolCall("c1", "propose_action", map[string]any{"source": servedSource, "action": "scale", "reason": "asked to",
+		"params": map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "replicas": 3}}))
+	submit := func(summary string) func(llm.Turn) *llm.Reply {
+		return reply(toolCall("c2", "submit_result", map[string]any{"outcome": "not_completed", "summary": summary, "figures": []any{}, "tables": []any{}}))
+	}
+	for want, replies := range map[string][]func(llm.Turn) *llm.Reply{
+		StatusSucceeded: {propose, submit("The change is proposed and nothing has changed yet.")},
+		StatusFailed:    {submit("Nothing could be read.")},
+	} {
+		a.clock = a.clock.Add(time.Minute)
+		a.model.turns, a.model.replies = nil, replies
+		if _, err := a.svc.RunNow(ctx, a.alice, task.ID); err != nil {
+			t.Fatal(err)
+		}
+		if run := a.runOne(t); run.Status != want {
+			t.Errorf("want %s: %s %s %q", want, run.Status, run.Outcome, run.Error)
+		}
+	}
+}
+
 func TestAgentsSeeWhoOwnsAnAsset(t *testing.T) {
 	a := newActionHarness(t)
 	ctx := t.Context()

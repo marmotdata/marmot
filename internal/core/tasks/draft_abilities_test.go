@@ -243,10 +243,10 @@ func TestADraftCountsUnlessAnEstimateIsAskedFor(t *testing.T) {
 func TestWhatStartsATaskIsNoRequestToDoIt(t *testing.T) {
 	for said, back := range map[string]bool{
 		"As soon as a deployment is deleted, tell me who owns it": false,
-		"When someone deletes a deployment, say who owns it":       false,
+		"When someone deletes a deployment, say who owns it":      false,
 		"List the deployments that were deleted today":            false,
-		"When a deployment is unhealthy, delete it":                true,
-		"Delete the api when it crashes":                           true,
+		"When a deployment is unhealthy, delete it":               true,
+		"Delete the api when it crashes":                          true,
 	} {
 		cat := testCatalogue(t)
 		cat.said = strings.ToLower(said)
