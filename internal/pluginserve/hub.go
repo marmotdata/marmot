@@ -24,7 +24,9 @@ import (
 	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
@@ -97,6 +99,7 @@ type Hub struct {
 
 	mu         sync.Mutex
 	sessions   map[string]*session
+	opened     uint64
 	peers      map[string]*grpc.ClientConn
 	peersTrust string
 
@@ -116,6 +119,10 @@ type session struct {
 	mux       *yamux.Session
 	done      chan struct{}
 	closeOnce sync.Once
+	// number orders the sessions by when they opened.
+	number uint64
+	// draining is set once the serving process has said it takes nothing new on this connection, which stays open for what is still running on it.
+	draining atomic.Bool
 }
 
 func NewHub(keyring *Keyring, store *Store, owners OwnerLookup, checker PrincipalChecker, cfg HubConfig) *Hub {
@@ -350,9 +357,12 @@ func (h *Hub) openSession(conn *tls.Conn, state tls.ConnectionState, enrolmentID
 	if err != nil {
 		return fmt.Errorf("starting multiplexer: %w", err)
 	}
+	s := &session{enrolment: enrolment, leaf: leaf, audience: h.keyring.ServeID(enrolment.ID), binding: binding, mux: mux, done: make(chan struct{})}
 	// Each gRPC stream is a yamux stream inside this mutually authenticated TLS 1.3 connection, whose verified state gRPC is handed rather than running a handshake of its own.
 	grpcConn, err := grpc.NewClient("passthrough:///serving-plugin",
-		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return mux.Open() }),
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return h.openStream(s) }),
+		// A quiet connection is not one that is ending, so the channel never idles by itself.
+		grpc.WithIdleTimeout(0),
 		grpc.WithTransportCredentials(establishedTLS{state: &state}),
 	)
 	if err != nil {
@@ -360,16 +370,7 @@ func (h *Hub) openSession(conn *tls.Conn, state tls.ConnectionState, enrolmentID
 		return fmt.Errorf("starting gRPC channel: %w", err)
 	}
 
-	s := &session{
-		enrolment: enrolment,
-		leaf:      leaf,
-		audience:  h.keyring.ServeID(enrolment.ID),
-		binding:   binding,
-		client:    pb.NewPluginClient(grpcConn),
-		grpcConn:  grpcConn,
-		mux:       mux,
-		done:      make(chan struct{}),
-	}
+	s.grpcConn, s.client = grpcConn, pb.NewPluginClient(grpcConn)
 
 	h.mu.Lock()
 	if old, ok := h.sessions[enrolment.ID]; ok {
@@ -377,6 +378,8 @@ func (h *Hub) openSession(conn *tls.Conn, state tls.ConnectionState, enrolmentID
 		h.closeSession(old)
 		h.mu.Lock()
 	}
+	h.opened++
+	s.number = h.opened
 	h.sessions[enrolment.ID] = s
 	h.mu.Unlock()
 
@@ -399,11 +402,56 @@ func (h *Hub) openSession(conn *tls.Conn, state tls.ConnectionState, enrolmentID
 		h.closeSession(s)
 	}()
 
+	go s.watchDrain()
 	// The trigger stream is opened for every session; a process with no triggers ends it at once.
 	go h.watchTriggers(s)
 
 	log.Info().Str("enrolment", enrolment.ID).Str("principal", enrolment.AuditSubject).Strs("sources", enrolment.Sources).Msg("Serving plugin connected")
 	return nil
+}
+
+// openStream opens a stream to the serving process for gRPC to connect over. A process that is about to close the connection refuses it, and from then on nothing new is sent there.
+func (h *Hub) openStream(s *session) (net.Conn, error) {
+	conn, err := s.mux.Open()
+	if errors.Is(err, yamux.ErrRemoteGoAway) && !s.draining.Swap(true) {
+		go func() {
+			// Other replicas stop passing queries on to this one for it.
+			ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
+			defer cancel()
+			if err := h.store.deleteSession(ctx, s.enrolment.ID, h.replicaID); err != nil {
+				log.Warn().Err(err).Msg("Failed to delete serve session")
+			}
+		}()
+		log.Debug().Str("enrolment", s.enrolment.ID).Msg("Serving plugin takes nothing new on this connection")
+	}
+	return conn, err
+}
+
+// watchDrain connects the gRPC channel again as soon as the serving process winds it down, which is how a session that is ending is found before anything is sent to it.
+func (s *session) watchDrain() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-s.done:
+		case <-ctx.Done():
+		}
+		cancel()
+	}()
+	for {
+		state := s.grpcConn.GetState()
+		if state == connectivity.Idle {
+			s.grpcConn.Connect()
+		}
+		if !s.grpcConn.WaitForStateChange(ctx, state) {
+			return
+		}
+	}
+}
+
+// neverSent reports whether a call that failed with err was never put on the session's connection because the serving process had just stopped taking new ones, so it can go to another. to is the call's grpc.Peer, which stays empty when it found no connection.
+func (s *session) neverSent(err error, to *peer.Peer) bool {
+	return status.Code(err) == codes.Unavailable && s.draining.Load() && to.Addr == nil
 }
 
 func (h *Hub) closeSession(s *session) {
@@ -524,18 +572,22 @@ func (h *Hub) prune(ctx context.Context) {
 	}
 }
 
-// localSession returns a connected session that serves source for its owner.
+// localSession returns the newest session that serves source for its owner and takes new calls. A process that has just renewed its certificate has two for a while.
 func (h *Hub) localSession(source string, owner Owner) *session {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := time.Now()
+	var newest *session
 	for _, s := range h.sessions {
 		e := s.enrolment
+		if s.draining.Load() || newest != nil && newest.number > s.number {
+			continue
+		}
 		if e.PrincipalType == owner.Type && e.PrincipalID == owner.ID && e.active(now) && slices.Contains(e.Sources, source) {
-			return s
+			newest = s
 		}
 	}
-	return nil
+	return newest
 }
 
 // PlanQuery asks the serving plugin for source what a statement would touch. origin names what caused the query, for the serving process's audit.
@@ -596,57 +648,82 @@ func forwarded(op pb.Operation, source, queryID, origin string, req pluginsdk.Qu
 	}, nil
 }
 
-// plan sends a plan to a local session, or to a replica holding one when mayForward is set. Forwarded queries are never forwarded again, so they cannot loop between replicas.
+// plan sends a plan to a local session, or to a replica holding one when mayForward is set. Forwarded queries are never forwarded again, so they cannot loop between replicas. Like tool, it goes on to the next session or replica while it finds one that has just stopped taking calls.
 func (h *Hub) plan(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (*pb.PlanQueryResponse, error) {
-	if s := h.localSession(fq.Source, owner); s != nil {
+	for s := h.localSession(fq.Source, owner); s != nil; s = h.localSession(fq.Source, owner) {
 		signed, err := h.signFor(s, fq)
 		if err != nil {
 			return nil, err
 		}
-		return s.client.PlanQuery(ctx, signed)
+		var to peer.Peer
+		resp, err := s.client.PlanQuery(ctx, signed, grpc.Peer(&to))
+		if !s.neverSent(err, &to) {
+			return resp, err
+		}
 	}
 	if !mayForward {
 		return nil, status.Error(codes.Unavailable, ErrNotConnected.Error())
 	}
-	peer, signed, err := h.forwardTo(ctx, fq, owner)
-	if err != nil {
-		return nil, err
+	for tried := []string(nil); ; {
+		replica, signed, err := h.forwardTo(ctx, fq, owner, tried)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := pb.NewReplicaClient(replica.conn).PlanQuery(ctx, signed)
+		if !saysNotConnected(err) {
+			return resp, err
+		}
+		tried = append(tried, replica.id)
 	}
-	return pb.NewReplicaClient(peer).PlanQuery(ctx, signed)
 }
 
-// execute sends an execute like plan does, and returns the session it went to, or nil when it was forwarded.
+// saysNotConnected reports whether another replica answered that it no longer holds a session for the source, so nothing was sent.
+func saysNotConnected(err error) bool {
+	st := status.Convert(err)
+	return st.Code() == codes.Unavailable && st.Message() == ErrNotConnected.Error()
+}
+
+// execute sends an execute like plan does, and returns the session it went to, or nil when it was forwarded. Only plan and tool try another replica: a stream is under way before the other replica can say no.
 func (h *Hub) execute(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (grpc.ServerStreamingClient[pb.QueryChunk], *session, error) {
-	if s := h.localSession(fq.Source, owner); s != nil {
+	for s := h.localSession(fq.Source, owner); s != nil; s = h.localSession(fq.Source, owner) {
 		signed, err := h.signFor(s, fq)
 		if err != nil {
 			return nil, nil, err
 		}
-		stream, err := s.client.ExecuteQuery(ctx, signed)
-		return stream, s, err
+		var to peer.Peer
+		stream, err := s.client.ExecuteQuery(ctx, signed, grpc.Peer(&to))
+		if err == nil || !s.neverSent(err, &to) {
+			return stream, s, err
+		}
 	}
 	if !mayForward {
 		return nil, nil, status.Error(codes.Unavailable, ErrNotConnected.Error())
 	}
-	peer, signed, err := h.forwardTo(ctx, fq, owner)
+	replica, signed, err := h.forwardTo(ctx, fq, owner, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	stream, err := pb.NewReplicaClient(peer).ExecuteQuery(ctx, signed)
+	stream, err := pb.NewReplicaClient(replica.conn).ExecuteQuery(ctx, signed)
 	return stream, nil, err
 }
 
-// forwardTo finds a replica holding a session for the query's source and signs the query for that replica alone.
-func (h *Hub) forwardTo(ctx context.Context, fq *pb.ForwardedQuery, owner Owner) (*grpc.ClientConn, *pb.SignedForward, error) {
-	peer, replica, err := h.peerFor(ctx, fq.Source, owner)
+// replicaConn is another replica and the connection to it.
+type replicaConn struct {
+	id   string
+	conn *grpc.ClientConn
+}
+
+// forwardTo finds a replica holding a session for the query's source, other than those tried, and signs the query for that replica alone.
+func (h *Hub) forwardTo(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, tried []string) (*replicaConn, *pb.SignedForward, error) {
+	replica, err := h.peerFor(ctx, fq.Source, owner, tried)
 	if err != nil {
 		return nil, nil, err
 	}
-	signed, err := h.keyring.signForward(fq, h.keyring.replicaID(replica), time.Now())
+	signed, err := h.keyring.signForward(fq, h.keyring.replicaID(replica.id), time.Now())
 	if err != nil {
 		return nil, nil, err
 	}
-	return peer, signed, nil
+	return replica, signed, nil
 }
 
 // signFor turns a query or tool into a Query signed for, and bound to, one session's connection.
@@ -672,28 +749,29 @@ func (h *Hub) signFor(s *session, fq *pb.ForwardedQuery) (*pb.SignedQuery, error
 	}, s.audience, s.binding, time.Now())
 }
 
-// peerFor returns a mutual TLS gRPC client to a replica holding a session for source, and that replica's id, which a forward to it is signed for.
-func (h *Hub) peerFor(ctx context.Context, source string, owner Owner) (*grpc.ClientConn, string, error) {
+// peerFor returns a replica holding a session for source, other than those tried, with a mutual TLS gRPC client to it.
+func (h *Hub) peerFor(ctx context.Context, source string, owner Owner, tried []string) (*replicaConn, error) {
 	replicas, err := h.store.remoteReplicas(ctx, source, owner.Type, owner.ID, h.replicaID, sessionFreshness)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	if len(replicas) == 0 {
-		return nil, "", ErrNotConnected
+	i := slices.IndexFunc(replicas, func(r remoteReplica) bool { return !slices.Contains(tried, r.id) })
+	if i < 0 {
+		return nil, ErrNotConnected
 	}
-	target := replicas[0]
+	target := replicas[i]
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if conn, ok := h.peers[target.address]; ok {
-		return conn, target.id, nil
+		return &replicaConn{id: target.id, conn: conn}, nil
 	}
 	conn, err := grpc.NewClient(target.address, grpc.WithTransportCredentials(credentials.NewTLS(h.clientTLS())))
 	if err != nil {
-		return nil, "", fmt.Errorf("connecting to replica %s: %w", target.address, err)
+		return nil, fmt.Errorf("connecting to replica %s: %w", target.address, err)
 	}
 	h.peers[target.address] = conn
-	return conn, target.id, nil
+	return &replicaConn{id: target.id, conn: conn}, nil
 }
 
 // clientTLS is how a replica dials another: TLS 1.3, the peer verified against this instance's CA under the fixed replica server name, and this replica's own certificate presented.

@@ -137,8 +137,8 @@ func (h *harness) serve(hub *Hub, principal auth.Principal, source string, queri
 	h.serveWith(h.enroller(hub), hub, principal, sessionCredential, source, querier)
 }
 
-// serveWith runs a serving process like serve, with configure applied to its options.
-func (h *harness) serveWith(enroller *Enroller, hub *Hub, principal auth.Principal, credential auth.Credential, source string, querier Querier, configure ...func(*ServeOptions)) {
+// serveWith runs a serving process like serve, with configure applied to its options. What it returns asks the process to stop, and the channel is closed once it has.
+func (h *harness) serveWith(enroller *Enroller, hub *Hub, principal auth.Principal, credential auth.Credential, source string, querier Querier, configure ...func(*ServeOptions)) (stop func(), stopped <-chan struct{}) {
 	h.t.Helper()
 	ctx, cancel := context.WithCancel(h.ctx)
 	done := make(chan struct{})
@@ -154,6 +154,7 @@ func (h *harness) serveWith(enroller *Enroller, hub *Hub, principal auth.Princip
 
 	owner := Owner{Type: string(principal.Type()), ID: principal.ID()}
 	require.Eventually(h.t, func() bool { return hub.localSession(source, owner) != nil }, 5*time.Second, 20*time.Millisecond)
+	return cancel, done
 }
 
 func (h *harness) serveOptions(enroller *Enroller, principal auth.Principal, credential auth.Credential, source string, querier Querier) ServeOptions {

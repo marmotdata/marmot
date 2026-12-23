@@ -35,6 +35,8 @@ const (
 	dialTimeout      = 15 * time.Second
 	maxBackoff       = time.Minute
 	minRenewInterval = 5 * time.Second
+	// takeOverWait is how long a connection goes on taking requests while Marmot has not yet registered the one that replaces it. A Marmot that never says so only makes the change-over that much later.
+	takeOverWait = 10 * time.Second
 )
 
 // LocalSource is a source this process serves, with its real config; that config never leaves the process.
@@ -82,8 +84,10 @@ type ServeOptions struct {
 	SpentIn []string
 	// ApprovedAfter, when set, refuses an approval any of whose approvers gave it before then. It is for a process whose earlier audit log is gone or damaged, so approvals from before could have been spent without a trace.
 	ApprovedAfter time.Time
-	// Drain, when set, is how long tools and queries already running may take to finish once ctx ends. Zero cuts them off.
+	// Drain, when set, is how long tools and queries already running may take to finish once ctx ends, no longer than their connection's certificate lasts. Zero cuts them off.
 	Drain time.Duration
+	// CutOff, when closed, ends Drain at once.
+	CutOff <-chan struct{}
 	// OnConnection, when set, is told when Marmot has registered the process's connection, from when requests reach it, and when the connection is lost.
 	OnConnection func(connected bool)
 	// OnTriggerRefused, when set, is told of a trigger whose parameters the plugin cannot use, which is then left out. Without it such a trigger stops Serve.
@@ -290,6 +294,8 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 	if opts.OnConnection != nil {
 		connected = opts.OnConnection
 	}
+	replaced := newReplacedConns()
+	defer func() { replaced.finish(opts, state.triggers) }()
 	var pinned *pins
 	backoff := time.Second
 	for {
@@ -311,7 +317,7 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 		backoff = time.Second
 		log.Info().Strs("sources", sourceNames(opts.Sources)).Msg("Serving queries")
 
-		if !serveUntilDropped(ctx, opts, state, &pinned, conn, connected) {
+		if !serveUntilDropped(ctx, opts, state, &pinned, conn, replaced, connected) {
 			return nil
 		}
 		connected(false)
@@ -319,7 +325,7 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 }
 
 // serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops (true) or ctx ends (false). A failed renewal keeps the current connection and tries again at half the remaining lifetime.
-func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn, connected func(bool)) bool {
+func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn, replaced *replacedConns, connected func(bool)) bool {
 	registered := conn.registered
 	for {
 		renewIn := max(time.Until(conn.expiresAt)/2, minRenewInterval)
@@ -328,7 +334,7 @@ func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processSta
 			registered = nil
 			connected(true)
 		case <-ctx.Done():
-			conn.finish(opts.Drain, state.triggers)
+			replaced.add(conn, nil)
 			return false
 		case <-conn.mux.CloseChan():
 			log.Warn().Msg("Connection to Marmot closed, reconnecting")
@@ -340,8 +346,8 @@ func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processSta
 				log.Warn().Err(err).Msg("Could not renew certificate, will retry")
 				continue
 			}
-			// The new connection is up before the old one closes, so queries keep flowing; queries already running on the old one finish first.
-			conn.drainAndClose()
+			// The new connection is up before the old one stops taking requests, so they keep flowing; what is already running on the old one finishes there.
+			replaced.add(conn, next.registered)
 			conn, registered = next, next.registered
 		}
 	}
@@ -361,32 +367,98 @@ func (c *servingConn) close() {
 	_ = c.mux.Close()
 }
 
-// finish closes the connection once what is running on it is done, or after drain. No new request is taken meanwhile. The trigger stream is ended first, since it would otherwise stay open for ever.
-func (c *servingConn) finish(drain time.Duration, triggers *triggerDispatcher) {
-	if drain <= 0 {
-		c.close()
-		return
-	}
-	triggers.end()
+// drain takes no more requests and closes the connection once what is running on it is done, once its certificate runs out, when Marmot closes it anyway, or when cut is closed.
+func (c *servingConn) drain(cut <-chan struct{}) {
 	done := make(chan struct{})
 	go func() {
 		c.server.GracefulStop()
 		close(done)
 	}()
+	expired := time.NewTimer(time.Until(c.expiresAt))
+	defer expired.Stop()
 	select {
 	case <-done:
-	case <-time.After(drain):
-		log.Warn().Dur("after", drain).Msg("Something was still running when the time to stop ran out; cutting it off")
+	case <-expired.C:
+		log.Warn().Msg("Something was still running when its connection's certificate ran out; cutting it off")
+	case <-cut:
 	}
 	c.close()
+	<-done
 }
 
-// drainAndClose lets in-flight queries finish before closing, bounded by the certificate's expiry when Marmot closes the connection anyway.
-func (c *servingConn) drainAndClose() {
+// replacedConns are the connections that take no more requests, or soon will not, and stay open for what is running on them.
+type replacedConns struct {
+	wg sync.WaitGroup
+	// stopping is closed when the process stops, and cut when whatever still runs then has had its time.
+	stopping, cut chan struct{}
+}
+
+func newReplacedConns() *replacedConns {
+	return &replacedConns{stopping: make(chan struct{}), cut: make(chan struct{})}
+}
+
+// add drains conn once next is closed, which says Marmot knows the connection that replaces it and has no need of this one for anything new. A nil next is a connection that nothing replaces.
+func (r *replacedConns) add(conn *servingConn, next <-chan struct{}) {
+	r.wg.Add(1)
 	go func() {
-		c.server.GracefulStop()
-		_ = c.mux.Close()
+		defer r.wg.Done()
+		if next != nil {
+			wait := time.NewTimer(takeOverWait)
+			defer wait.Stop()
+			select {
+			case <-next:
+			case <-wait.C:
+			case <-conn.mux.CloseChan():
+			case <-r.stopping:
+			}
+		}
+		conn.drain(r.cut)
 	}()
+}
+
+// finish waits for every connection to close, giving what is running opts.Drain. The trigger stream is ended first, since it would otherwise stay open for ever.
+func (r *replacedConns) finish(opts ServeOptions, triggers *triggerDispatcher) {
+	triggers.end()
+	close(r.stopping)
+	done := make(chan struct{})
+	go func() {
+		r.wg.Wait()
+		close(done)
+	}()
+	if opts.Drain > 0 {
+		limit := time.NewTimer(opts.Drain)
+		defer limit.Stop()
+		select {
+		case <-done:
+		case <-opts.CutOff:
+			log.Warn().Msg("Something was still running when it was told to stop at once; cutting it off")
+		case <-limit.C:
+			log.Warn().Dur("after", opts.Drain).Msg("Something was still running when the time to stop ran out; cutting it off")
+		}
+	}
+	close(r.cut)
+	<-done
+}
+
+// muxListener accepts the streams Marmot opens on one connection. gRPC closes its listener before it lets running calls finish, and those calls are streams of the same connection, so closing this only tells Marmot to open no more of them.
+type muxListener struct {
+	*yamux.Session
+	accepting context.Context
+	stop      context.CancelFunc
+}
+
+func newMuxListener(mux *yamux.Session) *muxListener {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &muxListener{Session: mux, accepting: ctx, stop: cancel}
+}
+
+func (l *muxListener) Accept() (net.Conn, error) {
+	return l.AcceptStreamWithContext(l.accepting)
+}
+
+func (l *muxListener) Close() error {
+	l.stop()
+	return l.GoAway()
 }
 
 // connect enrols a fresh key and opens a mutual TLS connection to Marmot with it.
@@ -472,7 +544,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		approvedAfter: opts.ApprovedAfter,
 		registered:    sync.OnceFunc(func() { close(registered) }),
 	})
-	go func() { _ = server.Serve(mux) }()
+	go func() { _ = server.Serve(newMuxListener(mux)) }()
 
 	return &servingConn{mux: mux, server: server, expiresAt: res.ExpiresAt, registered: registered}, nil
 }

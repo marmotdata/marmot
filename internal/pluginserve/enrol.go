@@ -16,6 +16,9 @@ import (
 // CertLifetime is how long a serving process's certificate lasts. The process enrols again at half-life with its Marmot credential, so once that credential is revoked the process is cut off within one lifetime; deactivating its principal or removing its serve permission cuts it off at the next sweep.
 const CertLifetime = 10 * time.Minute
 
+// ToolTimeout is the longest Marmot waits for one tool to plan or run. A connection that a renewal has replaced lasts at least half of CertLifetime more, which must be no shorter.
+const ToolTimeout = 2 * time.Minute
+
 const maxSourcesPerEnrolment = 100
 
 var (

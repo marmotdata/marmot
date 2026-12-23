@@ -71,6 +71,8 @@ type fakePluginTools struct {
 	executes []pluginsdk.ToolRequest
 	// fail makes ExecuteTool fail after the gate, as a plugin whose target moved on would.
 	fail error
+	// during, when set, runs in the middle of every plan and execute, as slow work of the plugin's would.
+	during func(ctx context.Context, tool string)
 }
 
 func newFakePluginTools() *fakePluginTools {
@@ -81,12 +83,15 @@ func (f *fakePluginTools) ToolManifest(context.Context, string) ([]pluginsdk.Too
 	return f.specs, nil
 }
 
-func (f *fakePluginTools) PlanTool(_ context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolPlan, error) {
+func (f *fakePluginTools) PlanTool(ctx context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolPlan, error) {
 	if err := gate(f.specs); err != nil {
 		return nil, err
 	}
 	if _, err := pluginsdk.CheckToolRequest(f.specs, req, false); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if f.during != nil {
+		f.during(ctx, req.Tool)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -98,12 +103,15 @@ func (f *fakePluginTools) PlanTool(_ context.Context, _ string, _ map[string]any
 	}, nil
 }
 
-func (f *fakePluginTools) ExecuteTool(_ context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolResult, error) {
+func (f *fakePluginTools) ExecuteTool(ctx context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolResult, error) {
 	if err := gate(f.specs); err != nil {
 		return nil, err
 	}
 	if _, err := pluginsdk.CheckToolRequest(f.specs, req, true); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if f.during != nil {
+		f.during(ctx, req.Tool)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -140,6 +148,10 @@ func (f *fakePluginTools) calls() (plans, executes int) {
 
 // toolServer is one serving process with tools configured, and what a test needs to drive it.
 type toolServer struct {
+	// stop asks the process to stop, and stopped is closed once it has.
+	stop    func()
+	stopped <-chan struct{}
+
 	source    string
 	principal auth.Principal
 	runner    *fakePluginTools
@@ -156,6 +168,12 @@ func (h *harness) serveTools(hub *Hub, allow bool, policy string) *toolServer {
 // serveToolsWith is serveTools for a plugin whose manifest is specs.
 func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pluginsdk.ToolSpec, more ...func(*ServeOptions)) *toolServer {
 	h.t.Helper()
+	return h.serveToolsFrom(h.enroller(hub), hub, policy, specs, append([]func(*ServeOptions){func(o *ServeOptions) { o.AllowTools = allow }}, more...)...)
+}
+
+// serveToolsFrom is serveToolsWith on enrolments from enroller, with tools allowed.
+func (h *harness) serveToolsFrom(enroller *Enroller, hub *Hub, policy string, specs []pluginsdk.ToolSpec, more ...func(*ServeOptions)) *toolServer {
+	h.t.Helper()
 	a := &toolServer{source: newSourceName(), principal: servePrincipal(), runner: newFakePluginTools()}
 	a.runner.specs = specs
 	a.auditPath = filepath.Join(h.t.TempDir(), "audit.log")
@@ -168,8 +186,8 @@ func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pl
 		p, err = LoadPolicy(writePolicy(h.t, strings.ReplaceAll(policy, "SOURCE", a.source)))
 		require.NoError(h.t, err)
 	}
-	h.serveWith(h.enroller(hub), hub, a.principal, sessionCredential, a.source, &fakeQuerier{rows: 1}, func(o *ServeOptions) {
-		o.AllowTools, o.PluginTools, o.Policy, o.AuditLog = allow, a.runner, p, a.audit
+	a.stop, a.stopped = h.serveWith(enroller, hub, a.principal, sessionCredential, a.source, &fakeQuerier{rows: 1}, func(o *ServeOptions) {
+		o.AllowTools, o.PluginTools, o.Policy, o.AuditLog = true, a.runner, p, a.audit
 		for _, f := range more {
 			f(o)
 		}

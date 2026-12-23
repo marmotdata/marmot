@@ -30,7 +30,7 @@ const (
 	// maxReadOutput bounds what a read returns to its caller.
 	maxReadOutput = 16 * 1024
 	// executeTimeout bounds one execute, and finishTimeout recording how it ended, which has a limit of its own so an execute that used all of its time is still recorded.
-	executeTimeout = 2 * time.Minute
+	executeTimeout = pluginserve.ToolTimeout
 	finishTimeout  = 30 * time.Second
 	// executingStale is how long an action may sit executing before it is closed as outcome unknown: the replica that sent it went away.
 	executingStale = 10 * time.Minute
