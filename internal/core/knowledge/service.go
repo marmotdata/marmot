@@ -150,8 +150,14 @@ func (s *service) Check(ctx context.Context, kindID string, in SaveInput) error 
 	return err
 }
 
-// recordOf is what saving in would write, checked. assetID is empty for an entry that is not made yet.
-func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveInput) (*record, error) {
+// CheckInput is Check for what can be told from the entry alone, without looking up the assets it names.
+func CheckInput(k Kind, in SaveInput) error {
+	_, err := recordFrom(k, "", in)
+	return err
+}
+
+// recordFrom is what saving in would write, but for whether the assets it names exist. assetID is empty for an entry that is not made yet.
+func recordFrom(k Kind, assetID string, in SaveInput) (*record, error) {
 	status, ok := k.status(in.Status)
 	if !ok {
 		values := make([]string, len(k.Statuses))
@@ -182,7 +188,7 @@ func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveI
 		supersedes = &id
 	}
 
-	links, err := s.cleanLinks(ctx, assetID, in.Links)
+	links, err := cleanLinks(assetID, in.Links)
 	if err != nil {
 		return nil, err
 	}
@@ -190,21 +196,7 @@ func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveI
 	if err != nil {
 		return nil, err
 	}
-	if supersedes != nil {
-		found, err := s.repo.AssetTypes(ctx, []string{*supersedes})
-		if err != nil {
-			return nil, err
-		}
-		t, ok := found[*supersedes]
-		if !ok {
-			return nil, invalid("no asset has the id %q", *supersedes)
-		}
-		if other, _ := KindOfType(t); other.ID != k.ID {
-			return nil, invalid("a %s can only replace another %s", strings.ToLower(k.Label), strings.ToLower(k.Label))
-		}
-	}
-
-	rec := &record{
+	return &record{
 		kind:          k.ID,
 		status:        status.Value,
 		fields:        fields,
@@ -213,9 +205,45 @@ func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveI
 		supersedes:    supersedes,
 		links:         links,
 		rules:         rules,
+	}, nil
+}
+
+// recordOf is recordFrom with the assets it names looked up.
+func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveInput) (*record, error) {
+	rec, err := recordFrom(k, assetID, in)
+	if err != nil {
+		return nil, err
 	}
-	if supersedes != nil && stateOn(k, status.Value, effectiveFrom, s.now()) == StateCurrent {
-		rec.retire = supersedes
+	if rec.links != nil && len(*rec.links) > 0 {
+		ids := make([]string, 0, len(*rec.links))
+		for _, l := range *rec.links {
+			ids = append(ids, l.target)
+		}
+		found, err := s.repo.AssetTypes(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if _, ok := found[id]; !ok {
+				return nil, invalid("no asset has the id %q", id)
+			}
+		}
+	}
+	if rec.supersedes != nil {
+		found, err := s.repo.AssetTypes(ctx, []string{*rec.supersedes})
+		if err != nil {
+			return nil, err
+		}
+		t, ok := found[*rec.supersedes]
+		if !ok {
+			return nil, invalid("no asset has the id %q", *rec.supersedes)
+		}
+		if other, _ := KindOfType(t); other.ID != k.ID {
+			return nil, invalid("a %s can only replace another %s", strings.ToLower(k.Label), strings.ToLower(k.Label))
+		}
+		if stateOn(k, rec.status, rec.effectiveFrom, s.now()) == StateCurrent {
+			rec.retire = rec.supersedes
+		}
 	}
 	return rec, nil
 }
@@ -397,7 +425,7 @@ func clampLimit(n int) int {
 }
 
 // cleanLinks checks and de-duplicates links. Nil leaves the entry's links as they are.
-func (s *service) cleanLinks(ctx context.Context, assetID string, in *[]LinkInput) (*[]linkKey, error) {
+func cleanLinks(assetID string, in *[]LinkInput) (*[]linkKey, error) {
 	if in == nil {
 		return nil, nil
 	}
@@ -406,7 +434,6 @@ func (s *service) cleanLinks(ctx context.Context, assetID string, in *[]LinkInpu
 	}
 	seen := map[linkKey]bool{}
 	out := make([]linkKey, 0, len(*in))
-	ids := make([]string, 0, len(*in))
 	for _, l := range *in {
 		rel := strings.TrimSpace(l.Relation)
 		if rel == "" {
@@ -425,18 +452,6 @@ func (s *service) cleanLinks(ctx context.Context, assetID string, in *[]LinkInpu
 		}
 		seen[key] = true
 		out = append(out, key)
-		ids = append(ids, id)
-	}
-	if len(ids) > 0 {
-		found, err := s.repo.AssetTypes(ctx, ids)
-		if err != nil {
-			return nil, err
-		}
-		for _, id := range ids {
-			if _, ok := found[id]; !ok {
-				return nil, invalid("no asset has the id %q", id)
-			}
-		}
 	}
 	return &out, nil
 }

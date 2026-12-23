@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -78,7 +77,7 @@ func invalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", knowledge.ErrInvalid, fmt.Sprintf(format, args...))
 }
 
-// Prepare tidies an entry and checks what can be told from it alone: its kind, title, text, status, fields and owners. Create does so itself.
+// Prepare tidies an entry and checks what can be told from it alone: everything but whether the assets and team it names exist. Create does so itself.
 func (in *CreateInput) Prepare() (knowledge.Kind, error) {
 	k, ok := knowledge.KindByID(in.Kind)
 	if !ok {
@@ -107,11 +106,13 @@ func (in *CreateInput) Prepare() (knowledge.Kind, error) {
 			}
 		}
 	}
-	if !slices.ContainsFunc(k.Statuses, func(s knowledge.Status) bool { return s.Value == in.Status }) {
-		return k, invalid("status must be one of %s", statuses(k))
+	return k, knowledge.CheckInput(k, in.save())
+}
+
+func (in *CreateInput) save() knowledge.SaveInput {
+	return knowledge.SaveInput{
+		Status: in.Status, Fields: in.Fields, EffectiveFrom: in.EffectiveFrom, ReviewBy: in.ReviewBy, Supersedes: in.Supersedes, Links: &in.Links, Rules: &in.Rules,
 	}
-	_, err := knowledge.CheckFields(k, in.Status, in.Fields)
-	return k, err
 }
 
 func kindIDs() string {
@@ -120,14 +121,6 @@ func kindIDs() string {
 		ids = append(ids, k.ID)
 	}
 	return strings.Join(ids, ", ")
-}
-
-func statuses(k knowledge.Kind) string {
-	values := make([]string, 0, len(k.Statuses))
-	for _, s := range k.Statuses {
-		values = append(values, s.Value)
-	}
-	return strings.Join(values, ", ")
 }
 
 // MRN is the MRN an entry of a kind with a title has.
@@ -141,10 +134,7 @@ func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput
 	if err != nil {
 		return nil, err
 	}
-	save := knowledge.SaveInput{
-		Status: in.Status, Fields: in.Fields, EffectiveFrom: in.EffectiveFrom, ReviewBy: in.ReviewBy, Supersedes: in.Supersedes, Links: &in.Links, Rules: &in.Rules,
-	}
-	if err := s.entries.Check(ctx, k.ID, save); err != nil {
+	if err := s.entries.Check(ctx, k.ID, in.save()); err != nil {
 		return nil, err
 	}
 	var author *string
@@ -171,7 +161,7 @@ func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput
 	if err != nil {
 		return nil, fmt.Errorf("creating the entry's asset: %w", err)
 	}
-	entry, err := s.fill(ctx, made, in, save, owners, who.DisplayName(), author)
+	entry, err := s.fill(ctx, made, in, owners, who.DisplayName(), author)
 	if err != nil {
 		undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 		defer cancel()
@@ -185,7 +175,7 @@ func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput
 }
 
 // fill gives an entry's new asset everything else it is made of. Its record comes last, since saving it may mark another entry superseded.
-func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, save knowledge.SaveInput, owners []Owner, by string, author *string) (*knowledge.Entry, error) {
+func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, owners []Owner, by string, author *string) (*knowledge.Entry, error) {
 	if in.Summary != "" {
 		if _, err := s.assets.Update(ctx, made.ID, asset.UpdateInput{UserDescription: &in.Summary, SkipNotification: true}); err != nil {
 			return nil, fmt.Errorf("setting the entry's summary: %w", err)
@@ -207,7 +197,7 @@ func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, s
 	if _, err := s.pages.CreatePage(ctx, docs.EntityTypeAsset, *made.MRN, docs.CreatePageInput{Title: in.Title, Content: &in.Content}, author); err != nil {
 		return nil, fmt.Errorf("saving the entry's text: %w", err)
 	}
-	return s.entries.Save(ctx, made.ID, save, by)
+	return s.entries.Save(ctx, made.ID, in.save(), by)
 }
 
 func (s *Service) clearPages(ctx context.Context, mrn string) error {
