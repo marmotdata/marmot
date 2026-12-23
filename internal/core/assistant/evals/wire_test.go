@@ -120,7 +120,7 @@ func (c connected) MayHave(context.Context, string, sensitivity.Held) bool { ret
 func newAssistant(db *pgxpool.Pool, model llm.ChatModel, api modelAPI, address, token string, handler http.Handler) *assistant.Service {
 	catalogue := instance{address, token}
 	conn := modelconn.Resolved{Model: model, Connection: modelconn.Connection{ID: "eval", Name: api.Model, ContextTokens: api.Context}}
-	svc := assistant.New(db, connected{conn, sensitivity.NewClassifier(sensitivity.NewLookup(catalogue, catalogue))}, assistant.Config{BaseURL: address})
+	svc := assistant.New(db, connected{conn, sensitivity.NewClassifier(sensitivity.NewLookup(catalogue, catalogue, nil))}, assistant.Config{BaseURL: address})
 	svc.SetAPI(handler)
 	svc.SetQueryLog(catalogue)
 	return svc.WithTools(assistant.JoinTools(assistant.ToolSet{Name: "agents", Tools: agentDrafts{tasksAPI.NewHandler(&tasks.Service{}, nil, nil, nil, nil, nil).AssistantTools()}}))
