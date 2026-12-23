@@ -25,6 +25,9 @@ type TaskDraftCurrent struct {
 	// name
 	Name string `json:"name,omitempty"`
 
+	// Prompt is the instructions as they were before the person changed them. What the change does not speak of, such as when the task runs, stays as it is.
+	Prompt string `json:"prompt,omitempty"`
+
 	// trigger
 	Trigger *TaskTrigger `json:"trigger,omitempty"`
 }

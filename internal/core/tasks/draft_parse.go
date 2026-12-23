@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -97,6 +98,9 @@ func looseItems(raw json.RawMessage) []json.RawMessage {
 	return []json.RawMessage{raw}
 }
 
+// textKeys are the fields of an object that hold what it is about, where text was asked for.
+var textKeys = []string{"name", "event", "event_name", "id", "text", "step", "title", "value", "description", "label"}
+
 // looseText reads text: a string, a number or true and false as written, or a list of them joined by sep.
 func looseText(raw json.RawMessage, sep string) string {
 	raw = bytes.TrimSpace(raw)
@@ -120,7 +124,19 @@ func looseText(raw json.RawMessage, sep string) string {
 			}
 		}
 		return strings.Join(parts, sep)
-	case '{', 'n':
+	case '{':
+		// {"name": "webhook.received"} where a name was asked for
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(raw, &obj) != nil {
+			return ""
+		}
+		for _, key := range textKeys {
+			if v := bytes.TrimSpace(obj[key]); len(v) > 0 && v[0] == '"' {
+				return looseText(v, sep)
+			}
+		}
+		return ""
+	case 'n':
 		return ""
 	default:
 		return string(raw)
@@ -185,7 +201,7 @@ func looseBool(raw json.RawMessage) bool {
 }
 
 // looseWhen reads when a task runs: an object, or only its type, or a cron expression on its own.
-func looseWhen(raw json.RawMessage) proposedWhen {
+func looseWhen(raw json.RawMessage) (w proposedWhen) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) > 0 && raw[0] == '"' {
 		text := strings.TrimSpace(looseText(raw, " "))
@@ -203,26 +219,35 @@ func looseWhen(raw json.RawMessage) proposedWhen {
 	if err != nil {
 		return proposedWhen{}
 	}
-	w := proposedWhen{
+	if inner := bytes.TrimSpace(obj["schedule"]); len(inner) > 0 && inner[0] == '{' {
+		// {"schedule": {"cron": "0 8 * * *"}}
+		if w := looseWhen(inner); w.Type != "" {
+			w.Summary = cmp.Or(looseText(obj["summary"], " "), w.Summary)
+			return w
+		}
+	}
+	w = proposedWhen{
 		Type:    strings.ToLower(strings.TrimSpace(looseText(obj["type"], ""))),
 		Cron:    looseText(obj["cron"], " "),
-		RunAt:   looseText(obj["run_at"], ""),
+		RunAt:   cmp.Or(looseText(obj["run_at"], ""), looseText(obj["at"], "")),
 		Summary: looseText(obj["summary"], " "),
 	}
 	if ev := bytes.TrimSpace(obj["event"]); len(ev) > 0 && string(ev) != "null" {
 		w.Event = looseEvent(ev)
-	} else if obj["source_kind"] != nil || obj["events"] != nil {
+	} else if obj["source_kind"] != nil || obj["events"] != nil || obj["event_name"] != nil {
 		// The event's fields written into when itself
 		w.Event = looseEvent(raw)
 	}
 	if w.Cron == "" {
 		// {"schedule": "30 18 * * *"}, or {"type": "cron", ...}
-		w.Cron = cmp.Or(looseText(obj["schedule"], " "), looseText(obj["cron_expression"], " "))
+		w.Cron = cmp.Or(looseText(obj["schedule"], " "), looseText(obj["cron_expression"], " "), looseText(obj["expression"], " "))
 	}
-	if w.Type == "cron" {
-		w.Type = TriggerSchedule
+	// A cron, a time or an event says which it is where the type does not
+	if !slices.Contains([]string{TriggerManual, TriggerSchedule, TriggerOnce, TriggerEvent}, w.Type) {
+		written := w.Type
+		w.Type = ""
+		defer func() { w.Type = cmp.Or(w.Type, written) }()
 	}
-	// A cron, a time or an event with no type says which it is
 	if w.Type == "" {
 		switch {
 		case strings.TrimSpace(w.Cron) != "":
@@ -253,39 +278,64 @@ func proposalInText(text string) (json.RawMessage, bool) {
 	return json.RawMessage(t), true
 }
 
-// looseEvent reads an event trigger: as written when it fits, or else its main fields one by one.
+// looseEvent reads an event trigger, or the name of an event alone: as written where it fits, and otherwise each main field under the names models give it.
 func looseEvent(raw json.RawMessage) *EventTrigger {
-	var on EventTrigger
-	if json.Unmarshal(raw, &on) == nil {
-		return &on
+	raw = bytes.TrimSpace(raw)
+	if len(raw) > 0 && raw[0] == '"' || len(raw) > 0 && raw[0] == '[' {
+		if events := looseList(raw); len(events) > 0 && !strings.HasPrefix(events[0], "{") {
+			return &EventTrigger{Events: events}
+		}
 	}
 	obj, err := looseObject(raw)
 	if err != nil {
 		return nil
 	}
-	on = EventTrigger{
-		SourceKind: strings.TrimSpace(looseText(obj["source_kind"], "")),
-		Plugin:     strings.TrimSpace(looseText(obj["plugin"], "")),
-		Events:     looseList(obj["events"]),
-		Sources:    looseList(obj["sources"]),
+	text := func(keys ...string) string {
+		for _, k := range keys {
+			if t := strings.TrimSpace(looseText(obj[k], "")); t != "" {
+				return t
+			}
+		}
+		return ""
 	}
-	_ = json.Unmarshal(obj["filter"], &on.Filter)
+	list := func(keys ...string) []string {
+		for _, k := range keys {
+			if l := looseList(obj[k]); len(l) > 0 {
+				return l
+			}
+		}
+		return nil
+	}
+	var on EventTrigger
+	if json.Unmarshal(raw, &on) != nil {
+		on = EventTrigger{}
+		_ = json.Unmarshal(obj["filter"], &on.Filter)
+	}
+	on.SourceKind = text("source_kind", "kind")
+	on.Plugin = text("plugin")
+	on.Events = list("events", "event", "event_name", "name")
+	on.Sources = list("sources", "source", "source_name")
 	return &on
 }
 
 // looseTool reads one proposed tool. Approvers may be names alone, and a limit's values one value alone.
 func looseTool(raw json.RawMessage) (proposedTool, bool) {
+	if raw = bytes.TrimSpace(raw); len(raw) > 0 && raw[0] == '"' {
+		// "airflow/pause_dag" on its own
+		src, action, ok := strings.Cut(looseText(raw, ""), "/")
+		return proposedTool{Source: strings.TrimSpace(src), Action: strings.TrimSpace(action)}, ok
+	}
 	obj, err := looseObject(raw)
 	if err != nil {
 		return proposedTool{}, false
 	}
 	t := proposedTool{
 		Source:          strings.TrimSpace(looseText(obj["source"], "")),
-		Action:          strings.TrimSpace(cmp.Or(looseText(obj["action"], ""), looseText(obj["tool"], ""))),
+		Action:          strings.TrimSpace(cmp.Or(looseText(obj["action"], ""), looseText(obj["tool"], ""), looseText(obj["name"], ""))),
 		Reason:          looseText(obj["reason"], " "),
 		Approvals:       looseInt(obj["approvals"]),
 		NoApproval:      looseBool(obj["no_approval"]),
-		DeliversResults: looseBool(obj["delivers_results"]),
+		DeliversResults: looseBool(obj["delivers_results"]) || looseBool(obj["deliver_results"]),
 	}
 	// source/action written as one
 	if t.Source == "" {

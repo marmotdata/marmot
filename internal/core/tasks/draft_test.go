@@ -388,7 +388,7 @@ func TestDraftFailuresAndRateLimit(t *testing.T) {
 	if d, err := a.svc.Draft(ctx, a.alice, DraftInput{Description: "Check the workloads every day at 09:00"}); err != nil || len(d.Dropped) != 1 {
 		t.Fatalf("it comes back with what is left as a note: %+v %v", d, err)
 	}
-	if _, err := a.svc.Draft(ctx, a.alice, DraftInput{Description: "Count orders"}); !errors.Is(err, ErrDraftFailed) {
+	if _, err := a.svc.Draft(ctx, a.alice, DraftInput{Description: "Count orders"}); !errors.Is(err, ErrDraftModel) {
 		t.Fatalf("a model that stops answering fails the draft: %v", err)
 	}
 	if _, err := a.svc.Draft(ctx, a.alice, DraftInput{Description: " "}); err == nil {

@@ -3,6 +3,7 @@ package tasks
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -87,7 +88,13 @@ func (c *draftCatalogue) personSaid(value string) bool {
 
 // review checks a proposal as a save would and against the person's words.
 func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p proposedTask, description string) reviewedDraft {
+	if c.keep != nil {
+		p = c.keep.proposal(c, p)
+	}
 	d := c.check(p, description)
+	if c.keep != nil {
+		c.keep.draft(d)
+	}
 	if err := s.dropStrangers(ctx, actor, d); err != nil {
 		log.Debug().Err(err).Msg("Drafting a task: checking who may be named to approve failed")
 	}
@@ -157,11 +164,31 @@ func draftField(field string, bound []DraftAction) (string, bool) {
 
 // --- checks against the person's words ---
 
-// draftDestinations are where people ask results to go, by the plugin that posts there.
-var draftDestinations = []struct {
+// happens are the words people use for something that starts an agent.
+const happens = `fails?|failed|fires?|breaks?|changes?|appears?|crash(?:es|loops?)?|goes down|is down|is unhealthy|finishes|completes|calls|arrives|comes in|turns up|shows up|is (?:created|added|deleted|removed|dropped)`
+
+// settles finds instructions to report that something cannot be known, but for what to do if it turns out so.
+func settles(prompt string) string {
+	for _, sentence := range strings.FieldsFunc(prompt, func(r rune) bool { return r == '.' || r == '\n' || r == ';' }) {
+		if m := settleWords.FindString(sentence); m != "" && !conditional.MatchString(sentence) {
+			return m
+		}
+	}
+	return ""
+}
+
+// kept reports whether a tool is one the task had already.
+func (c *draftCatalogue) kept(b ActionBinding) bool {
+	return c.keep != nil && slices.ContainsFunc(c.keep.current.Actions, func(o ActionBinding) bool { return o.Source == b.Source && o.Action == b.Action })
+}
+
+type draftDestination struct {
 	plugin, name string
 	words        []string
-}{
+}
+
+// draftDestinations are where people ask results to go, by the plugin that posts there.
+var draftDestinations = []draftDestination{
 	{"discord", "Discord", []string{"discord"}},
 	{"slack", "Slack", []string{"slack"}},
 	{"teams", "Microsoft Teams", []string{"microsoft teams", "ms teams"}},
@@ -173,8 +200,11 @@ var (
 	channelPattern = regexp.MustCompile(`(?:^|[\s(,])#([a-z][a-z0-9_-]{1,79})`)
 	clockPattern   = regexp.MustCompile(`\b([01]?\d|2[0-3]):([0-5]\d)\b`)
 	ampmPattern    = regexp.MustCompile(`\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s?(am|pm|a\.m\.|p\.m\.)`)
-	eventWords     = regexp.MustCompile(`\b(whenever|as soon as|every time|each time|when (?:a|an|any|the) [a-z -]{0,40}(?:fails?|failed|fires?|breaks?|changes?|appears?|crash(?:es|loops?)?|goes down|is down|is unhealthy|finishes|completes))\b`)
-	scheduleWords  = regexp.MustCompile(`\b(every (?:day|morning|evening|night|week|weekday|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|daily|weekly|hourly|nightly|each (?:day|morning|evening|week))\b`)
+	eventWords     = regexp.MustCompile(`\b(whenever|as soon as|every time|each time|when (?:a|an|any|the|our|my|new|one|some) [a-z -]{0,40}(?:` + happens + `))\b|(?:^|[.\n] *)if (?:a|an|any|the|our|my) [a-z -]{0,40}(?:` + happens + `)\b`)
+	scheduleWords  = regexp.MustCompile(`\b(?:(?:every|each) (?:other |single |few |second |\d{1,3} |two |three |four |six |ten |fifteen |thirty )?(?:minute|hour|day|morning|afternoon|evening|night|week|weekday|weekend|month|quarter|` + strings.Join(weekdayNames, "|") + `)s?|daily|weekly|hourly|nightly|monthly|(?:once|twice) (?:a|an|per|every) (?:hour|day|week|month)|on (?:weekday|weekend|` + strings.Join(weekdayNames, "|") + `)s|(?:first|last|\d{1,2}(?:st|nd|rd|th))(?: day)? of (?:the|each|every) month)\b`)
+	postWords      = regexp.MustCompile(`\b(?:post|send|message|share|publish|channel|chat|notify)\w*\b|#[a-z]`)
+	settleWords    = regexp.MustCompile(`(?i)\b(?:say|state|note|record|report|mention|explain|include|tell)\b[^.\n]{0,80}\b(?:can ?not|can't|could not|couldn't|unknown|not available|unavailable)\b`)
+	conditional    = regexp.MustCompile(`(?i)\b(?:if|when|where|whenever|unless|any|anything|whatever)\b`)
 	negation       = regexp.MustCompile(`\b(not|never|don't|dont|do not|without|no)\s+(?:\w+\s+){0,2}$`)
 	weekdayNames   = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
 )
@@ -189,7 +219,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	add := func(code, fix, format string, args ...any) {
 		out = append(out, draftIssue{
 			Code: code, Note: sanitizeLine(truncate(fmt.Sprintf(format, args...), draftNoteRunes)),
-			Fix: sanitizeLine(truncate(fix, draftNoteRunes)),
+			Fix: sanitizeLine(truncate(fix, draftFixRunes)),
 		})
 	}
 	had := func(prefix string) bool {
@@ -210,7 +240,9 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			continue
 		}
 		onPlugin := func(_, plugin string) bool { return plugin == dest.plugin }
-		writes := c.writesOn(func(_ string, t draftTool) bool { return t.plugin == dest.plugin })
+		writes := c.writesOn(func(_ string, t draftTool) bool {
+			return t.plugin == dest.plugin && sendsWords.MatchString(t.spec.Name)
+		})
 		switch {
 		case len(writes) == 0:
 			add("destination_unavailable", "",
@@ -239,7 +271,8 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	// A source the person named is one the task uses
 	for _, src := range c.Sources {
 		name := strings.ToLower(src.Name)
-		if len([]rune(name)) < 4 || !containsWord(said, name) || boundOn(func(s, _ string) bool { return s == src.Name }) ||
+		// One that can be queried needs no tool of its own
+		if len([]rune(name)) < 4 || !containsWord(said, name) || slices.Contains(c.CanQuery, src.Name) || boundOn(func(s, _ string) bool { return s == src.Name }) ||
 			(d.Trigger.On != nil && slices.ContainsFunc(d.Trigger.On.Sources, func(s string) bool { return strings.EqualFold(s, src.Name) })) {
 			continue
 		}
@@ -247,24 +280,50 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			"The description mentions %s, but the draft uses nothing from it.", src.Name)
 	}
 
+	// A read that is off makes the agent wait, where it could have queried the source instead
+	for _, a := range d.Reads {
+		b := a.Binding
+		if c.tools[toolKey(b.Source, b.Action)].off && slices.Contains(c.CanQuery, b.Source) && !c.kept(b) {
+			add("read_switched_off", fmt.Sprintf("%s on %s is switched off, so the task would do nothing until someone switches it on, and it can already run SQL on %s. Take %s out and have the instructions query %s for what was asked, unless only that tool has the answer.", b.Action, b.Source, b.Source, b.Action, b.Source), "")
+		}
+	}
+
+	// A post somewhere nobody asked for: the result reaches the person without it
+	for _, a := range d.Writes {
+		sends := a.DeliversResults || (sendsWords.MatchString(a.Binding.Action) && slices.ContainsFunc(draftDestinations, func(d draftDestination) bool { return d.plugin == a.Plugin }))
+		if sends && !postWords.MatchString(said) && !containsWord(said, a.Plugin) && !containsWord(said, strings.ToLower(a.Binding.Source)) && !c.kept(a.Binding) {
+			add("delivery_unasked", fmt.Sprintf("The description does not ask to post anywhere, and the person gets the result without it: take %s out of tools, and out of the instructions, steps and questions.", a.Binding.Action),
+				"The draft posts to %s, which the description does not ask for.", a.Binding.Source)
+		}
+	}
+
+	// Instructions that settle for no answer, where the agent can look
+	if m := settles(d.Prompt); m != "" && len(c.CanQuery) > 0 {
+		add("settles", fmt.Sprintf("The instructions say %q, but the agent can query %s, search the catalog with its owners and read knowledge and pipeline runs. Say where to look instead.", m, strings.Join(c.CanQuery, ", ")), "")
+	}
+
+	if estimateWords.MatchString(d.Prompt) && !estimateWords.MatchString(said) && len(c.CanQuery) > 0 {
+		add("estimates", fmt.Sprintf("The instructions ask for an estimate, which the person did not: have them get the exact number with a query on %s.", strings.Join(c.CanQuery, " or ")), "")
+	}
+
 	// When it runs: an event, a schedule, and the time and days named
 	manual := d.Trigger.Type == TriggerManual
-	event := eventWords.FindString(said)
+	event := eventWords.FindString(askedWords.ReplaceAllString(said, " "))
 	when := had("when_") || had("alerts_")
 	switch {
-	case when:
+	case when, c.keep != nil && !c.keep.when:
 	case manual && event != "":
 		if len(c.Events) == 0 {
 			add("event_unavailable", "", "The description says it starts %q, but nothing here can start an agent when something happens, so it runs when asked.", event)
 		} else {
-			add("event_missing", fmt.Sprintf("The description says it starts %q, but the draft runs only when asked: set when.type to event, with when.event built from the matching event in the catalogue.", event),
-				"The description says it starts %q, but the draft runs when asked.", event)
+			add("event_missing", fmt.Sprintf("The description says it starts %q, but the draft runs only when asked: set when to the matching event in the catalogue, written like %s. If only a person starts it, leave it as it is.", event, c.eventExample()),
+				"The description says it starts %q, but the draft has no event for it, so it runs only when someone runs it. Set it under When.", event)
 		}
 	case manual && (len(clockTimes(said)) > 0 || scheduleWords.MatchString(said)):
-		add("schedule_missing", "The description says when it runs, but the draft has no when.type, so it runs only when asked: set when.type to schedule with when.cron, or to once with when.run_at.",
-			"The description says when it runs, but the draft runs when asked.")
+		add("schedule_missing", "The description says when it runs, but the draft has no when.type, so it runs only when asked: set when to its schedule, written like {\"type\":\"schedule\",\"cron\":\"0 8 * * *\"}, or for one time like {\"type\":\"once\",\"run_at\":\"2027-01-31T08:00\"}.",
+			"The description says when it runs, but the draft has no schedule for it, so it runs only when someone runs it. Set it under When.")
 	}
-	if !when {
+	if !when && (c.keep == nil || c.keep.when) {
 		out = append(out, c.timeIssues(p.When, d.Trigger, said)...)
 	}
 
@@ -291,10 +350,40 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			slices.ContainsFunc(bound, func(a DraftAction) bool { return a.Binding.Action == name }) {
 			continue
 		}
-		add("tool_unbound", fmt.Sprintf("The instructions use %s, but it is not bound: bind it, or take it out of the instructions.", name),
+		add("tool_unbound", fmt.Sprintf("The instructions use %s, but it is not bound: add {\"source\":%q,\"action\":%q} to tools, or take it out of the instructions.", name, strings.SplitN(key, "\x00", 2)[0], name),
 			"The instructions use %s, which the agent is not given.", name)
 	}
 	return dedupeIssues(out)
+}
+
+// estimateWords matches instructions that make do with a rough number.
+var estimateWords = regexp.MustCompile(`(?i)\b(?:estimat(?:e|es|ed|ing|ion)|approximate(?:ly)?)\b`)
+
+// askedWords matches words for a run that a person starts, which wait for no event.
+var askedWords = regexp.MustCompile(`\b(?:whenever|when|every time|each time|as soon as|if) (?:i|we|you|someone|somebody|anyone) (?:asks?|says?|tells?|wants?|needs?|runs?|starts?|press(?:es)?|clicks?)\b`)
+
+// sendsWords matches the name of a tool that posts something somewhere, whether or not the model marked it as delivering the result.
+var sendsWords = regexp.MustCompile(`^(post|send)_`)
+
+// eventExample is a trigger as it is written, on the catalogue's event that shares most words with what the person said.
+func (c *draftCatalogue) eventExample() string {
+	said := telling(c.said)
+	best, example := -1, ""
+	for _, es := range c.Events {
+		for _, e := range es.Events {
+			n := 0
+			for w := range telling(strings.Join([]string{es.Plugin, e.Name, strings.ReplaceAll(e.Name, "_", " "), e.Title}, " ")) {
+				if said[w] {
+					n++
+				}
+			}
+			if n > best {
+				raw, _ := json.Marshal(map[string]any{"type": TriggerEvent, "event": map[string]any{"source_kind": es.Kind, "plugin": es.Plugin, "events": []string{e.Name}}})
+				best, example = n, string(raw)
+			}
+		}
+	}
+	return example
 }
 
 // timeIssues compares the times and days the person named with the ones the model proposed, in the person's time zone.
@@ -303,7 +392,7 @@ func (c *draftCatalogue) timeIssues(w proposedWhen, tr Trigger, said string) []d
 	days := weekdays(said)
 	var out []draftIssue
 	add := func(fix, note string) {
-		out = append(out, draftIssue{Code: "schedule_mismatch", Note: sanitizeLine(truncate(note, draftNoteRunes)), Fix: sanitizeLine(truncate(fix, draftNoteRunes))})
+		out = append(out, draftIssue{Code: "schedule_mismatch", Note: sanitizeLine(truncate(note, draftNoteRunes)), Fix: sanitizeLine(truncate(fix, draftFixRunes))})
 	}
 	switch tr.Type {
 	case TriggerSchedule:

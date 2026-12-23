@@ -80,6 +80,7 @@ var codes = []struct {
 	{core.ErrDraftRateLimited, http.StatusTooManyRequests, codeRate, ""},
 	// What the model's provider said stays in the log, since it can name the request and the address it went to.
 	{core.ErrDraftBusy, http.StatusServiceUnavailable, codeBusy, core.ErrDraftBusy.Error()},
+	{core.ErrDraftModel, http.StatusBadGateway, "model_failed", ""},
 	{core.ErrDraftFailed, http.StatusBadGateway, "draft_failed", core.ErrDraftFailed.Error()},
 
 	{core.ErrActionsUnavailable, http.StatusServiceUnavailable, "unavailable", ""},

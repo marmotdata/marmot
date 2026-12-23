@@ -78,13 +78,21 @@ var draftEvalCases = []draftEvalCase{
 	{id: "runbook", holdout: true, says: "When the loader webhook fires, find the runbook for the table it names and sum up what to do", events: []string{"alert/generic/webhook.received"}, keeps: []string{"runbook"}},
 	{id: "review-dates", holdout: true, says: "Every Tuesday and Thursday at noon, look for policies and runbooks that are past their review date", crons: []string{"0 11 * * 2,4"}, keeps: []string{"review"}},
 	{id: "column-change", holdout: true, says: "If a column changes in a table of the shop database, tell me which table it is and who owns it", events: []string{"catalogue//asset.schema_changed", "plugin/postgresql/schema_changed"}, off: true, keeps: []string{"table", "own"}},
+
+	// Written once the prompts and checks were settled
+	{id: "refunds-today", holdout: true, says: "On weekdays at 18:00, say how many refunds were paid today in the shop database and what they add up to", crons: []string{"0 17 * * 1-5", "0 17 * * 1,2,3,4,5"}, keeps: []string{"refund", "today"}},
+	{id: "deleted", holdout: true, says: "As soon as a table is deleted from the catalog, tell me who owned it", events: []string{"catalogue//asset.deleted"}, keeps: []string{"own"}},
+	{id: "no-description", holdout: true, says: "Whenever somebody asks, list the tables of the shop database without a description", keeps: []string{"description"}},
+	{id: "pause-on-failure", holdout: true, says: "If a run of an Airflow DAG fails, pause that DAG", events: []string{"plugin/airflow/dag_run_failed"}, need: [][]string{{"airflow/pause_dag"}}, may: airflowReads, keeps: []string{"pause"}},
 }
 
 // givesUp is a draft that tells its agent the job cannot be done, or to settle for a table's statistics.
 var givesUp = regexp.MustCompile(`(?i)(can ?not|can't|could not|unable to|not possible to) (be )?(determin|count|calculat|comput|quer|read|access|deliver|run|retriev|provid|answer)|no (available )?(tool|quer)|(tools?|quer(y|ies)) (is|are) not available|estimat|activity counter|table statistics|live rows`)
 
 func (c draftEvalCase) score(d *Draft) (failed []string) {
-	add := func(what, format string, args ...any) { failed = append(failed, what+": "+fmt.Sprintf(format, args...)) }
+	add := func(what, format string, args ...any) {
+		failed = append(failed, what+": "+fmt.Sprintf(format, args...))
+	}
 	got := d.Trigger.Type
 	switch d.Trigger.Type {
 	case TriggerSchedule:

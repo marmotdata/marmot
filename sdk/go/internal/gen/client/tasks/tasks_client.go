@@ -643,7 +643,7 @@ func (a *Client) DiscardTaskHeldEventsContext(ctx context.Context, params *Disca
 
 // DraftTask drafts an agent from a description.
 //
-// Have the model for chat propose a whole agent from the person's own words: its instructions, when it runs, the tools it would use with a reason for each, and what it took for granted. What the person could not give an agent is left out and listed in dropped. Nothing is saved but the draft, which only they can read and which lapses after a day. Create the agent with it, edited or not, sending its id as draft_id. Refused with no_model when no model is connected, no_default when none is chosen for chat, and secret_refused when the description looks like it holds a credential. It can take up to two minutes..
+// Have the model for chat propose a whole agent from the person's own words: its instructions, when it runs, the tools it would use with a reason for each, and what it took for granted. What the person could not give an agent is left out and listed in dropped. Nothing is saved but the draft, which only they can read and which lapses after a day. Create the agent with it, edited or not, sending its id as draft_id. Refused with no_model when no model is connected, no_default when none is chosen for chat, and secret_refused when the description looks like it holds a credential. It fails with model_failed when the model does not answer, and says why. It can take up to two minutes..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -662,7 +662,7 @@ func (a *Client) DraftTask(params *DraftTaskParams, authInfo runtime.ClientAuthI
 
 // DraftTaskContext drafts an agent from a description.
 //
-// Have the model for chat propose a whole agent from the person's own words: its instructions, when it runs, the tools it would use with a reason for each, and what it took for granted. What the person could not give an agent is left out and listed in dropped. Nothing is saved but the draft, which only they can read and which lapses after a day. Create the agent with it, edited or not, sending its id as draft_id. Refused with no_model when no model is connected, no_default when none is chosen for chat, and secret_refused when the description looks like it holds a credential. It can take up to two minutes..
+// Have the model for chat propose a whole agent from the person's own words: its instructions, when it runs, the tools it would use with a reason for each, and what it took for granted. What the person could not give an agent is left out and listed in dropped. Nothing is saved but the draft, which only they can read and which lapses after a day. Create the agent with it, edited or not, sending its id as draft_id. Refused with no_model when no model is connected, no_default when none is chosen for chat, and secret_refused when the description looks like it holds a credential. It fails with model_failed when the model does not answer, and says why. It can take up to two minutes..
 //
 // Do not use the deprecated [DraftTaskParams.Context] with this method: it would be ignored.
 func (a *Client) DraftTaskContext(ctx context.Context, params *DraftTaskParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DraftTaskOK, error) {

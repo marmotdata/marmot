@@ -98,7 +98,9 @@ func TestDraftingAnAgent(t *testing.T) {
 	assert.Equal(t, "7", w.Header().Get("Retry-After"))
 	assert.NotContains(t, w.Body.String(), "models.internal")
 	r.model.set(nil, errors.New("https://models.internal/v1 broke"))
-	assert.NotContains(t, r.refused(owner, http.StatusBadGateway, "draft_failed", "POST", "/api/v1/tasks/draft", says).Error, "models.internal")
+	unreached := r.refused(owner, http.StatusBadGateway, "model_failed", "POST", "/api/v1/tasks/draft", says).Error
+	assert.NotContains(t, unreached, "models.internal")
+	assert.Contains(t, unreached, "Ask an administrator to check the model in Settings.")
 	for range 10 {
 		if w = r.call(owner, "POST", "/api/v1/tasks/draft", encode(t, says)); w.Code == http.StatusTooManyRequests {
 			break

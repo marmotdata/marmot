@@ -21,6 +21,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -38,6 +39,8 @@ const (
 	// maxDraftNotes bounds assumptions, and draftNoteRunes each of them.
 	maxDraftNotes  = 6
 	draftNoteRunes = 300
+	// draftFixRunes is longer, since a fix shows how the right thing is written.
+	draftFixRunes  = 600
 	draftReasonMax = 200
 	// The summary is one sentence and the steps a short list, both read at a glance; the instructions hold the detail.
 	draftSummaryRunes = 200
@@ -63,6 +66,8 @@ var (
 	ErrDraftRateLimited = errors.New("too many drafts in a short time: wait a minute, or set the agent up yourself")
 	// ErrDraftFailed means the model gave no usable draft. The person can still set the task up themselves.
 	ErrDraftFailed = errors.New("the agent could not be drafted: try again, or set it up yourself")
+	// ErrDraftModel means the model did not answer. The error that wraps it says why.
+	ErrDraftModel = errors.New("the model could not be reached or returned an error")
 	// ErrDraftBusy means the model was too busy to draft. The error wraps the model's, so llm.RetryAfter says how long it asked to wait.
 	ErrDraftBusy = errors.New("the model is busy: try again in a minute, or set the agent up yourself")
 	// ErrDraftUnavailable means this instance has no model to draft with.
@@ -97,7 +102,9 @@ type DraftInput struct {
 
 // DraftCurrent is a task's present name, trigger and tools, for a draft to start from.
 type DraftCurrent struct {
-	Name    string          `json:"name"`
+	Name string `json:"name"`
+	// Prompt is the instructions as they were before the person changed them. What the change does not speak of, such as when the task runs, stays as it is.
+	Prompt  string          `json:"prompt,omitempty"`
 	Trigger Trigger         `json:"trigger"`
 	Actions []ActionBinding `json:"actions"`
 } // @name TaskDraftCurrent
@@ -236,8 +243,10 @@ type allowLister interface {
 
 // draftCatalogue is what the person could grant a task, as the model is told it, with what the checks need beside it.
 type draftCatalogue struct {
-	TimeZone string             `json:"time_zone"`
-	Now      string             `json:"now"`
+	TimeZone string `json:"time_zone"`
+	Now      string `json:"now"`
+	// CanQuery are the sources every one of their agents may query, with no tool of the source's plugin.
+	CanQuery []string           `json:"can_query"`
 	Sources  []draftSource      `json:"sources"`
 	Events   []draftEventSource `json:"events"`
 	// People and Teams are who may be named to approve a write, by name.
@@ -250,6 +259,8 @@ type draftCatalogue struct {
 	approvers map[string][]ApproverRef
 	// said is the person's own words in lower case: a value they named themselves is not the model's to change.
 	said string
+	// keep is the task the draft starts from, nil for a new one.
+	keep *draftKeep
 }
 
 type draftPerson struct {
@@ -328,6 +339,8 @@ type draftTool struct {
 	digest  string
 	least   int
 	allowed map[string][]string
+	// off is one that is switched off, which an agent bound to it waits for.
+	off bool
 }
 
 type draftEventSource struct {
@@ -351,14 +364,21 @@ func toolKey(source, action string) string { return source + "\x00" + action }
 // draftNudge asks a model that answered in prose for the draft itself.
 const draftNudge = "Answer only by calling " + draftToolName + " with the draft. Do not reply in text."
 
-// draftModelError is the error for a draft whose model call failed.
-func draftModelError(err error) error {
+// modelFailure is a draft whose model did not answer, in the words the connection's own test gives.
+type modelFailure struct{ why string }
+
+func (e *modelFailure) Error() string { return e.why }
+
+func (e *modelFailure) Unwrap() error { return ErrDraftModel }
+
+// draftModelError is the error for a draft whose model call failed. What the server said and its address are only for those who may manage models.
+func draftModelError(actor Actor, c modelconn.Connection, err error) error {
 	if errors.Is(err, llm.ErrRateLimited) {
 		log.Warn().Str("error", llm.RedactSecrets(err.Error())).Msg("Drafting a task: the model was busy")
 		return fmt.Errorf("%w: %w", ErrDraftBusy, err)
 	}
 	log.Warn().Str("error", llm.RedactSecrets(err.Error())).Msg("Drafting a task: the model call failed")
-	return ErrDraftFailed
+	return &modelFailure{modelconn.Explain(c, err, actor.Principal != nil && actor.Principal.HasPermission("models", "manage"))}
 }
 
 // draftModel is the model a draft is asked of, and ErrDraftUnavailable or ErrDraftNoDefault when there is none.
@@ -404,7 +424,8 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 		return nil, err
 	}
 	if err != nil {
-		return nil, draftModelError(err)
+		log.Error().Str("error", llm.RedactSecrets(err.Error())).Msg("Drafting a task: setting up the model failed")
+		return nil, ErrDraftFailed
 	}
 	if !s.drafts.Allow("draft:"+actor.name(), s.now()) {
 		return nil, ErrDraftRateLimited
@@ -441,14 +462,14 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	}
 	reply, err := send(llm.Turn{Text: user})
 	if err != nil {
-		return nil, draftModelError(err)
+		return nil, draftModelError(actor, model.Connection, err)
 	}
 	call, ok := draftToolCall(reply)
 	if !ok {
 		// Some models answer in prose the first time; ask once more for the tool call before giving up
 		reply, err = send(llm.Turn{Text: draftNudge})
 		if err != nil {
-			return nil, draftModelError(err)
+			return nil, draftModelError(actor, model.Connection, err)
 		}
 		call, ok = draftToolCall(reply)
 	}
@@ -462,6 +483,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 		return nil, ErrDraftFailed
 	}
 	cat.said = strings.ToLower(in.Description + "\n" + in.Guidance)
+	cat.keep = newDraftKeep(in)
 	cur := s.review(ctx, actor, cat, proposed, in.Description)
 	best, rounds := cur, 0
 	logReview(0, cur)
@@ -568,7 +590,16 @@ func (s *Service) draftCatalogue(ctx context.Context, id Identity, withPipelines
 	now := s.now()
 	cat := &draftCatalogue{
 		TimeZone: loc.String(), Now: now.In(loc).Format("Monday 2006-01-02 15:04 MST"),
-		Sources: []draftSource{}, Events: []draftEventSource{}, tools: map[string]draftTool{}, loc: loc, now: now,
+		CanQuery: []string{}, Sources: []draftSource{}, Events: []draftEventSource{}, tools: map[string]draftTool{}, loc: loc, now: now,
+	}
+	if s.queries != nil {
+		sources, _, err := s.queries.ListSources(ctx, dataquery.SourceFilter{Limit: maxDraftSources, Principal: id.Principal()})
+		if err != nil {
+			return nil, fmt.Errorf("listing what can be queried: %w", err)
+		}
+		for _, src := range sources {
+			cat.CanQuery = append(cat.CanQuery, src.Name)
+		}
 	}
 	if s.triggers != nil && s.mayAct(ctx) {
 		sources, err := s.store.draftSources(ctx)
@@ -664,7 +695,7 @@ func (s *Service) draftSource(ctx context.Context, id Identity, src runnerSource
 			info.Params = append(info.Params, pi)
 		}
 		out.Tools = append(out.Tools, info)
-		cat.tools[toolKey(src.name, spec.Name)] = draftTool{spec: spec, plugin: src.plugin, digest: served.ManifestDigest, least: least, allowed: allowed[spec.Name]}
+		cat.tools[toolKey(src.name, spec.Name)] = draftTool{spec: spec, plugin: src.plugin, digest: served.ManifestDigest, least: least, allowed: allowed[spec.Name], off: info.SwitchedOff}
 	}
 	return out, len(out.Tools) > 0
 }
@@ -720,7 +751,7 @@ func (c *draftCatalogue) check(p proposedTask, description string) *Draft {
 		if len(d.Dropped) < maxBindings {
 			d.Dropped = append(d.Dropped, note)
 		}
-		d.issues = append(d.issues, draftIssue{Code: code, Note: note, Fix: sanitizeLine(truncate(fix, draftNoteRunes)), noted: true})
+		d.issues = append(d.issues, draftIssue{Code: code, Note: note, Fix: sanitizeLine(truncate(fix, draftFixRunes)), noted: true})
 	}
 
 	d.Prompt = strings.TrimSpace(p.Instructions)
@@ -737,7 +768,7 @@ func (c *draftCatalogue) check(p proposedTask, description string) *Draft {
 
 	d.Trigger, d.When = c.checkWhen(p.When, drop)
 
-	for _, t := range p.Tools {
+	for _, t := range c.settleTools(p) {
 		if len(d.Reads)+len(d.Writes) >= maxBindings {
 			drop("too_many_tools", fmt.Sprintf("Bind at most %d tools: keep the ones the task needs most.", maxBindings),
 				"Only %d tools can be bound to one agent; the rest were left out.", maxBindings)
@@ -785,6 +816,49 @@ func (c *draftCatalogue) check(p proposedTask, description string) *Draft {
 	d.Assumptions = notes(p.Assumptions)
 	d.Questions = questions(p.Questions)
 	return d
+}
+
+// settleTools puts right how a proposal names its tools, where the catalogue leaves no doubt: a tool written as one name with its source, or without a source when only one has it. A read that is on and that the instructions use by its name is bound though the model left it out: it changes nothing, and the person sees it in the draft.
+func (c *draftCatalogue) settleTools(p proposedTask) []proposedTool {
+	only := func(action string) string {
+		source := ""
+		for _, key := range c.toolKeys() {
+			if src, name, _ := strings.Cut(key, "\x00"); name == action {
+				if source != "" {
+					return ""
+				}
+				source = src
+			}
+		}
+		return source
+	}
+	out := slices.Clone(p.Tools)
+	for i := range out {
+		t := &out[i]
+		if _, ok := c.tools[toolKey(t.Source, t.Action)]; ok {
+			continue
+		}
+		for _, key := range c.toolKeys() {
+			source, action, _ := strings.Cut(key, "\x00")
+			if rest, ok := strings.CutPrefix(t.Action, source); ok && len(rest) > 1 && strings.ContainsRune("./: ", rune(rest[0])) && strings.TrimSpace(rest[1:]) == action {
+				t.Source, t.Action = source, action
+			}
+		}
+		if t.Source == "" {
+			t.Source = only(t.Action)
+		}
+	}
+	text := strings.ToLower(p.Instructions)
+	for _, key := range c.toolKeys() {
+		t, name := c.tools[key], c.tools[key].spec.Name
+		if t.off || !t.spec.ReadOnly() || !strings.Contains(name, "_") || !containsWord(text, strings.ToLower(name)) || slices.ContainsFunc(out, func(o proposedTool) bool { return o.Action == name }) {
+			continue
+		}
+		if source := only(name); source != "" {
+			out = append(out, proposedTool{Source: source, Action: name, Reason: "Its instructions use it."})
+		}
+	}
+	return out
 }
 
 // checkReportsTo resolves the team the model said the results are for. One that is not there is dropped with a note, which leaves the person drafting.
@@ -971,6 +1045,7 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 		}
 		return tr, summary
 	case TriggerEvent:
+		c.settleEvent(w.Event)
 		tr, err := validateTrigger(Trigger{Type: TriggerEvent, On: w.Event})
 		if err == nil && tr.On.SourceKind == SourceAlert && !c.hasEvents(SourceAlert, tr.On.Plugin) {
 			// The catalogue offers only systems that can send now, so this one needs setting up first, which only the person can do.
@@ -997,6 +1072,50 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 // hasEvents reports whether the catalogue offers a kind of source's events.
 func (c *draftCatalogue) hasEvents(kind, plugin string) bool {
 	return slices.ContainsFunc(c.Events, func(e draftEventSource) bool { return e.Kind == kind && e.Plugin == plugin })
+}
+
+// settleEvent puts right the parts of an event trigger that follow from its events: the kind and plugin that send them where only one source of events in the catalogue does, and a name written with its plugin in front. What it leaves is checked like any other.
+func (c *draftCatalogue) settleEvent(on *EventTrigger) {
+	if on == nil || len(on.Events) == 0 {
+		return
+	}
+	named := func(es draftEventSource, event string) bool {
+		trigger, _, _ := strings.Cut(event, "/")
+		return slices.ContainsFunc(es.Events, func(x draftEventInfo) bool { return x.Name == trigger })
+	}
+	known := func(event string) bool {
+		return slices.ContainsFunc(c.Events, func(es draftEventSource) bool { return named(es, event) })
+	}
+	for i, e := range on.Events {
+		for rest := e; !known(e); {
+			_, after, ok := strings.Cut(rest, "/")
+			if !ok {
+				break
+			}
+			if rest = after; known(rest) {
+				on.Events[i] = rest
+				break
+			}
+		}
+	}
+	var sends []draftEventSource
+	for _, es := range c.Events {
+		if slices.ContainsFunc(on.Events, func(e string) bool { return !named(es, e) }) {
+			continue
+		}
+		if es.Kind == on.SourceKind && es.Plugin == on.Plugin {
+			return
+		}
+		sends = append(sends, es)
+	}
+	if len(sends) > 1 && len(on.Sources) > 0 {
+		sends = slices.DeleteFunc(sends, func(es draftEventSource) bool {
+			return !slices.ContainsFunc(es.Sources, func(s string) bool { return strings.EqualFold(s, on.Sources[0]) })
+		})
+	}
+	if len(sends) == 1 {
+		on.SourceKind, on.Plugin = sends[0].Kind, sends[0].Plugin
+	}
 }
 
 // checkEvent holds an event trigger to the catalogue's events: the plugin or alerting system is set up, its sources exist and the events are allowed.
@@ -1042,12 +1161,16 @@ func notes(in []string) []string {
 	return out
 }
 
+var dayNames = strings.NewReplacer("SUN", "0", "MON", "1", "TUE", "2", "WED", "3", "THU", "4", "FRI", "5", "SAT", "6")
+
 // cronToUTC moves a five field cron expression written in loc's time to UTC, at loc's offset now: a schedule runs in UTC, so it keeps that offset when the clocks change. It handles what people ask for (minutes and hours as numbers, any day of the week) and refuses what it cannot move exactly.
 func cronToUTC(expr string, loc *time.Location, now time.Time) (string, error) {
 	f := strings.Fields(expr)
 	if len(f) != 5 {
 		return "", errors.New("it needs five fields")
 	}
+	// Days by name, such as MON-FRI, as the numbers the rest works with
+	f[4] = dayNames.Replace(strings.ToUpper(f[4]))
 	if _, err := parseCron(strings.Join(f, " ")); err != nil {
 		return "", err
 	}
@@ -1207,16 +1330,25 @@ func draftUserTurn(cat *draftCatalogue, in DraftInput) (string, error) {
 	return llm.Scrub(b.String()), nil
 }
 
-const draftSystemPrompt = `You help a person set up a Marmot task: a goal an agent completes in the background, on a schedule, when something happens or when asked, using only the tools the task is given.
+const draftSystemPrompt = `You help a person set up a Marmot task: a goal an agent completes in the background, on a schedule, when something happens or when asked.
 
-You are given a <catalogue> of what this person could give a task here (the tools on each source, with whether each only reads or changes something, its risk from 0 to 3, whether it can be undone, the least approvals it needs, the values a parameter is limited to and whether it is switched_off; the events that can start a task; their time zone and the time now) and their <description> of what they want, perhaps with <guidance> on a previous draft. When a <current_task> is given, the person changed the description of a task that already exists, shown in the shape propose_task takes: start from it, keep its name, when it runs, its tools, their limits and their approvals wherever the description still fits them, and change only what the description now says differently. Propose the whole task by calling propose_task once. Do not answer in text.
+What every task can do by itself, with no tool from the catalogue:
+- run read-only SQL on every source in can_query, so it can count, add up, compare and list what is in their tables at that moment
+- search the data catalog and read any asset in it: tables, columns, dashboards and pipelines, with their descriptions, tags and owners
+- read the knowledge the organisation has written down: definitions, policies, runbooks, decisions and incidents
+- see the recent runs of the pipelines that load the catalog, which failed and with what error
+- read what started it, such as the body of a webhook request or the run that failed
+- deliver its result: each one is kept on the task's page in Marmot and the person is notified of it
+A tool from the catalogue is only for what is not in that list: reading or changing the system behind a source, or posting to a place the person named.
 
-- instructions: what the agent should do on each run, written to the agent, plainly and completely, keeping every detail the person gave. Do not describe the schedule there.
+You are given a <catalogue> of what this person could give a task here (can_query; the tools on each source, with whether each only reads or changes something, its risk from 0 to 3, whether it can be undone, the least approvals it needs, the values a parameter is limited to and whether it is switched_off; the events that can start a task; their time zone and the time now) and their <description> of what they want, perhaps with <guidance> on a previous draft. When a <current_task> is given, the person changed the instructions of a task that already exists, shown in the shape propose_task takes: start from it, keep its name, when it runs, its tools, their limits and their approvals, and change only what the new words say differently. Propose the whole task by calling propose_task once. Do not answer in text.
+
+- instructions: what the agent should do on each run, written to the agent, plainly and completely, keeping every detail the person gave and adding no work they did not ask for. Say what to find out and what to report, and name the source to query where one is known. Do not describe the schedule there. Never tell the agent to say that something cannot be found out when a query, the catalog or another ability above can answer it.
 - name: a short name, at most six words.
 - summary: the whole task in one plain sentence a person grasps in five seconds, including when it runs and where results go, such as "Every morning at 08:00, checks Flux, pods and Grafana alerts, then posts a short report to #homelab."
 - steps: three to five short steps saying what it does, in plain words for the person, not the agent. Never name a tool by its id, never quote a query, parameter or code; say "Check which Flux objects are not ready", not "Call flux_status".
 - when: event whenever the description says the task starts when something happens (a run fails, a schema changes, an alert fires, a table appears): pick the matching event from the catalogue, never manual; manual only when no time or event is mentioned; schedule with a five field cron expression in the person's time zone (minute hour day-of-month month day-of-week; "morning at 08:00" every day is "0 8 * * *"); once with run_at as YYYY-MM-DDTHH:MM in their time zone; event with an event trigger built only from the catalogue's events (source_kind, plugin, events, sources, filter). summary says when it runs in a few words, in their time zone.
-- tools: only tools from the catalogue, by source and action. Give the reads the agent needs to do the job, and a write only when the person asked for that change or for results to be sent somewhere. Mark writes that send the result (posting a report or a message) with delivers_results. Limit a write's parameters with limit (parameter to values) wherever the person named a target, such as a channel or repository, using only allowed values. Give each tool a one-line reason. Never ask for fewer approvals than least_approvals. A tool or event marked switched_off can be proposed, and the task then waits until someone switches it on, so prefer one that is on where either does the job.
+- tools: often none. Only tools from the catalogue, by source and action, and only one the instructions cannot do without: a read when none of the abilities above can answer, and a write only when the person asked for that change or named the place to post to. "Tell me", "report" and "list" need no tool, since the result reaches the person by itself. Mark writes that send the result (posting a report or a message) with delivers_results. Limit a write's parameters with limit (parameter to values) wherever the person named a target, such as a channel or repository, using only allowed values. Give each tool a one-line reason. Never ask for fewer approvals than least_approvals. A task with a tool or event marked switched_off does nothing until someone switches it on, so propose one only when the job is impossible without it, and never beside another way that works.
 - approvals on a write: when the person names who should approve ("the DevEx team approves", "ask Sam"), give approvers, each a team from the catalogue's teams or a person from its people, by the name listed there; never invent one. When they say a write needs no approval ("no approval needed", "post without asking"), set no_approval; it only takes effect where least_approvals is 0. When they say how many must approve, set approvals. When they say nothing about approval, leave approvers, no_approval and approvals out.
 - Prefer a sensible default to a question: when the person did not name objects, cover all of them (every Flux object, every namespace) rather than asking which. When a tool needs a specific object the person did not name and no tool lists them, say in the instructions how the agent should find them and note it in assumptions.
 - questions: only what blocks a working task and only the person can answer, such as which channel when several fit and none was named; usually none, at most three. Each is one short sentence, with two to four short options to pick from whenever the answers can be listed.
@@ -1268,7 +1400,8 @@ func draftToolDef() llm.ToolDef {
 				},
 			},
 			"tools": map[string]any{
-				"type": "array",
+				"type":        "array",
+				"description": "Catalogue tools the task cannot do without. Empty when querying, the catalog, knowledge and pipeline runs are enough.",
 				"items": map[string]any{
 					"type":     "object",
 					"required": []string{"source", "action", "reason"},

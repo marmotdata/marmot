@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -31,8 +31,12 @@ class TaskDraftCurrent(BaseModel):
 
     actions: list[TaskActionBinding] | None = None
     name: StrictStr | None = None
+    prompt: StrictStr | None = Field(
+        default=None,
+        description="Prompt is the instructions as they were before the person changed them. What the change does not speak of, such as when the task runs, stays as it is.",
+    )
     trigger: TaskTrigger | None = None
-    __properties: ClassVar[list[str]] = ["actions", "name", "trigger"]
+    __properties: ClassVar[list[str]] = ["actions", "name", "prompt", "trigger"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -97,6 +101,7 @@ class TaskDraftCurrent(BaseModel):
                 if obj.get("actions") is not None
                 else None,
                 "name": obj.get("name"),
+                "prompt": obj.get("prompt"),
                 "trigger": TaskTrigger.from_dict(obj["trigger"])
                 if obj.get("trigger") is not None
                 else None,

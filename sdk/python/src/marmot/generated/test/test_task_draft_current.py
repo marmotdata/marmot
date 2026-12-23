@@ -62,6 +62,7 @@ class TestTaskDraftCurrent(unittest.TestCase):
                         title = '', )
                     ],
                 name = '',
+                prompt = '',
                 trigger = marmot.generated.models.task_trigger.TaskTrigger(
                     concurrency = '',
                     cooldown_seconds = 56,
