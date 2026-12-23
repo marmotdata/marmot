@@ -1,0 +1,166 @@
+package docker
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// scene is a few containers under a watch whose clock the test moves.
+type scene struct {
+	w   *watch
+	now time.Time
+	all []*containerInfo
+}
+
+func newScene(params map[string]any, all ...*containerInfo) *scene {
+	s := &scene{w: newWatch(params), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), all: all}
+	s.w.look(all, s.now)
+	return s
+}
+
+// pass moves the clock in steps of half a minute, with something done before each, and returns the conditions told.
+func (s *scene) pass(minutes int, each func()) []string {
+	var told []string
+	for range 2 * minutes {
+		s.now = s.now.Add(30 * time.Second)
+		if each != nil {
+			each()
+		}
+		for _, ev := range s.w.look(s.all, s.now) {
+			told = append(told, ev.Target.Name+" "+ev.Facts["condition"].(string))
+		}
+	}
+	return told
+}
+
+func running(name string, labels map[string]string) *containerInfo {
+	c := &containerInfo{ID: "id-" + name, Name: name}
+	c.State.Status, c.State.StartedAt = "running", time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	c.Config.Labels = labels
+	return c
+}
+
+func (s *scene) exit(c *containerInfo, code int) {
+	c.State.Status, c.State.ExitCode, c.State.FinishedAt = "exited", code, s.now
+}
+
+func TestStoppedByItself(t *testing.T) {
+	a, done, asked, old := running("a", nil), running("job", nil), running("asked", nil), running("old", nil)
+	old.State.Status, old.State.ExitCode, old.State.FinishedAt = "exited", 1, old.State.StartedAt.Add(time.Minute)
+	s := newScene(nil, a, done, asked, old)
+	s.exit(a, 137)
+	a.State.OOMKilled = true
+	s.exit(done, 0)
+	s.exit(asked, 137)
+	s.w.asked[asked.ID] = s.now
+	assert.Empty(t, s.pass(5, nil), "not at once")
+	assert.Equal(t, []string{"a stopped"}, s.pass(20, nil), "once")
+
+	a.State.Status = "running"
+	a.State.StartedAt = s.now
+	assert.Empty(t, s.pass(1, nil))
+	s.exit(a, 1)
+	assert.Equal(t, []string{"a stopped"}, s.pass(10, nil), "again after it recovered")
+}
+
+func TestCrashLoop(t *testing.T) {
+	a := running("a", nil)
+	s := newScene(nil, a)
+	crash := func() { a.RestartCount++; a.State.Status = "restarting" }
+	assert.Equal(t, []string{"a crash_loop"}, s.pass(15, crash))
+
+	// One that starts badly and then holds is not a loop.
+	b := running("b", nil)
+	s = newScene(nil, b)
+	b.RestartCount = 4
+	assert.Empty(t, s.pass(2, nil))
+	assert.Equal(t, []string(nil), s.pass(3, nil))
+	assert.Empty(t, s.pass(30, nil), "four restarts at the start and then peace")
+}
+
+func TestUnhealthyAndLimits(t *testing.T) {
+	sick := func(name, project string) *containerInfo {
+		c := running(name, map[string]string{labelProject: project})
+		c.State.Health = &struct {
+			Status        string
+			FailingStreak int
+			Log           []struct {
+				End      time.Time
+				ExitCode int
+			}
+		}{Status: "unhealthy"}
+		return c
+	}
+	assert.Equal(t, []string{"a unhealthy", "b unhealthy"}, newScene(nil, sick("a", ""), sick("b", "")).pass(10, nil))
+	assert.Equal(t, []string{"b unhealthy"}, newScene(map[string]any{"containers": []string{"p"}}, sick("a", ""), sick("b", "p")).pass(10, nil))
+	assert.Empty(t, newScene(map[string]any{"conditions": []string{conditionStopped}}, sick("a", "")).pass(10, nil))
+	assert.Empty(t, newScene(map[string]any{"for_minutes": int64(20)}, sick("a", "")).pass(10, nil))
+}
+
+// A project that starts, and one whose database is down, must not set off a message for every container.
+func TestNoStorm(t *testing.T) {
+	db := running("db", map[string]string{labelProject: "p", labelService: "db"})
+	all := []*containerInfo{db}
+	for _, n := range []string{"app", "worker", "web"} {
+		all = append(all, running(n, map[string]string{labelProject: "p", labelService: n, labelDependsOn: "db:service_started:false"}))
+	}
+	s := newScene(nil)
+	s.all = all
+	crash := func() {
+		for _, c := range all[1:] {
+			c.RestartCount++
+		}
+	}
+	assert.Empty(t, s.pass(4, crash), "starting up")
+	assert.Empty(t, s.pass(10, nil), "and up")
+
+	s.exit(db, 1)
+	assert.Equal(t, []string{"db stopped"}, s.pass(15, crash), "the others only follow it")
+	db.State.Status = "running"
+	assert.Equal(t, []string{"app crash_loop", "worker crash_loop", "web crash_loop"}, s.pass(1, crash), "and are told when it is back and they are not")
+}
+
+func TestWatchAsksWhoStoppedIt(t *testing.T) {
+	oldEvents, oldLook := eventsEvery, lookEvery
+	eventsEvery, lookEvery = 5*time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { eventsEvery, lookEvery = oldEvents, oldLook })
+
+	f := home(t)
+	f.events = `{"Type":"container","Action":"kill","Actor":{"ID":"c1","Attributes":{"signal":"1"}},"time":1796000000}
+{"Type":"container","Action":"kill","Actor":{"ID":"c2","Attributes":{"signal":"15"}},"time":1796000001}
+{"Type":"container","Action":"stop","Actor":{"ID":"c3","Attributes":{}},"time":1796000002}
+`
+	asked := map[string]time.Time{}
+	_, _, c, err := open(t.Context(), f.config())
+	require.NoError(t, err)
+	defer c.close()
+	require.NoError(t, c.stoppedByHand(t.Context(), time.Unix(1, 0), time.Unix(2, 0), asked))
+	assert.Equal(t, map[string]time.Time{"c2": time.Unix(1796000001, 0), "c3": time.Unix(1796000002, 0)}, asked)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	assert.NoError(t, (&Source{}).Watch(ctx, f.config(), triggerTrouble, nil, func(pluginsdk.TriggerEvent) error { return nil }))
+	assert.Greater(t, len(f.calls), 20)
+
+	f.fail["/events"] = refusal{403, canary}
+	err = (&Source{}).Watch(t.Context(), f.config(), triggerTrouble, nil, nil)
+	assert.ErrorContains(t, err, "does not allow GET /events")
+	require.NoError(t, pluginsdk.ValidateTriggers((&Source{}).Triggers()))
+}
+
+func TestEventsCarryNoSecret(t *testing.T) {
+	c := running("a", map[string]string{labelProject: "p", "key": canary})
+	c.Config.Env, c.State.Error, c.Config.Image = []string{"A=" + canary}, canary, "app:1"
+	h := &history{trouble: conditionStopped}
+	ev, err := pluginsdk.CheckTriggerEvent((&Source{}).Triggers()[0], h.event(c, time.Now()))
+	require.NoError(t, err)
+	assert.NotContains(t, ev.Facts, canary)
+	for _, v := range ev.Facts {
+		assert.NotEqual(t, canary, v)
+	}
+}

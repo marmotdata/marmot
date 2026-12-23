@@ -1,0 +1,275 @@
+package docker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"slices"
+	"strconv"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
+)
+
+const (
+	triggerTrouble = "container_trouble"
+
+	conditionStopped   = "stopped"
+	conditionLoop      = "crash_loop"
+	conditionUnhealthy = "unhealthy"
+
+	defaultForMinutes = 5
+	maxForMinutes     = 240
+
+	// A crash loop is at least loopRestarts restarts with no pause longer than loopPause between them. Docker waits up to a minute before it tries again.
+	loopRestarts = 3
+	loopPause    = 5 * time.Minute
+	// loopFresh is how lately it must have restarted to be told: one that crashed while its project started and then held is fine.
+	loopFresh = time.Minute
+)
+
+var (
+	conditions = []string{conditionStopped, conditionLoop, conditionUnhealthy}
+
+	// eventsEvery is how often Docker is asked who stopped a container. It remembers only its last 256 events and health checks fill those up, so this is short, while the containers themselves are read every lookEvery.
+	eventsEvery = 10 * time.Second
+	lookEvery   = 30 * time.Second
+)
+
+// Triggers is the plugin's trigger manifest.
+func (s *Source) Triggers() []pluginsdk.TriggerSpec {
+	return []pluginsdk.TriggerSpec{{
+		Name: triggerTrouble, Version: 1, Title: "Container in trouble",
+		Description: "Fires once when a container has been in trouble for some minutes: it stopped by itself with an error, it keeps crashing and restarting, or its health check fails. A container that someone stopped is not reported, nor one that was already down when the watch began, nor one that only fails because another it depends on is in trouble. It can fire again once the container has recovered.",
+		Targets:     []pluginsdk.TargetKind{kindContainer},
+		Conditions:  conditions,
+		Params: []pluginsdk.ToolParam{
+			{Name: "containers", Description: "Names of the containers or compose projects to watch. Defaults to all", Type: pluginsdk.ParamStringList, MaxItems: 64, MaxLength: 255, Pattern: containerParam.Pattern},
+			{Name: "conditions", Description: "Kinds of trouble to report. Defaults to all", Type: pluginsdk.ParamEnumList, MaxItems: len(conditions), Enum: conditions},
+			{Name: "for_minutes", Description: "How long the trouble has to last before it is reported. Defaults to 5, so that a project that is starting up is left in peace", Type: pluginsdk.ParamInt, Min: 1, Max: maxForMinutes},
+		},
+	}}
+}
+
+// Watch reads the containers over and over until ctx ends. A read that fails later on is logged and tried again, so that what is known of the containers so far is not lost with it.
+func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger string, params map[string]any, emit func(pluginsdk.TriggerEvent) error) error {
+	if trigger != triggerTrouble {
+		return fmt.Errorf("unknown trigger %q", trigger)
+	}
+	_, _, c, err := open(ctx, raw)
+	if err != nil {
+		return wireError(err)
+	}
+	defer c.close()
+
+	w := newWatch(params)
+	tick := time.NewTicker(eventsEvery)
+	defer tick.Stop()
+	since := time.Now()
+	var looked time.Time
+	failing := false
+	for {
+		now := time.Now()
+		err := c.stoppedByHand(ctx, since, now, w.asked)
+		if err == nil {
+			since = now
+			if now.Sub(looked) >= lookEvery {
+				var all []*containerInfo
+				if all, err = c.everyContainer(ctx); err == nil {
+					for _, ev := range w.look(all, now) {
+						if err := emit(ev); err != nil {
+							return err
+						}
+					}
+					looked = now
+				}
+			}
+		}
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case err != nil && looked.IsZero():
+			return wireError(err)
+		case err != nil && !failing:
+			log.Warn().Err(err).Msg("Cannot watch Docker for now")
+		}
+		failing = err != nil
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+		}
+	}
+}
+
+// stoppedByHand notes when somebody asked Docker to stop or kill a container, which no container says of itself. Both ends are in the past, so the call ends at once and holds nothing open.
+func (c *client) stoppedByHand(ctx context.Context, since, until time.Time, asked map[string]time.Time) error {
+	body, err := c.open(ctx, "/events", url.Values{
+		"since": {strconv.FormatInt(since.Unix(), 10)}, "until": {strconv.FormatInt(until.Unix(), 10)},
+		"filters": {`{"type":["container"],"event":["kill","stop"]}`},
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
+	lines := json.NewDecoder(io.LimitReader(body, maxAnswer))
+	for {
+		var e struct {
+			Action string
+			Actor  struct {
+				ID         string
+				Attributes struct {
+					Signal string `json:"signal"`
+				}
+			}
+			Time int64 `json:"time"`
+		}
+		if err := lines.Decode(&e); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return fmt.Errorf("GET /events: %w", errAnswer)
+		}
+		// Other signals ask a program for something else, such as to read its settings again.
+		if e.Action == "stop" || (e.Action == "kill" && slices.Contains([]string{"2", "3", "9", "15"}, e.Actor.Attributes.Signal)) {
+			asked[e.Actor.ID] = time.Unix(e.Time, 0)
+		}
+	}
+}
+
+// history is what the watch remembers of one container between two looks.
+type history struct {
+	// oldEnd is when it had ended before the watch began, which is no news.
+	oldEnd time.Time
+
+	restarts     int
+	inLoop       int
+	loopSince    time.Time
+	lastRestart  time.Time
+	trouble      string
+	troubleSince time.Time
+	told         string
+}
+
+type watch struct {
+	containers []string
+	conditions []string
+	patience   time.Duration
+
+	begun bool
+	seen  map[string]*history
+	asked map[string]time.Time
+}
+
+func newWatch(params map[string]any) *watch {
+	w := &watch{conditions: conditions, patience: defaultForMinutes * time.Minute, seen: map[string]*history{}, asked: map[string]time.Time{}}
+	w.containers, _ = params["containers"].([]string)
+	if c, _ := params["conditions"].([]string); len(c) > 0 {
+		w.conditions = c
+	}
+	if n, ok := (pluginsdk.ToolRequest{Params: params}).IntParam("for_minutes"); ok {
+		w.patience = time.Duration(n) * time.Minute
+	}
+	return w
+}
+
+// look compares the containers with the last look and returns what is worth telling.
+func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEvent {
+	alive := map[string]bool{}
+	for _, c := range all {
+		alive[c.ID] = true
+		h := w.seen[c.ID]
+		if h == nil {
+			h = &history{restarts: c.RestartCount}
+			if !w.begun {
+				h.oldEnd = c.State.FinishedAt
+			}
+			w.seen[c.ID] = h
+		}
+		if t := w.troubleOf(c, h, now); t != h.trouble {
+			h.trouble, h.troubleSince = t, now
+			if t == conditionLoop {
+				h.troubleSince = h.loopSince
+			}
+		}
+		if h.trouble == "" {
+			h.told = ""
+		}
+	}
+	w.begun = true
+	for id := range w.seen {
+		if !alive[id] {
+			delete(w.seen, id)
+			delete(w.asked, id)
+		}
+	}
+
+	var out []pluginsdk.TriggerEvent
+	for _, c := range all {
+		h := w.seen[c.ID]
+		if h.trouble == "" || h.told == h.trouble || now.Sub(h.troubleSince) < w.patience || !slices.Contains(w.conditions, h.trouble) || !w.covers(c) {
+			continue
+		}
+		if h.trouble == conditionLoop && now.Sub(h.lastRestart) > loopFresh {
+			continue
+		}
+		// One that needs another in trouble is a consequence, and told only if it stays in trouble once the other is well.
+		if slices.ContainsFunc(needs(c, all), func(o *containerInfo) bool { return w.seen[o.ID].trouble != "" }) {
+			continue
+		}
+		h.told = h.trouble
+		out = append(out, h.event(c, now))
+	}
+	return out
+}
+
+func (w *watch) covers(c *containerInfo) bool {
+	return len(w.containers) == 0 || slices.Contains(w.containers, c.Name) || slices.Contains(w.containers, c.Config.Labels[labelProject])
+}
+
+func (w *watch) troubleOf(c *containerInfo, h *history, now time.Time) string {
+	if more := c.RestartCount - h.restarts; more > 0 {
+		if now.Sub(h.lastRestart) > loopPause {
+			h.inLoop, h.loopSince = 0, now
+		}
+		h.inLoop, h.lastRestart = h.inLoop+more, now
+	} else if more < 0 {
+		// Somebody started it anew.
+		h.inLoop = 0
+	}
+	h.restarts = c.RestartCount
+
+	st := c.State
+	switch {
+	case st.Status == "exited" || st.Status == "dead":
+		if (st.ExitCode != 0 || st.OOMKilled) && !st.FinishedAt.Equal(h.oldEnd) && !w.asked[c.ID].After(st.StartedAt) {
+			return conditionStopped
+		}
+	case h.inLoop >= loopRestarts && now.Sub(h.lastRestart) <= loopPause:
+		return conditionLoop
+	case st.Status == "running" && c.health() == "unhealthy":
+		return conditionUnhealthy
+	}
+	return ""
+}
+
+func (h *history) event(c *containerInfo, now time.Time) pluginsdk.TriggerEvent {
+	facts := map[string]any{
+		"condition": h.trouble, "container": c.Name, "image": capText(c.Config.Image, pluginsdk.MaxTriggerFactLength),
+		"state": c.State.Status, "restart_count": c.RestartCount, "minutes": int64(now.Sub(h.troubleSince).Minutes()),
+	}
+	if h.trouble == conditionStopped {
+		facts["exit_code"], facts["killed_out_of_memory"] = c.State.ExitCode, c.State.OOMKilled
+	}
+	if p := c.Config.Labels[labelProject]; p != "" {
+		facts["compose_project"] = capText(plainText(p), pluginsdk.MaxTriggerFactLength)
+	}
+	return pluginsdk.TriggerEvent{
+		Trigger: triggerTrouble, Target: pluginsdk.TriggerTarget{Kind: kindContainer, Name: c.Name},
+		Facts: facts, ObservedAt: now, Fingerprint: pluginsdk.TriggerFingerprint(triggerTrouble, h.trouble, c.Name),
+	}
+}
