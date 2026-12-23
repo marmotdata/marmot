@@ -27,6 +27,8 @@ type Result struct {
 	Group   string `json:"group,omitempty"`
 	Run     int    `json:"run"`
 	Holdout bool   `json:"holdout,omitempty"`
+	// ByHand is a run for a person to read: it is listed, and counts in no score
+	ByHand bool `json:"by_hand,omitempty"`
 	// Passed is a run that did what its case asks and had no problem on any turn
 	Passed  bool `json:"passed"`
 	Hit     bool `json:"hit"`

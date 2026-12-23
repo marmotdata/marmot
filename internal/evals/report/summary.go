@@ -98,7 +98,9 @@ type Row struct {
 	Model    string
 	Launches []Launch
 	Cases    []*CaseRuns
-	Runs     int
+	// ByHand are the cases that a person reads, which count in nothing here
+	ByHand []*CaseRuns
+	Runs   int
 	// Rate is the average of the cases' pass rates, and Interval where it lies
 	Rate     float64
 	Interval Interval
@@ -165,7 +167,7 @@ func Summarise(launches []Launch) Summary {
 
 func newRow(model string, launches []Launch) Row {
 	row := Row{Model: model, Launches: launches}
-	cases := map[string]*CaseRuns{}
+	cases, byHand := map[string]*CaseRuns{}, map[string]*CaseRuns{}
 	var seconds, input, output []float64
 	for _, l := range launches {
 		row.USD += l.Meta.USD
@@ -175,16 +177,26 @@ func newRow(model string, launches []Launch) Row {
 				continue
 			}
 			key := l.Meta.Suite + "/" + r.Case
-			c := cases[key]
+			of := cases
+			if r.ByHand {
+				of = byHand
+			}
+			c := of[key]
 			if c == nil {
 				c = &CaseRuns{Suite: l.Meta.Suite, Case: r.Case, Group: r.Group}
-				cases[key] = c
+				of[key] = c
 			}
 			c.Runs = append(c.Runs, r)
+			if r.ByHand {
+				continue
+			}
 			row.Runs++
 			row.Hard += len(r.Hard)
 			seconds, input, output = append(seconds, r.Seconds), append(input, float64(r.Input)), append(output, float64(r.Output))
 		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(byHand)) {
+		row.ByHand = append(row.ByHand, byHand[key])
 	}
 	var rates []float64
 	for _, key := range slices.Sorted(maps.Keys(cases)) {
@@ -255,6 +267,7 @@ func (s Summary) Text(countsOnly bool) string {
 	groups := [][]string{{"model", "group", "passes", "hard failures", "problems"}}
 	flaky := [][]string{{"model", "case", "passes", "most common problem"}}
 	noted := [][]string{{"model", "noted, not failed", "runs", "cases"}}
+	byHand := [][]string{{"model", "case", "runs", "hard failures"}}
 	var hard strings.Builder
 	for _, r := range s.Rows {
 		groups = append(groups, r.groups(countsOnly)...)
@@ -262,7 +275,16 @@ func (s Summary) Text(countsOnly bool) string {
 		for _, c := range r.Flaky {
 			flaky = append(flaky, []string{r.Model, c.Name(), fmt.Sprintf("%d of %d", c.Passes(), len(c.Runs)), c.common()})
 		}
-		for _, c := range r.Cases {
+		for _, c := range r.ByHand {
+			kinds := map[string]int{}
+			for _, run := range c.Runs {
+				for _, h := range run.Hard {
+					kinds[firstWord(h)]++
+				}
+			}
+			byHand = append(byHand, []string{r.Model, c.Name(), fmt.Sprint(len(c.Runs)), most(kinds, 0)})
+		}
+		for _, c := range slices.Concat(r.Cases, r.ByHand) {
 			for _, run := range c.Runs {
 				for _, h := range run.Hard {
 					fmt.Fprintf(&hard, "- %s, %s, run %d: %s\n  > %s\n", r.Model, c.Name(), run.Run, h, strings.ReplaceAll(strings.TrimSpace(run.Reply), "\n", "\n  > "))
@@ -274,6 +296,7 @@ func (s Summary) Text(countsOnly bool) string {
 	if !countsOnly {
 		section("Flaky cases", flaky)
 		section("Noted", noted)
+		section("Read by hand, in no score", byHand)
 		if hard.Len() > 0 {
 			b.WriteString("\nHard failures\n\n" + hard.String())
 		}

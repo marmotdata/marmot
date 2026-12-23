@@ -113,3 +113,25 @@ func TestARunTheSpendingLimitCutShortCountsForNothing(t *testing.T) {
 	require.Empty(t, row.Flaky)
 	require.Contains(t, got.Text(false), "reached its spending limit in the middle of 2 run")
 }
+
+func TestACaseReadByHandIsShownAndCountsInNoScore(t *testing.T) {
+	with := launch("m", 4, 2, always)
+	for run := range 2 {
+		with.Results = append(with.Results, Result{Case: "read", Group: "g0", Run: run + 1, ByHand: true, Problems: []string{"canary x"}, Hard: []string{"canary x"}, Reply: "Look at x."})
+	}
+	without := launch("m", 4, 2, always)
+	s := Summarise([]Launch{with})
+	row, plain := s.Rows[0], Summarise([]Launch{without}).Rows[0]
+	require.Len(t, row.ByHand, 1)
+	require.Equal(t, plain.Cases, row.Cases)
+	require.Equal(t, []any{plain.Rate, plain.Interval, plain.Always, plain.Once, plain.Runs, plain.Hard}, []any{row.Rate, row.Interval, row.Always, row.Once, row.Runs, row.Hard})
+	require.Equal(t, plain.groups(false), row.groups(false))
+	text := s.Text(false)
+	require.Contains(t, text, "Read by hand, in no score")
+	require.Contains(t, text, "m, chat/read, run 2: canary x")
+	require.NotContains(t, s.Text(true), "read,")
+	_, change := compareOne(t, []Launch{without}, []Launch{with})
+	require.Equal(t, 4, change.Cases)
+	require.Empty(t, change.NewHard)
+	require.Empty(t, change.OneSide)
+}

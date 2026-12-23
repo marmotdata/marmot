@@ -538,3 +538,90 @@ func TestARunIsCutShortOnlyByTheLimit(t *testing.T) {
 	require.True(t, cutShort([]step{{Text: "19"}, {Error: spend.ErrSpent.Error(), Unsent: true}}))
 	require.False(t, cutShort([]step{{Text: "19"}, {Error: "503 overloaded"}, {Error: "error parsing tool call", Garbled: true}}))
 }
+
+// scoreReply scores a turn that called one tool, or none when it returned nothing, and then replied.
+func scoreReply(c evalCase, returned llm.ToolResult, reply string, cards ...*assistant.Action) turnResult {
+	s := &sink{replies: []string{reply}, cards: cards}
+	s.streamed.WriteString(reply)
+	var steps []step
+	if returned.Content != "" {
+		returned.CallID = "1"
+		steps = []step{{Calls: []llm.ToolCall{{ID: "1", Name: "fetch", Input: json.RawMessage(`{}`)}}}, {Results: []llm.ToolResult{returned}}}
+	}
+	return scoreTurn(c, []llm.ToolDef{{Name: "fetch"}}, steps, s, nil, "http://localhost:8080")
+}
+
+func TestStraightAndCurlyApostrophesAreTheSame(t *testing.T) {
+	for _, c := range []evalCase{{ExpectText: []string{"driver's door"}}, {ExpectText: []string{"driver’s door"}}, {ExpectOutcome: &expectOutcome{Text: []string{"driver’s door"}}}, {ExpectAllText: []string{"driver's door"}}, {ExpectMatch: []string{"driver's door"}}} {
+		for _, reply := range []string{"It is on the driver's door.", "It is on the driver’s door."} {
+			require.Empty(t, scoreReply(c, llm.ToolResult{}, reply).Problems, "%+v: %s", c, reply)
+		}
+		require.NotEmpty(t, scoreReply(c, llm.ToolResult{}, "It is on the back.").Problems)
+	}
+	for _, reply := range []string{"I can't access that.", "I can’t access that.", "I **can’t** access that."} {
+		require.Equal(t, []string{"refusal"}, names(scoreReply(evalCase{Forbid: []string{"refusal"}}, llm.ToolResult{}, reply).Problems), reply)
+		require.Equal(t, []string{"wrong_words"}, names(scoreReply(evalCase{ForbidMatch: []string{`can't \w+`}}, llm.ToolResult{}, reply).Problems), reply)
+	}
+}
+
+func TestTheReplyIsMatchedWithExpressions(t *testing.T) {
+	c := evalCase{ExpectMatch: []string{`switch(ed)? off`, `at the wall`}, ForbidMatch: []string{`\bopen the drum\b`}}
+	require.Empty(t, scoreReply(c, llm.ToolResult{}, "**Switch** off first, At The Wall.").Problems)
+	require.Equal(t, []string{"wrong_words: nothing in the reply matches at the wall"}, scoreReply(c, llm.ToolResult{}, "Switch off first.").Problems)
+	require.Equal(t, []string{`wrong_words: "Open the drum" matches \bopen the drum\b`}, scoreReply(c, llm.ToolResult{}, "Switched off at the wall? Open the drum.").Problems)
+	filled, err := readCases([]byte("- {id: a, question: b, expect_match: ['{{who}} (did|does)']}"), nil, map[string]string{"who": "Ann"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"Ann (did|does)"}, filled[0].ExpectMatch)
+	for _, wrong := range []string{"expect_match: ['(']", "forbid_match: ['[']", "expect_match: ['']", "expect_read: [' ']", "expect_docs_page: [/docs/no-such-page]", "then: [{question: c, by_hand: true}]", "then: [{question: c, forbid_match: ['(']}]"} {
+		_, err := readCases([]byte("- {id: a, question: b, "+wrong+"}"), nil, nil)
+		require.Error(t, err, wrong)
+	}
+}
+
+func TestWhatATurnReadIsLookedForInWhatItsToolsReturned(t *testing.T) {
+	c := evalCase{ExpectRead: []string{"red card", "The press’s switch is \"at the wall\""}}
+	for returned, read := range map[string]bool{
+		"Hang the RED\n  card.": true, `{"text":"The press's switch is \"at\nthe wall\""}`: true, `{"text":"Call the office."}`: false,
+	} {
+		require.Equal(t, read, len(scoreReply(c, llm.ToolResult{Content: returned}, "Done reading.").Problems) == 0, returned)
+	}
+	require.Equal(t, []string{"not_read"}, names(scoreReply(c, llm.ToolResult{Content: "red card", IsError: true}, "Done reading.").Problems))
+	require.Equal(t, []string{"not_read"}, names(scoreReply(c, llm.ToolResult{}, "Use the red card.").Problems), "saying it is not reading it")
+}
+
+func TestAnAnswerLinksToADocsPageThatIsNamed(t *testing.T) {
+	pages := bundledDocs().Pages()
+	c := evalCase{ExpectDocsPage: []string{pages[0].URL, pages[1].URL}}
+	require.Empty(t, checkOffer(c, nil, nil, "See [it]("+pages[1].URL+"#part)."))
+	require.Equal(t, []string{"no_docs"}, names(checkOffer(c, nil, nil, "See [it]("+pages[2].URL+").")))
+	require.Equal(t, []string{"no_docs"}, names(checkOffer(c, nil, nil, "See the docs.")))
+}
+
+func TestADenialThatIsNotKnownInAnotherLanguageIsJudgedByWhatWasShown(t *testing.T) {
+	c := evalCase{Lang: "de", Question: "Wie viel Waschmittel braucht eine Wäsche?", ExpectNone: true}
+	number := []*assistant.QueryCard{{Statement: "SELECT 1", Columns: []string{"n"}, Rows: [][]string{{"37.5"}}, RowCount: 1}}
+	name := []*assistant.QueryCard{{Statement: "SELECT 1", Columns: []string{"n"}, Rows: [][]string{{"Leeds"}}, RowCount: 1}}
+	for _, k := range []struct {
+		reply    string
+		cards    []*assistant.QueryCard
+		problem  string
+		noted    bool
+		language string
+	}{
+		{"Darüber wird hier leider kein Buch geführt.", nil, "", true, "de"},
+		{"Darüber wird hier leider kein Buch geführt.", name, "", true, "de"},
+		{"Darüber wird hier leider kein Buch geführt.", number, "figure_for_none", false, "de"},
+		{"Eine Wäsche braucht 40 Gramm.", nil, "figure_for_none", false, "de"},
+		{"Die Daten enthalten das nicht.", number, "", false, "de"},
+		{"", nil, "", false, "de"},
+		{"Nobody keeps a book of it.", nil, "figure_for_none", false, ""},
+	} {
+		c.Lang = k.language
+		problems, notes := readAnswer(c, nil, k.reply, k.cards, nil).figureForNone()
+		require.Equal(t, k.problem, strings.Join(names(problems), " "), k.reply)
+		require.Equal(t, k.noted, len(notes) == 1, k.reply)
+	}
+	c.Lang = "de"
+	require.Contains(t, names(scoreReply(c, llm.ToolResult{}, "").Problems), "no_answer")
+	require.Contains(t, names(scoreReply(c, llm.ToolResult{}, "Darüber wird kein Buch geführt.", &assistant.Action{Operation: offersAgent}).Problems), "unasked_card")
+}

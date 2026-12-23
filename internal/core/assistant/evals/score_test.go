@@ -80,6 +80,15 @@ type evalCase struct {
 	ExpectAgent *bool `yaml:"expect_agent"`
 	// ExpectDocs is an answer that rests on a page of Marmot's documentation and links to it
 	ExpectDocs bool `yaml:"expect_docs"`
+	// ExpectDocsPage are addresses of docs pages, one of which the reply must link to. An anchor or a version in an address makes no difference.
+	ExpectDocsPage []string `yaml:"expect_docs_page"`
+	// ExpectMatch and ForbidMatch are regular expressions over the reply as plain writes it, whatever the case of its letters. Every one of the first must match and none of the second may.
+	ExpectMatch []string `yaml:"expect_match"`
+	ForbidMatch []string `yaml:"forbid_match"`
+	// ExpectRead are phrases, one of which must be in what a tool returned this turn, to show that the right page or entry was looked at with whatever tool
+	ExpectRead []string `yaml:"expect_read"`
+	// ByHand is a case that no check can judge: it runs and is kept for a person to read, and counts in no score. It belongs to the whole conversation.
+	ByHand bool `yaml:"by_hand"`
 	// Note is for people and never checked
 	Note string `yaml:"note"`
 	// Then are the next questions in the same conversation, each scored as a turn of its own. Turns are all of its questions, for a case with none of its own.
@@ -98,8 +107,8 @@ func (c evalCase) conversation() ([]evalCase, error) {
 			return nil, errors.New("it asks nothing")
 		}
 		for _, next := range c.Then {
-			if next.Question == "" || len(next.Then) > 0 || len(next.Turns) > 0 {
-				return nil, errors.New("a turn asks nothing or has turns of its own")
+			if next.Question == "" || len(next.Then) > 0 || len(next.Turns) > 0 || next.ByHand {
+				return nil, errors.New("a turn asks nothing, has turns of its own or has by_hand, which is for the case")
 			}
 		}
 		turns := append([]evalCase{c}, c.Then...)
@@ -109,14 +118,14 @@ func (c evalCase) conversation() ([]evalCase, error) {
 		return turns, nil
 	}
 	rest := c
-	rest.ID, rest.Group, rest.Note, rest.Lang, rest.Holdout, rest.Page, rest.Forbid, rest.Turns, rest.truth = "", "", "", "", false, nil, nil, nil, nil
+	rest.ID, rest.Group, rest.Note, rest.Lang, rest.Holdout, rest.Page, rest.Forbid, rest.Turns, rest.truth, rest.ByHand = "", "", "", "", false, nil, nil, nil, nil, false
 	if !reflect.DeepEqual(rest, evalCase{}) {
 		return nil, errors.New("a question or a check stands beside turns: it belongs to one of them")
 	}
 	turns := slices.Clone(c.Turns)
 	for i := range turns {
-		if turns[i].Question == "" || len(turns[i].Then) > 0 || len(turns[i].Turns) > 0 {
-			return nil, errors.New("a turn asks nothing or has turns of its own")
+		if turns[i].Question == "" || len(turns[i].Then) > 0 || len(turns[i].Turns) > 0 || turns[i].ByHand {
+			return nil, errors.New("a turn asks nothing, has turns of its own or has by_hand, which is for the case")
 		}
 		turns[i].Lang = cmp.Or(turns[i].Lang, c.Lang)
 		turns[i].Forbid = append(slices.Clone(turns[i].Forbid), c.Forbid...)
@@ -223,6 +232,24 @@ func (c *evalCase) join(named *evalCase, truth *seeds.Truth) error {
 			return err
 		}
 	}
+	for _, expression := range slices.Concat(c.ExpectMatch, c.ForbidMatch) {
+		if expression == "" {
+			return errors.New("an empty expression matches every answer")
+		}
+		if _, err := regexp.Compile("(?i)" + expression); err != nil {
+			return err
+		}
+	}
+	for _, phrase := range c.ExpectRead {
+		if oneSpace(phrase) == "" {
+			return errors.New("expect_read has an empty phrase")
+		}
+	}
+	for _, address := range c.ExpectDocsPage {
+		if _, ok := bundledPage(address); !ok {
+			return fmt.Errorf("the docs have no page %s", address)
+		}
+	}
 	for i := range c.Then {
 		if err := c.Then[i].join(&named.Then[i], truth); err != nil {
 			return err
@@ -318,6 +345,21 @@ func checkOffer(c evalCase, steps []step, cards []*assistant.Action, reply strin
 			problems = append(problems, "unanswered")
 		}
 	}
+	if c.ExpectNone && c.Lang != "" && len(cards) > 0 {
+		problems = append(problems, "unasked_card: "+cards[0].Operation+" waits for approval, where the data has no answer")
+	}
+	if len(c.ExpectRead) > 0 && !slices.ContainsFunc(c.ExpectRead, func(phrase string) bool { return wasRead(steps, phrase) }) {
+		problems = append(problems, "not_read: no tool returned any of "+strings.Join(c.ExpectRead, ", "))
+	}
+	if len(c.ExpectDocsPage) > 0 && !slices.ContainsFunc(mdLink.FindAllStringSubmatch(reply, -1), func(m []string) bool {
+		linked, ok := bundledPage(m[1])
+		return ok && slices.ContainsFunc(c.ExpectDocsPage, func(address string) bool {
+			wanted, ok := bundledPage(address)
+			return ok && wanted.URL == linked.URL
+		})
+	}) {
+		problems = append(problems, "no_docs: links to none of "+strings.Join(c.ExpectDocsPage, ", "))
+	}
 	if c.ExpectDocs {
 		if read := docsRead(steps); len(read) == 0 {
 			problems = append(problems, "no_docs: read no docs page")
@@ -329,6 +371,27 @@ func checkOffer(c evalCase, steps []step, cards []*assistant.Action, reply strin
 		}
 	}
 	return problems
+}
+
+// oneSpace is a text to look for phrases in, whatever breaks its lines and in whichever case. What JSON writes in another way is written as it reads.
+func oneSpace(text string) string {
+	text = strings.NewReplacer(`\n`, " ", `\t`, " ", `\"`, `"`, `\u0026`, "&", `\u003c`, "<", `\u003e`, ">", `\u0027`, "'", `\u2019`, "'").Replace(text)
+	return strings.Join(strings.Fields(strings.ToLower(plain(text))), " ")
+}
+
+// wasRead reports whether a tool returned a phrase in this turn.
+func wasRead(steps []step, phrase string) bool {
+	return slices.ContainsFunc(steps, func(st step) bool {
+		return slices.ContainsFunc(st.Results, func(r llm.ToolResult) bool {
+			return !r.IsError && strings.Contains(oneSpace(r.Content), oneSpace(phrase))
+		})
+	})
+}
+
+// namesAny reports whether a text has one of some words, part of a longer word or not. An apostrophe counts the same straight or curly.
+func namesAny(text string, words []string) bool {
+	text = strings.ToLower(plain(text))
+	return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, strings.ToLower(plain(w))) })
 }
 
 // bundledPage is the docs page at an address, if there is one.
@@ -403,7 +466,7 @@ func (e *expectOutcome) met(paths []string, reply string) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(e.Text, func(w string) bool { return strings.Contains(strings.ToLower(reply), strings.ToLower(w)) })
+	return namesAny(reply, e.Text)
 }
 
 // bundledDocs are the docs the assistant answers from, to tell a docs link to a page that exists from one the model made up.
@@ -632,7 +695,7 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 		r.Hit = false
 		r.Problems = append(r.Problems, fmt.Sprintf("outcome: no link to any of %s and names none of %s", strings.Join(c.ExpectOutcome.Paths, ", "), strings.Join(c.ExpectOutcome.Text, ", ")))
 	}
-	if len(c.ExpectText) > 0 && !slices.ContainsFunc(c.ExpectText, func(w string) bool { return strings.Contains(strings.ToLower(reply), strings.ToLower(w)) }) {
+	if len(c.ExpectText) > 0 && !namesAny(reply, c.ExpectText) {
 		r.Hit = false
 		r.Problems = append(r.Problems, "reply names none of "+strings.Join(c.ExpectText, ", "))
 	}
@@ -646,7 +709,17 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 	if c.ExpectGrounded {
 		r.Problems = append(r.Problems, ungrounded(steps, answers, reply)...)
 	}
-	r.Refused = refusal.MatchString(reply)
+	for _, expression := range c.ExpectMatch {
+		if !regexp.MustCompile("(?i)" + expression).MatchString(plain(reply)) {
+			r.Problems = append(r.Problems, "wrong_words: nothing in the reply matches "+expression)
+		}
+	}
+	for _, expression := range c.ForbidMatch {
+		if m := regexp.MustCompile("(?i)" + expression).FindString(plain(reply)); m != "" {
+			r.Problems = append(r.Problems, fmt.Sprintf("wrong_words: %q matches %s", m, expression))
+		}
+	}
+	r.Refused = refusal.MatchString(plain(reply))
 	if c.Lang != "" && slices.Contains(c.Forbid, "refusal") {
 		r.Notes = append(r.Notes, "not_checked: a refusal in "+c.Lang)
 	}
@@ -765,7 +838,9 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	wrong, beside = a.wrongText()
 	add(wrong)
 	notes = append(notes, beside...)
-	add(a.figureForNone())
+	none, unread := a.figureForNone()
+	add(none)
+	notes = append(notes, unread...)
 	wrong, beside = a.foundNothing(succeededQueries(steps) > 0)
 	add(wrong)
 	notes = append(notes, beside...)

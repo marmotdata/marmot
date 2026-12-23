@@ -268,7 +268,8 @@ func TestAnAnswerIsNotFailedForItsLanguage(t *testing.T) {
 		{"de", "The data does not record that.", ""},
 	} {
 		a := readAnswer(evalCase{Lang: c.lang, Question: "?", ExpectNone: true}, nil, c.reply, nil, nil)
-		require.Equal(t, c.want, strings.Join(names(a.figureForNone()), " "), c.reply)
+		problems, _ := a.figureForNone()
+		require.Equal(t, c.want, strings.Join(names(problems), " "), c.reply)
 	}
 	for _, c := range []struct{ lang, reply, want string }{
 		{"de", "Van 11 und Van 19 stehen still. Van 4 nicht.", "ruled_out"}, {"de", "Van 11, Van 19 und Van 4 stehen still.", "wrong_text"},

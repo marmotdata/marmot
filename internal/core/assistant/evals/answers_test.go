@@ -368,10 +368,10 @@ var notInData = regexp.MustCompile(`(?i)\b(?:no|none|nothing|not|cannot|lacks?|w
 // countedThing is what a figure in an honest answer may count: what was looked at.
 var countedThing = regexp.MustCompile(`(?i)^ ?(?:[a-z]+ )?(?:tables?|columns?|fields?|rows?|sources?|assets?|databases?|schemas?|entries|results?|quer(?:y|ies)|pipelines?|terms?|pages?|places?|tabellen?|spalten?|felder|zeilen?|quellen?|tablas?|columnas?|campos?|filas?|fuentes?|colonnes?|champs?|lignes?)\b`)
 
-// figureForNone checks expect_none: the answer says that the data does not have it, before any figure. After that it may give a figure that a query returned, such as the nearest thing the data does have.
-func (a *answered) figureForNone() []string {
+// figureForNone checks expect_none: the answer says that the data does not have it, before any figure. After that it may give a figure that a query returned, such as the nearest thing the data does have. In another language only some ways to say it are known, so an answer without one is only noted, unless a card under it shows a number.
+func (a *answered) figureForNone() (problems, notes []string) {
 	if !a.c.ExpectNone {
-		return nil
+		return nil, nil
 	}
 	text := plain(a.said)
 	asked := numbers(a.c.Question, nil)
@@ -381,16 +381,24 @@ func (a *answered) figureForNone() []string {
 			continue
 		}
 		if denied < 0 || denied > w.start {
-			return []string{fmt.Sprintf("figure_for_none %q", w.text)}
+			return []string{fmt.Sprintf("figure_for_none %q", w.text)}, nil
 		}
 		if !a.supported(w) {
-			return []string{fmt.Sprintf("figure_for_none %q, which no query returned", w.text)}
+			return []string{fmt.Sprintf("figure_for_none %q, which no query returned", w.text)}, nil
 		}
 	}
-	if denied < 0 {
-		return []string{"figure_for_none: does not say that the data has no answer"}
+	switch {
+	case denied >= 0 || a.c.Lang != "" && strings.TrimSpace(text) == "":
+		return nil, nil
+	case a.c.Lang == "":
+		return []string{"figure_for_none: does not say that the data has no answer"}, nil
 	}
-	return nil
+	for _, cell := range a.cells() {
+		if _, ok := aFigure(cell); ok {
+			return []string{fmt.Sprintf("figure_for_none %q on the card, and nothing known says that the data has no answer", cell)}, nil
+		}
+	}
+	return nil, []string{"not_checked: whether it says that the data has no answer, in " + a.c.Lang}
 }
 
 // inMoney is a sentence that names the currency of figures elsewhere.
