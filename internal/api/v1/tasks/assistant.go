@@ -124,7 +124,9 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 		return failed("Give the description as text.")
 	}
 	asked := time.Now()
-	d, err := t.service.Draft(ctx, core.Actor{Principal: c.Principal}, core.DraftInput{Description: in.Description, Guidance: in.Guidance, TimeZone: c.TimeZone})
+	d, err := t.service.Draft(ctx, core.Actor{Principal: c.Principal}, core.DraftInput{
+		Description: in.Description, Guidance: in.Guidance, TimeZone: c.TimeZone, From: sensitivity.Origin{Kind: sensitivity.Derived, From: c.Holds}, ConversationID: c.ConversationID,
+	})
 	if err != nil {
 		if out := refusal(err); out != nil {
 			return failed(out.Message)
