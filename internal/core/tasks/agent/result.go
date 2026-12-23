@@ -441,6 +441,12 @@ func resolveTable(t submittedTable, queries map[string]*ranQuery, rej *rejection
 	}
 	title := fit(strings.TrimSpace(t.Title))
 	q := queries[strings.TrimSpace(t.Query)]
+	if made := sortedQueries(queries); q == nil && strings.TrimSpace(t.Query) == "" && len(made) > 0 {
+		// The query with the most rows stands in the example, as the one a table is most likely for
+		example := slices.MaxFunc(made, func(a, b *ranQuery) int { return len(a.rows) - len(b.rows) })
+		rej.add("table %s leaves out which query's rows it shows: if it is %s, with %d row(s), send the table as {\"id\": %q, \"query\": %q}", t.ID, example.handle, len(example.rows), t.ID, example.handle)
+		return nil, false
+	}
 	if q == nil {
 		rej.add("table %s cites query %q, which this run did not make", t.ID, t.Query)
 		return nil, false
@@ -577,7 +583,7 @@ func displayTime(at time.Time) string {
 }
 
 // writtenTime finds an RFC 3339 time in UTC in prose, also with the hyphens and spaces that some models put in one.
-var writtenTime = regexp.MustCompile(`\b(\d{4})[-\x{2010}\x{2011}](\d\d)[-\x{2010}\x{2011}](\d\d)[ \x{A0}\x{2009}\x{202F}]?T(\d\d:\d\d:\d\d(?:\.\d+)?)[ \x{A0}\x{2009}\x{202F}]?Z\b`)
+var writtenTime = regexp.MustCompile(`\b(\d{4})[-\x{2010}\x{2011}](\d\d)[-\x{2010}\x{2011}](\d\d)(?:[ \x{A0}\x{2009}\x{202F}]?T|[ \x{A0}\x{2009}\x{202F}])(\d\d:\d\d:\d\d(?:\.\d+)?)[ \x{A0}\x{2009}\x{202F}]?Z\b`)
 
 // plainTimes writes the times the model copied into its text the way displayTime does.
 func plainTimes(text string) string {

@@ -172,6 +172,7 @@ func TestAFigureSaidToBeLessHasNoMinus(t *testing.T) {
 func TestTimesInTheTextAreWrittenPlainly(t *testing.T) {
 	for in, want := range map[string]string{
 		"last ran 2026\u201112\u201123\u202fT05:20:54.694718\u202fZ (ok)": "last ran 2026-12-23 05:20:54 UTC (ok)",
+		"at 2026-12-23 05:20:54.694718 Z":                                 "at 2026-12-23 05:20:54 UTC",
 		"since 2026-12-21T00:00:00Z":                                      "since 2026-12-21",
 		"at 2026-12-21T09:30:00Z.":                                        "at 2026-12-21 09:30 UTC.",
 		"at 2026-13-41T09:30:00Z":                                         "at 2026-13-41T09:30:00Z",
@@ -234,5 +235,9 @@ func TestAFigureWithoutAPlaceIsRefusedWithTheLineToSend(t *testing.T) {
 		if rej == nil || !strings.Contains(strings.Join(rej.problems, ";"), c.want) {
 			t.Errorf("%s: %+v", c.figure, rej)
 		}
+	}
+	_, rej := buildResult(json.RawMessage(`{"outcome":"completed","summary":"{{table:late}}","tables":[{"id":"late"}]}`), queries, &allowedNumbers{})
+	if rej == nil || !strings.Contains(strings.Join(rej.problems, ";"), `{"id": "late", "query": "q2"}`) {
+		t.Errorf("a table: %+v", rej)
 	}
 }
