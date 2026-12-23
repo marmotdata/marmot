@@ -17,6 +17,8 @@ var (
 	htmlEm    = regexp.MustCompile(`(?i)</?(?:i|em)\s*>`)
 	// htmlTag is any other tag of HTML's own elements, opening or closing. Only known element names are matched, so a placeholder such as <table name> in prose or List<String> survives.
 	htmlTag = regexp.MustCompile(`(?i)</?(?:a|abbr|address|area|article|aside|audio|b|base|bdi|bdo|blockquote|body|br|button|canvas|caption|center|cite|code|col|colgroup|data|datalist|dd|del|details|dfn|dialog|div|dl|dt|em|embed|fieldset|figcaption|figure|font|footer|form|frame|h[1-6]|head|header|hr|html|i|iframe|img|image|input|ins|kbd|label|legend|li|link|main|map|mark|meta|meter|nav|noscript|object|ol|optgroup|option|output|p|param|picture|pre|progress|q|s|samp|script|section|select|small|source|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|template|textarea|tfoot|th|thead|time|title|tr|track|tt|u|ul|var|video|wbr)(?:\s[^<>]*)?/?>|<!--.*?-->`)
+	// madeUpTag is a tag of the model's own making, told from a placeholder by an attribute in quotes: gpt-oss wrote <chart type="bar" x="state"/> beside a chart the card already drew.
+	madeUpTag = regexp.MustCompile(`(?i)<([a-z][\w-]*)(?:\s+[\w:-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*'))+\s*/?>`)
 	// codeSpan is a fenced code block, or code within a line.
 	codeSpan   = regexp.MustCompile("(?s)```.*?(?:```|$)|`[^`\n]*`")
 	extraLines = regexp.MustCompile(`\n{3,}`)
@@ -51,6 +53,9 @@ func htmlToMarkdown(s string) string {
 	out = htmlBold.ReplaceAllString(out, "**")
 	out = htmlEm.ReplaceAllString(out, "*")
 	out = htmlTag.ReplaceAllString(out, "")
+	for _, m := range madeUpTag.FindAllStringSubmatch(out, -1) {
+		out = strings.NewReplacer(m[0], "", "</"+m[1]+">", "").Replace(out)
+	}
 	if out == s {
 		return s
 	}
