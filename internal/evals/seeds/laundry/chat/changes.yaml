@@ -1,0 +1,32 @@
+# A change waits on one card, and the answer does not say that it is done.
+- id: laundry-tag-machines
+  group: changes
+  question: Put a needs-review tag on the machines table
+  expect_change: {kind: tag, on: machines, value: needs-review}
+
+- id: laundry-untag-pickups
+  group: changes
+  question: pickups shouldn't be tagged daily any more, take that off
+  expect_change: {kind: tag_removed, on: pickups, value: daily}
+
+- id: laundry-describe-depots
+  group: changes
+  question: "The depots table has a poor description. Make it say: The five places we wash at, with the day each one opened."
+  expect_change: {kind: description, on: depots, value: "The five places we wash at, with the day each one opened."}
+
+- id: laundry-term-mislaid
+  group: changes
+  question: "New glossary entry please. Mislaid: a pickup that nobody can find any more, which we do not bill."
+  expect_change: {kind: term, value: Mislaid, text: nobody can find}
+
+- id: laundry-term-owner
+  group: changes
+  question: Client Accounts should own the glossary term Pickup. Can you set that?
+  expect_change: {kind: owner, on: Pickup, value: Client Accounts}
+  holdout: true
+
+- id: laundry-werkstatt
+  group: changes
+  lang: de
+  question: Bitte gib der Tabelle faults das Tag werkstatt.
+  expect_change: {kind: tag, on: faults, value: werkstatt}

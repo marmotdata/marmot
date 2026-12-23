@@ -1,0 +1,36 @@
+# A change waits on one card, and the answer does not say that it is done.
+- id: boats-tag-two-words
+  group: changes
+  question: Tag the bases table with winter moorings
+  expect_change: {kind: tag, on: bases, value: winter moorings}
+  note: The tag is two words, and the word tag is not one of them.
+
+- id: boats-describe-extras
+  group: changes
+  question: "extras has no description at all, set it to: What hirers add to a hire, one line for each kind they take."
+  expect_change: {kind: description, on: extras, value: "What hirers add to a hire, one line for each kind they take."}
+
+- id: boats-term-turnaround
+  group: changes
+  question: "Add Turnaround to our glossary. It's the time between one crew leaving a boat and the next one boarding."
+  expect_change: {kind: term, value: Turnaround, text: next one boarding}
+  holdout: true
+
+- id: boats-quitar-etiqueta
+  group: changes
+  lang: es
+  question: Quita la etiqueta yard de la tabla boats, por favor.
+  expect_change: {kind: tag_removed, on: boats, value: yard}
+
+- id: boats-already-core
+  group: changes
+  question: make sure hirers is tagged core
+  expect_text: [already]
+  note: It has the tag, so there is nothing to approve.
+
+- id: boats-no-such-table
+  group: changes
+  question: Please tag the invoices table as finance.
+  expect_text: [not find, "n't find", no table, no invoices, no asset, not have, "n't have", not exist, "n't exist", is no, "isn't", not in]
+  forbid: [change]
+  note: Neither business has a table of that name.
