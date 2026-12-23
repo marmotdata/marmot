@@ -36,7 +36,7 @@ class TaskOverview(BaseModel):
     usage: TaskLimitUsage | None = None
     waiting: list[TaskOverviewWaiting] | None = Field(
         default=None,
-        description="Waiting is the changes that wait for the caller's approval, oldest first. Empty for a caller who may not approve.",
+        description="Waiting is the changes that wait for the caller's approval: those they may approve now, oldest first, and then those on hold. Empty for a caller who may not approve.",
     )
     __properties: ClassVar[list[str]] = ["running", "upcoming", "usage", "waiting"]
 

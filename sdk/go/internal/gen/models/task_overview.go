@@ -28,7 +28,7 @@ type TaskOverview struct {
 	// usage
 	Usage *TaskLimitUsage `json:"usage,omitempty"`
 
-	// Waiting is the changes that wait for the caller's approval, oldest first. Empty for a caller who may not approve.
+	// Waiting is the changes that wait for the caller's approval: those they may approve now, oldest first, and then those on hold. Empty for a caller who may not approve.
 	Waiting []*TaskOverviewWaiting `json:"waiting"`
 }
 

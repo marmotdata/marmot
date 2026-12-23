@@ -33991,7 +33991,7 @@ const docTemplate = `{
                     "$ref": "#/definitions/TaskLimitUsage"
                 },
                 "waiting": {
-                    "description": "Waiting is the changes that wait for the caller's approval, oldest first. Empty for a caller who may not approve.",
+                    "description": "Waiting is the changes that wait for the caller's approval: those they may approve now, oldest first, and then those on hold. Empty for a caller who may not approve.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/TaskOverviewWaiting"

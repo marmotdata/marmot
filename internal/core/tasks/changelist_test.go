@@ -71,7 +71,7 @@ func TestListingChangesAsksNoMoreForMoreOfThem(t *testing.T) {
 	}
 	ready, every := actions.Filter{Ready: true, Limit: 100}, actions.Filter{Limit: 100}
 
-	ask(0, 2)
+	first := ask(0, 2)
 	_, _, few := list(ready)
 	_, _, fewAll := list(every)
 	held := ask(10, 14)
@@ -94,5 +94,26 @@ func TestListingChangesAsksNoMoreForMoreOfThem(t *testing.T) {
 	}
 	if n, total, _ := list(actions.Filter{Waiting: true, Limit: 100}); n != 10 || total != 10 {
 		t.Errorf("all of them still wait for her: %d of %d", n, total)
+	}
+
+	// Ten older ones on hold leave room for what she can approve
+	if _, err := a.svc.Pause(ctx, a.alice, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	last := ask(30, 34)
+	a.exec(t, `UPDATE task_action_proposals SET proposed_at = proposed_at - INTERVAL '1 hour' WHERE task_id = ANY($1)`, []string{first.ID, held.ID})
+	a.exec(t, `UPDATE tasks SET enabled = false WHERE id <> ALL($1)`, []string{last.ID})
+	reader := auth.NewUserPrincipal(a.aliceU)
+	o, err := a.svc.Overview(ctx, OwnerOf(a.alice), reader, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Waiting) != overviewWaiting {
+		t.Fatalf("%d waiting", len(o.Waiting))
+	}
+	for i, w := range o.Waiting {
+		if w.CanApprove != (i < 4) {
+			t.Errorf("number %d can be approved: %v", i, w.CanApprove)
+		}
 	}
 }
