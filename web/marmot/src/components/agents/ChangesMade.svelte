@@ -85,7 +85,9 @@
 
 	function line(p: AgentProposal): string {
 		const at = p.finished_at || p.decided_at || p.executed_at || p.proposed_at;
-		return [dayAt(at), who(p)].filter(Boolean).join(' · ');
+		// An undo is kept with the agent whose change it undoes, and a person asked for it
+		const asked = p.undo_of ? m.agents_needs_undo({ name: visible(p.run_as.name) }) : '';
+		return [dayAt(at), asked, who(p)].filter(Boolean).join(' · ');
 	}
 </script>
 

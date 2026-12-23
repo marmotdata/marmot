@@ -58,7 +58,10 @@ export interface ApproverRecord {
 export interface Change {
 	id: string;
 	origin: string;
+	/** The agent that asked for it, and its run. */
+	task_id?: string;
 	task_name?: string;
+	run_id?: string;
 	pipeline_id?: string;
 	source: string;
 	action: string;

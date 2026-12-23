@@ -639,7 +639,7 @@ export type ProposalStatus =
 	| 'undone';
 
 /** One change an agent asked for: the change as its own page has it, with what the person looking may do about it. */
-export type AgentProposal = Change & { task_id?: string; run_id?: string };
+export type AgentProposal = Change;
 
 /** A proposal as the overview lists it, for the rail. */
 export interface WaitingProposal {

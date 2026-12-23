@@ -39,7 +39,9 @@ export function waitingItem(p: WaitingProposal): NeedsItem {
 /** A change an agent or one of its runs proposed, on that agent's or run's page. */
 export function proposalItem(p: AgentProposal, from: 'agent' | 'run'): NeedsItem {
 	const parts: string[] = [];
-	if (from === 'agent') parts.push(m.agents_needs_from_run({ when: dayAt(p.proposed_at) }));
+	// Undoing a change is a person's own request, though it is kept with the agent whose change it undoes
+	if (p.undo_of) parts.push(m.agents_needs_undo({ name: visible(p.run_as.name) }));
+	else if (from === 'agent') parts.push(m.agents_needs_from_run({ when: dayAt(p.proposed_at) }));
 	// Nobody can approve it for now, such as while the agent is paused, and that matters more than who will
 	if (phaseOf(p) === 'held') parts.push(visible(p.can.approve.reason ?? ''));
 	else if (p.approvals_required > 1)

@@ -537,7 +537,15 @@
 							{/if}
 							{#if !chat || !mine}
 								<mm-description term={m.changes_asked_by()}>
-									<bdi>{visible(change.run_as.name)}</bdi> · {formatStamp(change.proposed_at)}
+									{#if change.task_name && change.task_id && !change.undo_of}
+										<mm-link href={resolve('/agents/[id]', { id: change.task_id })}>
+											<bdi>{visible(change.task_name)}</bdi>
+										</mm-link>
+										{m.changes_asked_for({ name: visible(change.run_as.name) })}
+									{:else}
+										<bdi>{visible(change.run_as.name)}</bdi>
+									{/if}
+									· {formatStamp(change.proposed_at)}
 								</mm-description>
 							{/if}
 							{#if isOpen(change) && phase !== 'expired'}

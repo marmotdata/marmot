@@ -61,8 +61,9 @@
 	let filtered = $derived(!!(status || pipeline || search));
 
 	const href = (c: Change) => resolve('/actions/[id]', { id: c.id });
-	const about = (c: Change) =>
-		m.changes_row_about({ name: visible(c.run_as.name), pipeline: visible(c.source) });
+	// Undoing an agent's change is a person's own request
+	const asker = (c: Change) => visible((!c.undo_of && c.task_name) || c.run_as.name);
+	const about = (c: Change) => m.changes_row_about({ name: asker(c), pipeline: visible(c.source) });
 
 	const columns: DataTableColumn<Change>[] = [
 		{
@@ -91,7 +92,7 @@
 			key: 'run_as',
 			header: m.changes_asked_by(),
 			width: 150,
-			value: (c) => visible(c.run_as.name)
+			value: asker
 		},
 		{ key: 'risk', header: m.changes_risk(), width: 190, value: (c) => riskWords(c.risk) },
 		{

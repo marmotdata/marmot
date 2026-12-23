@@ -420,6 +420,7 @@
 		}
 	],
 	"agents_needs_from_run": "From the run {when}",
+	"agents_needs_undo": "{name} asked to undo a change",
 	"agents_needs_wants": "{agent} wants to do this",
 	"agents_needs_you_heading": "Needs you",
 	"agents_needs_you_label": "Changes waiting for approval and agents that need a look",
@@ -1609,6 +1610,7 @@
 	"changes_approve": "Approve change",
 	"changes_approving": "Running change",
 	"changes_asked_by": "Asked by",
+	"changes_asked_for": "for {name}",
 	"changes_asset_intro": "Ask for these in chat or through an agent. A change waits for approval before it runs.",
 	"changes_before": "Before",
 	"changes_cancel_heading": "Cancel this request?",

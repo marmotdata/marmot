@@ -143,6 +143,16 @@ test('a waiting change says why nobody can approve it, before who would', () => 
 		'run'
 	);
 	assert.match(others.sub, /0 of 2/);
+	const undo = proposalItem(
+		{
+			...change,
+			undo_of: 'c0',
+			run_as: { name: 'Ada' },
+			can: can('paused', '')
+		} as unknown as AgentProposal,
+		'agent'
+	);
+	assert.match(undo.sub, /^Ada asked to undo/);
 });
 
 test('a draft refusal the person can act on is said, anything else is not', () => {
