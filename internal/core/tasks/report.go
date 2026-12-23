@@ -140,6 +140,9 @@ func (n *NotificationReporter) runMessage(ctx context.Context, p auth.Principal,
 			return "Open the run in Marmot to see why."
 		}
 		message := r.Error
+		if !mayRead {
+			message = r.ErrorForAll()
+		}
 		if message == "" {
 			message = "Open the run to see what it did."
 		}

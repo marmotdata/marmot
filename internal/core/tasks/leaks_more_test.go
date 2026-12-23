@@ -16,10 +16,12 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -826,5 +828,61 @@ func TestARefusedPlanDoesNotSayWhatThePluginNamed(t *testing.T) {
 				t.Errorf("asked %d times, changed %d things", len(m.outside.Requests()), len(a.hub.executes))
 			}
 		})
+	}
+}
+
+// A run that was refused says why in its error, and what it had read is for those who may read the run.
+func TestWhyARunWasRefusedNamesNothingToThoseWhoMayOnlySeeIt(t *testing.T) {
+	h := newHarness(t)
+	m := h.outsideDefault()
+	h.models.byID = map[string]*modelconn.Resolved{tOutsideID: h.models.byID[tOutsideID]}
+	h.queries.result = tRows([]string{tPII}, "email")
+	m.outside.Answer = llmtest.Script(tAsks("SELECT email FROM customers"), tHands("x"))
+	r := h.tRun(t, ordersTask())
+	if r.ErrorCode != agent.CodeSensitiveData || !strings.Contains(r.Error, "customers") {
+		t.Fatalf("%s: %s", r.ErrorCode, r.Error)
+	}
+	bob := asUser(&user.User{ID: "6f1c1c1e-0000-4000-8000-0000000000bb", Username: "bob", Active: true})
+	for name, viewer := range map[string]auth.Principal{"bob": bob, "the owner": h.alice.Principal} {
+		shown := map[string]*Run{}
+		one, err := h.svc.GetRun(t.Context(), r.ID, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown["the run"] = one
+		runs, _, _, err := h.svc.ListRuns(t.Context(), r.TaskID, RunFilter{}, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown["the agent's runs"] = runs[0]
+		all, _, err := h.svc.ListResults(t.Context(), ResultFilter{}, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range all {
+			shown["all runs"] = r
+		}
+		agents, _, _, err := h.svc.List(t.Context(), ListFilter{Viewer: viewer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown["the agents"] = agents[0].LastRun
+		task, err := h.svc.GetWithResult(t.Context(), r.TaskID, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown["the agent"] = task.LastRun
+		for where, got := range shown {
+			if named := strings.Contains(got.Error, "customers"); got.Error == "" || named != (viewer == h.alice.Principal) {
+				t.Errorf("%s reads in %s: %s", name, where, got.Error)
+			}
+		}
+	}
+	task, err := h.svc.Get(t.Context(), r.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(task.LastRun.Error, "customers") {
+		t.Errorf("whoever it is read for is told %s", task.LastRun.Error)
 	}
 }

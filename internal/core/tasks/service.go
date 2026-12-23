@@ -454,6 +454,9 @@ func (s *Service) ListCounted(ctx context.Context, f ListFilter) ([]*Task, int, 
 		t.LastRun = last[t.ID]
 		if t.LastRun != nil {
 			t.LastRun.TriggerDetail = nil
+			if !s.mayReadRun(ctx, f.Viewer, t, t.LastRun) {
+				t.LastRun.withholdWhy()
+			}
 		}
 	}
 	if err := s.withSystems(ctx, list, f.Viewer); err != nil {
@@ -491,6 +494,17 @@ func (s *Service) ListResults(ctx context.Context, f ResultFilter, viewer auth.P
 	return runs, total, nil
 }
 
+// ErrorForAll is why a run failed in words for everyone who may see its agent. A run that was refused a model says in its error what it had read, which is for those who may read the run.
+func (r *Run) ErrorForAll() string {
+	if r.ErrorCode == agent.CodeSensitiveData {
+		return "Marmot did not send what this run had read to its model, which may not have it. Whoever may read the agent's results sees more."
+	}
+	return r.Error
+}
+
+// withholdWhy leaves a run the error that everyone may read.
+func (r *Run) withholdWhy() { r.Error = r.ErrorForAll() }
+
 // withExcerptOnly replaces a listed run's result with a plain excerpt and reduces its trigger detail to a count.
 func withExcerptOnly(r *Run) {
 	r.TriggerDetail = eventCountOnly(r.TriggerDetail)
@@ -503,9 +517,12 @@ func withExcerptOnly(r *Run) {
 
 // GetWithResult returns a task with its last run, the systems it touches and, when viewer may read it, the most recent result it produced.
 func (s *Service) GetWithResult(ctx context.Context, id string, viewer auth.Principal) (*Task, error) {
-	t, err := s.Get(ctx, id)
+	t, err := s.withLastRun(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if t.LastRun != nil && !s.mayReadRun(ctx, viewer, t, t.LastRun) {
+		t.LastRun.withholdWhy()
 	}
 	if err := s.withSystems(ctx, []*Task{t}, viewer); err != nil {
 		return nil, err
@@ -529,8 +546,20 @@ func (s *Service) GetWithResult(ctx context.Context, id string, viewer auth.Prin
 	return t, nil
 }
 
-// Get returns a task with its last run.
+// Get returns a task with its last run, as anyone who may see the task may read it.
 func (s *Service) Get(ctx context.Context, id string) (*Task, error) {
+	t, err := s.withLastRun(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if t.LastRun != nil {
+		t.LastRun.withholdWhy()
+	}
+	return t, nil
+}
+
+// withLastRun returns a task with its last run, whose error may name what the run had read.
+func (s *Service) withLastRun(ctx context.Context, id string) (*Task, error) {
 	t, err := s.taskWithBindings(ctx, id)
 	if err != nil {
 		return nil, err
@@ -581,6 +610,7 @@ func (s *Service) excerptsFor(ctx context.Context, viewer auth.Principal, runs [
 	for _, r := range runs {
 		if t := tasks[r.TaskID]; t == nil || !s.mayReadRun(ctx, viewer, t, r) {
 			r.Result = nil
+			r.withholdWhy()
 		}
 		withExcerptOnly(r)
 	}
@@ -1090,6 +1120,9 @@ func (s *Service) GetRun(ctx context.Context, id string, viewer auth.Principal) 
 		if full = s.mayReadRun(ctx, viewer, t, r); !full {
 			r.Result = nil
 		}
+	}
+	if !full {
+		r.withholdWhy()
 	}
 	if full {
 		if r.Steps, err = s.store.listSteps(ctx, r.ID); err != nil {

@@ -272,7 +272,7 @@ func runCard(t *tasks.Task, r *tasks.Run, about cardAbout, room int) *chat.Card 
 	case r.Status == tasks.StatusSucceeded:
 		c.Body = "Open the run in Marmot to read it."
 	case about.why && r.Error != "":
-		c.Body = chat.Escape(chat.Truncate(r.Error, room))
+		c.Body = chat.Escape(chat.Truncate(r.ErrorForAll(), room))
 	default:
 		c.Body = "Open the run in Marmot to see why."
 	}
