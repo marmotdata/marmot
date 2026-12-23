@@ -366,10 +366,13 @@ func (c *draftCatalogue) startIssues(tr Trigger) []draftIssue {
 		return []draftIssue{{Code: code, Note: sanitizeLine(truncate(fmt.Sprintf(format, args...), draftNoteRunes)), Fix: sanitizeLine(truncate(fix, draftFixRunes))}}
 	}
 	if moved {
-		if insteadWords.MatchString(c.said) {
+		if insteadWords.MatchString(c.keep.added) {
 			return nil
 		}
 		return issue("event_moved", "", "It starts on %s now and no longer on %s. Change it under When if you only meant to mention it.", andList(startNames(tr)), n.whatIs())
+	}
+	if c.stays(tr, n) {
+		return nil
 	}
 	if c.hears(tr, n) {
 		if len(n.pipelines) == 1 && n.job != nil && !c.speaksOf(tr.On, n.rest) {
@@ -408,17 +411,53 @@ func startNames(tr Trigger) []string {
 }
 
 // insteadWords are how a person says that an agent should wait for something else.
-var insteadWords = regexp.MustCompile(`\b(?:instead|rather than|watch|switch|swap|change|move|listen|wait|follow|no longer|(?:start|run)s? (?:it )?(?:on|when|after))\b`)
+var insteadWords = regexp.MustCompile(`\b(?:instead|rather than|watch|switch|swap|change|move|listen|wait|follow|go back|no longer|(?:start|run)s? (?:it )?(?:on|when|after))\b`)
 
-// movedTo reports whether a changed agent waits for what the new words name and the old ones did not: "watch orders-load instead" stands beside the sentence that named the pipeline it watched before.
+// movedTo reports whether a changed agent waits for what the new words name and it did not before: "watch orders-load instead" stands beside the sentence that named the pipeline it watched until then.
 func (c *draftCatalogue) movedTo(tr Trigger) bool {
 	if c.keep == nil || tr.Type != TriggerEvent {
 		return false
 	}
-	names, was := startNames(tr), strings.ToLower(c.keep.current.Prompt)
-	return len(names) > 0 && !slices.ContainsFunc(names, func(name string) bool {
-		return findName(c.said, name) == nil || findName(was, name) != nil
-	})
+	was, moved := startNames(c.keep.current.Trigger), false
+	for _, name := range startNames(tr) {
+		switch {
+		case slices.Contains(was, name):
+		case findName(c.keep.added, name) == nil:
+			return false
+		default:
+			moved = true
+		}
+	}
+	return moved
+}
+
+// stays reports whether a changed agent waits for what it did, and the words that name another start are ones it had already when it was saved so.
+func (c *draftCatalogue) stays(tr Trigger, n *namedStart) bool {
+	if c.keep == nil || !strings.Contains(strings.ToLower(c.keep.current.Prompt), n.clause) {
+		return false
+	}
+	names := startNames(tr)
+	return len(names) > 0 && slices.Equal(names, startNames(c.keep.current.Trigger))
+}
+
+// notMoved notes a pipeline the new words tell the agent to wait for, where it does not.
+func (c *draftCatalogue) notMoved(tr Trigger) []draftIssue {
+	if c.keep == nil || tr.On == nil {
+		return nil
+	}
+	was, now := startNames(c.keep.current.Trigger), startNames(tr)
+	for _, sentence := range strings.Split(c.keep.added, ". ") {
+		if !insteadWords.MatchString(sentence) {
+			continue
+		}
+		for _, p := range c.ownPipelines() {
+			if findName(sentence, p) != nil && !slices.Contains(now, p) && !slices.Contains(was, p) {
+				note := fmt.Sprintf("The new words name %s, and it still starts %s. Change it under When if %s should start it.", p, tr.On.words(), p)
+				return []draftIssue{{Code: "event_not_moved", Note: sanitizeLine(truncate(note, draftNoteRunes))}}
+			}
+		}
+	}
+	return nil
 }
 
 // proposedWhenJSON is a trigger as propose_task takes it.

@@ -50,7 +50,7 @@ func TestADraftKeepsToTheClockThePersonNames(t *testing.T) {
 		{"every monday at 9am, list the parcels", "America/Los_Angeles", "0 9 * * 1", "America/Los_Angeles"},
 		{"every day at midday and again at 6 in the evening list the parcels", "America/Los_Angeles", "0 12,18 * * *", "America/Los_Angeles"},
 		{"Hourly from 5 am to 9 pm list the parcels", "Asia/Calcutta", "0 5-21 * * *", "Asia/Kolkata"},
-		{"every day at 9am list the parcels", "", "0 9 * * *", ""},
+		{"every day at 9am list the parcels", "", "0 9 * * *", "UTC"},
 	} {
 		a.model.turns, a.model.replies = nil, []func(llm.Turn) *llm.Reply{proposes(map[string]any{"when": map[string]any{"type": "schedule", "cron": c.cron}})}
 		d, err := a.svc.Draft(t.Context(), a.alice, DraftInput{Description: c.says, TimeZone: c.zone})

@@ -1,7 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { timeZone } from '#lib/utils/timeZone.ts';
 
-// A schedule keeps to the clock of one time zone, empty for UTC. Its times are written YYYY-MM-DDTHH:MM on that clock.
+// A schedule keeps to the clock of one time zone, where none is UTC. Its times are written YYYY-MM-DDTHH:MM on that clock.
 
 const UTC_NAMES = ['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT'];
 
@@ -17,7 +17,7 @@ const RENAMED: Record<string, string> = {
 /** The reader's own time zone, as a trigger holds one. */
 export function ownZone(): string {
 	const zone = timeZone();
-	return UTC_NAMES.includes(zone) ? '' : zone;
+	return !zone || UTC_NAMES.includes(zone) ? 'UTC' : zone;
 }
 
 /** Whose clock a time is on, to follow it: "Toronto time", or "UTC". */

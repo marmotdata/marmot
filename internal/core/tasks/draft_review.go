@@ -113,6 +113,9 @@ func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p 
 		}
 		d.issues = append(d.issues, draftIssue{Code: "zone_second", Note: fmt.Sprintf("An agent keeps to one clock, and this one is on %s. For %s, make a second agent.", zoneWords(d.Trigger.TimeZone), andList(others))})
 	}
+	if name := c.unknownZone; name != "" && (d.Trigger.Type == TriggerSchedule || d.Trigger.Type == TriggerOnce) && (c.keep == nil || c.keep.when) {
+		d.issues = append(d.issues, draftIssue{Code: "zone_unknown", Note: fmt.Sprintf("Marmot does not know %s time, so this agent is on %s.", name, zoneWords(d.Trigger.TimeZone))})
+	}
 	if err := s.dropStrangers(ctx, actor, d); err != nil {
 		log.Debug().Err(err).Msg("Drafting a task: checking who may be named to approve failed")
 	}
@@ -385,6 +388,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	manual := d.Trigger.Type == TriggerManual
 	event := eventWords.FindString(askedWords.ReplaceAllString(said, " "))
 	when := had("when_") || had("alerts_")
+	out = append(out, c.notMoved(d.Trigger)...)
 	if !had("alerts_") && (c.keep == nil || c.keep.when) {
 		out = append(out, c.startIssues(d.Trigger)...)
 	}

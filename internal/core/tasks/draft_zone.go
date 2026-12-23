@@ -25,17 +25,17 @@ var zonePlaces = map[string]string{
 	"canberra": "Australia/Sydney", "new zealand": "Pacific/Auckland", "wellington": "Pacific/Auckland", "cape town": "Africa/Johannesburg", "south africa": "Africa/Johannesburg", "hawaii": "Pacific/Honolulu",
 }
 
-// zoneLetters are the short names of zones. Those of two letters and EST are words in some languages, so in small letters they count only after am or pm.
+// zoneLetters are the short names of zones.
 var zoneLetters = map[string]string{
 	"utc": "UTC", "gmt": "UTC", "bst": "Europe/London", "cet": "Europe/Berlin", "cest": "Europe/Berlin", "eet": "Europe/Helsinki", "eest": "Europe/Helsinki",
 	"et": "America/New_York", "est": "America/New_York", "edt": "America/New_York", "ct": "America/Chicago", "cst": "America/Chicago", "cdt": "America/Chicago",
 	"mt": "America/Denver", "mst": "America/Denver", "mdt": "America/Denver", "pt": "America/Los_Angeles", "pst": "America/Los_Angeles", "pdt": "America/Los_Angeles",
-	"ist": "Asia/Kolkata", "jst": "Asia/Tokyo", "kst": "Asia/Seoul", "sgt": "Asia/Singapore", "hkt": "Asia/Hong_Kong", "aest": "Australia/Sydney", "aedt": "Australia/Sydney", "nzst": "Pacific/Auckland", "nzdt": "Pacific/Auckland",
+	"ist": "Asia/Kolkata", "jst": "Asia/Tokyo", "kst": "Asia/Seoul", "sgt": "Asia/Singapore", "hkt": "Asia/Hong_Kong", "aest": "Australia/Sydney", "aedt": "Australia/Sydney", "nzst": "Pacific/Auckland", "nzdt": "Pacific/Auckland", "msk": "Europe/Moscow",
 }
 
 const (
 	// clockWord is a time of day as people write one. A number alone is one only after "at" and the like, as "10 CT scans" are no time.
-	clockWord = `(?:(?:(?:at|around|by|from|until|till|@) ?)(?:\d{1,2}h?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|\d{1,2}(?:[:.h][0-5]\d)?\s?(?:am|pm|a\.m\.|p\.m\.|o'clock|uhr)|\d{1,2}[:h][0-5]\d|noon|midday|midnight)(?: (?:in the (?:morning|afternoon|evening)|at night))?`
+	clockWord = `(?:(?:(?:at|@) ?)?(?:\d{1,2}(?:[:.h][0-5]\d)?\s?(?:am|pm|a\.m\.|p\.m\.|o'clock|uhr)|\d{1,2}[:h][0-5]\d|noon|midday|midnight)|(?:(?:at|@|\d{1,2} ?(?:to|until|-|\x{2013})) ?)(?:\d{1,2}h?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))(?: (?:in the (?:morning|afternoon|evening)|at night))?`
 	placeWord = `[\p{L}'.\-]+`
 )
 
@@ -43,19 +43,31 @@ var (
 	// placeTime matches the words before "time", as in "Toronto time" and "Central European Summer Time".
 	placeTime = regexp.MustCompile(`(?i)((?:` + placeWord + ` ){0,3}` + placeWord + `) time(?:[ -]?zone)?(?:$|[^\p{L}\d])`)
 	// timePlace matches a place straight after a time, where nothing follows it that it could belong to, as "Toronto sales" would.
-	timePlace = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + `,? \(?(?:in )?((?:` + placeWord + ` ){0,2}?` + placeWord + `)\)?(?:$|\s*[,.;:!?\n)]|\s+(?:every|each|on|and|then|daily|please|time)\b)`)
+	timePlace = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + ` \(?(?:in )?((?:` + placeWord + ` ){0,2}?` + placeWord + `)\)?(?:$|\s*[,.;:!?\n)]|\s+(?:every|each|on|then|daily|please|time)\b)`)
 	// hourOf matches how other languages say it: hora de Madrid, heure de Paris, ora di Roma.
 	hourOf = regexp.MustCompile(`(?i)\b(?:hora|heure|ora)s? (?:locale? )?(?:de|di|d')\s?((?:` + placeWord + ` ){0,2}` + placeWord + `)`)
 	// timeLetters matches the short name of a zone straight after a time, with any hours it adds.
 	timeLetters = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + `\s?\(?([a-z]{2,4})(?:\s?([+-]\d{1,2})(?::?(\d\d))?)?(?:$|[^\p{L}\d+\-:])`)
-	ownTime     = regexp.MustCompile(`(?i)\b(?:my|our) (?:own |local )?time\b`)
-	afterNoon   = regexp.MustCompile(`(?i)(?:am|pm|a\.m\.|p\.m\.)\s?\(?$`)
+	// bareLetters matches a number with the short name of a zone and nothing it could count, as in "every day 9 ET". CT and MT are left out, as 10 MT is a weight.
+	bareLetters = regexp.MustCompile(`(?:^|\s)\d{1,2} ?([A-Z]{2,4})(?:$|\s*[,.;:!?\n)]|\s+(?:every|each|on|daily|please)\b)`)
+	// unknownTime matches a time with a name for its clock.
+	unknownTime = regexp.MustCompile(clockWord + ` ((?:\p{Lu}\p{L}+ ){1,3})[Tt]ime\b`)
+	// dataTime are the words before a place that make its time one in the data, where another time says when it runs.
+	dataTime  = regexp.MustCompile(`(?i)\b(?:before|after|since|until|till|between|by)\s+` + clockWord + ` \(?(?:in )?(?:` + placeWord + ` ){0,3}$`)
+	ownTime   = regexp.MustCompile(`(?i)\b(?:my|our) (?:own |local )?time\b`)
+	afterNoon = regexp.MustCompile(`(?i)(?:am|pm|a\.m\.|p\.m\.|\bat \d{1,2}(?::\d\d)?)\s?\(?$`)
 	// timeThings are what a time can be part of the name of, as in "Toronto time sheets".
-	timeThings = regexp.MustCompile(`(?i)^ time (?:series|sheets?|slots?|tables?|stamps?|cards?|entries|logs?|tracking|spent|off)\b`)
+	timeThings = regexp.MustCompile(`(?i)^ time (?:series|sheets?|slots?|tables?|stamps?|cards?|entries|logs?|tracking|spent|off|per|to|lost|saved)\b`)
 	kindOfTime = regexp.MustCompile(`(?i) (?:standard|summer|daylight|daylight savings?|winter|local)$`)
 	// notPlaces are the names of time zones that are words of their own before "time".
-	notPlaces = []string{"easter", "christmas", "wake", "midway", "reunion"}
+	notPlaces = []string{"easter", "christmas", "wake", "midway", "reunion", "north", "south", "west"}
 )
+
+// wordLetters are the short names that are words in some languages, which in small letters count only after am, pm or an English "at".
+var wordLetters = []string{"et", "est", "ct", "mt", "pt", "ist", "eet"}
+
+// partOffsets are the zones that are always hours and a part from UTC.
+var partOffsets = map[string]string{"+3:30": "Asia/Tehran", "+4:30": "Asia/Kabul", "+5:30": "Asia/Kolkata", "+5:45": "Asia/Kathmandu", "+6:30": "Asia/Yangon", "+9:30": "Australia/Darwin"}
 
 // ownZone stands for the zone of the person who writes, where they say "my time".
 const ownZone = "own"
@@ -115,13 +127,14 @@ func zonesIn(text string) []string {
 		}
 		return ""
 	}
+	several := len(clockTimes(strings.ToLower(text))) > 1
 	for _, m := range placeTime.FindAllStringSubmatchIndex(text, -1) {
-		if z := place(text[m[2]:m[3]], true); z != "" && !timeThings.MatchString(text[m[3]:]) {
+		if z := place(text[m[2]:m[3]], true); z != "" && !timeThings.MatchString(text[m[3]:]) && !(several && dataTime.MatchString(text[:m[3]]+" ")) {
 			all = append(all, found{m[2], z})
 		}
 	}
 	for _, m := range timePlace.FindAllStringSubmatchIndex(text, -1) {
-		if z := zoneOf(text[m[2]:m[3]]); z != "" {
+		if z := zoneOf(text[m[2]:m[3]]); z != "" && !(several && dataTime.MatchString(text[:m[3]]+" ")) {
 			all = append(all, found{m[2], z})
 		}
 	}
@@ -134,13 +147,22 @@ func zonesIn(text string) []string {
 		letters := text[m[2]:m[3]]
 		short := strings.ToLower(letters)
 		z := zoneLetters[short]
-		if z == "" || letters != strings.ToUpper(letters) && z != "UTC" && !afterNoon.MatchString(text[:m[2]]) {
+		if z == "" || letters != strings.ToUpper(letters) && slices.Contains(wordLetters, short) && !afterNoon.MatchString(text[:m[2]]) {
 			continue
 		}
 		if m[4] >= 0 && z == "UTC" {
-			z = utcOffset(text[m[4]:m[5]], m[6] >= 0 && text[m[6]:m[7]] != "00")
+			part := ""
+			if m[6] >= 0 {
+				part = text[m[6]:m[7]]
+			}
+			z = utcOffset(text[m[4]:m[5]], part)
 		}
 		if z != "" {
+			all = append(all, found{m[2], z})
+		}
+	}
+	for _, m := range bareLetters.FindAllStringSubmatchIndex(text, -1) {
+		if z := zoneLetters[strings.ToLower(text[m[2]:m[3]])]; z != "" && z != "America/Chicago" && z != "America/Denver" {
 			all = append(all, found{m[2], z})
 		}
 	}
@@ -160,11 +182,11 @@ func zonesIn(text string) []string {
 // unwantedZone is a zone someone gives up, as in "not UTC".
 var unwantedZone = regexp.MustCompile(`(?i)\b(?:instead of|rather than|not)(?: in)? (?:` + placeWord + ` ){0,2}?(?:time|utc|gmt)\b`)
 
-// utcOffset is the zone that is always so many hours from UTC, empty for part of an hour, which has no name.
-func utcOffset(hours string, part bool) string {
+// utcOffset is the zone that is always so many hours from UTC, empty where there is none.
+func utcOffset(hours, part string) string {
 	n := strings.TrimLeft(hours[1:], "0")
-	if part {
-		return ""
+	if part != "" && part != "00" {
+		return partOffsets[hours[:1]+n+":"+part]
 	}
 	if n == "" {
 		return "UTC"
@@ -205,10 +227,20 @@ func draftZone(in DraftInput) (string, []string) {
 			named[i] = in.TimeZone
 		}
 	}
-	if slices.Contains(named[1:], in.TimeZone) {
+	if slices.Contains(named, in.TimeZone) {
 		return named[0], nil
 	}
 	return named[0], named[1:]
 }
 
 var indian = regexp.MustCompile(`(?i)\b(?:india\w*|kolkata|calcutta|mumbai|delhi|bangalore|bengaluru|chennai|hyderabad|pune)\b`)
+
+// unknownZone is the name someone gave a clock that Marmot does not know, empty when there is none.
+func unknownZone(text string) string {
+	for _, m := range unknownTime.FindAllStringSubmatch(text, -1) {
+		if name := strings.TrimSpace(m[1]); len(zonesIn(m[0])) == 0 && !slices.Contains([]string{"Local", "My", "Our"}, name) {
+			return name
+		}
+	}
+	return ""
+}

@@ -18,8 +18,8 @@ const (
 var (
 	dayWord   = `(?:(?:` + strings.Join(weekdayNames, "|") + `)s? )`
 	manyTimes = regexp.MustCompile(dayWord + `?(?:at )?` + readableTime + `(?: on ` + dayWord + `?)?(?:` + betweenTimes + dayWord + `?(?:at )?` + readableTime + `)+`)
-	// spanWords come before two times that are the ends of a span and not two runs.
-	spanWords = regexp.MustCompile(`\b(?:between|from)\s+$`)
+	// spanWords come before times that are the ends of a span or are in the data, and not when it runs.
+	spanWords = regexp.MustCompile(`\b(?:between|from|between the hours of|from the hours of|(?:\w+ed|due|sent|leaving|arriving)(?: at)?|the)\s+$`)
 )
 
 // listedTimes are the times of day text gives as a list, in order, and whether each has days of its own. It is nil where there is no list.
@@ -51,17 +51,23 @@ func severalTimes(cron, said string) (fix, note string, ok bool) {
 	}
 	slices.Sort(at)
 	missing := slices.DeleteFunc(slices.Clone(times), func(t int) bool { return slices.Contains(at, t) })
-	shared := !slices.ContainsFunc(times, func(t int) bool { return t%60 != times[0]%60 })
+	var hours, minutes []string
+	for _, t := range times {
+		if h := fmt.Sprint(t / 60); !slices.Contains(hours, h) {
+			hours = append(hours, h)
+		}
+		if m := fmt.Sprint(t % 60); !slices.Contains(minutes, m) {
+			minutes = append(minutes, m)
+		}
+	}
+	// One expression runs at each of its minutes in each of its hours
+	shared := len(hours)*len(minutes) == len(times)
 	if shared && !perDay {
 		if len(missing) == 0 || len(missing) == len(times) {
 			return "", "", false
 		}
-		var hours []string
-		for _, t := range times {
-			hours = append(hours, fmt.Sprint(t/60))
-		}
-		f[0], f[1] = fmt.Sprint(times[0]%60), strings.Join(hours, ",")
-		return fmt.Sprintf("The description says %s, but when.cron %q runs at %s only. One schedule holds several hours: if all of them are when it runs, set when.cron to %q and say so in summary, steps and assumptions.", clockList(times), cron, clockList(at), strings.Join(f, " ")),
+		f[0], f[1] = strings.Join(minutes, ","), strings.Join(hours, ",")
+		return fmt.Sprintf("The description says %s, but when.cron %q runs at %s only. One schedule holds them all: if all of them are when it runs, set when.cron to %q and say so in summary, steps and assumptions.", clockList(times), cron, clockList(at), strings.Join(f, " ")),
 			fmt.Sprintf("The description says %s, but this agent runs at %s only. Add the rest under When, or make a second agent.", clockList(times), clockList(at)), true
 	}
 	kept := slices.DeleteFunc(slices.Clone(at), func(t int) bool { return !slices.Contains(times, t) })

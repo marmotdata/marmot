@@ -457,7 +457,7 @@
 					</div>
 				</mm-disclosure>
 			{/if}
-			{#if draft.zone !== ownZone()}
+			{#if (draft.zone || 'UTC') !== ownZone()}
 				<div>
 					<mm-button size="sm" variant="ghost" onclick={() => (draft.zone = ownZone())}>
 						{m.agents_zone_use_mine({ zone: zoneWords(ownZone()) })}

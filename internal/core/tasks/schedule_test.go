@@ -48,7 +48,7 @@ func TestAScheduleKeepsToTheClockOfItsPlace(t *testing.T) {
 }
 
 func TestATimeZoneIsHeldToOneThatExists(t *testing.T) {
-	for in, want := range map[string]string{"": "", "UTC": "", "Etc/UTC": "", " Europe/London ": "Europe/London", "Asia/Calcutta": "Asia/Kolkata"} {
+	for in, want := range map[string]string{"": "", "UTC": "UTC", "Etc/UTC": "UTC", "Europe/London\n": "Europe/London", "Asia/Calcutta": "Asia/Kolkata"} {
 		tr, err := validateTrigger(Trigger{Type: TriggerSchedule, Cron: "0 9 * * *", TimeZone: in})
 		require.NoError(t, err, in)
 		assert.Equal(t, want, tr.TimeZone, in)

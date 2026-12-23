@@ -13,10 +13,10 @@ import (
 // oldZones are names browsers still send for places that go by another.
 var oldZones = map[string]string{
 	"Asia/Calcutta": "Asia/Kolkata", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Rangoon": "Asia/Yangon", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Europe/Kiev": "Europe/Kyiv",
-	"UTC": "", "Etc/UTC": "", "Etc/GMT": "", "GMT": "", "Etc/UCT": "", "Zulu": "", "Universal": "", "Etc/Universal": "", "UCT": "", "Etc/Zulu": "",
+	"Etc/UTC": "UTC", "Etc/GMT": "UTC", "GMT": "UTC", "Etc/UCT": "UTC", "Zulu": "UTC", "Universal": "UTC", "Etc/Universal": "UTC", "UCT": "UTC", "Etc/Zulu": "UTC",
 }
 
-// readZone reads the name of a time zone as a trigger keeps it, with UTC as the empty one.
+// readZone reads the name of a time zone as a trigger keeps it. None is UTC too, and stays empty, as that tells a schedule from before there were time zones.
 func readZone(name string) (string, *time.Location, error) {
 	name = strings.TrimSpace(name)
 	if now, ok := oldZones[name]; ok {
@@ -46,7 +46,7 @@ func zoneWords(zone string) string {
 		// The names of these have the sign the other way round
 		return "UTC" + strings.NewReplacer("+", "-", "-", "+").Replace(rest)
 	}
-	if place == "" {
+	if place == "" || place == "UTC" {
 		return "UTC"
 	}
 	return place + " time"
@@ -63,7 +63,21 @@ func (t Trigger) next(from time.Time) (time.Time, error) {
 		return time.Time{}, err
 	}
 	if spec, ok := sched.(*cron.SpecSchedule); loc == time.UTC || ok && len(cronValues(spec.Hour, 0, 23)) == 24 {
-		return sched.Next(from.In(loc)).UTC(), nil
+		// Between two changes a clock is a fixed number of hours from UTC
+		for {
+			_, end := from.In(loc).ZoneBounds()
+			_, offset := from.In(loc).Zone()
+			at := sched.Next(from.In(time.FixedZone("", offset)))
+			if end.IsZero() || at.IsZero() || at.Before(end) {
+				return at.UTC(), nil
+			}
+			// A run on the change itself is on the clock as it is from then on
+			_, offset = end.In(loc).Zone()
+			if at = sched.Next(end.Add(-time.Nanosecond).In(time.FixedZone("", offset))); at.Equal(end) {
+				return at.UTC(), nil
+			}
+			from = end
+		}
 	}
 	// The clock's own times are walked as if they were in UTC, where none is skipped or comes twice, from before any change that is still being made up for
 	for wall := onClock(from.Add(-3*time.Hour), loc); ; {

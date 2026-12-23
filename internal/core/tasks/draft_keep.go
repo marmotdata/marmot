@@ -14,6 +14,8 @@ type draftKeep struct {
 	current DraftCurrent
 	// prompt is the person's new instructions, empty when they answered a question too and the model has to work the answer in.
 	prompt string
+	// added is what the person newly wrote, in lower case.
+	added string
 	// words are those in only one of the old and the new text.
 	words map[string]bool
 	// when is set when the new words say another time or event, and approval when they speak differently of approval.
@@ -29,6 +31,11 @@ func newDraftKeep(in DraftInput) *draftKeep {
 		approval: strings.Join(approvalWords.FindAllString(was, -1), " ") != strings.Join(approvalWords.FindAllString(now, -1), " ")}
 	if in.Guidance == "" {
 		k.prompt = in.Description
+	}
+	for _, sentence := range sentenceEnd.Split(now, -1) {
+		if sentence = strings.TrimSpace(sentence); !strings.Contains(was, sentence) {
+			k.added += sentence + ". "
+		}
 	}
 	before, after := telling(was), telling(now)
 	for w := range before {
