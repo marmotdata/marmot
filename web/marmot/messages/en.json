@@ -2060,7 +2060,7 @@
 	"chat_slack_bot_token_body": "On the OAuth & Permissions page, copy the Bot User OAuth Token.",
 	"chat_slack_copy_manifest": "Copy manifest",
 	"chat_slack_create": "Create the app in Slack",
-	"chat_slack_create_body": "Slack opens with the form filled in. Create the app and install it to your workspace. If the form is empty, choose From a manifest and paste the manifest.",
+	"chat_slack_create_body": "Slack opens with the form filled in. Create the app and install it to your workspace. It asks to see people there so that Marmot can name who wrote in a thread. If the form is empty, choose From a manifest and paste the manifest.",
 	"chat_slack_open": "Open Slack",
 	"chat_state_connecting": "Connecting",
 	"chat_state_failed": "Not connected",
