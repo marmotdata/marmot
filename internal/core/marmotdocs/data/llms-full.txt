@@ -5982,6 +5982,7 @@ All configuration options can be set via environment variables using the `MARMOT
 | `server.root_url`                | Public URL of this Marmot instance                                                  | -         |
 | `server.custom_response_headers` | Extra HTTP headers added to every response (config file only)                       | -         |
 | `server.encryption_key`          | Key used to encrypt stored credentials at rest, generate one with `marmot generate-encryption-key` | -         |
+| `server.encryption_key_file`     | Path of a file that holds the encryption key, which Marmot makes on first start. Set this or `server.encryption_key`, not both | -         |
 | `server.allow_unencrypted`       | Allow running without an encryption key, storing credentials unencrypted            | `false`   |
 | `server.tls.cert_path`           | Path to server TLS certificate                                                      | -         |
 | `server.tls.key_path`            | Path to server TLS private key                                                      | -         |
@@ -5997,17 +5998,53 @@ A request whose body has not fully arrived within `server.request_body_timeout` 
 
 See [TLS](./tls.md) to set up TLS and the [Helm deployment guide](../Deploy/Helm.md#encryption-key) for managing the encryption key in Kubernetes.
 
+#### Encryption key file
+
+With `server.encryption_key_file` set, Marmot makes a random key the first time it starts and writes it to that path, readable only by its own user. It uses the same key on every later start. The folder must exist and Marmot's user needs write access to it. In a container, put the file on a volume. Replicas need to share the same file.
+
+Back the file up whenever you back up the database, and store the two copies apart. A restore needs both, and a backup that holds both protects nothing.
+
+The key protects a copied database or backup: without it, nobody can read the credentials inside. It doesn't protect against someone who has taken over the machine Marmot runs on, because they can read the key too.
+
+Marmot doesn't start, and says why, when:
+
+| What it finds | What to do |
+| --- | --- |
+| The file can't be read, is empty or doesn't hold a key | Put the key back from your backup, and check that Marmot's user can read the file |
+| The file is missing and the database already holds encrypted secrets | Put the file back, because a new key could not read those secrets. If the key is lost, see [Lost encryption key](#lost-encryption-key) |
+| `server.encryption_key` is set too | Keep the one that holds the key this Marmot already uses |
+
+To move from `server.encryption_key` to a file, write that same key to the file before you change the setting.
+
+#### Lost encryption key
+
+Nothing can read the stored secrets without the key. To start again with a new one:
+
+1. Stop Marmot and back up the database.
+2. Delete the keys Marmot made for itself from the database:
+
+   ```sql
+   DELETE FROM system_secrets WHERE key IN (
+     'jwt_signing_key',
+     'workload_identity_signing_keys',
+     'workload_identity_signing_key'
+   );
+   DELETE FROM plugin_serve_keys
+     WHERE ca_key IS NOT NULL OR signing_key IS NOT NULL;
+   ```
+
+3. With `server.encryption_key_file`, remove the file if it's still there. With `server.encryption_key`, set a new key from `marmot generate-encryption-key`.
+4. Start Marmot. Everyone signs in again, and API keys keep working.
+5. Enter every stored secret again: pipeline credentials, model API keys, chat bot tokens, webhook URLs, alert source secrets, the GitHub App and the sign-in apps of community plugins.
+6. Reset [two-factor sign-in](Authentication/totp.md) for everyone who uses it, enrol again any [plugin that serves queries](../Populating/serve-queries.md) from outside Marmot and have the systems that trust [workload identity](workload-identity.md) read its new keys.
+
+A Marmot that ran without an encryption key can also be told that its secrets look encrypted, when a stored password or token is a long base64 string. Nothing is lost then: write a key from `marmot generate-encryption-key` to the file yourself, start Marmot and enter that one credential again.
+
 #### Session signing key
 
-Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With `server.encryption_key` set, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
+Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With an encryption key, from `server.encryption_key` or `server.encryption_key_file`, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
 
-If `server.encryption_key` changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Either put the previous encryption key back, or delete the stored key and restart, after which Marmot generates a new one and everyone signs in again:
-
-```sql
-DELETE FROM system_secrets WHERE key = 'jwt_signing_key';
-```
-
-API keys keep working either way. Pipeline credentials stored with the previous encryption key can't be read with a new one either, so enter them again.
+If the encryption key changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Put the previous encryption key back, or follow [Lost encryption key](#lost-encryption-key).
 
 A release from before signing keys were encrypted uses the encrypted value as its key, so after a downgrade everyone signs in again, and again after upgrading back. The same applies to upgrading: once the first replica on the new release starts, replicas still on the earlier release reject every existing session, and sessions they start are rejected by the new release. Upgrade all replicas together rather than one at a time: stop every replica on the earlier release before the first one on the new release starts.
 
@@ -7947,13 +7984,7 @@ Never set `allow_unencrypted: true` in production. Every stored credential would
 
 ## Docker Compose
 
-Run Marmot and PostgreSQL together with Docker Compose. Unlike the [quick start](../quick-start.md), this setup encrypts the credentials Marmot stores.
-
-Marmot encrypts the credentials it stores with this key. Keep it somewhere safe, because losing it means re-entering every stored credential:
-
-```bash
-marmot generate-encryption-key
-```
+Run Marmot and PostgreSQL together with Docker Compose. The [quick start](../quick-start.md) is the same setup with a fixed database password, for trying Marmot out.
 
 Save this as `docker-compose.yaml`:
 
@@ -7964,7 +7995,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - marmot_plugins:/var/lib/marmot
+      - marmot_files:/var/lib/marmot
     environment:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_PORT: 5432
@@ -7972,7 +8003,7 @@ services:
       MARMOT_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
       MARMOT_DATABASE_NAME: marmot
       MARMOT_DATABASE_SSLMODE: disable
-      MARMOT_SERVER_ENCRYPTION_KEY: ${MARMOT_ENCRYPTION_KEY}
+      MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
     depends_on:
       postgres:
         condition: service_healthy
@@ -7993,16 +8024,15 @@ services:
 
 volumes:
   marmot_data:
-  marmot_plugins:
+  marmot_files:
 ```
 
-Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once. Plugins you installed manually under the home directory belong in `/var/lib/marmot/plugins` now. A host folder bind-mounted at `/var/lib/marmot` must be owned by the container's user, and a volume first used as root needs a `chown` (or a fresh volume) before the image's default user can write to it.
+Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_files` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once. Plugins you installed manually under the home directory belong in `/var/lib/marmot/plugins` now. A host folder bind-mounted at `/var/lib/marmot` must be owned by the container's user, and a volume first used as root needs a `chown` (or a fresh volume) before the image's default user can write to it.
 
 Save this as `.env` in the same directory:
 
 ```bash
 POSTGRES_PASSWORD=<database-password>
-MARMOT_ENCRYPTION_KEY=<encryption-key>
 ```
 
 ```bash
@@ -8010,6 +8040,37 @@ docker compose up -d
 ```
 
 Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+
+### Back up the encryption key
+
+Marmot makes an encryption key the first time it starts and keeps it in `/var/lib/marmot/encryption.key` on the `marmot_files` volume. When you back up the database, back that file up too and store it in another place, because a restore needs both. Copy it out with:
+
+```bash
+docker compose cp \
+  marmot:/var/lib/marmot/encryption.key .
+```
+
+To put it back, stop Marmot, write the copy to the volume and start Marmot again:
+
+```bash
+docker compose stop marmot
+docker compose run --rm -T --no-deps --entrypoint sh marmot \
+  -c 'umask 077; cd /var/lib/marmot; rm -f encryption.key; cat > encryption.key' \
+  < encryption.key
+docker compose up -d
+```
+
+The distroless image has no shell. For the middle command only, use the standard image in the Compose file and add `--user 65532`.
+
+If the key is lost, see [Lost encryption key](../Configure/index.md#lost-encryption-key). This opens the database to run its SQL:
+
+```bash
+docker compose exec postgres psql -U marmot marmot
+```
+
+The key protects a copied database or backup: without it, nobody can read the credentials inside. It doesn't protect against someone who has taken over the machine, because they can read the key too.
+
+If your Compose file already sets `MARMOT_SERVER_ENCRYPTION_KEY`, keep it and leave `MARMOT_SERVER_ENCRYPTION_KEY_FILE` out. Marmot doesn't start with both.
 
 ### Next steps
 
@@ -8435,7 +8496,7 @@ Run a release tag, not `latest`, so a restart never upgrades Marmot behind your 
 
 Marmot encrypts what would let someone act on your behalf with `server.encryption_key`. That covers pipeline credentials, webhook URLs, the session signing key, the GitHub App's credentials and the [workload identity](../Configure/workload-identity.md) signing keys. Without a key, Marmot refuses to create or edit pipelines unless you set `server.allow_unencrypted`. Never set it in production.
 
-Generate a key:
+The [Docker Compose](Docker-Compose.md) setup has Marmot make the key itself and keep it in a file on a volume, with [`server.encryption_key_file`](../Configure/index.md#encryption-key-file). Keep that, or manage the key in your own secret store. To do that on a new install, generate a key:
 
 ```bash
 marmot generate-encryption-key
@@ -8454,7 +8515,7 @@ config:
       key: encryption-key
 ```
 
-Pass it as an environment variable read from your `.env` file or secret manager:
+Pass it as an environment variable read from your `.env` file or secret manager, and remove `MARMOT_SERVER_ENCRYPTION_KEY_FILE`:
 
 ```yaml
 services:
@@ -8465,7 +8526,7 @@ services:
 
 If the key is lost or changes, Marmot won't start, because it can't read the session signing key, and every stored pipeline credential has to be entered again. Store a copy in your password manager or secret manager, apart from the database backups.
 
-[Session signing key](../Configure/index.md#session-signing-key) explains how to recover when the key is lost.
+[Lost encryption key](../Configure/index.md#lost-encryption-key) explains how to recover when the key is lost.
 
 ### Use a managed PostgreSQL
 
@@ -8604,7 +8665,8 @@ It answers `{"ready":true}`. Then sign in with single sign-on and confirm Marmot
 | What you see | What to do |
 | --- | --- |
 | Startup log shows `ENCRYPTION KEY NOT SET` and pipelines can't be created | Set `MARMOT_SERVER_ENCRYPTION_KEY` and restart |
-| Marmot won't start and logs an error about the JWT signing key | The encryption key changed. Put the previous key back, or follow [Session signing key](../Configure/index.md#session-signing-key) |
+| Marmot won't start and says the encryption key file is missing, empty or doesn't hold a key | Put the file back from your backup. See [Encryption key file](../Configure/index.md#encryption-key-file) |
+| Marmot won't start and logs an error about the JWT signing key | The encryption key changed. Put the previous key back, or follow [Lost encryption key](../Configure/index.md#lost-encryption-key) |
 | `/readyz` keeps answering `503` | Plugins are still downloading. Check the server can reach the plugin registry, or set `plugins.registry` to your mirror |
 | Sign-in redirects to the wrong address | Set `server.root_url` to the address people use |
 
@@ -16435,7 +16497,7 @@ Run Marmot on your machine with Docker Compose and catalog your first source, so
 - [Docker](https://docs.docker.com/get-docker/) and [Docker Compose](https://docs.docker.com/compose/install/) are installed.
 - Port 8080 is free.
 
-Save this as `docker-compose.yaml`. It runs Marmot and PostgreSQL for trying things out, with credentials stored unencrypted:
+Save this as `docker-compose.yaml`. It runs Marmot and PostgreSQL for trying things out:
 
 ```yaml
 services:
@@ -16443,6 +16505,8 @@ services:
     image: ghcr.io/marmotdata/marmot:latest
     ports:
       - "8080:8080"
+    volumes:
+      - marmot_files:/var/lib/marmot
     environment:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_PORT: 5432
@@ -16450,7 +16514,7 @@ services:
       MARMOT_DATABASE_PASSWORD: marmot
       MARMOT_DATABASE_NAME: marmot
       MARMOT_DATABASE_SSLMODE: disable
-      MARMOT_SERVER_ALLOW_UNENCRYPTED: true
+      MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
     depends_on:
       postgres:
         condition: service_healthy
@@ -16471,7 +16535,10 @@ services:
 
 volumes:
   marmot_data:
+  marmot_files:
 ```
+
+Marmot makes an encryption key the first time it starts and encrypts the passwords and API keys you give it. The key is in `/var/lib/marmot/encryption.key` on the `marmot_files` volume. When you back up the database, back that file up too, because a restore needs both: [Docker Compose](Deploy/Docker-Compose.md#back-up-the-encryption-key) has the commands.
 
 ```bash
 docker compose up -d
@@ -16492,7 +16559,7 @@ When the run finishes, open **Discover**. Your source's tables, topics or files 
 
 - [Catalog your first data source](first-source.md): a sample database to describe, trace and ask an agent about.
 - [Set up Ask Marmot](Configure/ask-marmot.md): connect a language model and ask about your catalog in plain words.
-- [Self-host](Deploy/index.md): run Marmot for your team, with an encryption key for stored credentials.
+- [Self-host](Deploy/index.md): run Marmot for your team.
 - [Plugins](Plugins/index.md): every system Marmot can catalog.
 - [Search and the query language](queries.md): find assets precisely.
 - Ask for help in the [Marmot Discord](https://discord.gg/TWCk7hVFN4).

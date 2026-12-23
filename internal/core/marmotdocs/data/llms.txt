@@ -79,7 +79,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [TLS](https://marmotdata.io/docs/Configure/tls): Serve Marmot over HTTPS with your own certificate, and require client certificates with mutual TLS.
 - [Set up workload identity](https://marmotdata.io/docs/Configure/workload-identity): Turn your Marmot server into an OIDC issuer so pipelines sign in to clouds, Grafana and Kubernetes without stored passwords or keys, and rotate its...
 - [Binary](https://marmotdata.io/docs/Deploy/CLI): Run the Marmot server from the single binary against your own PostgreSQL.
-- [Docker Compose](https://marmotdata.io/docs/Deploy/Docker-Compose): Run Marmot and PostgreSQL together with Docker Compose, with an encryption key for stored credentials.
+- [Docker Compose](https://marmotdata.io/docs/Deploy/Docker-Compose): Run Marmot and PostgreSQL together with Docker Compose, with stored credentials encrypted.
 - [Docker](https://marmotdata.io/docs/Deploy/Docker): Run the Marmot container against your own PostgreSQL database.
 - [Helm and Kubernetes](https://marmotdata.io/docs/Deploy/Helm): Deploy Marmot to Kubernetes with the official Helm chart.
 - [Self-host](https://marmotdata.io/docs/Deploy/): Run Marmot on your own infrastructure with Docker Compose, Docker, Helm or the binary.
