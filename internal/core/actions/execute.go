@@ -50,7 +50,8 @@ func (s *Service) execute(parent context.Context, id string) {
 		log.Error().Err(err).Str("proposal_id", p.ID).Str("status", end.status).Msg("Recording how a change ended failed")
 		return
 	}
-	if end.notTaken && p.StandingRuleID != "" {
+	// While everything is paused the runner turns down what it would otherwise take
+	if end.notTaken && p.StandingRuleID != "" && s.allowed(fctx) == nil {
 		// It would turn down the next one too, and nobody would ever be asked
 		if err := s.withdraw(fctx, p.StandingRuleID, byMarmot, end.message); err != nil && !errors.Is(err, ErrNoRule) {
 			log.Warn().Err(err).Str("rule_id", p.StandingRuleID).Msg("Withdrawing an approval the runner does not take failed")
