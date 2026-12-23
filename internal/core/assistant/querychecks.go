@@ -158,8 +158,22 @@ func (t *turnRows) tableAsset(ctx context.Context, tr *transport, source string,
 	return a
 }
 
-// column finds the table a column of a select belongs to and what the catalogue says of it. ok is false when it cannot tell which table, as the column's name alone may be in two.
+// columnFirst are the providers whose databases filter on a table's column even when the select list gives its name to something else.
+var columnFirst = regexp.MustCompile(`(?i)postgres|redshift|mysql|mariadb|sql ?server|mssql|azure ?sql|oracle|bigquery|trino|presto|athena`)
+
+// ambiguous reports whether a condition may be on something the select list gives the column's name to rather than on the column: ClickHouse filters on that, and other databases on the column, so nothing is said of it unless every table is in one of those.
+func (r *reading) ambiguous(s *sqlSelect, c columnRef) bool {
+	return s.renames(c) && (len(s.tables) == 0 || slices.ContainsFunc(s.tables, func(t tableRef) bool {
+		a := r.asset(t)
+		return a == nil || !columnFirst.MatchString(strings.Join(a.Providers, " "))
+	}))
+}
+
+// column finds the table a column of a select belongs to and what the catalogue says of it. ok is false when it cannot tell which table, as the column's name alone may be in two, or whether it is the column at all.
 func (r *reading) column(s *sqlSelect, c columnRef) (tableRef, schemaColumnInfo, bool) {
+	if r.ambiguous(s, c) {
+		return tableRef{}, schemaColumnInfo{}, false
+	}
 	var found []tableRef
 	var info schemaColumnInfo
 	for _, t := range s.tables {
@@ -358,7 +372,7 @@ func (r *reading) periods(s *sqlSelect, asked string) []doubt {
 	tests := s.where.always()
 	for _, t := range tests {
 		_, info, _ := r.column(s, t.column)
-		if textType.MatchString(info.typ) {
+		if textType.MatchString(info.typ) || r.ambiguous(s, t.column) {
 			continue
 		}
 		moment := momentType.MatchString(info.typ) && t.through == ""

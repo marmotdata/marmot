@@ -139,9 +139,10 @@ func (t tableRef) short() string {
 	return t.name[strings.LastIndex(t.name, ".")+1:]
 }
 
-// selectItem is one column of a select's result: the plain column it is, when it is one, and whether it counts rows.
+// selectItem is one column of a select's result: the plain column it is, when it is one, the name the statement gives it, when it gives one, and whether it counts rows.
 type selectItem struct {
 	column    *columnRef
+	alias     string
 	countsAll bool
 }
 
@@ -428,6 +429,9 @@ func (s *sqlSelect) readList(tokens []sqlToken) {
 		it := selectItem{}
 		if column, rest, ok := readColumn(item); ok && (len(rest) == 0 || rest[0].is("as") || len(rest) == 1 && rest[0].named()) {
 			it.column = &column
+		}
+		if n := len(item); n >= 2 && item[n-1].named() && !item[n-2].is(".", "::") && (item[n-2].kind != tokSymbol || item[n-2].is(")")) {
+			it.alias = item[n-1].text
 		}
 		if len(item) >= 4 && item[0].is("count") && item[1].is("(") && (item[2].is("*") || item[2].text == "1") && item[3].is(")") && (len(item) == 4 || !item[4].is("over", "filter")) || len(item) >= 3 && item[0].is("count") && item[1].is("(") && item[2].is(")") {
 			it.countsAll = true
@@ -740,6 +744,13 @@ func (s *sqlSelect) conditions() []*condition {
 		return s.listed
 	}
 	return append([]*condition{s.where}, s.listed...)
+}
+
+// renames reports whether a select's list gives a column's name to something else, as toDate(created_at) AS created_at does.
+func (s *sqlSelect) renames(c columnRef) bool {
+	return c.table == "" && slices.ContainsFunc(s.columns, func(it selectItem) bool {
+		return strings.EqualFold(it.alias, c.name) && (it.column == nil || !strings.EqualFold(it.column.name, c.name))
+	})
 }
 
 // tests is every test of those conditions.

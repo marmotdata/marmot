@@ -142,3 +142,37 @@ func TestAnArrayJoinIsNotATable(t *testing.T) {
 		t.Error("a table named array is one")
 	}
 }
+
+func TestAnAliasThatHidesAColumn(t *testing.T) {
+	const filter = " AND came_at <= '2026-11-30'"
+	for _, c := range []struct {
+		list, where string
+		told        bool
+	}{
+		{"toDate(came_at) AS came_at", "came_at >= '2026-11-01'" + filter, false},
+		{"toDate(came_at) came_at", "came_at >= '2026-11-01'" + filter, false},
+		{"toStartOfMonth(came_at) AS came_at", "came_at >= '2026-11-01' AND came_at < '2026-11-30'", false},
+		{"toDate(came_at) AS day", "came_at >= '2026-11-01'" + filter, true},
+		{"came_at AS came_at", "came_at >= '2026-11-01'" + filter, true},
+		{"toDate(came_at) AS came_at", "visits.came_at >= '2026-11-01' AND visits.came_at <= '2026-11-30'", true},
+		{"lower(kind) AS kind", "kind <> 'tour'", false},
+	} {
+		statement := "SELECT " + c.list + ", count(*) AS n FROM visits WHERE " + c.where + " GROUP BY 1"
+		note, card := readTurnOn(clickhouseTables(), "How many visits were there in November 2026?", ranQuery{statement, [][]string{{"came_at", "n"}, {"2026-11-03", "4"}}})
+		if (note != "") != c.told {
+			t.Errorf("%s\nis told %q", statement, note)
+		}
+		if got := card.basis(); got != "" {
+			t.Errorf("%s\nsays %q", statement, got)
+		}
+	}
+	// Postgres filters on the column whatever the list calls it, and a table nothing is known of may be either
+	statement := "SELECT seen_at::date AS seen_at, count(*) AS n FROM loans WHERE seen_at >= '2026-11-01' AND seen_at <= '2026-11-30' GROUP BY 1"
+	rows := [][]string{{"seen_at", "n"}, {"2026-11-03", "4"}}
+	if note, _ := readTurn("How many loans were seen in November 2026?", ranQuery{statement, rows}); !strings.Contains(note, "leaves out the rest of that day") {
+		t.Errorf("Postgres is told %q", note)
+	}
+	if note, card := readTurn("", ranQuery{strings.ReplaceAll(statement, "loans", "unlisted"), rows}); note != "" || card.basis() != "" {
+		t.Errorf("an unknown table is told %q and says %q", note, card.basis())
+	}
+}

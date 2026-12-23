@@ -40,6 +40,9 @@ func (c *QueryCard) basis() string {
 		}
 		return text + "."
 	}
+	if slices.ContainsFunc(s.where.all(), func(t columnTest) bool { return r.ambiguous(s, t.column) }) {
+		return ""
+	}
 	phrases, ok := r.phrases(s, s.where)
 	if !ok {
 		return ""
