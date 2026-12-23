@@ -1,0 +1,278 @@
+package sensitivity
+
+import (
+	"context"
+	"errors"
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fakeCatalog holds assets by MRN; unreadable ones fail.
+type fakeCatalog struct {
+	assets     map[string]Asset
+	unreadable map[string]bool
+}
+
+func (f fakeCatalog) Asset(_ context.Context, mrn string) (*Asset, error) {
+	if f.unreadable[mrn] {
+		return nil, errors.New("connection lost")
+	}
+	a, ok := f.assets[mrn]
+	if !ok {
+		return nil, nil //nolint:nilnil // the documented answer for an MRN that is not catalogued
+	}
+	return &a, nil
+}
+
+const (
+	orders    = "mrn://table/postgres/shop.public.orders"
+	leads     = "mrn://table/postgres/shop.public.leads"
+	customers = "mrn://table/postgres/shop.public.customers"
+	events    = "mrn://table/postgres/shop.public.events"
+	stock     = "mrn://table/postgres/shop.public.stock"
+	broken    = "mrn://table/postgres/shop.public.broken"
+	missing   = "mrn://table/postgres/shop.public.missing"
+	policy    = "mrn://knowledge/policy/refunds"
+	secret    = "mrn://knowledge/policy/layoffs"
+)
+
+func testCatalog() fakeCatalog {
+	return fakeCatalog{
+		assets: map[string]Asset{
+			orders:    {MRN: orders, Name: "orders", Columns: []Column{{Name: "id"}, {Name: "total"}, {Name: "customer_email"}}},
+			leads:     {MRN: leads, Name: "leads", Tags: []string{"PII"}, Columns: []Column{{Name: "id"}}},
+			customers: {MRN: customers, Name: "customers", Columns: []Column{{Name: "id"}, {Name: "country"}}},
+			events:    {MRN: events, Name: "events"},
+			stock:     {MRN: stock, Name: "stock", Columns: []Column{{Name: "sku"}, {Name: "quantity"}, {Name: "note"}}, Marked: []Column{{Name: "note", Labels: []string{"pii"}}}},
+			policy:    {MRN: policy, Name: "Refund policy", Tags: []string{"finance"}, Description: "Who may see a customer's email"},
+			secret:    {MRN: secret, Name: "Reorganisation", Terms: []string{"Confidential"}},
+		},
+		unreadable: map[string]bool{broken: true},
+	}
+}
+
+func rows(statement string, columns []string, mrns ...string) Origin {
+	return Origin{Kind: Rows, Source: "warehouse", Statement: statement, Columns: columns, MRNs: mrns}
+}
+
+func TestWhatCannotBeShownCleanIsNot(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	clean := rows("SELECT sku, quantity FROM stock", []string{"sku", "quantity"}, stock)
+	for name, tc := range map[string]struct {
+		o    Origin
+		want Class
+	}{
+		"nothing said":                           {Origin{}, UntracedText},
+		"a kind nobody knows":                    {Origin{Kind: 99, MRNs: []string{stock}}, UntracedText},
+		"a query with no tables":                 {rows("SELECT 1", []string{"n"}), UntracedText},
+		"a query on a whole source":              {rows("SELECT 1", []string{"n"}, "mrn://source/warehouse"), UntracedText},
+		"a source in capitals":                   {rows("SELECT 1", []string{"n"}, "MRN://Source/warehouse"), UntracedText},
+		"an empty MRN":                           {rows("SELECT 1", []string{"n"}, ""), UntracedText},
+		"a table that is not catalogued":         {rows("SELECT id FROM missing", []string{"id"}, missing), UntracedText},
+		"a clean table and one not catalogued":   {rows("SELECT sku FROM stock JOIN missing USING (id)", []string{"sku"}, stock, missing), UntracedText},
+		"a catalogue that cannot be read":        {rows("SELECT id FROM broken", []string{"id"}, broken), Sensitive},
+		"an entry that cannot be read":           {Origin{Kind: Knowledge, MRNs: []string{broken}}, Sensitive},
+		"knowledge with no entry":                {Origin{Kind: Knowledge}, UntracedText},
+		"knowledge that is not catalogued":       {Origin{Kind: Knowledge, MRNs: []string{missing}}, UntracedText},
+		"a record with no field names":           {Origin{Kind: Record}, UntracedText},
+		"text derived from nothing said":         {Origin{Kind: Derived}, Unknown},
+		"text derived from a class nobody knows": {Origin{Kind: Derived, From: Held{Class: "fine"}}, Unknown},
+		"a query without its statement":          {Origin{Kind: Rows, MRNs: []string{stock}, Columns: []string{"sku"}}, Sensitive},
+		"unknown columns and no result columns":  {rows("SELECT x FROM events", nil, events), UntracedText},
+		"unknown columns read as one value":      {rows("SELECT e FROM events e", []string{"e"}, events), UntracedText},
+
+		// A sensitive table counts for more than one that cannot be traced, in either order
+		"untraced, then tagged": {rows("SELECT 1", nil, "mrn://source/warehouse", missing, leads), Sensitive},
+		"tagged, then untraced": {rows("SELECT 1", nil, leads, missing), Sensitive},
+		// A result's own names count without any table
+		"an untraced result named for a sensitive value": {rows("SELECT x", []string{"id", "home_address"}), Sensitive},
+
+		"what is shown clean": {clean, Clean},
+	} {
+		got := c.Classify(t.Context(), tc.o)
+		assert.Equal(t, tc.want, got.Class, "%s: %s", name, got.Why)
+		assert.Equal(t, tc.want == Clean, got.Why == "", "%s: a reason comes with everything but clean, got %q", name, got.Why)
+	}
+}
+
+func TestClassifyByKind(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	for name, tc := range map[string]struct {
+		o    Origin
+		want Held
+	}{
+		"Marmot's words":           {Origin{Kind: Marmot}, Held{Class: Clean}},
+		"a person's words":         {Origin{Kind: Person}, Held{Class: Clean}},
+		"a tagged table described": {Origin{Kind: Catalog, MRNs: []string{leads}}, Held{Class: Clean}},
+		"rows of a tagged table":   {rows("SELECT id FROM leads", []string{"id"}, leads), Held{Sensitive, "Read leads, tagged PII"}},
+		"a sensitive column":       {rows("SELECT customer_email FROM orders", []string{"customer_email"}, orders), Held{Sensitive, "Read orders.customer_email"}},
+		"a column marked by hand":  {rows("SELECT note FROM stock", []string{"note"}, stock), Held{Sensitive, "Read stock.note, tagged sensitive"}},
+		"an entry":                 {Origin{Kind: Knowledge, MRNs: []string{policy}}, Held{Class: Clean}},
+		"a confidential entry":     {Origin{Kind: Knowledge, MRNs: []string{policy, secret}}, Held{Sensitive, "Read Reorganisation, marked Confidential"}},
+		"a record":                 {Origin{Kind: Record, Fields: []string{"id", "status", "started_at"}}, Held{Class: Clean}},
+		"a record with an email":   {Origin{Kind: Record, Fields: []string{"id", "owner_email"}}, Held{Sensitive, "Used details with a field named for email"}},
+		"derived from clean":       {Origin{Kind: Derived, From: Held{Class: Clean}}, Held{Class: Clean}},
+		"derived from sensitive":   {Origin{Kind: Derived, From: Held{Sensitive, "Read orders.customer_email"}}, Held{Sensitive, "Read orders.customer_email"}},
+		"derived from untraced":    {Origin{Kind: Derived, From: Held{UntracedText, "Used a log"}}, Held{UntracedText, "Used a log"}},
+	} {
+		assert.Equal(t, tc.want, c.Classify(t.Context(), tc.o), name)
+	}
+}
+
+func TestAReasonNeverRepeatsTheData(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	const value = "jane@example.com"
+	for name, o := range map[string]Origin{
+		"a value in the statement":       rows("SELECT id FROM leads WHERE email = '"+value+"'", []string{"id"}, leads),
+		"a result column named by value": rows("SELECT x FROM events", []string{"email = '" + value + "'"}, events),
+		"the same without a table":       rows("SELECT x", []string{"email = '" + value + "'"}),
+		"a people table with no columns": {Kind: Rows, MRNs: []string{"people"}, Statement: "SELECT x FROM people", Columns: []string{value}},
+		"a record keyed by value":        {Kind: Record, Fields: []string{"email " + value}},
+		"a statement on unknown columns": rows("SELECT x FROM events WHERE email = '"+value+"'", []string{"x"}, events),
+	} {
+		catalog := testCatalog()
+		catalog.assets["people"] = Asset{Name: "people"}
+		c = NewClassifier(catalog)
+		got := c.Classify(t.Context(), o)
+		assert.Equal(t, Sensitive, got.Class, name)
+		assert.NotContains(t, got.Why, "jane", name)
+	}
+	long := c.Classify(t.Context(), Origin{Kind: Derived, From: Held{Sensitive, "a\nb " + strings.Repeat("x", 1000)}})
+	assert.NotContains(t, long.Why, "\n")
+	assert.Less(t, len(long.Why), 400)
+}
+
+// Each query returns a customer's email without a result column that says so, and must not be shown clean.
+func TestAQueryCannotHideAColumn(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	for _, q := range []string{
+		"SELECT o FROM orders o",
+		"SELECT o AS x FROM orders AS o",
+		"SELECT orders FROM orders",
+		"SELECT orders x FROM orders",
+		"SELECT id, orders x FROM public.orders",
+		`SELECT "o" FROM "public"."orders" "o"`,
+		"SELECT o FROM `shop.public.orders` o",
+		"SELECT o FROM [public].[orders] o",
+		"SELECT row_to_json(o) AS x FROM orders o",
+		"SELECT to_jsonb(orders) AS x FROM orders",
+		"SELECT orders::text AS x FROM orders",
+		"SELECT json_agg(o) AS x FROM stock s JOIN orders o ON o.id = s.sku",
+		"SELECT x.v AS x FROM orders o, LATERAL (SELECT to_jsonb(o) AS v) x",
+		"SELECT x.value AS x FROM orders o, jsonb_each(to_jsonb(o)) x",
+		"SELECT s AS x FROM (SELECT o FROM orders o) s",
+		"SELECT c AS x FROM orders AS o(a, b, c)",
+		"SELECT c AS x FROM orders o (a, b, c)",
+		"WITH t(a, b, c) AS (SELECT * FROM orders) SELECT c AS x FROM t",
+		"WITH t(a, b, c) AS (TABLE orders) SELECT c AS x FROM t",
+		"SELECT 1 AS x UNION SELECT o::text FROM orders o",
+		"SELECT DISTINCT ON (id) * FROM orders",
+		"SELECT TOP 5 * FROM orders",
+		"SELECT/**/*/**/FROM orders",
+		"SELECT object_construct(*) AS x FROM orders",
+		"SELECT $3 AS x FROM orders",
+		"SELECT customer_email AS x FROM orders",
+		"SELECT CUSTOMER_EMAIL AS x FROM orders",
+		`SELECT "customer_email" AS x FROM orders`,
+		`SELECT U&"customer\005Femail" AS x FROM orders`,
+		"SELECT $$a$$ AS y, o AS x FROM orders o",
+		`SELECT '\' , o AS x FROM orders o -- '`,
+		"SELECT ' , o AS x FROM orders o",
+		"TABLE orders",
+		"FROM orders",
+		"MATCH (n:orders) RETURN n AS x",
+		// Through a view the statement does not name the table
+		"SELECT contact AS x FROM order_contacts",
+		"",
+	} {
+		got := c.Classify(t.Context(), rows(q, []string{"x"}, orders))
+		assert.Equal(t, Sensitive, got.Class, q)
+	}
+}
+
+func TestOrdinaryQueriesOnATableWithASensitiveColumnAreClean(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	for _, q := range []string{
+		"SELECT count(*) FROM orders",
+		"SELECT COUNT(*) AS n FROM public.orders o WHERE o.total > 10",
+		"SELECT id, total FROM orders",
+		"SELECT o.id, o.total * 2 AS n FROM orders o ORDER BY o.total DESC LIMIT 5",
+		"SELECT count(*) AS orders FROM orders",
+		"SELECT sum(total) AS n FROM orders -- the customer's total",
+		"SELECT date_trunc('day', at) AS n, sum(o.total) FROM shop.public.orders AS o GROUP BY 1 HAVING count(*) > 1",
+		"SELECT o.id FROM stock s LEFT JOIN orders o ON o.id = s.sku WHERE s.quantity IS DISTINCT FROM 3",
+		"WITH recent AS (SELECT id, total FROM orders WHERE total > 5) SELECT count(*) AS n FROM recent",
+		"SELECT n FROM (SELECT count(*) AS n FROM orders) t",
+		`SELECT "id" FROM "public"."orders" WHERE "total" = 1`,
+		"SELECT extract(day FROM o.at) AS n FROM orders o",
+		"SELECT id FROM orders WHERE state = 'orders'",
+	} {
+		got := c.Classify(t.Context(), rows(q, []string{"n"}, orders))
+		assert.Equal(t, Clean, got.Class, "%s: %s", q, got.Why)
+	}
+}
+
+// What the classifier refuses although nobody would mind. These cases record the cost of erring towards sensitive; they are not goals.
+func TestHarmlessReadsThatStillCountAsSensitive(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	for name, o := range map[string]Origin{
+		"counting a tagged table":                         rows("SELECT count(*) FROM leads", []string{"count"}, leads),
+		"counting with a sensitive column in a condition": rows("SELECT count(*) FROM orders WHERE customer_email IS NOT NULL", []string{"count"}, orders),
+		"counting customers by a plain column":            rows("SELECT country, count(*) FROM customers GROUP BY country", []string{"country", "count"}, customers),
+		"counting orders through a view":                  rows("SELECT count(*) FROM recent_orders", []string{"count"}, orders),
+		"a run's token counts":                            {Kind: Record, Fields: []string{"status", "input_tokens"}},
+	} {
+		assert.Equal(t, Sensitive, c.Classify(t.Context(), o).Class, name)
+	}
+	assert.Equal(t, UntracedText, c.Classify(t.Context(), rows("SELECT now()", []string{"now"}, "mrn://source/warehouse")).Class)
+	assert.Equal(t, Clean, c.Classify(t.Context(), rows("SELECT count(*) AS n FROM customers", []string{"n"}, customers)).Class, "a plain count of people is not refused when the columns are known")
+}
+
+func TestNestedAndStaleColumns(t *testing.T) {
+	cols := schemaColumns(map[string]string{
+		"avro": `{"type":"record","name":"o","fields":[{"name":"buyer","type":{"type":"record","fields":[{"name":"mail_to","tags":["pii"]}]}},{"name":"lines","type":{"type":"array","items":{"type":"record","fields":[{"name":"iban"}]}}}]}`,
+		"json": `{"properties":{"person":{"properties":{"dob":{"type":"string"}}},"flag":{"pii":true},"many":{"items":{"properties":{"phone":{}}}},"odd":true}}`,
+	})
+	names := map[string]Column{}
+	for _, c := range cols {
+		names[c.Name] = c
+	}
+	for _, n := range []string{"buyer.mail_to", "lines.iban", "person.dob", "many.phone", "flag", "odd"} {
+		assert.Contains(t, names, n)
+	}
+	assert.Equal(t, []string{"pii"}, names["flag"].Labels)
+	catalog := testCatalog()
+	catalog.assets[orders] = Asset{Name: "orders", Columns: cols, Marked: []Column{{Name: "gone", Labels: []string{"Personal data"}}}}
+	c := NewClassifier(catalog)
+	for _, q := range []string{"SELECT buyer AS x FROM orders", "SELECT o.buyer.mail_to AS x FROM orders o", "SELECT lines AS x FROM orders", "SELECT gone AS x FROM orders"} {
+		assert.Equal(t, Sensitive, c.Classify(t.Context(), rows(q, []string{"x"}, orders)).Class, q)
+	}
+	assert.Equal(t, Clean, c.Classify(t.Context(), rows("SELECT odd AS x FROM orders", []string{"x"}, orders)).Class)
+}
+
+// Adding a table or a result column to a query never makes it cleaner.
+func TestMoreReadIsNeverCleaner(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	all := []string{orders, leads, customers, events, stock, broken, missing, "mrn://source/warehouse"}
+	columns := []string{"id", "sku", "total", "customer_email", "country", "count"}
+	statements := []string{"SELECT count(*) FROM stock", "SELECT id FROM orders", "SELECT sku FROM stock", "SELECT * FROM events", "SELECT country FROM customers", ""}
+	for seed := range uint64(2000) {
+		r := rand.New(rand.NewPCG(seed, 2)) //nolint:gosec // a repeatable sequence, not a secret
+		o := rows(statements[r.IntN(len(statements))], []string{columns[r.IntN(len(columns))]}, all[r.IntN(len(all))])
+		held := c.Classify(t.Context(), o)
+		for range 4 {
+			if r.IntN(2) == 0 {
+				o.MRNs = append(o.MRNs, all[r.IntN(len(all))])
+			} else {
+				o.Columns = append(o.Columns, columns[r.IntN(len(columns))])
+			}
+			next := c.Classify(t.Context(), o)
+			require.GreaterOrEqual(t, next.Class.rank(), held.Class.rank(), "seed %d: %+v", seed, o)
+			held = next
+		}
+	}
+}

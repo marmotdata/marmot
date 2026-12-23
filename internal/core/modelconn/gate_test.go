@@ -431,6 +431,29 @@ func TestAnUnrecordedHistoryIsNotUntracedText(t *testing.T) {
 	assert.Equal(t, ReasonSensitive, requireRefused(t, r, err).Reason)
 }
 
+// tableLookup is a catalogue with one table, tagged as personal data.
+type tableLookup struct{ err error }
+
+func (l tableLookup) Asset(_ context.Context, mrn string) (*sensitivity.Asset, error) {
+	return &sensitivity.Asset{MRN: mrn, Name: "leads", Tags: []string{"PII"}}, l.err
+}
+
+func TestTheGateWithTheRealClassifier(t *testing.T) {
+	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "warehouse", Statement: "SELECT id FROM leads WHERE name = '" + canary + "'", Columns: []string{"id"}, MRNs: []string{"mrn://table/postgresql/leads"}}
+	for why, l := range map[string]tableLookup{
+		"Read leads, tagged PII": {},
+		"Marmot could not read its catalog to check mrn://table/postgresql/leads": {err: errors.New("connection lost")},
+	} {
+		// Text that cannot be traced is allowed, which must not let either of these through
+		r := newRig(t, LocationExternal, `{"untraced":"allowed"}`)
+		r.svc.SetClassifier(sensitivity.NewClassifier(l))
+		s, err := r.open(t, nil)
+		require.NoError(t, err)
+		_, err = s.Send(t.Context(), Turn{Results: []Result{{ToolResult: llm.ToolResult{CallID: "c1", Content: canary}, From: from}}}, nil)
+		assert.Equal(t, why, requireRefused(t, r, err).Why)
+	}
+}
+
 func TestAFailedCallStillCountsAsSent(t *testing.T) {
 	r := newRig(t, LocationLocal, "")
 	r.model.Replies = []any{errors.New("the server hung up")}

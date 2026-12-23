@@ -1,0 +1,247 @@
+package sensitivity
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/rs/zerolog/log"
+)
+
+// Asset is what the catalogue says of a table or a knowledge entry.
+type Asset struct {
+	MRN         string
+	Name        string
+	Description string
+	Tags        []string
+	Terms       []string
+	// Columns are those the schema lists, empty when the catalogue does not know them.
+	Columns []Column
+	// Marked are columns with what people marked on them, whether or not the schema still lists them.
+	Marked []Column
+}
+
+// Lookup reads assets from the catalogue.
+type Lookup interface {
+	// Asset returns nil without an error for an MRN that is not catalogued.
+	Asset(ctx context.Context, mrn string) (*Asset, error)
+}
+
+// NewClassifier returns a Classifier that judges by names, tags, glossary terms and descriptions. It does not look at values.
+func NewClassifier(catalog Lookup) Classifier {
+	return &classifier{catalog: catalog}
+}
+
+type classifier struct {
+	catalog Lookup
+}
+
+func (c *classifier) Classify(ctx context.Context, o Origin) Held {
+	h := c.classify(ctx, o)
+	h.Class = h.Class.Known()
+	h.Why = oneLine(h.Why)
+	return h
+}
+
+func (c *classifier) classify(ctx context.Context, o Origin) Held {
+	switch o.Kind {
+	case Marmot, Person, Catalog:
+		return Held{Class: Clean}
+	case Rows:
+		return c.rows(ctx, o)
+	case Knowledge:
+		return c.knowledge(ctx, o)
+	case Record:
+		return record(o)
+	case Derived:
+		h := o.From
+		if h.Why == "" && h.Class.Known() != Clean {
+			h.Why = "Used text a model wrote where Marmot has no record of what it had read"
+		}
+		return h
+	case Untraced:
+	}
+	return Held{Class: UntracedText, Why: "Used text Marmot cannot trace to its catalog"}
+}
+
+// rows judges what a query returned. Every table it read is looked at, because a sensitive one counts for more than one that cannot be traced.
+func (c *classifier) rows(ctx context.Context, o Origin) Held {
+	on := ""
+	if o.Source != "" {
+		on = " on " + o.Source
+	}
+	untraced := Held{Class: UntracedText, Why: "Ran a query" + on + " that could not be traced to catalogued tables"}
+	held := Held{Class: Clean}
+	if len(o.MRNs) == 0 {
+		held = untraced
+	}
+	for _, mrn := range o.MRNs {
+		// The whole source stands in for tables the query's plan did not name
+		if mrn == "" || strings.HasPrefix(strings.ToLower(mrn), "mrn://source/") {
+			held = held.With(untraced)
+			continue
+		}
+		a, failed := c.lookup(ctx, mrn)
+		switch {
+		case failed != nil:
+			return *failed
+		case a == nil:
+			held = held.With(Held{Class: UntracedText, Why: "Read " + mrn + ", which is not in the catalog"})
+			continue
+		}
+		if why := sensitiveRead(*a, o.Statement, o.Columns); why != "" {
+			return Held{Class: Sensitive, Why: why}
+		}
+		if len(a.Columns) == 0 && (len(o.Columns) == 0 || readsWhole(o.Statement, tableNames(*a))) {
+			held = held.With(Held{Class: UntracedText, Why: "Read " + a.Name + ", whose columns are not in the catalog"})
+		}
+	}
+	// A result's own names count however little is known of its tables
+	for _, name := range o.Columns {
+		if word := sensitiveColumnWord(name); word != "" {
+			return Held{Class: Sensitive, Why: "Ran a query" + on + " that returned a column named for " + word}
+		}
+	}
+	return held
+}
+
+// knowledge judges an entry by its own tags and glossary terms.
+func (c *classifier) knowledge(ctx context.Context, o Origin) Held {
+	held := Held{Class: Clean}
+	if len(o.MRNs) == 0 {
+		held = Held{Class: UntracedText, Why: "Read knowledge that could not be traced to an entry"}
+	}
+	for _, mrn := range o.MRNs {
+		a, failed := c.lookup(ctx, mrn)
+		switch {
+		case failed != nil:
+			return *failed
+		case a == nil:
+			held = held.With(Held{Class: UntracedText, Why: "Read knowledge that is not in the catalog"})
+			continue
+		}
+		if why := labelled(*a); why != "" {
+			return Held{Class: Sensitive, Why: why}
+		}
+	}
+	return held
+}
+
+// record judges facts by the names of their fields. A field's name is not repeated, because in a map the names can be the data.
+func record(o Origin) Held {
+	if len(o.Fields) == 0 {
+		return Held{Class: UntracedText, Why: "Used details without a record of what they are"}
+	}
+	for _, f := range o.Fields {
+		if word := sensitiveColumnWord(f); word != "" {
+			return Held{Class: Sensitive, Why: "Used details with a field named for " + word}
+		}
+	}
+	return Held{Class: Clean}
+}
+
+// lookup reads an asset, or says what a failure to makes of the piece.
+func (c *classifier) lookup(ctx context.Context, mrn string) (*Asset, *Held) {
+	a, err := c.catalog.Asset(ctx, mrn)
+	if err != nil {
+		log.Warn().Err(err).Str("mrn", mrn).Msg("Could not read the catalog to tell whether data is sensitive, so it counts as sensitive")
+		return nil, &Held{Class: Sensitive, Why: "Marmot could not read its catalog to check " + mrn}
+	}
+	if a != nil && a.Name == "" {
+		a.Name = mrn
+	}
+	return a, nil
+}
+
+const maxWhy = 300
+
+// oneLine keeps a reason to one line of a readable length, since names and tags are whatever someone called them.
+func oneLine(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > maxWhy {
+		return string(r[:maxWhy]) + "…"
+	}
+	return s
+}
+
+// sensitiveColumnWord is the listed word that makes a column's name sensitive, or "". It is what a reason says of a name that did not come from the catalogue, since a query can name a column after a value.
+func sensitiveColumnWord(name string) string {
+	if !sensitiveColumnName(name) {
+		return ""
+	}
+	return matchList(words(name), sensitiveColumns)
+}
+
+// tableNames is what a statement may call a table: the last part of its name and of its MRN, in lower case.
+func tableNames(a Asset) []string {
+	var out []string
+	for _, n := range []string{a.Name, a.MRN} {
+		n = strings.ToLower(n)
+		if n = n[strings.LastIndexAny(n, "./")+1:]; n != "" && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// labelled says which of an asset's own tags or terms marks it as sensitive, or "".
+func labelled(a Asset) string {
+	for _, tag := range a.Tags {
+		if sensitiveLabel(tag) {
+			return "Read " + a.Name + ", tagged " + tag
+		}
+	}
+	for _, term := range a.Terms {
+		if sensitiveLabel(term) {
+			return "Read " + a.Name + ", marked " + term
+		}
+	}
+	return ""
+}
+
+// sensitiveRead says why a query's read of a table looks sensitive, such as "Read customers.email", or "" when it does not.
+func sensitiveRead(t Asset, statement string, resultColumns []string) string {
+	if why := labelled(t); why != "" {
+		return why
+	}
+	if sensitiveText(t.Description) {
+		return "Read " + t.Name + ", described as holding sensitive data"
+	}
+	selected := selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, tableNames(t)))
+	for _, c := range selected {
+		switch {
+		case sensitiveColumnName(c.Name):
+			return "Read " + t.Name + "." + c.Name
+		case slices.ContainsFunc(c.Labels, sensitiveLabel):
+			return "Read " + t.Name + "." + c.Name + ", tagged sensitive"
+		case sensitiveText(c.Description):
+			return "Read " + t.Name + "." + c.Name + ", described as sensitive"
+		}
+	}
+	// A column the result names that the schema does not list (an alias or an expression) is judged by its own name.
+	for _, c := range resultColumns {
+		if word := sensitiveColumnWord(c); word != "" {
+			return "Read " + word + " from " + t.Name
+		}
+	}
+	// With no columns to go by, an alias could hide one, so every name in the statement but the table's is judged
+	if len(t.Columns) == 0 {
+		own := tableNames(t)
+		for _, id := range identifier.FindAllString(statement, -1) {
+			if word := sensitiveColumnWord(id); word != "" && !slices.Contains(own, strings.ToLower(id)) {
+				return "Read " + word + " from " + t.Name
+			}
+		}
+	}
+	if personTable(t.Name) {
+		for _, c := range selected {
+			if !isAggregate(c.Name) {
+				return "Read " + t.Name + "." + c.Name
+			}
+		}
+		if len(t.Columns) == 0 && slices.ContainsFunc(resultColumns, func(c string) bool { return !isAggregate(c) }) {
+			return "Read columns of " + t.Name
+		}
+	}
+	return ""
+}
