@@ -283,3 +283,19 @@ func TestAnAnswerAboutOneSearchHitShowsOneRow(t *testing.T) {
 		t.Fatalf("roles = %v, rows = %v", roles, rows)
 	}
 }
+
+func TestARowWithoutANameSaysWhatItIs(t *testing.T) {
+	tr := &transport{token: "t", api: readsAPI{
+		"/api/v1/task-runs/r1": `{"id":"r1","task_id":"k1","status":"running"}`,
+		"/api/v1/glossary/g1":  `{"id":"g1","name":" "}`,
+		"/api/v1/assets/a1":    `{"id":"a1","type":"Table"}`,
+	}}
+	shown, _ := showItems(t.Context(), tr, []itemRef{{Kind: "agent_run", ID: "r1"}, {Kind: "glossary_term", ID: "g1"}, {Kind: "asset", ID: "a1"}})
+	var names []string
+	for _, it := range shown {
+		names = append(names, it.Name)
+	}
+	if got := strings.Join(names, ", "); got != "Agent run, Glossary term, Asset" {
+		t.Errorf("the rows are called %s", got)
+	}
+}

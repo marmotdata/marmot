@@ -18,6 +18,15 @@ const maxItems = 20
 // itemKinds are the kinds of thing show_items can show, in the order its schema lists them.
 var itemKinds = []string{"pipeline", "asset", "agent", "agent_run", "change", "run", "glossary_term", "data_product", "team", "knowledge"}
 
+// kindName is what a kind of thing is in plain words, such as "Agent run", for one that has no name.
+func kindName(kind string) string {
+	words := strings.ReplaceAll(kind, "_", " ")
+	if words == "" {
+		return ""
+	}
+	return strings.ToUpper(words[:1]) + words[1:]
+}
+
 // itemRef is one thing the model asks to show: its kind and id, and what it read about it when the thing's own record has no status or time.
 type itemRef struct {
 	Kind   string `json:"kind"`
@@ -92,7 +101,7 @@ func showItems(ctx context.Context, tr *transport, refs []itemRef) (shown []Item
 		it.Name = truncate(oneLine(it.Name), 120)
 		it.Detail = truncate(oneLine(it.Detail), 120)
 		if it.Name == "" {
-			it.Name = ref.Kind
+			it.Name = kindName(ref.Kind)
 		}
 		// The thing's own record decides its pill and time; what the model read fills in only where the record has none
 		if it.State == "" && ref.Status != "" {
