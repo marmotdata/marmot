@@ -58,14 +58,14 @@ Otherwise a card shows what will change. Nothing has happened yet:
 <ThemedImg
   lightSrc="/img/plugin-tools-ask-light.png"
   darkSrc="/img/plugin-tools-ask-dark.png"
-  alt="A change card in Ask Marmot that would pause the DAG orders_daily, with is_paused going from false to true, its target and risk, and the Approve change and Cancel request buttons"
+  alt="A change card in Ask Marmot that would pause the DAG orders_daily, with is_paused going from false to true, its target and risk, and the Approve and Cancel request buttons"
   size="dialog"
 />
 
 </Step>
 <Step title="Approve it">
 
-Check the target, then select **Approve change** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
 
 The change runs as soon as it has its approval, and the card says how it went.
 
