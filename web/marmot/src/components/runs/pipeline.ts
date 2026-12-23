@@ -124,6 +124,8 @@ export interface JobRun {
 	finished_at?: string;
 	log?: string;
 	error_message?: string;
+	/** What to know of a run that succeeded, such as a part of the source it could not read */
+	warnings?: string[];
 	assets_created: number;
 	assets_updated: number;
 	assets_deleted: number;

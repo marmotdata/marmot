@@ -242,6 +242,10 @@
 				{/if}
 			</div>
 
+			{#each run.warnings ?? [] as warning, i (i)}
+				<mm-callout tone="warning" compact>{warning}</mm-callout>
+			{/each}
+
 			<mm-timeline orientation="horizontal" label={m.plugins_run_phases_label()}>
 				{#each phases as phase (phase.heading)}
 					<mm-timeline-item

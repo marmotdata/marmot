@@ -174,7 +174,9 @@
 
 	const outcomeCell = (r: JobRun) => {
 		if (r.status === 'succeeded')
-			return html`<mm-text variant="dense">${m.runs_status_succeeded()}</mm-text>`;
+			return html`<mm-text variant="dense"
+				>${r.warnings?.length ? m.runs_status_succeeded_warning() : m.runs_status_succeeded()}</mm-text
+			>`;
 		return html`<mm-status-pill
 			state=${pillState(r.status)}
 			?live=${r.status === 'running'}
@@ -188,7 +190,7 @@
 			width: 200,
 			value: (r) => formatStamp(r.created_at)
 		},
-		{ key: 'status', header: m.plugins_col_outcome(), width: 130, render: outcomeCell },
+		{ key: 'status', header: m.plugins_col_outcome(), width: 200, render: outcomeCell },
 		{
 			key: 'duration',
 			header: m.plugins_col_duration(),

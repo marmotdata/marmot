@@ -5121,6 +5121,7 @@
 	"runs_status_failed": "Failed",
 	"runs_status_running": "Running",
 	"runs_status_succeeded": "Succeeded",
+	"runs_status_succeeded_warning": "Succeeded with a warning",
 	"runs_trigger_error": "Failed to trigger pipeline",
 	"runs_unencrypted_mode_heading": "Pipeline credentials are stored without encryption because the server runs in unencrypted mode.",
 	"runs_unencrypted_mode_hint": "Use this mode only for development. Set MARMOT_SERVER_ENCRYPTION_KEY on the server and restart it to encrypt them.",
