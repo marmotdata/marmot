@@ -104,7 +104,11 @@ func TestVerifyBundle(t *testing.T) {
 			identity: sigstore.Identity{Repository: repository},
 		},
 		"a reusable workflow of the repository called from another repository's run": {
-			signer: func() sigstoretest.Signer { s := signer(); s.SourceRepository = "mallory/marmot-plugin-snowflake"; return s },
+			signer: func() sigstoretest.Signer {
+				s := signer()
+				s.SourceRepository = "mallory/marmot-plugin-snowflake"
+				return s
+			},
 		},
 		"a reusable workflow at the tag called from another ref's run": {
 			signer: func() sigstoretest.Signer { s := signer(); s.SourceRef = "refs/heads/main"; return s },

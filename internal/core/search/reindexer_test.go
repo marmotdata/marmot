@@ -76,7 +76,7 @@ func TestReindexer_RejectsParallel(t *testing.T) {
 	docs := make([]SearchDocument, 100)
 	for i := range docs {
 		docs[i] = SearchDocument{
-			Type: "asset", EntityID: string(rune('a' + i%26)) + string(rune('0'+i/26)),
+			Type: "asset", EntityID: string(rune('a'+i%26)) + string(rune('0'+i/26)),
 			Name: "Asset", URLPath: "/a", UpdatedAt: now,
 		}
 	}

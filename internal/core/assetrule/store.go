@@ -59,11 +59,11 @@ type AssetRule struct {
 // Implement enrichment.EnrichmentRule interface.
 func (r *AssetRule) GetID() string                    { return r.ID }
 func (r *AssetRule) GetRuleType() enrichment.RuleType { return r.RuleType }
-func (r *AssetRule) GetQueryExpression() *string       { return r.QueryExpression }
-func (r *AssetRule) GetMetadataField() *string         { return r.MetadataField }
-func (r *AssetRule) GetPatternType() *string           { return r.PatternType }
-func (r *AssetRule) GetPatternValue() *string          { return r.PatternValue }
-func (r *AssetRule) GetIsEnabled() bool                { return r.IsEnabled }
+func (r *AssetRule) GetQueryExpression() *string      { return r.QueryExpression }
+func (r *AssetRule) GetMetadataField() *string        { return r.MetadataField }
+func (r *AssetRule) GetPatternType() *string          { return r.PatternType }
+func (r *AssetRule) GetPatternValue() *string         { return r.PatternValue }
+func (r *AssetRule) GetIsEnabled() bool               { return r.IsEnabled }
 
 // ComputeHash computes a hash of the rule's config for differential reconciliation.
 func (r *AssetRule) ComputeHash() string {
@@ -221,7 +221,7 @@ func (r *PostgresRepository) Get(ctx context.Context, id string) (*AssetRule, er
 	start := time.Now()
 
 	q := `
-		SELECT `+ruleColumns+`
+		SELECT ` + ruleColumns + `
 		FROM asset_rules
 		WHERE id = $1`
 
@@ -345,7 +345,7 @@ func (r *PostgresRepository) List(ctx context.Context, offset, limit int) (*List
 	}
 
 	q := `
-		SELECT `+ruleColumns+`
+		SELECT ` + ruleColumns + `
 		FROM asset_rules
 		ORDER BY name ASC
 		LIMIT $1 OFFSET $2`
@@ -446,7 +446,7 @@ func (r *PostgresRepository) GetAllEnabled(ctx context.Context) ([]*AssetRule, e
 	start := time.Now()
 
 	q := `
-		SELECT `+ruleColumns+`
+		SELECT ` + ruleColumns + `
 		FROM asset_rules
 		WHERE is_enabled = TRUE
 		ORDER BY priority ASC, created_at ASC`

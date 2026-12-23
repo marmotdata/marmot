@@ -21,14 +21,14 @@ const (
 // Source identifies the channel a lookup came in on. Values are stable —
 // they end up in the telemetry payload.
 const (
-	SourceHTTP   = "http"
-	SourceCLI    = "cli"
-	SourceSDKGo  = "sdk-go"
-	SourceSDKTS  = "sdk-ts"
-	SourceSDKPy  = "sdk-py"
-	SourceWeb    = "web"
-	SourceMCP    = "mcp"
-	SourceOther  = "other"
+	SourceHTTP  = "http"
+	SourceCLI   = "cli"
+	SourceSDKGo = "sdk-go"
+	SourceSDKTS = "sdk-ts"
+	SourceSDKPy = "sdk-py"
+	SourceWeb   = "web"
+	SourceMCP   = "mcp"
+	SourceOther = "other"
 )
 
 type sourceCtxKey struct{}
