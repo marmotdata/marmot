@@ -5,8 +5,8 @@
 	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reportsToName } from '#lib/agents/format.ts';
-	import { wholeDraft } from '#lib/agents/api.ts';
-	import { draftFromProposal, postsReceived } from '#lib/agents/draft.ts';
+	import { runAgentNow, wholeDraft } from '#lib/agents/api.ts';
+	import { draftFromProposal, firstRunIsSafe, postsReceived } from '#lib/agents/draft.ts';
 	import { pipelineHref } from '#lib/agents/links.ts';
 	import { bySource } from '#lib/agents/review.ts';
 	import {
@@ -23,6 +23,7 @@
 	import { draftState, type DraftDetails, type DraftState } from '#lib/assistant/held.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { visible } from '#lib/changes/view.ts';
+	import { toasts } from '#lib/stores/toast.ts';
 	import LongText from '#components/changes/LongText.svelte';
 
 	// An agent Marmot drafted in chat, short enough to read at a glance: what wakes it, what it may use and change, whose access it uses and what would keep it paused. The rest is under Details and on New agent, which Edit first opens. Nothing is saved until the person saves it. The words are the draft's and the server's, never the model's account of them.
@@ -34,7 +35,8 @@
 	let draft = $derived(proposal ? draftFromProposal(proposal) : null);
 	let agent = $derived(details.agent);
 
-	let doing = $state<'' | 'save' | 'decline'>('');
+	let doing = $state<'' | 'save' | 'run' | 'decline'>('');
+	let runId = $state('');
 	let refused = $state('');
 	let busy = $derived(!!doing || assistant.running);
 	let detailsOpen = $state(false);
@@ -76,11 +78,24 @@
 	);
 	let reportsTo = $derived(proposal?.reports_to?.name ? reportsToName(proposal.reports_to) : '');
 
+	let runs = $derived(
+		!!draft && !!model && !details.saves_paused && firstRunIsSafe(draft, proposal?.reports_to)
+	);
+
 	// The button that was pressed went off while it was sent, or went away, and took the focus with it
 	async function keepFocus() {
 		await tick();
 		const at = document.activeElement;
 		if (!at || at === document.body) card?.focus({ preventScroll: true });
+	}
+
+	// The agent is saved whatever becomes of its run
+	async function start(id: string) {
+		try {
+			runId = (await runAgentNow(id))?.id ?? '';
+		} catch (err) {
+			toasts.error(err instanceof Error ? err.message : m.agents_error_run());
+		}
 	}
 
 	async function showAll() {
@@ -89,16 +104,18 @@
 		more?.focus();
 	}
 
-	async function decide(what: 'save' | 'decline') {
+	async function decide(what: 'save' | 'run' | 'decline') {
 		if (doing || assistant.running) return;
 		doing = what;
 		refused = '';
 		try {
-			await assistant.decideHeld(
+			const done = await assistant.decideHeld(
 				action.id,
-				what === 'save',
-				what === 'save' ? { version: details.version ?? '' } : undefined
+				what !== 'decline',
+				what !== 'decline' ? { version: details.version ?? '' } : undefined
 			);
+			const saved = (done.details as DraftDetails | undefined)?.agent ?? agent;
+			if (what === 'run' && saved) await start(saved.id);
 		} catch (err) {
 			const code = err instanceof AssistantError ? err.code : '';
 			const said = err instanceof AssistantError ? err.detail : '';
@@ -291,12 +308,17 @@
 					</mm-text>
 				</div>
 			{/if}
-			<!-- The element's own row has room for two buttons, so all three are here in the order they matter -->
+			<!-- The element's own row has room for two buttons, so all are here in the order they matter -->
 			<div slot="meta" class="choices">
 				{#if !unsaved}
 					<mm-button size="sm" variant="primary" disabled={busy} onclick={() => decide('save')}>
 						{doing === 'save' ? m.assistant_draft_saving() : m.agents_save_button()}
 					</mm-button>
+					{#if runs}
+						<mm-button size="sm" disabled={busy} onclick={() => decide('run')}>
+							{doing === 'run' ? m.assistant_draft_saving() : m.agents_save_run_button()}
+						</mm-button>
+					{/if}
 				{/if}
 				{#if details.edit_url}
 					<mm-button size="sm" variant={unsaved ? 'primary' : 'secondary'} href={details.edit_url}>
@@ -310,6 +332,16 @@
 		{:else if agent}
 			{#if !agent.enabled}
 				<mm-text slot="meta" variant="dense" block>{m.assistant_draft_paused()}</mm-text>
+			{/if}
+			{#if runId}
+				<mm-button
+					slot="meta"
+					size="sm"
+					icon="play-arrow"
+					href={resolve('/agents/[id]/runs/[runId]', { id: agent.id, runId })}
+				>
+					{m.agents_see_run_button()}
+				</mm-button>
 			{/if}
 			<mm-button
 				slot="meta"

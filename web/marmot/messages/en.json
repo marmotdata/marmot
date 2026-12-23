@@ -617,6 +617,8 @@
 	"agents_same_problem_plugin": "The same problem means the same object on the same source.",
 	"agents_same_problem_webhook": "The same problem means a request with the same Idempotency-Key, or the same body when it has none.",
 	"agents_save_button": "Save agent",
+	"agents_save_run_button": "Save and run",
+	"agents_see_run_button": "See the run",
 	"agents_saved_toast": "Agent \"{name}\" saved",
 	"agents_schedule_custom_note": "This agent runs on a cron expression the choices below cannot say. Edit it under More options.",
 	"agents_schedule_kind_label": "How often",

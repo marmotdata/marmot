@@ -614,6 +614,15 @@ export function triggerFromDraft(draft: AgentDraft): AgentTrigger {
 	}
 }
 
+/** Whether a first run may start as the agent is saved: it needs no event, everything it may change waits for approval, and its result goes to people rather than into a channel, where it would be posted at once. */
+export const firstRunIsSafe = (
+	draft: Pick<AgentDraft, 'when' | 'actions'>,
+	reportsTo: Pick<ReportsTo, 'type'> | null | undefined
+): boolean =>
+	draft.when !== 'event' &&
+	reportsTo?.type !== 'channel' &&
+	draft.actions.every((b) => b.risk === 0 || b.approvals > 0);
+
 /** Whether an agent posts what others send Marmot to a chat channel, which is said wherever it can be saved. The server decides by the same rule. */
 export function postsReceived(
 	trigger: AgentTrigger,

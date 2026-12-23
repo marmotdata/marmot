@@ -32,7 +32,8 @@ registerHooks({
 
 const { ApiError } = await import('../stores/toast.ts');
 const { AgentFieldsError, signedRequestExample } = await import('./api.ts');
-const { draftErrorsFrom, emptyDraft, inputFromDraft, openForErrors } = await import('./draft.ts');
+const { draftErrorsFrom, emptyDraft, firstRunIsSafe, inputFromDraft, openForErrors } =
+	await import('./draft.ts');
 const { isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
 const { costWords } = await import('./cost.ts');
@@ -432,4 +433,23 @@ test('saving an agent keeps the models and the budget the form does not show', a
 	assert.deepEqual({ ...saved, ...models }, saved);
 	const without = JSON.parse(JSON.stringify(inputFromDraft(draftFromAgent(agent))));
 	for (const key of Object.keys(models)) assert.ok(!(key in without), key);
+});
+
+test('a new agent runs at once only while nobody has to answer for what the run does', () => {
+	type Bindings = Parameters<typeof firstRunIsSafe>[0]['actions'];
+	const uses = (...actions: { risk: number; approvals: number }[]) => actions as Bindings;
+	const read = { risk: 0, approvals: 0 };
+	const asks = { risk: 1, approvals: 1 };
+	assert.equal(firstRunIsSafe({ when: 'manual', actions: uses() }, null), true);
+	assert.equal(
+		firstRunIsSafe({ when: 'schedule', actions: uses(read, asks) }, { type: 'user' }),
+		true
+	);
+	// It would change something on its own
+	const free = uses(read, asks, { risk: 1, approvals: 0 });
+	assert.equal(firstRunIsSafe({ when: 'schedule', actions: free }, null), false);
+	// There is no event yet to run on
+	assert.equal(firstRunIsSafe({ when: 'event', actions: uses(read) }, null), false);
+	// The result would be posted for everyone in the channel
+	assert.equal(firstRunIsSafe({ when: 'manual', actions: uses() }, { type: 'channel' }), false);
 });

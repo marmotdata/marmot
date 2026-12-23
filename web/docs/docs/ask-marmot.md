@@ -108,7 +108,7 @@ It can also draft an [agent](create-an-agent.md) that works on its own, and answ
 Every Monday at 08:00, tell me how many orders were cancelled last week
 ```
 
-A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save agent**. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
+A message that asks for something on a schedule, when something happens or at the press of a button gets a draft on a card. Nothing is saved until you select **Save agent**. **Save and run** also starts a first run. It is offered when the agent waits for no event, asks before every change and posts to no channel. If you wanted an answer once, say so and Marmot answers instead. In a language other than English, ask for an agent by name.
 
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
