@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -110,5 +111,34 @@ func TestAConditionInsideAnAggregateIsNotEveryRow(t *testing.T) {
 		if got := card.basis(); got != "Covers every row of visits." {
 			t.Errorf("%s: %q", list, got)
 		}
+	}
+}
+
+func TestAnArrayJoinIsNotATable(t *testing.T) {
+	for _, from := range []string{"visits ARRAY JOIN tags", "visits v ARRAY JOIN v.tags AS tag, v.kind AS k", "visits LEFT ARRAY JOIN tags AS tag", "visits LATERAL VIEW explode(tags) x AS tag", "visits ARRAY JOIN tags AS tag JOIN guides g ON g.name = guide"} {
+		selects, ok := readSQL("SELECT count(*) AS n FROM " + from)
+		if !ok {
+			t.Fatal(from)
+		}
+		var names []string
+		for _, table := range selects[0].tables {
+			names = append(names, table.name)
+		}
+		want := []string{"visits"}
+		if strings.Contains(from, "guides") {
+			want = append(want, "guides")
+		}
+		if !slices.Equal(names, want) {
+			t.Errorf("%s reads %q", from, names)
+		}
+		for _, where := range []string{"", " WHERE fee > 5"} {
+			_, card := readTurnOn(clickhouseTables(), "", ranQuery{"SELECT count(*) AS n FROM " + from + where, one("n", "12")})
+			if got := card.basis(); got != "" {
+				t.Errorf("%s%s: %q", from, where, got)
+			}
+		}
+	}
+	if selects, _ := readSQL("SELECT count(*) FROM array JOIN visits ON true"); len(selects[0].tables) != 2 {
+		t.Error("a table named array is one")
 	}
 }

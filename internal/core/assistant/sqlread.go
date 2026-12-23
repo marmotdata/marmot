@@ -443,8 +443,20 @@ func (s *sqlSelect) readFrom(tokens []sqlToken) {
 	for i := 0; i < len(tokens); i++ {
 		if i > 0 && !tokens[i-1].is(",", "join") {
 			// The rest of a join: what it is on
-			if tokens[i].is("prewhere", "sample", "tablesample") {
+			if tokens[i].is("prewhere", "sample", "tablesample", "lateral") {
 				s.partial = true
+			}
+			if tokens[i].is("array") && i+1 < len(tokens) && tokens[i+1].is("join") {
+				// ARRAY JOIN tags AS tag gives a row for each tag of a row and none for a row without tags, so what follows is no table until the next join of one
+				s.partial = true
+				for i += 2; i < len(tokens) && (!tokens[i].is("join") || tokens[i-1].is("array")); i++ {
+					if tokens[i].is("(") {
+						i = closing(tokens, i)
+					}
+				}
+			}
+			if i >= len(tokens) {
+				break
 			}
 			if tokens[i].kind == tokString || tokens[i].kind == tokNumber || tokens[i].is("true", "false", "null") {
 				s.partial = true
