@@ -1,0 +1,550 @@
+package truenas
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The structs here hold the fields the plugin asks TrueNAS for, and nothing else is decoded.
+
+type systemInfo struct {
+	Version string `json:"version"`
+	Host    string `json:"hostname"`
+	Product string `json:"system_product"`
+	Model   string `json:"model"`
+	Memory  int64  `json:"physmem"`
+	ECC     bool   `json:"ecc_memory"`
+}
+
+type pool struct {
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	Healthy   bool   `json:"healthy"`
+	Warning   bool   `json:"warning"`
+	Path      string `json:"path"`
+	Size      *int64 `json:"size"`
+	Allocated *int64 `json:"allocated"`
+	Free      *int64 `json:"free"`
+	Scan      *struct {
+		Function string  `json:"function"`
+		State    string  `json:"state"`
+		Start    instant `json:"start_time"`
+		End      instant `json:"end_time"`
+		Errors   int64   `json:"errors"`
+		Percent  float64 `json:"percentage"`
+	} `json:"scan"`
+	Topology map[string][]vdev `json:"topology"`
+}
+
+// vdev is a group of disks or one disk. TrueNAS documents only that it is an object, so every field may be missing.
+type vdev struct {
+	Type     string `json:"type"`
+	Status   string `json:"status"`
+	Disk     string `json:"disk"`
+	Children []vdev `json:"children"`
+	Stats    struct {
+		Read     int64 `json:"read_errors"`
+		Write    int64 `json:"write_errors"`
+		Checksum int64 `json:"checksum_errors"`
+	} `json:"stats"`
+}
+
+// offline reports a pool TrueNAS knows and can't open, whose datasets it doesn't list.
+func (p *pool) offline() bool {
+	return p.Topology == nil || p.Status == "OFFLINE" || p.Status == "UNAVAIL"
+}
+
+type dataset struct {
+	ID             string   `json:"id"`
+	Type           string   `json:"type"`
+	Pool           string   `json:"pool"`
+	Mountpoint     string   `json:"mountpoint"`
+	Encrypted      bool     `json:"encrypted"`
+	Locked         bool     `json:"locked"`
+	Used           property `json:"used"`
+	Available      property `json:"available"`
+	Quota          property `json:"quota"`
+	RefQuota       property `json:"refquota"`
+	VolumeSize     property `json:"volsize"`
+	OwnData        property `json:"usedbydataset"`
+	SnapshotData   property `json:"usedbysnapshots"`
+	ChildData      property `json:"usedbychildren"`
+	ReadOnly       property `json:"readonly"`
+	schedules      []string
+	replicatedTo   []string
+	replicatedFrom []string
+}
+
+func (d *dataset) covered() bool {
+	return len(d.schedules)+len(d.replicatedTo)+len(d.replicatedFrom) > 0
+}
+
+// property is one ZFS property, which TrueNAS sends as an object with the value in several forms.
+type property struct {
+	Raw string `json:"rawvalue"`
+}
+
+func (p property) bytes() int64 {
+	n, _ := strconv.ParseInt(p.Raw, 10, 64)
+	return n
+}
+
+type disk struct {
+	Name     string `json:"name"`
+	Serial   string `json:"serial"`
+	Model    string `json:"model"`
+	Type     string `json:"type"`
+	Size     int64  `json:"size"`
+	Rotation int    `json:"rotationrate"`
+	Bus      string `json:"bus"`
+	Pool     string `json:"pool"`
+}
+
+func (d *disk) id() string { return firstOf(strings.TrimSpace(d.Serial), d.Name) }
+
+type snapshotTask struct {
+	Dataset   string   `json:"dataset"`
+	Recursive bool     `json:"recursive"`
+	Exclude   []string `json:"exclude"`
+	Enabled   bool     `json:"enabled"`
+	Keep      int      `json:"lifetime_value"`
+	KeepUnit  string   `json:"lifetime_unit"`
+	Schedule  schedule `json:"schedule"`
+}
+
+type schedule struct {
+	Minute string `json:"minute"`
+	Hour   string `json:"hour"`
+	Day    string `json:"dom"`
+	Month  string `json:"month"`
+	Week   string `json:"dow"`
+}
+
+var weekdays = map[string]string{
+	"0": "Sunday", "1": "Monday", "2": "Tuesday", "3": "Wednesday", "4": "Thursday", "5": "Friday", "6": "Saturday", "7": "Sunday",
+	"sun": "Sunday", "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday",
+}
+
+// String says when a task runs in words, and as cron has it when it is none of the common times.
+func (s schedule) String() string {
+	minute, err := strconv.Atoi(s.Minute)
+	hour, hourErr := strconv.Atoi(s.Hour)
+	at := fmt.Sprintf(" at %02d:%02d", hour, minute)
+	switch weekday := weekdays[strings.ToLower(s.Week)]; {
+	case err != nil || s.Month != "*" || hourErr != nil && s.Hour != "*" || s.Hour == "*" && (s.Day != "*" || s.Week != "*"):
+	case s.Hour == "*":
+		return "every hour"
+	case s.Day == "*" && s.Week == "*":
+		return "every day" + at
+	case s.Day == "*" && weekday != "":
+		return "every " + weekday + at
+	case s.Week == "*" && !strings.ContainsAny(s.Day, ",-/"):
+		return "on day " + s.Day + " of every month" + at
+	}
+	return "at the cron times " + strings.Join([]string{s.Minute, s.Hour, s.Day, s.Month, s.Week}, " ")
+}
+
+func (t *snapshotTask) String() string {
+	unit := strings.ToLower(t.KeepUnit)
+	if t.Keep != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%s, kept for %d %s", t.Schedule, t.Keep, unit)
+}
+
+type replication struct {
+	Name      string    `json:"name"`
+	Direction string    `json:"direction"`
+	Transport string    `json:"transport"`
+	Sources   []string  `json:"source_datasets"`
+	Target    string    `json:"target_dataset"`
+	Recursive bool      `json:"recursive"`
+	Exclude   []string  `json:"exclude"`
+	Enabled   bool      `json:"enabled"`
+	State     taskState `json:"state"`
+}
+
+// taskState is how a task last ended. TrueNAS documents it as a text and as an object.
+type taskState string
+
+func (s *taskState) UnmarshalJSON(data []byte) error {
+	var object struct {
+		State string `json:"state"`
+	}
+	var text string
+	if json.Unmarshal(data, &object) == nil {
+		text = object.State
+	} else {
+		_ = json.Unmarshal(data, &text)
+	}
+	*s = taskState(text)
+	return nil
+}
+
+type share struct {
+	protocol string
+	Name     string   `json:"name"`
+	Path     string   `json:"path"`
+	Dataset  string   `json:"dataset"`
+	Enabled  bool     `json:"enabled"`
+	ReadOnly bool     `json:"readonly"`
+	RO       bool     `json:"ro"`
+	Purpose  string   `json:"purpose"`
+	Networks []string `json:"networks"`
+	Hosts    []string `json:"hosts"`
+	serving  bool
+}
+
+// label names a share as its clients know it.
+func (s *share) label() string { return firstOf(s.Name, s.Path) }
+
+type app struct {
+	Name         string `json:"name"`
+	State        string `json:"state"`
+	Version      string `json:"version"`
+	HumanVersion string `json:"human_version"`
+	Latest       string `json:"latest_version"`
+	Upgrade      bool   `json:"upgrade_available"`
+	ImageUpdates bool   `json:"image_updates_available"`
+	Custom       bool   `json:"custom_app"`
+	Workloads    struct {
+		Ports []struct {
+			Protocol string `json:"protocol"`
+			Host     []struct {
+				Port int `json:"host_port"`
+			} `json:"host_ports"`
+		} `json:"used_ports"`
+		Containers []struct {
+			Service string `json:"service_name"`
+			Image   string `json:"image"`
+			State   string `json:"state"`
+		} `json:"container_details"`
+		Volumes []struct {
+			Source string `json:"source"`
+			Type   string `json:"type"`
+		} `json:"volumes"`
+	} `json:"active_workloads"`
+}
+
+// machine is a virtual machine or an LXC container.
+type machine struct {
+	Name    string `json:"name"`
+	VCPUs   int    `json:"vcpus"`
+	Cores   int    `json:"cores"`
+	Threads int    `json:"threads"`
+	Memory  int64  `json:"memory"`
+	Start   bool   `json:"autostart"`
+	Dataset string `json:"dataset"`
+	Status  struct {
+		State string `json:"state"`
+	} `json:"status"`
+	// A display device has a password here, which is never decoded.
+	Devices []struct {
+		Attributes struct {
+			Path   string `json:"path"`
+			Source string `json:"source"`
+		} `json:"attributes"`
+	} `json:"devices"`
+}
+
+type alert struct {
+	Class     string  `json:"klass"`
+	Level     string  `json:"level"`
+	Text      string  `json:"text"`
+	Formatted string  `json:"formatted"`
+	Since     instant `json:"datetime"`
+	Dismissed bool    `json:"dismissed"`
+}
+
+// instant is a time as TrueNAS sends it: an object with milliseconds, or a text.
+type instant struct{ time.Time }
+
+func (t *instant) UnmarshalJSON(data []byte) error {
+	var object struct {
+		Millis int64 `json:"$date"`
+	}
+	if json.Unmarshal(data, &object) == nil {
+		if object.Millis != 0 {
+			t.Time = time.UnixMilli(object.Millis).UTC()
+		}
+		return nil
+	}
+	var text string
+	if json.Unmarshal(data, &text) == nil {
+		t.Time, _ = time.Parse(time.RFC3339, text)
+	}
+	return nil
+}
+
+func (t instant) day() string {
+	if t.IsZero() {
+		return "an unknown day"
+	}
+	return t.UTC().Format(time.DateOnly)
+}
+
+// notRead is a part this run could not read: the assets of a type, under one asset or all of them. It has the shape plugin-sdk will take such parts in.
+type notRead struct{ under, assetType, reason string }
+
+// nas is what one connection read, for a run or for one answer.
+type nas struct {
+	c        *client
+	info     systemInfo
+	addrs    []string
+	pools    []pool
+	datasets []*dataset
+	disks    []disk
+	shares   []*share
+	apps     []app
+	appsPool string
+	vms      []machine
+	lxc      []machine
+	notRead  []notRead
+}
+
+// optional runs the reads behind the assets of one type. A part the key may not read is named and left to the catalog, and any other failure ends the run, since what is missing would be taken as removed.
+func (n *nas) optional(assetType, what string, read func() error) error {
+	err := read()
+	var refused *callError
+	if errors.As(err, &refused) && refused.denied() {
+		n.leaveOut("", assetType, fmt.Sprintf("Marmot can't read the %s, because its API key may not. Give the user %s the role Readonly Admin.", what, n.c.config.Username))
+		return nil
+	}
+	return err
+}
+
+func (n *nas) leaveOut(under, assetType, reason string) {
+	n.notRead = append(n.notRead, notRead{under, assetType, reason})
+}
+
+func (n *nas) readSystem(ctx context.Context) error {
+	if err := n.c.call(ctx, "system.info", &n.info); err != nil {
+		return err
+	}
+	var addresses []struct {
+		Address string `json:"address"`
+	}
+	if err := n.c.call(ctx, "interface.ip_in_use", &addresses, map[string]any{"ipv6": false}); err != nil {
+		return err
+	}
+	for _, a := range addresses {
+		n.addrs = append(n.addrs, a.Address)
+	}
+	return nil
+}
+
+func (n *nas) readPools(ctx context.Context) error {
+	return n.optional(typePool, "pools", func() (err error) {
+		n.pools, err = query[pool](ctx, n.c, "pool.query", nil, nil, "name", "status", "healthy", "warning", "path", "size", "allocated", "free", "scan", "topology")
+		return err
+	})
+}
+
+// internal are the datasets TrueNAS keeps for itself, under each pool.
+var internal = []string{".system", "ix-apps", "ix-applications", ".ix-virt", ".truenas_containers"}
+
+func (n *nas) readDatasets(ctx context.Context) error {
+	return n.optional(typeDataset, "datasets", func() error {
+		all, err := query[*dataset](ctx, n.c, "pool.dataset.query", nil, map[string]any{
+			"flat": true, "retrieve_user_props": false,
+			"properties": []string{"used", "available", "quota", "refquota", "volsize", "usedbydataset", "usedbysnapshots", "usedbychildren", "readonly", "mountpoint", "encryption", "keystatus"},
+		}, "id", "type", "pool", "mountpoint", "encrypted", "locked", "used", "available", "quota", "refquota", "volsize", "usedbydataset", "usedbysnapshots", "usedbychildren", "readonly")
+		if err != nil {
+			return err
+		}
+		snapshots, err := query[snapshotTask](ctx, n.c, "pool.snapshottask.query", nil, nil, "dataset", "recursive", "exclude", "enabled", "lifetime_value", "lifetime_unit", "schedule")
+		if err != nil {
+			return err
+		}
+		replications, err := n.replications(ctx)
+		if err != nil {
+			return err
+		}
+		for _, d := range all {
+			if !isInternal(d.ID) {
+				d.cover(snapshots, replications)
+				n.datasets = append(n.datasets, d)
+			}
+		}
+		return nil
+	})
+}
+
+func (n *nas) replications(ctx context.Context) ([]replication, error) {
+	return query[replication](ctx, n.c, "replication.query", nil, nil, "name", "direction", "transport", "source_datasets", "target_dataset", "recursive", "exclude", "enabled", "state")
+}
+
+func isInternal(id string) bool {
+	_, rest, _ := strings.Cut(id, "/")
+	first, _, _ := strings.Cut(rest, "/")
+	for _, name := range internal {
+		if first == name {
+			return true
+		}
+	}
+	return strings.HasPrefix(id, "boot-pool/") || id == "boot-pool"
+}
+
+// cover notes which tasks look after a dataset.
+func (d *dataset) cover(snapshots []snapshotTask, replications []replication) {
+	for _, t := range snapshots {
+		if t.Enabled && covers(d.ID, t.Dataset, t.Recursive, t.Exclude) {
+			d.schedules = append(d.schedules, t.String())
+		}
+	}
+	for _, r := range replications {
+		if !r.Enabled {
+			continue
+		}
+		local := r.Transport == "LOCAL"
+		if r.Direction == "PULL" && !local {
+			if covers(d.ID, r.Target, true, nil) {
+				d.replicatedFrom = append(d.replicatedFrom, strings.Join(r.Sources, ", ")+" on another system")
+			}
+			continue
+		}
+		for _, source := range r.Sources {
+			if covers(d.ID, source, r.Recursive, r.Exclude) {
+				target := r.Target
+				if !local {
+					target += " on another system"
+				}
+				d.replicatedTo = append(d.replicatedTo, target)
+				break
+			}
+		}
+		if local && covers(d.ID, r.Target, true, nil) {
+			d.replicatedFrom = append(d.replicatedFrom, strings.Join(r.Sources, ", "))
+		}
+	}
+}
+
+// covers reports whether a task on one dataset takes in another. What is left out may be a pattern, and takes what is below it along.
+func covers(id, root string, recursive bool, exclude []string) bool {
+	if id != root && (!recursive || !strings.HasPrefix(id, root+"/")) {
+		return false
+	}
+	for _, pattern := range exclude {
+		for at := id; at != "." && at != "/"; at = path.Dir(at) {
+			if at == pattern {
+				return false
+			}
+			if match, _ := path.Match(strings.ReplaceAll(pattern, "/", "\x00"), strings.ReplaceAll(at, "/", "\x00")); match {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (n *nas) readDisks(ctx context.Context) error {
+	return n.optional(typeDisk, "disks", func() (err error) {
+		n.disks, err = query[disk](ctx, n.c, "disk.query", nil, map[string]any{"pools": true}, "name", "serial", "model", "type", "size", "rotationrate", "bus", "pool")
+		return err
+	})
+}
+
+func (n *nas) readShares(ctx context.Context) error {
+	return n.optional(typeShare, "shares", func() error {
+		services, err := query[struct {
+			Name  string `json:"service"`
+			State string `json:"state"`
+		}](ctx, n.c, "service.query", []any{[]any{"service", "in", []string{"cifs", "nfs"}}}, nil, "service", "state")
+		if err != nil {
+			return err
+		}
+		running := map[string]bool{}
+		for _, s := range services {
+			running[s.Name] = s.State == "RUNNING"
+		}
+		smb, err := query[*share](ctx, n.c, "sharing.smb.query", nil, nil, "name", "path", "dataset", "enabled", "readonly", "purpose")
+		if err != nil {
+			return err
+		}
+		for _, s := range smb {
+			s.protocol, s.serving = "SMB", s.Enabled && running["cifs"]
+		}
+		nfs, err := query[*share](ctx, n.c, "sharing.nfs.query", nil, nil, "path", "dataset", "enabled", "ro", "networks", "hosts")
+		if err != nil {
+			return err
+		}
+		for _, s := range nfs {
+			s.protocol, s.serving, s.ReadOnly = "NFS", s.Enabled && running["nfs"], s.RO
+		}
+		n.shares = slices.Concat(smb, nfs)
+		return nil
+	})
+}
+
+func (n *nas) readApps(ctx context.Context) error {
+	return n.optional(typeApp, "apps", func() error {
+		var service struct {
+			Status string `json:"status"`
+		}
+		if err := n.c.call(ctx, "docker.status", &service); err != nil {
+			return err
+		}
+		switch service.Status {
+		case "UNCONFIGURED":
+			// No pool was ever chosen for apps, so there are none.
+			return nil
+		case "RUNNING":
+		default:
+			n.leaveOut("", typeApp, "Marmot can't read the apps, because the apps service of TrueNAS isn't running.")
+			return nil
+		}
+		var settings struct {
+			Pool string `json:"pool"`
+		}
+		if err := n.c.call(ctx, "docker.config", &settings); err != nil {
+			return err
+		}
+		n.appsPool = settings.Pool
+		var err error
+		n.apps, err = query[app](ctx, n.c, "app.query", nil, nil, "name", "state", "version", "human_version", "latest_version", "upgrade_available", "image_updates_available", "custom_app", "active_workloads")
+		return err
+	})
+}
+
+func (n *nas) readMachines(ctx context.Context) error {
+	err := n.optional(typeVM, "virtual machines", func() (err error) {
+		n.vms, err = query[machine](ctx, n.c, "vm.query", nil, nil, "name", "vcpus", "cores", "threads", "memory", "autostart", "status", "devices")
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return n.optional(typeContainer, "LXC containers", func() (err error) {
+		n.lxc, err = query[machine](ctx, n.c, "container.query", nil, nil, "name", "memory", "autostart", "status", "dataset", "devices")
+		var refused *callError
+		if errors.As(err, &refused) && refused.missing() {
+			// Before TrueNAS 27 the API doesn't show them.
+			return nil
+		}
+		return err
+	})
+}
+
+func (n *nas) alerts(ctx context.Context) ([]alert, error) {
+	var all []alert
+	if err := n.c.call(ctx, "alert.list", &all); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
+func firstOf(texts ...string) string {
+	for _, t := range texts {
+		if t != "" {
+			return t
+		}
+	}
+	return ""
+}
