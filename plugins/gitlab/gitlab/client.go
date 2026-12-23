@@ -290,7 +290,7 @@ func getPages[T any](ctx context.Context, c *client, path string, query url.Valu
 		target = ""
 		if m := nextLink.FindStringSubmatch(header.Get("Link")); m != nil && len(page) > 0 {
 			next, err := url.Parse(m[1])
-			if err == nil && next.Scheme == c.base.Scheme && next.Host == c.base.Host && strings.HasPrefix(next.Path, c.base.Path+"/") {
+			if err == nil && next.Scheme == c.base.Scheme && plainHost(next) == plainHost(c.base) && strings.HasPrefix(next.Path, c.base.Path+"/") {
 				target = next.String()
 			} else {
 				foreign = true
@@ -301,6 +301,12 @@ func getPages[T any](ctx context.Context, c *client, path string, query url.Valu
 		out = out[:limit]
 	}
 	return out, foreign, nil
+}
+
+// plainHost is a URL's host as another spelling of it compares: lower case, without the scheme's own port.
+func plainHost(u *url.URL) string {
+	host := strings.ToLower(u.Host)
+	return strings.TrimSuffix(host, map[string]string{"https": ":443", "http": ":80"}[u.Scheme])
 }
 
 // escapeID escapes a group or project path for use as an :id, which

@@ -194,12 +194,12 @@ func (e *engine) listFiles(ctx context.Context, p *project, req pluginsdk.ToolRe
 		}
 		query.Set("path", path)
 	}
-	entries, err := getPaged[treeEntry](ctx, e.client, projectPath(p)+"/repository/tree", query, maxListEntries)
+	entries, more, err := getPages[treeEntry](ctx, e.client, projectPath(p)+"/repository/tree", query, maxListEntries)
 	if err != nil {
 		return nil, fmt.Errorf("listing %q: %w", path, err)
 	}
 	limit, _ := req.IntParam("limit")
-	out := &fileList{Project: p.PathWithNamespace, Ref: ref, Commit: commit, Path: path, Files: []fileEntry{}, Truncated: len(entries) >= maxListEntries, Untrusted: true}
+	out := &fileList{Project: p.PathWithNamespace, Ref: ref, Commit: commit, Path: path, Files: []fileEntry{}, Truncated: more || len(entries) >= maxListEntries, Untrusted: true}
 	size := 0
 	for _, entry := range entries {
 		if entry.Type != "blob" {

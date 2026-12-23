@@ -620,7 +620,7 @@ var (
 	// skipCI is what makes GitLab skip the pipelines of a commit.
 	skipCI = regexp.MustCompile(`(?i)\[(ci[ _-]skip|skip[ _-]ci)`)
 	// closing is a word that closes the issue named after it once the text is merged, in GitLab or in a linked Jira.
-	closing = regexp.MustCompile(`(?i)\b((?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?\s+)((?:issues?\s+)?(?:\S*#[0-9]|https?://|\[|[a-z][a-z0-9_]+-[0-9]))`)
+	closing = regexp.MustCompile(`(?i)\b((?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?\s+)((?:issues?\s+)?(?:\S*#[0-9]|https?://|\[|(?-i:[A-Z][A-Z0-9_]+-[0-9])))`)
 )
 
 // inert keeps what the plugin posts from doing anything: a word joiner,

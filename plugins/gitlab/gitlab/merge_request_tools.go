@@ -43,8 +43,9 @@ const (
 var (
 	branchPrefixPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,29}/$`)
 	nonSlug             = regexp.MustCompile(`[^a-z0-9]+`)
-	plainPath           = regexp.MustCompile(`^` + pathChars + `$`)
-	fullSHA             = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+	// plainPath is a path that shows as it is: printable ASCII with single spaces inside.
+	plainPath = regexp.MustCompile(`^[!-~]+( [!-~]+)*$`)
+	fullSHA   = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 )
 
 func editParams() []pluginsdk.ToolParam {
@@ -187,7 +188,7 @@ func (e *engine) isOurs(p *project, mr *changeRequest) bool {
 // branchName is the same for a plan and its execution and differs for any other request, so executing twice finds the branch already there. With a fingerprint every request for one finding names one branch, whatever else it says.
 func branchName(req pluginsdk.ToolRequest) string {
 	if fp := req.StringParam("fingerprint"); fp != "" {
-		return fp
+		return "finding-" + fp
 	}
 	name := req.StringParam("branch")
 	if name == "" {
@@ -241,6 +242,7 @@ type proposal struct {
 	title, description    string
 	commitDetail          string
 	files                 []*fileChange
+	warnings              []string
 }
 
 // prepareProposal plans opening a merge request. It is bound to the base branch and its commit, on which the commit is built.
@@ -251,9 +253,15 @@ func (e *engine) prepareProposal(p *project, req pluginsdk.ToolRequest, pr propo
 	}
 	beforeFiles, afterFiles := fileStates(pr.files)
 	request := map[string]any{"title": pr.title, "description": pr.description, "base": pr.base, "head": pr.branch}
-	warnings := []string{"pipelines may run on the new branch, with the project's CI/CD variables that are not protected"}
+	warnings := append([]string{"pipelines may run on the new branch, with the project's CI/CD variables that are not protected"}, pr.warnings...)
 	if pr.base != p.DefaultBranch {
 		warnings = append(warnings, fmt.Sprintf("the merge request targets %s, not the default branch %s", pr.base, p.DefaultBranch))
+	}
+	// The SDK bounds a precondition, and a branch name can be as long as that alone.
+	base := pr.base
+	if len(base) > 100 {
+		sum := sha256.Sum256([]byte(base))
+		base = hex.EncodeToString(sum[:])
 	}
 	return &prepared{
 		target:       p.PathWithNamespace + ":" + pr.branch,
@@ -262,7 +270,7 @@ func (e *engine) prepareProposal(p *project, req pluginsdk.ToolRequest, pr propo
 		before:       map[string]any{"base": pr.base, "base_sha": pr.baseSHA, "files": beforeFiles},
 		after:        map[string]any{"branch": pr.branch, "files": afterFiles, "merge_request": request},
 		diff:         diff,
-		precondition: pr.base + "@" + pr.baseSHA,
+		precondition: base + "@" + pr.baseSHA,
 		warnings:     warnings,
 		run: func(ctx context.Context) (any, *pluginsdk.ToolRequest, error) {
 			commit, mr, err := e.propose(ctx, p, req, pr)
@@ -399,7 +407,8 @@ func (e *engine) openMergeRequest(ctx context.Context, p *project, req pluginsdk
 		return nil, err
 	}
 	w := e.walker(p)
-	if err := e.checkCIPaths(ctx, w, p, baseSHA, paths); err != nil {
+	warnings, err := e.checkCIPaths(ctx, w, p, baseSHA, paths)
+	if err != nil {
 		return nil, err
 	}
 	files, err := e.applyEdits(ctx, w, baseSHA, edits, paths)
@@ -407,7 +416,7 @@ func (e *engine) openMergeRequest(ctx context.Context, p *project, req pluginsdk
 		return nil, err
 	}
 	return e.prepareProposal(p, req, proposal{
-		branch: branch, base: base, baseSHA: baseSHA, files: files, title: title,
+		branch: branch, base: base, baseSHA: baseSHA, files: files, title: title, warnings: warnings,
 		description: strings.TrimSpace(inert(req.StringParam("body"))) + footer(e.config.marmotRoot(), req.Origin),
 	}, fmt.Sprintf("Open a merge request on %s from %s into %s changing %d file(s): %s", p.PathWithNamespace, branch, base, len(files), title))
 }
@@ -575,21 +584,21 @@ func (e *engine) revertMergeRequest(ctx context.Context, p *project, mr *changeR
 			return nil, fmt.Errorf("%s: what it merged is no longer part of %s; revert it by hand", target, base)
 		}
 	}
-	files, err := e.restoreChanges(ctx, p, from, to, head)
+	files, warnings, err := e.restoreChanges(ctx, p, from, to, head)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", target, err)
 	}
 	merged := fmt.Sprintf("!%d, merged as %s", mr.IID, to)
 	return e.prepareProposal(p, req, proposal{
-		branch: branch, base: base, baseSHA: head, files: files,
-		title:        capText(inert(fmt.Sprintf("Revert !%d: %s", mr.IID, oneLine(mr.Title))), maxTitleBytes),
+		branch: branch, base: base, baseSHA: head, files: files, warnings: warnings,
+		title:        capText(inert(fmt.Sprintf("Revert !%d: %s", mr.IID, oneLine(visible(mr.Title)))), maxTitleBytes),
 		description:  "Reverts " + merged + "." + footer(e.config.marmotRoot(), req.Origin),
 		commitDetail: "This reverts " + merged + ".",
 	}, fmt.Sprintf("%s is already merged, so open a merge request from %s into %s that reverts it, restoring %d file(s); nothing changes until a person merges it", target, branch, base, len(files)))
 }
 
 // restoreChanges works out how to undo, on top of onto, what changed from commit from to commit to. Every path must still be as to left it, or restoring it would silently drop a later change.
-func (e *engine) restoreChanges(ctx context.Context, p *project, from, to, onto string) ([]*fileChange, error) {
+func (e *engine) restoreChanges(ctx context.Context, p *project, from, to, onto string) ([]*fileChange, []string, error) {
 	var cmp struct {
 		Diffs []struct {
 			OldPath string `json:"old_path"`
@@ -598,19 +607,19 @@ func (e *engine) restoreChanges(ctx context.Context, p *project, from, to, onto 
 		Timeout bool `json:"compare_timeout"`
 	}
 	if err := e.client.do(ctx, http.MethodGet, projectPath(p)+"/repository/compare", url.Values{"from": {from}, "to": {to}, "straight": {"true"}}, nil, &cmp); err != nil {
-		return nil, fmt.Errorf("comparing %s with %s: %w", shortSHA(from), shortSHA(to), err)
+		return nil, nil, fmt.Errorf("comparing %s with %s: %w", shortSHA(from), shortSHA(to), err)
 	}
 	if cmp.Timeout || len(cmp.Diffs) > maxRevertFiles {
-		return nil, fmt.Errorf("the change touches more than the %d files a revert restores; revert it by hand", maxRevertFiles)
+		return nil, nil, fmt.Errorf("the change touches more than the %d files a revert restores; revert it by hand", maxRevertFiles)
 	}
 	var paths []string
 	for _, d := range cmp.Diffs {
 		for _, path := range []string{d.OldPath, d.NewPath} {
 			if err := checkPath(path); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if !plainPath.MatchString(path) {
-				return nil, fmt.Errorf("the path %q has characters the plugin's paths do not; revert it by hand", path)
+				return nil, nil, fmt.Errorf("the path %q has characters that may not show as they are; revert it by hand", path)
 			}
 			if !slices.Contains(paths, path) {
 				paths = append(paths, path)
@@ -619,8 +628,9 @@ func (e *engine) restoreChanges(ctx context.Context, p *project, from, to, onto 
 	}
 	slices.Sort(paths)
 	w := e.walker(p)
-	if err := e.checkCIPaths(ctx, w, p, onto, paths); err != nil {
-		return nil, err
+	warnings, err := e.checkCIPaths(ctx, w, p, onto, paths)
+	if err != nil {
+		return nil, nil, err
 	}
 	var out []*fileChange
 	for _, path := range paths {
@@ -628,7 +638,7 @@ func (e *engine) restoreChanges(ctx context.Context, p *project, from, to, onto 
 		for i, commit := range []string{from, to, onto} {
 			entry, err := w.lookupOptional(ctx, commit, path)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			at[i] = entry
 		}
@@ -637,28 +647,27 @@ func (e *engine) restoreChanges(ctx context.Context, p *project, from, to, onto 
 			continue
 		}
 		if !sameEntry(current, after) {
-			return nil, fmt.Errorf("%s changed again after %s, so restoring it would drop that change; revert it by hand", path, shortSHA(to))
+			return nil, nil, fmt.Errorf("%s changed again after %s, so restoring it would drop that change; revert it by hand", path, shortSHA(to))
 		}
 		fc := &fileChange{path: path}
-		var err error
 		if after != nil {
 			fc.oldID, fc.oldMode = after.ID, after.Mode
 			if fc.oldText, err = w.text(ctx, after, path, e.config.Tools.maxFileBytes()); err != nil {
-				return nil, fmt.Errorf("%w; revert it by hand", err)
+				return nil, nil, fmt.Errorf("%w; revert it by hand", err)
 			}
 		}
 		if before != nil {
 			fc.newID, fc.newMode = before.ID, before.Mode
 			if fc.newText, err = w.text(ctx, before, path, e.config.Tools.maxFileBytes()); err != nil {
-				return nil, fmt.Errorf("%w; revert it by hand", err)
+				return nil, nil, fmt.Errorf("%w; revert it by hand", err)
 			}
 		}
 		out = append(out, fc)
 	}
 	if len(out) == 0 {
-		return nil, errors.New("it changed no files, so there is nothing to revert")
+		return nil, nil, errors.New("it changed no files, so there is nothing to revert")
 	}
-	return out, nil
+	return out, warnings, nil
 }
 
 func sameEntry(a, b *treeEntry) bool {

@@ -73,38 +73,43 @@ func (e *engine) checkCINames(p *project, paths []string) error {
 	return nil
 }
 
-// checkCIPaths refuses a change to a file that defines CI at commit: one named so, one a CI file includes, or one a job runs as a child pipeline. Only YAML can be included. When it cannot be told, the change is refused.
-func (e *engine) checkCIPaths(ctx context.Context, w *treeWalker, p *project, commit string, paths []string) error {
+// checkCIPaths refuses a change to a file that defines CI at commit: one named so, one a CI file includes, or one a job runs as a child pipeline. Only YAML can be included. When it cannot be told, the change is refused. It returns warnings for the plan.
+func (e *engine) checkCIPaths(ctx context.Context, w *treeWalker, p *project, commit string, paths []string) ([]string, error) {
 	if e.config.Tools.AllowCIChanges {
-		return nil
+		return nil, nil
 	}
 	if err := e.checkCINames(p, paths); err != nil {
-		return err
+		return nil, err
 	}
 	if !slices.ContainsFunc(paths, isYAML) {
-		return nil
+		return nil, nil
 	}
 	config, local := ciConfigPath(p)
 	if !local {
-		return fmt.Errorf("the project's CI file is kept outside it, so it cannot be told which YAML files are %w; set tools.allow_ci_changes to change one anyway", ErrCIPath)
+		return nil, fmt.Errorf("the project's CI file is kept outside it, so it cannot be told which YAML files are %w; set tools.allow_ci_changes to change one anyway", ErrCIPath)
 	}
 	if entry, err := w.lookupOptional(ctx, commit, config); err != nil || entry == nil {
-		return err
+		return nil, err
 	}
-	patterns, err := e.ciPatterns(ctx, w, p, commit, config)
+	included, err := e.ciPatterns(ctx, w, p, commit, config)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, path := range paths {
-		if slices.ContainsFunc(patterns, func(pattern string) bool { return matchesLocal(pattern, path) }) {
-			return refuseCI(path)
+		if slices.ContainsFunc(included.own, func(pattern string) bool { return matchesLocal(pattern, path) }) {
+			return nil, refuseCI(path)
 		}
 	}
-	return nil
+	var warnings []string
+	for _, other := range included.foreignChildren {
+		warnings = append(warnings, fmt.Sprintf("the project's CI runs a child pipeline from %s, which can include files of this project; it was not checked whether it includes one changed here", oneLine(other)))
+	}
+	slices.Sort(warnings)
+	return slices.Compact(warnings), nil
 }
 
 // ciPatterns lists what the project's CI includes from the project itself. GitLab resolves includes from elsewhere, but reports only those whose rules match as it lints and no child pipelines, so the project's own CI files are read too, whatever the rules in them.
-func (e *engine) ciPatterns(ctx context.Context, w *treeWalker, p *project, commit, config string) ([]string, error) {
+func (e *engine) ciPatterns(ctx context.Context, w *treeWalker, p *project, commit, config string) (*ciIncluded, error) {
 	unknown := func(why string) error {
 		return fmt.Errorf("%s at %s, so it cannot be told which YAML files are %w; set tools.allow_ci_changes to change one anyway", why, shortSHA(commit), ErrCIPath)
 	}
@@ -118,7 +123,7 @@ func (e *engine) ciPatterns(ctx context.Context, w *treeWalker, p *project, comm
 	if lint.MergedYAML == "" || lint.Includes == nil {
 		return nil, unknown("GitLab does not say what " + config + " includes")
 	}
-	patterns, err := ciIncludes(p, lint.MergedYAML)
+	found, err := ciIncludes(p, lint.MergedYAML)
 	if err != nil {
 		return nil, unknown("the CI definition GitLab merged cannot be read")
 	}
@@ -127,9 +132,9 @@ func (e *engine) ciPatterns(ctx context.Context, w *treeWalker, p *project, comm
 		switch {
 		case inc.Type == "local" && (inc.ContextProject == "" || strings.EqualFold(inc.ContextProject, p.PathWithNamespace)),
 			inc.Type == "file" && mayBeOwn(p, project):
-			patterns = append(patterns, inc.Location)
+			found.own = append(found.own, inc.Location)
 		case inc.Type == "component":
-			patterns = append(patterns, componentFiles(p, inc.Location)...)
+			found.own = append(found.own, componentFiles(p, inc.Location)...)
 		}
 	}
 
@@ -137,23 +142,25 @@ func (e *engine) ciPatterns(ctx context.Context, w *treeWalker, p *project, comm
 	queue := []string{config}
 	for next := 0; ; {
 		// The patterns grow as files are read, and each may name more files.
-		for ; next < len(patterns); next++ {
-			if !wildcard.MatchString(patterns[next]) {
-				queue = append(queue, cleanLocal(patterns[next]))
+		for ; next < len(found.own); next++ {
+			pattern := cleanLocal(found.own[next])
+			at := wildcard.FindStringIndex(pattern)
+			if at == nil {
+				queue = append(queue, pattern)
 				continue
 			}
-			files, err := w.allFiles(ctx, commit)
+			files, err := w.filesUnder(ctx, commit, pattern[:max(strings.LastIndex(pattern[:at[0]], "/"), 0)])
 			if err != nil {
 				return nil, err
 			}
 			for _, f := range files {
-				if isYAML(f) && matchesLocal(patterns[next], f) {
+				if isYAML(f) && matchesLocal(pattern, f) {
 					queue = append(queue, f)
 				}
 			}
 		}
 		if len(queue) == 0 {
-			return patterns, nil
+			return &found, nil
 		}
 		path := queue[0]
 		queue = queue[1:]
@@ -178,67 +185,113 @@ func (e *engine) ciPatterns(ctx context.Context, w *treeWalker, p *project, comm
 		if err != nil {
 			return nil, unknown("the CI file " + path + " cannot be read")
 		}
-		for _, m := range more {
-			if !slices.Contains(patterns, m) {
-				patterns = append(patterns, m)
+		found.foreignChildren = append(found.foreignChildren, more.foreignChildren...)
+		for _, m := range more.own {
+			if !slices.Contains(found.own, m) {
+				found.own = append(found.own, m)
 			}
 		}
 	}
 }
 
-// ciIncludes lists the project's own files a CI definition names under any include key: its own includes and those of child pipelines.
-func ciIncludes(p *project, text string) ([]string, error) {
-	var out []string
-	var add, walk func(v any)
-	add = func(v any) {
-		switch x := v.(type) {
-		case string:
-			if !strings.Contains(x, "://") {
-				out = append(out, x)
-			}
-		case []any:
-			for _, item := range x {
-				add(item)
-			}
-		case map[string]any:
-			add(x["local"])
-			if other, _ := x["project"].(string); other != "" && mayBeOwn(p, other) {
-				add(x["file"])
-			}
-			if component, _ := x["component"].(string); component != "" {
-				out = append(out, componentFiles(p, component)...)
-			}
-		}
-	}
-	walk = func(v any) {
-		switch x := v.(type) {
-		case []any:
-			for _, item := range x {
-				walk(item)
-			}
-		case map[any]any:
-			for _, item := range x {
-				walk(item)
-			}
-		case map[string]any:
-			add(x["include"])
-			for _, item := range x {
-				walk(item)
-			}
-		}
-	}
+// ciIncluded is what a CI definition names under any include key: files of this project, and files from elsewhere that run as child pipelines. GitLab looks for what the latter include in this project, and does not report it.
+type ciIncluded struct {
+	own, foreignChildren []string
+}
+
+var errReference = errors.New("an include is a !reference")
+
+// ciIncludes reads the YAML as nodes, since GitLab takes files that do not decode, such as ones with the same key twice.
+func ciIncludes(p *project, text string) (ciIncluded, error) {
+	var out ciIncluded
 	docs := yaml.NewDecoder(strings.NewReader(text))
 	for {
-		var doc any
+		var doc yaml.Node
 		err := docs.Decode(&doc)
 		if errors.Is(err, io.EOF) {
 			return out, nil
 		}
-		if err != nil {
-			return nil, err
+		if err == nil {
+			err = out.walk(p, &doc, false)
 		}
-		walk(doc)
+		if err != nil {
+			return out, err
+		}
 	}
+}
+
+// walk looks for include keys. An alias is not followed, as what it stands for is walked where it is written.
+func (c *ciIncluded) walk(p *project, n *yaml.Node, trigger bool) error {
+	for i, child := range n.Content {
+		isTrigger := false
+		if n.Kind == yaml.MappingNode && i%2 == 1 {
+			key := n.Content[i-1].Value
+			isTrigger = key == "trigger"
+			if key == "include" {
+				if err := c.add(p, child, trigger, map[*yaml.Node]bool{}); err != nil {
+					return err
+				}
+			}
+		}
+		if err := c.walk(p, child, isTrigger); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *ciIncluded) add(p *project, n *yaml.Node, child bool, seen map[*yaml.Node]bool) error {
+	if seen[n] {
+		return nil
+	}
+	seen[n] = true
+	switch {
+	case n.Tag == "!reference":
+		return errReference
+	case n.Kind == yaml.AliasNode:
+		return c.add(p, n.Alias, child, seen)
+	case n.Kind == yaml.ScalarNode:
+		if n.Tag != "!!null" && !strings.Contains(n.Value, "://") {
+			c.own = append(c.own, n.Value)
+		}
+	case n.Kind == yaml.SequenceNode:
+		for _, item := range n.Content {
+			if err := c.add(p, item, child, seen); err != nil {
+				return err
+			}
+		}
+	case n.Kind == yaml.MappingNode:
+		var file *yaml.Node
+		var project string
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key, v := n.Content[i].Value, n.Content[i+1]
+			if v.Kind == yaml.AliasNode {
+				v = v.Alias
+			}
+			var err error
+			switch key {
+			case "<<", "local":
+				err = c.add(p, v, child, seen)
+			case "file":
+				file = v
+			case "project":
+				project = v.Value
+			case "component":
+				c.own = append(c.own, componentFiles(p, v.Value)...)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		switch {
+		case project == "":
+		case file != nil && mayBeOwn(p, project):
+			return c.add(p, file, child, seen)
+		case child:
+			c.foreignChildren = append(c.foreignChildren, project)
+		}
+	}
+	return nil
 }
 
 // mayBeOwn reports whether a project named in CI is this one. A variable in the name may be anything.
@@ -249,12 +302,18 @@ func mayBeOwn(p *project, name string) bool {
 // componentFiles are the files a CI/CD component named <host>/<project>/<name>@<version> can be in, when the project is this one.
 func componentFiles(p *project, address string) []string {
 	address, _, _ = strings.Cut(address, "@")
-	_, rest, _ := strings.Cut(address, "/")
-	at := strings.LastIndex(rest, "/")
-	if at < 0 || !mayBeOwn(p, rest[:at]) {
+	at := strings.LastIndex(address, "/")
+	if at < 0 {
 		return nil
 	}
-	name := rest[at+1:]
+	where, name := address[:at], address[at+1:]
+	// One variable can hold host and project both.
+	if _, project, ok := strings.Cut(where, "/"); ok {
+		where = project
+	}
+	if !mayBeOwn(p, where) {
+		return nil
+	}
 	return []string{"templates/" + name + ".yml", "templates/" + name + "/template.yml"}
 }
 

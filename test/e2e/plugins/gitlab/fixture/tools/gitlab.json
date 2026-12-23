@@ -1472,14 +1472,14 @@
       }
     },
     {
-      "name": "no branch marmot/api-replicas-e2e",
+      "name": "no branch marmot/finding-api-replicas-e2e",
       "priority": 3,
       "request": {
         "method": "GET",
         "host": {
           "equalTo": "gitlab.com"
         },
-        "urlPathPattern": "/api/v4/projects/200/repository/branches/marmot(%2F|/)api-replicas-e2e",
+        "urlPathPattern": "/api/v4/projects/200/repository/branches/marmot(%2F|/)finding-api-replicas-e2e",
         "headers": {
           "Authorization": {
             "equalTo": "Bearer glpat-e2e-token"
@@ -1500,7 +1500,7 @@
       }
     },
     {
-      "name": "no merge request from marmot/api-replicas-e2e",
+      "name": "no merge request from marmot/finding-api-replicas-e2e",
       "priority": 3,
       "request": {
         "method": "GET",
@@ -1521,7 +1521,7 @@
             "equalTo": "all"
           },
           "source_branch": {
-            "equalTo": "marmot/api-replicas-e2e"
+            "equalTo": "marmot/finding-api-replicas-e2e"
           }
         }
       },
@@ -1615,7 +1615,7 @@
         "bodyPatterns": [
           {
             "equalToJson": {
-              "branch": "marmot/api-replicas-e2e",
+              "branch": "marmot/finding-api-replicas-e2e",
               "start_sha": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
               "commit_message": "Scale the API\n\nMarmot-Origin: task_run:e2e\nMarmot-Actor: user:e2e@example.com\n",
               "actions": [
@@ -1712,7 +1712,7 @@
           {
             "matchesJsonPath": {
               "expression": "$.source_branch",
-              "equalTo": "marmot/api-replicas-e2e"
+              "equalTo": "marmot/finding-api-replicas-e2e"
             }
           },
           {
@@ -1752,7 +1752,7 @@
           "description": "x",
           "state": "opened",
           "draft": false,
-          "source_branch": "marmot/api-replicas-e2e",
+          "source_branch": "marmot/finding-api-replicas-e2e",
           "target_branch": "main",
           "source_project_id": 200,
           "target_project_id": 200,
@@ -1874,7 +1874,7 @@
           "description": "x",
           "state": "opened",
           "draft": false,
-          "source_branch": "marmot/api-replicas-e2e",
+          "source_branch": "marmot/finding-api-replicas-e2e",
           "target_branch": "main",
           "source_project_id": 200,
           "target_project_id": 200,
@@ -1956,7 +1956,7 @@
           {
             "id": 950,
             "sha": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
-            "ref": "marmot/api-replicas-e2e",
+            "ref": "marmot/finding-api-replicas-e2e",
             "status": "running"
           }
         ]
@@ -1998,7 +1998,7 @@
           "description": "x",
           "state": "closed",
           "draft": false,
-          "source_branch": "marmot/api-replicas-e2e",
+          "source_branch": "marmot/finding-api-replicas-e2e",
           "target_branch": "main",
           "source_project_id": 200,
           "target_project_id": 200,

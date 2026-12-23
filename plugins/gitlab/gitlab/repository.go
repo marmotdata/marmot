@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -71,26 +72,32 @@ func (w *treeWalker) list(ctx context.Context, commit, dir string) ([]treeEntry,
 	return entries, nil
 }
 
-// allFiles lists every file in commit, and refuses a repository too large to list whole.
-func (w *treeWalker) allFiles(ctx context.Context, commit string) ([]string, error) {
+// filesUnder lists every file below a directory in commit, "" being all of it, and refuses one too large to list whole.
+func (w *treeWalker) filesUnder(ctx context.Context, commit, dir string) ([]string, error) {
 	const limit = 4 * maxTreeEntries
-	if w.files[commit] == nil {
-		entries, err := getAll[treeEntry](ctx, w.client, w.project+"/repository/tree", url.Values{"ref": {commit}, "recursive": {"true"}}, limit)
-		if err != nil {
-			return nil, fmt.Errorf("listing the repository: %w", err)
-		}
-		if len(entries) >= limit {
-			return nil, fmt.Errorf("the repository has more than the %d entries read to find which files are %w; set tools.allow_ci_changes to change YAML anyway", limit, ErrCIPath)
-		}
-		files := []string{}
-		for _, entry := range entries {
-			if entry.Type == "blob" {
-				files = append(files, entry.Path)
-			}
-		}
-		w.files[commit] = files
+	key := commit + ":" + dir
+	if files, ok := w.files[key]; ok {
+		return files, nil
 	}
-	return w.files[commit], nil
+	query := url.Values{"ref": {commit}, "recursive": {"true"}}
+	if dir != "" {
+		query.Set("path", dir)
+	}
+	entries, err := getAll[treeEntry](ctx, w.client, w.project+"/repository/tree", query, limit)
+	if err != nil && !isNotFound(err) {
+		return nil, fmt.Errorf("listing %q: %w", dir, err)
+	}
+	if len(entries) >= limit {
+		return nil, fmt.Errorf("%q has more than the %d entries read to find which files are %w; set tools.allow_ci_changes to change YAML anyway", dir, limit, ErrCIPath)
+	}
+	var files []string
+	for _, entry := range entries {
+		if entry.Type == "blob" {
+			files = append(files, entry.Path)
+		}
+	}
+	w.files[key] = files
+	return files, nil
 }
 
 // lookup returns the entry at path in commit.
@@ -312,6 +319,9 @@ func diffOf(files []*fileChange) (string, error) {
 		if strayBreak.MatchString(fc.oldText) || strayBreak.MatchString(fc.newText) {
 			return "", fmt.Errorf("%s has line breaks other than LF and CRLF, which a diff cannot show", fc.path)
 		}
+		if both := fc.oldText + "\n" + fc.newText; strings.Contains(both, "\r\n") && strings.Contains(both, "^M\n") {
+			return "", fmt.Errorf("%s has lines that end in ^M and lines that end in CRLF, which a diff shows alike", fc.path)
+		}
 		if r, ok := addsHidden(fc.oldText, fc.newText); ok {
 			return "", fmt.Errorf("the change to %s adds the invisible character %U, which a diff cannot show", fc.path, r)
 		}
@@ -323,39 +333,79 @@ func diffOf(files []*fileChange) (string, error) {
 	return diff.String(), nil
 }
 
-// isHidden reports a character that shows as nothing or reorders what does. A variation selector is one when it follows another, as only the first can change what is seen.
-func isHidden(r, last rune) bool {
+// isHidden reports a character that shows as nothing or reorders what does, by the runes beside it. A joiner is spelling in some scripts and in emoji, and an emoji selector after a symbol or digit is seen, as Marmot's own cleaning has it.
+func isHidden(last, r, next rune) bool {
 	switch {
 	case r == '\n' || r == '\t' || r == '\r':
 		return false
-	case r == 0x034F, r == 0x115F, r == 0x1160, r == 0x17B4, r == 0x17B5, r == 0x2800, r == 0x3164, r == 0xFFA0,
+	case r == 0x034F, r == 0x115F, r == 0x1160, r == 0x17B4, r == 0x17B5, r == 0x2800, r == 0x3164, r == 0xFFA0, r == 0x1D159,
 		r >= 0x180B && r <= 0x180F, r >= 0xE0000 && r <= 0xE01EF:
 		return true
-	case isSelector(r):
-		return isSelector(last)
+	case r == 0x200C || r == 0x200D:
+		return !joins(last) || !joins(next) || (!needsJoiner(last) && !needsJoiner(next))
+	case r == 0xFE0E || r == 0xFE0F:
+		return last <= ' ' || unicode.IsLetter(last) || unicode.IsMark(last)
+	case r >= 0xFE00 && r <= 0xFE0F:
+		return true
 	}
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
 
-func isSelector(r rune) bool { return r >= 0xFE00 && r <= 0xFE0F }
+func joins(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.In(r, unicode.So, unicode.Sk)
+}
 
-func hiddenIn(text string) map[rune]int {
-	found := map[rune]int{}
+func needsJoiner(r rune) bool {
+	return unicode.In(r, unicode.So, unicode.Sk) || (r >= 0x80 && joins(r) && !unicode.In(r, unicode.Latin, unicode.Inherited, unicode.Common))
+}
+
+// eachHidden calls found for every hidden character with its place in text.
+func eachHidden(text string, found func(at int, r rune)) {
 	var last rune
-	for _, r := range text {
-		if isHidden(r, last) {
-			found[r]++
+	for at, r := range text {
+		next, _ := utf8.DecodeRuneInString(text[at+utf8.RuneLen(r):])
+		if isHidden(last, r, next) {
+			found(at, r)
 		}
 		last = r
 	}
-	return found
 }
 
+// visible drops the hidden characters of a text that is posted.
+func visible(text string) string {
+	var out strings.Builder
+	from := 0
+	eachHidden(text, func(at int, r rune) {
+		out.WriteString(text[from:at])
+		from = at + utf8.RuneLen(r)
+	})
+	return out.String() + text[from:]
+}
+
+// addsHidden finds a hidden character that before does not have after the same start of a line, so one cannot move to where it matters unseen.
 func addsHidden(before, after string) (rune, bool) {
-	had := hiddenIn(before)
-	for r, n := range hiddenIn(after) {
-		if n > had[r] {
-			return r, true
+	type place struct {
+		start uint64
+		r     rune
+	}
+	places := func(text string) map[place]int {
+		found := map[place]int{}
+		line, from := fnv.New64a(), 0
+		eachHidden(text, func(at int, r rune) {
+			if nl := strings.LastIndexByte(text[from:at], '\n'); nl >= 0 {
+				line.Reset()
+				from += nl + 1
+			}
+			_, _ = line.Write([]byte(text[from:at]))
+			from = at
+			found[place{line.Sum64(), r}]++
+		})
+		return found
+	}
+	had := places(before)
+	for at, n := range places(after) {
+		if n > had[at] {
+			return at.r, true
 		}
 	}
 	return 0, false

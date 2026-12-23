@@ -20,9 +20,9 @@ Every MRN starts with the instance's host, so GitLab.com and a self-managed inst
 
 A pipeline on the new branch runs that branch's CI files before anyone reviews them. So a change to `.gitlab-ci.yml`, to the project's own CI file, to a file either includes or runs as a child pipeline, or to anything under `.gitlab` is refused unless `tools.allow_ci_changes` is on. If the project's CI file is kept in another project or at a URL, or GitLab finds it invalid, every YAML file is refused, because the plugin cannot tell which ones it includes.
 
-Scripts a job calls, and files that only another project's CI includes back under a rule, are not recognised, so protect the CI/CD variables that deploy.
+Scripts a job calls are not recognised. Nor are this project's files when CI kept elsewhere includes them, which the plan warns about for a child pipeline from another project. So protect the CI/CD variables that deploy.
 
-Only existing UTF-8 text files are changed. Symbolic links, submodules, files in Git LFS and files with line breaks other than LF and CRLF are refused. A merge that GitLab does not record as one merge or squash commit, or that touched a path with spaces or letters outside ASCII, has to be reverted manually.
+Only existing UTF-8 text files are changed. Symbolic links, submodules, files in Git LFS and files with line breaks other than LF and CRLF are refused. A merge that GitLab does not record as one merge or squash commit, or that touched a path with characters outside ASCII, has to be reverted manually.
 
 ## Limits
 
