@@ -1,0 +1,59 @@
+package assistant
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// honeyTables are the tables of a honey co-operative.
+func honeyTables() *noteTables {
+	nt := newNoteTables()
+	nt.lookups = maxNoteLookups
+	for name, columns := range map[string][]string{
+		"jars":        {"jar_id integer", "batch_id integer", "filled_on date", "best_before date", "sold_on date"},
+		"daily_stock": {"day date", "jars_left integer", "discount numeric"},
+		"inspections": {"inspection_id integer", "apiary_id integer", "inspected_on date", "mites integer"},
+		"apiaries":    {"apiary_id integer", "apiary_name text"},
+	} {
+		var list []string
+		for _, c := range columns {
+			n, kind, _ := strings.Cut(c, " ")
+			list = append(list, fmt.Sprintf(`{"column_name":%q,"data_type":%q}`, n, kind))
+		}
+		nt.assets[name] = &noteAsset{Name: name, Schema: map[string]string{"columns": "[" + strings.Join(list, ",") + "]"}, Providers: []string{"PostgreSQL"}}
+		nt.ids["name tools\x00\x00"+name] = name
+	}
+	return nt
+}
+
+// A 0 that is worked out from rows, a period still to come, a list of what lacks something and a table whose newest date was just read are answers, not a table that ended.
+func TestAZeroThatIsTheAnswerIsNotTakenForAnEndedTable(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	const november = "day >= '2026-11-01' AND day < '2026-12-01'"
+	sold := ranQuery{"SELECT count(*) AS n FROM jars WHERE sold_on >= '2026-11-01' AND sold_on < '2026-12-01'", one("n", "0")}
+	for name, c := range map[string]struct {
+		asked   string
+		queries []ranQuery
+		want    bool
+	}{
+		"a count of none":              {"How many jars did we sell in November?", []ranQuery{sold}, true},
+		"the newest date already read": {"How many jars did we sell in November?", []ranQuery{{"SELECT MAX(sold_on) AS newest FROM jars", one("newest", "2026-12-22")}, sold}, false},
+		"a lowest of 0":                {"What was the lowest number of jars left in November?", []ranQuery{{"SELECT MIN(jars_left) AS lowest FROM daily_stock WHERE " + november, one("lowest", "0")}}, false},
+		"an average of 0":              {"What was the average discount last month?", []ranQuery{{"SELECT AVG(discount) AS a FROM daily_stock WHERE " + november, one("a", "0.0")}}, false},
+		"rows that each hold 0":        {"How many mites did each inspection find in November?", []ranQuery{{"SELECT mites FROM inspections WHERE inspected_on >= '2026-11-01' AND inspected_on < '2026-12-01'", [][]string{{"mites"}, {"0"}, {"0"}, {"0"}}}}, false},
+		"no change between months":     {"How many more jars did we fill in November than in October?", []ranQuery{{"SELECT (SELECT count(*) FROM jars WHERE filled_on >= '2026-11-01' AND filled_on < '2026-12-01') - (SELECT count(*) FROM jars WHERE filled_on >= '2026-10-01' AND filled_on < '2026-11-01') AS more", one("more", "0")}}, false},
+		"a month still to come":        {"How many jars expire in January?", []ranQuery{{"SELECT count(*) AS n FROM jars WHERE best_before >= '2027-01-01' AND best_before < '2027-02-01'", one("n", "0")}}, false},
+		"what lacks one, EXCEPT":       {"Which apiaries have had no inspection since October?", []ranQuery{{"SELECT apiary_id FROM apiaries EXCEPT SELECT apiary_id FROM inspections WHERE inspected_on >= '2026-10-01'", [][]string{{"apiary_id"}}}}, false},
+		"what lacks one, NOT IN":       {"Which apiaries have had no inspection since October?", []ranQuery{{"SELECT apiary_name FROM apiaries WHERE apiary_id NOT IN (SELECT apiary_id FROM inspections WHERE inspected_on >= '2026-10-01')", [][]string{{"apiary_name"}}}}, false},
+		"what lacks one, NOT EXISTS":   {"Which apiaries have had no inspection since October?", []ranQuery{{"SELECT apiary_name FROM apiaries a WHERE NOT EXISTS (SELECT 1 FROM inspections i WHERE i.apiary_id = a.apiary_id AND i.inspected_on >= '2026-10-01')", [][]string{{"apiary_name"}}}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			note, _ := readTurnAt(now, honeyTables(), c.asked, c.queries...)
+			if got := strings.Contains(note, "Nothing was found for"); got != c.want {
+				t.Errorf("remarked = %v, want %v: %s", got, c.want, note)
+			}
+		})
+	}
+}

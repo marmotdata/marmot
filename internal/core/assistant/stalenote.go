@@ -131,7 +131,7 @@ func (r *reading) stale(asked string, now time.Time, columns []string, rows [][]
 		return nil
 	}
 	if r.empty {
-		return r.nothingFor(words)
+		return r.nothingFor(words, now, rows)
 	}
 	if len(rows) < 2 {
 		return nil
@@ -145,16 +145,58 @@ func (r *reading) stale(asked string, now time.Time, columns []string, rows [][]
 	return []doubt{{"stale", fmt.Sprintf("These rows end with %s, and the question is about %s. If the statement's own dates leave out newer rows, change them. Otherwise this table may be a summary that is no longer filled, and newer rows may be in another table: find the one with a row for each single thing counted here, with search and fetch, and query that. Do not answer with an earlier year in place of the one asked about, unless no table has newer rows, and then say so first.", newest.Format("January 2006"), words)}}
 }
 
-// nothingFor is the doubt that a sum or a list of a period came back empty because the table ends before it: gpt-oss summed the third quarter of a table that stops in June and answered that there were 0 hires. What the rows do not show the newest date does, so the model is told to look at that.
-func (r *reading) nothingFor(words string) []doubt {
-	for _, s := range r.selects {
-		for _, t := range s.tests() {
-			if table, _, ok := r.column(s, t.column); ok {
-				return []doubt{{"stale", fmt.Sprintf("Nothing was found for %s. If the statement's dates are not that period, change them. Before you say there was none, query the newest %s in %s with max. If that is before then, the table may be a summary that is no longer filled, and none is not the answer: find the table with a row for each single thing counted here, with search and fetch, and query that.", words, t.column.name, table.name)}}
+// nothingFor is the doubt that a sum or a list of a period came back empty because the table ends before it: gpt-oss summed the third quarter of a table that stops in June and answered that there were 0 hires. What the rows do not show the newest date does, so the model is told to look at that. It goes by one select over one table only, since in a comparison or a list of what lacks something nothing found is the answer.
+func (r *reading) nothingFor(words string, now time.Time, rows [][]string) []doubt {
+	if len(r.selects) != 1 || len(r.selects[0].tables) != 1 || !r.foundNone(rows) {
+		return nil
+	}
+	s := r.selects[0]
+	column := ""
+	for _, t := range s.tests() {
+		from, ok := t.from()
+		switch {
+		case !ok:
+		case from.After(now):
+			return nil
+		case column == "":
+			column = t.column.name
+		}
+	}
+	if column == "" || r.newestRead(column) {
+		return nil
+	}
+	table, _, ok := r.column(s, columnRef{name: column})
+	if !ok {
+		return nil
+	}
+	return []doubt{{"stale", fmt.Sprintf("Nothing was found for %s. If the statement's dates are not that period, change them. Before you say there was none, query the newest %s in %s with max. If that is before then, the table may be a summary that is no longer filled, and none is not the answer: find the table with a row for each single thing counted here, with search and fetch, and query that.", words, column, table.name)}}
+}
+
+// from is the first day a test lets through, or false when it sets none.
+func (t columnTest) from() (time.Time, bool) {
+	if !slices.Contains([]string{"=", ">", ">=", "in", "between"}, t.op) || !t.period() {
+		return time.Time{}, false
+	}
+	return chartTime(t.values[0].text)
+}
+
+// foundNone reports whether the rows say that no row was found, rather than that what was found comes to 0: a 0 says so only where it counts rows or stands in for a sum of none.
+func (r *reading) foundNone(rows [][]string) bool {
+	columns := r.selects[0].columns
+	for _, row := range rows {
+		for i, cell := range row {
+			if cell != "" && (i >= len(columns) || !columns[i].noneIsZero) {
+				return false
 			}
 		}
 	}
-	return nil
+	return true
+}
+
+// newestRead reports whether an earlier query of the turn already read the newest of a column.
+func (r *reading) newestRead(column string) bool {
+	newest := regexp.MustCompile("(?i)\\bmax\\s*\\(\\s*(?:\\w+\\.)?[\"`]?" + regexp.QuoteMeta(column) + "\\b")
+	return slices.ContainsFunc(r.turn.cards, func(c *QueryCard) bool { return newest.MatchString(c.Statement) })
 }
 
 // named reports whether a question names a table of the statement as the database does, as someone does who means that one.

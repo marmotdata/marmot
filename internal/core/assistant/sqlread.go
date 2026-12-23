@@ -148,6 +148,8 @@ type selectItem struct {
 	column    *columnRef
 	alias     string
 	countsAll bool
+	// noneIsZero is set for a count and for a sum given a value to stand in for none, which are 0 when no row was found
+	noneIsZero bool
 }
 
 // sqlSelect is one SELECT of a statement.
@@ -444,6 +446,7 @@ func (s *sqlSelect) readList(tokens []sqlToken) {
 		if len(item) >= 4 && item[0].is("count") && item[1].is("(") && (item[2].is("*") || item[2].text == "1") && item[3].is(")") && (len(item) == 4 || !item[4].is("over", "filter")) || len(item) >= 3 && item[0].is("count") && item[1].is("(") && item[2].is(")") {
 			it.countsAll = true
 		}
+		it.noneIsZero = item[0].is("count", "countif") || item[0].is("coalesce", "ifnull", "nvl") && slices.ContainsFunc(item, func(t sqlToken) bool { return t.is("sum", "count") })
 		s.columns = append(s.columns, it)
 	}
 }
