@@ -21,7 +21,7 @@ An approver sees the plan, who asked and why on the change's page:
 <ThemedImg
   lightSrc="/img/change-waiting-light.png"
   darkSrc="/img/change-waiting-dark.png"
-  alt="A change that Tomas Ruiz asked for, waiting for an approver, with the reason the model gave, is_paused going from false to true, the target, the tool and its risk, and the Approve change, Decline and Plan again buttons"
+  alt="A change that Tomas Ruiz asked for, waiting for an approver, with the reason the model gave, is_paused going from false to true, the target, the risk and who it waits for, and the Approve change and Decline buttons"
   size="panel"
 />
 
