@@ -208,10 +208,11 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	if s.config.DiscoverForeignKeys {
 		log.Debug().Str("database", s.config.Database).Msg("Starting foreign key discovery")
-		fkLineages, err := s.discoverForeignKeys(ctx, s.config.Database)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx, s.config.Database)
 		if err != nil {
 			log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover foreign key relationships")
 		} else {
+			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -416,7 +417,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 	return assets, nil
 }
 
-func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -435,18 +436,20 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 		JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
 			ON kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
 			AND kcu.TABLE_SCHEMA = rc.CONSTRAINT_SCHEMA
+			AND kcu.TABLE_NAME = rc.TABLE_NAME
 		WHERE kcu.TABLE_SCHEMA = ?
 			AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
-		LIMIT 1000
+		ORDER BY kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION
 	`
 
 	rows, err := s.db.QueryContext(queryCtx, query, dbName)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	uniqueRelations := make(map[string]struct{})
 
 	for rows.Next() {
@@ -481,6 +484,13 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 			Str("constraint", constraintName).
 			Msg("Found foreign key relationship")
 
+		referenced := targetTable.String
+		if targetSchema.String != dbName {
+			referenced = targetSchema.String + "." + referenced
+		}
+		sourceMRN := assetMRN(s.config, "Table", dbName, sourceTable)
+		keys.add(sourceMRN, constraintName, sourceColumn, referenced, targetColumn.String)
+
 		// A foreign key may reference a table in another database. This run
 		// only discovers the configured one, so an edge to it would point at
 		// an asset that is never created.
@@ -494,7 +504,6 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 
 		// Must match the identity the table assets were given above, or the
 		// edge points at an MRN that is never created.
-		sourceMRN := assetMRN(s.config, "Table", dbName, sourceTable)
 		targetMRN := assetMRN(s.config, "Table", dbName, targetTable.String)
 
 		if sourceMRN == targetMRN {
@@ -515,10 +524,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 // FetchSampleData implements the DataFetcher interface to retrieve sample data from a MySQL table
