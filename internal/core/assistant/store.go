@@ -219,6 +219,8 @@ type claimed struct {
 	nonce   string
 	// token is this claim's; only it can release the conversation.
 	token string
+	// letGo stops the claim being kept up.
+	letGo context.CancelFunc
 }
 
 // waitsOn reports whether the model is held up by an action, rather than having gone on without it.
@@ -229,7 +231,13 @@ func (c *claimed) waitsOn(actionID string) bool {
 // errLostClaim means a turn ran past its claim and another took the conversation, so what it would save is dropped.
 var errLostClaim = errors.New("the conversation was claimed by a later turn")
 
-// claim marks the conversation busy until until, unless a live turn holds it, and returns its model state.
+// A claim is kept up while its process lives, so the conversation of one that was killed is free again a claimFor after. It is shorter than a chat thread is held for, so a message that is let into a thread never meets it.
+const (
+	claimFor  = time.Minute
+	claimStep = 20 * time.Second
+)
+
+// claim marks the conversation busy until it is released, or until until at the latest, unless a live turn holds it, and returns its model state.
 func (s *store) claim(ctx context.Context, userID, id string, now, until time.Time) (*claimed, error) {
 	token, err := newSecret()
 	if err != nil {
@@ -240,7 +248,7 @@ func (s *store) claim(ctx context.Context, userID, id string, now, until time.Ti
 	err = s.db.QueryRow(ctx, `
 		UPDATE assistant_conversations SET busy_until = $4, busy_token = $5
 		WHERE id::text = $1 AND user_id = $2 AND (busy_until IS NULL OR busy_until < $3)
-		RETURNING history, held, nonce`, id, userID, now, until, token).Scan(&c.history, &heldRaw, &c.nonce)
+		RETURNING history, held, nonce`, id, userID, now, earlier(now.Add(claimFor), until), token).Scan(&c.history, &heldRaw, &c.nonce)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, gerr := s.conversation(ctx, userID, id); gerr != nil {
 			return nil, gerr
@@ -253,11 +261,43 @@ func (s *store) claim(ctx context.Context, userID, id string, now, until time.Ti
 	if err := json.Unmarshal(heldRaw, &c.held); err != nil {
 		return nil, fmt.Errorf("reading held results: %w", err)
 	}
+	ctx, c.letGo = context.WithDeadline(context.WithoutCancel(ctx), time.Now().Add(until.Sub(now)))
+	go s.keepClaim(ctx, id, token, now, until, claimStep)
 	return &c, nil
+}
+
+// keepClaim keeps a claim up until ctx ends or a later turn has the conversation.
+func (s *store) keepClaim(ctx context.Context, id, token string, from, until time.Time, step time.Duration) {
+	began := time.Now()
+	tick := time.NewTicker(step)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		// A database that is away for a moment is asked again at the next step
+		stepCtx, cancel := context.WithTimeout(ctx, claimStep)
+		tag, err := s.db.Exec(stepCtx, `UPDATE assistant_conversations SET busy_until = $3 WHERE id::text = $1 AND busy_token = $2`,
+			id, token, earlier(from.Add(time.Since(began)+claimFor), until))
+		cancel()
+		if err == nil && tag.RowsAffected() == 0 {
+			return
+		}
+	}
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // release saves the model's history and held results and frees the conversation for the next turn, if this claim still holds it.
 func (s *store) release(ctx context.Context, id string, c *claimed, history json.RawMessage, h []held, now time.Time) error {
+	c.letGo()
 	if h == nil {
 		h = []held{}
 	}
