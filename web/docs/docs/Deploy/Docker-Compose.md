@@ -21,6 +21,8 @@ services:
     image: ghcr.io/marmotdata/marmot:latest
     ports:
       - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - marmot_files:/var/lib/marmot
     environment:
