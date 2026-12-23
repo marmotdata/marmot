@@ -292,6 +292,25 @@ marmot runs <list | get | entities> [flags]
 
 View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`.
 
+### marmot changes
+
+```
+marmot changes <list | show | decide | stop | resume> [flags]
+```
+
+Look at the changes agents and people ask for through plugin tools, decide them and stop them all. `list --waiting` shows only those you may approve now.
+
+```bash
+marmot changes list --waiting
+marmot changes decide 7c0f1b1e-6f0e-4b55-9a53-0d3b7a1f2c11
+marmot changes stop --reason "Orders are failing"
+marmot changes resume
+```
+
+You approve and decline in your browser, signed in as yourself. `decide` shows the change, opens its page and waits to tell you what became of it. `resume` does the same after a stop. The CLI's own token can do neither, because any program or agent on your machine could use it. Over SSH the command prints the address instead, for you to open on another machine.
+
+`stop` acts at once, for every agent and every change on the instance. Agents under way are cancelled and none starts. A change that was running may or may not have happened, so look at its target. Stopping and resuming need the `tool:manage` permission, which admins hold by default. A script can stop everything with an API key.
+
 ### marmot query
 
 ```
