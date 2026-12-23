@@ -23,6 +23,11 @@ type evidence struct {
 	numbers []float64
 	// shares are the percentages that follow from a query's rows: what each value is of its column's total, and how a column changed from its first row to its last.
 	shares []float64
+	// worked is what follows from the results of queries by simple arithmetic.
+	worked workings
+	// year is this year, which the model is told, and refused the figures an answer gave that nothing read held.
+	year    int
+	refused []string
 	// text is what was read, for the addresses in it.
 	text strings.Builder
 	// sources is what the person wrote and what lookups returned, with none of the model's own words, for the currency it names.
@@ -98,6 +103,9 @@ func (e *evidence) queried(text string) {
 
 func (e *evidence) tabled(columns []string, rows [][]string, whole bool) {
 	e.numbers = append(e.numbers, float64(len(rows)))
+	if whole {
+		e.worked.add(len(columns), rows)
+	}
 	for c := range columns {
 		var values []float64
 		total, different := 0.0, map[string]bool{}
@@ -201,6 +209,10 @@ var (
 	yearsThing   = regexp.MustCompile(`^\s+(?:[a-z]+)`)
 	notAThing    = regexp.MustCompile(`^\s+(?:and|to|or|was|were|is|are|had|has|the|with|so|but|than|through|until|as|at|on|by|in|compared|versus|vs|came|saw|that|which|it|there|we|only|alone|so far)\b`)
 	roughBefore  = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|nearly|almost|over|under|approximately|some|just|than|circa)\s+|[~≈]\s?)$`)
+	// letterAfter is the end of a name such as 12A. A small letter may be a unit
+	letterAfter = regexp.MustCompile(`^[A-Z]\b`)
+	// runOfDays is what follows the first day of a run, as in Monday 14 to Sunday 20 December
+	runOfDays    = regexp.MustCompile(`^\s*(?:to|and|until|-|–)\s*(?:\pL+day\s+)?\d{1,2}(?:st|nd|rd|th)?\s+` + monthNames + `\b`)
 	percentAfter = regexp.MustCompile(`(?i)^\s?(?:%|per ?cent\b)`)
 	unitAfter    = regexp.MustCompile(`^[\s\x{00A0}\x{202F}]?(kB|KB|MB|GB|TB|KiB|MiB|GiB|TiB|ms|milliseconds?|s|seconds?|min|minutes?|h|hours?|days?|weeks?)\b`)
 	numberWord   = regexp.MustCompile(`(?i)\b(?:(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:-(one|two|three|four|five|six|seven|eight|nine))?|(four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen))\b`)
@@ -220,6 +232,9 @@ func namesThing(text string, f proseFigure, dates [][]int) bool {
 		return true
 	}
 	before, after := plainSpaces(text[:f.start]), plainSpaces(text[f.end:])
+	if letterAfter.MatchString(after) || runOfDays.MatchString(after) {
+		return true
+	}
 	line := before[strings.LastIndex(before, "\n")+1:]
 	switch {
 	case listMarker.MatchString(line) && markerAfter.MatchString(after) && f.value < 100:
@@ -293,7 +308,7 @@ func unitFactors(unit string) []float64 {
 	return []float64{1e3, 60, 24, 7, 3600, 1440, 86400, 6e4, 3.6e6, 1.0 / 1e3, 1.0 / 60, 1.0 / 24, 1.0 / 7, 1.0 / 3600, 1.0 / 86400}
 }
 
-// invented are the figures an answer gives that nothing read holds, in its order. strict holds it to every figure, where the question is about the data or a query was tried. A figure stands when it was read at the precision it is written to, when it is the sum or difference of two others in the answer that were, or a share of one in another, and when it counts what the answer lists. Money in a currency other than currencies, the cards' own, never stands, unless they name none.
+// invented are the figures an answer gives that nothing read holds, in its order. strict holds it to every figure, where the question is about the data or a query was tried. A figure stands when it was read at the precision it is written to, when it counts what the answer lists, when it follows from a result (workings) or from two or three others in the answer that stand, and when it is excused. Money in a currency other than currencies, the cards' own, never stands, unless they name none.
 func (e *evidence) invented(answer string, strict bool, currencies []string) []string {
 	text := figureText(answer)
 	dates := dateSpans(text)
@@ -305,7 +320,7 @@ func (e *evidence) invented(answer string, strict bool, currencies []string) []s
 	wrongCurrency := func(f proseFigure) bool {
 		return f.currency != "" && len(currencies) > 0 && !slices.Contains(currencies, f.currency)
 	}
-	// own are the figures the answer gives that were read, and exact what each was read as
+	// own are the figures the answer gives that stand, and exact what those that were read were read as
 	var own, exact []float64
 	var open []proseFigure
 	for _, f := range figures {
@@ -323,55 +338,53 @@ func (e *evidence) invented(answer string, strict bool, currencies []string) []s
 			own, exact = append(own, f.value), append(exact, v)
 			continue
 		}
-		if percentAfter.MatchString(plainSpaces(text[f.end:])) && (f.value == 0 || f.value == 100) {
+		if f.percent(text) && (f.value == 0 || f.value == 100) {
 			continue
 		}
-		if strict || percentAfter.MatchString(plainSpaces(text[f.end:])) || f.money || f.checked || f.value >= 1000 {
+		if (strict || f.percent(text) || f.money || f.checked || f.value >= 1000) && !e.excused(text, f) {
 			open = append(open, f)
 		}
 	}
-	var derived, shares []float64
-	for i, a := range own {
-		for _, b := range own[i+1:] {
-			derived = append(derived, a+b, a-b, b-a)
-		}
+	if len(open) == 0 {
+		return nil
 	}
-	for _, values := range [][]float64{own, exact} {
-		for i, a := range values {
-			for j, b := range values {
-				if i != j && b != 0 {
-					shares = append(shares, 100*a/b, 100*math.Abs(a-b)/math.Abs(b))
-				}
-			}
+	read := absolute(e.numbers)
+	worked, shares := e.worked.all()
+	worked = append(worked, read...)
+	_, between := follows(exact, nil)
+	shares = slices.Concat(shares, absolute(e.shares), absolute(between))
+	stands := func(f proseFigure, numbers, percentages []float64) bool {
+		// "3,570.44 less" stands for -3570.44
+		f.value, f.other = math.Abs(f.value), math.Abs(f.other)
+		if f.percent(text) {
+			return f.grounded(percentages) || f.grounded(shares) || fraction(f).grounded(worked)
 		}
+		f.slack = max(f.slack, f.rounded(text[f.digits:f.end]))
+		if f.grounded(numbers) || f.grounded(worked) || lists(text, f) {
+			return true
+		}
+		m := unitAfter.FindStringSubmatch(plainSpaces(text[f.end:]))
+		return m != nil && slices.ContainsFunc(unitFactors(m[1]), func(by float64) bool {
+			in := f
+			in.value, in.other, in.slack = f.value*by, f.value*by, f.slack*by
+			return in.grounded(read)
+		})
+	}
+	// What stands may in turn be what another figure was worked out from
+	for more := true; more; {
+		more = false
+		numbers, percentages := follows(absolute(own), e.worked.parts)
+		open = slices.DeleteFunc(open, func(f proseFigure) bool {
+			if wrongCurrency(f) || !stands(f, numbers, percentages) {
+				return false
+			}
+			own, more = append(own, f.value), true
+			return true
+		})
 	}
 	var out []string
 	for _, f := range open {
-		after := plainSpaces(text[f.end:])
-		if wrongCurrency(f) {
-			out = append(out, f.text)
-			continue
-		}
-		if f.grounded(derived) || lists(text, f) {
-			continue
-		}
-		if percentAfter.MatchString(after) {
-			size := f
-			size.value, size.other = math.Abs(f.value), math.Abs(f.value)
-			if size.grounded(shares) || size.grounded(absolute(e.shares)) || fraction(size).grounded(e.numbers) {
-				continue
-			}
-			out = append(out, f.text+"%")
-			continue
-		}
-		if m := unitAfter.FindStringSubmatch(after); m != nil && slices.ContainsFunc(unitFactors(m[1]), func(by float64) bool {
-			in := f
-			in.value, in.other, in.slack = f.value*by, f.value*by, f.slack*by
-			return in.grounded(e.numbers)
-		}) {
-			continue
-		}
-		out = append(out, f.text)
+		out = append(out, f.name(text))
 	}
 	return out
 }

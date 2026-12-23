@@ -65,6 +65,9 @@ type review struct {
 
 // tell notes that the model is told what is wrong with an answer.
 func (r *review) tell(f fault, answer string) {
+	if f == faultFigures {
+		r.read.refused = append(r.read.refused, r.invented(answer)...)
+	}
 	if f != faultQuery {
 		r.told[f] = true
 		return
@@ -167,6 +170,11 @@ func (r *review) tablesInstead(call llm.ToolCall, result llm.ToolResult) string 
 // strict reports whether every figure is held to what was read, rather than only the large and exact ones.
 func (r *review) strict() bool { return r.queried && !r.docsRead || r.aboutData }
 
+// invented are the figures of an answer that nothing read holds.
+func (r *review) invented(answer string) []string {
+	return r.read.invented(answer, r.strict(), r.currencies())
+}
+
 func (r *review) currencies() []string {
 	var out []string
 	for _, card := range r.cards() {
@@ -182,7 +190,7 @@ func (r *review) fault(answer string) (fault, string) {
 	if r.claims(answer) {
 		return faultClaim, notChanged
 	}
-	if figures := r.read.invented(answer, r.strict(), r.currencies()); len(figures) > 0 {
+	if figures := r.invented(answer); len(figures) > 0 {
 		return faultFigures, r.figuresAgain(figures)
 	}
 	if addresses := r.read.unknownAddresses(answer, r.address); len(addresses) > 0 {

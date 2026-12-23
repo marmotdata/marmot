@@ -1375,6 +1375,7 @@ func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat
 		return r, err
 	}
 	r.read = readSoFar(msgs, chat)
+	r.read.year = s.now().Year()
 	r.read.said(before)
 	for _, result := range turn.Results {
 		r.read.looked(result.Content)
