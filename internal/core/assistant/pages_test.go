@@ -121,6 +121,7 @@ func TestAPageWithoutALabelIsCalledByItsName(t *testing.T) {
 	for page, want := range map[string]string{
 		"/":                                   "Home",
 		"/settings/models":                    "Models",
+		"/settings/chat":                      "Chat",
 		"/discover?types=Table":               "Discover",
 		"/pipelines/new?plugin=kafka":         "New pipeline",
 		consolepages.Pipelines:                "Plugins",
