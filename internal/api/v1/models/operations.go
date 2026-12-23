@@ -24,6 +24,14 @@ type TestModelRequest struct {
 	ID string `json:"id,omitempty"`
 } // @name TestModelRequest
 
+// OfferedModelsRequest says which service to ask for its models. ID names a stored connection whose API key is used when the request carries none, as long as the connection still points there.
+type OfferedModelsRequest struct {
+	Protocol modelconn.Protocol `json:"protocol"`
+	BaseURL  string             `json:"base_url"`
+	APIKey   *string            `json:"api_key,omitempty"`
+	ID       string             `json:"id,omitempty"`
+} // @name OfferedModelsRequest
+
 // DefaultsRequest chooses the default models. An empty id chooses none.
 type DefaultsRequest struct {
 	ChatModelID  string `json:"chat_model_id"`
@@ -286,6 +294,39 @@ func (h *Handler) testInput(w http.ResponseWriter, r *http.Request) {
 	res, err := h.service.TestInput(r.Context(), req.Input, req.ID, by(r))
 	if err != nil {
 		respondServiceError(w, err, "test the model settings")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, res)
+}
+
+// offered lists the models a service has
+// @Summary List the models a service offers
+// @Description Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none.
+// @Tags models
+// @Accept json
+// @Produce json
+// @Param service body OfferedModelsRequest true "Service to ask"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} modelconn.Offered
+// @Failure 400 {object} common.ValidationErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
+// @Failure 429 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID listOfferedModels
+// @Router /api/v1/models/offered [post]
+func (h *Handler) offered(w http.ResponseWriter, r *http.Request) {
+	var req OfferedModelsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	res, err := h.service.Offered(r.Context(), modelconn.Input{Protocol: req.Protocol, BaseURL: req.BaseURL, APIKey: req.APIKey}, req.ID)
+	if err != nil {
+		respondServiceError(w, err, "list the service's models")
 		return
 	}
 	common.RespondJSON(w, http.StatusOK, res)

@@ -183,6 +183,7 @@ func TestUserRoleCanListButNotManage(t *testing.T) {
 		{http.MethodDelete, "/api/v1/models/{id}", "/api/v1/models/" + created.ID, ""},
 		{http.MethodPost, "/api/v1/models/{id}/test", "/api/v1/models/" + created.ID + "/test", ""},
 		{http.MethodPost, "/api/v1/models/test", "/api/v1/models/test", inputJSON(t, base, nil)},
+		{http.MethodPost, "/api/v1/models/offered", "/api/v1/models/offered", inputJSON(t, base, nil)},
 		{http.MethodPut, "/api/v1/models/defaults", "/api/v1/models/defaults", `{"chat_model_id":"` + created.ID + `"}`},
 	} {
 		rec := f.call(t, f.user, c.method, c.pattern, c.path, c.body)
@@ -294,6 +295,7 @@ func TestManagedModelsAreListedAndRefuseChanges(t *testing.T) {
 	for _, r := range []struct{ method, pattern, path, body string }{
 		{http.MethodPost, "/api/v1/models", "/api/v1/models", body},
 		{http.MethodPost, "/api/v1/models/test", "/api/v1/models/test", body},
+		{http.MethodPost, "/api/v1/models/offered", "/api/v1/models/offered", body},
 		{http.MethodPut, "/api/v1/models/{id}", "/api/v1/models/" + c.ID, body},
 		{http.MethodDelete, "/api/v1/models/{id}", "/api/v1/models/" + c.ID, ""},
 	} {
@@ -304,4 +306,53 @@ func TestManagedModelsAreListedAndRefuseChanges(t *testing.T) {
 	got := list()
 	assert.True(t, got.Managed)
 	assert.Len(t, got.Models, 1)
+}
+
+func TestOfferedModels(t *testing.T) {
+	f := newFixture(t)
+	var keys []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		keys = append(keys, r.Header.Get("Authorization"))
+		_, _ = io.WriteString(w, `{"data":[{"id":"small"},{"id":"large","max_model_len":65536}]}`)
+	}))
+	defer srv.Close()
+	ask := func(body string) (*httptest.ResponseRecorder, modelconn.Offered) {
+		rec := f.call(t, f.admin, http.MethodPost, "/api/v1/models/offered", "/api/v1/models/offered", body)
+		var got modelconn.Offered
+		if rec.Code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		}
+		return rec, got
+	}
+
+	rec, got := ask(`{"protocol":"openai","base_url":"` + srv.URL + `/","api_key":"` + secretKey + `"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, modelconn.Offered{Models: []modelconn.OfferedModel{{ID: "small"}, {ID: "large", ContextTokens: 65536}}, BaseURL: srv.URL + "/v1"}, got)
+	assert.NotContains(t, rec.Body.String(), secretKey)
+
+	created := f.call(t, f.admin, http.MethodPost, "/api/v1/models", "/api/v1/models", inputJSON(t, srv.URL+"/v1", nil))
+	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+	var c modelconn.Connection
+	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &c))
+	keys = nil
+	_, got = ask(`{"protocol":"openai","base_url":"` + srv.URL + `/v1","id":"` + c.ID + `"}`)
+	assert.Len(t, got.Models, 2)
+	assert.Equal(t, []string{"Bearer " + secretKey}, keys)
+
+	// The stored key goes only where it was set for
+	keys = nil
+	rec, _ = ask(`{"protocol":"openai","base_url":"` + srv.URL + `","id":"` + c.ID + `"}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Empty(t, keys)
+
+	rec, _ = ask(`{"protocol":"openai","base_url":"http://169.254.169.254/v1"}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+
+	rec, got = ask(`{"protocol":"openai","base_url":"` + srv.URL + `/elsewhere"}`)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, got.Models)
 }

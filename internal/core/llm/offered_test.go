@@ -1,0 +1,90 @@
+package llm
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+)
+
+func TestOfferedOllama(t *testing.T) {
+	can := map[string]string{"nomic-embed": `["embedding"]`, "gemma:7b": `["completion"]`, "qwen:8b": `["completion","tools"]`, "gpt-oss:20b": `["completion","tools","thinking"]`}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			_, _ = io.WriteString(w, `{"data":[{"id":"nomic-embed"},{"id":"gemma:7b"},{"id":"qwen:8b"},{"id":"gpt-oss:20b"}]}`)
+		case "/api/show":
+			if r.Header.Get("Authorization") != "" {
+				t.Error("the key went to a request that needs none")
+			}
+			var in struct{ Model string }
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			_, _ = io.WriteString(w, `{"capabilities":`+can[in.Model]+`}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	for _, address := range []string{srv.URL, srv.URL + "/", srv.URL + "/v1"} {
+		got, base, err := OfferedOpenAI(t.Context(), address, "key")
+		want := []OfferedModel{{ID: "gemma:7b"}, {ID: "qwen:8b", Suggested: true}, {ID: "gpt-oss:20b"}}
+		if err != nil || base != srv.URL+"/v1" || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v at %s, %v", address, got, base, err)
+		}
+	}
+}
+
+func TestOfferedByAnotherServer(t *testing.T) {
+	tests := []struct {
+		name, answer string
+		want         []OfferedModel
+		fails        bool
+	}{
+		{"only one is the one", `{"data":[{"id":"only","max_model_len":40960}]}`, []OfferedModel{{ID: "only", ContextTokens: 40960, Suggested: true}}, false},
+		{"several that nothing tells apart", `{"data":[{"id":"a","context_length":1000000},{"id":"b"},{"id":""}]}`, []OfferedModel{{ID: "a", ContextTokens: 1000000}, {ID: "b"}}, false},
+		{"none", `{"data":[]}`, []OfferedModel{}, false},
+		{"something else", `{"status":"ok"}`, nil, true},
+		{"a page", `<html>`, nil, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer key" {
+					http.NotFound(w, r)
+					return
+				}
+				_, _ = io.WriteString(w, tc.answer)
+			}))
+			defer srv.Close()
+			got, _, err := OfferedOpenAI(t.Context(), srv.URL+"/v1", "key")
+			if (err != nil) != tc.fails || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("%+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestOfferedAnthropic(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer key" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[
+			{"id":"claude-large","line":"opus","lifecycle":"active","max_input_tokens":1000000},
+			{"id":"claude-going","line":"sonnet","lifecycle":"deprecated","max_input_tokens":200000},
+			{"id":"claude-middle","line":"sonnet","lifecycle":"active","max_input_tokens":200000}],"has_more":false}`)
+	}))
+	defer srv.Close()
+	got, err := OfferedAnthropic(t.Context(), srv.URL, "key")
+	want := []OfferedModel{{ID: "claude-large", ContextTokens: 1000000}, {ID: "claude-going", ContextTokens: 200000}, {ID: "claude-middle", ContextTokens: 200000, Suggested: true}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := OfferedAnthropic(t.Context(), srv.URL, "wrong"); err == nil {
+		t.Error("a refused key gave a list")
+	}
+}

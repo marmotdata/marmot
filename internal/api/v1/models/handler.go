@@ -48,7 +48,7 @@ func (h *Handler) route(path, method string, handler http.HandlerFunc, action st
 	return common.Route{Path: path, Method: method, Handler: handler, Middleware: append(mw, extra...)}
 }
 
-// Routes lists the endpoints. A test sends a request to a model, which costs money and time, so both test routes are rate limited.
+// Routes lists the endpoints. Listing a service's models calls an address someone typed, so it is rate limited too. A test sends a request to a model, which costs money and time, so both test routes are rate limited.
 func (h *Handler) Routes() []common.Route {
 	testLimit := common.WithRateLimit(h.config, 20, 60)
 	return []common.Route{
@@ -60,6 +60,7 @@ func (h *Handler) Routes() []common.Route {
 		h.route("/api/v1/models/sensitive-data", http.MethodPut, h.setSensitiveData, "manage"),
 		h.route("/api/v1/models/usage", http.MethodGet, h.usage, "view"),
 		h.route("/api/v1/models/suggest-location", http.MethodPost, h.suggestLocation, "manage"),
+		h.route("/api/v1/models/offered", http.MethodPost, h.offered, "manage", common.WithRateLimit(h.config, 60, 60)),
 		h.route("/api/v1/models/test", http.MethodPost, h.testInput, "manage", testLimit),
 		h.route("/api/v1/models/{id}", http.MethodGet, h.get, "view"),
 		h.route("/api/v1/models/{id}", http.MethodPut, h.update, "manage"),

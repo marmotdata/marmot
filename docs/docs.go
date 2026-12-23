@@ -10699,6 +10699,91 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/models/offered": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "models"
+                ],
+                "summary": "List the models a service offers",
+                "operationId": "listOfferedModels",
+                "parameters": [
+                    {
+                        "description": "Service to ask",
+                        "name": "service",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/OfferedModelsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/OfferedModels"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ValidationErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/models/sensitive-data": {
             "get": {
                 "security": [
@@ -29772,6 +29857,55 @@ const docTemplate = `{
                 },
                 "summary": {
                     "type": "string"
+                }
+            }
+        },
+        "OfferedModel": {
+            "type": "object",
+            "properties": {
+                "context_tokens": {
+                    "description": "ContextTokens is the model's context window, or 0 when the service does not say.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "OfferedModels": {
+            "type": "object",
+            "properties": {
+                "base_url": {
+                    "description": "BaseURL is where the models were found: the address given, with the /v1 it lacked.",
+                    "type": "string"
+                },
+                "models": {
+                    "description": "Models is empty when the service does not say, which many do not.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OfferedModel"
+                    }
+                },
+                "suggested": {
+                    "description": "Suggested is the id of the model to start with, one that can use tools. It is empty when nothing tells the models apart.",
+                    "type": "string"
+                }
+            }
+        },
+        "OfferedModelsRequest": {
+            "type": "object",
+            "properties": {
+                "api_key": {
+                    "type": "string"
+                },
+                "base_url": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "$ref": "#/definitions/ModelProtocol"
                 }
             }
         },

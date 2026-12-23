@@ -1,0 +1,145 @@
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
+)
+
+// OfferedModel is a model a service says it has.
+type OfferedModel struct {
+	ID string
+	// ContextTokens is the window the service gives the model, or zero when it does not say.
+	ContextTokens int
+	// Suggested marks the one to start with: it can use tools, and choosing it for someone is no surprise.
+	Suggested bool
+}
+
+const (
+	offeredTimeout = 10 * time.Second
+	// maxOffered bounds what is passed on of a service's list. The largest routers offer several hundred.
+	maxOffered = 1000
+	// maxAsked bounds how many models Ollama is asked about one by one.
+	maxAsked = 40
+)
+
+// OfferedOpenAI lists the models of an OpenAI-compatible API. It also returns the base URL they were found at, since people leave out the /v1 at its end.
+func OfferedOpenAI(ctx context.Context, baseURL, key string) ([]OfferedModel, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, offeredTimeout)
+	defer cancel()
+	base := strings.TrimRight(baseURL, "/")
+	found, err := listOpenAI(ctx, base, key)
+	if err != nil && !strings.HasSuffix(base, "/v1") && ctx.Err() == nil {
+		if again, errAgain := listOpenAI(ctx, base+"/v1", key); errAgain == nil {
+			found, base, err = again, base+"/v1", nil
+		}
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	found = askEach(ctx, base, found)
+	if len(found) == 1 {
+		found[0].Suggested = true
+	}
+	return found, base, nil
+}
+
+func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/models", http.NoBody)
+	if err != nil {
+		return nil, fmt.Errorf("building the request: %w", err)
+	}
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	resp, err := modelHTTPClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("listing the models: %w", err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // read in full below
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the server answered %d", resp.StatusCode)
+	}
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+			// vLLM and OpenRouter each say the window in their own way
+			MaxModelLen   int `json:"max_model_len"`
+			ContextLength int `json:"context_length"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 8<<20)).Decode(&list); err != nil {
+		return nil, fmt.Errorf("reading the models: %w", err)
+	}
+	if list.Data == nil {
+		return nil, fmt.Errorf("the answer is not a list of models")
+	}
+	out := []OfferedModel{}
+	for _, m := range list.Data {
+		if m.ID != "" && len(out) < maxOffered {
+			out = append(out, OfferedModel{ID: m.ID, ContextTokens: max(m.MaxModelLen, m.ContextLength, 0)})
+		}
+	}
+	return out, nil
+}
+
+// askEach asks Ollama what each model can do, leaves out those that hold no conversation, and suggests the first that can use tools. Any other server does not know the question and keeps its list.
+func askEach(ctx context.Context, base string, found []OfferedModel) []OfferedModel {
+	root := strings.TrimSuffix(base, "/v1")
+	out := make([]OfferedModel, 0, len(found))
+	suggested := false
+	for i, m := range found {
+		var show struct {
+			Capabilities []string `json:"capabilities"`
+		}
+		body, _ := json.Marshal(map[string]string{"model": m.ID}) //nolint:errcheck // a map of strings always marshals
+		if i >= maxAsked || askOllama(ctx, http.MethodPost, root+"/api/show", strings.NewReader(string(body)), &show) != nil {
+			if i == 0 {
+				return found
+			}
+			out = append(out, m)
+			continue
+		}
+		if len(show.Capabilities) > 0 && !slices.Contains(show.Capabilities, "completion") {
+			continue
+		}
+		if !suggested && slices.Contains(show.Capabilities, "tools") {
+			m.Suggested, suggested = true, true
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// OfferedAnthropic lists the models of the Anthropic API, newest first. All of them can use tools, and the suggestion is the newest of the middle line, so nobody gets the dearest without having picked it.
+func OfferedAnthropic(ctx context.Context, baseURL, key string) ([]OfferedModel, error) {
+	ctx, cancel := context.WithTimeout(ctx, offeredTimeout)
+	defer cancel()
+	opts := []option.RequestOption{option.WithoutEnvironmentDefaults(), option.WithHTTPClient(modelHTTPClient()), option.WithMaxRetries(0), option.WithAPIKey(key)}
+	if baseURL != "" {
+		opts = append(opts, option.WithBaseURL(baseURL))
+	}
+	client := anthropic.NewClient(opts...)
+	page, err := client.Models.List(ctx, anthropic.ModelListParams{Limit: anthropic.Int(maxOffered)})
+	if err != nil {
+		return nil, fmt.Errorf("listing the models: %w", err)
+	}
+	out := []OfferedModel{}
+	suggested := false
+	for i := range page.Data {
+		m := &page.Data[i]
+		o := OfferedModel{ID: m.ID, ContextTokens: int(m.MaxInputTokens)}
+		if !suggested && m.Line == anthropic.ModelLineSonnet && m.Lifecycle != anthropic.ModelInfoLifecycleDeprecated {
+			o.Suggested, suggested = true, true
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}

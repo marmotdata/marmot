@@ -616,6 +616,30 @@ func (s *Service) Test(ctx context.Context, id, by string) (*TestResult, error) 
 	return &res, nil
 }
 
+// keyFor is the API key settings that are not saved go with: their own, or the one stored for the connection id names, but only if they still point where it does.
+func (s *Service) keyFor(ctx context.Context, in Input, id string) (string, error) {
+	if in.APIKey != nil {
+		return *in.APIKey, nil
+	}
+	if id == "" || in.ClearAPIKey {
+		return "", nil
+	}
+	current, err := s.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if current.ReadOnly {
+		return "", ErrReadOnly
+	}
+	if !current.HasAPIKey {
+		return "", nil
+	}
+	if current.BaseURL != in.BaseURL || current.Protocol != in.Protocol {
+		return "", invalid("api_key", "the base URL or protocol changed, so give the API key again or clear it")
+	}
+	return s.key(ctx, id)
+}
+
 // TestInput checks a connection before it is saved. It calls the address in carries, so it is refused when nobody may save one. When id names a stored connection and in carries no key and does not clear it, the stored key is used, but only if the connection still points where it did. The result is recorded on the connection if it is then saved exactly as it was tested. by is the id of the person who asked for it.
 func (s *Service) TestInput(ctx context.Context, in Input, id, by string) (*TestResult, error) {
 	if s.Managed() {
@@ -624,25 +648,9 @@ func (s *Service) TestInput(ctx context.Context, in Input, id, by string) (*Test
 	if err := normalise(&in); err != nil {
 		return nil, err
 	}
-	key := ""
-	if in.APIKey != nil {
-		key = *in.APIKey
-	} else if id != "" && !in.ClearAPIKey {
-		current, err := s.Get(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if current.ReadOnly {
-			return nil, ErrReadOnly
-		}
-		if current.HasAPIKey {
-			if current.BaseURL != in.BaseURL || current.Protocol != in.Protocol {
-				return nil, invalid("api_key", "the base URL or protocol changed, so give the API key again or clear it")
-			}
-			if key, err = s.key(ctx, id); err != nil {
-				return nil, err
-			}
-		}
+	key, err := s.keyFor(ctx, in, id)
+	if err != nil {
+		return nil, err
 	}
 	c := Connection{Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model, ContextTokens: in.ContextTokens, Effort: in.Effort, HasAPIKey: key != "",
 		InputPricePerMTok: in.InputPricePerMTok, OutputPricePerMTok: in.OutputPricePerMTok, CachedInputPricePerMTok: in.CachedInputPricePerMTok, Location: in.Location}
