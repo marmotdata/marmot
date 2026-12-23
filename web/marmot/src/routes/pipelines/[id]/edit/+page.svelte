@@ -68,6 +68,7 @@
 	let fieldErrors = $state<Record<string, string>>({});
 	let saving = $state(false);
 	let error = $state('');
+	let banner = $state<HTMLElement | null>(null);
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 
 	let plugin = $derived(plugins.find((p) => p.id === pluginId) ?? null);
@@ -293,6 +294,9 @@
 			goto(resolve('/runs/[id]', { id: pipelineId }));
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.pipelines_error_update();
+			// The form is long and the banner is at its top, out of sight of the button that was pressed
+			await tick();
+			banner?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 		} finally {
 			saving = false;
 		}
@@ -344,7 +348,8 @@
 			>
 				<div class="mm-stack" style="--mm-gap: var(--space-8)">
 					{#if error}
-						<mm-callout tone="danger" compact heading={error}></mm-callout>
+						<mm-callout bind:this={banner} tone="danger" urgent compact heading={error}
+						></mm-callout>
 					{/if}
 					{#if pluginsStillLoading}
 						<mm-callout tone="info" compact heading={m.pipelines_plugins_still_loading_view()}
