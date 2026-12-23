@@ -1387,6 +1387,10 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				results = append(results, toolResult(call, misfit(call.Name, problems)+checker.shapes(call), true, byMarmot))
 				continue
 			}
+			if repeatsLeftOut(call) {
+				results = append(results, toolResult(call, realNeeded, true, byMarmot))
+				continue
+			}
 			if key := rv.read.madeUpKey(call); key != "" {
 				results = append(results, toolResult(call, madeUpNote(key), true, byMarmot))
 				continue

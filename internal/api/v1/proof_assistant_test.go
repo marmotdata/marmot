@@ -32,6 +32,7 @@ func init() {
 		{"what a change came to", proveChangeOutcome},
 		{"a conversation from before", proveOldConversation},
 		{"a way on after a refusal", proveWayOn},
+		{"what was left out is not saved over", proveLeftOutKept},
 		{"a conversation that moved on", proveDataTag},
 		{"a knowledge entry it read", proveKnowledgeRead},
 		{"an agent's result it read", proveAgentRead},
@@ -309,6 +310,38 @@ func proveWayOn(t *testing.T, p *proof) {
 	p.check(t, stops, canary)
 	require.Len(t, h.errors, 1)
 	assert.NotContains(t, h.errors[0], wayOn)
+}
+
+// The external model reads a description without the address in it. Giving that text back as the new description must not reach a card, whose approval would delete the address, and a change with nothing left out still does.
+func proveLeftOutKept(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	p.setRule(t, modelconn.SensitiveData{})
+	who := c.asker(t)
+	name := "orders-" + uuid.NewString()[:8]
+	body, err := json.Marshal(map[string]any{"name": name, "mrn": "mrn://table/postgresql/" + name, "type": "Table", "providers": []string{"PostgreSQL"}, "description": "Questions to nora@example.com"})
+	require.NoError(t, err)
+	w := p.admin(http.MethodPost, "/api/v1/assets", string(body))
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var a struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &a))
+
+	c.calling("fetch", map[string]any{"ids": []string{a.ID}})
+	h := c.say(t, who, "", person("look it up"), nil)
+	require.Equal(t, "done", h.status, "%v", h.errors)
+	assert.Empty(t, p.external.Find("nora@example.com"))
+	require.NotEmpty(t, p.external.Find("(email address left out)"), "the model has the note to give back")
+
+	change := func(description string) *heard {
+		c.calling("call_api", map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": a.ID}, "body": map[string]any{"description": description}})
+		return c.say(t, who, h.conversation, person("look it up"), nil)
+	}
+	kept := change("Every order. Questions to (email address left out)")
+	assert.Empty(t, kept.action, "no card")
+	assert.Equal(t, "done", kept.status, "%v", kept.errors)
+	assert.Contains(t, p.admin(http.MethodGet, "/api/v1/assets/"+a.ID, "").Body.String(), "nora@example.com")
+	assert.NotEmpty(t, change("Every order.").action, "a card")
 }
 
 // tagged finds the data tags in what a model was sent.

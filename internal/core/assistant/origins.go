@@ -127,6 +127,20 @@ func canLeave(o sensitivity.Origin) bool {
 	return o.Kind == sensitivity.Derived && slices.Contains([]string{hasAddress, unplanned, itsErrors}, o.Source)
 }
 
+// What stands in a text for a part that was left out of it.
+const (
+	noAddress = "(email address left out)"
+	noError   = "(left out, because this model may not receive it)"
+)
+
+// repeatsLeftOut reports whether a call gives back what stands for a part that was left out: saved, it would take the place of the real text, and looked up it finds nothing.
+func repeatsLeftOut(call llm.ToolCall) bool {
+	return slices.ContainsFunc([]string{noAddress, noError, unnamed}, func(s string) bool { return strings.Contains(string(call.Input), s) })
+}
+
+// realNeeded is what the model hears for such a call.
+const realNeeded = "This call repeats a note that Marmot put where it left something out for you, such as an email address, so nothing ran. What was left out is still there, and saving the note would delete it. Do not change that text. If the person wants it changed, tell them that you cannot see all of it and that they can edit it in Marmot."
+
 // addressLike is anything written as one name at another, since a mail server takes far more than the usual form.
 var addressLike = regexp.MustCompile(`(?:"[^"\n]{1,64}"|[^\s@<>()",;]+)(?:@|%(?:25)*40)[^\s@<>()",;]+`)
 
@@ -142,7 +156,7 @@ func addresses(s string, f func()) string {
 	})
 	return show.Replace(addressLike.ReplaceAllStringFunc(s, func(string) string {
 		f()
-		return "(email address left out)"
+		return noAddress
 	}))
 }
 
@@ -169,7 +183,7 @@ func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, 
 		return "The source could not plan this query, so it did not run. What the source said is left out, because this model may not receive it.", byMarmot, true
 	}
 	if from.Source == itsErrors {
-		text = errorField.ReplaceAllString(text, `"$1":"(left out, because this model may not receive it)"`)
+		text = errorField.ReplaceAllString(text, `"$1":"`+noError+`"`)
 	}
 	rest := ofCatalog
 	if len(from.MRNs) > 0 {
