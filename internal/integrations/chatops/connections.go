@@ -526,6 +526,31 @@ func defaultName(provider string, bot *chat.Bot) string {
 // configEditor is who a change made by the configuration is recorded as.
 var configEditor = Editor{Name: "configuration"}
 
+// Recognise takes over the bots of the configuration whose tokens the database already knows. It asks no platform, so none that is out of reach holds up the rest.
+func (c *Connections) Recognise(ctx context.Context) error {
+	c.mu.RLock()
+	waiting := slices.Clone(c.waiting)
+	c.mu.RUnlock()
+	var errs []error
+	for _, b := range waiting {
+		id, err := c.recognise(ctx, b.configBot)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("chat bot %s of the configuration: %w", b.name, err))
+		} else if id != "" {
+			c.settled(b.configBot, id)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// settled has a bot of the configuration be the connection id from now on.
+func (c *Connections) settled(b configBot, id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waiting = slices.DeleteFunc(c.waiting, func(w waitingBot) bool { return w.name == b.name })
+	c.provided[id] = b
+}
+
 // Sync has each bot of the configuration take the place of whatever is stored for its workspace, with none of its tokens stored. It asks the platform about a bot only until that has worked once, and is called again and again, since the platform may be out of reach at first and someone may meanwhile have saved the same bot by hand on a replica with another configuration.
 func (c *Connections) Sync(ctx context.Context) error {
 	c.mu.RLock()
@@ -544,15 +569,13 @@ func (c *Connections) Sync(ctx context.Context) error {
 	}
 	for _, b := range waiting {
 		id, err := c.settle(ctx, b.configBot)
-		c.mu.Lock()
-		i := slices.IndexFunc(c.waiting, func(w waitingBot) bool { return w.name == b.name })
-		if err != nil {
-			errs = append(errs, fmt.Errorf("chat bot %s of the configuration: %w", b.name, err))
-			c.waiting[i].lastError = shortError(err)
-		} else {
-			c.waiting = slices.Delete(c.waiting, i, i+1)
-			c.provided[id] = b.configBot
+		if err == nil {
+			c.settled(b.configBot, id)
+			continue
 		}
+		errs = append(errs, fmt.Errorf("chat bot %s of the configuration: %w", b.name, err))
+		c.mu.Lock()
+		c.waiting[slices.IndexFunc(c.waiting, func(w waitingBot) bool { return w.name == b.name })].lastError = shortError(err)
 		c.mu.Unlock()
 	}
 	return errors.Join(errs...)

@@ -290,6 +290,8 @@ type cursors interface {
 }
 
 type syncer interface {
+	// Recognise has the configuration's bots that the database knows usable, with no platform asked.
+	Recognise(ctx context.Context) error
 	Sync(ctx context.Context) error
 }
 

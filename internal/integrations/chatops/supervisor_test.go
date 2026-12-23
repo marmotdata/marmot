@@ -211,3 +211,69 @@ func TestNothingListensWhenChatIsOff(t *testing.T) {
 	got, _ := w.fake.heard()
 	assert.Empty(t, got)
 }
+
+// slowToSync knows the configuration's bots only once let go.
+type slowToSync struct {
+	*Connections
+	let chan struct{}
+}
+
+func (c slowToSync) Sync(ctx context.Context) error {
+	select {
+	case <-c.let:
+		return c.Connections.Sync(ctx)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// ready notes, each time this replica takes over, whether it could already use the bot.
+type ready struct {
+	*talk
+	can  func() error
+	took chan error
+}
+
+func (r ready) TookOver(context.Context) { r.took <- r.can() }
+
+// What takes over closes the answers another replica left half written, and gives up those of a bot it has no tokens for, so it must know the configuration's bots first.
+func TestAReplicaKnowsTheConfigurationsBotsBeforeItTakesOver(t *testing.T) {
+	w := newWorld(t)
+	bot := config.ChatBotConfig{Provider: "telegram", BotToken: "one-a"}
+	first := w.configured(bot)
+	require.NoError(t, first.Sync(w.ctx))
+	id := first.mustOne(t, w)
+
+	conns := slowToSync{w.configured(bot), make(chan struct{})}
+	s := w.replica(conns.Connections)
+	s.conns = conns
+	s.listener.reconcileEvery = time.Hour
+	took := make(chan error, 1)
+	s.SetConversation(ready{&talk{}, func() error { _, _, err := s.Credentials(w.ctx, id); return err }, took})
+	s.Start(w.ctx)
+	defer s.Stop()
+	select {
+	case err := <-took:
+		require.Fail(t, "it took over before it knew the bots", "%v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(conns.let)
+	select {
+	case err := <-took:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "it never took over")
+	}
+	eventually(t, "it is heard at the first look", func() bool { return holder(s) })
+}
+
+func TestABotOfTheConfigurationThatHangsDoesNotHoldUpTheOthers(t *testing.T) {
+	w := newWorld(t)
+	w.connect("one-a")
+	conns := slowToSync{w.conns, make(chan struct{})}
+	s := w.replica(w.conns)
+	s.conns, s.listener.syncWait = conns, 50*time.Millisecond
+	s.Start(w.ctx)
+	defer s.Stop()
+	eventually(t, "it listens", func() bool { return holder(s) })
+}

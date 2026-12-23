@@ -22,6 +22,8 @@ const (
 	backoffMax     = 5 * time.Minute
 	// fatalBackoff is the wait after a platform refused the credentials: trying sooner only gets the bot limited or banned.
 	fatalBackoff = 15 * time.Minute
+	// syncWait is how long a replica that starts waits to know the configuration's bots before it listens without them, since the platform of one may be out of reach.
+	syncWait = 15 * time.Second
 	// dbTimeout bounds a write made as things close.
 	dbTimeout = 5 * time.Second
 )
@@ -30,7 +32,7 @@ const (
 type supervisor struct {
 	svc *Service
 	// How often it does things, shorter in tests.
-	try, extend, tick, reconcileEvery, noticesEvery time.Duration
+	try, extend, tick, reconcileEvery, noticesEvery, syncWait time.Duration
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -41,13 +43,22 @@ type supervisor struct {
 }
 
 func newSupervisor(svc *Service) *supervisor {
-	return &supervisor{svc: svc, try: leaseTry, extend: leaseExtend, tick: time.Second, reconcileEvery: reconcileEvery, noticesEvery: noticesEvery, connected: map[string][]string{}, changed: make(chan struct{}, 1)}
+	return &supervisor{svc: svc, try: leaseTry, extend: leaseExtend, tick: time.Second, reconcileEvery: reconcileEvery, noticesEvery: noticesEvery, syncWait: syncWait, connected: map[string][]string{}, changed: make(chan struct{}, 1)}
 }
 
 func (sv *supervisor) start(ctx context.Context) {
 	ctx, sv.cancel = context.WithCancel(ctx)
-	sv.wg.Go(func() { sv.sync(ctx) })
+	synced := make(chan struct{})
+	sv.wg.Go(func() { sv.sync(ctx, sync.OnceFunc(func() { close(synced) })) })
 	sv.wg.Go(func() {
+		// Taking over with no tokens yet for the configuration's bots would give up their half written answers and leave them unheard until the next look
+		wait := time.NewTimer(sv.syncWait)
+		defer wait.Stop()
+		select {
+		case <-synced:
+		case <-wait.C:
+		case <-ctx.Done():
+		}
 		for ctx.Err() == nil {
 			until, ok, err := sv.svc.lease.take(ctx, nil)
 			if err != nil && ctx.Err() == nil {
@@ -69,15 +80,27 @@ func (sv *supervisor) stop() {
 	sv.wg.Wait()
 }
 
-// sync runs on every replica, since each has the tokens of the configuration's bots only in its own memory.
-func (sv *supervisor) sync(ctx context.Context) {
+// sync runs on every replica, since each has the tokens of the configuration's bots only in its own memory. tried is called once it knows those the database knows and has asked about the others, however that went.
+func (sv *supervisor) sync(ctx context.Context, tried func()) {
+	defer tried()
 	src, ok := sv.svc.conns.(syncer)
 	if !ok {
 		return
 	}
+	for ctx.Err() == nil {
+		err := src.Recognise(ctx)
+		if err == nil {
+			break
+		}
+		if ctx.Err() == nil {
+			log.Warn().Err(err).Msg("Reading which chat bots of the configuration are known failed, and is tried again in a moment")
+		}
+		_ = chat.Sleep(ctx, backoffMin)
+	}
 	said := ""
 	for ctx.Err() == nil {
 		err := src.Sync(ctx)
+		tried()
 		switch {
 		case err == nil:
 			said = ""
