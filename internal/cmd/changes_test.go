@@ -146,10 +146,10 @@ func TestDecidingHappensOnTheChangesPage(t *testing.T) {
 		says  []string
 		fails string
 	}{
-		"approved": {[]func(*changeServer) int{approvedBy("Alice"), away, approvedBy("Alice", "Bob"), ended(actions.StatusExecuting, "", ""), ended(actions.StatusSucceeded, "", "")}, []string{"1 of 2 given", "Approved by Alice and Bob. Done."}, ""},
+		"approved": {[]func(*changeServer) int{approvedBy("Alice"), away, approvedBy("Alice", "Bob"), ended(actions.StatusExecuting, "", ""), ended(actions.StatusSucceeded, "", "")}, []string{"1 of 2 given", "Marmot does not answer, still trying.", "Approved by Alice and Bob. Done."}, ""},
 		"declined": {[]func(*changeServer) int{ended(actions.StatusRejected, "", "")}, []string{"Declined. Nothing changed."}, ""},
 		"stopped in the middle": {[]func(*changeServer) int{approvedBy("Alice", "Bob"), ended(actions.StatusFailed, actions.CodeOutcomeUnknown, "Everything was stopped while it was running.")},
-			[]string{actions.MayHaveRun, "Everything was stopped while it was running."}, "a change may have run"},
+			[]string{actions.MayHaveRun, "\nError: Everything was stopped while it was running."}, "a change may have run"},
 		"expired": {[]func(*changeServer) int{ended(actions.StatusExpired, "", "")}, []string{actions.NobodyDecided}, "a change expired"},
 	} {
 		t.Run(name, func(t *testing.T) {

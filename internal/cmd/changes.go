@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
 	"github.com/marmotdata/marmot/internal/cmd/output"
@@ -58,7 +60,7 @@ var changesListCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
-			t.AddRow(ch.ID, line(ch.Summary), line(ch.Source), ch.state(), ch.ProposedAt.Local().Format("2006-01-02 15:04"))
+			t.AddRow(line(ch.ID), line(ch.Summary), line(ch.Source), ch.state(), ch.ProposedAt.Local().Format("2006-01-02 15:04"))
 		}
 		t.SetFooter("Showing %d of %d changes", len(list.Actions), list.Total)
 		p.PrintTable(t)
@@ -76,7 +78,11 @@ var changesShowCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		a, err := c.Actions.Get(cmd.Context(), args[0])
+		id, err := changeID(args[0])
+		if err != nil {
+			return err
+		}
+		a, err := c.Actions.Get(cmd.Context(), id)
 		if err != nil {
 			return err
 		}
@@ -108,7 +114,11 @@ address it prints on another one.`,
 		if err != nil {
 			return err
 		}
-		a, err := c.Actions.Get(cmd.Context(), args[0])
+		id, err := changeID(args[0])
+		if err != nil {
+			return err
+		}
+		a, err := c.Actions.Get(cmd.Context(), id)
 		if err != nil {
 			return err
 		}
@@ -123,18 +133,23 @@ address it prints on another one.`,
 		}
 		ch.write(say)
 		if ch.waits() {
-			sendToPage(cmd, say, "Approve or decline it", "/actions/"+ch.ID)
+			sendToPage(cmd, say, "Approve or decline it", "/actions/"+id)
 		}
-		given := len(ch.Approvals)
+		given, shown := len(ch.Approvals), ch.Version
 		if ch.waits() || ch.Status == actions.StatusExecuting {
-			err := waitUntil(cmd.Context(), func(ctx context.Context) (bool, error) {
-				if a, err = c.Actions.Get(ctx, ch.ID); err != nil {
+			err := waitUntil(cmd.Context(), say, func(ctx context.Context) (bool, error) {
+				if a, err = c.Actions.Get(ctx, id); err != nil {
 					return false, err
 				}
 				if ch, err = readChange(a); err != nil {
 					return false, err
 				}
-				if ch.waits() && len(ch.Approvals) != given {
+				if ch.Version != shown {
+					given, shown = len(ch.Approvals), ch.Version
+					fmt.Fprintln(say, "\nIt was planned again. It is now:")
+					fmt.Fprintln(say)
+					ch.write(say)
+				} else if ch.waits() && len(ch.Approvals) != given {
 					given = len(ch.Approvals)
 					fmt.Fprintln(say, ch.standing())
 				}
@@ -151,8 +166,10 @@ address it prints on another one.`,
 			}
 		}
 		if !slices.Contains([]string{actions.StatusSucceeded, actions.StatusUndone, actions.StatusRejected}, ch.Status) {
-			title, _ := actions.WhatBecame(&ch.Proposal)
-			return errors.New(strings.ToLower(title[:1]) + title[1:])
+			if title, _ := actions.WhatBecame(&ch.Proposal); title != "" {
+				return errors.New(strings.ToLower(title[:1]) + title[1:])
+			}
+			return errors.New("nobody can say here what became of the change: look at it in Marmot")
 		}
 		return nil
 	},
@@ -219,7 +236,7 @@ var changesResumeCmd = &cobra.Command{
 			}
 			fmt.Fprintln(say, strings.TrimSuffix(stopped, ".")+".")
 			sendToPage(cmd, say, "Let them go on", "/actions")
-			err := waitUntil(cmd.Context(), func(ctx context.Context) (bool, error) {
+			err := waitUntil(cmd.Context(), say, func(ctx context.Context) (bool, error) {
 				set, err = c.Actions.Settings(ctx)
 				return err == nil && !set.Paused, err
 			})
@@ -274,6 +291,15 @@ func readChange(a *marmot.Action) (*change, error) {
 	return &c, nil
 }
 
+// changeID is id as an address may hold it. Anything else would lead to another page or be read by a shell.
+func changeID(id string) (string, error) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return "", usageError("%q is not the ID of a change: marmot changes list shows them", id)
+	}
+	return u.String(), nil
+}
+
 // waits reports whether somebody still has to decide it.
 func (c *change) waits() bool {
 	return c.Status == actions.StatusPending || c.Status == actions.StatusApproving
@@ -287,7 +313,7 @@ func (c *change) state() string {
 	title, _ := actions.WhatBecame(&c.Proposal)
 	title = strings.TrimPrefix(strings.TrimPrefix(title, "A change "), "An undo ")
 	if title == "" {
-		return c.Status
+		return cmp.Or(line(c.Status), "Unknown")
 	}
 	return strings.ToUpper(title[:1]) + title[1:]
 }
@@ -305,10 +331,14 @@ func (c *change) standing() string {
 		return s
 	}
 	_, text := actions.WhatBecame(&c.Proposal)
-	if e := line(c.Error); e != "" {
-		text += "\n" + e
+	if text == "" {
+		text = fmt.Sprintf("Its status is %q, which this version of the CLI does not know. Look at it in Marmot.", c.Status)
 	}
-	return plain(text)
+	text = line(text)
+	if e := line(c.Error); e != "" {
+		text += "\nError: " + e
+	}
+	return text
 }
 
 // write shows the change's card as text.
@@ -332,6 +362,8 @@ func (c *change) write(w io.Writer) {
 		for _, fact := range c.Card.Lines(&c.Proposal) {
 			fmt.Fprintln(w, line(fact))
 		}
+	} else {
+		fmt.Fprintln(w, "Risk: this server does not say. Look at the change in Marmot.")
 	}
 	if c.Reason.Text != "" {
 		by := "Why"
@@ -346,9 +378,12 @@ func (c *change) write(w io.Writer) {
 // line is text from outside Marmot on one line, so it cannot pass for a line of the card.
 func line(s string) string { return strings.Join(strings.Fields(plain(s)), " ") }
 
-// plain drops what a terminal would act on or not show.
+// plain drops what a terminal would act on or not show, and has one kind of line break.
 func plain(s string) string {
 	return strings.Map(func(r rune) rune {
+		if r == '\u2028' || r == '\u2029' {
+			return '\n'
+		}
 		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
 			return -1
 		}
@@ -381,10 +416,11 @@ func browserHere() bool {
 // waitEvery is how often waitUntil looks.
 var waitEvery = 2 * time.Second
 
-// waitUntil looks until done says so. A server that is busy or away for a moment does not end the wait.
-func waitUntil(ctx context.Context, done func(context.Context) (bool, error)) error {
+// waitUntil looks until done says so. A server that is busy or away for a moment does not end the wait, and say is told of it once.
+func waitUntil(ctx context.Context, say io.Writer, done func(context.Context) (bool, error)) error {
 	tick := time.NewTicker(waitEvery)
 	defer tick.Stop()
+	told := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -394,6 +430,10 @@ func waitUntil(ctx context.Context, done func(context.Context) (bool, error)) er
 		ok, err := done(ctx)
 		if err != nil {
 			if code := ExitCode(err); code == ExitServer || code == ExitRateLimited {
+				if !told {
+					fmt.Fprintln(say, "Marmot does not answer, still trying.")
+					told = true
+				}
 				continue
 			}
 			return err
