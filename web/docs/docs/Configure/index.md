@@ -39,6 +39,7 @@ All configuration options can be set via environment variables using the `MARMOT
 | `server.root_url`                | Public URL of this Marmot instance                                                  | -         |
 | `server.custom_response_headers` | Extra HTTP headers added to every response (config file only)                       | -         |
 | `server.encryption_key`          | Key used to encrypt stored credentials at rest, generate one with `marmot generate-encryption-key` | -         |
+| `server.encryption_key_file`     | Path of a file that holds the encryption key, which Marmot makes on first start. Set this or `server.encryption_key`, not both | -         |
 | `server.allow_unencrypted`       | Allow running without an encryption key, storing credentials unencrypted            | `false`   |
 | `server.tls.cert_path`           | Path to server TLS certificate                                                      | -         |
 | `server.tls.key_path`            | Path to server TLS private key                                                      | -         |
@@ -54,11 +55,29 @@ A request whose body has not fully arrived within `server.request_body_timeout` 
 
 See [TLS](./tls.md) to set up TLS and the [Helm deployment guide](../Deploy/Helm.md#encryption-key) for managing the encryption key in Kubernetes.
 
+### Encryption key file
+
+With `server.encryption_key_file` set, Marmot makes a random key the first time it starts and writes it to that path, readable only by its own user. It uses the same key on every later start. The folder must exist and Marmot's user needs write access to it. In a container, put the file on a volume. Replicas need to share the same file.
+
+Back the file up whenever you back up the database, and store the two copies apart. A restore needs both, and a backup that holds both protects nothing.
+
+The key protects a copied database or backup: without it, nobody can read the credentials inside. It doesn't protect against someone who has taken over the machine Marmot runs on, because they can read the key too.
+
+Marmot doesn't start, and says why, when:
+
+| What it finds | What to do |
+| --- | --- |
+| The file can't be read, is empty or doesn't hold a key | Put the key back from your backup, and check that Marmot's user can read the file |
+| The file is missing and the database already holds encrypted secrets | Put the file back, because a new key could not read those secrets. If the key is lost, see [Session signing key](#session-signing-key) |
+| `server.encryption_key` is set too | Keep the one that holds the key this Marmot already uses |
+
+To move from `server.encryption_key` to a file, write that same key to the file before you change the setting.
+
 ### Session signing key
 
-Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With `server.encryption_key` set, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
+Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With an encryption key, from `server.encryption_key` or `server.encryption_key_file`, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
 
-If `server.encryption_key` changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Either put the previous encryption key back, or delete the stored key and restart, after which Marmot generates a new one and everyone signs in again:
+If the encryption key changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Either put the previous encryption key back, or delete the stored key and restart, after which Marmot generates a new one and everyone signs in again:
 
 ```sql
 DELETE FROM system_secrets WHERE key = 'jwt_signing_key';

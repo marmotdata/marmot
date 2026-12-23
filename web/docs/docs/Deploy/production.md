@@ -23,7 +23,7 @@ Run a release tag, not `latest`, so a restart never upgrades Marmot behind your 
 
 Marmot encrypts what would let someone act on your behalf with `server.encryption_key`. That covers pipeline credentials, webhook URLs, the session signing key, the GitHub App's credentials and the [workload identity](../Configure/workload-identity.md) signing keys. Without a key, Marmot refuses to create or edit pipelines unless you set `server.allow_unencrypted`. Never set it in production.
 
-Generate a key:
+The [Docker Compose](Docker-Compose.md) setup has Marmot make the key itself and keep it in a file on a volume, with [`server.encryption_key_file`](../Configure/index.md#encryption-key-file). Keep that, or manage the key in your own secret store. To do that on a new install, generate a key:
 
 ```bash
 marmot generate-encryption-key
@@ -51,7 +51,7 @@ config:
 </TabPanel>
 <TabPanel>
 
-Pass it as an environment variable read from your `.env` file or secret manager:
+Pass it as an environment variable read from your `.env` file or secret manager, and remove `MARMOT_SERVER_ENCRYPTION_KEY_FILE`:
 
 ```yaml
 services:
@@ -206,6 +206,7 @@ It answers `{"ready":true}`. Then sign in with single sign-on and confirm Marmot
 | What you see | What to do |
 | --- | --- |
 | Startup log shows `ENCRYPTION KEY NOT SET` and pipelines can't be created | Set `MARMOT_SERVER_ENCRYPTION_KEY` and restart |
+| Marmot won't start and says the encryption key file is missing, empty or doesn't hold a key | Put the file back from your backup. See [Encryption key file](../Configure/index.md#encryption-key-file) |
 | Marmot won't start and logs an error about the JWT signing key | The encryption key changed. Put the previous key back, or follow [Session signing key](../Configure/index.md#session-signing-key) |
 | `/readyz` keeps answering `503` | Plugins are still downloading. Check the server can reach the plugin registry, or set `plugins.registry` to your mirror |
 | Sign-in redirects to the wrong address | Set `server.root_url` to the address people use |
