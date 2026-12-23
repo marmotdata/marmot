@@ -17,8 +17,8 @@ import (
 
 const (
 	callTimeout = 30 * time.Second
-	// agentTimeout is longer than the time Proxmox itself gives a guest's agent, and toolTimeout leaves a tool time to answer without the part that hangs.
-	agentTimeout = 8 * time.Second
+	// agentTimeout is longer than the 8 seconds Proxmox itself gives a guest's agent, and toolTimeout leaves a tool time to answer without the part that hangs.
+	agentTimeout = 10 * time.Second
 	toolTimeout  = 12 * time.Second
 	// maxAnswer bounds one JSON answer, so a wrong address cannot fill the memory.
 	maxAnswer = 64 << 20

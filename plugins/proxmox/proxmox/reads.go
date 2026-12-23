@@ -44,9 +44,10 @@ type guestStatus struct {
 	Addresses     []string `json:"addresses,omitempty"`
 	Disks         []string `json:"disks,omitempty"`
 	// Snapshots is null when they could not be read, which is not the same as none.
-	Snapshots     []snapshotAnswer `json:"snapshots"`
-	InBackupJob   *bool            `json:"in_backup_job,omitempty"`
-	LastBackupRun *backupRun       `json:"last_backup_run,omitempty"`
+	Snapshots   []snapshotAnswer `json:"snapshots"`
+	InBackupJob *bool            `json:"in_backup_job,omitempty"`
+	// BackupRuns is the newest run for this guest alone and the newest for several, and null when they could not be read.
+	BackupRuns []backupRun `json:"last_backup_runs"`
 	// NotRead names what could not be read, so that its absence is not taken for an answer.
 	NotRead []string `json:"not_read,omitempty"`
 }
@@ -157,8 +158,8 @@ func (c *client) guestStatus(ctx context.Context, home *cluster, g *resource) (a
 			return unread(err, "backup jobs")
 		},
 		func() string {
-			run, err := c.lastBackupRun(ctx, g)
-			out.LastBackupRun = run
+			runs, err := c.lastBackupRuns(ctx, g)
+			out.BackupRuns = runs
 			return unread(err, "backup runs")
 		},
 	)
@@ -168,8 +169,11 @@ func (c *client) guestStatus(ctx context.Context, home *cluster, g *resource) (a
 	if out.InBackupJob != nil && !*out.InBackupJob && !out.Template {
 		summary += ", in no backup job"
 	}
-	if run := out.LastBackupRun; run != nil {
-		summary += fmt.Sprintf(", last backup run of %s at %s %s", run.Covers, run.At, run.Result)
+	if out.BackupRuns != nil && len(out.BackupRuns) == 0 {
+		summary += ", no backup run found on this node"
+	}
+	for _, run := range out.BackupRuns {
+		summary += fmt.Sprintf(", last backup run at %s %s (%s)", run.At, run.Result, run.Covers)
 	}
 	summary = summaryOf(summary, out.NotRead)
 	out.NotRead = append(out.NotRead, "the backups themselves, which Proxmox doesn't show to a token that only reads")
@@ -222,27 +226,22 @@ func (t *task) result() (result, problem string) {
 	return "failed", taskProblem(t.Status)
 }
 
-// lastBackupRun finds the newest backup task on the guest's node that was for this guest or for several. Proxmox names the guest only in a task for one.
-func (c *client) lastBackupRun(ctx context.Context, g *resource) (*backupRun, error) {
+// lastBackupRuns finds the newest backup task on the guest's node for this guest alone and the newest for several. Proxmox names the guest only in a task for one, so neither can stand for the other.
+func (c *client) lastBackupRuns(ctx context.Context, g *resource) ([]backupRun, error) {
 	var list []task
 	if err := c.get(ctx, path("nodes", g.Node, "tasks"), url.Values{"typefilter": {"vzdump"}, "limit": {strconv.Itoa(maxTasks)}}, &list); err != nil {
 		return nil, err
 	}
-	var last *task
-	for i := range list {
-		if t := &list[i]; (t.ID == g.id() || t.ID == "") && (last == nil || t.Start > last.Start) {
-			last = t
+	slices.SortStableFunc(list, func(a, b task) int { return cmp.Compare(b.Start, a.Start) })
+	runs := []backupRun{}
+	for _, kind := range []struct{ id, covers string }{{g.id(), "this guest"}, {"", "several guests, which may not include this one"}} {
+		if i := slices.IndexFunc(list, func(t task) bool { return t.ID == kind.id }); i >= 0 {
+			run := backupRun{At: when(list[i].Start), Covers: kind.covers}
+			run.Result, run.Problem = list[i].result()
+			runs = append(runs, run)
 		}
 	}
-	if last == nil {
-		return nil, nil
-	}
-	run := &backupRun{At: when(last.Start), Covers: "this guest"}
-	if last.ID == "" {
-		run.Covers = "several guests, which may not include this one"
-	}
-	run.Result, run.Problem = last.result()
-	return run, nil
+	return runs, nil
 }
 
 type nodesStatus struct {
@@ -349,6 +348,9 @@ func (c *client) nodeAnswer(ctx context.Context, n *nodeAnswer) []string {
 		func() string {
 			var storages []nodeStorage
 			err := c.get(ctx, path("nodes", n.Node, "storage"), url.Values{"enabled": {"1"}}, &storages)
+			if err != nil {
+				return unread(err, "storages")
+			}
 			slices.SortFunc(storages, func(a, b nodeStorage) int { return strings.Compare(a.Storage, b.Storage) })
 			for _, s := range storages {
 				a := storageAnswer{Storage: s.Storage, Type: s.Type, Active: bool(s.Active), Shared: bool(s.Shared), Used: int64(s.Used), Total: int64(s.Total), UsedPercent: percent(float64(s.Used), float64(s.Total))}
@@ -360,7 +362,7 @@ func (c *client) nodeAnswer(ctx context.Context, n *nodeAnswer) []string {
 					note(&storage, "the storage %s is %.0f%% full", a.Storage, a.UsedPercent)
 				}
 			}
-			return unread(err, "storages")
+			return ""
 		},
 		func() string {
 			// The serial number of a disk is not decoded: nobody needs it to know that a disk fails.
@@ -372,13 +374,16 @@ func (c *client) nodeAnswer(ctx context.Context, n *nodeAnswer) []string {
 				Used   string `json:"used"`
 			}
 			err := c.get(ctx, path("nodes", n.Node, "disks", "list"), nil, &disks)
+			if err != nil {
+				return unread(err, "disks")
+			}
 			for _, d := range disks {
 				n.Disks = append(n.Disks, diskAnswer{Device: d.Path, Model: strings.TrimSpace(d.Model), Size: int64(d.Size), Health: d.Health, UsedBy: d.Used})
 				if !slices.Contains([]string{"", "PASSED", "OK", "UNKNOWN"}, strings.ToUpper(d.Health)) {
 					note(&disk, "the disk %s reports %s", d.Path, d.Health)
 				}
 			}
-			return unread(err, "disks")
+			return ""
 		},
 		func() string {
 			var pools []struct {
@@ -386,13 +391,16 @@ func (c *client) nodeAnswer(ctx context.Context, n *nodeAnswer) []string {
 				Health string `json:"health"`
 			}
 			err := c.get(ctx, path("nodes", n.Node, "disks", "zfs"), nil, &pools)
+			if err != nil {
+				return unread(err, "ZFS pools")
+			}
 			for _, p := range pools {
 				n.Pools = append(n.Pools, poolAnswer{Pool: p.Name, Health: p.Health})
 				if p.Health != "ONLINE" {
 					note(&pool, "the ZFS pool %s is %s", p.Name, p.Health)
 				}
 			}
-			return unread(err, "ZFS pools")
+			return ""
 		},
 		func() string {
 			var updates []struct{}
@@ -469,7 +477,12 @@ func (c *client) recentTasks(ctx context.Context, home *cluster, hours int) (any
 			if !home.online[node] {
 				return node + ", which is down"
 			}
-			return unread(c.get(ctx, path("nodes", node, "tasks"), url.Values{"errors": {"1"}, "since": {since}, "limit": {strconv.Itoa(maxTasks)}}, &lists[i]), node)
+			var list []task
+			err := c.get(ctx, path("nodes", node, "tasks"), url.Values{"errors": {"1"}, "since": {since}, "limit": {strconv.Itoa(maxTasks)}}, &list)
+			if err == nil {
+				lists[i] = list
+			}
+			return unread(err, node)
 		}
 	}
 	out.NotRead = readAll(reads...)

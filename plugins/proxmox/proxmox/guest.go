@@ -188,7 +188,7 @@ func (c *client) inside(ctx context.Context, g *resource, conf *guestConfig, may
 			return out, nil
 		}
 		var list []networkInterface
-		answered, _, err := c.ask(ctx, path("nodes", g.Node, g.Type, g.id(), "interfaces"), &list)
+		answered, _, err := unlessSilent(c.get(ctx, path("nodes", g.Node, g.Type, g.id(), "interfaces"), nil, &list))
 		if answered {
 			out.addresses = ownAddresses(list, conf.macs)
 		}
@@ -222,18 +222,26 @@ func (c *client) inside(ctx context.Context, g *resource, conf *guestConfig, may
 	return out, err
 }
 
-// ask reads what only the guest itself knows. A guest that is starting or whose agent isn't installed has nothing to say, which Proxmox answers with a 500, and a token may be kept from asking. Any other failure is a failed read of Proxmox.
+// ask asks the agent of a virtual machine. One that hangs is as silent as one that isn't installed.
 func (c *client) ask(ctx context.Context, path string, out any) (answered, refused bool, err error) {
 	short := *c
 	short.timeout = min(c.timeout, agentTimeout)
 	err = short.get(ctx, path, nil, out)
+	if errors.Is(err, errTimeout) && ctx.Err() == nil {
+		return false, false, nil
+	}
+	return unlessSilent(err)
+}
+
+// unlessSilent sorts out what a read of the guest itself came to. A guest that is starting or whose agent isn't installed has nothing to say, which Proxmox answers with a 500, and a token may be kept from asking. Any other failure is a failed read of Proxmox.
+func unlessSilent(err error) (answered, refused bool, _ error) {
 	var e *apiError
 	switch {
 	case err == nil:
 		return true, false, nil
 	case errors.As(err, &e) && e.status == http.StatusForbidden:
 		return false, true, nil
-	case errors.As(err, &e) && e.status == http.StatusInternalServerError, errors.Is(err, errTimeout) && ctx.Err() == nil:
+	case errors.As(err, &e) && e.status == http.StatusInternalServerError:
 		return false, false, nil
 	}
 	return false, false, err

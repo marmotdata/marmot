@@ -28,7 +28,7 @@ If your Docker pipeline has a host name or zone of its own, the names have to ma
 
 ## What Marmot leaves out
 
-Marmot doesn't keep or show the notes on guests, snapshots and backups, cloud-init users, passwords and keys, or the environment and start command of a container. Proxmox shows backups only to a token that may also make them, so Marmot can't tell you when a guest was last backed up. It reads whether a backup job covers the guest and how the last backup run on its node ended.
+Marmot doesn't keep or show the notes on guests, snapshots and backups, cloud-init users, passwords and keys, or the environment and start command of a container. Proxmox shows backups only to a token that may also make them, so Marmot can't tell you when a guest was last backed up. It reads whether a backup job covers the guest and how the last backup runs on its node ended.
 
 When a task failed, Marmot gives the kind of problem and not Proxmox's own text, because that text can repeat settings.
 
@@ -42,7 +42,7 @@ A run fails while a node of the cluster is down, or while Proxmox doesn't know w
 
 A guest is named after the cluster and its number, so it stays the same asset when it is renamed or moves to another node. If Proxmox gives the number of a removed machine to a new one of the same kind, that also stays the same asset. A node that is alone gives its own name in place of the cluster's. When you later make a cluster of it, set **Name in the catalog** to the old name to keep the guests' assets.
 
-Two separate servers whose nodes have the same name, such as `pve`, would share their assets. Give each its own **Zone** or **Name in the catalog**.
+Two separate servers whose nodes have the same name, such as `pve`, would share their assets. Give each its own **Zone**.
 
 On LVM-thin storage Proxmox doesn't record which template a linked clone came from, so that link is missing there.
 

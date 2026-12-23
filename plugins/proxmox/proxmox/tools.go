@@ -38,7 +38,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 	}
 	return []pluginsdk.ToolSpec{
 		read(toolGuest, "Read a guest's status",
-			"Returns whether a virtual machine or container runs and on which node, its processor and memory use, its snapshots, whether a backup job covers it, how the last backup run on its node ended, and whether its guest agent answers. The backups themselves can't be seen with a token that only reads. Notes and cloud-init settings are never returned.", kindGuest,
+			"Returns whether a virtual machine or container runs and on which node, its processor and memory use, its snapshots, whether a backup job covers it, how the last backup runs on its node ended, and whether its guest agent answers. The backups themselves can't be seen with a token that only reads. Notes and cloud-init settings are never returned.", kindGuest,
 			pluginsdk.ToolParam{Name: "name", Description: "Number or name of the virtual machine or container. Use the number when two have the same name", Type: pluginsdk.ParamString, Required: true, MaxLength: 255}),
 		read(toolNode, "Read the nodes' status",
 			"Returns whether each node is up, its load, memory and root disk, how full its storages are, the health of its disks and ZFS pools, and how many updates wait, with a list of what looks wrong. Use it first when something in Proxmox seems broken.", kindNode,
