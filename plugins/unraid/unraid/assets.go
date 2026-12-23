@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -29,24 +28,33 @@ const (
 	edgeDependsOn = "DEPENDS_ON"
 )
 
-// notRead decides what a run does about the parts Unraid gave no answer for. It is the one place for that: a run has no way yet to say that a part is unknown, and what a successful run leaves out is removed from the catalog, so the run fails and nothing is removed.
-func notRead(s *server) error {
-	var says, parts []string
-	advice := "Run it again once the array is started"
-	for _, g := range s.gaps {
-		// The shares are a gap too when they depend on it.
+// holds is the type of the assets in each part.
+var holds = map[part]string{partDisks: typeDisk, partShares: typeShare, partContainers: typeContainer, partVMs: typeVM}
+
+// notRead names the parts Unraid gave no answer for, so that Marmot keeps what it knew of them and warns.
+func (d *discovery) notRead() {
+	for _, g := range d.server.gaps {
+		// The state of the array is no asset. The shares are a gap too when they depend on it.
 		if g.part == partState {
 			continue
 		}
-		if g.array == "" {
-			advice = "Mend that in Unraid"
-		}
-		says, parts = append(says, g.String()), append(parts, string(g.part))
+		reason := g.String()
+		d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Under: d.serverMRN(), Type: holds[g.part], Reason: strings.ToUpper(reason[:1]) + reason[1:] + ". " + g.advice()})
 	}
-	if len(says) == 0 {
-		return nil
+}
+
+// advice says what a person can do about a gap.
+func (g gap) advice() string {
+	leaveOut := "add " + string(g.part) + " to the parts to leave out in the advanced settings."
+	switch {
+	case g.array != "":
+		return "Marmot reads them again once the array is started."
+	case g.why == denied:
+		return "Give the key that right in Unraid, or " + leaveOut
+	case g.why == off:
+		return "If you don't use it, " + leaveOut
 	}
-	return errors.New(strings.Join(says, ", and ") + ". " + advice + ", or add " + strings.Join(parts, " and ") + " to the parts to leave out in the advanced settings. The catalog keeps what it knew")
+	return "If this stays so, " + leaveOut
 }
 
 // discovery builds the assets of one server.
@@ -63,11 +71,9 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	if err := notRead(s); err != nil {
-		return nil, err
-	}
 	d := &discovery{config: config, server: s, known: map[string]string{}}
 	d.build()
+	d.notRead()
 	return &d.result, nil
 }
 
@@ -116,7 +122,7 @@ func (d *discovery) build() {
 		d.add(typeVM, provider, v.Name, mrn, VMFields{State: vmWords(v.State)})
 		d.link(home, mrn, edgeContains)
 	}
-	if !s.has(partContainers) {
+	if s.left[partContainers] {
 		return
 	}
 	// The Docker plugin describes the machine as a Docker host. The link alone is sent, so nothing appears without that plugin.

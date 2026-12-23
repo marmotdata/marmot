@@ -1,7 +1,9 @@
 package unraid
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -178,39 +180,52 @@ func TestContainerStates(t *testing.T) {
 	}
 }
 
-// A part Unraid gives no answer for fails the run, is named, and says what to do.
+// A part Unraid gives no answer for is named with what to do, and nothing of it is sent, so that Marmot keeps what it knew.
 func TestPartsNotRead(t *testing.T) {
 	stopped := func(f *fakeUnraid) { f.array()["state"] = "STOPPED" }
 	for name, tc := range map[string]struct {
 		change func(*fakeUnraid)
-		says   []string
+		// says holds a piece of the reason for each asset type that wasn't read.
+		says map[string]string
 	}{
-		"no right to shares":     {func(f *fakeUnraid) { f.refuse[partShares] = denies }, []string{"the key may not read the shares", "right to read SHARE", "add shares to"}},
-		"no right to containers": {func(f *fakeUnraid) { f.refuse[partContainers] = denies }, []string{"the key may not read the containers", "right to read DOCKER"}},
-		"no right to two":        {func(f *fakeUnraid) { f.refuse[partVMs], f.refuse[partDisks] = denies, denies }, []string{"read VMS", "read ARRAY", "add disks and vms to"}},
+		"no right to shares":     {func(f *fakeUnraid) { f.refuse[partShares] = denies }, map[string]string{"Share": "The key may not read the shares, which needs the right to read SHARE. Give the key that right in Unraid, or add shares to the parts to leave out in the advanced settings."}},
+		"no right to containers": {func(f *fakeUnraid) { f.refuse[partContainers] = denies }, map[string]string{"Container": "The key may not read the containers, which needs the right to read DOCKER. Give the key that right"}},
+		"no right to two":        {func(f *fakeUnraid) { f.refuse[partVMs], f.refuse[partDisks] = denies, denies }, map[string]string{"Virtual Machine": "read VMS. ", "Disk": "read ARRAY. "}},
 		"Docker off": {func(f *fakeUnraid) {
 			f.refuse[partContainers] = [2]string{"INTERNAL_SERVER_ERROR", "Docker socket unavailable."}
-		}, []string{"Docker isn't running"}},
+		}, map[string]string{"Container": "The containers can't be read, because Docker isn't running on the server. If you don't use it, add containers to the parts to leave out in the advanced settings."}},
 		"VM Manager off": {func(f *fakeUnraid) {
 			f.refuse[partVMs] = [2]string{"INTERNAL_SERVER_ERROR", "Failed to retrieve VM domains: VMs are not available"}
-		}, []string{"VM Manager isn't running", "add vms to"}},
-		"an error":               {func(f *fakeUnraid) { f.refuse[partShares] = [2]string{"INTERNAL_SERVER_ERROR", canary} }, []string{"the shares can't be read, because Unraid answered with an error"}},
-		"array stopped":          {stopped, []string{"the shares can't be read while the array is stopped"}},
-		"array starting":         {func(f *fakeUnraid) { f.vars()["fsState"], f.data["shares"] = "Starting", []obj{} }, []string{"the shares can't be read while the array is starting. Run it again once the array is started, or add shares to"}},
-		"maintenance":            {func(f *fakeUnraid) { f.vars()["startMode"] = "Maintenance" }, []string{"while the array is in maintenance mode"}},
-		"no right to the state":  {func(f *fakeUnraid) { f.refuse[partState] = denies }, []string{"the list of shares isn't certain, because the key may not read the state of the array, which needs the right to read VARS. Mend that in Unraid", "add shares to"}},
-		"an older API":           {func(f *fakeUnraid) { f.without("autoStart") }, []string{"needs version 7.2 or later"}},
-		"no list of containers":  {func(f *fakeUnraid) { f.data["docker"].(obj)["containers"] = nil }, []string{"the containers can't be read"}},
-		"no list of VMs":         {func(f *fakeUnraid) { f.data["vms"].(obj)["domains"] = nil }, []string{"the virtual machines can't be read"}},
-		"a share without a name": {func(f *fakeUnraid) { f.data["shares"].([]obj)[0]["name"] = nil }, []string{"the shares can't be read"}},
+		}, map[string]string{"Virtual Machine": "The virtual machines can't be read, because VM Manager isn't running on the server. If you don't use it, add vms to the parts to leave out in the advanced settings."}},
+		"an error":       {func(f *fakeUnraid) { f.refuse[partShares] = [2]string{"INTERNAL_SERVER_ERROR", canary} }, map[string]string{"Share": "The shares can't be read, because Unraid answered with an error. If this stays so, add shares to"}},
+		"array stopped":  {stopped, map[string]string{"Share": "The shares can't be read while the array is stopped. Marmot reads them again once the array is started."}},
+		"array starting": {func(f *fakeUnraid) { f.vars()["fsState"], f.data["shares"] = "Starting", []obj{} }, map[string]string{"Share": "while the array is starting. Marmot reads them again once"}},
+		"maintenance":    {func(f *fakeUnraid) { f.vars()["startMode"] = "Maintenance" }, map[string]string{"Share": "while the array is in maintenance mode."}},
+		"stopped and Docker off": {func(f *fakeUnraid) {
+			stopped(f)
+			f.refuse[partContainers] = [2]string{"INTERNAL_SERVER_ERROR", "Docker socket unavailable."}
+		}, map[string]string{"Share": "once the array is started.", "Container": "Docker isn't running"}},
+		"no right to the state":  {func(f *fakeUnraid) { f.refuse[partState] = denies }, map[string]string{"Share": "The list of shares isn't certain, because the key may not read the state of the array, which needs the right to read VARS. Give the key that right in Unraid, or add shares to"}},
+		"an older API":           {func(f *fakeUnraid) { f.without("autoStart") }, map[string]string{"Container": "needs version 7.2 or later. "}},
+		"no list of containers":  {func(f *fakeUnraid) { f.data["docker"].(obj)["containers"] = nil }, map[string]string{"Container": "The containers can't be read"}},
+		"no list of VMs":         {func(f *fakeUnraid) { f.data["vms"].(obj)["domains"] = nil }, map[string]string{"Virtual Machine": "The virtual machines can't be read"}},
+		"a share without a name": {func(f *fakeUnraid) { f.data["shares"].([]obj)[0]["name"] = nil }, map[string]string{"Share": "The shares can't be read"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := home(t)
 			tc.change(f)
-			says := fails(t, f)
-			for _, s := range append(tc.says, "The catalog keeps what it knew") {
-				assert.Contains(t, says, s)
+			res := discoverFake(t, f)
+			assert.Len(t, res.NotRead, len(tc.says))
+			for _, part := range res.NotRead {
+				assert.Equal(t, "mrn://asset/server/unraid/tower", part.Under)
+				require.Contains(t, tc.says, part.Type)
+				assert.Contains(t, part.Reason, tc.says[part.Type])
 			}
+			for _, a := range res.Assets {
+				assert.NotContains(t, tc.says, a.Type, *a.MRN)
+			}
+			// The machine is still there while Docker is off.
+			assert.Contains(t, edges(res), "Server Tower CONTAINS elsewhere mrn://asset/host/docker/tower")
 		})
 	}
 }
@@ -230,11 +245,15 @@ func TestLeaveOut(t *testing.T) {
 	f.data["shares"] = []obj{}
 	assert.NotContains(t, byName(t, discoverFake(t, f)), "Share media")
 	f.vars()["fsState"] = "Stopping"
-	assert.Contains(t, fails(t, f, obj{"leave_out": []string{"disks"}}), "while the array is stopping")
+	res = discoverFake(t, f, obj{"leave_out": []string{"disks"}})
+	require.Len(t, res.NotRead, 1)
+	assert.Contains(t, res.NotRead[0].Reason, "while the array is stopping")
 
 	// Without the shares the state is only a detail.
 	f.refuse[partState] = denies
-	assert.NotContains(t, byName(t, discoverFake(t, f, obj{"leave_out": []string{"shares"}}))["Server Tower"].Metadata, "array_state")
+	res = discoverFake(t, f, obj{"leave_out": []string{"shares"}})
+	assert.Empty(t, res.NotRead)
+	assert.NotContains(t, byName(t, res)["Server Tower"].Metadata, "array_state")
 }
 
 // Before 7.2.5 Unraid doesn't tell about updates, and everything else is there.
@@ -303,13 +322,21 @@ func TestCertificate(t *testing.T) {
 	var heard int
 	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { heard++; f.serve(w, r) }))
 	t.Cleanup(s.Close)
-	print := fingerprintOf(s.Certificate())
+	sum := sha256.Sum256(s.Certificate().Raw)
+	print := strings.ReplaceAll(fmt.Sprintf("% X", sum[:]), " ", ":")
 	try := func(fingerprint string) error {
 		_, err := (&Source{}).Discover(t.Context(), pluginsdk.RawConfig{"host": s.URL, "api_key": key, "certificate_fingerprint": fingerprint})
 		return err
 	}
-	assert.ErrorContains(t, try(""), print)
+	// A host offers to trust the fingerprint in this error.
+	var untrusted *pluginsdk.CertificateError
+	require.ErrorAs(t, try(""), &untrusted)
+	assert.Equal(t, print, untrusted.Fingerprint)
+	assert.False(t, untrusted.Changed)
+	assert.ErrorContains(t, untrusted, "_unraid_bundle.pem")
 	err := try(strings.Repeat("ab", 32))
+	require.ErrorAs(t, err, &untrusted)
+	assert.True(t, untrusted.Changed)
 	assert.ErrorContains(t, err, "not the one you trusted")
 	assert.ErrorContains(t, err, print)
 	assert.Zero(t, heard)
@@ -375,6 +402,15 @@ func TestBuiltBinary(t *testing.T) {
 	res, err := bin.Discover(t.Context(), home(t).config())
 	require.NoError(t, err)
 	assert.Len(t, res.Assets, 15)
+
+	// A Marmot that can't keep an unread part gets an error, so that it removes nothing.
+	f := home(t)
+	f.refuse[partVMs] = denies
+	_, err = bin.Discover(t.Context(), f.config())
+	assert.ErrorContains(t, err, "read VMS")
+	res, err = bin.Discover(pluginsdk.AcceptNotRead(t.Context()), f.config())
+	require.NoError(t, err)
+	assert.Len(t, res.NotRead, 1)
 }
 
 // The link in the README asks for exactly what the plugin reads. Unraid's page drops a scope whose action isn't one of its own, such as read_any, without saying so.

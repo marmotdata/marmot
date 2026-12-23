@@ -76,19 +76,22 @@ var (
 	errForm    = errors.New("this version of Unraid answers in a form the plugin doesn't know")
 )
 
+// certificateWhere says where a person finds the fingerprint on the server itself.
+const certificateWhere = "the one this command shows in Unraid's terminal: for f in /boot/config/ssl/certs/*_unraid_bundle.pem; do openssl x509 -noout -fingerprint -sha256 -in \"$f\"; done"
+
 // client asks Unraid's API. It has no way to send anything but the questions above.
 type client struct {
 	http *http.Client
 	base string
 	key  string
 	// trust checks the server's certificate.
-	trust certificateTrust
+	trust pluginsdk.CertificateTrust
 }
 
 func newClient(ctx context.Context, c *Config) *client {
-	trust := certificateTrust{fingerprint: c.Fingerprint}
+	trust := pluginsdk.CertificateTrust{Product: provider, Where: certificateWhere, Fingerprint: c.Fingerprint}
 	transport := pluginsdk.HTTPTransport(ctx)
-	transport.TLSClientConfig = trust.tlsConfig()
+	transport.TLSClientConfig = trust.TLSConfig()
 	// The server is reached directly, or the key would also cross a proxy.
 	transport.Proxy = nil
 	return &client{base: c.Host, key: c.Key, trust: trust, http: &http.Client{
@@ -211,7 +214,7 @@ func (c *client) unreachable(ctx context.Context, err error) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return ctx.Err()
 	}
-	if explained := c.trust.explain(err); explained != err { //nolint:errorlint // the same error comes back when it is not about a certificate
+	if explained := c.trust.Explain(err); explained != err { //nolint:errorlint // the same error comes back when it is not about a certificate
 		return explained
 	}
 	var timeout net.Error

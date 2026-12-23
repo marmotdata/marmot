@@ -237,7 +237,8 @@ func (s *server) arrayWords() string {
 		words, onlyPools = stateWords(s.array.State), len(s.array.Parities)+len(s.array.Data) == 0
 	}
 	if s.facts == nil {
-		if words == started {
+		// STARTED comes too early, and a server with only pools may say STOPPED all the time.
+		if words == started || onlyPools {
 			return diskUnknown
 		}
 		return words

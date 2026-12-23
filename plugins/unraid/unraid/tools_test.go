@@ -138,6 +138,13 @@ func TestArrayStatus(t *testing.T) {
 	run(t, f, toolArray, nil, &out)
 	assert.Equal(t, "unknown", out.State)
 	assert.Empty(t, out.Problems)
+	was := f.array()["disks"]
+	f.array()["parities"], f.array()["disks"], f.array()["state"] = []obj{}, []obj{}, "STOPPED"
+	run(t, f, toolArray, nil, &out)
+	assert.Equal(t, "unknown", out.State)
+	f.array()["disks"] = was
+	run(t, f, toolArray, nil, &out)
+	assert.Equal(t, "stopped", out.State)
 
 	f.refuse[partDisks] = denies
 	assert.Equal(t, codes.FailedPrecondition, status.Code(refused(t, f, toolArray, nil)))

@@ -22,7 +22,9 @@ Enter the address as your browser shows it. With `http` the key crosses your net
 
 ## When a part can't be read
 
-A run fails and names the part when the key may not read it, when Docker or VM Manager is off, or when the array isn't started. The catalog keeps what it knew. If you don't use virtual machines, for example, add `vms` to the parts to leave out in the advanced settings. That takes the part out of the catalog.
+A run warns and names the part when the key may not read it, when Docker or VM Manager is off, or when the array isn't started. The catalog keeps what it knew about that part, and everything else is brought up to date. If you don't use virtual machines, for example, add `vms` to the parts to leave out in the advanced settings. That ends the warning and takes the part out of the catalog.
+
+An older Marmot can't keep a part. There the run fails with the same reasons, and nothing is removed.
 
 ## Containers and the Docker plugin
 

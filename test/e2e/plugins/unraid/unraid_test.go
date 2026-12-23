@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package unraid runs the unraid plugin through Marmot against a fake of Unraid's API that this test serves from fixture/server.json. It checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a service that is off fails the run and removes nothing, that a part left out isn't needed, that the server is linked to its Docker host once that exists, that a removed container goes and that the tools answer.
+// Package unraid runs the unraid plugin through Marmot against a fake of Unraid's API that this test serves from fixture/server.json. It checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a run warns about a service that is off and keeps what was known of it, that a part left out isn't needed, that the server is linked to its Docker host once that exists, that a removed container goes and that the tools answer.
 package unraid
 
 import (
@@ -38,8 +38,8 @@ type fake struct {
 	*httptest.Server
 	mu   sync.Mutex
 	data map[string]json.RawMessage
-	// off is the question whose service isn't running.
-	off string
+	// off are the questions whose service isn't running.
+	off []string
 }
 
 func serve(t *testing.T) *fake {
@@ -63,7 +63,7 @@ func serve(t *testing.T) *fake {
 		switch {
 		case r.Header.Get("x-api-key") != key:
 			_, _ = w.Write([]byte(`{"data":null,"errors":[{"message":"API key validation failed","extensions":{"code":"UNAUTHENTICATED"}}]}`))
-		case m[1] == f.off:
+		case slices.Contains(f.off, m[1]):
 			_, _ = w.Write([]byte(`{"data":null,"errors":[{"message":"Failed to retrieve VM domains: VMs are not available","path":["` + canary + `"]}]}`))
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": f.data[m[1]]})
@@ -85,10 +85,10 @@ func (f *fake) load(t testing.TB, file string) {
 	maps.Copy(f.data, more)
 }
 
-func (f *fake) turnOff(question string) {
+func (f *fake) turnOff(questions ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.off = question
+	f.off = questions
 }
 
 func TestUnraid(t *testing.T) {
@@ -127,20 +127,39 @@ func TestUnraid(t *testing.T) {
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
 	t.Run("ServiceOff", func(t *testing.T) {
-		f.turnOff("MarmotVMs")
-		defer f.turnOff("")
-		run := c.RunPipeline(t, p.ID, 2*time.Minute)
-		if run.Status != "failed" || run.AssetsDeleted != 0 || run.ErrorMessage == nil || !strings.Contains(*run.ErrorMessage, "VM Manager isn't running") || strings.Contains(*run.ErrorMessage, canary) {
-			t.Errorf("a run while VM Manager is off ended %s, removed %d and said %v", run.Status, run.AssetsDeleted, run.ErrorMessage)
+		defer f.turnOff()
+		for _, tc := range []struct {
+			off  []string
+			says []string
+		}{
+			{[]string{"MarmotVMs"}, []string{"VM Manager isn't running"}},
+			{[]string{"MarmotShares", "MarmotContainers"}, []string{"The shares can't be read", "The containers can't be read"}},
+		} {
+			f.turnOff(tc.off...)
+			run := c.RunPipeline(t, p.ID, 2*time.Minute)
+			harness.RequireSucceeded(t, run)
+			said := strings.Join(run.Warnings, "\n")
+			for _, s := range tc.says {
+				if !strings.Contains(said, s) {
+					t.Errorf("a run with %v off warned %q, want %q in it", tc.off, said, s)
+				}
+			}
+			if run.AssetsCreated != 0 || run.AssetsDeleted != 0 || strings.Contains(said, canary) {
+				t.Errorf("a run with %v off created %d and removed %d and warned %q", tc.off, run.AssetsCreated, run.AssetsDeleted, said)
+			}
+			harness.AssertCatalog(t, c, want)
 		}
-		harness.AssertCatalog(t, c, want)
 
+		f.turnOff("MarmotVMs")
 		less := maps.Clone(config)
 		less["leave_out"], less["zone"] = []string{"vms"}, zone+"-less"
 		q := c.CreatePipeline(t, harness.UniqueName("e2e-unraid-less"), "unraid", less)
 		defer c.DeletePipeline(t, q.ID)
 		without := c.RunPipeline(t, q.ID, 2*time.Minute)
 		harness.RequireSucceeded(t, without)
+		if len(without.Warnings) != 0 {
+			t.Errorf("a run that leaves virtual machines out warned %q", without.Warnings)
+		}
 		if without.AssetsCreated != len(want.Assets)-1 {
 			t.Errorf("a run that leaves virtual machines out created %d assets, want %d", without.AssetsCreated, len(want.Assets)-1)
 		}

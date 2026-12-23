@@ -21,7 +21,7 @@ type Config struct {
 	Key         string `json:"api_key" label:"API key" description:"API key that may read INFO, ARRAY, SHARE, DOCKER, VMS and VARS. The plugin's documentation has a link that opens Unraid with these filled in." validate:"required" sensitive:"true"`
 	Fingerprint string `json:"certificate_fingerprint,omitempty" label:"Certificate fingerprint" description:"SHA-256 fingerprint of the certificate to trust, for an address that starts with https. Leave it empty at first: if Marmot can't check the certificate, the connection test shows the fingerprint to compare and paste here."`
 
-	LeaveOut   []string `json:"leave_out,omitempty" group:"Advanced" label:"Parts to leave out" description:"Parts that Marmot doesn't read: disks, shares, containers or vms. A run fails when a part that isn't left out can't be read, such as when Docker or VM Manager is off, so that the catalog keeps what it knows about it. Leaving a part out takes it out of the catalog."`
+	LeaveOut   []string `json:"leave_out,omitempty" group:"Advanced" label:"Parts to leave out" description:"Parts that Marmot doesn't read: disks, shares, containers or vms. A run warns about a part that isn't left out and can't be read, such as when Docker or VM Manager is off, and the catalog keeps what it knows about it. Leaving a part out takes it out of the catalog."`
 	DockerZone string   `json:"docker_zone,omitempty" group:"Advanced" label:"Zone of your Docker pipeline" description:"Zone set in the Docker pipeline that reads the same server, so that both describe the same containers. Leave empty if it is the same as here, and write - if it has none."`
 }
 
@@ -87,8 +87,8 @@ func parseConfig(raw pluginsdk.RawConfig) (*Config, error) {
 		return nil, invalid("api_key", "this doesn't look like an Unraid API key. Copy the whole key and nothing else")
 	}
 	if config.Fingerprint != "" {
-		if config.Fingerprint, err = parseFingerprint(config.Fingerprint); err != nil {
-			return nil, invalid("certificate_fingerprint", err.Error())
+		if config.Fingerprint, err = pluginsdk.ParseFingerprint(config.Fingerprint); err != nil {
+			return nil, invalid(pluginsdk.CertificateFingerprintField, err.Error())
 		}
 	}
 	for i, name := range config.LeaveOut {
@@ -114,7 +114,7 @@ func (c *Config) parseHost() error {
 	case u.User != nil:
 		return invalid("host", "leave the user and password out of the address: Marmot signs in with the API key")
 	case u.Scheme == "http" && c.Fingerprint != "":
-		return invalid("certificate_fingerprint", "an address that starts with http has no certificate to check. Use https, or leave the fingerprint empty")
+		return invalid(pluginsdk.CertificateFingerprintField, "an address that starts with http has no certificate to check. Use https, or leave the fingerprint empty")
 	}
 	c.Host = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 	return nil
