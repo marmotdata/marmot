@@ -114,6 +114,8 @@ test('characters nobody would see are written out, and ordinary text is left alo
 	assert.equal(visible('pay\u200Broll'), 'pay[U+200B]roll');
 	assert.equal(visible('a\u202Eb'), 'a[U+202E]b');
 	assert.equal(visible('\u{E0041}'), '[U+E0041]');
+	assert.equal(visible('a\u200D\u200C\uFE01b'), 'a\u200D[U+200C][U+FE01]b');
+	assert.equal(visible('\u2764\uFE0F\u200D\u{1F525}'), '\u2764\uFE0F\u200D\u{1F525}');
 	for (const plain of ['naïve café', 'می‌خواهم', '👩‍💻 ❤️', 'orders\nnext']) {
 		assert.equal(visible(plain), plain);
 	}

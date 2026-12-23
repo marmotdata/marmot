@@ -337,15 +337,20 @@ func unseen(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
 
+func joins(r rune) bool { return r == '\u200c' || r == '\u200d' || r >= 0xFE00 && r <= 0xFE0F }
+
 // visibly writes text a person reads before they approve it as it is, with the characters nobody would see written out, such as [U+200B].
 func visibly(v string) string {
 	var b strings.Builder
+	var last rune
 	for _, r := range strings.ReplaceAll(v, "\r\n", "\n") {
-		if unseen(r) {
+		// Words and emoji have one joiner or selector at a time, or a joiner after the emoji selector, and a run of them says something else
+		if unseen(r) || joins(r) && joins(last) && !(last == '\ufe0f' && r == '\u200d') {
 			fmt.Fprintf(&b, "[U+%04X]", r)
-			continue
+		} else {
+			b.WriteRune(r)
 		}
-		b.WriteRune(r)
+		last = r
 	}
 	v = b.String()
 	if !strings.ContainsAny(v, "`\n") && utf8.RuneCountInString(v) <= maxInline {

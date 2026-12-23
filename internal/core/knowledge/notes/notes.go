@@ -136,7 +136,7 @@ func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput
 		return nil, err
 	}
 	if err := s.entries.Check(ctx, k.ID, in.save()); err != nil {
-		return nil, err
+		return nil, callers(err)
 	}
 	var author *string
 	if who.Type() == auth.PrincipalTypeUser {
@@ -201,7 +201,9 @@ func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, o
 	entry, err := s.entries.Save(ctx, made.ID, in.save(), by)
 	if err != nil {
 		// A save that was only not read back is whole, and removing it would leave what it replaced superseded by nothing
-		if saved, rerr := s.entries.Get(ctx, made.ID); rerr == nil && saved.Status != "" {
+		again, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
+		defer cancel()
+		if saved, rerr := s.entries.Get(again, made.ID); rerr == nil && saved.Status != "" {
 			return saved, nil
 		}
 	}

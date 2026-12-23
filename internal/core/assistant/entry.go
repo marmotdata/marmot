@@ -77,7 +77,12 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 	}
 	in.Owners = nil
 	for _, date := range []**string{&in.EffectiveFrom, &in.ReviewBy, &in.Supersedes} {
-		if *date != nil && strings.TrimSpace(**date) == "" {
+		if *date == nil {
+			continue
+		}
+		if v := strings.TrimSpace(**date); v != "" {
+			*date = &v
+		} else {
 			*date = nil
 		}
 	}
