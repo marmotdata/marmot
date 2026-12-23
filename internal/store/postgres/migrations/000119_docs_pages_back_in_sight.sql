@@ -92,6 +92,9 @@ BEGIN
     IF moved + freed + unowned > 0 THEN
         RAISE INFO 'Documentation pages: % moved to the asset or data product they are about, % brought to the top level, % left where they are because what they are about does not exist', moved, freed, unowned;
     END IF;
+    IF moved > 0 THEN
+        RAISE INFO 'If you use Elasticsearch, choose Reindex search under Settings → System to find assets and data products by the pages that moved';
+    END IF;
 END
 $$;
 
