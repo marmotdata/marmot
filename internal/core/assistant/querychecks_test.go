@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The tests read a lending library: loans of tools to members, at branches.
@@ -53,7 +54,12 @@ const none = "\x00"
 
 // readTurnOn is readTurn over other tables.
 func readTurnOn(tables *noteTables, asked string, queries ...ranQuery) (string, *QueryCard) {
-	rows := &turnRows{asked: asked, tables: tables, read: &evidence{}}
+	return readTurnAt(time.Time{}, tables, asked, queries...)
+}
+
+// readTurnAt is readTurnOn for a turn that began at now.
+func readTurnAt(now time.Time, tables *noteTables, asked string, queries ...ranQuery) (string, *QueryCard) {
+	rows := &turnRows{asked: asked, now: now, tables: tables, read: &evidence{}}
 	var note string
 	var card *QueryCard
 	for _, q := range queries {

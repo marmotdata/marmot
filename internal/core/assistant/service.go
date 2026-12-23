@@ -903,7 +903,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	rv.aboutData = rv.aboutData || q != nil && asksForData(q.text, matches)
 	rv.canQuery, rv.mayChange, rv.address = cat.has("query_data"), mayChange(matches, byName), s.address
 	rv.cards = func() []*QueryCard { return rows.cards }
-	rows.asked, rows.read = rv.asked, rv.read
+	rows.asked, rows.read, rows.now = rv.asked, rv.read, s.now()
 	rv.nonce, rv.unread = state.nonce, sync.OnceValue(func() string { return rows.everyTable(ctx, tr) })
 	if rv.withheldBefore {
 		turn.Text = answerWithheld + turn.Text

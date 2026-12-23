@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -361,6 +362,8 @@ type turnRows struct {
 	tables *noteTables
 	// asked is what the person wrote, empty in a turn that carries on after a decision
 	asked string
+	// now is when the turn began
+	now time.Time
 	// read is what the conversation has read
 	read *evidence
 	// values is what the turn's results have shown the columns of its queries to hold (querychecks.go)

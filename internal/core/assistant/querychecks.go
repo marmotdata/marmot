@@ -24,8 +24,8 @@ func (d doubt) kind() string {
 	return kind
 }
 
-// besideOnly reports whether a doubt is told beside the rows alone. A word of the question that no condition names, such as worn, sent 47 answers back on three models and put none of them right.
-func (d doubt) besideOnly() bool { return d.kind() == "kind" }
+// besideOnly reports whether a doubt is told beside the rows alone. A word of the question that no condition names, such as worn, sent 47 answers back on three models and put none of them right. That a table ends early is known beside the rows, and an answer that says so is right.
+func (d doubt) besideOnly() bool { return d.kind() == "kind" || d.kind() == "stale" }
 
 // maxAsksAgain bounds how many answers a turn sends back for the query behind them: once to look at what a column holds, and once to use it.
 const maxAsksAgain = 2
@@ -102,6 +102,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 	r.fixed = append(r.fixed, r.unread(ctx, tr, t.asked)...)
 	r.fixed = append(r.fixed, r.ungrouped(t.asked, rows)...)
 	r.fixed = append(r.fixed, r.unnamed(ctx, tr, t.asked, columns, rows)...)
+	r.fixed = append(r.fixed, r.stale(t.asked, t.now, columns, rows, whole)...)
 	card.reading = r
 	found := card.doubts()
 	// What a look at a column's values shows is wrong with an earlier query is said beside that look

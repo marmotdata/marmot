@@ -175,6 +175,8 @@ type condition struct {
 	op   string // and, or, not, test or unknown
 	kids []*condition
 	test columnTest
+	// words are what an unknown holds
+	words []sqlToken
 }
 
 // columnTest compares a column with values a statement writes out.
@@ -585,7 +587,7 @@ func readCondition(tokens []sqlToken) *condition {
 	if t, ok := readTest(tokens); ok {
 		return &condition{op: "test", test: t}
 	}
-	return &condition{op: "unknown"}
+	return &condition{op: "unknown", words: tokens}
 }
 
 // splitLogic splits a filter at its own ANDs or ORs, leaving a BETWEEN's AND and those inside a CASE where they are.
