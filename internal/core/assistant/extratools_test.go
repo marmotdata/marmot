@@ -320,3 +320,11 @@ func TestADistributionAddsOperationsAndPages(t *testing.T) {
 		t.Errorf("the added operation is not described: %s, %v", index, err)
 	}
 }
+
+func TestAChangeThatStaysSaysThatItMayHaveBeenUndone(t *testing.T) {
+	a := &Action{Stays: true}
+	a.follow(&ActionState{Status: ActionDone, UndoUnknown: true})
+	if !a.UndoUnknown || a.Undo != nil {
+		t.Errorf("action = %+v", a)
+	}
+}

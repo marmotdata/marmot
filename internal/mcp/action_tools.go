@@ -602,6 +602,9 @@ func ChangeState(p *actions.Proposal, now time.Time) string {
 		if p.Result != nil && p.Result.Summary != "" {
 			did = " Its plugin said: " + named(p.Result.Summary) + "."
 		}
+		if p.UndoUnknown() {
+			did += " An undo of it was sent, and nobody can say whether that ran. Look at the target before you speak of it as in place."
+		}
 		return "It ran." + did
 	case actions.StatusUndone:
 		return "It ran and has been undone."

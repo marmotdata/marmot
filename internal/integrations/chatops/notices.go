@@ -380,7 +380,7 @@ func (s *store) openPosts(ctx context.Context) ([]*openPost, error) {
 	return out, rows.Err()
 }
 
-// ReopenUndone has every message that says a change was made edited once more when the change is undone, wherever that was done: in a channel, a conversation or a direct message.
+// ReopenUndone has every message that says a change was made edited once more when the change is undone or may have been, wherever that was done: in a channel, a conversation or a direct message.
 func ReopenUndone(ctx context.Context, db *pgxpool.Pool, now time.Time) error {
 	if _, err := db.Exec(ctx, `
 		WITH undone AS (
@@ -388,9 +388,16 @@ func ReopenUndone(ctx context.Context, db *pgxpool.Pool, now time.Time) error {
 			FROM task_action_proposals p JOIN chat_posts c ON c.kind = 'proposal' AND split_part(c.ref, ' ', 1) = p.id::text
 			WHERE p.status = 'undone' AND p.updated_at > $1 AND c.state = 'done'
 			UNION ALL
+			SELECT * FROM (
+				SELECT c.connection_id, c.channel_id, c.message_id, CASE WHEN u.status = 'failed' AND u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted') THEN 'unsure:' ELSE 'stands:' END || p.id || ':' || c.message_id AS event
+				FROM task_action_proposals u JOIN task_action_proposals p ON p.id = u.undo_of JOIN chat_posts c ON c.kind = 'proposal' AND split_part(c.ref, ' ', 1) = p.id::text
+				WHERE p.status = 'succeeded' AND u.status = 'failed' AND u.updated_at > $1 AND c.state = 'done') asked
+			-- An undo can still be answered after it was given up on. That it did not work is news only to a message that said it may have
+			WHERE event LIKE 'unsure:%' OR EXISTS (SELECT 1 FROM chat_seen s WHERE s.connection_id = asked.connection_id AND s.event_id = replace(event, 'stands:', 'unsure:'))
+			UNION ALL
 			SELECT c.connection_id, c.channel_id, c.message_id, 'undone:' || a.id || ':' || c.message_id
 			FROM assistant_actions a JOIN chat_posts c ON c.kind = 'answer' AND c.ref = a.id::text
-			WHERE a.undone_at > $1 AND c.state = 'done'
+			WHERE COALESCE(a.undone_at, (a.undo->>'unknown_at')::timestamptz) > $1 AND c.state = 'done'
 		), told AS (
 			INSERT INTO chat_seen (connection_id, event_id, seen_at) SELECT connection_id, event, $2 FROM undone ON CONFLICT DO NOTHING RETURNING connection_id, event_id
 		)

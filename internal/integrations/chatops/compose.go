@@ -384,9 +384,10 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 			c.Title, c.Tone, c.Body = subject+" may have run", chat.ToneWarning, became
 			break
 		}
-		c.Title, c.Tone, c.Body = subject+" did not run as planned", chat.ToneDanger, "Open it in Marmot to see why."
-		if p != nil {
-			c.Body = became
+		c.Title, c.Tone, c.Body = subject+" did not run as planned", chat.ToneDanger, became
+		if p == nil {
+			// Whether it ran is not known here
+			c.Title, c.Body = subject+" did not go as planned", "Open it in Marmot to see why."
 		}
 	}
 	if p == nil {

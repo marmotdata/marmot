@@ -29,6 +29,11 @@
 	}
 </script>
 
+{#if action.undo_unknown}
+	<mm-callout tone="warning" compact heading={m.assistant_change_undo_unknown()}>
+		{m.assistant_change_undo_unknown_body()}
+	</mm-callout>
+{/if}
 <ChangeView
 	id={changeId(action)}
 	chat={{

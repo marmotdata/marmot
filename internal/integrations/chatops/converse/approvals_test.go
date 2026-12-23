@@ -620,6 +620,48 @@ func TestAPluginsChangeSaysThatItWasUndoneSince(t *testing.T) {
 	assert.Len(t, a.platform.Calls(), edits+1, "it is said once")
 }
 
+func TestAPluginsChangeSaysThatItMayHaveBeenUndone(t *testing.T) {
+	a := withTools(t)
+	p := a.proposes("bob", "scale", a.ofTeam("carol"))
+	assert.Empty(t, a.presses("carol", "Approve"))
+	undo := a.proposes("bob", "scale")
+	a.exec(`UPDATE task_action_proposals SET undo_of = $2, status = 'failed', error_code = 'outcome_unknown', updated_at = NOW() WHERE id = $1`, undo.ID, p.ID)
+	for range 3 {
+		require.NoError(t, chatops.ReopenUndone(a.ctx, a.db, a.svc.now()))
+		a.svc.refresh(a.ctx, "")
+	}
+	var said []string
+	for _, o := range a.platform.Screen() {
+		if o.Card != nil {
+			said = append(said, o.Card.Body)
+		}
+	}
+	assert.Contains(t, strings.Join(said, "\n"), "Approved by carol. "+actions.MayBeUndone)
+}
+
+func TestAnUndoThatIsHeardLateToHaveFailedLeavesTheChangeDone(t *testing.T) {
+	a := withTools(t)
+	p := a.proposes("bob", "scale", a.ofTeam("carol"))
+	assert.Empty(t, a.presses("carol", "Approve"))
+	undo := a.proposes("bob", "scale")
+	told := func(code string) string {
+		a.exec(`UPDATE task_action_proposals SET undo_of = $2, status = 'failed', error_code = $3, updated_at = NOW() WHERE id = $1`, undo.ID, p.ID, code)
+		require.NoError(t, chatops.ReopenUndone(a.ctx, a.db, a.svc.now()))
+		a.svc.refresh(a.ctx, "")
+		var said []string
+		for _, o := range a.platform.Screen() {
+			if o.Card != nil {
+				said = append(said, o.Card.Body)
+			}
+		}
+		return strings.Join(said, "\n")
+	}
+	require.Contains(t, told("outcome_unknown"), actions.MayBeUndone)
+	after := told("tool_failed")
+	assert.NotContains(t, after, actions.MayBeUndone)
+	assert.Contains(t, after, "Approved by carol. Done.")
+}
+
 func TestApprovingIsSwitchedOffAfterTheyWereAsked(t *testing.T) {
 	a := withTools(t)
 	p := a.proposes("bob", "scale", a.ofTeam("carol"))

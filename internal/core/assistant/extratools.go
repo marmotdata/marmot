@@ -57,10 +57,12 @@ type ActionState struct {
 	From   sensitivity.Origin
 	// OutcomeUnknown is set beside failed when it may have been made all the same.
 	OutcomeUnknown bool
-	CanUndo        bool
-	ExpiresAt      time.Time
-	DecidedAt      *time.Time
-	UndoneAt       *time.Time
+	// UndoUnknown is set beside done when an undo of it was sent and may have been made.
+	UndoUnknown bool
+	CanUndo     bool
+	ExpiresAt   time.Time
+	DecidedAt   *time.Time
+	UndoneAt    *time.Time
 	// Details is what its card shows beyond Display, passed on as it is.
 	Details any
 }
@@ -195,7 +197,7 @@ func (a *Action) follow(st *ActionState) {
 	if !a.Stays {
 		return
 	}
-	a.Status, a.DecidedAt, a.UndoneAt, a.Undo, a.OutcomeUnknown = st.Status, st.DecidedAt, st.UndoneAt, nil, st.OutcomeUnknown
+	a.Status, a.DecidedAt, a.UndoneAt, a.Undo, a.OutcomeUnknown, a.UndoUnknown = st.Status, st.DecidedAt, st.UndoneAt, nil, st.OutcomeUnknown, st.UndoUnknown
 	if !st.ExpiresAt.IsZero() {
 		a.ExpiresAt = st.ExpiresAt
 	}
