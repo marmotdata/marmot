@@ -53,7 +53,7 @@ In Ask Marmot, write this and save the agent it drafts:
 Give me a button that restarts the jellyfin container
 ```
 
-On the agent's page, select **Run now**. The change waits under **Changes**, where it names the containers that depend on this one. After you approve it, Marmot restarts the container and says whether it runs and is healthy.
+On the agent's page, select **Run now**. The change waits under **Changes**, where it names the containers that depend on this one, directly or through another. After you approve it, Marmot restarts the container and says whether it runs and is healthy.
 
 </Step>
 </Steps>
@@ -63,6 +63,7 @@ On the agent's page, select **Run now**. The change waits under **Changes**, whe
 Marmot refuses to change a container it relies on, whatever the list says:
 
 - the one it runs in, and any other that runs the Marmot image, such as the filter;
+- the one whose network it uses, such as a VPN container;
 - the one it reaches Docker through, if you use another proxy;
 - those its Compose file says it depends on;
 - a PostgreSQL on the same network, because it may be Marmot's database.
@@ -88,7 +89,7 @@ When a container on my Docker host is in trouble, read its status and logs and t
 | Crash loop | It restarted at least 3 times and still does |
 | Unhealthy | Its own health check fails |
 
-Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. Marmot doesn't report containers that were already down when it started to watch.
+Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
 
 ## Check that it worked
 
@@ -102,6 +103,7 @@ Open **Changes**. The change says **Done**, and its **History** shows who asked 
 | `tools.containers does not let tools change` a container | Add it under **Containers tools may change**. |
 | `is never changed by Marmot, because` | Marmot relies on this container. Change it on the Docker host. |
 | `the container has changed since this was planned` | Ask again. Someone or something changed it in the meantime. |
+| `Start that one first` | It uses the network or processes of a container that is down. Start the one it names. |
 | `was started with --rm` | Stopping it would delete it. Stop it on the Docker host if you mean to. |
 
 ## Next steps

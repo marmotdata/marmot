@@ -80,11 +80,17 @@ The filter has no sign-in, so don't publish its port or add other containers to 
 
 ## Rootless Docker
 
-Mount your own socket into the filter in place of the machine's, and set `DOCKER_GID=0`:
+Mount your own socket into the filter in place of the machine's:
 
 ```yaml
     volumes:
       - /run/user/1000/docker.sock:/var/run/docker.sock
+```
+
+Inside a rootless container the socket's group has another number than on the machine. Read it there and put it in `.env` as `DOCKER_GID`:
+
+```bash
+docker run --rm -v /run/user/1000/docker.sock:/s alpine stat -c '%g' /s
 ```
 
 ## Troubleshooting
