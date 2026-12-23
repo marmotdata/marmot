@@ -101,9 +101,8 @@ func TestPlanNamesEveryTableOfAStatement(t *testing.T) {
 		`SELECT v FROM @.open UNION ALL SELECT U&"query_to_xm\006c"('SELECT 1', true, false, '')::text WHERE false`:       {"!", "open"},
 		"SELECT v -- what (it) is worth\nFROM @.open WHERE v IN ('a', 'b') AND (id) IN (1, 2)":                            {"open"},
 		`SELECT v FROM @.open WHERE v = 'query_to_xml(x)'`:                                                                {"open"},
-		// With a comment in it, where a string ends is not certain
-		"SELECT v -- it's\nFROM @.open WHERE v = 'query_to_xml(x)'":                                                     {"!", "open"},
-		`SELECT count(*) FILTER (WHERE id > 1), date(at) FROM @.open AS o (id, v, at) GROUP BY 2 HAVING (count(*)) > 1`: {"open"},
+		"SELECT v -- it's\nFROM @.open WHERE v = 'query_to_xml(x)'":                                                       {"open"},
+		`SELECT count(*) FILTER (WHERE id > 1), date(at) FROM @.open AS o (id, v, at) GROUP BY 2 HAVING (count(*)) > 1`:   {"open"},
 	} {
 		got := plan(statement)
 		var mrns []string
