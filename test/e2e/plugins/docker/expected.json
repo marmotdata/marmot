@@ -1,0 +1,784 @@
+{
+  "plugin": "docker",
+  "trace": [
+    "Written from fixture/seed.sh and the plugin source before the first run. MRNs: docker/assets.go mrn() gives AssetMRN(type, Docker, host, name); the SDK lower-cases, turns / into - and quotes a level that holds a dot",
+    "assets.go addHost: one Host named by /info Name, the hostname in compose.yml; versions, OS and storage driver belong to the pinned image and the machine, so they are volatile",
+    "addProjects: one project per com.docker.compose.project label, its services the ones with a container",
+    "addImages: only images a container uses; home/unused:1 and aaa/other-tag:1 are second tags of used images and show in tags, while the name is the tag a container asks for (imageName). digests is there because the daemon's containerd image store lists one for local builds too",
+    "secrets.go splitLabels: values for shownLabels only, the build token in the source address replaced; compose adds labels that depend on its version, so label_names is volatile where compose made the object",
+    "addNetworks: host is left out because no container is on it; media_media has the fixture's subnet and bridge the daemon's own",
+    "addContainers: the one-off run media-db-run-* is skipped; environment names are the image's ENV, BuildKit's PATH and the compose file's; network_of from NetworkMode container:<id>; ports of web bound on every address collapse to one",
+    "managed.go managedBy: watchtower runs, so every container not labelled out counts as its own; the paper stack's file is under /data/compose/, which makes it Portainer's",
+    "Edges run from what is needed to what needs it: CONTAINS from the host or project, DEPENDS_ON from image, network, volume, the compose service in depends_on and the container whose network is used",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "type": "Host",
+      "name": "marmot-e2e-dind",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rootless": false
+      },
+      "volatile_metadata": {
+        "engine_version": "nonempty",
+        "api_version": "nonempty",
+        "os": "nonempty",
+        "architecture": "nonempty",
+        "storage_driver": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/compose-project/docker@${ZONE}/marmot-e2e-dind.media",
+      "type": "Compose Project",
+      "name": "media",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "working_directory": "/srv/media",
+        "config_files": [
+          "/srv/media/compose.yaml"
+        ],
+        "services": [
+          "db",
+          "web"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/compose-project/docker@${ZONE}/marmot-e2e-dind.paper",
+      "type": "Compose Project",
+      "name": "paper",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "working_directory": "/data/compose/7",
+        "config_files": [
+          "/data/compose/7/docker-compose.yml"
+        ],
+        "services": [
+          "paper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-web:1",
+      "type": "Image",
+      "name": "home/web:1",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "tags": [
+          "aaa/other-tag:1",
+          "home/web:1"
+        ],
+        "source_repository": "https://ci:[REDACTED]@git.example.com/home/web",
+        "labels": {
+          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web"
+        },
+        "label_names": [
+          "build.token"
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty",
+        "created_at": "timestamp",
+        "digests": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-db:1",
+      "type": "Image",
+      "name": "home/db:1",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "tags": [
+          "home/db:1",
+          "home/unused:1"
+        ],
+        "source_repository": "https://git.example.com/home/db",
+        "labels": {
+          "org.opencontainers.image.source": "https://git.example.com/home/db"
+        },
+        "label_names": [
+          "build.token"
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty",
+        "created_at": "timestamp",
+        "digests": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-watchtower:1",
+      "type": "Image",
+      "name": "home/watchtower:1",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "tags": [
+          "home/watchtower:1"
+        ],
+        "source_repository": "https://git.example.com/home/watchtower",
+        "labels": {
+          "org.opencontainers.image.source": "https://git.example.com/home/watchtower"
+        },
+        "label_names": [
+          "build.token"
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty",
+        "created_at": "timestamp",
+        "digests": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.bridge",
+      "type": "Network",
+      "name": "bridge",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "driver": "bridge",
+        "scope": "local",
+        "internal": false
+      },
+      "volatile_metadata": {
+        "subnets": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.none",
+      "type": "Network",
+      "name": "none",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "driver": "null",
+        "scope": "local",
+        "internal": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.media_media",
+      "type": "Network",
+      "name": "media_media",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "driver": "bridge",
+        "scope": "local",
+        "internal": false,
+        "subnets": [
+          "172.30.0.0/24"
+        ],
+        "labels": {
+          "com.docker.compose.project": "media"
+        }
+      },
+      "volatile_metadata": {
+        "label_names": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/volume/docker@${ZONE}/marmot-e2e-dind.media_config",
+      "type": "Volume",
+      "name": "media_config",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "driver": "local",
+        "mount_point": "/var/lib/docker/volumes/media_config/_data",
+        "labels": {
+          "com.docker.compose.project": "media"
+        }
+      },
+      "volatile_metadata": {
+        "label_names": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/volume/docker@${ZONE}/marmot-e2e-dind.scratch",
+      "type": "Volume",
+      "name": "scratch",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "driver": "local",
+        "mount_point": "/var/lib/docker/volumes/scratch/_data",
+        "label_names": [
+          "note"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-web-1",
+      "type": "Container",
+      "name": "media-web-1",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "image": "home/web:1",
+        "state": "running",
+        "health": "healthy",
+        "restart_policy": "no",
+        "privileged": false,
+        "environment_names": [
+          "DB_PASSWORD",
+          "IMAGE_SECRET",
+          "PATH",
+          "TZ"
+        ],
+        "labels": {
+          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web",
+          "com.docker.compose.project": "media",
+          "com.docker.compose.service": "web",
+          "com.docker.compose.project.working_dir": "/srv/media",
+          "com.docker.compose.project.config_files": "/srv/media/compose.yaml",
+          "com.docker.compose.oneoff": "False",
+          "com.docker.compose.depends_on": "db:service_started:false"
+        },
+        "networks": [
+          "media_media"
+        ],
+        "compose_project": "media",
+        "ports": [
+          "8096:80/tcp"
+        ],
+        "mounts": [
+          "/srv/films:/films:ro",
+          "media_config:/config"
+        ],
+        "compose_service": "web",
+        "managed_by": [
+          {
+            "manager": "compose",
+            "name": "media",
+            "evidence": "label com.docker.compose.project",
+            "source": "/srv/media/compose.yaml"
+          },
+          {
+            "manager": "watchtower",
+            "evidence": "Watchtower runs on this host"
+          }
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty",
+        "label_names": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-db-1",
+      "type": "Container",
+      "name": "media-db-1",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "image": "home/db:1",
+        "state": "running",
+        "health": "no health check",
+        "restart_policy": "unless-stopped",
+        "privileged": false,
+        "environment_names": [
+          "IMAGE_SECRET",
+          "PATH"
+        ],
+        "labels": {
+          "org.opencontainers.image.source": "https://git.example.com/home/db",
+          "com.docker.compose.project": "media",
+          "com.docker.compose.service": "db",
+          "com.docker.compose.project.working_dir": "/srv/media",
+          "com.docker.compose.project.config_files": "/srv/media/compose.yaml",
+          "com.docker.compose.oneoff": "False"
+        },
+        "networks": [
+          "media_media"
+        ],
+        "compose_project": "media",
+        "compose_service": "db",
+        "managed_by": [
+          {
+            "manager": "compose",
+            "name": "media",
+            "evidence": "label com.docker.compose.project",
+            "source": "/srv/media/compose.yaml"
+          },
+          {
+            "manager": "watchtower",
+            "evidence": "Watchtower runs on this host"
+          }
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty",
+        "label_names": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.paper-paper-1",
+      "type": "Container",
+      "name": "paper-paper-1",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "image": "home/web:1",
+        "state": "running",
+        "health": "no health check",
+        "restart_policy": "no",
+        "privileged": false,
+        "environment_names": [
+          "IMAGE_SECRET",
+          "PATH"
+        ],
+        "labels": {
+          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web",
+          "com.docker.compose.project": "paper",
+          "com.docker.compose.service": "paper",
+          "com.docker.compose.project.working_dir": "/data/compose/7",
+          "com.docker.compose.project.config_files": "/data/compose/7/docker-compose.yml",
+          "com.docker.compose.oneoff": "False",
+          "com.centurylinklabs.watchtower.enable": "false"
+        },
+        "networks": [
+          "none"
+        ],
+        "compose_project": "paper",
+        "compose_service": "paper",
+        "managed_by": [
+          {
+            "manager": "portainer",
+            "name": "paper",
+            "evidence": "compose file in /data/compose/",
+            "source": "/data/compose/7/docker-compose.yml"
+          }
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty",
+        "label_names": "array"
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.\"tunnel_1.home\"",
+      "type": "Container",
+      "name": "Tunnel_1.home",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "image": "home/db:1",
+        "state": "running",
+        "health": "no health check",
+        "restart_policy": "on-failure:3",
+        "privileged": false,
+        "environment_names": [
+          "IMAGE_SECRET",
+          "PATH"
+        ],
+        "labels": {
+          "org.opencontainers.image.source": "https://git.example.com/home/db",
+          "com.centurylinklabs.watchtower.enable": "false"
+        },
+        "networks": [
+          "bridge"
+        ],
+        "ports": [
+          "127.0.0.1:9000:9000/udp"
+        ],
+        "label_names": [
+          "build.token"
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.torrent",
+      "type": "Container",
+      "name": "torrent",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "image": "home/web:1",
+        "state": "running",
+        "health": "no health check",
+        "restart_policy": "no",
+        "privileged": true,
+        "environment_names": [
+          "IMAGE_SECRET",
+          "PATH"
+        ],
+        "labels": {
+          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web",
+          "com.centurylinklabs.watchtower.enable": "false"
+        },
+        "mounts": [
+          "scratch:/downloads"
+        ],
+        "network_of": "Tunnel_1.home",
+        "label_names": [
+          "build.token"
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.backup",
+      "type": "Container",
+      "name": "backup",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "image": "home/db:1",
+        "state": "exited",
+        "health": "no health check",
+        "restart_policy": "no",
+        "privileged": false,
+        "environment_names": [
+          "IMAGE_SECRET",
+          "PATH"
+        ],
+        "labels": {
+          "org.opencontainers.image.source": "https://git.example.com/home/db",
+          "com.centurylinklabs.watchtower.enable": "false"
+        },
+        "networks": [
+          "none"
+        ],
+        "label_names": [
+          "build.token"
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.watchtower",
+      "type": "Container",
+      "name": "watchtower",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "marmot-e2e-dind",
+        "image": "home/watchtower:1",
+        "state": "running",
+        "health": "no health check",
+        "restart_policy": "no",
+        "privileged": false,
+        "environment_names": [
+          "IMAGE_SECRET",
+          "PATH"
+        ],
+        "labels": {
+          "org.opencontainers.image.source": "https://git.example.com/home/watchtower"
+        },
+        "networks": [
+          "bridge"
+        ],
+        "managed_by": [
+          {
+            "manager": "watchtower",
+            "evidence": "Watchtower runs on this host"
+          }
+        ],
+        "label_names": [
+          "build.token"
+        ]
+      },
+      "volatile_metadata": {
+        "image_id": "nonempty"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/compose-project/docker@${ZONE}/marmot-e2e-dind.media",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/compose-project/docker@${ZONE}/marmot-e2e-dind.paper",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-web:1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-db:1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-watchtower:1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.bridge",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.none",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.media_media",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/volume/docker@${ZONE}/marmot-e2e-dind.media_config",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/volume/docker@${ZONE}/marmot-e2e-dind.scratch",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/compose-project/docker@${ZONE}/marmot-e2e-dind.media",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-web-1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-web:1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-web-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.media_media",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-web-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/volume/docker@${ZONE}/marmot-e2e-dind.media_config",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-web-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-db-1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-web-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/compose-project/docker@${ZONE}/marmot-e2e-dind.media",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-db-1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-db:1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-db-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.media_media",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.media-db-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/compose-project/docker@${ZONE}/marmot-e2e-dind.paper",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.paper-paper-1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-web:1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.paper-paper-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.none",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.paper-paper-1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.\"tunnel_1.home\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-db:1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.\"tunnel_1.home\"",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.bridge",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.\"tunnel_1.home\"",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.torrent",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-web:1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.torrent",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/volume/docker@${ZONE}/marmot-e2e-dind.scratch",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.torrent",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.\"tunnel_1.home\"",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.torrent",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.backup",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-db:1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.backup",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.none",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.backup",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/marmot-e2e-dind",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.watchtower",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/image/docker@${ZONE}/marmot-e2e-dind.home-watchtower:1",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.watchtower",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/network/docker@${ZONE}/marmot-e2e-dind.bridge",
+      "target": "mrn://asset/container/docker@${ZONE}/marmot-e2e-dind.watchtower",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 18,
+    "lineage_created": 34
+  }
+}

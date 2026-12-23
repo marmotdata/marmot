@@ -310,6 +310,12 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:discourse",
   },
   {
+    id: "docker",
+    name: "Docker",
+    description: "Discover containers, compose projects, images, networks and volumes from a Docker host",
+    icon: "logos:docker-icon",
+  },
+  {
     id: "doris",
     name: "Doris",
     description: "Discover databases, tables, views and materialized views from Apache Doris clusters",

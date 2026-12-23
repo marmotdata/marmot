@@ -1,0 +1,16 @@
+# A Docker daemon of its own for the docker plugin test, never the machine's. Pinned by digest; the tag is a note. It listens in plain text because only this machine can reach the published port, and what runs inside is built by fixture/seed.sh from the image's own busybox, so nothing is pulled.
+services:
+  dind:
+    image: docker@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c # docker:29.10-dind
+    hostname: marmot-e2e-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    ports:
+      - "127.0.0.1::2375"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
