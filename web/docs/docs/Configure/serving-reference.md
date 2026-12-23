@@ -141,6 +141,7 @@ Values of `marmotdata/marmot-kubernetes-tools`:
 | `namespaces` | Namespaces tools may change. Each gets its own Role. Match the plugin's `tools.namespaces` | `[]` |
 | `tools.scale` | Grant scaling Deployments and StatefulSets | `true` |
 | `tools.rolloutRestart` | Grant restarting Deployments, StatefulSets and DaemonSets | `true` |
+| `tools.setImage` | Grant changing the image of one container of a Deployment, StatefulSet or DaemonSet | `false` |
 | `tools.cronJobs` | Grant suspending and resuming CronJobs | `true` |
 | `tools.cordon` | Grant cordoning and uncordoning nodes, through a ClusterRole | `false` |
 | `tools.observe` | Grant the reads: pods, their logs and events | `true` |

@@ -47,7 +47,7 @@ helm install marmot-tools marmotdata/marmot-kubernetes-tools \
   --set 'namespaces={payments,checkout}'
 ```
 
-Scale, restart, the reads and namespaced triggers are on by default. Cordoning nodes, and triggers that watch nodes or every namespace, are off until you turn them on with `tools.cordon` and `triggers.clusterWide`. `discovery.enabled` lets the pipeline catalog the same namespaces with this account. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
+Scale, restart, the reads and namespaced triggers are on by default. Changing images, cordoning nodes and triggers that watch nodes or every namespace are off. Turn them on with `tools.setImage`, `tools.cordon` and `triggers.clusterWide`. `discovery.enabled` lets the pipeline catalog the same namespaces with this account. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
 
 </Step>
 <Step title="Write the pipeline">
@@ -180,6 +180,25 @@ To check the runner's own record:
 marmot ingest verify-audit-log /var/log/marmot/audit.jsonl
 ```
 
+## Change a container image
+
+`set_image` changes the image of one container of a Deployment, StatefulSet or DaemonSet. Turn on `tools.setImage` in the chart and name `set_image` in the runner's policy. The admission policy then admits a new image for one container and refuses every other change to the pod template, except a restart.
+
+Whoever may use it decides what code runs with that workload's service account and Secrets, so ask for an approval.
+
+## Change a managed workload
+
+Marmot refuses to change a workload that something else defines, because the change would be undone. The refusal names the manager and where to make the change:
+
+| Managed by | Make the change in |
+| --- | --- |
+| Flux or Argo CD | The Git repository or other source it deploys from |
+| Helm | The chart's values, then run `helm upgrade`. Restarting is still allowed |
+| An operator | The custom resource that owns the workload |
+| Another tool named in the `app.kubernetes.io/managed-by` label | That tool |
+
+To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`.
+
 ## Use the runner that comes with Marmot
 
 When Marmot runs in the cluster from its [Helm chart](../Deploy/Helm.md), it can use its own service account for the tools. The access covers only the namespace Marmot is installed in, and it's off by default. Name the tools to grant access for:
@@ -215,7 +234,7 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | A tool is listed under **Not allowed by the runner** | The policy doesn't name it. Add it and restart the runner. |
 | An approved change fails with `forbidden` | The chart doesn't grant it, or the namespace isn't in the chart's `namespaces`. Upgrade the chart with the same namespaces as the pipeline. |
 | An approved change fails with `denied request` from the admission policy | The change touches more than the tool may, or the object lacks a label in `selector`. |
-| A change is refused because the object is managed by Flux or Argo CD | Make the change in Git. |
+| A change is refused because the object is managed by something else | Make it where the refusal says. See [Change a managed workload](#change-a-managed-workload). |
 | `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
 | A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
