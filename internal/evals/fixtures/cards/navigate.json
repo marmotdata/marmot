@@ -1,0 +1,68 @@
+{
+	"case": "cards-navigate",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "How do I add Kafka?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 18,
+					"role": "navigate",
+					"body": {
+						"path": "/pipelines/new?plugin=kafka",
+						"label": "Connect Kafka",
+						"provider": "kafka"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Where are the settings?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 19,
+					"role": "navigate",
+					"body": {
+						"path": "/settings/models",
+						"label": "Models in Settings"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Show me every table.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 20,
+					"role": "navigate",
+					"body": {
+						"path": "/discover?types=Table",
+						"label": "See all 214 on Discover"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				},
+				{
+					"id": 21,
+					"role": "navigate",
+					"body": {
+						"path": "/discover?q=frost",
+						"label": "Open the frost readings of every glasshouse on Discover now"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

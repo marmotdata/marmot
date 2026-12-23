@@ -1,0 +1,40 @@
+{
+	"case": "cards-notice",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "And the ferns?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 29,
+					"role": "notice",
+					"body": {
+						"text": "This conversation now continues on Local Ollama, which starts from what you can see here."
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "And the palms?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 30,
+					"role": "notice",
+					"body": {
+						"text": "This conversation now continues on Claude, which is sent everything in it so far, including what Marmot looked up."
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

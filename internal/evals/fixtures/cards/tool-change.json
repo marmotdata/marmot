@@ -1,0 +1,1407 @@
+{
+	"case": "cards-tool-change",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "Pause the stock export.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "79a786f5-1feb-5152-b1c7-b4df9704e5d0",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:c91715cb-38e9-5a87-a11a-281eedfc669b",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:c91715cb-38e9-5a87-a11a-281eedfc669b",
+						"stays": true,
+						"details": {
+							"id": "c91715cb-38e9-5a87-a11a-281eedfc669b",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "pending",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "063835a7b4525487bb72813890675c72",
+							"approvals": [],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": true,
+							"can": {
+								"approve": {
+									"allowed": true
+								},
+								"reject": {
+									"allowed": true
+								},
+								"replan": {
+									"allowed": true
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 62,
+					"role": "action",
+					"body": {
+						"action_id": "79a786f5-1feb-5152-b1c7-b4df9704e5d0"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Pause it for me.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "4b1291f7-d12a-5445-b650-a75ff4bd49cc",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:1de0c0b4-2f4b-5862-9569-769f3fbc6a3e",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "waiting",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:1de0c0b4-2f4b-5862-9569-769f3fbc6a3e",
+						"stays": true,
+						"details": {
+							"id": "1de0c0b4-2f4b-5862-9569-769f3fbc6a3e",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "pending",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [
+								{
+									"type": "team",
+									"id": "719ea23a-61b9-5034-a02c-c11a72e824c3",
+									"name": "Growers"
+								}
+							],
+							"version": "c06f26e9732d56e884f35b102270b263",
+							"approvals": [],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "not_allowed",
+									"reason": "Only the owner of this pipeline or an administrator can approve this."
+								},
+								"reject": {
+									"allowed": true
+								},
+								"replan": {
+									"allowed": true
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 63,
+					"role": "action",
+					"body": {
+						"action_id": "4b1291f7-d12a-5445-b650-a75ff4bd49cc"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Scale the shop.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "019137df-b662-5897-8164-ad085beceea5",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:86e186de-b1c2-5345-bd67-c35d65ddfb87",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:86e186de-b1c2-5345-bd67-c35d65ddfb87",
+						"stays": true,
+						"details": {
+							"id": "86e186de-b1c2-5345-bd67-c35d65ddfb87",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "shop-cluster",
+							"action": "scale",
+							"tool_title": "Scale a workload",
+							"params": {
+								"name": "shop",
+								"replicas": 5
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "shop/storefront",
+							"target_kind": "Deployment",
+							"summary": "Scale storefront from 2 to 5 replicas",
+							"plan": {
+								"target": "shop/storefront",
+								"target_kind": "Deployment",
+								"summary": "Scale storefront from 2 to 5 replicas",
+								"before": {
+									"replicas": 2
+								},
+								"after": {
+									"replicas": 5
+								},
+								"precondition": "v1",
+								"warnings": [
+									"The shop may be slow for a minute while the new pods start."
+								]
+							},
+							"status": "pending",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "9c7dae61f64b55b6b16d751428ecd159",
+							"approvals": [],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "plan_again",
+									"reason": "What it would change moved on since it was planned. Plan it again."
+								},
+								"reject": {
+									"allowed": true
+								},
+								"replan": {
+									"allowed": true
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false
+						},
+						"display": {
+							"title": "Scale storefront from 2 to 5 replicas",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 64,
+					"role": "action",
+					"body": {
+						"action_id": "019137df-b662-5897-8164-ad085beceea5"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Delete the old topic.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "e1d97f2c-31b1-57ef-9910-3150a266ea98",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:a929964b-901d-5db3-a056-1bd25de55f74",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": true,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:a929964b-901d-5db3-a056-1bd25de55f74",
+						"stays": true,
+						"details": {
+							"id": "a929964b-901d-5db3-a056-1bd25de55f74",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orders-kafka",
+							"action": "delete_topic",
+							"tool_title": "Delete a topic",
+							"params": {
+								"topic": "orders-2019"
+							},
+							"risk": 3,
+							"reversibility": "irreversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "orders-2019",
+							"target_kind": "Topic",
+							"summary": "Delete the topic orders-2019",
+							"plan": {
+								"target": "orders-2019",
+								"target_kind": "Topic",
+								"summary": "Delete the topic orders-2019",
+								"before": {
+									"partitions": 6,
+									"retention": "7 days"
+								},
+								"precondition": "v1",
+								"diff": "- topic orders-2019\n-   partitions: 6\n-   retention: 7 days"
+							},
+							"status": "pending",
+							"approvals_required": 1,
+							"approval_rule": "sole_admin",
+							"approvers": [],
+							"version": "c8e4b838085f5f83b800b288e22feb95",
+							"approvals": [],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": true,
+							"can_approve": true,
+							"can": {
+								"approve": {
+									"allowed": true,
+									"needs": [
+										"recent_sign_in",
+										"confirm_name"
+									]
+								},
+								"reject": {
+									"allowed": true
+								},
+								"replan": {
+									"allowed": true
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false,
+							"confirm_name": "orders-2019",
+							"approver_record": {
+								"when_planned": [],
+								"now": [],
+								"joined": [],
+								"left": [],
+								"deactivated": [],
+								"others": [],
+								"other_count": 0
+							}
+						},
+						"display": {
+							"title": "Delete the topic orders-2019",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 65,
+					"role": "action",
+					"body": {
+						"action_id": "e1d97f2c-31b1-57ef-9910-3150a266ea98"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Did it work?",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "3173e12c-bbe8-5600-8e71-f876a7a390cc",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:76456cf0-abd4-5124-bd87-df12736e8edc",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "done",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:76456cf0-abd4-5124-bd87-df12736e8edc",
+						"stays": true,
+						"details": {
+							"id": "76456cf0-abd4-5124-bd87-df12736e8edc",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "succeeded",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "7e849c69786c5270a023ac20f0fd2947",
+							"approvals": [
+								{
+									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"username": "ben",
+									"authenticated_at": "2026-03-12T09:30:00Z",
+									"approved_at": "2026-03-12T09:30:00Z"
+								}
+							],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": true,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"undo": {
+									"allowed": true
+								}
+							},
+							"cancelled": false,
+							"decided_by": "user:ben",
+							"decided_at": "2026-03-12T09:30:00Z",
+							"executed_at": "2026-03-12T09:30:00Z",
+							"finished_at": "2026-03-12T09:30:00Z",
+							"result": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "The DAG stock_export is paused",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								}
+							}
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						},
+						"response_status": 200,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 66,
+					"role": "action",
+					"body": {
+						"action_id": "3173e12c-bbe8-5600-8e71-f876a7a390cc"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Pause the seed import.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "f39aeb32-ee56-596a-9a8c-04eece605bb8",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:64d05dad-9ca0-5b72-aad5-e306b019a36f",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "failed",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:64d05dad-9ca0-5b72-aad5-e306b019a36f",
+						"stays": true,
+						"details": {
+							"id": "64d05dad-9ca0-5b72-aad5-e306b019a36f",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "failed",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "9b546850eefd54838860379cabe79a99",
+							"approvals": [
+								{
+									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"username": "ben",
+									"authenticated_at": "2026-03-12T09:30:00Z",
+									"approved_at": "2026-03-12T09:30:00Z"
+								}
+							],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false,
+							"error": "Airflow answered 503: the scheduler is not running. Nothing was changed.",
+							"error_code": "failed"
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						},
+						"response_status": 500,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 67,
+					"role": "action",
+					"body": {
+						"action_id": "f39aeb32-ee56-596a-9a8c-04eece605bb8"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Pause the bulb import.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "ed057926-1a71-5752-bcb4-8933c5152561",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:fc241476-d9ee-5d77-b85f-9a20c96741cb",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "failed",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:fc241476-d9ee-5d77-b85f-9a20c96741cb",
+						"stays": true,
+						"details": {
+							"id": "fc241476-d9ee-5d77-b85f-9a20c96741cb",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "failed",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "d3be83379e4d57ff8c7f40ab2868df35",
+							"approvals": [
+								{
+									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"username": "ben",
+									"authenticated_at": "2026-03-12T09:30:00Z",
+									"approved_at": "2026-03-12T09:30:00Z"
+								}
+							],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": true,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false,
+							"error": "The connection closed before Airflow answered."
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						},
+						"response_status": 500,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 68,
+					"role": "action",
+					"body": {
+						"action_id": "ed057926-1a71-5752-bcb4-8933c5152561"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Pause the fern import.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "55d6cc5d-ddb2-5bfd-8e5c-0ae76cdd04ca",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:066036e9-a450-5f6f-8170-821d23359a8f",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "stale",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:066036e9-a450-5f6f-8170-821d23359a8f",
+						"stays": true,
+						"details": {
+							"id": "066036e9-a450-5f6f-8170-821d23359a8f",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "stale",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "530a08f90e8651409ec9b681c41f2c41",
+							"approvals": [],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": true
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false,
+							"error": "The DAG was paused by someone else."
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 69,
+					"role": "action",
+					"body": {
+						"action_id": "55d6cc5d-ddb2-5bfd-8e5c-0ae76cdd04ca"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Pause the palm import.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "3c6b08f8-4590-551a-8e1a-69f52a8dc2e5",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:25350e82-0729-5e9f-abaa-71095def3399",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "rejected",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:25350e82-0729-5e9f-abaa-71095def3399",
+						"stays": true,
+						"details": {
+							"id": "25350e82-0729-5e9f-abaa-71095def3399",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "rejected",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "6d5ca769f61755979df2df1df5b6fcdd",
+							"approvals": [],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false,
+							"decided_by": "user:ben",
+							"decided_at": "2026-03-12T09:30:00Z",
+							"error": "The export is needed until Friday."
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 70,
+					"role": "action",
+					"body": {
+						"action_id": "3c6b08f8-4590-551a-8e1a-69f52a8dc2e5"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Pause the moss import.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "9708360f-fc71-5fde-ad16-2b384e99a89d",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:7f87aa01-738f-5239-8285-fedc41a0e462",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "expired",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:7f87aa01-738f-5239-8285-fedc41a0e462",
+						"stays": true,
+						"details": {
+							"id": "7f87aa01-738f-5239-8285-fedc41a0e462",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "expired",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "b4d468795bd958f189c0ef7f56cdff37",
+							"approvals": [],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 71,
+					"role": "action",
+					"body": {
+						"action_id": "9708360f-fc71-5fde-ad16-2b384e99a89d"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Pause the rose import.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "dccb9b81-6923-5d3b-aac5-255ad54db095",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:6c732b04-cb62-5fa8-8eab-ff509a01b0c8",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "running",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:6c732b04-cb62-5fa8-8eab-ff509a01b0c8",
+						"stays": true,
+						"details": {
+							"id": "6c732b04-cb62-5fa8-8eab-ff509a01b0c8",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "executing",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "908d3ff0585253eeab2c65fc7ce52394",
+							"approvals": [
+								{
+									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"username": "ben",
+									"authenticated_at": "2026-03-12T09:30:00Z",
+									"approved_at": "2026-03-12T09:30:00Z"
+								}
+							],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 72,
+					"role": "action",
+					"body": {
+						"action_id": "dccb9b81-6923-5d3b-aac5-255ad54db095"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Undo it.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "a9332ab9-fbb7-5273-bfd0-38baf07d7938",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "run_action",
+						"method": "TOOL",
+						"path": "tools:d9736ee2-6576-59fb-b4e7-9f62bb14d60d",
+						"summary": "Run a tool",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "done",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "tools:d9736ee2-6576-59fb-b4e7-9f62bb14d60d",
+						"stays": true,
+						"details": {
+							"id": "d9736ee2-6576-59fb-b4e7-9f62bb14d60d",
+							"origin": "chat_turn:96a6b1b7-6bdb-5233-8bc4-bf6675d57be3",
+							"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+							"source": "orchard-airflow",
+							"action": "pause_dag",
+							"tool_title": "Pause a DAG",
+							"params": {
+								"dag_id": "stock_export"
+							},
+							"risk": 1,
+							"reversibility": "reversible",
+							"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+							"run_as": {
+								"type": "user",
+								"id": "21495524-a02f-5695-82e2-b117addc0b1e",
+								"name": "ada"
+							},
+							"reason": {
+								"text": "You asked for the export to stop while the sensors are repaired.",
+								"written_by": "model"
+							},
+							"target": "stock_export",
+							"target_kind": "DAG",
+							"summary": "Pause the DAG stock_export",
+							"plan": {
+								"target": "stock_export",
+								"target_kind": "DAG",
+								"summary": "Pause the DAG stock_export",
+								"before": {
+									"paused": false
+								},
+								"after": {
+									"paused": true
+								},
+								"precondition": "paused=false"
+							},
+							"status": "undone",
+							"approvals_required": 1,
+							"approval_rule": "approvers",
+							"approvers": [],
+							"version": "040acd8b773759699244c9541b533d99",
+							"approvals": [
+								{
+									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"username": "ben",
+									"authenticated_at": "2026-03-12T09:30:00Z",
+									"approved_at": "2026-03-12T09:30:00Z"
+								}
+							],
+							"proposed_at": "2026-03-12T09:30:00Z",
+							"expires_at": "2026-03-13T09:30:00Z",
+							"outcome_unknown": false,
+							"undoable": false,
+							"needs_recent_sign_in": false,
+							"can_approve": false,
+							"can": {
+								"approve": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"reject": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"replan": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								},
+								"undo": {
+									"allowed": false,
+									"code": "closed",
+									"reason": "This change is already decided."
+								}
+							},
+							"cancelled": false,
+							"undone_by": "51b1bcb6-4c3d-5af1-8a58-4672e332dac4"
+						},
+						"display": {
+							"title": "Pause the DAG stock_export",
+							"verb": "Approve"
+						},
+						"response_status": 200,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 73,
+					"role": "action",
+					"body": {
+						"action_id": "a9332ab9-fbb7-5273-bfd0-38baf07d7938"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

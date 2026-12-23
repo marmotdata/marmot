@@ -1,0 +1,1287 @@
+{
+	"case": "cards-query",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "What did we take yesterday?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 1,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT sum(amount) AS takings FROM sales WHERE sold_on = DATE '2026-03-11'",
+						"columns": [
+							"takings"
+						],
+						"rows": [
+							[
+								"2731.2"
+							]
+						],
+						"row_count": 1,
+						"format": "currency",
+						"unit": "GBP",
+						"basis": "Covers only rows where sold_on is 11 March 2026."
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "How many plants are in stock?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 2,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT count(*) FROM plants WHERE in_stock",
+						"columns": [
+							"count"
+						],
+						"rows": [
+							[
+								"48210"
+							]
+						],
+						"row_count": 1,
+						"format": "count"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "When was the last delivery?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 3,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT max(delivered_on) AS last_delivery FROM deliveries",
+						"columns": [
+							"last_delivery"
+						],
+						"rows": [
+							[
+								"2026-03-10"
+							]
+						],
+						"row_count": 1,
+						"format": "date"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "What is the note on the oldest plant?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 4,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT note FROM plants ORDER BY acquired_on LIMIT 1",
+						"columns": [
+							"note"
+						],
+						"rows": [
+							[
+								"Collected from the old glasshouse by the north gate, checked for vine weevil and scale insect, repotted in peat-free compost and moved to the quarantine bench until the plant health inspector has see…"
+							]
+						],
+						"row_count": 1
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Which plant sells best?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 5,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT name FROM plants ORDER BY sold DESC LIMIT 1",
+						"columns": [
+							"name"
+						],
+						"rows": [
+							[
+								"Lavandula angustifolia Hidcote"
+							]
+						],
+						"row_count": 1
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "List the latest orders.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 6,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT order_id, customer, ordered_on, total_amount, gift_note FROM orders ORDER BY ordered_on DESC LIMIT 200",
+						"columns": [
+							"order_id",
+							"customer",
+							"ordered_on",
+							"total_amount",
+							"gift_note"
+						],
+						"rows": [
+							[
+								"cd43bf78-2ace-5789-8046-9a4fa8234047",
+								"Priya Nair",
+								"2026-03-11",
+								"84.5",
+								""
+							],
+							[
+								"aff1a6e0-5e0c-5390-b693-96a965b44946",
+								"Tom Ashdown",
+								"2026-03-11",
+								"12",
+								""
+							],
+							[
+								"1496310e-1a0a-5ecb-9b4a-e0e276daed70",
+								"Greta Lindqvist",
+								"2026-03-10",
+								"230.75",
+								"The label said null, so we left it blank"
+							],
+							[
+								"e84c4ef7-dcf9-591e-a175-11cf26243a9f",
+								"Oluwaseun Adeyemi-Featherstonehaugh",
+								"2026-03-10",
+								"19.99",
+								""
+							],
+							[
+								"0e48d939-4ace-55f9-9e41-ef65fb9dc852",
+								"Mei Tanaka",
+								"2026-03-09",
+								"0.30000000000000004",
+								"Collected from the old glasshouse by the north gate, checked for vine weevil and scale insect, repotted in peat-free compost and moved to the quarantine bench until the plant health inspector has see…"
+							]
+						],
+						"row_count": 200,
+						"truncated": true
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Which plants have died?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 7,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT name FROM plants WHERE state = 'dead'",
+						"columns": [
+							"name"
+						],
+						"rows": [],
+						"row_count": 0,
+						"basis": "Covers only rows where state is dead."
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "How have sales gone this month?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 8,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT count(*) FROM sales",
+						"columns": [
+							"count"
+						],
+						"rows": [
+							[
+								"4120"
+							]
+						],
+						"row_count": 1,
+						"superseded": true
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				},
+				{
+					"id": 9,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT sold_on, sum(amount) AS sales_gbp FROM sales GROUP BY 1 ORDER BY 1",
+						"columns": [
+							"sold_on",
+							"sales_gbp"
+						],
+						"rows": [
+							[
+								"2026-03-01",
+								"1840.5"
+							],
+							[
+								"2026-03-02",
+								"2210"
+							],
+							[
+								"2026-03-03",
+								"1975.25"
+							],
+							[
+								"2026-03-04",
+								"2602.1"
+							],
+							[
+								"2026-03-05",
+								"3105.75"
+							]
+						],
+						"row_count": 12,
+						"format": "currency",
+						"unit": "GBP",
+						"chart": {
+							"kind": "line",
+							"x": "sold_on",
+							"y": "sales_gbp",
+							"rows": [
+								[
+									"2026-03-01",
+									"1840.5"
+								],
+								[
+									"2026-03-02",
+									"2210"
+								],
+								[
+									"2026-03-03",
+									"1975.25"
+								],
+								[
+									"2026-03-04",
+									"2602.1"
+								],
+								[
+									"2026-03-05",
+									"3105.75"
+								],
+								[
+									"2026-03-06",
+									"4420"
+								],
+								[
+									"2026-03-07",
+									"3988.4"
+								],
+								[
+									"2026-03-08",
+									"2150"
+								],
+								[
+									"2026-03-09",
+									"2075.5"
+								],
+								[
+									"2026-03-10",
+									"2490.9"
+								],
+								[
+									"2026-03-11",
+									"2731.2"
+								]
+							],
+							"partial": "2026-03-12"
+						}
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "What sells best?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 10,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT category, sum(amount) AS revenue FROM sales GROUP BY 1 ORDER BY 2 DESC",
+						"columns": [
+							"category",
+							"revenue"
+						],
+						"rows": [
+							[
+								"Seed trays",
+								"18250.4"
+							],
+							[
+								"Compost",
+								"14110"
+							],
+							[
+								"Hand tools",
+								"9875.5"
+							],
+							[
+								"Terracotta pots",
+								"8120.25"
+							],
+							[
+								"Bulbs",
+								"6500"
+							]
+						],
+						"row_count": 11,
+						"format": "currency",
+						"unit": "GBP",
+						"chart": {
+							"kind": "bar",
+							"x": "category",
+							"y": "revenue",
+							"rows": [
+								[
+									"Seed trays",
+									"18250.4"
+								],
+								[
+									"Compost",
+									"14110"
+								],
+								[
+									"Hand tools",
+									"9875.5"
+								],
+								[
+									"Terracotta pots",
+									"8120.25"
+								],
+								[
+									"Bulbs",
+									"6500"
+								],
+								[
+									"Bird feeders",
+									"5210.75"
+								],
+								[
+									"Gloves",
+									"4080"
+								]
+							],
+							"other": {
+								"count": 4,
+								"value": "7210.5"
+							}
+						}
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Which suppliers do we spend most with?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 11,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT supplier, sum(cost) AS cost FROM deliveries GROUP BY 1 ORDER BY 2 DESC",
+						"columns": [
+							"supplier",
+							"cost"
+						],
+						"rows": [
+							[
+								"Hollybank Wholesale Nurseries and Glasshouse Supplies",
+								"20400.55"
+							],
+							[
+								"Fenland Peat-Free Compost Cooperative Limited",
+								"8000"
+							],
+							[
+								"Ashby Pots",
+								"120.4"
+							]
+						],
+						"row_count": 3,
+						"chart": {
+							"kind": "bar",
+							"x": "supplier",
+							"y": "cost",
+							"rows": [
+								[
+									"Hollybank Wholesale Nurseries and Glasshouse Supplies",
+									"20400.55"
+								],
+								[
+									"Fenland Peat-Free Compost Cooperative Limited",
+									"8000"
+								],
+								[
+									"Ashby Pots",
+									"120.4"
+								]
+							]
+						}
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "How are orders paid for?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 12,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT method, share FROM payment_shares",
+						"columns": [
+							"method",
+							"share"
+						],
+						"rows": [
+							[
+								"Card",
+								"0.62"
+							],
+							[
+								"Cash",
+								"0.21"
+							],
+							[
+								"Gift voucher",
+								"0.12"
+							],
+							[
+								"Account",
+								"0.05"
+							]
+						],
+						"row_count": 4,
+						"format": "percent",
+						"chart": {
+							"kind": "stacked",
+							"x": "method",
+							"y": "share",
+							"rows": [
+								[
+									"Card",
+									"0.62"
+								],
+								[
+									"Cash",
+									"0.21"
+								],
+								[
+									"Gift voucher",
+									"0.12"
+								],
+								[
+									"Account",
+									"0.05"
+								]
+							]
+						}
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "How humid was each glasshouse?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 13,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT day, glasshouse, avg(humidity) AS avg_humidity FROM readings GROUP BY 1, 2",
+						"columns": [
+							"day",
+							"glasshouse",
+							"avg_humidity"
+						],
+						"rows": [
+							[
+								"2026-03-01",
+								"Palm house",
+								"61.2"
+							],
+							[
+								"2026-03-01",
+								"Fern house",
+								"55"
+							],
+							[
+								"2026-03-01",
+								"Alpine house",
+								"49.1"
+							],
+							[
+								"2026-03-01",
+								"Orchid house",
+								"43.3"
+							],
+							[
+								"2026-03-01",
+								"Cactus house",
+								"36"
+							]
+						],
+						"row_count": 80,
+						"format": "number",
+						"unit": "%",
+						"chart": {
+							"kind": "multiples",
+							"x": "day",
+							"y": "avg_humidity",
+							"series": "glasshouse",
+							"rows": [
+								[
+									"2026-03-03",
+									"Palm house",
+									"58.4"
+								],
+								[
+									"2026-03-04",
+									"Palm house",
+									"57.0"
+								],
+								[
+									"2026-03-05",
+									"Palm house",
+									"60.0"
+								],
+								[
+									"2026-03-06",
+									"Palm house",
+									"57.5"
+								],
+								[
+									"2026-03-07",
+									"Palm house",
+									"56.7"
+								],
+								[
+									"2026-03-08",
+									"Palm house",
+									"60.0"
+								],
+								[
+									"2026-03-01",
+									"Fern house",
+									"59.2"
+								],
+								[
+									"2026-03-02",
+									"Fern house",
+									"58.0"
+								],
+								[
+									"2026-03-03",
+									"Fern house",
+									"57.7"
+								],
+								[
+									"2026-03-04",
+									"Fern house",
+									"52.2"
+								],
+								[
+									"2026-03-05",
+									"Fern house",
+									"55.4"
+								],
+								[
+									"2026-03-06",
+									"Fern house",
+									"52.8"
+								],
+								[
+									"2026-03-07",
+									"Fern house",
+									"51.7"
+								],
+								[
+									"2026-03-08",
+									"Fern house",
+									"51.1"
+								],
+								[
+									"2026-03-01",
+									"Alpine house",
+									"46.1"
+								],
+								[
+									"2026-03-02",
+									"Alpine house",
+									"53.3"
+								],
+								[
+									"2026-03-03",
+									"Alpine house",
+									"52.3"
+								],
+								[
+									"2026-03-04",
+									"Alpine house",
+									"52.1"
+								],
+								[
+									"2026-03-05",
+									"Alpine house",
+									"52.0"
+								],
+								[
+									"2026-03-06",
+									"Alpine house",
+									"45.9"
+								],
+								[
+									"2026-03-07",
+									"Alpine house",
+									"47.1"
+								],
+								[
+									"2026-03-08",
+									"Alpine house",
+									"50.3"
+								],
+								[
+									"2026-03-01",
+									"Orchid house",
+									"45.3"
+								],
+								[
+									"2026-03-02",
+									"Orchid house",
+									"46.5"
+								],
+								[
+									"2026-03-03",
+									"Orchid house",
+									"46.8"
+								],
+								[
+									"2026-03-04",
+									"Orchid house",
+									"38.9"
+								],
+								[
+									"2026-03-05",
+									"Orchid house",
+									"44.1"
+								],
+								[
+									"2026-03-06",
+									"Orchid house",
+									"44.7"
+								],
+								[
+									"2026-03-07",
+									"Orchid house",
+									"43.1"
+								],
+								[
+									"2026-03-08",
+									"Orchid house",
+									"39.8"
+								],
+								[
+									"2026-03-01",
+									"Cactus house",
+									"36.7"
+								],
+								[
+									"2026-03-02",
+									"Cactus house",
+									"32.9"
+								],
+								[
+									"2026-03-03",
+									"Cactus house",
+									"41.3"
+								],
+								[
+									"2026-03-04",
+									"Cactus house",
+									"40.7"
+								],
+								[
+									"2026-03-05",
+									"Cactus house",
+									"37.5"
+								],
+								[
+									"2026-03-06",
+									"Cactus house",
+									"35.0"
+								],
+								[
+									"2026-03-07",
+									"Cactus house",
+									"41.1"
+								],
+								[
+									"2026-03-08",
+									"Cactus house",
+									"37.7"
+								],
+								[
+									"2026-03-01",
+									"Propagation house",
+									"34.8"
+								],
+								[
+									"2026-03-02",
+									"Propagation house",
+									"34.5"
+								],
+								[
+									"2026-03-03",
+									"Propagation house",
+									"31.1"
+								],
+								[
+									"2026-03-04",
+									"Propagation house",
+									"30.1"
+								],
+								[
+									"2026-03-05",
+									"Propagation house",
+									"32.0"
+								],
+								[
+									"2026-03-06",
+									"Propagation house",
+									"30.3"
+								],
+								[
+									"2026-03-07",
+									"Propagation house",
+									"27.6"
+								],
+								[
+									"2026-03-08",
+									"Propagation house",
+									"29.1"
+								],
+								[
+									"2026-03-01",
+									"Tropical house",
+									"28.1"
+								],
+								[
+									"2026-03-02",
+									"Tropical house",
+									"20.4"
+								],
+								[
+									"2026-03-03",
+									"Tropical house",
+									"20.5"
+								],
+								[
+									"2026-03-04",
+									"Tropical house",
+									"26.3"
+								],
+								[
+									"2026-03-05",
+									"Tropical house",
+									"22.8"
+								],
+								[
+									"2026-03-06",
+									"Tropical house",
+									"25.3"
+								],
+								[
+									"2026-03-07",
+									"Tropical house",
+									"24.7"
+								],
+								[
+									"2026-03-08",
+									"Tropical house",
+									"23.4"
+								],
+								[
+									"2026-03-01",
+									"",
+									"22.0"
+								],
+								[
+									"2026-03-02",
+									"",
+									"18.8"
+								],
+								[
+									"2026-03-03",
+									"",
+									"19.7"
+								],
+								[
+									"2026-03-04",
+									"",
+									"18.8"
+								],
+								[
+									"2026-03-05",
+									"",
+									"20.5"
+								],
+								[
+									"2026-03-06",
+									"",
+									"19.1"
+								],
+								[
+									"2026-03-07",
+									"",
+									"19.4"
+								],
+								[
+									"2026-03-08",
+									"",
+									"21.0"
+								]
+							],
+							"other": {
+								"count": 3,
+								"value": "160.2"
+							}
+						}
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "When are we busiest?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 14,
+					"role": "query",
+					"body": {
+						"source": "nursery",
+						"statement": "SELECT hour, weekday, count(*) AS visitors FROM visits GROUP BY 1, 2",
+						"columns": [
+							"hour",
+							"weekday",
+							"visitors"
+						],
+						"rows": [
+							[
+								"9",
+								"Monday",
+								"12"
+							],
+							[
+								"10",
+								"Monday",
+								"15"
+							],
+							[
+								"11",
+								"Monday",
+								"13"
+							],
+							[
+								"12",
+								"Monday",
+								"15"
+							],
+							[
+								"13",
+								"Monday",
+								"14"
+							]
+						],
+						"row_count": 63,
+						"format": "count",
+						"chart": {
+							"kind": "heatmap",
+							"x": "hour",
+							"y": "visitors",
+							"series": "weekday",
+							"rows": [
+								[
+									"9",
+									"Monday",
+									"12"
+								],
+								[
+									"10",
+									"Monday",
+									"15"
+								],
+								[
+									"11",
+									"Monday",
+									"13"
+								],
+								[
+									"12",
+									"Monday",
+									"15"
+								],
+								[
+									"13",
+									"Monday",
+									"14"
+								],
+								[
+									"14",
+									"Monday",
+									"13"
+								],
+								[
+									"15",
+									"Monday",
+									"13"
+								],
+								[
+									"16",
+									"Monday",
+									"13"
+								],
+								[
+									"17",
+									"Monday",
+									"14"
+								],
+								[
+									"9",
+									"Tuesday",
+									"14"
+								],
+								[
+									"10",
+									"Tuesday",
+									"12"
+								],
+								[
+									"11",
+									"Tuesday",
+									"12"
+								],
+								[
+									"12",
+									"Tuesday",
+									"15"
+								],
+								[
+									"13",
+									"Tuesday",
+									"15"
+								],
+								[
+									"14",
+									"Tuesday",
+									"15"
+								],
+								[
+									"15",
+									"Tuesday",
+									"15"
+								],
+								[
+									"16",
+									"Tuesday",
+									"11"
+								],
+								[
+									"17",
+									"Tuesday",
+									"10"
+								],
+								[
+									"9",
+									"Wednesday",
+									"12"
+								],
+								[
+									"10",
+									"Wednesday",
+									"11"
+								],
+								[
+									"11",
+									"Wednesday",
+									"14"
+								],
+								[
+									"12",
+									"Wednesday",
+									"15"
+								],
+								[
+									"13",
+									"Wednesday",
+									"14"
+								],
+								[
+									"14",
+									"Wednesday",
+									"15"
+								],
+								[
+									"15",
+									"Wednesday",
+									"14"
+								],
+								[
+									"16",
+									"Wednesday",
+									"13"
+								],
+								[
+									"17",
+									"Wednesday",
+									"11"
+								],
+								[
+									"9",
+									"Thursday",
+									"13"
+								],
+								[
+									"10",
+									"Thursday",
+									"15"
+								],
+								[
+									"11",
+									"Thursday",
+									"12"
+								],
+								[
+									"12",
+									"Thursday",
+									"15"
+								],
+								[
+									"13",
+									"Thursday",
+									"18"
+								],
+								[
+									"14",
+									"Thursday",
+									"14"
+								],
+								[
+									"15",
+									"Thursday",
+									"15"
+								],
+								[
+									"16",
+									"Thursday",
+									"13"
+								],
+								[
+									"17",
+									"Thursday",
+									"11"
+								],
+								[
+									"9",
+									"Friday",
+									"12"
+								],
+								[
+									"10",
+									"Friday",
+									"14"
+								],
+								[
+									"11",
+									"Friday",
+									"16"
+								],
+								[
+									"12",
+									"Friday",
+									"14"
+								],
+								[
+									"13",
+									"Friday",
+									"16"
+								],
+								[
+									"14",
+									"Friday",
+									"17"
+								],
+								[
+									"15",
+									"Friday",
+									"12"
+								],
+								[
+									"16",
+									"Friday",
+									"13"
+								],
+								[
+									"17",
+									"Friday",
+									"10"
+								],
+								[
+									"9",
+									"Saturday",
+									"25"
+								],
+								[
+									"10",
+									"Saturday",
+									"24"
+								],
+								[
+									"11",
+									"Saturday",
+									"26"
+								],
+								[
+									"12",
+									"Saturday",
+									"27"
+								],
+								[
+									"13",
+									"Saturday",
+									"28"
+								],
+								[
+									"14",
+									"Saturday",
+									"29"
+								],
+								[
+									"15",
+									"Saturday",
+									"24"
+								],
+								[
+									"16",
+									"Saturday",
+									"26"
+								],
+								[
+									"17",
+									"Saturday",
+									"23"
+								],
+								[
+									"9",
+									"Sunday",
+									"25"
+								],
+								[
+									"10",
+									"Sunday",
+									"24"
+								],
+								[
+									"11",
+									"Sunday",
+									"24"
+								],
+								[
+									"12",
+									"Sunday",
+									"25"
+								],
+								[
+									"13",
+									"Sunday",
+									"26"
+								],
+								[
+									"14",
+									"Sunday",
+									"25"
+								],
+								[
+									"15",
+									"Sunday",
+									"25"
+								],
+								[
+									"16",
+									"Sunday",
+									"27"
+								],
+								[
+									"17",
+									"Sunday",
+									"23"
+								]
+							]
+						}
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

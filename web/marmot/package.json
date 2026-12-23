@@ -15,7 +15,7 @@
 		"check": "svelte-kit sync && pnpm run i18n:compile && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && pnpm run i18n:compile && svelte-check --tsconfig ./tsconfig.json --watch",
 		"format": "prettier --write .",
-		"lint": "prettier --check . && eslint . && node scripts/test-lint-rules.mjs && node scripts/test-figures.mjs && node scripts/test-charts.mjs && node scripts/test-streaming.mjs && pnpm run -s test:unit",
+		"lint": "prettier --check . && eslint . && node scripts/test-lint-rules.mjs && node scripts/test-figures.mjs && node scripts/test-charts.mjs && node scripts/test-streaming.mjs && node scripts/test-cards.mjs && pnpm run -s test:unit",
 		"test:unit": "pnpm run -s i18n:compile && node --experimental-strip-types --no-warnings --test 'src/**/*.test.ts'"
 	},
 	"devDependencies": {

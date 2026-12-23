@@ -1,0 +1,194 @@
+{
+	"case": "cards-error",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "Ask 1.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 31,
+					"role": "error",
+					"body": {
+						"code": "stopped"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 2.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 32,
+					"role": "error",
+					"body": {
+						"code": "too_long"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 3.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 33,
+					"role": "error",
+					"body": {
+						"code": "cut_off"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 4.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 34,
+					"role": "error",
+					"body": {
+						"code": "refused"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 5.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 35,
+					"role": "error",
+					"body": {
+						"code": "model_failed"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 6.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 36,
+					"role": "error",
+					"body": {
+						"code": "model_failed",
+						"text": "Marmot could not reach the model. Ask an administrator to check the model in Settings."
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 7.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 37,
+					"role": "error",
+					"body": {
+						"code": "model_busy"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 8.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 38,
+					"role": "error",
+					"body": {
+						"code": "model_busy",
+						"retry_after": 91
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 9.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 39,
+					"role": "error",
+					"body": {
+						"code": "model_busy",
+						"retry_after": 7200
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 10.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 40,
+					"role": "error",
+					"body": {
+						"code": "no_model"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 11.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 41,
+					"role": "error",
+					"body": {
+						"code": "no_default"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Ask 12.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 42,
+					"role": "error",
+					"body": {
+						"code": "context_too_small",
+						"text": "It has room for 4,096 tokens and Marmot needs 16,000."
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}
