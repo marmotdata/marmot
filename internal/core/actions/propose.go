@@ -266,14 +266,14 @@ func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err 
 	case errors.Is(err, pluginserve.ErrReceiptNotVerified):
 		return refused("%s was not used: the runner's receipt did not verify.", what)
 	case status.Code(err) == codes.PermissionDenied:
-		return denied("%s was %s", what, msg)
+		return &Refusal{Denied: true, Outside: true, Message: fmt.Sprintf("%s was %s", what, msg)}
 	case receipt == nil && pluginserve.IsNotSent(err):
 		log.Error().Err(err).Msg("Asking a runner for a tool failed")
 		return refused("Marmot could not reach the runner for this pipeline. Try again in a moment.")
 	case receipt == nil && notConnected(err):
 		return refused("The runner for this pipeline is not connected. Try again once it is back.")
 	}
-	return refused("%s failed: %s", what, msg)
+	return &Refusal{Outside: true, Message: fmt.Sprintf("%s failed: %s", what, msg)}
 }
 
 func notConnected(err error) bool {

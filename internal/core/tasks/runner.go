@@ -235,10 +235,13 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		ByHand:         r.Trigger == TriggerManual,
 		TriggerContext: triggerContext(told, withheld),
 		TriggerFrom:    triggerFrom(told),
-		Alerts:         contexts,
-		Actions:        tools,
-		Now:            s.now(),
-		Limits:         limits,
+		MayRead: func(ctx context.Context, id string) bool {
+			return s.models.MayHave(ctx, id, sensitivity.Held{Class: sensitivity.UntracedText})
+		},
+		Alerts:  contexts,
+		Actions: tools,
+		Now:     s.now(),
+		Limits:  limits,
 	}
 	if t.ReportsTo != nil && t.ReportsTo.Type == ReportsToChannel {
 		cfg.Quiet = true
@@ -329,8 +332,8 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			s.pauseBroken(bg, t, why)
 			f.code, f.msg = CodeModelUnavailable, why
 		} else if outcome.Failure.Err != nil {
-			// The person reads only what is theirs to know, so what the server said goes to whoever runs Marmot
-			logger.Warn().Str("connection", used.Name).Str("error", llm.RedactSecrets(outcome.Failure.Err.Error())).Msg("A run failed because its model did not answer")
+			// The person reads only what is theirs to know, so how it failed goes to whoever runs Marmot. What the server said may quote what it was sent
+			logger.Warn().Str("connection", used.Name).Str("error", modelconn.Cause(outcome.Failure.Err)).Msg("A run failed because its model did not answer")
 			f.msg = modelconn.Explain(used, outcome.Failure.Err, false)
 		}
 	}
@@ -345,7 +348,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 				}
 				f.status, f.code, f.msg = StatusSucceeded, "", ""
 			default:
-				f.msg += " " + asked
+				f.msg += " " + g.stand(bg)
 			}
 		}
 	}

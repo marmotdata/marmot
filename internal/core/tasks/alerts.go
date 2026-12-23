@@ -95,8 +95,12 @@ func (e *AlertEvent) context() *agent.AlertContext {
 	if trigger == "" {
 		trigger = e.Event
 	}
+	verified := *e
+	verified.Detail, verified.Labels, verified.Payload = "", nil, ""
+	_, sentences := verified.bare()
 	return &agent.AlertContext{
-		Origin: e.Origin, Source: e.Source, Trigger: trigger, Target: e.Target, Facts: e.Facts,
+		NamesOnly: !sentences,
+		Origin:    e.Origin, Source: e.Source, Trigger: trigger, Target: e.Target, Facts: e.Facts,
 		ObservedAt: e.ObservedAt, Detail: e.Detail, Labels: e.Labels,
 		Webhook: e.Event == EventWebhookReceived, Payload: e.Payload, PayloadCut: e.PayloadCut,
 	}

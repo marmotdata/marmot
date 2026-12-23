@@ -35,6 +35,11 @@ func WhyFailed(tool, source string) sensitivity.Origin {
 	return Untraced(fmt.Sprintf("Was told why %s on %s failed", tool, source))
 }
 
+// mayRead reports whether the model the run is on now may be sent text from outside Marmot. It is for what a run can do without: text it needs is sent with its label, and the gate decides.
+func (r *run) mayRead(ctx context.Context) bool {
+	return r.cfg.MayRead == nil || r.cfg.MayRead(ctx, r.session.Connection().ID)
+}
+
 // Recorded is facts Marmot holds or a plugin's event carries, by the names of the fields of v, nested ones included.
 func Recorded(v any) sensitivity.Origin {
 	out := sensitivity.Origin{Kind: sensitivity.Record}
@@ -137,7 +142,7 @@ func (r *run) notAnswered(err error) *Failure {
 	)
 	switch {
 	case errors.As(err, &fallback):
-		log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model and its fallback failed")
+		log.Warn().Str("error", modelconn.Cause(err)).Str("task", r.cfg.TaskName).Msg("task model and its fallback failed")
 		return &Failure{Code: CodeModelError, Message: "the run could not go on: " + strings.TrimSuffix(err.Error(), ".")}
 	case errors.Is(err, modelconn.ErrSensitiveData):
 		return &Failure{Code: CodeSensitiveData, Message: refusal(err)}
@@ -146,10 +151,10 @@ func (r *run) notAnswered(err error) *Failure {
 	case errors.As(err, &slot):
 		return &Failure{Code: CodeModelError, Message: "a model this agent names is no longer connected", Err: err}
 	case errors.Is(err, llm.ErrRateLimited):
-		log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model was busy")
+		log.Warn().Str("error", modelconn.Cause(err)).Str("task", r.cfg.TaskName).Msg("task model was busy")
 		return &Failure{Code: CodeModelBusy, Message: busyMessage(err)}
 	}
-	log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model call failed")
+	log.Error().Str("error", modelconn.Cause(err)).Str("task", r.cfg.TaskName).Msg("task model call failed")
 	return &Failure{Code: CodeModelError, Message: "the model could not be reached or returned an error", Err: err}
 }
 

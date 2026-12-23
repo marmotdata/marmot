@@ -342,9 +342,11 @@ func (s *Service) draftPeople(ctx context.Context, cat *draftCatalogue) error {
 			continue
 		}
 		a.Name = cmp.Or(a.Name, a.Username)
-		cat.People = append(cat.People, draftPerson{Name: a.Name, Username: a.Username})
-		add(a.Name, a)
-		add(a.Username, a)
+		shown := draftPerson{Name: noAddress(a.Name), Username: noAddress(a.Username)}
+		cat.People = append(cat.People, shown)
+		for _, key := range []string{a.Name, a.Username, shown.Name, shown.Username} {
+			add(key, a)
+		}
 	}
 	return rows.Err()
 }
@@ -400,10 +402,10 @@ func draftModelError(actor Actor, c modelconn.Connection, err error) error {
 		return &modelFailure{why}
 	}
 	if errors.Is(err, llm.ErrRateLimited) {
-		log.Warn().Str("error", llm.RedactSecrets(err.Error())).Msg("Drafting a task: the model was busy")
+		log.Warn().Str("error", modelconn.Cause(err)).Msg("Drafting a task: the model was busy")
 		return fmt.Errorf("%w: %w", ErrDraftBusy, err)
 	}
-	log.Warn().Str("error", llm.RedactSecrets(err.Error())).Msg("Drafting a task: the model call failed")
+	log.Warn().Str("error", modelconn.Cause(err)).Msg("Drafting a task: the model call failed")
 	return &modelFailure{modelconn.Explain(c, err, manages)}
 }
 

@@ -88,6 +88,8 @@ type Config struct {
 	// TriggerContext describes what started the run, when something in
 	// the catalog did. It is shown to the model as data.
 	TriggerContext string
+	// MayRead reports whether a connection may be sent text that cannot be traced to the catalog. The plugin's words about a change are left out for one that may not, so that asking for a change does not end the run. Nil is any.
+	MayRead func(ctx context.Context, connectionID string) bool
 	// TriggerFrom says where TriggerContext came from. Unset, it cannot be traced.
 	TriggerFrom sensitivity.Origin
 	// Alerts are the cluster problems and alerts that started the run, when
@@ -649,6 +651,11 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 		r.from = toolErr.From
 		message := clean(toolErr.Message)
 		step.Summary = truncateRunes(message, 500)
+		if call.Name == toolProposeAction && r.from.Kind == sensitivity.Untraced && !r.mayRead(ctx) {
+			// People read why in the run
+			r.from = fromMarmot
+			return "It was not done. " + leftOut, true
+		}
 		// The message can quote the database or the catalog, so it is
 		// data like any other tool output.
 		return llm.WrapData(r.nonce, truncateRunes(message, 2000)), true

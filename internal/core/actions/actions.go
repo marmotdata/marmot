@@ -239,6 +239,8 @@ type Refusal struct {
 	Message  string
 	Denied   bool
 	Starting bool
+	// Outside is set when Message has words of the plugin or its runner in it, which may quote what the tool worked on.
+	Outside bool
 }
 
 func (r *Refusal) Error() string { return r.Message }

@@ -166,9 +166,8 @@ func (g *governed) Observe(ctx context.Context, call agent.ObserveCall) (*agent.
 func (g *governed) actionError(ctx context.Context, kind string, b ActionBinding, err error) error {
 	var refusal *actions.Refusal
 	if errors.As(err, &refusal) {
-		// That something is not allowed is said by Marmot or by the runner's policy. Why something else failed is said by the plugin, whose errors may quote what it worked on.
 		from := agent.FromCatalog
-		if !refusal.Denied {
+		if refusal.Outside {
 			from = agent.WhyFailed(cmp.Or(b.Title, b.Action), b.Source)
 		}
 		return &agent.ToolError{Denied: refusal.Denied, Message: refusal.Message, From: from}
@@ -370,6 +369,19 @@ func (g *governed) asked(ctx context.Context) string {
 	out := make([]string, 0, len(changes))
 	for _, c := range changes {
 		out = append(out, fmt.Sprintf("%s %s: %s.", cmp.Or(c.Target, c.Action), c.Plainly(), strings.TrimSuffix(sanitizeLine(c.Summary), ".")))
+	}
+	return strings.Join(out, " ")
+}
+
+// stand says how each of the run's changes stands, without the plugin's words for it, since more people may read why a run failed than what it found.
+func (g *governed) stand(ctx context.Context) string {
+	changes, err := g.Changes(ctx)
+	if err != nil {
+		return ""
+	}
+	out := make([]string, 0, len(changes))
+	for _, c := range changes {
+		out = append(out, fmt.Sprintf("%s on %s %s.", c.Action, c.Source, c.Plainly()))
 	}
 	return strings.Join(out, " ")
 }

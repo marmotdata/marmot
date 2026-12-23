@@ -165,14 +165,20 @@ type Change struct {
 	NoUndo string
 	// Why is what was said when it did not end well.
 	Why string
+	// Cut is set when the plugin's words were taken out.
+	Cut bool
 }
 
-// whatBecameOf says where the account of changes comes from: facts Marmot keeps, with what the plugin says it did, unless one of them failed. The words of a failure may quote what the plugin worked on.
-func whatBecameOf(changes ...Change) sensitivity.Origin {
+// leftOut stands for a plugin's words that the model may not be sent.
+const leftOut = "What the plugin said about it is left out, because the model this run uses may not be sent it. People can read it in Marmot."
+
+// tellOf says where the account of changes comes from. A plugin wrote what each would do, does it to and did, and may quote what it works on, so for a model that may not have that they are cut down to what Marmot itself knows of them.
+func (r *run) tellOf(ctx context.Context, changes ...*Change) sensitivity.Origin {
+	if r.mayRead(ctx) {
+		return Untraced("Was told what a plugin said about a change")
+	}
 	for _, c := range changes {
-		if c.Why != "" {
-			return WhyFailed(c.Action, c.Source)
-		}
+		c.Target, c.Summary, c.Warnings, c.Result, c.NoUndo, c.Why, c.Cut = "", "", nil, "", "", "", true
 	}
 	return Recorded(changes)
 }
@@ -250,6 +256,8 @@ type AlertContext struct {
 	Webhook    bool
 	Payload    string
 	PayloadCut bool
+	// NamesOnly is set when Target and Facts hold names, states and numbers and no sentence, which others may have written.
+	NamesOnly bool
 	// TextLeftOut is set when text others wrote came with it and the run is not shown it.
 	TextLeftOut bool
 }
@@ -521,7 +529,6 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 		return "", err
 	}
 	r.cleanChange(change)
-	r.from = whatBecameOf(*change)
 	switch {
 	case change.State == ChangeWaiting:
 		step.Summary = truncateRunes(fmt.Sprintf("Proposed %s on %s for approval: %s", tool.Action, tool.Source, sanitizeText(change.Summary)), 500)
@@ -531,6 +538,7 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 		step.Summary = truncateRunes(fmt.Sprintf("Asked to run %s on %s without approval, and it ended as %s: %s", tool.Action, tool.Source, change.State, sanitizeText(change.Summary)), 500)
 	}
 	r.allowed.addTrusted(cleanJSON(mustJSON(params)))
+	r.from = r.tellOf(ctx, change)
 	var b strings.Builder
 	writeChange(&b, change)
 	if change.State == ChangeWaiting {
@@ -588,16 +596,19 @@ func (r *run) checkChanges(ctx context.Context, step *Step) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r.from = whatBecameOf(changes...)
 	if len(changes) == 0 {
 		r.from = fromMarmot
 		step.Summary = "Checked its changes: it has proposed none"
 		return "This run has proposed no changes.", nil
 	}
 	var b strings.Builder
-	states := make([]string, 0, len(changes))
+	states, all := make([]string, 0, len(changes)), make([]*Change, 0, len(changes))
 	for i := range changes {
 		r.cleanChange(&changes[i])
+		all = append(all, &changes[i])
+	}
+	r.from = r.tellOf(ctx, all...)
+	for i := range changes {
 		if i > 0 {
 			b.WriteString("\n")
 		}
@@ -649,7 +660,10 @@ func (c *Change) Plainly() string {
 
 // writeChange writes a change as the model reads it: what it is, what is known of it and, as data, what was said about it.
 func writeChange(b *strings.Builder, c *Change) {
-	fmt.Fprintf(b, "proposal: %s\nchange: %s on %s\ntarget: %s\nplan: %s\n", c.ID, c.Action, c.Source, c.Target, c.Summary)
+	fmt.Fprintf(b, "proposal: %s\nchange: %s on %s\n", c.ID, c.Action, c.Source)
+	if !c.Cut {
+		fmt.Fprintf(b, "target: %s\nplan: %s\n", c.Target, c.Summary)
+	}
 	for _, w := range c.Warnings {
 		fmt.Fprintf(b, "warning: %s\n", w)
 	}
@@ -665,6 +679,9 @@ func writeChange(b *strings.Builder, c *Change) {
 	}
 	if c.Why != "" {
 		fmt.Fprintf(b, "what was said: %s\n", c.Why)
+	}
+	if c.Cut {
+		b.WriteString(leftOut + "\n")
 	}
 }
 
@@ -775,7 +792,11 @@ func alertContext(nonce string, a *AlertContext, several bool) pieces {
 	data, _ := json.MarshalIndent(structured, "", " ")
 	var p pieces
 	p.add(fromMarmot, "\nThe alert. What Marmot verified about it, as data:\n")
-	p.add(Recorded(structured), llm.WrapData(nonce, string(data))+"\n")
+	from := Untraced("Was started by an alert and told what it said")
+	if a.NamesOnly {
+		from = Recorded(structured)
+	}
+	p.add(from, llm.WrapData(nonce, string(data))+"\n")
 	if a.Target != nil && !several {
 		p.add(fromMarmot, "A change you propose must act on that target, unless the task's binding allows any target within its scope.\n")
 	}

@@ -528,6 +528,9 @@ func (n *session) fallsBack(err error) Reason {
 	return ReasonProviderError
 }
 
+// Cause is why a call to a model failed, for a log: without anything the server said, since that may repeat what it was sent.
+func Cause(err error) string { return inWords(err) }
+
 // inWords is why a call failed, without anything the server said, since that may repeat what it was sent.
 func inWords(err error) string {
 	var status *llm.StatusError

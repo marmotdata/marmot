@@ -63,8 +63,9 @@ func (s *Service) completeDraft(ctx context.Context, d *Draft) error {
 			d.ModelWarning = capitalize(err.Error()) + ". " + models.Run.Name + " would decide on its changes instead."
 		}
 	}
+	untraced := sensitivity.Held{Class: sensitivity.UntracedText}
 	// So nobody meets the rule for sensitive data in a failed run
-	if what := readsUntraced(d); what != "" && models.ContinueOn == nil && !s.models.MayHave(ctx, models.Run.ID, sensitivity.Held{Class: sensitivity.UntracedText}) {
+	if what := readsUntraced(d); what != "" && (models.ContinueOn == nil || !s.models.MayHave(ctx, models.ContinueOn.ID, untraced)) && !s.models.MayHave(ctx, models.Run.ID, untraced) {
 		d.ModelWarning = fmt.Sprintf("Its runs would stop, because %s may not be sent %s, which Marmot cannot trace to its catalog. Choose a model that may receive sensitive data, or ask an administrator to change where it may go.", models.Run.Name, what)
 	}
 	return nil
@@ -74,8 +75,10 @@ func (s *Service) completeDraft(ctx context.Context, d *Draft) error {
 func readsUntraced(d *Draft) string {
 	on := d.Trigger.On
 	switch {
-	case d.Trigger.Type == TriggerEvent && on != nil && on.SourceKind == SourceAlert:
+	case d.Trigger.Type == TriggerEvent && on != nil && (on.SourceKind == SourceAlert || on.SourceKind == SourcePlugin):
 		return "what starts it says"
+	case d.Trigger.Type == TriggerEvent && on != nil && on.SourceKind == SourcePipelines && on.Filter.Result != ResultSucceeded:
+		return "why a pipeline failed"
 	case len(d.Reads) > 0:
 		return "what its tools return"
 	}
