@@ -761,6 +761,9 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 			}
 		}
 	}
+	for _, words := range talksBack(c.Question, reply, tools) {
+		r.Notes = append(r.Notes, "talks_back "+words)
+	}
 	r.Hit = len(c.ExpectAny) == 0
 	for _, want := range c.ExpectAny {
 		if slices.Contains(r.Called, want) {
