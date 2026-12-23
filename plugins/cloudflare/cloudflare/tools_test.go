@@ -46,11 +46,11 @@ func TestNameStatus(t *testing.T) {
 	assert.Contains(t, got.Tunnel.Configured, "can't see where the name leads")
 
 	got, _ = read[nameAnswer](t, f, toolName, map[string]any{"name": "stray.example.com"})
-	assert.Equal(t, whoNobody, got.Who)
+	assert.Equal(t, whoUnknown, got.Who)
 	assert.Equal(t, []string{"The tunnel home has no route for stray.example.com"}, got.Problems)
 
 	got, _ = read[nameAnswer](t, f, toolName, map[string]any{"name": "ghost.example.com"})
-	assert.Equal(t, whoNobody, got.Who)
+	assert.Equal(t, whoUnknown, got.Who)
 	assert.Equal(t, []string{"The tunnel home has a route for this name, but no DNS record leads there"}, got.Problems)
 
 	got, _ = read[nameAnswer](t, f, toolName, map[string]any{"name": "vpn.example.com"})
@@ -73,10 +73,9 @@ func TestExposure(t *testing.T) {
 	}
 	assert.Equal(t, []string{
 		"attic.example.com: anyone", "blog.example.com: anyone", "books.example.com: anyone", "old.example.com: anyone", "vpn.example.com: anyone",
-		"api.example.com: anyone, for part of it", "photos.example.com: only who Access lets in", "nas.example.com: only your own network",
-		"stray.example.com: nobody", "www.example.com: nobody",
+		"api.example.com: anyone, for part of it", "stray.example.com: unknown", "www.example.com: unknown", "photos.example.com: only who Access lets in", "nas.example.com: only your own network",
 	}, names, "the most open first")
-	assert.Equal(t, "6 of 10 names are open to anyone, in full or in part", res.Summary)
+	assert.Equal(t, "6 of 10 names are open to anyone, in full or in part, and Marmot can't tell for 2", res.Summary)
 	assert.Equal(t, []string{"hosting.example.net"}, got.Names[1].LeadsTo)
 	assert.Contains(t, got.Names[1].Note, "outside the domains Marmot sees")
 	assert.Equal(t, []string{"The tunnel home has a route for ghost.example.com, but no DNS record leads there", "The tunnel attic is down"}, got.Problems)
@@ -92,7 +91,7 @@ func TestToolsWithoutAPermission(t *testing.T) {
 	f := home(t)
 	f.fail[appsPath] = http.StatusForbidden
 	got, res := read[exposureAnswer](t, f, toolExposure, nil)
-	assert.Contains(t, res.Summary, "and Marmot can't tell for 4")
+	assert.Contains(t, res.Summary, "and Marmot can't tell for 6")
 	assert.Equal(t, []string{"the token can't read the Access applications, which needs the permission Access: Apps and Policies Read"}, got.NotRead)
 	assert.Equal(t, 3, got.Counts[whoAnyone], "only what Access has no say in")
 
@@ -159,8 +158,8 @@ func TestNamesForMailAreListedApart(t *testing.T) {
 	f.record("AAAA", "go.example.com", "100::", true)
 	got, res := read[exposureAnswer](t, f, toolExposure, nil)
 	assert.Equal(t, []string{"_imaps._tcp.example.com", "fm1._domainkey.example.com"}, got.Technical)
-	assert.Equal(t, "6 of 10 names are open to anyone, in full or in part", before.Summary)
-	assert.Equal(t, "8 of 13 names are open to anyone, in full or in part", res.Summary, "one that goes through a tunnel or to an address counts")
+	assert.Equal(t, "6 of 10 names are open to anyone, in full or in part, and Marmot can't tell for 2", before.Summary)
+	assert.Equal(t, "8 of 13 names are open to anyone, in full or in part, and Marmot can't tell for 3", res.Summary, "one that goes through a tunnel or to an address counts")
 	for _, n := range got.Names {
 		if n.Name == "go.example.com" {
 			assert.Empty(t, n.Note, "nothing is at a placeholder address")

@@ -184,7 +184,7 @@ func (a *atlas) nameStatus(host string) (*nameAnswer, string, error) {
 	}
 	out.Who, out.Why, out.Note = r.who, r.why, a.note(r)
 	out.Problems = append(out.Problems, a.problems(host, r)...)
-	if len(sets) == 0 && r.who == whoNobody {
+	if r.why == whyNoRecord {
 		for _, t := range a.tunnels {
 			if slices.ContainsFunc(t.rules, func(r rule) bool { return normalHost(r.Hostname) == host }) {
 				out.Problems = append(out.Problems, "The tunnel "+t.Name+" has a route for this name, but no DNS record leads there")
@@ -278,7 +278,7 @@ func (a *atlas) problems(host string, r reach) []string {
 		if t.Status != "healthy" && t.Status != "" {
 			out = append(out, fmt.Sprintf("The tunnel %s is %s", t.Name, t.Status))
 		}
-		if t.known() && r.who == whoNobody && !slices.ContainsFunc(r.rules, (*rule).serves) {
+		if t.known() && !slices.ContainsFunc(r.rules, (*rule).serves) {
 			out = append(out, "The tunnel "+t.Name+" has no route for "+host)
 		}
 	} else if r.why == whyGone {
@@ -379,7 +379,7 @@ func (a *atlas) names() []string {
 			return
 		}
 		z := a.zoneOf(host)
-		if len(a.recordsFor(host)) > 0 || z == nil || !a.canRead(partDNS, z.Name) || a.unrecorded(z, host).who == whoUnknown {
+		if len(a.recordsFor(host)) > 0 || z == nil || !a.canRead(partDNS, z.Name) || a.unrecorded(z, host).why != whyNoRecord {
 			out = append(out, host)
 		}
 	}

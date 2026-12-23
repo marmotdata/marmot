@@ -51,8 +51,8 @@ func TestWhoGetsPastAnApplication(t *testing.T) {
 		policies []policy
 		want     string
 	}{
-		"nobody is let in by default":          {nil, whoNobody},
-		"only turned away":                     {[]policy{{Decision: "deny", Include: conditions("geo")}}, whoNobody},
+		"nobody is let in by default":          {nil, whoUnknown},
+		"only turned away":                     {[]policy{{Decision: "deny", Include: conditions("geo")}}, whoUnknown},
 		"named people":                         {[]policy{letsFamilyIn}, whoAccess},
 		"everyone who signs in":                {[]policy{{Decision: "allow", Include: conditions("everyone")}}, whoSignedIn},
 		"any account of a sign-in method":      {[]policy{{Decision: "allow", Include: conditions("login_method")}}, whoSignedIn},
@@ -161,8 +161,8 @@ func TestReach(t *testing.T) {
 			e.apps = []*application{{Type: "new", Domain: "app.example.com", Policies: &[]policy{letsFamilyIn}}}
 		}, "app.example.com", whoUnknown},
 		"the connector checks":  {[]rule{{Hostname: "app.example.com", Service: "http://app", Origin: originRequest{Access: &access{Required: true}}}}, func(e *estate) { cname(e, "app.example.com") }, "app.example.com", whoAccess},
-		"no rule for it":        {nil, func(e *estate) { cname(e, "app.example.com") }, "app.example.com", whoNobody},
-		"a tunnel that is gone": {[]rule{app}, func(e *estate) { cname(e, "app.example.com"); e.tunnels = nil }, "app.example.com", whoNobody},
+		"no rule for it":        {nil, func(e *estate) { cname(e, "app.example.com") }, "app.example.com", whoUnknown},
+		"a tunnel that is gone": {[]rule{app}, func(e *estate) { cname(e, "app.example.com"); e.tunnels = nil }, "app.example.com", whoUnknown},
 		"a file on the machine": {nil, func(e *estate) { cname(e, "app.example.com"); e.tunnels[0].Source = "local" }, "app.example.com", whoAnyone},
 		"a wildcard record":     {[]rule{wild}, func(e *estate) { cname(e, "*.example.com") }, "*.example.com", whoAnyone},
 		"a wildcard app covers one level": {[]rule{wild}, func(e *estate) {
@@ -268,7 +268,7 @@ func TestReach(t *testing.T) {
 		}, "photos-pub.example.com", whoSignedIn},
 		"on to a name without a record": {nil, func(e *estate) {
 			cname(e, "app.example.com", func(r *record) { r.Content, r.Proxied = "gone.example.com", false })
-		}, "app.example.com", whoNobody},
+		}, "app.example.com", whoUnknown},
 		"round in circles": {nil, func(e *estate) {
 			cname(e, "app.example.com", func(r *record) { r.Content = "b.example.com" })
 			cname(e, "b.example.com", func(r *record) { r.Content = "app.example.com" })

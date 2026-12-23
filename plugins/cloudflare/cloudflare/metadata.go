@@ -18,7 +18,7 @@ type RecordFields struct {
 	Proxied  bool     `json:"proxied" metadata:"proxied" description:"Whether visitors go through Cloudflare. If not, they go straight to the address, which is then public"`
 	TTL      int      `json:"ttl_seconds,omitempty" metadata:"ttl_seconds" description:"How long others may remember the record, in seconds. Empty when Cloudflare decides"`
 	Tags     []string `json:"cloudflare_tags,omitempty" metadata:"cloudflare_tags" description:"Tags the record has in Cloudflare"`
-	Who      string   `json:"who_can_reach,omitempty" metadata:"who_can_reach" description:"Who can reach what the name leads to from the internet: anyone, anyone for part of it, anyone who signs in, only who Access lets in, only your own network, nobody or unknown. Only for A, AAAA and CNAME records"`
+	Who      string   `json:"who_can_reach,omitempty" metadata:"who_can_reach" description:"Who can reach what the name leads to from the internet: anyone, anyone for part of it, anyone who signs in, only who Access lets in, only your own network or unknown. Only for A, AAAA and CNAME records"`
 	Why      string   `json:"why,omitempty" metadata:"why" description:"What decides who can reach it"`
 }
 
@@ -36,7 +36,7 @@ type RouteFields struct {
 	Tunnel   string   `json:"tunnel" metadata:"tunnel" description:"Name of the tunnel"`
 	LeadsTo  []string `json:"leads_to" metadata:"leads_to" description:"Services the name leads to, as the machine that runs the tunnel reaches them"`
 	Targets  []string `json:"targets,omitempty" metadata:"targets" description:"The same services as host and port"`
-	Who      string   `json:"who_can_reach" metadata:"who_can_reach" description:"Who can reach the service from the internet by this name: anyone, anyone for part of it, anyone who signs in, only who Access lets in, nobody or unknown"`
+	Who      string   `json:"who_can_reach" metadata:"who_can_reach" description:"Who can reach the service from the internet by this name: anyone, anyone for part of it, anyone who signs in, only who Access lets in or unknown"`
 	Why      string   `json:"why,omitempty" metadata:"why" description:"What decides who can reach it"`
 }
 
@@ -46,5 +46,5 @@ type ApplicationFields struct {
 	Covers   []string `json:"covers" metadata:"covers" description:"Names, and paths of them, that visitors get to only through Access"`
 	Public   []string `json:"public_paths,omitempty" metadata:"public_paths" description:"Paths everyone can reach without signing in"`
 	Policies []string `json:"policies,omitempty" metadata:"policies" description:"Policies in their order, each with what it does and the kinds of conditions it has. Whom they name is left out"`
-	Who      string   `json:"who_can_reach" metadata:"who_can_reach" description:"Whom the application lets in: anyone, anyone for part of it, anyone who signs in, only who Access lets in, nobody or unknown"`
+	Who      string   `json:"who_can_reach" metadata:"who_can_reach" description:"Whom the application lets in: anyone, anyone for part of it, anyone who signs in, only who Access lets in or unknown"`
 }

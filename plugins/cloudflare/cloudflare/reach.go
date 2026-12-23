@@ -10,7 +10,7 @@ import (
 	"golang.org/x/net/idna"
 )
 
-// The answers to who can reach a name from the internet, worst first. When in doubt the answer is the more open one or unknown, never the safer one.
+// The answers to who can reach a name from the internet, worst first. None of them is nobody: a load balancer takes the place of the DNS record of its name, a Worker answers before a tunnel does, and Marmot reads neither. When in doubt the answer is the more open one or unknown, never the safer one.
 const (
 	whoAnyone   = "anyone"
 	whoPartly   = "anyone, for part of it"
@@ -18,10 +18,9 @@ const (
 	whoSignedIn = "anyone who signs in"
 	whoAccess   = "only who Access lets in"
 	whoNetwork  = "only your own network"
-	whoNobody   = "nobody"
 )
 
-var worstFirst = []string{whoAnyone, whoPartly, whoUnknown, whoSignedIn, whoAccess, whoNetwork, whoNobody}
+var worstFirst = []string{whoAnyone, whoPartly, whoUnknown, whoSignedIn, whoAccess, whoNetwork}
 
 func worse(a, b string) bool { return slices.Index(worstFirst, a) < slices.Index(worstFirst, b) }
 
@@ -175,7 +174,11 @@ func tunnelTarget(name string) (string, bool) {
 
 const maxHops = 8
 
-const whyGone = "It leads to a tunnel that no longer exists"
+const (
+	unread      = ". A load balancer or a Worker, which Marmot doesn't read, could still serve it"
+	whyGone     = "It leads to a tunnel that Marmot doesn't find" + unread
+	whyNoRecord = "It has no DNS record that leads to a service" + unread
+)
 
 // reachOf follows a record and says who gets to what it ends at. host is the name a visitor asks for, which differs from the record's when that is a wildcard.
 func (a *atlas) reachOf(set *rrset, host string) reach {
@@ -191,7 +194,7 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 		if id, ok := tunnelTarget(target); ok {
 			out.tunnel, out.toTunnel = a.byID[id], true
 			if out.tunnel == nil && a.has(partTunnels) {
-				out.who, out.why = whoNobody, whyGone
+				out.who, out.why = whoUnknown, whyGone
 				return a.placed(set, out)
 			}
 			a.throughTunnel(&out, host)
@@ -200,7 +203,7 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 		next := a.recordsFor(target)
 		if z := a.zoneOf(target); z != nil && len(next) == 0 && a.canRead(partDNS, z.Name) {
 			none := a.unrecorded(z, target)
-			out.who, out.why = none.who, "It leads to "+target+", and this is what Marmot knows of that name: "+none.why
+			out.who, out.why = none.who, "It leads to "+target+". "+none.why
 			return a.placed(set, out)
 		}
 		if z := a.zoneOf(target); z != nil && out.doubt == "" {
@@ -230,7 +233,7 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 	}
 	switch {
 	case inside:
-		out.who, out.why = whoNetwork, "The address is a private one, which the internet can't reach"
+		out.who, out.why = whoNetwork, "The address is a private one, which the internet can't reach. Only a load balancer of the same name, which Marmot doesn't read, could change that"
 	case !proxied && set.zone.Paused:
 		out.who, out.why = whoAnyone, "Cloudflare is paused for this domain, so visitors go straight to the address"
 	case !proxied:
@@ -291,7 +294,7 @@ func (a *atlas) throughTunnel(out *reach, host string) {
 	}
 	serving := slices.DeleteFunc(slices.Clone(out.rules), func(r *rule) bool { return !r.serves() })
 	if len(serving) == 0 {
-		out.who, out.why = whoNobody, "The tunnel has no service for this name"
+		out.who, out.why = whoUnknown, "The tunnel has no service for this name"+unread
 		return
 	}
 	a.throughAccess(out, host)
@@ -572,7 +575,7 @@ func (a *atlas) unrecorded(z *zone, host string) reach {
 	if doubt := a.doubt(z, host); doubt != "" {
 		return reach{who: whoUnknown, why: doubt}
 	}
-	return reach{who: whoNobody, why: "It has no DNS record that leads to a service"}
+	return reach{who: whoUnknown, why: whyNoRecord}
 }
 
 // delegated returns the name below the domain that an NS record hands to other servers, if host is in it.
@@ -639,10 +642,10 @@ func (r *rule) leadsTo() string {
 
 // reachOfRoute says who gets to what a tunnel publishes under one name, by the records that lead there. The worst answer counts when there are several.
 func (a *atlas) reachOfRoute(t *tunnel, host string) reach {
-	best := reach{who: whoNobody, why: "No DNS record leads to this route"}
+	best := reach{who: whoUnknown, why: "No DNS record leads to this route" + unread}
 	z := a.zoneOf(strings.TrimPrefix(host, "*."))
 	if z != nil {
-		if r := a.unrecorded(z, host); r.who == whoUnknown {
+		if r := a.unrecorded(z, host); r.why != whyNoRecord {
 			best = r
 		}
 	}

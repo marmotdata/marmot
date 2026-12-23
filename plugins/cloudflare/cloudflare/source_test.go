@@ -66,9 +66,9 @@ func TestHome(t *testing.T) {
 	}
 	assert.Equal(t, map[string]any{
 		"DNS Record photos.example.com (CNAME)": whoAccess, "Tunnel Route photos.example.com": whoAccess, "Access Application Photos": whoAccess,
-		"DNS Record books.example.com (CNAME)": whoAnyone, "Tunnel Route books.example.com": whoAnyone, "DNS Record www.example.com (CNAME)": whoNobody,
+		"DNS Record books.example.com (CNAME)": whoAnyone, "Tunnel Route books.example.com": whoAnyone, "DNS Record www.example.com (CNAME)": whoUnknown,
 		"DNS Record api.example.com (CNAME)": whoPartly, "Tunnel Route api.example.com": whoPartly, "Access Application API": whoPartly,
-		"DNS Record stray.example.com (CNAME)": whoNobody, "Tunnel Route ghost.example.com": whoNobody,
+		"DNS Record stray.example.com (CNAME)": whoUnknown, "Tunnel Route ghost.example.com": whoUnknown,
 		"DNS Record attic.example.com (CNAME)": whoAnyone, "DNS Record vpn.example.com (A)": whoAnyone, "DNS Record old.example.com (A)": whoAnyone,
 		"DNS Record nas.example.com (A)": whoNetwork, "DNS Record blog.example.com (CNAME)": whoAnyone,
 	}, who)
@@ -114,6 +114,9 @@ func TestHome(t *testing.T) {
 		zone + "nas.example.com (A)", zone + "old.example.com (A)", zone + "photos.example.com (CNAME)", zone + "stray.example.com (CNAME)", zone + "vpn.example.com (A)", zone + "www.example.com (CNAME)",
 	}, edges(t, res))
 	assert.Contains(t, res.Statistics, pluginsdk.Statistic{AssetMRN: *got["Tunnel home"].MRN, MetricName: "connections", Value: 4})
+	for _, name := range []string{"DNS Record stray.example.com (CNAME)", "Tunnel Route ghost.example.com"} {
+		assert.Contains(t, got[name].Metadata["why"], "A load balancer or a Worker, which Marmot doesn't read, could still serve it", "nothing Marmot read is not nothing there")
+	}
 	assert.Equal(t, res, discoverFake(t, f, obj{"tags": []string{"home"}}), "a second run differs")
 }
 
@@ -219,7 +222,7 @@ func TestAccessNeverSetUp(t *testing.T) {
 func TestTunnelWithoutSettingsOrRemovedMeanwhile(t *testing.T) {
 	f := home(t)
 	f.data[tunnelsPath+"/"+homeID+"/configurations"] = obj{"tunnel_id": homeID, "source": "cloudflare", "config": nil}
-	assert.Equal(t, whoNobody, byName(t, discoverFake(t, f))["DNS Record photos.example.com (CNAME)"].Metadata["who_can_reach"])
+	assert.Equal(t, whoUnknown, byName(t, discoverFake(t, f))["DNS Record photos.example.com (CNAME)"].Metadata["who_can_reach"])
 	delete(f.data, tunnelsPath+"/"+homeID+"/configurations")
 	delete(f.data, tunnelsPath+"/"+homeID+"/connections")
 	_, err := (&Source{}).Discover(t.Context(), f.config())

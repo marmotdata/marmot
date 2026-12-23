@@ -153,7 +153,7 @@ func (a *application) who() (who, why string) {
 	if a.Policies == nil {
 		return whoUnknown, "Cloudflare doesn't show the policies of the Access application " + a.Name
 	}
-	who, why = whoNobody, app+" has no policy that lets anyone in"
+	found := false
 	for _, p := range *a.Policies {
 		got, says := whoUnknown, app+" has a condition that Marmot can't look into, such as a rule group, so strangers may meet it"
 		s := p.scope()
@@ -181,9 +181,12 @@ func (a *application) who() (who, why string) {
 		default:
 			says = app + " has a policy that Marmot doesn't know the effect of"
 		}
-		if worse(got, who) {
-			who, why = got, says
+		if !found || worse(got, who) {
+			found, who, why = true, got, says
 		}
+	}
+	if !found {
+		return whoUnknown, "Cloudflare shows no policy that lets anyone in for the Access application " + a.Name + ", and Marmot can't tell whether that is all of them"
 	}
 	return who, why
 }
