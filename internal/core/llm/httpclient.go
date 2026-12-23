@@ -1,7 +1,9 @@
 package llm
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -14,6 +16,9 @@ import (
 
 // ErrRefusedAddress is returned when a model's address is, or resolves to, a link-local or cloud metadata address. No model runs there; loopback and private addresses are fine, since many do.
 var ErrRefusedAddress = errors.New("link-local and cloud metadata addresses are not allowed for a model")
+
+// ErrNotThisMachine is returned when Docker's name for the machine under a container leads to a public address.
+var ErrNotThisMachine = fmt.Errorf("%w: host.docker.internal leads to a public address", ErrRefusedAddress)
 
 // RedirectError is returned when a model's server sends a request on to another server, which is not followed because the API key was given for the first.
 type RedirectError struct {
@@ -33,11 +38,35 @@ func RefusedHost(host string) bool {
 
 // modelHTTPClient makes every request to a model's server, so connections are shared between the models built for each conversation.
 var modelHTTPClient = sync.OnceValue(func() *http.Client {
+	base := netpolicy.Transport(netpolicy.LinkLocalOrMetadata, ErrRefusedAddress)
+	keepDockerHostNear(base)
 	return &http.Client{
-		Transport:     &modelTransport{base: netpolicy.Transport(netpolicy.LinkLocalOrMetadata, ErrRefusedAddress)},
+		Transport:     &modelTransport{base: base},
 		CheckRedirect: checkRedirect,
 	}
 })
+
+// dockerHost is Docker's name for the machine a container runs on. Outside a container it is a name like any other.
+const dockerHost = "host.docker.internal"
+
+// keepDockerHostNear makes requests to dockerHost go straight there, with no proxy, and refuses a public address behind it.
+func keepDockerHostNear(t *http.Transport) {
+	named := func(host string) bool { return strings.EqualFold(strings.TrimSuffix(host, "."), dockerHost) }
+	proxy, dial := t.Proxy, t.DialContext
+	t.Proxy = func(req *http.Request) (*url.URL, error) {
+		if proxy == nil || named(req.URL.Hostname()) {
+			return nil, nil
+		}
+		return proxy(req)
+	}
+	near := netpolicy.Transport(func(ip netip.Addr) bool { return !netpolicy.Internal(ip) || netpolicy.LinkLocalOrMetadata(ip) }, ErrNotThisMachine).DialContext
+	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if host, _, err := net.SplitHostPort(address); err == nil && named(host) {
+			return near(ctx, network, address)
+		}
+		return dial(ctx, network, address)
+	}
+}
 
 // modelTransport checks the destination of a request that goes through a proxy, which the dialler never sees; the dialler checks every other one.
 type modelTransport struct {

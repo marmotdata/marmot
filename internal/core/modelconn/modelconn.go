@@ -375,6 +375,8 @@ func Explain(c Connection, err error, manages bool) string {
 	}
 	var redirect *llm.RedirectError
 	switch {
+	case errors.Is(err, llm.ErrNotThisMachine):
+		return "Marmot does not connect to host.docker.internal, because it leads to a public address and not to the machine Marmot's container runs on. Use the address of the server the model runs on."
 	case errors.Is(err, llm.ErrRefusedAddress):
 		return fmt.Sprintf("Marmot does not connect to %s, because it leads to a link-local or cloud metadata address. Use the address of the server the model runs on, such as localhost or one on your network.", where)
 	case errors.As(err, &redirect):

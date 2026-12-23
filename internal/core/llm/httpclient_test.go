@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -118,6 +119,30 @@ func TestSameServer(t *testing.T) {
 		to, _ := url.Parse(tc.to)
 		if got := sameServer(from, to); got != tc.want {
 			t.Errorf("sameServer(%s, %s) = %v", tc.from, tc.to, got)
+		}
+	}
+}
+
+// A model saved for the machine under a container is reached the way it was found: directly, and never at a public address.
+func TestTheDockerHostUsesNoProxyAndStaysNear(t *testing.T) {
+	proxied, _ := url.Parse("http://192.0.2.1:3128")
+	ordinary := errors.New("the ordinary dialler")
+	base := &http.Transport{
+		Proxy:       http.ProxyURL(proxied),
+		DialContext: func(context.Context, string, string) (net.Conn, error) { return nil, ordinary },
+	}
+	keepDockerHostNear(base)
+	for host, direct := range map[string]bool{"host.docker.internal": true, "Host.Docker.Internal.": true, "models.example.com": false, "host.docker.internal.example.com": false} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+host+":11434/v1", http.NoBody)
+		to, err := base.Proxy(req)
+		if err != nil || (to == nil) != direct {
+			t.Errorf("%s goes through %v, %v", host, to, err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		conn, err := base.DialContext(ctx, "tcp", host+":11434")
+		if conn != nil || err == nil || errors.Is(err, ordinary) == direct {
+			t.Errorf("%s dialled: %v", host, err)
 		}
 	}
 }

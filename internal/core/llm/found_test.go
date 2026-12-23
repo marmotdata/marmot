@@ -21,6 +21,8 @@ import (
 type machine struct {
 	t       *testing.T
 	listens map[string]http.HandlerFunc
+	// bare is set when Marmot does not run in a container.
+	bare    bool
 	mu      sync.Mutex
 	dialled []string
 }
@@ -43,7 +45,9 @@ func (m *machine) dial(ctx context.Context, network, address string) (net.Conn, 
 	return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
 }
 
-func (m *machine) find() []FoundModel { return findModels(m.t.Context(), lookupClient(m.dial)) }
+func (m *machine) find() []FoundModel {
+	return findModels(m.t.Context(), lookupClient(m.dial), !m.bare)
+}
 
 // fakeOllama answers as Ollama does: tags and ps as given, and for each model what show holds of it.
 func fakeOllama(tags, ps string, show map[string]string) http.HandlerFunc {
@@ -93,11 +97,17 @@ func TestLookingForModelsTriesFourAddressesAndNoOther(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("HTTP_PROXY", "http://192.0.2.1:3128")
 			m := &machine{t: t, listens: listens}
-			m.find()
-			got := slices.Clone(m.dialled)
-			slices.Sort(got)
-			if got = slices.Compact(got); !slices.Equal(got, want) {
-				t.Errorf("dialled %v, want %v", got, want)
+			for _, bare := range []bool{false, true} {
+				m.bare, m.dialled = bare, nil
+				m.find()
+				slices.Sort(m.dialled)
+				want := want
+				if bare {
+					want = want[:2]
+				}
+				if got := slices.Compact(m.dialled); !slices.Equal(got, want) {
+					t.Errorf("outside a container %t: dialled %v, want %v", bare, got, want)
+				}
 			}
 		})
 	}

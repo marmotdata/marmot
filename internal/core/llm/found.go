@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -43,12 +44,12 @@ const (
 	leastWeights = 100 << 20
 )
 
-// lookupAddresses are the only places looked at: the usual ports of Ollama and LM Studio on this machine, and on the machine a container runs on. It is a list and not a pattern so that looking never becomes scanning.
+// lookupAddresses are the only places looked at: the usual ports of Ollama and LM Studio on this machine and, only when Marmot runs in a container, on the machine underneath. It is a list and not a pattern so that looking never becomes scanning.
 var lookupAddresses = []struct{ address, service string }{
 	{"127.0.0.1:11434", serviceOllama},
 	{"127.0.0.1:1234", serviceLMStudio},
-	{"host.docker.internal:11434", serviceOllama},
-	{"host.docker.internal:1234", serviceLMStudio},
+	{dockerHost + ":11434", serviceOllama},
+	{dockerHost + ":1234", serviceLMStudio},
 }
 
 var (
@@ -56,6 +57,16 @@ var (
 	// plainName is what the name of a model may hold to be put in front of a person.
 	plainName = regexp.MustCompile(`^[\w][\w./:@+-]{0,199}$`)
 )
+
+// inContainer reports whether Marmot runs in a Docker or Podman container.
+func inContainer() bool {
+	for _, mark := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(mark); err == nil {
+			return true
+		}
+	}
+	return false
+}
 
 type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 
@@ -85,12 +96,17 @@ func lookupClient(dial dialFunc) *http.Client {
 }
 
 // FindModels looks for a model someone already runs, at most one for each program, the best it has for Marmot. It finds nothing rather than something doubtful.
-func FindModels(ctx context.Context) []FoundModel { return findModels(ctx, lookupClient(nil)) }
+func FindModels(ctx context.Context) []FoundModel {
+	return findModels(ctx, lookupClient(nil), inContainer())
+}
 
-func findModels(ctx context.Context, client *http.Client) []FoundModel {
+func findModels(ctx context.Context, client *http.Client, contained bool) []FoundModel {
 	found := make([]*FoundModel, len(lookupAddresses))
 	var wg sync.WaitGroup
 	for i, a := range lookupAddresses {
+		if !contained && strings.HasPrefix(a.address, dockerHost) {
+			continue
+		}
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 			defer cancel()
