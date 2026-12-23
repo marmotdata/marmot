@@ -1,9 +1,12 @@
 package v1
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,6 +27,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/mcp"
+	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/pkg/config"
 )
@@ -61,6 +65,20 @@ func (r *brokenRunner) PlanTool(_ context.Context, call pluginserve.ToolCall) (*
 
 func (r *brokenRunner) ExecuteTool(_ context.Context, call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
 	return nil, r.receipt, r.fails(call)
+}
+
+// eligibleBindings answers as the local runner does.
+type eligibleBindings struct{ schedules *runs.ScheduleService }
+
+func (b eligibleBindings) Binding(ctx context.Context, id string) (*pluginserve.Binding, error) {
+	schedule, err := b.schedules.GetSchedule(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err := pipelinetools.Eligible(schedule); err != nil {
+		return nil, err
+	}
+	return pluginserve.NewBinding(bytes.Repeat([]byte{1}, 32), id, schedule.PluginID, map[string]any{})
 }
 
 // attackOurs looks for a plugin's or a source's words in what counts as Marmot's own, with the real broker.
@@ -147,6 +165,22 @@ func attackOurs(t *testing.T, p *proof) {
 			})
 		}
 	}
+	t.Run("why a plugin that is installed could not be used", func(t *testing.T) {
+		canary := newCanary()
+		id := "plug" + uuid.NewString()[:8]
+		path := filepath.Join(t.TempDir(), "marmot-plugin-"+id)
+		require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\necho '"+canary+"'\n"), 0o700))
+		plugin.LoadBinary(path)
+		require.ErrorContains(t, plugin.GetRegistry().Refused(id), canary, "its words are not in the reason, so this shows nothing")
+		with(t, &toolRunner{}, pipelinetools.NewStore(p.db, schedules), eligibleBindings{schedules})
+		p.setRule(t, modelconn.SensitiveData{})
+		for _, tool := range []string{"describe_action", "run_action"} {
+			before := len(p.external.Find(canary))
+			c.calling(tool, run(pipeline(t, id), "status", nil))
+			c.say(t, asker(t), "", person("look it up"), nil)
+			assert.Len(t, p.external.Find(canary), before, "%s sent what a plugin wrote", tool)
+		}
+	})
 	t.Run("words of a sensitive conversation that a refused call repeats", func(t *testing.T) {
 		p.setRule(t, modelconn.SensitiveData{})
 		with(t, &toolRunner{}, everyToolOn{}, pipelineBindings{p.db})
