@@ -171,11 +171,11 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			}
 		}
 	}
-	// readHolders lists, for each unsent asset, the assets of a type that it was in and that the run sent. A cluster can have many unread parts under one type, so each type is worked out once.
+	// readHolders lists, for each asset the run did not send, one a person deleted included since it may have held others, the assets of a type that it was in and that the run sent. A cluster can have many unread parts under one type, so each type is worked out once.
 	readHolders := map[string][][]string{}
 	readHoldersOf := func(holderType string) [][]string {
 		if readHolders[holderType] == nil {
-			for _, m := range unsent {
+			for _, m := range unread {
 				readHolders[holderType] = append(readHolders[holderType], slices.DeleteFunc(below(holders, []string{m})[1:], func(h string) bool { return !sent[h] || typeOf(h) != holderType }))
 			}
 		}
@@ -213,7 +213,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		var maybe []string
 		for i, in := range readHoldersOf(typeOf(holder)) {
 			if !slices.ContainsFunc(in, func(h string) bool { return !slices.Contains(outer, h) }) {
-				maybe = append(maybe, unsent[i])
+				maybe = append(maybe, unread[i])
 			}
 		}
 		if part.Type != "" {
@@ -349,7 +349,7 @@ func notReadWarning(reason string, kept map[string]bool) string {
 	case len(kept) == 0:
 		return reason
 	case known == 0:
-		return reason + " Marmot has no record of what was there, so it kept " + count(guessed, "an asset", "%d assets") + " that may belong to it."
+		return reason + " Marmot kept " + count(guessed, "an asset", "%d assets") + " that may belong to it."
 	}
 	line := reason + " Marmot kept the " + count(known, "asset", "%d assets") + " it already had from there"
 	if guessed > 0 {

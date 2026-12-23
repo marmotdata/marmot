@@ -93,7 +93,7 @@ func TestHolders_AGuessStaysAGuessInTheWarning(t *testing.T) {
 	for run := range 3 {
 		// pod/2 was deleted from a and was never in b.
 		r := e.ok(t, podsOfA(), nsB)
-		assert.Equal(t, []string{nsB.Reason + " Marmot has no record of what was there, so it kept an asset that may belong to it."}, r.Warnings, "run %d", run+1)
+		assert.Equal(t, []string{nsB.Reason + " Marmot kept an asset that may belong to it."}, r.Warnings, "run %d", run+1)
 	}
 }
 

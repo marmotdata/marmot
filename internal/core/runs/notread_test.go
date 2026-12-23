@@ -487,6 +487,18 @@ func TestAnAssetKnownToBeElsewhereIsNotKept(t *testing.T) {
 	assert.Equal(t, []string{"The pods of y can't be read. Marmot kept the asset it already had from there."}, r.Warnings)
 }
 
+// A person deleted the guest, and then the guests of two nodes can't be read. Its disk may be on either.
+func TestAnUnreadTypeUnderAHolderKeepsWhatADeletedAssetHeld(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"cluster/c", "vm/1", "disk/1"}, [2]string{"vm/1", "disk/1"}))
+	require.NoError(t, e.assets.Delete(context.Background(), mustID(t, e.assets, at("vm/1"))))
+	e.ok(t, things([]string{"cluster/c"}), NotReadInput{Under: at("node/a"), Reason: "The node a is off."})
+	e.ok(t, things([]string{"cluster/c"}), NotReadInput{Under: at("node/a"), Type: "vm", Reason: "The guests of a can't be read."})
+	assert.True(t, e.has(t, at("disk/1")))
+	e.ok(t, things([]string{"cluster/c"}))
+	assert.False(t, e.has(t, at("disk/1")))
+}
+
 // A node that joins while it is off may hold anything but what was on a node the run read.
 func TestANewNodeThatIsOffKeepsWhatWasOnNoNodeThatWasRead(t *testing.T) {
 	e := newTrial(t)
@@ -494,7 +506,7 @@ func TestANewNodeThatIsOffKeepsWhatWasOnNoNodeThatWasRead(t *testing.T) {
 	now := func() sent { return things([]string{"cluster/c", "node/a", "node/c"}) }
 	r := e.ok(t, now(), NotReadInput{Under: at("node/c"), Reason: "The node c is off."})
 	assert.Equal(t, []string{at("vm/1")}, r.StaleEntitiesRemoved)
-	assert.Equal(t, []string{"The node c is off. Marmot has no record of what was there, so it kept 3 assets that may belong to it."}, r.Warnings)
+	assert.Equal(t, []string{"The node c is off. Marmot kept 3 assets that may belong to it."}, r.Warnings)
 	r = e.ok(t, now())
 	assert.ElementsMatch(t, []string{at("node/b"), at("vm/2"), at("pool/p")}, r.StaleEntitiesRemoved, "everything was read")
 }
