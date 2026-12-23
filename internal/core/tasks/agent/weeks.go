@@ -82,7 +82,7 @@ func (r *run) weekProblem(res *Result) (told, stands string) {
 	for _, q := range res.Queries {
 		if countsBack.MatchString(q.Statement) && !weekStart.MatchString(q.Statement) {
 			return fmt.Sprintf("%s counts days back from today, which is not a whole week. "+fix, q.Query, weeks[0], weeks[1]),
-				"These figures count days back from the day of the run, so they may not be whole weeks. " + should
+				"A query behind this result counts days back from the day of the run, so check that these are whole weeks. " + should
 		}
 	}
 	shown := res.Summary
@@ -92,7 +92,7 @@ func (r *run) weekProblem(res *Result) (told, stands string) {
 	for _, w := range weeks {
 		if !w.shownIn(shown) {
 			return fmt.Sprintf("the result does not say which days each week covers, or they are others than asked for. "+fix, weeks[0], weeks[1]),
-				"This result does not show the days it was asked to count. " + should
+				"Marmot could not tell which days this result counted, so check them. " + should
 		}
 	}
 	return "", ""

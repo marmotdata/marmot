@@ -457,7 +457,7 @@ func (r *run) note(ctx context.Context, status StepStatus, text string) {
 func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *Failure) {
 	res, rej := buildResult(call.Input, r.queries, r.allowed)
 	if rej == nil {
-		r.plainMoney(res)
+		r.tellGuessed(res)
 		res.deliver()
 	}
 	// An answer must not say a change was proposed when none was: the person reading it would wait for an approval that never comes. Weaker models describe the fix instead of calling the tool; the refusal tells them which.
@@ -481,8 +481,8 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 	if rej == nil {
 		if told, stands := r.weekProblem(res); told != "" {
 			if r.toldWeeks {
-				text := escapeText(stands)
-				res.Summary, res.Template = text+"\n\n"+res.Summary, text+"\n\n"+res.Template
+				text := "\n\n" + escapeText(stands)
+				res.Summary, res.Template = res.Summary+text, res.Template+text
 			} else {
 				r.toldWeeks = true
 				rej = &rejection{}

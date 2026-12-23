@@ -2,11 +2,12 @@ package agent
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
 
-// A currency is delivered only when something names it: the task, what started it, the catalog, a knowledge entry, a column or the data. Models write a dollar sign before any amount, and a reader has no way to tell that nobody said dollars. An amount whose currency nothing names is delivered as a plain number.
+// Models write a dollar sign before any amount, and a reader has no way to tell that nobody said dollars. A result with a currency that neither the task, what started it, the catalog, a knowledge entry, a column nor the data names says so below. The amounts stay as they were written: what names a currency may be in words that are not known here.
 
 type currency struct {
 	code string
@@ -66,6 +67,8 @@ func namesCode(text, code string) bool {
 
 // readCurrency adds the currencies text names to those the run has read of.
 func (r *run) readCurrency(text string) {
+	// The words of a name such as amount_pounds count too
+	text += "\n" + strings.ReplaceAll(text, "_", " ")
 	for _, c := range currencies {
 		if !r.currencies[c.code] && (c.named.MatchString(text) || namesCode(text, c.code)) {
 			if r.currencies == nil {
@@ -113,18 +116,25 @@ func (r *run) readQueryCurrency(q *ranQuery) {
 	r.readCurrency(data)
 }
 
-// plainMoney takes a currency nothing named away from the amounts of a result.
-func (r *run) plainMoney(res *Result) {
+// guessedCurrency ends a result whose currency nothing named.
+const guessedCurrency = "Nothing this run read says which currency these amounts are in, so check the one shown."
+
+// tellGuessed adds that to a result that gives an amount a currency nothing named.
+func (r *run) tellGuessed(res *Result) {
+	texts := []string{res.Template}
+	for i := range res.Figures {
+		texts = append(texts, res.Figures[i].Label)
+	}
+	for i := range res.Tables {
+		texts = append(texts, res.Tables[i].Title)
+	}
 	for _, c := range currencies {
 		if r.currencies[c.code] || c.code == "GBP" && r.weighs && !strings.Contains(res.Template, "£") {
 			continue
 		}
-		res.Template = c.takenFrom(res.Template)
-		for i := range res.Figures {
-			res.Figures[i].Label = c.takenFrom(res.Figures[i].Label)
-		}
-		for i := range res.Tables {
-			res.Tables[i].Title = c.takenFrom(res.Tables[i].Title)
+		if slices.ContainsFunc(texts, func(t string) bool { return c.takenFrom(t) != t }) {
+			res.Template += "\n\n" + guessedCurrency
+			return
 		}
 	}
 }
