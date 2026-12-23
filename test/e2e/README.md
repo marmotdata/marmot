@@ -38,6 +38,9 @@ checkout. Set `E2E_MARMOT_IMAGE` to test an image you already have. It also chan
 the kubernetes plugin, with the access that `charts/marmot-kubernetes-tools` gives, so it needs `helm`. It never reads your
 kubeconfig.
 
+`chat` (gate) takes the Slack app from linking an account to an undone change. It starts a Marmot of its own, because the
+way to the fake Slack is in the process's environment. It needs Linux, where a Go program reads `SSL_CERT_FILE`.
+
 The runner's own rules have a fast test that needs no stack: `GOWORK=off go test ./cmd/e2e/`.
 
 ## Results
@@ -107,6 +110,14 @@ Marmot that asks a model. `model.Start(t)` runs one until the test ends, `Model(
 server's `URL` as `base_url`. `Sent` returns every request, so a test can check what the model was told and which tools it
 was offered. A request past the end of a script, or for a model nobody named, fails the test. Give each test models of its
 own name and pin them where Marmot allows it. Its own tests need no stack: `GOWORK=off go test -tags e2e ./fakes/model/`.
+
+## A Slack for tests
+
+`fakes/slack` is a Slack workspace. `slack.Start(t, channels)` runs one until the test ends, and a Marmot started with its
+`Env` takes it for slack.com: it is an HTTPS proxy that answers for Slack's hosts itself and passes nothing on. A request
+to any other host, or for a method it does not have, fails the test. `Write`, `Type` and `Press` are what a person does,
+and `Shown` and `Told` are what they see. Its own tests need no stack:
+`GOWORK=off go test -tags e2e ./fakes/slack/`.
 
 ## Adding a plugin test
 

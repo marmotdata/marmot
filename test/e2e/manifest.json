@@ -1955,6 +1955,18 @@
       ],
       "notes": "agents from a drafted sentence to an undone change, a signed webhook, changes in the catalog and a failed pipeline that start agents, a paused agent and results a member may not read, on scripted models (fakes/model); faketools is the test plugin in internal/plugin/testdata; about six minutes, most of it waiting for a schedule and for events to gather"
     },
+    "chat": {
+      "group": "chat",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "needs_plugins": [
+        "faketools"
+      ],
+      "notes": "Slack from a linked account to an undone change, on a Marmot the suite starts itself, a Slack that is not one (fakes/slack) and a scripted model (fakes/model); faketools is the test plugin in internal/plugin/testdata"
+    },
     "plugin-tools": {
       "group": "tools",
       "gate": true,
