@@ -102,12 +102,12 @@ type Connection struct {
 	APIKeySource            *APIKeySource `json:"api_key_source,omitempty"`
 	ReadOnly                bool          `json:"read_only"`
 	// Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.
-	Location Location `json:"location,omitempty"`
+	Location Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
 	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
-	LocationSuggested Location `json:"location_suggested,omitempty"`
+	LocationSuggested Location `json:"location_suggested,omitempty" swaggertype:"string" enums:"local,private,external"`
 	LocationReason    string   `json:"location_reason,omitempty"`
 	// LocationReasonCode is the same reason for a program, or for a translation.
-	LocationReasonCode LocationReason `json:"location_reason_code,omitempty" enums:"no_base_url,unreadable,not_your_network,hosted_behind_local,this_machine,private_network,local_name,no_domain"`
+	LocationReasonCode LocationReason `json:"location_reason_code,omitempty" swaggertype:"string" enums:"no_base_url,unreadable,not_your_network,hosted_behind_local,this_machine,private_network,local_name,no_domain"`
 	// AgentCount is how many agents name this model. Those that follow the default are not counted.
 	AgentCount int `json:"agent_count"`
 	// NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.
@@ -157,7 +157,7 @@ type Input struct {
 	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
 	CachedInputPricePerMTok *float64 `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
 	// Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.
-	Location    Location `json:"location,omitempty"`
+	Location    Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
 	APIKey      *string  `json:"api_key,omitempty"`
 	ClearAPIKey bool     `json:"clear_api_key,omitempty"`
 } // @name ModelConnectionInput

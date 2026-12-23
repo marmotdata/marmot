@@ -4030,15 +4030,16 @@ definitions:
       last_test_ok:
         type: boolean
       location:
-        allOf:
-        - $ref: '#/definitions/ModelLocation'
         description: Location is where the model runs, as someone declared it. It
           is left out when nobody has, which counts as external.
+        enum:
+        - local
+        - private
+        - external
+        type: string
       location_reason:
         type: string
       location_reason_code:
-        allOf:
-        - $ref: '#/definitions/modelconn.LocationReason'
         description: LocationReasonCode is the same reason for a program, or for a
           translation.
         enum:
@@ -4050,11 +4051,15 @@ definitions:
         - private_network
         - local_name
         - no_domain
+        type: string
       location_suggested:
-        allOf:
-        - $ref: '#/definitions/ModelLocation'
         description: LocationSuggested is what the address and the model's name suggest,
           and LocationReason why. It is only a suggestion and decides nothing.
+        enum:
+        - local
+        - private
+        - external
+        type: string
       max_output_tokens:
         type: integer
       model:
@@ -4097,11 +4102,14 @@ definitions:
         type: number
         x-nullable: true
       location:
-        allOf:
-        - $ref: '#/definitions/ModelLocation'
         description: 'Location is where the model runs: local for hardware you control,
           private for a provider under your own contract, external for anything else.
           Empty means not declared, which counts as external.'
+        enum:
+        - local
+        - private
+        - external
+        type: string
       max_output_tokens:
         type: integer
       model:
@@ -4149,10 +4157,13 @@ definitions:
           to it too.
         type: integer
       location:
-        allOf:
-        - $ref: '#/definitions/ModelLocation'
         description: Location is where the model runs, and where it ran at its last
           call when it is no longer connected.
+        enum:
+        - local
+        - private
+        - external
+        type: string
       name:
         type: string
       output_tokens:
@@ -4213,23 +4224,11 @@ definitions:
       tasks_removed:
         type: boolean
     type: object
-  ModelLocation:
-    enum:
-    - local
-    - private
-    - external
-    type: string
-    x-enum-varnames:
-    - LocationLocal
-    - LocationPrivate
-    - LocationExternal
   ModelLocationSuggestion:
     properties:
       location_reason:
         type: string
       location_reason_code:
-        allOf:
-        - $ref: '#/definitions/modelconn.LocationReason'
         enum:
         - no_base_url
         - unreadable
@@ -4239,8 +4238,13 @@ definitions:
         - private_network
         - local_name
         - no_domain
+        type: string
       location_suggested:
-        $ref: '#/definitions/ModelLocation'
+        enum:
+        - local
+        - private
+        - external
+        type: string
     type: object
   ModelProtocol:
     enum:
@@ -8258,11 +8262,14 @@ definitions:
         type: number
         x-nullable: true
       location:
-        allOf:
-        - $ref: '#/definitions/ModelLocation'
         description: 'Location is where the model runs: local for hardware you control,
           private for a provider under your own contract, external for anything else.
           Empty means not declared, which counts as external.'
+        enum:
+        - local
+        - private
+        - external
+        type: string
       max_output_tokens:
         type: integer
       model:
@@ -9515,26 +9522,6 @@ definitions:
       recovery_remaining:
         type: integer
     type: object
-  modelconn.LocationReason:
-    enum:
-    - no_base_url
-    - unreadable
-    - not_your_network
-    - hosted_behind_local
-    - this_machine
-    - private_network
-    - local_name
-    - no_domain
-    type: string
-    x-enum-varnames:
-    - reasonNoBaseURL
-    - reasonUnreadable
-    - reasonElsewhere
-    - reasonHosted
-    - reasonThisMachine
-    - reasonPrivateRange
-    - reasonLocalName
-    - reasonNoDomain
   pluginsdk.AssetField:
     properties:
       description:

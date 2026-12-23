@@ -28970,10 +28970,11 @@ const docTemplate = `{
                 },
                 "location": {
                     "description": "Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/ModelLocation"
-                        }
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
                     ]
                 },
                 "location_reason": {
@@ -28981,6 +28982,7 @@ const docTemplate = `{
                 },
                 "location_reason_code": {
                     "description": "LocationReasonCode is the same reason for a program, or for a translation.",
+                    "type": "string",
                     "enum": [
                         "no_base_url",
                         "unreadable",
@@ -28990,19 +28992,15 @@ const docTemplate = `{
                         "private_network",
                         "local_name",
                         "no_domain"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/modelconn.LocationReason"
-                        }
                     ]
                 },
                 "location_suggested": {
                     "description": "LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/ModelLocation"
-                        }
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
                     ]
                 },
                 "max_output_tokens": {
@@ -29062,10 +29060,11 @@ const docTemplate = `{
                 },
                 "location": {
                     "description": "Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/ModelLocation"
-                        }
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
                     ]
                 },
                 "max_output_tokens": {
@@ -29126,10 +29125,11 @@ const docTemplate = `{
                 },
                 "location": {
                     "description": "Location is where the model runs, and where it ran at its last call when it is no longer connected.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/ModelLocation"
-                        }
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
                     ]
                 },
                 "name": {
@@ -29203,19 +29203,6 @@ const docTemplate = `{
                 }
             }
         },
-        "ModelLocation": {
-            "type": "string",
-            "enum": [
-                "local",
-                "private",
-                "external"
-            ],
-            "x-enum-varnames": [
-                "LocationLocal",
-                "LocationPrivate",
-                "LocationExternal"
-            ]
-        },
         "ModelLocationSuggestion": {
             "type": "object",
             "properties": {
@@ -29223,6 +29210,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "location_reason_code": {
+                    "type": "string",
                     "enum": [
                         "no_base_url",
                         "unreadable",
@@ -29232,15 +29220,15 @@ const docTemplate = `{
                         "private_network",
                         "local_name",
                         "no_domain"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/modelconn.LocationReason"
-                        }
                     ]
                 },
                 "location_suggested": {
-                    "$ref": "#/definitions/ModelLocation"
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
+                    ]
                 }
             }
         },
@@ -34783,10 +34771,11 @@ const docTemplate = `{
                 },
                 "location": {
                     "description": "Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/ModelLocation"
-                        }
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
                     ]
                 },
                 "max_output_tokens": {
@@ -36567,29 +36556,6 @@ const docTemplate = `{
                     "type": "integer"
                 }
             }
-        },
-        "modelconn.LocationReason": {
-            "type": "string",
-            "enum": [
-                "no_base_url",
-                "unreadable",
-                "not_your_network",
-                "hosted_behind_local",
-                "this_machine",
-                "private_network",
-                "local_name",
-                "no_domain"
-            ],
-            "x-enum-varnames": [
-                "reasonNoBaseURL",
-                "reasonUnreadable",
-                "reasonElsewhere",
-                "reasonHosted",
-                "reasonThisMachine",
-                "reasonPrivateRange",
-                "reasonLocalName",
-                "reasonNoDomain"
-            ]
         },
         "pluginsdk.AssetField": {
             "type": "object",

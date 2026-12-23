@@ -38,7 +38,7 @@ type ConnectionUsage struct {
 	ConnectionID string `json:"connection_id"`
 	Name         string `json:"name"`
 	// Location is where the model runs, and where it ran at its last call when it is no longer connected.
-	Location modelconn.Location `json:"location,omitempty"`
+	Location modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
 	// Connected is false for a model that was removed since.
 	Connected bool `json:"connected"`
 	UsageTotal

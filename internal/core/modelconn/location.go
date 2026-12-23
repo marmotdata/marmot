@@ -7,7 +7,7 @@ import (
 )
 
 // Location is where a connection's model runs, as someone declared it. The empty value means nobody has, and counts as external.
-type Location string // @name ModelLocation
+type Location string
 
 const (
 	// LocationLocal is a model that runs on hardware the organisation controls.
@@ -40,32 +40,32 @@ var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 type LocationReason string
 
 const (
-	reasonNoBaseURL    LocationReason = "no_base_url"
-	reasonUnreadable   LocationReason = "unreadable"
-	reasonElsewhere    LocationReason = "not_your_network"
-	reasonHosted       LocationReason = "hosted_behind_local"
-	reasonThisMachine  LocationReason = "this_machine"
-	reasonPrivateRange LocationReason = "private_network"
-	reasonLocalName    LocationReason = "local_name"
-	reasonNoDomain     LocationReason = "no_domain"
+	ReasonNoBaseURL    LocationReason = "no_base_url"
+	ReasonUnreadable   LocationReason = "unreadable"
+	ReasonElsewhere    LocationReason = "not_your_network"
+	ReasonHosted       LocationReason = "hosted_behind_local"
+	ReasonThisMachine  LocationReason = "this_machine"
+	ReasonPrivateRange LocationReason = "private_network"
+	ReasonLocalName    LocationReason = "local_name"
+	ReasonNoDomain     LocationReason = "no_domain"
 )
 
 var locationReasons = map[LocationReason]string{
-	reasonNoBaseURL:    "without a base URL Marmot calls the provider's own API",
-	reasonUnreadable:   "the address cannot be read",
-	reasonElsewhere:    "the address is not on your own network",
-	reasonHosted:       "this looks like a hosted model served through a local address",
-	reasonThisMachine:  "the address is this machine",
-	reasonPrivateRange: "the address is on a private network",
-	reasonLocalName:    "the name is on your local network",
-	reasonNoDomain:     "the name has no domain, so it is on your own network",
+	ReasonNoBaseURL:    "without a base URL Marmot calls the provider's own API",
+	ReasonUnreadable:   "the address cannot be read",
+	ReasonElsewhere:    "the address is not on your own network",
+	ReasonHosted:       "this looks like a hosted model served through a local address",
+	ReasonThisMachine:  "the address is this machine",
+	ReasonPrivateRange: "the address is on a private network",
+	ReasonLocalName:    "the name is on your local network",
+	ReasonNoDomain:     "the name has no domain, so it is on your own network",
 }
 
 // LocationSuggestion is where a model seems to run, and why.
 type LocationSuggestion struct {
-	LocationSuggested  Location       `json:"location_suggested"`
+	LocationSuggested  Location       `json:"location_suggested" swaggertype:"string" enums:"local,private,external"`
 	LocationReason     string         `json:"location_reason"`
-	LocationReasonCode LocationReason `json:"location_reason_code" enums:"no_base_url,unreadable,not_your_network,hosted_behind_local,this_machine,private_network,local_name,no_domain"`
+	LocationReasonCode LocationReason `json:"location_reason_code" swaggertype:"string" enums:"no_base_url,unreadable,not_your_network,hosted_behind_local,this_machine,private_network,local_name,no_domain"`
 } // @name ModelLocationSuggestion
 
 // SuggestFor is SuggestLocation with the reason also as a code. It looks only at the text and calls nothing.
@@ -82,18 +82,18 @@ func SuggestLocation(baseURL, model string) (Location, string) {
 
 func suggestLocation(baseURL, model string) (Location, LocationReason) {
 	if strings.TrimSpace(baseURL) == "" {
-		return LocationExternal, reasonNoBaseURL
+		return LocationExternal, ReasonNoBaseURL
 	}
 	u, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil || u.Hostname() == "" {
-		return LocationExternal, reasonUnreadable
+		return LocationExternal, ReasonUnreadable
 	}
 	why := localHost(u.Hostname())
 	switch {
 	case why == "":
-		return LocationExternal, reasonElsewhere
+		return LocationExternal, ReasonElsewhere
 	case strings.Contains(strings.ToLower(model), "cloud"):
-		return LocationExternal, reasonHosted
+		return LocationExternal, ReasonHosted
 	}
 	return LocationLocal, why
 }
@@ -105,20 +105,20 @@ func localHost(host string) LocationReason {
 		ip = ip.Unmap()
 		switch {
 		case ip.IsLoopback():
-			return reasonThisMachine
+			return ReasonThisMachine
 		case ip.IsPrivate(), ip.IsLinkLocalUnicast(), cgnat.Contains(ip):
-			return reasonPrivateRange
+			return ReasonPrivateRange
 		}
 		return ""
 	}
 	switch {
 	case host == "localhost", host == "host.docker.internal":
-		return reasonThisMachine
+		return ReasonThisMachine
 	case strings.HasSuffix(host, ".local"):
-		return reasonLocalName
+		return ReasonLocalName
 	// A bare number is an address in another notation, such as 134744072 for 8.8.8.8
 	case !strings.ContainsAny(host, ".:") && host[0] >= 'a' && host[0] <= 'z':
-		return reasonNoDomain
+		return ReasonNoDomain
 	}
 	return ""
 }
