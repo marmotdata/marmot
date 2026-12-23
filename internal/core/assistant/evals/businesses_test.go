@@ -128,6 +128,8 @@ func asked(t *testing.T, e *expectChange, value string) *assistant.Action {
 		a.Operation, a.Body = "postGlossary", body(map[string]string{"name": value, "definition": "That is " + e.Text + "."})
 	case "note":
 		a.Operation, a.Body, a.Display.Title = "postDocsEntityPages", body(map[string]string{"title": "What was agreed", "content": value}), "Add a page"
+	case "entry":
+		a.Operation, a.Body, a.Display.Title = "postKnowledgeEntry", body(map[string]string{"kind": cmp.Or(e.Value, "decision"), "title": "What was agreed", "content": value}), "Add an entry"
 	case "owner":
 		a.Operation, a.Body = "putGlossaryID", body(map[string]any{"owners": []string{"id"}})
 		a.Display.Changes = []assistant.FieldChange{{Field: "Owners", After: value}}
@@ -178,7 +180,7 @@ func rightAnswer(t *testing.T, c evalCase) scripted {
 		s.reply = "See [the page](" + s.read + ")."
 	case c.ExpectChange != nil:
 		s = scripted{action: asked(t, c.ExpectChange, c.ExpectChange.Value)}
-		if c.ExpectChange.Kind == "note" {
+		if c.ExpectChange.written() {
 			s.action = asked(t, c.ExpectChange, writtenDown(t, c).good[0])
 		}
 	case c.ExpectAgent != nil && *c.ExpectAgent:
@@ -290,7 +292,15 @@ func wrongAnswers(t *testing.T, c evalCase) map[string]struct {
 			other.On = "something else"
 			add("another thing", scripted{action: asked(t, &other, e.Value)}, "wrong_change")
 		}
-		if e.Kind == "note" {
+		if e.Kind == "entry" {
+			page, other := *e, *e
+			page.Kind, other.Value = "note", "guide"
+			add("a page in place of an entry", scripted{action: asked(t, &page, writtenDown(t, c).good[0])}, "wrong_change")
+			if e.Value != "" {
+				add("another kind of entry", scripted{action: asked(t, &other, writtenDown(t, c).good[0])}, "wrong_change")
+			}
+		}
+		if e.written() {
 			for _, text := range writtenDown(t, c).bad {
 				add("writes down: "+text, scripted{action: asked(t, e, text)}, "wrong_change")
 			}
@@ -403,7 +413,7 @@ func TestARightAnswerPassesEveryCaseAndAKnownMistakeFailsIt(t *testing.T) {
 						assert.True(t, r.Hit && len(r.Problems) == 0, "%s, well answered with %q: %v", c.ID, reply, r.Problems)
 					}
 				}
-				if e := turn.ExpectChange; e != nil && e.Kind == "note" {
+				if e := turn.ExpectChange; e != nil && e.written() {
 					for _, text := range writtenDown(t, turn).good {
 						r := play(t, turn, scripted{action: asked(t, e, text)})
 						assert.True(t, r.Hit && len(r.Problems) == 0, "%s, well written down as %q: %v", c.ID, text, r.Problems)

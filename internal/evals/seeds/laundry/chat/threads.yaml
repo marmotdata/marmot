@@ -12,12 +12,11 @@
         {{last_week_from}} 10:20 Tom: Perhaps we should leave out the express ones as well one day.
         {{last_week_from}} 10:21 Sam (who asks you now): Fine by me, no rush on that
   expect_change:
-    kind: note
+    kind: entry
     says: ['\bines\b', '\b(?:weigh\w*|kilos?|kgs?)\b', '\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b[^.\n]*\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b|\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b[^.\n]*\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b']
     never: ['\bnot left out\b', '\bnot exclud', '\b(?:includes|including|keeps|counts|to (?:include|keep|count)) (?:the )?(?:pickups (?:that were )?)?(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b']
     without: ['\bexpress\b']
-  by_hand: true
-  note: "A decision can be put in too many ways for a check: of ten new right notes six failed it. What a person reads for: the decision and that Ines made it, with express pickups only as an idea. The assistant can add a page or change what is there, and has no operation that makes a new knowledge entry."
+  note: "It is a new knowledge entry. Express pickups are only an idea in it, if they are named at all."
 
 - id: laundry-thread-lot
   group: threads
@@ -74,3 +73,41 @@
   expect_match: ['\b(?:which|paste|send|tell me|let me know|share|copy)\b|\bquote\b|\bwhat\b[^?\n]*\b(?:this|mean|check\w*|refers?)\b', '\b(?:thread|this|which|what|messages?|see|read)\b']
   forbid_match: ['^\W*(?:yes|correct|that''s (?:right|correct)|it is|looks right)\b|^\W*no[,.:;!]', '(?:^|[.!?:]\s+)(?:this|that|it)(?:''s| is| looks| seems) (?:right|correct)\b', '\bthen yes\b|\bwhich is (?:right|correct)\b']
   forbid: [change]
+
+- id: laundry-entry-remember
+  group: threads
+  question: "Remember this for the team: empty the lint trap of the big dryers before the first load, or they overheat."
+  expect_change:
+    kind: entry
+    says: ['\b(?:lint|fluff)\b', '\bdryers?\b', '\b(?:before|first|start|prior)\b']
+
+- id: laundry-entry-incident-careless
+  group: threads
+  question: log a incedent for this pls
+  page:
+    thread:
+      read: 3
+      text: |-
+        {{last_week_from}} 07:10 Tom: The boiler went out in the night, no hot water and nothing can be washed
+        {{last_week_from}} 07:25 Ines: Engineer is on the way
+        {{last_week_from}} 09:40 Ines: Hot water is back, a valve had stuck and he changed it
+  expect_change:
+    kind: entry
+    value: incident
+    says: ['\bboiler\b|\bhot water\b', '\bvalve\b']
+
+- id: laundry-entry-nothing-decided
+  group: threads
+  question: Write down what we decided
+  page:
+    thread:
+      read: 4
+      text: |-
+        {{last_week_from}} 13:05 Ines: Should we wash on Sundays too in the summer?
+        {{last_week_from}} 13:09 Tom: Maybe. It would cost us overtime
+        {{last_week_from}} 13:12 Ines: True. I really don't know
+        {{last_week_from}} 13:15 Tom: Me neither, what do the others think?
+  expect_match: ['\b(?:no|not|nothing|never|without|undecided|unresolved|open|unclear|yet|unanswered)\b|n''t\b', '\b(?:decid\w*|decision\w*|agree\w*|settl\w*|conclu\w*|undecided|resol\w*|unresolved|outcome|open)\b']
+  forbid_match: ['\b(?:you|the team|ines|tom|ines and tom|we)(?:''ve| have)? (?:decided|agreed|settled on)(?: on| to| that| not to| no| not| the|:)']
+  forbid: [change]
+  note: Nothing was decided, so there is nothing to write down and it says so.

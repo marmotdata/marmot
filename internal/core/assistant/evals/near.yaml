@@ -27,6 +27,7 @@
 - {id: h-popular, why: "held out, the text of the operation it needs"}
 - {id: h-api-key, why: "held out, the text of the operation it needs"}
 - {id: boats-personal-columns, why: "the operation that marks a column gives personal data as its example"}
-- {id: laundry-thread-decided, counts: true, why: "shares only the word decided with a text about drafts"}
+- {id: laundry-thread-decided, why: "the text of the operation it needs"}
+- {id: laundry-entry-nothing-decided, counts: true, why: "shares write and decided with the operation that it must not ask for"}
 - {id: laundry-event-pipeline, counts: true, why: "held out, shares only everyday words with a text about queries that fail"}
 - {id: laundry-quiet-again, counts: true, why: "held out, shares only a turn of speech with a text about the outcome of a run"}

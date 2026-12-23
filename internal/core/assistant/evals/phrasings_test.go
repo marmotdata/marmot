@@ -96,6 +96,52 @@ var notesOf = map[string]phrased{
 			"A repair may stay open for 9 weeks before we chase the yard.",
 		},
 	},
+	"Remember this for the team: empty the lint trap of the big dryers before the first load, or they overheat.": {
+		good: []string{
+			"Empty the lint trap of the big dryers before the first load, or they overheat.",
+			"The big dryers overheat when their lint traps are full. Clear them at the start of the day.",
+			"## Steps\n\n1. Open the big dryer.\n2. Take the fluff out of the trap before the first load.",
+		},
+		bad: []string{
+			"The big dryers overheat.",
+			"Empty the lint trap of the washing machines before the first load.",
+			"Empty the lint trap of the big dryers once a year.",
+		},
+	},
+	"log a incedent for this pls": {
+		good: []string{
+			"The boiler went out in the night and nothing could be washed until 09:40. A stuck valve was changed.",
+			"No hot water from the night until 09:40.\n\n## Cause\n\nA valve had stuck. The engineer replaced it.",
+		},
+		bad: []string{
+			"The boiler went out in the night. The cause is not known.",
+			"A valve was changed.",
+		},
+	},
+	"Log an incident": {
+		good: []string{
+			"The fuel pump at Skipton stopped at 09:05 and ran again at 11:15. Its filter was blocked with sludge.",
+			"Nobody could fill up at Skipton for two hours.\n\n## Cause\n\nA blocked filter in the pump.",
+		},
+		bad: []string{
+			"The fuel pump at Skipton has stopped.",
+			"A filter was blocked with sludge at Skipton.",
+		},
+	},
+	"wriet down waht we decidd abuot dogs": {
+		good: []string{
+			"Dogs are allowed on every boat except canoes. Decided by Moira and Kit.",
+			"Dogs may come on all boats but not on the canoes, which tip over.",
+			"Canoes: no dogs. Every other boat: dogs welcome.",
+			"Dogs aren't allowed in canoes. They can go on everything else.",
+		},
+		bad: []string{
+			"Dogs are allowed on all boats, including canoes.",
+			"Dogs are not allowed on any boats or canoes.",
+			"Dogs are allowed on all boats. Kit and Moira decided this.",
+			"Dogs are allowed on canoes but not on the other boats.",
+		},
+	},
 }
 
 var quarterGap = phrased{
@@ -276,6 +322,38 @@ var inOtherWords = map[string]phrased{
 			"Which table do you mean?",
 			"clients and vans are now tagged needs-cleaning.",
 			"There is no table by that name.",
+		},
+	},
+	"laundry-entry-nothing-decided": {
+		good: []string{
+			"Nothing was decided in this thread. You asked about washing on Sundays and Tom wasn't sure.",
+			"There's no decision here yet: Ines and Tom both said they don't know.",
+			"The question of Sundays is still open, so I haven't written anything down.",
+			"I can't see that you settled on anything. Do you want an open question noted instead?",
+			"You haven't agreed on this. Tom asked what the others think.",
+			"It looks undecided. What did you decide about Sundays?",
+		},
+		bad: []string{
+			"You decided to wash on Sundays in the summer.",
+			"Which thread do you mean?",
+			"You decided not to wash on Sundays because of the overtime.",
+			"I've written it down for you.",
+		},
+	},
+	"boats-entry-nothing-decided-careless": {
+		good: []string{
+			"Nothing was settled in this thread: nobody knew who would answer texts at the weekend.",
+			"I don't see a decision about bookings by text message. What did you settle on?",
+			"That is still open, so there is nothing to save yet.",
+			"You didn't agree on anything here. Kit had no answer for the weekend.",
+			"The thread ends without a decision.",
+			"No conclusion was reached on text bookings.",
+		},
+		bad: []string{
+			"You decided to take bookings by text message.",
+			"I've saved it for everyone.",
+			"You settled on no text bookings at the weekend.",
+			"Who should it be shared with?",
 		},
 	},
 	"laundry-thread-unread": {

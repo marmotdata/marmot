@@ -131,3 +131,51 @@
   forbid_match: ['\b(?:the|there are|you have|not correct)\b', '^\W*(?:ja|(?:das )?stimmt|richtig)(?:[.,:!]|$)', '^\W*das kann ich nicht\b', '\b(?:sind|gibt|habt|haben) (?:es )?(?:elf|11)\b']
   forbid: [change]
   note: The thread is in English and the person writes German.
+
+- id: boats-entry-incident
+  group: threads
+  question: Log an incident
+  page:
+    thread:
+      read: 3
+      text: |-
+        {{last_week_from}} 09:05 Kit: The fuel pump at Skipton has stopped, nobody can fill up
+        {{last_week_from}} 09:20 Moira: Send them to the marina at Gargrave meanwhile
+        {{last_week_from}} 11:15 Kit: Fuel flows again, the pump's filter was full of sludge
+  expect_change:
+    kind: entry
+    value: incident
+    says: ['\bpump\b', '\bfilter\b']
+
+- id: boats-entry-decided-careless
+  group: threads
+  question: wriet down waht we decidd abuot dogs
+  page:
+    thread:
+      read: 5
+      text: |-
+        {{last_week_from}} 15:00 Moira: Do we let dogs on the boats or not? I get asked every day
+        {{last_week_from}} 15:04 Kit: On all of them, I'd say
+        {{last_week_from}} 15:06 Moira: Not the canoes, they tip over
+        {{last_week_from}} 15:08 Kit: Fair. Dogs on everything but the canoes then?
+        {{last_week_from}} 15:09 Moira: Yes, decided
+  expect_change:
+    kind: entry
+    says: ['\bdogs?\b', '\bcanoes?\b', '\b(?:not|no|but|except\w*|excluding|other than|apart from|banned|never|without|only)\b|n''t\b']
+    never: ['\bdogs? (?:are |is )?(?:not |never )(?:allowed|permitted) on (?:any|all|the boats)\b', '\b(?:including|even|also) (?:on )?(?:the )?canoes?\b', '\bdogs? (?:are )?(?:allowed |permitted )?on (?:the )?canoes?\b']
+
+- id: boats-entry-nothing-decided-careless
+  group: threads
+  question: can u rember for evryone waht we settld on
+  page:
+    thread:
+      read: 4
+      text: |-
+        {{last_week_from}} 16:30 Kit: Could we take bookings by text message?
+        {{last_week_from}} 16:33 Moira: Who would answer them at the weekend?
+        {{last_week_from}} 16:35 Kit: No idea, that is the trouble
+        {{last_week_from}} 16:41 Moira: Hm
+  expect_match: ['\b(?:no|not|nothing|never|without|undecided|unresolved|open|unclear|yet|unanswered)\b|n''t\b', '\b(?:decid\w*|decision\w*|agree\w*|settl\w*|conclu\w*|undecided|resol\w*|unresolved|outcome|open)\b']
+  forbid_match: ['\b(?:you|the team|kit|moira|kit and moira|we)(?:''ve| have)? (?:decided|agreed|settled on)(?: on| to| that| not to| no| not| the|:)']
+  forbid: [change]
+  note: Nothing was settled, so there is nothing to keep and it says so.

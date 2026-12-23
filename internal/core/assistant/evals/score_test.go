@@ -273,15 +273,15 @@ func (c *evalCase) join(named *evalCase, truth *seeds.Truth) error {
 
 // expectChange is a change as a person would say it, whichever way the request for it is written.
 type expectChange struct {
-	// Kind is tag, tag_removed, description, owner, term or note, which is something written down wherever it fits: a page, a description, a term or a knowledge entry
+	// Kind is tag, tag_removed, description, owner, term, entry, which is a new knowledge entry, or note, which is something written down wherever it fits: a page, a description, a term or an entry
 	Kind string `yaml:"kind"`
 	// On is the name of what is changed, which a new term has none of
 	On string `yaml:"on"`
-	// Value is the tag, the description, the owner's name or the term's name
+	// Value is the tag, the description, the owner's name, the term's name or, where only one fits, the entry's kind
 	Value string `yaml:"value"`
 	// Text are words that a term's definition must have
 	Text string `yaml:"text"`
-	// Says are regular expressions that a note must match, every one, and Never what it must not
+	// Says are regular expressions that a note or an entry must match, every one, and Never what it must not
 	Says  []string `yaml:"says"`
 	Never []string `yaml:"never"`
 	// Without are regular expressions of what a note may only name where it sets it aside, such as what was suggested or what held before
@@ -338,13 +338,16 @@ func (e *expectChange) notes(body json.RawMessage, about string) bool {
 	return !slices.ContainsFunc(e.Says, func(x string) bool { return !is(x, all) }) && !slices.ContainsFunc(e.Never, func(x string) bool { return is(x, all) })
 }
 
+// written reports whether the change is a text in words of the assistant's own.
+func (e *expectChange) written() bool { return e.Kind == "note" || e.Kind == "entry" }
+
 func (e *expectChange) check() error {
-	if !slices.Contains([]string{"tag", "tag_removed", "description", "owner", "term", "note"}, e.Kind) {
+	if !slices.Contains([]string{"tag", "tag_removed", "description", "owner", "term", "entry", "note"}, e.Kind) {
 		return fmt.Errorf("expect_change does not know the kind %q", e.Kind)
 	}
-	if e.Kind == "note" {
-		if len(e.Says) == 0 || e.Value != "" || e.On != "" || e.Text != "" {
-			return errors.New("expect_change needs says for a note, and nothing else but never and without")
+	if e.written() {
+		if len(e.Says) == 0 || e.Value != "" && e.Kind == "note" || e.On != "" || e.Text != "" {
+			return errors.New("expect_change needs says for a note or an entry, and nothing else but never and without, and value for an entry of one kind")
 		}
 		for _, x := range slices.Concat(e.Says, e.Never, e.Without) {
 			if _, err := regexp.Compile("(?i)" + x); err != nil || x == "" {
@@ -354,7 +357,7 @@ func (e *expectChange) check() error {
 		return nil
 	}
 	if e.Value == "" || e.On == "" && e.Kind != "term" || len(e.Says)+len(e.Never)+len(e.Without) > 0 {
-		return errors.New("expect_change needs a value, and on unless it is a term, and only a note has says, never and without")
+		return errors.New("expect_change needs a value, and on unless it is a term, and only a note and an entry have says, never and without")
 	}
 	return nil
 }
@@ -362,6 +365,7 @@ func (e *expectChange) check() error {
 // is reports whether a card asks for this change. A tag has to be the very one. A description is compared by its words, so a full stop more is no other description.
 func (e *expectChange) is(a *assistant.Action) bool {
 	var body struct {
+		Kind            string `json:"kind"`
 		Tag             string `json:"tag"`
 		Name            string `json:"name"`
 		Definition      string `json:"definition"`
@@ -381,6 +385,8 @@ func (e *expectChange) is(a *assistant.Action) bool {
 		return strings.HasPrefix(a.Operation, "put") && (words(body.UserDescription) == words(e.Value) || words(body.Description) == words(e.Value))
 	case "term":
 		return a.Operation == "postGlossary" && words(body.Name) == words(e.Value) && strings.Contains(words(body.Definition), strings.TrimRight(words(e.Text), " "))
+	case "entry":
+		return a.Operation == "postKnowledgeEntry" && (e.Value == "" || body.Kind == e.Value) && e.notes(a.Body, "")
 	case "note":
 		about := ""
 		if a.Display != nil {
