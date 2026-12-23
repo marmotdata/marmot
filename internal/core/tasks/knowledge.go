@@ -177,7 +177,7 @@ func (g *governed) mayView(ctx context.Context, id Identity, mrn string) (bool, 
 func knowledgeSummary(s knowledge.Summary) agent.KnowledgeSummary {
 	out := agent.KnowledgeSummary{ID: s.AssetID, MRN: s.MRN, Title: s.Name, Kind: kindID(s.Kind), Status: statusOf(s.Status, s.State), Summary: s.Summary, ReviewBy: deref(s.ReviewBy)}
 	for _, o := range s.Owners {
-		out.Owners = append(out.Owners, agent.NoAddress(o.Name))
+		out.Owners = append(out.Owners, sensitivity.NoAddress(o.Name))
 	}
 	return out
 }

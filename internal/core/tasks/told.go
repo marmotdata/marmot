@@ -3,11 +3,14 @@ package tasks
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -43,14 +46,7 @@ func (e *AlertEvent) bare() (*AlertEvent, bool) {
 	}
 	out.Facts = nil
 	for k, v := range e.Facts {
-		switch v := v.(type) {
-		case string:
-			if !saysNoMore(v, maxToldName) && !isLink(v) {
-				left = true
-				continue
-			}
-		case bool, int, int32, int64, uint64, float64:
-		default:
+		if !plainFact(v) {
 			left = true
 			continue
 		}
@@ -60,6 +56,34 @@ func (e *AlertEvent) bare() (*AlertEvent, bool) {
 		out.Facts[k] = v
 	}
 	return &out, left
+}
+
+// plainFact reports whether a fact is a name, a state, a link, a number or a yes or no, and not a sentence.
+func plainFact(v any) bool {
+	switch v := v.(type) {
+	case string:
+		return saysNoMore(v, maxToldName) || isLink(v)
+	case bool, int, int32, int64, uint64, float64:
+		return true
+	}
+	return false
+}
+
+// doubtful are the parts of the event's target and facts that others may have written, or that hold an email address, which is one word and still somebody's. See agent.AlertContext.
+func (e *AlertEvent) doubtful() (facts, target []string) {
+	if t := e.Target; t != nil {
+		for _, part := range [][2]string{{"kind", t.Kind}, {"namespace", t.Namespace}, {"name", t.Name}} {
+			if !saysNoMore(part[1], maxToldName) || sensitivity.HoldsAddress(part[1]) {
+				target = append(target, part[0])
+			}
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(e.Facts)) {
+		if v := e.Facts[k]; !plainFact(v) || sensitivity.HoldsAddress([]any{k, v}) {
+			facts = append(facts, k)
+		}
+	}
+	return facts, target
 }
 
 func namesOnly(t *agent.AlertTarget) bool {

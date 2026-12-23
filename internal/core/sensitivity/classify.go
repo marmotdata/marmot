@@ -39,6 +39,9 @@ type classifier struct {
 
 func (c *classifier) Classify(ctx context.Context, o Origin) Held {
 	h := c.classify(ctx, o)
+	if o.Address {
+		h = h.With(Held{Class: UntracedText, Why: "Read text that holds an email address"})
+	}
 	h.Class = h.Class.Known()
 	h.Why = oneLine(h.Why)
 	return h

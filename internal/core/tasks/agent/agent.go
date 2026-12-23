@@ -10,7 +10,6 @@
 package agent
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -331,6 +330,7 @@ func (r *run) dataMap(ctx context.Context) string {
 }
 
 func (r *run) loop(ctx context.Context) (*Result, *Failure) {
+	r.cfg.Alerts = r.toldAlerts(ctx)
 	turn := modelconn.Turn{Text: opening(r.cfg, r.nonce, r.dataMap(ctx))}
 	nudges := 0
 	// cutOffEarly counts replies in a row cut off almost at once
@@ -768,7 +768,37 @@ func (r *run) searchCatalog(ctx context.Context, raw json.RawMessage, step *Step
 		// Search matches names, descriptions and tags, not the data, so a question's words often find nothing
 		return "Nothing in the catalog matches. Search matches names, descriptions and tags, not the data itself. Try fewer or other words, or call list_sources and list_tables to see every table you can query.", nil
 	}
+	for i := range page.Assets {
+		r.addresses(ctx, &page.Assets[i].Description)
+	}
 	return r.wrapJSON(map[string]any{"total": page.Total, "assets": page.Assets}), nil
+}
+
+// addresses keeps the email addresses in what people wrote about something, such as a description, from a model that may not have text from outside: it is told what is before the @. For any other they count in r.from, which is set before. Names, tags, schemas and MRNs are left whole even when they hold one, because a tool call has to repeat them exactly.
+func (r *run) addresses(ctx context.Context, texts ...*string) {
+	for _, t := range texts {
+		addressesIn(r, ctx, t)
+	}
+}
+
+// addressesIn is addresses for a value that holds texts.
+func addressesIn[T any](r *run, ctx context.Context, v *T) {
+	if !sensitivity.HoldsAddress(*v) {
+		return
+	}
+	if r.mayRead(ctx) {
+		r.from.Address = true
+		return
+	}
+	var cut T
+	raw, err := json.Marshal(sensitivity.WithoutAddresses(*v))
+	if err == nil {
+		err = json.Unmarshal(raw, &cut)
+	}
+	if err != nil {
+		log.Warn().Err(err).Msg("A text with an email address could not be cut, so it is left out")
+	}
+	*v = cut
 }
 
 func (r *run) getAsset(ctx context.Context, raw json.RawMessage, step *Step) (string, error) {
@@ -794,18 +824,12 @@ func (r *run) getAsset(ctx context.Context, raw json.RawMessage, step *Step) (st
 		return "", err
 	}
 	r.from = FromCatalog
-	// What describes an asset is the catalog's, but the address of a person in it is personal data
-	if HoldsAddress(a.Metadata) {
-		if r.mayRead(ctx) {
-			r.from = Untraced("Read the metadata of an asset that holds an email address")
-		} else {
-			cut := make(map[string]string, len(a.Metadata))
-			for name, v := range a.Metadata {
-				cut[NoAddress(name)] = NoAddress(v)
-			}
-			a.Metadata = cut
-		}
+	texts := []*string{&a.Description}
+	for i := range a.Columns {
+		texts = append(texts, &a.Columns[i].Description)
 	}
+	r.addresses(ctx, texts...)
+	addressesIn(r, ctx, &a.Metadata)
 	step.Summary = fmt.Sprintf("Read asset %s (%s)", a.Name, a.Type)
 	return r.wrapJSON(a), nil
 }
@@ -883,6 +907,9 @@ func (r *run) searchKnowledge(ctx context.Context, raw json.RawMessage, step *St
 	if len(page.Entries) == 0 {
 		return "No knowledge entries match. Work from the catalog and the data, and say in the result if a definition you needed was not written down.", nil
 	}
+	for i := range page.Entries {
+		r.addresses(ctx, &page.Entries[i].Summary)
+	}
 	return r.wrapJSON(map[string]any{"total": page.Total, "entries": page.Entries}), nil
 }
 
@@ -901,6 +928,8 @@ func (r *run) readKnowledge(ctx context.Context, raw json.RawMessage, step *Step
 		return "", err
 	}
 	r.from = sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{e.MRN}}
+	r.addresses(ctx, &e.Summary, &e.Writeup)
+	addressesIn(r, ctx, &e.Fields)
 	step.Summary = fmt.Sprintf("Read knowledge entry %s (%s)", e.Title, e.Kind)
 	// A runbook's "wait 15 minutes" is traced the way a query cell is: the answer lists the entries it used, so a number written exactly as an entry read here gives it may stand in the summary without being a figure. Only read_knowledge counts, not search results, so the model has seen the number in its context.
 	if text, err := json.Marshal(e); err == nil {
@@ -1003,6 +1032,9 @@ func (r *run) listSources(ctx context.Context, step *Step) (string, error) {
 		return "", err
 	}
 	r.from = FromCatalog
+	for i := range sources {
+		r.addresses(ctx, &sources[i].Description)
+	}
 	step.Summary = fmt.Sprintf("Listed queryable sources: %d", len(sources))
 	acting := r.cfg.Actions.pipelines()
 	if len(sources) == 0 && len(acting) == 0 {
@@ -1046,6 +1078,9 @@ func (r *run) listTables(ctx context.Context, raw json.RawMessage, step *Step) (
 		return "", err
 	}
 	r.from = FromCatalog
+	for i := range tables {
+		r.addresses(ctx, &tables[i].Description)
+	}
 	step.Summary = fmt.Sprintf("Listed tables of %s: %d", truncateRunes(in.Source, 80), len(tables))
 	return r.wrapJSON(map[string]any{"tables": tables}), nil
 }
@@ -1316,19 +1351,10 @@ func (r *run) untrueClaim(ctx context.Context, summary string) string {
 	if len(changes) == 0 {
 		return "This run changed nothing."
 	}
-	told := r.session.Holds().Class.Known() != sensitivity.Clean
-	var out []string
-	for i := range changes {
-		c := &changes[i]
-		if !told {
-			c.Target = ""
-		}
-		if c.State == ChangeSucceeded || c.State == ChangeUndone {
-			return ""
-		}
-		out = append(out, fmt.Sprintf("%s on %s %s.", clean(sanitizeText(cmp.Or(c.Action, "The change"))), clean(sanitizeText(cmp.Or(c.Target, c.Source))), c.Plainly()))
+	if slices.ContainsFunc(changes, func(c Change) bool { return c.State == ChangeSucceeded || c.State == ChangeUndone }) {
+		return ""
 	}
-	return "Nothing has changed so far: " + strings.Join(out, " ")
+	return "Nothing has changed so far: " + Account(changes, r.session.Holds().Class.Known() != sensitivity.Clean)
 }
 
 // participles are the past forms that adding an ending does not give.

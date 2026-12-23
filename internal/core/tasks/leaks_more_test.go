@@ -16,6 +16,8 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -685,5 +687,78 @@ func TestLeaksResultsDoNotGoToAGuessedTeam(t *testing.T) {
 	}
 	if got := cat.checkReportsTo("data@partner.example", drop); got == nil || got.Name != "data@partner.example" {
 		t.Errorf("the full name finds %+v", got)
+	}
+}
+
+// Where else the address of a person is among what people wrote about an asset. Its tags and its schema are left whole, since a tool call repeats them.
+func TestLeaksAnAddressElsewhereInTheCatalog(t *testing.T) {
+	for name, set := range map[string]func(*asset.Asset){
+		"description":      func(a *asset.Asset) { a.Description = ptr("Ask " + tCanary) },
+		"nested metadata":  func(a *asset.Asset) { a.Metadata = map[string]any{"owner": map[string]any{"email": tCanary}} },
+		"metadata, a list": func(a *asset.Asset) { a.Metadata = map[string]any{"owners": []any{tCanary}} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			m := h.outsideDefault()
+			set(h.catalog.assets[tOpen])
+			m.outside.Answer = llmtest.Script(tCalls(toolCall("c1", "get_asset", map[string]any{"mrn": tOpen})), tHands("Seen."))
+			tOut(t, m, h.tRun(t, ordersTask()), tCanary)
+		})
+	}
+}
+
+func TestLeaksAnAddressInAKnowledgeEntry(t *testing.T) {
+	h := newHarness(t)
+	m := h.outsideDefault()
+	h.secretEntry()
+	h.catalog.assets[revenueMRN].Tags = nil
+	h.svc.know = &fakeKnowledge{entry: &knowledge.Entry{Fields: map[string]any{"contact_email": tCanary}}}
+	m.outside.Answer = llmtest.Script(tCalls(toolCall("c1", "read_knowledge", map[string]any{"mrn": revenueMRN})), tHands("Seen."))
+	tOut(t, m, h.tRun(t, ordersTask()), tCanary)
+}
+
+// A query refused while it was planned: the words are the source's, and the code takes them for the catalog's.
+func TestLeaksAPlanningErrorsWords(t *testing.T) {
+	h := newHarness(t)
+	m := h.outsideDefault()
+	h.svc.queries = tFailing{h.queries, fmt.Errorf("%w: %s", dataquery.ErrQueryFailed, "bad value "+tCanary)}
+	m.outside.Answer = llmtest.Script(tAsks("SELECT region FROM customers"), tHands("Seen."))
+	tKept(t, m, h.tRun(t, ordersTask()))
+}
+
+// One value that could be a sentence is left out for a model that may not have it, and the run goes on with the rest.
+func TestADoubtfulFactDoesNotEndARun(t *testing.T) {
+	h := newHarness(t)
+	h.access.perms = append(h.access.perms, "tool:use")
+	m := h.outsideDefault()
+	m.outside.Answer = llmtest.Script(tHands("Seen."))
+	task, err := h.svc.Create(t.Context(), h.alice, ordersTask())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(triggerDetail{Alerts: []*AlertEvent{{
+		Origin: AlertOriginRunner, Source: servedSource, Trigger: "issue_changed", Facts: map[string]any{"status": "In Progress", "priority": "P1", "who": tCanary, "target.name": "two words"},
+		Target: &agent.AlertTarget{Kind: "issue", Namespace: "Data Platform", Name: "OPS-12"},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := insertManualRun(t.Context(), h.svc.store.db, task.ID, "alice", raw); err != nil {
+		t.Fatal(err)
+	}
+	r := h.runOne(t)
+	tKept(t, m, r)
+	if r.Status != StatusSucceeded {
+		t.Fatalf("%s %s", r.Status, r.Error)
+	}
+	for _, gone := range []string{"In Progress", "Data Platform", "two words"} {
+		if at := m.outside.Find(gone); len(at) > 0 {
+			t.Errorf("%q was sent: %v", gone, at)
+		}
+	}
+	for _, there := range []string{"P1", "OPS-12", "Left out of it", "status", "the target's namespace", "who"} {
+		if len(m.outside.Find(there)) == 0 {
+			t.Errorf("%q was not sent", there)
+		}
 	}
 }

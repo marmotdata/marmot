@@ -359,31 +359,14 @@ func (g *governed) waits(ctx context.Context) bool {
 	return err == nil && slices.ContainsFunc(changes, func(c agent.Change) bool { return c.State == agent.ChangeWaiting })
 }
 
-// asked says what became of the changes the run asked for, for a run that ends without saying it, and nothing when that cannot be read.
-func (g *governed) asked(ctx context.Context) string {
+// account says how each of the run's changes stands, for a run that ends without saying it, and nothing when that cannot be read. words is whether what the plugins said is in it, which more people must not read in why a run failed than may read what it found.
+func (g *governed) account(ctx context.Context, words bool) string {
 	changes, err := g.Changes(ctx)
 	if err != nil {
 		log.Warn().Err(err).Str("run", g.runID).Msg("Reading the changes of a run that ended without a result failed")
 		return ""
 	}
-	out := make([]string, 0, len(changes))
-	for _, c := range changes {
-		out = append(out, fmt.Sprintf("%s %s: %s.", cmp.Or(c.Target, c.Action), c.Plainly(), strings.TrimSuffix(sanitizeLine(c.Summary), ".")))
-	}
-	return strings.Join(out, " ")
-}
-
-// stand says how each of the run's changes stands, without the plugin's words for it, since more people may read why a run failed than what it found.
-func (g *governed) stand(ctx context.Context) string {
-	changes, err := g.Changes(ctx)
-	if err != nil {
-		return ""
-	}
-	out := make([]string, 0, len(changes))
-	for _, c := range changes {
-		out = append(out, fmt.Sprintf("%s on %s %s.", c.Action, c.Source, c.Plainly()))
-	}
-	return strings.Join(out, " ")
+	return agent.Account(changes, words)
 }
 
 // changeOf is a change as its run is told of it.

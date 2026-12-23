@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -254,8 +255,8 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 			return nil, &agent.ToolError{Message: err.Error(), From: *read.From}
 		case errors.Is(err, dataquery.ErrQueryFailed), errors.Is(err, dataquery.ErrInvalidInput),
 			errors.Is(err, dataquery.ErrQueryUnsupported), errors.Is(err, dataquery.ErrPluginsLoading):
-			// It was not run, so this repeats the statement and names in the database, and no data
-			return nil, &agent.ToolError{From: agent.FromCatalog, Message: err.Error()}
+			// The database refused it before it ran, and may quote a value all the same
+			return nil, &agent.ToolError{From: agent.Untraced("Was told why a query could not be run"), Message: err.Error()}
 		case errors.Is(err, dataquery.ErrSourceNotFound):
 			return nil, &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("No source %q that this task can query.", source)}
 		}
@@ -314,7 +315,7 @@ func (s *store) assetOwners(ctx context.Context, assets ...*asset.Asset) (map[st
 		if err := rows.Scan(&id, &name); err != nil {
 			return nil, err
 		}
-		out[id] = append(out[id], agent.NoAddress(name))
+		out[id] = append(out[id], sensitivity.NoAddress(name))
 	}
 	return out, rows.Err()
 }

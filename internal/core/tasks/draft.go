@@ -337,14 +337,14 @@ func (s *Service) draftPeople(ctx context.Context, cat *draftCatalogue) error {
 			return err
 		}
 		if a.Type == ApproverTeam {
-			shown := agent.NoAddress(a.Name)
+			shown := sensitivity.NoAddress(a.Name)
 			cat.Teams = append(cat.Teams, shown)
 			add(a.Name, a)
 			add(shown, a)
 			continue
 		}
 		a.Name = cmp.Or(a.Name, a.Username)
-		shown := draftPerson{Name: agent.NoAddress(a.Name), Username: agent.NoAddress(a.Username)}
+		shown := draftPerson{Name: sensitivity.NoAddress(a.Name), Username: sensitivity.NoAddress(a.Username)}
 		cat.People = append(cat.People, shown)
 		for _, key := range []string{a.Name, a.Username, shown.Name, shown.Username} {
 			add(key, a)

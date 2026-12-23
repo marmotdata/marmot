@@ -95,13 +95,10 @@ func (e *AlertEvent) context() *agent.AlertContext {
 	if trigger == "" {
 		trigger = e.Event
 	}
-	verified := *e
-	verified.Detail, verified.Labels, verified.Payload = "", nil, ""
-	_, sentences := verified.bare()
+	facts, target := e.doubtful()
 	return &agent.AlertContext{
-		// An address is one word and still somebody's
-		NamesOnly: !sentences && !agent.HoldsAddress([]any{e.Target, e.Facts}),
-		Origin:    e.Origin, Source: e.Source, Trigger: trigger, Target: e.Target, Facts: e.Facts,
+		NamesOnly: len(facts)+len(target) == 0, DoubtfulFacts: facts, DoubtfulTarget: target,
+		Origin: e.Origin, Source: e.Source, Trigger: trigger, Target: e.Target, Facts: e.Facts,
 		ObservedAt: e.ObservedAt, Detail: e.Detail, Labels: e.Labels,
 		Webhook: e.Event == EventWebhookReceived, Payload: e.Payload, PayloadCut: e.PayloadCut,
 	}

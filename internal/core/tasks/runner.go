@@ -339,7 +339,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	}
 	// It asked for a change and only the words about it are missing, so what it asked for is its result
 	if f.status == StatusFailed && f.result == nil && len(g.proposed) > 0 {
-		if asked := g.asked(bg); asked != "" {
+		if asked := g.account(bg, true); asked != "" {
 			switch f.code {
 			case agent.CodeNoResult, agent.CodeUntraceable, agent.CodeStepLimit:
 				f.result = agent.Unwritten(asked)
@@ -350,7 +350,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 				}
 				f.status, f.code, f.msg = StatusSucceeded, "", ""
 			default:
-				f.msg += " " + g.stand(bg)
+				f.msg += " " + g.account(bg, false)
 			}
 		}
 	}

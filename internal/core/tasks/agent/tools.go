@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -172,13 +174,34 @@ type Change struct {
 // leftOut stands for a plugin's words that the model may not be sent.
 const leftOut = "What the plugin said about it is left out, because the model this run uses may not be sent it. People can read it in Marmot."
 
+// withoutWords takes out what the plugin wrote about a change. This is the only place that decides which of a change's texts those are.
+func (c *Change) withoutWords() {
+	c.Target, c.Summary, c.Warnings, c.Result, c.NoUndo, c.Why, c.Cut = "", "", nil, "", "", "", true
+}
+
+// Account says in Marmot's words how each of changes stands, for everything that tells of them outside the answer to a tool: a result Marmot writes, why a run failed and the correction of a false claim. Only with words does it repeat what the plugin said, its target and its plan, and what holds that counts as text from outside.
+func Account(changes []Change, words bool) string {
+	out := make([]string, 0, len(changes))
+	for _, c := range changes {
+		if !words {
+			c.withoutWords()
+		}
+		line := fmt.Sprintf("%s on %s %s", clean(sanitizeText(cmp.Or(c.Action, "The change"))), clean(sanitizeText(cmp.Or(c.Target, c.Source))), c.Plainly())
+		if plan := strings.TrimSuffix(strings.Join(strings.Fields(clean(sanitizeText(c.Summary))), " "), "."); plan != "" {
+			line += ": " + plan
+		}
+		out = append(out, line+".")
+	}
+	return strings.Join(out, " ")
+}
+
 // tellOf says where the account of changes comes from. A plugin wrote what each would do, does it to and did, and may quote what it works on, so for a model that may not have that they are cut down to what Marmot itself knows of them.
 func (r *run) tellOf(ctx context.Context, changes ...*Change) sensitivity.Origin {
 	if r.mayRead(ctx) {
 		return Untraced("Was told what a plugin said about a change")
 	}
 	for _, c := range changes {
-		c.Target, c.Summary, c.Warnings, c.Result, c.NoUndo, c.Why, c.Cut = "", "", nil, "", "", "", true
+		c.withoutWords()
 	}
 	return Recorded(changes)
 }
@@ -258,6 +281,10 @@ type AlertContext struct {
 	PayloadCut bool
 	// NamesOnly is set when Target and Facts hold names, states and numbers, and neither a sentence, which others may have written, nor an email address.
 	NamesOnly bool
+	// DoubtfulFacts and DoubtfulTarget are what keeps NamesOnly from being set: the names of facts, and kind, namespace or name of the target. A model that may not have text from outside is told the rest.
+	DoubtfulFacts, DoubtfulTarget []string
+	// ValuesLeftOut names what of these was taken out, to tell the model.
+	ValuesLeftOut []string
 	// TextLeftOut is set when text others wrote came with it and the run is not shown it.
 	TextLeftOut bool
 }
@@ -769,6 +796,47 @@ func webhookContext(nonce string, a *AlertContext, limit int) pieces {
 	return p
 }
 
+// toldAlerts are the alerts that started the run as its model may be told them: for one that may not have text from outside, a value that could be a sentence or an address is taken out by itself, so that a state of two words does not end the run.
+func (r *run) toldAlerts(ctx context.Context) []*AlertContext {
+	out := slices.Clone(r.cfg.Alerts)
+	for i, a := range out {
+		if a == nil || a.NamesOnly || len(a.DoubtfulFacts)+len(a.DoubtfulTarget) == 0 || r.mayRead(ctx) {
+			continue
+		}
+		told := *a
+		told.Facts, told.NamesOnly, told.ValuesLeftOut = maps.Clone(a.Facts), true, nil
+		if a.Target != nil {
+			told.Target = new(*a.Target)
+			for _, part := range a.DoubtfulTarget {
+				switch part {
+				case "kind":
+					told.Target.Kind = ""
+				case "namespace":
+					told.Target.Namespace = ""
+				case "name":
+					told.Target.Name = ""
+				}
+				told.ValuesLeftOut = append(told.ValuesLeftOut, "the target's "+part)
+			}
+		}
+		others := false
+		for _, name := range a.DoubtfulFacts {
+			delete(told.Facts, name)
+			// What the value is called can be text from outside as well
+			if strings.ContainsFunc(name, unicode.IsSpace) || sensitivity.HoldsAddress(name) || len(name) > 100 {
+				others = true
+				continue
+			}
+			told.ValuesLeftOut = append(told.ValuesLeftOut, sanitizeText(name))
+		}
+		if others {
+			told.ValuesLeftOut = append(told.ValuesLeftOut, "a value")
+		}
+		out[i] = &told
+	}
+	return out
+}
+
 // alertContext renders one alert that started a run for the opening
 // message: the structured part as data, the free text apart from it and
 // marked untrusted, so neither can pass for the task.
@@ -797,7 +865,10 @@ func alertContext(nonce string, a *AlertContext, several bool) pieces {
 		from = Recorded(structured)
 	}
 	p.add(from, llm.WrapData(nonce, string(data))+"\n")
-	if a.Target != nil && !several {
+	if len(a.ValuesLeftOut) > 0 {
+		p.add(fromMarmot, "Left out of it, because the model this run uses may not be sent text others may have written: "+strings.Join(a.ValuesLeftOut, ", ")+". People can read it in Marmot. Go on with what is here, and say so in the result if it matters.\n")
+	}
+	if a.Target != nil && a.Target.Name != "" && !several {
 		p.add(fromMarmot, "A change you propose must act on that target, unless the task's binding allows any target within its scope.\n")
 	}
 	if a.TextLeftOut {

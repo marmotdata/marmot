@@ -35,6 +35,8 @@ type Origin struct {
 	Columns           []string
 	// Fields are for Record: the name of every field sent, nested ones included.
 	Fields []string
+	// Address is set for text of any kind that holds a person's email address, which counts as untraced at least.
+	Address bool
 	// From is for Derived: what that other context held. For Untraced its Why alone is used, to say what the text is, such as "Used what Get logs on prod-k8s returned".
 	From Held
 }
