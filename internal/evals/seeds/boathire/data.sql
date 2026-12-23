@@ -9,7 +9,7 @@ insert into bases values
 
 -- Four names, each used thirteen times: Kingfisher 1 is one boat, and Kingfisher 10 to 13 are others. Four boats have left the fleet and one leaves later. Few boats are kept at Oxford Lock and many on the Oxford Canal, so the two never have as many hires as each other.
 create temp table leavers as select 3 + 9 * k + pg_temp.pick('leaver', k, 0, 8) as boat_id, pg_temp.day() - pg_temp.pick('left', k, 30, 280) as withdrawn_on from generate_series(0, 3) k
-union all select 38 + pg_temp.pick('leaver', 4, 0, 2), pg_temp.day() + pg_temp.pick('left', 4, 20, 60);
+union all select 39 + pg_temp.pick('leaver', 4, 0, 2), pg_temp.day() + pg_temp.pick('left', 4, 20, 60);
 insert into boats
 select g, (array['Kingfisher', 'Heron', 'Otter', 'Teal'])[1 + (g - 1) % 4] || ' ' || (1 + (g - 1) / 4), (array[2, 3, 4, 5, 6, 2, 3, 4, 5, 6, 2, 3, 1])[1 + g % 13], (array['Classic', 'Comfort', 'Premier'])[1 + (g / 2) % 3], (array[2, 4, 6, 8, 10])[1 + (g * 3) % 5],
 	case when g % 7 <> 0 then 1998 + (g * 11) % 26 end, l.withdrawn_on

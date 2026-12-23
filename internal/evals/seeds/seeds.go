@@ -83,7 +83,7 @@ func Open(dir string) (*Seed, error) {
 // Load fills an empty database with the business and returns the truth about it. It fails when a trap is gone or a mistake cannot be told from the right answer, since a model would then be marked on something the data does not show.
 func (s *Seed) Load(ctx context.Context, conn *pgx.Conn, o Options) (*Truth, error) {
 	if err := s.fill(ctx, conn, o); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("on %s with number %d: %w", o.Day.Format(time.DateOnly), o.Number, err)
 	}
 	t, err := s.workOut(ctx, conn, o)
 	if err != nil {
