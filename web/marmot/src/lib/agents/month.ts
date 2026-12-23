@@ -25,11 +25,13 @@ export function modelOfMonth(used: AgentMonth['models'][number]): string {
 
 /** Until when the monthly limit pauses the agent, or empty while it may run. One whose only time comes before that runs then. */
 export function limitReached(
-	agent: Pick<Agent, 'limit_reached_until' | 'next_run_at' | 'trigger'>
+	agent: Pick<Agent, 'limit_reached_until' | 'next_run_at' | 'trigger' | 'last_run'>
 ): string {
-	const { limit_reached_until: until, next_run_at: next, trigger } = agent;
+	const { limit_reached_until: until, next_run_at: next, trigger, last_run: last } = agent;
 	if (!until) return '';
-	const waits = trigger?.type === 'once' && !!next && new Date(next) < new Date(until);
+	const waits =
+		trigger?.type === 'once' &&
+		(last?.status === 'pending' || (!!next && new Date(next) < new Date(until)));
 	return (waits ? m.agents_limit_paused_once : m.agents_limit_paused)({
 		date: new Date(until).toLocaleDateString(getLocale(), {
 			day: 'numeric',

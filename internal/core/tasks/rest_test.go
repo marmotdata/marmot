@@ -323,3 +323,57 @@ func TestATaskThatRunsOnceWaitsForItsRestToEnd(t *testing.T) {
 		})
 	}
 }
+
+// The run of its one time that finds the limit spent before it asked a model anything has done nothing yet, so it waits for the rest to end too. One that had begun is over: it may have made changes.
+func TestTheOneRunThatFindsTheLimitSpentWaits(t *testing.T) {
+	for name, began := range map[string]bool{"before it began": false, "part-way": true} {
+		t.Run(name, func(t *testing.T) {
+			h, in, task := resting(t, 0.2)
+			ctx := t.Context()
+			at := h.svc.now().Add(-time.Minute).UTC().Truncate(time.Second)
+			in.Trigger = Trigger{Type: TriggerOnce, RunAt: &at}
+			if began {
+				in.MonthlyBudgetUSD = new(1000.0)
+				h.model.replies = append(h.model.replies, func(turn llm.Turn) *llm.Reply {
+					_, err := h.svc.store.db.Exec(ctx, `UPDATE model_usage SET cost_usd = 5000 WHERE task_id = $1`, task.ID)
+					assert.NoError(t, err)
+					return reply(toolCall("c1", "search_catalog", map[string]any{"query": "orders"}))(turn)
+				})
+			}
+			task, err := h.svc.Update(ctx, h.alice, task.ID, in)
+			require.NoError(t, err)
+			require.Nil(t, task.LimitReachedUntil)
+			n, err := h.svc.store.enqueueDue(ctx, h.svc.now())
+			require.NoError(t, err)
+			require.Equal(t, 1, n)
+			run := h.runOne(t)
+			got, err := h.svc.Get(ctx, task.ID)
+			require.NoError(t, err)
+			require.NotNil(t, got.LimitReachedUntil)
+			assert.Len(t, h.report.titles, 1)
+			if began {
+				assert.Equal(t, StatusFailed, run.Status)
+				return
+			}
+			assert.Equal(t, StatusPending, run.Status)
+			assert.Empty(t, run.Error)
+			assert.Nil(t, run.StartedAt)
+			claimed, err := h.svc.store.claimRun(ctx, h.svc.replica, 1)
+			require.NoError(t, err)
+			require.Nil(t, claimed)
+
+			in.MonthlyBudgetUSD = new(1000.0)
+			_, err = h.svc.Update(ctx, h.alice, task.ID, in)
+			require.NoError(t, err)
+			n, err = h.svc.store.enqueueDue(ctx, h.svc.now())
+			require.NoError(t, err)
+			assert.Zero(t, n, "the one that waits is the one that runs")
+			h.model.replies = append(h.model.replies, done("Done."))
+			run = h.runOne(t)
+			assert.Equal(t, StatusSucceeded, run.Status, run.Error)
+			var runs int
+			require.NoError(t, h.svc.store.db.QueryRow(ctx, `SELECT count(*) FROM task_runs WHERE task_id = $1 AND triggered_by = 'once'`, task.ID).Scan(&runs))
+			assert.Equal(t, 1, runs)
+		})
+	}
+}
