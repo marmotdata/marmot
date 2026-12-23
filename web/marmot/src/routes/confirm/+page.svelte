@@ -30,6 +30,7 @@
 	// What it is for comes from the URL, so only a known kind gets words and the name is only ever text
 	const purposeWords = new Map<string, (name: string) => string>([
 		['password', () => m.step_up_for_password()],
+		['chat_token', () => m.step_up_for_chat_token()],
 		['approve', (name) => (name ? m.assistant_confirm_approve({ name }) : '')]
 	]);
 
