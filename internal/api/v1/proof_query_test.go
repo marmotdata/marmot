@@ -142,6 +142,25 @@ func proveQuery(t *testing.T, p *proof) {
 		p.check(t, goesThrough, canary)
 		assert.Empty(t, p.local.Find(canary))
 	})
+	t.Run("the query history, with an address in the SQL and a query that failed", func(t *testing.T) {
+		who, word, address, failure := c.queryAsker(t), newCanary(), newCanary(), newCanary()
+		house.canary, house.plan, house.fails = "x", &pluginsdk.QueryPlan{ReferencedMRNs: []string{open}}, false
+		for _, rule := range []modelconn.SensitiveData{{Allowed: modelconn.AllowedAny}, {}} {
+			p.setRule(t, rule)
+			c.calling("query_data", map[string]any{"source": "warehouse", "statement": "SELECT '" + word + "' FROM parcels WHERE owner = '" + address + "@example.com'"})
+			c.say(t, who, "", person("look it up"), nil)
+			house.canary, house.fails = failure, true
+			c.say(t, who, "", person("look it up"), nil)
+			house.canary, house.fails = "x", false
+			words, addresses, failures := len(p.external.Find(word)), len(p.external.Find(address)), len(p.external.Find(failure))
+			c.calling("call_api", api("getQueryHistory", nil, nil))
+			h := c.say(t, who, "", person("look it up"), nil)
+			assert.Equal(t, "done", h.status, "%v", h.errors)
+			assert.Greater(t, len(p.external.Find(word)), words, "the history never arrived")
+			assert.Equal(t, rule.Allowed == modelconn.AllowedAny, len(p.external.Find(address)) > addresses, "an address goes out only with the rule off")
+			assert.Equal(t, rule.Allowed == modelconn.AllowedAny, len(p.external.Find(failure)) > failures, "what a source said goes out only with the rule off")
+		}
+	})
 }
 
 // queryAsker is someone new who signs in as themselves, since the query log says who ran a query.
