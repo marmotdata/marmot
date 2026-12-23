@@ -46,7 +46,25 @@ func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading the asset: %w", err)
 	}
-	out := &Asset{MRN: mrn, Tags: a.Tags, Columns: schemaColumns(a.Schema)}
+	terms, err := l.assets.GetTerms(ctx, a.ID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
+	}
+	marks, err := l.marks.ListFieldAnnotations(ctx, a.ID)
+	if err != nil {
+		return nil, fmt.Errorf("reading what is marked on the asset's columns: %w", err)
+	}
+	out := Describe(a, terms, marks)
+	out.MRN = mrn
+	return out, nil
+}
+
+// Describe is what the catalogue says of an asset that bears on how sensitive it is, from the asset with its terms and what people marked on its columns.
+func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.FieldAnnotation) *Asset {
+	out := &Asset{Tags: a.Tags, Columns: schemaColumns(a.Schema)}
+	if a.MRN != nil {
+		out.MRN = *a.MRN
+	}
 	if a.Name != nil {
 		out.Name = *a.Name
 	}
@@ -65,16 +83,8 @@ func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {
 			out.Description += *d + "\n"
 		}
 	}
-	terms, err := l.assets.GetTerms(ctx, a.ID)
-	if err != nil {
-		return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
-	}
 	for _, t := range terms {
 		out.Terms = append(out.Terms, t.TermName)
-	}
-	marks, err := l.marks.ListFieldAnnotations(ctx, a.ID)
-	if err != nil {
-		return nil, fmt.Errorf("reading what is marked on the asset's columns: %w", err)
 	}
 	for _, m := range marks {
 		c := Column{Name: m.Path}
@@ -89,5 +99,5 @@ func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {
 		}
 		out.Marked = append(out.Marked, c)
 	}
-	return out, nil
+	return out
 }

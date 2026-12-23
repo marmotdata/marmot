@@ -351,6 +351,18 @@ func labelled(a Asset) string {
 	return ""
 }
 
+// ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. What people wrote about such a column may quote what it holds.
+func (a Asset) ColumnHeld(name string) bool {
+	path := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, "[]", "")) + "." }
+	if labelled(a) != "" || sensitiveText(a.Description) || sensitiveColumnName(name) {
+		return true
+	}
+	return slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool {
+		return (strings.HasPrefix(path(name), path(c.Name)) || strings.HasPrefix(path(c.Name), path(name))) &&
+			(sensitiveColumnName(c.Name) || slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description))
+	})
+}
+
 // sensitiveRead says why a query's read of a table looks sensitive, such as "Read customers.email", or "" when it does not.
 func sensitiveRead(t Asset, statement string, resultColumns []string) string {
 	if why := labelled(t); why != "" {
