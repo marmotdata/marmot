@@ -271,7 +271,7 @@
    {
     "name": "table_stats",
     "version": 1,
-    "title": "Read a table's activity counters",
+    "title": "Read a table's row estimate, changes and last vacuum",
     "description": "Returns PostgreSQL's cumulative statistics for a table: estimated live and dead rows, rows changed since the last analyze, sequential and index scans, rows inserted, updated and deleted, and when it was last vacuumed and analyzed. The counters are estimates and restart when statistics are reset.",
     "targets": [
      "postgresql/table"

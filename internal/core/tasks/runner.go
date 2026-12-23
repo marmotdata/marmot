@@ -279,6 +279,8 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	default:
 		f.status, f.code, f.msg = StatusFailed, outcome.Failure.Code, capitalize(outcome.Failure.Message)+"."
 		if outcome.Failure.Err != nil {
+			// The person reads only what is theirs to know, so what the server said goes to whoever runs Marmot
+			logger.Warn().Str("connection", model.Connection.Name).Str("error", llm.RedactSecrets(outcome.Failure.Err.Error())).Msg("A run failed because its model did not answer")
 			f.msg = modelconn.Explain(model.Connection, outcome.Failure.Err, false)
 		}
 	}
