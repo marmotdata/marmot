@@ -27,7 +27,7 @@ type TaskDraftInput struct {
 	// Guidance is what the person adds when asking for another draft.
 	Guidance string `json:"guidance,omitempty"`
 
-	// TimeZone is the person's IANA time zone, which times in the description are read in. Empty or unknown means UTC.
+	// TimeZone is the person's IANA time zone, which times in the description are read in unless it names another. Empty or unknown means UTC.
 	TimeZone string `json:"time_zone,omitempty"`
 }
 

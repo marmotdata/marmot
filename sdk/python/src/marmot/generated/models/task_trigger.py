@@ -35,7 +35,7 @@ class TaskTrigger(BaseModel):
     )
     cooldown_seconds: StrictInt | None = None
     cron: StrictStr | None = Field(
-        default=None, description="Cron is a five field expression, evaluated in UTC."
+        default=None, description="Cron is a five field expression, on the clock of TimeZone."
     )
     events: list[StrictStr] | None = Field(
         default=None,
@@ -53,6 +53,10 @@ class TaskTrigger(BaseModel):
     run_at: StrictStr | None = Field(
         default=None, description="RunAt is when a once task runs. Absent means when it is created."
     )
+    time_zone: StrictStr | None = Field(
+        default=None,
+        description="TimeZone is the IANA time zone a schedule keeps to, such as Europe/London: 9:00 stays 9:00 there when the clocks change. Absent is UTC. Of a once task it only says whose clock its time is shown on.",
+    )
     type: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "concurrency",
@@ -64,6 +68,7 @@ class TaskTrigger(BaseModel):
         "queue_limit",
         "repeat",
         "run_at",
+        "time_zone",
         "type",
     ]
 
@@ -136,6 +141,7 @@ class TaskTrigger(BaseModel):
                 "queue_limit": obj.get("queue_limit"),
                 "repeat": obj.get("repeat"),
                 "run_at": obj.get("run_at"),
+                "time_zone": obj.get("time_zone"),
                 "type": obj.get("type"),
             }
         )

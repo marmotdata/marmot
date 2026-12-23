@@ -38,7 +38,7 @@ class TaskDraftInput(BaseModel):
     )
     time_zone: StrictStr | None = Field(
         default=None,
-        description="TimeZone is the person's IANA time zone, which times in the description are read in. Empty or unknown means UTC.",
+        description="TimeZone is the person's IANA time zone, which times in the description are read in unless it names another. Empty or unknown means UTC.",
     )
     __properties: ClassVar[list[str]] = ["current", "description", "guidance", "time_zone"]
 

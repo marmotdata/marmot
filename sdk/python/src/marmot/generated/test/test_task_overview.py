@@ -69,6 +69,7 @@ class TestTaskOverview(unittest.TestCase):
                             queue_limit = 56,
                             repeat = '',
                             run_at = '',
+                            time_zone = '',
                             type = '', ), )
                     ],
                 usage = marmot.generated.models.task_limit_usage.TaskLimitUsage(

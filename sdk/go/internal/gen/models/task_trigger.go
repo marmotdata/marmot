@@ -23,7 +23,7 @@ type TaskTrigger struct {
 	// cooldown seconds
 	CooldownSeconds int64 `json:"cooldown_seconds,omitempty"`
 
-	// Cron is a five field expression, evaluated in UTC.
+	// Cron is a five field expression, on the clock of TimeZone.
 	Cron string `json:"cron,omitempty"`
 
 	// Events and Filter are the catalogue event list from before event triggers named their source. Deprecated: accepted on input, mapped onto On, and never returned.
@@ -45,6 +45,9 @@ type TaskTrigger struct {
 
 	// RunAt is when a once task runs. Absent means when it is created.
 	RunAt string `json:"run_at,omitempty"`
+
+	// TimeZone is the IANA time zone a schedule keeps to, such as Europe/London: 9:00 stays 9:00 there when the clocks change. Absent is UTC. Of a once task it only says whose clock its time is shown on.
+	TimeZone string `json:"time_zone,omitempty"`
 
 	// type
 	Type string `json:"type,omitempty"`

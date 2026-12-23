@@ -80,7 +80,8 @@ class TaskDraft(BaseModel):
         description="Summary is the whole task in one plain sentence, and Steps what it does in a few plain steps, for the person to grasp it at a glance. Neither is saved; Prompt is what the agent follows.",
     )
     trigger: TaskTrigger | None = Field(
-        default=None, description="Trigger is when it runs, with any schedule in UTC."
+        default=None,
+        description="Trigger is when it runs, with any schedule on the clock of its time zone.",
     )
     when: StrictStr | None = Field(
         default=None,

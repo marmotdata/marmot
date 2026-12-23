@@ -88,6 +88,7 @@ class TestTaskTrigger(unittest.TestCase):
                 queue_limit = 56,
                 repeat = '',
                 run_at = '',
+                time_zone = '',
                 type = ''
             )
         else:
