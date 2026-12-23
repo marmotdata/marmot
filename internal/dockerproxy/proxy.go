@@ -2,10 +2,8 @@ package dockerproxy
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"time"
@@ -164,16 +162,9 @@ type message struct {
 	Message string `json:"message"`
 }
 
-// failure passes on Docker's own error, such as "No such container". When a change fails for another reason the error may repeat the container's command, so the caller is sent to the inspect answer, which has it without the command.
+// failure passes on the status and not Docker's text, which may repeat a container's settings.
 func failure(w http.ResponseWriter, res *http.Response) error {
-	var m message
-	if res.Request.Method == http.MethodPost && res.StatusCode != http.StatusNotFound && res.StatusCode != http.StatusConflict {
-		return writeJSON(w, res.StatusCode, message{"Docker could not do this: the container's State.Error says why"})
-	}
-	if json.NewDecoder(io.LimitReader(res.Body, maxError)).Decode(&m) != nil {
-		m.Message = http.StatusText(res.StatusCode)
-	}
-	return writeJSON(w, res.StatusCode, m)
+	return writeJSON(w, res.StatusCode, message{fmt.Sprintf("Docker answered %d %s", res.StatusCode, http.StatusText(res.StatusCode))})
 }
 
 func cut(s string, n int) string {

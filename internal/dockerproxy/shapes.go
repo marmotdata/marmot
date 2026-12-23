@@ -1,11 +1,6 @@
 package dockerproxy
 
-import (
-	"cmp"
-	"slices"
-	"strconv"
-	"strings"
-)
+import "strings"
 
 // These are the fields that leave the filter. Docker's answers hold more, some of it secret: environment values, commands, volume options with passwords, proxy addresses. A field that is not named here is dropped, so a new one in a later Docker is too.
 
@@ -81,10 +76,7 @@ type containerDetail struct {
 	Created      string
 	Image        string
 	RestartCount int64
-	// Path and Args are read only to find them in the error, and clean empties them.
-	Path  string   `json:",omitempty"`
-	Args  []string `json:",omitempty"`
-	State struct {
+	State        struct {
 		Status     string
 		Running    bool
 		Paused     bool
@@ -137,29 +129,33 @@ type health struct {
 	}
 }
 
-// clean keeps the names of the environment variables only, and takes their values and the command out of the error, where Docker repeats the command.
+// clean keeps the names of the environment variables only, and puts a fixed reason in place of Docker's error.
 func (c *containerDetail) clean() {
-	hidden := append([]string{c.Path}, c.Args...)
-	c.Path, c.Args = "", nil
 	for i, entry := range c.Config.Env {
-		name, value, _ := strings.Cut(entry, "=")
-		c.Config.Env[i] = name
-		hidden = append(hidden, value)
+		c.Config.Env[i], _, _ = strings.Cut(entry, "=")
 	}
-	// Docker quotes some of what it repeats, which changes how quotes and line breaks in it look.
-	for _, value := range hidden {
-		hidden = append(hidden, strings.Trim(strconv.Quote(value), `"`))
-	}
-	slices.SortFunc(hidden, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
-	for _, value := range hidden {
-		if len(value) >= shortestHidden {
-			c.State.Error = strings.ReplaceAll(c.State.Error, value, "[removed]")
-		}
-	}
+	c.State.Error = reason(c.State.Error)
 }
 
-// shortestHidden spares values such as "1" and "on", which would blank out half of every text.
-const shortestHidden = 4
+// reason never repeats Docker's text: that quotes the container's settings, whole, split or rewritten, so no replacing of known values makes it safe.
+func reason(text string) string {
+	if text == "" {
+		return ""
+	}
+	for _, known := range []struct{ part, reason string }{
+		{"port is already allocated", "a port it publishes is already in use"},
+		{"address already in use", "a port it publishes is already in use"},
+		{"unable to find user", "its user does not exist in the image"},
+		{"unable to find group", "its group does not exist in the image"},
+		{"mount", "a mount failed"},
+		{"exec: ", "its command could not be run"},
+	} {
+		if strings.Contains(text, known.part) {
+			return known.reason
+		}
+	}
+	return "Docker reported an error: run docker inspect on the host to read it"
+}
 
 type containerStats struct {
 	ID       string `json:"id"`

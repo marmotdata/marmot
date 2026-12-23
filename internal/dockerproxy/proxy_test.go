@@ -104,30 +104,39 @@ func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
 	assert.Equal(t, []string{"PASSWORD", "URL", "LINES", "FLAG", "EMPTY", "BARE"}, got.Config.Env)
 	assert.Equal(t, "prod", got.Config.Labels["env"])
 	assert.Equal(t, "always", got.HostConfig.RestartPolicy.Name)
-	assert.Equal(t, "bad [removed]", got.State.Error)
+	assert.NotEmpty(t, got.State.Error)
 	assert.Equal(t, "unhealthy", got.State.Health.Status)
 	assert.Equal(t, 1, got.State.Health.Log[0].ExitCode)
 }
 
-func TestErrorsLoseTheCommand(t *testing.T) {
-	const dockers = `failed to create task: exec: \"/bin/nope --password=x\": stat /bin/nope --password=x: no such file or directory, say \\\"` + canary + `\\\"`
-	_, url, _ := start(t, LevelLifecycle, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			w.WriteHeader(400)
-			_, _ = io.WriteString(w, `{"message":"`+dockers+`"}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"Path":"/bin/nope --password=x","Args":["\"`+canary+`\""],"State":{"Error":"`+dockers+`"},"HostConfig":{"PortBindings":{"80/tcp":[{"HostIp":"","HostPort":"8080"}]}}}`)
-	})
-	status, body := call(t, "POST", url+"/containers/web/start")
-	assert.Equal(t, 400, status)
-	assert.NotContains(t, body, "password")
-	_, body = call(t, "GET", url+"/containers/web/json")
-	assert.NotContains(t, body, "password")
-	assert.NotContains(t, body, canary)
-	assert.NotContains(t, body, `"Args"`)
-	assert.Contains(t, body, "no such file or directory")
-	assert.Contains(t, body, `"HostPort":"8080"`)
+// The texts are Docker 29's own, with parts of a value that was split, rewritten, joined or too short to look for.
+func TestErrorsNeverRepeatDockersText(t *testing.T) {
+	for text, want := range map[string]string{
+		"":                              "",
+		"unable to find user LEAK":      "its user does not exist in the image",
+		"unable to find group LEAK":     "its group does not exist in the image",
+		`invalid tmpfs option \"LEAK\"`: "Docker reported an error: run docker inspect on the host to read it",
+		`error mounting \"/a\" to rootfs at \"proto:/LEAK@h/db\"`:                "a mount failed",
+		`error during container init: exec: \"/bin/nope --password=LEAK\": stat`: "its command could not be run",
+		"Bind for 0.0.0.0:80 failed: port is already allocated LEAK":             "a port it publishes is already in use",
+	} {
+		_, url, logged := start(t, LevelLifecycle, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"message":"`+text+`"}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"Path":"LEAK","Args":["LEAK"],"State":{"Error":"`+text+`"},"HostConfig":{"PortBindings":{"80/tcp":[{"HostIp":"","HostPort":"8080"}]}}}`)
+		})
+		status, failed := call(t, "POST", url+"/containers/web/start")
+		assert.Equal(t, 400, status)
+		_, body := call(t, "GET", url+"/containers/web/json")
+		assert.NotContains(t, failed+body+logged.String(), "LEAK")
+		var got containerDetail
+		require.NoError(t, json.Unmarshal([]byte(body), &got))
+		assert.Equal(t, want, got.State.Error)
+		assert.Equal(t, "8080", got.HostConfig.PortBindings["80/tcp"][0].HostPort)
+	}
 }
 
 func TestOtherAnswersLoseWhatIsNotNamed(t *testing.T) {
@@ -179,14 +188,14 @@ func TestStrangeStatusesAreRefused(t *testing.T) {
 	}
 }
 
-func TestDockersOwnErrorsPass(t *testing.T) {
+func TestDockersStatusPassesWithoutItsText(t *testing.T) {
 	_, url, _ := start(t, LevelRead, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(404)
 		_, _ = io.WriteString(w, `{"message":"No such container: web"}`)
 	})
 	status, body := call(t, "GET", url+"/containers/web/json")
 	assert.Equal(t, 404, status)
-	assert.JSONEq(t, `{"message":"No such container: web"}`, body)
+	assert.JSONEq(t, `{"message":"Docker answered 404 Not Found"}`, body)
 }
 
 func TestRequestsWithMoreThanARequestLineNeverReachDocker(t *testing.T) {

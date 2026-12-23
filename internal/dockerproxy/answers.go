@@ -13,7 +13,6 @@ const (
 	maxJSON  = 8 << 20
 	maxLogs  = 4 << 20
 	maxEvent = 1 << 20
-	maxError = 16 << 10
 )
 
 var errAnswer = errors.New("Docker's answer cannot be read, so it is not passed on") //nolint:staticcheck // a sentence for the caller that starts with a name
