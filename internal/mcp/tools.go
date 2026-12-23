@@ -784,21 +784,62 @@ func schemaColumn(raw string) (string, string) {
 	return raw, ""
 }
 
+// schemaField is a column as fetch lists it.
+type schemaField struct{ name, typ, desc string }
+
+// schemaFields are an asset's columns. A plugin stores one value for each, or all of them in a single value as a JSON list, as those for databases do.
+func schemaFields(schema map[string]string) []schemaField {
+	var out []schemaField
+	for _, key := range sortedKeys(schema) {
+		if listed := listedColumns(schema[key]); len(listed) > 0 {
+			out = append(out, listed...)
+			continue
+		}
+		typ, desc := schemaColumn(schema[key])
+		out = append(out, schemaField{key, typ, desc})
+	}
+	return out
+}
+
+// listedColumns reads a schema value that is a JSON list of columns, by the names plugins give a column's name, type and comment. None when it is anything else.
+func listedColumns(raw string) []schemaField {
+	var list []map[string]any
+	if !strings.HasPrefix(strings.TrimSpace(raw), "[") || json.Unmarshal([]byte(raw), &list) != nil {
+		return nil
+	}
+	pick := func(m map[string]any, names ...string) string {
+		for _, n := range names {
+			if s, ok := m[n].(string); ok && strings.TrimSpace(s) != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	out := make([]schemaField, 0, len(list))
+	for _, m := range list {
+		name := pick(m, "column_name", "name", "field", "column")
+		if name == "" {
+			return nil
+		}
+		out = append(out, schemaField{name, pick(m, "data_type", "type", "column_type"), pick(m, "comment", "description", "doc", "remarks")})
+	}
+	return out
+}
+
 func writeSchema(b *strings.Builder, schema map[string]string) {
-	if len(schema) == 0 {
+	cols := schemaFields(schema)
+	if len(cols) == 0 {
 		return
 	}
-	cols := sortedKeys(schema)
 	fmt.Fprintf(b, "\n\n## Schema (%d columns)", len(cols))
 	for i, col := range cols {
 		if i == maxSchemaColumns {
 			fmt.Fprintf(b, "\n[%d more columns not shown]", len(cols)-maxSchemaColumns)
 			break
 		}
-		typ, desc := schemaColumn(schema[col])
-		fmt.Fprintf(b, "\n- %s: %s", oneLine(col), truncate(oneLine(typ), 80))
-		if desc != "" {
-			fmt.Fprintf(b, ", %s", truncate(oneLine(desc), maxListSummary))
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.name), truncate(oneLine(col.typ), 80))
+		if col.desc != "" {
+			fmt.Fprintf(b, ", %s", truncate(oneLine(col.desc), maxListSummary))
 		}
 	}
 }
