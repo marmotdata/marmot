@@ -33,6 +33,16 @@ class TestModelLocationSuggestion(unittest.TestCase):
         model = ModelLocationSuggestion()
         if include_optional:
             return ModelLocationSuggestion(
+                default_prices = marmot.generated.models.model_default_prices.ModelDefaultPrices(
+                    cached_input_price_per_mtok = 1.337,
+                    input_price_per_mtok = 1.337,
+                    long_prompt = marmot.generated.models.model_long_prompt.ModelLongPrompt(
+                        above_tokens = 56,
+                        input_times = 1.337,
+                        output_times = 1.337, ),
+                    output_price_per_mtok = 1.337,
+                    read_on = '',
+                    source = 'list', ),
                 location_reason = '',
                 location_reason_code = 'no_base_url',
                 location_suggested = 'local'

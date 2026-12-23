@@ -34,7 +34,7 @@ Marmot needs the address of the service that runs the model, and a key if the se
 2. Enter the **API key** if the service needs one, then its **Address**. For Anthropic, OpenAI and OpenRouter, enter only the key. Marmot knows whose it is by its form, and asks for the address when it can't tell.
 3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
 4. If the form asks, say [where the model runs](#choose-where-sensitive-data-may-go). For an address on your own machine or network, select **Yes, it's local**, or **No** to choose something else. For another provider, say whether it is under your own contract.
-5. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter prices. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
+5. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter your own prices. Marmot fills in the [list prices it knows](#how-marmot-estimates-cost).
 6. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
 
   </TabItem>
@@ -95,12 +95,20 @@ The base URL can point at the machine Marmot runs on, your own network or the in
 
 ### How Marmot estimates cost
 
-Marmot multiplies the tokens the model's API reports by the **Input price** and **Output price** you entered. Providers keep part of a conversation in a prompt cache and charge for it differently:
+Marmot multiplies the tokens the model's API reports by the model's prices:
+
+- **Prices you enter** always count, and then only those. Enter them for a discount you negotiated, a gateway that adds its own fee or a region with other prices. Enter 0 and 0 for a model that costs nothing.
+- **List prices** count when you leave the prices empty and connect to Anthropic, OpenAI or Amazon Bedrock directly. Marmot has the standard prices of their common models, as published on 23 December 2026. A new version of Marmot can bring newer ones, and Marmot never looks them up itself.
+- **A local model** costs nothing. That is one you said [runs on your own machine or network](#choose-where-sensitive-data-may-go).
+
+The cost of any other model is unknown, and an agent with a budget can't use it until you enter its prices. That includes OpenAI's regional addresses and dated model versions. On Amazon Bedrock, Marmot knows Claude and GPT in every commercial region, and other models only in `us-east-1`, `us-east-2` and `us-west-2`.
+
+Some providers charge more for a long prompt. The list prices include that, such as for Claude Haiku 5.5 with more than 100,000 tokens. Prices you enter are the same for any length.
+
+Providers keep part of a conversation in a prompt cache and charge for it differently:
 
 - Tokens written to the cache cost 1.25 times the input price, which is what Anthropic and OpenAI charge.
-- Tokens read from the cache cost the full input price. Providers give a discount that differs between models, so the estimate can be higher than your bill.
-
-Unless both prices are set, Marmot shows no cost.
+- Tokens read from the cache cost the **Cached input price**. If you enter prices without that one, they cost the full input price and the estimate can be higher than your bill.
 
 ### Models Marmot finds by itself
 
@@ -339,7 +347,7 @@ When only an email address stands in the way, Ask Marmot leaves the address out 
 
 ## See what models cost
 
-**This month** in **Settings → Models** shows what each model cost so far. Select it to see other months, and what each model, kind of work and agent used. Marmot counts by the prices a model had at the time of each call, and months are in UTC. A model without prices shows **Cost unknown**.
+**This month** in **Settings → Models** shows what each model cost so far. Select it to see other months, and what each model, kind of work and agent used. Marmot counts by the prices a model had at the time of each call, and months are in UTC. A model whose price Marmot doesn't know shows **Cost unknown**.
 
 ## Keep models to the configuration
 

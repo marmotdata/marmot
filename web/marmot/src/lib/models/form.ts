@@ -1,4 +1,11 @@
-import type { ModelConnection, ModelConnectionInput, ModelProtocol } from './api.ts';
+import type {
+	DefaultPrices,
+	LocationSuggestion,
+	ModelConnection,
+	ModelConnectionInput,
+	ModelLocation,
+	ModelProtocol
+} from './api.ts';
 
 /** Which API a model speaks, from what someone typed: Anthropic's own, or the one nearly everything else offers. The form has a way to say otherwise. */
 export function inferProtocol(baseURL: string, model: string, key = ''): ModelProtocol {
@@ -63,3 +70,24 @@ export const inputOf = (c: ModelConnection): ModelConnectionInput => ({
 	cached_input_price_per_mtok: c.cached_input_price_per_mtok,
 	location: c.location
 });
+
+/** What a model costs if its price is left empty, undefined when Marmot does not know. A local model costs nothing, unless its name says that it is a hosted one behind a local address. */
+export function defaultPrices(
+	location: ModelLocation | '' | undefined,
+	suggestion: LocationSuggestion | null
+): DefaultPrices | undefined {
+	if (suggestion?.default_prices) return suggestion.default_prices;
+	if (location !== 'local' || suggestion?.location_suggested !== 'local') return undefined;
+	return { input_price_per_mtok: 0, output_price_per_mtok: 0, source: 'local' };
+}
+
+/** The prices a connection is counted by: what somebody entered, and only that, or else the ones Marmot knows. */
+export function pricesOf(c: ModelConnection) {
+	const own = [c.input_price_per_mtok, c.output_price_per_mtok, c.cached_input_price_per_mtok];
+	const from = own.some((p) => p != null) ? c : c.default_prices;
+	return {
+		input: from?.input_price_per_mtok,
+		output: from?.output_price_per_mtok,
+		cached: from?.cached_input_price_per_mtok
+	};
+}

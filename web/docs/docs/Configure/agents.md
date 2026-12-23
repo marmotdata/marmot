@@ -73,7 +73,7 @@ The limit counts only runs of agents, and deleting an agent doesn't give its tok
 
 ### What a run cost
 
-When a run ends, Marmot estimates its cost in US dollars from its tokens and the [prices you gave the model](models.md). The API returns it with the run's tokens as `estimated_cost_usd`. A price you change later applies only to new runs, and a run has no estimate unless both prices are set.
+When a run ends, Marmot estimates its cost in US dollars from its tokens and the [model's prices](models.md#how-marmot-estimates-cost). The API returns it with the run's tokens as `estimated_cost_usd`. A price you change later applies only to new runs, and a run has no estimate when Marmot doesn't know the model's price.
 
 It is an estimate, and your provider's bill is what counts. See [how Marmot estimates cost](models.md#how-marmot-estimates-cost).
 

@@ -17,10 +17,24 @@ export type LocationReason =
 	| 'local_name'
 	| 'no_domain';
 
+/** What a model costs while nobody has entered a price for it, in US dollars per million tokens. */
+export interface DefaultPrices {
+	input_price_per_mtok: number;
+	output_price_per_mtok: number;
+	cached_input_price_per_mtok?: number;
+	/** How much more a prompt of over above_tokens costs. */
+	long_prompt?: { above_tokens: number; input_times: number; output_times: number };
+	source: 'list' | 'local';
+	/** The day the provider's list was read. */
+	read_on?: string;
+}
+
 export interface LocationSuggestion {
 	location_suggested: ModelLocation;
 	location_reason: string;
 	location_reason_code: LocationReason;
+	/** The provider's list prices, left out when Marmot does not know them. */
+	default_prices?: DefaultPrices;
 }
 
 export interface ModelConnection {
@@ -36,6 +50,8 @@ export interface ModelConnection {
 	output_price_per_mtok?: number;
 	/** What input read from the prompt cache costs; without it, the input price. */
 	cached_input_price_per_mtok?: number;
+	/** What counts while none of the three is entered, left out when Marmot does not know it. */
+	default_prices?: DefaultPrices;
 	/** As someone declared it. Left out when nobody has, which counts as external. */
 	location?: ModelLocation;
 	/** What the saved address and model suggest, and why. It decides nothing. */

@@ -2,6 +2,7 @@
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ModelConnection } from '#lib/models/api.ts';
+	import { pricesOf } from '#lib/models/form.ts';
 	import { locationName } from '#lib/models/location.ts';
 
 	// Shows every setting of a model to someone who cannot change it: one from Marmot's configuration, or any for someone who may only look.
@@ -21,6 +22,8 @@
 		xhigh: m.models_effort_xhigh,
 		max: m.models_effort_max
 	};
+
+	let prices = $derived(conn ? pricesOf(conn) : null);
 
 	const priceText = (price: number | undefined) =>
 		price == null ? m.models_not_set() : m.models_price_value({ price: price.toString() });
@@ -70,13 +73,13 @@
 					{(effortLabel[conn.effort] ?? m.models_effort_default)()}
 				</mm-description>
 				<mm-description term={m.models_input_price_label()}>
-					{priceText(conn.input_price_per_mtok)}
+					{priceText(prices?.input)}
 				</mm-description>
 				<mm-description term={m.models_output_price_label()}>
-					{priceText(conn.output_price_per_mtok)}
+					{priceText(prices?.output)}
 				</mm-description>
 				<mm-description term={m.models_cached_price_label()}>
-					{priceText(conn.cached_input_price_per_mtok)}
+					{priceText(prices?.cached)}
 				</mm-description>
 				<mm-description term={m.models_api_key_label()}>{keyText(conn)}</mm-description>
 			</mm-description-list>

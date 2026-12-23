@@ -5,6 +5,7 @@ package models
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -17,6 +18,9 @@ import (
 //
 // swagger:model ModelLocationSuggestion
 type ModelLocationSuggestion struct {
+
+	// default prices
+	DefaultPrices *ModelDefaultPrices `json:"default_prices,omitempty"`
 
 	// location reason
 	LocationReason string `json:"location_reason,omitempty"`
@@ -34,6 +38,10 @@ type ModelLocationSuggestion struct {
 func (m *ModelLocationSuggestion) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateDefaultPrices(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateLocationReasonCode(formats); err != nil {
 		res = append(res, err)
 	}
@@ -45,6 +53,29 @@ func (m *ModelLocationSuggestion) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ModelLocationSuggestion) validateDefaultPrices(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.DefaultPrices) { // not required
+		return nil
+	}
+
+	if m.DefaultPrices != nil {
+		if err := m.DefaultPrices.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("default_prices")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("default_prices")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -153,8 +184,42 @@ func (m *ModelLocationSuggestion) validateLocationSuggested(formats strfmt.Regis
 	return nil
 }
 
-// ContextValidate validates this model location suggestion based on context it is used
-func (m *ModelLocationSuggestion) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+// ContextValidate validate this model location suggestion based on the context it is used
+func (m *ModelLocationSuggestion) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateDefaultPrices(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *ModelLocationSuggestion) contextValidateDefaultPrices(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.DefaultPrices != nil {
+
+		if typeutils.IsZero(m.DefaultPrices) { // not required
+			return nil
+		}
+
+		if err := m.DefaultPrices.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("default_prices")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("default_prices")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

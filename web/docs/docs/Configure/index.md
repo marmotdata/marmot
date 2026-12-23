@@ -243,8 +243,8 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
 | `max_output_tokens` | Most tokens in one reply | `8000` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
-| `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices | - |
-| `output_price_per_mtok` | US dollars per million output tokens | - |
+| `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
+| `output_price_per_mtok` | US dollars per million output tokens | The list price |
 | `api_key_env` | Name of the environment variable that holds the API key | - |
 | `api_key_path` | Path to a file that holds the API key | - |
 | `api_key` | The API key itself. Set only one of the three key settings | - |

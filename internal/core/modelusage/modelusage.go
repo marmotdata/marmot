@@ -50,7 +50,16 @@ type Prices struct {
 	Input, Output *float64
 	// CachedInput is what input tokens read from the prompt cache cost. Without it they cost the input price.
 	CachedInput *float64
+	// Long is what a longer prompt costs, nil when it costs the same.
+	Long *Long
 }
+
+// Long is how much more a call costs whose prompt has more than Above tokens, those from the cache included. It applies to the whole call.
+type Long struct {
+	Above       int64   `json:"above_tokens"`
+	InputTimes  float64 `json:"input_times"`
+	OutputTimes float64 `json:"output_times"`
+} // @name ModelLongPrompt
 
 // Known reports whether there is a price for both input and output: half a cost would pass for all of it.
 func (p Prices) Known() bool { return p.Input != nil && p.Output != nil }
@@ -70,7 +79,7 @@ func (p Prices) cost(u llm.TokenUsage) (*big.Rat, error) {
 	if !p.Known() {
 		return nil, nil
 	}
-	in, out, cached, err := p.exact()
+	in, out, cached, err := p.exact(u.Input)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +94,7 @@ func (p Prices) cost(u llm.TokenUsage) (*big.Rat, error) {
 
 // most is the most a call can cost when nobody can say yet which of its input is cached: all of it at the dearest rate.
 func (p Prices) most(input, output int64) (*big.Rat, error) {
-	in, out, cached, err := p.exact()
+	in, out, cached, err := p.exact(input)
 	if err != nil {
 		return nil, err
 	}
@@ -97,20 +106,32 @@ func (p Prices) most(input, output int64) (*big.Rat, error) {
 	return total.Add(total, tokens(output, out)), nil
 }
 
-func (p Prices) exact() (in, out, cached *big.Rat, err error) {
+// exact are the prices of a call whose prompt has input tokens.
+func (p Prices) exact(input int64) (in, out, cached *big.Rat, err error) {
 	if in, err = decimal(*p.Input); err != nil {
 		return nil, nil, nil, fmt.Errorf("input price: %w", err)
 	}
 	if out, err = decimal(*p.Output); err != nil {
 		return nil, nil, nil, fmt.Errorf("output price: %w", err)
 	}
-	if p.CachedInput == nil {
-		return in, out, in, nil
+	cached = new(big.Rat).Set(in)
+	if p.CachedInput != nil {
+		if cached, err = decimal(*p.CachedInput); err != nil {
+			return nil, nil, nil, fmt.Errorf("cached input price: %w", err)
+		}
 	}
-	if cached, err = decimal(*p.CachedInput); err != nil {
-		return nil, nil, nil, fmt.Errorf("cached input price: %w", err)
+	if p.Long == nil || input <= p.Long.Above {
+		return in, out, cached, nil
 	}
-	return in, out, cached, nil
+	more, err := decimal(p.Long.InputTimes)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("long input price: %w", err)
+	}
+	moreOut, err := decimal(p.Long.OutputTimes)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("long output price: %w", err)
+	}
+	return in.Mul(in, more), out.Mul(out, moreOut), cached.Mul(cached, more), nil
 }
 
 // tokens is what n tokens cost at a price per million.

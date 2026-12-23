@@ -299,9 +299,11 @@ __all__ = [
     "ModelConnection",
     "ModelConnectionInput",
     "ModelConnectionUsage",
+    "ModelDefaultPrices",
     "ModelDefaults",
     "ModelDefaultsState",
     "ModelLocationSuggestion",
+    "ModelLongPrompt",
     "ModelProtocol",
     "ModelSensitiveDataRequest",
     "ModelSensitiveDataState",
@@ -903,9 +905,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.model_connection import ModelConnection
     from marmot.generated.models.model_connection_input import ModelConnectionInput
     from marmot.generated.models.model_connection_usage import ModelConnectionUsage
+    from marmot.generated.models.model_default_prices import ModelDefaultPrices
     from marmot.generated.models.model_defaults import ModelDefaults
     from marmot.generated.models.model_defaults_state import ModelDefaultsState
     from marmot.generated.models.model_location_suggestion import ModelLocationSuggestion
+    from marmot.generated.models.model_long_prompt import ModelLongPrompt
     from marmot.generated.models.model_protocol import ModelProtocol
     from marmot.generated.models.model_sensitive_data_request import ModelSensitiveDataRequest
     from marmot.generated.models.model_sensitive_data_state import ModelSensitiveDataState
@@ -1496,9 +1500,11 @@ else:
         "ModelConnection": ".model_connection",
         "ModelConnectionInput": ".model_connection_input",
         "ModelConnectionUsage": ".model_connection_usage",
+        "ModelDefaultPrices": ".model_default_prices",
         "ModelDefaults": ".model_defaults",
         "ModelDefaultsState": ".model_defaults_state",
         "ModelLocationSuggestion": ".model_location_suggestion",
+        "ModelLongPrompt": ".model_long_prompt",
         "ModelProtocol": ".model_protocol",
         "ModelSensitiveDataRequest": ".model_sensitive_data_request",
         "ModelSensitiveDataState": ".model_sensitive_data_state",

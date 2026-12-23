@@ -4182,6 +4182,8 @@ definitions:
         type: string
       created_by:
         type: string
+      default_prices:
+        $ref: '#/definitions/ModelDefaultPrices'
       effort:
         type: string
       has_api_key:
@@ -4341,6 +4343,26 @@ definitions:
           leaves out.
         type: integer
     type: object
+  ModelDefaultPrices:
+    properties:
+      cached_input_price_per_mtok:
+        type: number
+      input_price_per_mtok:
+        type: number
+      long_prompt:
+        $ref: '#/definitions/ModelLongPrompt'
+      output_price_per_mtok:
+        type: number
+      read_on:
+        description: ReadOn is the day the provider's list was read. It is left out
+          for a local model.
+        type: string
+      source:
+        enum:
+        - list
+        - local
+        type: string
+    type: object
   ModelDefaults:
     properties:
       chat_model_id:
@@ -4394,6 +4416,8 @@ definitions:
     type: object
   ModelLocationSuggestion:
     properties:
+      default_prices:
+        $ref: '#/definitions/ModelDefaultPrices'
       location_reason:
         type: string
       location_reason_code:
@@ -4413,6 +4437,15 @@ definitions:
         - private
         - external
         type: string
+    type: object
+  ModelLongPrompt:
+    properties:
+      above_tokens:
+        type: integer
+      input_times:
+        type: number
+      output_times:
+        type: number
     type: object
   ModelProtocol:
     enum:

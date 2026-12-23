@@ -20,16 +20,20 @@ from pydantic import BaseModel, ConfigDict, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.model_default_prices import ModelDefaultPrices
+
 
 class ModelLocationSuggestion(BaseModel):
     """
     ModelLocationSuggestion
     """
 
+    default_prices: ModelDefaultPrices | None = None
     location_reason: StrictStr | None = None
     location_reason_code: StrictStr | None = None
     location_suggested: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "default_prices",
         "location_reason",
         "location_reason_code",
         "location_suggested",
@@ -100,11 +104,15 @@ class ModelLocationSuggestion(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of default_prices
+        if self.default_prices:
+            _dict["default_prices"] = self.default_prices.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -117,6 +125,9 @@ class ModelLocationSuggestion(BaseModel):
 
         return cls.model_validate(
             {
+                "default_prices": ModelDefaultPrices.from_dict(obj["default_prices"])
+                if obj.get("default_prices") is not None
+                else None,
                 "location_reason": obj.get("location_reason"),
                 "location_reason_code": obj.get("location_reason_code"),
                 "location_suggested": obj.get("location_suggested"),

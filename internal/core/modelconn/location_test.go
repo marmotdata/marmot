@@ -65,7 +65,7 @@ func TestASuggestedLocationSaysWhyInACode(t *testing.T) {
 		l, why := SuggestLocation(url, "qwen3")
 		assert.Equal(t, []string{string(l), why}, []string{string(got.LocationSuggested), got.LocationReason}, url)
 		c := Connection{BaseURL: url, Model: "qwen3"}.suggest()
-		assert.Equal(t, got, LocationSuggestion{c.LocationSuggested, c.LocationReason, c.LocationReasonCode}, url)
+		assert.Equal(t, got, LocationSuggestion{LocationSuggested: c.LocationSuggested, LocationReason: c.LocationReason, LocationReasonCode: c.LocationReasonCode, DefaultPrices: c.DefaultPrices}, url)
 	}
 	assert.EqualValues(t, "hosted_behind_local", SuggestFor("http://localhost:11434", "gpt-oss:120b-cloud").LocationReasonCode)
 }

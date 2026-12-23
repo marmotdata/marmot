@@ -345,9 +345,11 @@ __all__ = [
     "ModelConnection",
     "ModelConnectionInput",
     "ModelConnectionUsage",
+    "ModelDefaultPrices",
     "ModelDefaults",
     "ModelDefaultsState",
     "ModelLocationSuggestion",
+    "ModelLongPrompt",
     "ModelProtocol",
     "ModelSensitiveDataRequest",
     "ModelSensitiveDataState",
@@ -1281,6 +1283,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.model_connection_usage import (
         ModelConnectionUsage as ModelConnectionUsage,
     )
+    from marmot.generated.models.model_default_prices import (
+        ModelDefaultPrices as ModelDefaultPrices,
+    )
     from marmot.generated.models.model_defaults import ModelDefaults as ModelDefaults
     from marmot.generated.models.model_defaults_state import (
         ModelDefaultsState as ModelDefaultsState,
@@ -1288,6 +1293,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.model_location_suggestion import (
         ModelLocationSuggestion as ModelLocationSuggestion,
     )
+    from marmot.generated.models.model_long_prompt import ModelLongPrompt as ModelLongPrompt
     from marmot.generated.models.model_protocol import ModelProtocol as ModelProtocol
     from marmot.generated.models.model_sensitive_data_request import (
         ModelSensitiveDataRequest as ModelSensitiveDataRequest,
@@ -2160,9 +2166,11 @@ else:
         "ModelConnection": ".models.model_connection",
         "ModelConnectionInput": ".models.model_connection_input",
         "ModelConnectionUsage": ".models.model_connection_usage",
+        "ModelDefaultPrices": ".models.model_default_prices",
         "ModelDefaults": ".models.model_defaults",
         "ModelDefaultsState": ".models.model_defaults_state",
         "ModelLocationSuggestion": ".models.model_location_suggestion",
+        "ModelLongPrompt": ".models.model_long_prompt",
         "ModelProtocol": ".models.model_protocol",
         "ModelSensitiveDataRequest": ".models.model_sensitive_data_request",
         "ModelSensitiveDataState": ".models.model_sensitive_data_state",

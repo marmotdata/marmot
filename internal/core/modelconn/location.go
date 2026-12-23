@@ -61,17 +61,18 @@ var locationReasons = map[LocationReason]string{
 	ReasonNoDomain:     "the name has no domain, so it is on your own network",
 }
 
-// LocationSuggestion is where a model seems to run, and why.
+// LocationSuggestion is where a model seems to run and why, and what it costs.
 type LocationSuggestion struct {
 	LocationSuggested  Location       `json:"location_suggested" swaggertype:"string" enums:"local,private,external"`
 	LocationReason     string         `json:"location_reason"`
 	LocationReasonCode LocationReason `json:"location_reason_code" swaggertype:"string" enums:"no_base_url,unreadable,not_your_network,hosted_behind_local,this_machine,private_network,local_name,no_domain"`
+	DefaultPrices      *DefaultPrices `json:"default_prices,omitempty"`
 } // @name ModelLocationSuggestion
 
 // SuggestFor is SuggestLocation with the reason also as a code. It looks only at the text and calls nothing.
 func SuggestFor(baseURL, model string) LocationSuggestion {
 	l, code := suggestLocation(baseURL, model)
-	return LocationSuggestion{LocationSuggested: l, LocationReason: locationReasons[code], LocationReasonCode: code}
+	return LocationSuggestion{LocationSuggested: l, LocationReason: locationReasons[code], LocationReasonCode: code, DefaultPrices: defaultPrices(baseURL, model, "")}
 }
 
 // SuggestLocation guesses where a model runs from its address and name, with the reason in words, for a form to offer. Nothing may set a location from it without a person confirming, because a local address does not show that the model runs there: a server on the same machine can pass requests on to a hosted model. It never suggests private, which no address can show.

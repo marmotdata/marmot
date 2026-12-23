@@ -30,6 +30,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.model_api_key_source import ModelAPIKeySource
+from marmot.generated.models.model_default_prices import ModelDefaultPrices
 from marmot.generated.models.model_protocol import ModelProtocol
 
 
@@ -51,6 +52,7 @@ class ModelConnection(BaseModel):
     context_tokens: StrictInt | None = None
     created_at: StrictStr | None = None
     created_by: StrictStr | None = None
+    default_prices: ModelDefaultPrices | None = None
     effort: StrictStr | None = None
     has_api_key: StrictBool | None = None
     id: StrictStr | None = None
@@ -90,6 +92,7 @@ class ModelConnection(BaseModel):
         "context_tokens",
         "created_at",
         "created_by",
+        "default_prices",
         "effort",
         "has_api_key",
         "id",
@@ -194,6 +197,9 @@ class ModelConnection(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of api_key_source
         if self.api_key_source:
             _dict["api_key_source"] = self.api_key_source.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of default_prices
+        if self.default_prices:
+            _dict["default_prices"] = self.default_prices.to_dict()
         # set to None if cached_input_price_per_mtok (nullable) is None
         # and model_fields_set contains the field
         if (
@@ -234,6 +240,9 @@ class ModelConnection(BaseModel):
                 "context_tokens": obj.get("context_tokens"),
                 "created_at": obj.get("created_at"),
                 "created_by": obj.get("created_by"),
+                "default_prices": ModelDefaultPrices.from_dict(obj["default_prices"])
+                if obj.get("default_prices") is not None
+                else None,
                 "effort": obj.get("effort"),
                 "has_api_key": obj.get("has_api_key"),
                 "id": obj.get("id"),

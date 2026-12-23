@@ -79,6 +79,8 @@ func TestCost(t *testing.T) {
 		"more read from cache than input": {Prices{Input: usd(4), Output: usd(0), CachedInput: usd(1)}, llm.TokenUsage{Input: m, CacheRead: 3 * m}, 1, true},
 		"a negative price":                {Prices{Input: usd(-1), Output: usd(1)}, llm.TokenUsage{Input: m}, 0, false},
 		"not a number":                    {Prices{Input: usd(math.NaN()), Output: usd(1)}, llm.TokenUsage{Input: m}, 0, false},
+		"a prompt at the limit":           {Prices{Input: usd(1), Output: usd(1), Long: &Long{Above: m, InputTimes: 5, OutputTimes: 2}}, llm.TokenUsage{Input: m, Output: m}, 2, true},
+		"a prompt over the limit":         {Prices{Input: usd(1), Output: usd(1), Long: &Long{Above: m, InputTimes: 5, OutputTimes: 2}}, llm.TokenUsage{Input: 2 * m, CacheRead: m, Output: m}, 12, true},
 		"one token":                       {Prices{Input: usd(0.05), Output: usd(0)}, llm.TokenUsage{Input: 1}, 0.00000005, true},
 	} {
 		got, known := c.prices.Cost(c.usage)
@@ -450,4 +452,14 @@ func TestPruneKeepsTwoYears(t *testing.T) {
 	got, err := l.Total(ctx, Filter{Month: time.Date(2024, 12, 5, 0, 0, 0, 0, time.UTC)})
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), got.Calls)
+}
+
+func TestALongPromptIsReservedAtItsOwnPrice(t *testing.T) {
+	p := Prices{Input: usd(1), Output: usd(1), Long: &Long{Above: 100, InputTimes: 5, OutputTimes: 2}}
+	short, err := p.most(100, 100)
+	require.NoError(t, err)
+	long, err := p.most(101, 100)
+	require.NoError(t, err)
+	assert.Equal(t, "0.000225", numeric(short))
+	assert.Equal(t, "0.00083125", numeric(long), "101 at 5 and a quarter more for the cache, 100 at 2")
 }

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ModelConnection } from './api.ts';
+import type { DefaultPrices, LocationSuggestion, ModelConnection } from './api.ts';
 import {
 	addressOf,
+	defaultPrices,
 	inferProtocol,
 	inputOf,
 	nameFor,
 	onLocalhost,
 	onThisMachine,
+	pricesOf,
 	startingContext,
 	withScheme
 } from './form.ts';
@@ -119,4 +121,43 @@ test('this machine is told from every other address', () => {
 test('in a container localhost is not the machine underneath', () => {
 	assert.equal(onLocalhost('localhost:11434'), true);
 	assert.equal(onLocalhost('http://host.docker.internal:11434/v1'), false);
+});
+
+const suggested = (more: object): LocationSuggestion => ({
+	location_suggested: 'local',
+	location_reason: '',
+	location_reason_code: 'this_machine',
+	...more
+});
+
+test('an empty price is the list price, nothing for a local model and otherwise unknown', () => {
+	const list: DefaultPrices = {
+		input_price_per_mtok: 4,
+		output_price_per_mtok: 20,
+		source: 'list'
+	};
+	const own = suggested({ location_suggested: 'external', default_prices: list });
+	assert.equal(defaultPrices('external', own), list);
+	assert.equal(defaultPrices('local', suggested({}))?.input_price_per_mtok, 0);
+	assert.equal(defaultPrices('', suggested({})), undefined);
+	assert.equal(defaultPrices('private', suggested({})), undefined);
+	assert.equal(defaultPrices('local', suggested({ location_suggested: 'external' })), undefined);
+	assert.equal(defaultPrices('local', null), undefined);
+});
+
+test('an entered price is never mixed with the list', () => {
+	const c = {
+		default_prices: {
+			input_price_per_mtok: 4,
+			output_price_per_mtok: 20,
+			cached_input_price_per_mtok: 0.2,
+			source: 'list'
+		}
+	} as ModelConnection;
+	assert.deepEqual(pricesOf(c), { input: 4, output: 20, cached: 0.2 });
+	assert.deepEqual(pricesOf({ ...c, input_price_per_mtok: 0, output_price_per_mtok: 0 }), {
+		input: 0,
+		output: 0,
+		cached: undefined
+	});
 });

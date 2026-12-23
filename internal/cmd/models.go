@@ -486,14 +486,8 @@ func printModel(m *marmot.ModelConnection) error {
 	if m.Effort != "" {
 		t.AddRow("Effort", m.Effort)
 	}
-	if m.InputPricePerMtok != nil {
-		t.AddRow("Input price", strconv.FormatFloat(*m.InputPricePerMtok, 'f', -1, 64))
-	}
-	if m.OutputPricePerMtok != nil {
-		t.AddRow("Output price", strconv.FormatFloat(*m.OutputPricePerMtok, 'f', -1, 64))
-	}
-	if m.CachedInputPricePerMtok != nil {
-		t.AddRow("Cached input price", strconv.FormatFloat(*m.CachedInputPricePerMtok, 'f', -1, 64))
+	for _, row := range modelPrices(m) {
+		t.AddRow(row[0], row[1])
 	}
 	t.AddRow("API key", modelKey(m))
 	t.AddRow("Agents that name it", strconv.FormatInt(m.AgentCount, 10))
@@ -578,9 +572,9 @@ func addModelFlags(cmd *cobra.Command, defaultProtocol string) {
 	f.Int64("context-tokens", 0, "The model's context window in tokens")
 	f.Int64("max-output-tokens", 0, "Most tokens in one reply; 0 uses Marmot's default")
 	f.String("effort", "", "How much the model reasons: low, medium or high, and xhigh or max for anthropic")
-	f.Float64("input-price", 0, "US dollars per million input tokens, to estimate cost")
-	f.Float64("output-price", 0, "US dollars per million output tokens, to estimate cost")
-	f.Float64("cached-input-price", 0, "US dollars per million input tokens read from the provider's cache, to estimate cost")
+	f.Float64("input-price", 0, "US dollars per million input tokens, if not the list price")
+	f.Float64("output-price", 0, "US dollars per million output tokens, if not the list price")
+	f.Float64("cached-input-price", 0, "US dollars per million input tokens read from the provider's cache, if not the list price")
 	f.String("location", "", "Where the model runs: local (hardware you control), private (a provider under your own contract) or external")
 	f.Bool("key-stdin", false, "Read the model's API key from standard input")
 	f.String("key-env", "", "Name of the environment variable that holds the model's API key")
@@ -607,4 +601,36 @@ func init() {
 	modelsSensitiveCmd.AddCommand(modelsSensitiveShowCmd, modelsSensitiveSetCmd)
 	modelsCmd.AddCommand(modelsUsageCmd, modelsSensitiveCmd, modelsListCmd, modelsGetCmd, modelsAddCmd, modelsEditCmd, modelsTestCmd, modelsDeleteCmd, modelsDefaultsCmd)
 	rootCmd.AddCommand(modelsCmd)
+}
+
+// modelPrices are the rows that say what m costs per million tokens: the prices somebody entered, or else the ones Marmot knows, with where they are from.
+func modelPrices(m *marmot.ModelConnection) [][2]string {
+	in, out, cached, from := m.InputPricePerMtok, m.OutputPricePerMtok, m.CachedInputPricePerMtok, ""
+	d := m.DefaultPrices
+	if in == nil && out == nil && cached == nil {
+		if d == nil {
+			return [][2]string{{"Price", "unknown"}}
+		}
+		in, out, from = &d.InputPricePerMtok, &d.OutputPricePerMtok, " (runs locally)"
+		if d.Source == "list" {
+			from = fmt.Sprintf(" (list price of %s)", d.ReadOn)
+			if d.CachedInputPricePerMtok > 0 {
+				cached = &d.CachedInputPricePerMtok
+			}
+		}
+	}
+	price := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+	var rows [][2]string
+	for _, p := range []struct {
+		name  string
+		price *float64
+	}{{"Input price", in}, {"Output price", out}, {"Cached input price", cached}} {
+		if p.price != nil {
+			rows = append(rows, [2]string{p.name, price(*p.price) + from})
+		}
+	}
+	if from != "" && d.LongPrompt != nil {
+		rows = append(rows, [2]string{"Long prompts", fmt.Sprintf("over %d tokens, %s times the input and %s times the output price", d.LongPrompt.AboveTokens, price(d.LongPrompt.InputTimes), price(d.LongPrompt.OutputTimes))})
+	}
+	return rows
 }

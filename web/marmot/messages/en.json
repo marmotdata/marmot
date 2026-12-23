@@ -3826,6 +3826,7 @@
 	"models_not_working": "Not working",
 	"models_output_price_label": "Output price",
 	"models_price_heading": "Price in US dollars per million tokens",
+	"models_price_list_help": "Leave empty to use the provider's list prices.",
 	"models_price_value": "${price} per million tokens",
 	"models_protocol_anthropic": "Anthropic-compatible",
 	"models_protocol_label": "Protocol",

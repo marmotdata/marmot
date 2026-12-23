@@ -388,7 +388,7 @@ marmot models defaults set --chat "Local GPU"
 | `--context-tokens` | `add`, `edit` | The model's context window in tokens. Required on `add`. |
 | `--max-output-tokens` | `add`, `edit` | Most tokens in one reply. |
 | `--effort` | `add`, `edit` | `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic`. |
-| `--input-price`, `--output-price` | `add`, `edit` | US dollars per million tokens. |
+| `--input-price`, `--output-price` | `add`, `edit` | US dollars per million tokens. Leave both out for the [list price](Configure/models.md#how-marmot-estimates-cost). |
 | `--key-prompt` | `add`, `edit` | Ask for the model's API key and hide what you type. |
 | `--key-env` | `add`, `edit` | Name of the environment variable that holds the key. |
 | `--key-stdin` | `add`, `edit` | Read the key from standard input. |

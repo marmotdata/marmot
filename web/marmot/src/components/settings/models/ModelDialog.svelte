@@ -22,6 +22,7 @@
 	} from '#lib/models/api.ts';
 	import {
 		addressOf,
+		defaultPrices,
 		inferProtocol,
 		nameFor,
 		onLocalhost,
@@ -291,6 +292,7 @@
 		form?.querySelector<HTMLElement>('mm-segmented-control')?.focus();
 	}
 
+	let known = $derived(defaultPrices(location, suggestion));
 	let help = $derived(locationHelp(location, elsewhere ? null : suggestion, edited));
 	// In a container nothing on this machine is at localhost, so where it runs is not the question yet
 	let asksWhere = $derived(
@@ -367,7 +369,7 @@
 			next.model = m.models_error_context_small({ min: MIN_CONTEXT });
 		if (contextTokens && Number(contextTokens) < MIN_CONTEXT)
 			next.context_tokens = m.models_error_context_small({ min: MIN_CONTEXT });
-		if (!!inputPrice.trim() !== !!outputPrice.trim())
+		if (!!inputPrice.trim() !== !!outputPrice.trim() || (cachedPrice.trim() && !inputPrice.trim()))
 			next[inputPrice.trim() ? 'output_price_per_mtok' : 'input_price_per_mtok'] =
 				m.models_error_both_prices();
 		errors = next;
@@ -684,11 +686,15 @@
 				</div>
 				<div class="mm-stack" style="--mm-gap: var(--space-2)">
 					<strong>{m.models_price_heading()}</strong>
+					{#if known?.source === 'list'}
+						<span class="mm-muted">{m.models_price_list_help()}</span>
+					{/if}
 					<div class="prices">
 						<mm-number-field
 							label={m.models_input_price_label()}
 							min={0}
 							no-steppers
+							placeholder={known?.input_price_per_mtok?.toString() ?? ''}
 							value={inputPrice}
 							error={errors.input_price_per_mtok ?? ''}
 							onmm-input={(e: CustomEvent<{ value: string }>) => (inputPrice = e.detail.value)}
@@ -697,6 +703,7 @@
 							label={m.models_output_price_label()}
 							min={0}
 							no-steppers
+							placeholder={known?.output_price_per_mtok?.toString() ?? ''}
 							value={outputPrice}
 							error={errors.output_price_per_mtok ?? ''}
 							onmm-input={(e: CustomEvent<{ value: string }>) => (outputPrice = e.detail.value)}
@@ -705,6 +712,7 @@
 							label={m.models_cached_price_label()}
 							min={0}
 							no-steppers
+							placeholder={known?.cached_input_price_per_mtok?.toString() ?? ''}
 							value={cachedPrice}
 							error={errors.cached_input_price_per_mtok ?? ''}
 							onmm-input={(e: CustomEvent<{ value: string }>) => (cachedPrice = e.detail.value)}

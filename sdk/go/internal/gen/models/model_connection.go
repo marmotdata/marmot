@@ -40,6 +40,9 @@ type ModelConnection struct {
 	// created by
 	CreatedBy string `json:"created_by,omitempty"`
 
+	// default prices
+	DefaultPrices *ModelDefaultPrices `json:"default_prices,omitempty"`
+
 	// effort
 	Effort string `json:"effort,omitempty"`
 
@@ -109,6 +112,10 @@ func (m *ModelConnection) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateDefaultPrices(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateLocation(formats); err != nil {
 		res = append(res, err)
 	}
@@ -145,6 +152,29 @@ func (m *ModelConnection) validateAPIKeySource(formats strfmt.Registry) error {
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("api_key_source")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *ModelConnection) validateDefaultPrices(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.DefaultPrices) { // not required
+		return nil
+	}
+
+	if m.DefaultPrices != nil {
+		if err := m.DefaultPrices.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("default_prices")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("default_prices")
 			}
 
 			return err
@@ -333,6 +363,10 @@ func (m *ModelConnection) ContextValidate(ctx context.Context, formats strfmt.Re
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateDefaultPrices(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateProtocol(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -359,6 +393,31 @@ func (m *ModelConnection) contextValidateAPIKeySource(ctx context.Context, forma
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("api_key_source")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *ModelConnection) contextValidateDefaultPrices(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.DefaultPrices != nil {
+
+		if typeutils.IsZero(m.DefaultPrices) { // not required
+			return nil
+		}
+
+		if err := m.DefaultPrices.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("default_prices")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("default_prices")
 			}
 
 			return err

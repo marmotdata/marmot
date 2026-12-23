@@ -29431,6 +29431,9 @@ const docTemplate = `{
                 "created_by": {
                     "type": "string"
                 },
+                "default_prices": {
+                    "$ref": "#/definitions/ModelDefaultPrices"
+                },
                 "effort": {
                     "type": "string"
                 },
@@ -29629,6 +29632,34 @@ const docTemplate = `{
                 }
             }
         },
+        "ModelDefaultPrices": {
+            "type": "object",
+            "properties": {
+                "cached_input_price_per_mtok": {
+                    "type": "number"
+                },
+                "input_price_per_mtok": {
+                    "type": "number"
+                },
+                "long_prompt": {
+                    "$ref": "#/definitions/ModelLongPrompt"
+                },
+                "output_price_per_mtok": {
+                    "type": "number"
+                },
+                "read_on": {
+                    "description": "ReadOn is the day the provider's list was read. It is left out for a local model.",
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "list",
+                        "local"
+                    ]
+                }
+            }
+        },
         "ModelDefaults": {
             "type": "object",
             "properties": {
@@ -29691,6 +29722,9 @@ const docTemplate = `{
         "ModelLocationSuggestion": {
             "type": "object",
             "properties": {
+                "default_prices": {
+                    "$ref": "#/definitions/ModelDefaultPrices"
+                },
                 "location_reason": {
                     "type": "string"
                 },
@@ -29714,6 +29748,20 @@ const docTemplate = `{
                         "private",
                         "external"
                     ]
+                }
+            }
+        },
+        "ModelLongPrompt": {
+            "type": "object",
+            "properties": {
+                "above_tokens": {
+                    "type": "integer"
+                },
+                "input_times": {
+                    "type": "number"
+                },
+                "output_times": {
+                    "type": "number"
                 }
             }
         },

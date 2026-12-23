@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
-	"github.com/marmotdata/marmot/internal/core/modelusage"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
@@ -97,10 +96,11 @@ type Connection struct {
 	InputPricePerMTok  *float64 `json:"input_price_per_mtok,omitempty" extensions:"x-nullable"`
 	OutputPricePerMTok *float64 `json:"output_price_per_mtok,omitempty" extensions:"x-nullable"`
 	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
-	CachedInputPricePerMTok *float64      `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
-	HasAPIKey               bool          `json:"has_api_key"`
-	APIKeySource            *APIKeySource `json:"api_key_source,omitempty"`
-	ReadOnly                bool          `json:"read_only"`
+	CachedInputPricePerMTok *float64       `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
+	DefaultPrices           *DefaultPrices `json:"default_prices,omitempty"`
+	HasAPIKey               bool           `json:"has_api_key"`
+	APIKeySource            *APIKeySource  `json:"api_key_source,omitempty"`
+	ReadOnly                bool           `json:"read_only"`
 	// Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.
 	Location Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
 	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
@@ -128,18 +128,14 @@ type APIKeySource struct {
 	Name string `json:"name,omitempty"`
 } // @name ModelAPIKeySource
 
-// Prices are the connection's prices, as the usage ledger takes them.
-func (c Connection) Prices() modelusage.Prices {
-	return modelusage.Prices{Input: c.InputPricePerMTok, Output: c.OutputPricePerMTok, CachedInput: c.CachedInputPricePerMTok}
-}
-
-// Cost is what usage cost on this connection in US dollars. It is false unless both the input and the output price are set, since half a cost would pass for all of it.
+// Cost is what usage cost on this connection in US dollars. It is false unless both the input and the output price are known, since half a cost would pass for all of it.
 func (c Connection) Cost(u llm.TokenUsage) (float64, bool) { return c.Prices().Cost(u) }
 
-// suggest fills in where the connection's address says its model runs.
+// suggest fills in what the connection's address and model say: where the model runs and what it costs.
 func (c Connection) suggest() Connection {
 	c.LocationSuggested, c.LocationReasonCode = suggestLocation(c.BaseURL, c.Model)
 	c.LocationReason = locationReasons[c.LocationReasonCode]
+	c.DefaultPrices = defaultPrices(c.BaseURL, c.Model, c.Location)
 	return c
 }
 
