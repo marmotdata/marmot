@@ -52,7 +52,7 @@ func ReadPricing(getenv func(string) string, baseURL string) (Pricing, error) {
 	}
 	priced := p.Input > 0 && p.Output > 0
 	switch {
-	case !local(baseURL) && (!priced || p.Max == 0):
+	case !Local(baseURL) && (!priced || p.Max == 0):
 		return p, errors.New("the model is not on this machine or a private address, so it may cost money: set MARMOT_EVAL_PRICE_INPUT, MARMOT_EVAL_PRICE_OUTPUT and MARMOT_EVAL_MAX_USD, each above 0")
 	case p.Max > 0 && !priced:
 		return p, errors.New("MARMOT_EVAL_MAX_USD needs MARMOT_EVAL_PRICE_INPUT and MARMOT_EVAL_PRICE_OUTPUT, each above 0, or it would never be reached")
@@ -60,8 +60,23 @@ func ReadPricing(getenv func(string) string, baseURL string) (Pricing, error) {
 	return p, nil
 }
 
-// local reports whether an API's address is this machine or a private one. A name is never looked up, so any but localhost counts as somewhere else, and so does no address at all, which is the provider's own.
-func local(baseURL string) bool {
+// Address is where a model is asked and in which protocol, by the settings of a launch. The address is empty for the provider's own API.
+func Address(getenv func(string) string) (protocol, baseURL string) {
+	protocol, baseURL = getenv("MARMOT_EVAL_PROTOCOL"), getenv("MARMOT_EVAL_BASE_URL")
+	if protocol == "" {
+		protocol = "openai"
+		if strings.HasPrefix(getenv("MARMOT_EVAL_MODEL"), "claude") {
+			protocol = "anthropic"
+		}
+	}
+	if baseURL == "" && protocol == "openai" {
+		baseURL = "http://127.0.0.1:11434/v1"
+	}
+	return protocol, baseURL
+}
+
+// Local reports whether an API's address is this machine or a private one. A name is never looked up, so any but localhost counts as somewhere else, and so does no address at all, which is the provider's own.
+func Local(baseURL string) bool {
 	u, err := url.Parse(baseURL)
 	if err != nil {
 		return false
@@ -80,9 +95,11 @@ func (p Pricing) Cost(u llm.TokenUsage) float64 {
 // Spending is what a launch has cost so far.
 type Spending struct {
 	Pricing
-	mu    sync.Mutex
-	usd   float64
-	block error
+	// dearest is what the dearest reply so far cost
+	dearest float64
+	mu      sync.Mutex
+	usd     float64
+	block   error
 }
 
 // Refuse says why no more requests may be sent, or is nil.
@@ -100,6 +117,7 @@ func (s *Spending) Add(u llm.TokenUsage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.usd += s.Cost(u)
+	s.dearest = max(s.dearest, s.Cost(u))
 	if s.Max > 0 && u.Input == 0 {
 		s.block = ErrUnmetered
 	}
@@ -132,25 +150,28 @@ func (m limited) Chat(scope, system string, tools []llm.ToolDef, history json.Ra
 	if err != nil {
 		return nil, err
 	}
-	return &limitedChat{Chat: c, spending: m.spending}, nil
+	return &limitedChat{Chat: c, spending: m.spending, sent: size(system, tools, history)}, nil
 }
 
 func (m limited) Start(system string, tools []llm.ToolDef) llm.Conversation {
-	return &limitedConversation{Conversation: m.ChatModel.Start(system, tools), spending: m.spending}
+	return &limitedConversation{Conversation: m.ChatModel.Start(system, tools), spending: m.spending, sent: size(system, tools)}
 }
 
 type limitedConversation struct {
 	llm.Conversation
 	spending *Spending
+	sent     int
 }
 
 func (c *limitedConversation) Send(ctx context.Context, turn llm.Turn) (*llm.Reply, error) {
-	return c.spending.ask(func() (*llm.Reply, error) { return c.Conversation.Send(ctx, turn) })
+	c.sent += size(turn)
+	return c.spending.ask(c.sent, func() (*llm.Reply, error) { return c.Conversation.Send(ctx, turn) })
 }
 
 type limitedChat struct {
 	llm.Chat
 	spending *Spending
+	sent     int
 }
 
 func (c *limitedChat) Send(ctx context.Context, turn llm.Turn) (*llm.Reply, error) {
@@ -158,17 +179,34 @@ func (c *limitedChat) Send(ctx context.Context, turn llm.Turn) (*llm.Reply, erro
 }
 
 func (c *limitedChat) SendStream(ctx context.Context, turn llm.Turn, onText func(string)) (*llm.Reply, error) {
-	return c.spending.ask(func() (*llm.Reply, error) { return c.Chat.SendStream(ctx, turn, onText) })
+	c.sent += size(turn)
+	return c.spending.ask(c.sent, func() (*llm.Reply, error) { return c.Chat.SendStream(ctx, turn, onText) })
 }
 
-// ask sends one request, unless the launch may send no more.
-func (s *Spending) ask(send func() (*llm.Reply, error)) (*llm.Reply, error) {
+// size is about how many tokens these are, rather too many than too few.
+func size(parts ...any) int {
+	n := 0
+	for _, p := range parts {
+		b, _ := json.Marshal(p)
+		n += len(b) / 3
+	}
+	return n
+}
+
+// ask sends one request, unless the launch may send no more. A reply that broke off names no tokens and may be billed all the same, so it is counted like the dearest one so far, or by the about tokens that were sent. An answer with an error's status is not billed.
+func (s *Spending) ask(about int, send func() (*llm.Reply, error)) (*llm.Reply, error) {
 	if err := s.Refuse(); err != nil {
 		return nil, err
 	}
 	reply, err := send()
-	if err == nil {
+	var refused *llm.StatusError
+	switch {
+	case err == nil:
 		s.Add(reply.Usage)
+	case !errors.As(err, &refused) || refused.StatusCode < 400:
+		s.mu.Lock()
+		s.usd += max(s.dearest, s.Cost(llm.TokenUsage{Input: int64(about)}))
+		s.mu.Unlock()
 	}
 	return reply, err
 }

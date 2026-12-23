@@ -294,6 +294,7 @@ type agentScript struct {
 	Case     string     `json:"case"`
 	Run      int        `json:"run"`
 	Model    string     `json:"model"`
+	Asks     string     `json:"asks"`
 	Passed   bool       `json:"passed"`
 	Problems []string   `json:"problems,omitempty"`
 	USD      float64    `json:"usd"`
@@ -346,6 +347,7 @@ type business struct {
 
 // stack is a running stack and the business a launch is about.
 type stack struct {
+	Asks        string     `json:"asks"`
 	Model       string     `json:"model"`
 	URL         string     `json:"url"`
 	Token       string     `json:"token"`
@@ -370,6 +372,9 @@ func readStack(t *testing.T) *stack {
 	readJSONFile(t, filepath.Join(s.dir, "stack.json"), s)
 	if model := os.Getenv("MARMOT_EVAL_MODEL"); s.Model != model {
 		t.Fatalf("the stack asks %q for its agents, not %q: bring one up for this model", s.Model, model)
+	}
+	if _, asks := spend.Address(os.Getenv); s.Asks != asks {
+		t.Fatalf("the stack asks for its model at %q, not at %q: bring one up for this address", s.Asks, asks)
 	}
 	i := slices.IndexFunc(s.Businesses, func(b business) bool { return b.Seed == filepath.Base(filepath.Clean(s.seedDir)) })
 	if i < 0 {

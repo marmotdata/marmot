@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/marmotdata/marmot/internal/evals/seeds"
+	"github.com/marmotdata/marmot/internal/evals/spend"
 )
 
 // image is the Postgres of every database here.
@@ -42,7 +43,9 @@ type stack struct {
 	Day    string `json:"day"`
 	Number int    `json:"number"`
 	// Model is what its agents ask, or nothing
-	Model    string `json:"model,omitempty"`
+	Model string `json:"model,omitempty"`
+	// Asks is the model's address, empty for the provider's own
+	Asks     string `json:"asks,omitempty"`
 	URL      string `json:"url"`
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -96,7 +99,8 @@ func up(ctx context.Context, o options) (err error) {
 			return err
 		}
 	}
-	s := &stack{Name: o.name, Model: os.Getenv("MARMOT_EVAL_MODEL"), Day: o.day.Format(time.DateOnly), Number: o.number, Username: "admin", Password: random(16), Binary: filepath.Join(o.out, "marmot")}
+	_, asks := spend.Address(os.Getenv)
+	s := &stack{Name: o.name, Model: os.Getenv("MARMOT_EVAL_MODEL"), Asks: asks, Day: o.day.Format(time.DateOnly), Number: o.number, Username: "admin", Password: random(16), Binary: filepath.Join(o.out, "marmot")}
 	defer func() {
 		if err != nil {
 			say("taking down what was started")
@@ -389,16 +393,7 @@ func modelEnv(get func(string) string) []string {
 	if model == "" {
 		return nil
 	}
-	protocol, base := get("MARMOT_EVAL_PROTOCOL"), get("MARMOT_EVAL_BASE_URL")
-	if protocol == "" {
-		protocol = "openai"
-		if strings.HasPrefix(model, "claude") {
-			protocol = "anthropic"
-		}
-	}
-	if base == "" && protocol == "openai" {
-		base = "http://127.0.0.1:11434/v1"
-	}
+	protocol, base := spend.Address(get)
 	context := get("MARMOT_EVAL_CONTEXT")
 	if context == "" {
 		context = "32768"

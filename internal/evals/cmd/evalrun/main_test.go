@@ -28,12 +28,20 @@ type ran struct {
 func fake(t *testing.T, env map[string]string, usd float64, broken, empty string, args ...string) (started []ran, said string, err error) {
 	t.Helper()
 	var out strings.Builder
+	var refused error
+	if env["MARMOT_EVAL_RUNS"] == "abc" {
+		refused = errors.New("exit status 1")
+	}
 	r := runner{out: &out, get: func(name string) string { return env[name] }, now: func() time.Time { return time.Date(2026, 12, 23, 23, 0, 0, 0, time.UTC) },
 		start: func(_ context.Context, added []string, name string, args ...string) error {
 			c := ran{command: name + " " + strings.Join(args, " "), env: map[string]string{}}
 			for _, line := range added {
 				name, value, _ := strings.Cut(line, "=")
 				c.env[name] = value
+			}
+			if slices.Contains(args, "^TestEvalSettings$") {
+				require.Empty(t, started, "the settings are looked at first")
+				return refused
 			}
 			started = append(started, c)
 			if slices.Contains(args, "up") {
@@ -73,7 +81,7 @@ func TestNothingStartsBeforeItIsKnownWhatItMayCost(t *testing.T) {
 }
 
 func TestTheLimitHoldsForAllLaunchesTogether(t *testing.T) {
-	env := map[string]string{"MARMOT_EVAL_MODEL": "claude-haiku-5-5", "MARMOT_EVAL_PRICE_INPUT": "1", "MARMOT_EVAL_PRICE_OUTPUT": "5", "MARMOT_EVAL_MAX_USD": "1"}
+	env := map[string]string{"MARMOT_EVAL_MODEL": "claude-haiku-5-5", "MARMOT_EVAL_PRICE_INPUT": "1", "MARMOT_EVAL_PRICE_OUTPUT": "5", "MARMOT_EVAL_MAX_USD": "1", "MARMOT_EVAL_API_KEY": "made-up-key"}
 	started, said, err := fake(t, env, 0.4, "", "", "-out", filepath.Join(t.TempDir(), "new"))
 	require.NoError(t, err)
 	require.Contains(t, said, "at most $1.00 for these 4 launches together")
@@ -116,9 +124,11 @@ func TestARunThatFailsStillTakesItsStackDownAndPrintsWhatThereIs(t *testing.T) {
 func TestAStackOfAnotherDayOrModelIsRefused(t *testing.T) {
 	env := map[string]string{"MARMOT_EVAL_MODEL": "gpt-oss"}
 	for stack, want := range map[string]string{
-		`{"day":"2026-12-22","model":"gpt-oss"}`: "is of another day: it was seeded for 2026-12-22 and today is 2026-12-23",
-		`{"day":"2026-12-23","model":"other"}`:   `asks "other" for its agents, not "gpt-oss"`,
-		`{"day":"2026-12-23","model":"gpt-oss"}`: "",
+		`{"day":"2026-12-22","model":"gpt-oss","asks":"http://127.0.0.1:11434/v1"}`:     "is of another day: it was seeded for 2026-12-22 and today is 2026-12-23",
+		`{"day":"2026-12-23","model":"other"}`:                                          `asks "other" for its agents, not "gpt-oss"`,
+		`{"day":"2026-12-23","model":"gpt-oss","asks":"http://127.0.0.1:11434/v1"}`:     "",
+		`{"day":"2026-12-23","model":"gpt-oss","asks":"https://models.example.com/v1"}`: `asks for its model at "https://models.example.com/v1", not at "http://127.0.0.1:11434/v1"`,
+		`{"day":`: "nothing that can be read",
 	} {
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "stack.json"), []byte(stack), 0o600))
@@ -134,4 +144,25 @@ func TestAStackOfAnotherDayOrModelIsRefused(t *testing.T) {
 	}
 	_, _, err := fake(t, env, 0, "", "", "-out", t.TempDir(), "-stack", t.TempDir())
 	require.ErrorContains(t, err, "no stack is up")
+}
+
+func TestNothingStartsWithSettingsThatDoNotWork(t *testing.T) {
+	kept := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(kept, "stack"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(kept, "stack", "stack.json"), []byte("{}"), 0o600))
+	paid := map[string]string{"MARMOT_EVAL_MODEL": "claude-haiku-5-5", "MARMOT_EVAL_PRICE_INPUT": "1", "MARMOT_EVAL_PRICE_OUTPUT": "5", "MARMOT_EVAL_MAX_USD": "1"}
+	free := map[string]string{"MARMOT_EVAL_MODEL": "gpt-oss"}
+	for want, c := range map[string]struct {
+		env  map[string]string
+		args []string
+	}{
+		"the settings do not work": {map[string]string{"MARMOT_EVAL_MODEL": "gpt-oss", "MARMOT_EVAL_RUNS": "abc"}, []string{"-out", t.TempDir()}},
+		"needs its key":            {paid, []string{"-out", t.TempDir()}},
+		"named twice":              {free, []string{"-out", t.TempDir(), "-suites", "chat,chat"}},
+		"a stack is up in":         {free, []string{"-out", kept}},
+	} {
+		started, _, err := fake(t, c.env, 0, "", "", c.args...)
+		require.ErrorContains(t, err, want)
+		require.Empty(t, started, "a stack that was kept is not taken down either")
+	}
 }

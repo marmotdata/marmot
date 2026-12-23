@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +22,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/evals/spend"
 )
 
 // This file is all of the evals that builds the assistant and its model. A change to how either is built is followed here, in the same commit, and nowhere else in the evals.
@@ -90,18 +90,9 @@ func (a modelAPI) host() string {
 
 // chosenAPI reads which model to ask and where.
 func chosenAPI(name string, contextTokens int) (modelAPI, error) {
-	a := modelAPI{Model: name, Context: contextTokens, BaseURL: os.Getenv("MARMOT_EVAL_BASE_URL")}
-	def := "openai"
-	if strings.HasPrefix(name, "claude") {
-		def = "anthropic"
-	}
-	switch a.Protocol = env("MARMOT_EVAL_PROTOCOL", def); a.Protocol {
-	case "openai":
-		if a.BaseURL == "" {
-			a.BaseURL = "http://127.0.0.1:11434/v1"
-		}
-	case "anthropic":
-	default:
+	a := modelAPI{Model: name, Context: contextTokens}
+	a.Protocol, a.BaseURL = spend.Address(os.Getenv)
+	if a.Protocol != "openai" && a.Protocol != "anthropic" {
 		return a, fmt.Errorf("MARMOT_EVAL_PROTOCOL is %q: it is anthropic or openai", a.Protocol)
 	}
 	return a, nil

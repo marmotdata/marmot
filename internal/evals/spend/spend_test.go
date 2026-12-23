@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -57,10 +58,10 @@ func TestAModelThatMayCostMoneyNeedsPricesAndALimit(t *testing.T) {
 
 func TestWhichModelsAreLocal(t *testing.T) {
 	for _, u := range []string{"http://localhost:11434/v1", "http://127.0.0.1/v1", "http://[::1]:8000", "http://10.1.2.3/v1", "http://192.168.1.20:11434", "http://172.16.0.9", "http://169.254.1.1", "http://[fd00::1]:80"} {
-		require.True(t, local(u), u)
+		require.True(t, Local(u), u)
 	}
 	for _, u := range []string{"", "https://api.example.com/v1", "http://8.8.8.8/v1", "http://172.32.0.1", "http://localhost.example.com", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com/v1", "127.0.0.1:11434", "http://0.0.0.0"} {
-		require.False(t, local(u), u)
+		require.False(t, Local(u), u)
 	}
 }
 
@@ -136,6 +137,30 @@ func TestTheLimitIsLookedAtBeforeEveryRequest(t *testing.T) {
 	require.NoError(t, err)
 	_, err = chat.Send(t.Context(), llm.Turn{})
 	require.ErrorIs(t, err, ErrSpent)
+}
+
+func TestRepliesThatBreakOffCountTowardsTheLimit(t *testing.T) {
+	model := &metered{err: errors.New("chat completions api: the reply broke off")}
+	s := &Spending{Pricing: Pricing{Input: 1, Output: 1, Max: 0.01}}
+	chat, err := s.Limit(model).Chat("", strings.Repeat("instructions ", 1000), nil, nil)
+	require.NoError(t, err)
+	for range 1000 {
+		_, _ = chat.SendStream(t.Context(), llm.Turn{Text: "x"}, nil)
+	}
+	require.InDelta(t, 3, model.sent, 1, "about four thousand tokens each")
+
+	s = &Spending{Pricing: Pricing{Input: 1, Output: 1, Max: 1}}
+	chat, err = s.Limit(model).Chat("", "short", nil, nil)
+	require.NoError(t, err)
+	s.Add(llm.TokenUsage{Input: 5000, Output: 4000})
+	require.InDelta(t, 0.009, s.dearest, 1e-9)
+	total := s.Total()
+	_, _ = chat.SendStream(t.Context(), llm.Turn{Text: "x"}, nil)
+	require.InDelta(t, total+0.009, s.Total(), 1e-9, "like the dearest so far")
+
+	model.err = &llm.StatusError{StatusCode: 429}
+	_, _ = chat.SendStream(t.Context(), llm.Turn{Text: "x"}, nil)
+	require.InDelta(t, total+0.009, s.Total(), 1e-9, "one that was turned away costs nothing")
 }
 
 func TestWithoutALimitNothingIsHeldBack(t *testing.T) {

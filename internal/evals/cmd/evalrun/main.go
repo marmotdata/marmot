@@ -8,7 +8,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +18,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -29,7 +29,7 @@ import (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	r := runner{get: os.Getenv, now: time.Now, start: start, out: os.Stdout}
 	err := r.run(ctx, os.Args[1:])
 	stop()
@@ -91,21 +91,30 @@ func (r runner) run(ctx context.Context, args []string) (err error) {
 			return fmt.Errorf("%s already holds results: name another directory", *out)
 		}
 	}
-	prices, err := spend.ReadPricing(r.get, r.address(model))
+	_, address := spend.Address(r.get)
+	prices, err := spend.ReadPricing(r.get, address)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w (make evals has them as PRICE_INPUT, PRICE_OUTPUT and MAX_USD)", err)
+	}
+	if !spend.Local(address) && r.get(report.KeyVariable) == "" {
+		return fmt.Errorf("the model is not on this machine or a private address, so it needs its key in %s", report.KeyVariable)
 	}
 	if *stack != "" {
 		if *stack, err = filepath.Abs(*stack); err != nil {
 			return err
 		}
-		if err := r.usable(*stack, model); err != nil {
+		if err := r.usable(*stack, model, address); err != nil {
 			return err
 		}
+	} else if _, err := os.Stat(filepath.Join(*out, "stack", "stack.json")); err == nil {
+		return fmt.Errorf("a stack is up in %s: use it with -stack (STACK of make evals), or take it down with go run ./internal/evals/stack down -out %[1]s", filepath.Join(*out, "stack"))
+	}
+	if err := r.start(ctx, []string{"MARMOT_EVAL_SUITES=" + *suites}, "go", "test", "-tags", "eval", "-run", "^TestEvalSettings$", "-count=1", "./internal/core/assistant/evals"); err != nil {
+		return fmt.Errorf("the settings do not work, so nothing was started: %w", err)
 	}
 	switch {
 	case prices.Max > 0:
-		r.say("%s: at most $%.2f for these %d launches together. Only the request that reaches the limit may go over it.", model, prices.Max, len(parts))
+		r.say("%s: at most $%.2f for these %d launches together. What is under way when the limit is reached is finished, so it may end a little over.", model, prices.Max, len(parts))
 	case prices.Input > 0:
 		r.say("%s: it runs here or at a private address and has prices, so its cost is counted, with no limit.", model)
 	default:
@@ -173,6 +182,9 @@ func partsOf(suites string) ([]part, error) {
 		if !ok {
 			return nil, fmt.Errorf("no suite is called %q: they are chat and agents", suite)
 		}
+		if slices.ContainsFunc(parts, func(p part) bool { return p.suite == suite }) {
+			return nil, fmt.Errorf("the suite %s is named twice", suite)
+		}
 		for _, seed := range []string{"laundry", "boathire"} {
 			parts = append(parts, part{suite, test, seed})
 		}
@@ -180,30 +192,24 @@ func partsOf(suites string) ([]part, error) {
 	return parts, nil
 }
 
-// address is where the model is asked, by the suites' own defaults. It is empty for a provider's own API.
-func (r runner) address(model string) string {
-	protocol := cmp.Or(r.get("MARMOT_EVAL_PROTOCOL"), map[bool]string{true: "anthropic", false: "openai"}[strings.HasPrefix(model, "claude")])
-	if protocol == "openai" {
-		return cmp.Or(r.get("MARMOT_EVAL_BASE_URL"), "http://127.0.0.1:11434/v1")
-	}
-	return r.get("MARMOT_EVAL_BASE_URL")
-}
-
 // usable says why a stack that is up cannot be used today for this model.
-func (r runner) usable(dir, model string) error {
+func (r runner) usable(dir, model, address string) error {
 	b, err := os.ReadFile(filepath.Join(dir, "stack.json")) //nolint:gosec // G304: a directory whoever runs the evals chose
 	if err != nil {
 		return fmt.Errorf("no stack is up in %s: %w", dir, err)
 	}
-	var s struct{ Day, Model string }
+	var s struct{ Day, Model, Asks string }
 	if err := json.Unmarshal(b, &s); err != nil {
-		return err
+		return fmt.Errorf("%s says nothing that can be read of its stack: %w", filepath.Join(dir, "stack.json"), err)
 	}
 	if today := r.now().UTC().Format(time.DateOnly); s.Day != today {
 		return fmt.Errorf("the stack in %s is of another day: it was seeded for %s and today is %s in UTC, so its right answers are right no more. Take it down and bring up a new one, or leave it out and one is brought up for this run", dir, s.Day, today)
 	}
 	if s.Model != model {
 		return fmt.Errorf("the stack in %s asks %q for its agents, not %q: bring one up for this model", dir, s.Model, model)
+	}
+	if s.Asks != address {
+		return fmt.Errorf("the stack in %s asks for its model at %q, not at %q: bring one up for this address", dir, s.Asks, address)
 	}
 	return nil
 }

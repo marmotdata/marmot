@@ -52,6 +52,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gopkg.in/yaml.v3"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
@@ -151,10 +152,46 @@ func readLaunch(t *testing.T) launch {
 	if l.secret, err = report.NewSecret(l.key); err != nil {
 		t.Fatal(err)
 	}
-	if l.runs, _ = strconv.Atoi(env("MARMOT_EVAL_RUNS", "3")); l.runs <= 0 {
-		l.runs = 3
+	if l.runs, err = strconv.Atoi(env("MARMOT_EVAL_RUNS", "3")); err != nil || l.runs <= 0 {
+		t.Fatalf("MARMOT_EVAL_RUNS is %q: it is how often each case is asked", os.Getenv("MARMOT_EVAL_RUNS"))
 	}
 	return l
+}
+
+// TestEvalSettings checks the settings of a launch over every business before a stack is brought up for it. It asks no model.
+func TestEvalSettings(t *testing.T) {
+	readLaunch(t)
+	var all []label
+	for suite := range strings.SplitSeq(env("MARMOT_EVAL_SUITES", "chat,agents"), ",") {
+		files, err := filepath.Glob(filepath.Join(seedsDir, "*", suite, "*.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range files {
+			raw, err := os.ReadFile(path) //nolint:gosec // G304: a file of the repository
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cases []struct {
+				ID, Group string
+				Holdout   bool
+			}
+			if err := yaml.Unmarshal(raw, &cases); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range cases {
+				all = append(all, label{c.ID, c.Group, c.Holdout})
+			}
+		}
+	}
+	for group := range strings.FieldsFuncSeq(os.Getenv("MARMOT_EVAL_GROUPS"), func(r rune) bool { return r == ',' || r == ' ' }) {
+		if !slices.ContainsFunc(all, func(l label) bool { return l.group == group }) {
+			t.Fatalf("no group of cases is called %s", group)
+		}
+	}
+	if _, _, err := pick(all, picked{cases: os.Getenv("MARMOT_EVAL_CASES"), groups: os.Getenv("MARMOT_EVAL_GROUPS"), set: os.Getenv("MARMOT_EVAL_SET")}, func(l label) label { return l }); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAssistantEval(t *testing.T) {
