@@ -241,6 +241,7 @@ func TestACorrectQueryIsLeftAlone(t *testing.T) {
 		{"How many loans are there in Severn Tools?", []ranQuery{{"SELECT count(*) AS n FROM loans", one("n", "78")}}},
 		{"How much deposit does each condition have on average?", []ranQuery{{"SELECT avg(deposit) AS a FROM loans", one("a", "4.5")}}},
 		{"How many loans has each condition had, and how many in all?", []ranQuery{{"SELECT condition, count(*) AS n FROM loans GROUP BY condition", [][]string{{"condition", "n"}, {"worn", "4"}, {"as_new", "9"}}}, {"SELECT count(*) AS n FROM loans", one("n", "13")}}},
+		{"How many loans were there, not counting those written off?", []ranQuery{conditions}},
 		{"How many Severn members are there?", []ranQuery{{"SELECT count(*) AS n FROM members", one("n", "13")}}},
 		{"What did each member's loans come to?", []ranQuery{{"SELECT m.full_name, count(*) AS n FROM loans l JOIN members m ON m.member_id = l.member_id GROUP BY 1", members}}},
 		{"How many loans were damaged and how many were not?", []ranQuery{{"SELECT CASE WHEN damaged THEN 'yes' ELSE 'no' END AS d, count(*) AS n FROM loans GROUP BY 1", [][]string{{"d", "n"}, {"yes", "4"}}}}},

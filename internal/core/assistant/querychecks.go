@@ -755,10 +755,29 @@ func (r *reading) unfiltered(ctx context.Context, tr *transport, asked string, r
 	if len(missing) > 0 && r.whereToLook(about) != "" {
 		return []doubt{{"kind " + strings.ToLower(strings.Join(missing, " ")), fmt.Sprintf("The question says %s, and the statement has no condition for it, so the figures cover all the others too.%s", quotedList(missing), r.whereToLook(about))}}
 	}
-	if m := leftOut.FindString(asked); m != "" && !r.narrowed() && r.whereToLook(tableRef{}) != "" {
+	if m := leftOut.FindString(asked); m != "" && !r.narrowed() && !setsApart(asked[strings.Index(asked, m)+len(m):], rows) && r.whereToLook(tableRef{}) != "" {
 		return []doubt{{"exclusion", fmt.Sprintf("The question says %q, and the statement has no condition that leaves anything out.%s", strings.ToLower(m), r.whereToLook(tableRef{}))}}
 	}
 	return nil
+}
+
+// setsApart reports whether a result has a row for what a question leaves out, as one with a row for each status has for no-shows, so it can be left out from there.
+func setsApart(left string, rows [][]string) bool {
+	if len(rows) < 2 {
+		return false
+	}
+	for _, w := range questionWord.FindAllString(left, -1) {
+		if len(w) < 4 || anyKind[strings.ToLower(w)] {
+			continue
+		}
+		root := bareWord(wordRoot(w))
+		for _, row := range rows {
+			if slices.ContainsFunc(row, func(cell string) bool { return strings.Contains(bareWord(cell), root) }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // belongs matches "the vet's practice", the thing one thing belongs to.
