@@ -342,7 +342,7 @@ func (s *Service) draftPeople(ctx context.Context, cat *draftCatalogue) error {
 			continue
 		}
 		a.Name = cmp.Or(a.Name, a.Username)
-		shown := draftPerson{Name: noAddress(a.Name), Username: noAddress(a.Username)}
+		shown := draftPerson{Name: agent.NoAddress(a.Name), Username: agent.NoAddress(a.Username)}
 		cat.People = append(cat.People, shown)
 		for _, key := range []string{a.Name, a.Username, shown.Name, shown.Username} {
 			add(key, a)

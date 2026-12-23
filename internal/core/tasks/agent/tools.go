@@ -256,7 +256,7 @@ type AlertContext struct {
 	Webhook    bool
 	Payload    string
 	PayloadCut bool
-	// NamesOnly is set when Target and Facts hold names, states and numbers and no sentence, which others may have written.
+	// NamesOnly is set when Target and Facts hold names, states and numbers, and neither a sentence, which others may have written, nor an email address.
 	NamesOnly bool
 	// TextLeftOut is set when text others wrote came with it and the run is not shown it.
 	TextLeftOut bool

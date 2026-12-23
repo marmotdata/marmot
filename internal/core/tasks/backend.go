@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -294,14 +293,6 @@ func truncate(s string, n int) string {
 	return string(r[:n])
 }
 
-// noAddress is a person's name as a model may be told it: an account made by a sign-in or an invitation is often named by an email address, and of that only what is before the @ counts as a name.
-func noAddress(name string) string {
-	if before, host, ok := strings.Cut(name, "@"); ok && before != "" && strings.Contains(host, ".") && !strings.ContainsFunc(name, unicode.IsSpace) {
-		return before
-	}
-	return name
-}
-
 // assetOwners are the names of who owns each of assets, by its id.
 func (s *store) assetOwners(ctx context.Context, assets ...*asset.Asset) (map[string][]string, error) {
 	ids := make([]string, 0, len(assets))
@@ -323,7 +314,7 @@ func (s *store) assetOwners(ctx context.Context, assets ...*asset.Asset) (map[st
 		if err := rows.Scan(&id, &name); err != nil {
 			return nil, err
 		}
-		out[id] = append(out[id], noAddress(name))
+		out[id] = append(out[id], agent.NoAddress(name))
 	}
 	return out, rows.Err()
 }

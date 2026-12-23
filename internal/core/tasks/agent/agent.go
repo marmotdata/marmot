@@ -794,6 +794,18 @@ func (r *run) getAsset(ctx context.Context, raw json.RawMessage, step *Step) (st
 		return "", err
 	}
 	r.from = FromCatalog
+	// What describes an asset is the catalog's, but the address of a person in it is personal data
+	if HoldsAddress(a.Metadata) {
+		if r.mayRead(ctx) {
+			r.from = Untraced("Read the metadata of an asset that holds an email address")
+		} else {
+			cut := make(map[string]string, len(a.Metadata))
+			for name, v := range a.Metadata {
+				cut[NoAddress(name)] = NoAddress(v)
+			}
+			a.Metadata = cut
+		}
+	}
 	step.Summary = fmt.Sprintf("Read asset %s (%s)", a.Name, a.Type)
 	return r.wrapJSON(a), nil
 }
@@ -1284,7 +1296,7 @@ func (r *run) onlyAsked(ctx context.Context, res *Result) bool {
 	return len(changes) == r.proposals && !slices.ContainsFunc(changes, func(c Change) bool { return c.State != ChangeWaiting && c.State != ChangeSucceeded })
 }
 
-// untrueClaim is how the run's changes stand, when a summary says that one of the changes the task may ask for was made and none was, and empty otherwise.
+// untrueClaim is how the run's changes stand, when a summary says that one of the changes the task may ask for was made and none was, and empty otherwise. A change is named by its target, which its plugin wrote, only in a run that was told what plugins say already, or this would be the way it gets in.
 func (r *run) untrueClaim(ctx context.Context, summary string) string {
 	if !saysMade(summary, r.cfg.Actions.writes()) {
 		return ""
@@ -1304,9 +1316,13 @@ func (r *run) untrueClaim(ctx context.Context, summary string) string {
 	if len(changes) == 0 {
 		return "This run changed nothing."
 	}
+	told := r.session.Holds().Class.Known() != sensitivity.Clean
 	var out []string
 	for i := range changes {
 		c := &changes[i]
+		if !told {
+			c.Target = ""
+		}
 		if c.State == ChangeSucceeded || c.State == ChangeUndone {
 			return ""
 		}

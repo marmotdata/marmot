@@ -33,12 +33,18 @@ func (g *openGate) Open(_ context.Context, o modelconn.Opening) (modelconn.Sessi
 type openSession struct {
 	gate *openGate
 	chat llm.Conversation
+	// untraced is set once it was sent text that cannot be traced to the catalog, which is all this gate tells apart.
+	untraced bool
 }
 
 func (s *openSession) Send(ctx context.Context, t modelconn.Turn, _ func(string)) (*llm.Reply, error) {
 	s.gate.turns = append(s.gate.turns, t)
 	turn := llm.Turn{Text: pieces(t.Text).String()}
+	for _, p := range t.Text {
+		s.untraced = s.untraced || p.From.Kind == sensitivity.Untraced
+	}
 	for _, r := range t.Results {
+		s.untraced = s.untraced || r.From.Kind == sensitivity.Untraced
 		turn.Results = append(turn.Results, r.ToolResult)
 	}
 	return s.chat.Send(ctx, turn)
@@ -46,8 +52,13 @@ func (s *openSession) Send(ctx context.Context, t modelconn.Turn, _ func(string)
 
 func (s *openSession) Planning(context.Context) (bool, error) { return false, nil }
 func (s *openSession) Connection() modelconn.Connection       { return modelconn.Connection{} }
-func (s *openSession) Holds() sensitivity.Held                { return sensitivity.Held{Class: sensitivity.Clean} }
 func (s *openSession) History() (json.RawMessage, error)      { return nil, errors.New("not used") }
 func (s *openSession) TrimResults(func(llm.PastResult) (string, bool)) {
+}
+func (s *openSession) Holds() sensitivity.Held {
+	if s.untraced {
+		return sensitivity.Held{Class: sensitivity.UntracedText}
+	}
+	return sensitivity.Held{Class: sensitivity.Clean}
 }
 func (s *openSession) Close(context.Context) {}

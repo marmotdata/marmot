@@ -343,6 +343,8 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			switch f.code {
 			case agent.CodeNoResult, agent.CodeUntraceable, agent.CodeStepLimit:
 				f.result = agent.Unwritten(asked)
+				// It quotes what the plugins said, which the run may not have been told
+				f.held = f.held.With(sensitivity.Held{Class: sensitivity.UntracedText, Why: "Its result says what a plugin said about a change"})
 				if outcome.FellBack != "" {
 					f.result.Lead(outcome.FellBack)
 				}
