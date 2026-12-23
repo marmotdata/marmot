@@ -127,17 +127,19 @@ func canLeave(o sensitivity.Origin) bool {
 }
 
 // addressLike is anything written as one name at another, since a mail server takes far more than the usual form.
-var addressLike = regexp.MustCompile(`(?:"[^"\n]{1,64}"|[^\s@<>()",;]+)@[^\s@<>()",;]+`)
+var addressLike = regexp.MustCompile(`(?:"[^"\n]{1,64}"|[^\s@<>()",;]+)(?:@|\b%40)[^\s@<>()",;]+`)
 
-// addresses is s with f for every email address in it. An MRN names its zone the same way and is none.
+// zoned is the one place an asset's MRN, or the link to its page, names a zone, which is written like an address and is none.
+var zoned = regexp.MustCompile(`((?:mrn://asset|/discover)/[^\s/@"|]+/[^\s/@"|]+)@([^\s/@"|]+/)`)
+
+// addresses is s with f for every email address in it.
 func addresses(s string, f func()) string {
-	return addressLike.ReplaceAllStringFunc(s, func(found string) string {
-		if strings.Contains(found, "mrn://") {
-			return found
-		}
+	const at = "\x00"
+	s = addressLike.ReplaceAllStringFunc(zoned.ReplaceAllString(s, "${1}"+at+"${2}"), func(string) string {
 		f()
 		return "(email address left out)"
 	})
+	return strings.ReplaceAll(s, at, "@")
 }
 
 func hasAddresses(s string) bool {
@@ -238,7 +240,7 @@ func (s *Service) catalogOrigin(ctx context.Context, tool, text string, structur
 		return withAddresses(ctx, ofCatalog, text)
 	case "read_knowledge":
 		if strings.HasPrefix(text, "# ") {
-			return entryIn(text)
+			return withAddresses(ctx, entryIn(text), text)
 		}
 		return ofCatalog
 	case "fetch":
@@ -301,7 +303,7 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 	parts := strings.Split(strings.TrimPrefix(path, "/api/v1/"), "/")
 	switch {
 	case strings.HasPrefix(op.Path, "/api/v1/knowledge/entries/"):
-		return entryOrigin(ctx, tr, parts[2])
+		return withAddresses(ctx, entryOrigin(ctx, tr, parts[2]), text)
 	case op.Path == "/api/v1/knowledge/entries", strings.HasPrefix(op.Path, "/api/v1/knowledge/about/"), op.Path == "/api/v1/knowledge/kinds":
 		return withAddresses(ctx, ofCatalog, text)
 	case strings.HasPrefix(op.Path, "/api/v1/docs/"), strings.HasPrefix(op.Path, "/api/v1/assets/documentation/"):

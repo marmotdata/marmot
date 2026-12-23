@@ -246,12 +246,14 @@ func TestAnAddressIsLeftOutOfNothingThatIsSensitiveForMore(t *testing.T) {
 }
 
 func TestWhatIsAnAddress(t *testing.T) {
-	for _, s := range []string{"ann@example.com", "anné@example.com", "ann@bücher.example", "ann@mail", `"ann smith"@example.com`, `{"by":"ann+x@example.com"}`, "- Ann (@ann@example.com, member)"} {
+	for _, s := range []string{"ann@example.com", "anné@example.com", "ann@bücher.example", "ann@mail", `"ann smith"@example.com`, `{"by":"ann+x@example.com"}`, "- Ann (@ann@example.com, member)",
+		"mrn://asset/table/postgresql/ann@example.com", "mrn://asset/table/postgresql@prod/ann@example.com", "|mrn://asset/table/postgresql@prod/orders|ann@example.com|", "https://ann@example.com/x", "https://example.com/?user=ann%40example.com"} {
 		assert.True(t, hasAddresses(s), s)
 		assert.False(t, hasAddresses(addresses(s, func() {})), s)
-		assert.NotContains(t, addresses(s, func() {}), "ann@")
+		assert.NotContains(t, addresses(s, func() {}), "ann")
 	}
-	for _, s := range []string{"mrn://asset/postgresql/orders@prod/public", "Ann (@ann)", "at 5 @ noon", ""} {
+	for _, s := range []string{"mrn://asset/postgresql/orders@prod/public", "mrn://asset/table/postgresql@prod/orders", "mrn://asset/table/postgresql@eu.prod/orders", "url: https://marmot.example/discover/Table/PostgreSQL@prod/orders", "Ann (@ann)", "at 5 @ noon", ""} {
 		assert.False(t, hasAddresses(s), s)
+		assert.Equal(t, s, addresses(s, func() {}))
 	}
 }
