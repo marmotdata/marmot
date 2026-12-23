@@ -25,6 +25,8 @@ On secure clusters, use `verify-full` with the cluster's CA certificate, and a c
 
 Marmot can run read-only SQL against this source. Anything that is not a `SELECT`, `WITH`, `VALUES` or `TABLE` statement is refused before it reaches CockroachDB. The rest runs inside a read-only transaction, one statement per call, with `autocommit_before_ddl` turned off so DDL cannot escape the transaction. The plan is also checked for a nested write, such as a data-modifying CTE or `SELECT * FROM [INSERT ... RETURNING ...]`. Calls to `set_config`, `setval`, `setseed` and some `crdb_internal` functions are refused, because on CockroachDB some session changes survive a rollback, and each pooled connection is reset before reuse.
 
-Queries connect to one database, `query_database`. Each scanned table is matched to its asset in that database's catalog. A table name found in more than one schema, a table in another database, or a call to a user-defined function makes the plan incomplete, and the statement then needs a grant on the whole source.
+Queries run in one database. Without **Query Database** that is **Database**, when you set it. When the pipeline reads every database in the cluster, it is the only one that holds a table or view the pipeline catalogues. The `defaultdb` database comes first: when it holds any table or view, queries stay there. When several other databases hold tables, queries run in `defaultdb` until you set **Query Database**.
+
+Each scanned table is matched to its asset in that database's catalog. A table name found in more than one schema, a table in another database, or a call to a user-defined function makes the plan incomplete, and the statement then needs a grant on the whole source.
 
 The user's own privileges are the real boundary on what a query can read, so grant `SELECT` only on the schemas it should query.
