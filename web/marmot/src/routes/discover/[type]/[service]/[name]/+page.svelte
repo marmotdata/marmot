@@ -37,6 +37,7 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { formatRelativeTime } from '#lib/utils/index.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
+	import { formatBytes } from '#lib/settings/system.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
 	import type { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
@@ -458,7 +459,7 @@
 		}
 	}
 
-	// Size first, then freshness, as in "1,284 rows · Updated 5 hours ago".
+	// Size first, then freshness, as in "1,284 rows · 96 kB · Updated 5 hours ago".
 	let caption = $derived.by(() => {
 		if (!asset) return '';
 		const parts: string[] = [];
@@ -469,6 +470,7 @@
 				m.asset_size_rows({ count: asset.row_count, formatted: formatNumber(asset.row_count) })
 			);
 		}
+		if (asset.size_bytes != null) parts.push(formatBytes(asset.size_bytes));
 		if (asset.updated_at) {
 			parts.push(m.asset_page_caption_updated({ when: formatRelativeTime(asset.updated_at) }));
 		}

@@ -24,6 +24,8 @@ type AssetResponse struct {
 	// RowCount and ColumnCount give the asset's size for its header, read from what its plugin recorded; absent when no plugin said.
 	RowCount    *int64 `json:"row_count,omitempty"`
 	ColumnCount *int   `json:"column_count,omitempty"`
+	// SizeBytes is how much the asset holds as its plugin last measured it; absent when none has lately.
+	SizeBytes *int64 `json:"size_bytes,omitempty"`
 	// FieldAnnotations are the markers people set on schema fields, merged by the UI onto the fields the schema describes.
 	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations,omitempty"`
 	// Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.
@@ -264,6 +266,11 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		} else {
 			level := levels[result.ID]
 			resp.Popularity = &level
+		}
+		if result.MRN != nil {
+			if resp.SizeBytes, err = h.signals.SizeBytes(r.Context(), *result.MRN); err != nil {
+				log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get the asset's size")
+			}
 		}
 	}
 	if h.details != nil {

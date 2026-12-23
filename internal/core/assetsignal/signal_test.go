@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -51,6 +52,33 @@ func TestSizeOf(t *testing.T) {
 	size = SizeOf(nil, map[string]string{"schema": "syntax = \"proto3\";"})
 	assert.Nil(t, size.Rows)
 	assert.Nil(t, size.Columns)
+}
+
+func TestSizeBytesIsTheLastMeasured(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	hour := time.Now().UTC().Truncate(time.Hour)
+	measured := func(mrn, name string, value float64, at time.Time) metrics.Metric {
+		return metrics.Metric{Name: name, Type: metrics.Gauge, Value: value, Labels: map[string]string{"asset_mrn": mrn}, Timestamp: at}
+	}
+	store := metrics.NewPostgresStore(db)
+	const shop, ledger = "mrn://asset/database/postgresql/shop", "mrn://asset/database/postgresql/ledger"
+	require.NoError(t, store.RecordMetrics(ctx, []metrics.Metric{
+		measured(shop, "asset.size_bytes", 1024, hour.Add(-25*time.Hour)),
+		measured(shop, "asset.size_bytes", 4096, hour),
+		measured(shop, "asset.row_count", 7, hour.Add(time.Minute)),
+		measured(ledger, "asset.size_bytes", 9, hour.Add(time.Minute)),
+	}))
+	require.NoError(t, store.RecordMetrics(ctx, []metrics.Metric{measured(shop, "asset.size_bytes", 2048, hour.Add(time.Minute))}))
+
+	size, err := New(db).SizeBytes(ctx, shop)
+	require.NoError(t, err)
+	require.NotNil(t, size)
+	assert.Equal(t, int64(2048), *size, "the last measured, neither the largest nor another asset's")
+
+	size, err = New(db).SizeBytes(ctx, "mrn://asset/database/postgresql/unmeasured")
+	require.NoError(t, err)
+	assert.Nil(t, size)
 }
 
 func TestStaleAndPopularity(t *testing.T) {

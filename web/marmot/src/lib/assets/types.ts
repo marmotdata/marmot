@@ -53,6 +53,8 @@ export interface Asset {
 	/** Size from what the asset's plugin recorded; absent when no plugin said. */
 	row_count?: number;
 	column_count?: number;
+	/** Bytes as the plugin last measured them; absent when none has lately. */
+	size_bytes?: number;
 	/** True when the pipeline that refreshes the asset has missed more than two runs' worth of time. */
 	stale?: boolean;
 	/** 0 to 4 from views over the last 30 days; 0 means not viewed recently. */
