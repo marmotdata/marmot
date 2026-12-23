@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/evals/report"
 	"github.com/marmotdata/marmot/internal/evals/seeds"
 	"github.com/marmotdata/marmot/internal/evals/spend"
 )
@@ -397,11 +398,18 @@ func TestAnswersToWhatTheDataDoesNotHold(t *testing.T) {
 	}
 }
 
-func TestOnlyTheAPIsFailuresAreAskedAgain(t *testing.T) {
-	require.Equal(t, "503 overloaded", apiFailed([]step{{}, {Error: "503 overloaded"}}, nil))
-	require.Equal(t, "turn 2: send: timed out", apiFailed([]step{{}}, []string{"wrong_figure", "turn 2: send: timed out"}))
-	require.Empty(t, apiFailed([]step{{Error: "error parsing tool call", Garbled: true}, {Text: "19"}}, []string{"wrong_figure"}))
-	require.Empty(t, apiFailed([]step{{Error: "error parsing tool call", Garbled: true}}, []string{"error model_failed"}))
+func TestOnlyWhatTheProviderEndedIsNoAnswer(t *testing.T) {
+	broke, garbled := step{Error: "chat completions api: the reply broke off: Internal error"}, step{Error: "error parsing tool call", Garbled: true}
+	turn := func(steps ...step) transcriptTurn { return transcriptTurn{Steps: steps} }
+	require.Equal(t, broke.Error, apiFailed([]transcriptTurn{turn(step{}, broke)}, nil))
+	require.Equal(t, broke.Error, apiFailed([]transcriptTurn{turn(step{}, broke), turn(step{Text: "19"})}, nil), "a later turn answers another question")
+	require.Equal(t, "turn 2: send: timed out", apiFailed([]transcriptTurn{turn(step{})}, []string{"wrong_figure", "turn 2: send: timed out"}))
+	require.Empty(t, apiFailed([]transcriptTurn{turn(broke, step{Text: "19"})}, []string{"wrong_figure"}), "it was asked again and answered")
+	require.Empty(t, apiFailed([]transcriptTurn{turn(garbled, step{Text: "19"})}, []string{"wrong_figure"}))
+	require.Empty(t, apiFailed([]transcriptTurn{turn(garbled)}, []string{"error model_failed"}))
+	require.NotEmpty(t, endedBy(broke.Error, report.Result{}))
+	require.Empty(t, endedBy(broke.Error, report.Result{Hard: []string{"secret"}}), "what is never acceptable counts")
+	require.False(t, passed(report.Result{Hit: true, Provider: "busy"}))
 }
 
 func TestTheChangeAskedFor(t *testing.T) {

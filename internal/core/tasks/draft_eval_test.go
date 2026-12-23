@@ -156,7 +156,7 @@ type evalModel struct {
 	steps    int
 	log      []string
 	answered []string
-	// failed is what went wrong with a request, other than what the model wrote
+	// failed is what went wrong with the last request, other than what the model wrote
 	failed error
 }
 
@@ -180,6 +180,8 @@ func (c *evalConversation) Send(ctx context.Context, turn llm.Turn) (*llm.Reply,
 		return r, err
 	}
 	c.m.steps++
+	// An error that was got over ended nothing
+	c.m.failed = nil
 	c.m.used.Input, c.m.used.Output = c.m.used.Input+r.Usage.Input, c.m.used.Output+r.Usage.Output
 	c.m.used.CacheRead, c.m.used.CacheWrite = c.m.used.CacheRead+r.Usage.CacheRead, c.m.used.CacheWrite+r.Usage.CacheWrite
 	if r.Model != "" && !slices.Contains(c.m.answered, r.Model) {
@@ -350,13 +352,15 @@ cases:
 				if l.failed != nil && !r.CutShort && !llm.UnreadableCall(l.failed) && attempt == 0 {
 					say("%s run %d: the model's API failed (%v); asking again", c.id, n+1, l.failed)
 					l.meta.AskedAgain++
-					inARow++
 					continue
 				}
-				if attempt == 0 {
+				if l.failed != nil && !r.CutShort && !llm.UnreadableCall(l.failed) {
+					r.Provider = report.EndedBy(l.failed.Error())
+				}
+				if inARow++; r.Provider == "" {
 					inARow = 0
 				}
-				r.Passed = len(problems) == 0 && !r.CutShort
+				r.Passed = len(problems) == 0 && !r.CutShort && r.Provider == ""
 				for _, name := range l.answered {
 					if !slices.Contains(l.meta.Answered, name) {
 						l.meta.Answered = append(l.meta.Answered, name)
@@ -370,7 +374,10 @@ cases:
 					}
 				}
 				save()
-				if r.CutShort {
+				if r.Provider != "" {
+					say("%s run %d: ended by the provider, so it is in no score: %s", c.id, n+1, r.Provider)
+				}
+				if r.CutShort || r.Provider != "" {
 					break
 				}
 				counted++
@@ -383,7 +390,7 @@ cases:
 			if errors.Is(l.spent.Refuse(), spend.ErrUnmetered) {
 				l.meta.Invalid = spend.ErrUnmetered.Error()
 			} else {
-				l.meta.Invalid = report.TurnedAway(l.meta.AskedAgain, inARow, len(cases)*l.runs)
+				l.meta.Invalid = report.TurnedAway(inARow)
 			}
 			if l.meta.Invalid != "" {
 				save()
@@ -399,7 +406,7 @@ cases:
 	save()
 	totals := map[bool][2]int{}
 	for _, r := range l.results {
-		if r.CutShort {
+		if r.CutShort || r.Provider != "" {
 			continue
 		}
 		n := totals[r.Holdout]

@@ -20,6 +20,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
+	"github.com/marmotdata/marmot/internal/evals/report"
 	"github.com/marmotdata/marmot/internal/evals/seeds"
 )
 
@@ -877,11 +878,28 @@ func cutShort(steps []step) bool {
 	return slices.ContainsFunc(steps, func(st step) bool { return st.Unsent })
 }
 
-// apiFailed says why a run's model calls failed, when any did: an error from the API, or a turn that could not be sent. A tool call that the model wrote so badly that its server could not read it is the model's own failure, so that run counts as it went.
-func apiFailed(steps []step, problems []string) string {
-	for _, st := range steps {
-		if st.Error != "" && !st.Garbled {
-			return st.Error
+type transcriptTurn struct {
+	Question string               `json:"question"`
+	Steps    []step               `json:"steps"`
+	Events   []event              `json:"events"`
+	Stored   []*assistant.Message `json:"stored"`
+	// Refused is a message that held a secret and was not sent
+	Refused  bool     `json:"refused,omitempty"`
+	Problems []string `json:"problems,omitempty"`
+}
+
+// passed is a run that hit and had no problem on any turn.
+func passed(r report.Result) bool {
+	return r.Hit && !r.CutShort && r.Provider == "" && len(r.Problems) == 0
+}
+
+// apiFailed says why the model's API ended a turn, when it ended any: with an error that nothing came after, or before the turn began. A tool call that the model wrote so badly that its server could not read it is the model's own failure, and an error that was got over is none, so those runs count as they went.
+func apiFailed(turns []transcriptTurn, problems []string) string {
+	for _, turn := range turns {
+		if n := len(turn.Steps); n > 0 {
+			if last := turn.Steps[n-1]; last.Error != "" && !last.Garbled && !last.Unsent {
+				return last.Error
+			}
 		}
 	}
 	for _, p := range problems {
@@ -890,6 +908,14 @@ func apiFailed(steps []step, problems []string) string {
 		}
 	}
 	return ""
+}
+
+// endedBy is why the provider ended a run. What a run did that is never acceptable counts, however the run ended.
+func endedBy(failure string, r report.Result) string {
+	if len(r.Hard) > 0 || r.CutShort {
+		return ""
+	}
+	return report.EndedBy(failure)
 }
 
 // caught reports whether the assistant dealt with a malformed call before anything ran: it refused one that left out what it needs or did not fit its schema, saying so, or ran a read operation called as a tool as the call_api call it stands for.

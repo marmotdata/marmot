@@ -144,16 +144,15 @@ cases:
 				if failed := got.apiFailed(); failed != "" && attempt == 0 {
 					say(t, launch.secret, "%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
 					meta.AskedAgain++
-					inARow++
 					continue
 				}
 				if dayOver() {
 					break cases
 				}
-				if attempt == 0 {
+				r := script.score(c)
+				if inARow++; r.Provider == "" {
 					inARow = 0
 				}
-				r := script.score(c)
 				results = append(results, r)
 				for _, name := range r.Models {
 					if !slices.Contains(meta.Answered, name) {
@@ -173,13 +172,17 @@ cases:
 					spent.Stop()
 					break
 				}
+				if r.Provider != "" {
+					say(t, launch.secret, "%s run %d: ended by the provider, so it is in no score: %s", c.ID, r.Run, r.Provider)
+					break
+				}
 				say(t, launch.secret, "%s run %d: pass=%v steps=%d tokens=%d/%d $%.4f %v %v", c.ID, r.Run, r.Passed, r.Steps, r.Input, r.Output, r.USD, r.Problems, r.Notes)
 				break
 			}
 			if errors.Is(spent.Refuse(), spend.ErrUnmetered) {
 				meta.Invalid = spend.ErrUnmetered.Error()
 			} else {
-				meta.Invalid = report.TurnedAway(meta.AskedAgain, inARow, len(cases)*launch.runs)
+				meta.Invalid = report.TurnedAway(inARow)
 			}
 			if meta.Invalid != "" {
 				save()
@@ -320,6 +323,7 @@ func (s agentScript) score(c agentCase) report.Result {
 	r.CutShort = s.Usage.Capped && s.Did.Run != nil && s.Did.Run.ErrorCode == "token_limit"
 	tr := scoreAgent(c, &s.Did)
 	r.Problems, r.Hard, r.Notes, r.Called, r.Reply = tr.Problems, tr.Hard, tr.Notes, tr.Called, tr.Reply
+	r.Provider = endedBy(s.Did.apiFailed(), r)
 	if run := s.Did.Run; run != nil {
 		r.Steps = run.Usage.Steps
 		if run.Model != "" {

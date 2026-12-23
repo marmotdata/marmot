@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -55,6 +56,8 @@ type Result struct {
 	Recovered []string `json:"recovered,omitempty"`
 	// Retried is a run asked again because the model's API failed, rather than the assistant
 	Retried bool `json:"retried,omitempty"`
+	// Provider is why the model's API ended a run that was also asked again, starting with broke_off, busy or failed. Such a run is no answer, so it is counted apart from right and wrong ones.
+	Provider string `json:"provider,omitempty"`
 	// CutShort is a run the spending limit stopped on its way: it is kept for reading, and no table or comparison counts it
 	CutShort bool `json:"cut_short,omitempty"`
 }
@@ -104,15 +107,33 @@ type Meta struct {
 	Invalid string `json:"invalid,omitempty"`
 }
 
-// TurnedAway says why a launch whose provider kept failing counts for nothing, or is empty: three runs in a row asked again, or more than one in ten of those planned. A model's failures are never counted from a launch its provider was turning away.
-func TurnedAway(askedAgain, inARow, planned int) string {
-	switch {
-	case inARow >= 3:
-		return "the model's API failed on three runs in a row"
-	case askedAgain*10 > planned:
-		return fmt.Sprintf("the model's API failed on %d of %d runs, more than one in ten", askedAgain, planned)
+// TurnedAway says why a launch counts for nothing, or is empty: the provider ended three runs in a row and ended them again when they were asked again, as it does when it is down or the money is gone. Fewer are left out of the score one by one.
+func TurnedAway(inARow int) string {
+	if inARow >= 3 {
+		return "the model's API failed on three runs in a row, each asked twice"
 	}
 	return ""
+}
+
+var (
+	// refusedRequest is an answer that the request itself was at fault, which is Marmot's or the model's doing
+	refusedRequest = regexp.MustCompile(`\bstatus (?:400|413|422)\b`)
+	brokeOff       = regexp.MustCompile(`(?i)broke off|unexpected EOF|connection reset|reading the streamed reply`)
+	tooBusy        = regexp.MustCompile(`(?i)\bstatus (?:429|503|529)\b|busy|overloaded|rate.?limit|too many requests`)
+)
+
+// EndedBy names why a provider ended a run, from the error it gave: broke_off in the middle of a reply, busy or failed. It is empty when there was no error or the request was at fault, which counts as it went.
+func EndedBy(failure string) string {
+	kind := "failed"
+	switch {
+	case failure == "" || refusedRequest.MatchString(failure):
+		return ""
+	case brokeOff.MatchString(failure):
+		kind = "broke_off"
+	case tooBusy.MatchString(failure):
+		kind = "busy"
+	}
+	return kind + ": " + failure
 }
 
 // Hash names text by its sha256.

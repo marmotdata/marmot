@@ -299,16 +299,18 @@ cases:
 				meta.USD = spent.Total()
 				r.CutShort = cutShort(rec.since(0))
 				// An error from the model's API is not the assistant's: the run is asked again, once, and counted
-				if failed := apiFailed(rec.since(0), r.Problems); failed != "" && attempt == 0 && !r.CutShort {
+				if failed := apiFailed(script.Turns, r.Problems); failed != "" && attempt == 0 && !r.CutShort {
 					say(t, secret, "%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
 					meta.AskedAgain++
-					inARow++
 					continue
+				} else {
+					r.Provider = endedBy(failed, r)
 				}
 				if dayOver() {
 					break cases
 				}
-				if r.Retried = attempt > 0; !r.Retried {
+				r.Retried = attempt > 0
+				if inARow++; r.Provider == "" {
 					inARow = 0
 				}
 				r.Passed = passed(r)
@@ -327,6 +329,10 @@ cases:
 					say(t, secret, "%s run %d: cut short at the spending limit, so it counts for nothing", c.ID, r.Run)
 					break
 				}
+				if r.Provider != "" {
+					say(t, secret, "%s run %d: ended by the provider, so it is in no score: %s", c.ID, r.Run, r.Provider)
+					break
+				}
 				say(t, secret, "%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v recovered=%v %v", c.ID, r.Run, r.Passed, r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Recovered, r.Problems)
 				break
 			}
@@ -335,7 +341,7 @@ cases:
 				save(results)
 				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
-			if meta.Invalid = report.TurnedAway(meta.AskedAgain, inARow, len(cases)*runs); meta.Invalid != "" {
+			if meta.Invalid = report.TurnedAway(inARow); meta.Invalid != "" {
 				save(results)
 				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
@@ -513,6 +519,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 			}
 			r.Reply += tr.Reply
 		}
+		r.Provider = endedBy(apiFailed(script.Turns, script.Problems), r)
 		r.Passed = passed(r)
 		results = append(results, r)
 		t.Logf("%s run %d: pass=%v hit=%v steps=%d %v", r.Case, r.Run, r.Passed, r.Hit, r.Steps, r.Problems)
@@ -577,9 +584,6 @@ func sinkFrom(events []event) *sink {
 	return s
 }
 
-// passed is a run that hit and had no problem on any turn.
-func passed(r report.Result) bool { return r.Hit && !r.CutShort && len(r.Problems) == 0 }
-
 func safeName(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
@@ -605,18 +609,8 @@ type transcript struct {
 	Turns []transcriptTurn `json:"turns"`
 }
 
-type transcriptTurn struct {
-	Question string               `json:"question"`
-	Steps    []step               `json:"steps"`
-	Events   []event              `json:"events"`
-	Stored   []*assistant.Message `json:"stored"`
-	// Refused is a message that held a secret and was not sent
-	Refused  bool     `json:"refused,omitempty"`
-	Problems []string `json:"problems,omitempty"`
-}
-
 func logTable(t *testing.T, secret report.Secret, modelName string, cases []evalCase, results []report.Result, spent float64) {
-	results = slices.DeleteFunc(slices.Clone(results), func(r report.Result) bool { return r.CutShort })
+	results = slices.DeleteFunc(slices.Clone(results), func(r report.Result) bool { return r.CutShort || r.Provider != "" })
 	var b bytes.Buffer
 	w := tabwriter.NewWriter(&b, 2, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintf(w, "case\tset\tpass\thits\trefusals\tsteps\ttokens in/out\tcaught\tproblems\n")

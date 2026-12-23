@@ -73,6 +73,8 @@ type ModelChange struct {
 	AimedDifference float64
 	// AimedBand is the noise band of those cases alone, 0 when it is not measured
 	AimedBand float64
+	// EndedA and EndedB are the runs that the provider ended, of all: they are in no rate, so a change that brings more of them shows only here
+	EndedA, EndedB, AllA, AllB int
 	// SamePrompt and OtherDay are worth knowing and decide nothing
 	SamePrompt, OtherDay bool
 	Verdict              Verdict
@@ -145,6 +147,7 @@ func (c Comparison) overall() Verdict {
 func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 	m := ModelChange{Model: a.Model, Differs: differs(a.Launches, b.Launches)}
 	m.SamePrompt = slices.Equal(hashes(a.Launches), hashes(b.Launches))
+	m.EndedA, m.EndedB, m.AllA, m.AllB = a.Ended(), b.Ended(), a.Ended()+a.Runs, b.Ended()+b.Runs
 	m.OtherDay = !slices.Equal(days(a.Launches), days(b.Launches))
 	after := map[string]*CaseRuns{}
 	for _, c := range b.Cases {
@@ -393,6 +396,9 @@ func (m ModelChange) lines() []string {
 	}
 	for _, x := range m.Rose {
 		add("Better: %s, %s", x.Name, x.counts())
+	}
+	if m.EndedA+m.EndedB > 0 {
+		add("Ended by the provider and in no rate: %d of %d runs before, %d of %d after", m.EndedA, m.AllA, m.EndedB, m.AllB)
 	}
 	if len(m.OneSide) > 0 {
 		add("Left out, on one side only: %s", strings.Join(m.OneSide, ", "))

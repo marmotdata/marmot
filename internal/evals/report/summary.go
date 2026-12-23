@@ -101,6 +101,10 @@ type Row struct {
 	// ByHand are the cases that a person reads, which count in nothing here
 	ByHand []*CaseRuns
 	Runs   int
+	// Provider counts the runs that the provider ended, by why. They are in nothing else here.
+	Provider map[string]int
+	// Counted is Rate with those runs counted as wrong, as a person would have seen them
+	Counted float64
 	// Rate is the average of the cases' pass rates, and Interval where it lies
 	Rate     float64
 	Interval Interval
@@ -160,13 +164,17 @@ func Summarise(launches []Launch) Summary {
 		for _, what := range mixed(row.Launches) {
 			s.Notes = append(s.Notes, fmt.Sprintf("the launches of %s do not all have the same %s, so its row mixes results of different things.", model, what))
 		}
+		if n := row.Ended(); n*10 > n+row.Runs {
+			s.Notes = append(s.Notes, fmt.Sprintf("the provider of %s ended more than one run in ten. Long runs are ended more often than short ones, so what is left may be easier than the whole.", model))
+		}
 		s.Rows = append(s.Rows, row)
 	}
 	return s
 }
 
 func newRow(model string, launches []Launch) Row {
-	row := Row{Model: model, Launches: launches}
+	row := Row{Model: model, Launches: launches, Provider: map[string]int{}}
+	ended := map[string]int{}
 	cases, byHand := map[string]*CaseRuns{}, map[string]*CaseRuns{}
 	var seconds, input, output []float64
 	for _, l := range launches {
@@ -177,6 +185,11 @@ func newRow(model string, launches []Launch) Row {
 				continue
 			}
 			key := l.Meta.Suite + "/" + r.Case
+			if r.Provider != "" && !r.ByHand {
+				row.Provider[firstWord(r.Provider)]++
+				ended[key]++
+				continue
+			}
 			of := cases
 			if r.ByHand {
 				of = byHand
@@ -214,6 +227,17 @@ func newRow(model string, launches []Launch) Row {
 		}
 	}
 	row.Rate, row.Interval = mean(rates), resample(rates)
+	var counted []float64
+	for key, c := range cases {
+		counted = append(counted, float64(c.Passes())/float64(len(c.Runs)+ended[key]))
+	}
+	for key := range ended {
+		if cases[key] == nil {
+			counted = append(counted, 0)
+		}
+	}
+	slices.Sort(counted)
+	row.Counted = mean(counted)
 	for _, v := range [][]float64{seconds, input, output} {
 		slices.Sort(v)
 	}
@@ -253,9 +277,9 @@ func mixed(launches []Launch) []string {
 // Text is the summary as Markdown that also reads well in a terminal. With countsOnly it names no case, gives no problem and quotes no answer, for cases that must stay unseen.
 func (s Summary) Text(countsOnly bool) string {
 	var b strings.Builder
-	rows := [][]string{{"model", "cases", "runs", "pass rate", "95% interval", "right every time", "right at least once", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
+	rows := [][]string{{"model", "cases", "runs", "pass rate", "ended by the provider", "pass rate with those as wrong", "95% interval", "right every time", "right at least once", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
 	for _, r := range s.Rows {
-		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), percent(r.Rate), percent(r.Interval.Low) + " to " + percent(r.Interval.High), fmt.Sprintf("%d of %d", r.Always, len(r.Cases)), fmt.Sprintf("%d of %d", r.Once, len(r.Cases)), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
+		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), percent(r.Rate), r.ended(), r.counted(), percent(r.Interval.Low) + " to " + percent(r.Interval.High), fmt.Sprintf("%d of %d", r.Always, len(r.Cases)), fmt.Sprintf("%d of %d", r.Once, len(r.Cases)), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
 			fmt.Sprintf("%.1f", r.MedianSeconds), fmt.Sprintf("%.1f", r.P90Seconds), fmt.Sprintf("%.0f", r.MedianInput), fmt.Sprintf("%.0f", r.MedianOutput), fmt.Sprintf("$%.2f", r.USD), fmt.Sprint(r.AskedAgain)})
 	}
 	b.WriteString(table(rows))
@@ -368,6 +392,29 @@ func (r Row) noted() [][]string {
 		out = append(out, []string{r.Model, kind, fmt.Sprint(runs[kind]), strings.Join(cases[kind], ", ")})
 	}
 	return out
+}
+
+// Ended counts the runs that the provider ended.
+func (r Row) Ended() int {
+	n := 0
+	for _, k := range r.Provider {
+		n += k
+	}
+	return n
+}
+
+func (r Row) ended() string {
+	if r.Ended() == 0 {
+		return "0"
+	}
+	return fmt.Sprintf("%d of %d (%s)", r.Ended(), r.Ended()+r.Runs, most(r.Provider, 0))
+}
+
+func (r Row) counted() string {
+	if r.Ended() == 0 {
+		return ""
+	}
+	return percent(r.Counted)
 }
 
 func percent(share float64) string { return fmt.Sprintf("%.1f%%", 100*share) }

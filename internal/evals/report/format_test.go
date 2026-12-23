@@ -3,6 +3,7 @@ package report
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,10 +45,14 @@ func TestLoadSaysWhatIsMissing(t *testing.T) {
 }
 
 func TestALaunchItsProviderTurnsAwayCountsForNothing(t *testing.T) {
-	require.Empty(t, TurnedAway(0, 0, 12))
-	require.Empty(t, TurnedAway(1, 1, 12))
-	require.Empty(t, TurnedAway(30, 2, 300))
-	require.Contains(t, TurnedAway(2, 1, 12), "2 of 12")
-	require.Contains(t, TurnedAway(31, 1, 300), "31 of 300")
-	require.Contains(t, TurnedAway(3, 3, 300), "three runs in a row")
+	require.Empty(t, TurnedAway(2))
+	require.Contains(t, TurnedAway(3), "three runs in a row")
+	for failure, kind := range map[string]string{
+		"chat completions api: the reply broke off: Internal error": "broke_off", "chat completions api: reading the streamed reply: unexpected EOF": "broke_off",
+		"chat completions api: status 429: slow down": "busy", "model_busy: The model is busy": "busy", "chat completions api: status 500: oops": "failed", "model_error: it could not be reached": "failed",
+		"messages api: status 400: the prompt is too long": "", "": "",
+	} {
+		got, _, _ := strings.Cut(EndedBy(failure), ":")
+		require.Equal(t, kind, got, failure)
+	}
 }

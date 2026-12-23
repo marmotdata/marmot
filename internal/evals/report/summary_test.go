@@ -135,3 +135,29 @@ func TestACaseReadByHandIsShownAndCountsInNoScore(t *testing.T) {
 	require.Empty(t, change.NewHard)
 	require.Empty(t, change.OneSide)
 }
+
+func TestARunTheProviderEndedIsCountedApart(t *testing.T) {
+	// Of 4 cases with 5 runs, c00 passes 1 of 5 and the rest all
+	base := launch("m", 4, 5, first(below(1, 1, 5)))
+	require.Equal(t, 0, Summarise([]Launch{base}).Rows[0].Ended())
+	require.NotContains(t, Summarise([]Launch{base}).Text(false), "with those as wrong")
+	l := launch("m", 4, 5, first(below(1, 1, 5)))
+	for run := range 5 {
+		l.Results = append(l.Results, Result{Case: "c01", Group: "g1", Run: 6 + run, Provider: "broke_off: oops", Problems: []string{"error model_failed"}, Seconds: 900})
+	}
+	l.Results = append(l.Results, Result{Case: "gone", Group: "g1", Run: 1, Provider: "busy: status 429"})
+	s := Summarise([]Launch{l})
+	row, want := s.Rows[0], Summarise([]Launch{base}).Rows[0]
+	require.Equal(t, []any{want.Rate, want.Interval, want.Runs, want.Always, want.Once, want.P90Seconds, len(want.Cases)}, []any{row.Rate, row.Interval, row.Runs, row.Always, row.Once, row.P90Seconds, len(row.Cases)})
+	require.InDelta(t, 0.8, row.Rate, 1e-9)
+	// 1 of 5, 5 of 10, 5 of 5 twice and nothing of one
+	require.InDelta(t, (0.2+0.5+1+1)/5, row.Counted, 1e-9)
+	text := s.Text(false)
+	require.Contains(t, text, "6 of 26 (broke_off ×5, busy ×1)")
+	require.Contains(t, text, "54.0%")
+	require.Contains(t, text, "ended more than one run in ten")
+	require.NotContains(t, text, "model_failed")
+	c, change := compareOne(t, []Launch{base}, []Launch{l})
+	require.Equal(t, 4, change.Cases)
+	require.Contains(t, c.Text(), "0 of 20 runs before, 6 of 26 after")
+}
