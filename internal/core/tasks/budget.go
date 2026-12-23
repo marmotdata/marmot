@@ -51,15 +51,19 @@ func (t *Task) resting(now time.Time) bool {
 	return t.LimitReachedUntil != nil && now.Before(*t.LimitReachedUntil)
 }
 
+// spendsOtherwise reports whether t may spend something else than it could as o, so that whether it rests has to be worked out anew. A lower limit covers no more than the one it rests at.
+func (t *Task) spendsOtherwise(o *Task, now time.Time) bool {
+	if !t.sameModels(o) || t.MonthlyBudgetUSD == nil || o.MonthlyBudgetUSD == nil {
+		return !t.sameModels(o) || t.MonthlyBudgetUSD != o.MonthlyBudgetUSD
+	}
+	return *t.MonthlyBudgetUSD > *o.MonthlyBudgetUSD || (*t.MonthlyBudgetUSD < *o.MonthlyBudgetUSD && !o.resting(now))
+}
+
 func (t *Task) sameModels(o *Task) bool {
 	return t.ModelConnectionID == o.ModelConnectionID && t.PlanningModelConnectionID == o.PlanningModelConnectionID && t.FallbackModelConnectionID == o.FallbackModelConnectionID
 }
 
-func samePtr(a, b *float64) bool {
-	return a == b || (a != nil && b != nil && *a == *b)
-}
-
-// restIfSpent rests the task of a run that ended, when the run or what it cost showed that the budget is spent, and tells its owner. A run that began before the task was saved or before the month says nothing about what may be spent now: the next one finds out.
+// restIfSpent rests the task of a run that ended, when the run or what it cost showed that the budget is spent, and tells its owner. A run that began before the task was saved or before the month says nothing about what may be spent now, and nor does one refused while another call held part of the budget, which it gives back: the next one finds out.
 func (s *Service) restIfSpent(ctx context.Context, runID string) {
 	month := monthStart(s.now())
 	until := month.AddDate(0, 1, 0)
@@ -67,7 +71,8 @@ func (s *Service) restIfSpent(ctx context.Context, runID string) {
 	err := s.store.db.QueryRow(ctx, `
 		UPDATE tasks t SET limit_reached_until = $2 FROM task_runs r
 		WHERE r.id = $1 AND t.id = r.task_id AND t.monthly_budget_usd IS NOT NULL AND t.limit_reached_until IS DISTINCT FROM $2
-		  AND ((r.error_code = $4 AND r.started_at >= t.updated_at AND r.started_at >= $3)
+		  AND ((r.error_code = $4 AND r.started_at >= t.updated_at AND r.started_at >= $3
+		      AND NOT EXISTS (SELECT 1 FROM model_usage h WHERE h.task_id = t.id AND h.reserved_usd > 0 AND h.reserved_until > NOW()))
 		    OR (SELECT SUM(u.cost_usd) FROM model_usage u WHERE u.task_id = t.id AND u.calls > 0 AND u.month = $5) >= t.monthly_budget_usd)
 		RETURNING t.id::text`, runID, until, month, agent.CodeBudgetReached, modelusage.Month(month)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {

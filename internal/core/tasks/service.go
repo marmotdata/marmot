@@ -917,7 +917,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 		}
 		t.NextRunAt = &at
 	}
-	if t.limitChanged = !samePtr(t.MonthlyBudgetUSD, existing.MonthlyBudgetUSD) || !t.sameModels(existing); t.limitChanged && t.MonthlyBudgetUSD != nil {
+	if t.limitChanged = t.spendsOtherwise(existing, now); t.limitChanged && t.MonthlyBudgetUSD != nil {
 		month, err := s.ThisMonth(ctx, t)
 		if err != nil {
 			return nil, err

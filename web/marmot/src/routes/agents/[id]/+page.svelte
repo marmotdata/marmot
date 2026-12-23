@@ -431,7 +431,7 @@
 			</mm-callout>
 		{/if}
 
-		{#if limited}
+		{#if limited && agent.enabled}
 			<mm-callout tone="warning" compact heading={limited}>
 				{#if agent.can.change.allowed}
 					<mm-button

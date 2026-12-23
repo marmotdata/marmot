@@ -94,6 +94,10 @@ func TestAnAgentRestsOnceItsLimitIsSpent(t *testing.T) {
 	task, err = h.svc.Update(ctx, h.alice, task.ID, in)
 	require.NoError(t, err)
 	assert.NotNil(t, task.LimitReachedUntil)
+	in.MonthlyBudgetUSD = new(0.19)
+	task, err = h.svc.Update(ctx, h.alice, task.ID, in)
+	require.NoError(t, err)
+	assert.NotNil(t, task.LimitReachedUntil, "a lower limit covers no more")
 	in.MonthlyBudgetUSD = new(0.21)
 	task, err = h.svc.Update(ctx, h.alice, task.ID, in)
 	require.NoError(t, err)
@@ -168,6 +172,40 @@ func TestALimitRaisedDuringTheRunCounts(t *testing.T) {
 	_, err = h.svc.Update(ctx, h.alice, task.ID, in)
 	require.NoError(t, err)
 	h.svc.finish(ctx, claimed, finish{status: StatusFailed, code: agent.CodeBudgetReached, msg: "Too little left."})
+	got, err := h.svc.Get(ctx, task.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.LimitReachedUntil)
+	assert.Empty(t, h.report.titles)
+}
+
+// A fallback the rest of the limit does not cover says nothing about the run model, which may go on once it answers again.
+func TestAFallbackTheLimitDoesNotCoverRestsNobody(t *testing.T) {
+	h, in, task := resting(t, 100)
+	h.models.connect("dear", &scripted{}, modelconn.LocationExternal, new(1e9))
+	in.FallbackModelConnectionID, in.MonthlyBudgetUSD = "dear", new(1000.0)
+	task, err := h.svc.Update(t.Context(), h.alice, task.ID, in)
+	require.NoError(t, err)
+	h.model.err = ranOut("")
+	run := h.queued(t, task)
+	assert.Equal(t, agent.CodeModelError, run.ErrorCode, run.Error)
+	assert.Contains(t, run.Error, "Model conn-default failed")
+	assert.Contains(t, run.Error, "monthly limit does not cover")
+	got, err := h.svc.Get(t.Context(), task.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.LimitReachedUntil)
+	assert.Len(t, h.report.runs, 1, "it failed, and its owner is told so")
+}
+
+// What another call still holds of the limit, as one does that a crash cut short, is given back by itself.
+func TestWhatIsOnlyReservedRestsNobody(t *testing.T) {
+	h, in, task := resting(t, 100)
+	ctx := t.Context()
+	in.MonthlyBudgetUSD = new(1000.0)
+	task, err := h.svc.Update(ctx, h.alice, task.ID, in)
+	require.NoError(t, err)
+	_, err = h.svc.store.db.Exec(ctx, `UPDATE model_usage SET reserved_usd = 999, reserved_until = NOW() + interval '20 minutes' WHERE task_id = $1`, task.ID)
+	require.NoError(t, err)
+	require.Equal(t, agent.CodeBudgetReached, h.queued(t, task).ErrorCode)
 	got, err := h.svc.Get(ctx, task.ID)
 	require.NoError(t, err)
 	assert.Nil(t, got.LimitReachedUntil)
