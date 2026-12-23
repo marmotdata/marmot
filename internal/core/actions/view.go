@@ -49,6 +49,8 @@ type viewer struct {
 	shared       bool
 	conversation string
 	agents       bool
+	// assets is whether they may view assets, without which nothing the catalog said of a change is shown.
+	assets bool
 }
 
 type conversationKey struct{}
@@ -62,7 +64,7 @@ func (s *Service) viewerOf(ctx context.Context, by auth.Principal) (viewer, erro
 	if by == nil || !by.HasPermission("tool", "use") {
 		return viewer{}, denied("You need permission to use tools.")
 	}
-	v := viewer{kind: string(by.Type()), id: by.ID(), admin: s.deps.People.SeesAll(by)}
+	v := viewer{kind: string(by.Type()), id: by.ID(), admin: s.deps.People.SeesAll(by), assets: by.HasPermission("assets", "view")}
 	if auth.IsNarrowed(by) {
 		v.shared, v.agents = true, by.HasPermission("tasks", "read")
 		v.conversation, _ = ctx.Value(conversationKey{}).(string)
@@ -177,7 +179,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id string) (*Propo
 	if !may {
 		return nil, ErrNotFound
 	}
-	return s.get(ctx, viewer{task: task}, id)
+	return s.get(ctx, viewer{task: task, assets: v.assets}, id)
 }
 
 func (s *Service) get(ctx context.Context, v viewer, id string) (*Proposal, error) {
@@ -201,7 +203,7 @@ func (s *Service) viewed(ctx context.Context, who Person, id string) (*Proposal,
 	if err != nil {
 		return nil, err
 	}
-	return p, s.present(ctx, viewer{kind: string(auth.PrincipalTypeUser), id: who.userID}, []*Proposal{p})
+	return p, s.present(ctx, viewer{kind: string(auth.PrincipalTypeUser), id: who.userID, assets: who.views}, []*Proposal{p})
 }
 
 // List returns the changes someone may see, newest first, and how many there are.
@@ -363,6 +365,13 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 
 // presentWith is present for changes whose approvals are loaded.
 func (s *Service) presentWith(ctx context.Context, f *facts, v viewer, ps []*Proposal) error {
+	if !v.assets {
+		defer func() {
+			for _, p := range ps {
+				p.PathEvidence, p.TargetMRN, p.ForTarget = []Evidence{}, "", ""
+			}
+		}()
+	}
 	voters := make([]*electorate, len(ps))
 	for i, p := range ps {
 		p.Undoable = undoable(p) == nil

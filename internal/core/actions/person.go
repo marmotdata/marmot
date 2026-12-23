@@ -112,6 +112,9 @@ func (s *Service) ChatPerson(ctx context.Context, userID, platform string) (Pers
 	if who.approves, err = s.deps.People.Holds(ctx, s.db, ApproverUser, userID, "tool", "approve"); err != nil {
 		return Person{}, err
 	}
+	if who.views, err = s.deps.People.Holds(ctx, s.db, ApproverUser, userID, "assets", "view"); err != nil {
+		return Person{}, err
+	}
 	return who, nil
 }
 

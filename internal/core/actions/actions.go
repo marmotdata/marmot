@@ -302,7 +302,9 @@ type Plan struct {
 	Before       json.RawMessage `json:"before,omitempty" swaggertype:"object"`
 	After        json.RawMessage `json:"after,omitempty" swaggertype:"object"`
 	Precondition string          `json:"precondition"`
-	Warnings     []string        `json:"warnings,omitempty"`
+	// TargetCleaned is set when Target is not letter for letter what the plugin named, since that held what nobody can see or was too long.
+	TargetCleaned bool     `json:"target_cleaned,omitempty"`
+	Warnings      []string `json:"warnings,omitempty"`
 }
 
 // Result is what the plugin said a write did.
@@ -397,9 +399,7 @@ type Proposal struct {
 	ForTarget string `json:"for_target,omitempty"`
 	// StandingRuleID is the rule it ran on, when somebody approved it in advance.
 	StandingRuleID string `json:"standing_rule_id,omitempty"`
-	// exactTarget is set while planning when Target is the plugin's own words, letter for letter.
-	exactTarget bool
-	Status      string `json:"status"`
+	Status         string `json:"status"`
 	// ApprovalsRequired is how many different people must approve under ApprovalRule.
 	ApprovalsRequired int `json:"approvals_required"`
 	// ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.

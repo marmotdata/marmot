@@ -96,11 +96,17 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 		return no("it cannot be undone")
 	case max(p.approvalsFloor, minApprovals(sa.spec, sa.policy.Approvals)) > 1:
 		return no("it needs more than one approval")
+	case p.Path == "":
+		return no("it was planned before Marmot kept what manages a target, so plan it again first")
+	case p.ForTarget != "":
+		return no("it is meant for another asset than the one it changes")
+	case p.ManagedByOther() && p.TargetMRN == "":
+		return no("more than one asset fits its target, so Marmot cannot tell what manages it")
 	case p.ManagedByOther():
 		return no("something else manages its target and may undo it")
 	case p.ApprovalReason != "":
 		return no("it was asked for in a way that somebody has to look at")
-	case p.Target == "" || p.TargetKind == "" || sa.spec.Version < 1:
+	case p.Target == "" || p.TargetKind == "" || p.Plan == nil || p.Plan.TargetCleaned || sa.spec.Version < 1:
 		return no("its plugin does not say enough about it")
 	case !sa.standing:
 		return no("the runner for this pipeline does not take an approval given in advance")
@@ -110,10 +116,19 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
 func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
+	// A value that is a part of the target's name only says which target it is, unless another could be that part as well
+	parts, given := map[string]int{}, map[string]int{}
+	for _, part := range strings.Split(p.Target, "/") {
+		parts[part]++
+	}
+	for _, v := range p.Params {
+		if v, ok := v.(string); ok {
+			given[v]++
+		}
+	}
 	var free []string
 	for _, param := range sa.spec.Params {
-		// A value the target's own name holds only says which target it is
-		if v, ok := p.Params[param.Name].(string); !ok || v == "" || !strings.Contains(p.Target, v) {
+		if v, ok := p.Params[param.Name].(string); !ok || parts[v] == 0 || given[v] > parts[v] {
 			free = append(free, strings.ReplaceAll(cleanLine(param.Name, 60), "_", " "))
 		}
 	}
@@ -124,19 +139,20 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 	return out + "."
 }
 
-// runsOn is what p's pipeline is set up as: its settings, or who serves it when a runner outside Marmot holds those.
+// runsOn is what p's pipeline is set up as. A runner outside Marmot holds its own settings and reports them, with secrets masked, each time it connects, so there it is that report and who made it.
 func runsOn(ctx context.Context, q Queryer, p *Proposal) (string, error) {
 	if p.binding != nil {
 		return "settings:" + hex.EncodeToString(p.binding.ConfigHash), nil
 	}
-	var by string
-	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT served_by_id::text FROM ingestion_schedules WHERE id::text = $1), '')`, p.PipelineID).Scan(&by); err != nil {
+	var by, reported string
+	err := q.QueryRow(ctx, `SELECT COALESCE(served_by_id::text, ''), encode(sha256(convert_to(plugin_id || ' ' || COALESCE(config::text, ''), 'UTF8')), 'hex') FROM ingestion_schedules WHERE id::text = $1`, p.PipelineID).Scan(&by, &reported)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("reading who serves a pipeline: %w", err)
 	}
 	if by == "" {
 		return "", ErrUnavailable
 	}
-	return "runner:" + by, nil
+	return "runner:" + by + ":" + reported, nil
 }
 
 const ruleColumns = `r.id::text, r.mode, r.says, r.set_by::text, COALESCE(NULLIF(u.name, ''), u.username, ''), r.pipeline_id::text, COALESCE(sc.name, ''), r.action, r.target, r.target_kind, r.target_mrn,
@@ -197,8 +213,7 @@ func (s *Service) holds(ctx context.Context, q Queryer, r *StandingRule, p *Prop
 
 // runInAdvance runs a saved change somebody approved in advance and reports whether it did. When it cannot tell, a person is asked.
 func (s *Service) runInAdvance(ctx context.Context, p *Proposal, sa *servedTool) bool {
-	// The runner compares the target with the plugin's own words, so one Marmot had to clean would only be refused
-	if !p.exactTarget || inAdvance(p, sa) != nil {
+	if inAdvance(p, sa) != nil {
 		return false
 	}
 	now, run := s.now().UTC(), false
@@ -282,10 +297,14 @@ func (s *Service) signedInAdvance(ctx context.Context, p *Proposal, sa *servedTo
 }
 
 // setAllow saves that who, approving p, need not be asked again. It takes the place of what they said about the same before.
-func setAllow(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, now time.Time) (Entry, error) {
+func setAllow(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, now time.Time) ([]Entry, error) {
 	on, err := runsOn(ctx, tx, p)
 	if err != nil {
-		return Entry{}, err
+		return nil, err
+	}
+	// One at a time for each person, so two presses at once leave one rule
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('action_rule:' || $1, 0))`, who.userID); err != nil {
+		return nil, fmt.Errorf("taking a person's lock: %w", err)
 	}
 	at := now.Truncate(time.Second)
 	until, signedIn := at.Add(standingFor), who.signInOnRecord()
@@ -293,15 +312,24 @@ func setAllow(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who P
 		Mode: ModeAllow, Says: standingSentence(p, sa, until), SetBy: ApproverRef{Type: ApproverUser, ID: who.userID}, PipelineID: p.PipelineID, Tool: p.Action, Target: p.Target, TargetMRN: p.TargetMRN,
 		targetKind: p.TargetKind, toolVersion: sa.spec.Version, toolDigest: toolDigest(sa), runsOn: on, authenticatedAt: &signedIn, CreatedAt: at, ExpiresAt: &until,
 	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE action_rules SET revoked_at = $5, revoked_by = $6 WHERE mode = 'allow' AND set_by::text = $1 AND pipeline_id::text = $2 AND action = $3 AND target = $4 AND revoked_at IS NULL`,
-		who.userID, p.PipelineID, p.Action, p.Target, now, cleanLine(who.subject(), 255)); err != nil {
-		return Entry{}, fmt.Errorf("replacing a rule: %w", err)
+	rows, err := tx.Query(ctx, `
+		UPDATE action_rules SET revoked_at = $5, revoked_by = $6 WHERE mode = 'allow' AND set_by::text = $1 AND pipeline_id::text = $2 AND action = $3 AND target = $4 AND revoked_at IS NULL RETURNING id::text`,
+		who.userID, p.PipelineID, p.Action, p.Target, now, cleanLine(who.subject(), 255))
+	if err != nil {
+		return nil, fmt.Errorf("replacing a rule: %w", err)
+	}
+	replaced, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("replacing a rule: %w", err)
 	}
 	if err := insertRule(ctx, tx, r); err != nil {
-		return Entry{}, err
+		return nil, err
 	}
-	return p.entry(EventRuleSet, who.subject(), r.detail()), nil
+	var out []Entry
+	for _, id := range replaced {
+		out = append(out, p.entry(EventRuleRevoked, who.subject(), map[string]any{"rule_id": id, "reason": "replaced by " + r.ID}))
+	}
+	return append(out, p.entry(EventRuleSet, who.subject(), r.detail())), nil
 }
 
 func insertRule(ctx context.Context, tx pgx.Tx, r *StandingRule) error {
@@ -339,8 +367,12 @@ func (s *Service) Deny(ctx context.Context, who Person, pipelineID, tool, target
 	}
 	if tool != "" {
 		// A deny for a tool that is not there would protect nothing
-		if _, err := s.lookup(ctx, name, tool); err != nil {
+		sa, err := s.lookup(ctx, name, tool)
+		if err != nil {
 			return nil, err
+		}
+		if sa.spec.ReadOnly() {
+			return nil, refused("%s only reads, and a rule like this stops changes.", tool)
 		}
 	}
 	now := s.now().UTC()
@@ -410,6 +442,9 @@ func (s *Service) StandingRules(ctx context.Context, by auth.Principal) ([]*Stan
 				}
 				seen = ok
 			}
+		}
+		if !by.HasPermission("assets", "view") {
+			r.TargetMRN = ""
 		}
 		if seen && len(out) < maxRules {
 			out = append(out, r)

@@ -310,7 +310,32 @@ func (s *Service) Events(ctx context.Context, by auth.Principal, id string) ([]E
 	if err != nil {
 		return nil, fmt.Errorf("listing action events: %w", err)
 	}
-	return collectEvents(rows)
+	out, err := collectEvents(rows)
+	return shownTo(out, by.HasPermission("assets", "view")), err
+}
+
+// fromCatalog is what an entry holds that was read from the catalog.
+var fromCatalog = []string{"path_evidence", "target_mrn", "for_target"}
+
+// shownTo leaves what the catalog said out of entries for someone who may not view assets.
+func shownTo(es []Event, assets bool) []Event {
+	for i, e := range es {
+		var detail map[string]json.RawMessage
+		if assets || json.Unmarshal(e.Detail, &detail) != nil {
+			continue
+		}
+		n := len(detail)
+		for _, k := range fromCatalog {
+			delete(detail, k)
+		}
+		if len(detail) == n {
+			continue
+		}
+		if data, err := json.Marshal(detail); err == nil {
+			es[i].Detail = data
+		}
+	}
+	return es
 }
 
 // EventsForTask returns a page of what the log holds about one task, newest first, and how many entries there are: at most limit, up to 100, after skipping offset. Whoever may read the task and admins get all of it, with the reads and the refused requests that became no change. Anyone else gets the entries of the changes they may see.
@@ -351,7 +376,7 @@ func (s *Service) EventsForTask(ctx context.Context, by auth.Principal, taskID s
 		return nil, 0, fmt.Errorf("listing action events: %w", err)
 	}
 	out, err := collectEvents(rows)
-	return out, total, err
+	return shownTo(out, v.assets), total, err
 }
 
 const eventColumns = `e.seq, COALESCE(e.proposal_id::text, ''), COALESCE(e.task_id::text, ''), e.kind, e.actor, e.body, e.hash, e.created_at`

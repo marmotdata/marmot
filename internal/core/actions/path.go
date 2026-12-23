@@ -31,7 +31,7 @@ const FromCatalog = "catalog"
 type Evidence struct {
 	From string `json:"from" enums:"catalog"`
 	Says string `json:"says"`
-	// About is the MRN of the asset it is about, and Ref that of the asset that manages it, when the catalog has one.
+	// About is the MRN of the asset it is about, empty when several fit the target, and Ref that of the asset that manages it, when the catalog has one.
 	About string `json:"about"`
 	Ref   string `json:"ref,omitempty"`
 }
@@ -39,18 +39,27 @@ type Evidence struct {
 // maxEvidence bounds what is kept of an asset that names more managers than anyone would read.
 const maxEvidence = 10
 
-// ManagedByOther reports whether something other than p's tool defines its target, so the change could be undone. A self-healing one, such as a restart, leaves nothing behind to undo.
+// ManagedByOther reports whether something other than p's tool defines its target, or may, so the change could be undone. A self-healing one, such as a restart, leaves nothing behind to undo.
 func (p *Proposal) ManagedByOther() bool {
-	return p.Reversibility != string(pluginsdk.ReversibilitySelfHealing) && p.TargetMRN != "" &&
+	return p.Reversibility != string(pluginsdk.ReversibilitySelfHealing) &&
 		slices.ContainsFunc(p.PathEvidence, func(e Evidence) bool { return e.About == p.TargetMRN })
 }
+
+// managedReason is why a change that could run by itself waits when ManagedByOther.
+const managedReason = "Something else manages its target, or may"
 
 // findPath fills in p's asset, path and evidence from its plan. It can only raise what p needs.
 func (s *Service) findPath(ctx context.Context, p *Proposal) error {
 	p.Path, p.PathEvidence, p.TargetMRN = PathDirect, []Evidence{}, ""
-	target, err := targetAsset(ctx, s.db, p)
+	if p.ApprovalReason == managedReason {
+		p.ApprovalReason = ""
+	}
+	target, fits, err := targetAsset(ctx, s.db, p)
 	if err != nil {
 		return err
+	}
+	if fits > 1 {
+		p.PathEvidence = append(p.PathEvidence, Evidence{From: FromCatalog, Says: fmt.Sprintf("%d assets in the catalog fit this target, so Marmot cannot tell what manages it", fits)})
 	}
 	if target != nil {
 		p.TargetMRN = target.mrn
@@ -65,7 +74,7 @@ func (s *Service) findPath(ctx context.Context, p *Proposal) error {
 	}
 	if p.ManagedByOther() && p.approvalsFloor == 0 {
 		p.approvalsFloor = 1
-		p.ApprovalReason = cmp.Or(p.ApprovalReason, "Something else manages its target")
+		p.ApprovalReason = cmp.Or(p.ApprovalReason, managedReason)
 	}
 	return nil
 }
@@ -87,10 +96,23 @@ func (s *Service) throughSource(ctx context.Context, p *Proposal) error {
 	if len(repositories) == 0 {
 		return nil
 	}
-	if !slices.ContainsFunc(repositories, func(r string) bool { return strings.EqualFold(r, targetRepository(p.Target)) }) {
-		return &pathRefusal{Refusal{Message: fmt.Sprintf("Nothing was changed: %s is defined in %s, and this is a change to %s.", cleanLine(asset.name, 255), listed(repositories), cleanLine(p.Target, 255))}}
+	mine, err := s.targetsRepository(ctx, p)
+	if err != nil {
+		return err
 	}
-	p.Path = PathSource
+	unsure := false
+	for _, r := range repositories {
+		switch same := strings.EqualFold(r.path, mine.path); {
+		case same && r.host != "" && strings.EqualFold(r.host, mine.host):
+			p.Path = PathSource
+			return nil
+		case same && (r.host == "" || mine.host == ""):
+			unsure = true
+		}
+	}
+	if !unsure {
+		return &pathRefusal{Refusal{Message: fmt.Sprintf("Nothing was changed: %s is defined in %s, and this is a change to %s.", cleanLine(asset.name, 255), namesOf(repositories), cleanLine(p.Target, 255))}}
+	}
 	return nil
 }
 
@@ -123,36 +145,55 @@ func assetByMRN(ctx context.Context, q Queryer, mrn string) (*catalogued, error)
 	return nil, fmt.Errorf("reading an asset: %w", err)
 }
 
-// targetAsset is the asset p's plan is about, or nil when that cannot be told: the one asset p's own pipeline catalogs with the target's type and name. Plugin SDK v0.1.4 has no field for a target's MRN, and a guess between two assets is none.
-func targetAsset(ctx context.Context, q Queryer, p *Proposal) (*catalogued, error) {
-	names := []string{p.Target}
+// targetsRepository is the repository p's plan is about, with its host where p's own pipeline catalogs it with an address.
+func (s *Service) targetsRepository(ctx context.Context, p *Proposal) (repository, error) {
+	out := repository{path: targetRepository(p.Target)}
+	rows, err := s.db.Query(ctx, `
+		SELECT DISTINCT COALESCE(a.metadata->>'url', a.metadata->>'web_url', '') FROM asset_schedules l JOIN assets a ON a.id = l.asset_id
+		WHERE l.schedule_id::text = $1 AND NOT a.is_stub AND LOWER(a.type) = 'repository' AND LOWER(a.name) = LOWER($2) LIMIT 2`, p.PipelineID, out.path)
+	if err != nil {
+		return out, fmt.Errorf("looking for a change's repository: %w", err)
+	}
+	urls, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return out, fmt.Errorf("looking for a change's repository: %w", err)
+	}
+	if len(urls) == 1 {
+		out.host = repositoryOf(urls[0]).host
+	}
+	return out, nil
+}
+
+// targetAsset is the asset p's plan is about and how many fit, nil unless one does: the asset p's own pipeline catalogs with the target's type and name. Plugin SDK v0.1.4 has no field for a target's MRN, and a guess between two assets is none.
+func targetAsset(ctx context.Context, q Queryer, p *Proposal) (*catalogued, int, error) {
+	name := p.Target
 	// Most plugins write the kind before the name, as in deployment/payments/api
 	if first, rest, ok := strings.Cut(p.Target, "/"); ok && rest != "" && suits(p.TargetKind, first) {
-		names = []string{rest}
+		name = rest
 	}
-	if names[0] == "" || p.TargetKind == "" {
-		return nil, nil //nolint:nilnil // not known is an answer
+	if name == "" || p.TargetKind == "" {
+		return nil, 0, nil
 	}
 	// A pipeline that is told its cluster's name puts it before every name
 	rows, err := q.Query(ctx, `
 		SELECT a.mrn, a.name, a.type, a.metadata FROM asset_schedules l JOIN assets a ON a.id = l.asset_id
-		WHERE l.schedule_id::text = $1 AND NOT a.is_stub AND (a.name = $2 OR right(a.name, length($2) + 1) = '/' || $2) ORDER BY a.mrn`, p.PipelineID, names[0])
+		WHERE l.schedule_id::text = $1 AND NOT a.is_stub AND (a.name = $2 OR right(a.name, length($2) + 1) = '/' || $2) ORDER BY a.mrn`, p.PipelineID, name)
 	if err != nil {
-		return nil, fmt.Errorf("looking for a change's target: %w", err)
+		return nil, 0, fmt.Errorf("looking for a change's target: %w", err)
 	}
 	found, err := pgx.CollectRows(rows, scanCatalogued)
 	if err != nil {
-		return nil, fmt.Errorf("looking for a change's target: %w", err)
+		return nil, 0, fmt.Errorf("looking for a change's target: %w", err)
 	}
 	found = slices.DeleteFunc(found, func(a *catalogued) bool { return !suits(p.TargetKind, a.kind) })
 	if len(found) != 1 {
-		return nil, nil //nolint:nilnil // as above
+		return nil, len(found), nil
 	}
-	return found[0], nil
+	return found[0], 1, nil
 }
 
-// managers returns what the catalog says manages a, and the repositories it says define it as owner/name.
-func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidence, repositories []string, err error) {
+// managers returns what the catalog says manages a, and the repositories it says define it.
+func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidence, repositories []repository, err error) {
 	evidence = []Evidence{}
 	add := func(says, ref string) {
 		e := Evidence{From: FromCatalog, Says: cleanLine(says, 500), About: a.mrn, Ref: ref}
@@ -160,8 +201,8 @@ func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidenc
 			evidence = append(evidence, e)
 		}
 	}
-	repository := func(url string) {
-		if r := repositoryOf(url); r != "" && !slices.Contains(repositories, r) {
+	defined := func(url string) {
+		if r := repositoryOf(url); r.path != "" && !slices.Contains(repositories, r) {
 			repositories = append(repositories, r)
 		}
 	}
@@ -169,7 +210,7 @@ func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidenc
 		add(m.says(), "")
 		// It may be a file, as for a compose project
 		if strings.Contains(m.source, "@") || strings.Contains(m.source, "://") {
-			repository(m.source)
+			defined(m.source)
 		}
 	}
 	// What deploys it, and what that is fed from
@@ -187,19 +228,23 @@ func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidenc
 	)
 	if _, err = pgx.ForEachRow(rows, []any{&by.mrn, &by.name, &by.kind, &by.metadata, &fedBy, &fedByType, &from}, func() error {
 		says := fmt.Sprintf("%s %s deploys it", by.kind, by.name)
-		if url := text(by.metadata, "repo_url"); url != "" {
-			says += " from " + noUserInfo(url)
-			if path := text(by.metadata, "path"); path != "" {
-				says += ", folder " + path
-			}
+		var shown []string
+		for _, url := range repoURLs(by.metadata) {
+			shown = append(shown, shownURL(url))
 			if text(by.metadata, "chart") == "" {
-				repository(url)
+				defined(url)
 			}
+		}
+		if len(shown) > 0 {
+			says += " from " + listed(shown)
+		}
+		if path := text(by.metadata, "path"); path != "" {
+			says += ", folder " + path
 		}
 		add(says, by.mrn)
 		// A chart or an image repository feeds it too, and is not where someone would change it
 		if strings.EqualFold(fedByType, "Repository") || strings.EqualFold(fedByType, "GitRepository") {
-			repository(cmp.Or(from, fedBy))
+			defined(cmp.Or(from, fedBy))
 		}
 		by.metadata = nil
 		return nil
@@ -238,7 +283,7 @@ func namedManagers(metadata map[string]any) []manager {
 	if list, ok := metadata["managed_by"].([]any); ok {
 		for _, e := range list {
 			m, _ := e.(map[string]any)
-			out = append(out, manager{by: text(m, "manager"), name: text(m, "name"), namespace: text(m, "namespace"), key: cmp.Or(text(m, "key"), text(m, "evidence")), source: text(m, "source")})
+			out = append(out, manager{by: text(m, "manager"), name: text(m, "name"), namespace: text(m, "namespace"), key: cmp.Or(text(m, "key"), text(m, "evidence")), source: raw(m, "source")})
 		}
 		return out
 	}
@@ -257,34 +302,78 @@ func namedManagers(metadata map[string]any) []manager {
 	return out
 }
 
-func text(m map[string]any, key string) string {
+func raw(m map[string]any, key string) string {
 	s, _ := m[key].(string)
-	return cleanLine(s, 300)
+	return s
 }
 
-// noUserInfo is a URL without the user and password some put in one.
-func noUserInfo(url string) string {
-	scheme, rest, ok := strings.Cut(url, "://")
-	if !ok {
-		return url
+func text(m map[string]any, key string) string { return cleanLine(raw(m, key), 300) }
+
+// repoURLs are the addresses an application is deployed from, one for each of its sources, as they are and not yet fit to show.
+func repoURLs(metadata map[string]any) []string {
+	var out []string
+	if one, _ := metadata["repo_url"].(string); one != "" {
+		return []string{one}
 	}
-	host, path, _ := strings.Cut(rest, "/")
-	return scheme + "://" + host[strings.LastIndex(host, "@")+1:] + "/" + path
+	many, _ := metadata["repo_urls"].([]any)
+	for _, u := range many {
+		if u, _ := u.(string); u != "" {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
-// repositoryOf is a repository's path, such as acme/deploy, from its URL or its name.
-func repositoryOf(url string) string {
-	path := strings.TrimSpace(url)
-	if _, rest, ok := strings.Cut(path, "://"); ok {
-		_, path, _ = strings.Cut(rest, "/")
-	} else if host, rest, ok := strings.Cut(path, ":"); ok && strings.Contains(host, "@") {
-		path = rest
+// repository is where something is defined. host is empty where only the name is known.
+type repository struct{ host, path string }
+
+func namesOf(rs []repository) string {
+	names := make([]string, 0, len(rs))
+	for _, r := range rs {
+		names = append(names, strings.TrimPrefix(cleanLine(r.host+"/"+r.path, 255), "/"))
+	}
+	return listed(names)
+}
+
+// bareURL is an address without its scheme and without what can hold a secret: a user and password, a query and a fragment. A password may hold any character, so everything before the last @ goes.
+func bareURL(url string) (scheme, rest string) {
+	rest = strings.TrimSpace(url)
+	if s, r, ok := strings.Cut(rest, "://"); ok {
+		scheme, rest = s, r
+	}
+	rest = rest[strings.LastIndex(rest, "@")+1:]
+	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	return scheme, rest
+}
+
+func shownURL(url string) string {
+	scheme, rest := bareURL(url)
+	if scheme != "" {
+		rest = scheme + "://" + rest
+	}
+	return cleanLine(rest, 300)
+}
+
+// repositoryOf reads a repository's host and path from its address, such as https://host/acme/deploy.git or git@host:acme/deploy, or its path from its name.
+func repositoryOf(url string) repository {
+	scheme, rest := bareURL(url)
+	host, path := "", rest
+	first, after, _ := strings.Cut(rest, "/")
+	switch name, start, scp := strings.Cut(first, ":"); {
+	case scheme != "":
+		host, path = name, after
+	case scp:
+		host, path = name, strings.TrimSuffix(start+"/"+after, "/")
+	case strings.Contains(url, "@") || strings.Contains(first, "."):
+		host, path = first, after
 	}
 	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
 	if !strings.Contains(path, "/") {
-		return ""
+		return repository{}
 	}
-	return path
+	return repository{host: cleanLine(host, 255), path: cleanLine(path, 300)}
 }
 
 // targetRepository is the repository a target such as acme/deploy:main or acme/deploy#12 is in.

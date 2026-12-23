@@ -163,6 +163,8 @@ func TestAChangeForAnotherAssetGoesToTheRepositoryThatDefinesIt(t *testing.T) {
 	assert.Equal(t, EventPathRefused, kind)
 
 	h.pullRequests("Acme/Deploy")
+	assert.Equal(t, PathDirect, h.propose(req).Path, "without knowing which host it is on, it is not said to be the one")
+	h.catalog("Repository", "acme/deploy", map[string]any{"url": "https://github.com/acme/deploy"}, true)
 	p := h.propose(req)
 	assert.Equal(t, PathSource, p.Path)
 	assert.Equal(t, api, p.ForTarget)
@@ -205,9 +207,9 @@ func TestAnApprovalIsForThePathThatWasShown(t *testing.T) {
 }
 
 func TestRepositoriesAreReadFromURLsAndNames(t *testing.T) {
-	for in, want := range map[string]string{
-		"https://github.com/acme/deploy.git": "acme/deploy", "git@github.com:acme/deploy.git": "acme/deploy", "ssh://git@host:22/team/sub/repo": "team/sub/repo",
-		"acme/deploy": "acme/deploy", "deploy": "", "https://github.com/": "", "": "",
+	for in, want := range map[string]repository{
+		"https://github.com/acme/deploy.git": {"github.com", "acme/deploy"}, "git@github.com:acme/deploy.git": {"github.com", "acme/deploy"}, "ssh://git@host:22/team/sub/repo": {"host", "team/sub/repo"},
+		"acme/deploy": {"", "acme/deploy"}, "github.com/acme/deploy": {"github.com", "acme/deploy"}, "deploy": {}, "https://github.com/": {}, "": {},
 	} {
 		assert.Equal(t, want, repositoryOf(in), in)
 	}

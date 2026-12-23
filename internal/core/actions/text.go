@@ -122,6 +122,7 @@ func planOf(p *pluginsdk.ToolPlan) *Plan {
 	if len(safetext.Line(p.Target)) > len(out.Target) {
 		out.Warnings = append(out.Warnings, "The target's name is too long to show in full.")
 	}
+	out.TargetCleaned = p.Target != out.Target || string(p.TargetKind) != out.TargetKind
 	out.Before = shownJSON(p.Before, "before the change", &out.Warnings)
 	out.After = shownJSON(p.After, "after the change", &out.Warnings)
 	return out

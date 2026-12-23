@@ -195,7 +195,7 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 		if err != nil {
 			return false, err
 		}
-		events = append(events, set)
+		events = append(events, set...)
 	}
 	ready := given >= need
 	if ready {

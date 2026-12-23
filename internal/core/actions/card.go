@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -29,7 +30,16 @@ type Card struct {
 type Dependents struct {
 	Count  int         `json:"count"`
 	Assets []CardAsset `json:"assets"`
+	// Unsure is how many more are linked to it in a way that does not say which depends on which.
+	Unsure int `json:"unsure,omitempty"`
 }
+
+// Edges are stored from source to target, and which end depends on the other goes by the type. One that is in none of these is counted as unsure, so that an unknown link is never taken for none.
+var (
+	targetDepends  = []string{"", "AGENT_LOOKUP", "CREATES", "DATA_QUERY", "DEPENDS_ON", "DEPLOYS", "DIRECT", "DLQ", "FEEDS", "PRODUCES", "RUNS", "TRIGGERS", "VIEW_OF"}
+	sourceDepends  = []string{"EXPOSES", "FOREIGN_KEY", "REFERENCES"}
+	neitherDepends = []string{"CONTAINS"}
+)
 
 // CardAsset is an asset a card names.
 type CardAsset struct {
@@ -50,14 +60,24 @@ func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Ca
 		return c, nil
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT mrn, name, COUNT(*) OVER () FROM assets WHERE mrn IN (SELECT target_mrn FROM lineage_edges WHERE source_mrn = $1 AND target_mrn <> $1 AND type <> 'CONTAINS')
-		ORDER BY name, mrn LIMIT $2`, about, maxDependents)
+		WITH linked AS (
+			SELECT target_mrn AS mrn, UPPER(TRIM(type)) = ANY($2) AS depends, UPPER(TRIM(type)) = ANY($3 || $4) AS known FROM lineage_edges WHERE source_mrn = $1
+			UNION ALL SELECT source_mrn, UPPER(TRIM(type)) = ANY($3), UPPER(TRIM(type)) = ANY($2 || $4) FROM lineage_edges WHERE target_mrn = $1),
+		each AS (SELECT a.mrn, a.name, bool_or(l.depends) AS depends, bool_or(NOT l.depends AND NOT l.known) AS unsure FROM linked l JOIN assets a ON a.mrn = l.mrn WHERE a.mrn <> $1 GROUP BY a.mrn, a.name)
+		SELECT mrn, name, COUNT(*) FILTER (WHERE depends) OVER (), COUNT(*) FILTER (WHERE unsure AND NOT depends) OVER (), depends FROM each WHERE depends OR unsure
+		ORDER BY depends DESC, name, mrn LIMIT $5`, about, targetDepends, sourceDepends, neitherDepends, maxDependents)
 	if err != nil {
 		return nil, fmt.Errorf("reading what depends on a change's target: %w", err)
 	}
 	deps := &Dependents{Assets: []CardAsset{}}
-	var a CardAsset
-	if _, err := pgx.ForEachRow(rows, []any{&a.MRN, &a.Name, &deps.Count}, func() error {
+	var (
+		a       CardAsset
+		depends bool
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&a.MRN, &a.Name, &deps.Count, &deps.Unsure, &depends}, func() error {
+		if !depends {
+			return nil
+		}
 		deps.Assets = append(deps.Assets, CardAsset{MRN: a.MRN, Name: cleanLine(a.Name, 255)})
 		return nil
 	}); err != nil {
@@ -88,11 +108,11 @@ func howOf(p *Proposal) string {
 		return "Through " + targetRepository(p.Target) + ", which defines what it is for."
 	case p.Path == "":
 		return ""
-	case p.ManagedByOther():
-		return "Directly, and whatever manages it may undo this."
 	case p.TargetMRN == "":
 		return "Directly. Marmot cannot tell which asset this is, so it does not know what manages it or depends on it."
-	case len(p.PathEvidence) == 0:
+	case p.ManagedByOther():
+		return "Directly, and whatever manages it may undo this."
+	case !slices.ContainsFunc(p.PathEvidence, func(e Evidence) bool { return e.About == p.TargetMRN }):
 		return "Directly. The catalog names nothing that manages it."
 	}
 	return "Directly."
@@ -100,6 +120,12 @@ func howOf(p *Proposal) string {
 
 // undoWords says whether p can be put back, before it runs and after.
 func (s *Service) undoWords(ctx context.Context, p *Proposal) string {
+	if p.OutcomeUnknown {
+		return "Nobody can say whether it ran, so Marmot cannot undo it."
+	}
+	if !isOpen(p.Status) && !slices.Contains([]string{StatusExecuting, StatusSucceeded, StatusUndone}, p.Status) {
+		return "It did not run as planned, so there is nothing for Marmot to undo."
+	}
 	switch pluginsdk.Reversibility(p.Reversibility) {
 	case pluginsdk.ReversibilitySelfHealing:
 		return "Nothing to undo: it recovers by itself."
@@ -140,7 +166,11 @@ func (c *Card) Lines(p *Proposal) []string {
 	}
 	add("How", c.How)
 	for _, e := range p.PathEvidence {
-		add("Known from the catalog", e.Says)
+		if e.About == p.TargetMRN {
+			add("Known from the catalog", e.Says)
+		} else {
+			add("Known from the catalog of "+e.About, e.Says)
+		}
 	}
 	if d := c.Dependents; d != nil {
 		names := make([]string, 0, len(d.Assets)+1)
@@ -150,10 +180,14 @@ func (c *Card) Lines(p *Proposal) []string {
 		if more := d.Count - len(d.Assets); more > 0 {
 			names = append(names, fmt.Sprintf("%d more", more))
 		}
-		if len(names) == 0 {
-			add("Depends on it", "nothing in the catalog")
-		} else {
+		switch {
+		case len(names) > 0:
 			add("Depends on it", listed(names))
+		case d.Unsure == 0:
+			add("Depends on it", "nothing in the catalog")
+		}
+		if d.Unsure > 0 {
+			add("May depend on it", fmt.Sprintf("%d more linked to it in the catalog", d.Unsure))
 		}
 	}
 	if len(c.Owners) > 0 {

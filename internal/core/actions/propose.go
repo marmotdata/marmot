@@ -178,7 +178,6 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 		return nil, nil, hubRefusal("The plan", p, receipt, err)
 	}
 	p.Plan = planOf(planned)
-	p.exactTarget = planned != nil && planned.Target == p.Plan.Target && string(planned.TargetKind) == p.Plan.TargetKind
 	if p.Plan.Precondition == "" {
 		return nil, nil, refused("Nothing was changed: %v.", errNoPrecondition)
 	}
