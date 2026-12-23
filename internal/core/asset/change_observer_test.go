@@ -37,9 +37,10 @@ func TestWhatAnUpdateIsHeardAs(t *testing.T) {
 		"a mention that stays one":             {stub, stub, contributed, []string{FieldTags}, nil},
 		"a mention somebody described by hand": {stub, known, UpdateInput{}, []string{FieldTags}, heard{"created orders"}},
 	} {
-		var got heard
-		(&service{changeObserver: &got}).observeUpdate(t.Context(), tc.was, tc.now, &tc.input, tc.changed)
+		var other, got heard
+		(&service{changeObservers: changeObservers{&other, &got}}).observeUpdate(t.Context(), tc.was, tc.now, &tc.input, tc.changed)
 		assert.Equal(t, tc.want, got, what)
+		assert.Equal(t, tc.want, other, "%s: every observer hears of it", what)
 		(&service{}).observeUpdate(t.Context(), tc.was, tc.now, &tc.input, tc.changed)
 	}
 }

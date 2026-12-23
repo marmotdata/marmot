@@ -29,7 +29,7 @@ type agentEvents interface {
 
 // tellAgents has agents hear of every change to the catalog and every pipeline run that ends on this server, whichever way it came in. Each change is told once, by the server that made it.
 func tellAgents(agents agentEvents, assets asset.Service, teams *team.Service, edges lineage.Service, ingestion runs.Service, schedules *runs.ScheduleService) {
-	assets.SetChangeObserver(agents)
+	assets.AddChangeObserver(agents)
 	edges.SetEdgeObserver(agents)
 	ingestion.SetFinishObserver(agents)
 	schedules.SetFinishObserver(agents)

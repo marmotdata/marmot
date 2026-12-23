@@ -177,7 +177,7 @@ func TestCreateHoldsNothingOfADeletedEntry(t *testing.T) {
 func TestCreateOutlastsACallerWhoHangsUp(t *testing.T) {
 	w := newWorld(t)
 	ctx, hangUp := context.WithCancel(t.Context())
-	w.assets.SetChangeObserver(onCreate(hangUp))
+	w.assets.AddChangeObserver(onCreate(hangUp))
 	_, err := w.notes.Create(ctx, w.alice, decision())
 	require.NoError(t, err)
 	assert.Equal(t, "1 1 1 1 1", w.left())

@@ -260,8 +260,8 @@ type Service interface {
 	AddMembershipObserver(observer MembershipObserver)
 	// SetNotificationObserver registers an observer for asset update notifications.
 	SetNotificationObserver(observer NotificationObserver)
-	// SetChangeObserver registers what hears of every change once it is saved. Call it before anything can change an asset.
-	SetChangeObserver(observer ChangeObserver)
+	// AddChangeObserver registers one more that hears of every change once it is saved. Call it before anything can change an asset.
+	AddChangeObserver(observer ChangeObserver)
 }
 
 // MembershipObserver is notified when assets are created or deleted.
@@ -282,6 +282,27 @@ type ChangeObserver interface {
 	AssetCreated(ctx context.Context, asset *Asset)
 	AssetUpdated(ctx context.Context, asset *Asset, changedFields []string)
 	AssetDeleted(ctx context.Context, asset *Asset)
+}
+
+// changeObservers tells each of its observers in turn.
+type changeObservers []ChangeObserver
+
+func (o changeObservers) AssetCreated(ctx context.Context, asset *Asset) {
+	for _, observer := range o {
+		observer.AssetCreated(ctx, asset)
+	}
+}
+
+func (o changeObservers) AssetUpdated(ctx context.Context, asset *Asset, changedFields []string) {
+	for _, observer := range o {
+		observer.AssetUpdated(ctx, asset, changedFields)
+	}
+}
+
+func (o changeObservers) AssetDeleted(ctx context.Context, asset *Asset) {
+	for _, observer := range o {
+		observer.AssetDeleted(ctx, asset)
+	}
 }
 
 // summaryCache holds cached summary data with TTL
@@ -309,7 +330,7 @@ type service struct {
 	membershipObserver   MembershipObserver
 	membershipObservers  []MembershipObserver
 	notificationObserver NotificationObserver
-	changeObserver       ChangeObserver
+	changeObservers      changeObservers
 	summaryCache         summaryCache
 	metadataFieldsCache  metadataFieldsCache
 }
@@ -368,8 +389,8 @@ func (s *service) SetNotificationObserver(observer NotificationObserver) {
 	s.notificationObserver = observer
 }
 
-func (s *service) SetChangeObserver(observer ChangeObserver) {
-	s.changeObserver = observer
+func (s *service) AddChangeObserver(observer ChangeObserver) {
+	s.changeObservers = append(s.changeObservers, observer)
 }
 
 func (s *service) GetRunHistoryHistogram(ctx context.Context, assetID string, days int) ([]HistogramBucket, error) {
@@ -589,8 +610,8 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 	for _, observer := range s.membershipObservers {
 		observer.OnAssetCreated(ctx, asset)
 	}
-	if s.changeObserver != nil && !asset.IsStub {
-		s.changeObserver.AssetCreated(ctx, asset)
+	if !asset.IsStub {
+		s.changeObservers.AssetCreated(ctx, asset)
 	}
 
 	return asset, nil
@@ -770,20 +791,19 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 // observeUpdate tells the change observer what an update came to.
 func (s *service) observeUpdate(ctx context.Context, was, now *Asset, input *UpdateInput, changedFields []string) {
 	switch {
-	case s.changeObserver == nil:
 	case was.IsStub && !now.IsStub:
-		s.changeObserver.AssetCreated(ctx, now)
+		s.changeObservers.AssetCreated(ctx, now)
 	case !was.IsStub && now.IsStub:
-		s.changeObserver.AssetDeleted(ctx, was)
+		s.changeObservers.AssetDeleted(ctx, was)
 	case now.IsStub:
 	case !input.SkipNotification:
 		if len(changedFields) > 0 {
-			s.changeObserver.AssetUpdated(ctx, now, changedFields)
+			s.changeObservers.AssetUpdated(ctx, now, changedFields)
 		}
 	case input.contributed:
 		// A source reports new values, such as a row count, each time it looks, so metadata alone is no edit. Any other quiet update is part of a write that is observed already.
 		if fields := slices.DeleteFunc(slices.Clone(changedFields), func(f string) bool { return f == FieldMetadata }); len(fields) > 0 {
-			s.changeObserver.AssetUpdated(ctx, now, fields)
+			s.changeObservers.AssetUpdated(ctx, now, fields)
 		}
 	}
 }
@@ -919,8 +939,8 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		}
 		return fmt.Errorf("failed to delete asset: %w", err)
 	}
-	if s.changeObserver != nil && !asset.IsStub {
-		s.changeObserver.AssetDeleted(ctx, asset)
+	if !asset.IsStub {
+		s.changeObservers.AssetDeleted(ctx, asset)
 	}
 
 	log.Info().
@@ -967,8 +987,8 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 		}
 		return fmt.Errorf("failed to delete asset by MRN: %w", err)
 	}
-	if s.changeObserver != nil && !asset.IsStub {
-		s.changeObserver.AssetDeleted(ctx, asset)
+	if !asset.IsStub {
+		s.changeObservers.AssetDeleted(ctx, asset)
 	}
 
 	log.Info().

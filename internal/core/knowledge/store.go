@@ -274,7 +274,9 @@ type Repository interface {
 	Save(ctx context.Context, assetID string, r record) error
 	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
 	ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error)
-	MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string) error
+	FlagStale(ctx context.Context, assetID string, now time.Time) (int, error)
+	Flag(ctx context.Context, assetID, reason string) error
+	MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string, vouched bool) error
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
 	Links(ctx context.Context, assetID, relation, cursor string, limit int) (*LinkPage, error)
 	About(ctx context.Context, assetID string, f AboutFilter) (*AboutPage, error)
@@ -557,6 +559,11 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 				return err
 			}
 		}
+		if rec.kind == "fact" {
+			if err := r.rest(ctx, tx, assetID, rec.event != nil); err != nil {
+				return err
+			}
+		}
 		if rec.rules != nil {
 			if err := saveRules(ctx, tx, assetID, *rec.rules, rec.updatedBy); err != nil {
 				return err
@@ -630,7 +637,7 @@ func saveLinks(ctx context.Context, tx pgx.Tx, assetID string, links []link, by 
 		return fmt.Errorf("adding links: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE knowledge_links l SET field_path = w.field
+		UPDATE knowledge_links l SET field_path = w.field, seen = '{}'
 		FROM unnest($2::text[], $3::text[], $4::text[]) AS w(relation, target_id, field)
 		WHERE l.entry_id = $1 AND l.relation = w.relation AND l.target_id = w.target_id AND l.field_path <> w.field`, assetID, relations, targets, fields); err != nil {
 		return fmt.Errorf("setting the columns of links: %w", err)
@@ -663,19 +670,21 @@ func saveRules(ctx context.Context, tx pgx.Tx, assetID string, rules []RuleInput
 }
 
 // MarkReviewed leaves updated_at of what Marmot suggested alone, since that tells whether it still says what a person confirmed.
-func (r *PostgresRepository) MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string) error {
-	tag, err := r.db.Exec(ctx, `
+func (r *PostgresRepository) MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string, vouched bool) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
 		UPDATE knowledge_entries
 		SET last_reviewed_at = NOW(), last_reviewed_by = $2, review_by = COALESCE($3::date, review_by), review_reason = '',
 		    updated_at = CASE WHEN origin IS NULL THEN NOW() ELSE updated_at END
 		WHERE asset_id = $1`, assetID, by, reviewBy)
-	if err != nil {
-		return fmt.Errorf("marking entry reviewed: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrUnsaved
-	}
-	return nil
+		if err != nil {
+			return fmt.Errorf("marking entry reviewed: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrUnsaved
+		}
+		return r.rest(ctx, tx, assetID, vouched)
+	})
 }
 
 // summaryColumns selects one list row from assets a left-joined to knowledge_entries k.

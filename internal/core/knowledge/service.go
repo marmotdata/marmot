@@ -94,6 +94,10 @@ type Service interface {
 	Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error)
 	// ExpireUnconfirmed retires what Marmot suggested and nobody confirmed in time, and returns how many that were.
 	ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error)
+	// Flag has a fact in force looked at again and says why, which holds it back from models until a person says that it still holds. One that is flagged keeps its first reason.
+	Flag(ctx context.Context, assetID, reason string) error
+	// FlagStale flags the facts about an asset, or about any when assetID is empty, that rest on something that changed: a column they name is gone or has another type, or the asset has another name or left its source.
+	FlagStale(ctx context.Context, assetID string) (int, error)
 	// Noted returns the facts that already say something about the assets, or about none, with those a person retired since a day.
 	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
@@ -363,7 +367,7 @@ func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy
 	if next != nil && *next <= s.now().Format(dateLayout) {
 		return nil, invalid("the next review must be after today")
 	}
-	if err := s.repo.MarkReviewed(ctx, assetID, next, by.Name); err != nil {
+	if err := s.repo.MarkReviewed(ctx, assetID, next, by.Name, by.isPerson(ctx)); err != nil {
 		if errors.Is(err, ErrUnsaved) {
 			return nil, invalid("save the entry with a status before marking it reviewed")
 		}
@@ -471,6 +475,18 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 		s.confirmed(ctx, assetID)
 	}
 	return s.GetSuggested(ctx, assetID)
+}
+
+func (s *service) FlagStale(ctx context.Context, assetID string) (int, error) {
+	return s.repo.FlagStale(ctx, assetID, s.now())
+}
+
+func (s *service) Flag(ctx context.Context, assetID, reason string) error {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > maxNote {
+		return invalid("say in at most %d characters why it has to be looked at", maxNote)
+	}
+	return s.repo.Flag(ctx, assetID, reason)
 }
 
 func (s *service) Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error) {

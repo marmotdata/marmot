@@ -2,13 +2,17 @@ package knowledge
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/core/asset"
 )
 
 // marmot is who an entry's history names for what no person did.
@@ -16,15 +20,25 @@ const marmot = "Marmot"
 
 const upkeepInterval = time.Hour
 
-// Upkeep keeps entries true to what they are about, on one replica at a time.
+// settle is how long upkeep waits for more changes, since a run of a pipeline makes many.
+const settle = 5 * time.Second
+
+// Upkeep keeps entries true to what they are about: hourly on one replica at a time, and soon after an asset changes on the one that hears of it.
 type Upkeep struct {
 	entries Service
 	db      *pgxpool.Pool
 	task    *background.SingletonTask
+	settle  time.Duration
+
+	mu      sync.Mutex
+	changed map[string]bool
+	wake    chan struct{}
+	cancel  context.CancelFunc
+	done    chan struct{}
 }
 
 func NewUpkeep(entries Service, db *pgxpool.Pool) *Upkeep {
-	return &Upkeep{entries: entries, db: db}
+	return &Upkeep{entries: entries, db: db, settle: settle, changed: map[string]bool{}, wake: make(chan struct{}, 1)}
 }
 
 func (u *Upkeep) Start(ctx context.Context) {
@@ -32,12 +46,17 @@ func (u *Upkeep) Start(ctx context.Context) {
 		Name: "knowledge-upkeep", DB: u.db, Interval: upkeepInterval, InitialDelay: 2 * time.Minute, TaskFn: u.run,
 	})
 	u.task.Start(ctx)
+	ctx, u.cancel = context.WithCancel(ctx)
+	u.done = make(chan struct{})
+	go u.follow(ctx)
 }
 
-// Stop ends what Start began.
+// Stop ends what Start began. A change that was not looked at yet is found by the next hourly run.
 func (u *Upkeep) Stop() {
 	if u != nil && u.task != nil {
 		u.task.Stop()
+		u.cancel()
+		<-u.done
 	}
 }
 
@@ -46,7 +65,64 @@ func (u *Upkeep) run(ctx context.Context) error {
 	if n > 0 {
 		log.Info().Int("facts", n).Msg("Retired suggested facts nobody confirmed")
 	}
+	// The hourly run finds what no server heard of, such as a change the release before this one made
+	return errors.Join(err, u.flag(ctx, ""))
+}
+
+func (u *Upkeep) flag(ctx context.Context, assetID string) error {
+	n, err := u.entries.FlagStale(ctx, assetID)
+	if n > 0 {
+		log.Info().Int("facts", n).Msg("Flagged facts about something that changed")
+	}
 	return err
+}
+
+// AssetCreated also hears of an asset that is back in its source.
+func (u *Upkeep) AssetCreated(_ context.Context, a *asset.Asset) { u.note(a.ID) }
+
+func (u *Upkeep) AssetUpdated(_ context.Context, a *asset.Asset, changed []string) {
+	if slices.Contains(changed, asset.FieldSchema) || slices.Contains(changed, asset.FieldName) {
+		u.note(a.ID)
+	}
+}
+
+// AssetDeleted hears of an asset that left its source. The facts about one that is removed are flagged by the database.
+func (u *Upkeep) AssetDeleted(_ context.Context, a *asset.Asset) { u.note(a.ID) }
+
+// note returns at once, since it is called from inside a write.
+func (u *Upkeep) note(assetID string) {
+	u.mu.Lock()
+	u.changed[assetID] = true
+	u.mu.Unlock()
+	select {
+	case u.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (u *Upkeep) follow(ctx context.Context) {
+	defer close(u.done)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-u.wake:
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(u.settle):
+		}
+		u.mu.Lock()
+		changed := u.changed
+		u.changed = map[string]bool{}
+		u.mu.Unlock()
+		for id := range changed {
+			if err := u.flag(ctx, id); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Str("asset_id", id).Msg("Could not tell which facts about a changed asset still hold")
+			}
+		}
+	}
 }
 
 func (s *service) ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error) {

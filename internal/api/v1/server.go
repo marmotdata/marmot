@@ -143,7 +143,7 @@ type Server struct {
 	// Notices for API keys and grants about to expire
 	accessExpiry *accessexpiry.Runner
 
-	// Retires suggested facts nobody confirmed
+	// Retires suggested facts nobody confirmed and flags those about something that changed
 	knowledgeUpkeep *knowledgeService.Upkeep
 
 	// Asset rule membership evaluation
@@ -790,6 +790,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db), knowledgeOptions...)
 	notesSvc := notes.New(assetSvc, knowledgeSvc, docsSvc, teamSvc).WithSuggestions(config.Knowledge.Suggestions.Enabled, config.Knowledge.Suggestions.ConfirmDays)
 	server.knowledgeUpkeep = knowledgeService.NewUpkeep(knowledgeSvc, db)
+	assetSvc.AddChangeObserver(server.knowledgeUpkeep)
 	server.knowledgeUpkeep.Start(context.Background())
 	agentDeps := tasks.Deps{
 		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,
