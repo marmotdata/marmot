@@ -2,6 +2,7 @@ package v1
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,4 +28,13 @@ func TestAQuestionInAChannelWhoseTeamIsEmptyIsNotMetWithSilence(t *testing.T) {
 	s.ask("ada", http.MethodPost, "/teams/"+team.ID+"/chat-destinations", chatops.DestinationInput{ConnectionID: bot.ID, ChannelID: "C2", Answers: true}, nil)
 	s.says("bob", "C2", "who owns orders?")
 	require.Eventually(t, func() bool { return len(s.shown("C2"))+len(s.shown("DBOB")) > 0 }, 10*time.Second, 50*time.Millisecond, "bob is told nothing at all")
+}
+
+// Slack takes no command of an app in a thread, so an answer that says to send one here cannot be in one.
+func TestHowToLinkIsSaidWhereSlackTakesTheCommand(t *testing.T) {
+	s := newSlackServer(t, withSlackBot)
+	s.opened()
+	s.says("bob", "", "hello")
+	m := s.sees("DBOB", "/marmot link")
+	require.False(t, strings.Contains(m.raw, `"thread_ts"`) && !strings.Contains(m.text, "thread"), "said in a thread, where the command does not work: %s", m.text)
 }
