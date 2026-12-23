@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
 	"github.com/marmotdata/marmot/internal/core/discoverlink"
@@ -629,7 +630,12 @@ func (tc *ToolContext) fetch(ctx context.Context, req *mcpsdk.CallToolRequest, i
 		// Several items share the budget, so a batch of ten stays as readable as one.
 		budget = cardBudget * 3 / 2 / len(ids)
 	}
-	for _, ref := range ids {
+	left := assistantBudget
+	for i, ref := range ids {
+		if origin.IsAssistant(ctx) && len(ids) > 1 {
+			// What a short item leaves goes to those after it
+			budget = left / (len(ids) - i)
+		}
 		item, hint, err := tc.fetchOne(ctx, req, strings.TrimSpace(ref), in)
 		switch {
 		case err != nil:
@@ -643,6 +649,7 @@ func (tc *ToolContext) fetch(ctx context.Context, req *mcpsdk.CallToolRequest, i
 			if len([]rune(item.Text)) > budget {
 				item.Text = truncate(item.Text, budget) + fmt.Sprintf("\n[Cut to fit a batch. Fetch %s on its own for all of it.]", item.ID)
 			}
+			left -= len([]rune(item.Text))
 			out.Items = append(out.Items, *item)
 			texts = append(texts, item.Text)
 		}

@@ -23,7 +23,9 @@ import (
 
 // Response budgets keep one answer well under the 10,000-token size Claude Code warns about; longer content says what was left out and how to ask for it.
 const (
-	cardBudget        = 24000
+	cardBudget = 24000
+	// assistantBudget is what a batch takes for Ask Marmot, whose model is given the first 16,000 characters of a result
+	assistantBudget   = 15000
 	docsBudget        = 9000
 	maxSchemaColumns  = 80
 	maxColumnComment  = 300

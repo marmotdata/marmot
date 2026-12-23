@@ -852,12 +852,12 @@ func writeSchema(b *strings.Builder, schema map[string]string) {
 	}
 }
 
-// writeLongMetadata writes the values too long for a line of writeMetadata, and gives back the rest. A table's comment is one: it may say what a row is, so it comes before the schema and a card cut to fit a batch still has it.
+// writeLongMetadata writes the values too long for a line of writeMetadata and the table's comment, however short, and gives back the rest. The comment may say what a row is, so it comes before the pages and the schema, and a card cut to fit a batch still has it.
 func writeLongMetadata(b *strings.Builder, md map[string]interface{}) map[string]interface{} {
 	rest, left := maps.Clone(md), longBudget
 	for _, k := range sortedKeys(md) {
 		s, ok := md[k].(string)
-		if s = truncate(oneLine(s), maxLongMetadata); !ok || len([]rune(s)) <= maxMetadataValue || len([]rune(s)) > left {
+		if s = truncate(oneLine(s), maxLongMetadata); !ok || s == "" || len([]rune(s)) <= maxMetadataValue && !strings.EqualFold(k, "comment") || len([]rune(s)) > left {
 			continue
 		}
 		if left == longBudget {

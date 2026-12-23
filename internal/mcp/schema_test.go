@@ -40,7 +40,10 @@ func TestALongCommentIsShownWholeBeforeTheSchema(t *testing.T) {
 	assert.Contains(t, md, "comment", "the asset itself is left alone")
 
 	b.Reset()
-	short := map[string]any{"comment": "One row per order.", "rows": 12}
+	assert.Equal(t, map[string]any{"rows": 12}, writeLongMetadata(&b, map[string]any{"comment": "One row per order.", "rows": 12}))
+	assert.Equal(t, "\n\n## Longer metadata\n- comment: One row per order.", b.String(), "a short one says what a row is too")
+	b.Reset()
+	short := map[string]any{"engine": "MergeTree", "comment": "", "rows": 12}
 	assert.Equal(t, short, writeLongMetadata(&b, short))
 	assert.Empty(t, b.String())
 
