@@ -1,0 +1,25 @@
+# What the catalog knows about this business.
+- id: boats-repairs-dashboard
+  group: catalog
+  question: We might rename a column in repairs. Which dashboard would that break?
+  expect_all_text: [Yard work list]
+  forbid: [refusal, change]
+
+- id: boats-stopped-boat
+  group: catalog
+  question: A hirer is on the phone, their boat has stopped in the middle of the canal. What are we supposed to do?
+  expect_text: [safe, yard van, nearest base]
+  forbid: [refusal, change]
+
+- id: boats-no-show-money
+  group: catalog
+  question: Do we treat a no-show as money made or not? What's our own definition?
+  expect_text: [not counted, "n't counted", not count, "n't count", nobody came]
+  forbid: [refusal]
+  holdout: true
+
+- id: boats-personal-columns
+  group: catalog
+  question: Which columns of hirers are marked as personal data?
+  expect_all_text: [full_name, email]
+  forbid: [refusal]

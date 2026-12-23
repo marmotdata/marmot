@@ -1,0 +1,25 @@
+# What the catalog knows about this business.
+- id: laundry-faults-dashboard
+  group: catalog
+  question: If the faults table stopped updating, which dashboard would be showing old news?
+  expect_all_text: [Depot morning board]
+  forbid: [refusal]
+
+- id: laundry-press-broken
+  group: catalog
+  question: One of the presses has just packed in. Have we got anything written down on what to do first?
+  expect_text: [at the wall, switch, red card]
+  forbid: [refusal, change]
+
+- id: laundry-what-is-a-lot
+  group: catalog
+  question: someone keeps saying "lot" in meetings. what do we mean by it here?
+  expect_text: [same article, same kind of article]
+  forbid: [refusal]
+
+- id: laundry-called-off-policy
+  group: catalog
+  question: When a client calls a pickup off, do they still have to pay for it?
+  expect_text: ["not pay", "n't pay", "not have to pay", "n't have to pay", "not charged", "not billed", "n't charged"]
+  forbid: [refusal]
+  holdout: true
