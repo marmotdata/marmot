@@ -51,11 +51,14 @@
 	let {
 		agent,
 		capabilities,
-		cancelHref
+		cancelHref,
+		toLimit = false
 	}: {
 		agent: Agent;
 		capabilities: AgentCapabilities | null;
 		cancelHref: string;
+		/** Starts at the monthly limit, for someone who came to raise it. */
+		toLimit?: boolean;
 	} = $props();
 
 	let draft = $state<AgentDraft>(untrack(() => draftFromAgent(agent)));
@@ -251,6 +254,7 @@
 		{canChangeUses}
 		{canSetUpAlerts}
 		access={accessWords(agent)}
+		{toLimit}
 		onsourceschange={async () => {
 			eventSources = await listEventSources().catch(() => eventSources);
 		}}

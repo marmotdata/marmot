@@ -90,6 +90,21 @@ Everyone in the channel sees the results, also people who can't read them in Mar
 
 An agent that starts on a webhook, an alert or a failed pipeline works on text from outside Marmot. The page then says **Posts what it receives to** your channel, and saving the agent allows that. Until you save it that way, the channel gets a title and a link and the agent's owner is told where to read the result. An agent on a schedule posts why your pipelines failed, but one that an event started and that then looks up other failures keeps its result in Marmot.
 
+## Set a monthly limit
+
+To cap what an agent spends on models, open **More settings** when you create or edit it and enter a **Monthly limit** in US dollars. Every model it uses needs a [price](Configure/models.md#how-marmot-estimates-cost).
+
+The agent's page shows what it spent this month. Marmot checks the limit before each call to a model, so a run can stop part-way. Once the limit is spent, no run starts until the next month, in UTC, or until you raise the limit.
+
+## Use more than one model
+
+With several [models connected](Configure/models.md), **More settings** also offers:
+
+- **If the model fails, use**: takes over the run when the agent's model returns an error, can't be reached, runs out of context or keeps writing tool calls that can't be read. A model that is only busy or slow doesn't count as failed.
+- **Model that decides on changes**: takes over when the agent is about to change something. It appears once the agent may change something.
+
+Neither gets [sensitive data that may not go to it](Configure/models.md#choose-where-sensitive-data-may-go).
+
 ## Check that it worked
 
 In Ask Marmot, ask "What did my agents find today?". The agent's own page shows its latest result and when it runs next:

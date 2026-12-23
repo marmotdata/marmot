@@ -1,3 +1,4 @@
+import type { UsageTotal } from '#lib/models/api.ts';
 import { fetchApi } from '#lib/api.ts';
 import type { Asset } from '#lib/assets/types.ts';
 import { listPipelineTools, type Change, type Option } from '#lib/changes/api.ts';
@@ -341,6 +342,19 @@ export interface SwitchOn {
 	title?: string;
 }
 
+/** What an agent's runs used of models in a calendar month, in UTC. */
+export interface AgentMonth extends UsageTotal {
+	/** Such as 2026-12. */
+	month: string;
+	/** When it may run again now that its limit is spent; left out while it is not. */
+	over_until?: string;
+	models: (UsageTotal & {
+		slot: 'run' | 'planning' | 'fallback' | 'sensitive';
+		connection_id: string;
+		name: string;
+	})[];
+}
+
 export interface Agent {
 	id: string;
 	name: string;
@@ -366,6 +380,8 @@ export interface Agent {
 	fallback_model?: string;
 	/** The most its runs may spend on models in a calendar month, in UTC. */
 	monthly_budget_usd?: number;
+	/** What it used this month, only from getAgent and for callers who may read its results. */
+	month?: AgentMonth;
 	/** Who is told when a run finishes; left out, its owner. */
 	reports_to?: ReportsTo;
 	/** Whoever saved it was told that it posts what starts it to its channel. Without it such a result stays in Marmot. */
@@ -533,6 +549,8 @@ export interface ListAgentsParams {
 	sort?: AgentSort;
 	limit?: number;
 	offset?: number;
+	/** Only agents that name this model connection, for any part of their work. */
+	model?: string;
 }
 
 /** Problems: failed or partly done. Changes: proposed a change. */
@@ -825,6 +843,7 @@ export async function listAgents(params: ListAgentsParams = {}): Promise<AgentLi
 	if (params.mine) query.set('mine', 'true');
 	if (params.trigger) query.set('trigger', params.trigger);
 	if (params.state) query.set('state', params.state);
+	if (params.model) query.set('model', params.model);
 	if (params.repeating !== undefined) query.set('repeating', String(params.repeating));
 	if (params.sort) query.set('sort', params.sort);
 	if (params.limit !== undefined) query.set('limit', String(params.limit));

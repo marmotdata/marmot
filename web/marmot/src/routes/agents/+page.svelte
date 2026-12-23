@@ -18,7 +18,13 @@
 		listObservedAgents
 	} from '#lib/agents/api.ts';
 	import type { Asset } from '#lib/assets/types.ts';
-	import { isSwitchedOff, modelGap } from '#lib/agents/models.ts';
+	import {
+		isSwitchedOff,
+		loadModels,
+		modelGap,
+		modelRemoved,
+		noModels
+	} from '#lib/agents/models.ts';
 	import { isActive } from '#lib/agents/format.ts';
 	import {
 		isFiltered,
@@ -65,6 +71,7 @@
 	let loading = $state(true);
 	let error = $state('');
 	let search = $state('');
+	let models = $state(noModels);
 	let pushedSearch: string | undefined;
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -121,6 +128,7 @@
 					mine: query.scope === 'mine',
 					search: searchText || undefined,
 					state: query.state || undefined,
+					model: query.model || undefined,
 					sort: 'attention',
 					limit: PAGE_SIZE,
 					offset: (query.page - 1) * PAGE_SIZE
@@ -157,6 +165,15 @@
 		untrack(() => load(q));
 	});
 
+	// Only a list narrowed to a model says its name
+	$effect(() => {
+		if (q.model && !models.known) loadModels().then((found) => (models = found));
+	});
+	let usedModel = $derived(
+		models.connections.find((c) => c.id === q.model)?.name ??
+			(modelRemoved(models, q.model) ? '' : q.model)
+	);
+
 	// The search box follows the URL when it changes from outside, such as Back, but not the echo of its own typing
 	$effect(() => {
 		const value = q.search;
@@ -178,7 +195,7 @@
 	function clearFilters() {
 		search = '';
 		pushedSearch = '';
-		go({ search: '', state: '' });
+		go({ search: '', state: '', model: '' });
 	}
 
 	onDestroy(() => {
@@ -278,6 +295,11 @@
 							</mm-filter-pill>
 						{/if}
 					{/each}
+					{#if q.model}
+						<mm-filter-pill pressed onmm-change={() => go({ model: '' })}>
+							{usedModel ? m.agents_uses_model({ name: usedModel }) : m.agents_uses_removed_model()}
+						</mm-filter-pill>
+					{/if}
 				</mm-toolbar>
 			{/if}
 

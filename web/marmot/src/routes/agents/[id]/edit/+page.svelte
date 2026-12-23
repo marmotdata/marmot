@@ -75,7 +75,12 @@
 	{:else}
 		{#if gap}<NoModel {gap} />{/if}
 		{#key agent.id}
-			<AgentEditor {agent} {capabilities} cancelHref={detailHref} />
+			<AgentEditor
+				{agent}
+				{capabilities}
+				cancelHref={detailHref}
+				toLimit={page.url.searchParams.has('limit')}
+			/>
 		{/key}
 	{/if}
 </div>

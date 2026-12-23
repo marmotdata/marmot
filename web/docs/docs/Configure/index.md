@@ -245,6 +245,7 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
 | `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
 | `output_price_per_mtok` | US dollars per million output tokens | The list price |
+| `cached_input_price_per_mtok` | US dollars per million input tokens read from the provider's cache. Needs both other prices | The input price |
 | `api_key_env` | Name of the environment variable that holds the API key | - |
 | `api_key_path` | Path to a file that holds the API key | - |
 | `api_key` | The API key itself. Set only one of the three key settings | - |
@@ -255,6 +256,7 @@ These settings choose the default models:
 | --- | --- | --- |
 | `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
+| `models.defaults.planning` | Name of the model that takes over a run when the agent is about to make a change | The agent's model |
 
 These settings control how models are added in Marmot:
 

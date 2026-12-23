@@ -121,11 +121,12 @@ export interface AgentDraft {
 	limits: Record<LimitKey, string>;
 	/** The model connection it runs on; empty is the default for agents. */
 	modelConnectionId: string;
-	/** What the form does not show yet of the models it uses, kept so that saving does not remove it. */
-	kept: Pick<
-		AgentInput,
-		'planning_model_connection_id' | 'fallback_model_connection_id' | 'monthly_budget_usd'
-	>;
+	/** The connection that decides on its changes; empty is the one it runs on. */
+	planningModelId: string;
+	/** The connection that takes over when its model fails; empty is none. */
+	fallbackModelId: string;
+	/** The most it may spend on models in a month, in US dollars, as text. Empty is no limit. */
+	monthlyLimit: string;
 	/** Who is told about each run; null is the agent's owner. */
 	reportsTo: ReportsTo | null;
 	/** Not saved: what the server said has to be switched on first. */
@@ -212,7 +213,9 @@ export function emptyDraft(): AgentDraft {
 		serviceAccountId: '',
 		limits: blankLimits(),
 		modelConnectionId: '',
-		kept: {},
+		planningModelId: '',
+		fallbackModelId: '',
+		monthlyLimit: '',
 		reportsTo: null,
 		needs: []
 	};
@@ -297,11 +300,9 @@ export function draftFromAgent(agent: AgentDefinition): AgentDraft {
 		serviceAccountId: agent.run_as?.type === 'service_account' ? agent.run_as.id : '',
 		limits,
 		modelConnectionId: agent.model_connection_id ?? '',
-		kept: {
-			planning_model_connection_id: agent.planning_model_connection_id,
-			fallback_model_connection_id: agent.fallback_model_connection_id,
-			monthly_budget_usd: agent.monthly_budget_usd
-		},
+		planningModelId: agent.planning_model_connection_id ?? '',
+		fallbackModelId: agent.fallback_model_connection_id ?? '',
+		monthlyLimit: agent.monthly_budget_usd?.toString() ?? '',
 		reportsTo: agent.reports_to ?? null,
 		needs: agent.needs_switching_on ?? []
 	};
@@ -536,6 +537,9 @@ export function validateDraft(
 		errors.serviceAccountId = m.agents_error_service_account_required();
 	}
 
+	if (draft.monthlyLimit.trim() && !(Number(draft.monthlyLimit) >= 0.01))
+		errors.monthlyLimit = m.agents_limit_error();
+
 	for (const key of LIMIT_KEYS) {
 		const text = draft.limits[key].trim();
 		if (!text) continue;
@@ -653,7 +657,9 @@ export function inputFromDraft(draft: AgentDraft): AgentInput {
 		sources: [...draft.sources],
 		limits,
 		...(draft.modelConnectionId ? { model_connection_id: draft.modelConnectionId } : {}),
-		...draft.kept,
+		...(draft.planningModelId ? { planning_model_connection_id: draft.planningModelId } : {}),
+		...(draft.fallbackModelId ? { fallback_model_connection_id: draft.fallbackModelId } : {}),
+		...(draft.monthlyLimit.trim() ? { monthly_budget_usd: Number(draft.monthlyLimit) } : {}),
 		...(draft.reportsTo
 			? { reports_to: { type: draft.reportsTo.type, id: draft.reportsTo.id } }
 			: {}),
@@ -700,6 +706,12 @@ export function draftErrorKey(field: string): string {
 			return 'cooldown';
 		case 'model_connection_id':
 			return 'model';
+		case 'planning_model_connection_id':
+			return 'planningModel';
+		case 'fallback_model_connection_id':
+			return 'fallbackModel';
+		case 'monthly_budget_usd':
+			return 'monthlyLimit';
 		case 'reports_to':
 		case 'reports_to.type':
 		case 'reports_to.id':
@@ -741,6 +753,7 @@ export function partOf(key: string): AgentPart {
 	if (key.startsWith('actions.')) return 'may';
 	if (key === 'reportsTo') return 'results';
 	if (key === 'name' || key === 'model') return key;
+	if (['planningModel', 'fallbackModel', 'monthlyLimit'].includes(key)) return 'model';
 	return 'when';
 }
 

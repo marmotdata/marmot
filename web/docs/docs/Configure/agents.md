@@ -54,7 +54,7 @@ How often agents run matters as much as how large each run is: one that runs eve
 
 ### Set a monthly limit
 
-By default, agents have no limit for the month. To set one for all agents together, choose the number of tokens and restart Marmot:
+An agent can have a [monthly limit in US dollars](../create-an-agent.md#set-a-monthly-limit) of its own. To limit all agents together, choose the number of tokens and restart Marmot:
 
 ```yaml
 agents:

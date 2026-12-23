@@ -395,7 +395,7 @@ marmot models defaults set --chat "Local GPU"
 | `--clear-key` | `edit` | Remove the stored key. |
 | `--test` | `add`, `edit` | Test the connection first and save only if it works. |
 | `--force` | `add`, `edit` | With `--test`, save even if the test fails. |
-| `--chat`, `--agents` | `defaults set` | Name or ID of the default model. An empty value chooses none. |
+| `--chat`, `--agents`, `--planning` | `defaults set` | Name or ID of the default model. An empty value chooses none. |
 | `--yes`, `-y` | `delete` | Skip the confirmation prompt. |
 
 The global `--api-key` flag is your key for Marmot, not the model's. `test` exits with code 1 when the model doesn't answer.

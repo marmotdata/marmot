@@ -75,7 +75,9 @@ export function keepChoices(was: AgentDraft, next: AgentDraft): AgentDraft {
 		tableJob: was.tableJob,
 		tables: was.tables,
 		modelConnectionId: was.modelConnectionId || next.modelConnectionId,
-		kept: was.kept,
+		planningModelId: was.planningModelId,
+		fallbackModelId: was.fallbackModelId,
+		monthlyLimit: was.monthlyLimit,
 		reportsTo: was.reportsTo ?? next.reportsTo,
 		actions: next.actions.map((binding) => {
 			// Approvers the new words name stand; otherwise the change keeps who approved it before

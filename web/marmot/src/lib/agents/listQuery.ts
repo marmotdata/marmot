@@ -11,6 +11,8 @@ export interface AgentsListQuery {
 	scope: AgentsScope;
 	/** Empty is any state. */
 	state: AgentStateFilter | '';
+	/** Only agents that name this model connection; empty is any. */
+	model: string;
 	page: number;
 }
 
@@ -23,6 +25,7 @@ export function parseAgentsQuery(params: Pick<URLSearchParams, 'get'>): AgentsLi
 		search: params.get('q') ?? '',
 		scope: params.get('scope') === 'mine' ? 'mine' : 'all',
 		state: STATES.find((s) => s === state) ?? '',
+		model: params.get('model') ?? '',
 		page: Number.isFinite(page) && page > 1 ? page : 1
 	};
 }
@@ -33,16 +36,17 @@ export function agentsQueryString(query: AgentsListQuery): string {
 	if (query.search.trim()) params.set('q', query.search.trim());
 	if (query.scope === 'mine') params.set('scope', 'mine');
 	if (query.state) params.set('state', query.state);
+	if (query.model) params.set('model', query.model);
 	if (query.page > 1) params.set('page', String(query.page));
 	return params.toString();
 }
 
-/** Whether a search or a state narrows the list. */
+/** Whether a search, a state or a model narrows the list. */
 export function isFiltered(query: AgentsListQuery): boolean {
-	return !!query.search.trim() || !!query.state;
+	return !!query.search.trim() || !!query.state || !!query.model;
 }
 
-/** Whether agents that run elsewhere belong in the list: they are nobody's own and have no state Marmot knows. */
+/** Whether agents that run elsewhere belong in the list: they are nobody's own and have no state or model Marmot knows. */
 export function showsObserved(query: AgentsListQuery): boolean {
-	return query.scope === 'all' && !query.state;
+	return query.scope === 'all' && !query.state && !query.model;
 }

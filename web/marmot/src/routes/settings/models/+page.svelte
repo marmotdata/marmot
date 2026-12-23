@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -223,12 +224,16 @@
 	const runsAgents = (c: ModelConnection, d: ModelDefaults) =>
 		c.id === (d.tasks_model_id || d.tasks_in_use_id);
 
-	function usedFor(c: ModelConnection, d: ModelDefaults): string {
+	function usedFor(c: ModelConnection, d: ModelDefaults) {
 		const count = c.agent_count ?? 0;
 		const [chat, agents] = [answersChat(c, d), runsAgents(c, d)];
 		if (agents) return chat ? m.models_used_both() : m.models_used_agents();
-		const some = count ? m.models_agents_count({ count, formatted: formatNumber(count) }) : '';
-		return [chat && m.models_used_chat(), some].filter(Boolean).join(', ');
+		if (!count) return chat ? m.models_used_chat() : '';
+		return html`${chat ? `${m.models_used_chat()}, ` : nothing}<a
+				class="mm-link"
+				href=${resolve(`/agents?model=${encodeURIComponent(c.id)}`)}
+				>${m.models_agents_count({ count, formatted: formatNumber(count) })}</a
+			>`;
 	}
 
 	const show = (c: ModelConnection) =>
@@ -352,7 +357,7 @@
 				key: 'agent_count',
 				header: m.models_col_used_for(),
 				minWidth: 230,
-				value: (c) => usedFor(c, d)
+				render: (c) => usedFor(c, d)
 			},
 			!narrow && {
 				key: 'month',

@@ -32,8 +32,18 @@ registerHooks({
 
 const { ApiError } = await import('../stores/toast.ts');
 const { AgentFieldsError, signedRequestExample } = await import('./api.ts');
-const { draftErrorsFrom, emptyDraft, firstRunIsSafe, inputFromDraft, openForErrors } =
-	await import('./draft.ts');
+const {
+	draftErrorsFrom,
+	draftFromAgent,
+	emptyDraft,
+	firstRunIsSafe,
+	inputFromDraft,
+	openForErrors,
+	validateDraft
+} = await import('./draft.ts');
+const { agentsQueryString, isFiltered, parseAgentsQuery, showsObserved } =
+	await import('./listQuery.ts');
+const { limitReached, modelOfMonth, spentWords } = await import('./month.ts');
 const { isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
 const { costWords } = await import('./cost.ts');
@@ -377,7 +387,7 @@ test('a run the rule on sensitive data or a budget stopped says so in words', as
 	const { outcomeBadge } = await import('./format.ts');
 	const why = (error_code: string) => outcomeBadge({ status: 'failed', error_code }).detail;
 	assert.equal(why('sensitive_data'), 'The model may not receive sensitive data');
-	assert.equal(why('budget_reached'), 'The budget for the month was reached');
+	assert.equal(why('budget_reached'), 'The monthly limit was reached');
 });
 
 test('a run with nothing to report is quiet, and neither a fault nor a result', async () => {
@@ -452,4 +462,97 @@ test('a new agent runs at once only while nobody has to answer for what the run 
 	assert.equal(firstRunIsSafe({ when: 'event', actions: uses(read) }, null), false);
 	// The result would be posted for everyone in the channel
 	assert.equal(firstRunIsSafe({ when: 'manual', actions: uses() }, { type: 'channel' }), false);
+});
+
+test('the monthly limit and the other models are saved as chosen, and left out when empty', () => {
+	const input = inputFromDraft({
+		...emptyDraft(),
+		monthlyLimit: ' 12.50 ',
+		planningModelId: 'p',
+		fallbackModelId: 'f'
+	});
+	assert.equal(input.monthly_budget_usd, 12.5);
+	assert.equal(input.planning_model_connection_id, 'p');
+	assert.equal(input.fallback_model_connection_id, 'f');
+	const again = draftFromAgent({ ...input, trigger: { type: 'manual' } } as unknown as Agent);
+	assert.equal(again.monthlyLimit, '12.5');
+	assert.equal(again.planningModelId, 'p');
+	assert.equal(again.fallbackModelId, 'f');
+
+	const none = inputFromDraft(emptyDraft());
+	for (const field of ['monthly_budget_usd', 'planning_model_connection_id'])
+		assert.ok(!(field in none), field);
+	assert.ok(!('fallback_model_connection_id' in none));
+});
+
+test('a monthly limit that is no amount is refused, and More settings opens on it', () => {
+	for (const monthlyLimit of ['0', '-5', 'ten', '0.001']) {
+		const { monthlyLimit: error } = validateDraft({ ...emptyDraft(), monthlyLimit }, null);
+		assert.ok(error, monthlyLimit);
+	}
+	for (const monthlyLimit of ['', '0.01', '250'])
+		assert.ok(!validateDraft({ ...emptyDraft(), monthlyLimit }, null).monthlyLimit, monthlyLimit);
+	const { errors, rest } = draftErrorsFrom([
+		{ field: 'monthly_budget_usd', message: 'a' },
+		{ field: 'planning_model_connection_id', message: 'b' },
+		{ field: 'fallback_model_connection_id', message: 'c' }
+	]);
+	assert.deepEqual(errors, { monthlyLimit: 'A', planningModel: 'B', fallbackModel: 'C' });
+	assert.deepEqual(rest, []);
+	for (const key of Object.keys(errors))
+		assert.deepEqual(openForErrors({ [key]: 'x' }, []), { steps: [], more: true });
+});
+
+const december = {
+	month: '2026-12',
+	calls: 3,
+	input_tokens: 10,
+	output_tokens: 5,
+	unpriced_tokens: 0,
+	models: []
+};
+
+test('the month says what was spent against the limit, and never 0 for a cost nobody knows', () => {
+	const spent = (month: object, limit?: number) =>
+		spentWords({ month: { ...december, ...month }, monthly_budget_usd: limit } as Agent);
+	assert.equal(spent({ cost_usd: 1.2 }, 5), '$1.20 of $5.00');
+	assert.equal(spent({ calls: 0 }, 5), '$0.00 of $5.00');
+	assert.match(spent({ unpriced_tokens: 15 }, 5), /^Cost unknown.*\$5\.00/);
+	assert.match(spent({ unpriced_tokens: 15 }), /unknown/i);
+	assert.doesNotMatch(spent({ unpriced_tokens: 15 }), /\$0/);
+	assert.match(spent({ cost_usd: 1, unpriced_tokens: 5 }, 5), /at least/i);
+	assert.equal(spentWords({ monthly_budget_usd: 5 } as Agent), '');
+	const used = { ...december, connection_id: 'c', name: 'Claude' };
+	assert.equal(modelOfMonth({ ...used, slot: 'run' }), 'Claude');
+	assert.match(modelOfMonth({ ...used, slot: 'fallback' }), /^Claude, /);
+});
+
+test('an agent whose limit is reached says until when, in UTC, and stops saying so once it is raised', () => {
+	const run = { error_code: 'budget_reached', finished_at: '2026-12-20T10:00:00Z' };
+	const agent = (over: object) =>
+		({
+			month: december,
+			monthly_budget_usd: 5,
+			updated_at: '2026-12-01T00:00:00Z',
+			last_run: run,
+			...over
+		}) as Agent;
+	assert.match(
+		limitReached(agent({ month: { ...december, over_until: '2027-01-01T00:00:00Z' } })),
+		/1 January|January 1/
+	);
+	assert.equal(limitReached(agent({})), 'Monthly limit reached');
+	assert.equal(limitReached(agent({ updated_at: '2026-12-21T00:00:00Z' })), '');
+	assert.equal(limitReached(agent({ monthly_budget_usd: undefined })), '');
+	assert.equal(limitReached(agent({ month: { ...december, month: '2027-01' } })), '');
+	assert.equal(limitReached(agent({ last_run: { ...run, error_code: 'timeout' } })), '');
+});
+
+test('the list of agents can be narrowed to a model, which only agents Marmot runs have', () => {
+	const query = parseAgentsQuery(new URLSearchParams('model=c1&page=2'));
+	assert.equal(query.model, 'c1');
+	assert.equal(agentsQueryString(query), 'model=c1&page=2');
+	assert.ok(isFiltered(query));
+	assert.ok(!showsObserved(query));
+	assert.ok(showsObserved(parseAgentsQuery(new URLSearchParams())));
 });

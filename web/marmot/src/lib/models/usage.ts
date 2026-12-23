@@ -5,7 +5,7 @@ import type { UsageTotal } from './api.ts';
 
 const CENT = 0.01;
 
-const money = (usd: number) =>
+export const money = (usd: number) =>
 	usd.toLocaleString(getLocale(), {
 		style: 'currency',
 		currency: 'USD',

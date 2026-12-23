@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount, tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		errorsIn,
@@ -18,7 +19,7 @@
 	import ReportsToField from './ReportsToField.svelte';
 	import WhenFields from './WhenFields.svelte';
 
-	// An agent before it is saved, as New agent and Edit agent both show it: what wakes it, what it may use, what it may change with who approves that, and whose access it uses. What has a sensible default (who hears about it and its model) sits under More settings.
+	// An agent before it is saved, as New agent and Edit agent both show it: what wakes it, what it may use, what it may change with who approves that, and whose access it uses. What has a sensible default (who hears about it, its models and what it may spend) sits under More settings.
 	let {
 		draft = $bindable(),
 		open = $bindable([]),
@@ -33,6 +34,7 @@
 		canChangeUses,
 		canSetUpAlerts,
 		access,
+		toLimit = false,
 		onsourceschange
 	}: {
 		draft: AgentDraft;
@@ -54,8 +56,20 @@
 		canSetUpAlerts: boolean;
 		/** Whose access the agent uses, in a sentence. */
 		access: string;
+		/** Starts at the monthly limit, for someone who came to raise it. */
+		toLimit?: boolean;
 		onsourceschange: () => void | Promise<void>;
 	} = $props();
+
+	let several = $derived(models.connections.length > 1);
+	let limitField = $state<HTMLElement>();
+
+	onMount(async () => {
+		if (!toLimit) return;
+		more = true;
+		await tick();
+		limitField?.focus();
+	});
 
 	let fromAlert = $derived(alertStarted(draft));
 	let posts = $derived(postsReceived(triggerFromDraft(draft), draft.reportsTo));
@@ -116,6 +130,37 @@
 				defaultName={defaultModel}
 				error={errors.model}
 			/>
+			{#if several || draft.fallbackModelId}
+				<ModelField
+					bind:value={draft.fallbackModelId}
+					{models}
+					label={m.agents_fallback_model_label()}
+					none={m.agents_fallback_model_none()}
+					without={draft.modelConnectionId || models.defaultId}
+					error={errors.fallbackModel}
+				/>
+			{/if}
+			{#if (several && draft.actions.some((b) => b.risk > 0)) || draft.planningModelId}
+				<ModelField
+					bind:value={draft.planningModelId}
+					{models}
+					label={m.agents_planning_model_label()}
+					none={m.agents_planning_model_same()}
+					error={errors.planningModel}
+				/>
+			{/if}
+			<mm-number-field
+				bind:this={limitField}
+				label={m.agents_limit_label()}
+				help={m.agents_limit_help()}
+				unit={m.agents_limit_unit()}
+				min={0}
+				no-steppers
+				value={draft.monthlyLimit}
+				error={errors.monthlyLimit ?? ''}
+				style="inline-size: min(28rem, 100%)"
+				onmm-input={(e: CustomEvent<{ value: string }>) => (draft.monthlyLimit = e.detail.value)}
+			></mm-number-field>
 		</div>
 	</mm-disclosure>
 	{#if posts && draft.reportsTo}

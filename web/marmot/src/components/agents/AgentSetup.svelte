@@ -4,16 +4,21 @@
 	import { draftFromAgent, type DraftBinding } from '#lib/agents/draft.ts';
 	import { reportsToName, triggerSummary } from '#lib/agents/format.ts';
 	import { limitsInWords } from '#lib/agents/limits.ts';
+	import { modelOfMonth, spentWords } from '#lib/agents/month.ts';
 	import { modelLabel, type AgentModels } from '#lib/agents/models.ts';
 	import { accessWords, ownerName } from '#lib/agents/ownership.ts';
 	import { bySource, readLabel, targetWords } from '#lib/agents/review.ts';
 	import { approverNames } from '#lib/agents/tools.ts';
 	import { undoWords } from '#lib/changes/view.ts';
+	import { costWords } from '#lib/models/usage.ts';
 	import type { Agent } from '#lib/agents/api.ts';
 	import ShowMore from './ShowMore.svelte';
 
 	// What an agent does, as it was saved: its instructions, when it runs, what it reads, whose access it uses and every change it may make with who approves it. Who hears about it and its model are said only where somebody chose them.
 	let { agent, models }: { agent: Agent; models: AgentModels } = $props();
+
+	let byModel = $state(false);
+	let spent = $derived(spentWords(agent));
 
 	// Long instructions start clamped to three lines; the button only appears when the clamp hides something
 	let open = $state(false);
@@ -111,6 +116,23 @@
 		{#if agent.model_connection_id}
 			<mm-description term={m.agents_model_label()}>
 				{modelLabel(models, agent.model_connection_id, agent.model)}
+			</mm-description>
+		{/if}
+		{#if spent}
+			<mm-description term={m.agents_month_label()}>
+				{spent}
+				{#if agent.month?.models.length}
+					<ShowMore
+						label={m.agents_month_by_model()}
+						expanded={byModel}
+						onclick={() => (byModel = !byModel)}
+					/>
+				{/if}
+				{#if byModel}
+					{#each agent.month?.models ?? [] as used (`${used.slot}/${used.connection_id}`)}
+						<span class="source">{modelOfMonth(used)}: {costWords(used, true)}</span>
+					{/each}
+				{/if}
 			</mm-description>
 		{/if}
 		{#if limits.length}

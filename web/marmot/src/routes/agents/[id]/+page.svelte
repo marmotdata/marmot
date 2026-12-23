@@ -37,6 +37,7 @@
 	import AskMarmot from '#components/agents/AskMarmot.svelte';
 	import ChangesMade from '#components/agents/ChangesMade.svelte';
 	import SwitchOnNote from '#components/agents/SwitchOnNote.svelte';
+	import { limitReached } from '#lib/agents/month.ts';
 	import { loadModels, modelRemoved, noModels } from '#lib/agents/models.ts';
 
 	// One agent, all of it on this page: how it last went in the header, why it is paused or what it waits for, the changes that wait for approval, what it last found, what it does and may change, what it has changed, then every run. Everything people do to an agent sits in the header, and what a person may do is what the server says.
@@ -101,6 +102,7 @@
 			(modelRemoved(models, agent.model_connection_id) ||
 				(!agent.enabled && agent.last_run?.error_code === 'model_unavailable'))
 	);
+	let limited = $derived(agent ? limitReached(agent) : '');
 	let pausedReason = $derived(
 		agent && !agent.enabled && !switchOn.length ? (agent.disabled_reason ?? '') : ''
 	);
@@ -402,7 +404,7 @@
 					slot="actions"
 					icon="play-arrow"
 					loading={busy === 'run'}
-					disabled={!!busy || !agent.can.run.allowed}
+					disabled={!!busy || !agent.can.run.allowed || !!agent.month?.over_until}
 					onclick={runNow}
 				>
 					{m.agents_run_now()}
@@ -426,6 +428,20 @@
 		{:else if pausedReason}
 			<mm-callout tone="warning" heading={m.agents_paused_heading()}>
 				{pausedReason}
+			</mm-callout>
+		{/if}
+
+		{#if limited}
+			<mm-callout tone="warning" compact heading={limited}>
+				{#if agent.can.change.allowed}
+					<mm-button
+						slot="actions"
+						size="sm"
+						href={`${resolve('/agents/[id]/edit', { id: agent.id })}?limit`}
+					>
+						{m.agents_limit_raise()}
+					</mm-button>
+				{/if}
 			</mm-callout>
 		{/if}
 

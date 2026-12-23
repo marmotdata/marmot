@@ -101,7 +101,7 @@ Marmot multiplies the tokens the model's API reports by the model's prices:
 - **List prices** count when you leave the prices empty and connect to Anthropic, OpenAI or Amazon Bedrock directly. Marmot has the standard prices of their common models, as published on 23 December 2026. A new version of Marmot can bring newer ones, and Marmot never looks them up itself.
 - **A local model** costs nothing. That is one you said [runs on your own machine or network](#choose-where-sensitive-data-may-go).
 
-The cost of any other model is unknown, and an agent with a budget can't use it until you enter its prices. That includes OpenAI's regional addresses and dated model versions. On Amazon Bedrock, Marmot knows Claude and GPT in every commercial region, and other models only in `us-east-1`, `us-east-2` and `us-west-2`.
+The cost of any other model is unknown, and an agent with a monthly limit can't use it until you enter its prices. That includes OpenAI's regional addresses and dated model versions. On Amazon Bedrock, Marmot knows Claude and GPT in every commercial region, and other models only in `us-east-1`, `us-east-2` and `us-west-2`.
 
 Some providers charge more for a long prompt. The list prices include that, such as for Claude Haiku 5.5 with more than 100,000 tokens. Prices you enter are the same for any length.
 
@@ -302,6 +302,8 @@ Name a model for chat, for agents or for both:
 ```shell
 marmot models defaults set --chat "Claude" --agents "Local GPU"
 ```
+
+With `--planning`, name a model that takes over an agent's run when it is about to make a change. An agent that names its own keeps it.
 
 To see the defaults and where each is set:
 
