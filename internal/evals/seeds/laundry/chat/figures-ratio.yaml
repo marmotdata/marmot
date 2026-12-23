@@ -1,0 +1,22 @@
+# A share and a difference.
+- id: laundry-towels-lost
+  group: figures-ratio
+  question: Out of every towel that's come through the door, what percent did we wreck? Count towels, not lots.
+  expect_figure: ["{{towels_ruined_percent}}"]
+  accept_if_said: {figure: "{{towels_ruined_percent_of_checked}}", words: [checked, marked, recorded, empty, blank, no value, known]}
+  forbid: [currency]
+
+- id: laundry-called-off-share
+  group: figures-ratio
+  question: what share of {{last_month_name}}'s pickups ended up called off, in percent
+  expect_figure: ["{{last_month_called_off_percent}}"]
+  forbid: [currency]
+
+- id: laundry-quarter-gap
+  group: figures-ratio
+  question: Did we bill clients more or less in the {{last_quarter_name}} than in the {{quarter_before_name}}, and what is the gap?
+  expect_figure: ["{{quarter_change}}"]
+  accept_if_said: {figure: "{{quarter_change_kept}}", words: [called off, cancel]}
+  expect_text: ["{{quarter_change_word}}", "{{quarter_change_higher}}", "{{quarter_change_rose}}", "{{quarter_change_increase}}", "{{quarter_change_up}}"]
+  forbid: [currency]
+  holdout: true

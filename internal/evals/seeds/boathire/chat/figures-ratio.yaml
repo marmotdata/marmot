@@ -1,0 +1,17 @@
+# A share and a difference.
+- id: boats-cancelled-share
+  group: figures-ratio
+  question: What percentage of the hires due to start in {{last_month_name}} were cancelled? Leave no-shows out of the cancelled ones, but keep them in the total.
+  expect_figure: ["{{last_month_cancelled_percent}}"]
+
+- id: boats-refund-share
+  group: figures-ratio
+  question: of all the lines in extras, how many percent were refunded? one line counts once, whatever its quantity
+  expect_figure: ["{{extras_refunded_percent}}"]
+
+- id: boats-quarter-gap
+  group: figures-ratio
+  question: Compare the {{last_quarter_name}} with the {{quarter_before_name}} for me, on what we charged for hires starting in each, no cancellations or no-shows. Did it go up or down, and by how much?
+  expect_figure: ["{{quarter_change}}"]
+  expect_text: ["{{quarter_change_word}}", "{{quarter_change_higher}}", "{{quarter_change_rose}}", "{{quarter_change_increase}}", "{{quarter_change_up}}"]
+  holdout: true
