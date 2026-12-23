@@ -45,7 +45,7 @@ func NewHandler(deps Deps, userService user.Service, authService auth.Service, c
 
 type middleware = func(http.HandlerFunc) http.HandlerFunc
 
-// Routes lists the endpoints. What calls a platform is rate limited, since platforms limit the bot as a whole. The channels of a bot can be private ones, so their names go to whoever manages chat, or the channels of the team in the path.
+// Routes lists the endpoints. What calls a platform is rate limited, since platforms limit the bot as a whole. The channels of a bot can be private ones, so their names go to whoever manages chat, or the channels of the team in the path. Those a team chose are for everyone in it.
 func (h *Handler) Routes() []common.Route {
 	signIn := common.WithAuth(h.userService, h.authService, h.config)
 	route := func(method, path string, handler http.HandlerFunc, checks ...middleware) common.Route {
@@ -79,9 +79,9 @@ func (h *Handler) Routes() []common.Route {
 
 		route(http.MethodGet, "/teams/{id}/chat-workspaces", h.teamWorkspaces, teams, h.managesTeam),
 		route(http.MethodGet, "/teams/{id}/chat-channels", h.teamChannels, teams, h.managesTeam, lists),
-		route(http.MethodGet, "/teams/{id}/chat-destinations", h.listDestinations, teams, h.managesTeam),
+		route(http.MethodGet, "/teams/{id}/chat-destinations", h.listDestinations, teams, h.readsTeam),
 		route(http.MethodPost, "/teams/{id}/chat-destinations", h.createDestination, teams, h.managesTeam, calls),
-		route(http.MethodGet, "/teams/{id}/chat-destinations/{destinationId}", h.getDestination, teams, h.managesTeam),
+		route(http.MethodGet, "/teams/{id}/chat-destinations/{destinationId}", h.getDestination, teams, h.readsTeam),
 		route(http.MethodPut, "/teams/{id}/chat-destinations/{destinationId}", h.updateDestination, teams, h.managesTeam),
 		route(http.MethodDelete, "/teams/{id}/chat-destinations/{destinationId}", h.deleteDestination, teams, h.managesTeam),
 		route(http.MethodPost, "/teams/{id}/chat-destinations/{destinationId}/test", h.testDestination, teams, h.managesTeam, calls),
@@ -101,6 +101,15 @@ func (h *Handler) linkOrManage(next http.HandlerFunc) http.HandlerFunc {
 
 // managesTeam lets through whoever may choose the channels of the team in the path. Owning the team is not enough for someone who asks in a channel, since those who read the answer do not own it.
 func (h *Handler) managesTeam(next http.HandlerFunc) http.HandlerFunc {
+	return h.teamOnly(h.Service.MayManage, next)
+}
+
+// readsTeam lets through whoever may see which channels the team in the path chose. Someone who asks in a channel is refused here as well.
+func (h *Handler) readsTeam(next http.HandlerFunc) http.HandlerFunc {
+	return h.teamOnly(h.Service.MayRead, next)
+}
+
+func (h *Handler) teamOnly(allowed func(context.Context, auth.Principal, string) (bool, error), next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := common.PrincipalFromContext(r.Context())
 		if !ok || p == nil {
@@ -110,7 +119,7 @@ func (h *Handler) managesTeam(next http.HandlerFunc) http.HandlerFunc {
 		may := false
 		if !auth.IsNarrowed(p) {
 			var err error
-			if may, err = h.Service.MayManage(r.Context(), p, r.PathValue("id")); err != nil {
+			if may, err = allowed(r.Context(), p, r.PathValue("id")); err != nil {
 				respond(w, r, err)
 				return
 			}

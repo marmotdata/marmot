@@ -22883,7 +22883,10 @@ paths:
       - chat
   /api/v1/teams/{id}/chat-destinations:
     get:
-      description: List the channels a team chose, for whoever may choose them.
+      description: List the channels a team chose, for whoever may choose them and
+        for everyone in the team. Someone who may not choose them is not told why
+        a message did not arrive, nor, unless they may see agents, what the channel
+        hears of them.
       operationId: listChatDestinations
       parameters:
       - description: Team ID
@@ -23017,7 +23020,10 @@ paths:
       tags:
       - chat
     get:
-      description: Get one of a team's channels.
+      description: Get one of a team's channels, for whoever may choose them and for
+        everyone in the team. Someone who may not choose them is not told why a message
+        did not arrive, nor, unless they may see agents, what the channel hears of
+        them.
       operationId: getChatDestination
       parameters:
       - description: Team ID

@@ -17,8 +17,11 @@ func TestWhoMayChooseATeamsChannels(t *testing.T) {
 	in := DestinationInput{ConnectionID: c.ID, ChannelID: "C1", Events: []string{EventProposal, EventProposal}, Answers: true}
 	_, err := w.svc.CreateDestination(w.ctx, w.as(w.bob), w.team, in)
 	require.ErrorIs(t, err, ErrForbidden, "a member who is not an owner")
-	_, err = w.svc.ListDestinations(w.ctx, w.as(w.bob), w.team)
-	require.ErrorIs(t, err, ErrForbidden)
+	list, err := w.svc.ListDestinations(w.ctx, w.as(w.bob), w.team)
+	require.NoError(t, err, "a member may see which there are")
+	assert.Empty(t, list)
+	_, err = w.svc.ListDestinations(w.ctx, w.as(w.bob), uuid.NewString())
+	require.ErrorIs(t, err, ErrForbidden, "another team")
 	_, err = w.svc.CreateDestination(w.ctx, w.as(w.alice), uuid.NewString(), in)
 	require.ErrorIs(t, err, ErrForbidden, "another team")
 

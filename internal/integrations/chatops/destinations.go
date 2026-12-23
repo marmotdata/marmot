@@ -23,26 +23,60 @@ const (
 
 // MayManage reports whether by may choose teamID's channels: whoever manages chat or teams on the instance, and the team's own owners.
 func (s *Service) MayManage(ctx context.Context, by auth.Principal, teamID string) (bool, error) {
+	manages, _, err := s.standing(ctx, by, teamID)
+	return manages, err
+}
+
+// MayRead reports whether by may see which channels teamID chose: whoever may choose them, and everyone in the team, who may have their agents report there.
+func (s *Service) MayRead(ctx context.Context, by auth.Principal, teamID string) (bool, error) {
+	manages, member, err := s.standing(ctx, by, teamID)
+	return manages || member, err
+}
+
+// standing is whether by may choose teamID's channels, and whether they are in the team. The second is not looked up for someone whose permissions already say the first.
+func (s *Service) standing(ctx context.Context, by auth.Principal, teamID string) (manages, member bool, err error) {
 	if by == nil {
-		return false, nil
+		return false, false, nil
 	}
 	if by.HasPermission("chat", "manage") || by.HasPermission("teams", "manage") {
-		return true, nil
+		return true, false, nil
 	}
 	if by.Type() != auth.PrincipalTypeUser || s.teams == nil {
-		return false, nil
+		return false, false, nil
 	}
 	if _, err := uuid.Parse(teamID); err != nil {
-		return false, nil
+		return false, false, nil
 	}
 	m, err := s.teams.GetMember(ctx, teamID, by.ID())
 	if errors.Is(err, team.ErrMemberNotFound) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("reading who is in the team: %w", err)
+		return false, false, fmt.Errorf("reading who is in the team: %w", err)
 	}
-	return m.Role == team.RoleOwner, nil
+	return m.Role == team.RoleOwner, true, nil
+}
+
+// asSeenBy leaves out of a team's channels what somebody who may read them but not choose them need not know: what is wrong with the bot, and which agents a channel hears of when they may not see agents.
+func (s *Service) asSeenBy(ctx context.Context, by auth.Principal, teamID string, read func() ([]*Destination, error)) ([]*Destination, error) {
+	manages, member, err := s.standing(ctx, by, teamID)
+	if err != nil {
+		return nil, err
+	}
+	if !manages && !member {
+		return nil, ErrForbidden
+	}
+	list, err := read()
+	if err != nil || manages {
+		return list, err
+	}
+	for _, d := range list {
+		d.LastError = nil
+		if !seesAgents(by) {
+			d.Events, d.TaskIDs, d.IncludeResults = []string{}, []string{}, false
+		}
+	}
+	return list, nil
 }
 
 // mayEdit refuses whoever may not choose the team's channels, or asks for more than they may see themselves.
@@ -176,20 +210,21 @@ func (s *Service) UpdateDestination(ctx context.Context, by auth.Principal, team
 	return s.store.updateDestination(ctx, cur)
 }
 
-// GetDestination returns one of a team's channels.
+// GetDestination returns one of a team's channels, to whoever may read them.
 func (s *Service) GetDestination(ctx context.Context, by auth.Principal, teamID, id string) (*Destination, error) {
-	if err := s.mayEdit(ctx, by, teamID, nil); err != nil {
+	list, err := s.asSeenBy(ctx, by, teamID, func() ([]*Destination, error) {
+		d, err := s.store.getDestination(ctx, teamID, id)
+		return []*Destination{d}, err
+	})
+	if err != nil {
 		return nil, err
 	}
-	return s.store.getDestination(ctx, teamID, id)
+	return list[0], nil
 }
 
-// ListDestinations returns a team's channels.
+// ListDestinations returns a team's channels, to whoever may read them.
 func (s *Service) ListDestinations(ctx context.Context, by auth.Principal, teamID string) ([]*Destination, error) {
-	if err := s.mayEdit(ctx, by, teamID, nil); err != nil {
-		return nil, err
-	}
-	return s.store.listDestinations(ctx, teamID)
+	return s.asSeenBy(ctx, by, teamID, func() ([]*Destination, error) { return s.store.listDestinations(ctx, teamID) })
 }
 
 // AllDestinations returns every team's channels, for whoever manages chat.
@@ -215,7 +250,10 @@ func (s *Service) AnswersIn(ctx context.Context, connectionID, channelID string)
 
 // TestDestination posts a test message now and says whether it arrived.
 func (s *Service) TestDestination(ctx context.Context, by auth.Principal, teamID, id string) error {
-	d, err := s.GetDestination(ctx, by, teamID, id)
+	if err := s.mayEdit(ctx, by, teamID, nil); err != nil {
+		return err
+	}
+	d, err := s.store.getDestination(ctx, teamID, id)
 	if err != nil {
 		return err
 	}

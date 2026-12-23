@@ -19659,7 +19659,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "List the channels a team chose, for whoever may choose them.",
+                "description": "List the channels a team chose, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.",
                 "produces": [
                     "application/json"
                 ],
@@ -19805,7 +19805,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Get one of a team's channels.",
+                "description": "Get one of a team's channels, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.",
                 "produces": [
                     "application/json"
                 ],

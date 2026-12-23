@@ -580,7 +580,7 @@ func (h *Handler) teamChannels(w http.ResponseWriter, r *http.Request) {
 
 // listDestinations lists a team's channels
 // @Summary List a team's chat channels
-// @Description List the channels a team chose, for whoever may choose them.
+// @Description List the channels a team chose, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 // @Tags chat
 // @Produce json
 // @Param id path string true "Team ID"
@@ -599,7 +599,7 @@ func (h *Handler) listDestinations(w http.ResponseWriter, r *http.Request) {
 
 // getDestination returns one of a team's channels
 // @Summary Get a team's chat channel
-// @Description Get one of a team's channels.
+// @Description Get one of a team's channels, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 // @Tags chat
 // @Produce json
 // @Param id path string true "Team ID"

@@ -457,13 +457,13 @@ func TestNamesOfPrivateChannelsStayWithWhoChoosesThem(t *testing.T) {
 	require.NoError(t, f.db.QueryRow(t.Context(), `INSERT INTO teams (name, description) VALUES ('Other', '') RETURNING id::text`).Scan(&other))
 
 	paths := func(team string) []string {
-		return []string{"/teams/" + team + "/chat-channels?connection_id=" + c.ID, "/teams/" + team + "/chat-destinations", "/teams/" + team + "/chat-workspaces"}
+		return []string{"/teams/" + team + "/chat-channels?connection_id=" + c.ID, "/teams/" + team + "/chat-workspaces", "/teams/" + team + "/chat-destinations"}
 	}
 	for name, who := range map[string]struct {
 		token string
 		paths []string
 	}{
-		"a member":                  {f.member, append(paths(f.team), "/chat/connections/"+c.ID+"/channels", "/chat/destinations", "/chat/connections")},
+		"a member":                  {f.member, append(paths(f.team)[:2], "/chat/connections/"+c.ID+"/channels", "/chat/destinations", "/chat/connections")},
 		"an owner, of another team": {f.owner, append(paths(other), "/chat/connections/"+c.ID+"/channels", "/chat/destinations", "/chat/connections")},
 	} {
 		for _, path := range who.paths {
@@ -482,6 +482,66 @@ func TestNamesOfPrivateChannelsStayWithWhoChoosesThem(t *testing.T) {
 			assert.Equal(t, status, f.send(r.WithContext(origin.WithAssistant(r.Context())), token).Code, "audience %q: %s", audience, path)
 		}
 	}
+}
+
+// Everyone in a team may have an agent report to its channels, so they are told which there are. Choosing them stays with whoever manages the team.
+func TestEveryoneInATeamReadsItsChannels(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	const agent = "6f1c1c1e-0000-4000-8000-0000000000aa"
+	var id string
+	require.NoError(t, f.db.QueryRow(t.Context(), `INSERT INTO chat_destinations (team_id, provider, connection_id, channel_id, channel_name, events, task_ids, include_results, last_error)
+		VALUES ($1, 'slack', $2, 'C1', 'data', '{task_result}', ARRAY[$3]::uuid[], TRUE, 'the bot was removed') RETURNING id::text`, f.team, c.ID, agent).Scan(&id))
+	base := "/teams/" + f.team + "/chat-destinations"
+	at := base + "/" + id
+	token := func(name, role string) string {
+		u, err := f.users.Create(t.Context(), user.CreateUserInput{Username: name, Name: name, Password: "a-long-password", RoleNames: []string{role}})
+		require.NoError(t, err)
+		f.exec(`UPDATE users SET must_change_password = false WHERE id = $1`, u.ID)
+		out, err := f.auth.GenerateToken(t.Context(), u, nil)
+		require.NoError(t, err)
+		return out
+	}
+	outsider := token("oscar", "user")
+	read := func(as string) Destination {
+		t.Helper()
+		var one Destination
+		var list Destinations
+		f.want(http.StatusOK, as, "GET", at, "", &one)
+		f.want(http.StatusOK, as, "GET", base, "", &list)
+		assert.Equal(t, []Destination{one}, list.Destinations)
+		assert.Equal(t, []string{id, "data", "slack", "Data", "Space one"}, []string{one.ID, one.ChannelName, one.Provider, one.TeamName, one.WorkspaceName})
+		assert.True(t, one.Enabled)
+		return one
+	}
+
+	for _, manager := range []string{f.owner, f.admin} {
+		d := read(manager)
+		require.NotNil(t, d.LastError)
+		assert.Equal(t, "the bot was removed", *d.LastError)
+	}
+	d := read(f.member)
+	assert.Nil(t, d.LastError)
+	assert.Equal(t, []string{"task_result"}, d.Events)
+	assert.Equal(t, []string{agent}, d.TaskIDs)
+	assert.True(t, d.IncludeResults)
+	for _, who := range []string{f.member, outsider} {
+		f.refused(http.StatusForbidden, "not_allowed", who, "POST", base, `{"connection_id":"`+c.ID+`","channel_id":"C2","answers":true}`)
+		f.refused(http.StatusForbidden, "not_allowed", who, "PUT", at, `{"enabled":false}`)
+		f.refused(http.StatusForbidden, "not_allowed", who, "POST", at+"/test", "")
+		f.refused(http.StatusForbidden, "not_allowed", who, "DELETE", at, "")
+	}
+	for _, path := range []string{base, at} {
+		assert.NotContains(t, f.refused(http.StatusForbidden, "not_allowed", outsider, "GET", path, ""), "data")
+	}
+	f.refused(http.StatusNotFound, "not_found", f.member, "GET", base+"/"+agent, "")
+
+	// A member who may not see agents is not told what the channel hears of them
+	f.exec(`DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name = 'user') AND permission_id IN (SELECT id FROM permissions WHERE resource_type = 'tasks')`)
+	d = read(f.member)
+	assert.Empty(t, d.Events)
+	assert.Empty(t, d.TaskIDs)
+	assert.False(t, d.IncludeResults)
 }
 
 func TestAPlatformWithNoListShowsWhereTheBotWasSeen(t *testing.T) {
