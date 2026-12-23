@@ -332,6 +332,22 @@ func TestNoThreadIsReadWhereMarmotDoesNotAnswer(t *testing.T) {
 	assert.Empty(t, k.fake.Requests("/users.info"))
 }
 
+// sharedEvent is an event of a channel another company reads.
+func sharedEvent(id, event string) string {
+	return strings.Replace(slackEvent(id, event), `"team_id":"T1",`, `"team_id":"T1","is_ext_shared_channel":true,`, 1)
+}
+
+func TestNoThreadIsReadWhereAnotherCompanyReads(t *testing.T) {
+	w := newWorld(t, says("Hello."))
+	k := inThread(t, w, "sam: Which table?")
+	k.conn.Send(sharedEvent("x1", `{"type":"app_mention","channel":"C1","user":"UALICE","team":"T1","ts":"1700000200.1","thread_ts":"`+threadRoot+`","text":"<@UBOT> hello"}`))
+	posted := k.fake.WaitRequests(t, "/chat.postMessage", 1)
+	assert.Contains(t, bodyOf(t, posted[0])["text"], "People outside your company")
+	assert.Empty(t, k.fake.Requests("/conversations.replies"))
+	assert.Empty(t, k.fake.Requests("/users.info"))
+	assert.Empty(t, w.model.Turns)
+}
+
 func TestElsewhereOnlyTheMessageRepliedToIsRead(t *testing.T) {
 	w := newWorld(t, says("Hello."), says("Hello."))
 	w.answersIn("C1", "alice")

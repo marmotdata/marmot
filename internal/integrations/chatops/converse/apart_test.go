@@ -313,6 +313,28 @@ func TestAChannelNobodyAnswersForKeepsNoneOfTheChange(t *testing.T) {
 	assert.Contains(t, k.change("DALICE").text, "Every order")
 }
 
+func TestAChangeWhoseChannelIsSharedLaterIsNotApprovedInChat(t *testing.T) {
+	w := asking(t, describes("Every order."))
+	k := inThread(t, w, "bob: orders needs a description")
+	k.tag("alice", "Describe orders")
+	alone := k.change("DALICE")
+	require.Contains(t, alone.buttons, "Approve")
+	k.conn.Send(sharedEvent("x1", `{"type":"app_mention","channel":"C1","user":"UBOB","team":"T1","ts":"1700000200.1","text":"<@UBOT> hello"}`))
+	require.Eventually(t, func() bool {
+		bob := k.screen("DBOB")
+		return len(bob) == 1 && strings.Contains(bob[0].text, "People outside your company")
+	}, 10*time.Second, 10*time.Millisecond)
+
+	assert.Equal(t, pressedLate, k.press("alice", alone.buttons["Approve"], alone))
+	assert.Empty(t, w.api.writes())
+	assert.Equal(t, assistant.ActionPending, w.text(`SELECT status FROM assistant_actions`), "it can still be approved in Marmot")
+	w.exec(`UPDATE assistant_actions SET status = 'done', decided_at = NOW()`)
+	w.svc.catchUp(w.ctx)
+	assert.NotContains(t, k.change("C1").text, "Every order")
+	assert.Contains(t, k.change("C1").text, "Done.")
+	assert.Contains(t, k.change("DALICE").text, "Every order")
+}
+
 func TestAnApprovalHoldsForWhatWasShown(t *testing.T) {
 	w := asking(t, describes("Every order."))
 	w.answersIn("C1", "alice")
