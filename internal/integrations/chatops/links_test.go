@@ -24,7 +24,8 @@ func TestACodeLinksOnceAndIsKeptOnlyAsAHash(t *testing.T) {
 	plain, ok := normaliseCode(code.Code)
 	require.True(t, ok)
 	assert.Zero(t, w.count(`chat_link_codes c WHERE c::text ILIKE '%' || $1 || '%' OR encode(code_sha256, 'escape') LIKE '%' || $1 || '%'`, plain))
-	assert.Equal(t, 1, w.count(`chat_link_codes WHERE code_sha256 = sha256($1)`, []byte(plain)))
+	assert.Equal(t, 1, w.count(`chat_link_codes`))
+	assert.Zero(t, w.count(`chat_link_codes WHERE code_sha256 = sha256($1)`, []byte(plain)), "the hash is keyed")
 
 	assert.Contains(t, w.say(h, "U1", chat.CommandLink, strings.ToLower(code.Code)), "alice")
 	assert.Equal(t, "alice", w.linkedTo("U1"))

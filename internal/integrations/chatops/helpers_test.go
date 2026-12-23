@@ -212,7 +212,7 @@ func newWorld(t *testing.T, more ...chat.Platform) *world {
 }
 
 func (w *world) service(conns *Connections, approve *bool) *Service {
-	s := NewService(Config{RootURL: "https://marmot.example", ApproveFromChat: approve}, Deps{
+	s := NewService(Config{RootURL: "https://marmot.example", ApproveFromChat: approve, CodeKey: []byte("a key of this server")}, Deps{
 		DB: w.db, Conns: conns, Platforms: w.platforms, Users: w.users, Teams: w.teams, Settings: settings.NewPostgresStore(w.db),
 		Agents: w.agents, Changes: w.changes, Audience: w.audience, Notify: w.notify,
 	})

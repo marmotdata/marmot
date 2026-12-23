@@ -25,6 +25,8 @@ type Config struct {
 	Disabled bool
 	// ApproveFromChat is chat.approve_from_chat, nil when the configuration leaves it to the console.
 	ApproveFromChat *bool
+	// CodeKey keys the hashes of link codes. It is empty without an encryption key, and then they are only hashed.
+	CodeKey []byte
 }
 
 // Deps are what the service is built on.
@@ -82,7 +84,7 @@ type Service struct {
 // NewService returns the service. Call Start to listen.
 func NewService(cfg Config, deps Deps) *Service {
 	s := &Service{
-		cfg: cfg, store: &store{db: deps.DB}, conns: deps.Conns, platforms: newPlatforms(deps.Platforms),
+		cfg: cfg, store: &store{db: deps.DB, codeKey: cfg.CodeKey}, conns: deps.Conns, platforms: newPlatforms(deps.Platforms),
 		users: deps.Users, teams: deps.Teams, access: deps.Access, settings: deps.Settings, now: time.Now,
 		agents: deps.Agents, changes: deps.Changes, audience: deps.Audience, notify: deps.Notify,
 		lease: newLease(deps.DB),

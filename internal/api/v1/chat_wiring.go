@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
 
 	chatAPI "github.com/marmotdata/marmot/internal/api/v1/chat"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
@@ -98,7 +99,7 @@ func newChat(cfg *config.Config, deps chatDeps, announcer *converse.Announcer, g
 	if deps.Agents != nil {
 		bots.Agents = deps.Agents
 	}
-	service := chatops.NewService(chatops.Config{RootURL: cfg.Server.RootURL, Disabled: !cfg.Chat.Enabled, ApproveFromChat: cfg.Chat.ApproveFromChat}, bots)
+	service := chatops.NewService(chatops.Config{RootURL: cfg.Server.RootURL, Disabled: !cfg.Chat.Enabled, ApproveFromChat: cfg.Chat.ApproveFromChat, CodeKey: linkCodeKey(deps.Encryptor)}, bots)
 	talk := converse.New(converse.Deps{
 		DB: deps.DB, Bots: service, Assistant: deps.Assistant, Tokens: deps.Tokens, Audience: deps.Audience, Actions: deps.Changes, Users: deps.Users, Claim: service.Claim,
 		Authenticate: func(ctx context.Context, token string) (auth.Principal, auth.Credential, int) {
@@ -124,6 +125,18 @@ func (s *Server) StartChat(bots chatops.ConfigBots) {
 	s.chat.connections.UseConfig(bots)
 	s.assistant.SetChatApprovals(s.chatGate.mayApprove)
 	s.chat.service.Start(context.Background())
+}
+
+// linkCodeKey is the key link codes are hashed with, or nil without an encryption key.
+func linkCodeKey(encryptor *crypto.Encryptor) []byte {
+	if encryptor == nil {
+		return nil
+	}
+	key, err := encryptor.DeriveKey("chat link codes")
+	if err != nil {
+		log.Error().Err(err).Msg("Chat link codes are hashed without a key")
+	}
+	return key
 }
 
 // notifyOf tells one person something in Marmot.

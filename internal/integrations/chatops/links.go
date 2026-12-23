@@ -198,7 +198,7 @@ func (s *Service) link(ctx context.Context, connectionID string, accounts []acco
 	if !ok {
 		return say("That is not a Marmot link code. " + howToLink(actor.Provider))
 	}
-	hash := hashCode(norm)
+	hash := s.store.hashCode(norm)
 	if actor.Provider != chat.ProviderTelegram {
 		return say(s.redeem(ctx, accounts, hash))
 	}

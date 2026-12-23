@@ -2,6 +2,7 @@ package chatops
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -17,7 +18,8 @@ import (
 
 // store keeps destinations, links, link codes and what was taken in, in Postgres.
 type store struct {
-	db *pgxpool.Pool
+	db      *pgxpool.Pool
+	codeKey []byte
 }
 
 const destinationColumns = `id::text, team_id::text, provider, connection_id, channel_id, channel_name,
@@ -284,9 +286,11 @@ func scanLink(row pgx.Row) (*Link, error) {
 	return &l, nil
 }
 
-func hashCode(code string) []byte {
-	sum := sha256.Sum256([]byte(code))
-	return sum[:]
+// hashCode is what a link code is kept as. A code is short, so without the key a copy of the database would give it away.
+func (s *store) hashCode(code string) []byte {
+	mac := hmac.New(sha256.New, s.codeKey)
+	mac.Write([]byte(code))
+	return mac.Sum(nil)
 }
 
 func (s *store) saveCode(ctx context.Context, userID, provider, code string, expires, now time.Time) error {
@@ -295,7 +299,7 @@ func (s *store) saveCode(ctx context.Context, userID, provider, code string, exp
 		if _, err := tx.Exec(ctx, `DELETE FROM chat_link_codes WHERE expires_at < $1 OR (user_id = $2 AND provider = $3)`, now, userID, provider); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO chat_link_codes (code_sha256, user_id, provider, expires_at) VALUES ($1, $2, $3, $4)`, hashCode(code), userID, provider, expires)
+		_, err := tx.Exec(ctx, `INSERT INTO chat_link_codes (code_sha256, user_id, provider, expires_at) VALUES ($1, $2, $3, $4)`, s.hashCode(code), userID, provider, expires)
 		return err
 	})
 	if err != nil {
