@@ -204,6 +204,26 @@ func TestTheServersSecretFilesAreNeverAllowed(t *testing.T) {
 	require.NoError(t, p.CheckPath(filepath.Dir(cert)))
 }
 
+// The system follows a link before the .. after it, so the file opened is not the one the cleaned path names.
+func TestDotDotAfterALinkIsRefused(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	varDir := filepath.Join(root, "var")
+	key := write(t, filepath.Join(varDir, "lib", "encryption.key"))
+	cert := write(t, filepath.Join(varDir, "certs", "ca.pem"))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "run"), 0o750))
+	require.NoError(t, os.Symlink("../run", filepath.Join(varDir, "run")))
+	p := Policy{Allowed: []string{varDir}, Denied: []string{key}}
+
+	value := varDir + "/run/../var/lib/encryption.key"
+	_, err = os.ReadFile(value) //nolint:gosec // G304: this test's own file
+	require.NoError(t, err, "the value names the secret file")
+	require.ErrorIs(t, p.CheckPath(value), ErrNotAllowed)
+	require.ErrorIs(t, p.CheckPath("file://"+value), ErrNotAllowed)
+	require.NoError(t, p.CheckPath(varDir+"/lib/../certs/ca.pem"), "a .. that leads where it says is no fault")
+	require.NoError(t, p.CheckPath(cert))
+}
+
 func TestAGitSourcePathStaysInTheRepository(t *testing.T) {
 	meta := pluginsdk.Meta{ConfigSpec: []pluginsdk.ConfigField{{Name: "git_source", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "path", Type: pluginsdk.FieldTypeString}}}}}
 	assert.Equal(t, []string{"git_source.path"}, refusedFields(t, Policy{}.CheckConfig(meta, map[string]any{"git_source": map[string]any{"path": "docs/../../../etc"}})))

@@ -114,6 +114,9 @@ func (p Policy) CheckPath(value string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotAllowed, err)
 	}
+	if climbs(path) && !sameWithoutCleaning(path, resolved) {
+		return fmt.Errorf("%w: write the path without ..", ErrNotAllowed)
+	}
 	match := ""
 	for _, allowed := range p.Allowed {
 		if strings.TrimSpace(allowed) == "" {
@@ -251,6 +254,19 @@ func resolve(path string) (cleaned, resolved string, err error) {
 		rest = filepath.Join(filepath.Base(dir), rest)
 		dir = parent
 	}
+}
+
+// sameWithoutCleaning reports whether the system, which follows a link before the .. after it, opens the same file as the cleaned path that is checked. A plugin is given the path as written.
+func sameWithoutCleaning(path, resolved string) bool {
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return false
+		}
+		path = wd + string(filepath.Separator) + path
+	}
+	opened, err := filepath.EvalSymlinks(path)
+	return err == nil && opened == resolved
 }
 
 // within reports whether path is dir or inside it.
