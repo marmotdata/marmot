@@ -152,5 +152,5 @@ func TestReadOnlyStatementHoweverItIsWritten(t *testing.T) {
 	for _, s := range []string{"SELECT 1 AS a$$, 2 AS b$$ ; DROP TABLE t", "SELECT 1 /* /* */ ' */ ; DROP TABLE t --'"} {
 		assert.True(t, refused(s), s)
 	}
-	refusesNothingEveryday(t, refused, `SELECT "it's", 'it\'s', $$it's$$, a$$b, v:a.b[0]::STRING, $1 FROM @stage/x // it's one`, "SELECT * FROM t QUALIFY ROW_NUMBER() OVER (ORDER BY a) = 1")
+	refusesNothingEveryday(t, refused, "SELECT /* see /data/*.csv */ 1", `SELECT "it's", 'it\'s', $$it's$$, a$$b, v:a.b[0]::STRING, $1 FROM @stage/x // it's one`, "SELECT * FROM t QUALIFY ROW_NUMBER() OVER (ORDER BY a) = 1")
 }
