@@ -146,6 +146,12 @@ type ClientService interface {
 	// PutIngestionSchedulesIDContext update an ingestion schedule.
 	PutIngestionSchedulesIDContext(ctx context.Context, params *PutIngestionSchedulesIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutIngestionSchedulesIDOK, error)
 
+	// RestoreSourceSuggestion suggest an ignored source again.
+	RestoreSourceSuggestion(params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error)
+
+	// RestoreSourceSuggestionContext suggest an ignored source again.
+	RestoreSourceSuggestionContext(ctx context.Context, params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error)
+
 	SetTransport(transport runtime.ContextualTransport)
 }
 
@@ -1115,6 +1121,73 @@ func (a *Client) PutIngestionSchedulesIDContext(ctx context.Context, params *Put
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putIngestionSchedulesID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// RestoreSourceSuggestion suggests an ignored source again.
+//
+// Undoes ignoring a source, for everyone..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.RestoreSourceSuggestionContext] instead.
+func (a *Client) RestoreSourceSuggestion(params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.RestoreSourceSuggestionContext(ctx, params, authInfo, opts...)
+}
+
+// RestoreSourceSuggestionContext suggests an ignored source again.
+//
+// Undoes ignoring a source, for everyone..
+//
+// Do not use the deprecated [RestoreSourceSuggestionParams.Context] with this method: it would be ignored.
+func (a *Client) RestoreSourceSuggestionContext(ctx context.Context, params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRestoreSourceSuggestionParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "restoreSourceSuggestion",
+		Method:             "POST",
+		PathPattern:        "/api/v1/ingestion/suggestions/{id}/restore",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &RestoreSourceSuggestionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RestoreSourceSuggestionNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for restoreSourceSuggestion: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

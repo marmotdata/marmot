@@ -18153,6 +18153,41 @@ paths:
       summary: Ignore a suggested source
       tags:
       - ingestion
+  /api/v1/ingestion/suggestions/{id}/restore:
+    post:
+      description: Undoes ignoring a source, for everyone.
+      operationId: restoreSourceSuggestion
+      parameters:
+      - description: ID of the suggestion
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Suggest an ignored source again
+      tags:
+      - ingestion
   /api/v1/ingestion/test-connection:
     post:
       consumes:

@@ -9150,6 +9150,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/ingestion/suggestions/{id}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Undoes ignoring a source, for everyone.",
+                "tags": [
+                    "ingestion"
+                ],
+                "summary": "Suggest an ignored source again",
+                "operationId": "restoreSourceSuggestion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID of the suggestion",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/ingestion/test-connection": {
             "post": {
                 "security": [

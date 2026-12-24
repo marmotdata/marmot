@@ -203,6 +203,18 @@ class TestIngestionApi(unittest.IsolatedAsyncioTestCase):
         Update an ingestion schedule
         """
 
+    async def test_restore_source_suggestion(self) -> None:
+        """Test case for restore_source_suggestion
+
+        Suggest an ignored source again
+        """
+
+    def test_restore_source_suggestion_sync(self) -> None:
+        """Test case for restore_source_suggestion (synchronous)
+
+        Suggest an ignored source again
+        """
+
 
 if __name__ == "__main__":
     unittest.main()
