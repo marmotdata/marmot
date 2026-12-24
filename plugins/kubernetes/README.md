@@ -41,7 +41,7 @@ Custom resources need `get` and `list` on their own types. For the `flux` profil
 
 The `resource_not_ready` trigger also needs `watch` on those types. Types the cluster does not serve are skipped quietly.
 
-When the role may not read a kind or a configured namespace, the run reads the rest and ends with a warning that names what is missing. Marmot keeps what earlier runs found there. With `discover_namespaces` off it keeps that kind in every namespace, including objects deleted since. The run fails when nothing can be read.
+When the role may not read a kind or a configured namespace, the run reads the rest and ends with a warning that names what is missing. Marmot keeps what earlier runs found there. With `discover_namespaces` off it keeps that kind in every namespace, including objects deleted since. If you never want to allow the read, turn that kind off, or leave the namespace out with `namespaces` or `exclude_namespaces`, and the next run that reads everything else removes what was kept. The run fails when nothing can be read.
 
 ## Sign in with Marmot's identity
 
