@@ -1013,3 +1013,21 @@
 		<NoAccess thing={m.pipelines_no_access_thing()} />
 	{/if}
 </div>
+
+<style>
+	/* On a narrow screen four names side by side break into single letters, so only the step in hand shows its own. Screen readers still read them all */
+	@media (max-width: 40rem) {
+		mm-step:not([state='current'])::part(label),
+		mm-step:not([state='current'])::part(description) {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+		:global(mm-step[state='current']) {
+			min-width: max-content;
+		}
+	}
+</style>
