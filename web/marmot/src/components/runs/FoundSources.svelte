@@ -12,7 +12,7 @@
 
 	interface Props {
 		search: string;
-		// Which plugins the list below it is narrowed to
+		// Which plugins can be picked now: none before they are loaded, as the form needs them
 		allows: (pluginId: string) => boolean;
 		onconnect: (found: SourceSuggestion) => void;
 		// How many the search leaves, so that the page does not say nothing matches

@@ -72,6 +72,12 @@ What runs on my Docker host, and what shares a network with jellyfin?
 </Step>
 </Steps>
 
+## Connect the databases it finds
+
+After a run, the first step of **Add plugin** starts with the databases, queues and BI tools among the running containers, under **Found, not connected**. Select one to open its settings with the address filled in. **Ignore**, in the row's menu, removes it from the list for everyone. You see the list if you can create pipelines and see assets.
+
+Marmot connects to nothing until you do. It leaves a container out when it is unsure what runs in it or can't reach it: its port isn't published and it shares no network with Marmot, or the port is bound to `127.0.0.1` on a Linux machine where Marmot runs in a container.
+
 ## What the filter lets through
 
 Through the filter Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names, ports and mount paths pass as they are, including any secret in them.

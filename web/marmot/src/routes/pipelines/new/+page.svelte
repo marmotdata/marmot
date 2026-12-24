@@ -792,7 +792,8 @@
 							</div>
 							<FoundSources
 								search={pluginSearch}
-								allows={(id) => !queryOnly || !!plugins.find((p) => p.id === id)?.supports_query}
+								allows={(id) =>
+									plugins.some((p) => p.id === id && (!queryOnly || p.supports_query))}
 								onconnect={startFrom}
 								bind:count={foundCount}
 							/>
