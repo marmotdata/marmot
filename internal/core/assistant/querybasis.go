@@ -8,10 +8,13 @@ import (
 	"unicode/utf8"
 )
 
-// A figure on a card says nothing of what it was counted over, and the answer above it may say something else: "from returned hires" stood over a sum of every hire. So a card says in a sentence what its statement covers, read from the statement alone. It is there only when every condition was read, since half of them would mislead.
+// A figure on a card says nothing of what it was counted over, and the answer above it may say something else: "from returned hires" stood over a sum of every hire. So a card says in a sentence what its statement covers, read from the statement alone. It is there only when every condition was read, those inside its figures too (queryfigures.go), since half of them would mislead.
 
-// maxBasisRunes bounds the sentences; a longer one is left to the SQL.
-const maxBasisRunes = 280
+// maxBasisRunes bounds the sentences, and maxFigureRunes those that go through several figures; longer ones are left to the SQL.
+const (
+	maxBasisRunes  = 280
+	maxFigureRunes = 200
+)
 
 // plainValue is a value that reads as one without quotes around it.
 var plainValue = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}_.-]*$`)
@@ -23,45 +26,40 @@ func (c *QueryCard) basis() string {
 		return ""
 	}
 	s := r.selects[0]
-	if s.nested || s.having || s.partial || len(s.listed) > 0 || len(s.tables) == 0 || !s.where.known() {
+	if s.nested || s.having || s.joinsPartial || len(s.tables) == 0 || !s.where.known() {
 		return ""
 	}
-	tables := make([]string, 0, len(s.tables))
-	for _, t := range s.tables {
-		tables = append(tables, t.short())
-	}
-	if s.where == nil {
-		if s.limited && !s.grouped {
-			return ""
-		}
-		text := "Covers every row of " + tables[0]
-		if len(tables) > 1 {
-			text += " joined to " + andList(tables[1:], "and")
-		}
-		return text + "."
-	}
-	if slices.ContainsFunc(s.where.all(), func(t columnTest) bool { return r.ambiguous(s, t.column) }) {
-		return ""
-	}
-	rest, matches, ok := r.matches(s, s.where)
+	where, figures, ok := r.figures(s)
 	if !ok {
 		return ""
 	}
-	text := "Covers only rows"
-	if len(matches) > 0 {
-		text += " of " + tables[0] + " with " + andList(matches, "and")
-	}
-	if rest != nil {
-		phrases, ok := r.phrases(s, rest)
-		if !ok {
-			return ""
+	text := ""
+	switch rows, ok := r.rows(s, where); {
+	case !ok:
+		return ""
+	case where != nil:
+		text = "Covers only " + rows + "."
+	case s.limited && !s.grouped:
+		return ""
+	case slices.ContainsFunc(figures, func(f ownFigure) bool { return f.rows == nil }):
+		text = "Covers every row of " + s.tables[0].short()
+		if len(s.tables) > 1 {
+			var joined []string
+			for _, t := range s.tables[1:] {
+				joined = append(joined, t.short())
+			}
+			text += " joined to " + andList(joined, "and")
 		}
-		text += " where " + andList(phrases, "and")
+		text += "."
 	}
-	text += "."
+	more, ok := r.figureWords(s, where, figures)
+	if !ok {
+		return ""
+	}
+	text = strings.TrimSpace(text + more)
 	var said []string
-	for _, t := range s.where.always() {
-		if _, _, lost := r.losesBlanks(s, t); lost && !slices.Contains(said, t.column.name) {
+	for _, t := range where.always() {
+		if _, _, lost := r.losesBlanks(s, t, where.all()); lost && !slices.Contains(said, t.column.name) {
 			said = append(said, t.column.name)
 			text += " Rows with no value in " + t.column.name + " are left out."
 		}
@@ -75,10 +73,36 @@ func (c *QueryCard) basis() string {
 			}
 		}
 	}
-	if utf8.RuneCountInString(text) > maxBasisRunes {
+	if n := utf8.RuneCountInString(text); n > maxBasisRunes || more != "" && n > maxFigureRunes {
 		return ""
 	}
 	return text
+}
+
+// rows are the rows a filter keeps, in words, or false when that is not certain.
+func (r *reading) rows(s *sqlSelect, c *condition) (string, bool) {
+	if c == nil {
+		return "rows", true
+	}
+	if !c.known() || slices.ContainsFunc(c.all(), func(t columnTest) bool { return r.ambiguous(s, t.column) }) {
+		return "", false
+	}
+	rest, matches, ok := r.matches(s, c)
+	if !ok {
+		return "", false
+	}
+	text := "rows"
+	if len(matches) > 0 {
+		text += " of " + s.tables[0].short() + " with " + andList(matches, "and")
+	}
+	if rest != nil {
+		phrases, ok := r.phrases(s, rest)
+		if !ok {
+			return "", false
+		}
+		text += " where " + andList(phrases, "and")
+	}
+	return text, true
 }
 
 // matches takes out of a filter its tests of whether a row has a match in a table joined to it with LEFT JOIN, and puts them in words: "client_id has no value" says nothing to a person of clients without a pickup. ok is false when such a table's column is tested in a way that may mean either, a missing match or a missing value.

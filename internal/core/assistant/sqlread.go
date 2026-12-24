@@ -150,6 +150,8 @@ type selectItem struct {
 	countsAll bool
 	// noneIsZero is set for a count or a sum with nothing taken from it, which are 0 when no row was found; not every source gives a sum of none as NULL
 	noneIsZero bool
+	// words are what the statement writes for it, without its alias
+	words []sqlToken
 }
 
 // sqlSelect is one SELECT of a statement.
@@ -170,8 +172,8 @@ type sqlSelect struct {
 	limited, having, distinct bool
 	// nested is set when it reads from a select of its own rather than from tables only
 	nested bool
-	// partial is set when its list or its joins hold conditions this did not read
-	partial bool
+	// partial is set when its list or its joins hold conditions this did not read, and joinsPartial when it is not its list alone
+	partial, joinsPartial bool
 }
 
 // condition is a filter: an AND or OR of others, a NOT of one, a test of one column or something this does not read.
@@ -258,7 +260,7 @@ func readSelects(tokens []sqlToken, out *[]*sqlSelect) {
 	flush := func(end int) {
 		if start >= 0 {
 			s := readSelect(tokens[start+1 : end])
-			s.partial = s.partial || named
+			s.partial, s.joinsPartial = s.partial || named, s.joinsPartial || named
 			*out = append(*out, s)
 		}
 		start = -1
@@ -316,8 +318,9 @@ func readSelect(tokens []sqlToken) *sqlSelect {
 	_, having := parts["having"]
 	_, qualify := parts["qualify"]
 	s.having = having || qualify
-	s.readList(parts["select"])
 	s.readFrom(parts["from"])
+	s.joinsPartial = s.partial
+	s.readList(parts["select"])
 	s.from, s.filter, s.group = parts["from"], parts["where"], parts["group"]
 	if where, ok := parts["where"]; ok {
 		s.where = readCondition(where)
@@ -379,7 +382,7 @@ func holdsCondition(tokens []sqlToken, read [][2]int) bool {
 			return true
 		case name == "nullif":
 			// Over a total, as in sum(a) / nullif(count(*), 0), it only keeps a division from failing
-			if !slices.ContainsFunc(splitAt(tokens[i+2:closing(tokens, i+1)], ",")[0], func(x sqlToken) bool { return x.is("(") }) {
+			if !slices.ContainsFunc(splitAt(tokens[i+2:closing(tokens, i+1)], ",")[0], func(x sqlToken) bool { return overRows[strings.ToLower(x.text)] }) {
 				return true
 			}
 		case strings.Contains(name, "if") && !strings.HasSuffix(name, "if") && !strings.Contains(name, "diff"):
@@ -443,8 +446,15 @@ func (s *sqlSelect) readList(tokens []sqlToken) {
 		if column, rest, ok := readColumn(item); ok && (len(rest) == 0 || rest[0].is("as") || len(rest) == 1 && rest[0].named()) {
 			it.column = &column
 		}
-		if n := len(item); n >= 2 && item[n-1].named() && !item[n-2].is(".", "::") && (item[n-2].kind != tokSymbol || item[n-2].is(")")) {
+		if n := len(item); n >= 2 && item[n-1].named() && !item[n-2].is(".", "::") && (item[n-2].kind != tokSymbol || item[n-2].is(")")) && (!item[n-1].is("end") || item[n-2].is("as", "end")) {
 			it.alias = item[n-1].text
+			item := item[:n-1]
+			if item[n-2].is("as") {
+				item = item[:n-2]
+			}
+			it.words = item
+		} else {
+			it.words = item
 		}
 		if len(item) >= 4 && item[0].is("count") && item[1].is("(") && (item[2].is("*") || item[2].text == "1") && item[3].is(")") && (len(item) == 4 || !item[4].is("over", "filter")) || len(item) >= 3 && item[0].is("count") && item[1].is("(") && item[2].is(")") {
 			it.countsAll = true

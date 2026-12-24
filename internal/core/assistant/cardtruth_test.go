@@ -97,7 +97,7 @@ func TestAConditionInsideAnAggregateIsNotEveryRow(t *testing.T) {
 		"sum(equals(kind, 'Tour'))", "sum(startsWith(kind, 'T'))", "count(nullIf(kind, 'Tour'))", "arrayCount(x -> x = 'a', tags)", "count(*), sum(fee > 5)", "sum(has(tags, 'a'))",
 	} {
 		_, card := readTurnOn(clickhouseTables(), "", ranQuery{"SELECT " + list + " AS n FROM visits", one("n", "12")})
-		if got := card.basis(); got != "" {
+		if got := card.basis(); strings.Contains(got, "every row") || got != "" && !strings.Contains(got, "kind is Tour") {
 			t.Errorf("%s: %q", list, got)
 		}
 	}

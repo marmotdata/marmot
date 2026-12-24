@@ -778,12 +778,12 @@ func quotedList(values []string) string {
 	return strings.Join(quoted, ", ") + more
 }
 
-// losesBlanks reports whether a test drops rows with no value from a column that has some or may have, and how many when a result counted them.
-func (r *reading) losesBlanks(s *sqlSelect, t columnTest) (blanks string, certain, ok bool) {
+// losesBlanks reports whether a test drops rows with no value from a column that has some or may have, and how many when a result counted them. beside are the tests it stands with, one of which may be on that already.
+func (r *reading) losesBlanks(s *sqlSelect, t columnTest, beside []columnTest) (blanks string, certain, ok bool) {
 	if !t.leavesOut() {
 		return "", false, false
 	}
-	for _, o := range s.tests() {
+	for _, o := range beside {
 		if (o.op == "null" || o.op == "not null") && strings.EqualFold(o.column.name, t.column.name) {
 			return "", false, false
 		}
@@ -804,7 +804,7 @@ func (r *reading) losesBlanks(s *sqlSelect, t columnTest) (blanks string, certai
 
 // blanksLost is the doubt that a filter which leaves some values out loses the rows with no value as well.
 func (r *reading) blanksLost(s *sqlSelect, t columnTest) (doubt, bool) {
-	blanks, certain, ok := r.losesBlanks(s, t)
+	blanks, certain, ok := r.losesBlanks(s, t, s.tests())
 	if !ok {
 		return doubt{}, false
 	}
