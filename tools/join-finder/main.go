@@ -93,7 +93,7 @@ func run(ctx context.Context, dsn string, all bool) error {
 		}
 		if err := out.Encode(map[string]any{
 			"from_table": v.From.Schema + "." + v.From.Name, "from_columns": v.FromColumns, "to_table": v.To.Schema + "." + v.To.Name, "to_columns": v.ToColumns, "standing": standing,
-			"reason": v.Reason, "share": v.Match.Share(), "rows": v.Match.Rows, "values": v.Match.Values, "run": v.Match.Run, "at": v.At.UTC().Format(time.RFC3339),
+			"reason": v.Reason, "awaits_witness": v.AwaitsWitness(), "share": v.Match.Share(), "rows": v.Match.Rows, "values": v.Match.Values, "run": v.Match.Run, "at": v.At.UTC().Format(time.RFC3339),
 		}); err != nil {
 			return err
 		}

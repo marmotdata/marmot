@@ -66,6 +66,8 @@ func read(t *Table) *table {
 		out.columns = append(out.columns, column{Name: c.Name, kind: kindOf(c.Type), words: ws})
 		shared = shared && len(ws) > 1 && ws[0] == out.columns[0].words[0]
 	}
+	// A longer word is a thing of its own: order in order_id, order_score and order_comment
+	shared = shared && len(out.columns[0].words[0]) <= 3
 	if shared {
 		out.tag = out.columns[0].words[0]
 	}
@@ -189,6 +191,11 @@ func (f *finder) twins() map[[2]string]bool {
 	return out
 }
 
+// stale reports whether a table's name says that it is not the one in use.
+func (t *table) stale() bool {
+	return slices.ContainsFunc(t.thing, func(w string) bool { return slices.Contains(staleWords, w) })
+}
+
 // original is the table that t is a copy of: one whose name is t's without some words at an end, and that has the same columns.
 func (f *finder) original(t *table) *table {
 	for _, o := range f.tables {
@@ -217,24 +224,19 @@ func (f *finder) propose(t *table, c column, twins map[[2]string]bool) []*rival 
 		return nil
 	}
 	var out []*rival
-	near := f.naming(c.stem)
-	if slices.Equal(c.stem, []string{"parent"}) {
-		near = append(slices.Clone(near), hit{t, exact})
-	}
-	for _, to := range near {
-		if to.original != nil || twins[[2]string{t.Schema, to.Schema}] {
+	for _, to := range f.naming(c.stem) {
+		if to.original != nil || to.stale() || twins[[2]string{t.Schema, to.Schema}] {
 			continue
 		}
-		keyKind := other
-		if len(to.Key) == 1 {
-			keyKind = typeOf(to.Table, to.Key[0])
-		}
 		for _, k := range to.columns {
-			// Of a table's own names the one of the column's type is meant
-			if to.table == t && k.Name == c.Name || !k.own && !to.isKey(k.Name) || len(to.Key) > 1 && slices.Contains(to.Key, k.Name) || !comparable(c.kind, k.kind) || c.kind != k.kind && c.kind == keyKind {
+			if to.table == t && k.Name == c.Name || !k.own && !to.isKey(k.Name) || len(to.Key) > 1 && slices.Contains(to.Key, k.Name) || !comparable(c.kind, k.kind) {
 				continue
 			}
-			out = append(out, newRival(t, to.table, []string{c.Name}, []string{k.Name}, to.fit))
+			r := newRival(t, to.table, []string{c.Name}, []string{k.Name}, to.fit)
+			if c.kind != k.kind {
+				r.Compare = AsText
+			}
+			out = append(out, r)
 		}
 	}
 	return sorted(out)
@@ -249,32 +251,45 @@ func away(r *rival) int { return len(slices.Compact([]string{r.from.Schema, r.to
 
 func sorted(rs []*rival) []*rival {
 	slices.SortStableFunc(rs, func(a, b *rival) int {
-		if c := cmp.Compare(a.fit, b.fit); c != 0 {
-			return c
-		}
-		return cmp.Compare(away(a), away(b))
+		return cmp.Or(cmp.Compare(a.fit, b.fit), cmp.Compare(away(a), away(b)), cmp.Compare(a.Compare, b.Compare))
 	})
 	return rs
 }
 
-// tested counts the rivals for one column, first whether the other column has one row for each value where no key says so.
+// tested counts the rivals for one column, first whether the other column has one row for each value where no key says so, and after them the copies of their tables, which may be what is in use.
 func (f *finder) tested(ctx context.Context, rs []*rival) []*rival {
+	var out []*rival
+	// same are the tables with a unique column of the same type, whose other columns are not looked at
+	same := map[*table]bool{}
 	for _, r := range rs {
+		if r.Compare == AsText && same[r.to] {
+			continue
+		}
+		out = append(out, r)
 		switch unique, known := f.isUnique(ctx, r); {
 		case !known:
 			r.Standing, r.Reason = NotChecked, "not known whether the other column is unique"
-			continue
 		case !unique:
 			r.Standing, r.Reason = Dropped, "the other column repeats values or lacks some"
+		default:
+			same[r.to] = r.Compare == AsIs
+			f.match(ctx, r)
+		}
+	}
+	for _, r := range out {
+		if r.Match.Share() < nearly {
 			continue
 		}
-		how := AsIs
-		if typeOf(r.From, r.FromColumns[0]) != typeOf(r.To, r.ToColumns[0]) {
-			how = AsText
+		for _, t := range f.tables {
+			if t.original == r.to && typeOf(t.Table, r.ToColumns[0]) == typeOf(r.To, r.ToColumns[0]) && t != r.from {
+				c := newRival(r.from, t, r.FromColumns, r.ToColumns, r.fit)
+				c.Compare = r.Compare
+				f.match(ctx, c)
+				out = append(out, c)
+			}
 		}
-		f.match(ctx, r, how)
 	}
-	return rs
+	return out
 }
 
 func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
@@ -285,7 +300,7 @@ func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
 	// All columns of the table that anything may point at are counted at once
 	var columns []string
 	for _, c := range t.columns {
-		if _, ok := t.unique[c.Name]; !ok && c.kind != other && (c.own || c.keyed) {
+		if _, ok := t.unique[c.Name]; !ok && c.kind != other && c.own {
 			columns = append(columns, c.Name)
 		}
 	}
@@ -303,31 +318,37 @@ func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
 	return t.unique[name], true
 }
 
-func (f *finder) match(ctx context.Context, r *rival, how Compare) {
+func (f *finder) match(ctx context.Context, r *rival) {
 	r.At = time.Now()
 	if err := f.spend(ctx, r.from); err != nil {
 		r.Standing, r.Reason = NotChecked, "not run within the limits"
 		return
 	}
-	m, err := f.counter.Match(ctx, r.Join, how)
+	m, err := f.counter.Match(ctx, r.Join, r.Compare)
 	switch {
 	case err != nil:
 		r.Standing, r.Reason = NotChecked, "the count failed"
 	case m.Rows == 0:
 		r.Standing, r.Reason = NotChecked, "no values to look for"
 	default:
-		r.Match, r.Compare = m, how
+		r.Match = m
 	}
 }
 
 // decide gives every rival for the same columns its standing. At most one is a fact or a guess.
 func decide(rs []*rival) {
-	var held, lacking []*rival
+	var held, lacking, copies []*rival
 	open := false
 	for _, r := range rs {
 		switch {
 		case r.Standing == NotChecked:
 			open = true
+		case r.to.original != nil:
+			copies = append(copies, r)
+			r.Standing, r.Reason = Dropped, "the table is a copy of another"
+			if r.Match.Share() >= nearly {
+				r.Doubts = append(r.doubts(), SeveralFit)
+			}
 		case r.Standing == Dropped:
 			lacking = append(lacking, r)
 		case r.Match.Share() < nearly:
@@ -340,38 +361,53 @@ func decide(rs []*rival) {
 	if len(held) == 0 {
 		return
 	}
-	best, second := held[0], (*rival)(nil)
+	best, several := held[0], false
 	for _, r := range held[1:] {
-		r.Standing, r.Reason = Dropped, "another table fits as well or better"
-		if r.to.Schema == best.to.Schema || best.to.Schema != best.from.Schema {
-			second = r
-		}
+		several = several || r.to.Schema == best.to.Schema || best.to.Schema != best.from.Schema
 	}
-	switch {
-	case second != nil:
-		best.Standing, best.Reason = Guess, "several tables fit the name and hold the values"
-	case open:
-		best.Standing, best.Reason = Guess, "another table that fits the name was not checked"
-	case slices.ContainsFunc(lacking, func(r *rival) bool { return r.fit < best.fit || r.to != best.to && alike(r.to, best.to) }):
-		best.Standing, best.Reason = Guess, "a table that fits as well lacks some of the values"
-	default:
-		best.Standing, best.Reason = best.judged()
+	for _, r := range held {
+		r.Doubts = r.doubts()
+		if several || r != best {
+			r.Doubts = append(r.Doubts, SeveralFit)
+		}
+		if open {
+			r.Doubts = append(r.Doubts, RivalNotChecked)
+		}
+		if slices.ContainsFunc(lacking, func(o *rival) bool {
+			return o.fit < r.fit || o.to != r.to && o.Match.Share() > 0.5
+		}) {
+			r.Doubts = append(r.Doubts, RivalLacks)
+		}
+		if slices.ContainsFunc(copies, func(o *rival) bool { return o.to.original == r.to && o.Match.RowsFound > r.Match.RowsFound }) {
+			r.Doubts = append(r.Doubts, CopyHoldsMore)
+		}
+		switch {
+		case r != best:
+			r.Standing, r.Reason = Dropped, "another table fits as well or better"
+		case len(r.Doubts) > 0:
+			r.Standing, r.Reason = Guess, string(r.Doubts[0])
+		default:
+			r.Standing, r.Reason = Fact, "the name fits and the values are there"
+		}
 	}
 }
 
-// judged is the standing of the one join left for its columns.
-func (r *rival) judged() (Standing, string) {
-	switch {
-	case r.Compare == AsText:
-		return Guess, "the values are written differently on the two sides"
-	case r.Match.Share() < holds || float64(r.Match.ValuesFound) < nearly*float64(r.Match.Values):
-		return Guess, "some values are missing on the other side"
-	case r.Match.chance() > unlikely:
-		return Guess, "so few values, or numbers this close together, match by chance"
-	case r.from.original != nil:
-		return Guess, "the table is a copy"
+// doubts are those about a join that holds, whatever else its columns may point at.
+func (r *rival) doubts() []Doubt {
+	var out []Doubt
+	if r.Match.Share() < holds {
+		out = append(out, SomeMissing)
 	}
-	return Fact, "the name fits and the values are there"
+	if r.Compare == AsText {
+		out = append(out, OtherType)
+	}
+	if r.Match.chance() > unlikely || r.fit != exact && r.Match.ValuesFound < few {
+		out = append(out, ByChance)
+	}
+	if r.from.original != nil {
+		out = append(out, FromCopy)
+	}
+	return out
 }
 
 // composites tests declared keys of several columns against a table that has all of them: each under the same name, or the key's own id under the name of its table.
@@ -383,7 +419,7 @@ func (f *finder) composites(ctx context.Context, from *table) [][]*rival {
 			continue
 		}
 		for _, r := range pairUp(from, to) {
-			f.match(ctx, r, AsIs)
+			f.match(ctx, r)
 			key := strings.Join(slices.Sorted(slices.Values(r.FromColumns)), "\x00")
 			i, ok := at[key]
 			if !ok {
@@ -420,7 +456,7 @@ func pairUp(from, to *table) []*rival {
 	if part < 0 {
 		// A part of the key has to name the other table's rows and not the column's own: screen_no of screens
 		for i, k := range to.Key {
-			if to.column(k).own && !from.column(same[i]).own {
+			if to.fit(to.column(k).stem) == exact && !from.column(same[i]).own {
 				return []*rival{newRival(from, to, same, to.Key, exact)}
 			}
 		}
@@ -431,11 +467,7 @@ func pairUp(from, to *table) []*rival {
 		if c.own || c.kind != own.kind || slices.Contains(same, c.Name) {
 			continue
 		}
-		fit := to.fit(c.stem)
-		if from == to && slices.Equal(c.stem, []string{"parent"}) {
-			fit = exact
-		}
-		if fit != noFit {
+		if fit := to.fit(c.stem); fit != noFit {
 			columns := slices.Clone(same)
 			columns[part] = c.Name
 			out = append(out, newRival(from, to, columns, to.Key, fit))

@@ -9,6 +9,9 @@ import (
 // keyWords say that a column identifies something.
 var keyWords = []string{"id", "key", "code", "no", "nr", "num", "number", "sk", "pk", "fk", "uuid", "guid", "ref"}
 
+// staleWords say that a table is not the one in use.
+var staleWords = []string{"old", "bak", "backup", "tmp", "temp", "legacy", "archive", "copy"}
+
 // words splits a name at underscores, capitals and digits into lower-case words.
 func words(name string) []string {
 	var out []string
@@ -67,13 +70,6 @@ func meant(ws []string) (stem []string, keyed bool) {
 	}
 	for len(ws) > 0 && slices.Contains(keyWords, ws[len(ws)-1]) {
 		ws, keyed = ws[:len(ws)-1], true
-	}
-	if len(ws) == 1 && !keyed {
-		for _, k := range []string{"id", "code", "key"} {
-			if rest, ok := strings.CutSuffix(ws[0], k); ok && len(rest) > 2 {
-				return []string{singular(rest)}, true
-			}
-		}
 	}
 	stem = slices.Clone(ws)
 	for i := range stem {

@@ -57,6 +57,13 @@ func TestPostgresCounts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []int64{3, 0, 2, 0, 0}, ask(sql.Match(join([]string{"n"}, []string{"the \"no\""}), AsIs), 5))
 	require.Equal(t, []int64{6, 3, 6, 3, 3}, ask(sql.Match(join([]string{"code"}, []string{"code"}), AsIs), 5))
+	// A number in the middle: 1/25 to 4/25
+	_, err = db.Exec(t.Context(), `
+		TRUNCATE "a b"."it's", "a b".child;
+		INSERT INTO "a b"."it's" (code) SELECT i || '/25' FROM generate_series(1, 4) i UNION ALL SELECT 'x9y';
+		INSERT INTO "a b".child (code) SELECT code FROM "a b"."it's"`)
+	require.NoError(t, err)
+	require.Equal(t, []int64{5, 5, 5, 5, 4}, ask(sql.Match(join([]string{"code"}, []string{"code"}), AsIs), 5))
 	// An empty table
 	_, err = db.Exec(t.Context(), `TRUNCATE "a b".child`)
 	require.NoError(t, err)

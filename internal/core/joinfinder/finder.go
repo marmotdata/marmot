@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -65,15 +66,36 @@ const (
 	NotChecked Standing = "not checked"
 )
 
+// Doubt is a reason why a join whose values were found is a guess.
+type Doubt string
+
+const (
+	SomeMissing     Doubt = "some values are missing on the other side"
+	OtherType       Doubt = "the values are of another type on the other side"
+	ByChance        Doubt = "so few values, or codes that count up, match by chance"
+	FromCopy        Doubt = "the table is a copy"
+	SeveralFit      Doubt = "several tables fit the name and hold the values"
+	RivalNotChecked Doubt = "another table that fits the name was not checked"
+	RivalLacks      Doubt = "another table that fits the name lacks some of the values"
+	CopyHoldsMore   Doubt = "a copy of the other table holds more of the values"
+)
+
 // Verdict is what became of one join and what that rests on.
 type Verdict struct {
 	Join
 	Standing Standing
 	// Reason says in a few words why the join stands as it does.
-	Reason  string
+	Reason string
+	// Doubts are why a join whose values were found is no fact, all of them. One that was dropped for another table has them too, as a witness may name that one.
+	Doubts  []Doubt
 	Compare Compare
 	Match   Match
 	At      time.Time
+}
+
+// AwaitsWitness reports whether a second source that names the same join settles it without another count: the values are there, and in doubt is only whether they are meant.
+func (v Verdict) AwaitsWitness() bool {
+	return len(v.Doubts) > 0 && !slices.Contains(v.Doubts, SomeMissing)
 }
 
 // Share is the part of From's rows whose value To holds.
@@ -102,6 +124,8 @@ const (
 	dense = 0.90
 	// unlikely is the chance at which a match may still be a fact.
 	unlikely = 0.01
+	// few is how many different values a fact needs when the names do not fit exactly, as short lists of codes are much alike.
+	few = 10
 )
 
 // Limits bound what a run asks of the source.

@@ -244,7 +244,7 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			m.add("customers", "id", "id bigint", sparse, "city text", repeat(sparse, 9, 200))
 			m.add("customers_old", "", "id bigint", sparse, "city text", repeat(sparse, 9, 200))
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
-		}, map[string]Standing{"orders.customer_id>customers.id": Fact}},
+		}, map[string]Standing{"orders.customer_id>customers.id": Fact, "orders.customer_id>customers_old.id": Dropped}},
 		"two tables of that name hold the values": {func(m *memory) {
 			m.add("eu_customers", "id", "id bigint", sparse)
 			m.add("us_customers", "id", "id bigint", sparse)
@@ -255,11 +255,11 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			m.add("us_customers", "id", "id bigint", sparse)
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
 		}, map[string]Standing{"orders.customer_id>eu_customers.id": Dropped, "orders.customer_id>us_customers.id": Fact}},
-		"the customers of last year hold what the customers lost": {func(m *memory) {
+		"one of two like tables lacks values": {func(m *memory) {
 			m.add("eu_customers", "id", "id bigint", sparse[:100], "city text", sparse[:100])
-			m.add("old_customers", "id", "id bigint", sparse, "city text", sparse)
+			m.add("uk_customers", "id", "id bigint", sparse, "city text", sparse)
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
-		}, map[string]Standing{"orders.customer_id>eu_customers.id": Dropped, "orders.customer_id>old_customers.id": Guess}},
+		}, map[string]Standing{"orders.customer_id>eu_customers.id": Dropped, "orders.customer_id>uk_customers.id": Guess}},
 		"a side table in place of the parent": {func(m *memory) {
 			m.add("customer_settings", "customer_id", "customer_id bigint", sparse)
 			m.add("customers_2023", "id", "id bigint", sparse)
@@ -280,9 +280,26 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			m.add("projects", "tenant_id+id", "tenant_id integer", tenants, "id integer", ids)
 			m.add("tasks", "", "tenant_id integer", tenants, "project_id integer", ids)
 		}, map[string]Standing{"tasks.tenant_id+project_id>projects.tenant_id+id": Fact}},
-		"a parent in the same table": {func(m *memory) {
-			m.add("folders", "id", "id bigint", sparse, "parent_id bigint", append([]string{""}, repeat(sparse, 60, 199)...))
-		}, map[string]Standing{"folders.parent_id>folders.id": Fact}},
+		"a row of the same table": {func(m *memory) {
+			m.add("folders", "id", "id bigint", sparse, "parent_folder_id bigint", append([]string{""}, repeat(sparse, 60, 199)...))
+		}, map[string]Standing{"folders.parent_folder_id>folders.id": Fact}},
+		"few codes and a name that fits in part": {func(m *memory) {
+			m.add("order_statuses", "code", "code text", []string{"new", "paid", "sent", "held", "back", "lost"})
+			m.add("payments", "", "status_code text", repeat([]string{"new", "paid", "sent", "held", "back", "lost"}, 6, 80))
+		}, map[string]Standing{"payments.status_code>order_statuses.code": Guess}},
+		"a copy that holds more": {func(m *memory) {
+			m.add("customers", "id", "id bigint", sparse[:199], "city text", sparse[:199])
+			m.add("customers_new", "id", "id bigint", sparse, "city text", sparse)
+			m.add("orders", "", "customer_id bigint", append(repeat(sparse, 199, 600), sparse[199]))
+		}, map[string]Standing{"orders.customer_id>customers.id": Guess, "orders.customer_id>customers_new.id": Dropped}},
+		"a table that is out of use": {func(m *memory) {
+			m.add("legacy_customers", "id", "id bigint", sparse)
+			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
+		}, map[string]Standing{}},
+		"a key and a label under one name": {func(m *memory) {
+			m.add("races", "", "id bigint", sparse, "race text", repeat(sparse, 200, 200))
+			m.add("heroes", "", "race_id bigint", repeat(sparse, 150, 600))
+		}, map[string]Standing{"heroes.race_id>races.id": Fact}},
 		"nothing to look for": {func(m *memory) {
 			m.add("customers", "id", "id bigint", sparse)
 			m.add("orders", "", "customer_id bigint", []string{"", ""})
@@ -323,6 +340,28 @@ func TestACountThatFailedIsNotANo(t *testing.T) {
 	}
 }
 
+func TestAGuessKeepsWhatAWitnessNeeds(t *testing.T) {
+	m := &memory{}
+	dense := some(200, 1, 1, "%d")
+	m.add("eu_customers", "id", "id bigint", dense)
+	m.add("us_customers", "id", "id bigint", dense)
+	m.add("orders", "", "customer_id text", repeat(dense, 150, 600))
+	m.add("carts", "", "customer_id bigint", append(repeat(dense, 150, 600), some(30, 900, 1, "%d")...))
+	got := find(m, Limits{})
+	for _, to := range []string{"eu_customers", "us_customers"} {
+		v := got["orders.customer_id>"+to+".id"]
+		require.Equal(t, []Doubt{OtherType, ByChance, SeveralFit}, v.Doubts)
+		require.True(t, v.AwaitsWitness())
+		require.Equal(t, Match{Rows: 600, RowsFound: 600, Values: 150, ValuesFound: 150, Run: 150}, v.Match)
+		require.Equal(t, AsText, v.Compare)
+		require.NotZero(t, v.At)
+		// A witness does not make up for values that are not there
+		v = got["carts.customer_id>"+to+".id"]
+		require.Contains(t, v.Doubts, SomeMissing)
+		require.False(t, v.AwaitsWitness())
+	}
+}
+
 func TestFindStaysWithinItsLimits(t *testing.T) {
 	m := &memory{}
 	m.add("customers", "id", "id bigint", sparse)
@@ -338,7 +377,7 @@ func TestFindStaysWithinItsLimits(t *testing.T) {
 
 func TestNames(t *testing.T) {
 	for column, want := range map[string]string{
-		"customer_id": "customer", "CustomerID": "customer", "customerid": "customer", "billingAddressId": "billing address",
+		"customer_id": "customer", "CustomerID": "customer", "billingAddressId": "billing address",
 		"id": "", "atom_id2": "atom", "sku": "sku", "HTTPServerNo": "http server",
 	} {
 		stem, _ := meant(words(column))

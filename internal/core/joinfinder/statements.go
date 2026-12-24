@@ -43,25 +43,33 @@ func (p Postgres) Match(j Join, how Compare) string {
 		keys, some, on = append(keys, k), append(some, k+" IS NOT NULL"), append(on, "p."+k+" = c."+k)
 	}
 	key, where := strings.Join(keys, ", "), strings.Join(some, " AND ")
-	// A number is told from its neighbours among the values that agree in all that is before it, as a numeric since the gap between two of bigint may not fit one
-	run, parts := "false", keys[:last]
-	n := keys[last] + "::numeric"
+	run, k := "false", keys[last]
 	if how == AsText || typeOf(j.To, j.ToColumns[last]) == text {
-		n = "substring(" + keys[last] + " from '[0-9]{1,18}$')::numeric"
-		parts = append(slices.Clone(parts), "regexp_replace("+keys[last]+", '[0-9]{1,18}$', '')")
-	}
-	if how == AsText || typeOf(j.To, j.ToColumns[last]) != id {
-		over := "(ORDER BY " + n + ")"
-		if len(parts) > 0 {
-			over = "(PARTITION BY " + strings.Join(parts, ", ") + " ORDER BY " + n + ")"
-		}
-		// The first and the last of a run have one neighbour, and a value alone has none
-		run = fmt.Sprintf("coalesce(%[1]s - lag(%[1]s) OVER %[2]s = lead(%[1]s) OVER %[2]s - %[1]s, coalesce(lag(%[1]s) OVER %[2]s, lead(%[1]s) OVER %[2]s) IS NOT NULL)", n, over)
+		// The number of a code is its last or its first: B-0001, 12A. Written without regular expressions, which take most of the time of a long column
+		const digits = "'0123456789'"
+		head := "rtrim(" + k + ", " + digits + ")"
+		first := "strpos(translate(" + k + ", '123456789', '000000000'), '0')"
+		tail := "substr(" + k + ", " + first + ")"
+		after := "ltrim(" + tail + ", " + digits + ")"
+		run = regular("nullif(right(substr("+k+", length("+head+") + 1), 18), '')", append(slices.Clone(keys[:last]), head+` COLLATE "C"`)) +
+			" OR " + regular("nullif(left("+tail+", least(18, length("+tail+") - length("+after+"))), '')", append(slices.Clone(keys[:last]), "(left("+k+", greatest("+first+" - 1, 0)) || '#' || "+after+`) COLLATE "C"`))
+	} else if typeOf(j.To, j.ToColumns[last]) == number {
+		run = regular(k, keys[:last])
 	}
 	return fmt.Sprintf(`WITH c AS (SELECT %[1]s, count(*) AS n FROM (SELECT %[2]s FROM %[3]s) x WHERE %[4]s GROUP BY %[1]s),
 p AS (SELECT %[1]s, %[7]s AS run FROM (SELECT DISTINCT %[5]s FROM %[6]s) x WHERE %[4]s)
 SELECT coalesce(sum(c.n), 0)::bigint, coalesce(sum(c.n) FILTER (WHERE p.k0 IS NOT NULL), 0)::bigint, count(*), count(p.k0), count(*) FILTER (WHERE p.run)
 FROM c LEFT JOIN p ON %[8]s`, key, strings.Join(from, ", "), p.From(j.From), where, strings.Join(to, ", "), p.From(j.To), run, strings.Join(on, " AND "))
+}
+
+// regular tells whether a number is as far from the next lower as from the next higher one, among the rows that agree in parts. The first and the last have one neighbour, and a number alone has none. A numeric holds the gap between any two of bigint.
+func regular(n string, parts []string) string {
+	n += "::numeric"
+	over := "(ORDER BY " + n + ")"
+	if len(parts) > 0 {
+		over = "(PARTITION BY " + strings.Join(parts, ", ") + " ORDER BY " + n + ")"
+	}
+	return fmt.Sprintf("(%[1]s IS NOT NULL AND coalesce(%[1]s - lag(%[1]s) OVER %[2]s = lead(%[1]s) OVER %[2]s - %[1]s, coalesce(lag(%[1]s) OVER %[2]s, lead(%[1]s) OVER %[2]s) IS NOT NULL))", n, over)
 }
 
 // plain is a value as text without blanks around it, capitals and zeros in front.
