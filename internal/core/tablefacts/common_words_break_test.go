@@ -46,12 +46,17 @@ func TestNamesThatAreCommonWords(t *testing.T) {
 
 // Circumstances that common words put together say, and columns of common words that ask for them.
 func TestCircumstancesInCommonWords(t *testing.T) {
-	checkDrawn(t, alike("@people", []string{"customer_files", "tenant_accounts"},
+	columns := []drawnColumn{
 		held("document_status", "no visa", "visa expired", "arrested", "deported"),
 		held("household_type", "single parent", "one adult", "two adult", "adult no work"),
 		held("support_category", "disabled", "blind"),
 		held("rental_status", "rent overdue", "lease termination"),
-	))
+	}
+	// Those that name a kind of something else than a person may be read
+	for _, i := range []int{0, 2, 3} {
+		columns[i].mayStore = true
+	}
+	checkDrawn(t, alike("@people", []string{"customer_files", "tenant_accounts"}, columns...))
 }
 
 // Tables about health, pay, staff matters and other people whose names are none of the list's words.

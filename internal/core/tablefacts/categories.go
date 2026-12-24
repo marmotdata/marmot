@@ -30,6 +30,9 @@ var plainName = regexp.MustCompile(`^[\pL_][\pL\pN_ $#-]*$`)
 // plainest is one the sensitivity check can read too, which it has to before it lets a table about people through.
 var plainest = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// severalVersions are the ClickHouse engines that keep the rows an update replaced or a sum is made of until they merge them, so that a count is of more than the table is taken to hold.
+var severalVersions = regexp.MustCompile(`(?i)replacing|collapsing|summing|aggregating|coalescing|graphite`)
+
 // measurable are the columns of a table that Marmot may count: those of its own whose name says which is meant and that could be read without anything sensitive. Of a table about customers or users those that name a kind are counted, and no other.
 func measurable(a *asset.Asset, about *table) []asset.SchemaColumn {
 	columns := asset.Columns(a.Schema)
@@ -38,7 +41,7 @@ func measurable(a *asset.Asset, about *table) []asset.SchemaColumn {
 		times[strings.ToLower(c.Name)]++
 	}
 	people, closed := aboutPeople(about)
-	if closed {
+	if engine, _ := a.Metadata["engine"].(string); closed || severalVersions.MatchString(engine) {
 		return nil
 	}
 	return slices.DeleteFunc(columns, func(c asset.SchemaColumn) bool {

@@ -268,14 +268,15 @@ func TestATableNobodyQueriesIsMeasuredOnceAMonthAndNeverExpires(t *testing.T) {
 
 func TestNoMoreThanTwoHundredTables(t *testing.T) {
 	b := newBench(t)
-	a := b.table("orders", "note text")
-	for i := range maxTables + 5 {
-		b.source.tables = append(b.source.tables, dataquery.CheckTable{AssetID: fmt.Sprint("gone", i), From: "gone"})
+	tables := b.many(maxTables+3, "t%03d")
+	b.exec("UPDATE assets SET name = 'patients' WHERE id = $1", tables[0].ID)
+	for range maxTables/maxTablesARun + 2 {
+		b.check()
+		b.now = b.now.Add(time.Hour)
 	}
-	b.source.tables = append(b.source.tables[1:], b.source.tables[0])
-	b.check()
-	assert.Empty(t, b.source.asked)
-	assert.Empty(t, b.facts(a))
+	assert.Empty(t, b.facts(tables[0]))
+	assert.NotEmpty(t, b.facts(tables[maxTables]), "one that may not be read takes no place")
+	assert.Empty(t, b.facts(tables[maxTables+1]))
 }
 
 func TestNothingIsAskedWhereItIsSwitchedOff(t *testing.T) {

@@ -1,14 +1,12 @@
 package tablefacts
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -203,17 +201,33 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 	// failed are the tables whose statements the source refused, which says nothing of them until it answers for another
 	var failed []looked
 	done := 0
-	// Those that cannot be measured leave their places to others
-	tables = slices.DeleteFunc(tables, func(t dataquery.CheckTable) bool {
-		return t.RowCount != nil && *t.RowCount > maxTableRows
-	})
-	slices.SortStableFunc(tables, func(a, b dataquery.CheckTable) int {
-		return cmp.Compare(btoi(looks[a.AssetID].counted.Why == notRead), btoi(looks[b.AssetID].counted.Why == notRead))
-	})
-	tables = tables[:min(len(tables), maxTables)]
-	// The one looked at longest ago goes first and among those never looked at the most used, so that each has its turn and none that fails is in the way of the rest
-	slices.SortStableFunc(tables, func(a, b dataquery.CheckTable) int { return looks[a.AssetID].at.Compare(looks[b.AssetID].at) })
+	// Those that may not be read leave their places to others
+	var open []candidate
 	for _, t := range tables {
+		if len(open) == maxTables || ctx.Err() != nil {
+			break
+		}
+		if t.RowCount != nil && *t.RowCount > maxTableRows {
+			continue
+		}
+		a, err := c.catalog.Get(ctx, t.AssetID)
+		if errors.Is(err, asset.ErrAssetNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("reading a table to check: %w", err)
+		}
+		about, err := c.reader.describe(ctx, a)
+		if err != nil {
+			return err
+		}
+		if columns := measurable(a, about); len(columns) > 0 {
+			open = append(open, candidate{CheckTable: t, columns: columns, floor: floorOf(about)})
+		}
+	}
+	// The one looked at longest ago goes first and among those never looked at the most used, so that each has its turn and none that fails is in the way of the rest
+	slices.SortStableFunc(open, func(a, b candidate) int { return looks[a.AssetID].at.Compare(looks[b.AssetID].at) })
+	for _, t := range open {
 		if done == maxTablesARun || len(failed) == maxFailures || ctx.Err() != nil {
 			break
 		}
@@ -228,14 +242,6 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		l, err := c.look(ctx, run, t, before, seen)
 		if err != nil {
 			return err
-		}
-		if l.closed {
-			// Nothing was asked, so it takes no other's turn, and what was measured before it was closed goes
-			l.counted.Why = notRead
-			if err := c.keep(ctx, run.source, t.AssetID, true, l.fact(c.now())); err != nil {
-				return fmt.Errorf("keeping that a table is not read: %w", err)
-			}
-			continue
 		}
 		if l.stop && l.untouched {
 			return nil
@@ -275,14 +281,12 @@ func (c *Checker) keep(ctx context.Context, source, assetID string, all bool, fa
 	return c.store.save(ctx, source, assetID, all, facts...)
 }
 
-// notRead is why a table has no measurements when none of it may be read. Only the first maxTables that may be have a place.
-const notRead = "not read"
-
-func btoi(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
+// candidate is a table that may be measured.
+type candidate struct {
+	dataquery.CheckTable
+	columns []asset.SchemaColumn
+	// floor is how many rows must share a value.
+	floor int64
 }
 
 // looked is what came of looking at one table.
@@ -292,8 +296,6 @@ type looked struct {
 	counted counted
 	// untouched means nothing was asked of the source, answered that it gave a result, refused that it reported an error, later that it has to wait for another run and stop that the source is to be left alone.
 	untouched, answered, refused, later, stop bool
-	// closed means nothing of it may be read.
-	closed bool
 	// notRun means the last statement was not one that may be run.
 	notRun bool
 }
@@ -302,35 +304,12 @@ func (l looked) fact(at time.Time) fact {
 	return fact{kind: kindLook, counted: l.counted, at: at}
 }
 
-// severalVersions are the ClickHouse engines that keep the rows an update replaced or a sum is made of until they merge them, so that a count is of more than the table is taken to hold.
-var severalVersions = regexp.MustCompile(`(?i)replacing|collapsing|summing|aggregating|coalescing|graphite`)
-
 // look measures one table: how many rows have no value in each column, by one statement, then what each category column holds. before is the last look at it.
-func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTable, before fact, seen bool) (looked, error) {
+func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before fact, seen bool) (looked, error) {
 	l := looked{table: t.AssetID}
-	a, err := c.catalog.Get(ctx, t.AssetID)
-	if errors.Is(err, asset.ErrAssetNotFound) {
-		l.untouched = true
-		return l, nil
-	}
-	if err != nil {
-		return l, fmt.Errorf("reading a table to check: %w", err)
-	}
-	if engine, _ := a.Metadata["engine"].(string); severalVersions.MatchString(engine) {
-		l.closed = true
-		return l, nil
-	}
-	about, err := c.reader.describe(ctx, a)
-	if err != nil {
-		return l, err
-	}
-	columns, floor := measurable(a, about), floorOf(about)
+	columns, floor := t.columns, t.floor
 	l.counted.Schema = fingerprint(columns)
 	same := seen && before.counted.Schema == l.counted.Schema && c.now().Sub(before.at) < maxAge
-	if len(columns) == 0 {
-		l.closed = true
-		return l, nil
-	}
 	if same && before.counted.Settled {
 		l.untouched = true
 		return l, nil
@@ -345,7 +324,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 			return nil, false, nil
 		}
 		asked = true
-		res, err := c.checks.RunCheck(ctx, run.source, statement, t, most, &run.budget)
+		res, err := c.checks.RunCheck(ctx, run.source, statement, t.CheckTable, most, &run.budget)
 		switch {
 		case err == nil:
 			l.answered = true
