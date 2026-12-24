@@ -42,7 +42,7 @@ type Config struct {
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "airflow",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Apache Airflow",
 		Description:   "Ingest metadata from Apache Airflow including DAGs, tasks, and dataset lineage",
 		Icon:          "airflow",
@@ -135,6 +135,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var runHistory []pluginsdk.AssetRunHistory
+	var notRead []pluginsdk.NotRead
 
 	if s.config.DiscoverDAGs {
 		dagAssets, dagLineages, dagRunHistory, err := s.discoverDAGs(ctx)
@@ -161,6 +162,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		datasetAssets, datasetLineages, err := s.discoverDatasets(ctx, created)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover datasets (requires Airflow 2.4+)")
+			notRead = append(notRead, notListed("", "Dataset", "datasets"))
 		} else {
 			assets = append(assets, datasetAssets...)
 			lineages = append(lineages, datasetLineages...)
@@ -177,6 +179,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       assets,
 		Lineage:      lineages,
 		RunHistory:   runHistory,
+		NotRead:      notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
