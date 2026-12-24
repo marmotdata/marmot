@@ -63,13 +63,49 @@ var sideEffectPrefixes = []string{"PG_ADVISORY", "PG_TRY_ADVISORY", "LO_", "PG_R
 // sideEffectRelations are views that show other sessions' statements.
 var sideEffectRelations = map[string]bool{"PG_STAT_ACTIVITY": true, "PG_LOCKS": true}
 
-// isCall reports whether the word ending at i is followed by '(' after
-// optional whitespace.
+// isCall reports whether the word ending at i is followed by '(' after optional comments and whatever some dialect takes for a blank.
 func isCall(s string, i int) bool {
-	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
-		i++
+	for i < len(s) {
+		c, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case strings.HasPrefix(s[i:], "/*"):
+			end := strings.Index(s[i+2:], "*/")
+			if end < 0 {
+				return false
+			}
+			i += end + 4
+		case strings.HasPrefix(s[i:], "--"), strings.HasPrefix(s[i:], "//"):
+			end := strings.IndexAny(s[i:], "\r\n")
+			if end < 0 {
+				return false
+			}
+			i += end
+		case c <= ' ' || c == 0x7f || c > unicode.MaxASCII && !inWord(c):
+			i += size
+		default:
+			return c == '('
+		}
 	}
-	return i < len(s) && s[i] == '('
+	return false
+}
+
+func inWord(c rune) bool { return unicode.In(c, unicode.L, unicode.M, unicode.N) }
+
+// besideNumber is what may be words of their own in a word that a number runs into, as INTO is in 2.5E3INTO and 0x1INTO. It is in capitals.
+func besideNumber(word string) []string {
+	const longest = 64
+	var out []string
+	for i := 0; i < len(word); i++ {
+		c := word[i]
+		digit := c >= '0' && c <= '9' || c >= 'A' && c <= 'F'
+		if !digit && c != '_' && c != 'L' && (i > 0 || c != 'X' && c != 'O') {
+			break
+		}
+		if rest := word[i+1:]; c != '_' && rest != "" {
+			out = append(out, rest[:min(len(rest), longest)])
+		}
+	}
+	return out
 }
 
 func refusedCall(word string) bool {
@@ -212,6 +248,10 @@ func check(statement string, r reading) error {
 			if err != nil {
 				return err
 			}
+			// A function can be called by its name in quotes, and some dialects write a character of one with a backslash
+			if name := s[i+1 : end-1]; c != '\'' && isCall(s, end) && (strings.Contains(name, `\`) || refusedCall(upper(name))) {
+				return errors.New("a function that acts beyond reading the source's data is not allowed, nor a backslash in the name of one")
+			}
 			i = end
 		case c == '#':
 			// A comment in MySQL and BigQuery, an operator in PostgreSQL.
@@ -242,7 +282,7 @@ func check(statement string, r reading) error {
 			for i < len(s) && isWordPart(s[i]) {
 				i++
 			}
-			word := strings.ToUpper(s[start:i])
+			word := upper(s[start:i])
 			if strings.ContainsAny(word, "‘’“”") {
 				// ClickHouse takes them for plain quotes
 				return errors.New("write quotes as ' or \", not with the characters a word processor makes of them")
@@ -257,13 +297,35 @@ func check(statement string, r reading) error {
 				}
 			}
 			// ClickHouse ends a word at a minus sign or a blank outside ASCII, where most dialects carry on
-			parts := strings.FieldsFunc(word, func(r rune) bool { return r > unicode.MaxASCII && !unicode.In(r, unicode.L, unicode.M, unicode.N) })
-			for n, part := range parts {
+			parts := strings.FieldsFunc(word, func(r rune) bool { return r > unicode.MaxASCII && !inWord(r) })
+			call := isCall(s, i)
+			refuse := func(part string, last bool) error {
 				if writeWords[part] {
 					return fmt.Errorf("only read statements are allowed, and this one contains %s (quote it if it is a column or table name)", part)
 				}
-				if sideEffectRelations[part] || (refusedCall(part) && n == len(parts)-1 && isCall(s, i)) {
+				if sideEffectRelations[part] || (last && call && refusedCall(part)) {
 					return fmt.Errorf("%s is not allowed: it acts beyond reading the source's data", strings.ToLower(part))
+				}
+				return nil
+			}
+			for n, part := range parts {
+				if part[0] == '$' {
+					return errors.New("'$' is not allowed after a blank outside ASCII")
+				}
+				if err := refuse(part, n == len(parts)-1); err != nil {
+					return err
+				}
+			}
+			var glued []string
+			if start > 0 && s[start-1] == '\\' {
+				// \N is NULL in MySQL
+				glued = []string{word[1:]}
+			} else if start > 0 && (isDigit(s[start-1]) || start > 1 && s[start-1] == '.' && isDigit(s[start-2])) {
+				glued = besideNumber(word)
+			}
+			for _, part := range glued {
+				if err := refuse(part, true); err != nil {
+					return err
 				}
 			}
 			pendingReplace = len(parts) > 0 && parts[len(parts)-1] == "REPLACE"
@@ -294,9 +356,13 @@ func skipBlockComment(s string, i int) (int, error) {
 		return 0, fmt.Errorf("%w comment", errNoEnd)
 	}
 	body := s[i+2 : i+2+end]
-	if strings.Contains(body, "/*") {
-		// PostgreSQL nests block comments and other engines do not.
+	if strings.Contains(body+"*", "/*") {
+		// PostgreSQL nests block comments and other engines do not. The star of the end can be that of a start.
 		return 0, errors.New("nested comments are not allowed")
+	}
+	if strings.HasPrefix(body, "+") && strings.ContainsAny(body, "'\"`-/#\\") {
+		// Some dialects read a hint as code, where a string or another comment can hold its end
+		return 0, errors.New("write a hint without quotes and comments in it")
 	}
 	return i + 2 + end + 2, nil
 }
@@ -310,6 +376,10 @@ func lineEnd(s string, i int) (int, error) {
 	comment := strings.TrimSuffix(s[i:i+end], "\r")
 	if strings.ContainsFunc(comment, func(c rune) bool { return c != '\t' && unicode.In(c, unicode.Cc, unicode.Zl, unicode.Zp) }) {
 		return 0, errors.New("end the line of a comment with a newline")
+	}
+	if strings.HasSuffix(comment, `\`) {
+		// In Spark the comment goes on in the next line
+		return 0, errors.New("end no comment with a backslash")
 	}
 	return i + end, nil
 }
@@ -370,6 +440,11 @@ func isDollarQuote(s string, i int) bool {
 	}
 	return j < len(s) && s[j] == '$'
 }
+
+// upper is a word in capitals, with the letters outside ASCII that some dialects take for one inside it.
+func upper(word string) string { return strings.ToUpper(strings.ToLower(word)) }
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 func isWordStart(c byte) bool {
 	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80

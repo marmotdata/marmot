@@ -1,6 +1,7 @@
 package sqlguard
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,5 +49,49 @@ func TestCheckReadOnlyKeepsOrdinaryStatements(t *testing.T) {
 		"SELECT 5 −− 2, 5 −\n2 FROM t",
 	} {
 		assert.NoError(t, CheckReadOnly(s), s)
+	}
+}
+
+// A word stays a word beside a number, a blank of any kind, a comment or a letter that becomes one of its own.
+func TestCheckReadOnlyFindsEveryWord(t *testing.T) {
+	for _, s := range []string{
+		"SELECT 1.5INTO OUTFILE 'x'",
+		"SELECT 2.5E3INTO OUTFILE 'x'",
+		"SELECT 2.E3INTO OUTFILE 'x'",
+		"SELECT 1.5fINTO OUTFILE 'x'",
+		"SELECT 1_000INTO OUTFILE 'x'",
+		"SELECT 0x1FINTO OUTFILE 'x'",
+		"SELECT " + strings.Repeat("9", 100) + "E" + strings.Repeat("0", 100) + "INTO OUTFILE 'x'",
+		`SELECT \NINTO OUTFILE 'x'`,
+		"SELECT 1\vINTO\vOUTFILE 'x'",
+		"SELECT 1 \u0131nto x",
+		"SELECT 1 in\u017fert",
+		"SELECT 1E3pg_sleep(5)",
+		"SELECT pg_sleep\v(5)",
+		"SELECT pg_sleep/* a */(5)",
+		"SELECT pg_sleep -- a\n (5)",
+		"SELECT pg_sleep \u00a0(5)",
+		`SELECT "pg_sleep"(5)`,
+		"SELECT `sleep` (5)",
+		"SELECT `sl\\x65ep`(5)",
+		"SELECT /*+ a('*/ ,') */ 1, pg_sleep(5) --'",
+		"SELECT 1 /* a /*/, ' */ */, pg_sleep(5) -- '",
+		"SELECT 1 -- a \\\n '\n, pg_sleep(5) -- '",
+		"SELECT 1,\u00a0$$ ' $$, pg_sleep(5) -- '",
+	} {
+		assert.Error(t, CheckReadOnly(s), "%q", s)
+	}
+	for _, s := range []string{
+		"SELECT 2.5E3, 1_000, 0x1F, 1.5e-3 FROM t",
+		"SELECT * FROM 2024_update",
+		"SELECT t1.last_update, t1.\"update\" FROM t1",
+		"SELECT \"file\", \"url\" FROM t WHERE \"url\" IN ('a')",
+		"SELECT url /* where it is */ , \"Order Date\" FROM t",
+		"SELECT /*+ BROADCAST(t) */ /*+ INDEX(t i), PARALLEL(4) */ 1 FROM t",
+		"SELECT 1 -- C:\\ is a drive\nFROM t /**/ /***/ /* a / b * c */",
+		"SELECT say\u0131, g\u00fcncelleme FROM sat\u0131\u015flar",
+		"SELECT \"count\"(*), `lower`(name) FROM t",
+	} {
+		assert.NoError(t, CheckReadOnly(s), "%q", s)
 	}
 }
