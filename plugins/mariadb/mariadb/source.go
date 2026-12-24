@@ -13,7 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/go-sql-driver/mysql"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
@@ -263,7 +262,7 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	db, err := s.config.open(ctx, buildDSN(s.config, database))
+	db, err := s.config.open(ctx, database)
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
@@ -286,22 +285,6 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 
 	s.db = db
 	return nil
-}
-
-// buildDSN builds the driver connection string with the driver's own
-// formatter, so a database name containing characters that mean something
-// in a DSN is escaped the way the driver's parser expects.
-func buildDSN(config *Config, database string) string {
-	c := mysql.NewConfig()
-	c.User = config.User
-	c.Passwd = config.Password
-	c.Net = "tcp"
-	c.Addr = net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	c.DBName = database
-	c.TLSConfig = config.TLS
-	c.ParseTime = true
-	c.Timeout = 15 * time.Second
-	return c.FormatDSN()
 }
 
 func (s *Source) closeConnection() {

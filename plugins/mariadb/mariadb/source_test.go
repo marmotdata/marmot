@@ -163,30 +163,32 @@ func TestValidate_AcceptsFilters(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestBuildDSN_HasTheDriverShape(t *testing.T) {
+func TestDriverConfig_HoldsTheSettings(t *testing.T) {
 	config := &Config{Host: "db.internal", Port: 3306, User: "marmot", Password: "secret", TLS: "true"}
 
 	assert.Equal(t, "marmot:secret@tcp(db.internal:3306)/shop?parseTime=true&timeout=15s&tls=true",
-		buildDSN(config, "shop"))
+		config.driverConfig("shop").FormatDSN())
 }
 
-func TestBuildDSN_OmitsTheColonWithoutAPassword(t *testing.T) {
+func TestDriverConfig_WithoutAPassword(t *testing.T) {
 	config := &Config{Host: "db.internal", Port: 3306, User: "marmot", TLS: "false"}
 
 	assert.Equal(t, "marmot@tcp(db.internal:3306)/shop?parseTime=true&timeout=15s&tls=false",
-		buildDSN(config, "shop"))
+		config.driverConfig("shop").FormatDSN())
 }
 
-func TestBuildDSN_BracketsAnIPv6Host(t *testing.T) {
-	config := &Config{Host: "::1", Port: 3306, User: "marmot", TLS: "false"}
+func TestDriverConfig_BracketsAnIPv6Host(t *testing.T) {
+	for _, host := range []string{"::1", "[::1]"} {
+		config := &Config{Host: host, Port: 3306, User: "marmot", TLS: "false"}
 
-	assert.Contains(t, buildDSN(config, "shop"), "@tcp([::1]:3306)/")
+		assert.Equal(t, "[::1]:3306", config.driverConfig("shop").Addr)
+	}
 }
 
-func TestBuildDSN_EscapesTheDatabaseName(t *testing.T) {
+func TestDriverConfig_KeepsTheDatabaseName(t *testing.T) {
 	config := &Config{Host: "db.internal", Port: 3306, User: "marmot", TLS: "false"}
 
-	assert.Contains(t, buildDSN(config, "odd?name"), "/odd%3Fname?")
+	assert.Equal(t, "odd?name", config.driverConfig("odd?name").DBName)
 }
 
 func TestQuoteIdentifier_WrapsInBackticks(t *testing.T) {

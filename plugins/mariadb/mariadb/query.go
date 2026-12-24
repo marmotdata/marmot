@@ -160,7 +160,7 @@ func configHash(c *Config) string {
 // buildDSN never turns MultiStatements on either, which is what stops a
 // second statement from riding in on the back of a read.
 func openQueryDB(ctx context.Context, config *Config) (*sql.DB, error) {
-	db, err := config.open(ctx, buildDSN(config, config.QueryDatabase))
+	db, err := config.open(ctx, config.QueryDatabase)
 	if err != nil {
 		return nil, fmt.Errorf("opening connection: %w", err)
 	}
