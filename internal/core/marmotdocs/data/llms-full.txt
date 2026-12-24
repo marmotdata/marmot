@@ -11384,7 +11384,7 @@ curl -X PUT https://marmot.example.com/api/v1/assets/by-mrn \
   }'
 ```
 
-What you send is kept as your own contribution, so the next pipeline run doesn't overwrite it. Leave out `name`, `type` and `providers` and Marmot takes them from the MRN.
+What you send is kept as your own contribution, so the next pipeline run doesn't overwrite it. An empty `description`, `schema` or `external_links` removes your contribution and leaves what a pipeline or someone else wrote. `PUT /api/v1/assets/{id}` also removes values whose writer no longer exists. Leave out `name`, `type` and `providers` and Marmot takes them from the MRN.
 
 `POST /api/v1/assets/` creates an asset and fails if one already has its MRN. Set `mrn` to choose the MRN, or `zone` to have Marmot build it from the type, first provider and name. A taken MRN returns `409 Conflict` with the asset that holds it:
 
@@ -13516,7 +13516,7 @@ Requires Python 3.10+. Package name is `marmot-sdk`, import name is `marmot`.
 go get github.com/marmotdata/marmot/sdk/go
 ```
 
-Requires Go 1.24+. Import path is `github.com/marmotdata/marmot/sdk/go`, package name is `marmot`.
+Requires Go 1.27+. Import path is `github.com/marmotdata/marmot/sdk/go`, package name is `marmot`.
 
 ```bash
 pnpm add @marmotdata/sdk
@@ -13836,11 +13836,19 @@ if err != nil {
     return err
 }
 
-_, err = client.Assets.Update(ctx, *created.ID, marmot.UpdateAssetInput{
+_, err = client.Assets.Update(ctx, created.ID, marmot.UpdateAssetInput{
     Description: "Customer orders",
 })
-err = client.Assets.Delete(ctx, *created.ID)
+
+// Patch writes every field that isn't nil, so it can also clear one.
+_, err = client.Assets.Patch(ctx, created.ID, marmot.AssetPatch{
+    Tags:            []string{},
+    UserDescription: new(""),
+})
+err = client.Assets.Delete(ctx, created.ID)
 ```
+
+`Update` skips empty text, so it can't clear a description, and it skips `Active: false` on a service account. Use `Patch` for both. Data products, glossary terms, teams, users and service accounts have the same two methods.
 
 ```ts
 import { connect } from "@marmotdata/sdk";
@@ -14061,10 +14069,10 @@ term, err := client.Glossary.Create(ctx, marmot.CreateTermInput{
     Description: "Data that can identify an individual.",
 })
 
-_, err = client.Glossary.Update(ctx, *term.ID, marmot.UpdateTermInput{
+_, err = client.Glossary.Update(ctx, term.ID, marmot.UpdateTermInput{
     Name: "Personally Identifiable Information",
 })
-err = client.Glossary.Delete(ctx, *term.ID)
+err = client.Glossary.Delete(ctx, term.ID)
 ```
 
 ```ts
@@ -14168,7 +14176,7 @@ created, err := client.APIKeys.Create(ctx, marmot.CreateAPIKeyInput{
     ExpiresInDays: 30,
 })
 fmt.Println(created.Key) // only readable here
-err = client.APIKeys.Delete(ctx, *created.ID)
+err = client.APIKeys.Delete(ctx, created.ID)
 ```
 
 ```ts
