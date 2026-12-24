@@ -66,6 +66,19 @@ func popularJoin(sort Sort) string {
 	return " LEFT JOIN (" + assetsignal.ViewsSQL + ") pv ON type = 'asset' AND pv.asset_id = entity_id "
 }
 
+// steady makes Postgres read a table in the same way each time, for one transaction. Of a word that matches much of a catalog a search looks at the first structuredResultWindow rows only, and every page of its results must be cut from the same ones. Sorting all that match would do as well but takes a hundred milliseconds and more.
+const steady = `SELECT set_config('plan_cache_mode', 'force_custom_plan', true), set_config('max_parallel_workers_per_gather', '0', true), set_config('synchronize_seqscans', 'off', true)`
+
+// sendSteady sends a query along with steady, in one round trip. The query's rows are the next result of the batch.
+func (r *PostgresRepository) sendSteady(ctx context.Context, sql string, params []any) pgx.BatchResults {
+	batch := &pgx.Batch{}
+	batch.Queue(steady)
+	batch.Queue(sql, params...)
+	results := r.db.SendBatch(ctx, batch)
+	_, _ = results.Exec() // an error here comes back from the query too
+	return results
+}
+
 // Search performs a unified search across all entity types using the search_index table.
 // It routes queries to optimized paths based on query characteristics.
 func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error) {
@@ -102,17 +115,22 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 
 	sqlQuery, params := r.buildOptimizedSearchQuery(parsedQuery.GetFreeText(), filter, parsedQuery)
 
-	rows, err := r.db.Query(ctx, sqlQuery, params...)
+	batch := r.sendSteady(ctx, sqlQuery, params)
+	defer func() { _ = batch.Close() }()
+	rows, err := batch.Query()
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
 		return nil, 0, nil, fmt.Errorf("executing unified search: %w", err)
 	}
-	defer rows.Close()
-
 	results, err := r.scanSearchResults(rows)
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
 		return nil, 0, nil, fmt.Errorf("scanning search results: %w", err)
+	}
+	// Gives the connection back before the next query asks for one
+	if err := batch.Close(); err != nil {
+		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
+		return nil, 0, nil, fmt.Errorf("reading search results: %w", err)
 	}
 
 	facets, total, err := r.buildFacetsParallel(ctx, parsedQuery.GetFreeText(), filter, parsedQuery)
@@ -631,7 +649,7 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query) (*Facets, int, error) {
 	facets := emptyFacets()
 	matches, params := r.windowSQL("type, entity_id, asset_type, providers, tags", searchQuery, filter, parsedQuery)
-	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+	batch := r.sendSteady(ctx, fmt.Sprintf(`
 		WITH matches AS (%s)
 		SELECT 'kind', type, COUNT(*), '', '' FROM matches GROUP BY type
 		UNION ALL
@@ -644,7 +662,9 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 		SELECT 'owner', o.owner_id, COUNT(*), o.owner_kind, MAX(o.owner_name)
 		FROM matches JOIN (%s) o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id
 		GROUP BY o.owner_id, o.owner_kind
-		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL), params...)
+		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL), params)
+	defer func() { _ = batch.Close() }()
+	rows, err := batch.Query()
 	if err != nil {
 		return nil, 0, fmt.Errorf("counting matches: %w", err)
 	}

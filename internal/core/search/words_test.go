@@ -271,3 +271,47 @@ func TestTheMatchedColumnIsOneTheSearchMatches(t *testing.T) {
 		assert.Empty(t, resp.Results[0].MatchedColumn, query)
 	}
 }
+
+// More rows match than a search looks at, and which of them it looks at must not change from page to page. Postgres is made to read tables with parallel workers wherever it may, as it does for a filter on a large catalog.
+func TestPagesOfACommonWordAreCutFromTheSameRows(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	_, err := db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, description, schema, created_by, updated_at)
+		SELECT md5(g::text), 't' || g, 'mrn://asset/view/pg/t' || g, CASE WHEN g % 3 = 0 THEN 'View' ELSE 'Table' END, '{pg}', CASE WHEN g % 2 = 0 THEN 'Loaded nightly.' END, $1, 't', now() - g * interval '1 minute'
+		FROM generate_series(1, 9000) g`, columnsOf("status"))
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `ANALYZE`)
+	require.NoError(t, err)
+
+	cfg := db.Config().Copy()
+	for _, setting := range []string{"min_parallel_table_scan_size", "min_parallel_index_scan_size", "parallel_setup_cost", "parallel_tuple_cost"} {
+		cfg.ConnConfig.RuntimeParams[setting] = "0"
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	require.NoError(t, err)
+	defer pool.Close()
+	svc := NewService(NewPostgresRepository(pool, quietRecorder{}))
+	walk := func(in Filter, size int) []string {
+		var ids []string
+		in.Limit = size
+		for in.Offset = 0; in.Offset < 1000; in.Offset += size {
+			resp, err := svc.Search(ctx, in)
+			require.NoError(t, err)
+			for _, r := range resp.Results {
+				ids = append(ids, r.ID)
+			}
+		}
+		return ids
+	}
+	for _, in := range []Filter{
+		{Query: "status"},
+		{Query: "status", AssetTypes: []string{"View"}},
+		{Query: "status", AssetTypes: []string{"View"}, Sort: SortUpdated},
+		{Query: "nightly"},
+		{Query: "nightly", Providers: []string{"pg"}},
+	} {
+		large := walk(in, 100)
+		require.Len(t, large, 1000)
+		assert.Equal(t, large, walk(in, 50), "%+v", in)
+	}
+}
