@@ -620,7 +620,7 @@ func TestALargeSourceTakesLittleTimeAndMemory(t *testing.T) {
 			runtime.ReadMemStats(&after)
 			require.Less(t, len(got), 25*DefaultLimits.Statements)
 			require.Less(t, took, 30*time.Second)
-			require.Less(t, int64(after.HeapAlloc)-int64(before.HeapAlloc), int64(32<<20))
+			require.Less(t, after.HeapAlloc, before.HeapAlloc+32<<20)
 			runtime.KeepAlive(got)
 		})
 	}
