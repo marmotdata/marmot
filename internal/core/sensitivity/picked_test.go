@@ -1,6 +1,7 @@
 package sensitivity
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,10 +9,12 @@ import (
 
 func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 	parcels := Asset{MRN: "mrn://asset/table/postgresql/parcels", Name: "parcels", Columns: []Column{
-		{Name: "receiver", Labels: []string{"pii"}}, {Name: "town"}, {Name: "sent_on"}, {Name: "address.street"}, {Name: "vip", Labels: []string{"pii"}}, {Name: "id"},
+		{Name: "receiver", Labels: []string{"pii"}}, {Name: "town"}, {Name: "sent_on", Type: "timestamp with time zone"}, {Name: "address.street"}, {Name: "vip", Labels: []string{"pii"}}, {Name: "id"},
 	}}
 	tagged := parcels
 	tagged.Tags = []string{"pii"}
+	born := tagged
+	born.Columns = append(slices.Clone(born.Columns), Column{Name: "born_on", Type: "date", Labels: []string{"pii"}})
 	customers := Asset{MRN: "mrn://asset/table/postgresql/customers", Name: "customers", Columns: []Column{{Name: "id"}, {Name: "name"}, {Name: "country"}}}
 	for _, c := range []struct {
 		statement string
@@ -41,7 +44,17 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 		{"SELECT count(*) FROM parcels WHERE EXTRACT(year FROM sent_on) = 2026 AND vip", parcels, "parcels.vip"},
 		{"SELECT count(*) FROM parcels WHERE trim(FROM receiver) = 'Ana Ruiz'", parcels, "parcels.receiver"},
 		{"SELECT count(*) FROM parcels WHERE EXTRACT(year FROM sent_on) = 2026", parcels, ""},
-		{"SELECT count(*) FROM parcels WHERE EXTRACT(year FROM sent_on) = 2026", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE EXTRACT(year FROM sent_on) = 2026", tagged, ""},
+		{"SELECT count(*) FROM parcels p WHERE p.sent_on >= '2026-12-01' AND p.sent_on < DATE '2027-01-01'", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on > now() - interval '7 days' AND sent_on <= CURRENT_DATE", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= '2026-12-01 00:00:00+00'", tagged, ""},
+		{"SELECT count(CASE WHEN sent_on > '2026-12-01' THEN 1 END) FROM parcels", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on = '2026-12-01 13:45:12'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= '2026-12-01' AND town = 'Leeds'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= '2026-12-01' AND vip", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE left_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on::text LIKE '2026%' AND parcels::text LIKE '%Ana%'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE born_on = '1980-02-03'", born, "parcels"},
 		{"SELECT count(*) FROM parcels p WHERE p::text LIKE '%Ana Ruiz%'", parcels, "parcels.receiver"},
 		{"SELECT count(*) FROM parcels p WHERE (p.*)::text LIKE '%Ana Ruiz%'", parcels, "parcels.receiver"},
 		{"SELECT count(*) FROM parcels p WHERE p = ROW(1, 'Ana Ruiz')", parcels, "parcels.receiver"},
@@ -69,5 +82,14 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 		{"SELECT count(*) FROM customers WHERE country = 'ES'", customers, ""},
 	} {
 		assert.Equal(t, c.want, PickedBy(c.statement, []Asset{c.asset}), c.statement)
+	}
+}
+
+func TestDayTypes(t *testing.T) {
+	for _, s := range []string{"date", "timestamp without time zone", "TIMESTAMP_NTZ(9)", "datetime", "datetime2(7)", "smalldatetime", "DateTime64(3)", "Nullable(DateTime)", "Date32", "time"} {
+		assert.True(t, dayType.MatchString(s), s)
+	}
+	for _, s := range []string{"text", "timeline", "dates_enum", "integer", "", "updated"} {
+		assert.False(t, dayType.MatchString(s), s)
 	}
 }

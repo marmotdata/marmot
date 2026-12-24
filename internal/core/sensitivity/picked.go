@@ -1,16 +1,17 @@
 package sensitivity
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
 
 // A count of everyone says nothing of anyone, and one of the rows where the name is Ana Ruiz says something of her. This file finds the queries that pick rows by a value of something sensitive. It changes no class: it is asked beside Classify by whoever shows figures to people who may not read the data.
 
-// PickedBy is what a query picks its rows by that is sensitive, such as parcels.receiver, or empty. In a table marked sensitive as a whole that is any column, and the table is what it gives. assets are the tables the query read. When it cannot read the statement, a sensitive name in it is enough.
+// PickedBy is what a query picks its rows by that is sensitive, such as parcels.receiver, or empty. In a table marked sensitive as a whole that is any column but its dates, and the table is what it gives: how many joined this month is about nobody, unless the date is itself marked. assets are the tables the query read. When it cannot read the statement, a sensitive name in it is enough.
 func PickedBy(statement string, assets []Asset) string {
 	plain, _ := withoutComments(statement)
-	toks, _, ok := strictTokens(plain)
+	toks, written, ok := strictTokens(plain)
 	if !ok {
 		for _, a := range assets {
 			if on := pickedOf(a, identifier.FindAllString(strings.ToLower(statement), -1), true); on != "" {
@@ -20,14 +21,15 @@ func PickedBy(statement string, assets []Asset) string {
 		return ""
 	}
 	picks, joins := pickers(toks)
+	byDays := onlyDays(picks.paths, toks, written, assets)
 	for _, a := range assets {
-		if on := pickedOf(a, picks.names, picks.columns); on != "" {
+		if on := pickedOf(a, picks.names, picks.columns && !byDays); on != "" {
 			return on
 		}
 	}
 	// A name that is no column's can be a table's, whose rows are then compared as a whole
 	if slices.ContainsFunc(picks.alone, func(n string) bool {
-		return !slices.ContainsFunc(assets, func(a Asset) bool {
+		return !slices.Contains(nowNames, n) && !slices.ContainsFunc(assets, func(a Asset) bool {
 			return slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool { return isNamed(n, c) })
 		})
 	}) {
@@ -65,12 +67,56 @@ func pickedOf(a Asset, names []string, any bool) string {
 	return ""
 }
 
+var (
+	// dayType is a type of column that holds a day or a moment.
+	dayType = regexp.MustCompile(`(?i)^(?:nullable\()?(?:small)?(?:date|time)(?:time|stamp|$|\b|32|64|2|_)`)
+	// clock is a time of day in a value, of which one that is not midnight can be that of a single row.
+	clock = regexp.MustCompile(`\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[ap]m)?`)
+	// nowNames are the names of the present day and moment.
+	nowNames = []string{"current_date", "current_timestamp", "localtimestamp", "sysdate", "systimestamp", "today"}
+)
+
+// onlyDays reports whether everything in a statement's conditions is a column of days or moments, and no value in them says a time of day.
+func onlyDays(paths [][]string, toks []token, written []string, assets []Asset) bool {
+	for i, t := range toks {
+		if t.kind == stringToken && slices.ContainsFunc(clock.FindAllString(written[i], -1), func(c string) bool { return strings.Trim(c, "0:.") != "" }) {
+			return false
+		}
+	}
+	days := false
+	for _, path := range paths {
+		if len(path) == 1 && slices.Contains(nowNames, path[0]) {
+			continue
+		}
+		known := false
+		for _, a := range assets {
+			for _, c := range slices.Concat(a.Columns, a.Marked) {
+				if !strings.EqualFold(c.Name, path[len(path)-1]) {
+					continue
+				}
+				// What people marked carries no type of its own, and two tables can both have the name
+				if marked(a, c) || c.Type != "" && !dayType.MatchString(strings.TrimSpace(c.Type)) {
+					return false
+				}
+				known = known || c.Type != ""
+			}
+		}
+		if !known {
+			return false
+		}
+		days = true
+	}
+	return days
+}
+
 // picking is what a statement picks its rows by.
 type picking struct {
 	// names are those in its conditions and in what it groups or sorts by.
 	names []string
 	// columns is whether a condition holds a name at all.
 	columns bool
+	// paths are the names in its conditions, each with those before it.
+	paths [][]string
 	// alone are the names without a table before them, and those of every column of a table, such as p.*.
 	alone []string
 }
@@ -167,7 +213,7 @@ func pickers(toks []token) (picks picking, joins []string) {
 			// One column that equals another, and nothing done to either
 			other := path(end + 1)
 			if other == end+1 || other < len(toks) && !word(other, "and", ")", ";", "where", "group", "having", "order", "limit", "join", "inner", "left", "right", "full", "cross") {
-				picks.names, picks.columns = append(picks.names, names...), true
+				picks.names, picks.columns, picks.paths = append(picks.names, names...), true, append(picks.paths, names)
 				break
 			}
 			for j := end + 1; j < other; j += 2 {
@@ -177,7 +223,7 @@ func pickers(toks []token) (picks picking, joins []string) {
 		case where == order && counting == 0:
 			picks.names = append(picks.names, names...)
 		default:
-			picks.names, picks.columns = append(picks.names, names...), true
+			picks.names, picks.columns, picks.paths = append(picks.names, names...), true, append(picks.paths, names)
 			if len(names) == 1 {
 				picks.alone = append(picks.alone, names[0])
 			} else if names[len(names)-1] == "*" {

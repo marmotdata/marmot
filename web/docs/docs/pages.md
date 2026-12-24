@@ -60,7 +60,7 @@ Whoever opens the link sees the title, the text without its links, the figures, 
 
 A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
 
-A count can be about one person. A page gets no link when one of its queries picks rows by a sensitive column, such as `receiver = 'Ana Ruiz'`, or by any column of a table marked as sensitive. A total of all rows can have one.
+A count can be about one person. A page gets no link when one of its queries picks rows by a sensitive column, such as `receiver = 'Ana Ruiz'`, or by any column of a table marked as sensitive. A total of all rows can have one, and so can a count by whole days alone, such as this month's, unless the date itself is marked.
 
 A tag or glossary term such as `internal` or `Internal use only` on a table, or on a column the page uses, also stops the link. So does a term that has such a tag itself. Sharing with colleagues stays possible.
 

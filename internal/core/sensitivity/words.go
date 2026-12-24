@@ -173,6 +173,8 @@ type Column struct {
 	// Name is the column's name, a nested field's with the names above it, such as customer.email.
 	Name        string
 	Description string
+	// Type is what its source calls the column's type, such as "timestamp with time zone". Empty when the schema does not say.
+	Type string
 	// Labels are its tags, the names of its glossary terms and what people marked it as.
 	Labels []string
 }
@@ -227,7 +229,7 @@ func appendColumns(out []Column, above string, doc any) []Column {
 }
 
 func appendColumn(out []Column, name string, c map[string]any) []Column {
-	col := Column{Name: name, Description: firstString(c, "description", "comment")}
+	col := Column{Name: name, Description: firstString(c, "description", "comment"), Type: firstString(c, "data_type", "column_type", "type")}
 	if tags, ok := c["tags"].([]any); ok {
 		for _, t := range tags {
 			if s, ok := t.(string); ok {
