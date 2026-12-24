@@ -31,6 +31,8 @@ type Suggestion struct {
 	Seen   Seen           `json:"seen"`
 
 	rank int
+	// key names the container on its machine for good.
+	key string
 } // @name SourceSuggestion
 
 // Seen is where a suggestion comes from.
@@ -40,6 +42,8 @@ type Seen struct {
 	Name string `json:"name" example:"shop-db"`
 	// Host is the name of the machine it runs on.
 	Host string `json:"host" example:"nas"`
+	// Image is what it was started from, when that is not the image the makers of the source publish.
+	Image string `json:"image,omitempty" example:"registry.example.com/data/postgres:17"`
 } // @name SourceSuggestionSeen
 
 // container is what a clue keeps of a container.
@@ -229,6 +233,17 @@ func (s site) neighbour(c container) bool {
 	return slices.ContainsFunc(c.Networks, func(n string) bool { return s.networks[n] })
 }
 
+// key names a container on this machine. Two machines may call themselves the same, so one that is not Marmot's own goes by how Marmot reaches it as well, unless that is the name it gives itself.
+func (s site) key(c container) string {
+	if s.here || strings.EqualFold(s.machine, c.Host) {
+		return c.thing()
+	}
+	return c.thing() + "@" + strings.ToLower(s.machine)
+}
+
+// addressLike is a container's name that leads elsewhere once it is used as an address: a domain, an IP address in any of its spellings or the machine itself.
+var addressLike = regexp.MustCompile(`(?i)\.|^localhost$|^\d+$|^0x`)
+
 // reach returns where Marmot reaches a port of a container, best first, and nothing where it does not.
 func (s site) reach(c container, inside int) []address {
 	var open, own, loopback []address
@@ -248,7 +263,7 @@ func (s site) reach(c container, inside int) []address {
 		}
 	}
 	var out []address
-	if s.neighbour(c) {
+	if s.neighbour(c) && !addressLike.MatchString(c.networkName()) {
 		out = append(out, address{c.networkName(), inside})
 	}
 	return slices.Concat(out, open, own, loopback)
@@ -381,6 +396,22 @@ func addressesOf(p pipeline, d *recognise.Declaration) ([]address, bool) {
 	return out, len(out) > 0
 }
 
+// publishers are who makes the sources Marmot knows, as Docker Hub calls them.
+var publishers = []string{"library", "apache", "astronomerinc", "clickhouse", "confluentinc", "metabase", "mongodb", "percona", "pgvector", "postgis", "redis", "timescale"}
+
+// isOfficial reports whether an image is one its makers publish. A mirror of it or another's build of the same name is not, and nor is an image that only its variables tell.
+func isOfficial(image string, d *recognise.Declaration) bool {
+	if d.MatchesImage(image) == 0 {
+		return false
+	}
+	image = strings.TrimPrefix(image, "docker.io/")
+	if strings.HasPrefix(image, "mcr.microsoft.com/") {
+		return true
+	}
+	publisher, _, named := strings.Cut(image, "/")
+	return !named || strings.Count(image, "/") == 1 && slices.Contains(publishers, publisher)
+}
+
 // recogniser is what is known of the core plugins.
 type recogniser struct {
 	manifest     *install.Manifest
@@ -439,6 +470,32 @@ func (r recogniser) rank(id string) int {
 		return 1
 	}
 	return 2
+}
+
+// index finds addresses by their port and by their host, so that not every container is held against every address.
+type index map[string][]address
+
+func (x index) add(all []address) {
+	for _, a := range all {
+		port, host := strconv.Itoa(a.port), strings.ToLower(a.host)
+		x[":"+port], x[host] = append(x[":"+port], a), append(x[host], a)
+	}
+}
+
+// near returns the addresses that can lead to a container: those with a port it publishes, and those with a name or address of its own.
+func (x index) near(c container) []address {
+	service := c.networkName()
+	_, short, _ := strings.Cut(service, "_")
+	var out []address
+	for _, host := range slices.Concat([]string{c.Name, c.Service, service, short}, c.Addresses) {
+		out = append(out, x[strings.ToLower(host)]...)
+	}
+	for _, text := range c.Ports {
+		if p, ok := parsePort(text); ok {
+			out = append(out, x[":"+strconv.Itoa(p.outer)]...)
+		}
+	}
+	return out
 }
 
 // input is all that suggestions are worked out from.
@@ -502,8 +559,7 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		bySchedule[s.schedule] = append(bySchedule[s.schedule], s)
 	}
 	endpoints := map[string]string{}
-	var connected []address
-	byPlugin := map[string][]address{}
+	connected, byPlugin := index{}, map[string]index{}
 	hidden := map[string]bool{}
 	for _, p := range in.pipelines {
 		if readers[p.plugin] != nil {
@@ -514,8 +570,11 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		}
 		d := r.declarations[p.plugin]
 		at, known := addressesOf(p, d)
-		connected = append(connected, at...)
-		byPlugin[p.plugin] = append(byPlugin[p.plugin], at...)
+		if byPlugin[p.plugin] == nil {
+			byPlugin[p.plugin] = index{}
+		}
+		connected.add(at)
+		byPlugin[p.plugin].add(at)
 		// Which of several MongoDBs is connected cannot be told when the pipeline does not say, and offering one again is worse than offering none.
 		if d != nil && d.Port != 0 && !known {
 			hidden[p.plugin] = true
@@ -540,13 +599,13 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			port := r.declarations[id].Port
 			k := candidate{container: c.container, plugin: id}
 			k.one = r.oneOf(c.container, id)
-			if in.ignored[c.thing()] ||
+			if in.ignored[site.key(c.container)] ||
 				slices.ContainsFunc(in.own, func(a address) bool {
 					return site.isOwn(a, c.container, port) || site.isWhere(in.answers, a, c.container, port)
 				}) ||
 				r.declarations[id].Port == postgresPort && c.isCalledLike(in.database) ||
-				slices.ContainsFunc(connected, func(a address) bool { return site.covers(a, c.container, port) }) ||
-				slices.ContainsFunc(byPlugin[id], func(a address) bool { return site.mayBe(a, c.container, port) }) {
+				slices.ContainsFunc(connected.near(c.container), func(a address) bool { return site.covers(a, c.container, port) }) ||
+				slices.ContainsFunc(byPlugin[id].near(c.container), func(a address) bool { return site.mayBe(a, c.container, port) }) {
 				settled[k.one] = true
 				continue
 			}
@@ -563,7 +622,11 @@ func (r recogniser) suggestions(in input) []Suggestion {
 				continue
 			}
 			settled[k.one] = true
-			s := Suggestion{ID: idOf(k.thing()), PluginID: k.plugin, Name: k.plugin, Address: k.at.String(), Config: r.declarations[k.plugin].Settings.For(k.at.host, k.at.port), Seen: Seen{Kind: "container", Name: k.Name, Host: k.Host}}
+			key := site.key(k.container)
+			s := Suggestion{ID: idOf(key), key: key, PluginID: k.plugin, Name: k.plugin, Address: k.at.String(), Config: r.declarations[k.plugin].Settings.For(k.at.host, k.at.port), Seen: Seen{Kind: "container", Name: k.Name, Host: k.Host}}
+			if !isOfficial(k.Image, r.declarations[k.plugin]) {
+				s.Seen.Image = k.Image
+			}
 			if summary := r.manifest.Plugins[k.plugin].Summary; summary != nil {
 				s.Name, s.Icon = summary.Name, summary.Icon
 			}

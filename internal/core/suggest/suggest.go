@@ -196,6 +196,9 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 	return out, nil
 }
 
+// keptFor is how long clues count. Each good run of a pipeline makes them anew, so older ones are of a pipeline that is paused or keeps failing, and what it saw may be long gone.
+const keptFor = "30 days"
+
 // List returns what to offer now, best first. It checks no rights and names containers and hosts, so the caller makes sure that the person may connect a source (ingestion:manage) and see assets (assets:view).
 func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 	in := input{ignored: map[string]bool{}, contained: s.here.Contained, names: s.here.Names, database: s.here.Database}
@@ -205,7 +208,7 @@ func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 			in.own = append(in.own, address{host, n})
 		}
 	}
-	rows, err := s.db.Query(ctx, `SELECT kind, COALESCE(schedule_id::text, ''), thing, facts FROM source_clues`)
+	rows, err := s.db.Query(ctx, `SELECT kind, COALESCE(schedule_id::text, ''), thing, facts FROM source_clues WHERE kind = 'ignored' OR created_at > NOW() - $1::interval`, keptFor)
 	if err != nil {
 		return nil, fmt.Errorf("reading clues: %w", err)
 	}
@@ -289,13 +292,11 @@ func (s *Service) Ignore(ctx context.Context, id, by string) error {
 	if at < 0 {
 		return ErrNotFound
 	}
-	seen := offered[at].Seen
 	facts, err := json.Marshal(map[string]string{"by": by})
 	if err != nil {
 		return fmt.Errorf("encoding who ignored it: %w", err)
 	}
-	thing := container{Name: seen.Name, Host: seen.Host}.thing()
-	if _, err := s.db.Exec(ctx, `INSERT INTO source_clues (kind, thing, facts) VALUES ('ignored', $1, $2) ON CONFLICT DO NOTHING`, thing, facts); err != nil {
+	if _, err := s.db.Exec(ctx, `INSERT INTO source_clues (kind, thing, facts) VALUES ('ignored', $1, $2) ON CONFLICT DO NOTHING`, offered[at].key, facts); err != nil {
 		return fmt.Errorf("ignoring a suggestion: %w", err)
 	}
 	return nil
