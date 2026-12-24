@@ -199,3 +199,34 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, plan.Incomplete)
 }
+
+func TestAServerThatTakesABackslashAsItIs(t *testing.T) {
+	dsn := os.Getenv("MARMOT_TEST_MARIADB_DSN")
+	if dsn == "" {
+		t.Skip("set MARMOT_TEST_MARIADB_DSN to run this test against a real server")
+	}
+	db, err := sql.Open("mysql", dsn)
+	require.NoError(t, err)
+	defer db.Close()
+	for _, c := range []struct {
+		mode, statement string
+		plain           bool
+		refused         bool
+	}{
+		{"", `SELECT 'it\'s'`, false, false},
+		{"ANSI_QUOTES", `SELECT 1`, false, false},
+		{"ANSI_QUOTES", `SELECT 1 AS "\", @a := 5 AS "\"`, false, true},
+		{"NO_BACKSLASH_ESCAPES", `SELECT 1`, true, false},
+		{"NO_BACKSLASH_ESCAPES", `SELECT '\', @a := 5, '\'`, true, true},
+		{"ANSI", `SELECT '\d'`, false, true},
+	} {
+		tx, err := db.BeginTx(t.Context(), nil)
+		require.NoError(t, err)
+		_, err = tx.ExecContext(t.Context(), "SET SESSION sql_mode = ?", c.mode)
+		require.NoError(t, err)
+		plain, err := backslashMode(t.Context(), tx, c.statement)
+		assert.Equal(t, c.plain, plain, c.mode)
+		assert.Equal(t, c.refused, err != nil, c.mode+" "+c.statement)
+		require.NoError(t, tx.Rollback())
+	}
+}

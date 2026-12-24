@@ -405,6 +405,22 @@ func callsKnownFunction(code string, functions map[string]bool) bool {
 // quotedCallInValues finds what may be a call by a name in quotes, blanked in code, in a statement with VALUES, of which the optimizer trace shows nothing.
 var quotedCallInValues = regexp.MustCompile("(?is)\\bvalues\\b.*``\\s*\\(")
 
+// errBackslash refuses what cannot be read for certain on a server with one of the modes below.
+var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one")
+
+// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash is refused there.
+func backslashMode(ctx context.Context, tx *sql.Tx, statement string) (plain bool, err error) {
+	var mode string
+	if err := tx.QueryRowContext(ctx, "SELECT @@SESSION.sql_mode").Scan(&mode); err != nil {
+		return false, fmt.Errorf("reading sql_mode: %w", err)
+	}
+	plain = strings.Contains(mode, "NO_BACKSLASH_ESCAPES")
+	if strings.Contains(statement, `\`) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
+		return plain, errBackslash
+	}
+	return plain, nil
+}
+
 // PlanQuery says which tables a statement reads, by the MRNs discovery gives
 // them, so grants written against catalogued assets bind here too. MariaDB
 // prepares the statement and runs no part of it, because this comes before
@@ -424,6 +440,10 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	var plan *pluginsdk.QueryPlan
 	err = readOnlyTx(ctx, db, func(tx *sql.Tx) error {
+		plain, err := backslashMode(ctx, tx, req.Statement)
+		if err != nil {
+			return err
+		}
 		functions, err := loadFunctionNames(ctx, tx)
 		if err != nil {
 			return err
@@ -440,7 +460,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 			}
 		}
 		mrns, sure := read.resolve(config, req.Statement, places)
-		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: read.unsure || !sure}
+		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: read.unsure || !sure || plain}
 		// A stored function can run a query of its own that reads tables this plan never sees
 		if callsKnownFunction(code, functions) || quotedCallInValues.MatchString(code) || slices.ContainsFunc(read.calls, func(name string) bool { return functions[name] }) {
 			plan.Incomplete = true
@@ -473,6 +493,9 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	return readOnlyTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := backslashMode(ctx, tx, req.Statement); err != nil {
+			return err
+		}
 		limitAtServer(ctx, tx)
 
 		rows, err := tx.QueryContext(ctx, req.Statement)
