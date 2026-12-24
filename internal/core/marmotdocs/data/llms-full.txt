@@ -6320,18 +6320,6 @@ See [Translations](../Develop/translations.md) for the available languages and h
 
 See [Telemetry](./telemetry.md) for what is collected and how to opt out.
 
-### Sample company
-
-A Marmot you want to try out can start with an invented chain of cinemas in it, with tables you can query. An administrator removes it in one step, and what you made yourself stays. It's off by default, and it's only loaded into an empty catalog.
-
-| Key                    | Description                                                                 | Default    |
-| ---------------------- | --------------------------------------------------------------------------- | ---------- |
-| `sample.enabled`       | Load the sample the first time Marmot starts                                | `false`    |
-| `sample.host`          | A PostgreSQL server that holds nothing else. Marmot refuses to use its own  | -          |
-| `sample.port`          | The server's port                                                           | `5432`     |
-| `sample.user`          | A superuser of that server                                                  | `postgres` |
-| `sample.password_file` | Path of a file that holds the superuser's password                          | -          |
-
 ### Plugins
 
 | Key                   | Description                                                          | Default |
@@ -7899,7 +7887,7 @@ A self-hosted Marmot sends anonymous telemetry once a day so we can see how it's
 - The Marmot version, operating system, architecture and Go version
 - How it's deployed: Kubernetes, Docker or the binary
 - Uptime and when the report was sent
-- Counts: assets, users, lineage edges and runs per plugin. The [sample company](./index.md#sample-company) is left out of the counts of assets, lineage edges and runs. Only the core plugins that ship with Marmot are named. Runs of community plugins are counted together as `community_other`, and runs of any other plugin or source, such as one you built yourself or a name a client sent, together as `other`
+- Counts: assets, users, lineage edges and runs per plugin. Only the core plugins that ship with Marmot are named. Runs of community plugins are counted together as `community_other`, and runs of any other plugin or source, such as one you built yourself or a name a client sent, together as `other`
 - The ID and version of each enabled community plugin that the public plugin registry at `https://plugins.marmotdata.io` lists, such as `kelp-data/warehouse` at `0.2.0`. The registry turns these into the install counts it shows. The version is left out when it is not one the registry lists. A plugin approved from an image the registry doesn't list, or read from a registry you run yourself, is never named
 - Counts of lookups (asset, lineage, glossary term and data product views) by where they came from: the web UI, the API, the CLI, an SDK or MCP
 
