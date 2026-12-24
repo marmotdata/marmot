@@ -76,6 +76,8 @@ type Config struct {
 	IncludePullRequests bool   `json:"include_pull_requests" group:"What to include" label:"Pull requests" description:"Discover open pull requests, and the most recently closed and merged ones that Marmot opened." default:"true"`
 	IncludeIssues       bool   `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
+	FindSources bool `json:"find_sources" group:"What to include" label:"Look for other sources in config files" description:"Read a short list of config files, such as Compose and Terraform files, to suggest other sources, keeping no passwords and no file text." default:"true"`
+
 	BaseURL string `json:"base_url,omitempty" group:"Advanced" label:"API URL" description:"Leave empty for github.com. For GitHub Enterprise Server, use https://<host>/api/v3."`
 
 	// Tools bounds what tools may change. It is set with the
@@ -430,15 +432,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	result := &pluginsdk.DiscoveryResult{}
+	metadata := map[string]map[string]any{}
 	for _, r := range inScope {
 		d := details[r.Name]
 		asset, doc := describeRepository(ctx, c, config, r, d)
+		metadata[r.Name] = asset.Metadata
 		result.Assets = append(result.Assets, asset)
 		if doc != nil {
 			result.Documentation = append(result.Documentation, *doc)
 		}
 		describeChildren(ctx, c, config, r, d, *asset.MRN, result)
 	}
+	addClues(ctx, c, config, inScope, details, metadata)
 
 	log.Info().
 		Int("assets", len(result.Assets)).

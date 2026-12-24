@@ -36,6 +36,28 @@ A pull request from the plugin's branch runs that branch's workflows before anyo
 
 Text the plugin posts does nothing by itself: @-mentions notify nobody, `Closes #12` closes nothing, and lines such as `/approve` or `atlantis apply` are not commands. Other bots that react to plain words can still read them. A diff too long or with characters that cannot be shown is refused. A file that is binary or above `tools.max_file_bytes` is named in the plan of a revert, not shown. A squash or rebase of more than 100 commits, or a change to a path with characters outside ASCII, has to be reverted manually.
 
+## Other sources in config files
+
+Discovery also looks for other sources to suggest, such as the database a Compose file starts or the cloud a Terraform file uses. It uses Contents: read, which discovery already has. **Look for other sources in config files** (`find_sources`) turns it off.
+
+It lists each repository's file names, then reads at most ten of these files:
+
+| File | What is kept |
+|---|---|
+| Compose files | Image names without their tag, and published ports |
+| `dbt_project.yml` | The project's name |
+| `profiles.yml` | The adapter, host, account or project, port and database |
+| Terraform files (`*.tf`) | Provider names and resource types |
+| `Chart.yaml` | Names of the charts it depends on |
+| `.env.example` and the like | Names of variables such as `SNOWFLAKE_ACCOUNT`; of a database or service URL, the scheme, host and port |
+| `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `pom.xml`, `build.gradle`, `Gemfile`, `composer.json`, `Cargo.toml`, `*.csproj` | Names of known database, queue and cloud drivers |
+
+Each kept fact is stored in the repository's metadata under `source_clues`, with the file it was seen in. The plugin drops everything else before anything reaches Marmot, and leaves out any fact that looks like a password, key or token.
+
+The plugin never reads `.env`, `.env.local` or another real environment file, Terraform variables or state, key files, symbolic links, files over 128 KB, or folders of tests, examples and installed packages. It skips archived repositories and forks.
+
+Files are read again only after a push. To know what it has read, the plugin keeps these facts in a file in its user's cache folder, or in the temporary folder where that is read-only. A run spends at most a minute on this and stops when less than a fifth of GitHub's rate limit is left; the next run reads the rest.
+
 ## Limits
 
 Up to 1000 branches, pull requests and issues are read per repository. A rate-limited read is retried after the wait GitHub asks for, up to a minute.
