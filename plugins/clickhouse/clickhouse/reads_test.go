@@ -53,6 +53,7 @@ func TestNamesInDoubtsWhatItDoesNotKnow(t *testing.T) {
 
 func TestWithoutCombinators(t *testing.T) {
 	assert.Contains(t, withoutCombinators("sumif"), "sum")
+	assert.Len(t, withoutCombinators("x"+strings.Repeat("mergestate", 12)), 24)
 	assert.Contains(t, withoutCombinators("uniqarraydistinctif"), "uniq")
 	assert.Empty(t, withoutCombinators("if"))
 	assert.Empty(t, withoutCombinators("lower"))
@@ -90,6 +91,12 @@ var readsSeed = []string{
 	`CREATE TABLE reads.target (id Int64) ENGINE = MergeTree ORDER BY id`,
 	`CREATE MATERIALIZED VIEW reads.made_to TO reads.target AS SELECT id FROM reads.payroll`,
 	`CREATE MATERIALIZED VIEW reads.made_own ENGINE = MergeTree ORDER BY id AS SELECT id FROM reads.payroll`,
+	`CREATE VIEW reads.Numbers AS SELECT id, salary FROM reads.payroll WHERE id > {least:Int64}`,
+	`CREATE TABLE reads.added (id UInt64) ENGINE = MergeTree ORDER BY id`,
+	`ALTER TABLE reads.added ADD COLUMN name String DEFAULT dictGet('reads.names', 'name', id)`,
+	`CREATE TABLE reads.usual (id UInt64, day Date DEFAULT toDate(now()), twice UInt64 MATERIALIZED id * 2, small Bool ALIAS id IN (1, 2)) ENGINE = MergeTree ORDER BY id`,
+	`CREATE MATERIALIZED VIEW reads.made_merge (id Int64) ENGINE = Merge('reads', '^payroll$') AS SELECT id FROM reads.orders`,
+	`CREATE MATERIALIZED VIEW reads.made_column (id UInt64, name String ALIAS dictGet('reads.names', 'name', id)) ENGINE = MergeTree ORDER BY id AS SELECT toUInt64(id) AS id FROM reads.orders`,
 	`CREATE USER reads_only SETTINGS PROFILE 'readonly'`, `GRANT SELECT ON reads.* TO reads_only`, `GRANT SELECT ON "reads.b".* TO reads_only`, `GRANT dictGet ON *.* TO reads_only`,
 }
 
@@ -144,25 +151,28 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		`WITH (SELECT max(salary) FROM payroll) AS most SELECT most, id FROM orders`:                                "payroll orders",
 		`WITH "my own" AS (SELECT id FROM payroll) SELECT * FROM "my own"`:                                          "payroll",
 		`WITH RECURSIVE t AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT n, id FROM t, orders`: "orders",
-		`SELECT id FROM "a.b"`:                              "a.b",
-		`SELECT id FROM reads."a.b"`:                        "a.b",
-		`SELECT id FROM "état"`:                             "état",
-		`SELECT id FROM logged`:                             "logged",
-		`SELECT s FROM view_salary`:                         "payroll orders",
-		`SELECT id FROM view_orders`:                        "orders",
-		`SELECT id FROM view_two`:                           "orders held",
-		`SELECT id FROM view_scalar`:                        "payroll orders",
-		`SELECT id FROM view_with`:                          "payroll",
-		`SELECT id FROM view_named`:                         "orders held",
-		`SELECT id FROM made_to`:                            "target",
-		`SELECT id FROM made_own`:                           "view:made_own",
-		`SELECT id FROM numbers(3), orders`:                 "orders",
-		`SELECT id FROM orders WHERE status = 'dictGet(x)'`: "orders",
-		`SELECT id FROM (VALUES (1), (2)) AS v, orders`:     "orders",
-		`SELECT id FROM view(SELECT id FROM payroll)`:       "payroll",
-		`SELECT count(*) AS orders FROM orders`:             "orders",
-		`SELECT sumIf(big, id > 1), quantiles(0.5)(big), uniqExactIf(id, id > 1), row_number() OVER w FROM orders WINDOW w AS (ORDER BY id)`:                                                  "orders",
-		`SELECT CASE WHEN id = 1 THEN 'a (alias payroll)' ELSE 'b' END, id::String, arrayMap(x -> x + 1, [1]), now() - INTERVAL 1 DAY FROM orders GROUP BY ALL ORDER BY id WITH FILL LIMIT 1`: "orders",
+		`SELECT id FROM "a.b"`:                                           "a.b",
+		`SELECT id FROM reads."a.b"`:                                     "a.b",
+		`SELECT id FROM "état"`:                                          "état",
+		`SELECT id FROM usual`:                                           "usual",
+		`SELECT id FROM logged`:                                          "logged",
+		`SELECT s FROM view_salary`:                                      "payroll orders",
+		`SELECT id FROM view_orders`:                                     "orders",
+		`SELECT id FROM view_two`:                                        "orders held",
+		`SELECT id FROM view_scalar`:                                     "payroll orders",
+		`SELECT id FROM view_with`:                                       "payroll",
+		`SELECT id FROM view_named`:                                      "orders held",
+		`SELECT id FROM made_to`:                                         "target",
+		`SELECT id FROM made_own`:                                        "view:made_own",
+		`SELECT id FROM numbers(3), orders`:                              "orders",
+		`SELECT id FROM orders WHERE status = 'dictGet(x)'`:              "orders",
+		`SELECT id FROM (VALUES (1), (2)) AS v, orders`:                  "orders",
+		`SELECT id FROM view(SELECT id FROM payroll)`:                    "payroll",
+		`SELECT count(*) AS orders FROM orders`:                          "orders",
+		`SELECT sum(id) AS "SUM(id)" FROM orders ORDER BY "SUM(id)"`:     "orders",
+		`WITH [1, 2] AS wanted SELECT id FROM orders WHERE id IN wanted`: "orders",
+		`SELECT sumIf(big, id > 1), quantiles(0.5)(big), uniqExactIf(id, id > 1), row_number() OVER w FROM orders WINDOW w AS (ORDER BY id)`:                                      "orders",
+		`SELECT CASE WHEN id = 1 THEN 'a (b)' ELSE 'b' END, id::String, arrayMap(x -> x + 1, [1]), now() - INTERVAL 1 DAY FROM orders GROUP BY ALL ORDER BY id WITH FILL LIMIT 1`: "orders",
 	} {
 		p := plan(statement)
 		var want []string
@@ -198,10 +208,23 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		`SELECT id FROM reads.b.c`,
 		`SELECT id FROM "orders (alias payroll)"`,
 		`SELECT name FROM system.tables`,
+		`WITH payroll AS t SELECT id FROM orders WHERE id IN t`,
+		`WITH reads.payroll AS t, t AS u SELECT id FROM orders WHERE id IN u`,
+		`SELECT arrayMap(reads_salary, [id]) FROM orders`,
+		`SELECT salary FROM Numbers(least = 3), orders`,
+		`SELECT id FROM added`,
+		`SELECT id FROM made_merge`,
+		`SELECT id FROM made_column`,
 		`WITH payroll AS (SELECT 1 AS id) SELECT id FROM payroll`,
 		`SELECT (WITH payroll AS (SELECT 1 AS id) SELECT max(id) FROM payroll), id FROM payroll`,
 		`SELECT count() FROM orders AS payroll, payroll`,
 		`SELECT id FROM orders WHERE id IN payroll AND (SELECT [1] AS payroll) = [1]`,
+		`SELECT id, 'a (alias payroll)' FROM orders`,
+		`SELECT id, x'28616c69617320' FROM orders`,
+		"SELECT id\u00a0FROM orders",
+		`SELECT id FROM orders WHERE id IN big`,
+		`SELECT id FROM orders WHERE id IN (payroll AS t) OR id IN t`,
+		`SELECT id FROM orders WHERE length(file) = 1`,
 	} {
 		assert.True(t, plan(statement).Incomplete, statement)
 	}

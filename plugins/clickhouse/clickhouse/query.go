@@ -151,10 +151,22 @@ func sqlCode(statement string) (string, bool) {
 	return sqlText(statement, func(string) bool { return true })
 }
 
+// otherCharacter is the blank that stands in sqlText's code for a character outside quotes that is no plain one.
+const otherCharacter = '\f'
+
+// afterNumber is what makes it hard to say where a number ends: a dollar sign, or an exponent without digits, which takes the first of two minus signs. Nobody needs to write either, so a statement with one is not read.
+var afterNumber = regexp.MustCompile(`^(?s:.\$|[eEpP][+-](?:\D|$))`)
+
 // sqlText is sqlCode with a say in which names in quotes it takes. One that is refused counts as never closed.
 func sqlText(statement string, takes func(name string) bool) (string, bool) {
 	var code strings.Builder
+	inName, inNumber := false, false
 	for i := 0; i < len(statement); i++ {
+		wasName, wasNumber := inName, inNumber
+		inName, inNumber = false, false
+		if wasNumber && afterNumber.MatchString(statement[i-1:]) {
+			return code.String(), false
+		}
 		switch {
 		case lineComment.MatchString(statement[i:]):
 			end := strings.IndexByte(statement[i:], '\n')
@@ -170,7 +182,7 @@ func sqlText(statement string, takes func(name string) bool) (string, bool) {
 			}
 			i += end - 1
 			code.WriteByte(' ')
-		case statement[i] == '$' && !inWord(statement, i) && heredocTag.MatchString(statement[i:]):
+		case statement[i] == '$' && !wasName && heredocTag.MatchString(statement[i:]):
 			tag := heredocTag.FindString(statement[i:])
 			end := strings.Index(statement[i+len(tag):], tag)
 			if end < 0 {
@@ -209,6 +221,7 @@ func sqlText(statement string, takes func(name string) bool) (string, bool) {
 				code.WriteString(quotedName(name))
 			}
 		case strings.HasPrefix(statement[i:], "‘"), strings.HasPrefix(statement[i:], "“"):
+			code.WriteByte(otherCharacter)
 			// Typographic quotes, three bytes each, that a word processor makes of plain ones
 			closing, text := "’", "''"
 			if strings.HasPrefix(statement[i:], "“") {
@@ -229,8 +242,12 @@ func sqlText(statement string, takes func(name string) bool) (string, bool) {
 			i += end + 2
 		case statement[i] == '\v' || statement[i] >= utf8.RuneSelf:
 			// No name goes on past these outside quotes, and most of them are blanks to ClickHouse
-			code.WriteByte(' ')
+			code.WriteByte(otherCharacter)
 		default:
+			if c := statement[i]; c == '$' || plainName.MatchString(statement[i:i+1]) {
+				inNumber = wasNumber || !wasName && c >= '0' && c <= '9'
+				inName = !inNumber
+			}
 			code.WriteByte(statement[i])
 		}
 	}
@@ -251,11 +268,6 @@ func quotedName(name string) string {
 		return " " + name + " "
 	}
 	return " x "
-}
-
-// inWord reports whether the character at i goes on a name or number begun before it.
-func inWord(s string, i int) bool {
-	return i > 0 && (s[i-1] == '$' || plainName.MatchString(s[i-1:i]))
 }
 
 // commentEnd is where the block comment that s begins with ends, or -1. Comments nest in ClickHouse.
@@ -282,7 +294,7 @@ func isReadStatement(statement string) bool {
 	if !ok {
 		return false
 	}
-	rest := strings.TrimLeft(code, " \t\r\n(")
+	rest := strings.TrimLeft(code, " \t\r\n\f(")
 	end := strings.IndexFunc(rest, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
 	})
@@ -292,8 +304,8 @@ func isReadStatement(statement string) bool {
 	return readKeywords[strings.ToLower(rest[:end])]
 }
 
-// externalTableFunctionCall matches ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
-var externalTableFunctionCall = regexp.MustCompile(`(?i)\b(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input)\s*\(`)
+// externalTableFunctionCall matches ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality. The last of it is file, the one of them that is no table function alone, handed by its name to a function such as arrayMap.
+var externalTableFunctionCall = regexp.MustCompile(`(?i)\b(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input)\s*\(|\b(?:array|map)\w*\s*\(\s*file\s*,`)
 
 // callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse. These are refused outright rather than merely marked incomplete.
 func callsExternalTableFunction(statement string) bool {

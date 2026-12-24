@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Which tables a statement reads has to be known before anyone decides whether it may run, so nothing of it may run to find out. EXPLAIN PLAN and EXPLAIN QUERY TREE both run a subquery that gives one value and then say nothing of its table. EXPLAIN AST only parses. This file reads the names out of it and looks each up in system.tables. It knows what a syntax tree is made of, and whatever it does not know makes the plan incomplete. To allow more, teach it the word and never skip one it does not know.
+// Which tables a statement reads has to be known before anyone decides whether it may run, so nothing of it may run to find out. EXPLAIN PLAN and EXPLAIN QUERY TREE both run a subquery that gives one value and then say nothing of its table. EXPLAIN AST only parses. This file reads the names out of it and looks each up in system.tables. A plan is complete only when every part of the tree is of a kind that is known here and every name that can be a table's or a function's has its place. Whatever is left over makes it incomplete. To allow more, teach it the word and never skip one it does not know.
 
 // relation is a table as system.tables names it. view is set for one the catalogue lists as a view.
 type relation struct {
@@ -20,6 +21,9 @@ type relation struct {
 	table    string
 	view     bool
 }
+
+// maxGiven is how many names a statement may give to its own queries before they are too many to look up.
+const maxGiven = 100
 
 // maxViewDepth is how many views one above the other are followed.
 const maxViewDepth = 16
@@ -30,6 +34,8 @@ type tableReader struct {
 	// found are the tables, in the order they were met.
 	found []relation
 	views map[relation]bool
+	// looked is how many names were looked up one by one.
+	looked int
 	// unsure is why the tables found may not be all, or empty.
 	unsure string
 }
@@ -71,7 +77,7 @@ func (r *tableReader) read(ctx context.Context, statement string, view bool, dep
 	if !ok {
 		r.doubt("its syntax tree has a part that is not known")
 	}
-	if err := r.functions(ctx, names.functions); err != nil {
+	if err := r.functions(ctx, names); err != nil {
 		return err
 	}
 	return r.tables(ctx, names, view, depth)
@@ -112,16 +118,26 @@ func (r *tableReader) lookup(ctx context.Context, err error) error {
 	return nil
 }
 
-// functions doubts a statement that calls anything but ClickHouse's own functions, because one somebody made can hold a query.
-func (r *tableReader) functions(ctx context.Context, called []string) error {
-	if len(called) == 0 {
+// functions doubts a statement that calls anything but ClickHouse's own functions, because one somebody made can hold a query, or that hands one of them or one that reads something to another function by its name.
+func (r *tableReader) functions(ctx context.Context, names statementNames) error {
+	asked := map[string]bool{}
+	for name := range names.functions {
+		if len(name) > maxFunctionName {
+			r.doubt("it calls a function that is not known")
+			return nil
+		}
+		asked[name] = true
+		for base := range withoutCombinators(name) {
+			asked[base] = true
+		}
+	}
+	for name := range names.passed {
+		asked[name] = true
+	}
+	if len(asked) == 0 {
 		return nil
 	}
-	asked := slices.Clone(called)
-	for _, name := range called {
-		asked = append(asked, withoutCombinators(name)...)
-	}
-	rows, err := r.conn.conn.Query(r.conn.allow.apply(ctx, true, 0), "SELECT lower(name), toString(origin), is_aggregate FROM system.functions WHERE lower(name) IN (?)", asked)
+	rows, err := r.conn.conn.Query(r.conn.allow.apply(ctx, true, 0), "SELECT lower(name), toString(origin), is_aggregate FROM system.functions WHERE lower(name) IN (?)", slices.Collect(maps.Keys(asked)))
 	if err != nil {
 		return r.lookup(ctx, err)
 	}
@@ -143,15 +159,25 @@ func (r *tableReader) functions(ctx context.Context, called []string) error {
 	if err := rows.Err(); err != nil {
 		return r.lookup(ctx, err)
 	}
-	for _, name := range called {
-		if f, ok := known[name]; ok {
-			if !f.system {
-				r.doubt("it calls a function somebody made")
-			}
+	for name := range names.functions {
+		f, ok := known[name]
+		if ok && !f.system {
+			r.doubt("it calls a function somebody made")
+		}
+		if ok || slices.Contains(syntaxWords, name) {
 			continue
 		}
-		if !slices.ContainsFunc(withoutCombinators(name), func(base string) bool { return known[base].system && known[base].aggregate }) {
+		made := false
+		for base := range withoutCombinators(name) {
+			made = made || known[base].system && known[base].aggregate
+		}
+		if !made {
 			r.doubt("it calls a function that is not known")
+		}
+	}
+	for name := range names.passed {
+		if f, ok := known[name]; ok && (!f.system || readsByName.MatchString(name)) {
+			r.doubt("a name it hands to a function can be that of another function")
 		}
 	}
 	return nil
@@ -160,12 +186,18 @@ func (r *tableReader) functions(ctx context.Context, called []string) error {
 // combinators are the endings that make another aggregate function of one, as in sumIf.
 var combinators = []string{"if", "array", "map", "simplestate", "state", "merge", "mergestate", "foreach", "distinct", "ordefault", "ornull", "resample", "argmin", "argmax"}
 
+// maxFunctionName is longer than any function's name with the endings anyone gives it.
+const maxFunctionName = 128
+
 // withoutCombinators are the functions a name can be made of, by taking endings off it.
-func withoutCombinators(name string) []string {
-	var out []string
-	for _, c := range combinators {
-		if base, ok := strings.CutSuffix(name, c); ok && base != "" {
-			out = append(append(out, base), withoutCombinators(base)...)
+func withoutCombinators(name string) map[string]bool {
+	out := map[string]bool{}
+	for left := []string{name}; len(left) > 0; left = left[1:] {
+		for _, c := range combinators {
+			if base, ok := strings.CutSuffix(left[0], c); ok && base != "" && !out[base] {
+				out[base] = true
+				left = append(left, base)
+			}
 		}
 	}
 	return out
@@ -183,32 +215,34 @@ func (r *tableReader) tables(ctx context.Context, names statementNames, view boo
 	if len(names.tables) == 0 {
 		return nil
 	}
-	var wanted []string
+	wanted := map[string]bool{}
 	for _, n := range names.tables {
-		wanted = append(wanted, n.name)
+		wanted[n.name] = true
 		for i := range len(n.name) {
 			if n.name[i] == '.' {
-				wanted = append(wanted, n.name[i+1:])
+				wanted[n.name[i+1:]] = true
 			}
 		}
 	}
-	current, rows, err := r.lookUpTables(ctx, wanted)
+	current, rows, err := r.lookUpTables(ctx, slices.Collect(maps.Keys(wanted)))
 	if err != nil {
 		return r.lookup(ctx, err)
 	}
-	for _, n := range names.tables {
-		var fits []tableRow
-		for _, t := range rows {
-			if n.name == t.database+"."+t.table || n.name == t.table && (t.database == current || t.temporary || view) {
-				fits = append(fits, t)
-			}
+	byName := map[string][]tableRow{}
+	for _, t := range rows {
+		byName[t.database+"."+t.table] = append(byName[t.database+"."+t.table], t)
+		if t.database == current || t.temporary || view {
+			byName[t.table] = append(byName[t.table], t)
 		}
+	}
+	for _, n := range names.tables {
+		fits := byName[n.name]
 		switch {
 		case len(fits) == 0 && n.given:
-			// It is what the statement calls something whose tables are in the tree
-			continue
-		case len(fits) == 0 && n.maybe && !view:
-			// A column or a name for one stands after IN here. A table the user cannot see is one the user cannot read.
+			// It is what the statement calls something whose tables are in the tree, unless there is a table of that name that system.tables keeps to itself
+			if err := r.absent(ctx, n.name, view); err != nil {
+				return err
+			}
 			continue
 		case len(fits) == 0:
 			r.doubt("a table it names was not found")
@@ -220,6 +254,26 @@ func (r *tableReader) tables(ctx context.Context, names statementNames, view boo
 		if err := r.table(ctx, fits[0], depth); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// absent doubts a name the statement gave to something else when it is that of a table too. A view names its tables with their database, so none of its own names can be one.
+func (r *tableReader) absent(ctx context.Context, name string, view bool) error {
+	switch {
+	case view:
+		return nil
+	case strings.Contains(name, "."), r.looked == maxGiven:
+		r.doubt("a name in it can mean more than one table")
+		return nil
+	}
+	r.looked++
+	var exists uint8
+	if err := r.conn.conn.QueryRow(r.conn.allow.apply(ctx, true, 0), `EXISTS TABLE "`+name+`"`).Scan(&exists); err != nil {
+		return r.lookup(ctx, err)
+	}
+	if exists != 0 {
+		r.doubt("a name in it can mean more than one table")
 	}
 	return nil
 }
@@ -261,7 +315,7 @@ func (r *tableReader) table(ctx context.Context, t tableRow, depth int) error {
 	}
 	switch {
 	case holdsItsRows(t.engine):
-		return r.own(ctx, t.relation)
+		return r.own(ctx, t.relation, depth)
 	case t.engine != "View" && t.engine != "MaterializedView":
 		r.doubt("a table's engine may read others")
 		return nil
@@ -276,7 +330,7 @@ func (r *tableReader) table(ctx context.Context, t tableRow, depth int) error {
 	}
 	r.views[t.relation] = true
 	if t.engine == "MaterializedView" {
-		return r.materialized(ctx, t.relation)
+		return r.materialized(ctx, t.relation, depth)
 	}
 	if t.asSelect == "" {
 		r.doubt("what a view reads is not known")
@@ -286,7 +340,7 @@ func (r *tableReader) table(ctx context.Context, t tableRow, depth int) error {
 }
 
 // materialized adds what a materialized view reads its rows from: the table it writes to, or itself where it keeps them.
-func (r *tableReader) materialized(ctx context.Context, view relation) error {
+func (r *tableReader) materialized(ctx context.Context, view relation, depth int) error {
 	to, err := r.strings(ctx, "SELECT arrayJoin([target_database, target_table, toString(uuid)]) FROM system.tables WHERE database = ? AND name = ?", view.database, view.table)
 	if err != nil {
 		return r.lookup(ctx, err)
@@ -295,10 +349,10 @@ func (r *tableReader) materialized(ctx context.Context, view relation) error {
 		r.doubt("what a materialized view reads is not known")
 		return nil
 	}
+	own := false
 	if to[0] == view.database && (to[1] == ".inner_id."+to[2] || to[1] == ".inner."+view.table) {
-		view.view = true
-		r.add(view)
-		return nil
+		// Its rows are in a table of its own, which can read others like any table
+		own = true
 	}
 	_, rows, err := r.lookUpTables(ctx, to[1:2])
 	if err != nil {
@@ -306,34 +360,50 @@ func (r *tableReader) materialized(ctx context.Context, view relation) error {
 	}
 	for _, t := range rows {
 		if t.database == to[0] && t.table == to[1] && slices.Contains(ownDatabases, t.kind) && holdsItsRows(t.engine) {
-			return r.own(ctx, t.relation)
+			if own {
+				view.view = true
+				r.add(view)
+				return r.columns(ctx, t.relation, depth)
+			}
+			return r.own(ctx, t.relation, depth)
 		}
 	}
 	r.doubt("what a materialized view reads is not known")
 	return nil
 }
 
-// own adds a table with rows of its own. A column that is worked out when it is read can look something up elsewhere.
-func (r *tableReader) own(ctx context.Context, t relation) error {
-	r.add(t)
-	elsewhere, err := r.strings(ctx, `SELECT name FROM system.columns WHERE database = ? AND table = ? AND default_kind = 'ALIAS' AND match(default_expression, '(?i)\\bdict|\\bjoinget|\\bselect\\b|\\b(?:global|not|null)*in(?:ignoreset)?\\b') LIMIT 1`, t.database, t.table)
-	if len(elsewhere) > 0 {
-		r.doubt("a column of a table is worked out from another")
+// own adds a table with rows of its own.
+func (r *tableReader) own(ctx context.Context, t relation, depth int) error {
+	if slices.Contains(r.found, t) {
+		return nil
 	}
-	return r.lookup(ctx, err)
+	r.add(t)
+	return r.columns(ctx, t, depth)
 }
 
-// tableName is a name in a statement that can be a table's.
+// columns reads what a table's columns are worked out from as a statement of its own. That can look something up elsewhere, and is done as rows are read: always for an ALIAS, and for a column added later for the rows from before.
+func (r *tableReader) columns(ctx context.Context, t relation, depth int) error {
+	workedOut, err := r.strings(ctx, "SELECT default_expression FROM system.columns WHERE database = ? AND table = ? AND default_expression != ''", t.database, t.table)
+	if err != nil || len(workedOut) == 0 {
+		return r.lookup(ctx, err)
+	}
+	if depth == maxViewDepth {
+		r.doubt("a view is made of too many others")
+		return nil
+	}
+	return r.lookup(ctx, r.read(ctx, "SELECT "+strings.Join(workedOut, ", "), true, depth+1))
+}
+
+// tableName is a name in a statement that can be a table's. given is set when the statement gave the name to something else, such as a query after WITH.
 type tableName struct {
-	name string
-	// given is set when the statement may have given the name to something else, such as a query after WITH, and maybe when it can be a column's as well.
-	given, maybe bool
+	name  string
+	given bool
 }
 
 type statementNames struct {
 	tables []tableName
-	// functions are those called, in lower case.
-	functions []string
+	// functions are those called and passed the names that stand alone as an argument of one, in lower case.
+	functions, passed map[string]bool
 }
 
 // syntaxNode is one line of EXPLAIN AST with those below it.
@@ -343,9 +413,11 @@ type syntaxNode struct {
 }
 
 var (
-	// syntaxLine is a line of the tree, such as "TableIdentifier shop.orders (alias o)". A name comes as it is, so readableNames has to hold for the statement.
-	syntaxLine   = regexp.MustCompile(`^( *)([A-Za-z:]+)(?: (.*?))??(?: \(alias ([^()]*)\))?(?: \(children (\d+)\))?$`)
-	readableName = regexp.MustCompile(`^[\pL\pM\pN_ .,:;#$%@/+*&|=<>?!~^-]+$`)
+	// syntaxLine is a line of the tree, such as "TableIdentifier shop.orders (alias o)". A name comes as it is, so readable has to hold for the statement.
+	syntaxLine   = regexp.MustCompile(`^( *)([A-Za-z:]+)(?: (.*?))??(?: \(alias (.*?)\))?(?: \(children (\d+)\))?$`)
+	readableName = regexp.MustCompile("^[^\"'`\\\\\\pC\\p{Zl}\\p{Zp}]+$")
+	// spelledText is a string given by the codes of its characters, which can spell what is looked for in the statement.
+	spelledText = regexp.MustCompile(`(?i)\b[xb]''`)
 	// plainNodes are the parts of a tree that name no table and hide nothing. ColumnsApplyTransformer is not one, as it does not say what it applies, and neither is Set, as a setting can hold a query.
 	plainNodes = strings.Fields(`SelectWithUnionQuery SelectIntersectExceptQuery SelectQuery ExpressionList Identifier Literal Asterisk QualifiedAsterisk
 		ColumnsRegexpMatcher ColumnsListMatcher QualifiedColumnsRegexpMatcher QualifiedColumnsListMatcher ColumnsTransformerList ColumnsExceptTransformer ColumnsReplaceTransformer ColumnsReplaceTransformer::Replacement
@@ -354,39 +426,60 @@ var (
 	inFunctions = regexp.MustCompile(`^(?:global)?(?:not)?(?:null)?in(?:ignoreset)?$`)
 	// readsByName are functions that read what an argument names.
 	readsByName = regexp.MustCompile(`^(?:dict|joinget|file$|hascolumnintable$|catboost|evalml|model|predictxgboost$|__)`)
-	// syntaxWords are what the tree calls a function and system.functions does not list.
+	// syntaxWords are what the tree calls a function and system.functions does not list, unless somebody made one of that name.
 	syntaxWords = []string{"lambda", "exists"}
 	// ownRows are the table functions that make their rows themselves or of a query that is in the tree.
-	ownRows = []string{"numbers", "numbers_mt", "zeros", "zeros_mt", "generateseries", "generate_series", "generaterandom", "values", "sqlstandardvalues", "null", "view"}
+	// Their names tell capitals apart, and Numbers can be a view that takes parameters.
+	ownRows = []string{"numbers", "numbers_mt", "zeros", "zeros_mt", "generateSeries", "generate_series", "generateRandom", "values", "VALUES", "SQLStandardValues", "null", "view"}
 	// givenName is a name before AS and a bracket, which is how WITH names a query. Others stand there too, which does no harm.
 	givenName = regexp.MustCompile(`(?i)([\w$]+)\s*(?:\([^()]*\)\s*)?\bas\s+(?:(?:not\s+)?materialized\s*)?\(`)
 )
 
+const (
+	maxTableName = 512
+	maxDots      = 8
+)
+
+// readable reports whether a statement can be read from its tree, and gives its code without comments and strings. The tree has names and strings as they are, so none may look like the rest of a line.
+func readable(statement string) (code string, ok bool) {
+	code, whole := sqlText(statement, func(name string) bool { return readableName.MatchString(name) })
+	return code, whole && !strings.Contains(statement, "(alias ") && !strings.Contains(statement, "(children ") && !strings.Contains(statement, `\x`) &&
+		!spelledText.MatchString(code) && !strings.ContainsRune(code, otherCharacter)
+}
+
 // namesIn takes the names of tables and functions out of a statement's syntax tree. It is false when some part is not known.
 func namesIn(lines []string, statement string) (statementNames, bool) {
-	var names statementNames
-	code, whole := sqlText(statement, func(name string) bool { return readableName.MatchString(name) })
+	names := statementNames{functions: map[string]bool{}, passed: map[string]bool{}}
+	code, known := readable(statement)
 	root := parseSyntax(lines)
-	if root == nil || !whole {
+	if root == nil || !known {
 		return names, false
 	}
-	var given []string
-	for _, m := range givenName.FindAllStringSubmatch(code, -1) {
-		given = append(given, m[1])
+	queries := map[string]bool{}
+	given := givenName.FindAllStringSubmatch(code, -1)
+	for _, m := range given {
+		queries[m[1]] = true
 	}
-	withs, known := 0, true
-	// An alias comes before a table of its name, one of a table after FROM and any after IN
-	ofTables, aliases := map[string]bool{}, map[string]bool{}
-	add := func(name string, maybe bool) {
-		// sqlText writes a name that is no plain word as x
-		isGiven := slices.Contains(given, name) || !plainName.MatchString(name) && slices.Contains(given, "x")
-		names.tables = append(names.tables, tableName{name: name, given: isGiven, maybe: maybe})
+	withs := 0
+	// ofTables are the aliases of tables, ofValues those of values and queries, and ofNames those of anything else, such as another name, which after IN can be a table's
+	ofTables, ofValues, ofNames := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	from, in := map[string]bool{}, map[string]bool{}
+	add := func(to map[string]bool, name string) {
+		if name == "" || len(name) > maxTableName || strings.Count(name, ".") > maxDots {
+			known = false
+			return
+		}
+		to[name] = true
 	}
 	var walk func(n *syntaxNode)
 	walk = func(n *syntaxNode) {
 		below := n.children
-		if n.alias != "" {
-			aliases[n.alias] = true
+		switch {
+		case n.alias == "":
+		case slices.Contains([]string{"Literal", "Function", "Subquery"}, n.kind):
+			ofValues[n.alias] = true
+		default:
+			ofNames[n.alias] = true
 		}
 		switch {
 		case n.kind == "WithElement":
@@ -396,22 +489,22 @@ func namesIn(lines []string, statement string) (statementNames, bool) {
 				known = false
 				return
 			}
-			switch from := below[0]; from.kind {
+			switch t := below[0]; t.kind {
 			case "TableIdentifier":
-				if from.text == "" || len(from.children) > 0 {
+				if len(t.children) > 0 {
 					known = false
 				}
-				add(from.text, false)
-				if from.alias != "" && from.alias != from.text[strings.LastIndexByte(from.text, '.')+1:] {
-					ofTables[from.alias], aliases[from.alias] = true, true
+				add(from, t.text)
+				if t.alias != "" && t.alias != t.text[strings.LastIndexByte(t.text, '.')+1:] {
+					ofTables[t.alias] = true
 				}
 				below = below[1:]
 			case "Subquery":
 			case "Function":
-				if !slices.Contains(ownRows, strings.ToLower(from.text)) {
+				if !slices.Contains(ownRows, t.text) {
 					known = false
 				}
-				below = append(slices.Clone(from.children), below[1:]...)
+				below = append(slices.Clone(t.children), below[1:]...)
 			default:
 				known = false
 			}
@@ -420,14 +513,20 @@ func namesIn(lines []string, statement string) (statementNames, bool) {
 			if readsByName.MatchString(name) || name == "" {
 				known = false
 			}
-			if !slices.Contains(syntaxWords, name) && !slices.Contains(names.functions, name) {
-				names.functions = append(names.functions, name)
+			names.functions[name] = true
+			compares := inFunctions.MatchString(name)
+			if compares && (len(below) == 0 || len(below[0].children) != 2) {
+				known = false
 			}
-			if inFunctions.MatchString(name) {
-				if len(below) == 0 || len(below[0].children) != 2 {
-					known = false
-				} else if in := below[0].children[1]; in.kind == "Identifier" {
-					add(in.text, true)
+			for _, list := range below {
+				for i, c := range list.children {
+					switch {
+					case c.kind != "Identifier":
+					case compares && i == 1:
+						add(in, c.text)
+					default:
+						names.passed[strings.ToLower(c.text)] = true
+					}
 				}
 			}
 		case !slices.Contains(plainNodes, n.kind):
@@ -438,9 +537,20 @@ func namesIn(lines []string, statement string) (statementNames, bool) {
 		}
 	}
 	walk(root)
-	for i, t := range names.tables {
-		names.tables[i].given = t.given || ofTables[t.name] || t.maybe && aliases[t.name]
+	// sqlText writes a name that is no plain word as x
+	query := func(name string) bool { return queries[name] || !plainName.MatchString(name) && queries["x"] }
+	for name := range from {
+		names.tables = append(names.tables, tableName{name: name, given: query(name) || ofTables[name] || in[name] && ofValues[name]})
 	}
+	for name := range in {
+		if ofNames[name] {
+			known = false
+		}
+		if !from[name] {
+			names.tables = append(names.tables, tableName{name: name, given: query(name) || ofTables[name] || ofValues[name]})
+		}
+	}
+	slices.SortFunc(names.tables, func(a, b tableName) int { return strings.Compare(a.name, b.name) })
 	return names, known && len(given) >= withs
 }
 
