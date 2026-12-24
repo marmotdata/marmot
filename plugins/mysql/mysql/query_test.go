@@ -3,9 +3,9 @@ package mysql
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -112,86 +112,6 @@ func TestReferencesUserVariable(t *testing.T) {
 	}
 }
 
-func TestParseTraceTableName(t *testing.T) {
-	cases := []struct {
-		raw    string
-		db     string
-		table  string
-		wantOK bool
-	}{
-		{raw: "`orders`", table: "orders", wantOK: true},
-		{raw: "`orders` `o`", table: "orders", wantOK: true},
-		{raw: "`otherdb`.`widgets`", db: "otherdb", table: "widgets", wantOK: true},
-		{raw: "`otherdb`.`widgets` `w`", db: "otherdb", table: "widgets", wantOK: true},
-		{raw: " `dt`", wantOK: false},
-		{raw: "``", wantOK: false},
-		{raw: "", wantOK: false},
-		// Adversarial: an alias equal to another real table's name, with
-		// text MySQL inserts between the real name and that alias. The
-		// real table must win regardless of what follows it.
-		{raw: "`secret` `public_t`", table: "secret", wantOK: true},
-		{raw: "`secret` PARTITION (`p0`) `public_t`", table: "secret", wantOK: true},
-		{raw: "`secret` `public_t` USE INDEX (PRIMARY)", table: "secret", wantOK: true},
-		{raw: "`otherdb`.`secret` PARTITION (`p0`) `public_t`", db: "otherdb", table: "secret", wantOK: true},
-	}
-	for _, c := range cases {
-		db, table, ok := parseTraceTableName(c.raw)
-		assert.Equal(t, c.wantOK, ok, c.raw)
-		if c.wantOK {
-			assert.Equal(t, c.db, db, c.raw)
-			assert.Equal(t, c.table, table, c.raw)
-		}
-	}
-}
-
-// Captured from a real MySQL 8 optimizer trace for
-// "SELECT o.id, c.name FROM orders o JOIN customers c ON o.customer_id = c.id",
-// where both tables are referenced by an alias EXPLAIN's own table_name
-// would have shown instead of the real table. Go raw strings cannot contain
-// a backtick, so this uses an ordinary quoted string instead, where a
-// backtick needs no escaping.
-const joinTraceJSON = "{\"steps\":[{\"join_optimization\":{\"select#\":1,\"steps\":[" +
-	"{\"table_dependencies\":[{\"table\":\"`orders` `o`\"},{\"table\":\"`customers` `c`\"}]}" +
-	"]}}]}"
-
-func TestWalkTraceTables_ResolvesAliasedTablesByTheirRealName(t *testing.T) {
-	var traced any
-	require.NoError(t, json.Unmarshal([]byte(joinTraceJSON), &traced))
-
-	refs := map[tableRef]bool{}
-	walkTraceTables(traced, refs)
-	assert.Equal(t, map[tableRef]bool{
-		{table: "orders"}:    true,
-		{table: "customers"}: true,
-	}, refs)
-}
-
-// A materialised derived table's table_dependencies entry carries no real
-// name at all, only its alias, and must not be mistaken for a table.
-func TestWalkTraceTables_SkipsMaterializedDerivedTables(t *testing.T) {
-	traceJSON := "{\"join_optimization\":{\"select#\":1,\"steps\":[" +
-		"{\"join_optimization\":{\"select#\":2,\"steps\":[{\"table_dependencies\":[{\"table\":\"`orders`\"}]}]}}," +
-		"{\"table_dependencies\":[{\"table\":\" `dt`\"}]}" +
-		"]}}"
-	var traced any
-	require.NoError(t, json.Unmarshal([]byte(traceJSON), &traced))
-
-	refs := map[tableRef]bool{}
-	walkTraceTables(traced, refs)
-	assert.Equal(t, map[tableRef]bool{{table: "orders"}: true}, refs)
-}
-
-func TestExplainReferencesAnyTable(t *testing.T) {
-	withTable := map[string]any{"query_block": map[string]any{"table": map[string]any{"table_name": "orders"}}}
-	assert.True(t, explainReferencesAnyTable(withTable))
-
-	noTables := map[string]any{"query_block": map[string]any{"message": "No tables used"}}
-	assert.False(t, explainReferencesAnyTable(noTables))
-
-	onlyPseudo := map[string]any{"query_block": map[string]any{"union_result": map[string]any{"table_name": "<union1,2>"}}}
-	assert.False(t, explainReferencesAnyTable(onlyPseudo))
-}
-
 func TestOpaqueCalls(t *testing.T) {
 	assert.Empty(t, opaqueCalls("SELECT COUNT(*), UPPER(name) FROM customers"))
 	assert.Equal(t, []string{"add_one"}, opaqueCalls("SELECT add_one(amount) FROM orders"))
@@ -264,11 +184,15 @@ func TestQuery_Integration(t *testing.T) {
 		"CREATE FUNCTION " + testDB + ".add_one(x INT) RETURNS INT DETERMINISTIC RETURN x + 1",
 		"INSERT INTO " + testDB + ".customers VALUES (1, 'Alice'), (2, 'Bob')",
 		"INSERT INTO " + testDB + ".orders VALUES (1, 1, 10.50), (2, 2, 20.00), (3, 1, 5.25)",
+		"CREATE FUNCTION " + testDB + ".secrets() RETURNS INT READS SQL DATA RETURN (SELECT count(*) FROM " + testDB + ".customers)",
+		"CREATE VIEW " + testDB + ".view_function AS SELECT " + testDB + ".secrets() AS s",
 		// secret and public_t exist so that a plan which mistook an alias
 		// for a real table, the way EXPLAIN's own table_name field does,
 		// would name public_t while the statement actually reads secret.
 		"CREATE TABLE " + testDB + ".secret (id INT PRIMARY KEY, data VARCHAR(50)) PARTITION BY HASH(id) PARTITIONS 2",
 		"CREATE TABLE " + testDB + ".public_t (id INT PRIMARY KEY, data VARCHAR(50))",
+		"CREATE VIEW " + testDB + ".view_scalar AS SELECT id, (SELECT max(id) FROM " + testDB + ".secret) AS s FROM " + testDB + ".orders",
+		"CREATE VIEW " + testDB + ".view_grouped AS SELECT data, count(*) AS n FROM " + testDB + ".secret GROUP BY data",
 		"INSERT INTO " + testDB + ".secret VALUES (1, 's1'), (2, 's2')",
 		"INSERT INTO " + testDB + ".public_t VALUES (1, 'p1')",
 	} {
@@ -292,6 +216,88 @@ func TestQuery_Integration(t *testing.T) {
 		require.NotNil(t, plan)
 		assert.Equal(t, []string{"mrn://asset/table/mysql/" + testDB + ".orders"}, plan.ReferencedMRNs)
 		assert.False(t, plan.Incomplete)
+	})
+
+	for statement, want := range map[string]string{
+		"SELECT (SELECT max(id) FROM secret), id FROM orders":                                                   "orders secret",
+		"SELECT id FROM orders WHERE id = (SELECT count(*) FROM secret)":                                        "orders secret",
+		"SELECT id FROM orders WHERE id IN (SELECT id FROM secret)":                                             "orders secret",
+		"SELECT id FROM orders WHERE 1 = 0 AND EXISTS (SELECT 1 FROM secret)":                                   "orders secret",
+		"SELECT id FROM orders ORDER BY (SELECT max(id) FROM secret)":                                           "orders secret",
+		"SELECT max(m) FROM (SELECT max(id) AS m FROM secret) z":                                                "secret",
+		"SELECT s FROM view_scalar":                                                                             "orders secret",
+		"SELECT * FROM view_grouped":                                                                            "secret view:view_grouped",
+		"WITH public_t AS (SELECT id FROM secret) SELECT * FROM public_t":                                       "secret",
+		"WITH t AS (SELECT count(*) AS n FROM secret) SELECT * FROM t x, t":                                     "secret",
+		"WITH RECURSIVE t AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT * FROM t, orders": "orders",
+		"SELECT id FROM secret PARTITION (p0) public_t USE INDEX (PRIMARY)":                                     "secret",
+		"SELECT ' from `customers` ', id AS ` from ``customers`` ` FROM orders":                                 "orders",
+		"SELECT trim(both ' ' from data) FROM secret":                                                           "secret",
+		"(SELECT id FROM orders) UNION (SELECT id FROM secret LIMIT 1)":                                         "orders secret",
+		"TABLE secret": "secret",
+		"SELECT id FROM orders WHERE id = (SELECT exp(max(id) * 1000) FROM secret)": "orders secret",
+	} {
+		plan, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})
+		if !assert.NoError(t, err, statement) {
+			continue
+		}
+		var mrns []string
+		for _, name := range strings.Fields(want) {
+			kind, table, view := strings.Cut(name, ":")
+			if !view {
+				kind, table = "table", name
+			}
+			mrns = append(mrns, "mrn://asset/"+kind+"/mysql/"+testDB+"."+table)
+		}
+		assert.ElementsMatch(t, mrns, plan.ReferencedMRNs, statement)
+		assert.False(t, plan.Incomplete, statement)
+	}
+
+	t.Run("planning runs no part of the statement", func(t *testing.T) {
+		began := time.Now()
+		for _, statement := range []string{
+			"SELECT id FROM orders WHERE id = (SELECT sleep(3))",
+			"SELECT id FROM orders WHERE id = 1 AND amount = (SELECT id + sleep(3) FROM secret WHERE id = 1)",
+			"SELECT * FROM (SELECT sleep(3)) z",
+			"SELECT id FROM orders WHERE sleep(3)",
+		} {
+			_, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})
+			assert.NoError(t, err, statement)
+		}
+		assert.Less(t, time.Since(began), 3*time.Second)
+	})
+
+	t.Run("a column that does not exist is an error", func(t *testing.T) {
+		_, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: "SELECT nothing FROM orders"})
+		assert.ErrorContains(t, err, "Unknown column")
+	})
+
+	t.Run("what reads tables out of sight is incomplete", func(t *testing.T) {
+		for _, statement := range []string{
+			"SELECT s FROM view_function",
+			"SELECT id FROM orders WHERE id = (SELECT count(*) FROM information_schema.TABLES)",
+		} {
+			plan, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})
+			if assert.NoError(t, err, statement) {
+				assert.True(t, plan.Incomplete, statement)
+			}
+		}
+	})
+
+	t.Run("an account that may not read a view's definition gets an incomplete plan", func(t *testing.T) {
+		for _, stmt := range []string{
+			"DROP USER IF EXISTS marmot_query_reader", "CREATE USER marmot_query_reader IDENTIFIED BY 'reads'",
+			"GRANT SELECT ON " + testDB + ".order_summary TO marmot_query_reader",
+		} {
+			_, err := admin.ExecContext(ctx, stmt)
+			require.NoError(t, err, stmt)
+		}
+		t.Cleanup(func() { _, _ = admin.ExecContext(context.Background(), "DROP USER marmot_query_reader") })
+		as := maps.Clone(raw)
+		as["user"], as["password"] = "marmot_query_reader", "reads"
+		plan, err := s.PlanQuery(ctx, as, pluginsdk.QueryRequest{Statement: "SELECT * FROM order_summary"})
+		require.NoError(t, err)
+		assert.True(t, plan.Incomplete)
 	})
 
 	t.Run("a joined view expands to both tables it reads, by their real names", func(t *testing.T) {

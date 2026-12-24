@@ -1,6 +1,7 @@
 package mysql
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -366,135 +368,8 @@ func maskLiteralsAndComments(statement string) string {
 	return out.String()
 }
 
-// tableRef is a table MySQL actually read, as the optimizer trace names it.
-type tableRef struct {
-	db    string
-	table string
-}
-
-// parseTraceTableName parses the optimizer trace's own form for a table,
-// [`db`.]`table`, reporting false for the placeholder MySQL substitutes for
-// a derived table or a UNION's own result, neither of which has a real
-// table name of its own. Only the leading [db.]table is read; whatever
-// follows, an alias, a PARTITION clause, an index hint, or several of
-// these together, is deliberately left unparsed. That ordering is not an
-// assumption: EXPLAIN FORMAT=JSON's own table_name field reports a table's
-// alias rather than its name once one is given, which is unsafe to resolve
-// by parsing the statement's own alias back out, because an alias chosen
-// to equal another real table's name would then read as that table.
-// Checked directly against MySQL 8, [db.]table always comes first in this
-// trace field regardless of what follows it, including every one of those
-// constructs and combinations of them, which is what lets this function
-// stop after the first one or two identifiers rather than needing to
-// understand everything that can follow a table reference.
-func parseTraceTableName(s string) (db, table string, ok bool) {
-	i := 0
-	readIdent := func() (string, bool) {
-		if i >= len(s) || s[i] != '`' {
-			return "", false
-		}
-		i++
-		var b strings.Builder
-		for i < len(s) {
-			if s[i] == '`' {
-				if i+1 < len(s) && s[i+1] == '`' {
-					b.WriteByte('`')
-					i += 2
-					continue
-				}
-				i++
-				return b.String(), true
-			}
-			b.WriteByte(s[i])
-			i++
-		}
-		return "", false
-	}
-
-	name, ok := readIdent()
-	if !ok {
-		return "", "", false
-	}
-	if i < len(s) && s[i] == '.' {
-		i++
-		second, ok := readIdent()
-		if !ok {
-			return "", "", false
-		}
-		db, name = name, second
-	}
-	if name == "" {
-		return "", "", false
-	}
-	return db, name, true
-}
-
-// walkTraceTables recursively collects every table_dependencies entry in an
-// optimizer trace, at any nesting level. A view or a mergeable derived table
-// is folded into the surrounding query before EXPLAIN ever sees it, taking
-// its own alias with it, and MySQL's plan then names that alias rather than
-// the table it stands for; join_preparation and join_optimization nest once
-// per merged subquery, each with its own table_dependencies, which is the
-// only place MySQL keeps the table's own name once that happens. A view
-// MySQL cannot merge, because its own definition needs a temporary table,
-// still carries its own name here, and is resolved like any other table
-// rather than expanded, so the result may name both a view and the table
-// behind it; that is a broader plan than the statement strictly needs, not
-// a wrong one.
-func walkTraceTables(v any, into map[tableRef]bool) {
-	switch v := v.(type) {
-	case map[string]any:
-		if deps, ok := v["table_dependencies"].([]any); ok {
-			for _, d := range deps {
-				dep, ok := d.(map[string]any)
-				if !ok {
-					continue
-				}
-				raw, _ := dep["table"].(string)
-				if db, table, ok := parseTraceTableName(raw); ok {
-					into[tableRef{db: db, table: table}] = true
-				}
-			}
-		}
-		for _, child := range v {
-			walkTraceTables(child, into)
-		}
-	case []any:
-		for _, child := range v {
-			walkTraceTables(child, into)
-		}
-	}
-}
-
-// explainReferencesAnyTable reports whether EXPLAIN's plan touches at least
-// one table. It is used only as a cross-check against the optimizer trace:
-// if EXPLAIN finds a table but the trace resolves none, the trace's shape
-// has not matched what this plugin expects, and the statement needs a
-// whole-source grant rather than an empty, and wrong, plan.
-func explainReferencesAnyTable(v any) bool {
-	switch v := v.(type) {
-	case map[string]any:
-		if name, _ := v["table_name"].(string); name != "" && !strings.HasPrefix(name, "<") {
-			return true
-		}
-		for _, child := range v {
-			if explainReferencesAnyTable(child) {
-				return true
-			}
-		}
-	case []any:
-		for _, child := range v {
-			if explainReferencesAnyTable(child) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// isView reports whether db.table is a view, so the plan files it as a View
-// asset the way discovery does rather than as a Table.
-func isView(ctx context.Context, tx *sql.Tx, db, table string) bool {
+// typeOf is what information_schema calls a table or a view, or empty for a name it does not hold.
+func typeOf(ctx context.Context, tx *sql.Tx, db, table string) (string, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
@@ -502,13 +377,20 @@ func isView(ctx context.Context, tx *sql.Tx, db, table string) bool {
 	err := tx.QueryRowContext(queryCtx,
 		"SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
 		db, table).Scan(&tableType)
-	return err == nil && strings.EqualFold(tableType, "VIEW")
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("looking up a table: %w", err)
+	}
+	return tableType, nil
 }
 
-// PlanQuery asks MySQL what a statement would read via EXPLAIN FORMAT=JSON
-// plus the optimizer trace that planning it leaves behind, and maps each
-// table to the same MRN discovery gives it, so grants written against
-// catalog assets bind here too.
+// PlanQuery says which tables a statement reads, by the MRNs discovery gives
+// them, so grants written against catalogued assets bind here too. MySQL
+// prepares the statement and runs no part of it, because this comes before
+// anyone has decided whether it may run; see preparedReads. A SHOW or DESCRIBE
+// has no plan, so it needs a grant on the whole source.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
 	kind := classifyStatement(req.Statement)
 	if kind == notARead {
@@ -529,56 +411,33 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `SET optimizer_trace = "enabled=on"`); err != nil {
-			return fmt.Errorf("enabling optimizer trace: %w", err)
+		refs, sure, err := preparedReads(ctx, tx, req.Statement)
+		if err != nil {
+			return err
 		}
-		defer func() { _, _ = tx.ExecContext(ctx, `SET optimizer_trace = "enabled=off"`) }()
-
-		var planJSON []byte
-		if err := tx.QueryRowContext(ctx, "EXPLAIN FORMAT=JSON "+req.Statement).Scan(&planJSON); err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+		if !sure {
+			plan.Incomplete = true
+			log.Info().Msg("MySQL does not show every table the statement reads; it needs access to the whole source")
 		}
-		var explained any
-		if err := json.Unmarshal(planJSON, &explained); err != nil {
-			return fmt.Errorf("parsing plan: %w", err)
-		}
-
-		var traceJSON string
-		if err := tx.QueryRowContext(ctx, "SELECT TRACE FROM information_schema.OPTIMIZER_TRACE").Scan(&traceJSON); err != nil {
-			return fmt.Errorf("reading optimizer trace: %w", err)
-		}
-		var traced any
-		if err := json.Unmarshal([]byte(traceJSON), &traced); err != nil {
-			return fmt.Errorf("parsing optimizer trace: %w", err)
-		}
-
-		refs := map[tableRef]bool{}
-		walkTraceTables(traced, refs)
-
-		if len(refs) == 0 {
-			if explainReferencesAnyTable(explained) {
-				plan.Incomplete = true
-				log.Warn().Str("statement", req.Statement).Msg("EXPLAIN found a table the optimizer trace did not resolve; requiring access to the whole source")
+		for ref, derived := range refs {
+			schema := cmp.Or(ref.db, config.Database)
+			tableType, err := typeOf(ctx, tx, schema, ref.table)
+			if err != nil {
+				return err
 			}
-			return nil
-		}
-
-		seen := map[string]bool{}
-		for ref := range refs {
-			schema := ref.db
-			if schema == "" {
-				schema = config.Database
+			if tableType == "" {
+				plan.Incomplete = plan.Incomplete || !derived
+				continue
 			}
 			assetType := "Table"
-			if isView(ctx, tx, schema, ref.table) {
+			if strings.EqualFold(tableType, "VIEW") {
 				assetType = "View"
 			}
-			tableMRN := assetMRN(config, assetType, schema, ref.table)
-			if !seen[tableMRN] {
-				seen[tableMRN] = true
+			if tableMRN := assetMRN(config, assetType, schema, ref.table); !slices.Contains(plan.ReferencedMRNs, tableMRN) {
 				plan.ReferencedMRNs = append(plan.ReferencedMRNs, tableMRN)
 			}
 		}
+		slices.Sort(plan.ReferencedMRNs)
 
 		// A stored function can run a query of its own that reads tables
 		// this plan never sees, so a table grant only means something if
