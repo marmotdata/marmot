@@ -42,11 +42,11 @@ curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> 
 It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Marmot looks only at tables somebody queried in the last 30 days:
 
 - how many rows have no value in each column;
-- the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, when there are at most 50. A value is kept only if at least 10 rows share it.
+- the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it.
 
-A table or column that's marked or recognized as sensitive is never read, and neither is a table about people, such as `patients`. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` off deletes it too. Every count carries its source and the day it was made and is dropped after 30 days. Anyone who can see the table can see them.
+A table or column that's marked or recognized as sensitive is never read, and neither is a table about people, such as `patients`, or with a word like `customer` or `user` in its name. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` off deletes it too. Every count carries its source and the day it was made and is dropped after 30 days. Anyone who can see the table can see them.
 
-Partitioned PostgreSQL tables and their partitions aren't checked.
+Partitioned PostgreSQL tables and their partitions aren't checked. Neither are ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree.
 
 | Bound | Value |
 | --- | --- |

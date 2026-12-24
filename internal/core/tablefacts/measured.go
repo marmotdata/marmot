@@ -12,7 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
-// maxMeasured is the characters of what was measured of one column, so that two of them find Room.
+// maxMeasured is the most characters of what was measured of one column, a little over half of Room.
 const maxMeasured = 170
 
 // Value is one value of a column and how many rows have it.
@@ -115,6 +115,12 @@ func (t Table) WithMeasured(measured []Measured) Table {
 	return t
 }
 
+// MeasuredIn is the table with only what was measured in one source, which is what a query of that source may be told: another may hold a copy with other values.
+func (t Table) MeasuredIn(source string) Table {
+	t.Measured = slices.DeleteFunc(slices.Clone(t.Measured), func(m Measured) bool { return m.Source != source })
+	return t
+}
+
 // MeasuredOn is what was measured of a column, or false when nothing was.
 func (t Table) MeasuredOn(column string) (Measured, bool) {
 	i := slices.IndexFunc(t.Measured, func(m Measured) bool { return m.Column == column })
@@ -124,8 +130,8 @@ func (t Table) MeasuredOn(column string) (Measured, bool) {
 	return t.Measured[i], true
 }
 
-// measuredIn is what was measured of the columns a statement names, those with values first.
-func (t Table) measuredIn(statement string) []Measured {
+// columnsOf is what was measured of the columns a statement names, those with values first.
+func (t Table) columnsOf(statement string) []Measured {
 	statement = strings.ToLower(statement)
 	var out []Measured
 	for _, m := range t.Measured {
@@ -139,7 +145,7 @@ func (t Table) measuredIn(statement string) []Measured {
 
 // toldMeasured is the table with what was measured that may stand beside a result of a query of it and finds room there, and the origin of the two together. Values count as the result of the statement that listed them, so that they are judged with the query's whenever it is. What would change how sensitive the result is stays out.
 func (t Table) toldMeasured(statement, mrn string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) (Table, sensitivity.Origin) {
-	measured := t.measuredIn(statement)
+	measured := t.MeasuredIn(from.Source).columnsOf(statement)
 	t.Measured = nil
 	if len(measured) == 0 {
 		return t, from

@@ -39,14 +39,18 @@ func measurable(a *asset.Asset, about *sensitivity.Asset) []asset.SchemaColumn {
 
 // kinds are the words that say of a column by its name alone that its values are kinds of something, those a filter names most first. Words for what may be called after people are left out, such as channel, source, group and class, since no pattern tells a name from a label.
 var kinds = strings.Fields(`status state stage phase type kind category priority severity currency country region method level tier plan mode outcome unit grade rating size colour color format language locale
+	environment env platform os browser carrier department role
 	st sts stat typ cat ccy curr sev prio lvl flg flag
 	estado tipo categoria divisa pais moneda prioridad statut etat categorie devise pays priorite zustand kategorie waehrung prioritaet situacao moeda prioridade`)
+
+// listedEnum is an enum whose type has its values, as MySQL and ClickHouse write it.
+var listedEnum = regexp.MustCompile(`\benum\d*\(`)
 
 // suffixes may stand after a kind and change nothing: country_code is a country.
 var suffixes = strings.Fields(`code cd`)
 
 // ofPerson are the words that make a kind one of a person's own circumstances. The sensitivity check knows most of what holds these by other words.
-var ofPerson = strings.Fields(`hiv std pregnancy pregnant immigration immigrant visa residency residence refugee asylum ethnic race racial religious faith gender sex sexual marital family disability health medical mental care patient treatment vaccination vaccine immunization addiction smoking smoker drinking alcohol drug criminal conviction probation veteran union membership party political caste tribe body blood genetic fertility`)
+var ofPerson = strings.Fields(`hiv std pregnancy pregnant immigration immigrant visa residency residence refugee asylum ethnic race racial religious faith gender sex sexual marital family disability health medical mental covid cancer tumour tumor diabetes disease illness injury suicide abuse arrest detention parole deportation care patient treatment vaccination vaccine immunization addiction smoking smoker drinking alcohol drug criminal conviction probation veteran union political caste tribe blood genetic fertility`)
 
 // categoryRank is how likely a column's values are kinds that a filter names, the lowest the most, and whether they may be read at all. The kind must be the last word, since what comes after it says whose or what of it the column holds: a region_head is a person.
 func categoryRank(c asset.SchemaColumn) (rank int, ok bool) {
@@ -61,7 +65,10 @@ func categoryRank(c asset.SchemaColumn) (rank int, ok bool) {
 	if len(words) == 0 || slices.ContainsFunc(words, func(w string) bool { return slices.Contains(ofPerson, w) }) {
 		return 0, false
 	}
-	rank = slices.Index(kinds, words[len(words)-1])
+	if rank = slices.Index(kinds, words[len(words)-1]); rank < 0 && listedEnum.MatchString(kind) {
+		// The catalogue has the values of such an enum already, in the column's type
+		rank = len(kinds)
+	}
 	return rank, rank >= 0
 }
 

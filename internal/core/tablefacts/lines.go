@@ -202,7 +202,7 @@ func (t Table) Lines(statement string, room int) []string {
 		}
 	}
 	var measured, said []string
-	for _, m := range t.measuredIn(statement) {
+	for _, m := range t.columnsOf(statement) {
 		measured = append(measured, m.line())
 	}
 	for _, w := range t.named(statement) {

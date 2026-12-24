@@ -129,11 +129,11 @@ func (tc *ToolContext) queryData(
 	}
 
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-	return textResult(renderQueryResult(result, tc.queryPageURL(args.Source, args.Statement), tc.tableFacts(ctx, result, args.Statement))), nil, nil
+	return textResult(renderQueryResult(result, tc.queryPageURL(args.Source, args.Statement), tc.tableFacts(ctx, result, args.Source, args.Statement))), nil, nil
 }
 
 // tableFacts is what the catalogue knows of the tables a query read that bears on its statement, by their MRNs. Ask Marmot says the same in a note of its own.
-func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryResult, statement string) map[string][]string {
+func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryResult, source, statement string) map[string][]string {
 	if origin.IsAssistant(ctx) || tc.assetService == nil {
 		return nil
 	}
@@ -145,7 +145,7 @@ func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryRe
 			continue
 		}
 		facts, _ := tc.factsOf(ctx, a)
-		out[c.MRN] = facts.Lines(statement, tablefacts.Room)
+		out[c.MRN] = facts.MeasuredIn(source).Lines(statement, tablefacts.Room)
 	}
 	return out
 }

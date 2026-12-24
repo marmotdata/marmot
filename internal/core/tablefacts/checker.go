@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -130,6 +131,9 @@ func (c *Checker) next() string {
 func (c *Checker) Check(ctx context.Context, source string) error {
 	// Asked first and without a lock, as most sources are not switched on
 	tables, quote, err := c.checks.TablesToCheck(ctx, source)
+	if err := c.store.expire(ctx, c.now().Add(-maxAge)); err != nil {
+		return err
+	}
 	if errors.Is(err, dataquery.ErrCheckOff) {
 		return c.store.forgetSource(ctx, source)
 	}
@@ -163,9 +167,6 @@ func (c *Checker) Check(ctx context.Context, source string) error {
 
 // tidy deletes what may no longer be told, also of tables nobody opens.
 func (c *Checker) tidy(ctx context.Context, source string) error {
-	if err := c.store.expire(ctx, c.now().Add(-maxAge)); err != nil {
-		return err
-	}
 	ids, err := c.store.measured(ctx, source)
 	if err != nil {
 		return err
@@ -271,6 +272,9 @@ func (l looked) fact(at time.Time) fact {
 	return fact{kind: kindLook, counted: l.counted, at: at}
 }
 
+// severalVersions are the ClickHouse engines that keep the rows an update replaced or a sum is made of until they merge them, so that a count is of more than the table is taken to hold.
+var severalVersions = regexp.MustCompile(`(?i)replacing|collapsing|summing|aggregating|coalescing|graphite`)
+
 // look measures one table: how many rows have no value in each column, by one statement, then what each category column holds. before is the last look at it.
 func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTable, before fact, seen bool) (looked, error) {
 	l := looked{table: t.AssetID}
@@ -281,6 +285,10 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 	}
 	if err != nil {
 		return l, fmt.Errorf("reading a table to check: %w", err)
+	}
+	if engine, _ := a.Metadata["engine"].(string); severalVersions.MatchString(engine) {
+		l.untouched = true
+		return l, nil
 	}
 	about, err := describe(ctx, a, c.catalog, c.marks)
 	if err != nil {
@@ -396,10 +404,15 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 				return l, nil
 			}
 			// What was counted stands
-			settled, end := l.counted.Settled, l.stop || l.later
-			l.counted, l.refused, l.untouched, l.later = counted, false, false, l.later && !l.answered
+			settled, late, end := l.counted.Settled, l.later, l.stop || l.later
+			l.counted, l.refused, l.untouched, l.later = counted, false, false, false
 			if settled {
 				skip(col.Name)
+			}
+			l.later = late && !l.answered
+			if late && l.answered {
+				// The count took what the lists need, so the next run goes without it
+				skip("")
 			}
 			if end {
 				break
