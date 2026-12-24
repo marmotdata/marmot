@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -175,6 +176,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	assets = append(assets, databaseAssets...)
 
+	var unread []string
 	for _, dbAsset := range databaseAssets {
 		dbName := *dbAsset.Name
 
@@ -184,12 +186,17 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		if err != nil {
 			// One unreachable database must not lose the rest of the server.
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover database")
+			unread = append(unread, dbName)
 			continue
 		}
 
 		assets = append(assets, result.Assets...)
 		lineages = append(lineages, result.Lineage...)
 		statistics = append(statistics, result.Statistics...)
+	}
+	if gone := s.droppedMeanwhile(ctx, bootstrap, unread); len(gone) > 0 {
+		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
+		statistics = slices.DeleteFunc(statistics, func(st pluginsdk.Statistic) bool { return gone[st.AssetMRN] })
 	}
 
 	log.Info().
@@ -219,7 +226,7 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 
 	log.Debug().Str("database", dbName).Msg("Starting object discovery")
 
-	objects, err := s.discoverObjects(ctx, dbName)
+	objects, err := readAgain(func() ([]object, error) { return s.discoverObjects(ctx, dbName) })
 	if err != nil {
 		return nil, fmt.Errorf("discovering tables and views: %w", err)
 	}

@@ -177,14 +177,10 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	// pg_database_size raises an error for a database the user cannot
-	// connect to, so it is only called where the privilege check passes.
 	query := `
 		SELECT
 			d.datname,
 			pg_catalog.pg_get_userbyid(d.datdba) AS owner,
-			CASE WHEN pg_catalog.has_database_privilege(d.datname, 'CONNECT')
-			     THEN pg_catalog.pg_database_size(d.oid) END AS size,
 			pg_catalog.shobj_description(d.oid, 'pg_database') AS comment,
 			pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
 			d.datcollate,
@@ -213,12 +209,11 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 	for rows.Next() {
 		var (
 			name, owner, encoding, collate, ctype string
-			size                                  *int64
 			comment                               *string
 			connectionLimit                       int
 		)
 
-		if err := rows.Scan(&name, &owner, &size, &comment, &encoding, &collate, &ctype, &connectionLimit); err != nil {
+		if err := rows.Scan(&name, &owner, &comment, &encoding, &collate, &ctype, &connectionLimit); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan database row")
 			continue
 		}
@@ -247,9 +242,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 
 		mrnValue := assetMRN(s.config, "Database", name)
 		dbName := name
-		if size != nil && s.config.IncludeStatistics {
-			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(*size)})
-		}
 
 		assets = append(assets, pluginsdk.Asset{
 			Name:      &dbName,
@@ -270,9 +262,26 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("iterating database rows: %w", err)
 	}
+	if !s.config.IncludeStatistics {
+		return assets, nil, nil
+	}
 
-	log.Debug().Int("count", len(assets)).Msg("Discovered databases")
-	return assets, statistics, nil
+	kept := assets[:0]
+	for _, a := range assets {
+		size, dropped, err := s.databaseSize(ctx, *a.Name)
+		if err != nil {
+			return nil, nil, err
+		}
+		if dropped {
+			continue
+		}
+		kept = append(kept, a)
+		if size != nil {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: *a.MRN, MetricName: "asset.size_bytes", Value: float64(*size)})
+		}
+	}
+	log.Debug().Int("count", len(kept)).Msg("Discovered databases")
+	return kept, statistics, nil
 }
 
 // discoverObjects reads the tables, views and materialized views of the
@@ -322,14 +331,20 @@ func (s *Source) discoverObjects(ctx context.Context, dbName string) ([]object, 
 	for rows.Next() {
 		obj := object{Database: dbName}
 		var kind string
+		var size *int64
 
 		if err := rows.Scan(
 			&obj.Schema, &obj.Name, &kind, &obj.Owner,
-			&obj.RowEstimate, &obj.Comment, &obj.SizeBytes, &obj.Definition,
+			&obj.RowEstimate, &obj.Comment, &size, &obj.Definition,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan object row")
 			continue
 		}
+		// Only a relation dropped after the query began has no size.
+		if size == nil {
+			continue
+		}
+		obj.SizeBytes = *size
 
 		obj.Kind = objectKind(kind)
 		obj.Definition = strings.TrimSpace(obj.Definition)

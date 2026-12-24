@@ -17,7 +17,7 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 		return nil, nil
 	}
 
-	viewDefs, err := s.fetchViewDefinitions(ctx)
+	viewDefs, err := readAgain(func() (map[schemaTable]string, error) { return s.fetchViewDefinitions(ctx) })
 	if err != nil {
 		return nil, fmt.Errorf("fetching view definitions: %w", err)
 	}
@@ -152,12 +152,16 @@ func (s *Source) fetchViewDefinitions(ctx context.Context) (map[schemaTable]stri
 
 	out := map[schemaTable]string{}
 	for rows.Next() {
-		var schema, name, def string
+		var schema, name string
+		var def *string
 		if err := rows.Scan(&schema, &name, &def); err != nil {
 			log.Warn().Err(err).Msg("scanning view definition")
 			continue
 		}
-		out[schemaTable{schema: schema, table: name}] = def
+		// A view dropped after the query began has no definition.
+		if def != nil {
+			out[schemaTable{schema: schema, table: name}] = *def
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating view definitions: %w", err)

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -211,9 +212,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		}, fmt.Errorf("failed to discover databases: %w", err)
 	} else {
 		assets = append(assets, databaseAssets...)
-		if s.config.EnableMetrics {
-			statistics = append(statistics, databaseStats...)
-		}
+		statistics = append(statistics, databaseStats...)
 		log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 	}
 	var unread []unreadDatabase
@@ -284,6 +283,11 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
 		}
 		dbCancel()
+	}
+	if gone := s.droppedMeanwhile(ctx, unread); len(gone) > 0 {
+		unread = slices.DeleteFunc(unread, func(d unreadDatabase) bool { return gone[assetMRN(s.config, "Database", d.name)] })
+		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
+		statistics = slices.DeleteFunc(statistics, func(st pluginsdk.Statistic) bool { return gone[st.AssetMRN] })
 	}
 	return &pluginsdk.DiscoveryResult{
 		Assets:     assets,
@@ -364,12 +368,10 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		Int("port", s.config.Port).
 		Msg("Discovering databases")
 
-	// pg_database_size fails for a database the user may not connect to, which would fail the whole query, and can be NULL for one being dropped while this runs.
 	query := `
 		SELECT
 			datname AS database_name,
 			pg_catalog.pg_get_userbyid(datdba) AS owner,
-			CASE WHEN pg_catalog.has_database_privilege(d.oid, 'CONNECT') THEN pg_catalog.pg_database_size(d.oid) END AS size,
 			pg_catalog.shobj_description(d.oid, 'pg_database') AS description,
 			pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
 			datcollate AS collate,
@@ -398,7 +400,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		var (
 			name            string
 			owner           string
-			size            sql.NullInt64
 			description     sql.NullString
 			encoding        string
 			collate         string
@@ -409,7 +410,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		)
 
 		if err := rows.Scan(
-			&name, &owner, &size, &description, &encoding,
+			&name, &owner, &description, &encoding,
 			&collate, &ctype, &isTemplate, &allowConn, &connectionLimit,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan database row")
@@ -419,7 +420,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		log.Debug().
 			Str("database", name).
 			Str("owner", owner).
-			Int64("size", size.Int64).
 			Msg("Found database")
 
 		metadata := make(map[string]interface{})
@@ -442,9 +442,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
-		if size.Valid {
-			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(size.Int64)})
-		}
 		assets = append(assets, pluginsdk.Asset{
 			Name:      &name,
 			MRN:       &mrnValue,
@@ -464,9 +461,26 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("iterating database rows: %w", err)
 	}
+	if !s.config.EnableMetrics {
+		return assets, nil, nil
+	}
 
-	log.Debug().Int("count", len(assets)).Msg("Discovered databases")
-	return assets, statistics, nil
+	kept := assets[:0]
+	for _, a := range assets {
+		size, dropped, err := s.databaseSize(ctx, *a.Name)
+		if err != nil {
+			return nil, nil, err
+		}
+		if dropped {
+			continue
+		}
+		kept = append(kept, a)
+		if size != nil {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: *a.MRN, MetricName: "asset.size_bytes", Value: float64(*size)})
+		}
+	}
+	log.Debug().Int("count", len(kept)).Msg("Discovered databases")
+	return kept, statistics, nil
 }
 
 func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]pluginsdk.Asset, error) {
@@ -862,12 +876,18 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 
 	for rows.Next() {
 		var tableName string
-		var rowCount, columnCount, sizeBytes int64
+		var rowCount, columnCount int64
+		var size *int64
 		var isPartitioned bool
 
-		if err := rows.Scan(&tableName, &rowCount, &columnCount, &sizeBytes, &isPartitioned); err != nil {
+		if err := rows.Scan(&tableName, &rowCount, &columnCount, &size, &isPartitioned); err != nil {
 			continue
 		}
+		// The table was dropped after the query began.
+		if size == nil {
+			continue
+		}
+		sizeBytes := *size
 
 		assetMRN, ok := assetMap[tableName]
 		if !ok {
@@ -898,6 +918,9 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 				Value:      float64(sizeBytes),
 			},
 		)
+	}
+	if err := rows.Err(); err != nil {
+		log.Warn().Err(err).Msg("Failed to read all table statistics")
 	}
 
 	return statistics

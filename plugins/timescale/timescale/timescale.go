@@ -259,7 +259,14 @@ func (s *Source) readHypertables(ctx context.Context, ts *timescaleInfo, columns
 	if s.config.IncludeChunks {
 		s.readChunkRanges(ctx, ts)
 	}
-	s.readSizes(ctx, ts)
+	sizes, err := readAgain(func() (map[string]objectSize, error) { return s.readSizes(ctx, ts) })
+	if err != nil {
+		// Falling back leaves the PostgreSQL numbers in place, which
+		// understate a hypertable but are never wrong for a plain table.
+		log.Warn().Err(err).Msg("Failed to read hypertable sizes, falling back to the PostgreSQL estimates")
+	} else {
+		ts.sizes = sizes
+	}
 
 	log.Debug().Int("count", len(ts.hypertables)).Msg("Discovered hypertables")
 	return nil
@@ -401,7 +408,7 @@ func (s *Source) readChunkRanges(ctx context.Context, ts *timescaleInfo) {
 // readSizes reads TimescaleDB's own row and size estimates. A hypertable's
 // parent table holds no rows, so PostgreSQL's reltuples reports zero for it
 // and pg_total_relation_size counts only the empty parent.
-func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) {
+func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) (map[string]objectSize, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
@@ -414,13 +421,11 @@ func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) {
 		FROM timescaledb_information.hypertables h
 	`)
 	if err != nil {
-		// Falling back leaves the PostgreSQL numbers in place, which
-		// understate a hypertable but are never wrong for a plain table.
-		log.Warn().Err(err).Msg("Failed to read hypertable sizes, falling back to the PostgreSQL estimates")
-		return
+		return nil, fmt.Errorf("querying hypertable sizes: %w", err)
 	}
 	defer rows.Close()
 
+	sizes := make(map[string]objectSize)
 	for rows.Next() {
 		var schema, name string
 		var size objectSize
@@ -432,8 +437,12 @@ func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) {
 		if _, ok := ts.hypertables[schema+"."+name]; !ok {
 			continue
 		}
-		ts.sizes[schema+"."+name] = size
+		sizes[schema+"."+name] = size
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating hypertable size rows: %w", err)
+	}
+	return sizes, nil
 }
 
 // readPolicies reads the background jobs attached to a hypertable or a

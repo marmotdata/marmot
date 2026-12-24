@@ -55,9 +55,15 @@ func (s *Source) readPartitioned(ctx context.Context) (map[string]*partitionedTa
 		var t partitionedTable
 		var schema, name string
 		var partition relation
-		if err := rows.Scan(&schema, &name, &t.key, &t.rows, &t.size, &partition.schema, &partition.name); err != nil {
+		var key *string
+		if err := rows.Scan(&schema, &name, &key, &t.rows, &t.size, &partition.schema, &partition.name); err != nil {
 			return nil, fmt.Errorf("reading a partition: %w", err)
 		}
+		// The table was dropped after the query began.
+		if key == nil {
+			continue
+		}
+		t.key = *key
 		id := schema + "." + name
 		if out[id] == nil {
 			out[id] = &t
