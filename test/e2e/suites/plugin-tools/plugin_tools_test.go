@@ -382,18 +382,18 @@ func (s *shop) switchOn(t *testing.T) {
 
 func (s *shop) typedName(t *testing.T) {
 	p := s.ask(t, "drop_counter", nil)
-	if p.ConfirmName != "counter" || !slices.Equal(p.Can.Approve.Needs, []string{"confirm_name"}) || p.ApprovalsRequired != 1 {
+	if p.ConfirmName != "shelf/counter" || !slices.Equal(p.Can.Approve.Needs, []string{"confirm_name"}) || p.ApprovalsRequired != 1 {
 		t.Fatalf("what a sole admin has to do: %+v", p)
 	}
-	for _, typed := range []string{"", "Counter", "shelf"} {
+	for _, typed := range []string{"", "Shelf/Counter", "shelf", "counter"} {
 		refused(t, s.admin.Do(t, http.MethodPost, "/api/v1/actions/"+p.ID+"/approve", map[string]string{"version": p.Version, "typed": typed}), http.StatusUnprocessableEntity, "confirm_name")
 	}
-	if got := s.alice.Do(t, http.MethodPost, "/api/v1/actions/"+p.ID+"/approve", map[string]string{"version": p.Version, "typed": "counter"}); got.Status != http.StatusNotFound && got.Status != http.StatusForbidden {
+	if got := s.alice.Do(t, http.MethodPost, "/api/v1/actions/"+p.ID+"/approve", map[string]string{"version": p.Version, "typed": "shelf/counter"}); got.Status != http.StatusNotFound && got.Status != http.StatusForbidden {
 		t.Fatalf("alice approving what she asked for was answered %d %s", got.Status, got.Body)
 	}
 	s.holds(t, "2")
 	// This server does not run the tools, so it passes the change on to the one that does.
-	succeeded(t, approve(t, s.admin, p, "counter"))
+	succeeded(t, approve(t, s.admin, p, "shelf/counter"))
 	s.expectRan("drop_counter")
 	s.holds(t, "")
 	s.put(t, 5)
