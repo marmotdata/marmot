@@ -164,3 +164,45 @@ func TestTablesOfPartitions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []PartitionedTable{{MRN: shopMRN("payment"), Partitions: []string{shopMRN("p1"), shopMRN("p3a")}, Total: 5}}, found)
 }
+
+// Two jobs that each fill another partition from the same table both stay visible, with the columns they write.
+func TestJobsAndColumnsOfPartitionsAreNotDropped(t *testing.T) {
+	s := newShop(t)
+	ctx := context.Background()
+	s.asset("load_b", "Job", `{}`)
+	for partition, load := range map[string][2]string{"p1": {"load", "amount"}, "p2": {"load_b", "rental_id"}} {
+		_, err := s.svc.CreateDeclaredLineage(ctx, shopMRN("orders"), shopMRN(partition), "FEEDS", shopMRN(load[0]), "etl", []ColumnEdge{{ToColumn: load[1], FromColumns: []string{load[1]}}})
+		require.NoError(t, err)
+	}
+	_, _, resp := s.around("orders", 1, "downstream")
+	jobs, columns := map[string]bool{}, map[string]bool{}
+	for _, e := range resp.Edges {
+		if e.Type == "FEEDS" {
+			jobs[e.JobMRN] = true
+			for _, c := range e.ColumnLineage {
+				columns[c.ToColumn] = true
+			}
+		}
+	}
+	assert.Equal(t, map[string]bool{shopMRN("load"): true, shopMRN("load_b"): true}, jobs)
+	assert.Equal(t, map[string]bool{"amount": true, "rental_id": true}, columns)
+}
+
+func TestALinkOfPartitionsSaysHowManyAndWhichWhenItIsOne(t *testing.T) {
+	s := newShop(t)
+	for near, want := range map[string]struct {
+		partition string
+		links     int
+	}{"january": {shopMRN("p1"), 1}, "customer": {"", 4}, "sales": {"", 0}} {
+		_, _, resp := s.around(near, 1, "upstream")
+		found := false
+		for _, e := range resp.Edges {
+			if e.Source == shopMRN("payment") && e.Target == shopMRN(near) {
+				found = true
+				assert.Equal(t, want.partition, e.Partition, near)
+				assert.Equal(t, want.links, e.PartitionLinks, near)
+			}
+		}
+		assert.True(t, found, near)
+	}
+}

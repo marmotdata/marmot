@@ -99,9 +99,7 @@ export function resourcesRead(query: QueryRecord): { mrn: string; context?: Quer
 
 // Tables a query read, without the source-level pseudo MRN that stands for a whole source
 export function tablesRead(query: QueryRecord): string[] {
-	return resourcesRead(query)
-		.map((r) => r.mrn)
-		.filter((mrn) => !mrn.startsWith('mrn://source/'));
+	return (query.referenced_mrns ?? []).filter((mrn) => !mrn.startsWith('mrn://source/'));
 }
 
 // Service accounts are how agents call Marmot, so they read as agents with the robot avatar, as does anyone's key used by an agent that named itself

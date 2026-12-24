@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import { mrnShortName } from '#lib/mrn.ts';
 import { formatNumber } from '#lib/utils/format.ts';
 
 // Asset types whose plural English cannot be made by adding an s; the rest fall back to the generic count.
@@ -14,4 +15,9 @@ export function containedName(count: number, type: string): string {
 	return named
 		? named({ count, formatted: formatNumber(count) })
 		: m.lineage_cluster_asset_count({ count, type: type.toLowerCase() });
+}
+
+/** A partition's name without its database and schema, which are its table's. */
+export function partitionName(mrn: string): string {
+	return mrnShortName(mrn).split('.').pop() ?? mrn;
 }

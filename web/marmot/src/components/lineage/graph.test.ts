@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Asset } from '../../lib/assets/types.ts';
 import type { LineageResponse } from '../../lib/lineage/types.ts';
-import { buildGraph, containedByType, flowNeighbourIds, tableOfPartition } from './graph.ts';
+import {
+	buildGraph,
+	containedByType,
+	flowNeighbourIds,
+	partOfLink,
+	tableOfPartition
+} from './graph.ts';
 
 const node = (id: string, depth: number, partitions?: number, type = 'Table') => ({
 	id,
@@ -54,4 +60,16 @@ test('a partition names its table, and a table inside a database is no partition
 	};
 	assert.equal(tableOfPartition(shop, 'customer'), undefined);
 	assert.deepEqual(containedByType(shop, 'shop'), [{ type: 'table', count: 1 }]);
+});
+
+test('a link of one partition or of some says so', () => {
+	const data = (more: object): LineageResponse => ({
+		nodes: [node('january', 0, undefined, 'View'), node('payment', -1, 6)],
+		edges: [{ ...edge('payment', 'january', 'VIEW_OF'), ...more }]
+	});
+	const part = (more: object) => partOfLink(data(more), 'january', 'payment');
+	assert.deepEqual(part({ partition: 'p1', partition_links: 1 }), { partition: 'p1' });
+	assert.deepEqual(part({ partition_links: 2 }), { count: 2, of: 6 });
+	assert.equal(part({ partition_links: 6 }), undefined);
+	assert.equal(part({}), undefined);
 });

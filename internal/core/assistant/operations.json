@@ -2398,6 +2398,14 @@
         "origin": {
           "type": "string"
         },
+        "partition": {
+          "description": "Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.",
+          "type": "string"
+        },
+        "partition_links": {
+          "description": "PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.",
+          "type": "integer"
+        },
         "source": {
           "type": "string"
         },

@@ -38,6 +38,14 @@ class LineageEdge(BaseModel):
     last_seen_at: StrictStr | None = None
     observation_count: StrictInt | None = None
     origin: StrictStr | None = None
+    partition: StrictStr | None = Field(
+        default=None,
+        description="Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.",
+    )
+    partition_links: StrictInt | None = Field(
+        default=None,
+        description="PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.",
+    )
     source: StrictStr | None = None
     target: StrictStr | None = None
     type: StrictStr | None = None
@@ -49,6 +57,8 @@ class LineageEdge(BaseModel):
         "last_seen_at",
         "observation_count",
         "origin",
+        "partition",
+        "partition_links",
         "source",
         "target",
         "type",
@@ -121,6 +131,8 @@ class LineageEdge(BaseModel):
                 "last_seen_at": obj.get("last_seen_at"),
                 "observation_count": obj.get("observation_count"),
                 "origin": obj.get("origin"),
+                "partition": obj.get("partition"),
+                "partition_links": obj.get("partition_links"),
                 "source": obj.get("source"),
                 "target": obj.get("target"),
                 "type": obj.get("type"),

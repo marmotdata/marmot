@@ -15,9 +15,10 @@
 		containedByType,
 		flowNeighbourIds,
 		PARTITION,
+		partOfLink,
 		tableOfPartition
 	} from '#components/lineage/graph.ts';
-	import { containedName } from '#lib/lineage/names.ts';
+	import { containedName, partitionName } from '#lib/lineage/names.ts';
 
 	// The asset page's blade: what decides whether the asset can be used, then what it means and where it flows; owners, tags and freshness live in the page header so they are not repeated here.
 	let {
@@ -111,7 +112,11 @@
 			n.last_run_status === 'failed' && type
 				? `${type}, ${m.asset_page_last_run_failed_hint()}`
 				: type;
-		const partitions = n.partitions ? containedName(n.partitions, PARTITION) : '';
+		const part = partOfLink(lineage, asset.mrn, n.id);
+		let partitions = n.partitions ? containedName(n.partitions, PARTITION) : '';
+		if (part && 'partition' in part)
+			partitions = m.asset_page_only_partition({ name: partitionName(part.partition) });
+		else if (part) partitions = m.asset_page_some_partitions(part);
 		return [dir, what, partitions, n.asset ? zoneOf(n.asset) : ''].filter(Boolean).join(' · ');
 	}
 

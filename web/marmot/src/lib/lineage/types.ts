@@ -30,6 +30,10 @@ export interface LineageEdge {
 	/** The pipeline, person or service account that declared the edge. */
 	declared_by?: string;
 	column_lineage?: ColumnEdge[];
+	/** How many links of partitions the edge stands for, where it is given for their table. */
+	partition_links?: number;
+	/** The one partition whose link it is. */
+	partition?: string;
 }
 
 export interface LineageResponse {

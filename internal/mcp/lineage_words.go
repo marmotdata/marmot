@@ -78,10 +78,10 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 	rootID := idFor(root)
 	names := map[string]string{rootID: oneLine(deref(root.Name))}
 	depth := map[string]int{rootID: 0}
-	split := map[string]bool{}
+	split := map[string]int{rootID: 0}
 	for _, n := range resp.Nodes {
 		if n.Asset != nil && n.Partitions > 0 {
-			split[idFor(n.Asset)] = true
+			split[idFor(n.Asset)] = n.Partitions
 		}
 		if n.Asset != nil && n.Asset.ID != root.ID {
 			names[idFor(n.Asset)] = oneLine(deref(n.Asset.Name))
@@ -95,13 +95,20 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 	}
 	isPartition := map[string]bool{}
 	for _, e := range outOf[rootID] {
-		isPartition[e.Target] = split[rootID] && edgeTypeOf(e) == edgeContains
+		isPartition[e.Target] = split[rootID] > 0 && edgeTypeOf(e) == edgeContains
 	}
 	say := func(e lineage.LineageEdge) string {
-		if e.Target == rootID && split[e.Source] && edgeTypeOf(e) == edgeContains {
+		if e.Target == rootID && split[e.Source] > 0 && edgeTypeOf(e) == edgeContains {
 			return names[e.Target] + " is a partition of " + names[e.Source]
 		}
-		return edgeSentence(e, names[e.Source], names[e.Target])
+		words := edgeSentence(e, names[e.Source], names[e.Target])
+		if e.Partition != "" {
+			return words + " (only its partition " + oneLine(e.Partition) + ")"
+		}
+		if of := max(split[e.Source], split[e.Target]); e.PartitionLinks > 0 && e.PartitionLinks < of {
+			return fmt.Sprintf("%s (a link of %d of its %d partitions)", words, e.PartitionLinks, of)
+		}
+		return words
 	}
 	type step struct {
 		hops int

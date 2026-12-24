@@ -40,6 +40,12 @@ type LineageEdge struct {
 	// origin
 	Origin string `json:"origin,omitempty"`
 
+	// Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.
+	Partition string `json:"partition,omitempty"`
+
+	// PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.
+	PartitionLinks int64 `json:"partition_links,omitempty"`
+
 	// source
 	Source string `json:"source,omitempty"`
 

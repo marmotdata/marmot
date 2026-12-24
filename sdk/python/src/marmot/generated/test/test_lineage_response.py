@@ -50,6 +50,8 @@ class TestLineageResponse(unittest.TestCase):
                         last_seen_at = '',
                         observation_count = 56,
                         origin = '',
+                        partition = '',
+                        partition_links = 56,
                         source = '',
                         target = '',
                         type = '', )

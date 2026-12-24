@@ -80,6 +80,29 @@ export function tableOfPartition(
 	return data?.nodes.find((n) => partitionIds(data, n.id).has(mrn));
 }
 
+/** Which part of a partitioned table links `a` and `b`: one partition, or some of them. Nothing when it is the table or all of them. */
+export function partOfLink(
+	data: LineageResponse | null,
+	a: string,
+	b: string
+): { partition: string } | { count: number; of: number } | undefined {
+	const edges = (data?.edges ?? []).filter(
+		(e) =>
+			isFlowEdge(e.type) &&
+			((e.source === a && e.target === b) || (e.source === b && e.target === a))
+	);
+	const partition = edges[0]?.partition;
+	if (partition && edges.every((e) => e.partition === partition)) return { partition };
+	const of = Math.max(
+		0,
+		...(data?.nodes ?? []).filter((n) => n.id === a || n.id === b).map((n) => n.partitions ?? 0)
+	);
+	const count = Math.max(0, ...edges.map((e) => e.partition_links ?? 0));
+	return edges.every((e) => e.partition_links) && count > 0 && count < of
+		? { count, of }
+		: undefined;
+}
+
 /** What `mrn` directly contains, counted by asset type, largest first. */
 export function containedByType(
 	data: LineageResponse | null,

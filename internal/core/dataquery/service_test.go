@@ -747,3 +747,21 @@ func TestMayReadDecidesAsAQueryDoes(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, may, "open source asks for assets:query")
 }
+
+// What people wrote on one partition, a tag or an owner and not only a description, still reaches who reads a query of its table.
+func TestTagAndOwnerOfAPartitionStayInTheQueryContext(t *testing.T) {
+	const payment, january, march = "mrn://asset/table/postgresql/shop.payment", "mrn://asset/table/postgresql/shop.p1", "mrn://asset/table/postgresql/shop.p3"
+	f := newFixture(t)
+	table := func(id, name string) *asset.Asset { return &asset.Asset{ID: id, Name: &name, Type: "Table"} }
+	f.assets.byMRN[payment], f.assets.byMRN[january], f.assets.byMRN[march] = table("t", "payment"), table("1", "p1"), table("3", "p3")
+	f.assets.byMRN[march].Tags = []string{"do-not-use"}
+	f.repo.facts = map[string]TableFacts{"3": {Owners: []string{"Ada"}}}
+	f.repo.partitioned = []lineage.PartitionedTable{{MRN: payment, Partitions: []string{january, march}, Total: 2}}
+
+	var tags, owners []string
+	for _, c := range f.svc.(*service).assetContext(context.Background(), []string{january, march}, nil) {
+		tags, owners = append(tags, c.Tags...), append(owners, c.Owners...)
+	}
+	assert.Contains(t, tags, "do-not-use")
+	assert.Contains(t, owners, "Ada")
+}

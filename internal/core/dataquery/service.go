@@ -894,6 +894,14 @@ func drainForReceipt(stream pluginsdk.QueryStream) {
 	}
 }
 
+// saysMore is whether people wrote something on a partition that its table does not say: a description, a tag or an owner.
+func saysMore(part, table AssetContext, a *asset.Asset) bool {
+	missing := func(words, in []string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return !slices.Contains(in, w) })
+	}
+	return a.UserDescription != nil && strings.TrimSpace(*a.UserDescription) != "" || missing(part.Tags, table.Tags) || missing(part.Owners, table.Owners)
+}
+
 // assetContext snapshots the catalog's view of every referenced asset, so
 // agents receive meaning together with rows and the query log keeps what the
 // catalog said at the time.
@@ -991,8 +999,7 @@ func (s *service) assetContext(ctx context.Context, mrns []string, columns []Que
 				shown[table.MRN] = true
 				contexts = append(contexts, table)
 			}
-			// What people wrote on a partition is said beside its table.
-			if a := assets[m]; a == nil || a.UserDescription == nil || strings.TrimSpace(*a.UserDescription) == "" {
+			if part, ok := contextOf(m); !ok || !saysMore(part, table, assets[m]) {
 				continue
 			}
 		}

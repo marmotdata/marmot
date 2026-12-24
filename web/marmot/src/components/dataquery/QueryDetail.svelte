@@ -25,7 +25,7 @@
 		workspaceHref,
 		resourcesRead
 	} from '#lib/dataquery/format.ts';
-	import { containedName } from '#lib/lineage/names.ts';
+	import { containedName, partitionName } from '#lib/lineage/names.ts';
 	import type { QueryRecord } from '#lib/dataquery/types.ts';
 
 	interface Props {
@@ -65,7 +65,13 @@
 		name: string;
 		wholeSource: boolean;
 		href: string;
-		partitions: number;
+		partitions: string;
+	}
+
+	// A few are named, so that a query of two months says which; more are counted
+	function partitionsRead(mrns: string[] = []): string {
+		if (mrns.length > 6) return containedName(mrns.length, 'partition');
+		return mrns.map(partitionName).join(', ');
 	}
 
 	let who = $derived(query ? subjectParts(query.audit_subject) : null);
@@ -78,7 +84,7 @@
 				mrn,
 				name: context?.name || mrnShortName(mrn) || mrn,
 				wholeSource: mrn.startsWith('mrn://source/'),
-				partitions: context?.partitions?.length ?? 0,
+				partitions: partitionsRead(context?.partitions),
 				href: route ? resolve('/discover/[type]/[service]/[name]', route) : ''
 			};
 		})
@@ -183,9 +189,7 @@
 						{#each tables as table (table.mrn)}
 							<mm-list-item
 								href={table.href || undefined}
-								secondary={table.partitions
-									? containedName(table.partitions, 'partition')
-									: undefined}
+								secondary={table.partitions || undefined}
 							>
 								{table.wholeSource
 									? m.dataquery_detail_whole_source({ source: query.source_name })

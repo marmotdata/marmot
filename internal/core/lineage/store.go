@@ -72,6 +72,10 @@ type LineageEdge struct {
 	ColumnLineage    []ColumnEdge `json:"column_lineage,omitempty"`
 	// DeclaredBy names who declared the edge: the pipeline whose run wrote it, or the person or service account that added it.
 	DeclaredBy string `json:"declared_by,omitempty"`
+	// PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.
+	PartitionLinks int `json:"partition_links,omitempty"`
+	// Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.
+	Partition string `json:"partition,omitempty"`
 } // @name LineageEdge
 
 // ColumnEdge maps one or more source columns to a target column on a LineageEdge; Transform is a free-form string like "SUM(x)" for display only and Confidence is 0..1 with zero treated as 1.0 by the UI.

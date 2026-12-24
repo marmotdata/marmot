@@ -113,6 +113,20 @@ func TestLineageNamesATableOnceForItsPartitions(t *testing.T) {
 	require.Len(t, out.Nodes, 1)
 	assert.Equal(t, 2, out.Nodes[0].Partitions)
 
+	one, some := inside[2], inside[2]
+	one.Partition, one.PartitionLinks, some.PartitionLinks = *january.MRN, 1, 1
+	for _, c := range []struct {
+		edge lineage.LineageEdge
+		want string
+	}{{one, "payment has a foreign key to customer (only its partition " + *january.MRN + ")"}, {some, "payment has a foreign key to customer (a link of 1 of its 2 partitions)"}} {
+		tc.lineageService = edgeLineage{
+			readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: customer}, {Asset: payment, Depth: -1, Partitions: 2}}},
+			edges:       []lineage.LineageEdge{c.edge},
+		}
+		text, _ = must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: customer.ID}))
+		assert.Contains(t, text, c.want)
+	}
+
 	tc = readContext(&readAssets{assets: []*asset.Asset{january}})
 	tc.lineageService = edgeLineage{
 		readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: january}, {Asset: payment, Depth: -1, Partitions: 2}}},

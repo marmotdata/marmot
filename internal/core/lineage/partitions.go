@@ -194,31 +194,33 @@ func (w *walk) follow(ctx context.Context, limit int, upstream bool) (map[string
 	return depth, nil
 }
 
-// fold moves the links of partitions onto their tables. Links that then say the same are one, the table's own where it has one; those between a table and its own partitions go, but for the partitions shown.
+// fold moves the links of partitions onto their tables. Links of the same kind and job are then one, the table's own where it has one, with the columns of all; those between a table and its own partitions go, but for the partitions shown.
 func (w *walk) fold(edges []LineageEdge, shown map[string]bool) []LineageEdge {
-	type link struct{ source, target, kind string }
+	type link struct{ source, target, kind, job string }
 	at := map[link]int{}
+	columns := map[int]map[string]bool{}
 	out := make([]LineageEdge, 0, len(edges))
 	var moved []LineageEdge
 	for _, e := range edges {
 		source, target := w.table[e.Source], w.table[e.Target]
 		if source == "" && target == "" || e.Source == w.root && e.Type == "CONTAINS" && shown[e.Target] {
-			at[link{e.Source, e.Target, e.Type}] = len(out)
+			at[link{e.Source, e.Target, e.Type, e.JobMRN}] = len(out)
 			out = append(out, e)
 			continue
 		}
-		if source != "" {
-			e.Source = source
-		}
+		e.PartitionLinks = 1
 		if target != "" {
-			e.Target = target
+			e.Partition, e.Target = e.Target, target
+		}
+		if source != "" {
+			e.Partition, e.Source = e.Source, source
 		}
 		if e.Source != e.Target {
 			moved = append(moved, e)
 		}
 	}
 	for _, e := range moved {
-		k := link{e.Source, e.Target, e.Type}
+		k := link{e.Source, e.Target, e.Type, e.JobMRN}
 		i, ok := at[k]
 		if !ok {
 			at[k] = len(out)
@@ -228,8 +230,29 @@ func (w *walk) fold(edges []LineageEdge, shown map[string]bool) []LineageEdge {
 		// One query reads several partitions at once, so the most seen says more than the sum.
 		out[i].ObservationCount = max(out[i].ObservationCount, e.ObservationCount)
 		out[i].LastSeenAt = later(out[i].LastSeenAt, e.LastSeenAt)
+		out[i].PartitionLinks++
+		if out[i].Partition != e.Partition {
+			out[i].Partition = ""
+		}
+		for _, c := range e.ColumnLineage {
+			if columns[i] == nil {
+				columns[i] = map[string]bool{}
+				for _, has := range out[i].ColumnLineage {
+					columns[i][columnKey(has)] = true
+				}
+				out[i].ColumnLineage = slices.Clone(out[i].ColumnLineage)
+			}
+			if k := columnKey(c); !columns[i][k] {
+				columns[i][k] = true
+				out[i].ColumnLineage = append(out[i].ColumnLineage, c)
+			}
+		}
 	}
 	return out
+}
+
+func columnKey(c ColumnEdge) string {
+	return fmt.Sprintf("%q %q %q", c.ToColumn, c.FromColumns, c.Transform)
 }
 
 func later(a, b *time.Time) *time.Time {
