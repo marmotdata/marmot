@@ -231,8 +231,10 @@ func runOnce(t *testing.T, e *env, s *runs.Schedule, assets []runs.CreateAssetIn
 		require.Empty(t, a.Error, a.Name)
 	}
 	run.Status, run.Owner, run.PipelineName, run.SourceName = plugin.StatusCompleted, owner, s.Name, "docker"
+	// The observer works beside the run and could still be at it when the test goes on, so its work is done here instead and waited for.
+	e.runs.SetFinishObserver(nil)
+	defer e.runs.SetFinishObserver(e.suggest)
 	require.NoError(t, e.runs.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
-	// The observer works beside the run; the same work once more, waited for, leaves the same clues.
 	require.NoError(t, e.suggest.refresh(ctx, run))
 }
 
