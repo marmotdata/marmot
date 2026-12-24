@@ -188,11 +188,28 @@
 	/** Something that recovers by itself leaves nothing for a manager to undo. */
 	let mayBeUndone = $derived(waits && !roundIt && change?.reversibility !== 'self_healing');
 	let managed = $derived([...new Set((change?.path_evidence ?? []).map((e) => visible(e.says)))]);
-	let left = $derived(change ? change.approvals_required - change.approvals.length : 0);
+	/** Set once the approvals given so far ran out, which the server records within a minute. */
+	let lapsed = $derived(
+		!!change?.approval_expires_at &&
+			isOpen(change) &&
+			new Date(change.approval_expires_at).getTime() <= now
+	);
+	let counted = $derived(lapsed ? [] : (change?.approvals ?? []));
+	let left = $derived(change ? change.approvals_required - counted.length : 0);
 	let approvedBy = $derived(
 		(change?.approvals ?? []).map((a) => visible(a.name || a.username)).join(', ')
 	);
-	let iApproved = $derived(!!change?.approvals.some((a) => a.user_id === auth.getCurrentUserId()));
+	/** Whether approvals were given and the last one did not come in time, as the log has it. */
+	let ranOut = $derived(
+		!!change &&
+			isOpen(change) &&
+			(lapsed ||
+				(!change.approvals.length &&
+					events.findLast((e) =>
+						['approved', 'approval_window_closed', 'replanned'].includes(e.kind)
+					)?.kind === 'approval_window_closed'))
+	);
+	let iApproved = $derived(counted.some((a) => a.user_id === auth.getCurrentUserId()));
 
 	// The element has its own words for these; the rest get theirs from the pill, with its outcome hidden
 	const NATIVE: Partial<Record<Phase, ChangeRequestState>> = {
@@ -485,6 +502,12 @@
 				: couldApprove(events, auth.getCurrentUserId()))
 	);
 
+	/** Whether someone who declined a moment ago may still write why or take it back. */
+	const stillMoves = () =>
+		phase === 'declined' &&
+		!explain &&
+		now - new Date(change?.decided_at ?? 0).getTime() < 5 * 60_000;
+
 	onMount(() => {
 		if (!change?.card)
 			void look().then(() => {
@@ -501,7 +524,7 @@
 				doing === 'approve' ||
 				phase === 'running' ||
 				(phase === 'held' && !!change && isStarting(change));
-			const open = soon || !change || isOpen(change);
+			const open = soon || !change || isOpen(change) || stillMoves();
 			// While a decision other than an approval is sent, its own answer is the news
 			const due = open && !document.hidden && (!doing || doing === 'approve');
 			if (due && (soon || now - looked >= POLL_MS)) {
@@ -685,6 +708,12 @@
 							</mm-callout>
 						{/if}
 
+						{#if ranOut && phase !== 'held'}
+							<mm-callout tone="info" heading={m.changes_event_window_closed()}>
+								{m.changes_window_closed_body()}
+							</mm-callout>
+						{/if}
+
 						<!-- The chat's card says this itself, above this one -->
 						{#if change.undo_unknown && !chat}
 							<mm-callout tone="warning" heading={m.assistant_change_undo_unknown()}>
@@ -776,10 +805,15 @@
 								{/if}
 								{#if change.approvals_required > 1}
 									<mm-description term={m.changes_approvals()}>
-										{m.changes_approvals_of({
-											given: change.approvals.length,
-											needed: change.approvals_required
-										})}
+										{mayApproveNow && counted.length && left === 1
+											? m.changes_approvals_yours_runs({ names: approvedBy })
+											: m.changes_approvals_of({
+													given: counted.length,
+													needed: change.approvals_required
+												})}
+										{#if change.approval_expires_at && !lapsed}
+											· {m.changes_window({ when: until(change.approval_expires_at, now) })}
+										{/if}
 									</mm-description>
 								{/if}
 							{/if}
@@ -960,9 +994,6 @@
 								{#if waits}
 									<mm-description term={m.changes_expires()}>
 										{until(change.expires_at, now)}
-										{#if change.approval_expires_at}
-											· {m.changes_window({ when: until(change.approval_expires_at, now) })}
-										{/if}
 									</mm-description>
 								{/if}
 								{#if isOpen(change) && change.approver_record?.joined.length}

@@ -1705,6 +1705,7 @@
 	],
 	"changes_approvals_none": "Runs without approval",
 	"changes_approvals_of": "{given} of {needed}",
+	"changes_approvals_yours_runs": "{names} approved, yours runs it",
 	"changes_approve": "Approve",
 	"changes_approving": "Running change",
 	"changes_asked_by": "Asked by",
@@ -1948,6 +1949,7 @@
 	"changes_who_me": "You asked for this",
 	"changes_who_my_agent": "Your agent {agent} wants to make a change",
 	"changes_who_my_agent_did": "Asked for by your agent {agent}",
+	"changes_window_closed_body": "The last one didn't come in time, so all are needed again.",
 	"changes_window": "approvals given so far lapse {when}",
 	"changes_you_approved": [
 		{
