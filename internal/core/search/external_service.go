@@ -40,7 +40,8 @@ func (s *ExternalSearchService) Search(ctx context.Context, filter Filter) (*Res
 	}
 
 	// Empty/browse queries stay on PG, as do queries the external index cannot answer: it holds no owners or views, and it matches text only, so @field conditions would be searched as words.
-	if filter.Query == "" || filter.Sort == SortPopular || len(filter.Owners) > 0 || hasFieldConditions(filter.Query) {
+	// Postgres also refuses a text that is too long.
+	if filter.Query == "" || len([]rune(filter.Query)) > maxQueryLength || filter.Sort == SortPopular || len(filter.Owners) > 0 || hasFieldConditions(filter.Query) {
 		return s.pgSvc.Search(ctx, filter)
 	}
 
@@ -84,6 +85,9 @@ func (s *ExternalSearchService) Search(ctx context.Context, filter Filter) (*Res
 		Offset:  filter.Offset,
 	}, nil
 }
+
+// maxQueryLength is the limit that Filter sets on its query.
+const maxQueryLength = 256
 
 // hasFieldConditions reports whether a query uses the query language's @field conditions rather than plain text.
 func hasFieldConditions(q string) bool {

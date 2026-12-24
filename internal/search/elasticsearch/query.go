@@ -1,7 +1,9 @@
 package elasticsearch
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/search"
@@ -17,16 +19,21 @@ const (
 	inName     = 1500
 	inAbout    = 750 // the description, type and providers
 	inWords    = 400 // the columns, tags, documentation and metadata
-	alikeName  = 200 // a name spelled a little differently
 )
 
 // shortQuery is how many letters only begin a name, and elsewhere match a whole word.
 const shortQuery = 2
 
-// excludes finds a word after a minus, as in order -item.
-var excludes = regexp.MustCompile(`(^|\s)-[\p{L}\p{N}]`)
+var (
+	// queryPart is a text in quotes, perhaps after a minus, or a word.
+	queryPart = regexp.MustCompile(`(-?)"([^"]*)"|\S+`)
+	// excluded is a word after a minus, as in order -item.
+	excluded = regexp.MustCompile(`^-[\p{L}\p{N}]`)
+	// asking are words that say how a question is asked and not what about.
+	asking = strings.Fields("a an and any are can did do does for from has have how i in is it its me my of on or our should some that the their them there these they this those to us was we were what when where which who whose why will with you your")
+)
 
-// textQuery finds the documents that hold every word of a search, the last one as the start of a word. Documents of an earlier release have no words field and are still searched as that release did, until a reindex.
+// textQuery finds the documents that hold every word of a search, the last one as the start of a word. Documents of an earlier release have no words field and are still searched as that release did, until a reindex, only with the name itself first as everywhere.
 func textQuery(q string) clause {
 	q = strings.TrimSpace(q)
 	old := clause{"bool": clause{
@@ -37,35 +44,43 @@ func textQuery(q string) clause {
 			"fuzziness": "AUTO",
 			"type":      "best_fields",
 		}},
+		"should": worth(exactName, is("name.keyword", q)),
 	}}
 	return clause{"bool": clause{"should": []clause{old, wordsQuery(q)}, "minimum_should_match": 1}}
 }
 
 func wordsQuery(q string) clause {
-	name := strings.ToLower(strings.Trim(q, `"`))
-	kinds := []clause{worth(exactName, clause{"term": clause{"exact_name": name}})}
-	if strings.Contains(q, `"`) || excludes.MatchString(q) {
-		return ranked(operators("words", q), append(kinds, worth(inName, operators("names", q))))
+	name := bareName(q)
+	kinds := []clause{worth(exactName, anyOf(is("exact_name", q), is("exact_name", name)))}
+	mrn, _, _ := strings.Cut(strings.Trim(q, `"`), "?")
+	if hasOperators(q) {
+		return ranked(anyOf(operators("words", q), is("mrn", mrn)), append(kinds, worth(inName, operators("names", q))))
 	}
 	begins := clause{"prefix": clause{"exact_name": name}}
-	matches := []clause{begins, {"term": clause{"mrn": q}}, alike("words", q)}
+	matches := []clause{begins, is("exact_name", q), is("mrn", mrn), holds("words", q)}
 	kinds = append(kinds,
 		worth(startsName, begins),
 		worth(inName, holds("names", q)),
 		worth(inAbout, holds("about", q)),
-		worth(alikeName, alike("names", q)),
+		worth(inWords, holds("words", q)),
 	)
-	if len([]rune(q)) > shortQuery {
-		matches = append(matches, holds("words", q))
-		kinds = append(kinds, worth(inWords, holds("words", q)))
-	}
-	if !strings.ContainsAny(q, " \t") {
-		other := clause{"terms": clause{"exact_name": search.OtherNumbers(q)}}
+	if !strings.ContainsAny(name, " \t") {
+		other := clause{"terms": clause{"exact_name": search.OtherNumbers(name)}}
 		matches = append(matches, other)
 		kinds = append(kinds, worth(otherName, other))
 	}
 	// Among names that hold the words a short one scores above a long one
-	return ranked(anyOf(matches...), kinds, clause{"match_phrase_prefix": clause{"names": search.Words(q)}})
+	return ranked(anyOf(matches...), kinds, clause{"match_phrase_prefix": clause{"names": search.Words(subject(q))}})
+}
+
+// closestQuery finds the documents with words spelled much like some of those of a search, the names spelled like all of it first.
+func closestQuery(q string) clause {
+	likeName := clause{"fuzzy": clause{"exact_name": clause{"value": bareName(q), "fuzziness": "AUTO"}}}
+	like := func(field, operator string) clause {
+		return clause{"match": clause{field: clause{"query": search.Words(subject(q)), "operator": operator, "fuzziness": "AUTO", "prefix_length": 1}}}
+	}
+	kinds := []clause{worth(startsName, likeName), worth(inName, like("names.plain", "and")), worth(inAbout, like("words.plain", "and"))}
+	return ranked(anyOf(likeName, like("names.plain", "or"), like("words.plain", "or")), kinds)
 }
 
 func ranked(must clause, kinds []clause, also ...clause) clause {
@@ -80,52 +95,80 @@ func worth(points int, c clause) clause {
 	return clause{"constant_score": clause{"filter": c, "boost": points}}
 }
 
-// holds matches a field with every word of q, the last one as the start of a word. The parts of a name such as customer_email must stand side by side.
+func is(field, value string) clause {
+	return clause{"term": clause{field: clause{"value": value, "case_insensitive": true}}}
+}
+
+// bareName is a search as the name of one thing, without the quotes or the full stop around it, unless that is all there is.
+func bareName(q string) string {
+	q = strings.ToLower(q)
+	return cmp.Or(strings.Trim(q, " \t\"'`.,;:?!"), q)
+}
+
+// subject leaves out the words that only ask, unless there are no others.
+func subject(q string) string {
+	about := slices.DeleteFunc(strings.Fields(q), func(w string) bool { return slices.Contains(asking, bareName(w)) })
+	if len(about) == 0 {
+		return q
+	}
+	return strings.Join(about, " ")
+}
+
+// holds matches a field with every word of q, the last one as the start of a word when it is long enough. The parts of a name such as customer_email must stand side by side.
 func holds(field, q string) clause {
-	must := []clause{anyOf(
-		clause{"match": clause{field: clause{"query": search.Words(q), "operator": "and"}}},
-		clause{"match_bool_prefix": clause{field: clause{"query": search.Words(q), "operator": "and"}}},
-	)}
-	return clause{"bool": clause{"must": append(must, sideBySide(field, q)...)}}
-}
-
-// alike matches a field with every word of q anywhere in it, each perhaps misspelled after its first letter.
-func alike(field, q string) clause {
-	return clause{"match": clause{field: clause{"query": search.Words(q), "operator": "and", "fuzziness": "AUTO", "prefix_length": 1}}}
-}
-
-func sideBySide(field, q string) []clause {
-	var phrases []clause
-	names := strings.Fields(q)
+	whole := clause{"match": clause{field: clause{"query": search.Words(subject(q)), "operator": "and"}}}
+	if len([]rune(q)) <= shortQuery {
+		return whole
+	}
+	must := []clause{anyOf(whole, clause{"match_bool_prefix": clause{field: clause{"query": search.Words(subject(q)), "operator": "and"}}})}
+	names := strings.Fields(subject(q))
 	for i, name := range names {
 		kind, phrase := "match_phrase", search.Words(name)
 		if i == len(names)-1 {
 			kind = "match_phrase_prefix"
 		}
 		if strings.Contains(phrase, " ") {
-			phrases = append(phrases, clause{kind: clause{field: clause{"query": phrase, "zero_terms_query": "all"}}})
+			must = append(must, clause{kind: clause{field: clause{"query": phrase, "zero_terms_query": "all"}}})
 		}
 	}
-	return phrases
+	return clause{"bool": clause{"must": must}}
 }
 
-// operators matches a field with words in quotes side by side, and without the words that follow a minus.
+// hasOperators reports whether a search holds a text in quotes or a word to leave out.
+func hasOperators(q string) bool {
+	return slices.ContainsFunc(queryPart.FindAllStringSubmatch(q, -1), func(part []string) bool {
+		return search.Words(part[2]) != "" || excluded.MatchString(part[0])
+	})
+}
+
+// operators matches a field with texts in quotes side by side, and without what follows a minus.
 func operators(field, q string) clause {
+	var parts []string
+	for _, part := range queryPart.FindAllStringSubmatch(q, -1) {
+		words := search.Words(part[0])
+		switch {
+		case words == "":
+		case part[1] == "-" || excluded.MatchString(part[0]):
+			parts = append(parts, `-"`+words+`"`)
+		default:
+			parts = append(parts, `"`+words+`"`)
+		}
+	}
 	return clause{"simple_query_string": clause{
-		"query":            strings.ReplaceAll(q, "_", " "),
+		"query":            strings.Join(parts, " "),
 		"fields":           []string{field},
 		"default_operator": "and",
 		"flags":            "PHRASE|NOT|WHITESPACE",
 	}}
 }
 
-// buildSearchQuery translates a search.Filter into an Elasticsearch query body.
-func buildSearchQuery(filter search.Filter) map[string]interface{} {
+// buildSearchQuery translates a search.Filter into an Elasticsearch query body, with its text searched for as the text function says.
+func buildSearchQuery(filter search.Filter, text func(string) clause) map[string]interface{} {
 	must := []interface{}{}
 	filterClauses := []interface{}{}
 
 	if filter.Query != "" {
-		must = append(must, textQuery(filter.Query))
+		must = append(must, text(filter.Query))
 	}
 
 	// Type filter
@@ -258,6 +301,9 @@ func buildSearchQuery(filter search.Filter) map[string]interface{} {
 			map[string]interface{}{"_score": map[string]interface{}{"order": "desc"}},
 		}
 	}
+
+	// Entries that are level otherwise keep their order from page to page
+	sort = append(sort, map[string]interface{}{"entity_id": map[string]interface{}{"order": "asc"}})
 
 	// Aggregations for facets
 	aggs := map[string]interface{}{

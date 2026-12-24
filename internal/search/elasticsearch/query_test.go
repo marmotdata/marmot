@@ -14,7 +14,7 @@ func TestBuildSearchQuery_TextQuery(t *testing.T) {
 		Offset: 0,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -95,7 +95,7 @@ func TestBuildSearchQuery_EmptyQuery(t *testing.T) {
 		Offset: 0,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestBuildSearchQuery_WithFilters(t *testing.T) {
 		Offset:     5,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	// Check size and from
 	if body["size"] != 10 {
@@ -168,7 +168,7 @@ func TestBuildSearchQuery_Aggregations(t *testing.T) {
 		Limit: 20,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	aggs, ok := body["aggs"].(map[string]interface{})
 	if !ok {
@@ -184,20 +184,20 @@ func TestBuildSearchQuery_Aggregations(t *testing.T) {
 }
 
 func TestBuildSearchQuery_Sort(t *testing.T) {
-	body := buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortName, Limit: 20})
+	body := buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortName, Limit: 20}, textQuery)
 	sort := body["sort"].([]interface{})
 	first := sort[0].(map[string]interface{})
 	if _, ok := first["name.keyword"]; !ok {
 		t.Fatalf("name sort should order by name.keyword first, got %v", first)
 	}
 
-	body = buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortUpdated, Limit: 20})
+	body = buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortUpdated, Limit: 20}, textQuery)
 	first = body["sort"].([]interface{})[0].(map[string]interface{})
 	if _, ok := first["updated_at"]; !ok {
 		t.Fatalf("updated sort should order by updated_at first, got %v", first)
 	}
 
-	body = buildSearchQuery(search.Filter{Query: "orders", Limit: 20})
+	body = buildSearchQuery(search.Filter{Query: "orders", Limit: 20}, textQuery)
 	first = body["sort"].([]interface{})[0].(map[string]interface{})
 	if _, ok := first["_score"]; !ok {
 		t.Fatalf("relevance should order by score first, got %v", first)
@@ -205,7 +205,7 @@ func TestBuildSearchQuery_Sort(t *testing.T) {
 }
 
 func TestBuildSearchQuery_VisibleTypesAndHiddenAssets(t *testing.T) {
-	body := buildSearchQuery(search.Filter{Query: "refund", Limit: 20, Types: []search.ResultType{"asset", "task"}, HiddenAssets: []string{"a1", "a2"}})
+	body := buildSearchQuery(search.Filter{Query: "refund", Limit: 20, Types: []search.ResultType{"asset", "task"}, HiddenAssets: []string{"a1", "a2"}}, textQuery)
 	data, err := json.Marshal(body["query"].(map[string]interface{})["function_score"].(map[string]interface{})["query"].(map[string]interface{})["bool"].(map[string]interface{})["filter"])
 	if err != nil {
 		t.Fatal(err)

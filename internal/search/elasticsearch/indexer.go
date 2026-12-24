@@ -103,9 +103,17 @@ func (c *Client) Delete(ctx context.Context, entityType, entityID string) error 
 	return nil
 }
 
-// Search executes a search query.
+// Search executes a search query. When nothing holds every word of it, the closest is searched for: words spelled much like them, or some of them.
 func (c *Client) Search(ctx context.Context, filter search.Filter) ([]*search.Result, int, *search.Facets, error) {
-	body, err := json.Marshal(buildSearchQuery(filter))
+	results, total, facets, err := c.search(ctx, buildSearchQuery(filter, textQuery))
+	if err != nil || total > 0 || filter.Query == "" || hasOperators(filter.Query) {
+		return results, total, facets, err
+	}
+	return c.search(ctx, buildSearchQuery(filter, closestQuery))
+}
+
+func (c *Client) search(ctx context.Context, query map[string]any) ([]*search.Result, int, *search.Facets, error) {
+	body, err := json.Marshal(query)
 	if err != nil {
 		return nil, 0, nil, fmt.Errorf("marshaling search query: %w", err)
 	}
@@ -176,7 +184,10 @@ func (c *Client) CreateIndex(ctx context.Context) error {
 // documentToMap converts a SearchDocument to a map for JSON serialization.
 func documentToMap(doc search.SearchDocument) map[string]interface{} {
 	about := slices.Concat([]string{deref(doc.Description), deref(doc.AssetType)}, doc.Providers)
-	words := slices.Concat([]string{doc.Name}, about, doc.Tags, []string{deref(doc.Documentation), doc.Columns})
+	// A name is also found by its parts written as one word, and an MRN by its path, such as shop.public.orders
+	joined := strings.ReplaceAll(search.Words(doc.Name), " ", "")
+	_, path, _ := strings.Cut(strings.TrimPrefix(deref(doc.MRN), "mrn://"), "/")
+	words := slices.Concat([]string{doc.Name, joined, path}, about, doc.Tags, []string{deref(doc.Documentation), doc.Columns})
 	for _, v := range doc.Metadata {
 		words = append(words, fmt.Sprintf("%v", v))
 	}

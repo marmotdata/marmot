@@ -1,0 +1,151 @@
+package elasticsearch
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/pkg/config"
+	"github.com/opensearch-project/opensearch-go/v4/opensearchapi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// liveClient connects to the Elasticsearch or OpenSearch that MARMOT_TEST_ELASTICSEARCH_URL names, with an index of its own, since only a real one tells what a search finds.
+func liveClient(t *testing.T) *Client {
+	t.Helper()
+	url := os.Getenv("MARMOT_TEST_ELASTICSEARCH_URL")
+	if url == "" {
+		t.Skip("MARMOT_TEST_ELASTICSEARCH_URL is not set")
+	}
+	client, err := NewClient(&config.ElasticsearchConfig{Addresses: []string{url}, Index: "marmot-test-" + strconv.FormatInt(time.Now().UnixNano(), 36)})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = client.es.Indices.Delete(context.Background(), opensearchapi.IndicesDeleteReq{Indices: []string{client.index}})
+	})
+	return client
+}
+
+func (c *Client) refresh(t *testing.T) {
+	t.Helper()
+	_, err := c.es.Indices.Refresh(t.Context(), &opensearchapi.IndicesRefreshReq{Index: []string{c.index}})
+	require.NoError(t, err)
+}
+
+func found(t *testing.T, c *Client, filter search.Filter) []string {
+	t.Helper()
+	if filter.Limit == 0 {
+		filter.Limit = 20
+	}
+	results, _, _, err := c.Search(t.Context(), filter)
+	require.NoError(t, err, filter.Query)
+	names := []string{}
+	for _, r := range results {
+		names = append(names, r.Name)
+	}
+	return names
+}
+
+func jsonBody(t *testing.T, v any) io.Reader {
+	t.Helper()
+	body, err := json.Marshal(v)
+	require.NoError(t, err)
+	return bytes.NewReader(body)
+}
+
+func table(name, description, docs, columns string, tags ...string) search.SearchDocument {
+	mrn := "mrn://asset/table/pg/shop.public." + name
+	return search.SearchDocument{Type: "asset", EntityID: name, Name: name, MRN: &mrn, Description: &description, Documentation: &docs, Columns: columns, Tags: tags, UpdatedAt: time.Now()}
+}
+
+func TestWhatASearchFinds(t *testing.T) {
+	c := liveClient(t)
+	require.NoError(t, c.CreateIndex(t.Context()))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{
+		table("customers", "People who bought something", "", "id customer_email customer email"),
+		table("customers_backup", "A copy of customers", "", "id"),
+		table("supplier_accounts", "Where money goes", "", "iban shipTo ship To"),
+		table("order_items", "Lines of each sale", "", "id", "month-end"),
+		table("order", "", "", "id"),
+		table("absences", "Days of sick leave", "Runbook\nWho approves holidays", "email of the customer"),
+		table("people.premium.rejected.v2", "", "", "id"),
+		table("churn_rates", "", "", "id"),
+	}))
+	c.refresh(t)
+
+	for q, want := range map[string]string{
+		"customer":                               "customers",
+		"CUSTOMERS":                              "customers",
+		"iban":                                   "supplier_accounts",
+		"ship_to":                                "supplier_accounts",
+		"customer_email":                         "customers",
+		"holiday":                                "absences",
+		"month end":                              "order_items",
+		"orders":                                 "order",
+		"orderitems":                             "order_items",
+		"suppl":                                  "supplier_accounts",
+		"custmers":                               "customers",
+		"xustomers":                              "customers",
+		"cutsomers":                              "customers",
+		"what is churn rate?":                    "churn_rates",
+		`"sick leave"`:                           "absences",
+		`"people.premium.rejected.v2"`:           "people.premium.rejected.v2",
+		"mrn://asset/table/pg/shop.public.order": "order",
+		"MRN://asset/table/pg/shop.public.customers?tab=schema": "customers",
+		`"mrn://asset/table/pg/shop.public.absences"`:           "absences",
+		"shop.public.absences":                                  "absences",
+		`customers "`:                                           "customers",
+	} {
+		got := found(t, c, search.Filter{Query: q})
+		if assert.NotEmpty(t, got, q) {
+			assert.Equal(t, want, got[0], "%s: %v", q, got)
+		}
+	}
+	for q, want := range map[string][]string{
+		"customer_email":    {"customers"},
+		"customers -backup": {"customers", "absences"},
+		"???":               {},
+		`"leave sick"`:      {},
+		"iban holiday":      {"supplier_accounts", "absences"}, // some of the words when nothing holds all
+	} {
+		assert.ElementsMatch(t, want, found(t, c, search.Filter{Query: q}), q)
+	}
+	assert.Empty(t, found(t, c, search.Filter{Query: "customer_email", HiddenAssets: []string{"customers"}, Types: []search.ResultType{search.ResultTypeGlossary}}))
+	assert.NotContains(t, found(t, c, search.Filter{Query: "custmers", HiddenAssets: []string{"customers"}}), "customers", "the second look leaves out what the first does")
+}
+
+// Documents without the new fields are found as before, beside those that have them, until a reindex over the same index fills them.
+func TestAnIndexOfAnEarlierReleaseKeepsAnswering(t *testing.T) {
+	c := liveClient(t)
+	mappings := buildTypeMappings()
+	for field := range wordMappings() {
+		delete(mappings["properties"].(map[string]any), field)
+	}
+	settings := c.buildIndexSettings()
+	_, err := c.es.Indices.Create(t.Context(), opensearchapi.IndicesCreateReq{Index: c.index, Body: jsonBody(t, map[string]any{"settings": settings, "mappings": mappings})})
+	require.NoError(t, err)
+	docs := []search.SearchDocument{table("windmills", "", "", "blades"), table("mills", "", "", "id")}
+	for _, doc := range docs {
+		old := documentToMap(doc)
+		for field := range wordMappings() {
+			delete(old, field)
+		}
+		_, err := c.es.Index(t.Context(), opensearchapi.IndexReq{Index: c.index, DocumentID: docID(doc.Type, doc.EntityID), Body: jsonBody(t, old)})
+		require.NoError(t, err)
+	}
+	require.NoError(t, c.CreateIndex(t.Context()))
+	require.NoError(t, c.Index(t.Context(), table("fct_windmills_repairs", "", "", "id")))
+	c.refresh(t)
+
+	assert.Equal(t, []string{"windmills", "fct_windmills_repairs"}, found(t, c, search.Filter{Query: "windmills"}))
+	assert.Empty(t, found(t, c, search.Filter{Query: "blades"}))
+	require.NoError(t, c.BulkIndex(t.Context(), docs))
+	c.refresh(t)
+	assert.Equal(t, []string{"windmills"}, found(t, c, search.Filter{Query: "blades"}))
+}
