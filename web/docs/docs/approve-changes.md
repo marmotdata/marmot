@@ -78,7 +78,7 @@ Whoever runs Marmot can ask for more approvals, or let small changes that agents
 
 ## Approve in advance
 
-To stop being asked about the same change, tick **Don't ask again** before you select **Approve**. For 30 days, Marmot then uses that tool on that target by itself, whoever asks, agents included. The line under the box names the tool and the target, and says what may differ next time, such as "any replicas except 0". That approval then covers every other number, whatever an agent read in the catalog before it asked.
+To stop being asked about the same change, tick **Don't ask again** before you select **Approve**. For 30 days, Marmot then uses that tool on that target by itself, whoever asks, agents included. The line under the box names the tool and the target, and says what may differ next time, such as "any replicas except 0". It then covers every other number too, unless the agent [read something first](#when-an-agent-read-something-first). A description or another text in the catalog doesn't count as that.
 
 Nobody is told each time. These changes are listed under **Changes** and say **Approved in advance**, with your name.
 
@@ -93,7 +93,7 @@ The box is missing, and an approval in advance doesn't count, when the change:
 - sets a number to 0, such as replicas;
 - is an undo;
 - comes from an agent that an alert or a webhook started;
-- comes from an agent that was told text from outside Marmot, such as the message in an event that started it, or why a pipeline failed when an event started it. This counts too when the text came with the agent's last result;
+- comes from an agent that was told text from outside Marmot, such as the message in an event that started it, or why a pipeline failed when an event started it. This also applies when the agent's previous result was based on such text;
 - goes through a runner whose policy file doesn't [allow it](Configure/plugin-tools.md#limit-what-tools-may-do).
 
 ### When an agent read something first
@@ -101,7 +101,7 @@ The box is missing, and an approval in advance doesn't count, when the change:
 What an agent reads can lead it to a change you didn't expect. So when it used another tool in that run or read data that looks sensitive, an approval in advance counts only when both are true:
 
 - **It is the exact change you approved**, with the same values. If a value was left out, such as the version to roll back to, it must also lead to the same result.
-- **The approval wasn't used in the last 30 minutes.** A change that is needed again so soon probably didn't help.
+- **The approval wasn't used in the last 25 minutes.** A change that is needed again so soon probably didn't help. While its card waits, later runs change nothing and are given that card, until somebody decides or it expires after a day.
 
 If you tick **Don't ask again** on the card of such a change, the line under the box says "only this exact change". It takes the place of your last approval for the same tool and target.
 
@@ -116,13 +116,14 @@ An approval in advance stops counting when:
 - the pipeline's settings or the tool changed, for example after a plugin update;
 - 30 days have passed, or someone selected **Ask each time**;
 - you lost the right to approve the change;
+- an agent [read something first](#when-an-agent-read-something-first), and the change isn't the exact one or the approval was used in the last 25 minutes;
 - the change is now one that [always asks](#changes-that-always-ask).
 
 To renew it, tick **Don't ask again** on the change that waits.
 
 ### End it, or forbid a change
 
-To be asked again, find the entry under **Approved in advance** on **Changes** and select **Ask each time**. You can end your own, and those for pipelines whose changes you may approve.
+To be asked again, find the entry under **Approved in advance** on **Changes** and select **Ask each time**. You can end your own, and those for pipelines whose changes you may approve. Declining a change doesn't end the approval you gave before.
 
 To forbid a change whoever approves it, whoever runs Marmot adds the tool to [`deny` in the policy file](Configure/plugin-tools.md#limit-what-tools-may-do).
 
