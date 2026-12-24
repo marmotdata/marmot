@@ -322,7 +322,7 @@ func (c *Client) Entities(ctx context.Context, after *search.EntityRef, limit in
 }
 
 // indexVersion is the version of what documentToMap writes, kept with the mapping of an index that a full reindex has filled. Raise it when a search needs a field that older documents lack, and every index is filled again once.
-const indexVersion = 1
+const indexVersion = 2
 
 // Current reports whether a full reindex has filled the index with this version of the documents.
 func (c *Client) Current(ctx context.Context) (bool, error) {

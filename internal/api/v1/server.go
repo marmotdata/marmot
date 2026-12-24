@@ -655,6 +655,8 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	webhookSvc := webhookService.NewService(webhookRepo, scheduleEncryptor, webhookDispatcher)
 	notificationSvc.SetExternalNotifier(webhookSvc)
 
+	assetDetails := assetdetail.NewStore(db)
+
 	var finalSearchSvc searchService.Service = searchSvc
 	var esClient *elasticsearch.Client
 	var syncSvc *searchService.IndexSyncService
@@ -695,6 +697,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				syncSvc.Start(context.Background())
 
 				assetSvc.SetSearchObserver(syncSvc)
+				assetDetails.SetSearchObserver(syncSvc)
 				glossarySvc.SetSearchObserver(syncSvc)
 				teamSvc.SetSearchObserver(syncSvc)
 				dataProductSvc.SetSearchObserver(syncSvc)
@@ -894,7 +897,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
-		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetdetail.NewStore(db)).WithSignals(assetsignal.New(db)).WithIdentity(db),
+		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithSignals(assetsignal.New(db)).WithIdentity(db),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder),

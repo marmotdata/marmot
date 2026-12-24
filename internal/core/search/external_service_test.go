@@ -253,6 +253,18 @@ func TestExternalSearchService_NameSortStaysOnIndexer(t *testing.T) {
 	}
 }
 
+func TestExternalIndexGetsWhatIsSaidOfAnAsset(t *testing.T) {
+	db := pgtest.TempDB(t)
+	commented(t, db, "s1", "inv_hdr", "", `{"comment": "Invoices, one row each"}`, "columns", `[{"column_name":"st","comment":"2 is overdue"}]`)
+	_, err := db.Exec(t.Context(), `INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ('s1', 'st', 'Three means lapsed')`)
+	require.NoError(t, err)
+
+	doc, err := NewPostgresRepository(db, quietRecorder{}).GetSearchDocument(t.Context(), "asset", "s1")
+	require.NoError(t, err)
+	assert.Equal(t, "Invoices, one row each", doc.Metadata["comment"])
+	assert.Equal(t, []string{"st", "2", "is", "overdue", "Three", "means", "lapsed"}, strings.Fields(doc.Columns))
+}
+
 // The columns, the pages and the column a result was found by come from Postgres, whichever backend answers.
 func TestExternalIndexGetsColumnsAndResultsNameThem(t *testing.T) {
 	db := pgtest.TempDB(t)

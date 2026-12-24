@@ -350,10 +350,15 @@ func textArms(searchQuery string) ([]textArm, []any) {
 		ranker = "ts_rank_cd"
 	}
 	inIndex := "search_text @@ " + tsquery
+	wordsRank := ranker + "(words, " + tsquery + ", 32)"
+	if ranker == "ts_rank_cd" {
+		// How close words are cannot be told in the comments of columns, which are kept without positions. What is found by those comes last, and among itself by how much of it is elsewhere.
+		wordsRank += " + ts_rank(words, " + tsquery + ", 32) / 1000"
+	}
 	arms := []textArm{
 		{from: "search_index", where: inIndex, rank: "1 + " + ranker + "(search_text, " + tsquery + ", 32)", below: 2},
 		// Tags, documentation and columns, which are kept beside the index
-		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery, but: "NOT " + inIndex, rank: ranker + "(words, " + tsquery + ", 32)", below: 1},
+		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery, but: "NOT " + inIndex, rank: wordsRank, below: 1},
 	}
 	if name == "" {
 		return arms, params
@@ -949,7 +954,8 @@ const searchDocumentSQL = `
 	        FROM doc_pages dp
 	        WHERE dp.entity_type = si.type
 	          AND dp.entity_id = CASE WHEN si.type = 'asset' THEN si.mrn ELSE si.entity_id END) AS documentation,
-	       COALESCE((SELECT regexp_replace(asset_column_words(a.schema), '\S*qzq\S*', '', 'g')
+	       COALESCE((SELECT concat_ws(E'\n', regexp_replace(asset_column_words(a.schema), '\S*qzq\S*', '', 'g'), asset_column_comments(a.schema),
+	               (SELECT string_agg(f.description, E'\n' ORDER BY f.field_path) FROM asset_field_annotations f WHERE f.asset_id = a.id))
 	        FROM assets a WHERE si.type = 'asset' AND a.id = si.entity_id), '') AS columns,
 	       ` + versionSQL + ` AS version
 	FROM search_index si`

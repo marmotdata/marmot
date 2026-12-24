@@ -152,3 +152,27 @@ func TestFieldTermsAreReplacedAsASetAndGoWithTheField(t *testing.T) {
 		t.Fatalf("deleting the field should unlink its terms, got %v", got)
 	}
 }
+
+type heard []string
+
+func (h *heard) OnEntityChanged(_ context.Context, entityType, entityID string) {
+	*h = append(*h, entityType+" "+entityID)
+}
+
+func TestAnExternalSearchIndexHearsOfAField(t *testing.T) {
+	db := pgtest.TempDB(t)
+	if _, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('a1', 'orders', 'mrn://table/postgresql/orders', 'Table', '{postgresql}', 't')`); err != nil {
+		t.Fatal(err)
+	}
+	s, h, about := NewStore(db), &heard{}, "Three means overdue"
+	s.SetSearchObserver(h)
+	if err := s.SetFieldAnnotation(t.Context(), "a1", FieldAnnotationInput{Path: "st", Description: &about}, "jane"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteFieldAnnotation(t.Context(), "a1", "", "st"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*h) != 2 || (*h)[0] != "asset a1" || (*h)[1] != "asset a1" {
+		t.Fatalf("heard %v", *h)
+	}
+}

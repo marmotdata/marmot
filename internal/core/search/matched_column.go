@@ -49,7 +49,7 @@ func has(text, word string) bool {
 // maxColumnsTried bounds how many columns of one asset are compared with a word.
 const maxColumnsTried = 50
 
-// NameMatchedColumns sets the column that an asset was found by, when a word searched for is not in what a result shows of it. It is best effort: a failure is logged and leaves it out.
+// NameMatchedColumns sets the column and the comment in the source that an asset was found by, when a word searched for is not in what a result shows of it. It is best effort: a failure is logged and leaves them out.
 func (r *PostgresRepository) NameMatchedColumns(ctx context.Context, searchQuery string, results []*Result) {
 	words := strings.Fields(searchQuery)
 	typing := !strings.ContainsAny(searchQuery, searchOperatorChars)
@@ -84,29 +84,43 @@ func (r *PostgresRepository) NameMatchedColumns(ctx context.Context, searchQuery
 	if len(ids) == 0 {
 		return
 	}
-	found, err := r.columnsWith(ctx, ids, unseen)
+	columns, comments, err := r.matchesIn(ctx, ids, unseen)
 	if err != nil {
-		log.Warn().Err(err).Msg("Failed to name the columns that search results matched by")
+		log.Warn().Err(err).Msg("Failed to name the columns and comments that search results matched by")
 		return
 	}
 	for _, res := range results {
 		if res.Type == ResultTypeAsset {
-			res.MatchedColumn = found[res.ID]
+			res.MatchedColumn, res.MatchedComment = columns[res.ID], comments[res.ID]
 		}
 	}
 }
 
-// columnsWith returns for each asset the shortest name of a column that one of its queries matches. Postgres decides, as it did for the search, on the columns that look most like it.
-func (r *PostgresRepository) columnsWith(ctx context.Context, ids []string, queries map[string][]string) (map[string]string, error) {
-	schemas, err := r.schemas(ctx, ids)
+// What a query may match of an asset, the best first for each result: a comment of the asset itself, the name of a column, or else the comment of one.
+const (
+	byComment = iota
+	byColumn
+	byColumnComment
+)
+
+// matchesIn returns for each asset the shortest name of a column that one of its queries matches, or else of one whose comment does, and the asset's own comment when a query matches that. Postgres decides, as it did for the search, on the columns that look most like it.
+func (r *PostgresRepository) matchesIn(ctx context.Context, ids []string, queries map[string][]string) (columns, comments map[string]string, err error) {
+	schemas, said, err := r.described(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var of, columns, texts, asked []string
+	var of, shown, texts, asked []string
+	var by []int
+	try := func(id string, kind int, show, text, query string) {
+		of, by, shown, texts, asked = append(of, id), append(by, kind), append(shown, show), append(texts, text), append(asked, query)
+	}
 	for id, schema := range schemas {
 		all := asset.Columns(schema)
 		for _, q := range queries[id] {
 			word := strings.Trim(q, "':*")
+			if said[id] != "" {
+				try(id, byComment, said[id], said[id], q)
+			}
 			alike := func(c asset.SchemaColumn) int {
 				name := spelled(c.Name)
 				switch {
@@ -114,52 +128,63 @@ func (r *PostgresRepository) columnsWith(ctx context.Context, ids []string, quer
 					return 0
 				case strings.Contains(name, "_"+string([]rune(strings.ToLower(word))[:1])):
 					return 1
+				case c.Comment != "":
+					return 2
 				}
-				return 2
+				return 3
 			}
-			tried := slices.DeleteFunc(slices.Clone(all), func(c asset.SchemaColumn) bool { return alike(c) == 2 })
+			tried := slices.DeleteFunc(slices.Clone(all), func(c asset.SchemaColumn) bool { return alike(c) == 3 })
 			slices.SortStableFunc(tried, func(a, b asset.SchemaColumn) int {
 				return cmp.Or(cmp.Compare(alike(a), alike(b)), cmp.Compare(len(a.Name), len(b.Name)))
 			})
 			for _, c := range tried[:min(len(tried), maxColumnsTried)] {
-				of, columns, asked = append(of, id), append(columns, c.Name), append(asked, q)
-				texts = append(texts, c.Name+" "+strings.ReplaceAll(spelled(c.Name), "_", " "))
+				try(id, byColumn, c.Name, c.Name+" "+strings.ReplaceAll(spelled(c.Name), "_", " "), q)
+				if c.Comment != "" {
+					try(id, byColumnComment, c.Name, c.Comment, q)
+				}
 			}
 		}
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT DISTINCT ON (id) id, name
-		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS c(id, name, words, query)
+		SELECT DISTINCT ON (id, matched = 0) id, matched = 0, shown
+		FROM unnest($1::text[], $2::int[], $3::text[], $4::text[], $5::text[]) AS c(id, matched, shown, words, query)
 		WHERE to_tsvector('english', words) @@ to_tsquery('english', query)
-		ORDER BY id, length(name), name`, of, columns, texts, asked)
+		ORDER BY id, matched = 0, matched, length(shown), shown`, of, by, shown, texts, asked)
 	if err != nil {
-		return nil, fmt.Errorf("matching columns: %w", err)
+		return nil, nil, fmt.Errorf("matching columns: %w", err)
 	}
 	defer rows.Close()
-	found := map[string]string{}
+	columns, comments = map[string]string{}, map[string]string{}
 	for rows.Next() {
-		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
-			return nil, fmt.Errorf("scanning matched columns: %w", err)
+		var id, show string
+		var comment bool
+		if err := rows.Scan(&id, &comment, &show); err != nil {
+			return nil, nil, fmt.Errorf("scanning matched columns: %w", err)
 		}
-		found[id] = name
+		if comment {
+			comments[id] = show
+		} else {
+			columns[id] = show
+		}
 	}
-	return found, rows.Err()
+	return columns, comments, rows.Err()
 }
 
-func (r *PostgresRepository) schemas(ctx context.Context, ids []string) (map[string]map[string]string, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, schema FROM assets WHERE id = ANY($1)`, ids)
+// described reads the schemas of assets and what their sources say of each as a whole.
+func (r *PostgresRepository) described(ctx context.Context, ids []string) (map[string]map[string]string, map[string]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT id, schema, left(asset_comment(metadata), 1000) FROM assets WHERE id = ANY($1)`, ids)
 	if err != nil {
-		return nil, fmt.Errorf("reading schemas: %w", err)
+		return nil, nil, fmt.Errorf("reading schemas: %w", err)
 	}
 	defer rows.Close()
-	schemas := map[string]map[string]string{}
+	schemas, comments := map[string]map[string]string{}, map[string]string{}
 	for rows.Next() {
-		var id string
+		var id, comment string
 		var raw map[string]any
-		if err := rows.Scan(&id, &raw); err != nil {
-			return nil, fmt.Errorf("scanning a schema: %w", err)
+		if err := rows.Scan(&id, &raw, &comment); err != nil {
+			return nil, nil, fmt.Errorf("scanning a schema: %w", err)
 		}
+		comments[id] = comment
 		schemas[id] = make(map[string]string, len(raw))
 		for k, v := range raw {
 			text, ok := v.(string)
@@ -170,5 +195,5 @@ func (r *PostgresRepository) schemas(ctx context.Context, ids []string) (map[str
 			schemas[id][k] = text
 		}
 	}
-	return schemas, rows.Err()
+	return schemas, comments, rows.Err()
 }

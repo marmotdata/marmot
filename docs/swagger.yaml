@@ -7018,6 +7018,10 @@ definitions:
         description: MatchedColumn is the column an asset was found by, when nothing
           else shown of it has the word searched for.
         type: string
+      matched_comment:
+        description: MatchedComment is what an asset's source says of it, when the
+          word searched for is there and in nothing else shown of it.
+        type: string
       member_count:
         description: MemberCount is how many people are in a team.
         type: integer

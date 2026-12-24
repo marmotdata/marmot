@@ -161,6 +161,98 @@ func TestColumnsTagsAndPagesAreFound(t *testing.T) {
 }
 
 // Whatever writes to the catalog, what an asset is found by follows it.
+// commented adds an asset as a plugin sends it, with metadata and a schema of one key.
+func commented(t *testing.T, db *pgxpool.Pool, id, name, description, metadata, key, doc string) {
+	t.Helper()
+	schema, _ := json.Marshal(map[string]string{key: doc})
+	addAsset(t, db, id, name, description, string(schema))
+	_, err := db.Exec(context.Background(), `UPDATE assets SET metadata = $2 WHERE id = $1`, id, metadata)
+	require.NoError(t, err)
+}
+
+func TestWhatTheSourceSaysIsFound(t *testing.T) {
+	db := pgtest.TempDB(t)
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	commented(t, db, "s1", "inv_hdr", "PostgreSQL table public.inv_hdr", `{"comment": "Invoices, one row each"}`, "columns",
+		`[{"column_name":"st","data_type":"int","comment":"1 is paid, 2 is overdue"},{"column_name":"cust","data_type":"int"}]`)
+	commented(t, db, "s2", "agg_bill", "", `{"catalog_comment": "Billing by month"}`, "dbt", `[{"name":"amt","description":"Net of discounts"}]`)
+	commented(t, db, "s3", "evt", "", `{"description": "Clickstream of the shop"}`, "json_schema",
+		`{"type":"object","properties":{"description":{"type":"string","description":"Written by the courier"},"geo":{"type":"object","properties":{"lat":{"type":"number","description":"Latitude in degrees"}}},"n":{"type":"string","description":"Numeric value as string to preserve precision"}}}`)
+	commented(t, db, "s4", "topic", "", `{"comment": {"not": "walrus"}, "row_comment_count": "walrus"}`, "value",
+		`{"type":"record","name":"r","doc":"Every parcel scanned","fields":[{"name":"b","type":["null",{"type":"record","name":"g","fields":[{"name":"w","type":"double","doc":"Weight in grams"}]}]}]}`)
+	commented(t, db, "s5", "odd", "", `{}`, "columns", `[{"column_name":"x","comment":7},{"column_name":"y","comment":null},"walrus"]`)
+	commented(t, db, "s6", "cut", "", `{}`, "columns", `[{"column_name":"x","comment":"walrus"`)
+
+	for _, tc := range []struct{ query, want, column, comment string }{
+		{"invoices", "inv_hdr", "", "Invoices, one row each"},
+		{"invoice", "inv_hdr", "", "Invoices, one row each"},
+		{"overdue", "inv_hdr", "st", ""},
+		{"invoices overdue", "inv_hdr", "st", "Invoices, one row each"},
+		{"billing", "agg_bill", "", "Billing by month"},
+		{"discount", "agg_bill", "amt", ""},
+		{"clickstream", "evt", "", "Clickstream of the shop"},
+		{"courier", "evt", "description", ""},
+		{"degrees", "evt", "geo.lat", ""},
+		{"parcel", "topic", "", ""},
+		{"grams", "topic", "b.w", ""},
+	} {
+		resp, err := svc.Search(t.Context(), Filter{Query: tc.query})
+		require.NoError(t, err)
+		if assert.Equal(t, []string{tc.want}, names(resp.Results), tc.query) {
+			assert.Equal(t, tc.column, resp.Results[0].MatchedColumn, tc.query)
+			assert.Equal(t, tc.comment, resp.Results[0].MatchedComment, tc.query)
+		}
+	}
+	for _, word := range []string{"walrus", "preserve"} {
+		assert.Empty(t, namesOf(t, svc, Filter{Query: word}), word)
+	}
+}
+
+func TestNamesAndPeoplesWordsGoBeforeTheSources(t *testing.T) {
+	db := pgtest.TempDB(t)
+	const nothing = `[]`
+	many, _ := json.Marshal([]map[string]string{{"column_name": "a", "comment": "The customer"}, {"column_name": "b", "comment": "Another customer, a customer's customer"}, {"column_name": "c", "comment": "Customer again"}})
+	commented(t, db, "o1", "column_comments", "", `{}`, "columns", string(many))
+	addAsset(t, db, "o2", "column_name", "", columnsOf("customer"))
+	commented(t, db, "o3", "table_comment", "", `{"comment": "Each customer"}`, "columns", nothing)
+	commented(t, db, "o4", "described", "", `{}`, "columns", nothing)
+	commented(t, db, "o5", "customer", "", `{}`, "columns", nothing)
+	_, err := db.Exec(t.Context(), `UPDATE assets SET user_description = 'Who a customer is' WHERE id = 'o4'`)
+	require.NoError(t, err)
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+
+	assert.Equal(t, []string{"customer", "described", "table_comment", "column_name", "column_comments"}, namesOf(t, svc, Filter{Query: "customer"}))
+}
+
+func TestCommentsFollowTheCatalog(t *testing.T) {
+	db := pgtest.TempDB(t)
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	found := func(word string) []string { return namesOf(t, svc, Filter{Query: word}) }
+	commented(t, db, "f1", "inv_hdr", "", `{"comment": "Invoices", "rows": 1}`, "columns", `[]`)
+	require.Equal(t, []string{"inv_hdr"}, found("invoices"))
+
+	run := func(sql string) {
+		_, err := db.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	run(`UPDATE assets SET metadata = '{"comment": "Quotations", "rows": 2}'`)
+	assert.Empty(t, found("invoices"))
+	assert.Equal(t, []string{"inv_hdr"}, found("quotations"))
+	run(`UPDATE assets SET metadata = '{}'`)
+	assert.Empty(t, found("quotations"))
+
+	run(`INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ('f1', 'st', 'Three means overdue')`)
+	assert.Equal(t, []string{"inv_hdr"}, found("overdue"))
+	run(`UPDATE asset_field_annotations SET description = 'Three means lapsed'`)
+	assert.Empty(t, found("overdue"))
+	assert.Equal(t, []string{"inv_hdr"}, found("lapsed"))
+	run(`DELETE FROM asset_field_annotations`)
+	assert.Empty(t, found("lapsed"))
+	run(`INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ('f1', 'st', 'Three means overdue')`)
+	run(`DELETE FROM assets`)
+	assert.Empty(t, found("overdue"))
+}
+
 func TestWordsFollowTheCatalog(t *testing.T) {
 	db := pgtest.TempDB(t)
 	ctx := context.Background()

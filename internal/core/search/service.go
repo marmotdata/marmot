@@ -43,6 +43,8 @@ type Result struct {
 	ColumnCount *int `json:"column_count,omitempty"`
 	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
 	MatchedColumn string `json:"matched_column,omitempty"`
+	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
+	MatchedComment string `json:"matched_comment,omitempty"`
 	// Stale is set on assets: true when the pipeline that refreshes it has missed more than two runs' worth of time.
 	Stale *bool `json:"stale,omitempty"`
 	// LinkedAssetCount is how many assets a glossary term is linked to.
@@ -198,7 +200,7 @@ func (s *service) EnrichResults(ctx context.Context, results []*Result) {
 	}
 }
 
-// NameMatchedColumns sets the column each result was found by when the repository can.
+// NameMatchedColumns sets the column and the comment each result was found by when the repository can.
 func (s *service) NameMatchedColumns(ctx context.Context, searchQuery string, results []*Result) {
 	if n, ok := s.repo.(columnNamer); ok {
 		n.NameMatchedColumns(ctx, searchQuery, results)

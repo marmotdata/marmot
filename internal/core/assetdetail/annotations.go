@@ -51,7 +51,22 @@ type FieldAnnotationInput struct {
 
 // Store reads and writes field annotations and the tab counts.
 type Store struct {
-	db *pgxpool.Pool
+	db             *pgxpool.Pool
+	searchObserver SearchObserver
+}
+
+// SearchObserver keeps an external search index in step with what an asset can be found by.
+type SearchObserver interface {
+	OnEntityChanged(ctx context.Context, entityType, entityID string)
+}
+
+// SetSearchObserver registers what hears that people's words on a field changed.
+func (s *Store) SetSearchObserver(observer SearchObserver) { s.searchObserver = observer }
+
+func (s *Store) searchChanged(ctx context.Context, assetID string) {
+	if s.searchObserver != nil {
+		s.searchObserver.OnEntityChanged(ctx, "asset", assetID)
+	}
 }
 
 func NewStore(db *pgxpool.Pool) *Store {
@@ -185,7 +200,11 @@ func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in Field
 		assetID, in.Schema, in.Path); err != nil {
 		return fmt.Errorf("pruning field annotation: %w", err)
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("saving field annotation: %w", err)
+	}
+	s.searchChanged(ctx, assetID)
+	return nil
 }
 
 // place is PlaceField for a field of a stored asset, where markers that are there already stay under the key they have.
@@ -217,5 +236,6 @@ func (s *Store) DeleteFieldAnnotation(ctx context.Context, assetID, schema, path
 		assetID, strings.TrimSpace(schema), strings.TrimSpace(path)); err != nil {
 		return fmt.Errorf("deleting field annotation: %w", err)
 	}
+	s.searchChanged(ctx, assetID)
 	return nil
 }

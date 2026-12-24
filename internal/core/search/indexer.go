@@ -23,7 +23,7 @@ type SearchDocument struct {
 	UpdatedAt       time.Time
 	Metadata        map[string]interface{}
 	Documentation   *string
-	// Columns holds the names of an asset's columns and fields, apart by spaces.
+	// Columns holds the names of an asset's columns and fields, apart by spaces, and what its source and people say of them.
 	Columns string
 	// Version is when the document was read, by the clock of Postgres. The index keeps the newest, whatever the order they arrive in.
 	Version int64

@@ -73,6 +73,7 @@
 		row_count?: number;
 		column_count?: number;
 		matched_column?: string;
+		matched_comment?: string;
 		stale?: boolean;
 		linked_asset_count?: number;
 		asset_count?: number;
@@ -415,6 +416,8 @@
 			.join(', ');
 	}
 
+	const shortened = (text: string) => (text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text);
+
 	/** One quiet caption per row, as plain text separated by dots: what it is, its size, who owns it and its tags for assets, and the count that matters for each other kind. */
 	function caption(r: SearchResult): string {
 		const parts: string[] = [];
@@ -427,6 +430,7 @@
 			if (zone) parts.push(zone);
 			const qualified = mrnQualifiedName(r.metadata?.mrn);
 			if (qualified && qualified !== r.name.toLowerCase()) parts.push(qualified);
+			if (r.matched_comment) parts.push(shortened(r.matched_comment));
 			// The column a search matched says more than how many there are
 			if (r.matched_column)
 				parts.push(m.discover_result_matched_column({ name: r.matched_column }));
@@ -745,7 +749,7 @@
 							{#each results as r (r.type + r.id)}
 								<mm-list-item
 									href={resolve(r.url as '/')}
-									title={r.description ?? ''}
+									title={r.matched_comment ?? r.description ?? ''}
 									secondary={caption(r)}
 									selected={selectedAsset?.id === r.id || selectedProduct?.id === r.id}
 									onclick={(e: MouseEvent) =>
