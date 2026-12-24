@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 const systemDatabase = "system"
+
+// connectTimeout is how long a server may take to answer the first time, which the driver itself does not limit.
+const connectTimeout = 15 * time.Second
 
 // conn is everything the plugin asks of a Neo4j server. Discovery, queries and tools take it rather than the driver, so tests replay recorded rows without a server.
 type conn interface {
@@ -55,7 +59,9 @@ func dial(ctx context.Context, config *Config) (conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating the Neo4j driver: %w", err)
 	}
-	if err := driver.VerifyConnectivity(ctx); err != nil {
+	verifyCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	if err := driver.VerifyConnectivity(verifyCtx); err != nil {
 		_ = driver.Close(ctx)
 		return nil, fmt.Errorf("connecting to Neo4j: %w", err)
 	}
