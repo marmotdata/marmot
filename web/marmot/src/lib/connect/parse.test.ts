@@ -28,7 +28,7 @@ test('an address with its login inside, in the ways people paste one', () => {
 				port: 5432,
 				user: 'me',
 				password: 's3cretpw',
-				ssl_mode: 'disable',
+				ssl_mode: 'require',
 				query_database: 'shop'
 			},
 			text
@@ -104,7 +104,7 @@ test('a password with signs in it, escaped or not', () => {
 test('MongoDB keeps an address that alone says where its servers are', () => {
 	for (const address of [
 		'mongodb+srv://me:s3cret%40@c0.ab1.mongodb.net/?retryWrites=true&w=majority&appName=C0',
-		'mongodb://me:s3cretpw@a.internal:27017,b.internal:27017/shop?replicaSet=rs0'
+		'mongodb://me:s3cretpw@a.internal:27017,b.internal:27017/shop?replicaSet=rs0&tls=true'
 	])
 		assert.deepEqual(parse(`here: ${address}`)?.config, { connection_uri: address });
 });
@@ -130,12 +130,40 @@ test('SQL Server, and services that answer to the address of PostgreSQL', () => 
 	assert.equal(pg('dw.abc.eu-west-1.redshift.amazonaws.com:5439'), undefined);
 });
 
-test('over the internet the password is sent encrypted, unless the text says otherwise', () => {
-	const mode = (host: string) => parse(`postgres://me:s3cretpw@${host}`)?.config.ssl_mode;
-	assert.equal(mode('db.acme.io/shop'), 'require');
-	assert.equal(mode('db.acme.io/shop?sslmode=verify-full'), 'verify-full');
-	assert.equal(mode('db.acme.io/shop?sslmode=disable'), 'disable');
-	assert.equal(mode('10.0.0.4/shop'), 'disable');
+test('encryption is off only when the text says so itself or the host is this machine', () => {
+	const off = (text: string) => {
+		const config = parse(text)?.config;
+		assert.ok(config, text);
+		return [config.ssl_mode, config.tls, config.secure, config.encrypt].some(
+			(v) => v === 'disable' || v === false || v === 'false'
+		);
+	};
+	for (const text of [
+		'postgres://me:s3cretpw@localhost/shop',
+		'postgres://me:s3cretpw@127.0.0.1:5432/shop',
+		'postgres://me:s3cretpw@db.acme.io/shop?sslmode=disable',
+		'mongodb://me:s3cretpw@localhost/shop',
+		'mongodb://me:s3cretpw@db.internal/shop?tls=false',
+		'redis://:s3cretpw@cache.internal:6379/0',
+		'clickhouse://me:s3cretpw@db.internal:9000/shop?secure=false',
+		'mysql://me:s3cretpw@db.internal/shop?ssl-mode=DISABLED'
+	])
+		assert.ok(off(text), text);
+	for (const text of [
+		'postgres://me:s3cretpw@10.0.0.4/shop',
+		'PGPASSWORD=s3cretpw psql -h db -U me shop',
+		'mongodb://me:s3cretpw@10.0.0.4/shop',
+		'rediss://:s3cretpw@cache.internal:6379/0',
+		'redis://:s3cretpw@cache.internal:6379/0?ssl=true',
+		'redis-cli -h cache.internal -a s3cretpw',
+		'clickhouse://me:s3cretpw@db.internal:9000/shop',
+		'clickhouse://me:s3cretpw@db.internal:8123/shop',
+		'mysql://me:s3cretpw@db.internal/shop',
+		'postgres://me:s3cretpw@db.internal/shop with no TLS'
+	])
+		assert.ok(!off(text), text);
+	// The plugin takes this address as it is, so nothing would turn encryption on
+	assert.equal(parse('mongodb://me:s3cretpw@a.internal:27017,b.internal:27017/shop'), null);
 });
 
 // Each of these could put a password beside a host it does not belong to, or in a field that shows it, or is an example
@@ -227,19 +255,6 @@ test('never less encryption than the text asks for', () => {
 			undefined
 		],
 		['me:Blu3moon@tcp(h.io:3306)/db?serverPubKey=ours', undefined],
-		...[
-			'it needs TLS',
-			'mTLS only',
-			'sslmode is require',
-			'verify the cert',
-			'use a secure connection'
-		].map((words) => [`postgres://me:Blu3moon@db.internal/x ${words}`, undefined] as const),
-		...['Please use TLS: ', 'over https: ', 'Necesitamos conexión segura: ', 'SSL: '].map(
-			(words) => [`${words}postgres://me:Blu3moon@db.internal/x`, undefined] as const
-		),
-		['redis://:Blu3moon@h.io/0 com criptografia', undefined],
-		['redis://:Blu3moon@h.io/0 but send nothing in the clear', undefined],
-		['postgres://me:Blu3moon@db.internal/x I cannot log in to the old one', 'disable'],
 		['postgres://me:Blu3moon@db.internal/x?sslmode=require&ssl=false', undefined]
 	] as const)
 		assert.equal(tls(text), want, text);

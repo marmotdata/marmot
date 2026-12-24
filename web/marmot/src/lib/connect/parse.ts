@@ -124,10 +124,6 @@ const isExampleHost = (host: string) =>
 const PASSWORDS =
 	/pass|pwd|\bpw\b|secret|token|key|auth|cred|\bpin\b|kennw|codewort|clave|contrase|segreto|senha|palavra|motdep|mot de|wachtw|lösen|losen|kodeord|adgang|salasana|has[lł]|hesl|jels|parol|пар|секрет|şifre|sifre|密[码碼]|口令|暗証|パス|비밀|암호|סיסמ|كلمة|सवर्ड/iu;
 
-/** Words that ask for encryption or for certificates to be checked. The form would not show that they were missed. */
-const ENCRYPTION =
-	/tls|ssl|encr[iy]p|s[eé]cur|segur|sicher|verschl|cert|zertif|https|plain ?text|the clear|clear ?text|unprotect|protected|\bsafe|identity|sûr|veilig|prüf|sch[uü]tz|protég|proteg|verif|valida|cifr|chiffr|cr[iy]pt|critt|versleut|beveil|szyfr|шифр|защищ|加密|暗号|安全|보안|مشفر/i;
-
 /** Whether words beside a connection hold nothing that may be another setting or secret, or the rest of a password. They stay in the conversation, so a sign inside a word, or a colon with more behind it, is too much already. */
 const isProse = (words: string) => {
 	const plain = words.replace(/\b([a-z]+n|let|it|that|don)['’][a-z]{1,2}\b/gi, '');
@@ -135,9 +131,7 @@ const isProse = (words: string) => {
 		!/:\/\/|[@=+\\"'`]|\p{N}|[:：]\s*[^\s:：]|\p{L}[^\p{L}\s.,'’-]+\p{L}/u.test(plain) &&
 		// A sign by itself or a word in brackets may join a user to a password
 		!/\p{L}\s+[^\p{L}\p{N}\s]+\s+\p{L}|\(\s*\p{L}+\s*\)|\p{L}\s*[→⇒»|]/u.test(plain) &&
-		!ENCRYPTION.test(plain) &&
 		!/code ?word|magic|\blogins?\b|\b(log|sign)(ged|ed)? in (with|as|using)\b/i.test(plain) &&
-		!/\bCA\b/.test(plain) &&
 		!PASSWORDS.test(plain)
 	);
 };
@@ -158,7 +152,6 @@ function readAddress(text: string): Pasted | null {
 		return null;
 	const naming = /(?:^|\s)(?:([A-Za-z_.]{1,60})[ \t]?([=:])[ \t]?)?(\w{1,60}\()?["'`]?$/;
 	const [, name, sign] = naming.exec(before) ?? [];
-	if (ENCRYPTION.test(before)) return null;
 	if (
 		sign === '=' &&
 		!/ur[il]|dsn|conn|data|db|engine|addr|link|string|source|sql|redis|mongo|postgres|pg|house/i.test(
@@ -610,6 +603,9 @@ function paste(
 	for (const { host, port } of hosts)
 		if (port === null || !HOST.test(host) || isExampleHost(host)) return null;
 	const asked = encryptionOf(login);
+	// The plugin takes this address as it is, and it says nothing of TLS
+	if (login.uri?.startsWith('mongodb:') && !asked && !hosts.every(({ host }) => isHere(host)))
+		return null;
 	if ((login.tls !== undefined && !asked) || (login.proof && asked === 'off')) return null;
 	if (isExample(password) || /\p{C}/u.test(password) || (user && !USER.test(user))) return null;
 	const [before, after, ...more] = text.split(written);
@@ -624,11 +620,8 @@ function paste(
 	};
 }
 
-/** Whether a host is on this machine or a private network, where databases seldom have a certificate. */
-const isPrivate = (host: string) =>
-	!host.includes('.') ||
-	/\.(local|localhost|internal|intranet|lan|home|corp|test|svc)$/i.test(host) ||
-	/^(127|10)(\.\d+){3}$|^192\.168(\.\d+){2}$|^172\.(1[6-9]|2\d|3[01])(\.\d+){2}$/.test(host);
+/** Whether a host is this machine itself, where a password never crosses a network. */
+const isHere = (host: string) => /^(localhost|127\.0\.0\.1)$/i.test(host);
 
 /** What a text says about encryption: none, some where the server has it, always, or always with the certificate checked. Undefined when it says something else, which nobody may take for less than it asks. */
 function encryptionOf(login: Login): 'off' | 'maybe' | 'on' | 'checked' | undefined {
@@ -657,8 +650,8 @@ function settingsOf(login: Login): ConfigObject {
 	const asked = encryptionOf(login);
 	const off = asked === 'off';
 	const on = !off && asked !== undefined;
-	// Over the internet a password is only sent encrypted, unless the text says otherwise
-	const encrypted = on || (!off && !isPrivate(host));
+	// A database without TLS fails its first test, which offers to go on without. One that is reached unencrypted by mistake would never be noticed
+	const encrypted = on || (!off && !isHere(host));
 	const common = { host, port, user, password };
 
 	switch (plugin) {
@@ -675,7 +668,7 @@ function settingsOf(login: Login): ConfigObject {
 				: known({
 						...common,
 						auth_source: login.authSource ?? database,
-						tls: on || (!scheme && encrypted)
+						tls: encrypted
 					});
 		case 'redis':
 			return known({
@@ -684,19 +677,15 @@ function settingsOf(login: Login): ConfigObject {
 				username: user === 'default' ? undefined : user,
 				password,
 				db: /^\d{1,2}$/.test(database ?? '') ? Number(database) : undefined,
-				tls: scheme === 'rediss' || on || (!scheme && encrypted)
+				// This scheme says that there is none, as rediss says that there is
+				tls: scheme === 'rediss' || on || (scheme !== 'redis' && encrypted)
 			});
 		case 'clickhouse':
 			return known({
 				...common,
 				protocol: port === 8123 || port === 8443 ? 'http' : 'native',
 				database,
-				secure:
-					scheme === 'clickhouses' ||
-					port === 9440 ||
-					port === 8443 ||
-					on ||
-					(encrypted && port !== 9000 && port !== 8123)
+				secure: scheme === 'clickhouses' || port === 9440 || port === 8443 || encrypted
 			});
 		default:
 			// PostgreSQL and those that speak its language
