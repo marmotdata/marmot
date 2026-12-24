@@ -77,7 +77,7 @@ func TestRunCompletionNotifierTellsWhoStartedTheRun(t *testing.T) {
 			}))
 			svc.Start(context.Background())
 			defer svc.Stop()
-			n := &runCompletionNotifier{notificationSvc: svc, userSvc: &usersByID{users: []*userService.User{admin}}}
+			n := &runCompletionNotifier{notificationSvc: svc, userSvc: &usersByID{users: []*userService.User{admin}}, overtaken: func(context.Context, *plugin.Run) (bool, error) { return false, nil }}
 
 			run := tt.run
 			run.ID = "run-1"
@@ -118,7 +118,7 @@ func TestOnlyAPipelineThatDidNotGoAsUsualIsNews(t *testing.T) {
 	told.Start(context.Background())
 	defer told.Stop()
 	admin := &userService.User{ID: "0b6f3a52-5d0c-4c43-9a43-2f1f3f8f6a10", Username: "admin", Name: "Admin User"}
-	svc.SetCompletionObserver(&runCompletionNotifier{notificationSvc: told, userSvc: &usersByID{users: []*userService.User{admin}}, failedBefore: repo.FailedBefore})
+	svc.SetCompletionObserver(&runCompletionNotifier{notificationSvc: told, userSvc: &usersByID{users: []*userService.User{admin}}, failedBefore: repo.FailedBefore, overtaken: repo.Overtaken})
 
 	const schedule, other = "schedule:3d0e8f3c-8f2c-4d43-a5b1-9c0f9b8d2e11", "schedule:5e1c2a4b-1f7d-4c8e-8a2b-6d3f0e9c7b21"
 	for i, step := range []struct {
@@ -177,4 +177,56 @@ func TestOnlyARunThatEndedBeforeCounts(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, c.want, got, name)
 	}
+}
+
+// A run that failed before its plugin started, such as on a plugin that could not be installed, is told to its starter as any other.
+func TestARunThatFailedBeforeItStartedIsNewsToo(t *testing.T) {
+	db := pgtest.TempDB(t)
+	box := &titles{sent: make(chan string, 1)}
+	told := notificationService.NewService(box, nil)
+	admin := &userService.User{ID: "0b6f3a52-5d0c-4c43-9a43-2f1f3f8f6a10", Username: "admin", Name: "Admin User"}
+	svc := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	svc.SetFinishObserver(toldOfRunEnd{&runCompletionNotifier{notificationSvc: told, userSvc: &usersByID{users: []*userService.User{admin}}}})
+	for i, by := range []string{"admin", "scheduler"} {
+		p, err := svc.CreateSchedule(t.Context(), by, "postgresql", map[string]any{}, "", true, false, false, nil)
+		require.NoError(t, err)
+		job, err := svc.CreateJobRun(t.Context(), &p.ID, by)
+		require.NoError(t, err)
+		why := "the plugin could not be installed"
+		require.NoError(t, svc.CompleteJobRun(t.Context(), job.ID, false, &why, 0, 0, 0, 0, 0))
+		assert.Len(t, box.sent, 1-i)
+		if i == 0 {
+			assert.Equal(t, "Pipeline Failed", <-box.sent)
+		}
+	}
+}
+
+// A CI job that is killed is often started again at once, and by the time the dead run is ended the pipeline has long worked. Whoever stops a run of marmot ingest knows of it too.
+func TestAFailureThatALaterRunMadeGoodIsNoNews(t *testing.T) {
+	ctx := t.Context()
+	repo := runs.NewPostgresRepository(pgtest.TempDB(t))
+	svc := runs.NewService(repo, nil, nil, nil, nil, nil)
+	box := &titles{sent: make(chan string, 9)}
+	admin := &userService.User{ID: "0b6f3a52-5d0c-4c43-9a43-2f1f3f8f6a10", Username: "admin", Name: "Admin User"}
+	svc.SetCompletionObserver(&runCompletionNotifier{notificationSvc: notificationService.NewService(box, nil), userSvc: &usersByID{users: []*userService.User{admin}}, failedBefore: repo.FailedBefore, overtaken: repo.Overtaken})
+	start := func(source string) func(plugin.RunStatus) {
+		run, err := svc.StartRunAs(ctx, "nightly", source, "admin", "user:"+admin.ID, nil)
+		require.NoError(t, err)
+		return func(status plugin.RunStatus) {
+			require.NoError(t, svc.CompleteRun(ctx, run.RunID, status, &plugin.RunSummary{}, ""))
+		}
+	}
+	killed, again := start("postgresql"), start("postgresql")
+	again(plugin.StatusCompleted)
+	killed(plugin.StatusFailed)
+	start("postgresql")(plugin.StatusCompleted)
+	start("postgresql")(plugin.StatusCancelled)
+	assert.Empty(t, box.sent)
+
+	killed, other := start("postgresql"), start("mysql")
+	other(plugin.StatusCompleted)
+	killed(plugin.StatusFailed)
+	start("postgresql")(plugin.StatusCompleted)
+	require.Len(t, box.sent, 2)
+	assert.Equal(t, []string{"Pipeline Failed", "Pipeline Works Again"}, []string{<-box.sent, <-box.sent})
 }

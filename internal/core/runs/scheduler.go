@@ -441,7 +441,10 @@ const stoppedRun = "The Marmot server that ran this was stopped. Run the pipelin
 // abandonedRun is what a run says whose server stopped while it was running.
 const abandonedRun = "The Marmot server that ran this stopped before it was done. Run the pipeline again, or wait for its next scheduled run"
 
-// endAbandonedRuns fails the runs whose server no longer says that it is there, so that they do not hold up the pipeline's next run.
+// silentRun is what a run from outside says of which nothing more was heard.
+const silentRun = "Marmot heard nothing more from the machine that ran this, so it was probably stopped. Run it again"
+
+// endAbandonedRuns fails the runs whose server, or whose marmot ingest, no longer says that it is there, so that they do not hold up the pipeline's next run and it knows what they wrote.
 func (s *Scheduler) endAbandonedRuns(ctx context.Context) {
 	ids, err := s.service.AbandonedJobRuns(ctx, s.leaseExpiry)
 	if err != nil {
@@ -452,12 +455,16 @@ func (s *Scheduler) endAbandonedRuns(ctx context.Context) {
 		if _, ours := s.running.Load(id); ours {
 			continue
 		}
-		old, err := s.service.EndOldJobRun(ctx, id, abandonedRun)
+		reason := abandonedRun
+		if run, err := s.service.GetJobRun(ctx, id); err == nil && run.ScheduleID == nil {
+			reason = silentRun
+		}
+		old, err := s.service.EndOldJobRun(ctx, id, reason)
 		if err != nil {
 			log.Error().Err(err).Str("run_id", id).Msg("Error ending an old run")
 		}
 		if err == nil && !old {
-			s.endRun(ctx, id, abandonedRun)
+			s.endRun(ctx, id, reason)
 		}
 	}
 }
@@ -479,7 +486,7 @@ func (s *Scheduler) endRun(ctx context.Context, id, reason string) {
 		return
 	}
 	s.endPluginRun(ctx, id, status, reason)
-	log.Warn().Str("run_id", id).Msg("Ended a run whose server stopped")
+	log.Warn().Str("run_id", id).Msg("Ended a run that nobody was at any more")
 }
 
 type worker struct {

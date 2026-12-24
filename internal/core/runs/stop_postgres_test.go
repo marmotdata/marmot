@@ -178,11 +178,11 @@ func TestWhatARunCutShortWroteIsPutBackByTheNext(t *testing.T) {
 					is := mrn + name
 					return []CreateAssetInput{{Name: "orders", MRN: &is, PreviousMRNs: []string{mrn + tc.before}, Type: "Table", Providers: []string{"PostgreSQL"}, Description: &text}}
 				}
-				e.run(t, "described", "user:1", described(tc.before, "before"), nil, nil)
+				e.run(t, "described", "schedule:1", described(tc.before, "before"), nil, nil)
 				extra := described("extra", "extra")
 				extra[0].Name, extra[0].PreviousMRNs = "extra", nil
-				e.cutShort(t, "user:1", status, append(described(tc.after, "changed"), extra...))
-				e.run(t, "described", "user:1", described(tc.after, "before"), nil, nil)
+				e.cutShort(t, "schedule:1", status, append(described(tc.after, "changed"), extra...))
+				e.run(t, "described", "schedule:1", described(tc.after, "before"), nil, nil)
 				var text string
 				require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT string_agg(description, ',') FROM assets`).Scan(&text))
 				assert.Equal(t, "before", text)
@@ -239,8 +239,8 @@ func (r cutAtBaseline) GetByRunID(ctx context.Context, id string) (*plugin.Run, 
 	return r.Repository.GetByRunID(context.WithoutCancel(ctx), id)
 }
 
-func (r cutAtBaseline) GetLastRunCheckpoints(ctx context.Context, pipeline, source, owner string) (map[string]*plugin.RunCheckpoint, string, error) {
-	return r.Repository.GetLastRunCheckpoints(context.WithoutCancel(ctx), pipeline, source, owner)
+func (r cutAtBaseline) GetLastRunCheckpoints(ctx context.Context, pipeline, source, owner, run string) (map[string]*plugin.RunCheckpoint, string, error) {
+	return r.Repository.GetLastRunCheckpoints(context.WithoutCancel(ctx), pipeline, source, owner, run)
 }
 
 func TestTheRunOfAPipelineDeletedJustBeforeTheStopIsEndedToo(t *testing.T) {
@@ -303,25 +303,25 @@ func TestWhatARunCutShortWroteIsRememberedWhileTheSourceIsAway(t *testing.T) {
 		}
 		return assets
 	}
-	e.run(t, "described", "user:1", named("kept"), nil, nil)
-	e.cutShort(t, "user:1", plugin.StatusFailed, named("kept", "first"))
+	e.run(t, "described", "schedule:1", named("kept"), nil, nil)
+	e.cutShort(t, "schedule:1", plugin.StatusFailed, named("kept", "first"))
 	// The one after it ends before it gets to what is gone.
 	ctx, cut := context.WithCancel(t.Context())
 	left := 1
 	service := NewService(cutAfter{NewPostgresRepository(e.pool), &left, cut}, asset.NewService(asset.NewPostgresRepository(e.pool, recorderStub{})), e.lineage, nil, e.docs, recorderStub{})
-	second, err := service.StartRunAs(t.Context(), "described", "postgresql", "tester", "user:1", plugin.RawPluginConfig{})
+	second, err := service.StartRunAs(t.Context(), "described", "postgresql", "tester", "schedule:1", plugin.RawPluginConfig{})
 	require.NoError(t, err)
 	_, err = service.ProcessEntities(ctx, second.RunID, named("second", "kept"), nil, nil, nil, nil, "described", "postgresql")
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoError(t, service.CompleteRun(t.Context(), second.RunID, plugin.StatusFailed, nil, stoppedRun))
 	require.Equal(t, []string{"first", "kept", "second"}, e.names(t))
 	for range 12 {
-		run, err := e.service.StartRunAs(t.Context(), "described", "postgresql", "tester", "user:1", plugin.RawPluginConfig{})
+		run, err := e.service.StartRunAs(t.Context(), "described", "postgresql", "tester", "schedule:1", plugin.RawPluginConfig{})
 		require.NoError(t, err)
 		require.NoError(t, e.service.CompleteRun(t.Context(), run.RunID, plugin.StatusFailed, nil, "connection refused"))
 	}
 	// A run that finds nothing keeps what the ones cut short wrote too, and hands it on.
-	empty, err := e.service.StartRunAs(t.Context(), "described", "postgresql", "tester", "user:1", plugin.RawPluginConfig{})
+	empty, err := e.service.StartRunAs(t.Context(), "described", "postgresql", "tester", "schedule:1", plugin.RawPluginConfig{})
 	require.NoError(t, err)
 	response, err := e.service.ProcessEntities(ReadInFull(t.Context()), empty.RunID, nil, nil, nil, nil, nil, "described", "postgresql")
 	require.NoError(t, err)
@@ -329,6 +329,6 @@ func TestWhatARunCutShortWroteIsRememberedWhileTheSourceIsAway(t *testing.T) {
 	assert.Contains(t, response.Warnings[0], "kept the 3 assets it had")
 	require.NoError(t, e.service.CompleteRun(t.Context(), empty.RunID, plugin.StatusCompleted, nil, ""))
 	require.Equal(t, []string{"first", "kept", "second"}, e.names(t))
-	e.run(t, "described", "user:1", named("kept"), nil, nil)
+	e.run(t, "described", "schedule:1", named("kept"), nil, nil)
 	assert.Equal(t, []string{"kept"}, e.names(t))
 }

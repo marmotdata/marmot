@@ -18845,6 +18845,64 @@
                 }
             }
         },
+        "/api/v1/runs/renew": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Renew run",
+                "operationId": "postRunsRenew",
+                "parameters": [
+                    {
+                        "description": "Renew run request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RenewRunRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The run has ended",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/runs/start": {
             "post": {
                 "security": [
@@ -35855,6 +35913,17 @@
             "type": "object",
             "properties": {
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "RenewRunRequest": {
+            "type": "object",
+            "required": [
+                "run_id"
+            ],
+            "properties": {
+                "run_id": {
                     "type": "string"
                 }
             }

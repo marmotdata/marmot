@@ -49,6 +49,15 @@ func (h *Handler) Routes() []common.Route {
 			},
 		},
 		{
+			Path:    "/api/v1/runs/renew",
+			Method:  http.MethodPost,
+			Handler: h.renewRun,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "ingestion", "manage"),
+			},
+		},
+		{
 			Path:    "/api/v1/runs/assets/batch",
 			Method:  http.MethodPost,
 			Handler: h.batchCreateAssets,

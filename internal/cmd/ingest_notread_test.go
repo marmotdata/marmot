@@ -40,6 +40,7 @@ func TestIngest_AcceptsUnreadPartsOnlyFromAServerThatKeepsThem(t *testing.T) {
 			mux.HandleFunc(apiRunsStart, func(w http.ResponseWriter, _ *http.Request) {
 				_ = json.NewEncoder(w).Encode(plugin.Run{RunID: "run-1", KeepsNotRead: keeps})
 			})
+			mux.HandleFunc(apiRunsRenew, func(http.ResponseWriter, *http.Request) {})
 			mux.HandleFunc(apiRunsComplete, func(w http.ResponseWriter, r *http.Request) {
 				var req CompleteRunRequest
 				_ = json.NewDecoder(r.Body).Decode(&req)

@@ -7247,6 +7247,13 @@ definitions:
       name:
         type: string
     type: object
+  RenewRunRequest:
+    properties:
+      run_id:
+        type: string
+    required:
+    - run_id
+    type: object
   ReorderDataProductRulesRequest:
     properties:
       rule_ids:
@@ -25055,6 +25062,46 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Complete run
+      tags:
+      - runs
+  /api/v1/runs/renew:
+    post:
+      consumes:
+      - application/json
+      description: 'Say that a run is still going. Marmot fails a run that gave such
+        a sign once 15 minutes pass without another, so send one every minute from
+        the start on. A run that never gives one goes on until it is completed. Only
+        a run that sends all it finds should give signs: once it is failed, the next
+        run that gives signs removes what it sent and the next one doesn''t.'
+      operationId: postRunsRenew
+      parameters:
+      - description: Renew run request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/RenewRunRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: The run has ended
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Renew run
       tags:
       - runs
   /api/v1/runs/start:

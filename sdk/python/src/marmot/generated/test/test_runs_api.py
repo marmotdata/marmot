@@ -95,6 +95,18 @@ class TestRunsApi(unittest.IsolatedAsyncioTestCase):
         Complete run
         """
 
+    async def test_post_runs_renew(self) -> None:
+        """Test case for post_runs_renew
+
+        Renew run
+        """
+
+    def test_post_runs_renew_sync(self) -> None:
+        """Test case for post_runs_renew (synchronous)
+
+        Renew run
+        """
+
     async def test_post_runs_start(self) -> None:
         """Test case for post_runs_start
 

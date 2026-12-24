@@ -394,6 +394,7 @@ export type RejectToolActionRequest = S["RejectToolActionRequest"];
 export type RelatedTermsResponse = S["RelatedTermsResponse"];
 export type RemoveTermRequest = S["RemoveTermRequest"];
 export type RenameTaskRequest = S["RenameTaskRequest"];
+export type RenewRunRequest = S["RenewRunRequest"];
 export type ReorderDataProductRulesRequest = S["ReorderDataProductRulesRequest"];
 export type ResolveCommunityPluginRequest = S["ResolveCommunityPluginRequest"];
 export type ResolveCommunityUpdateRequest = S["ResolveCommunityUpdateRequest"];

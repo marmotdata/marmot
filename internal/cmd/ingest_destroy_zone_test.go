@@ -35,6 +35,7 @@ func endZone(t *testing.T, zone, answer string) []string {
 			sent, _ := req.Config["zone"].(string)
 			asked = append(asked, "start "+req.PipelineName+" "+req.SourceName+" zone="+sent)
 			_ = json.NewEncoder(w).Encode(plugin.Run{RunID: "run-" + req.SourceName})
+		case apiRunsRenew:
 		case apiRunsAssetsBatch:
 			var req BatchCreateRequest
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))

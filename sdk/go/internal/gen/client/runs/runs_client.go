@@ -92,6 +92,12 @@ type ClientService interface {
 	// PostRunsCompleteContext complete run.
 	PostRunsCompleteContext(ctx context.Context, params *PostRunsCompleteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsCompleteOK, error)
 
+	// PostRunsRenew renew run.
+	PostRunsRenew(params *PostRunsRenewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsRenewOK, error)
+
+	// PostRunsRenewContext renew run.
+	PostRunsRenewContext(ctx context.Context, params *PostRunsRenewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsRenewOK, error)
+
 	// PostRunsStart start run.
 	PostRunsStart(params *PostRunsStartParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsStartOK, error)
 
@@ -500,6 +506,73 @@ func (a *Client) PostRunsCompleteContext(ctx context.Context, params *PostRunsCo
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postRunsComplete: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostRunsRenew renews run.
+//
+// Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostRunsRenewContext] instead.
+func (a *Client) PostRunsRenew(params *PostRunsRenewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsRenewOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostRunsRenewContext(ctx, params, authInfo, opts...)
+}
+
+// PostRunsRenewContext renews run.
+//
+// Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't..
+//
+// Do not use the deprecated [PostRunsRenewParams.Context] with this method: it would be ignored.
+func (a *Client) PostRunsRenewContext(ctx context.Context, params *PostRunsRenewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsRenewOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostRunsRenewParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postRunsRenew",
+		Method:             "POST",
+		PathPattern:        "/api/v1/runs/renew",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostRunsRenewReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostRunsRenewOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postRunsRenew: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

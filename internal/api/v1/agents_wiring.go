@@ -40,6 +40,13 @@ func (r runEnds) IngestionFinished(ctx context.Context, run *plugin.Run) {
 	}
 }
 
+// toldOfRunEnd has a notifier hear of a run that ended.
+type toldOfRunEnd struct{ runs.RunCompletionObserver }
+
+func (t toldOfRunEnd) IngestionFinished(ctx context.Context, run *plugin.Run) {
+	t.OnRunCompleted(ctx, run)
+}
+
 // tellAgents has agents hear of every change to the catalog on this server, whichever way it came in. Each change is told once, by the server that made it.
 func tellAgents(agents agentEvents, assets asset.Service, teams *team.Service, edges lineage.Service) {
 	assets.AddChangeObserver(agents)

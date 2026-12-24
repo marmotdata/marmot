@@ -342,11 +342,13 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	dataProductSvc.SetRuleObserver(membershipSvc)
 
 	// Register notification observers
-	runsSvc.SetCompletionObserver(&runCompletionNotifier{
+	runNotifier := &runCompletionNotifier{
 		notificationSvc: notificationSvc,
 		userSvc:         userSvc,
 		failedBefore:    runRepo.FailedBefore,
-	})
+		overtaken:       runRepo.Overtaken,
+	}
+	runsSvc.SetCompletionObserver(runNotifier)
 	assetSvc.SetNotificationObserver(&assetChangeNotifier{
 		notificationSvc: notificationSvc,
 		teamSvc:         teamSvc,
@@ -838,13 +840,14 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc)
 		finished = append(finished, server.agents)
 	}
-	scheduleSvc.SetFinishObserver(finished)
 	if checks, ok := querySvc.(queryService.Checks); ok {
 		server.tableChecks = tablefacts.NewChecker(db, checks, assetSvc, assetdetail.NewStore(db), classifier)
 		server.tableChecks.Start(context.Background())
 		finished = append(finished, server.tableChecks)
 	}
 	runsSvc.SetFinishObserver(finished)
+	// A run that failed before it could start has no plugin run whose end would tell its starter.
+	scheduleSvc.SetFinishObserver(append(runEnds{toldOfRunEnd{runNotifier}}, finished...))
 	server.chat = newChat(config, chatDeps{
 		DB: db, Encryptor: scheduleEncryptor, Settings: settingsStore, Users: userSvc, Teams: teamSvc, Inbox: notificationSvc, Tokens: authSvc, Audience: audience,
 		Assistant: server.assistant, Changes: server.actions.service, Agents: server.agents, Platforms: out.platforms,
@@ -1393,6 +1396,8 @@ type runCompletionNotifier struct {
 	userSvc         userService.Service
 	// failedBefore reports whether the pipeline's run before this one failed.
 	failedBefore func(ctx context.Context, run *plugin.Run) (bool, error)
+	// overtaken reports whether a later run had gone well by the time that this one ended.
+	overtaken func(ctx context.Context, run *plugin.Run) (bool, error)
 }
 
 func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.Run) {
@@ -1426,12 +1431,24 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 		title = "Pipeline Works Again"
 		message = fmt.Sprintf("Pipeline \"%s\" completed. Its run before this one had failed.", run.PipelineName)
 	case plugin.StatusFailed:
+		// A run that failed before its plugin started is no run to compare with.
+		if run.ID != "" {
+			if overtaken, err := n.overtaken(ctx, run); err != nil {
+				log.Warn().Err(err).Str("run_id", run.ID).Msg("Failed to read whether a later run went well, so the failure is told")
+			} else if overtaken {
+				return
+			}
+		}
 		title = "Pipeline Failed"
 		message = fmt.Sprintf("Pipeline \"%s\" failed.", run.PipelineName)
 		if run.ErrorMessage != "" {
 			message = fmt.Sprintf("Pipeline \"%s\" failed: %s", run.PipelineName, run.ErrorMessage)
 		}
 	case plugin.StatusCancelled:
+		// marmot ingest itself tells whoever ran it.
+		if strings.HasPrefix(run.Owner, string(authService.PrincipalTypeUser)+":") {
+			return
+		}
 		title = "Pipeline Cancelled"
 		message = fmt.Sprintf("Pipeline \"%s\" was cancelled.", run.PipelineName)
 	default:
@@ -1444,6 +1461,9 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 		"pipeline_name": run.PipelineName,
 		"status":        string(run.Status),
 		"link":          fmt.Sprintf("/runs?tab=history&run=%s", run.ID),
+	}
+	if run.ID == "" {
+		data["link"] = "/runs"
 	}
 	if run.Summary != nil && run.Summary.TotalEntities > 0 {
 		data["total_entities"] = run.Summary.TotalEntities

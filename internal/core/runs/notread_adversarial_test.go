@@ -465,7 +465,7 @@ func TestUnread_PlacesOverManyRunsThenRead(t *testing.T) {
 	assert.False(t, e.has(t, at("disk/1")))
 	assert.False(t, e.edgeExists(t, at("pool/p"), at("vm/1")))
 	// A place left over would keep vm/1 while the cluster is unread, though it was read and is gone.
-	baseline, _, err := NewPostgresRepository(e.pool).GetLastRunCheckpoints(context.Background(), "lab", "proxmox", "schedule:1")
+	baseline, _, err := NewPostgresRepository(e.pool).GetLastRunCheckpoints(context.Background(), "lab", "proxmox", "schedule:1", "")
 	require.NoError(t, err)
 	assert.NotContains(t, baseline, lineageCheckpointKey(containsEdge, at("cluster/c"), at("vm/1")))
 	_, err = e.service.DestroyPipeline(context.Background(), "lab")

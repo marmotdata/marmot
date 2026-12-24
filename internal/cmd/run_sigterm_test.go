@@ -30,6 +30,7 @@ type realServer struct {
 	cmd    *exec.Cmd
 	said   *bytes.Buffer
 	exited chan error
+	url    string
 }
 
 func startMarmot(t *testing.T, db *pgxpool.Pool) *realServer {
@@ -40,7 +41,7 @@ func startMarmot(t *testing.T, db *pgxpool.Pool) *realServer {
 	require.NoError(t, l.Close())
 
 	c := db.Config().ConnConfig
-	s := &realServer{cmd: exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "run"), said: &bytes.Buffer{}, exited: make(chan error, 1)} //nolint:gosec // G204: this test binary
+	s := &realServer{cmd: exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "run"), said: &bytes.Buffer{}, exited: make(chan error, 1), url: "http://127.0.0.1:" + port} //nolint:gosec // G204: this test binary
 	s.cmd.Dir = t.TempDir()
 	s.cmd.Env = append(os.Environ(), asMarmot+"=1", "HOME="+s.cmd.Dir, "MARMOT_SERVER_HOST=127.0.0.1", "MARMOT_SERVER_PORT="+port, "MARMOT_SERVER_ALLOW_UNENCRYPTED=true",
 		"MARMOT_DATABASE_HOST="+c.Host, "MARMOT_DATABASE_PORT="+strconv.Itoa(int(c.Port)), "MARMOT_DATABASE_USER="+c.User, "MARMOT_DATABASE_PASSWORD="+c.Password, "MARMOT_DATABASE_NAME="+c.Database, "MARMOT_DATABASE_SSLMODE=disable",
@@ -50,7 +51,7 @@ func startMarmot(t *testing.T, db *pgxpool.Pool) *realServer {
 	go func() { s.exited <- s.cmd.Wait() }()
 	t.Cleanup(func() { _ = s.cmd.Process.Kill() })
 	require.Eventually(t, func() bool {
-		r, err := http.Get("http://127.0.0.1:" + port + "/readyz") //nolint:noctx // a poll of this test
+		r, err := http.Get(s.url + "/readyz") //nolint:noctx // a poll of this test
 		if err != nil {
 			return false
 		}

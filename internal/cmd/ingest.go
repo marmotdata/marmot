@@ -5,18 +5,23 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/marmotdata/plugin-sdk/mrn"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/marmotdata/plugin-sdk/mrn"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/lineage"
@@ -31,6 +36,7 @@ import (
 const (
 	apiRunsStart        = "/api/v1/runs/start"
 	apiRunsComplete     = "/api/v1/runs/complete"
+	apiRunsRenew        = "/api/v1/runs/renew"
 	apiRunsAssetsBatch  = "/api/v1/runs/assets/batch"
 	apiPipelineTemplate = "/api/v1/pipelines/%s"
 	apiLineageBatch     = "/api/v1/lineage/batch"
@@ -294,6 +300,21 @@ type apiClient struct {
 	token     string
 	isSAToken bool
 	client    *http.Client
+	// renewEvery is how often a run says that it is still going.
+	renewEvery time.Duration
+}
+
+// statusError is a request the server refused.
+type statusError struct {
+	code   int
+	reason string
+}
+
+func (e *statusError) Error() string {
+	if e.reason == "" {
+		return fmt.Sprintf("request failed with status %d", e.code)
+	}
+	return fmt.Sprintf("request failed with status %d: %s", e.code, e.reason)
 }
 
 func newAPIClient(baseURL, token string, isSAToken bool) (*apiClient, error) {
@@ -306,6 +327,8 @@ func newAPIClient(baseURL, token string, isSAToken bool) (*apiClient, error) {
 		token:     token,
 		isSAToken: isSAToken,
 		client:    httpClient,
+
+		renewEvery: time.Minute,
 	}, nil
 }
 
@@ -329,6 +352,88 @@ func (c *apiClient) completeRun(ctx context.Context, request CompleteRunRequest)
 		return err
 	}
 
+	return c.do(req, nil)
+}
+
+// errRunEnded is why an ingest stops whose run Marmot has ended.
+var errRunEnded = errors.New("Marmot heard nothing from this run for 15 minutes, such as while this machine slept, and ended it. Run it again") //nolint:staticcheck // ST1005: shown as it is
+
+// keepRun tells Marmot every minute that the run is still going, so that it ends one that nobody is at any more. The context it returns ends when Marmot has ended the run. A signal ends the run at once and then this process. An older server knows no signs, which changes nothing.
+func (c *apiClient) keepRun(parent context.Context, runID string) (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(parent)
+	signals, unstopped := make(chan os.Signal, 1), make(chan struct{})
+	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		// One started with nohup or in the background was told to ignore some.
+		if !signal.Ignored(s) {
+			signal.Notify(signals, s)
+		}
+	}
+	go func() {
+		defer close(unstopped)
+		s, ok := <-signals
+		if !ok {
+			return
+		}
+		// A second one ends the process as it always does.
+		signal.Stop(signals)
+		printWarning("Stopping, and telling Marmot that this run was cancelled")
+		telling, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer done()
+		_ = c.completeRun(telling, CompleteRunRequest{RunID: runID, Status: plugin.StatusCancelled})
+		code := 1
+		if number, ok := s.(syscall.Signal); ok {
+			code = 128 + int(number)
+		}
+		os.Exit(code) //nolint:gocritic // exitAfterDefer: the process goes, and with it the timer
+	}()
+	say := func() (wait time.Duration) {
+		err, refused := c.renewRun(ctx, runID), (*statusError)(nil)
+		switch known := errors.As(err, &refused); {
+		case known && refused.code == http.StatusConflict:
+			cancel(errRunEnded)
+		case err != nil && (!known || refused.code >= http.StatusInternalServerError):
+			// A server that is back after a while soon ends the runs it did not hear of.
+			return min(c.renewEvery, 5*time.Second)
+		}
+		return c.renewEvery
+	}
+	// The first goes out before anything is sent, as it also tells Marmot that this run sends all it finds.
+	wait := say()
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+				wait = say()
+			}
+		}
+	}()
+	return ctx, sync.OnceFunc(func() {
+		signal.Stop(signals)
+		close(signals)
+		// A run that was stopped goes no further, not even to say that it went well.
+		<-unstopped
+		cancel(nil)
+	})
+}
+
+// whyStopped is err, or that Marmot has ended the run when that is the reason for it.
+func (c *apiClient) whyStopped(ctx context.Context, runID string, err error) error {
+	refused := (*statusError)(nil)
+	if errors.Is(context.Cause(ctx), errRunEnded) || errors.As(c.renewRun(ctx, runID), &refused) && refused.code == http.StatusConflict {
+		return errRunEnded
+	}
+	return err
+}
+
+func (c *apiClient) renewRun(ctx context.Context, runID string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := c.newRequest(ctx, http.MethodPost, apiRunsRenew, map[string]string{"run_id": runID})
+	if err != nil {
+		return err
+	}
 	return c.do(req, nil)
 }
 
@@ -396,9 +501,9 @@ func (c *apiClient) do(req *http.Request, v interface{}) error {
 			Error string `json:"error"`
 		}
 		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body) == nil && body.Error != "" {
-			return fmt.Errorf("request failed with status %d: %s", resp.StatusCode, body.Error)
+			return &statusError{code: resp.StatusCode, reason: body.Error}
 		}
-		return fmt.Errorf("request failed with status %d", resp.StatusCode)
+		return &statusError{code: resp.StatusCode}
 	}
 
 	if v != nil {
@@ -596,6 +701,7 @@ func runDestroyZone(ctx context.Context, config plugin.Config, client *apiClient
 			printError(fmt.Sprintf("Failed to start run: %v", err))
 			return err
 		}
+		_ = client.renewRun(ctx, run.RunID)
 		result, err := client.batchCreateAssets(ctx, BatchCreateRequest{RemoveAll: true, Config: zoneConfig, PipelineName: config.Name, SourceName: sourceName, RunID: run.RunID})
 		if err != nil {
 			printError(fmt.Sprintf("Failed to delete: %v", err))
@@ -700,6 +806,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	}
 
 	printSuccess(fmt.Sprintf("Run started (ID: %s)", ingestionRun.RunID))
+	command := ctx
+	ctx, stopKeeping := client.keepRun(ctx, ingestionRun.RunID)
+	defer stopKeeping()
 
 	printStep("Discovering assets...")
 	discoverCtx := ctx
@@ -714,6 +823,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	}
 
 	if err != nil {
+		err = client.whyStopped(ctx, ingestionRun.RunID, err)
 		printError(fmt.Sprintf("Discovery failed: %v", err))
 		_ = client.completeRun(ctx, CompleteRunRequest{
 			RunID:  ingestionRun.RunID,
@@ -858,6 +968,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	assetResponse, err := client.batchCreateAssets(ctx, batchReq)
 	if err != nil {
 		clearProgress()
+		err = client.whyStopped(ctx, ingestionRun.RunID, err)
 		printError(fmt.Sprintf("Asset sync failed: %v", err))
 		_ = client.completeRun(ctx, CompleteRunRequest{
 			RunID:  ingestionRun.RunID,
@@ -896,7 +1007,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		status = plugin.StatusFailed
 	}
 
-	err = client.completeRun(ctx, CompleteRunRequest{
+	// No more signs, as one that crosses with the end would be told that the run is over.
+	stopKeeping()
+	err = client.completeRun(command, CompleteRunRequest{
 		RunID:   ingestionRun.RunID,
 		Status:  status,
 		Summary: runSummary,

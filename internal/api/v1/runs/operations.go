@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,10 @@ type CompleteRunRequest struct {
 	Summary *plugin.RunSummary `json:"summary"`
 	Error   string             `json:"error,omitempty"`
 } // @name CompleteRunRequest
+
+type RenewRunRequest struct {
+	RunID string `json:"run_id" validate:"required"`
+} // @name RenewRunRequest
 
 // CreateRunHistoryRequest is one run event a plugin observed against an
 // asset, for example an Airflow DAG run or an OpenMetadata pipeline
@@ -248,16 +253,18 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.runService.CompleteRun(r.Context(), req.RunID, req.Status, req.Summary, req.Error)
+	// Whoever sends this may be on its way out, and only half of the end would leave the run going.
+	ctx := context.WithoutCancel(r.Context())
+	err := h.runService.CompleteRun(ctx, req.RunID, req.Status, req.Summary, req.Error)
 	if err != nil {
 		respondRunError(w, r, "Failed to complete run", err)
 		return
 	}
 
 	if h.scheduleSvc != nil {
-		pluginRun, err := h.runService.GetByRunID(r.Context(), req.RunID)
+		pluginRun, err := h.runService.GetByRunID(ctx, req.RunID)
 		if err == nil {
-			jobRun, err := h.scheduleSvc.GetJobRunByPluginRunID(r.Context(), pluginRun.ID)
+			jobRun, err := h.scheduleSvc.GetJobRunByPluginRunID(ctx, pluginRun.ID)
 			if err == nil {
 				success := req.Status == plugin.StatusCompleted
 				var errMsg *string
@@ -272,7 +279,12 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 					lc = req.Summary.LineageCreated
 					da = req.Summary.DocumentationAdded
 				}
-				if err := h.scheduleSvc.CompleteJobRun(r.Context(), jobRun.ID, success, errMsg, ac, au, ad, lc, da); err != nil {
+				if req.Status == plugin.StatusCancelled {
+					err = h.scheduleSvc.CancelJobRun(ctx, jobRun.ID)
+				} else {
+					err = h.scheduleSvc.CompleteJobRun(ctx, jobRun.ID, success, errMsg, ac, au, ad, lc, da)
+				}
+				if err != nil {
 					log.Warn().Err(err).Msg("Failed to complete job run for CLI ingestion")
 				}
 			}
@@ -280,6 +292,42 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.RespondJSON(w, http.StatusOK, map[string]string{"status": "completed"})
+}
+
+// @Summary Renew run
+// @Description Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+// @Tags runs
+// @Accept json
+// @Produce json
+// @Param request body RenewRunRequest true "Renew run request"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} map[string]string
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse "The run has ended"
+// @ID postRunsRenew
+// @Router /api/v1/runs/renew [post]
+func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
+	var req RenewRunRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if h.scheduleSvc != nil {
+		err := h.scheduleSvc.RenewIngest(r.Context(), req.RunID)
+		switch {
+		case errors.Is(err, runs.ErrJobRunNotFound):
+			common.RespondError(w, http.StatusNotFound, "Run not found")
+			return
+		case errors.Is(err, runs.ErrJobRunNotActive):
+			common.RespondError(w, http.StatusConflict, "This run has already ended. Run it again")
+			return
+		case err != nil:
+			respondRunError(w, r, "Failed to renew run", err)
+			return
+		}
+	}
+	common.RespondJSON(w, http.StatusOK, map[string]string{"status": string(plugin.StatusRunning)})
 }
 
 // @Summary Batch create assets
@@ -375,6 +423,9 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.RemoveAll {
 		ctx = runs.RemoveAll(ctx)
+	}
+	if h.scheduleSvc != nil {
+		defer h.scheduleSvc.KeepIngest(r.Context(), req.RunID)()
 	}
 	response, err := h.runService.ProcessEntities(ctx, req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName, notRead...)
 	if err != nil {

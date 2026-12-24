@@ -31,6 +31,10 @@ The figures at the top cover the last 30 days. **Next run** appears only while t
 
 A pipeline runs once at a time. While a run is going, **Run now** tells you so, and a scheduled run is skipped until its next time. When you stop or restart Marmot, a run that is writing to the catalog gets seven seconds to finish. If it doesn't, or was still reading its source, it is marked as failed and says that the server was stopped, and the pipeline can run again at once. A run that has not started waits until Marmot is back. After a crash, the pipeline still counts as running for up to six minutes. Cancel a run that hangs, as it holds up the ones after it.
 
+Stop a run of `marmot ingest` with Ctrl-C and it reads **Cancelled** straight away. If it is cut off without warning, such as by a cancelled CI job or a closed laptop, it reads **Running** for another 15 minutes, then **Failed** with "Marmot heard nothing more from the machine that ran this, so it was probably stopped. Run it again." You can run it again at once. Once the stopped one reads **Failed**, the next run puts right what it left half done.
+
+Marmot can't tell when a `marmot ingest` older than this release is cut off, so such a run goes on reading **Running**.
+
 ## Open a run
 
 Select a run in the **Runs** table to open it:

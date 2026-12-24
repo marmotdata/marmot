@@ -510,6 +510,7 @@ __all__ = [
     "RelatedTermsResponse",
     "RemoveTermRequest",
     "RenameTaskRequest",
+    "RenewRunRequest",
     "ReorderDataProductRulesRequest",
     "ResolveCommunityPluginRequest",
     "ResolveCommunityUpdateRequest",
@@ -1666,6 +1667,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.remove_term_request import RemoveTermRequest as RemoveTermRequest
     from marmot.generated.models.rename_task_request import RenameTaskRequest as RenameTaskRequest
+    from marmot.generated.models.renew_run_request import RenewRunRequest as RenewRunRequest
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest as ReorderDataProductRulesRequest,
     )
@@ -2519,6 +2521,7 @@ else:
         "RelatedTermsResponse": ".models.related_terms_response",
         "RemoveTermRequest": ".models.remove_term_request",
         "RenameTaskRequest": ".models.rename_task_request",
+        "RenewRunRequest": ".models.renew_run_request",
         "ReorderDataProductRulesRequest": ".models.reorder_data_product_rules_request",
         "ResolveCommunityPluginRequest": ".models.resolve_community_plugin_request",
         "ResolveCommunityUpdateRequest": ".models.resolve_community_update_request",

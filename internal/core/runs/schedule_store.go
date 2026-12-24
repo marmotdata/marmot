@@ -239,9 +239,11 @@ type ScheduleRepository interface {
 	ReleaseExpiredClaims(ctx context.Context, expiry time.Duration) (int, error)
 	// RenewJobRun says that the server running a job run is still there. It returns ErrJobRunNotActive when the run has ended.
 	RenewJobRun(ctx context.Context, id string) error
-	// AbandonedJobRuns lists the runs whose server has not said for as long as expiry that it is still there.
+	// RenewIngest says that whoever does a run from outside is still there. The first sign it sends of its own accord makes the run one that ends when they stop.
+	RenewIngest(ctx context.Context, runID string, ownAccord bool) error
+	// AbandonedJobRuns lists the runs whose server has not said for as long as expiry that it is still there, and those from outside of which nothing was heard for silentIngest.
 	AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error)
-	// EndOldJobRun ends a run without a sign of life for a day, with its plugin run, as of the last one, and reports whether it was one. It tells nobody, as nobody waits for it any more.
+	// EndOldJobRun ends a run without a sign of life for a day, with its plugin run, and reports whether it was one. It tells nobody, as nobody waits for it any more.
 	EndOldJobRun(ctx context.Context, id, reason string) (bool, error)
 	CancelJobRun(ctx context.Context, id string) error
 	MarkJobRunPhase(ctx context.Context, id, phase string) error
@@ -1540,12 +1542,43 @@ func (r *SchedulePostgresRepository) RenewJobRun(ctx context.Context, id string)
 	return nil
 }
 
-// AbandonedJobRuns leaves out the runs of the CLI, which have no schedule and hold up no other.
+// ingestWorker names the worker of a run that marmot ingest does and gives signs of.
+const ingestWorker = "marmot ingest"
+
+// silentIngest is how long nothing may be heard of a run from outside. It is longer than a server's, as nothing waits for such a run and a laptop may nap or Marmot restart meanwhile.
+const silentIngest = 15 * time.Minute
+
+func (r *SchedulePostgresRepository) RenewIngest(ctx context.Context, runID string, ownAccord bool) error {
+	var id string
+	var going bool
+	err := r.db.QueryRow(ctx, `
+		SELECT jr.id::text, pr.status = 'running' FROM ingestion_job_runs jr JOIN runs pr ON pr.id = jr.plugin_run_id
+		WHERE pr.run_id = $1 AND jr.schedule_id IS NULL`, runID).Scan(&id, &going)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrJobRunNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("finding a run to renew: %w", err)
+	}
+	if !going {
+		return ErrJobRunNotActive
+	}
+	if ownAccord {
+		if _, err := r.db.Exec(ctx, `UPDATE ingestion_job_runs SET claimed_by = $2 WHERE id = $1 AND claimed_by IS NULL`, id, ingestWorker); err != nil {
+			return fmt.Errorf("renewing a run from outside: %w", err)
+		}
+	}
+	return r.RenewJobRun(ctx, id)
+}
+
+// AbandonedJobRuns also lists the runs from outside, which have no schedule and hold up no other. One that never gave a sign, such as an older CLI's or a script's, may go on for as long as it likes.
 func (r *SchedulePostgresRepository) AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT jr.id::text FROM ingestion_job_runs jr LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
-		WHERE jr.schedule_id IS NOT NULL AND jr.status IN ('running', 'cancelled') AND `+goingJobRun+`
-		  AND jr.updated_at < NOW() - make_interval(secs => $1)`, expiry.Seconds())
+		WHERE jr.status IN ('running', 'cancelled') AND CASE
+			WHEN jr.schedule_id IS NOT NULL THEN `+goingJobRun+` AND jr.updated_at < NOW() - make_interval(secs => $1)
+			ELSE jr.claimed_by IS NOT NULL AND (jr.status = 'running' OR pr.status = 'running') AND jr.updated_at < NOW() - make_interval(secs => $2)
+		END`, expiry.Seconds(), silentIngest.Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("listing abandoned job runs: %w", err)
 	}
@@ -1558,7 +1591,7 @@ func (r *SchedulePostgresRepository) AbandonedJobRuns(ctx context.Context, expir
 
 func (r *SchedulePostgresRepository) EndOldJobRun(ctx context.Context, id, reason string) (bool, error) {
 	var old bool
-	// One that was cancelled stays so, and only its plugin run is left to end.
+	// One that was cancelled stays so, and only its plugin run is left to end. That one ends now, as the next run looks for what ended after the last that went well.
 	err := r.db.QueryRow(ctx, `
 		WITH old AS (
 			UPDATE ingestion_job_runs
@@ -1566,9 +1599,9 @@ func (r *SchedulePostgresRepository) EndOldJobRun(ctx context.Context, id, reaso
 				error_message = CASE status WHEN 'cancelled' THEN error_message ELSE $2 END,
 				finished_at = COALESCE(finished_at, updated_at), updated_at = NOW()
 			WHERE id = $1 AND status IN ('running', 'cancelled') AND updated_at < NOW() - INTERVAL '1 day'
-			RETURNING plugin_run_id, status, finished_at, error_message
+			RETURNING plugin_run_id, status, error_message
 		), ended AS (
-			UPDATE runs SET status = old.status, completed_at = old.finished_at, error_message = old.error_message
+			UPDATE runs SET status = old.status, completed_at = NOW(), error_message = old.error_message
 			FROM old WHERE runs.id = old.plugin_run_id AND runs.status = 'running'
 		)
 		SELECT EXISTS (SELECT 1 FROM old)`, id, reason).Scan(&old)

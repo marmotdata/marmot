@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/plugin"
 )
@@ -466,6 +467,35 @@ func (s *ScheduleService) ReleaseExpiredClaims(ctx context.Context, expiry time.
 
 func (s *ScheduleService) RenewJobRun(ctx context.Context, id string) error {
 	return s.repo.RenewJobRun(ctx, id)
+}
+
+// RenewIngest says that whoever does a run from outside, such as marmot ingest, is still there. It returns ErrJobRunNotActive when the run has ended.
+func (s *ScheduleService) RenewIngest(ctx context.Context, runID string) error {
+	return s.repo.RenewIngest(ctx, runID, true)
+}
+
+// KeepIngest keeps a run from outside going while this server writes what it sent, whether or not its CLI gives signs, until stop is called.
+func (s *ScheduleService) KeepIngest(ctx context.Context, runID string) (stop func()) {
+	ctx, stop = context.WithCancel(ctx)
+	renew := func() {
+		if err := s.repo.RenewIngest(ctx, runID, false); err != nil && ctx.Err() == nil && !errors.Is(err, ErrJobRunNotFound) && !errors.Is(err, ErrJobRunNotActive) {
+			log.Warn().Err(err).Str("run_id", runID).Msg("Failed to renew a run from outside")
+		}
+	}
+	renew()
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				renew()
+			}
+		}
+	}()
+	return stop
 }
 
 func (s *ScheduleService) AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error) {

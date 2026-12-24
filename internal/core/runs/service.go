@@ -368,6 +368,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if err != nil {
 		return nil, fmt.Errorf("getting run: %w", err)
 	}
+	if run.Status == plugin.StatusFailed || run.Status == plugin.StatusCancelled {
+		// Another may have run since, and what this one read earlier would undo what that one found.
+		return nil, fmt.Errorf("%w: this run has already ended. Run it again", ErrInvalidStatus)
+	}
 	community, err := s.communityPolicy(ctx, run, pipelineName, sourceName)
 	if err != nil {
 		return nil, err
@@ -398,7 +402,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	// stale-entity removal, so a transient database error that came back
 	// as an empty map would quietly re-create the whole catalog alongside
 	// the rows already in it.
-	lastCheckpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, run.Owner)
+	lastCheckpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, run.Owner, run.ID)
 	if err != nil {
 		return nil, fmt.Errorf("getting last run checkpoints: %w", err)
 	}
@@ -1162,7 +1166,7 @@ func (s *service) GetLastRunCheckpoints(ctx context.Context, pipelineName, sourc
 		return nil, fmt.Errorf("%w: pipeline_name and source_name are required", ErrInvalidInput)
 	}
 
-	checkpoints, _, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, "")
+	checkpoints, _, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, "", "")
 	return checkpoints, err
 }
 
@@ -1220,7 +1224,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 			continue
 		}
 		for _, owner := range owners {
-			checkpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, owner)
+			checkpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, owner, "")
 			if err != nil || baselineOwner != owner {
 				continue
 			}
