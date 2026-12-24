@@ -111,7 +111,7 @@ type making struct {
 
 // Status is the sample as the console shows it.
 type Status struct {
-	State State `json:"state" enums:"absent,loading,loaded,removing"`
+	State State `json:"state"`
 	// Failed is true when the last load did not work. It can be asked for again, and the reason is in Marmot's log.
 	Failed    bool       `json:"failed"`
 	Source    string     `json:"source"`

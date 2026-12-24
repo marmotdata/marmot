@@ -35,6 +35,32 @@ services:
       interval: 2s
       retries: 60
 
+  # The sample company you can ask your first questions of. Its Postgres is not Marmot's own, and nothing but Marmot can reach it. When you remove the sample in Marmot, these two are left with nothing in them.
+  sample-init:
+    image: ghcr.io/marmotdata/marmot:latest
+    command: ["init", "/var/lib/marmot/sample-password"]
+    network_mode: none
+    volumes:
+      - sample-secrets:/var/lib/marmot
+
+  sample:
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/sample/sample-password
+    volumes:
+      - sample:/var/lib/postgresql
+      - sample-secrets:/run/sample:ro
+    networks: [sample]
+    depends_on:
+      sample-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+
   marmot:
     image: ghcr.io/marmotdata/marmot:latest
     restart: unless-stopped
@@ -50,21 +76,32 @@ services:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_USER: marmot
       MARMOT_DATABASE_PASSWORD_FILE: /run/marmot/database-password
+      MARMOT_SAMPLE_ENABLED: "true"
+      MARMOT_SAMPLE_HOST: sample
+      MARMOT_SAMPLE_PASSWORD_FILE: /run/sample/sample-password
     # Lets Marmot catalog what runs on this machine.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - files:/var/lib/marmot
       - secrets:/run/marmot:ro
+      - sample-secrets:/run/sample:ro
+    networks: [default, sample]
     depends_on:
       postgres:
         condition: service_healthy
+      sample-init:
+        condition: service_completed_successfully
     healthcheck:
       # Without a proxy, which Docker may have been told to give to every container.
       test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:${MARMOT_PORT:-8080}/readyz"]
       interval: 2s
       # Gives up before Marmot does, at two minutes, as the restart after that would begin the count again.
       retries: 45
+
+networks:
+  sample:
+    internal: true
 
 volumes:
   database:
@@ -73,3 +110,6 @@ volumes:
   # Holds only the database password. If this volume is lost, start again and then give the database the new password:
   # docker compose exec postgres sh -c "echo \"ALTER ROLE marmot PASSWORD '\$(cat /run/marmot/database-password)'\" | psql -U marmot" && docker compose up -d --wait
   secrets:
+  # The sample company and the password of its Postgres.
+  sample:
+  sample-secrets:

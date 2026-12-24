@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/plugin/install"
+	"github.com/marmotdata/marmot/internal/sample"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
 )
@@ -140,6 +141,13 @@ func GetOrCreateInstallID(ctx context.Context, db *pgxpool.Pool) (string, error)
 	return id, nil
 }
 
+// The sample company says nothing about how Marmot is used, so its own things are not counted.
+const (
+	sampleAssets = "SELECT jsonb_array_elements_text(value -> 'assets') FROM instance_settings WHERE key = '" + sample.SettingKey + "'"
+	sampleRuns   = "SELECT j.plugin_run_id FROM ingestion_job_runs j JOIN instance_settings s ON s.value ->> 'pipeline' = j.schedule_id::text WHERE s.key = '" + sample.SettingKey + "' AND j.plugin_run_id IS NOT NULL"
+	sampleMRNs   = "SELECT mrn FROM assets WHERE id IN (" + sampleAssets + ")"
+)
+
 // communityOther is the one name every community plugin's runs are counted under, since the name of a plugin someone published may say who uses it or what they run.
 const communityOther = "community_other"
 
@@ -186,11 +194,11 @@ func (c *Collector) buildPayload(ctx context.Context, installID string) (Payload
 		Timestamp:      time.Now().UTC(),
 	}
 
-	_ = c.db.QueryRow(ctx, "SELECT COUNT(*) FROM assets").Scan(&p.AssetCount)
+	_ = c.db.QueryRow(ctx, "SELECT COUNT(*) FROM assets WHERE id NOT IN ("+sampleAssets+")").Scan(&p.AssetCount)
 	_ = c.db.QueryRow(ctx, "SELECT COUNT(*) FROM users").Scan(&p.UserCount)
-	_ = c.db.QueryRow(ctx, "SELECT COUNT(*) FROM lineage_edges").Scan(&p.LineageEdges)
+	_ = c.db.QueryRow(ctx, "SELECT COUNT(*) FROM lineage_edges WHERE NOT (source_mrn IN ("+sampleMRNs+") AND target_mrn IN ("+sampleMRNs+"))").Scan(&p.LineageEdges)
 
-	rows, err := c.db.Query(ctx, "SELECT source_name, COUNT(*) FROM runs GROUP BY source_name")
+	rows, err := c.db.Query(ctx, "SELECT source_name, COUNT(*) FROM runs WHERE id NOT IN ("+sampleRuns+") GROUP BY source_name")
 	if err == nil {
 		defer rows.Close()
 		p.ConnectorCounts = make(map[string]int)

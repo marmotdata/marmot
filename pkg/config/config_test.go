@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -458,5 +459,23 @@ func TestLoadConfig_DatabasePasswordWithoutAFile(t *testing.T) {
 	t.Setenv("MARMOT_DATABASE_PASSWORD", "from-env")
 	if err := loadConfig(""); err != nil || config.Database.Password != "from-env" {
 		t.Fatalf("the environment: got %v and %q", err, config.Database.Password)
+	}
+}
+
+func TestLoadConfig_SampleIsOffUntilItIsAskedFor(t *testing.T) {
+	if err := loadConfig(""); err != nil || config.Sample.Enabled {
+		t.Fatalf("the default: got %v and %v", err, config.Sample.Enabled)
+	}
+	t.Setenv("MARMOT_SAMPLE_ENABLED", "true")
+	if err := loadConfig(""); err == nil || !strings.Contains(err.Error(), "sample.host") {
+		t.Fatalf("without a server: got %v", err)
+	}
+	t.Setenv("MARMOT_SAMPLE_HOST", "sample")
+	t.Setenv("MARMOT_SAMPLE_PASSWORD_FILE", "/run/sample/sample-password")
+	if err := loadConfig(""); err != nil || !config.Sample.Enabled || config.Sample.Host != "sample" || config.Sample.Port != 5432 || config.Sample.User != "postgres" {
+		t.Fatalf("with a server: got %v and %+v", err, config.Sample)
+	}
+	if !slices.Contains(config.SecretFiles(), "/run/sample/sample-password") {
+		t.Fatal("a plugin could be pointed at the sample's password")
 	}
 }

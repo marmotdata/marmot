@@ -117,6 +117,9 @@ type Config struct {
 		} `mapstructure:"pprof"`
 	} `mapstructure:"metrics"`
 
+	// Sample puts an invented company into a Marmot that holds nothing yet, for someone who is trying it out.
+	Sample SampleConfig `mapstructure:"sample"`
+
 	Database struct {
 		Host     string `mapstructure:"host"`
 		Port     int    `mapstructure:"port"`
@@ -579,6 +582,9 @@ func loadConfig(configPath string) error {
 	v.BindEnv("plugins.allowed_file_paths")
 	v.BindEnv("plugins.preinstall")
 	v.BindEnv("plugins.local_runner.enabled")
+	v.BindEnv("sample.enabled")
+	v.BindEnv("sample.host")
+	v.BindEnv("sample.password_file")
 	v.BindEnv("database.password")
 	v.BindEnv("database.password_file")
 	v.BindEnv("database.direct_host")
@@ -620,7 +626,34 @@ func loadConfig(configPath string) error {
 	if err := config.Knowledge.check(); err != nil {
 		return err
 	}
+	if err := config.Sample.check(); err != nil {
+		return err
+	}
 	return config.Agents.check()
+}
+
+// SampleConfig is the Postgres server that holds the sample company's tables. It must not be the one Marmot keeps its own data in.
+type SampleConfig struct {
+	// Enabled loads the sample the first time Marmot starts and lets administrators remove it and load it again. Off by default, and only meant for trying Marmot out.
+	Enabled bool   `mapstructure:"enabled"`
+	Host    string `mapstructure:"host"`
+	Port    int    `mapstructure:"port"`
+	// User is the server's superuser, and PasswordFile a file holding its password.
+	User         string `mapstructure:"user"`
+	PasswordFile string `mapstructure:"password_file"`
+}
+
+func (c *SampleConfig) check() error {
+	if !c.Enabled {
+		return nil
+	}
+	if c.Host == "" || c.PasswordFile == "" {
+		return fmt.Errorf("sample.enabled needs sample.host and sample.password_file: name a Postgres server that holds nothing else")
+	}
+	if c.Port < 1 || c.Port > 65535 {
+		return fmt.Errorf("invalid sample.port: %d", c.Port)
+	}
+	return nil
 }
 
 // readPasswordFile sets the database password from database.password_file. Without the setting it does nothing.
@@ -643,7 +676,7 @@ func (c *Config) readPasswordFile() error {
 // SecretFiles are the files holding the server's own secrets, which no plugin may be pointed at.
 func (c *Config) SecretFiles() []string {
 	var files []string
-	for _, file := range []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile} {
+	for _, file := range []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile, c.Sample.PasswordFile} {
 		if file != "" {
 			files = append(files, file)
 		}
@@ -753,6 +786,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("metrics.pprof.block_profile_rate", 10000)
 
 	// Database defaults
+	v.SetDefault("sample.port", 5432)
+	v.SetDefault("sample.user", "postgres")
 	v.SetDefault("database.host", "localhost")
 	v.SetDefault("database.port", 5432)
 	v.SetDefault("database.user", "postgres")

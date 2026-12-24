@@ -240,6 +240,7 @@ func runMarmot(_ *cobra.Command) error {
 	server.StartAgents()
 	server.StartChat(chatBots)
 	server.StartLocalRunner()
+	server.StartSample()
 
 	if cfg.Server.TLS != nil {
 		tlsCfg, err := cfg.Server.TLS.ToServerTLSConfig()

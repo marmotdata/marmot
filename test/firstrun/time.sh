@@ -84,8 +84,19 @@ sample() {
     sleep 0.2
   done
   local id
-  id="$(api GET '/api/v1/search?q=pickups&types=asset&limit=20' | jq -er '[.results[] | select(.name | test("(^|[.])pickups$"))][0].id')" || { echo 'search did not find pickups'; return 1; }
-  api GET "/api/v1/lineage/assets/$id?limit=1&direction=both" | jq -e '.edges | length > 0' >/dev/null || { echo 'pickups has no lineage'; return 1; }
+  id="$(api GET '/api/v1/search?q=bookings&types=asset&limit=20' | jq -er '[.results[] | select(.name | test("(^|[.])bookings$"))][0].id')" || { echo 'search did not find bookings'; return 1; }
+  api GET "/api/v1/lineage/assets/$id?limit=1&direction=both" | jq -e '.edges | length > 0' >/dev/null || { echo 'bookings has no lineage'; return 1; }
+}
+
+first_question() {
+  local ask
+  ask="$(api GET /api/v1/sample | jq -e '{source: .source, statement: .questions[0].sql}')" || { echo 'the sample has no questions'; return 1; }
+  api POST /api/v1/query/run "$ask" | jq -e '.rows | length > 0' >/dev/null || { echo 'the first question gave no rows'; return 1; }
+}
+
+removed() {
+  [[ "$(api DELETE /api/v1/sample | jq -r .state)" == absent ]] || { echo 'the sample company was not removed'; return 1; }
+  api GET '/api/v1/search?q=bookings&types=asset&limit=20' | jq -e '.results | length == 0' >/dev/null || { echo 'search still finds bookings'; return 1; }
 }
 
 not_yet() { echo 'not measured yet: nothing to measure exists'; return 1; }
@@ -97,8 +108,8 @@ step 'setup link' setup_link
 token="$(cat "$work/token" 2>/dev/null)"
 step 'sample ready' sample
 total="$(elapsed "$began")"
-step 'first question' not_yet
-step 'sample removed' not_yet
+step 'first question' first_question
+step 'sample removed' removed
 step 'actions, fields and words' not_yet
 step 'download and memory' not_yet
 

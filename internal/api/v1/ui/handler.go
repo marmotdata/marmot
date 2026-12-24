@@ -49,6 +49,8 @@ type UIConfigResponse struct {
 	SetupCommand string `json:"setup_command,omitempty"`
 	// SetupRequired is true when nobody at all can get in before the setup link is used.
 	SetupRequired bool `json:"setup_required,omitempty"`
+	// Sample is true where Marmot was set up with a sample company, which administrators read about at /api/v1/sample.
+	Sample bool `json:"sample"`
 } // @name UIConfigResponse
 
 type BannerResponse struct {
@@ -79,6 +81,7 @@ func (h *Handler) getUIConfig(w http.ResponseWriter, r *http.Request) {
 		// allow_unencrypted only means plaintext storage when no key is set, since a configured key always encrypts
 		AllowUnencrypted: h.config.Server.AllowUnencrypted && h.config.Server.EncryptionKey == "",
 		DefaultLanguage:  h.config.UI.DefaultLanguage,
+		Sample:           h.config.Sample.Enabled,
 	}
 
 	if h.setup != nil {

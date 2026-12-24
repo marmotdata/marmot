@@ -43,6 +43,7 @@ __all__ = [
     "QueryApi",
     "RolesApi",
     "RunsApi",
+    "SampleApi",
     "SearchApi",
     "ServiceAccountsApi",
     "SsoApi",
@@ -526,6 +527,10 @@ __all__ = [
     "SSOProvidersResponse",
     "SSOSeenGroup",
     "SSOTeamMapping",
+    "SampleQuestion",
+    "SampleState",
+    "SampleStatus",
+    "SampleTie",
     "SandboxNeed",
     "SavedQuery",
     "SavedQueryInput",
@@ -720,6 +725,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.query_api import QueryApi as QueryApi
     from marmot.generated.api.roles_api import RolesApi as RolesApi
     from marmot.generated.api.runs_api import RunsApi as RunsApi
+    from marmot.generated.api.sample_api import SampleApi as SampleApi
     from marmot.generated.api.search_api import SearchApi as SearchApi
     from marmot.generated.api.service_accounts_api import ServiceAccountsApi as ServiceAccountsApi
     from marmot.generated.api.sso_api import SsoApi as SsoApi
@@ -1679,6 +1685,10 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.sso_seen_group import SSOSeenGroup as SSOSeenGroup
     from marmot.generated.models.sso_team_mapping import SSOTeamMapping as SSOTeamMapping
+    from marmot.generated.models.sample_question import SampleQuestion as SampleQuestion
+    from marmot.generated.models.sample_state import SampleState as SampleState
+    from marmot.generated.models.sample_status import SampleStatus as SampleStatus
+    from marmot.generated.models.sample_tie import SampleTie as SampleTie
     from marmot.generated.models.sandbox_need import SandboxNeed as SandboxNeed
     from marmot.generated.models.saved_query import SavedQuery as SavedQuery
     from marmot.generated.models.saved_query_input import SavedQueryInput as SavedQueryInput
@@ -2002,6 +2012,7 @@ else:
         "QueryApi": ".api.query_api",
         "RolesApi": ".api.roles_api",
         "RunsApi": ".api.runs_api",
+        "SampleApi": ".api.sample_api",
         "SearchApi": ".api.search_api",
         "ServiceAccountsApi": ".api.service_accounts_api",
         "SsoApi": ".api.sso_api",
@@ -2485,6 +2496,10 @@ else:
         "SSOProvidersResponse": ".models.sso_providers_response",
         "SSOSeenGroup": ".models.sso_seen_group",
         "SSOTeamMapping": ".models.sso_team_mapping",
+        "SampleQuestion": ".models.sample_question",
+        "SampleState": ".models.sample_state",
+        "SampleStatus": ".models.sample_status",
+        "SampleTie": ".models.sample_tie",
         "SandboxNeed": ".models.sandbox_need",
         "SavedQuery": ".models.saved_query",
         "SavedQueryInput": ".models.saved_query_input",
