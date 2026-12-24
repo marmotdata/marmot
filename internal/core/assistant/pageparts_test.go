@@ -149,14 +149,14 @@ func TestFiguresInWordsAreHeldToAPagesResults(t *testing.T) {
 	}
 	for words, want := range map[string][]string{
 		"**4,212** parcels are over 48 hours late.":                     nil,
-		"Leeds cost £1,200.50 and Hull £300.00.":              nil,
+		"Leeds cost £1,200.50 and Hull £300.00.":                        nil,
 		"Together they cost £1,500.50 on 24 December 2026.":             nil,
 		"The 2 depots are listed below.":                                nil,
 		"Leeds is 80% of the cost.":                                     nil,
 		"4,300 parcels are late.":                                       {"4,300"},
 		"4,212 parcels are late, and Leeds cost £1,350.00 of £1,500.50": {"£1,350.00"},
 	} {
-		if got := UnheldFigures(words, cards); !slices.Equal(got, want) {
+		if got := UnheldFigures(words, "", cards); !slices.Equal(got, want) {
 			t.Errorf("%q: got %q, want %q", words, got, want)
 		}
 	}

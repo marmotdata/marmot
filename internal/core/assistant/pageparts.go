@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
@@ -125,12 +126,20 @@ func PageCard(shown QueryCard, columns []string, rows [][]string, truncated bool
 		Format: shown.Format, Unit: shown.Unit, Basis: shown.Basis,
 	}
 	in := map[string]any{"format": shown.Format, "unit": shown.Unit}
-	if c := shown.Chart; c != nil {
+	if c := shown.Chart; c != nil && !namedTwice(columns, c.X, c.Y, c.Series) {
 		in["chart"] = chartHint{Kind: c.Kind, X: c.X, Y: c.Y, Series: c.Series}
 	}
 	raw, _ := json.Marshal(in) //nolint:errchkjson // plain strings
 	card.Chart = cardChart(raw, q, at)
 	return card
+}
+
+// namedTwice reports whether two columns share one of names, so that a chart kept by its columns' names does not say which it drew.
+func namedTwice(columns []string, names ...string) bool {
+	return slices.ContainsFunc(names, func(name string) bool {
+		first := slices.Index(columns, name)
+		return first >= 0 && slices.Contains(columns[first+1:], name)
+	})
 }
 
 func pageRows(columns []string, rows [][]string, truncated bool) *queryResult {
@@ -145,40 +154,94 @@ func pageRows(columns []string, rows [][]string, truncated bool) *queryResult {
 
 // SameAsCard reports whether now, the card of a query that ran again, shows what card did, and whether card shows all of its result: a card keeps the first rows and those its chart draws.
 func SameAsCard(card, now *QueryCard) (same, whole bool) {
-	first := &queryResult{columns: now.Columns, rows: now.Rows, count: now.RowCount, truncated: now.Truncated}
-	again := first.card(now.Source, now.Statement)
-	same = card.RowCount == now.RowCount && card.Truncated == now.Truncated && slices.Equal(card.Columns, again.Columns) && slices.EqualFunc(card.Rows, again.Rows, slices.Equal[[]string])
-	whole = card.RowCount == len(card.Rows)
-	if card.Chart != nil {
-		same = same && reflect.DeepEqual(card.Chart, now.Chart)
-		whole = whole || card.Chart.Other == nil && card.Chart.Partial == "" && len(card.Chart.Rows) == card.RowCount && len(card.Columns) == len(card.Chart.Rows[0])
+	rows, truncated := now.Rows, now.Truncated
+	// The model may have asked for fewer rows than a page keeps
+	if card.Truncated && len(rows) > card.RowCount {
+		rows, truncated = rows[:card.RowCount], true
 	}
-	return same, whole && !card.Truncated
+	// A period that was not over when the query ran may be over by the time the answer was saved
+	at := time.Time{}
+	if card.Chart != nil && card.Chart.Partial != "" {
+		at, _ = chartTime(card.Chart.Partial)
+	}
+	again := PageCard(*card, now.Columns, rows, truncated, at)
+	first := (&queryResult{columns: again.Columns, rows: again.Rows}).card("", "")
+	same = card.RowCount == again.RowCount && card.Truncated == truncated && slices.Equal(card.Columns, first.Columns) && slices.EqualFunc(card.Rows, first.Rows, slices.Equal[[]string]) && (card.Chart == nil || reflect.DeepEqual(card.Chart, again.Chart))
+	whole, longest := card.RowCount == len(card.Rows), cardCell
+	if c := card.Chart; !whole && c != nil {
+		whole, longest = c.Other == nil && c.Partial == "" && len(c.Rows) == card.RowCount && len(card.Columns) == len(c.Rows[0]), chartLabel
+	}
+	cut := len(now.Columns) > cardColumns || slices.ContainsFunc(rows, func(row []string) bool {
+		return slices.ContainsFunc(row, func(cell string) bool { return utf8.RuneCountInString(cell) > longest })
+	})
+	return same, whole && !cut && !card.Truncated
 }
 
-// UnheldFigures are the figures in words that nothing on cards holds or gives by simple arithmetic, as an answer in chat is held to what it read.
-func UnheldFigures(words string, cards []*QueryCard) []string {
-	e := &evidence{}
+// rowBound is how many rows a statement asks for, which no result's figure is to be taken from.
+var rowBound = regexp.MustCompile(`(?i)\b(?:limit|offset|top|fetch\s+(?:first|next))\s*\(?\s*\d+`)
+
+// UnheldFigures are the figures in words that nothing on cards holds or gives by simple arithmetic, as an answer in chat is held to what it read. asked is what the person asked, whose figures are their own, such as a target.
+func UnheldFigures(words, asked string, cards []*QueryCard) []string {
+	e := &evidence{year: time.Now().Year()}
+	e.said(asked)
 	for _, c := range cards {
 		// A bound the query names, such as orders over 500, is no figure of its result and still true
-		e.said(c.Statement)
+		e.said(dateText.ReplaceAllString(rowBound.ReplaceAllString(c.Statement, " "), " "))
+		// The words were written from the figures as chat shows them, never from 3.174e+07
+		scales := map[int]float64{}
 		for _, row := range c.Rows {
-			e.said(strings.Join(row, "\n"))
+			for i, cell := range row {
+				if v, ok := cellNumber(cell); ok {
+					scales[i] = max(scales[i], math.Abs(v))
+				}
+			}
+		}
+		d := c.display()
+		for _, row := range c.Rows {
+			for i, cell := range row {
+				name := ""
+				if i < len(c.Columns) {
+					name = c.Columns[i]
+				}
+				e.said(figureAs(cell, scales[i], d.money(name, cell)))
+			}
 		}
 		e.numbers = append(e.numbers, float64(c.RowCount))
 		e.tabled(c.Columns, c.Rows, !c.Truncated)
-		if c.Chart != nil && c.Chart.Other != nil {
-			e.numbers = append(e.numbers, float64(c.Chart.Other.Count))
-			if v, err := strconv.ParseFloat(c.Chart.Other.Value, 64); err == nil {
-				e.numbers = append(e.numbers, v)
-			}
-		}
+		e.numbers = append(e.numbers, drawnTotals(c.Chart)...)
 	}
 	return e.invented(words, true, nil)
 }
 
+// drawnTotals are the figures a chart gives beside its result's own: what it folded, and the total over time of each series, which the model is told to cite, with and without a last period that was not over.
+func drawnTotals(c *Chart) []float64 {
+	if c == nil {
+		return nil
+	}
+	var out []float64
+	if c.Other != nil {
+		out = append(out, float64(c.Other.Count))
+		if v, err := strconv.ParseFloat(c.Other.Value, 64); err == nil {
+			out = append(out, v)
+		}
+	}
+	if c.Kind != ChartLine && c.Kind != ChartMultiples {
+		return out
+	}
+	total, last := map[string]float64{}, map[string]float64{}
+	for _, row := range c.Rows {
+		series := strings.Join(row[1:len(row)-1], "")
+		v, _ := cellNumber(row[len(row)-1])
+		total[series], last[series] = total[series]+v, v
+	}
+	for series, sum := range total {
+		out = append(out, sum, sum-last[series])
+	}
+	return out
+}
+
 // laterSentence starts each sentence of a basis after its first (basis).
-var laterSentence = regexp.MustCompile(` (?:Rows with no value in|The column \S+ never holds) `)
+var laterSentence = regexp.MustCompile(` (?:Rows with no value in|The column .+? never holds) `)
 
 // BasisAgain is what a query covers when it runs again: its basis without the sentences on what a column never held, which were read from its values and not from the statement.
 func BasisAgain(basis string) string {

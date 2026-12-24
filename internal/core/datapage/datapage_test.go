@@ -86,7 +86,7 @@ type digitReader struct{}
 func (digitReader) Again(q Query) Query { return q }
 
 // Unheld is every number of a text that no cell is.
-func (digitReader) Unheld(text string, results []Result) []string {
+func (digitReader) Unheld(text, _ string, results []Result) []string {
 	var out []string
 	for _, n := range digits.FindAllString(text, -1) {
 		if !slices.ContainsFunc(results, func(r Result) bool {
@@ -196,6 +196,9 @@ func TestOneAnswerMakesOnePage(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
 	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "Late parcels", Parts: []PartEdit{at(0), at(1)}}))
+	edited := w.get(t, p.ID)
+	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: edited.Version, Title: "Late parcels", Parts: []PartEdit{says(0, edited.Parts[0].Text), at(1)}}))
+	assert.Equal(t, edited.Version, w.get(t, p.ID).Version, "saving without a change is a step to undo")
 	again, err := w.Make(t.Context(), w.ana, w.draft())
 	require.NoError(t, err)
 	assert.Equal(t, p.ID, again)
@@ -256,7 +259,8 @@ func TestWordsKeepTheirDateWhenOneOfTheirFiguresCannotBeChecked(t *testing.T) {
 	id, err := w.Make(t.Context(), w.ana, d)
 	require.NoError(t, err)
 	words := w.get(t, id).Parts[0]
-	assert.Empty(t, words.Stale, "a figure from another lookup is no reason to hide an answer")
+	assert.Equal(t, []string{"900"}, words.Stale)
+	assert.False(t, words.Hidden, "a figure from another lookup is no reason to hide an answer")
 	assert.True(t, d.WrittenFor.Equal(words.WrittenFor))
 
 	d.MadeFrom, d.Words = 8, "42 parcels are late."

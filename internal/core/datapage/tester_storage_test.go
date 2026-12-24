@@ -80,10 +80,10 @@ type groupedReader struct{ digitReader }
 
 var grouped = regexp.MustCompile(`\d[\d,]*`)
 
-func (r groupedReader) Unheld(text string, results []Result) []string {
+func (r groupedReader) Unheld(text, _ string, results []Result) []string {
 	var out []string
 	for _, f := range grouped.FindAllString(text, -1) {
-		if len(r.digitReader.Unheld(strings.ReplaceAll(f, ",", ""), results)) > 0 {
+		if len(r.digitReader.Unheld(strings.ReplaceAll(f, ",", ""), "", results)) > 0 {
 			out = append(out, f)
 		}
 	}

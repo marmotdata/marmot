@@ -161,6 +161,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		return false
 	}
 	switch {
+	case is(datapage.ErrNotAPerson):
+		respond(w, http.StatusForbidden, "own_sign_in_required", "Pages belong to a person who is signed in", "")
 	case is(datapage.ErrNoKey):
 		respond(w, http.StatusConflict, "no_key", "Pages need an encryption key, which an administrator sets as server.encryption_key", "")
 	case is(datapage.ErrNotFound, assistant.ErrNotFound):
@@ -195,7 +197,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case is(dataquery.ErrSourceNotFound):
 		respond(w, http.StatusConflict, "source_gone", source+" is no longer connected to Marmot", source)
 	case failed != nil:
-		respond(w, http.StatusBadGateway, "source_failed", source+" did not answer. Try again in a while", source)
+		respond(w, http.StatusBadGateway, "source_failed", source+" could not answer. It may be down for a moment, or its tables have changed", source)
 	default:
 		log.Error().Err(err).Str("path", r.URL.Path).Msg("A request for a page failed")
 		respond(w, http.StatusInternalServerError, "failed", "Something went wrong with the page", "")

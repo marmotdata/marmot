@@ -14,14 +14,14 @@ const maxTitle = 120
 // Reader reads a page's results with the code that reads them for chat answers.
 type Reader struct{}
 
-// Unheld gives the figures in a text that results do not hold.
-func (Reader) Unheld(text string, results []datapage.Result) []string {
+// Unheld gives the figures in a text that neither results nor what the person asked hold.
+func (Reader) Unheld(text, asked string, results []datapage.Result) []string {
 	cards := make([]*assistant.QueryCard, 0, len(results))
 	for _, r := range results {
 		// A period that is over or not changes only which points a line draws
 		cards = append(cards, cardOf(r, time.Time{}))
 	}
-	return assistant.UnheldFigures(text, cards)
+	return assistant.UnheldFigures(text, asked, cards)
 }
 
 // Again is a query about to run again, without what was said of its earlier rows.
@@ -45,7 +45,7 @@ func cardOf(r datapage.Result, at time.Time) *assistant.QueryCard {
 
 // draftOf is the page an answer starts: its question as the title, then its words and its results in the order it shows them.
 func draftOf(a *assistant.PageAnswer) datapage.Draft {
-	d := datapage.Draft{Title: a.Question, MadeFrom: a.QuestionID, Words: a.Words, WrittenFor: a.At, Holds: a.Holds}
+	d := datapage.Draft{Title: a.Question, MadeFrom: a.QuestionID, Asked: a.Question, Words: a.Words, WrittenFor: a.At, Holds: a.Holds}
 	if short := []rune(safetext.Line(d.Title)); len(short) > maxTitle {
 		d.Title = string(short[:maxTitle-1]) + "…"
 	}

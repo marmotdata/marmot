@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -83,8 +84,8 @@ type Page struct {
 
 // Reader is what pages need of the code that reads query results for chat answers.
 type Reader interface {
-	// Unheld gives the figures in a text that results do not hold.
-	Unheld(text string, results []Result) []string
+	// Unheld gives the figures in a text that neither results nor what the person asked hold.
+	Unheld(text, asked string, results []Result) []string
 	// Again is a query about to run again, without what was said of it that only held for the rows it returned before.
 	Again(q Query) Query
 }
@@ -164,16 +165,22 @@ func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (stri
 	if err != nil {
 		return "", err
 	}
+	same, whole := d.Same(results)
+	if !same {
+		for i, r := range results {
+			results[i].Query = s.deps.Reader.Again(r.Query)
+		}
+	}
 	var parts []Part
 	if d.Words != "" {
 		words := Part{Kind: KindWords, Text: d.Words, WrittenFor: d.WrittenFor, Class: d.Holds.Class.Known(), Why: d.Holds.Why}
-		same, whole := d.Same(results)
-		open := s.deps.Reader.Unheld(d.Words, results)
+		open := s.deps.Reader.Unheld(d.Words, d.Asked, results)
 		switch {
 		case same && (whole || len(open) == 0):
 			words.WrittenFor = takenAt
-		case !same:
-			words.Stale, words.Hidden = open, len(open) > 0
+		default:
+			// Where all the answer showed is the same, a figure it does not account for may be from earlier in the chat, so it is named and the words stay
+			words.Stale, words.Hidden = open, !same && len(open) > 0
 		}
 		parts = append(parts, words)
 	}
@@ -350,9 +357,13 @@ func (s *Service) Edit(ctx context.Context, ownerID, id string, e Edit) error {
 	if p.Version != e.Version {
 		return ErrChanged
 	}
-	title, parts, err := e.apply(p.Parts, p.TakenAt, func(text string) []string { return s.deps.Reader.Unheld(text, p.Results) })
+	title, parts, err := e.apply(p.Parts, p.TakenAt, func(text string) []string { return s.deps.Reader.Unheld(text, "", p.Results) })
 	if err != nil {
 		return err
+	}
+	// Saving without a change is no step for undo to take back
+	if title == p.Title && reflect.DeepEqual(parts, p.Parts) {
+		return nil
 	}
 	v, err := s.sealVersion(p.ID, title, parts, p.takeID, 0)
 	if err != nil {
@@ -385,7 +396,7 @@ func (s *Service) needed(parts []Part, results []Result) ([]Part, []Result) {
 		on = append(on, results[i])
 	}
 	for _, p := range parts {
-		if p.Kind == KindWords && len(on) < len(results) && len(s.deps.Reader.Unheld(p.Text, on)) > len(s.deps.Reader.Unheld(p.Text, results)) {
+		if p.Kind == KindWords && len(on) < len(results) && len(s.deps.Reader.Unheld(p.Text, "", on)) > len(s.deps.Reader.Unheld(p.Text, "", results)) {
 			return parts, results
 		}
 	}
@@ -429,8 +440,8 @@ func (s *Service) Refresh(ctx context.Context, owner auth.Principal, id string, 
 	// Words were written for a take as a whole: a result not read again says nothing of them
 	same := len(before) == len(p.Results) && sameResults(before, results)
 	parts = refreshed(parts, p.TakenAt, takenAt, same,
-		func(text string) []string { return s.deps.Reader.Unheld(text, before) },
-		func(text string) []string { return s.deps.Reader.Unheld(text, results) })
+		func(text string) []string { return s.deps.Reader.Unheld(text, "", before) },
+		func(text string) []string { return s.deps.Reader.Unheld(text, "", results) })
 	t, err := s.sealTake(p.ID, owner.ID(), results, takenAt, held)
 	if err != nil {
 		return err

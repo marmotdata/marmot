@@ -73,7 +73,9 @@ type Draft struct {
 	Title string
 	// MadeFrom is the chat message that asked the question.
 	MadeFrom int64
-	Words    string
+	// Asked is the whole question. The figures in it, such as a target, are the person's own.
+	Asked string
+	Words string
 	// WrittenFor is when the answer read its figures, and Holds what the conversation had read.
 	WrittenFor time.Time
 	Holds      sensitivity.Held
