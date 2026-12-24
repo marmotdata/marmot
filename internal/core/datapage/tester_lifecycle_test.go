@@ -420,22 +420,33 @@ func TestTesterNoPageIsDeletedWhenTheRealInboxTookNoNotice(t *testing.T) {
 	assert.Equal(t, 1, w.pages(t), "deleted, and its owner never got a notice")
 }
 
-// Whoever switched system notices off gets none of these either. The list still names the day.
-func TestTesterSomeoneWhoSwitchedNoticesOffStillSeesTheDay(t *testing.T) {
+// Whoever switched system notices off is told nothing, so their page stays in the archive, with no day it is deleted. Once they switch them on, they are told and have their week.
+func TestTesterSomeoneWhoSwitchedNoticesOffLosesNoPageUntold(t *testing.T) {
 	w := newWorld(t)
 	w.realInbox(t)
-	_, err := w.db.Exec(t.Context(), `UPDATE users SET preferences = '{"notifications": {"system": false}}' WHERE id = $1`, w.ana.ID())
-	require.NoError(t, err)
+	prefer := func(on string) {
+		_, err := w.db.Exec(t.Context(), `UPDATE users SET preferences = jsonb_build_object('notifications', jsonb_build_object('system', $2::boolean)) WHERE id = $1`, w.ana.ID(), on)
+		require.NoError(t, err)
+	}
+	prefer("false")
 	w.make(t)
 	opened := w.at
-	for _, days := range []int{90, 113, 120} {
+	for _, days := range []int{90, 113, 121, 400} {
 		w.after(t, opened, days)
 		l := w.listed(t)
-		require.Len(t, l, 1)
-		assert.NotNil(t, l[0].DeletedOn)
+		require.Len(t, l, 1, "deleted, and its owner was told nothing")
+		assert.True(t, l[0].Archived)
+		assert.Nil(t, l[0].DeletedOn)
 	}
-	w.after(t, opened, 121)
 	assert.Zero(t, w.received(t, w.ana.ID()))
+
+	prefer("true")
+	w.after(t, opened, 401)
+	assert.Equal(t, 1, w.received(t, w.ana.ID()))
+	assert.NotNil(t, w.listed(t)[0].DeletedOn)
+	w.after(t, opened, 408)
+	assert.Equal(t, 1, w.pages(t))
+	w.after(t, opened, 409)
 	assert.Zero(t, w.pages(t))
 }
 
@@ -448,7 +459,7 @@ func TestTesterAnOwnerWhoIsGoneHoldsUpNobody(t *testing.T) {
 	for _, days := range []int{90, 113, 121} {
 		w.after(t, opened, days)
 	}
-	assert.Zero(t, w.pages(t))
+	assert.Equal(t, 1, w.pages(t), "only the page of the owner who was told is deleted")
 	assert.Len(t, w.in.told, 2)
 }
 

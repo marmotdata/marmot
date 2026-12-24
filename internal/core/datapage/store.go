@@ -75,7 +75,9 @@ type Summary struct {
 	// TakenAt is when the figures on it were read.
 	TakenAt      time.Time `json:"taken_at"`
 	LastViewedAt time.Time `json:"last_viewed_at"`
-	// DeletedOn is when an archived page is deleted unless it is opened, and absent for one in use.
+	// Archived is set for a page nobody opened for 90 days. Opening it brings it back.
+	Archived bool `json:"archived"`
+	// DeletedOn is when an archived page is deleted unless it is opened. Absent until its owner was told of it.
 	DeletedOn *time.Time `json:"deleted_on,omitempty"`
 	// MadeFrom is the chat message that asked the question it answers.
 	MadeFrom *int64 `json:"made_from,omitempty"`
@@ -248,11 +250,12 @@ func (s *store) list(ctx context.Context, ownerID string) ([]Summary, error) {
 		var p Summary
 		var archived, warned *time.Time
 		err := row.Scan(&p.ID, &p.Title, &p.TakenAt, &p.LastViewedAt, &archived, &warned, &p.MadeFrom)
-		if archived != nil {
+		p.Archived = archived != nil
+		// Nothing goes before its owner was told, so until then there is no day to give. It comes later when Marmot was off for a while
+		if p.Archived && warned != nil {
 			on := archived.Add(purgeAfter)
-			// It comes later when Marmot was off, since nothing goes before its owner was told
-			if warned != nil && warned.Add(warnBefore).After(on) {
-				on = warned.Add(warnBefore)
+			if week := warned.Add(warnBefore); week.After(on) {
+				on = week
 			}
 			p.DeletedOn = &on
 		}

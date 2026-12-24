@@ -39,7 +39,7 @@ The check covers figures. It doesn't notice a name or a date in the text that is
 | 23 more days | You get a second notification, a week before it is deleted |
 | 30 days in the archive | The page is deleted |
 
-If you switched off system notifications, you get neither. The list of pages gives the day an archived page is deleted.
+A page is only deleted when you were told a week before. If you switched off system notifications, it stays in the archive.
 
 One person can keep 50 pages.
 

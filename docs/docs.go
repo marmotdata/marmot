@@ -28043,8 +28043,12 @@ const docTemplate = `{
         "DataPageSummary": {
             "type": "object",
             "properties": {
+                "archived": {
+                    "description": "Archived is set for a page nobody opened for 90 days. Opening it brings it back.",
+                    "type": "boolean"
+                },
                 "deleted_on": {
-                    "description": "DeletedOn is when an archived page is deleted unless it is opened, and absent for one in use.",
+                    "description": "DeletedOn is when an archived page is deleted unless it is opened. Absent until its owner was told of it.",
                     "type": "string"
                 },
                 "id": {

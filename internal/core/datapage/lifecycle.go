@@ -30,6 +30,9 @@ type Notifier interface {
 	CreateSync(ctx context.Context, input notification.CreateNotificationInput) (int, error)
 }
 
+// errNotReached is an owner who is gone or switched off the notices that would tell them.
+var errNotReached = errors.New("the owner gets no notices")
+
 // Start begins archiving and deleting unused pages hourly, on one replica at a time.
 func (s *Service) Start(ctx context.Context) {
 	s.sweeper = background.NewSingletonTask(background.SingletonConfig{
@@ -52,7 +55,7 @@ func (s *Service) Sweep(ctx context.Context, now time.Time) error {
 	if s.seal == nil {
 		return nil
 	}
-	archived := s.notify(ctx, `
+	archived := s.notify(ctx, false, `
 		UPDATE pages SET archived_at = $2, warned_at = NULL
 		WHERE owner_id = $1 AND archived_at IS NULL AND last_viewed_at <= $3
 		RETURNING id::text, current_version`,
@@ -64,7 +67,7 @@ func (s *Service) Sweep(ctx context.Context, now time.Time) error {
 			}
 			return pages + was, fmt.Sprintf("You have not opened %s for 90 days. %s deleted on %s unless you open %s.", them(many), it, now.Add(purgeAfter).Format("2 January 2006"), them(many))
 		})
-	warned := s.notify(ctx, `
+	warned := s.notify(ctx, true, `
 		UPDATE pages SET warned_at = $2
 		WHERE owner_id = $1 AND warned_at IS NULL AND archived_at <= $3
 		RETURNING id::text, current_version`,
@@ -72,7 +75,7 @@ func (s *Service) Sweep(ctx context.Context, now time.Time) error {
 		func(pages string, many bool) (string, string) {
 			return pages + " will be deleted in a week", fmt.Sprintf("Open %s before %s to keep %s.", them(many), now.Add(warnBefore).Format("2 January 2006"), them(many))
 		})
-	// A page is only deleted a week after its owner was told, also when Marmot was off for a while
+	// A page is only deleted a week after its owner was told, also when Marmot was off for a while, so that of someone who is gone or gets no such notices stays in the archive
 	tag, err := s.store.db.Exec(ctx, `DELETE FROM pages WHERE archived_at <= $1 AND warned_at <= $2`, now.Add(-purgeAfter-spareDay), now.Add(-warnBefore-spareDay))
 	if err != nil {
 		err = fmt.Errorf("deleting unused pages: %w", err)
@@ -89,8 +92,8 @@ func them(many bool) string {
 	return "it"
 }
 
-// notify makes one change to the pages of each owner it is due for, and tells them once whatever number of pages that is. mark returns the pages it changed; who finds the owners. The change is taken back when they could not be told, except for an owner who is gone.
-func (s *Service) notify(ctx context.Context, mark, who string, now, due time.Time, say func(pages string, many bool) (title, message string)) error {
+// notify makes one change to the pages of each owner it is due for, and tells them once whatever number of pages that is. mark returns the pages it changed; who finds the owners. The change is taken back when telling them failed and, with mustReach, also when they get no such notices or are gone.
+func (s *Service) notify(ctx context.Context, mustReach bool, mark, who string, now, due time.Time, say func(pages string, many bool) (title, message string)) error {
 	rows, err := s.store.db.Query(ctx, who, due)
 	if err != nil {
 		return fmt.Errorf("looking for unused pages: %w", err)
@@ -113,21 +116,30 @@ func (s *Service) notify(ctx context.Context, mark, who string, now, due time.Ti
 				return err
 			}
 			var there bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id::text = $1)`, owner).Scan(&there); err != nil || !there {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id::text = $1)`, owner).Scan(&there); err != nil {
 				return err
+			}
+			if !there {
+				if mustReach {
+					return errNotReached
+				}
+				return nil
 			}
 			named, link := fmt.Sprintf("%d of your pages", len(pages)), "/pages"
 			if len(pages) == 1 {
 				named, link = "Your page “"+safetext.Truncate(pages[0].Title, 120)+"”", "/pages/"+pages[0].ID
 			}
 			title, message := say(named, len(pages) > 1)
-			_, err = s.deps.Notifier.CreateSync(ctx, notification.CreateNotificationInput{
+			reached, err := s.deps.Notifier.CreateSync(ctx, notification.CreateNotificationInput{
 				Recipients: []notification.Recipient{{Type: notification.RecipientTypeUser, ID: owner}},
 				Type:       notification.TypeSystem, Title: title, Message: message, Data: map[string]any{"link": link},
 			})
+			if err == nil && reached == 0 && mustReach {
+				return errNotReached
+			}
 			return err
 		})
-		if err != nil {
+		if err != nil && !errors.Is(err, errNotReached) {
 			failed = append(failed, fmt.Errorf("telling the owner of an unused page: %w", err))
 		}
 	}

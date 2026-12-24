@@ -30,7 +30,8 @@ export interface PageSummary {
 	title: string;
 	taken_at: string;
 	last_viewed_at: string;
-	/** On an archived page: when it is deleted unless someone opens it. */
+	archived: boolean;
+	/** When an archived page is deleted unless someone opens it, once its owner was told. */
 	deleted_on?: string;
 	/** The message that asked the question it was made from. */
 	made_from?: number;

@@ -50,7 +50,7 @@ func TestAPageNobodyOpensIsArchivedThenDeletedWithTwoNotices(t *testing.T) {
 	opened := w.at
 
 	w.after(t, opened, 89)
-	assert.Nil(t, w.listed(t)[0].DeletedOn)
+	assert.False(t, w.listed(t)[0].Archived)
 	assert.Empty(t, w.in.told)
 
 	w.after(t, opened, 90)
@@ -60,14 +60,16 @@ func TestAPageNobodyOpensIsArchivedThenDeletedWithTwoNotices(t *testing.T) {
 	assert.Equal(t, "Your page “How many parcels are late?” was archived", first.Title)
 	assert.Equal(t, "You have not opened it for 90 days. It is deleted on 23 April 2027 unless you open it.", first.Message)
 	assert.Equal(t, "/pages/"+p.ID, first.Data["link"])
-	require.NotNil(t, w.listed(t)[0].DeletedOn)
-	assert.True(t, opened.Add(120*aDay).Equal(*w.listed(t)[0].DeletedOn))
+	assert.True(t, w.listed(t)[0].Archived)
+	assert.Nil(t, w.listed(t)[0].DeletedOn)
 
 	w.after(t, opened, 112)
 	require.Len(t, w.in.told, 1)
 	w.after(t, opened, 113)
 	require.Len(t, w.in.told, 2)
 	assert.Equal(t, "Open it before 23 April 2027 to keep it.", w.in.told[1].Message)
+	require.NotNil(t, w.listed(t)[0].DeletedOn)
+	assert.True(t, opened.Add(120*aDay).Equal(*w.listed(t)[0].DeletedOn))
 	w.after(t, opened, 120)
 	require.Len(t, w.listed(t), 1)
 	w.after(t, opened, 121)
@@ -89,6 +91,7 @@ func TestOpeningAnArchivedPageStartsItsTimeAgain(t *testing.T) {
 
 	w.get(t, p.ID)
 	again := w.at
+	assert.False(t, w.listed(t)[0].Archived)
 	assert.Nil(t, w.listed(t)[0].DeletedOn)
 	w.after(t, again, 89)
 	require.Len(t, w.in.told, 2)
@@ -125,7 +128,7 @@ func TestNoPageIsDeletedBeforeItsOwnerWasTold(t *testing.T) {
 	w.in.err = errors.New("no room")
 	w.at = opened.Add(100 * aDay)
 	require.Error(t, w.Sweep(t.Context(), w.at))
-	assert.Nil(t, w.listed(t)[0].DeletedOn, "archived without a word")
+	assert.False(t, w.listed(t)[0].Archived, "archived without a word")
 
 	w.in.err = nil
 	w.after(t, opened, 100)
@@ -139,7 +142,7 @@ func TestNoPageIsDeletedBeforeItsOwnerWasTold(t *testing.T) {
 	assert.Empty(t, w.listed(t))
 }
 
-func TestPagesOfSomeoneWhoIsGoneAreDeletedToo(t *testing.T) {
+func TestPagesOfSomeoneWhoIsGoneStayInTheArchive(t *testing.T) {
 	w := newWorld(t)
 	w.make(t)
 	opened := w.at
@@ -148,6 +151,8 @@ func TestPagesOfSomeoneWhoIsGoneAreDeletedToo(t *testing.T) {
 	for _, days := range []int{90, 113, 121} {
 		w.after(t, opened, days)
 	}
-	assert.Empty(t, w.listed(t))
+	require.Len(t, w.listed(t), 1)
+	assert.True(t, w.listed(t)[0].Archived)
+	assert.Nil(t, w.listed(t)[0].DeletedOn)
 	assert.Empty(t, w.in.told)
 }
