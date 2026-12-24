@@ -172,7 +172,17 @@ func (f *finder) over(ctx context.Context) bool { return ctx.Err() != nil || f.s
 func (f *finder) run(ctx context.Context) []Verdict {
 	f.setUp()
 	var out []Verdict
-	for _, c := range f.inLine() {
+	left := f.statements / aside
+	line := f.inLine()
+	// It grows by those that are put off
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if c.nameless && c.due != Lapses && left <= 0 {
+			c.nameless = false
+			line = append(line, c)
+			continue
+		}
+		before := f.left
 		// Of those it has not come to only a caller without a line hears
 		if ctx.Err() != nil || f.line != nil && f.over(ctx) {
 			break
@@ -187,6 +197,9 @@ func (f *finder) run(ctx context.Context) []Verdict {
 		if f.line != nil && (len(f.failed) > 0 || !f.short || f.alone) {
 			f.line.Tried(c.from.Table, c.columns, errors.Join(f.failed...))
 		}
+		if c.nameless {
+			left -= before - f.left
+		}
 	}
 	return out
 }
@@ -196,20 +209,21 @@ type candidate struct {
 	from    *table
 	columns []string
 	last    time.Time
-	test    func(ctx context.Context, before []Verdict) []*rival
+	due     Due
+	// nameless means that the names tell no table.
+	nameless bool
+	test     func(ctx context.Context, before []Verdict) []*rival
 }
 
-// inLine lists what is due, the longest ago first and otherwise in the order of the tables, with the columns whose names tell no table at the end.
+// inLine lists what is due, what lapses before the rest, the longest ago first and otherwise in the order of the tables, with the columns whose names tell no table at the end.
 func (f *finder) inLine() []candidate {
 	var out []candidate
-	add := func(from *table, columns []string, test func(context.Context, []Verdict) []*rival) {
-		c := candidate{from: from, columns: columns, test: test}
+	add := func(from *table, columns []string, nameless bool, test func(context.Context, []Verdict) []*rival) {
+		c := candidate{from: from, columns: columns, nameless: nameless, test: test}
 		if f.line != nil {
-			last, due := f.line.Turn(from.Table, columns)
-			if !due {
+			if c.last, c.due = f.line.Turn(from.Table, columns); c.due == NotDue {
 				return
 			}
-			c.last = last
 		}
 		out = append(out, c)
 	}
@@ -217,11 +231,11 @@ func (f *finder) inLine() []candidate {
 		for _, c := range t.columns {
 			if len(f.propose(t, c, true)) > 0 {
 				// They are named again when it comes to it, as all of them together may be millions
-				add(t, []string{c.Name}, func(ctx context.Context, _ []Verdict) []*rival { return f.tested(ctx, f.propose(t, c, false)) })
+				add(t, []string{c.Name}, false, func(ctx context.Context, _ []Verdict) []*rival { return f.tested(ctx, f.propose(t, c, false)) })
 			}
 		}
 		for _, rs := range f.composites(t) {
-			add(t, rs[0].FromColumns, func(ctx context.Context, _ []Verdict) []*rival {
+			add(t, rs[0].FromColumns, false, func(ctx context.Context, _ []Verdict) []*rival {
 				for _, r := range rs {
 					f.match(ctx, r)
 				}
@@ -233,11 +247,13 @@ func (f *finder) inLine() []candidate {
 	for _, t := range f.tables {
 		for _, c := range t.columns {
 			if c.kind == id && !c.own && len(f.naming(c.stem)) == 0 {
-				add(t, []string{c.Name}, func(ctx context.Context, before []Verdict) []*rival { return nameless.tested(ctx, t, c, before) })
+				add(t, []string{c.Name}, true, func(ctx context.Context, before []Verdict) []*rival { return nameless.tested(ctx, t, c, before) })
 			}
 		}
 	}
-	slices.SortStableFunc(out, func(a, b candidate) int { return a.last.Compare(b.last) })
+	slices.SortStableFunc(out, func(a, b candidate) int {
+		return cmp.Or(cmp.Compare(b.due/Lapses, a.due/Lapses), a.last.Compare(b.last))
+	})
 	return out
 }
 
@@ -291,24 +307,27 @@ func point(from *table, column string, to idKey) *rival {
 	return r
 }
 
-func (n *nameless) sharing(ctx context.Context, k idKey) []idKey {
+// sharing are the keys that have a uuid in common with one. Where there are too many to ask it is one of them, which nobody knows to have none.
+func (n *nameless) sharing(ctx context.Context, k idKey) (out []idKey, known bool) {
 	if out, ok := n.shared[k]; ok {
-		return out
+		return out, true
 	}
-	out := []idKey{}
-	for _, o := range n.keys {
+	others := slices.DeleteFunc(slices.Clone(n.keys), func(o idKey) bool { return o.table == k.table || n.areTwins(o.Schema, k.Schema) })
+	if len(others) > maxSharing {
+		return others[:1], false
+	}
+	for _, o := range others {
 		// One that is not known says as much as all that are not
 		if n.over(ctx) && len(out) > 0 {
 			break
 		}
-		if r := point(o.table, o.column, k); o.table != k.table && !n.areTwins(o.Schema, k.Schema) {
-			if n.match(ctx, r); r.Match.RowsFound > 0 || r.Standing == NotChecked {
-				out = append(out, o)
-			}
+		r := point(o.table, o.column, k)
+		if n.match(ctx, r); r.Match.RowsFound > 0 || r.Standing == NotChecked {
+			out = append(out, o)
 		}
 	}
 	n.shared[k] = out
-	return out
+	return out, true
 }
 
 func (n *nameless) tested(ctx context.Context, t *table, c column, before []Verdict) []*rival {
@@ -328,8 +347,15 @@ func (n *nameless) tested(ctx context.Context, t *table, c column, before []Verd
 			}
 		}
 		if r.Match.Share() >= nearly {
-			for _, o := range n.sharing(ctx, k) {
-				rs = append(rs, n.finder.tested(ctx, []*rival{point(t, c.Name, o)})...)
+			others, known := n.sharing(ctx, k)
+			for _, o := range others {
+				r := point(t, c.Name, o)
+				if !known {
+					r.Standing, r.Reason = NotChecked, "too many tables to ask whether another has the same uuids"
+					rs = append(rs, r)
+					continue
+				}
+				rs = append(rs, n.finder.tested(ctx, []*rival{r})...)
 			}
 			found = rs
 			break

@@ -330,6 +330,7 @@ func TestMergedCounts(t *testing.T) {
 		"not counted":                 {[]joinRow{row(1, fact)}, []joinRow{row(2, open)}, false, []joinRow{row(1, fact)}},
 		"a new table not counted":     {[]joinRow{row(1, fact)}, []joinRow{row(2, fact, open)}, false, []joinRow{row(2, fact, open)}},
 		"nothing known, nothing said": {nil, []joinRow{row(2, open)}, false, nil},
+		"never counted either":        {[]joinRow{row(1, joinfinder.Guess, open)}, []joinRow{row(2, joinfinder.Guess, open)}, false, []joinRow{row(2, joinfinder.Guess, open)}},
 		"no longer proposed":          {[]joinRow{row(1, fact)}, nil, false, nil},
 		"not reached":                 {[]joinRow{row(1, fact)}, nil, true, []joinRow{row(1, fact)}},
 	} {
@@ -364,6 +365,40 @@ func TestOneSlowJoinHoldsBackNoOther(t *testing.T) {
 	assert.Equal(t, 1, b.counts(), "the slow one is left alone")
 	b.next(unusedAge)
 	assert.Equal(t, 2, b.counts())
+}
+
+func TestAJoinSoonTooOldIsCountedBeforeAnythingNew(t *testing.T) {
+	first := func(b *joinBench) string {
+		i := slices.IndexFunc(b.source.asked, isJoinCount)
+		require.GreaterOrEqual(b, i, 0)
+		return b.source.asked[i]
+	}
+	for _, c := range []struct {
+		after time.Duration
+		old   bool
+	}{{lapsingAge - time.Hour, false}, {lapsingAge, true}} {
+		b := newJoinBench(t)
+		b.check()
+		require.Contains(t, b.told(), "customer_id")
+		b.joinTable("log", "id integer!", "customer_id integer")
+		b.exec(`INSERT INTO shop.log SELECT n, (n % 150 + 1) * (n % 150 + 1) + 7 FROM generate_series(1, 900) n`)
+		b.next(c.after)
+		assert.Equal(t, c.old, strings.Contains(first(b), "shop.orders"), "%s: %s", c.after, first(b))
+	}
+}
+
+func TestACountThatKeepsFailingDoesNotGoFirstEveryDay(t *testing.T) {
+	now := time.Now()
+	orders := &joinfinder.Table{ID: "orders"}
+	key := keyOf(orders, []string{"customer_id"})
+	turn := func(tried joinTry) joinfinder.Due {
+		c := &joinCounter{before: map[string]joinTry{key: tried}, tried: map[string]joinTry{}, counted: map[string]time.Time{key: now.Add(-lapsingAge - 24*time.Hour)}, now: now, again: minAge}
+		_, due := c.Turn(orders, []string{"customer_id"})
+		return due
+	}
+	assert.Equal(t, joinfinder.IsDue, turn(joinTry{At: now.Add(-24 * time.Hour), Open: true}))
+	assert.Equal(t, joinfinder.Lapses, turn(joinTry{At: now.Add(-triedAge), Open: true}))
+	assert.Equal(t, joinfinder.NotDue, turn(joinTry{At: now.Add(-24 * time.Hour), Slow: true}))
 }
 
 func TestTheRunEndsAfterThreeSlowCountsInARow(t *testing.T) {

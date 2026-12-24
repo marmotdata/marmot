@@ -110,6 +110,13 @@ func (r joinRow) fact() *joinFact {
 	return nil
 }
 
+const (
+	// lapsingAge is from when on what was counted is counted again before anything new. It is half of toldAge, so that a run a month is enough and what one run counted another can count again in time.
+	lapsingAge = toldAge / 2
+	// triedAge is how long such a count waits after a try that gave nothing, so that those that never do don't take every run.
+	triedAge = 7 * 24 * time.Hour
+)
+
 // maxJoinPath is what fits the index of what is kept.
 const maxJoinPath = 1000
 
@@ -466,7 +473,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		return err
 	}
 
-	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, before: last.Tried, tried: map[string]joinTry{}, now: now, again: unusedAge}
+	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, before: last.Tried, tried: map[string]joinTry{}, counted: map[string]time.Time{}, now: now, again: unusedAge}
 	var found []*joinfinder.Table
 	var named []sqlwitness.Table
 	for _, t := range list {
@@ -490,6 +497,9 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	seen, err := c.seen(ctx, named)
 	if err != nil {
 		return err
+	}
+	for _, r := range kept {
+		j.counted[r.key()] = r.at
 	}
 	if print := ts.print(found); print != last.Tables {
 		last.Tables, last.Changed = print, now
@@ -629,7 +639,7 @@ func settle(rows []joinRow, list []*joinfinder.Table, declared []joinfinder.Verd
 	}
 }
 
-// merged puts new counts in the place of those kept. One that was not made says nothing, so what is kept of the same columns stays when it knows of every table the new one does. Of what was not counted now, that stays which stays says.
+// merged puts new counts in the place of those kept. One that was not made says nothing, so what is kept of the same columns stays when it had counted that and knows of every table the new one does. Of what was not counted now, that stays which stays says.
 func merged(kept, counted []joinRow, stays func(joinRow) bool) []joinRow {
 	before := map[string]joinRow{}
 	for _, r := range kept {
@@ -639,7 +649,12 @@ func merged(kept, counted []joinRow, stays func(joinRow) bool) []joinRow {
 	for _, r := range counted {
 		old, was := before[r.key()]
 		delete(before, r.key())
-		open := slices.ContainsFunc(r.joins, func(j joinFact) bool { return j.Counted == joinfinder.NotChecked })
+		// One that was never checked may stay so, as with too many to ask
+		open := slices.ContainsFunc(r.joins, func(j joinFact) bool {
+			return j.Counted == joinfinder.NotChecked && slices.ContainsFunc(old.joins, func(o joinFact) bool {
+				return o.To == j.To && slices.Equal(o.ToColumns, j.ToColumns) && o.Counted != joinfinder.NotChecked
+			})
+		})
 		knew := !slices.ContainsFunc(r.joins, func(j joinFact) bool {
 			return !slices.ContainsFunc(old.joins, func(o joinFact) bool { return o.To == j.To && slices.Equal(o.ToColumns, j.ToColumns) })
 		})
@@ -673,8 +688,10 @@ type joinCounter struct {
 	asked   map[string]asked
 	// before is when columns were tried in earlier runs and tried the same as it is after this one, of those there are now.
 	before, tried map[string]joinTry
-	now, changed  time.Time
-	again         time.Duration
+	// counted is when what is kept of columns was counted.
+	counted      map[string]time.Time
+	now, changed time.Time
+	again        time.Duration
 	// late is how many counts in a row took too long.
 	late int
 	// stopped means that the source is to be asked nothing more, broken that this is for want of an answer and off that it was switched off. err is what went wrong in Marmot.
@@ -687,13 +704,19 @@ func keyOf(t *joinfinder.Table, columns []string) string {
 }
 
 // Turn implements joinfinder.Line.
-func (c *joinCounter) Turn(from *joinfinder.Table, columns []string) (time.Time, bool) {
+func (c *joinCounter) Turn(from *joinfinder.Table, columns []string) (time.Time, joinfinder.Due) {
 	key := keyOf(from, columns)
 	last, was := c.before[key]
 	if c.tried[key] = last; !was {
-		return time.Time{}, true
+		return time.Time{}, joinfinder.IsDue
 	}
-	return last.At, last.due(c.now, c.changed, c.again)
+	switch at, kept := c.counted[key]; {
+	case !last.due(c.now, c.changed, c.again):
+		return last.At, joinfinder.NotDue
+	case kept && c.now.Sub(at) >= lapsingAge && c.now.Sub(last.At) >= triedAge:
+		return last.At, joinfinder.Lapses
+	}
+	return last.At, joinfinder.IsDue
 }
 
 // Tried implements joinfinder.Line.

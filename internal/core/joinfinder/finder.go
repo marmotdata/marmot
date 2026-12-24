@@ -66,10 +66,20 @@ var (
 	ErrStop = errors.New("the source is left alone")
 )
 
+// Due is whether columns are to be tried in this run.
+type Due int
+
+const (
+	NotDue Due = iota
+	IsDue
+	// Lapses means that what was counted of them is soon too old to be told, so that they go before all others.
+	Lapses
+)
+
 // Line is the order in which columns have their turn, since a run may end before it has come to all of them.
 type Line interface {
 	// Turn says when the joins of some columns were last tried, which is never where last is zero, and whether they are due.
-	Turn(from *Table, columns []string) (last time.Time, due bool)
+	Turn(from *Table, columns []string) (last time.Time, due Due)
 	// Tried tells that they were, with the errors of the counts that gave no result. Columns the run did not get through are not told of, as long as it was other columns that took up its limits.
 	Tried(from *Table, columns []string, err error)
 }
@@ -184,13 +194,17 @@ const (
 	unlikely = 0.01
 	// few is how many different values a fact needs, and more how many when the names do not fit exactly, as short lists of codes are much alike.
 	few, more = 5, 10
+	// aside is the part of the statements, one in so many, that columns whose names tell no table may use before all others had their turn. Each may take many.
+	aside = 4
+	// maxSharing is how many tables are asked at most whether they have uuids of another.
+	maxSharing = 20
 )
 
 // Limits bound what a run asks of the source.
 type Limits struct {
 	// Statements is the most a run may ask, and PerTable the most on behalf of one table.
 	Statements, PerTable int
-	// Line, where there is one, has those never tried go first and then the one tried longest ago, and leaves out what is not due.
+	// Line, where there is one, has those go first whose count lapses, then those never tried and then the one tried longest ago, and leaves out what is not due. A run can count again what an earlier one counted, so none lapses for want of a turn.
 	Line Line
 }
 

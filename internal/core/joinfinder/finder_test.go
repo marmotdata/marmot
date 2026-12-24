@@ -518,17 +518,25 @@ func TestFindStaysWithinItsLimits(t *testing.T) {
 
 // diary is a Line that has everything tried once a day.
 type diary struct {
-	day  int
-	last map[string]int
-	errs map[string]error
+	// lapses is after how many days a column goes before all others, if any.
+	day, lapses int
+	last        map[string]int
+	errs        map[string]error
 }
 
-func (d *diary) Turn(from *Table, columns []string) (time.Time, bool) {
+func (d *diary) Turn(from *Table, columns []string) (time.Time, Due) {
 	day, was := d.last[from.Name+"."+strings.Join(columns, "+")]
 	if !was {
-		return time.Time{}, true
+		return time.Time{}, IsDue
 	}
-	return time.Unix(int64(day), 0), day < d.day
+	switch at := time.Unix(int64(day), 0); {
+	case day == d.day:
+		return at, NotDue
+	case d.lapses > 0 && d.day-day >= d.lapses:
+		return at, Lapses
+	default:
+		return at, IsDue
+	}
 }
 
 func (d *diary) Tried(from *Table, columns []string, err error) {
