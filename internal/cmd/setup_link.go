@@ -82,6 +82,8 @@ func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (strin
 	return "Open this link to choose your password: " + address + "/setup#" + code, nil
 }
 
+const adminFileUnused = "auth.admin_password_file was not used, because it counts only for a new database and this one is already in use"
+
 const setupTurnedOff = "admin has no password, because auth.setup_link was turned off before anyone chose one. Turn it on again and restart Marmot"
 
 const (

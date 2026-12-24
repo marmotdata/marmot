@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -158,4 +159,30 @@ func TestANewDatabaseTakesThePasswordFromAFile(t *testing.T) {
 
 	require.NoError(t, os.Remove(file))
 	require.NoError(t, start(), "it counts only for a new database")
+}
+
+func TestAPasswordFileTheDatabaseDoesNotNeedIsSaid(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	conn := db.Config().ConnConfig
+	cfg := &config.Config{}
+	cfg.Database.Host, cfg.Database.Port, cfg.Database.Name = conn.Host, int(conn.Port), conn.Database
+	cfg.Database.User, cfg.Database.Password, cfg.Database.SSLMode = conn.User, conn.Password, "disable"
+	cfg.Database.MaxConns = 2
+	cfg.Auth.AdminPasswordFile = filepath.Join(t.TempDir(), "password")
+	require.NoError(t, os.WriteFile(cfg.Auth.AdminPasswordFile, []byte("chosen by a machine"), 0o600))
+
+	before := log.Logger
+	t.Cleanup(func() { log.Logger = before })
+	start := func() string {
+		var said bytes.Buffer
+		log.Logger = zerolog.New(&said)
+		pool, err := initializeDatabase(t.Context(), cfg)
+		require.NoError(t, err)
+		pool.Close()
+		return said.String()
+	}
+	assert.NotContains(t, start(), adminFileUnused)
+	assert.Equal(t, 1, strings.Count(start(), adminFileUnused))
+	cfg.Auth.AdminPasswordFile = ""
+	assert.NotContains(t, start(), adminFileUnused)
 }
