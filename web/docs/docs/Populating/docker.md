@@ -78,6 +78,8 @@ After a run, the first step of **Add plugin** starts with the databases, queues 
 
 Marmot connects to nothing until you do. It leaves a container out when it is unsure what runs in it or can't reach it: its port isn't published and it shares no network with Marmot, or the port is bound to `127.0.0.1` on a Linux machine where Marmot runs in a container.
 
+If you start Marmot with `docker run` on Linux, add `--add-host host.docker.internal:host-gateway`. Without it, Marmot can't reach the ports other containers publish on that machine. The Compose files in these docs already include it.
+
 ## What the filter lets through
 
 Through the filter Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names, ports and mount paths pass as they are, including any secret in them.
