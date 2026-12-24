@@ -47,6 +47,7 @@ func (w *world) openLink(t *testing.T, token string) error {
 }
 
 func TestALinkOpensItsPage(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	_, err := w.MakeLink(t.Context(), w.ana, p.ID, 7)
@@ -80,6 +81,7 @@ func TestALinkOpensItsPage(t *testing.T) {
 }
 
 func TestWhatEndsALink(t *testing.T) {
+	t.Parallel()
 	sensitive := sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read depots, which is tagged PII"}
 	for name, c := range map[string]struct {
 		end func(*testing.T, *world, *Page)
@@ -150,6 +152,7 @@ func TestWhatEndsALink(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := newWorld(t)
 			p, token := w.linked(t)
 			require.NoError(t, w.openLink(t, token))
@@ -168,6 +171,7 @@ func TestWhatEndsALink(t *testing.T) {
 }
 
 func TestAPageThatMayShowSensitiveDataGetsNoLink(t *testing.T) {
+	t.Parallel()
 	for _, class := range []sensitivity.Class{sensitivity.Sensitive, sensitivity.UntracedText, sensitivity.Unknown, "", "Clean"} {
 		w := newWorld(t)
 		p := w.make(t)
@@ -210,6 +214,7 @@ func TestAPageThatMayShowSensitiveDataGetsNoLink(t *testing.T) {
 }
 
 func TestDataMarkedInternalGetsNoLinkAndIsSharedInside(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	require.NoError(t, w.AllowLinks(t.Context(), true, w.ana.ID()))
@@ -247,6 +252,7 @@ func TestDataMarkedInternalGetsNoLinkAndIsSharedInside(t *testing.T) {
 }
 
 func TestIsInternal(t *testing.T) {
+	t.Parallel()
 	for label, want := range map[string]bool{
 		"internal": true, "INTERNAL": true, "internal_only": true, "InternalOnly": true, "Internal use only": true, "classification:internal": true, "Internal (C2)": true, "company-internal": true, "internal: true": true,
 		"": false, "not internal": false, "non-internal": false, "Internal audit": false, "Internal rate of return": false, "internal=false": false, "international": false, "external": false,
@@ -256,6 +262,7 @@ func TestIsInternal(t *testing.T) {
 }
 
 func TestWrongLinksTakeNothingFromARightOne(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	_, token := w.linked(t)
 	wrong := "A" + token[1:]
@@ -277,6 +284,7 @@ func TestWrongLinksTakeNothingFromARightOne(t *testing.T) {
 }
 
 func TestNoLinkOutlivesTheSwitch(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	for range 20 {
@@ -292,6 +300,7 @@ func TestNoLinkOutlivesTheSwitch(t *testing.T) {
 }
 
 func TestAnAdministratorSeesWhatIsShared(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p, _ := w.linked(t)
 	d := w.draft()

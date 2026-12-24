@@ -45,6 +45,7 @@ func (w *world) listed(t *testing.T) []Summary {
 }
 
 func TestAPageNobodyOpensIsArchivedThenDeletedWithTwoNotices(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	opened := w.at
@@ -82,6 +83,7 @@ func TestAPageNobodyOpensIsArchivedThenDeletedWithTwoNotices(t *testing.T) {
 }
 
 func TestOpeningAnArchivedPageStartsItsTimeAgain(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	opened := w.at
@@ -102,6 +104,7 @@ func TestOpeningAnArchivedPageStartsItsTimeAgain(t *testing.T) {
 }
 
 func TestOnePersonIsToldOnceOfSeveralPages(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.make(t)
 	d := w.draft()
@@ -122,6 +125,7 @@ func TestOnePersonIsToldOnceOfSeveralPages(t *testing.T) {
 
 // Marmot may be off for months, or its inbox not take a notice. Nothing is deleted that its owner was not told of a week before.
 func TestNoPageIsDeletedBeforeItsOwnerWasTold(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.make(t)
 	opened := w.at
@@ -143,6 +147,7 @@ func TestNoPageIsDeletedBeforeItsOwnerWasTold(t *testing.T) {
 }
 
 func TestPagesOfSomeoneWhoIsGoneAreDeletedToo(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.make(t)
 	opened := w.at

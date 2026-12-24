@@ -82,6 +82,7 @@ func (w *world) pages(t *testing.T) int {
 }
 
 func TestTesterEachStepComesAtItsExactMoment(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	opened, tick := w.at, time.Microsecond
@@ -105,6 +106,7 @@ func TestTesterEachStepComesAtItsExactMoment(t *testing.T) {
 }
 
 func TestTesterSweepsAtOnceTellEveryOwnerOnce(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	in := w.posting(&post{})
 	var owners []auth.Principal
@@ -129,6 +131,7 @@ func TestTesterSweepsAtOnceTellEveryOwnerOnce(t *testing.T) {
 
 // The owner does something with the page at the very moment a sweep is archiving, warning about or deleting it.
 func TestTesterUsingAPageDuringASweepKeepsIt(t *testing.T) {
+	t.Parallel()
 	use := map[string]func(w *world, p *Page) error{
 		"open": func(w *world, p *Page) error { _, err := w.Open(context.Background(), w.ana, p.ID); return err },
 		"edit": func(w *world, p *Page) error {
@@ -156,6 +159,7 @@ func TestTesterUsingAPageDuringASweepKeepsIt(t *testing.T) {
 	for name, act := range use {
 		for _, days := range []int{90, 113} {
 			t.Run(fmt.Sprintf("%s on day %d", name, days), func(t *testing.T) {
+				t.Parallel()
 				w := newWorld(t)
 				in := w.posting(&post{})
 				p := w.make(t)
@@ -184,6 +188,7 @@ func TestTesterUsingAPageDuringASweepKeepsIt(t *testing.T) {
 		}
 	}
 	t.Run("delete", func(t *testing.T) {
+		t.Parallel()
 		w := newWorld(t)
 		in := w.posting(&post{})
 		p := w.make(t)
@@ -201,6 +206,7 @@ func TestTesterUsingAPageDuringASweepKeepsIt(t *testing.T) {
 }
 
 func TestTesterOneInboxThatFailsHoldsUpNobodyElse(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	in := w.posting(&post{})
 	mine, his := w.another(t, w.ana, 7, "a"), w.another(t, w.ben, 7, "b")
@@ -224,6 +230,7 @@ func TestTesterOneInboxThatFailsHoldsUpNobodyElse(t *testing.T) {
 }
 
 func TestTesterTitlesOfAnyKindFitANotice(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	prefs := &wants{db: w.db}
 	svc := notification.NewService(notification.NewPostgresRepository(w.db), nil, notification.WithDB(w.db), notification.WithUserPreferencesProvider(prefs))
@@ -244,6 +251,7 @@ func TestTesterTitlesOfAnyKindFitANotice(t *testing.T) {
 }
 
 func TestTesterManyPagesAndOwners(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	in := w.posting(&post{})
 	_, err := w.db.Exec(t.Context(), `
@@ -264,6 +272,7 @@ func TestTesterManyPagesAndOwners(t *testing.T) {
 
 // After months off, a page is kept a week from its warning. The list must not give a day that has passed, since it says the page is deleted then unless it is opened.
 func TestTesterTheListedDayOfDeletionIsNotInThePast(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.make(t)
 	opened := w.at
@@ -277,6 +286,7 @@ func TestTesterTheListedDayOfDeletionIsNotInThePast(t *testing.T) {
 
 // The notice asks to open the page before a day. Whoever opens it on the evening before that day, where they are, has done as told.
 func TestTesterOpeningBeforeTheDayNamedKeepsThePageWestOfGreenwich(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.at = time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)
 	p := w.make(t)
@@ -294,6 +304,7 @@ func TestTesterOpeningBeforeTheDayNamedKeepsThePageWestOfGreenwich(t *testing.T)
 
 // Someone does as the notice says and opens the page, which cannot be read, such as while the server runs with a wrong key. That is no reason to delete it.
 func TestTesterOpeningAPageThatCannotBeReadCountsAsOpening(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	opened := w.at
@@ -318,6 +329,7 @@ func TestTesterOpeningAPageThatCannotBeReadCountsAsOpening(t *testing.T) {
 
 // A server started without its key can show nobody a page, so it must not hold against them that nobody opened one.
 func TestTesterAServerWithoutItsKeyDeletesNothing(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.make(t)
 	opened := w.at
@@ -389,6 +401,7 @@ func (w *world) realInbox(t *testing.T) *fullInbox {
 }
 
 func TestTesterTheRealInboxGetsBothNotices(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.realInbox(t)
 	p := w.make(t)
@@ -406,6 +419,7 @@ func TestTesterTheRealInboxGetsBothNotices(t *testing.T) {
 
 // The real service queues a notice and answers at once, so it says nothing of one it could not deliver.
 func TestTesterNoPageIsDeletedWhenTheRealInboxTookNoNotice(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	repo := w.realInbox(t)
 	repo.fail = true
@@ -422,6 +436,7 @@ func TestTesterNoPageIsDeletedWhenTheRealInboxTookNoNotice(t *testing.T) {
 
 // Whoever switched system notices off is told nothing, so their page stays in the archive, with no day it is deleted. Once they switch them on, they are told and have their week.
 func TestTesterSomeoneWhoSwitchedNoticesOffLosesNoPageUntold(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.realInbox(t)
 	prefer := func(on string) {
@@ -451,6 +466,7 @@ func TestTesterSomeoneWhoSwitchedNoticesOffLosesNoPageUntold(t *testing.T) {
 }
 
 func TestTesterAnOwnerWhoIsGoneHoldsUpNobody(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	gone := auth.NewUserPrincipal(&user.User{ID: uuid.NewString(), Username: "gone"})
 	w.fill(t, gone.ID(), 1)
@@ -465,6 +481,7 @@ func TestTesterAnOwnerWhoIsGoneHoldsUpNobody(t *testing.T) {
 
 // A page is stopped from being refreshed twice by a claim. Archiving in the middle of one must neither end it nor lose its result.
 func TestTesterASweepInTheMiddleOfARefresh(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	opened := w.at

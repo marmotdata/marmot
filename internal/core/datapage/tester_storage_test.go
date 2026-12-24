@@ -4,6 +4,7 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,6 +45,7 @@ func (w *world) stored(t *testing.T, ownerID string) (takes, parts int64) {
 
 // The words were written for the 24th. The rows changed on the 25th and came back unchanged on the 26th, which says nothing of whether they are those of the 24th.
 func TestTesterWordsKeepTheirDateWhenChangedRowsComeBackTheSame(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	d := w.draft()
 	d.Words = "42 parcels are late, and Leeds has the most."
@@ -62,6 +64,7 @@ func TestTesterWordsKeepTheirDateWhenChangedRowsComeBackTheSame(t *testing.T) {
 
 // The words speak of the table by depot, which was taken off, so a refresh does not read it.
 func TestTesterWordsKeepTheirDateWhenWhatTheySpeakOfIsNotReadAgain(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	d := w.draft()
 	d.Words = "42 parcels are late, and Leeds has the most."
@@ -92,6 +95,7 @@ func (r groupedReader) Unheld(text, _ string, results []Result) []string {
 
 // A figure is given back by Unheld as the text writes it, so the same false figure written another way is not found among the stale ones.
 func TestTesterAStaleFigureWrittenAnotherWayStaysHidden(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.deps.Reader = groupedReader{}
 	w.q.set(overall, []any{int64(1042)})
@@ -109,6 +113,7 @@ func TestTesterAStaleFigureWrittenAnotherWayStaysHidden(t *testing.T) {
 
 // A double click on Make a page with one place left.
 func TestTesterTheSameAnswerTwiceAtOnceInTheLastPlace(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	for range maxPages - 1 {
 		w.fill(t, w.ana.ID(), 1)
@@ -135,6 +140,7 @@ func TestTesterTheSameAnswerTwiceAtOnceInTheLastPlace(t *testing.T) {
 
 // Everyone who has not signed in shares one user, so a page of theirs is open to all of them.
 func TestTesterOnlyAPersonOwnsAPage(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	for name, who := range map[string]auth.Principal{
 		"anonymous": auth.NewUserPrincipal(&user.User{ID: uuid.Nil.String(), Username: "anonymous"}),
@@ -152,6 +158,7 @@ func TestTesterOnlyAPersonOwnsAPage(t *testing.T) {
 }
 
 func TestTesterWordsCountTowardsWhatAPersonMayKeep(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	takes, parts := w.stored(t, w.ana.ID())
@@ -179,6 +186,7 @@ func TestTesterWordsCountTowardsWhatAPersonMayKeep(t *testing.T) {
 
 // A page keeps two results, so a third takes the place of one, and the person ends with no more than they had.
 func TestTesterARefreshThatNeedsNoMoreRoomIsNotRefused(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	rows := make([][]any, 1000)
 	for i := range rows {
@@ -195,6 +203,7 @@ func TestTesterARefreshThatNeedsNoMoreRoomIsNotRefused(t *testing.T) {
 }
 
 func TestTesterTwoPeopleAtOnceStayUnderTheInstanceBound(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	const some = 1000
 	for i := range 8 {
@@ -206,9 +215,12 @@ func TestTesterTwoPeopleAtOnceStayUnderTheInstanceBound(t *testing.T) {
 	}
 	ctx := t.Context()
 	done := make(chan error, 2)
+	var changing atomic.Int32
 	for _, who := range []auth.Principal{w.ana, w.ben} {
 		go func() {
 			done <- within(ctx, w.db, who.ID(), func(tx pgx.Tx) error {
+				assert.Equal(t, int32(1), changing.Add(1), "one change waits for the other")
+				defer changing.Add(-1)
 				page := uuid.NewString()
 				if _, err := tx.Exec(ctx, `INSERT INTO pages (id, owner_id, current_version, last_version, last_viewed_at, created_at) VALUES ($1, $2, 1, 1, now(), now())`, page, who.ID()); err != nil {
 					return err
@@ -233,6 +245,7 @@ func TestTesterTwoPeopleAtOnceStayUnderTheInstanceBound(t *testing.T) {
 
 // Someone with no room left can press Make as often as they like, and each time the source answers for nothing.
 func TestTesterNoQueryRunsForAPageThereIsNoRoomFor(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	for range maxPages {
 		w.fill(t, w.ana.ID(), 1)
@@ -243,6 +256,7 @@ func TestTesterNoQueryRunsForAPageThereIsNoRoomFor(t *testing.T) {
 }
 
 func TestTesterAnIdInAnotherFormIsNotAnError(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	_, err := w.Open(t.Context(), w.ana, "urn:uuid:"+p.ID)
@@ -256,6 +270,7 @@ func TestTesterAnIdInAnotherFormIsNotAnError(t *testing.T) {
 
 // The results are sealed; when they were read and whose they are is not.
 func TestTesterADatabaseWriterNeitherRedatesNorHandsOverAPage(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	_, err := w.db.Exec(t.Context(), `UPDATE page_takes SET taken_at = taken_at + interval '30 days' WHERE page_id = $1`, p.ID)

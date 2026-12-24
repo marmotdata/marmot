@@ -218,6 +218,7 @@ func at(i int) PartEdit { return PartEdit{Part: &i} }
 func says(i int, text string) PartEdit { return PartEdit{Part: &i, Text: &text} }
 
 func TestMakingAPageRunsItsQueriesAndLookingAtItRunsNone(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 
@@ -242,6 +243,7 @@ func TestMakingAPageRunsItsQueriesAndLookingAtItRunsNone(t *testing.T) {
 }
 
 func TestOneAnswerMakesOnePage(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: "Late parcels", Parts: []PartEdit{at(0), at(1)}}))
@@ -269,6 +271,7 @@ func TestOneAnswerMakesOnePage(t *testing.T) {
 }
 
 func TestNoPageWithoutEveryResult(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.q.fail[byDepot] = dataquery.ErrDenied
 	_, err := w.Make(t.Context(), w.ana, w.draft())
@@ -288,6 +291,7 @@ func TestNoPageWithoutEveryResult(t *testing.T) {
 }
 
 func TestWordsWhoseFiguresAreGoneAreHiddenWhenAPageIsMade(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.q.set(overall, []any{int64(43)})
 	d := w.draft()
@@ -301,6 +305,7 @@ func TestWordsWhoseFiguresAreGoneAreHiddenWhenAPageIsMade(t *testing.T) {
 }
 
 func TestWordsKeepTheirDateWhenOneOfTheirFiguresCannotBeChecked(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	d := w.draft()
 	d.Words = "42 parcels are late, of 900 this week."
@@ -319,6 +324,7 @@ func TestWordsKeepTheirDateWhenOneOfTheirFiguresCannotBeChecked(t *testing.T) {
 }
 
 func TestOnlyTheOwnerReachesAPage(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	ctx := t.Context()
@@ -341,6 +347,7 @@ func TestOnlyTheOwnerReachesAPage(t *testing.T) {
 }
 
 func TestEditingChangesWordsAndOrderAndNoResult(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	note := "Ask Hull why."
@@ -374,6 +381,7 @@ func TestEditingChangesWordsAndOrderAndNoResult(t *testing.T) {
 }
 
 func TestUndoStepsBackAsFarAsResultsAreKept(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	require.ErrorIs(t, w.Undo(t.Context(), w.ana, p.ID, p.Version), ErrNothingToUndo)
@@ -407,6 +415,7 @@ func TestUndoStepsBackAsFarAsResultsAreKept(t *testing.T) {
 }
 
 func TestARefreshTellsWhichWordsStillStand(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	target := "Our target is 30."
@@ -444,6 +453,7 @@ func TestARefreshTellsWhichWordsStillStand(t *testing.T) {
 }
 
 func TestARefreshReadsOnlyWhatThePageNeeds(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	// The table by depot is taken off, but the words give its 40
@@ -465,6 +475,7 @@ func TestARefreshReadsOnlyWhatThePageNeeds(t *testing.T) {
 }
 
 func TestARefreshThatFailsLeavesThePage(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	w.q.fail[byDepot] = errors.New("connection refused")
@@ -476,6 +487,7 @@ func TestARefreshThatFailsLeavesThePage(t *testing.T) {
 }
 
 func TestOneRefreshAtATimeAndTenAnHour(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	w.q.wait = make(chan struct{})
@@ -494,6 +506,7 @@ func TestOneRefreshAtATimeAndTenAnHour(t *testing.T) {
 }
 
 func TestNothingAPageHoldsIsReadableInTheDatabase(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	d := w.draft()
@@ -515,6 +528,7 @@ func TestNothingAPageHoldsIsReadableInTheDatabase(t *testing.T) {
 }
 
 func TestWhatIsKeptIsBounded(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	for i := range maxPages {
 		d := w.draft()
@@ -540,6 +554,7 @@ func TestWhatIsKeptIsBounded(t *testing.T) {
 }
 
 func TestWithoutAKeyThereAreNoPages(t *testing.T) {
+	t.Parallel()
 	s, err := New(Deps{Queries: &fakeQueries{}})
 	require.NoError(t, err)
 	_, err = s.Make(t.Context(), auth.NewUserPrincipal(&user.User{ID: "x"}), Draft{})
@@ -547,6 +562,7 @@ func TestWithoutAKeyThereAreNoPages(t *testing.T) {
 }
 
 func TestRowsThatFitAreKeptAndTheRestSaidToBeMissing(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	rows := make([][]any, 900)
 	for i := range rows {
@@ -562,6 +578,7 @@ func TestRowsThatFitAreKeptAndTheRestSaidToBeMissing(t *testing.T) {
 }
 
 func TestWhatTheOwnerWroteIsNeverHidden(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	note := "Ring Leeds about the 42."
@@ -574,6 +591,7 @@ func TestWhatTheOwnerWroteIsNeverHidden(t *testing.T) {
 }
 
 func TestARefreshSaysWhatAFigureWas(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	first := p.TakenAt

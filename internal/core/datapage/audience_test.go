@@ -53,6 +53,7 @@ func (w *world) listsShared(t *testing.T, who auth.Principal) []SharedPage {
 }
 
 func TestWhoSeesAPage(t *testing.T) {
+	t.Parallel()
 	type share struct{ named, team, beyond bool }
 	for name, c := range map[string]struct {
 		share    *share
@@ -73,6 +74,7 @@ func TestWhoSeesAPage(t *testing.T) {
 		"named, and by one who may through their team": {&share{named: true, team: true, beyond: true}, true, nil, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := newWorld(t)
 			p := w.make(t)
 			team := w.team(t, "movers", w.ben)
@@ -109,6 +111,7 @@ func TestWhoSeesAPage(t *testing.T) {
 }
 
 func TestSharingEndsWithWhateverItRestedOn(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]string{
 		"left the team":             `DELETE FROM team_members`,
 		"the team is gone":          `DELETE FROM teams`,
@@ -116,6 +119,7 @@ func TestSharingEndsWithWhateverItRestedOn(t *testing.T) {
 		"the owner is gone":         `DELETE FROM users WHERE username = 'ana'`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := newWorld(t)
 			p := w.make(t)
 			w.share(t, p, ShareWith{TeamID: w.team(t, "movers", w.ben)}, true)
@@ -137,6 +141,7 @@ func TestSharingEndsWithWhateverItRestedOn(t *testing.T) {
 }
 
 func TestAnOwnerWhoMayNoLongerQueryIsShutOutAndMayStillDelete(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	w.refuse(w.ana)
@@ -159,6 +164,7 @@ func TestAnOwnerWhoMayNoLongerQueryIsShutOutAndMayStillDelete(t *testing.T) {
 }
 
 func TestSharingIsRefusedWhereItWouldShowNothing(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	w.refuse(w.ben)
@@ -184,6 +190,7 @@ func TestSharingIsRefusedWhereItWouldShowNothing(t *testing.T) {
 }
 
 func TestAPageSomeoneElseOpensIsInUse(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	w.share(t, p, ShareWith{Person: w.ben}, false)
@@ -196,6 +203,7 @@ func TestAPageSomeoneElseOpensIsInUse(t *testing.T) {
 }
 
 func TestFindingSomeoneToShareWith(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
 	_, err := w.db.Exec(t.Context(), `INSERT INTO users (username, name, active) VALUES
