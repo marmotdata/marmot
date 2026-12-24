@@ -148,9 +148,12 @@ func traceTokens(query string) ([]traceToken, bool) {
 }
 
 // endOfTables are the words that follow the tables of a query.
-var endOfTables = []string{"where", "group", "having", "order", "limit", "offset", "fetch", "window", "union", "intersect", "except", "procedure", "for", "into"}
+var endOfTables = []string{"where", "group", "having", "order", "limit", "offset", "fetch", "window", "union", "intersect", "except", "procedure"}
 
-// queryTables reads the tables of a query out of the optimizer trace, and the functions it calls. It reports false when something else stands in a table's place.
+// joinWords stand before JOIN. A name that is one of them stands in quotes, or is an alias, which changes nothing.
+var joinWords = []string{"left", "right", "outer", "inner", "cross", "semi", "anti", "natural"}
+
+// queryTables reads the tables of a query out of the optimizer trace, and the functions it calls. It reports false when something else stands in a table's place or a word it does not know beside one, such as FOR SYSTEM_TIME.
 func queryTables(query string) (names, calls []string, ok bool) {
 	toks, ok := traceTokens(query)
 	if !ok {
@@ -164,7 +167,7 @@ func queryTables(query string) (names, calls []string, ok bool) {
 	}
 
 	// Each pair of brackets lists tables or not, and may need one next
-	type brackets struct{ query, tables, next bool }
+	type brackets struct{ query, tables, next, ended, alias bool }
 	open := []brackets{{}}
 	for i := 0; i < len(toks); i++ {
 		t, b := toks[i], &open[len(open)-1]
@@ -193,7 +196,6 @@ func queryTables(query string) (names, calls []string, ok bool) {
 			*b = brackets{query: true}
 		case t.is("from") && b.query && !b.tables:
 			b.tables, b.next = true, true
-		case b.next && t.is("lateral"):
 		case b.next && t.is("dual", "DUAL"):
 			b.next = false
 		case b.next && t.is("JSON_TABLE", "json_table") && at(i+1).is("("):
@@ -206,21 +208,34 @@ func queryTables(query string) (names, calls []string, ok bool) {
 			b.next = false
 		case b.next:
 			return nil, nil, false
-		case b.tables && t.is(",", "join", "straight_join"):
-			b.next = true
-		case b.tables && t.is(endOfTables...):
-			b.tables = false
+		case b.ended && t.is("from", "join", "straight_join"):
+			return nil, nil, false
+		case !b.tables, t.is(joinWords...), t.is("on") && at(i+1).is("("):
+		case t.is(",", "join", "straight_join"):
+			b.next, b.alias = true, false
+		case t.is(endOfTables...):
+			b.tables, b.ended = false, true
+		case t.is("PARTITION") && at(i+1).is("("):
+		case t.is("USE", "IGNORE", "FORCE") && at(i+1).is("INDEX") && at(i+2).is("("):
+			i++
+		case t.name() && !b.alias && !t.is("FOR"):
+			b.alias = true
+		default:
+			return nil, nil, false
 		}
 	}
 	return names, calls, len(open) == 1 && !open[0].next
 }
 
 // place is where a name was found. definition is what a view is made of.
-type place struct{ database, tableType, definition string }
+type place struct{ database, tableType, engine, definition string }
+
+// ownRows are the engines whose tables hold the rows that are read from them. One of any other engine, such as MRG_MyISAM, FEDERATED, SPIDER or CONNECT, can give those of another table.
+var ownRows = []string{"innodb", "myisam", "aria", "memory", "archive", "csv", "rocksdb", "columnstore"}
 
 // placesOf looks a name up in every database the account can see.
 func placesOf(ctx context.Context, tx *sql.Tx, name string) ([]place, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT t.TABLE_SCHEMA, t.TABLE_TYPE, COALESCE(v.VIEW_DEFINITION, '')
+	rows, err := tx.QueryContext(ctx, `SELECT t.TABLE_SCHEMA, t.TABLE_TYPE, COALESCE(t.ENGINE, ''), COALESCE(v.VIEW_DEFINITION, '')
 		FROM information_schema.TABLES t LEFT JOIN information_schema.VIEWS v ON v.TABLE_SCHEMA = t.TABLE_SCHEMA AND v.TABLE_NAME = t.TABLE_NAME
 		WHERE t.TABLE_NAME = ?`, name)
 	if err != nil {
@@ -230,7 +245,7 @@ func placesOf(ctx context.Context, tx *sql.Tx, name string) ([]place, error) {
 	var out []place
 	for rows.Next() {
 		var p place
-		if err := rows.Scan(&p.database, &p.tableType, &p.definition); err != nil {
+		if err := rows.Scan(&p.database, &p.tableType, &p.engine, &p.definition); err != nil {
 			return nil, fmt.Errorf("looking up a table: %w", err)
 		}
 		out = append(out, p)
@@ -265,6 +280,7 @@ func (r reads) resolve(cfg *Config, statement string, places map[string][]place)
 				sure = false
 				continue
 			}
+			sure = sure && (assetType == "View" || slices.Contains(ownRows, strings.ToLower(p.engine)))
 			// The tables under a view are in the trace as well
 			if id := assetMRN(cfg, assetType, cfg.QueryDatabase, name); assetType != "View" && !slices.Contains(mrns, id) {
 				mrns = append(mrns, id)

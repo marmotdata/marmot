@@ -29,12 +29,14 @@ func TestQueryTables(t *testing.T) {
 		"/* select#1 */ select d.n AS n from (/* select#2 */ select count(0) AS n from q) d":                            "q",
 		"select `id` AS `id` from dual":  "",
 		"select größe.v AS v from größe": "größe",
+		"select 1 AS `1` from (a PARTITION (p0) x FORCE INDEX (k) left join q z on(1 = 1))": "a q",
+		"select 1 AS `1` from a group by a.k with rollup limit 1":                           "a",
 	} {
 		names, _, ok := queryTables(query)
 		assert.True(t, ok, query)
 		assert.Equal(t, strings.Fields(want), append([]string{}, names...), query)
 	}
-	for _, query := range []string{"select 1 AS `1` from", "select 1 AS `1` from (a", "select 1 AS `1` from f(1)", "select 1 AS `1` from pr2.a", "select 'a from a", "select 1 AS `1` from 'a'"} {
+	for _, query := range []string{"select 1 AS `1` from", "select 1 AS `1` from (a", "select 1 AS `1` from f(1)", "select 1 AS `1` from a join lateral (select 1 AS `1`) d", "select 1 AS `1` from pr2.a", "select 'a from a", "select 1 AS `1` from 'a'", "select 1 AS `1` from (a FOR SYSTEM_TIME ALL join q)", "select 1 AS `1` from a for x join q", "select 1 AS `1` from a where 1 join q"} {
 		_, _, ok := queryTables(query)
 		assert.False(t, ok, query)
 	}
@@ -62,11 +64,13 @@ var readsSeed = []string{
 	"CREATE VIEW marmot_reads.view_function AS SELECT marmot_reads.top() AS m",
 	"CREATE VIEW marmot_reads.view_twice AS SELECT id FROM marmot_reads_other.twice",
 	"CREATE VIEW marmot_reads.view_twice_here AS SELECT id FROM marmot_reads.twice",
+	"CREATE TABLE marmot_reads.part (id INT, salary INT) ENGINE = MyISAM", "CREATE TABLE marmot_reads.merged (id INT, salary INT) ENGINE = MERGE UNION = (marmot_reads.part)", "CREATE TABLE marmot_reads.`lateral` (id INT)",
+	"CREATE TABLE marmot_reads.kept (id INT) WITH SYSTEM VERSIONING",
 	"CREATE USER marmot_reads_user IDENTIFIED BY 'reads'", "GRANT SELECT ON marmot_reads.orders TO marmot_reads_user", "GRANT SELECT ON marmot_reads.view_scalar TO marmot_reads_user",
 }
 
 func TestResolve(t *testing.T) {
-	here, there := place{"shop", "BASE TABLE", ""}, place{"stock", "BASE TABLE", ""}
+	here, there := place{"shop", "BASE TABLE", "InnoDB", ""}, place{"stock", "BASE TABLE", "InnoDB", ""}
 	for _, c := range []struct {
 		name, statement string
 		reads           reads
@@ -75,15 +79,16 @@ func TestResolve(t *testing.T) {
 		sure            bool
 	}{
 		{"a table", "SELECT 1 FROM orders", reads{names: []string{"orders"}}, map[string][]place{"orders": {here}}, []string{"mrn://asset/table/mariadb/shop.orders"}, true},
-		{"a sequence", "SELECT 1 FROM ids", reads{names: []string{"ids"}}, map[string][]place{"ids": {{"shop", "SEQUENCE", ""}}}, []string{"mrn://asset/sequence/mariadb/shop.ids"}, true},
+		{"a sequence", "SELECT 1 FROM ids", reads{names: []string{"ids"}}, map[string][]place{"ids": {{"shop", "SEQUENCE", "InnoDB", ""}}}, []string{"mrn://asset/sequence/mariadb/shop.ids"}, true},
 		{"one name in two databases", "SELECT 1 FROM orders", reads{names: []string{"orders"}}, map[string][]place{"orders": {here, there}}, []string{"mrn://asset/table/mariadb/shop.orders"}, true},
 		{"another database", "SELECT 1 FROM Stock.orders", reads{names: []string{"orders"}}, map[string][]place{"orders": {there}}, nil, false},
 		{"which of two", "SELECT 1 FROM `stock`.orders", reads{names: []string{"orders"}}, map[string][]place{"orders": {here, there}}, []string{"mrn://asset/table/mariadb/shop.orders"}, false},
-		{"another database through a view", "SELECT 1 FROM v", reads{names: []string{"orders", "v"}, views: true}, map[string][]place{"orders": {here, there}, "v": {{"shop", "VIEW", "select 1 from `stock`.`orders`"}}}, []string{"mrn://asset/table/mariadb/shop.orders"}, false},
-		{"a view that cannot be read", "SELECT 1 FROM v", reads{names: []string{"v"}, views: true}, map[string][]place{"v": {{"shop", "VIEW", ""}}}, nil, false},
+		{"another database through a view", "SELECT 1 FROM v", reads{names: []string{"orders", "v"}, views: true}, map[string][]place{"orders": {here, there}, "v": {{"shop", "VIEW", "", "select 1 from `stock`.`orders`"}}}, []string{"mrn://asset/table/mariadb/shop.orders"}, false},
+		{"a view that cannot be read", "SELECT 1 FROM v", reads{names: []string{"v"}, views: true}, map[string][]place{"v": {{"shop", "VIEW", "", ""}}}, nil, false},
 		{"a name nobody has", "SELECT 1 FROM ghost", reads{names: []string{"ghost"}}, nil, nil, false},
 		{"a name given by WITH", "WITH t AS (SELECT 1) SELECT 1 FROM t", reads{names: []string{"t"}, given: true}, nil, nil, true},
-		{"an unknown kind", "SELECT 1 FROM x", reads{names: []string{"x"}}, map[string][]place{"x": {{"shop", "SYSTEM VIEW", ""}}}, nil, false},
+		{"rows of another table", "SELECT 1 FROM m", reads{names: []string{"m"}}, map[string][]place{"m": {{"shop", "BASE TABLE", "MRG_MyISAM", ""}}}, []string{"mrn://asset/table/mariadb/shop.m"}, false},
+		{"an unknown kind", "SELECT 1 FROM x", reads{names: []string{"x"}}, map[string][]place{"x": {{"shop", "SYSTEM VIEW", "Aria", ""}}}, nil, false},
 	} {
 		mrns, sure := c.reads.resolve(&Config{QueryDatabase: "shop"}, c.statement, c.places)
 		assert.Equal(t, c.mrns, mrns, c.name)
@@ -119,14 +124,16 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 	s := &Source{}
 
 	for statement, want := range map[string]string{
-		"SELECT id FROM orders":                                                                                 "orders",
-		"SELECT (SELECT max(id) FROM payroll), id FROM orders":                                                  "orders payroll",
-		"SELECT id FROM orders WHERE id IN (SELECT id FROM payroll)":                                            "orders payroll",
-		"SELECT id FROM orders WHERE 1 = 0 AND EXISTS (SELECT 1 FROM payroll)":                                  "orders payroll",
-		"SELECT o.id FROM orders o LEFT JOIN payroll p ON p.id = o.id":                                          "orders payroll",
-		"SELECT id FROM orders ORDER BY (SELECT max(id) FROM payroll)":                                          "orders payroll",
-		"SELECT id FROM orders WHERE id = (SELECT exp(max(id) * 1000) FROM payroll)":                            "orders payroll",
-		"SELECT note FROM orders WHERE id = 1 AND note = (SELECT CAST(name AS INT) FROM payroll WHERE id = 1)":  "orders payroll",
+		"SELECT id FROM orders":                                "orders",
+		"SELECT (SELECT max(id) FROM payroll), id FROM orders": "orders payroll",
+		"SELECT o.id FROM orders o USE INDEX FOR ORDER BY (PRIMARY) JOIN payroll ORDER BY o.id":                "orders payroll",
+		"WITH c AS (SELECT 1 AS n) SELECT p.id FROM `lateral` AS p, c, orders":                                 "lateral orders",
+		"SELECT id FROM orders WHERE id IN (SELECT id FROM payroll)":                                           "orders payroll",
+		"SELECT id FROM orders WHERE 1 = 0 AND EXISTS (SELECT 1 FROM payroll)":                                 "orders payroll",
+		"SELECT o.id FROM orders o LEFT JOIN payroll p ON p.id = o.id":                                         "orders payroll",
+		"SELECT id FROM orders ORDER BY (SELECT max(id) FROM payroll)":                                         "orders payroll",
+		"SELECT id FROM orders WHERE id = (SELECT exp(max(id) * 1000) FROM payroll)":                           "orders payroll",
+		"SELECT note FROM orders WHERE id = 1 AND note = (SELECT CAST(name AS INT) FROM payroll WHERE id = 1)": "orders payroll",
 		"SELECT m FROM view_scalar v":                                                                           "orders payroll",
 		"SELECT * FROM view_grouped":                                                                            "orders",
 		"WITH t AS (SELECT count(*) AS n FROM payroll) SELECT * FROM t x, t":                                    "payroll",
@@ -152,6 +159,8 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 
 	for _, statement := range []string{
 		"SELECT id FROM marmot_reads_other.twice",
+		"SELECT id FROM merged",
+		"SELECT o.id FROM kept FOR SYSTEM_TIME ALL JOIN payroll o",
 		"SELECT id FROM `marmot_reads_other`.elsewhere",
 		"SELECT id FROM view_twice",
 		"SELECT top(), id FROM orders",
