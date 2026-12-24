@@ -22,4 +22,4 @@ Unity Catalog objects get the names the Unity Catalog plugin gives them, such as
 
 ## Limits
 
-Column lineage through the lineage API costs one call per column; the system tables cost two queries a run instead. Any call the principal is refused fails the run, so a missing grant never withdraws assets. A preview reads the first 20 rows of a table or view.
+Column lineage through the lineage API costs one call per column; the system tables cost two queries a run instead. Any call the principal is refused fails the run, so a missing grant never withdraws assets. A preview reads the first 20 rows of a table or view. Each query is first sent as `DESCRIBE QUERY`, with which Databricks checks that it is one without running it.
