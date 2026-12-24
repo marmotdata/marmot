@@ -23286,6 +23286,65 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/users/setup": {
+            "post": {
+                "description": "Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Set the first password",
+                "operationId": "postUsersSetup",
+                "parameters": [
+                    {
+                        "description": "The code and the new password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ValidationErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users/sign-out": {
             "post": {
                 "security": [
@@ -34688,6 +34747,17 @@ const docTemplate = `{
                 }
             }
         },
+        "SetupRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "new_password": {
+                    "type": "string"
+                }
+            }
+        },
         "SignInSettings": {
             "type": "object",
             "properties": {
@@ -37950,6 +38020,10 @@ const docTemplate = `{
                 },
                 "encryption_configured": {
                     "type": "boolean"
+                },
+                "setup_command": {
+                    "description": "SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
+                    "type": "string"
                 }
             }
         },

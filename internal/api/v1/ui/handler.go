@@ -3,13 +3,17 @@ package ui
 import (
 	"net/http"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
 type Handler struct {
 	config               *config.Config
 	encryptionConfigured bool
+	setup                *user.Setup
 }
 
 func NewHandler(config *config.Config, encryptionConfigured bool) *Handler {
@@ -17,6 +21,12 @@ func NewHandler(config *config.Config, encryptionConfigured bool) *Handler {
 		config:               config,
 		encryptionConfigured: encryptionConfigured,
 	}
+}
+
+// WithSetup has the configuration name the command for a setup link while the first administrator has no password.
+func (h *Handler) WithSetup(s *user.Setup) *Handler {
+	h.setup = s
+	return h
 }
 
 func (h *Handler) Routes() []common.Route {
@@ -34,6 +44,8 @@ type UIConfigResponse struct {
 	EncryptionConfigured bool           `json:"encryption_configured"`
 	AllowUnencrypted     bool           `json:"allow_unencrypted"`
 	DefaultLanguage      string         `json:"default_language"`
+	// SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.
+	SetupCommand string `json:"setup_command,omitempty"`
 } // @name UIConfigResponse
 
 type BannerResponse struct {
@@ -64,6 +76,16 @@ func (h *Handler) getUIConfig(w http.ResponseWriter, r *http.Request) {
 		// allow_unencrypted only means plaintext storage when no key is set, since a configured key always encrypts
 		AllowUnencrypted: h.config.Server.AllowUnencrypted && h.config.Server.EncryptionKey == "",
 		DefaultLanguage:  h.config.UI.DefaultLanguage,
+	}
+
+	if h.setup != nil {
+		pending, err := h.setup.Pending(r.Context())
+		if err != nil {
+			log.Error().Err(err).Msg("Failed to check whether Marmot is set up")
+		}
+		if pending {
+			response.SetupCommand = user.SetupLinkCommand
+		}
 	}
 
 	common.RespondJSON(w, http.StatusOK, response)

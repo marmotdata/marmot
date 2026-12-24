@@ -153,7 +153,9 @@ type Config struct {
 		Slack       *OAuthProviderConfig `mapstructure:"slack"`
 		Auth0       *OAuthProviderConfig `mapstructure:"auth0"`
 		Anonymous   AnonymousAuthConfig  `mapstructure:"anonymous"`
-		DCR         struct {
+		// SetupLink has the first administrator's password set through a one-time link from `marmot setup-link`, and the seeded password refused. The quick start turns it on.
+		SetupLink bool `mapstructure:"setup_link"`
+		DCR       struct {
 			// AllowedRedirectHosts permits https redirect URIs on these hosts; empty keeps DCR loopback-only.
 			AllowedRedirectHosts []string `mapstructure:"allowed_redirect_hosts"`
 		} `mapstructure:"dcr"`
@@ -332,6 +334,9 @@ var (
 	once   sync.Once
 )
 
+// Quiet keeps Load from saying that there is no config file, for a command whose output is read by someone.
+var Quiet bool
+
 // Load initializes and loads the config
 func Load(configPath string) (*Config, error) {
 	var err error
@@ -365,7 +370,9 @@ func loadConfig(configPath string) error {
 		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
 			return fmt.Errorf("failed to read config file: %w", err)
 		}
-		fmt.Printf("No config file found, using defaults and environment variables\n")
+		if !Quiet {
+			fmt.Printf("No config file found, using defaults and environment variables\n")
+		}
 	}
 
 	// Set up environment variables
@@ -492,6 +499,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.anonymous.enabled")
 	v.BindEnv("auth.anonymous.role")
 
+	v.BindEnv("auth.setup_link")
 	v.BindEnv("auth.dcr.allowed_redirect_hosts")
 
 	v.BindEnv("openlineage.auth.enabled")
@@ -756,6 +764,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.totp.required", false)
 	v.SetDefault("auth.totp.issuer", "Marmot")
 	v.SetDefault("auth.anonymous.role", "user")
+	v.SetDefault("auth.setup_link", false)
 
 	// OpenLineage defaults
 	v.SetDefault("openlineage.auth.enabled", true)

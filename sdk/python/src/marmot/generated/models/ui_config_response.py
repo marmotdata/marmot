@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -32,11 +32,16 @@ class UIConfigResponse(BaseModel):
     banner: BannerResponse | None = None
     default_language: StrictStr | None = None
     encryption_configured: StrictBool | None = None
+    setup_command: StrictStr | None = Field(
+        default=None,
+        description="SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
+    )
     __properties: ClassVar[list[str]] = [
         "allow_unencrypted",
         "banner",
         "default_language",
         "encryption_configured",
+        "setup_command",
     ]
 
     model_config = ConfigDict(
@@ -98,5 +103,6 @@ class UIConfigResponse(BaseModel):
                 else None,
                 "default_language": obj.get("default_language"),
                 "encryption_configured": obj.get("encryption_configured"),
+                "setup_command": obj.get("setup_command"),
             }
         )

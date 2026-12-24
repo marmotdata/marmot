@@ -1,0 +1,146 @@
+package user
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
+)
+
+// SetupCodeTTL is how long a setup link works.
+const SetupCodeTTL = 15 * time.Minute
+
+// SetupLinkCommand prints a setup link for a Marmot started from the quick-start Compose file, from any folder of the machine it runs on.
+const SetupLinkCommand = "docker compose -p marmot-up exec marmot marmot setup-link"
+
+const (
+	setupUsername = "admin"
+	// setupCodeKey is the system_secrets row holding the hash of the one code that works. Its updated_at is when the code was made.
+	setupCodeKey = "setup_code"
+	// seededPasswordHash is what the migration that made the first administrator gave it: the hash of a password printed in the docs.
+	seededPasswordHash = "$2a$10$x1SOwsT4cwN5NFOnZMri3Ox2RKpdPa/zA8UHUzsFw0X5BHjHVZK22" //nolint:gosec // G101: public since the first release
+	// waitingAdmin is the first administrator nobody has set a password for since Prepare.
+	waitingAdmin = `username = '` + setupUsername + `' AND active AND must_change_password AND COALESCE(password_hash, '') = ''`
+)
+
+var (
+	// ErrSetupDone means there is nothing to set up: the first administrator has a password.
+	ErrSetupDone = errors.New("Marmot is already set up") //nolint:staticcheck // ST1005: a name
+	// ErrSetupCode covers a code that is wrong, used, replaced or too old, without saying which.
+	ErrSetupCode = errors.New("the setup link does not work")
+)
+
+// Setup lets whoever holds a one-time link set the first administrator's password, in place of the password every Marmot starts with. It is used only with auth.setup_link.
+type Setup struct {
+	db *pgxpool.Pool
+}
+
+func NewSetup(db *pgxpool.Pool) *Setup {
+	return &Setup{db: db}
+}
+
+// Prepare takes the seeded password away, if it was never changed, so nobody can sign in before the link is used. Call it before the server listens.
+func (s *Setup) Prepare(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET password_hash = NULL, sessions_invalidated_at = NOW(), updated_at = NOW()
+		WHERE username = $1 AND must_change_password AND password_hash = $2`, setupUsername, seededPasswordHash)
+	if err != nil {
+		return fmt.Errorf("removing the first password: %w", err)
+	}
+	return nil
+}
+
+// Pending reports whether the first administrator still has no password.
+func (s *Setup) Pending(ctx context.Context) (bool, error) {
+	var pending bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE `+waitingAdmin+`)`).Scan(&pending); err != nil {
+		return false, fmt.Errorf("checking for the first administrator: %w", err)
+	}
+	return pending, nil
+}
+
+// NewCode makes a code that works once within SetupCodeTTL and ends the one before it. Only its hash is stored.
+func (s *Setup) NewCode(ctx context.Context) (string, error) {
+	pending, err := s.Pending(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !pending {
+		return "", ErrSetupDone
+	}
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", fmt.Errorf("making a setup code: %w", err)
+	}
+	code := base64.RawURLEncoding.EncodeToString(secret)
+	if _, err := s.db.Exec(ctx, `INSERT INTO system_secrets (key, value) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, setupCodeKey, hashSetupCode(code)); err != nil {
+		return "", fmt.Errorf("saving the setup code: %w", err)
+	}
+	return code, nil
+}
+
+// codeWorks matches the row of a code that can still be used, given the row's key, the code's hash and SetupCodeTTL in seconds.
+const codeWorks = `key = $1 AND value = $2 AND updated_at > NOW() - make_interval(secs => $3)`
+
+// Claim sets the first administrator's password and spends the code, and returns the administrator's id. A password that is refused leaves the code working.
+func (s *Setup) Claim(ctx context.Context, code, password string) (string, error) {
+	pending, err := s.Pending(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !pending {
+		return "", ErrSetupDone
+	}
+	args := []any{setupCodeKey, hashSetupCode(code), SetupCodeTTL.Seconds()}
+	var works bool
+	// Asked before the password is hashed, which is slow, so that wrong codes cost the server next to nothing.
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM system_secrets WHERE `+codeWorks+`)`, args...).Scan(&works); err != nil {
+		return "", fmt.Errorf("checking the setup code: %w", err)
+	}
+	if !works {
+		return "", ErrSetupCode
+	}
+	// bcrypt takes no more than 72 bytes.
+	if len([]rune(password)) < 8 || len(password) > 72 {
+		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be between 8 and 72 characters"}}}
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("hashing password: %w", err)
+	}
+
+	var id string
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// Of two claims at once the second waits here and then finds the row gone.
+		spent, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE `+codeWorks, args...)
+		if err != nil {
+			return fmt.Errorf("spending the setup code: %w", err)
+		}
+		if spent.RowsAffected() == 0 {
+			return ErrSetupCode
+		}
+		err = tx.QueryRow(ctx, `UPDATE users SET password_hash = $1, must_change_password = false, sessions_invalidated_at = $2, updated_at = $2
+			WHERE `+waitingAdmin+` RETURNING id`, string(hash), time.Now()).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrSetupDone
+		}
+		if err != nil {
+			return fmt.Errorf("setting the first password: %w", err)
+		}
+		return nil
+	})
+	return id, err
+}
+
+func hashSetupCode(code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:])
+}

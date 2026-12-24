@@ -1,0 +1,70 @@
+package users
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"github.com/marmotdata/marmot/pkg/config"
+)
+
+// setupCall sends one request through the route's middleware, each caller from an address of its own.
+func setupCall(t *testing.T, h *Handler, address, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	route := h.setupRoute()
+	handler := route.Handler
+	for i := len(route.Middleware) - 1; i >= 0; i-- {
+		handler = route.Middleware[i](handler)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), route.Method, route.Path, strings.NewReader(body))
+	req.RemoteAddr = address + ":1234"
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+	return rec
+}
+
+func TestSetupRoute(t *testing.T) {
+	db := pgtest.TempDB(t)
+	users := user.NewService(user.NewPostgresRepository(db))
+	h := NewHandler(users, auth.NewService(auth.NewPostgresRepository(db), users), &config.Config{})
+	const body = `{"code":"guess","new_password":"a password of my own"}`
+	assert.Equal(t, http.StatusNotFound, setupCall(t, h, "198.51.100.10", body).Code, "without the setting there is no such route")
+
+	setup := user.NewSetup(db)
+	require.NoError(t, setup.Prepare(t.Context()))
+	h.WithSetup(setup)
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+
+	wrong := setupCall(t, h, "198.51.100.11", body)
+	assert.Equal(t, http.StatusGone, wrong.Code)
+	assert.Contains(t, wrong.Body.String(), user.SetupLinkCommand)
+	assert.Equal(t, http.StatusBadRequest, setupCall(t, h, "198.51.100.11", `{"code":"`+code+`","new_password":"short"}`).Code)
+
+	claimed := setupCall(t, h, "198.51.100.12", `{"code":"`+code+`","new_password":"a password of my own"}`)
+	require.Equal(t, http.StatusOK, claimed.Code, claimed.Body.String())
+	assert.Equal(t, "no-store", claimed.Header().Get("Cache-Control"))
+	var token TokenResponse
+	require.NoError(t, json.Unmarshal(claimed.Body.Bytes(), &token))
+	assert.NotEmpty(t, token.AccessToken)
+	assert.False(t, token.RequiresPasswordChange)
+
+	assert.Equal(t, http.StatusNotFound, setupCall(t, h, "198.51.100.12", `{"code":"`+code+`","new_password":"a password of my own"}`).Code)
+}
+
+func TestSetupGuessesAreLimited(t *testing.T) {
+	h := NewHandler(nil, nil, &config.Config{})
+	last := 0
+	for range 11 {
+		last = setupCall(t, h, "198.51.100.13", `{}`).Code
+	}
+	assert.Equal(t, http.StatusTooManyRequests, last)
+}

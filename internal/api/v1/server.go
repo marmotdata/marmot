@@ -850,10 +850,15 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		modelsHandler.WithAgents(server.agents)
 	}
 
+	var setup *userService.Setup
+	if config.Auth.SetupLink {
+		setup = userService.NewSetup(db)
+	}
+
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
 		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetdetail.NewStore(db)).WithSignals(assetsignal.New(db)).WithIdentity(db),
-		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc),
+		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder),
 		mcpHandler,
@@ -874,7 +879,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		serviceaccountsAPI.NewHandler(serviceAccountSvc, userSvc, authSvc, config),
 		plugins.NewHandler(userSvc, authSvc, config).WithVersions(pluginVersions).WithCommunity(communityPlugins),
 		hostidentityAPI.NewHandler(hostIdentityDetector(workloadIssuer), userSvc, authSvc, config),
-		ui.NewHandler(config, encryptionConfigured),
+		ui.NewHandler(config, encryptionConfigured).WithSetup(setup),
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),

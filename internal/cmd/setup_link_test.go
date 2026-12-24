@@ -1,0 +1,49 @@
+package cmd
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"github.com/marmotdata/marmot/pkg/config"
+)
+
+func TestSetupLinkIsForTheAddressPeopleUse(t *testing.T) {
+	db := pgtest.TempDB(t)
+	var logged bytes.Buffer
+	before := log.Logger
+	log.Logger = zerolog.New(&logged)
+	t.Cleanup(func() { log.Logger = before })
+
+	cfg := &config.Config{}
+	cfg.Server.Port = 8090
+	require.NoError(t, prepareSetup(t.Context(), cfg, db))
+	setup := user.NewSetup(db)
+	pending, err := setup.Pending(t.Context())
+	require.NoError(t, err)
+	assert.False(t, pending, "without the setting nothing changes")
+	assert.Empty(t, logged.String())
+
+	cfg.Auth.SetupLink = true
+	require.NoError(t, prepareSetup(t.Context(), cfg, db))
+	assert.Contains(t, logged.String(), user.SetupLinkCommand)
+	line, err := setupLink(t.Context(), cfg, setup)
+	require.NoError(t, err)
+	assert.Regexp(t, `^Open this link to choose your password: http://localhost:8090/setup#[\w-]{43}$`, line)
+	cfg.Server.RootURL = "https://marmot.example.com/"
+	line, err = setupLink(t.Context(), cfg, setup)
+	require.NoError(t, err)
+	assert.Contains(t, line, "https://marmot.example.com/setup#")
+
+	_, err = db.Exec(t.Context(), `UPDATE users SET password_hash = 'set', must_change_password = false WHERE username = 'admin'`)
+	require.NoError(t, err)
+	line, err = setupLink(t.Context(), cfg, setup)
+	require.NoError(t, err)
+	assert.Equal(t, "Marmot is set up. Sign in at https://marmot.example.com", line)
+}

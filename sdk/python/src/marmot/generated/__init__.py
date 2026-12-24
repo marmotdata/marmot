@@ -520,6 +520,7 @@ __all__ = [
     "ServiceAccountAgentRef",
     "SetPipelineToolsRequest",
     "SetPluginVersionRequest",
+    "SetupRequest",
     "SignInSettings",
     "StaleAsset",
     "StaleAssetList",
@@ -1652,6 +1653,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.set_plugin_version_request import (
         SetPluginVersionRequest as SetPluginVersionRequest,
     )
+    from marmot.generated.models.setup_request import SetupRequest as SetupRequest
     from marmot.generated.models.sign_in_settings import SignInSettings as SignInSettings
     from marmot.generated.models.stale_asset import StaleAsset as StaleAsset
     from marmot.generated.models.stale_asset_list import StaleAssetList as StaleAssetList
@@ -2423,6 +2425,7 @@ else:
         "ServiceAccountAgentRef": ".models.service_account_agent_ref",
         "SetPipelineToolsRequest": ".models.set_pipeline_tools_request",
         "SetPluginVersionRequest": ".models.set_plugin_version_request",
+        "SetupRequest": ".models.setup_request",
         "SignInSettings": ".models.sign_in_settings",
         "StaleAsset": ".models.stale_asset",
         "StaleAssetList": ".models.stale_asset_list",

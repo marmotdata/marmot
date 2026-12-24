@@ -157,6 +157,7 @@ Single sign-on providers are configured under `auth.<provider>`, where `<provide
 
 | Key                              | Description                                        | Default            |
 | -------------------------------- | -------------------------------------------------- | ------------------ |
+| `auth.setup_link`                | Have the first administrator choose a password through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link), and never accept the password `admin` | `false`            |
 | `auth.<provider>.enabled`        | Enable this provider                               | `false`            |
 | `auth.<provider>.client_id`      | OAuth client ID                                    | -                  |
 | `auth.<provider>.client_secret`  | OAuth client secret                                | -                  |

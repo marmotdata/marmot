@@ -403,6 +403,7 @@ export type ServiceAccountAPIKey = S["ServiceAccountAPIKey"];
 export type ServiceAccountAgentRef = S["ServiceAccountAgentRef"];
 export type SetPipelineToolsRequest = S["SetPipelineToolsRequest"];
 export type SetPluginVersionRequest = S["SetPluginVersionRequest"];
+export type SetupRequest = S["SetupRequest"];
 export type SignInSettings = S["SignInSettings"];
 export type StaleAsset = S["StaleAsset"];
 export type StaleAssetList = S["StaleAssetList"];

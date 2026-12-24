@@ -335,6 +335,18 @@ class TestUsersApi(unittest.IsolatedAsyncioTestCase):
         Link OAuth account
         """
 
+    async def test_post_users_setup(self) -> None:
+        """Test case for post_users_setup
+
+        Set the first password
+        """
+
+    def test_post_users_setup_sync(self) -> None:
+        """Test case for post_users_setup (synchronous)
+
+        Set the first password
+        """
+
     async def test_post_users_sign_out(self) -> None:
         """Test case for post_users_sign_out
 

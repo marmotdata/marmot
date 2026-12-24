@@ -147,6 +147,9 @@ func runMarmot(_ *cobra.Command) error {
 	if err := useEncryptionKeyFile(ctx, cfg, db); err != nil {
 		return err
 	}
+	if err := prepareSetup(ctx, cfg, db); err != nil {
+		return err
+	}
 
 	// Telemetry
 	if cfg.Telemetry.Enabled {

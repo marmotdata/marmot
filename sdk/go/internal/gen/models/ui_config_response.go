@@ -28,6 +28,9 @@ type UIConfigResponse struct {
 
 	// encryption configured
 	EncryptionConfigured bool `json:"encryption_configured,omitempty"`
+
+	// SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.
+	SetupCommand string `json:"setup_command,omitempty"`
 }
 
 // Validate validates this UI config response

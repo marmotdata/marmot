@@ -41,7 +41,8 @@ class TestUIConfigResponse(unittest.TestCase):
                     message = '',
                     variant = '', ),
                 default_language = '',
-                encryption_configured = True
+                encryption_configured = True,
+                setup_command = ''
             )
         else:
             return UIConfigResponse(

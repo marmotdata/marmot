@@ -17,6 +17,7 @@ type Handler struct {
 	authService auth.Service
 	config      *config.Config
 	teams       TeamAdder
+	setup       *user.Setup
 }
 
 func NewHandler(userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
@@ -33,7 +34,7 @@ func (h *Handler) WithMFA(s *mfa.Service) *Handler {
 }
 
 func (h *Handler) Routes() []common.Route {
-	routes := append(h.inviteRoutes(), []common.Route{
+	routes := append(append(h.inviteRoutes(), h.setupRoute()), []common.Route{
 		{
 			Path:    "/api/v1/users",
 			Method:  http.MethodGet,
