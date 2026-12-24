@@ -44,6 +44,8 @@ func TestNamesInDoubtsWhatItDoesNotKnow(t *testing.T) {
 		"SELECT 1 FROM merge('shop', '.*')":        "Function merge",
 		"SELECT 1 FROM \"orders (alias payroll)\"": "TableIdentifier orders (alias payroll)",
 		"SELECT 1 FROM `orders (children 0)`":      "TableIdentifier orders (children 0)",
+		"SELECT 1 FROM \"orders (alias\" o":        "TableIdentifier orders (alias (alias o)",
+		"SELECT 1 FROM \"orders (children\"":       "TableIdentifier orders (children",
 		"SELECT 1 FROM \"a\nb\"":                   "TableIdentifier a",
 	} {
 		_, ok := namesIn(tree(from), statement)
@@ -71,6 +73,9 @@ var readsSeed = []string{
 	`CREATE TABLE "reads.b".c (id Int64) ENGINE = MergeTree ORDER BY id`,
 	`CREATE TABLE reads."état" (id Int64) ENGINE = MergeTree ORDER BY id`,
 	`CREATE TABLE reads."orders (alias payroll)" (id Int64) ENGINE = MergeTree ORDER BY id`,
+	`CREATE TABLE reads."orders (alias" (id Int64) ENGINE = MergeTree ORDER BY id`,
+	`CREATE TABLE reads."orders (children" (id Int64) ENGINE = MergeTree ORDER BY id`,
+	`CREATE TABLE reads.files (file String, id Int64) ENGINE = MergeTree ORDER BY id`,
 	`CREATE TABLE reads.held (id Int64) ENGINE = Memory`,
 	`CREATE TABLE reads.logged (id Int64) ENGINE = Log`,
 	`CREATE TABLE reads.many (id Int64) ENGINE = Merge('reads', '^(orders|payroll)$')`,
@@ -121,6 +126,10 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 			assert.NoError(t, conn.Exec(context.Background(), s), s)
 		}
 	})
+	var others uint64
+	if err := conn.QueryRow(t.Context(), "SELECT count() FROM system.functions WHERE higher_order = 1 AND NOT match(lower(name), ?)", takesFunction.String()).Scan(&others); err == nil {
+		assert.Zero(t, others, "every function that takes one is known by its name")
+	}
 	s := &Source{}
 	raw := pluginsdk.RawConfig{"host": host, "port": port, "user": "reads_only", "password": "", "database": "reads", "secure": false}
 	plan := func(statement string) *pluginsdk.QueryPlan {
@@ -151,6 +160,8 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		`WITH (SELECT max(salary) FROM payroll) AS most SELECT most, id FROM orders`:                                "payroll orders",
 		`WITH "my own" AS (SELECT id FROM payroll) SELECT * FROM "my own"`:                                          "payroll",
 		`WITH RECURSIVE t AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT n, id FROM t, orders`: "orders",
+		`SELECT lower(file), count(file), max(length(file)) FROM files WHERE file IN ('a') GROUP BY file`:           "files",
+		`SELECT arrayMap(x -> x, [file]), arrayJoin(splitByChar('/', file)) FROM files`:                             "files",
 		`SELECT id FROM "a.b"`:                                           "a.b",
 		`SELECT id FROM reads."a.b"`:                                     "a.b",
 		`SELECT id FROM "état"`:                                          "état",
@@ -207,6 +218,10 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		`SELECT id FROM nowhere`,
 		`SELECT id FROM reads.b.c`,
 		`SELECT id FROM "orders (alias payroll)"`,
+		`SELECT id FROM "orders (alias"`,
+		`SELECT id FROM "orders (alias" AS o`,
+		`SELECT id FROM "orders (children"`,
+		`SELECT arrayMap((reads_plus), [id]) FROM orders`,
 		`SELECT name FROM system.tables`,
 		`WITH payroll AS t SELECT id FROM orders WHERE id IN t`,
 		`WITH reads.payroll AS t, t AS u SELECT id FROM orders WHERE id IN u`,
@@ -224,7 +239,6 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		"SELECT id\u00a0FROM orders",
 		`SELECT id FROM orders WHERE id IN big`,
 		`SELECT id FROM orders WHERE id IN (payroll AS t) OR id IN t`,
-		`SELECT id FROM orders WHERE length(file) = 1`,
 	} {
 		assert.True(t, plan(statement).Incomplete, statement)
 	}

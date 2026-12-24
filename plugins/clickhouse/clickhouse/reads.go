@@ -402,7 +402,7 @@ type tableName struct {
 
 type statementNames struct {
 	tables []tableName
-	// functions are those called and passed the names that stand alone as an argument of one, in lower case.
+	// functions are those called and passed the names that stand alone as an argument of one that takes a function, in lower case.
 	functions, passed map[string]bool
 }
 
@@ -416,14 +416,14 @@ var (
 	// syntaxLine is a line of the tree, such as "TableIdentifier shop.orders (alias o)". A name comes as it is, so readable has to hold for the statement.
 	syntaxLine   = regexp.MustCompile(`^( *)([A-Za-z:]+)(?: (.*?))??(?: \(alias (.*?)\))?(?: \(children (\d+)\))?$`)
 	readableName = regexp.MustCompile("^[^\"'`\\\\\\pC\\p{Zl}\\p{Zp}]+$")
-	// spelledText is a string given by the codes of its characters, which can spell what is looked for in the statement.
-	spelledText = regexp.MustCompile(`(?i)\b[xb]''`)
 	// plainNodes are the parts of a tree that name no table and hide nothing. ColumnsApplyTransformer is not one, as it does not say what it applies, and neither is Set, as a setting can hold a query.
 	plainNodes = strings.Fields(`SelectWithUnionQuery SelectIntersectExceptQuery SelectQuery ExpressionList Identifier Literal Asterisk QualifiedAsterisk
 		ColumnsRegexpMatcher ColumnsListMatcher QualifiedColumnsRegexpMatcher QualifiedColumnsListMatcher ColumnsTransformerList ColumnsExceptTransformer ColumnsReplaceTransformer ColumnsReplaceTransformer::Replacement
 		TablesInSelectQuery TablesInSelectQueryElement TableJoin ArrayJoin Subquery WithElement SampleRatio OrderByElement InterpolateElement WindowListElement WindowDefinition`)
 	// inFunctions compare with a list, a query or the rows of a table that is only named.
 	inFunctions = regexp.MustCompile(`^(?:global)?(?:not)?(?:null)?in(?:ignoreset)?$`)
+	// takesFunction are the functions an argument can hand another function by its name. To all others such a name is that of a column.
+	takesFunction = regexp.MustCompile(`^(?:array|map).`)
 	// readsByName are functions that read what an argument names.
 	readsByName = regexp.MustCompile(`^(?:dict|joinget|file$|hascolumnintable$|catboost|evalml|model|predictxgboost$|__)`)
 	// syntaxWords are what the tree calls a function and system.functions does not list, unless somebody made one of that name.
@@ -431,8 +431,6 @@ var (
 	// ownRows are the table functions that make their rows themselves or of a query that is in the tree.
 	// Their names tell capitals apart, and Numbers can be a view that takes parameters.
 	ownRows = []string{"numbers", "numbers_mt", "zeros", "zeros_mt", "generateSeries", "generate_series", "generateRandom", "values", "VALUES", "SQLStandardValues", "null", "view"}
-	// givenName is a name before AS and a bracket, which is how WITH names a query. Others stand there too, which does no harm.
-	givenName = regexp.MustCompile(`(?i)([\w$]+)\s*(?:\([^()]*\)\s*)?\bas\s+(?:(?:not\s+)?materialized\s*)?\(`)
 )
 
 const (
@@ -440,27 +438,67 @@ const (
 	maxDots      = 8
 )
 
-// readable reports whether a statement can be read from its tree, and gives its code without comments and strings. The tree has names and strings as they are, so none may look like the rest of a line.
-func readable(statement string) (code string, ok bool) {
-	code, whole := sqlText(statement, func(name string) bool { return readableName.MatchString(name) })
-	return code, whole && !strings.Contains(statement, "(alias ") && !strings.Contains(statement, "(children ") && !strings.Contains(statement, `\x`) &&
-		!spelledText.MatchString(code) && !strings.ContainsRune(code, otherCharacter)
+// readable reports whether a statement can be read from its tree, and gives its words. The tree has names and strings as they are, so none may look like the rest of a line. A string given by the codes of its characters can spell what is looked for here.
+func readable(statement string) (sqlWords, bool) {
+	words, err := syntax.read(statement)
+	if err != nil || strings.Contains(statement, "(alias") || strings.Contains(statement, "(children") || strings.Contains(statement, `\x`) {
+		return nil, false
+	}
+	for i, w := range words {
+		if w.kind == kindName && !readableName.MatchString(w.name(statement)) || w.kind == kindWord && !w.exact || w.kind == kindText && words.at(i-1).is("x", "b") && words[i-1].to == w.from {
+			return nil, false
+		}
+	}
+	return words, true
+}
+
+// name is a word of the statement as it is written there, without quotes.
+func (w sqlWord) name(statement string) string {
+	return strings.Trim(statement[w.from:w.to], "\"`“”")
+}
+
+// given counts the names before AS and a bracket, which is how WITH names a query. Others stand there too, which does no harm.
+func (words sqlWords) given(statement string) map[string]int {
+	names := map[string]int{}
+	for i := range words {
+		if !words[i].is("as") {
+			continue
+		}
+		next := i + 1
+		if words.at(next).is("not") {
+			next++
+		}
+		if words.at(next).is("materialized") {
+			next++
+		}
+		if !words.at(next).sign("(") {
+			continue
+		}
+		at := i - 1
+		if words.at(at).sign(")") {
+			for at--; at >= 0 && !words[at].sign("(") && !words[at].sign(")"); at-- {
+			}
+			at--
+		}
+		if w := words.at(at); w.kind == kindWord || w.kind == kindName {
+			names[w.name(statement)]++
+		}
+	}
+	return names
 }
 
 // namesIn takes the names of tables and functions out of a statement's syntax tree. It is false when some part is not known.
 func namesIn(lines []string, statement string) (statementNames, bool) {
 	names := statementNames{functions: map[string]bool{}, passed: map[string]bool{}}
-	code, known := readable(statement)
+	words, known := readable(statement)
 	root := parseSyntax(lines)
 	if root == nil || !known {
 		return names, false
 	}
-	queries := map[string]bool{}
-	given := givenName.FindAllStringSubmatch(code, -1)
-	for _, m := range given {
-		queries[m[1]] = true
+	given, withs := words.given(statement), 0
+	for _, times := range given {
+		withs -= times
 	}
-	withs := 0
 	// ofTables are the aliases of tables, ofValues those of values and queries, and ofNames those of anything else, such as another name, which after IN can be a table's
 	ofTables, ofValues, ofNames := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	from, in := map[string]bool{}, map[string]bool{}
@@ -524,7 +562,7 @@ func namesIn(lines []string, statement string) (statementNames, bool) {
 					case c.kind != "Identifier":
 					case compares && i == 1:
 						add(in, c.text)
-					default:
+					case takesFunction.MatchString(name):
 						names.passed[strings.ToLower(c.text)] = true
 					}
 				}
@@ -537,21 +575,19 @@ func namesIn(lines []string, statement string) (statementNames, bool) {
 		}
 	}
 	walk(root)
-	// sqlText writes a name that is no plain word as x
-	query := func(name string) bool { return queries[name] || !plainName.MatchString(name) && queries["x"] }
 	for name := range from {
-		names.tables = append(names.tables, tableName{name: name, given: query(name) || ofTables[name] || in[name] && ofValues[name]})
+		names.tables = append(names.tables, tableName{name: name, given: given[name] > 0 || ofTables[name] || in[name] && ofValues[name]})
 	}
 	for name := range in {
 		if ofNames[name] {
 			known = false
 		}
 		if !from[name] {
-			names.tables = append(names.tables, tableName{name: name, given: query(name) || ofTables[name] || ofValues[name]})
+			names.tables = append(names.tables, tableName{name: name, given: given[name] > 0 || ofTables[name] || ofValues[name]})
 		}
 	}
 	slices.SortFunc(names.tables, func(a, b tableName) int { return strings.Compare(a.name, b.name) })
-	return names, known && len(given) >= withs
+	return names, known && withs <= 0
 }
 
 // parseSyntax builds the tree from its lines, or gives nil when they do not add up to one.

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -146,175 +145,50 @@ func configHash(c *Config) string {
 // readKeywords are the statements that only read. Anything else is refused before a statement reaches ClickHouse, because PlanQuery must have no side effects.
 var readKeywords = map[string]bool{"select": true, "with": true}
 
-// sqlCode returns statement with every comment and string literal blanked out, so pattern matching never mistakes commented-out or quoted SQL for the real thing. The second return value is false when a comment or literal is never closed, which callers treat as a statement they cannot vouch for.
-func sqlCode(statement string) (string, bool) {
-	return sqlText(statement, func(string) bool { return true })
-}
-
-// otherCharacter is the blank that stands in sqlText's code for a character outside quotes that is no plain one.
-const otherCharacter = '\f'
-
-// afterNumber is what makes it hard to say where a number ends: a dollar sign, or an exponent without digits, which takes the first of two minus signs. Nobody needs to write either, so a statement with one is not read.
-var afterNumber = regexp.MustCompile(`^(?s:.\$|[eEpP][+-](?:\D|$))`)
-
-// sqlText is sqlCode with a say in which names in quotes it takes. One that is refused counts as never closed.
-func sqlText(statement string, takes func(name string) bool) (string, bool) {
-	var code strings.Builder
-	inName, inNumber := false, false
-	for i := 0; i < len(statement); i++ {
-		wasName, wasNumber := inName, inNumber
-		inName, inNumber = false, false
-		if wasNumber && afterNumber.MatchString(statement[i-1:]) {
-			return code.String(), false
-		}
-		switch {
-		case lineComment.MatchString(statement[i:]):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return code.String(), true
-			}
-			i += end
-			code.WriteByte(' ')
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := commentEnd(statement[i:])
-			if end < 0 {
-				return code.String(), false
-			}
-			i += end - 1
-			code.WriteByte(' ')
-		case statement[i] == '$' && !wasName && heredocTag.MatchString(statement[i:]):
-			tag := heredocTag.FindString(statement[i:])
-			end := strings.Index(statement[i+len(tag):], tag)
-			if end < 0 {
-				return code.String(), false
-			}
-			i += 2*len(tag) + end - 1
-			code.WriteString("''")
-		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
-			quote, start := statement[i], i+1
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\\' {
-					i++
-					continue
-				}
-				if statement[i] == quote {
-					if i+1 < len(statement) && statement[i+1] == quote {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return code.String(), false
-			}
-			name := statement[start:i]
-			switch {
-			case quote == '\'':
-				code.WriteString("''")
-			case strings.Contains(name, `\`), !takes(name):
-				// An escape can spell a function's name
-				return code.String(), false
-			default:
-				code.WriteString(quotedName(name))
-			}
-		case strings.HasPrefix(statement[i:], "‘"), strings.HasPrefix(statement[i:], "“"):
-			code.WriteByte(otherCharacter)
-			// Typographic quotes, three bytes each, that a word processor makes of plain ones
-			closing, text := "’", "''"
-			if strings.HasPrefix(statement[i:], "“") {
-				closing = "”"
-			}
-			end := strings.Index(statement[i:], closing)
-			if end < 0 {
-				return code.String(), false
-			}
-			if closing == "”" {
-				name := statement[i+3 : i+end]
-				if strings.Contains(name, `\`) || !takes(name) {
-					return code.String(), false
-				}
-				text = quotedName(name)
-			}
-			code.WriteString(text)
-			i += end + 2
-		case statement[i] == '\v' || statement[i] >= utf8.RuneSelf:
-			// No name goes on past these outside quotes, and most of them are blanks to ClickHouse
-			code.WriteByte(otherCharacter)
-		default:
-			if c := statement[i]; c == '$' || plainName.MatchString(statement[i:i+1]) {
-				inNumber = wasNumber || !wasName && c >= '0' && c <= '9'
-				inName = !inNumber
-			}
-			code.WriteByte(statement[i])
-		}
-	}
-	return code.String(), true
-}
-
-var (
-	// heredocTag opens a string that ends at the same tag, such as $$ or $body$.
-	heredocTag = regexp.MustCompile(`^\$\w*\$`)
-	plainName  = regexp.MustCompile(`^\w+$`)
-	// lineComment opens a comment that ends with its line.
-	lineComment = regexp.MustCompile(`^(?:--|//|#)`)
-)
-
-// quotedName is what sqlCode puts for a name in quotes. A function may be called by its name in quotes, so a plain one is kept.
-func quotedName(name string) string {
-	if plainName.MatchString(name) {
-		return " " + name + " "
-	}
-	return " x "
-}
-
-// commentEnd is where the block comment that s begins with ends, or -1. Comments nest in ClickHouse.
-func commentEnd(s string) int {
-	depth := 0
-	for i := 0; i+1 < len(s); i++ {
-		switch s[i : i+2] {
-		case "/*":
-			depth++
-			i++
-		case "*/":
-			i++
-			if depth--; depth == 0 {
-				return i + 1
-			}
-		}
-	}
-	return -1
-}
+// syntax is ClickHouse's. A typographic minus sign is refused, because whether two of them begin a comment depends on the server's version.
+var syntax = sqlSyntax{lineComments: []string{"--", "//", "#"}, nests: true, names: "\"`", texts: `'`, escapes: "'\"`", tags: true, curly: true, refused: []string{"−"}}
 
 // isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
 func isReadStatement(statement string) bool {
-	code, ok := sqlCode(statement)
-	if !ok {
-		return false
-	}
-	rest := strings.TrimLeft(code, " \t\r\n\f(")
-	end := strings.IndexFunc(rest, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-	})
-	if end < 0 {
-		end = len(rest)
-	}
-	return readKeywords[strings.ToLower(rest[:end])]
+	words, err := syntax.read(statement)
+	return err == nil && words.first().kind == kindWord && readKeywords[words.first().text]
 }
 
-// externalTableFunctionCall matches ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality. The last of it is file, the one of them that is no table function alone, handed by its name to a function such as arrayMap.
-var externalTableFunctionCall = regexp.MustCompile(`(?i)\b(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input)\s*\(|\b(?:array|map)\w*\s*\(\s*file\s*,`)
+// externalTableFunction matches the names of ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
+var externalTableFunction = regexp.MustCompile(`(?i)^(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input)$`)
 
-// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse. These are refused outright rather than merely marked incomplete.
+// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse, or hands file, the one of them that is no table function alone, to a function such as arrayMap by its name. These are refused outright rather than merely marked incomplete.
 func callsExternalTableFunction(statement string) bool {
-	code, ok := sqlCode(statement)
-	if !ok {
-		// An unresolved comment or literal might be hiding a call, so the check fails closed.
+	words, err := syntax.read(statement)
+	if err != nil {
+		// What cannot be read might be hiding a call
 		return true
 	}
-	return externalTableFunctionCall.MatchString(code)
+	if words.called(externalTableFunction.MatchString) {
+		return true
+	}
+	for i := range words {
+		if words[i].sign("(") && words.at(i-1).can(func(name string) bool { return len(name) > 5 && (strings.HasPrefix(name, "array") || strings.HasPrefix(name, "map")) }) && words.takesFile(i) {
+			return true
+		}
+	}
+	return false
+}
+
+// takesFile reports whether the first argument in the brackets that open at i is the name file. It may have brackets of its own or be given another name. With neither it is a function only when another argument follows.
+func (words sqlWords) takesFile(i int) bool {
+	inner := 0
+	for i++; words.at(i).sign("("); i++ {
+		inner++
+	}
+	if words.at(i).text != "file" {
+		return false
+	}
+	i++
+	if words.at(i).is("as") {
+		i += 2
+	}
+	return words.at(i).sign(",") || inner > 0 && words.at(i).sign(")")
 }
 
 // relationMRN reproduces the MRN discovery gives a table, so grants written against catalog assets bind on the query path too.
