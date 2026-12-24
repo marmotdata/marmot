@@ -128,3 +128,9 @@ func TestDeclaredValuesAreCleanedOfAddressesBeforeTheyAreCut(t *testing.T) {
 	d, _ := table.DeclaredOn("status")
 	assert.NotContains(t, sensitivity.NoAddress(d.Said(maxMeasured)), "customer.relations@")
 }
+
+// ClickHouse says in the type alone that a column may have no value, and its plugin sends no is_nullable.
+func TestADeclaredColumnOfClickHouseMayHaveNoValue(t *testing.T) {
+	table := Of([]string{"ClickHouse"}, declaring(map[string]any{"column_name": "status", "data_type": "Nullable(Enum8('a' = 1, 'b' = 2))"}), nil)
+	assert.Equal(t, []string{`status is declared to be one of "a", "b", or no value (NULL).`}, table.Lines("SELECT status FROM t", Room))
+}

@@ -85,6 +85,8 @@ func TestNoAllowedValueIsLeftOut(t *testing.T) {
 		{"a domain", "x", in + ".short", `true`, nil},
 		{"not enforced", "x", "text", "", nil},
 		{"two lists", "x", "text", `x IN ('a', 'b', 'c')) CHECK (x IN ('a', 'b')`, []string{"a", "b"}},
+		{"a value whose blanks a cast takes off", "x", "text", `x IN ('a '::bpchar, 'b')`, nil},
+		{"a value a cast rounds", "x", "integer", `x = 1.5::integer`, nil},
 		{"a date", "x", "date", `x IN ('2020-01-01')`, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

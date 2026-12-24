@@ -1,11 +1,16 @@
 package mcp
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 )
 
@@ -24,4 +29,24 @@ func TestWriteSchemaSaysWhatIsDeclaredOnce(t *testing.T) {
 	held := tablefacts.Of([]string{"MySQL"}, schema, nil).Without(func(c string) bool { return c == "status" })
 	writeSchema(&b, schema, nil, held)
 	assert.NotContains(t, b.String(), "open")
+}
+
+type noAnswer struct{}
+
+func (noAnswer) ListFieldAnnotations(context.Context, string) ([]assetdetail.FieldAnnotation, error) {
+	return nil, errors.New("no answer")
+}
+
+// When the marks cannot be read nobody knows which columns are held, so the card for Ask Marmot's model has no list, as it has no words.
+func TestNothingIsDeclaredToTheAssistantWhenTheMarksCannotBeRead(t *testing.T) {
+	a := orderLines()
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"text","allowed_values":["positive","negative"]}]`}
+	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
+	card := func() string {
+		return must(t)(tc.discoverData(origin.WithAssistant(context.Background()), nil, DiscoverDataInput{ID: a1}))
+	}
+	tc.marks = columnMarks{{Path: "outcome", PII: true}}
+	assert.NotContains(t, card(), "is declared to be", "marked")
+	tc.marks = noAnswer{}
+	assert.NotContains(t, card(), "is declared to be", "the marks cannot be read")
 }
