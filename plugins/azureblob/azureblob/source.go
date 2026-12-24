@@ -4,7 +4,9 @@ package azureblob
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
@@ -33,6 +35,9 @@ func Meta() pluginsdk.Meta {
 		},
 	}
 }
+
+// accountPattern is what a storage account may be called. A geo-redundant account's second copy is reached under its name with -secondary.
+var accountPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,63}$`)
 
 // Config for Azure Blob Storage plugin
 type Config struct {
@@ -108,6 +113,11 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
+	if config.ConnectionString == "" {
+		if _, err := config.endpoint(); err != nil {
+			return nil, err
+		}
+	}
 
 	s.config = config
 	return rawConfig, nil
@@ -151,14 +161,25 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}, nil
 }
 
+// endpoint is the address of the storage account, which only an endpoint setting can place elsewhere than at Azure.
+func (c *Config) endpoint() (string, error) {
+	if c.Endpoint != "" {
+		return c.Endpoint, nil
+	}
+	if !accountPattern.MatchString(c.AccountName) {
+		return "", errors.New("account_name must be the storage account's name, the first part of https://<account>.blob.core.windows.net")
+	}
+	return "https://" + c.AccountName + ".blob.core.windows.net/", nil
+}
+
 func (s *Source) createClient(ctx context.Context) (*azblob.Client, error) {
 	if s.config.ConnectionString != "" {
 		return azblob.NewClientFromConnectionString(s.config.ConnectionString, nil)
 	}
 
-	endpoint := s.config.Endpoint
-	if endpoint == "" {
-		endpoint = fmt.Sprintf("https://%s.blob.core.windows.net/", s.config.AccountName)
+	endpoint, err := s.config.endpoint()
+	if err != nil {
+		return nil, err
 	}
 
 	if creds := s.config.azureCredentials(); creds.Federated() {
