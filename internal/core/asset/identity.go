@@ -3,6 +3,7 @@ package asset
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -119,6 +120,8 @@ type ContributionFields struct {
 	LinksOff []ExternalLink `json:"links_off,omitempty"`
 	// SaidBefore is set when the writer says the same as the last time, apart from days and numbers, so that a tag missing since is one that people took off, also where an earlier release did not note it.
 	SaidBefore bool `json:"-"`
+	// SQLUnread is set when the writer could not read the asset's SQL, which is not the same as there being none. What it has on record stays.
+	SQLUnread bool `json:"-"`
 }
 
 // Contribution is one writer's latest word on an asset. Writer names the pipeline run owner, API principal or integration, and Role ranks it.
@@ -447,7 +450,14 @@ func (r *PostgresRepository) Aliases(ctx context.Context, assetID string) ([]str
 
 // ListContributions returns every writer's contribution to an asset.
 func (r *PostgresRepository) ListContributions(ctx context.Context, assetID string) ([]Contribution, error) {
-	rows, err := r.db.Query(ctx, `
+	return listContributions(ctx, r.db, assetID)
+}
+
+func listContributions(ctx context.Context, db interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}, assetID string,
+) ([]Contribution, error) {
+	rows, err := db.Query(ctx, `
 		SELECT asset_id, writer, role, fields, first_seen_at, last_seen_at, COALESCE(changed_at, first_seen_at), past
 		FROM asset_contributions WHERE asset_id = $1 ORDER BY writer`, assetID)
 	if err != nil {
@@ -482,9 +492,9 @@ const (
 	isSilent = `o.writer <> me.writer AND NOT o.past AND o.role = me.role AND o.role <> 'manual' AND o.last_seen_at < NOW() - INTERVAL '` + silentAfter + `' AND COALESCE(o.changed_at, o.first_seen_at) > COALESCE(me.changed_at, me.first_seen_at)`
 )
 
-// words is a contribution's fields as text without what a source measures: the days its facts were tested, numbers such as a row count, dates and the statistics dbt copies from the warehouse, and without its links and what is noted there about people.
+// words is a contribution's fields as text without what a source measures: the days its facts were tested, numbers such as a row count, dates and the statistics dbt copies from the warehouse, without its links and what is noted there about people, and without the SQL, which otherSQL compares.
 func words(fields string) string {
-	days := `regexp_replace((` + fields + ` - 'external_links' - 'tags_off' - 'links_off' - 'terms_off')::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
+	days := `regexp_replace((` + fields + ` - 'external_links' - 'tags_off' - 'links_off' - 'terms_off' - 'query' - 'query_language' - 'query_was')::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
 	return `regexp_replace(` + days + `, '([^\\]": )(-?[0-9][0-9.eE+-]*|"[0-9]{4}-[0-9]{2}-[0-9]{2}[0-9T:.,+ UTCZ-]*")|("stat_[^"]*": )"[^"]*"', '\1\3_', 'g')`
 }
 
@@ -507,32 +517,71 @@ func withoutTakenOff(sent, was, saidBefore string) string {
 			WHERE ` + list(was, "tags_off") + ` ? t OR ` + saidBefore + ` AND ` + was + ` ? 'tags' AND NOT ` + list(was, "tags") + ` ? t) AS tags) off)`
 }
 
-// UpsertContribution records a writer's latest word on an asset. It locks the asset first, as whatever changes several writers does, so a merge either moves the word or lets it fail with ErrNotFound.
+// sqlPart is, in SQL, the text and its language among the fields of a contribution o.
+const sqlPart = `jsonb_strip_nulls(jsonb_build_object('query', o.fields->'query', 'query_language', o.fields->'query_language'))`
+
+// shownSQL is, in SQL, the text an asset shows, where a source of the same rank as me has it on record, for a run of me that could not read the SQL and yet takes the lead.
+const shownSQL = `COALESCE((SELECT ` + sqlPart + ` FROM asset_contributions o JOIN assets a ON a.id = o.asset_id
+	WHERE o.asset_id = me.asset_id AND o.role = me.role AND NOT o.past AND COALESCE(me.fields->>'query', '') <> '' AND o.fields->>'query' = a.query LIMIT 1), '{}')`
+
+// lastSQL is, in SQL, a digest of the SQL in a contribution's fields or, once that is gone, of the last there was, and null when there never was any.
+func lastSQL(fields string) string {
+	return `(CASE WHEN COALESCE(` + fields + `->>'query', '') = '' THEN ` + fields + `->>'query_was'
+		ELSE encode(sha256(convert_to(COALESCE(` + fields + `->>'query_language', '') || E'\n' || (` + fields + `->>'query'), 'UTF8')), 'hex') END)`
+}
+
+// otherSQL is, in SQL, whether a source changed an asset's SQL. A change needs a before: SQL that appears means that Marmot has begun to read it, and SQL that goes mostly a lost permission, so neither gives a source the lead. SQL that comes back is compared with what it was.
+func otherSQL(was, now string) string {
+	return `COALESCE(` + lastSQL(was) + ` <> ` + lastSQL(now) + `, false)`
+}
+
+// notedSQL is, in SQL, the note of what a source's SQL was, for fields that have none any more. What people write needs none, as the latest of them counts anyway.
+func notedSQL(was, now string) string {
+	return `CASE WHEN me.role <> '` + RoleManual + `' AND COALESCE(` + now + `->>'query', '') = '' AND ` + lastSQL(was) + ` IS NOT NULL
+		THEN jsonb_build_object('query_was', ` + lastSQL(was) + `) ELSE '{}' END`
+}
+
+// UpsertContribution records a writer's latest word on an asset. It locks the asset first, as whatever changes several writers does, so a merge either moves the word or lets it fail with ErrNotFound. A writer that had SQL and has none any more takes it off the asset, unless another one has some.
 func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribution) error {
 	raw, err := json.Marshal(c.Fields)
 	if err != nil {
 		return fmt.Errorf("encoding contribution: %w", err)
 	}
-	tag, err := r.db.Exec(ctx, `
+	// What a run that could not read the SQL says is completed with the SQL the writer has on record.
+	said := `(EXCLUDED.fields || CASE WHEN $6 THEN jsonb_strip_nulls(jsonb_build_object('query', me.fields->'query', 'query_language', me.fields->'query_language')) ELSE '{}' END)`
+	now := withoutTakenOff(said, "me.fields", "$5")
+	leads := `(` + otherSQL("me.fields", said) + ` OR NOT ($5 OR ` + words("me.fields") + ` = ` + words(now) + `)
+				OR EXISTS (SELECT 1 FROM asset_contributions o WHERE o.asset_id = me.asset_id AND ` + isSilent + `))`
+	hadSQL := false
+	err = r.db.QueryRow(ctx, `
 		WITH held AS (SELECT id FROM assets WHERE id = $1 FOR NO KEY UPDATE),
 		me AS (SELECT $2::text AS writer),
 		replaced AS (DELETE FROM asset_contributions o USING held, me WHERE o.asset_id = held.id AND `+isReplaced+` RETURNING o.fields),
-		gone AS (UPDATE asset_contributions o SET past = true FROM held, me WHERE o.asset_id = held.id AND `+isGone+`)
+		gone AS (UPDATE asset_contributions o SET past = true FROM held, me WHERE o.asset_id = held.id AND `+isGone+`),
+		before AS (SELECT fields FROM asset_contributions WHERE asset_id = $1 AND writer = $2 UNION ALL SELECT fields FROM replaced)
 		INSERT INTO asset_contributions AS me (asset_id, writer, role, fields, changed_at)
-		SELECT id, $2, $3, `+withoutTakenOff("$4::jsonb", "COALESCE((SELECT fields FROM replaced LIMIT 1), '{}')", "false")+`, NOW() FROM held
+		SELECT id, $2, $3::text, `+withoutTakenOff("$4::jsonb", "COALESCE((SELECT fields FROM replaced LIMIT 1), '{}')", "false")+`
+			|| CASE WHEN $6 THEN COALESCE((
+				-- A new record leads, so where another of its rank has the text shown it takes that over and not the older one of the record it replaces.
+				SELECT `+sqlPart+` FROM asset_contributions o JOIN assets a ON a.id = o.asset_id
+				WHERE o.asset_id = $1 AND EXISTS (SELECT 1 FROM replaced r WHERE COALESCE(r.fields->>'query', '') <> '')
+					AND (o.role = $3::text AND NOT o.past AND o.fields->>'query' = a.query OR o.fields IN (SELECT fields FROM replaced) AND COALESCE(o.fields->>'query', '') <> '')
+				ORDER BY (o.fields->>'query' = a.query) IS TRUE DESC LIMIT 1), '{}') ELSE '{}' END, NOW() FROM held
 		ON CONFLICT (asset_id, writer) DO UPDATE SET role = EXCLUDED.role, last_seen_at = NOW(), past = false,
-			fields = `+withoutTakenOff("EXCLUDED.fields", "me.fields", "$5")+`,
-			changed_at = CASE WHEN ($5 OR `+words("me.fields")+` = `+words(withoutTakenOff("EXCLUDED.fields", "me.fields", "$5"))+`)
-				AND NOT EXISTS (SELECT 1 FROM asset_contributions o WHERE o.asset_id = me.asset_id AND `+isSilent+`)
-				THEN COALESCE(me.changed_at, me.first_seen_at) ELSE NOW() END`,
-		c.AssetID, c.Writer, c.Role, raw, c.Fields.SaidBefore)
+			fields = `+now+` || `+notedSQL("me.fields", said)+` || CASE WHEN $6 THEN CASE WHEN `+leads+` THEN `+shownSQL+` ELSE '{}' END ELSE '{}' END,
+			changed_at = CASE WHEN `+leads+` THEN clock_timestamp() ELSE COALESCE(me.changed_at, me.first_seen_at) END
+		RETURNING EXISTS (SELECT 1 FROM before WHERE COALESCE(fields->>'query', '') <> '')`,
+		c.AssetID, c.Writer, c.Role, raw, c.Fields.SaidBefore, c.Fields.SQLUnread).Scan(&hadSQL)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
+	if !hadSQL || c.Fields.SQLUnread || c.Fields.Query != nil && *c.Fields.Query != "" {
+		return nil
 	}
-	return nil
+	return r.SettleSQL(ctx, c.AssetID)
 }
 
 // ContributeTag adds a tag to those people put on an asset in Marmot, in one step so that tags added at once all stay.
@@ -650,6 +699,89 @@ func (r *PostgresRepository) TouchContribution(ctx context.Context, assetID, wri
 	return stands, nil
 }
 
+// StoreSQL changes the SQL a writer has on record for an asset, and with it the asset's own, in one step and without marking the asset as updated. It reports false when the writer had no contribution yet.
+func (r *PostgresRepository) StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error) {
+	found := false
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, assetID); err != nil {
+			return err
+		}
+		now := `jsonb_strip_nulls(jsonb_build_object('query', $3::text, 'query_language', $4::text))`
+		tag, err := tx.Exec(ctx, `
+			UPDATE asset_contributions me SET last_seen_at = NOW(),
+				changed_at = CASE WHEN `+otherSQL("fields", now)+` THEN clock_timestamp() ELSE changed_at END,
+				fields = (fields - 'query' - 'query_language' - 'query_was') || `+now+` || `+notedSQL("fields", now)+`
+			WHERE asset_id = $1 AND writer = $2`, assetID, writer, query, language)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		found = true
+		return settleSQL(ctx, tx, assetID)
+	})
+	if err != nil {
+		return false, fmt.Errorf("storing an asset's SQL: %w", err)
+	}
+	return found, nil
+}
+
+// SettleSQL gives an asset the SQL its writers have on record after one of them took its own off.
+func (r *PostgresRepository) SettleSQL(ctx context.Context, assetID string) error {
+	if err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, assetID); err != nil {
+			return err
+		}
+		return settleSQL(ctx, tx, assetID)
+	}); err != nil {
+		return fmt.Errorf("settling an asset's SQL: %w", err)
+	}
+	return nil
+}
+
+// settleSQL gives an asset the SQL its writers have on record, or none when none of them has any. Only what takes SQL off a record may call it, as an asset can have SQL that is on no record: runs used to drop it from there when they could not read it.
+func settleSQL(ctx context.Context, tx pgx.Tx, assetID string) error {
+	contribs, err := listContributions(ctx, tx, assetID)
+	if err != nil {
+		return err
+	}
+	merged := MergeContributions(contribs)
+	_, err = tx.Exec(ctx, `
+		UPDATE assets SET query = $2, query_language = $3
+		WHERE id = $1 AND (query, query_language) IS DISTINCT FROM ($2::text, $3::text)`, assetID, merged.Query, merged.QueryLanguage)
+	return err
+}
+
+// DigestSQL is what SQLOnRecord gives for a text and its language.
+func DigestSQL(query, language *string) string {
+	if query == nil || *query == "" {
+		return ""
+	}
+	said := ""
+	if language != nil {
+		said = *language
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(said+"\n"+*query)))
+}
+
+// SQLOnRecord gives a digest of the SQL a writer has on record for each of the assets it contributes to, empty where that has none.
+func (r *PostgresRepository) SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT asset_id, CASE WHEN COALESCE(fields->>'query', '') = '' THEN ''
+			ELSE encode(sha256(convert_to(COALESCE(fields->>'query_language', '') || E'\n' || (fields->>'query'), 'UTF8')), 'hex') END
+		FROM asset_contributions WHERE writer = $1 AND asset_id = ANY($2)`, writer, assetIDs)
+	if err != nil {
+		return nil, fmt.Errorf("reading the SQL on record: %w", err)
+	}
+	out := make(map[string]string, len(assetIDs))
+	var id, digest string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &digest}, func() error {
+		out[id] = digest
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading the SQL on record: %w", err)
+	}
+	return out, nil
+}
+
 // Withdrawal is what a writer's withdrawal does to an asset.
 type Withdrawal struct {
 	// Withdrawn is set when the writer had described the asset until now.
@@ -706,8 +838,9 @@ func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer strin
 		if locked.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		tags := "[]"
-		err = tx.QueryRow(ctx, `DELETE FROM asset_contributions WHERE asset_id = $1 AND writer = $2 RETURNING COALESCE(NULLIF(fields->'tags', 'null'), '[]')::text`, assetID, writer).Scan(&tags)
+		tags, hadSQL := "[]", false
+		err = tx.QueryRow(ctx, `DELETE FROM asset_contributions WHERE asset_id = $1 AND writer = $2
+			RETURNING COALESCE(NULLIF(fields->'tags', 'null'), '[]')::text, COALESCE(fields->>'query', '') <> ''`, assetID, writer).Scan(&tags, &hadSQL)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("withdrawing contribution: %w", err)
 		}
@@ -716,6 +849,9 @@ func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer strin
 			return fmt.Errorf("looking for other contributions: %w", err)
 		}
 		if !w.Alone {
+			if hadSQL {
+				return settleSQL(ctx, tx, assetID)
+			}
 			return nil
 		}
 		if err := tx.QueryRow(ctx, writtenByPeople, assetID, tags).Scan(&w.Written); err != nil {
@@ -1043,6 +1179,16 @@ func (s *service) TouchContribution(ctx context.Context, assetID, writer string)
 	return s.repo.TouchContribution(ctx, assetID, writer)
 }
 
+// StoreSQL changes the SQL a writer has on record for an asset without telling anybody, for SQL the source had all along and the catalog did not. It reports false when the writer had no contribution yet.
+func (s *service) StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error) {
+	return s.repo.StoreSQL(ctx, assetID, writer, query, language)
+}
+
+// SQLOnRecord gives the DigestSQL of the SQL a writer has on record for each of the assets it contributes to.
+func (s *service) SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error) {
+	return s.repo.SQLOnRecord(ctx, assetIDs, writer)
+}
+
 // Withdraw removes a writer's contribution. An asset nobody contributes to any more is deleted, unless people wrote on it: then it stays as its last writer left it. Otherwise it is rewritten from what is left.
 func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error) {
 	left, err := s.repo.Withdraw(ctx, assetID, writer, false)
@@ -1150,6 +1296,12 @@ func (s *service) recompute(ctx context.Context, assetID string, skipNotificatio
 		now, err := s.repo.ListContributions(ctx, assetID)
 		if err != nil {
 			return nil, err
+		}
+		// SQL that was taken off meanwhile may just have been written back. An asset only people write on keeps what its last source left.
+		if MergeContributions(contribs).Query != nil && MergeContributions(now).Query == nil && slices.ContainsFunc(now, func(c Contribution) bool { return !c.Edited() }) {
+			if err := s.repo.SettleSQL(ctx, assetID); err != nil {
+				return nil, err
+			}
 		}
 		// What they say is compared too, as two writes can carry the same time.
 		if try == maxRewrites || reflect.DeepEqual(contribs, now) {

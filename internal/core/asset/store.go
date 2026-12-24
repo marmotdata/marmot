@@ -44,7 +44,7 @@ type Repository interface {
 	GetMyAssets(ctx context.Context, userID string, teamIDs []string, limit, offset int) ([]*Asset, int, error)
 	Summary(ctx context.Context) (*AssetSummary, error)
 	Update(ctx context.Context, asset *Asset) error
-	UpdateKeepingWords(ctx context.Context, asset *Asset) error
+	UpdateKeepingWords(ctx context.Context, asset *Asset, sql bool) error
 	UpdateWords(ctx context.Context, asset *Asset) error
 	Delete(ctx context.Context, id string) error
 	DeleteByMRN(ctx context.Context, mrn string) error
@@ -85,6 +85,9 @@ type Repository interface {
 	ContributeTag(ctx context.Context, assetID, tag string) error
 	WithdrawTag(ctx context.Context, assetID, tag string) error
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
+	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
+	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
+	SettleSQL(ctx context.Context, assetID string) error
 	Withdraw(ctx context.Context, assetID, writer string, remove bool) (Withdrawal, error)
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	KeptByPeople(ctx context.Context, assetID string) (bool, error)
@@ -233,12 +236,12 @@ const confirmedOnly = "NOT (is_stub AND EXISTS (SELECT 1 FROM knowledge_entries 
 
 // Update also reads back whether the asset is a stub, which one nobody has confirmed stays.
 func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
-	return r.update(ctx, asset, true)
+	return r.update(ctx, asset, true, true)
 }
 
-// UpdateKeepingWords is Update without the description people wrote, which someone may have saved since the asset was read.
-func (r *PostgresRepository) UpdateKeepingWords(ctx context.Context, asset *Asset) error {
-	return r.update(ctx, asset, false)
+// UpdateKeepingWords is Update without the description people wrote, which someone may have saved since the asset was read. It writes the SQL only when sql is set, as a run may have stored another meanwhile.
+func (r *PostgresRepository) UpdateKeepingWords(ctx context.Context, asset *Asset, sql bool) error {
+	return r.update(ctx, asset, false, sql)
 }
 
 // UpdateWords writes only the description people wrote, as a source may have sent the rest since the asset was read.
@@ -253,7 +256,7 @@ func (r *PostgresRepository) UpdateWords(ctx context.Context, asset *Asset) erro
 	return nil
 }
 
-func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words bool) error {
+func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words, sql bool) error {
 	metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, err := marshalAssetFields(asset)
 	if err != nil {
 		return err
@@ -264,7 +267,7 @@ func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words boo
    	SET name = $1, description = $2, user_description = CASE WHEN $18 THEN $3 ELSE user_description END, metadata = $4, schema = $5,
    		tags = $6, updated_at = $7, sources = $8, environments = $9,
    		external_links = $10, providers = $11, mrn = $12,
-   		type = $13, query = $14, query_language = $15, is_stub = $16
+   		type = $13, query = CASE WHEN $19 THEN $14 ELSE query END, query_language = CASE WHEN $19 THEN $15 ELSE query_language END, is_stub = $16
    	WHERE id = $17
    	RETURNING is_stub, user_description`
 
@@ -272,7 +275,7 @@ func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words boo
 		asset.Name, asset.Description, asset.UserDescription, metadataJSON, asset.Schema,
 		asset.Tags, asset.UpdatedAt, sourcesJSON, environmentsJSON,
 		externalLinksJSON, asset.Providers, asset.MRN,
-		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID, words).Scan(&asset.IsStub, &asset.UserDescription)
+		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID, words, sql).Scan(&asset.IsStub, &asset.UserDescription)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound

@@ -486,7 +486,11 @@ func (s *service) takeOver(ctx context.Context, run *plugin.Run, kept *keptParts
 			if len(cp.SourceFields) > 0 {
 				hash = cp.SourceFields[0]
 			}
+			noted := notedSQL(&cp)
 			cp.SourceFields = []string{hash, baselineOwner}
+			if noted {
+				cp.SourceFields = append(cp.SourceFields, sqlNote)
+			}
 		} else if err := s.handOver(ctx, m, run); err != nil {
 			log.Error().Err(err).Str("asset_mrn", m).Msg("Failed to hand over an asset the run could not read")
 			continue

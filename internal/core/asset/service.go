@@ -260,6 +260,8 @@ type Service interface {
 	PutLinksBack(ctx context.Context, assetID string, urls []string) error
 	Contribute(ctx context.Context, assetID, writer, role string, fields ContributionFields, skipNotification bool) (*Asset, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
+	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
+	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
 	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	KeptByPeople(ctx context.Context, assetID string) (bool, error)
@@ -841,7 +843,9 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 	write := s.repo.Update
 	switch {
 	case input.UserDescription == nil:
-		write = s.repo.UpdateKeepingWords
+		write = func(ctx context.Context, asset *Asset) error {
+			return s.repo.UpdateKeepingWords(ctx, asset, input.Query != nil || input.QueryLanguage != nil)
+		}
 	case input.onlyWords():
 		write = s.repo.UpdateWords
 	}

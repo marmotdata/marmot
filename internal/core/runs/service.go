@@ -445,6 +445,21 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		return nil, err
 	}
 
+	unreadSQL, err := s.sqlNotRead(ctx, assets, identities, lineage)
+	if err != nil {
+		return nil, err
+	}
+	known := make([]string, 0, len(assets))
+	for _, id := range identities {
+		if id.existing != nil {
+			known = append(known, id.existing.ID)
+		}
+	}
+	onRecord, err := s.assetService.SQLOnRecord(ctx, known, writer)
+	if err != nil {
+		return nil, err
+	}
+
 	currentMRNs := make([]string, 0, len(assets))
 	for i, ast := range assets {
 		// Each one is written with its checkpoint or not at all, so that the next run knows of everything a run that was cut short wrote.
@@ -455,6 +470,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		id := identities[i]
 		assetMRN := id.mrn
 		assetHash := s.hashAsset(ast)
+		inBaseline := false
 		assetError := id.err
 		status, newDays := StatusCreated, false
 		existingAsset := id.existing
@@ -462,6 +478,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if assetError != "" {
 			status = StatusFailed
 		} else if checkpoint, exists := assetCheckpoints[assetMRN]; exists && checkpoint.Operation != StatusDeleted && existingAsset != nil {
+			inBaseline = true
 			status = StatusUpdated
 			if len(checkpoint.SourceFields) > 0 {
 				before, _, _ := strings.Cut(checkpoint.SourceFields[0], daysAfter)
@@ -500,6 +517,23 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			assetID = existingAsset.ID
 		}
 		fields := contributionFields(ast)
+		sql, err := s.placeSQL(ctx, sqlOfRun{
+			asset: existingAsset, writer: writer, fields: &fields, status: &status,
+			unread: unreadSQL[i], inBaseline: inBaseline, noted: notedSQL(assetCheckpoints[assetMRN]), onRecord: onRecord,
+			earlier: func() string {
+				if inheritedBaseline {
+					return legacyWriter
+				}
+				if owner := heldFor(assetCheckpoints[assetMRN]); owner != "" {
+					return WriterKey(pipelineName, sourceName, owner)
+				}
+				return ""
+			}(),
+		})
+		if err != nil {
+			log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to store the asset's SQL")
+			assetError, status = "failed to store the asset's SQL", StatusFailed
+		}
 
 		switch status {
 		case StatusUnchanged:
@@ -572,6 +606,16 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
+		// A run that could not read the SQL has not stored it, so the first that reads it is still the first.
+		sqlNoted := !unreadSQL[i] || notedSQL(assetCheckpoints[assetMRN])
+		if sql != nil && status != StatusFailed {
+			if stored, err := s.assetService.StoreSQL(ctx, assetID, writer, sql.query, sql.language); err != nil || !stored {
+				log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to store the asset's SQL")
+				// The next run tries again, as quietly.
+				sqlNoted = false
+			}
+		}
+
 		// An asset is no longer an earlier owner's when that owner can't come back, as the runs from before runs had owners, or when it is in this owner's zone and this is the owner's first run or the first that reads it. Otherwise the same person's other runs may read another system that shares it, so theirs stays with them.
 		earlierWriter := ""
 		if inheritedBaseline && baselineOwner == "" {
@@ -629,7 +673,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 
 		if status != StatusFailed && status != StatusSkipped {
-			if err := s.addCheckpoint(ctx, run, "asset", assetMRN, result.Status, []string{assetHash}); err != nil {
+			if err := s.addCheckpoint(ctx, run, "asset", assetMRN, result.Status, sourceFieldsOf(assetHash, sqlNoted)); err != nil {
 				log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", assetMRN).Msg("Failed to add checkpoint")
 			}
 		}
