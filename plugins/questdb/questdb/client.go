@@ -18,6 +18,9 @@ import (
 // whole discovery budget.
 const queryTimeout = 30 * time.Second
 
+// connectTimeout is how long one connection may take to be made. Tests shorten it.
+var connectTimeout = 15 * time.Second
+
 func (s *Source) initConnection(ctx context.Context) error {
 	s.closeConnection()
 
@@ -44,7 +47,7 @@ func (s *Source) initConnection(ctx context.Context) error {
 	config.MaxConnLifetime = 2 * time.Minute
 	config.MaxConnIdleTime = 30 * time.Second
 	// Closing the pool waits for a connection that is still being made, which knows nothing of the context.
-	config.ConnConfig.ConnectTimeout = 15 * time.Second
+	config.ConnConfig.ConnectTimeout = connectTimeout
 
 	// QuestDB does not announce standard_conforming_strings, which pgx's
 	// simple protocol insists on, so queries go over the extended protocol

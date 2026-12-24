@@ -11,8 +11,8 @@ import (
 
 const systemDatabase = "system"
 
-// connectTimeout is how long a server may take to answer the first time, which the driver itself does not limit.
-const connectTimeout = 15 * time.Second
+// connectTimeout is how long a server may take to answer the first time, which the driver itself does not limit. Tests shorten it.
+var connectTimeout = 15 * time.Second
 
 // conn is everything the plugin asks of a Neo4j server. Discovery, queries and tools take it rather than the driver, so tests replay recorded rows without a server.
 type conn interface {

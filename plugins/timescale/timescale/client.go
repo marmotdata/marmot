@@ -111,6 +111,9 @@ func (o object) metadata() map[string]interface{} {
 	return metadata
 }
 
+// connectTimeout is how long one connection may take to be made. Tests shorten it.
+var connectTimeout = 15 * time.Second
+
 func (s *Source) connect(ctx context.Context, database string) error {
 	s.disconnect()
 
@@ -137,7 +140,7 @@ func (s *Source) connect(ctx context.Context, database string) error {
 	config.MaxConnLifetime = 2 * time.Minute
 	config.MaxConnIdleTime = 30 * time.Second
 	// Closing the pool waits for a connection that is still being made, which knows nothing of the context.
-	config.ConnConfig.ConnectTimeout = 15 * time.Second
+	config.ConnConfig.ConnectTimeout = connectTimeout
 
 	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	config.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
