@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -41,6 +42,8 @@ func Meta() pluginsdk.Meta {
 				"DBT source-specific metadata fields"),
 			pluginsdk.AssetSchemaOf(DBTSeedFields{}, "Seed",
 				"DBT seed-specific metadata fields"),
+			pluginsdk.AssetSchemaOf(DBTTableFields{}, "Table",
+				"What the project's tests, metrics, exposures and owners say of a warehouse table"),
 			pluginsdk.AssetSchemaOf(DBTColumnFields{}, "Column",
 				"DBT column-specific metadata fields"),
 			pluginsdk.AssetSchemaOf(DBTConfigFields{}, "Config",
@@ -70,6 +73,7 @@ type Config struct {
 
 	DiscoverModels  bool `json:"discover_models" group:"Discovery" description:"Discover DBT models" default:"true"`
 	DiscoverSources bool `json:"discover_sources" group:"Discovery" description:"Discover DBT sources" default:"true"`
+	IncludeFacts    bool `json:"include_facts" group:"Discovery" label:"Facts about tables" description:"Add what the project's tests, metrics, exposures and owners say of each table: its unique columns, what they join to, the values they accept, who uses the table and who owns it" default:"true"`
 	DiscoverTests   bool `json:"discover_tests" group:"Discovery" description:"Discover DBT tests" default:"false"`
 }
 
@@ -85,15 +89,17 @@ tags:
 
 // DBT artifact structures
 type DBTManifest struct {
-	Metadata     ManifestMetadata        `json:"metadata"`
-	Nodes        map[string]ManifestNode `json:"nodes"`
-	Sources      map[string]ManifestNode `json:"sources"`
-	Macros       map[string]interface{}  `json:"macros"`
-	ChildMap     map[string][]string     `json:"child_map"`
-	ParentMap    map[string][]string     `json:"parent_map"`
-	Exposures    map[string]interface{}  `json:"exposures"`
-	Metrics      map[string]interface{}  `json:"metrics"`
-	Dependencies map[string]interface{}  `json:"dependencies"`
+	Metadata       ManifestMetadata           `json:"metadata"`
+	Nodes          map[string]ManifestNode    `json:"nodes"`
+	Sources        map[string]ManifestNode    `json:"sources"`
+	Macros         map[string]interface{}     `json:"macros"`
+	ChildMap       map[string][]string        `json:"child_map"`
+	ParentMap      map[string][]string        `json:"parent_map"`
+	Exposures      map[string]json.RawMessage `json:"exposures"`
+	Metrics        map[string]json.RawMessage `json:"metrics"`
+	SemanticModels map[string]json.RawMessage `json:"semantic_models"`
+	Groups         map[string]json.RawMessage `json:"groups"`
+	Dependencies   map[string]interface{}     `json:"dependencies"`
 }
 
 type ManifestMetadata struct {
@@ -126,6 +132,27 @@ type ManifestNode struct {
 	RawSQL       string                 `json:"raw_sql"`
 	RawCode      string                 `json:"raw_code"`
 	Materialized string                 `json:"materialized"`
+	Group        string                 `json:"group"`
+
+	// SourceName and SourceMeta are what a source table's own source is called and says.
+	SourceName string                 `json:"source_name"`
+	SourceMeta map[string]interface{} `json:"source_meta"`
+
+	// Version and LatestVersion are a number or text, on versioned models only.
+	Version       interface{} `json:"version"`
+	LatestVersion interface{} `json:"latest_version"`
+
+	// TestMetadata is set on generic tests, AttachedNode on those of a model and ColumnName on those of a column.
+	TestMetadata *TestMetadata `json:"test_metadata"`
+	AttachedNode string        `json:"attached_node"`
+	ColumnName   string        `json:"column_name"`
+}
+
+// TestMetadata names a generic test and its arguments.
+type TestMetadata struct {
+	Name      string                 `json:"name"`
+	Namespace string                 `json:"namespace"`
+	Kwargs    map[string]interface{} `json:"kwargs"`
 }
 
 type NodeColumn struct {
@@ -204,6 +231,13 @@ type RunResult struct {
 	Failures        int                    `json:"failures"`
 	AdapterResponse map[string]interface{} `json:"adapter_response"`
 	Thread          string                 `json:"thread_id"`
+	Timing          []RunTiming            `json:"timing"`
+}
+
+// RunTiming is when a step of a result ended.
+type RunTiming struct {
+	Name        string `json:"name"`
+	CompletedAt string `json:"completed_at"`
 }
 
 type Source struct {
@@ -211,6 +245,14 @@ type Source struct {
 	manifest   *DBTManifest
 	catalog    *DBTCatalog
 	runResults *DBTRunResults
+
+	// testResults are the results in run_results.json by node, read for facts also when include_run_results is off, and testsAt is when the file was written.
+	testResults map[string]RunResult
+	testsAt     time.Time
+
+	metrics        map[string]metric
+	semanticModels map[string]semanticModel
+	columnNames    map[string]map[string]string
 }
 
 // parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime; Validate and Discover both go through it.
@@ -229,6 +271,7 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 		"include_catalog":  &config.IncludeCatalog,
 		"discover_models":  &config.DiscoverModels,
 		"discover_sources": &config.DiscoverSources,
+		"include_facts":    &config.IncludeFacts,
 	} {
 		if _, ok := rawConfig[key]; !ok {
 			*field = true
@@ -295,6 +338,12 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}
 
 	assets = onePerTable(assets)
+	if config.IncludeFacts && s.manifest != nil {
+		facts := s.facts()
+		for _, a := range assets {
+			maps.Copy(a.Metadata, facts[*a.MRN])
+		}
+	}
 
 	log.Info().
 		Int("assets", len(assets)).
@@ -308,6 +357,8 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 }
 
 func (s *Source) loadArtifacts(ctx context.Context) error {
+	*s = Source{config: s.config}
+
 	// Load manifest.json
 	if s.config.IncludeManifest {
 		manifestData, err := s.readArtifact(ctx, "manifest.json")
@@ -340,16 +391,25 @@ func (s *Source) loadArtifacts(ctx context.Context) error {
 	}
 
 	// Load run_results.json
-	if s.config.IncludeRunResults {
+	if s.config.IncludeRunResults || s.config.IncludeFacts {
 		runResultsData, err := s.readArtifact(ctx, "run_results.json")
 		if err != nil {
-			log.Warn().Err(err).Msg("Failed to read run_results.json, continuing without it")
+			if s.config.IncludeRunResults || !errors.Is(err, os.ErrNotExist) {
+				log.Warn().Err(err).Msg("Failed to read run_results.json, continuing without it")
+			}
 		} else {
 			var runResults DBTRunResults
 			if err := json.Unmarshal(runResultsData, &runResults); err != nil {
 				log.Warn().Err(err).Msg("Failed to parse run_results.json")
 			} else {
-				s.runResults = &runResults
+				if s.config.IncludeRunResults {
+					s.runResults = &runResults
+				}
+				s.testsAt = runResults.Metadata.GeneratedAt
+				s.testResults = make(map[string]RunResult, len(runResults.Results))
+				for _, result := range runResults.Results {
+					s.testResults[result.UniqueID] = result
+				}
 				log.Debug().Int("results", len(runResults.Results)).Msg("Loaded run_results.json")
 			}
 		}

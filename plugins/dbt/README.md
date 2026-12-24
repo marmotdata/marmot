@@ -16,10 +16,34 @@ dbt docs generate
 
 With run results turned on, `run_results.json` (written by `dbt run`, `dbt test` or `dbt build`) adds each node's last run status, time and failures.
 
+## What the project says of each table
+
+The plugin adds what people wrote in the project to the warehouse table it is about, so agents and people find it beside the table's columns:
+
+| In dbt | In the table's metadata |
+|---|---|
+| `unique` with `not_null`, and `dbt_utils.unique_combination_of_columns` | The columns that have one row for each value |
+| `relationships` | What a column joins to |
+| `accepted_values` | The values a column holds, for lists of up to 50 values of at most 40 characters |
+| Metrics and semantic models | Each metric's name, how it is worked out and its description |
+| Exposures | Who uses the table: the dashboard or application and its owner |
+| `meta.owner` or `meta.owners`, else the owner of the node's group | Who owns the table |
+
+A test that failed, is disabled or has a `where` that leaves out filled rows adds nothing. A `relationships` test that runs from a key to the column pointing at it is left out too.
+
+The plugin reads test results from `run_results.json` when the file is there, and keeps the day each test last passed. Without a result, a test counts as what its author holds true, unless its severity is `warn` or it allows some failures. `dbt docs generate` and `dbt compile` replace `run_results.json` with results that say nothing about the tests. To keep the results, generate the catalog without compiling again:
+
+```sh
+dbt build
+dbt docs generate --no-compile
+```
+
+Foreign keys that the warehouse declares take the place of those from dbt on the same table. Turn off **Facts about tables** (`include_facts`) to leave all of this out.
+
 ## Naming
 
 A model is named by the database and schema it is built into and its own name, for example `mrn://asset/model/dbt/analytics.marts.orders`. Set `zone` to tell two dbt projects apart.
 
 The warehouse tables dbt reads or builds belong to the warehouse's own plugin, so they use its name: `<database>.<schema>.<table>`, or `<schema>.<table>` for MySQL, ClickHouse, SingleStore, Spark and Glue. A source is named by its `identifier` where it has one. A source that is a view needs `catalog.json` to be filed as a view. Set `target_zone` to the Marmot zone of that warehouse, for example `prod-snowflake`, so those tables merge with the ones the warehouse plugin catalogues.
 
-On Databricks, the tables are filed under Databricks and not under Unity Catalog, so they stay apart from those the Databricks and Unity Catalog plugins catalogue. Snapshots are not catalogued.
+On Databricks, the tables are filed under Databricks and not under Unity Catalog, so they stay apart from those the Databricks and Unity Catalog plugins catalogue. Snapshots are not catalogued, so tests on them add nothing.

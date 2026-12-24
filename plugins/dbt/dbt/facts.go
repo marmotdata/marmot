@@ -1,0 +1,617 @@
+package dbt
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/rs/zerolog/log"
+)
+
+// Bounds on what one table's metadata lists, past what a person would write down for one.
+const (
+	maxListed      = 50
+	maxValueLength = 40
+	maxLineLength  = 300
+)
+
+// uniqueKey is a set of columns dbt tests to hold one row for each value. Tested is the day the test last passed, and empty when no result says it ran.
+type uniqueKey struct {
+	Columns []string `json:"columns"`
+	Source  string   `json:"source"`
+	Tested  string   `json:"tested,omitempty"`
+}
+
+// foreignKey is a relationships test in the shape every plugin that reads foreign keys uses, so what reads those reads this.
+type foreignKey struct {
+	Name              string   `json:"name"`
+	Columns           []string `json:"columns"`
+	ReferencedTable   string   `json:"referenced_table"`
+	ReferencedColumns []string `json:"referenced_columns"`
+	Source            string   `json:"source"`
+	Tested            string   `json:"tested,omitempty"`
+}
+
+// acceptedValues is the list a column's accepted_values test allows. An empty value passes that test, so the list does not say the column is always filled.
+type acceptedValues struct {
+	Column string `json:"column"`
+	Values []any  `json:"values"`
+	Source string `json:"source"`
+	Tested string `json:"tested,omitempty"`
+}
+
+// factSource is what each fact names as its source.
+const factSource = "dbt"
+
+// tableFacts gathers what a project says of one warehouse table.
+type tableFacts struct {
+	// unique and filled hold the day each column's unique and not_null test last passed.
+	unique, filled map[string]string
+	keys           []uniqueKey
+	references     []reference
+	values         []acceptedValues
+	metrics        []string
+	usedBy         []string
+	owners         []string
+	ownersFrom     string
+}
+
+// reference is a foreignKey with the table and column it points to by MRN, to tell its direction once every test is read.
+type reference struct {
+	foreignKey
+	table string
+}
+
+// facts is what the project's tests, metrics, exposures and owners say of each warehouse table, as metadata by the table's MRN.
+func (s *Source) facts() map[string]map[string]any {
+	tables := map[string]*tableFacts{}
+	at := func(mrn string) *tableFacts {
+		if tables[mrn] == nil {
+			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}}
+		}
+		return tables[mrn]
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
+		if node := s.manifest.Nodes[id]; node.ResourceType == "test" && node.TestMetadata != nil {
+			s.readTest(node, at)
+		}
+	}
+	s.readOwners(at)
+	s.readMetrics(at)
+	s.readExposures(at)
+
+	out := make(map[string]map[string]any, len(tables))
+	for mrn, t := range tables {
+		out[mrn] = t.metadata(tables)
+	}
+	return out
+}
+
+// readTest adds what one generic test says of its table. A test that fails, is switched off or looks at only some of the rows says nothing.
+func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts) {
+	kind, args := test.TestMetadata.Name, test.TestMetadata.Kwargs
+	switch namespace := test.TestMetadata.Namespace; {
+	case namespace == "" || namespace == "dbt":
+	case namespace == "dbt_utils" && kind == "unique_combination_of_columns":
+	default:
+		return
+	}
+	own := s.testedNode(test)
+	mrn, ok := s.tableMRN(own)
+	if !ok {
+		return
+	}
+	tested, ok := s.standing(test)
+	if !ok {
+		return
+	}
+	named, _ := args["column_name"].(string)
+	column, known := s.column(own, cmp.Or(test.ColumnName, named))
+	if !wholeTable(test, column) {
+		return
+	}
+
+	switch kind {
+	case "unique_combination_of_columns":
+		names, _ := args["combination_of_columns"].([]any)
+		var columns []string
+		for _, n := range names {
+			name, _ := n.(string)
+			c, ok := s.column(own, name)
+			if !ok {
+				return
+			}
+			columns = append(columns, c)
+		}
+		if len(columns) > 0 {
+			at(mrn).keys = append(at(mrn).keys, uniqueKey{Columns: columns, Source: factSource, Tested: tested})
+		}
+	case "unique":
+		if known {
+			at(mrn).unique[column] = max(tested, at(mrn).unique[column])
+		}
+	case "not_null":
+		if known {
+			at(mrn).filled[column] = max(tested, at(mrn).filled[column])
+		}
+	case "accepted_values":
+		if values, ok := shortValues(args["values"]); ok && known {
+			at(mrn).values = append(at(mrn).values, acceptedValues{Column: column, Values: values, Source: factSource, Tested: tested})
+		}
+	case "relationships":
+		to, _ := args["to"].(string)
+		field, _ := args["field"].(string)
+		target := s.pointedTo(test, own, to)
+		targetMRN, _ := s.tableMRN(target)
+		other, ok := s.column(target, field)
+		if target == "" || !known || !ok || s.isEphemeral(target) || own == target && column == other {
+			return
+		}
+		at(mrn).references = append(at(mrn).references, reference{table: targetMRN, foreignKey: foreignKey{
+			Name: test.Name, Columns: []string{column}, ReferencedTable: s.relationName(target, own), ReferencedColumns: []string{other}, Source: factSource, Tested: tested,
+		}})
+	}
+}
+
+// metadata is the facts in the form an asset carries them.
+func (t *tableFacts) metadata(tables map[string]*tableFacts) map[string]any {
+	out := map[string]any{}
+
+	keys := t.keys
+	for _, c := range slices.Sorted(maps.Keys(t.unique)) {
+		// A unique test passes over empty values, so only a column that is never empty has one row for each.
+		if filled, ok := t.filled[c]; ok {
+			keys = append(keys, uniqueKey{Columns: []string{c}, Source: factSource, Tested: earlier(t.unique[c], filled)})
+		}
+	}
+	keys = distinct(keys, func(k uniqueKey) string {
+		return strings.Join(slices.Sorted(slices.Values(k.Columns)), "\x00")
+	})
+	slices.SortStableFunc(keys, func(a, b uniqueKey) int { return cmp.Compare(len(a.Columns), len(b.Columns)) })
+	if len(keys) > 0 {
+		// Never primary_key, which the warehouse alone can declare: readers would say the warehouse enforces it, or doubt its own key where the two differ.
+		out["unique_keys"] = keys[:min(len(keys), maxListed)]
+	}
+
+	var references []foreignKey
+	for _, r := range t.references {
+		// A test that every customer has an order runs from the key to the column that points to it, which is no reference of the customers.
+		if _, unique := t.unique[r.Columns[0]]; unique {
+			target := tables[r.table]
+			if target == nil {
+				continue
+			}
+			if _, unique := target.unique[r.ReferencedColumns[0]]; !unique {
+				continue
+			}
+		}
+		references = append(references, r.foreignKey)
+	}
+	references = distinct(references, func(k foreignKey) string {
+		return k.Columns[0] + "\x00" + k.ReferencedTable + "\x00" + k.ReferencedColumns[0]
+	})
+	if len(references) > maxListed {
+		out["foreign_key_count"] = len(references)
+		references = references[:maxListed]
+	}
+	if len(references) > 0 {
+		out["foreign_keys"] = references
+	}
+
+	if len(t.values) > 0 {
+		slices.SortStableFunc(t.values, func(a, b acceptedValues) int { return strings.Compare(a.Column, b.Column) })
+		out["accepted_values"] = t.values[:min(len(t.values), maxListed)]
+	}
+	// These two are text and not lists, since readers of an asset show a long text whole and cut a long list.
+	if len(t.metrics) > 0 {
+		out["dbt_metrics"] = strings.Join(t.metrics[:min(len(t.metrics), maxListed)], "\n")
+	}
+	if len(t.usedBy) > 0 {
+		out["used_by"] = strings.Join(t.usedBy[:min(len(t.usedBy), maxListed)], "\n")
+	}
+	if len(t.owners) > 0 {
+		out["owners"], out["owners_from"] = t.owners, t.ownersFrom
+	}
+	return out
+}
+
+// earlier is the earlier of two days, or none when either is unknown.
+func earlier(a, b string) string {
+	if a == "" || b == "" {
+		return ""
+	}
+	return min(a, b)
+}
+
+// distinct keeps the first item of each key.
+func distinct[T any](items []T, key func(T) string) []T {
+	seen := map[string]bool{}
+	var out []T
+	for _, item := range items {
+		if k := key(item); !seen[k] {
+			seen[k] = true
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// standing is the day a test last passed and whether it may be believed. One without a result is believed as something its author holds true, unless it is set only to warn or to allow some failures.
+func (s *Source) standing(test ManifestNode) (day string, ok bool) {
+	if enabled, said := test.Config["enabled"].(bool); said && !enabled {
+		return "", false
+	}
+	if result, ran := s.testResults[test.UniqueID]; ran {
+		switch strings.ToLower(result.Status) {
+		case "pass":
+			return s.testDay(result), result.Failures == 0
+		case "success", "skipped", "no-op":
+			// dbt docs generate and dbt compile write success for every test and run none.
+		default:
+			return "", false
+		}
+	}
+	severity, _ := test.Config["severity"].(string)
+	for _, threshold := range []string{"warn_if", "error_if"} {
+		if limit, _ := test.Config[threshold].(string); limit != "" && strings.ReplaceAll(limit, " ", "") != "!=0" {
+			return "", false
+		}
+	}
+	return "", !strings.EqualFold(severity, "warn")
+}
+
+// testDay is the day a test's result is of.
+func (s *Source) testDay(result RunResult) string {
+	for _, t := range slices.Backward(result.Timing) {
+		if day, _, ok := strings.Cut(t.CompletedAt, "T"); ok {
+			return day
+		}
+	}
+	if at := s.testsAt; !at.IsZero() {
+		return at.UTC().Format("2006-01-02")
+	}
+	return ""
+}
+
+// wholeTable reports whether a test looks at every row that has a value in its column. One narrowed by where may hold for those rows alone.
+func wholeTable(test ManifestNode, column string) bool {
+	where, _ := test.Config["where"].(string)
+	words := strings.Fields(strings.ToLower(where))
+	return len(words) == 0 || column != "" && len(words) == 4 && strings.Trim(words[0], "\"`[]") == strings.ToLower(column) && slices.Equal(words[1:], []string{"is", "not", "null"})
+}
+
+// shortValues is a list of values that names categories, or false when it is no list or too long to be one.
+func shortValues(v any) ([]any, bool) {
+	values, ok := v.([]any)
+	if !ok || len(values) == 0 || len(values) > maxListed {
+		return nil, false
+	}
+	for _, value := range values {
+		switch x := value.(type) {
+		case string:
+			if utf8.RuneCountInString(x) > maxValueLength || strings.Contains(x, "{{") {
+				return nil, false
+			}
+		case float64, bool:
+		default:
+			return nil, false
+		}
+	}
+	return values, true
+}
+
+var (
+	refCall     = regexp.MustCompile(`\b(ref|source)\s*\(([^)]*)\)`)
+	quotedArg   = regexp.MustCompile(`(?:^|,)\s*(?:'([^']*)'|"([^"]*)")`)
+	versionArg  = regexp.MustCompile(`\b(?:v|version)\s*=\s*['"]?([\w.-]+)`)
+	plainColumn = regexp.MustCompile(`^[\pL_][\pL\pN_$]*$`)
+)
+
+// testedNode is the node a generic test is written on. Manifests name it for a model, and for a source only in the test's model argument.
+func (s *Source) testedNode(test ManifestNode) string {
+	if _, ok := s.lookupNode(test.AttachedNode); ok {
+		return test.AttachedNode
+	}
+	if model, _ := test.TestMetadata.Kwargs["model"].(string); model != "" {
+		if id := s.resolveRef(model, test.DependsOn.Nodes); id != "" {
+			return id
+		}
+	}
+	if len(test.DependsOn.Nodes) == 1 {
+		return test.DependsOn.Nodes[0]
+	}
+	return ""
+}
+
+// pointedTo is the node a relationships test points to, or empty when it can't be told.
+func (s *Source) pointedTo(test ManifestNode, own, to string) string {
+	if id := s.resolveRef(to, test.DependsOn.Nodes); id != "" || refCall.MatchString(to) {
+		return id
+	}
+	// A target written as a variable or a macro call is still the only other table the test reads.
+	if others := slices.DeleteFunc(slices.Clone(test.DependsOn.Nodes), func(id string) bool { return id == own }); len(others) == 1 && len(test.DependsOn.Nodes) == 2 {
+		return others[0]
+	}
+	return ""
+}
+
+// resolveRef finds which of the nodes a ref or source call names, or empty when none or several could be meant.
+func (s *Source) resolveRef(call string, among []string) string {
+	m := refCall.FindStringSubmatch(call)
+	if m == nil {
+		return ""
+	}
+	var args []string
+	for _, a := range quotedArg.FindAllStringSubmatch(m[2], -1) {
+		args = append(args, cmp.Or(a[1], a[2]))
+	}
+	if len(args) == 0 || m[1] == "source" && len(args) != 2 {
+		return ""
+	}
+	version := ""
+	if v := versionArg.FindStringSubmatch(m[2]); v != nil {
+		version = v[1]
+	}
+	var found, latest []string
+	for _, id := range among {
+		node, ok := s.lookupNode(id)
+		name := args[len(args)-1]
+		if !ok || node.Name != name {
+			continue
+		}
+		if m[1] == "source" {
+			if node.SourceName == args[0] {
+				found = append(found, id)
+			}
+			continue
+		}
+		if node.ResourceType == "source" || len(args) == 2 && node.PackageName != args[0] || version != "" && fmt.Sprint(node.Version) != version {
+			continue
+		}
+		found = append(found, id)
+		if node.Version != nil && fmt.Sprint(node.Version) == fmt.Sprint(node.LatestVersion) {
+			latest = append(latest, id)
+		}
+	}
+	switch {
+	case len(found) == 1:
+		return found[0]
+	case len(latest) == 1:
+		return latest[0]
+	}
+	return ""
+}
+
+// column is a column of a node as the warehouse spells it, or false when the name is an expression or the built table does not have it.
+func (s *Source) column(id, name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	quoted := false
+	for _, q := range []string{`""`, "``", "[]"} {
+		if len(name) > 2 && name[0] == q[0] && name[len(name)-1] == q[1] {
+			name, quoted = name[1:len(name)-1], true
+			break
+		}
+	}
+	if name == "" || strings.ContainsAny(name, "\"`") {
+		return "", false
+	}
+	if columns := s.builtColumns(id); len(columns) > 0 {
+		built, ok := columns[strings.ToLower(name)]
+		return built, ok
+	}
+	return name, quoted || plainColumn.MatchString(name)
+}
+
+// builtColumns maps the lower-cased columns catalog.json has for a node to their spelling in the warehouse, and is empty when it has none.
+func (s *Source) builtColumns(id string) map[string]string {
+	if s.catalog == nil {
+		return nil
+	}
+	if columns, ok := s.columnNames[id]; ok {
+		return columns
+	}
+	node, _ := s.catalogNode(id)
+	columns := make(map[string]string, len(node.Columns))
+	for key, c := range node.Columns {
+		name := cmp.Or(c.Name, key)
+		columns[strings.ToLower(name)] = name
+	}
+	if s.columnNames == nil {
+		s.columnNames = map[string]map[string]string{}
+	}
+	s.columnNames[id] = columns
+	return columns
+}
+
+// relationName is a table's name as the warehouse's own plugins write one a key points to: schema and table, with the database before them when it is not the pointing table's.
+func (s *Source) relationName(id, from string) string {
+	place := func(id string) (database, schema, table string) {
+		node, _ := s.lookupNode(id)
+		database, schema, table = node.Database, node.Schema, relationTable(node)
+		if built, ok := s.catalogNode(id); ok {
+			database, schema, table = cmp.Or(built.Metadata.Database, database), cmp.Or(built.Metadata.Schema, schema), cmp.Or(built.Metadata.Name, table)
+		}
+		return database, schema, table
+	}
+	database, schema, table := place(id)
+	other, _, _ := place(from)
+	if strings.EqualFold(database, other) {
+		database = ""
+	}
+	return strings.Join(warehousePath(s.getAdapter(), database, schema, table), ".")
+}
+
+func (s *Source) isEphemeral(id string) bool {
+	node, _ := s.lookupNode(id)
+	return s.getMaterialization(node) == "ephemeral"
+}
+
+// tableMRN is the MRN of the warehouse table a node stands for, or false for one that is no asset of its own, such as an ephemeral model.
+func (s *Source) tableMRN(id string) (string, bool) {
+	node, ok := s.lookupNode(id)
+	if !ok || !slices.Contains([]string{"model", "source", "seed"}, node.ResourceType) || s.isEphemeral(id) {
+		return "", false
+	}
+	return s.warehouseMRN(s.getAdapter(), s.relationType(node), node.Database, node.Schema, relationTable(node)), true
+}
+
+// tablesBehind is the MRNs of the tables these nodes are or are made of, through the metrics and semantic models between.
+func (s *Source) tablesBehind(ids []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for queue := slices.Clone(ids); len(queue) > 0; queue = queue[1:] {
+		id := queue[0]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if mrn, ok := s.tableMRN(id); ok {
+			if !slices.Contains(out, mrn) {
+				out = append(out, mrn)
+			}
+		} else if m, ok := s.metrics[id]; ok {
+			queue = append(queue, m.DependsOn.Nodes...)
+		} else if m, ok := s.semanticModels[id]; ok {
+			queue = append(queue, m.DependsOn.Nodes...)
+		}
+	}
+	return out
+}
+
+type exposure struct {
+	Name      string         `json:"name"`
+	Label     string         `json:"label"`
+	Type      string         `json:"type"`
+	Owner     any            `json:"owner"`
+	Config    map[string]any `json:"config"`
+	DependsOn NodeDependency `json:"depends_on"`
+}
+
+// readExposures adds to each table the dashboards, applications and models that people declared as using it.
+func (s *Source) readExposures(at func(string) *tableFacts) {
+	exposures := parseEach[exposure]("exposure", s.manifest.Exposures)
+	for _, id := range slices.Sorted(maps.Keys(exposures)) {
+		e := exposures[id]
+		if enabled, said := e.Config["enabled"].(bool); said && !enabled {
+			continue
+		}
+		about := []string{e.Type}
+		if owners := ownerNames(e.Owner); len(owners) > 0 {
+			about = append(about, "owner "+strings.Join(owners, " and "))
+		}
+		about = slices.DeleteFunc(about, func(a string) bool { return a == "" })
+		line := cmp.Or(oneLine(e.Label), oneLine(e.Name))
+		if len(about) > 0 {
+			line += " (" + strings.Join(about, ", ") + ")"
+		}
+		for _, mrn := range s.tablesBehind(e.DependsOn.Nodes) {
+			at(mrn).usedBy = append(at(mrn).usedBy, cut(line))
+		}
+	}
+}
+
+type group struct {
+	Name        string `json:"name"`
+	PackageName string `json:"package_name"`
+	Owner       any    `json:"owner"`
+}
+
+// readOwners adds who answers for each table: the owner in its own meta, else in its source's, else its group's.
+func (s *Source) readOwners(at func(string) *tableFacts) {
+	groups := parseEach[group]("group", s.manifest.Groups)
+	read := func(nodes map[string]ManifestNode) {
+		for _, id := range slices.Sorted(maps.Keys(nodes)) {
+			mrn, ok := s.tableMRN(id)
+			if !ok {
+				continue
+			}
+			owners, from := nodeOwners(nodes[id], groups)
+			if len(owners) == 0 {
+				continue
+			}
+			if len(at(mrn).owners) == 0 {
+				at(mrn).owners, at(mrn).ownersFrom = owners, from
+			}
+			if node := nodes[id]; node.ResourceType == "model" {
+				model := at(s.modelMRN(node.Database, node.Schema, relationTable(node)))
+				model.owners, model.ownersFrom = owners, from
+			}
+		}
+	}
+	read(s.manifest.Nodes)
+	read(s.manifest.Sources)
+}
+
+func nodeOwners(node ManifestNode, groups map[string]group) (owners []string, from string) {
+	configured, _ := node.Config["meta"].(map[string]any)
+	for _, meta := range []map[string]any{node.Meta, configured, node.SourceMeta} {
+		for _, key := range []string{"owner", "owners"} {
+			if owners := ownerNames(meta[key]); len(owners) > 0 {
+				return owners, "dbt meta"
+			}
+		}
+	}
+	name, _ := node.Config["group"].(string)
+	if name = cmp.Or(node.Group, name); name == "" {
+		return nil, ""
+	}
+	return ownerNames(groups["group."+node.PackageName+"."+name].Owner), "dbt group " + name
+}
+
+// ownerNames reads the forms people write an owner in: a name, a list of them or a name with an address.
+func ownerNames(v any) []string {
+	var out []string
+	switch x := v.(type) {
+	case string:
+		if name := oneLine(x); name != "" {
+			out = append(out, cut(name))
+		}
+	case []any:
+		for _, one := range x {
+			out = append(out, ownerNames(one)...)
+		}
+	case map[string]any:
+		if out = ownerNames(x["name"]); len(out) == 0 {
+			out = ownerNames(x["email"])
+		}
+	}
+	out = distinct(out, func(name string) string { return name })
+	return out[:min(len(out), maxListed)]
+}
+
+// parseEach reads each entry on its own, so one in a form no release of dbt had yet leaves out itself and not the whole project.
+func parseEach[T any](kind string, raw map[string]json.RawMessage) map[string]T {
+	out := make(map[string]T, len(raw))
+	for id, r := range raw {
+		var v T
+		if err := json.Unmarshal(r, &v); err != nil {
+			log.Warn().Err(err).Str("id", id).Msgf("Skipping a dbt %s that could not be read", kind)
+			continue
+		}
+		out[id] = v
+	}
+	return out
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func cut(line string) string {
+	if r := []rune(line); len(r) > maxLineLength {
+		return strings.TrimSpace(string(r[:maxLineLength-1])) + "…"
+	}
+	return line
+}
+
+func jsonText(v any) string {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
