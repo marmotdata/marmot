@@ -105,6 +105,9 @@ func MayHoldSecret(text string) bool {
 // minSure is the shortest password in an address that is told from an ordinary word by itself.
 const minSure = 8
 
+// template is a mark for where a password goes, as people write it when they document an address.
+var template = regexp.MustCompile(`^(?:\{.*\}|\$\(.*\)|%.*%)$`)
+
 // SureSecrets returns the credentials in a message that need no guessing: those of a published format and the passwords in addresses. A value beside a word such as password may be a column's type or where the password is kept, so it is not among them.
 func SureSecrets(text string) []string {
 	var out []string
@@ -113,7 +116,7 @@ func SureSecrets(text string) []string {
 			continue
 		}
 		for _, m := range p.re.FindAllStringSubmatch(text, -1) {
-			if credentialValue(p, m) && len(m[p.value]) >= minSure {
+			if credentialValue(p, m) && len(m[p.value]) >= minSure && !template.MatchString(m[p.value]) {
 				out = append(out, m[p.value])
 			}
 		}

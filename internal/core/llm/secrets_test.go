@@ -104,6 +104,8 @@ func TestMayHoldSecret(t *testing.T) {
 		"redis://:Kestrel77@cache and postgres://me:Heron-88x@db/shop": {"Heron-88x", "Kestrel77"},
 		"password: varchar(255), hashed":                               nil,
 		"DB_PASSWORD=Kestrel77":                                        nil,
+		"postgresql://{user}:{password}@{host}/shop":                   nil,
+		"postgres://app:$(DB_PASSWORD)@db/shop":                        nil,
 		"postgres://shop2:shop2@db/x":                                  nil,
 	} {
 		assert.Equal(t, want, SureSecrets(text), text)
