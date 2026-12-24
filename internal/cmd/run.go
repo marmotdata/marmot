@@ -237,6 +237,7 @@ func runMarmot(_ *cobra.Command) error {
 	stopCtx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	context.AfterFunc(stopCtx, stopSignals)
+	context.AfterFunc(stopCtx, server.StopRuns)
 	server.StartAgents()
 	server.StartChat(chatBots)
 	server.StartLocalRunner()

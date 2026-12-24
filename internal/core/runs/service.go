@@ -416,7 +416,15 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	// The glossary is synced before the assets so that an asset can be
 	// linked to its terms the moment it is written.
-	termIDsByName, sentTermIDs, glossarySynced := s.syncGlossary(ctx, sourceName, terms, response, community != nil)
+	// Written and recorded as this writer's together, so that the next run withdraws them should this one be cut short.
+	termIDsByName, sentTermIDs, glossarySynced := s.syncGlossary(context.WithoutCancel(ctx), sourceName, terms, response, community != nil)
+	if glossarySynced {
+		if err := s.glossaryService.RecordWriter(context.WithoutCancel(ctx), writer, sentTermIDs); err != nil {
+			// Without the record of what this run sent, withdrawing would remove terms it still sends.
+			log.Error().Err(err).Str("writer", writer).Msg("Failed to record the run's glossary terms")
+			glossarySynced = false
+		}
+	}
 
 	var claimable func(*asset.Asset) bool
 	if community != nil {
@@ -435,6 +443,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	currentMRNs := make([]string, 0, len(assets))
 	for i, ast := range assets {
+		// Each one is written with its checkpoint or not at all, so that the next run knows of everything a run that was cut short wrote.
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+		}
+		ctx := context.WithoutCancel(ctx)
 		id := identities[i]
 		assetMRN := id.mrn
 		assetHash := s.hashAsset(ast)
@@ -646,6 +659,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	// current holds the checkpoint keys of the edges and documents this run sent.
 	current := make(map[string]bool, len(lineage)+len(docs))
 	for _, lin := range lineage {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+		}
+		ctx := context.WithoutCancel(ctx)
 		refs, err := s.assetService.ResolveMRNs(ctx, []string{lin.Source, lin.Target})
 		if err != nil {
 			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
@@ -723,6 +740,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	for _, doc := range docs {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+		}
+		ctx := context.WithoutCancel(ctx)
 		docAsset := doc.AssetMRN
 		if resolved, err := s.assetService.ResolveMRN(ctx, doc.AssetMRN); err == nil && resolved != "" {
 			docAsset = resolved
@@ -787,6 +808,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		s.processStatistics(ctx, stats)
 	}
 
+	// Not all of it may have been written, and as the baseline of the next run this one would hide that.
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+	}
 	return response, nil
 }
 
@@ -887,11 +912,6 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 
 // trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline withdraws nothing, as for assets. A run with parts it could not read withdraws no term, since nothing says which part a term came from.
 func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter string, inheritedBaseline, partlyRead bool, sent []string, response *ProcessAssetsResponse) {
-	if err := s.glossaryService.RecordWriter(ctx, writer, sent); err != nil {
-		// Without the record of what this run sent, withdrawing would remove terms it still sends.
-		log.Error().Err(err).Str("writer", writer).Msg("Failed to record the run's glossary terms")
-		return
-	}
 	s.handOverTerms(ctx, writer, legacyWriter, sent)
 	if inheritedBaseline || partlyRead {
 		return

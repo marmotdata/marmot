@@ -1238,6 +1238,9 @@ func (s *Service) Start(ctx context.Context) {
 	log.Info().Str("replica", s.replica).Bool("models", s.models != nil).Msg("Tasks started")
 }
 
+// FlushEvents records what agents were told of after Stop, such as the pipeline runs that the server ended last. The next server starts the agents that wait for it.
+func (s *Service) FlushEvents() { s.events.flush(context.Background()) }
+
 // Stop ends background work. Runs in progress on this replica end as interrupted.
 func (s *Service) Stop() {
 	s.mu.Lock()

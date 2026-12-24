@@ -53,6 +53,13 @@ func (s *gatedSource) set(gate chan struct{}, tables ...string) {
 	s.gate, s.tables = gate, tables
 }
 
+// gateNow is the gate of the run that is being read.
+func (s *gatedSource) gateNow() chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gate
+}
+
 func (s *gatedSource) timesAsked() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

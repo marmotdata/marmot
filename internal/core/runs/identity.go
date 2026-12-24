@@ -302,7 +302,8 @@ func (s *service) currentAssetCheckpoints(ctx context.Context, checkpoints map[s
 		if m == "" {
 			m = k
 		}
-		if prev, ok := out[m]; ok && prev.Operation != StatusDeleted {
+		// Of two MRNs of one asset, what was written last is what the catalog holds.
+		if prev, ok := out[m]; ok && prev.Operation != StatusDeleted && (cp.Operation == StatusDeleted || !cp.CreatedAt.After(prev.CreatedAt)) {
 			continue
 		}
 		out[m] = cp

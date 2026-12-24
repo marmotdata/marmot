@@ -1002,6 +1002,13 @@ func (s *Server) CommunityPlugins() *communityApprovals.Manager {
 	return s.communityPlugins
 }
 
+// StopRuns ends the pipeline runs this server is at. Called as soon as the server is told to stop, it leaves one that is writing the most time to finish.
+func (s *Server) StopRuns() {
+	if s.scheduler != nil {
+		s.scheduler.Stop()
+	}
+}
+
 func (s *Server) Stop() {
 	// Before the assistant, so that nobody asks it anything while it stops
 	if s.chat != nil {
@@ -1033,6 +1040,11 @@ func (s *Server) Stop() {
 	if s.searchRepair != nil {
 		s.searchRepair.Stop()
 	}
+	// Before all that a run writing to the catalog tells of what it writes, and the notifications of how it ended
+	s.StopRuns()
+	if s.agents != nil {
+		s.agents.FlushEvents()
+	}
 	if s.syncService != nil {
 		s.syncService.Stop()
 	}
@@ -1056,10 +1068,6 @@ func (s *Server) Stop() {
 	}
 	if s.webhookDispatcher != nil {
 		s.webhookDispatcher.Stop()
-	}
-	// Before the notifications, as it tells people of the runs it ends
-	if s.scheduler != nil {
-		s.scheduler.Stop()
 	}
 	if s.notificationService != nil {
 		s.notificationService.Stop()
@@ -1441,7 +1449,8 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 		Data:       data,
 	}
 
-	if err := n.notificationSvc.Create(ctx, input); err != nil {
+	// Not queued, as the queue is dropped when the server stops, and its stop ends runs.
+	if _, err := n.notificationSvc.CreateSync(ctx, input); err != nil {
 		log.Warn().Err(err).Str("user_id", user.ID).Msg("Failed to send run completion notification")
 	}
 }

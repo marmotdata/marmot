@@ -4,6 +4,9 @@ import (
 	"os"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 )
 
@@ -16,6 +19,7 @@ func TestMain(m *testing.M) {
 		sandbox.RunLauncher()
 	}
 	if os.Getenv(asMarmot) != "" {
+		plugin.GetRegistry().Replace(pluginsdk.Meta{ID: countedPlugin}, countedSource{})
 		if err := Execute(); err != nil {
 			os.Exit(1)
 		}

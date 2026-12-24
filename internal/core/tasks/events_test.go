@@ -119,6 +119,18 @@ func TestEventsQueuedWhenMarmotStopsAreRecorded(t *testing.T) {
 	}
 }
 
+func TestEventsAfterAgentsStoppedAreRecordedToo(t *testing.T) {
+	a := newActionHarness(t)
+	task := a.mustCreate(t, onCatalog("new tables", Filters{}, EventAssetCreated))
+	a.svc.Start(t.Context())
+	a.svc.Stop()
+	a.svc.AssetCreated(t.Context(), aTable(1))
+	a.svc.FlushEvents()
+	if got := a.outcomes(t, task.ID); got[matchStarted] != 1 {
+		t.Errorf("outcomes %v", got)
+	}
+}
+
 // An edge has two ends, and a trigger narrowed to one type or system hears of an edge at either.
 func TestLineageEventsAreNarrowedByEitherEnd(t *testing.T) {
 	a := newActionHarness(t)

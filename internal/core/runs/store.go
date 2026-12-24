@@ -247,7 +247,8 @@ func (r *PostgresRepository) AddCheckpoint(ctx context.Context, runDBID string, 
 }
 
 // lastRunCheckpointsQuery reads the checkpoints of the run that forms the
-// baseline for staleness and for the deletion guard.
+// baseline for staleness and for the deletion guard, and over them what the
+// owner's runs since then wrote before they were cut short.
 const lastRunCheckpointsQuery = `
 		WITH last_successful_run AS (
 			SELECT r.id, r.run_id, r.owner
@@ -265,10 +266,21 @@ const lastRunCheckpointsQuery = `
 			  AND EXISTS (SELECT 1 FROM run_checkpoints c WHERE c.run_id = r.id)
 			ORDER BY (r.owner = $3) DESC, (r.owner <> '') DESC, r.completed_at DESC
 			LIMIT 1
+		), known AS (
+			SELECT id, run_id, owner FROM last_successful_run
+			UNION ALL
+			(SELECT r.id, r.run_id, r.owner FROM runs r
+			WHERE r.pipeline_name = $1 AND r.source_name = $2 AND r.owner = $3 AND r.status IN ('failed', 'cancelled')
+			  AND NOT EXISTS (SELECT 1 FROM last_successful_run l JOIN runs b ON b.id = l.id WHERE l.owner <> $3 OR b.started_at >= r.started_at)
+			  AND EXISTS (SELECT 1 FROM run_checkpoints c WHERE c.run_id = r.id)
+			-- A pipeline that has failed for months has many, and each that got as far as writing goes over what the ones before wrote.
+			ORDER BY r.started_at DESC LIMIT 10)
 		)
-		SELECT c.id, c.entity_type, c.entity_mrn, c.operation, c.source_fields, c.created_at, r.run_id, r.owner
-		FROM run_checkpoints c
-		JOIN last_successful_run r ON c.run_id = r.id`
+		SELECT DISTINCT ON (c.entity_type, c.entity_mrn) c.id, c.entity_type, c.entity_mrn, c.operation, c.source_fields, c.created_at, k.run_id, k.owner
+		FROM known k
+		-- One run at a time by the index: the planner expects many runs here and would read the whole table.
+		CROSS JOIN LATERAL (SELECT * FROM run_checkpoints WHERE run_id = k.id OFFSET 0) c
+		ORDER BY c.entity_type, c.entity_mrn, c.created_at DESC`
 
 // GetLastRunCheckpoints reads the checkpoints of the run that is the owner's baseline, and reports whose run that was: the owner's own, or "" when the owner has no runs yet and inherits the baseline from before runs had owners.
 func (r *PostgresRepository) GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName, owner string) (map[string]*plugin.RunCheckpoint, string, error) {
