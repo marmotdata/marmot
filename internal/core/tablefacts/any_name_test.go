@@ -1,0 +1,117 @@
+package tablefacts
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+// named is a table with text columns of any names, all of them empty in its 20 rows but the first.
+func (b *bench) named(name string, columns ...string) *asset.Asset {
+	b.Helper()
+	a := b.table(name, "first text")
+	list := []map[string]any{}
+	for i, c := range append([]string{"first"}, columns...) {
+		if i > 0 && len(c) <= 63 {
+			b.exec(`ALTER TABLE shop.` + name + ` ADD COLUMN "` + c + `" text`)
+		}
+		list = append(list, map[string]any{"column_name": c, "data_type": "text", "is_nullable": true})
+	}
+	b.exec(`INSERT INTO shop.` + name + ` (first) SELECT 'x' FROM generate_series(1, 20)`)
+	raw, err := json.Marshal(list)
+	require.NoError(b, err)
+	b.exec(`UPDATE assets SET schema = jsonb_build_object('columns', $2::text) WHERE id = $1`, a.ID, string(raw))
+	return a
+}
+
+func TestAColumnOfAnyNameLeavesTheOthersOfItsTable(t *testing.T) {
+	names := []string{"b-status", "über status", "größe", "état", "état client", "año", "país", "część", "durum_ı", "статус", "κατάσταση", "状态", "ステータス", "상태", "סטטוס", "الحالة", "स्थिति", "order status", "order#", "a$b", "2nd", "it's", "a.b", "naïve-état"}
+	b := newBench(t)
+	tables := make([]*asset.Asset, len(names))
+	for i, n := range names {
+		tables[i] = b.named("jobs_"+string(rune('a'+i)), n, "closed_at")
+	}
+	for range names {
+		b.check()
+	}
+	told := 0
+	for i, n := range names {
+		got := b.facts(tables[i])
+		assert.Contains(t, got, "closed_at", "beside %s", n)
+		if _, ok := got[n]; ok {
+			told++
+		} else {
+			t.Logf("%s itself is left out", n)
+		}
+	}
+	t.Logf("%d of %d names are counted themselves", told, len(names))
+}
+
+func TestAVeryLongNameLeavesTheOthersOfItsTable(t *testing.T) {
+	b := newBench(t)
+	long := b.named("jobs", strings.Repeat("long_name", 700), "closed_at")
+	b.check()
+	assert.Contains(t, b.facts(long), "closed_at")
+}
+
+func TestATableThatCannotBeKeptIsNotInTheWayOfTheNext(t *testing.T) {
+	b := newBench(t)
+	tables := b.paid("one", "two", "three")
+	b.exec(`ALTER TABLE asset_facts ADD CHECK (asset_id <> '` + tables[0].ID + `')`)
+	b.checker.Check(context.Background(), "shop") //nolint:errcheck // that it could not be kept may be said
+	assert.Contains(t, b.facts(tables[1]), "status")
+	assert.Contains(t, b.facts(tables[2]), "status")
+}
+
+func TestAPanicEndsOneCheckOnly(t *testing.T) {
+	b := newBench(t)
+	a := b.paid("jobs")[0]
+	panics := true
+	b.source.answer = func(string) error {
+		if panics {
+			panics = false
+			panic("a driver's")
+		}
+		return nil
+	}
+	b.checker.Start(context.Background())
+	defer b.checker.Stop()
+	for range 2 {
+		b.checker.IngestionFinished(context.Background(), &plugin.Run{PipelineName: "shop", Status: plugin.StatusCompleted})
+		require.Eventually(t, func() bool { return !panics }, 5*time.Second, 10*time.Millisecond)
+	}
+	require.Eventually(t, func() bool { return b.stored(a) > 0 }, 5*time.Second, 10*time.Millisecond)
+}
+
+func TestSwitchedOffDuringACheckKeepsNothing(t *testing.T) {
+	b := newBench(t)
+	a := b.paid("jobs")[0]
+	b.source.answer = func(statement string) error {
+		if strings.Contains(statement, "GROUP BY") {
+			b.source.off = true
+			b.exec(`DELETE FROM asset_facts`)
+		}
+		return nil
+	}
+	b.check()
+	assert.Zero(t, b.stored(a), "switched off after the last statement was asked")
+
+	b.source.off = false
+	b.now = b.now.Add(minAge)
+	b.source.answer = nil
+	b.check()
+	require.NotZero(t, b.stored(a))
+	b.now = b.now.Add(minAge)
+	b.source.answer = func(string) error { b.source.off = true; return dataquery.ErrCheckOff }
+	b.check()
+	assert.Zero(t, b.stored(a), "switched off before a statement was asked")
+}

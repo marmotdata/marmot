@@ -24,8 +24,8 @@ const (
 	minSharedPeople = 50
 )
 
-// plainName is a column a statement can name in every engine. A field nested in another, which is written with a dot, is no column of its own.
-var plainName = regexp.MustCompile(`^[\pL_][\pL\pN_ $#-]*$`)
+// plainName is a column a statement can name in every engine. A field nested in another, which is written with a dot, is no column of its own, and one longer than any engine but SQLite and ClickHouse allows would not fit the index of what is kept.
+var plainName = regexp.MustCompile(`^[\pL_][\pL\pN_ $#-]{0,299}$`)
 
 // plainest is one the sensitivity check can read too, which it has to before it lets a table about people through.
 var plainest = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

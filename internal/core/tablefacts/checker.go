@@ -102,7 +102,7 @@ func (c *Checker) Start(ctx context.Context) {
 				if source == "" || ctx.Err() != nil {
 					break
 				}
-				if err := c.Check(ctx, source); err != nil && ctx.Err() == nil {
+				if err := c.checkSafely(ctx, source); err != nil && ctx.Err() == nil {
 					log.Warn().Err(err).Str("source", source).Msg("Marmot could not check the tables of a source")
 				}
 			}
@@ -128,6 +128,16 @@ func (c *Checker) next() string {
 	source := c.waiting[0]
 	c.waiting = c.waiting[1:]
 	return source
+}
+
+// checkSafely keeps a panic in one check, of a driver for example, from taking the server down.
+func (c *Checker) checkSafely(ctx context.Context, source string) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return c.Check(ctx, source)
 }
 
 // Check measures the tables of one source that are due, within the bounds of one pipeline run.
@@ -160,12 +170,19 @@ func (c *Checker) Check(ctx context.Context, source string) error {
 			log.Warn().Err(err).Str("source", source).Msg("Could not release the lock on a source's checks")
 		}
 	}()
-	ctx, cancel := context.WithTimeout(ctx, maxRunTime)
+	run, cancel := context.WithTimeout(ctx, maxRunTime)
 	defer cancel()
-	if err := c.tidy(ctx, source); err != nil {
+	if err := c.tidy(run, source); err != nil {
 		return err
 	}
-	return c.checkAll(ctx, &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}, tables)
+	err = c.checkAll(run, &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}, tables)
+	// Switched off meanwhile, it may have been kept after everything else was deleted
+	after, cancelAfter := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelAfter()
+	if _, _, off := c.checks.TablesToCheck(after, source); errors.Is(off, dataquery.ErrCheckOff) {
+		return c.store.forgetSource(after, source)
+	}
+	return err
 }
 
 // tidy deletes what may no longer be told, also of tables nobody opens.
@@ -200,7 +217,7 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 	}
 	// failed are the tables whose statements the source refused, which says nothing of them until it answers for another
 	var failed []looked
-	done := 0
+	done, unkept := 0, 0
 	// Those that may not be read leave their places to others
 	var open []candidate
 	for _, t := range tables {
@@ -255,7 +272,14 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		}
 		// What was measured is kept also when the time of the run is over
 		if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
-			return fmt.Errorf("keeping what was measured of a table: %w", err)
+			log.Warn().Err(err).Str("source", run.source).Str("table", t.MRN).Msg("Could not keep what was measured of a table")
+			// It is left alone from now on, or it would be the first to be read every time
+			l.counted.Why, l.counted.Settled = "could not be kept", true
+			if err := c.keep(ctx, run.source, t.AssetID, false, l.fact(c.now())); err != nil {
+				if unkept++; unkept == maxFailures {
+					return fmt.Errorf("keeping what was measured of tables: %w", err)
+				}
+			}
 		}
 		switch {
 		case l.stop:
@@ -315,11 +339,24 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		return l, nil
 	}
 
+	origin := func(statement string, results []string) sensitivity.Origin {
+		return sensitivity.Origin{Kind: sensitivity.Rows, Source: run.source, Statement: statement, Columns: results, MRNs: []string{t.MRN}}
+	}
+	counting := func(cols []asset.SchemaColumn) (string, []string) {
+		statement, results := "SELECT count(*)", []string{"count"}
+		for _, col := range cols {
+			statement += ", count(" + run.quote(col.Name) + ")"
+			results = append(results, "count")
+		}
+		return statement + " FROM " + t.From, results
+	}
+	mayCount := func(cols ...asset.SchemaColumn) bool {
+		return c.judge.Classify(ctx, origin(counting(cols))).Class == sensitivity.Clean
+	}
 	asked := false
 	// ask runs a statement when the gate takes its result for harmless, and turns what went wrong into what is known of the table
 	ask := func(statement string, results []string, most int64) (*dataquery.QueryResult, bool, error) {
-		from := sensitivity.Origin{Kind: sensitivity.Rows, Source: run.source, Statement: statement, Columns: results, MRNs: []string{t.MRN}}
-		if c.judge.Classify(ctx, from).Class != sensitivity.Clean {
+		if c.judge.Classify(ctx, origin(statement, results)).Class != sensitivity.Clean {
 			l.counted.Why, l.untouched = "not known to be harmless", true
 			return nil, false, nil
 		}
@@ -370,14 +407,13 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			empties = append(empties, col)
 		}
 	}
+	if len(empties) > 0 && !slices.Contains(l.counted.Skip, "") && !mayCount(empties...) && mayCount() {
+		// One name the gate cannot read, such as b-status, takes no other column with it
+		empties = slices.DeleteFunc(empties, func(col asset.SchemaColumn) bool { return !mayCount(col) })
+	}
 	if len(empties) > 0 && !slices.Contains(l.counted.Skip, "") {
-		statement := "SELECT count(*)"
-		results := []string{"count"}
-		for _, col := range empties {
-			statement += ", count(" + run.quote(col.Name) + ")"
-			results = append(results, "count")
-		}
-		res, ok, err := ask(statement+" FROM "+t.From, results, 1)
+		statement, results := counting(empties)
+		res, ok, err := ask(statement, results, 1)
 		switch {
 		case err != nil:
 			return l, err
@@ -394,7 +430,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 				return l, nil
 			}
 			for _, f := range facts {
-				f.source, f.statement, f.queryID, f.at = run.source, statement+" FROM "+t.From, &res.QueryID, at
+				f.source, f.statement, f.queryID, f.at = run.source, statement, &res.QueryID, at
 				l.facts = append(l.facts, f)
 			}
 			if floor == minSharedPeople && rows < floor {
