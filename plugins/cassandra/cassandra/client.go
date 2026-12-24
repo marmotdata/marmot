@@ -1,8 +1,12 @@
 package cassandra
 
 import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -85,7 +89,16 @@ func clusterConfig(config *Config) *gocql.ClusterConfig {
 
 // connect opens a session against the configured contact points.
 func connect(config *Config) (*gocql.Session, error) {
-	session, err := clusterConfig(config).CreateSession()
+	cluster := clusterConfig(config)
+	if cluster.SslOpts != nil {
+		dialer, err := newTLSDialer(cluster)
+		if err != nil {
+			return nil, err
+		}
+		cluster.HostDialer = dialer
+	}
+
+	session, err := cluster.CreateSession()
 	if err != nil {
 		return nil, fmt.Errorf("creating session: %w", err)
 	}
@@ -93,6 +106,37 @@ func connect(config *Config) (*gocql.Session, error) {
 	log.Debug().Strs("hosts", config.Hosts).Msg("Successfully connected to Cassandra")
 
 	return session, nil
+}
+
+// tlsDialer connects as the driver does over TLS, but with a limit on the handshake too: the driver has none, so a node that takes the connection and never answers would be waited for without end.
+type tlsDialer struct {
+	timeout time.Duration
+	config  *tls.Config
+}
+
+func newTLSDialer(cluster *gocql.ClusterConfig) (*tlsDialer, error) {
+	config := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: !cluster.SslOpts.EnableHostVerification} //nolint:gosec // User-configured option
+	if path := cluster.SslOpts.CaPath; path != "" {
+		pem, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("reading CA certificate: %w", err)
+		}
+		config.RootCAs = x509.NewCertPool()
+		if !config.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("reading CA certificate: no certificate in %s", path)
+		}
+	}
+	return &tlsDialer{timeout: cluster.ConnectTimeout, config: config}, nil
+}
+
+func (d *tlsDialer) DialHost(ctx context.Context, host *gocql.HostInfo) (*gocql.DialedHost, error) {
+	conn, err := (&net.Dialer{Timeout: d.timeout}).DialContext(ctx, "tcp", host.ConnectAddressAndPort())
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	defer cancel()
+	return gocql.WrapTLS(ctx, conn, host.HostnameAndPort(), d.config)
 }
 
 // driverLogger routes gocql's own messages through zerolog at debug level, whatever level the driver gives them, so the host's log stays readable while driver chatter is still available when debugging a connection.
