@@ -480,10 +480,6 @@ __all__ = [
     "SSOProvidersResponse",
     "SSOSeenGroup",
     "SSOTeamMapping",
-    "SampleQuestion",
-    "SampleState",
-    "SampleStatus",
-    "SampleTie",
     "SandboxNeed",
     "SavedQuery",
     "SavedQueryInput",
@@ -1147,10 +1143,6 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.sso_providers_response import SSOProvidersResponse
     from marmot.generated.models.sso_seen_group import SSOSeenGroup
     from marmot.generated.models.sso_team_mapping import SSOTeamMapping
-    from marmot.generated.models.sample_question import SampleQuestion
-    from marmot.generated.models.sample_state import SampleState
-    from marmot.generated.models.sample_status import SampleStatus
-    from marmot.generated.models.sample_tie import SampleTie
     from marmot.generated.models.sandbox_need import SandboxNeed
     from marmot.generated.models.saved_query import SavedQuery
     from marmot.generated.models.saved_query_input import SavedQueryInput
@@ -1791,10 +1783,6 @@ else:
         "SSOProvidersResponse": ".sso_providers_response",
         "SSOSeenGroup": ".sso_seen_group",
         "SSOTeamMapping": ".sso_team_mapping",
-        "SampleQuestion": ".sample_question",
-        "SampleState": ".sample_state",
-        "SampleStatus": ".sample_status",
-        "SampleTie": ".sample_tie",
         "SandboxNeed": ".sandbox_need",
         "SavedQuery": ".saved_query",
         "SavedQueryInput": ".saved_query_input",

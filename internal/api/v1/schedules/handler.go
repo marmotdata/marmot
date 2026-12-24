@@ -790,11 +790,6 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if existing.OfSample() {
-		h.refuseSample(w)
-		return
-	}
-
 	if existing.Served() {
 		common.RespondError(w, http.StatusConflict, servedScheduleMessage)
 		return
@@ -884,11 +879,6 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, schedule)
 }
 
-// refuseSample turns down a change to the sample company's pipeline, which can only be run and goes with the sample.
-func (h *Handler) refuseSample(w http.ResponseWriter) {
-	common.RespondError(w, http.StatusConflict, "This pipeline belongs to the sample company. Connect your own database instead: "+strings.TrimRight(h.config.Server.RootURL, "/")+"/pipelines/new")
-}
-
 // deleteSchedule cancels the pipeline's pending and running job runs, then tears down its assets when asked and deletes it. A cancelled run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write, because stopping it part way would leave half its entities behind. Without teardown the delete does not wait for that write. With teardown it waits up to teardownWait for the write to finish before deleting the assets, so none are written back behind the teardown, and answers 409 if the write is still going, leaving the pipeline in place with its runs cancelled so the delete can be retried; 409 rather than deferring the teardown because nothing here could run it later once the request returns.
 //
 // @Summary Delete an ingestion schedule
@@ -908,11 +898,6 @@ func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
 		common.RespondError(w, http.StatusBadRequest, "Schedule ID is required")
-		return
-	}
-
-	if schedule, err := h.service.GetSchedule(r.Context(), id); err == nil && schedule.OfSample() {
-		h.refuseSample(w)
 		return
 	}
 
@@ -1028,7 +1013,7 @@ func (h *Handler) triggerSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// For operator-managed schedules, patch the Run CRD annotation via K8s API
-	if schedule.ManagedBy != nil && *schedule.ManagedBy != "" && !schedule.OfSample() {
+	if schedule.ManagedBy != nil && *schedule.ManagedBy != "" {
 		if h.runCRDTrigger == nil {
 			common.RespondError(w, http.StatusServiceUnavailable, "Operator integration not configured")
 			return

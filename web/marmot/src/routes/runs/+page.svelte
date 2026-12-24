@@ -112,8 +112,6 @@
 		if (!canManage) return nothing;
 		// A served source's plugin runs outside Marmot, so Marmot can neither run it nor edit its config
 		const served = !!r.served_by_id;
-		// The sample's pipeline can only be run, and goes with the sample.
-		const sample = r.managed_by === 'sample';
 		return html`<span
 			class="mm-cluster"
 			style="--mm-gap:var(--space-1);justify-content:flex-end;flex-wrap:nowrap"
@@ -142,21 +140,17 @@
 					@mm-select=${(e: CustomEvent<{ value: string }>) => rowAction(r, e.detail.value)}
 				>
 					${
-						served || sample
+						served
 							? nothing
 							: html`<mm-menu-item icon="edit" value="edit" ?disabled=${!$encryptionConfigured}
 									>${m.pipelines_edit_pipeline()}</mm-menu-item
 								>`
 					}
 					<mm-menu-item icon="history" value="runs">${m.plugins_view_runs()}</mm-menu-item>
-					${
-						sample
-							? nothing
-							: html`<mm-menu-separator></mm-menu-separator>
-									<mm-menu-item icon="delete" value="delete" danger
-										>${m.runs_delete_pipeline_title()}</mm-menu-item
-									>`
-					}
+					<mm-menu-separator></mm-menu-separator>
+					<mm-menu-item icon="delete" value="delete" danger
+						>${m.runs_delete_pipeline_title()}</mm-menu-item
+					>
 				</mm-menu>
 			</mm-menu-button>
 		</span>`;

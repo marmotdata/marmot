@@ -308,23 +308,3 @@ func TestSettingNamesAPluginReadsDifferently(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.NotContains(t, repo.schedules["sched-1"].Config, "<<")
 }
-
-// The sample company's pipeline can be run, but neither changed nor deleted by itself, and the refusal says what to do instead.
-func TestTheSamplesPipelineIsOnlyRun(t *testing.T) {
-	registerTestPlugin(t, "sample-plugin")
-	stored := storedSchedule("sample-plugin")
-	manager := runs.ManagedBySample
-	stored.ManagedBy = &manager
-	h, repo, _ := newTestHandler(t, stored)
-	h.config.Server.RootURL = "https://marmot.example.org/"
-
-	req := httptest.NewRequest(http.MethodDelete, "/api/v1/ingestion/schedules/sched-1?teardown=true", nil)
-	req.SetPathValue("id", "sched-1")
-	deleted := httptest.NewRecorder()
-	h.deleteSchedule(deleted, req)
-	for _, w := range []*httptest.ResponseRecorder{doUpdate(h, "sample-plugin", map[string]interface{}{"host": "elsewhere"}), deleted} {
-		require.Equal(t, http.StatusConflict, w.Code)
-		assert.Contains(t, w.Body.String(), "Connect your own database instead: https://marmot.example.org/pipelines/new")
-	}
-	assert.Equal(t, "db.internal", repo.schedules["sched-1"].Config["host"])
-}

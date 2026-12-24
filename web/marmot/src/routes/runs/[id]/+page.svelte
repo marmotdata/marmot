@@ -73,9 +73,7 @@
 		]);
 	});
 
-	// The sample's pipeline can only be run, and goes with the sample.
-	let sample = $derived(pipeline?.managed_by === 'sample');
-	let managed = $derived(!!pipeline?.managed_by && !sample);
+	let managed = $derived(!!pipeline?.managed_by);
 	let running = $derived(triggered || recent.some((r) => isRunning(r.status)));
 	let schedule = $derived(describeCron(pipeline?.cron_expression));
 	let pluginName = $derived(plugin?.name ?? pipeline?.plugin_id ?? '');
@@ -91,8 +89,7 @@
 					pipeline.cron_expression && !pipeline.enabled ? m.plugins_schedule_paused() : '',
 					pipeline.asset_count ? m.plugins_asset_count({ count: pipeline.asset_count }) : '',
 					pipeline.queryable ? m.plugins_filter_queryable() : '',
-					managed ? m.runs_operator_managed_title() : '',
-					sample ? m.runs_sample_title() : ''
+					managed ? m.runs_operator_managed_title() : ''
 				]
 					.filter(Boolean)
 					.join(' · ')
@@ -391,11 +388,7 @@
 			{caption}
 			description={pipeline.description ?? ''}
 		>
-			{#if canManage && sample}
-				<mm-button slot="actions" variant="secondary" href={resolve('/pipelines/new')}>
-					{m.runs_sample_connect_own()}
-				</mm-button>
-			{:else if canManage && !managed}
+			{#if canManage && !managed}
 				<mm-menu-button
 					slot="actions"
 					variant="secondary"
@@ -423,8 +416,6 @@
 				>
 					{m.pipelines_edit_pipeline()}
 				</mm-button>
-			{/if}
-			{#if canManage && !managed}
 				<mm-button
 					slot="actions"
 					variant="primary"

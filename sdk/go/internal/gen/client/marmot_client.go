@@ -35,7 +35,6 @@ import (
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/query"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/roles"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/runs"
-	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/sample"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/search"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/service_accounts"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/sso"
@@ -115,7 +114,6 @@ func New(transport runtime.ContextualTransport, formats strfmt.Registry) *Marmot
 	cli.Query = query.New(transport, formats)
 	cli.Roles = roles.New(transport, formats)
 	cli.Runs = runs.New(transport, formats)
-	cli.Sample = sample.New(transport, formats)
 	cli.Search = search.New(transport, formats)
 	cli.ServiceAccounts = service_accounts.New(transport, formats)
 	cli.Sso = sso.New(transport, formats)
@@ -235,8 +233,6 @@ type Marmot struct {
 
 	Runs runs.ClientService
 
-	Sample sample.ClientService
-
 	Search search.ClientService
 
 	ServiceAccounts service_accounts.ClientService
@@ -285,7 +281,6 @@ func (c *Marmot) SetTransport(transport runtime.ContextualTransport) {
 	c.Query.SetTransport(transport)
 	c.Roles.SetTransport(transport)
 	c.Runs.SetTransport(transport)
-	c.Sample.SetTransport(transport)
 	c.Search.SetTransport(transport)
 	c.ServiceAccounts.SetTransport(transport)
 	c.Sso.SetTransport(transport)

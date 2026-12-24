@@ -52,7 +52,6 @@ import (
 	recentAPI "github.com/marmotdata/marmot/internal/api/v1/recent"
 	rolesAPI "github.com/marmotdata/marmot/internal/api/v1/roles"
 	"github.com/marmotdata/marmot/internal/api/v1/runs"
-	sampleAPI "github.com/marmotdata/marmot/internal/api/v1/sample"
 	schedulesAPI "github.com/marmotdata/marmot/internal/api/v1/schedules"
 	searchAPI "github.com/marmotdata/marmot/internal/api/v1/search"
 	serviceaccountsAPI "github.com/marmotdata/marmot/internal/api/v1/serviceaccounts"
@@ -106,7 +105,6 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	pluginUpdates "github.com/marmotdata/marmot/internal/plugin/updates"
 	"github.com/marmotdata/marmot/internal/pluginserve"
-	"github.com/marmotdata/marmot/internal/sample"
 	"github.com/marmotdata/marmot/internal/search/elasticsearch"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/marmotdata/marmot/internal/websocket"
@@ -168,10 +166,7 @@ type Server struct {
 	// Long-running plugin processes that serve data queries
 	pluginInstances *plugin.InstanceManager
 	// pluginVersions keeps core plugins at the version the cluster chose, nil when plugin updates could not be set up.
-	pluginVersions *pluginUpdates.Manager
-	// sample is nil where there is no sample company, and stopSample ends its load at start.
-	sample             *sample.Sample
-	stopSample         context.CancelFunc
+	pluginVersions     *pluginUpdates.Manager
 	stopPluginVersions context.CancelFunc
 
 	// Accepts plugins that serve queries from outside Marmot
@@ -797,7 +792,6 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	server.knowledgeUpkeep = knowledgeService.NewUpkeep(knowledgeSvc, db)
 	assetSvc.AddChangeObserver(server.knowledgeUpkeep)
 	server.knowledgeUpkeep.Start(context.Background())
-	server.sample = newSample(config, db, assetSvc, docsSvc, glossarySvc, knowledgeSvc, lineageSvc, scheduleSvc, teamSvc, scheduleEncryptor, pluginVersions)
 	agentDeps := tasks.Deps{
 		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,
 		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,
@@ -889,7 +883,6 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),
-		sampleAPI.NewHandler(server.sample, userSvc, authSvc, config),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
@@ -973,9 +966,6 @@ func (s *Server) CommunityPlugins() *communityApprovals.Manager {
 }
 
 func (s *Server) Stop() {
-	if s.stopSample != nil {
-		s.stopSample()
-	}
 	// Before the assistant, so that nobody asks it anything while it stops
 	if s.chat != nil {
 		s.chat.stop()

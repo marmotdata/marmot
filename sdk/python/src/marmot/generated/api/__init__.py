@@ -27,7 +27,6 @@ __all__ = [
     "QueryApi",
     "RolesApi",
     "RunsApi",
-    "SampleApi",
     "SearchApi",
     "ServiceAccountsApi",
     "SsoApi",
@@ -68,7 +67,6 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.query_api import QueryApi
     from marmot.generated.api.roles_api import RolesApi
     from marmot.generated.api.runs_api import RunsApi
-    from marmot.generated.api.sample_api import SampleApi
     from marmot.generated.api.search_api import SearchApi
     from marmot.generated.api.service_accounts_api import ServiceAccountsApi
     from marmot.generated.api.sso_api import SsoApi
@@ -108,7 +106,6 @@ else:
         "QueryApi": ".query_api",
         "RolesApi": ".roles_api",
         "RunsApi": ".runs_api",
-        "SampleApi": ".sample_api",
         "SearchApi": ".search_api",
         "ServiceAccountsApi": ".service_accounts_api",
         "SsoApi": ".sso_api",

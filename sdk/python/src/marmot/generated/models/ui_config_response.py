@@ -32,10 +32,6 @@ class UIConfigResponse(BaseModel):
     banner: BannerResponse | None = None
     default_language: StrictStr | None = None
     encryption_configured: StrictBool | None = None
-    sample: StrictBool | None = Field(
-        default=None,
-        description="Sample is true where Marmot was set up with a sample company, which administrators read about at /api/v1/sample.",
-    )
     setup_command: StrictStr | None = Field(
         default=None,
         description="SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
@@ -49,7 +45,6 @@ class UIConfigResponse(BaseModel):
         "banner",
         "default_language",
         "encryption_configured",
-        "sample",
         "setup_command",
         "setup_required",
     ]
@@ -113,7 +108,6 @@ class UIConfigResponse(BaseModel):
                 else None,
                 "default_language": obj.get("default_language"),
                 "encryption_configured": obj.get("encryption_configured"),
-                "sample": obj.get("sample"),
                 "setup_command": obj.get("setup_command"),
                 "setup_required": obj.get("setup_required"),
             }

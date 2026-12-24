@@ -42,7 +42,6 @@ class TestUIConfigResponse(unittest.TestCase):
                     variant = '', ),
                 default_language = '',
                 encryption_configured = True,
-                sample = True,
                 setup_command = '',
                 setup_required = True
             )

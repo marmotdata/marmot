@@ -377,18 +377,6 @@ See [Translations](../Develop/translations.md) for the available languages and h
 
 See [Telemetry](./telemetry.md) for what is collected and how to opt out.
 
-## Sample company
-
-A Marmot you want to try out can start with an invented chain of cinemas in it, with tables you can query. An administrator removes it in one step, and what you made yourself stays. It's off by default, and it's only loaded into an empty catalog.
-
-| Key                    | Description                                                                 | Default    |
-| ---------------------- | --------------------------------------------------------------------------- | ---------- |
-| `sample.enabled`       | Load the sample the first time Marmot starts                                | `false`    |
-| `sample.host`          | A PostgreSQL server that holds nothing else. Marmot refuses to use its own  | -          |
-| `sample.port`          | The server's port                                                           | `5432`     |
-| `sample.user`          | A superuser of that server                                                  | `postgres` |
-| `sample.password_file` | Path of a file that holds the superuser's password                          | -          |
-
 ## Plugins
 
 | Key                   | Description                                                          | Default |
