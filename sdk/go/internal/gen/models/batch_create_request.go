@@ -19,7 +19,7 @@ import (
 // swagger:model BatchCreateRequest
 type BatchCreateRequest struct {
 
-	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.
+	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with read_in_full.
 	Assets []*RunCreateAssetRequest `json:"assets"`
 
 	// config
@@ -40,6 +40,9 @@ type BatchCreateRequest struct {
 	// pipeline name
 	// Required: true
 	PipelineName *string `json:"pipeline_name"`
+
+	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, and a batch with no assets removes none, since the source may not have been readable.
+	ReadInFull bool `json:"read_in_full,omitempty"`
 
 	// run history
 	RunHistory []*CreateRunHistoryRequest `json:"run_history"`

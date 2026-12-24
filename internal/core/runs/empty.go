@@ -28,11 +28,20 @@ func isReadInFull(ctx context.Context) bool {
 	return full
 }
 
-// keepEmptied adds to what a run keeps the assets of every container it sent with nothing in it, though the runs before found something there, and all of them when it sent no asset at all. Many plugins log a listing that failed and go on, so a login that lost a right or a source too slow to answer looks the same as one where everything was dropped, and what is removed doesn't come back with its history. What the pipeline's filter now leaves out goes as usual, and so does what was in a container somebody deleted in Marmot, which is how a person says that it is really gone. It reports how many assets it added.
-func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, kept *keptParts, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, response *ProcessAssetsResponse) (*keptParts, int, error) {
+// keepEmptied adds to what a run keeps the assets of every container it sent with nothing in it, though the runs before found something there, and all of them when it sent no asset at all. Many plugins log a listing that failed and go on, so a login that lost a right or a source too slow to answer looks the same as one where everything was dropped, and what is removed doesn't come back with its history. What the pipeline's filter now leaves out goes as usual, and so does what was in a container somebody deleted in Marmot, which is how a person says that it is really gone. A run that sent nothing else either also keeps its links, documents and glossary terms. It reports whether it kept anything.
+func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer string, kept *keptParts, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, noOther, otherSystem bool, response *ProcessAssetsResponse) (*keptParts, bool, error) {
 	if isReadInFull(ctx) {
-		return kept, 0, nil
+		return kept, false, nil
 	}
+	noAssets := !slices.ContainsFunc(response.Assets, func(a AssetResult) bool {
+		// One that is unusable or was not written tells no more than none, nor does an addition to an asset that isn't there.
+		return a.Status != StatusFailed && a.Status != StatusSkipped
+	})
+	if noAssets && otherSystem {
+		// The baseline is the same person's from before this zone. With nothing found, nothing tells that this run reads the same system, and theirs stays with them anyway.
+		return kept, false, nil
+	}
+	nothing := noAssets && noOther
 	found, created := map[string]bool{}, map[string]bool{}
 	sent := map[string]bool{}
 	for _, a := range response.Assets {
@@ -50,8 +59,8 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, kept *keptPa
 			missing = append(missing, m)
 		}
 	}
-	if len(missing) == 0 {
-		return kept, 0, nil
+	if len(missing) == 0 && !nothing {
+		return kept, false, nil
 	}
 	slices.Sort(missing)
 
@@ -61,8 +70,9 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, kept *keptPa
 	}
 	links, err := s.baselineLinks(ctx, baseline, lineage, k)
 	if err != nil {
-		return nil, 0, err
+		return nil, false, err
 	}
+	k.noteLeft(links, sent)
 	children, holds := map[string][]string{}, map[string]bool{}
 	for _, l := range slices.Concat(links.before, links.places) {
 		if l.kind == containsEdge && !k.left[l] {
@@ -77,7 +87,7 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, kept *keptPa
 
 	stored, err := s.assetService.GetByMRNs(ctx, missing)
 	if err != nil {
-		return nil, 0, fmt.Errorf("reading the assets a run did not find: %w", err)
+		return nil, false, fmt.Errorf("reading the assets a run did not find: %w", err)
 	}
 	// deleted tells a container somebody deleted in Marmot since the last run, whether this run found it again or not.
 	deleted := func(m string) bool {
@@ -93,11 +103,12 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, kept *keptPa
 		for queue := slices.Clone(roots); len(queue) > 0; queue = queue[1:] {
 			m := queue[0]
 			// What the run did find is judged by itself.
-			if seen[m] || found[m] || !inBaseline(m) || deleted(m) {
+			if seen[m] || found[m] || inBaseline(m) && deleted(m) {
 				continue
 			}
 			seen[m] = true
-			if !k.assets[m] && inFilter(stored[m]) {
+			// What isn't this pipeline's, such as a schema it only links to or one its filter leaves out by now, still tells what is below it.
+			if inBaseline(m) && !k.assets[m] && inFilter(stored[m]) {
 				k.assets[m] = true
 				added++
 			}
@@ -107,7 +118,7 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, kept *keptPa
 	}
 
 	var emptied []string
-	if len(response.Assets) == 0 {
+	if noAssets {
 		// Below one that was deleted here nothing is kept, unless something else still holds it.
 		cleared := map[string]bool{}
 		for _, m := range below(children, slices.DeleteFunc(slices.Clone(missing), func(m string) bool { return !deleted(m) })) {
@@ -128,13 +139,38 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, kept *keptPa
 			}
 		}
 	}
-	if added == 0 {
-		return kept, 0, nil
+	others := 0
+	if nothing {
+		if others, err = s.countOthers(ctx, writer, baseline); err != nil {
+			return nil, false, err
+		}
+		k.everything = others > 0
+	}
+	if added+others == 0 {
+		return kept, false, nil
 	}
 	k.rememberPlaces(links, sent)
 	response.Warnings = append(response.Warnings, emptiedWarning(added, emptied))
-	log.Warn().Str("run_id", run.RunID).Str("pipeline", run.PipelineName).Int("kept", added).Strs("emptied", emptied).Msg("Kept assets of containers a run found empty")
-	return k, added, nil
+	log.Warn().Str("run_id", run.RunID).Str("pipeline", run.PipelineName).Int("kept", added).Strs("emptied", emptied).Msg("Kept what a run found empty")
+	return k, true, nil
+}
+
+// countOthers counts the links, documents and glossary terms the runs before this one sent.
+func (s *service) countOthers(ctx context.Context, writer string, baseline map[string]*plugin.RunCheckpoint) (int, error) {
+	n := 0
+	for _, cp := range baseline {
+		if (cp.EntityType == "lineage" || cp.EntityType == "documentation") && cp.Operation != StatusDeleted {
+			n++
+		}
+	}
+	if s.glossaryService == nil {
+		return n, nil
+	}
+	terms, err := s.glossaryService.TermsByWriter(ctx, writer)
+	if err != nil {
+		return 0, fmt.Errorf("reading the glossary terms the pipeline sent before: %w", err)
+	}
+	return n + len(terms), nil
 }
 
 // namesInFilter reports of an asset whether the filter in a pipeline's config lets it through. Assets the filter leaves out never reach the server, so their absence says nothing about the source.
@@ -151,15 +187,18 @@ func namesInFilter(config plugin.RawPluginConfig) func(*asset.Asset) bool {
 // emptiedWarning says what a run kept because it found nothing where there was something, and how to say that it is really gone.
 func emptiedWarning(kept int, emptied []string) string {
 	assets := fmt.Sprintf("%d assets", kept)
-	if kept == 1 {
+	switch {
+	case kept == 0:
+		return "This run found nothing at all, so Marmot kept the links, documents and glossary terms it had: they couldn't be read, or are really gone. Check that the login may still read them. If they are really gone, delete the pipeline together with its assets"
+	case kept == 1:
 		assets = "1 asset"
 	}
 	if len(emptied) == 0 {
-		return fmt.Sprintf("This run found nothing at all, so Marmot kept the %s it had: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete the pipeline together with its assets", assets)
+		return fmt.Sprintf("This run found no assets, so Marmot kept the %s it had: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete the pipeline together with its assets", assets)
 	}
 	names := strings.Join(emptied[:min(len(emptied), maxNamedEmpty)], ", ")
 	if more := len(emptied) - maxNamedEmpty; more > 0 {
 		names += fmt.Sprintf(" and %d more", more)
 	}
-	return fmt.Sprintf("This run found nothing in %s, so Marmot kept the %s it had from there: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete what held them in Marmot: the next run removes them, and adds it again if it is still there", names, assets)
+	return fmt.Sprintf("This run found nothing in %s, so Marmot kept the %s it had from there: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete what held them to remove them all with the next run, which adds it again if it is still there", names, assets)
 }

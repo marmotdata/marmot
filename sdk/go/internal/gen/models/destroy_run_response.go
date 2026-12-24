@@ -28,6 +28,9 @@ type DestroyRunResponse struct {
 
 	// lineage deleted
 	LineageDeleted int64 `json:"lineage_deleted,omitempty"`
+
+	// Warnings are what a person should know of it, such as assets kept because people wrote on them.
+	Warnings []string `json:"warnings"`
 }
 
 // Validate validates this destroy run response

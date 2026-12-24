@@ -1181,7 +1181,7 @@ class RunsApi:
     ) -> BatchCreateResponse:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, and except when the batch holds no assets at all, unless read_in_full is set.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1241,7 +1241,7 @@ class RunsApi:
     ) -> ApiResponse[BatchCreateResponse]:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, and except when the batch holds no assets at all, unless read_in_full is set.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1301,7 +1301,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, and except when the batch holds no assets at all, unless read_in_full is set.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest

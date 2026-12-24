@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -37,7 +37,7 @@ class BatchCreateRequest(BaseModel):
 
     assets: list[RunCreateAssetRequest] | None = Field(
         default=None,
-        description="Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.",
+        description="Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with read_in_full.",
     )
     config: dict[str, Any] | None = None
     documentation: list[CreateDocRequest] | None = None
@@ -48,6 +48,10 @@ class BatchCreateRequest(BaseModel):
         description="NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.",
     )
     pipeline_name: StrictStr
+    read_in_full: StrictBool | None = Field(
+        default=None,
+        description="ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, and a batch with no assets removes none, since the source may not have been readable.",
+    )
     run_history: list[CreateRunHistoryRequest] | None = None
     run_id: StrictStr
     source_name: StrictStr
@@ -64,6 +68,7 @@ class BatchCreateRequest(BaseModel):
         "lineage",
         "not_read",
         "pipeline_name",
+        "read_in_full",
         "run_history",
         "run_id",
         "source_name",
@@ -198,6 +203,7 @@ class BatchCreateRequest(BaseModel):
                 if obj.get("not_read") is not None
                 else None,
                 "pipeline_name": obj.get("pipeline_name"),
+                "read_in_full": obj.get("read_in_full"),
                 "run_history": [
                     CreateRunHistoryRequest.from_dict(_item) for _item in obj["run_history"]
                 ]

@@ -454,9 +454,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			status = StatusUpdated
 		}
 
+		// refused is set for an asset a community plugin may not write, unlike one that could not be written.
+		refused := false
 		if community != nil && existingAsset != nil && assetError == "" {
 			if refusal := s.communityRefusal(ctx, community, existingAsset.ID); refusal != "" {
-				assetError, status = refusal, StatusFailed
+				assetError, status, refused = refusal, StatusFailed, true
 			}
 		}
 
@@ -525,7 +527,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				err = nil
 				if community != nil {
 					if refusal := s.communityRefusal(ctx, community, assetID); refusal != "" {
-						err = errors.New(refusal)
+						err, refused = errors.New(refusal), true
 					}
 				}
 			}
@@ -584,7 +586,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			continue
 		}
 		// One that is already in the catalog and could not be updated was found all the same, so it stays and the next run tries again.
-		if cp := assetCheckpoints[assetMRN]; status == StatusFailed && community == nil && cp != nil && cp.Operation != StatusDeleted {
+		if cp := assetCheckpoints[assetMRN]; status == StatusFailed && !refused && cp != nil && cp.Operation != StatusDeleted {
 			unresolved[assetMRN] = true
 		}
 		// A skipped asset is left out of the current set, so a contribution an earlier run attached is withdrawn like any other the run stopped sending.
@@ -620,24 +622,22 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if err != nil {
 		return nil, err
 	}
-	emptied := 0
+	emptied := false
+	if keepFrom != nil {
+		if kept, emptied, err = s.keepEmptied(ctx, run, writer, kept, keepFrom, keepAssetsFrom, lineage, len(lineage)+len(docs)+len(terms) == 0, inheritedBaseline && baselineOwner != "", response); err != nil {
+			return nil, err
+		}
+	}
 	if inheritedBaseline {
 		s.takeOver(ctx, run, kept, assetCheckpoints, baselineOwner)
 	} else {
-		if kept, emptied, err = s.keepEmptied(ctx, run, kept, lastCheckpoints, assetCheckpoints, lineage, response); err != nil {
-			return nil, err
-		}
 		if kept != nil {
 			maps.Copy(unresolved, kept.assets)
 		}
 		s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
 	}
 	if glossarySynced {
-		if baselineOwner != "" {
-			// A term has no zone, so nothing tells that the same person's other runs no longer send it.
-			legacyWriter = writer
-		}
-		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, len(notRead)+emptied > 0, sentTermIDs, response)
+		s.trackTermWriters(ctx, writer, WriterKey(pipelineName, sourceName, ""), inheritedBaseline, len(notRead) > 0 || emptied, sentTermIDs, response)
 	}
 
 	owned := map[string]bool{}
@@ -775,7 +775,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	s.removeWithdrawn(ctx, run, lastCheckpoints, current, kept, !inheritedBaseline, response)
-	if !inheritedBaseline && len(notRead) == 0 {
+	if !inheritedBaseline && len(notRead) == 0 && !emptied {
 		// The first run says nothing, since the same file may run another zone right after this one. Nor does a run with parts it could not read, as only the earlier runs may hold those.
 		s.warnOfEarlierZones(ctx, run, response)
 	}
@@ -885,24 +885,15 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 	return result.IDsByName, sent, true
 }
 
-// trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline hands over that owner's terms instead of withdrawing anything, as it does for assets. A run with parts it could not read withdraws no term, since nothing says which part a term came from.
+// trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline withdraws nothing, as for assets. A run with parts it could not read withdraws no term, since nothing says which part a term came from.
 func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter string, inheritedBaseline, partlyRead bool, sent []string, response *ProcessAssetsResponse) {
 	if err := s.glossaryService.RecordWriter(ctx, writer, sent); err != nil {
 		// Without the record of what this run sent, withdrawing would remove terms it still sends.
 		log.Error().Err(err).Str("writer", writer).Msg("Failed to record the run's glossary terms")
 		return
 	}
-	if inheritedBaseline {
-		if writer != legacyWriter {
-			for _, termID := range sent {
-				if _, err := s.glossaryService.Withdraw(ctx, termID, legacyWriter); err != nil {
-					log.Warn().Err(err).Str("term_id", termID).Msg("Failed to hand over the pre-owner glossary term")
-				}
-			}
-		}
-		return
-	}
-	if partlyRead {
+	s.handOverTerms(ctx, writer, legacyWriter, sent)
+	if inheritedBaseline || partlyRead {
 		return
 	}
 
@@ -934,6 +925,26 @@ func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter str
 			response.Glossary = &GlossaryResult{}
 		}
 		response.Glossary.TermsRemoved = removed
+	}
+}
+
+// handOverTerms withdraws the runs from before runs had owners from the terms this run sent, as those runs can't come back. Every run does it, not only an owner's first, since that one may have found none of them.
+func (s *service) handOverTerms(ctx context.Context, writer, legacyWriter string, sent []string) {
+	if writer == legacyWriter || len(sent) == 0 {
+		return
+	}
+	legacy, err := s.glossaryService.TermsByWriter(ctx, legacyWriter)
+	if err != nil {
+		log.Warn().Err(err).Str("writer", legacyWriter).Msg("Failed to read the pre-owner glossary terms")
+		return
+	}
+	for _, termID := range sent {
+		if _, ok := legacy[termID]; !ok {
+			continue
+		}
+		if _, err := s.glossaryService.Withdraw(ctx, termID, legacyWriter); err != nil {
+			log.Warn().Err(err).Str("term_id", termID).Msg("Failed to hand over the pre-owner glossary term")
+		}
 	}
 }
 

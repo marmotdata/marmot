@@ -43,6 +43,8 @@ type keptParts struct {
 	left map[runLink]bool
 	// places are the keys of the places the next run needs to find a kept asset again.
 	places map[string]bool
+	// everything is set when the run found nothing at all, so every link and document of the baseline stays as well.
+	everything bool
 	// resolved gives the MRN today for each one the baseline's links and documents name.
 	resolved map[string]string
 }
@@ -96,25 +98,10 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		return nil, err
 	}
 	known := map[string]bool{}
-	before, now := map[string][]string{}, map[string][]string{}
 	for _, l := range slices.Concat(links.before, links.places) {
 		known[l.source], known[l.target] = true, true
-		if l.kind == containsEdge {
-			before[l.target] = append(before[l.target], l.source)
-		}
 	}
-	for _, l := range links.now {
-		if l.kind == containsEdge {
-			now[l.target] = append(now[l.target], l.source)
-		}
-	}
-	for m, holders := range before {
-		if sent[m] {
-			for _, h := range leftHolders(holders, now[m]) {
-				k.left[runLink{containsEdge, h, m}] = true
-			}
-		}
-	}
+	k.noteLeft(links, sent)
 	// What sits inside what: where the run found an asset, and where earlier runs did unless it left there.
 	children, holders := map[string][]string{}, map[string][]string{}
 	for _, l := range slices.Concat(links.before, links.places, links.now) {
@@ -260,6 +247,28 @@ func parseLinkKey(key string) (kind, source, target string, ok bool) {
 func typeOf(m string) string {
 	parsed, _ := mrn.ParseMRN(m)
 	return parsed.Type
+}
+
+// noteLeft notes the links to what the run found inside another asset than before.
+func (k *keptParts) noteLeft(links runLinks, sent map[string]bool) {
+	before, now := map[string][]string{}, map[string][]string{}
+	for _, l := range slices.Concat(links.before, links.places) {
+		if l.kind == containsEdge {
+			before[l.target] = append(before[l.target], l.source)
+		}
+	}
+	for _, l := range links.now {
+		if l.kind == containsEdge {
+			now[l.target] = append(now[l.target], l.source)
+		}
+	}
+	for m, holders := range before {
+		if sent[m] {
+			for _, h := range leftHolders(holders, now[m]) {
+				k.left[runLink{containsEdge, h, m}] = true
+			}
+		}
+	}
 }
 
 // leftHolders lists the holders an asset is no longer in, given the ones it had before and the ones the run found. Shared storage is inside every machine and a guest is inside both its node and its pool, so an asset left a holder only when that was its only one of the type and it has a new one of the same type.
@@ -444,7 +453,7 @@ func (k *keptParts) keeps(cp *plugin.RunCheckpoint, key string) bool {
 		return k.keepsLink(runLink{kind, k.resolved[source], k.resolved[target]})
 	case "documentation":
 		_, assetMRN, ok := parseDocumentationCheckpointKey(key)
-		return ok && k.in(k.resolved[assetMRN])
+		return ok && (k.everything || k.in(k.resolved[assetMRN]))
 	}
 	return false
 }
@@ -452,7 +461,7 @@ func (k *keptParts) keeps(cp *plugin.RunCheckpoint, key string) bool {
 func (k *keptParts) in(m string) bool { return k.assets[m] || k.under[m] }
 
 func (k *keptParts) keepsLink(l runLink) bool {
-	return !k.left[l] && (k.in(l.source) || k.in(l.target))
+	return !k.left[l] && (k.everything || k.in(l.source) || k.in(l.target))
 }
 
 // mayTakeOver reports whether an owner's first run may keep the unread parts of the baseline it found. The same person's runs in another zone read another system, so nothing of theirs is this run's to keep.
