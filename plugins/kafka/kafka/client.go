@@ -17,7 +17,7 @@ import (
 
 func (s *Source) initClient(ctx context.Context) error {
 	opts := []kgo.Opt{
-		kgo.SeedBrokers(strings.Split(s.config.BootstrapServers, ",")...),
+		kgo.SeedBrokers(s.bootstrapServers()...),
 	}
 
 	if s.config.ClientID != "" {

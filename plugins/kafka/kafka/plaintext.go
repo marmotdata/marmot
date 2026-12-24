@@ -18,12 +18,12 @@ const defaultPort = "9092"
 // errPlainText is what Go's TLS client says of a server that answers without TLS. Marmot knows a connection test that stopped there by it.
 var errPlainText = tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}
 
-// speaksPlainText reports whether the first bootstrap server that can be reached speaks no TLS and answers a Kafka request sent without it. The request holds nothing secret.
+// speaksPlainText reports whether every bootstrap server that can be reached speaks no TLS and answers a Kafka request sent without it, as turning TLS off is no help while one of them wants it. The request holds nothing secret.
 func (s *Source) speaksPlainText(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	for _, server := range strings.Split(s.config.BootstrapServers, ",") {
-		addr := strings.TrimSpace(server)
+	found := false
+	for _, addr := range s.bootstrapServers() {
 		if _, _, err := net.SplitHostPort(addr); err != nil {
 			addr = net.JoinHostPort(strings.Trim(addr, "[]"), defaultPort)
 		}
@@ -31,10 +31,26 @@ func (s *Source) speaksPlainText(ctx context.Context) bool {
 		if err != nil {
 			continue
 		}
-		defer conn.Close()
-		return refusesTLS(ctx, conn) && answersPlainText(ctx, addr)
+		plain := refusesTLS(ctx, conn) && answersPlainText(ctx, addr)
+		conn.Close()
+		if !plain {
+			return false
+		}
+		found = true
 	}
-	return false
+	// Out of time, some servers may not have been asked
+	return found && ctx.Err() == nil
+}
+
+// bootstrapServers lists the configured servers without the spaces people leave around the commas.
+func (s *Source) bootstrapServers() []string {
+	var servers []string
+	for _, server := range strings.Split(s.config.BootstrapServers, ",") {
+		if server = strings.TrimSpace(server); server != "" {
+			servers = append(servers, server)
+		}
+	}
+	return servers
 }
 
 func dial(ctx context.Context, addr string) (net.Conn, error) {
