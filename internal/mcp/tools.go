@@ -690,7 +690,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	facts, marks := tc.factsOf(ctx, a)
 	if origin.IsAssistant(ctx) {
 		if termsErr != nil {
-			facts.Words = nil
+			facts.Words, facts.Declared = nil, nil
 		}
 		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
 	}
@@ -893,6 +893,8 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	marks, err := tc.marks.ListFieldAnnotations(ctx, a.ID)
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what people wrote of a table's columns")
+		// A list of a marked column may not be told, and nobody knows which are marked
+		facts.Declared = nil
 		return facts, nil
 	}
 	return facts.With(a.Schema, marks), marks

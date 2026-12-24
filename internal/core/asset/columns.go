@@ -32,8 +32,10 @@ type SchemaColumn struct {
 
 // listedEnum is a type that has its values in it, as MySQL, MariaDB, ClickHouse and DuckDB write it, and listedValue one of them.
 var (
-	listedEnum  = regexp.MustCompile(`(?i)^(?:(?:nullable|lowcardinality)\()*enum(?:8|16)?\(((?:\s*'(?:[^'\\]|''|\\.)*'\s*(?:=\s*-?\d+\s*)?,?)+)\)+$`)
-	listedValue = regexp.MustCompile(`'((?:[^'\\]|''|\\.)*)'`)
+	listedEnum = regexp.MustCompile(`(?i)^(?:(?:nullable|lowcardinality)\()*enum(?:8|16)?\(((?:\s*'(?:[^'\\]|''|\\.)*'\s*(?:=\s*-?\d+\s*)?,?)+)\)+$`)
+	// nullableEnum is how ClickHouse says that the column may hold no value.
+	nullableEnum = regexp.MustCompile(`(?i)^(?:lowcardinality\()?nullable\(`)
+	listedValue  = regexp.MustCompile(`'((?:[^'\\]|''|\\.)*)'`)
 )
 
 func valuesOfType(kind string) []string {
@@ -130,6 +132,10 @@ func listedColumns(raw string) []SchemaColumn {
 					c.Nullable = &yes
 				}
 			}
+		}
+		if c.Nullable == nil && nullableEnum.MatchString(c.Type) && len(c.Values) > 0 {
+			nullable := true
+			c.Nullable = &nullable
 		}
 		if required, ok := m["required"].(bool); ok && c.Nullable == nil {
 			nullable := !required
