@@ -101,6 +101,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
+// answerTimeout is how long the cluster may take to start answering a request, which nothing else limits. It does not count the time the answer takes to arrive, and it is generous because the cluster works the whole answer out before it starts. Tests shorten it.
+var answerTimeout = 60 * time.Second
+
 func (s *Source) initClient() error {
 	// The plugin talks only to the configured addresses, as the v4 client did: node discovery would swap them for the nodes' published addresses, which a cluster behind a load balancer, proxy or managed endpoint does not expose, and the client-side DNS cache would keep a stale address after a managed endpoint moves.
 	cfg := opensearchgo.Config{
@@ -112,8 +115,11 @@ func (s *Source) initClient() error {
 		DNSCacheRefresh:       -1,
 	}
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = answerTimeout
+	cfg.Transport = transport
+
 	if s.config.TLSSkipVerify || s.config.CACertPath != "" {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
 		if transport.TLSClientConfig == nil {
 			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
@@ -126,8 +132,6 @@ func (s *Source) initClient() error {
 			}
 			cfg.CACert = cert
 		}
-
-		cfg.Transport = transport
 	}
 
 	// The default request router can only be turned off through the environment; the plugin runs as its own process per call, so setting it here affects nothing else.

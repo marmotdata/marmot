@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -112,6 +113,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
+// answerTimeout is how long the cluster may take to start answering a request, which nothing else limits. It does not count the time the answer takes to arrive, and it is generous because the cluster works the whole answer out before it starts. Tests shorten it.
+var answerTimeout = 60 * time.Second
+
 func (s *Source) initClient() error {
 	cfg := elasticsearch.Config{
 		Addresses: s.config.Addresses,
@@ -119,10 +123,18 @@ func (s *Source) initClient() error {
 		Username:  s.config.Username,
 		Password:  s.config.Password,
 		APIKey:    s.config.APIKey,
+		// The same node is not asked again once it has let the time run out, while another one may still answer.
+		RetryOnError: func(_ *http.Request, err error) bool {
+			var netErr net.Error
+			return len(s.config.Addresses) > 1 || !errors.As(err, &netErr) || !netErr.Timeout()
+		},
 	}
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = answerTimeout
+	cfg.Transport = transport
+
 	if s.config.TLSSkipVerify || s.config.CACertPath != "" {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
 		if transport.TLSClientConfig == nil {
 			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
@@ -135,8 +147,6 @@ func (s *Source) initClient() error {
 			}
 			cfg.CACert = cert
 		}
-
-		cfg.Transport = transport
 	}
 
 	client, err := elasticsearch.NewClient(cfg)
