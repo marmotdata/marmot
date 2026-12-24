@@ -167,6 +167,8 @@ func TestAskingAgainAfterAKillIsAnswered(t *testing.T) {
 	s.says("alice", "", "Who owns orders?")
 	thread := fmt.Sprintf("%d.1", 100+s.sent)
 	s.sees("DALICE", "Working on it")
+	// Slack shows the message a moment before its row is written, and only a recorded one can be found again.
+	require.Eventually(t, func() bool { return s.count(`SELECT COUNT(*) FROM chat_posts WHERE kind = 'answer' AND state = 'streaming'`) == 1 }, 10*time.Second, 5*time.Millisecond)
 	p.kill()
 	s.later("100 seconds")
 	s.process(scripted)
