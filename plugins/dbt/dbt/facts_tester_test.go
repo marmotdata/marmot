@@ -191,6 +191,10 @@ func TestTesterWrongWayRoundWhenTheParentsKeyIsNotProven(t *testing.T) {
 			w.test("relationships", orders, "customer_id", object{"to": "customers", "field": "id"}, nil)
 			w.test("relationships", customers, "id", object{"to": "orders", "field": "customer_id"}, nil)
 			assert.NotContains(t, w.table(t, "wh.marts.customers"), "foreign_keys", "every customer has an order, which does not make a customer point to one")
+			if name == "looks at some rows" {
+				// A child with one open order each is written down in just this way, so neither side can be told to be the parent and nothing is said.
+				return
+			}
 			assert.Contains(t, w.table(t, "wh.marts.orders"), "foreign_keys")
 		})
 	}

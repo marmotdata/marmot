@@ -29,7 +29,7 @@ The plugin adds what people wrote in the project to the warehouse table it is ab
 | Exposures | Who uses the table: the dashboard or application and its owner |
 | `meta.owner` or `meta.owners`, else the owner of the node's group | Who owns the table |
 
-A test that failed, is disabled or has a `where` that leaves out filled rows adds nothing. Neither does a test of the project's own that takes the name of a built-in one. A `relationships` test that runs from a key to the column pointing at it is left out too.
+A test that failed, is disabled or has a `where` that leaves out filled rows adds nothing. Neither does a test of the project's own that takes the name of a built-in one. A `relationships` test that runs from a key to the column pointing at it is left out too, and so are tests that run both ways between two columns when no test or contract says which is the key.
 
 The plugin reads test results from `run_results.json` when the file is there, and keeps the day each test last passed. Without a result, a test counts as what its author holds true, unless its severity is `warn` or it allows some failures. `dbt docs generate` and `dbt compile` replace `run_results.json` with results that say nothing about the tests. To keep the results, generate the catalog without compiling again:
 

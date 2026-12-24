@@ -53,8 +53,9 @@ const factSource = "dbt"
 type tableFacts struct {
 	// unique and filled hold the day each column's unique and not_null test last passed.
 	unique, filled map[string]string
-	// meant is how far each column is written down as unique, whether or not a test shows it to be: in some rows or in all.
-	meant      map[string]int
+	// meant are the columns written down as unique in all rows and pointing the joins written down, whether or not a test shows them to be so.
+	meant      map[string]bool
+	pointing   map[join]bool
 	keys       []uniqueKey
 	references []reference
 	values     []acceptedValues
@@ -70,17 +71,15 @@ type reference struct {
 	table string
 }
 
-const (
-	inSomeRows = iota + 1
-	inAllRows
-)
+// join is one column pointing to a column of the table with this MRN.
+type join struct{ column, table, other string }
 
 // facts is what the project's tests, metrics, exposures and owners say of each warehouse table, as metadata by the table's MRN.
 func (s *Source) facts() map[string]map[string]any {
 	tables := map[string]*tableFacts{}
 	at := func(mrn string) *tableFacts {
 		if tables[mrn] == nil {
-			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]int{}}
+			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]bool{}, pointing: map[join]bool{}}
 		}
 		return tables[mrn]
 	}
@@ -93,7 +92,7 @@ func (s *Source) facts() map[string]map[string]any {
 		} else if mrn, ok := s.tableMRN(id); ok {
 			for _, c := range contractKeys(node) {
 				if column, ok := s.column(id, c); ok {
-					at(mrn).meant[column] = inAllRows
+					at(mrn).meant[column] = true
 				}
 			}
 		}
@@ -120,18 +119,25 @@ func contractKeys(node ManifestNode) []string {
 	}
 	for name, column := range node.Columns {
 		if slices.ContainsFunc(column.Constraints.V, single) {
-			out = append(out, cmp.Or(column.Name, name))
+			name = cmp.Or(column.Name, name)
+			if column.Quote.V {
+				name = `"` + strings.Trim(name, `"`) + `"`
+			}
+			out = append(out, name)
 		}
 	}
 	return out
 }
+
+// dbtPackages are those that hold dbt's own tests, among them the adapters'. One left out here costs the facts of the tests it replaces.
+var dbtPackages = []string{"dbt", "dbt_utils", "dbt_postgres", "dbt_redshift", "dbt_snowflake", "dbt_bigquery", "dbt_spark", "dbt_databricks", "dbt_duckdb", "dbt_athena", "dbt_trino", "dbt_clickhouse", "dbt_sqlserver", "dbt_fabric", "dbt_oracle", "dbt_mysql"}
 
 // replacedTests are the kinds of test for which the project or a package has a macro that dbt's own test calls in place of its own. The test still names dbt's macro.
 func (s *Source) replacedTests() map[string]bool {
 	out := map[string]bool{}
 	for id := range s.manifest.Macros {
 		parts := strings.SplitN(id, ".", 3)
-		if len(parts) != 3 || parts[1] == "dbt" || strings.HasPrefix(parts[1], "dbt_") {
+		if len(parts) != 3 || slices.Contains(dbtPackages, parts[1]) {
 			continue
 		}
 		if _, kind, ok := strings.Cut(parts[2], "__test_"); ok {
@@ -152,22 +158,29 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replac
 	named, _ := args["column_name"].(string)
 	column, known := s.column(own, cmp.Or(test.ColumnName.V, named))
 
-	// Whoever's test it is and however it ends, it tells which column its author holds to be a key.
-	extent := inSomeRows
-	if wholeTable(test, column) {
-		extent = inAllRows
-	}
+	to, _ := args["to"].(string)
+	field, _ := args["field"].(string)
+	target := s.pointedTo(test, own, to)
+	targetMRN, _ := s.tableMRN(target)
+	other, otherKnown := s.column(target, field)
+
+	// Whoever's test it is and however it ends, it tells what its author holds to be a key or to point to one.
+	inAllRows := wholeTable(test, column) && args["row_condition"] == nil
 	switch kind {
 	case "unique", "expect_column_values_to_be_unique":
-		if known {
-			at(mrn).meant[column] = max(extent, at(mrn).meant[column])
+		if known && inAllRows {
+			at(mrn).meant[column] = true
 		}
 	case "unique_combination_of_columns":
-		if names, _ := args["combination_of_columns"].([]any); len(names) == 1 {
+		if names, _ := args["combination_of_columns"].([]any); len(names) == 1 && inAllRows {
 			name, _ := names[0].(string)
 			if c, ok := s.column(own, name); ok {
-				at(mrn).meant[c] = max(extent, at(mrn).meant[c])
+				at(mrn).meant[c] = true
 			}
+		}
+	case "relationships":
+		if known && otherKnown {
+			at(mrn).pointing[join{column, targetMRN, other}] = true
 		}
 	}
 
@@ -216,12 +229,7 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replac
 			at(mrn).values = append(at(mrn).values, acceptedValues{Column: column, Values: values, Source: factSource, Tested: tested})
 		}
 	case "relationships":
-		to, _ := args["to"].(string)
-		field, _ := args["field"].(string)
-		target := s.pointedTo(test, own, to)
-		targetMRN, _ := s.tableMRN(target)
-		other, ok := s.column(target, field)
-		if target == "" || !known || !ok || s.isEphemeral(target) || own == target && column == other {
+		if target == "" || !known || !otherKnown || s.isEphemeral(target) || own == target && column == other {
 			return
 		}
 		at(mrn).references = append(at(mrn).references, reference{table: targetMRN, foreignKey: foreignKey{
@@ -285,16 +293,13 @@ func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[str
 	return out
 }
 
-// reversed reports whether a test runs from a key to the column that points to it, such as one that every customer has an order, which makes no customer point to an order. Where tests run both ways, the side less written down as unique is the one that points, and neither is when that can't be told.
+// reversed reports whether a test may run from a key to the column that points to it, such as one that every customer has an order, which makes no customer point to an order. It does when only its own side is written down as a key, and it may when tests run both ways and the other side is not.
 func (t *tableFacts) reversed(mrn string, r reference, target *tableFacts) bool {
-	from, to, both := t.meant[r.Columns[0]], 0, false
-	if target != nil {
-		to = target.meant[r.ReferencedColumns[0]]
-		both = slices.ContainsFunc(target.references, func(back reference) bool {
-			return back.table == mrn && back.Columns[0] == r.ReferencedColumns[0] && back.ReferencedColumns[0] == r.Columns[0]
-		})
+	column, other := r.Columns[0], r.ReferencedColumns[0]
+	if target == nil {
+		return t.meant[column]
 	}
-	return from == inAllRows && to != inAllRows || both && from != inAllRows && from >= to
+	return !target.meant[other] && (t.meant[column] || target.pointing[join{other, mrn, column}])
 }
 
 // earlier is the earlier of two days, or none when either is unknown.

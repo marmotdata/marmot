@@ -175,6 +175,7 @@ type TestMetadata struct {
 }
 
 type NodeColumn struct {
+	Quote       loose[bool]            `json:"quote"`
 	Constraints loose[[]constraint]    `json:"constraints"`
 	Name        string                 `json:"name"`
 	Description string                 `json:"description"`
