@@ -1,0 +1,1284 @@
+{
+  "adminer": {
+    "env": [
+      "ADMINER_DOWNLOAD_SHA256",
+      "ADMINER_SRC_DOWNLOAD_SHA256",
+      "ADMINER_VERSION",
+      "GPG_KEYS",
+      "PATH",
+      "PHPIZE_DEPS",
+      "PHP_ASC_URL",
+      "PHP_CFLAGS",
+      "PHP_CPPFLAGS",
+      "PHP_INI_DIR",
+      "PHP_LDFLAGS",
+      "PHP_SHA256",
+      "PHP_URL",
+      "PHP_VERSION"
+    ],
+    "exposed": [
+      "8080/tcp"
+    ]
+  },
+  "apache/airflow:3.1.0": {
+    "env": [
+      "ADDITIONAL_RUNTIME_APT_COMMAND",
+      "ADDITIONAL_RUNTIME_APT_DEPS",
+      "AIRFLOW_HOME",
+      "AIRFLOW_IMAGE_TYPE",
+      "AIRFLOW_INSTALLATION_METHOD",
+      "AIRFLOW_PIP_VERSION",
+      "AIRFLOW_PYTHON_VERSION",
+      "AIRFLOW_UID",
+      "AIRFLOW_USER_HOME_DIR",
+      "AIRFLOW_USE_UV",
+      "AIRFLOW_UV_VERSION",
+      "AIRFLOW_VERSION",
+      "AIRFLOW__CORE__LOAD_EXAMPLES",
+      "BASE_IMAGE",
+      "BUILD_ID",
+      "COMMIT_SHA",
+      "DEBIAN_FRONTEND",
+      "DUMB_INIT_SETSID",
+      "GUNICORN_CMD_ARGS",
+      "INSTALL_MSSQL_CLIENT",
+      "INSTALL_MYSQL_CLIENT",
+      "INSTALL_MYSQL_CLIENT_TYPE",
+      "INSTALL_POSTGRES_CLIENT",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "LC_CTYPE",
+      "LC_MESSAGES",
+      "PATH",
+      "PIP_CACHE_DIR",
+      "PS1",
+      "RUNTIME_APT_COMMAND",
+      "RUNTIME_APT_DEPS",
+      "UV_CACHE_DIR",
+      "VIRTUAL_ENV"
+    ],
+    "exposed": [
+      "8080/tcp"
+    ]
+  },
+  "apache/kafka:3.8.1": {
+    "env": [
+      "JAVA_HOME",
+      "JAVA_VERSION",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "PATH"
+    ],
+    "exposed": [
+      "9092/tcp"
+    ]
+  },
+  "apache/kafka:3.9.0": {
+    "env": [
+      "JAVA_HOME",
+      "JAVA_VERSION",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "PATH"
+    ],
+    "exposed": [
+      "9092/tcp"
+    ]
+  },
+  "apache/superset:4.1.1": {
+    "env": [
+      "FLASK_APP",
+      "GPG_KEY",
+      "LANG",
+      "LC_ALL",
+      "PATH",
+      "PYTHONPATH",
+      "PYTHON_SHA256",
+      "PYTHON_VERSION",
+      "SUPERSET_ENV",
+      "SUPERSET_HOME",
+      "SUPERSET_PORT"
+    ],
+    "exposed": [
+      "8088/tcp"
+    ]
+  },
+  "apache/superset:latest-dev": {
+    "env": [
+      "FLASK_APP",
+      "GPG_KEY",
+      "HOME",
+      "LANG",
+      "PATH",
+      "PLAYWRIGHT_BROWSERS_PATH",
+      "PYTHONPATH",
+      "PYTHON_SHA256",
+      "PYTHON_VERSION",
+      "SUPERSET_ENV",
+      "SUPERSET_HOME",
+      "SUPERSET_PORT"
+    ],
+    "exposed": [
+      "8088/tcp"
+    ]
+  },
+  "binhex/arch-plexpass": {
+    "env": [
+      "HOME",
+      "LANG",
+      "PATH",
+      "TERM"
+    ],
+    "exposed": []
+  },
+  "clickhouse/clickhouse-keeper:24.8": {
+    "env": [
+      "CLICKHOUSE_CONFIG",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "PATH",
+      "TZ"
+    ],
+    "exposed": [
+      "10181/tcp",
+      "2181/tcp",
+      "44444/tcp",
+      "9181/tcp"
+    ]
+  },
+  "clickhouse/clickhouse-server": {
+    "env": [
+      "CLICKHOUSE_CONFIG",
+      "CLICKHOUSE_WATCHDOG_ENABLE",
+      "PATH",
+      "TZ"
+    ],
+    "exposed": [
+      "8123/tcp",
+      "9000/tcp",
+      "9009/tcp"
+    ]
+  },
+  "confluentinc/cp-enterprise-control-center:7.7.1": {
+    "env": [
+      "COMPONENT",
+      "CONTROL_CENTER_CONFIG_DIR",
+      "CONTROL_CENTER_DATA_DIR",
+      "CUB_CLASSPATH",
+      "LANG",
+      "PATH",
+      "container"
+    ],
+    "exposed": [
+      "9021/tcp"
+    ]
+  },
+  "confluentinc/cp-kafka-rest:7.7.1": {
+    "env": [
+      "COMPONENT",
+      "CUB_CLASSPATH",
+      "LANG",
+      "PATH",
+      "container"
+    ],
+    "exposed": [
+      "8082/tcp"
+    ]
+  },
+  "confluentinc/cp-kafka:7.6.1": {
+    "env": [
+      "CLUSTER_ID",
+      "COMPONENT",
+      "CUB_CLASSPATH",
+      "KAFKA_ADVERTISED_LISTENERS",
+      "KAFKA_ZOOKEEPER_CONNECT",
+      "LANG",
+      "PATH",
+      "container"
+    ],
+    "exposed": [
+      "9092/tcp"
+    ]
+  },
+  "confluentinc/cp-ksqldb-cli:7.7.1": {
+    "env": [
+      "COMPONENT",
+      "CUB_CLASSPATH",
+      "KSQL_CLASSPATH",
+      "KSQL_LOG4J_OPTS",
+      "LANG",
+      "PATH",
+      "container"
+    ],
+    "exposed": []
+  },
+  "confluentinc/cp-ksqldb-server:7.7.1": {
+    "env": [
+      "COMPONENT",
+      "CUB_CLASSPATH",
+      "KSQL_CLASSPATH",
+      "LANG",
+      "PATH",
+      "container"
+    ],
+    "exposed": [
+      "8088/tcp"
+    ]
+  },
+  "confluentinc/cp-schema-registry:7.7.1": {
+    "env": [
+      "COMPONENT",
+      "CUB_CLASSPATH",
+      "LANG",
+      "PATH",
+      "container"
+    ],
+    "exposed": [
+      "8081/tcp"
+    ]
+  },
+  "confluentinc/cp-server:7.7.1": {
+    "env": [
+      "CLUSTER_ID",
+      "COMPONENT",
+      "CUB_CLASSPATH",
+      "KAFKA_ADVERTISED_LISTENERS",
+      "KAFKA_ZOOKEEPER_CONNECT",
+      "LANG",
+      "PATH",
+      "container"
+    ],
+    "exposed": [
+      "9092/tcp"
+    ]
+  },
+  "danielqsj/kafka-exporter:latest": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": [
+      "9308/tcp"
+    ]
+  },
+  "databack/mysql-backup:1.0.0": {
+    "env": [
+      "DB_DUMP_POST_BACKUP_SCRIPTS",
+      "DB_DUMP_POST_RESTORE_SCRIPTS",
+      "DB_DUMP_PRE_BACKUP_SCRIPTS",
+      "DB_DUMP_PRE_RESTORE_SCRIPTS",
+      "PATH"
+    ],
+    "exposed": []
+  },
+  "ghcr.io/dbt-labs/dbt-postgres:1.9.0": {
+    "env": [
+      "GPG_KEY",
+      "LANG",
+      "PATH",
+      "PYTHONIOENCODING",
+      "PYTHON_GET_PIP_SHA256",
+      "PYTHON_GET_PIP_URL",
+      "PYTHON_PIP_VERSION",
+      "PYTHON_VERSION"
+    ],
+    "exposed": []
+  },
+  "ghcr.io/immich-app/immich-machine-learning:release": {
+    "env": [
+      "AMD_COMGR_CACHE_DIR",
+      "CUDA_CACHE_PATH",
+      "DEVICE",
+      "GPG_KEY",
+      "HF_HOME",
+      "IMMICH_BUILD",
+      "IMMICH_BUILD_IMAGE",
+      "IMMICH_BUILD_IMAGE_URL",
+      "IMMICH_BUILD_URL",
+      "IMMICH_REPOSITORY",
+      "IMMICH_REPOSITORY_URL",
+      "IMMICH_SOURCE_COMMIT",
+      "IMMICH_SOURCE_REF",
+      "IMMICH_SOURCE_URL",
+      "LANG",
+      "MACHINE_LEARNING_CACHE_FOLDER",
+      "MACHINE_LEARNING_MODEL_ARENA",
+      "NEO_CACHE_DIR",
+      "PATH",
+      "PYTHONDONTWRITEBYTECODE",
+      "PYTHONPATH",
+      "PYTHONUNBUFFERED",
+      "PYTHON_SHA256",
+      "PYTHON_VERSION",
+      "TRANSFORMERS_CACHE",
+      "VIRTUAL_ENV"
+    ],
+    "exposed": []
+  },
+  "ghcr.io/marmotdata/marmot:0.16.0": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": [
+      "8080/tcp"
+    ]
+  },
+  "ghcr.io/marmotdata/marmot:latest": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": [
+      "8080/tcp"
+    ]
+  },
+  "ghcr.io/open-webui/open-webui:main": {
+    "env": [
+      "ANONYMIZED_TELEMETRY",
+      "AUXILIARY_EMBEDDING_MODEL",
+      "DOCKER",
+      "DO_NOT_TRACK",
+      "ENV",
+      "GPG_KEY",
+      "HF_HOME",
+      "HOME",
+      "LANG",
+      "OLLAMA_BASE_URL",
+      "OPENAI_API_BASE_URL",
+      "OPENAI_API_KEY",
+      "PATH",
+      "PORT",
+      "PYTHONUNBUFFERED",
+      "PYTHON_SHA256",
+      "PYTHON_VERSION",
+      "RAG_EMBEDDING_MODEL",
+      "RAG_RERANKING_MODEL",
+      "SCARF_NO_ANALYTICS",
+      "SENTENCE_TRANSFORMERS_HOME",
+      "TIKTOKEN_CACHE_DIR",
+      "TIKTOKEN_ENCODING_NAME",
+      "USE_AUXILIARY_EMBEDDING_MODEL_DOCKER",
+      "USE_CUDA_DOCKER",
+      "USE_CUDA_DOCKER_VER",
+      "USE_EMBEDDING_MODEL_DOCKER",
+      "USE_OLLAMA_DOCKER",
+      "USE_RERANKING_MODEL_DOCKER",
+      "USE_SLIM_DOCKER",
+      "UV_COMPILE_BYTECODE",
+      "UV_LINK_MODE",
+      "WEBUI_BUILD_HASH",
+      "WEBUI_SECRET_KEY",
+      "WHISPER_MODEL",
+      "WHISPER_MODEL_DIR"
+    ],
+    "exposed": [
+      "8080/tcp"
+    ]
+  },
+  "gitea/gitea:1.22": {
+    "env": [
+      "GITEA_CUSTOM",
+      "PATH",
+      "USER"
+    ],
+    "exposed": [
+      "22/tcp",
+      "3000/tcp"
+    ]
+  },
+  "gitlab/gitlab-runner:v17.6.0": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": []
+  },
+  "influxdb:2.7": {
+    "env": [
+      "DOCKER_INFLUXDB_INIT_CLI_CONFIG_NAME",
+      "GOSU_VER",
+      "INFLUXDB_VERSION",
+      "INFLUXD_INIT_PING_ATTEMPTS",
+      "INFLUXD_INIT_PORT",
+      "INFLUX_CLI_VERSION",
+      "INFLUX_CONFIGS_PATH",
+      "PATH"
+    ],
+    "exposed": [
+      "8086/tcp"
+    ]
+  },
+  "langfuse/langfuse-worker:3": {
+    "env": [
+      "BUILD_ID",
+      "DOCKER_BUILD",
+      "NODE_ENV",
+      "NODE_VERSION",
+      "PATH",
+      "PORT",
+      "YARN_VERSION"
+    ],
+    "exposed": [
+      "3030/tcp"
+    ]
+  },
+  "langfuse/langfuse:3": {
+    "env": [
+      "BUILD_ID",
+      "DOCKER_BUILD",
+      "NEXT_MANUAL_SIG_HANDLE",
+      "NEXT_PUBLIC_LANGFUSE_CLOUD_REGION",
+      "NEXT_TELEMETRY_DISABLED",
+      "NODE_ENV",
+      "NODE_VERSION",
+      "PATH",
+      "PORT",
+      "YARN_VERSION"
+    ],
+    "exposed": []
+  },
+  "louislam/uptime-kuma:1": {
+    "env": [
+      "NODE_VERSION",
+      "PATH",
+      "UPTIME_KUMA_IS_CONTAINER",
+      "YARN_VERSION"
+    ],
+    "exposed": [
+      "3001/tcp"
+    ]
+  },
+  "lscr.io/linuxserver/jellyfin:latest": {
+    "env": [
+      "ATTACHED_DEVICES_PERMS",
+      "HOME",
+      "LANG",
+      "LANGUAGE",
+      "LSIO_FIRST_PARTY",
+      "MALLOC_TRIM_THRESHOLD_",
+      "NVIDIA_DRIVER_CAPABILITIES",
+      "PATH",
+      "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+      "S6_STAGE2_HOOK",
+      "S6_VERBOSITY",
+      "TERM",
+      "VIRTUAL_ENV"
+    ],
+    "exposed": [
+      "8096/tcp",
+      "8920/tcp"
+    ]
+  },
+  "lscr.io/linuxserver/qbittorrent:latest": {
+    "env": [
+      "HOME",
+      "LSIO_FIRST_PARTY",
+      "PATH",
+      "PS1",
+      "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+      "S6_STAGE2_HOOK",
+      "S6_VERBOSITY",
+      "TERM",
+      "VIRTUAL_ENV",
+      "XDG_CONFIG_HOME",
+      "XDG_DATA_HOME"
+    ],
+    "exposed": [
+      "6881/tcp",
+      "6881/udp",
+      "8080/tcp"
+    ]
+  },
+  "lscr.io/linuxserver/radarr:latest": {
+    "env": [
+      "COMPlus_EnableDiagnostics",
+      "HOME",
+      "LSIO_FIRST_PARTY",
+      "PATH",
+      "PGGSSENCMODE",
+      "PS1",
+      "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+      "S6_STAGE2_HOOK",
+      "S6_VERBOSITY",
+      "TERM",
+      "TMPDIR",
+      "VIRTUAL_ENV",
+      "XDG_CONFIG_HOME"
+    ],
+    "exposed": [
+      "7878/tcp"
+    ]
+  },
+  "lscr.io/linuxserver/sonarr:latest": {
+    "env": [
+      "COMPlus_EnableDiagnostics",
+      "HOME",
+      "LSIO_FIRST_PARTY",
+      "PATH",
+      "PGGSSENCMODE",
+      "PS1",
+      "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+      "S6_STAGE2_HOOK",
+      "S6_VERBOSITY",
+      "SONARR_BRANCH",
+      "SONARR_CHANNEL",
+      "TERM",
+      "TMPDIR",
+      "VIRTUAL_ENV",
+      "XDG_CONFIG_HOME"
+    ],
+    "exposed": [
+      "8989/tcp"
+    ]
+  },
+  "mariadb:10.11": {
+    "env": [
+      "GOSU_VERSION",
+      "LANG",
+      "MARIADB_VERSION",
+      "PATH"
+    ],
+    "exposed": [
+      "3306/tcp"
+    ]
+  },
+  "mcr.microsoft.com/azure-storage/azurite": {
+    "env": [
+      "NODE_ENV",
+      "NODE_VERSION",
+      "PATH",
+      "YARN_VERSION"
+    ],
+    "exposed": [
+      "10000/tcp",
+      "10001/tcp",
+      "10002/tcp"
+    ]
+  },
+  "metabase/metabase:v0.52.4": {
+    "env": [
+      "FC_LANG",
+      "GIT_COMMIT_SHA",
+      "JAVA_HOME",
+      "JAVA_VERSION",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "LC_CTYPE",
+      "PATH"
+    ],
+    "exposed": [
+      "3000/tcp"
+    ]
+  },
+  "mongo:7.0": {
+    "env": [
+      "GOSU_VERSION",
+      "HOME",
+      "JSYAML_CHECKSUM",
+      "JSYAML_VERSION",
+      "MONGO_MAJOR",
+      "MONGO_PACKAGE",
+      "MONGO_REPO",
+      "MONGO_VERSION",
+      "PATH"
+    ],
+    "exposed": [
+      "27017/tcp"
+    ]
+  },
+  "mongo:8": {
+    "env": [
+      "GLIBC_TUNABLES",
+      "GOSU_VERSION",
+      "HOME",
+      "JSYAML_CHECKSUM",
+      "JSYAML_VERSION",
+      "MONGO_MAJOR",
+      "MONGO_PACKAGE",
+      "MONGO_REPO",
+      "MONGO_VERSION",
+      "PATH"
+    ],
+    "exposed": [
+      "27017/tcp"
+    ]
+  },
+  "mysql:5.7": {
+    "env": [
+      "GOSU_VERSION",
+      "MYSQL_MAJOR",
+      "MYSQL_SHELL_VERSION",
+      "MYSQL_VERSION",
+      "PATH"
+    ],
+    "exposed": [
+      "3306/tcp",
+      "33060/tcp"
+    ]
+  },
+  "mysql:8.0": {
+    "env": [
+      "GOSU_VERSION",
+      "MYSQL_MAJOR",
+      "MYSQL_SHELL_VERSION",
+      "MYSQL_VERSION",
+      "PATH"
+    ],
+    "exposed": [
+      "3306/tcp",
+      "33060/tcp"
+    ]
+  },
+  "nextcloud:30-apache": {
+    "env": [
+      "APACHE_BODY_LIMIT",
+      "APACHE_CONFDIR",
+      "APACHE_ENVVARS",
+      "GPG_KEYS",
+      "NEXTCLOUD_VERSION",
+      "PATH",
+      "PHPIZE_DEPS",
+      "PHP_ASC_URL",
+      "PHP_CFLAGS",
+      "PHP_CPPFLAGS",
+      "PHP_INI_DIR",
+      "PHP_LDFLAGS",
+      "PHP_MEMORY_LIMIT",
+      "PHP_OPCACHE_MEMORY_CONSUMPTION",
+      "PHP_SHA256",
+      "PHP_UPLOAD_LIMIT",
+      "PHP_URL",
+      "PHP_VERSION"
+    ],
+    "exposed": [
+      "80/tcp"
+    ]
+  },
+  "node:22": {
+    "env": [
+      "NODE_VERSION",
+      "PATH",
+      "YARN_VERSION"
+    ],
+    "exposed": []
+  },
+  "nodered/node-red:latest": {
+    "env": [
+      "FLOWS",
+      "NODE_PATH",
+      "NODE_RED_VERSION",
+      "NODE_VERSION",
+      "PATH",
+      "YARN_VERSION"
+    ],
+    "exposed": [
+      "1880/tcp"
+    ]
+  },
+  "pihole/pihole:latest": {
+    "env": [
+      "DNSMASQ_USER",
+      "FTL_CMD",
+      "PATH"
+    ],
+    "exposed": [
+      "123/udp",
+      "443/tcp",
+      "53/tcp",
+      "53/udp",
+      "67/udp",
+      "80/tcp"
+    ]
+  },
+  "postgis/postgis:15-3.4": {
+    "env": [
+      "GOSU_VERSION",
+      "LANG",
+      "PATH",
+      "PGDATA",
+      "PG_MAJOR",
+      "PG_VERSION",
+      "POSTGIS_MAJOR",
+      "POSTGIS_VERSION"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "postgres:12": {
+    "env": [
+      "GOSU_VERSION",
+      "LANG",
+      "PATH",
+      "PGDATA",
+      "PG_MAJOR",
+      "PG_VERSION"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "postgres:15-alpine": {
+    "env": [
+      "DOCKER_PG_LLVM_DEPS",
+      "GOSU_VERSION",
+      "LANG",
+      "PATH",
+      "PGDATA",
+      "PG_MAJOR",
+      "PG_SHA256",
+      "PG_VERSION"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "postgres:17-alpine": {
+    "env": [
+      "DOCKER_PG_LLVM_DEPS",
+      "GOSU_VERSION",
+      "LANG",
+      "PATH",
+      "PGDATA",
+      "PG_MAJOR",
+      "PG_SHA256",
+      "PG_VERSION"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "postgres:19-alpine": {
+    "env": [
+      "DOCKER_PG_LLVM_DEPS",
+      "GOSU_VERSION",
+      "LANG",
+      "PATH",
+      "PGDATA",
+      "PG_MAJOR",
+      "PG_SHA256",
+      "PG_VERSION"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "prodrigestivill/postgres-backup-local:16": {
+    "env": [
+      "BACKUP_DIR",
+      "BACKUP_KEEP_DAYS",
+      "BACKUP_KEEP_MINS",
+      "BACKUP_KEEP_MONTHS",
+      "BACKUP_KEEP_WEEKS",
+      "BACKUP_LATEST_TYPE",
+      "BACKUP_ON_START",
+      "BACKUP_SUFFIX",
+      "GOSU_VERSION",
+      "HEALTHCHECK_PORT",
+      "LANG",
+      "PATH",
+      "PGDATA",
+      "PG_MAJOR",
+      "PG_VERSION",
+      "POSTGRES_CLUSTER",
+      "POSTGRES_DB",
+      "POSTGRES_DB_FILE",
+      "POSTGRES_EXTRA_OPTS",
+      "POSTGRES_HOST",
+      "POSTGRES_PASSFILE_STORE",
+      "POSTGRES_PASSWORD",
+      "POSTGRES_PASSWORD_FILE",
+      "POSTGRES_PORT",
+      "POSTGRES_USER",
+      "POSTGRES_USER_FILE",
+      "SCHEDULE",
+      "VALIDATE_ON_START",
+      "WEBHOOK_ERROR_URL",
+      "WEBHOOK_EXTRA_ARGS",
+      "WEBHOOK_POST_BACKUP_URL",
+      "WEBHOOK_PRE_BACKUP_URL",
+      "WEBHOOK_URL"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "prom/node-exporter:latest": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": [
+      "9100/tcp"
+    ]
+  },
+  "public.ecr.aws/supabase/gotrue:v2.170.0": {
+    "env": [
+      "GOTRUE_DB_MIGRATIONS_PATH",
+      "PATH"
+    ],
+    "exposed": []
+  },
+  "public.ecr.aws/supabase/kong:2.8.1": {
+    "env": [
+      "ASSET",
+      "KONG_VERSION",
+      "PATH"
+    ],
+    "exposed": [
+      "8000/tcp",
+      "8001/tcp",
+      "8443/tcp",
+      "8444/tcp"
+    ]
+  },
+  "public.ecr.aws/supabase/postgres-meta:v0.86.1": {
+    "env": [
+      "NODE_VERSION",
+      "PATH",
+      "PG_META_PORT",
+      "YARN_VERSION"
+    ],
+    "exposed": [
+      "8080/tcp"
+    ]
+  },
+  "public.ecr.aws/supabase/postgres:15.8.1.040": {
+    "env": [
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "LC_COLLATE",
+      "LC_CTYPE",
+      "LOCALE_ARCHIVE",
+      "PATH",
+      "PGDATA",
+      "POSTGRES_DB",
+      "POSTGRES_HOST",
+      "POSTGRES_USER"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "public.ecr.aws/supabase/postgrest:v12.2.3": {
+    "env": [],
+    "exposed": [
+      "3000/tcp"
+    ]
+  },
+  "public.ecr.aws/supabase/studio:20250317-6955350": {
+    "env": [
+      "NODE_VERSION",
+      "PATH",
+      "PNPM_HOME",
+      "YARN_VERSION"
+    ],
+    "exposed": [
+      "3000/tcp"
+    ]
+  },
+  "qmcgaw/gluetun": {
+    "env": [
+      "AMNEZIAWG_ADDRESSES",
+      "AMNEZIAWG_ADDRESSES_SECRETFILE",
+      "AMNEZIAWG_ALLOWED_IPS",
+      "AMNEZIAWG_CONF_SECRETFILE",
+      "AMNEZIAWG_CONTENT_PADDING_ADDITION",
+      "AMNEZIAWG_DISABLE_COOKIES",
+      "AMNEZIAWG_ENDPOINT_IP",
+      "AMNEZIAWG_ENDPOINT_PORT",
+      "AMNEZIAWG_H1",
+      "AMNEZIAWG_H2",
+      "AMNEZIAWG_H3",
+      "AMNEZIAWG_H4",
+      "AMNEZIAWG_HEADER_PROTECTION_KEY",
+      "AMNEZIAWG_I1",
+      "AMNEZIAWG_I2",
+      "AMNEZIAWG_I3",
+      "AMNEZIAWG_I4",
+      "AMNEZIAWG_I5",
+      "AMNEZIAWG_JC",
+      "AMNEZIAWG_JMAX",
+      "AMNEZIAWG_JMIN",
+      "AMNEZIAWG_KEEPALIVE_TIMEOUT",
+      "AMNEZIAWG_MAX_HANDSHAKE_ATTEMPTS",
+      "AMNEZIAWG_MTU",
+      "AMNEZIAWG_PERSISTENT_KEEPALIVE_INTERVAL",
+      "AMNEZIAWG_PRESHARED_KEY",
+      "AMNEZIAWG_PRESHARED_KEY_SECRETFILE",
+      "AMNEZIAWG_PRIVATE_KEY",
+      "AMNEZIAWG_PRIVATE_KEY_SECRETFILE",
+      "AMNEZIAWG_PUBLIC_KEY",
+      "AMNEZIAWG_RANDOM_TRAILERS",
+      "AMNEZIAWG_REJECT_AFTER_TIME",
+      "AMNEZIAWG_REKEY_AFTER_TIME",
+      "AMNEZIAWG_REKEY_TIMEOUT",
+      "AMNEZIAWG_S1",
+      "AMNEZIAWG_S2",
+      "AMNEZIAWG_S3",
+      "AMNEZIAWG_S4",
+      "BLOCK_ADS",
+      "BLOCK_MALICIOUS",
+      "DNS_BLOCK_IPS",
+      "DNS_BLOCK_IP_PREFIXES",
+      "DNS_CACHING",
+      "DNS_PUBLIC_NAMESERVER_CIDRS_AS_LOCAL",
+      "DNS_PUBLIC_NAMES_AS_LOCAL",
+      "DNS_REBINDING_PROTECTION_EXEMPT_HOSTNAMES",
+      "DNS_RESOLVERS_CHECK",
+      "DNS_SERVER",
+      "DNS_UNBLOCK_HOSTNAMES",
+      "DNS_UPDATE_PERIOD",
+      "DNS_UPSTREAM_IPV6",
+      "DNS_UPSTREAM_PLAIN_ADDRESSES",
+      "DNS_UPSTREAM_RESOLVERS",
+      "DNS_UPSTREAM_RESOLVER_TYPE",
+      "FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT",
+      "FIREWALL_INPUT_PORTS",
+      "FIREWALL_IPTABLES_LOG_LEVEL",
+      "FIREWALL_OUTBOUND_SUBNETS",
+      "FIREWALL_VPN_INPUT_PORTS",
+      "FREE_ONLY",
+      "HEALTH_ICMP_TARGET_IPS",
+      "HEALTH_RESTART_VPN",
+      "HEALTH_SERVER_ADDRESS",
+      "HEALTH_SMALL_CHECK_TYPE",
+      "HEALTH_TARGET_ADDRESSES",
+      "HTTPPROXY",
+      "HTTPPROXY_LISTENING_ADDRESS",
+      "HTTPPROXY_LOG",
+      "HTTPPROXY_PASSWORD",
+      "HTTPPROXY_PASSWORD_SECRETFILE",
+      "HTTPPROXY_STEALTH",
+      "HTTPPROXY_USER",
+      "HTTPPROXY_USER_SECRETFILE",
+      "HTTP_CONTROL_SERVER_ADDRESS",
+      "HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH",
+      "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE",
+      "HTTP_CONTROL_SERVER_LOG",
+      "IPV6_CHECK_ADDRESSES",
+      "ISP",
+      "LOG_LEVEL",
+      "METRICS_PROMETHEUS_LISTENING_ADDRESS",
+      "METRICS_TYPE",
+      "MULTIHOP_ONLY",
+      "OPENVPN_AUTH",
+      "OPENVPN_CERT",
+      "OPENVPN_CIPHERS",
+      "OPENVPN_CLIENTCRT_SECRETFILE",
+      "OPENVPN_CLIENTKEY_SECRETFILE",
+      "OPENVPN_CUSTOM_CONFIG",
+      "OPENVPN_ENCRYPTED_KEY",
+      "OPENVPN_ENCRYPTED_KEY_SECRETFILE",
+      "OPENVPN_ENDPOINT_IP",
+      "OPENVPN_ENDPOINT_PORT",
+      "OPENVPN_FLAGS",
+      "OPENVPN_KEY",
+      "OPENVPN_KEY_PASSPHRASE",
+      "OPENVPN_KEY_PASSPHRASE_SECRETFILE",
+      "OPENVPN_MSSFIX",
+      "OPENVPN_PASSWORD",
+      "OPENVPN_PASSWORD_SECRETFILE",
+      "OPENVPN_PROCESS_USER",
+      "OPENVPN_PROTOCOL",
+      "OPENVPN_USER",
+      "OPENVPN_USER_SECRETFILE",
+      "OPENVPN_VERBOSITY",
+      "OPENVPN_VERSION",
+      "OWNED_ONLY",
+      "PATH",
+      "PGID",
+      "PMTUD_ICMP_ADDRESSES",
+      "PMTUD_TCP_ADDRESSES",
+      "PORT_FORWARD_ONLY",
+      "PPROF_BLOCK_PROFILE_RATE",
+      "PPROF_ENABLED",
+      "PPROF_HTTP_SERVER_ADDRESS",
+      "PPROF_MUTEX_PROFILE_RATE",
+      "PREMIUM_ONLY",
+      "PUBLICIP_API",
+      "PUBLICIP_API_TOKEN",
+      "PUBLICIP_ENABLED",
+      "PUBLICIP_FILE",
+      "PUID",
+      "SECURE_CORE_ONLY",
+      "SERVER_CATEGORIES",
+      "SERVER_CITIES",
+      "SERVER_COUNTRIES",
+      "SERVER_HOSTNAMES",
+      "SERVER_NAMES",
+      "SERVER_NUMBER",
+      "SERVER_REGIONS",
+      "SERVER_SELECTION_MODE",
+      "SHADOWSOCKS",
+      "SHADOWSOCKS_CIPHER",
+      "SHADOWSOCKS_LISTENING_ADDRESS",
+      "SHADOWSOCKS_LOG",
+      "SHADOWSOCKS_PASSWORD",
+      "SHADOWSOCKS_PASSWORD_SECRETFILE",
+      "SOCKS5_ENABLED",
+      "SOCKS5_LISTENING_ADDRESS",
+      "SOCKS5_PASSWORD",
+      "SOCKS5_USER",
+      "STORAGE_SERVERS_DIRECTORY_PATH",
+      "STORAGE_SERVERS_ENABLED",
+      "STREAM_ONLY",
+      "TOR_ONLY",
+      "TZ",
+      "UPDATER_MIN_RATIO",
+      "UPDATER_PERIOD",
+      "UPDATER_PREFER_DIRECT_DOWNLOAD",
+      "UPDATER_PROTONVPN_EMAIL",
+      "UPDATER_PROTONVPN_PASSWORD",
+      "UPDATER_PROTONVPN_TOTP_SECRET",
+      "UPDATER_VPN_SERVICE_PROVIDERS",
+      "VERSION_INFORMATION",
+      "VPN_INTERFACE",
+      "VPN_PORT_FORWARDING",
+      "VPN_PORT_FORWARDING_DOWN_COMMAND",
+      "VPN_PORT_FORWARDING_LISTENING_PORTS",
+      "VPN_PORT_FORWARDING_PASSWORD",
+      "VPN_PORT_FORWARDING_PORTS_COUNT",
+      "VPN_PORT_FORWARDING_PROVIDER",
+      "VPN_PORT_FORWARDING_STATUS_FILE",
+      "VPN_PORT_FORWARDING_UP_COMMAND",
+      "VPN_PORT_FORWARDING_USERNAME",
+      "VPN_SERVICE_PROVIDER",
+      "VPN_TYPE",
+      "WIREGUARD_ADDRESSES",
+      "WIREGUARD_ADDRESSES_SECRETFILE",
+      "WIREGUARD_ALLOWED_IPS",
+      "WIREGUARD_CONF_SECRETFILE",
+      "WIREGUARD_ENDPOINT_IP",
+      "WIREGUARD_ENDPOINT_PORT",
+      "WIREGUARD_GSO",
+      "WIREGUARD_IMPLEMENTATION",
+      "WIREGUARD_MTU",
+      "WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL",
+      "WIREGUARD_PRESHARED_KEY",
+      "WIREGUARD_PRESHARED_KEY_SECRETFILE",
+      "WIREGUARD_PRIVATE_KEY",
+      "WIREGUARD_PRIVATE_KEY_SECRETFILE",
+      "WIREGUARD_PUBLIC_KEY"
+    ],
+    "exposed": [
+      "1080/tcp",
+      "1080/udp",
+      "8000/tcp",
+      "8388/tcp",
+      "8388/udp",
+      "8888/tcp"
+    ]
+  },
+  "quay.io/debezium/connect:2.7": {
+    "env": [
+      "APICURIO_VERSION",
+      "CONNECT_PLUGIN_PATH",
+      "DB2_MD5",
+      "DEBEZIUM_VERSION",
+      "EXTERNAL_LIBS_DIR",
+      "IBMI_MD5",
+      "INFORMIX_MD5",
+      "JDBC_MD5",
+      "JOLOKIA_VERSION",
+      "KAFKA_CONNECT_PLUGINS_DIR",
+      "KAFKA_DATA",
+      "KAFKA_HOME",
+      "KAFKA_URL_PATH",
+      "KAFKA_VERSION",
+      "KCRESTEXT_MD5",
+      "MARIADB_MD5",
+      "MAVEN_DEP_DESTINATION",
+      "MAVEN_REPOS_ADDITIONAL",
+      "MAVEN_REPO_CENTRAL",
+      "MONGODB_MD5",
+      "MYSQL_MD5",
+      "OPENTELEMETRY_INSTRUMENTATION_VERSION",
+      "OPENTELEMETRY_VERSION",
+      "ORACLE_MD5",
+      "PATH",
+      "POSTGRES_MD5",
+      "SCALA_VERSION",
+      "SCRIPTING_MD5",
+      "SHA512HASH",
+      "SPANNER_MD5",
+      "SQLSERVER_MD5",
+      "VITESS_MD5",
+      "container"
+    ],
+    "exposed": [
+      "8083/tcp",
+      "8778/tcp",
+      "9092/tcp"
+    ]
+  },
+  "quay.io/prometheuscommunity/postgres-exporter": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": [
+      "9187/tcp"
+    ]
+  },
+  "rabbitmq:3-alpine": {
+    "env": [
+      "ERLANG_INSTALL_PATH_PREFIX",
+      "HOME",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "OPENSSL_INSTALL_PATH_PREFIX",
+      "PATH",
+      "RABBITMQ_DATA_DIR",
+      "RABBITMQ_HOME",
+      "RABBITMQ_PGP_KEY_ID",
+      "RABBITMQ_VERSION",
+      "RUNNING_UNDER_SYSTEMD"
+    ],
+    "exposed": [
+      "15691/tcp",
+      "15692/tcp",
+      "25672/tcp",
+      "4369/tcp",
+      "5671/tcp",
+      "5672/tcp"
+    ]
+  },
+  "rabbitmq:3.13-management": {
+    "env": [
+      "ERLANG_INSTALL_PATH_PREFIX",
+      "HOME",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "OPENSSL_INSTALL_PATH_PREFIX",
+      "PATH",
+      "RABBITMQ_DATA_DIR",
+      "RABBITMQ_HOME",
+      "RABBITMQ_PGP_KEY_ID",
+      "RABBITMQ_VERSION",
+      "RUNNING_UNDER_SYSTEMD"
+    ],
+    "exposed": [
+      "15671/tcp",
+      "15672/tcp",
+      "15691/tcp",
+      "15692/tcp",
+      "25672/tcp",
+      "4369/tcp",
+      "5671/tcp",
+      "5672/tcp"
+    ]
+  },
+  "redis:7.4": {
+    "env": [
+      "PATH",
+      "REDIS_VERSION"
+    ],
+    "exposed": [
+      "6379/tcp"
+    ]
+  },
+  "redis:alpine": {
+    "env": [
+      "PATH",
+      "REDIS_VERSION"
+    ],
+    "exposed": [
+      "6379/tcp"
+    ]
+  },
+  "redis:latest": {
+    "env": [
+      "PATH",
+      "REDIS_VERSION"
+    ],
+    "exposed": [
+      "6379/tcp"
+    ]
+  },
+  "registry.acme.example/mirror/marmot:0.16.0": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": [
+      "8080/tcp"
+    ]
+  },
+  "registry.acme.example/mirror/postgres:17": {
+    "env": [
+      "GOSU_VERSION",
+      "LANG",
+      "PATH",
+      "PGDATA",
+      "PG_MAJOR",
+      "PG_VERSION"
+    ],
+    "exposed": [
+      "5432/tcp"
+    ]
+  },
+  "registry.acme.example/ops/mysql-backup:3": {
+    "env": [
+      "DB_DUMP_POST_BACKUP_SCRIPTS",
+      "DB_DUMP_POST_RESTORE_SCRIPTS",
+      "DB_DUMP_PRE_BACKUP_SCRIPTS",
+      "DB_DUMP_PRE_RESTORE_SCRIPTS",
+      "PATH"
+    ],
+    "exposed": []
+  },
+  "tchiotludo/akhq:latest": {
+    "env": [
+      "JAVA_HOME",
+      "JAVA_VERSION",
+      "LANG",
+      "LANGUAGE",
+      "LC_ALL",
+      "MICRONAUT_CONFIG_FILES",
+      "PATH"
+    ],
+    "exposed": []
+  },
+  "telegraf:1.32": {
+    "env": [
+      "PATH",
+      "TELEGRAF_VERSION"
+    ],
+    "exposed": [
+      "8092/udp",
+      "8094/tcp",
+      "8125/udp"
+    ]
+  },
+  "traefik:v3.2": {
+    "env": [
+      "PATH"
+    ],
+    "exposed": [
+      "80/tcp"
+    ]
+  },
+  "wordpress:6-php8.3-apache": {
+    "env": [
+      "APACHE_CONFDIR",
+      "APACHE_ENVVARS",
+      "GPG_KEYS",
+      "PATH",
+      "PHPIZE_DEPS",
+      "PHP_ASC_URL",
+      "PHP_CFLAGS",
+      "PHP_CPPFLAGS",
+      "PHP_INI_DIR",
+      "PHP_LDFLAGS",
+      "PHP_SHA256",
+      "PHP_URL",
+      "PHP_VERSION"
+    ],
+    "exposed": [
+      "80/tcp"
+    ]
+  }
+}

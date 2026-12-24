@@ -287,7 +287,7 @@ func judgeHosts(t *testing.T, file string, count int) (wrong, missed []string) {
 	require.NoError(t, yaml.Unmarshal(data, &hosts))
 	require.Len(t, hosts, count)
 	facts := imageFacts{}
-	for _, known := range []string{"testdata/image_facts.json", "testdata/image_facts2.json"} {
+	for _, known := range []string{"testdata/image_facts.json", "testdata/image_facts2.json", "testdata/image_facts3.json"} {
 		data, err = os.ReadFile(known)
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(data, &facts))
