@@ -778,7 +778,10 @@ func (s *service) Merge(ctx context.Context, loserID, winnerID string) (*Asset, 
 		return nil, err
 	}
 	s.searchDeleted(ctx, loserID)
-	return s.recompute(ctx, winnerID, true)
+	merged, err := s.recompute(ctx, winnerID, true)
+	// The description that came over is no change the recomputing sees.
+	s.searchChanged(ctx, winnerID)
+	return merged, err
 }
 
 // GetByExactMRNs looks assets up by the MRN they have now, without following aliases, keyed by canonical MRN. An asset that has moved away from an MRN has already been claimed by whoever moved it, so a caller looking for an asset to take over must not find it through its old MRN.

@@ -993,7 +993,7 @@ func (s *service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// dropMemberships tells who keeps what an asset belongs to, such as the search index, that it goes.
+// dropMemberships tells who keeps what an asset belongs to, such as data products, that it goes.
 func (s *service) dropMemberships(ctx context.Context, id string) {
 	if s.membershipObserver != nil {
 		if err := s.membershipObserver.OnAssetDeleted(ctx, id); err != nil {

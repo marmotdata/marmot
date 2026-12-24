@@ -77,3 +77,41 @@ func TestASearchIndexHearsOfQuietChangesToo(t *testing.T) {
 	require.NoError(t, svc.Delete(ctx, a.ID))
 	assert.Equal(t, []string{"deleted asset " + a.ID}, heard.since())
 }
+
+func TestASearchIndexFollowsWhatAWithdrawalLeaves(t *testing.T) {
+	ctx := t.Context()
+	svc := NewService(NewPostgresRepository(pgtest.TempDB(t), quietRecorder{}))
+	heard := &searchHeard{}
+	svc.SetSearchObserver(heard)
+	sent := func(name string) string {
+		mrn := "mrn://asset/table/postgresql/" + name
+		a, err := svc.Create(ctx, CreateInput{Name: &name, MRN: &mrn, Type: "table", Providers: []string{"PostgreSQL"}, CreatedBy: "test", Writer: "pipeline", Role: RoleNative})
+		require.NoError(t, err)
+		return a.ID
+	}
+	plain, described, into := sent("plain"), sent("described"), sent("into")
+	words := "What finance closes the month on"
+	_, err := svc.Update(ctx, described, UpdateInput{UserDescription: &words})
+	require.NoError(t, err)
+	// Written once more, so the merge below finds nothing else to change on it.
+	name := "into"
+	_, err = svc.Contribute(ctx, into, "pipeline", RoleNative, ContributionFields{Name: &name, Type: "table", Providers: []string{"PostgreSQL"}}, true)
+	require.NoError(t, err)
+	heard.since()
+
+	left, err := svc.Withdraw(ctx, plain, "pipeline")
+	require.NoError(t, err)
+	assert.True(t, left.Deleted())
+	assert.Equal(t, []string{"deleted asset " + plain}, heard.since())
+
+	left, err = svc.Withdraw(ctx, described, "pipeline")
+	require.NoError(t, err)
+	assert.True(t, left.Written)
+	assert.NotContains(t, heard.since(), "deleted asset "+described, "it stays for what a person wrote")
+	_, err = svc.Get(ctx, described)
+	require.NoError(t, err)
+
+	_, err = svc.Merge(ctx, described, into)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"deleted asset " + described, "changed asset " + into}, heard.since(), "the description that came over can be searched")
+}
