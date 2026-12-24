@@ -307,7 +307,7 @@ func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.Co
 	if err := fillDefaults(settings, configSpec); err != nil {
 		return nil, err
 	}
-	pruneEmpty(settings)
+	pruneEmpty(settings, configSpec)
 	return settings, nil
 }
 
@@ -333,15 +333,29 @@ func spelledTwice(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 	return false
 }
 
+// isGroup reports whether a setting is a group of settings with names of their own.
+func isGroup(field pluginsdk.ConfigField) bool {
+	return field.Type == pluginsdk.FieldTypeObject && !field.IsArray && len(field.Fields) > 0
+}
+
 func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigField) error {
 	for _, field := range fields {
 		value := settings[field.Name]
-		if field.Type == pluginsdk.FieldTypeObject && !field.IsArray && len(field.Fields) > 0 {
-			if nested, ok := value.(map[string]interface{}); ok {
-				// An empty group is left empty, since plugins differ in what it means: Kafka reads an empty tls as off, though its switch is on by default, and a stored password must not follow such a change
-				if pruneEmpty(nested); len(nested) == 0 {
+		if isGroup(field) {
+			for _, key := range SettingKeys(settings, field.Name) {
+				nested, ok := settings[key].(map[string]interface{})
+				if !ok {
 					continue
 				}
+				// An empty group is left empty, since plugins differ in what it means: Kafka reads an empty tls as off, though without one TLS is on, and a stored password must not follow such a change
+				var filled map[string]interface{}
+				if err := jsonCopy(nested, &filled); err != nil {
+					return err
+				}
+				if pruneEmpty(filled, nil); len(filled) == 0 {
+					continue
+				}
+				pruneEmpty(nested, field.Fields)
 				if err := fillDefaults(nested, field.Fields); err != nil {
 					return err
 				}
@@ -385,8 +399,8 @@ func listDefault(field pluginsdk.ConfigField) ([]interface{}, bool) {
 	return list, true
 }
 
-// pruneEmpty removes nulls, empty strings, empty lists and maps left empty, which, once defaults are filled in, a plugin reads the same as a setting that is not there
-func pruneEmpty(m map[string]interface{}) {
+// pruneEmpty removes nulls, empty strings, empty lists and maps left empty, which, once defaults are filled in, a plugin reads the same as a setting that is not there. A group in fields stays when it is left empty, since to a plugin that differs from no group
+func pruneEmpty(m map[string]interface{}, fields []pluginsdk.ConfigField) {
 	for key, value := range m {
 		switch v := value.(type) {
 		case nil:
@@ -400,8 +414,12 @@ func pruneEmpty(m map[string]interface{}) {
 				delete(m, key)
 			}
 		case map[string]interface{}:
-			pruneEmpty(v)
-			if len(v) == 0 {
+			var group []pluginsdk.ConfigField
+			if i := slices.IndexFunc(fields, func(f pluginsdk.ConfigField) bool { return isGroup(f) && SameSetting(key, f.Name) }); i >= 0 {
+				group = fields[i].Fields
+			}
+			pruneEmpty(v, group)
+			if len(v) == 0 && group == nil {
 				delete(m, key)
 			}
 		}

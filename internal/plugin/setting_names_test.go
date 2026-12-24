@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,6 +84,71 @@ func TestEveryPluginsSecretsInAnyLetterCase(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A pipeline saved as it was read back is never asked for its secrets again, whichever of its groups are missing, empty, blank or filled in; only a group that goes from missing to empty, or back, is a change.
+func TestSavingAnyPluginUnchangedNeverAsksForItsSecrets(t *testing.T) {
+	groups := 0
+	for id, spec := range pluginSpecs(t) {
+		secrets := map[string]any{}
+		for _, path := range extractSensitiveFieldsFromSpec(spec, "") {
+			setAt(secrets, spec, strings.Split(path, "."), "stored")
+		}
+		save := func(edit func(map[string]any), stored map[string]any) error {
+			config := map[string]any(MaskSensitiveFieldsFromSpec(stored, spec))
+			edit(config)
+			return RestoreMaskedFieldsFromSpec(config, stored, spec)
+		}
+		unchanged := func(map[string]any) {}
+		filled := filledIn(spec)
+		require.NoError(t, save(unchanged, secrets), "%s: secrets alone", id)
+		require.NoError(t, save(unchanged, filled), "%s: everything filled in", id)
+
+		for _, field := range spec {
+			if !isGroup(field) || slices.Contains(sharedConfigKeys, field.Name) {
+				continue
+			}
+			groups++
+			blank := map[string]any{}
+			for _, nested := range field.Fields {
+				blank[nested.Name] = ""
+			}
+			shapes := map[string]any{"empty": map[string]any{}, "blank": blank, "null": nil, "filled in": filled[field.Name], "secrets alone": secrets[field.Name]}
+			for shape, group := range shapes {
+				for _, base := range []map[string]any{secrets, filled} {
+					stored := maps.Clone(base)
+					stored[field.Name] = group
+					require.NoError(t, save(unchanged, stored), "%s: %s %s", id, field.Name, shape)
+				}
+			}
+			missing := maps.Clone(secrets)
+			delete(missing, field.Name)
+			require.NoError(t, save(unchanged, missing), "%s: no %s", id, field.Name)
+			if len(StringLeaves(missing)) > 0 {
+				require.Error(t, save(func(c map[string]any) { c[field.Name] = map[string]any{} }, missing), "%s: %s added empty", id, field.Name)
+				empty := maps.Clone(missing)
+				empty[field.Name] = map[string]any{}
+				require.Error(t, save(func(c map[string]any) { delete(c, field.Name) }, empty), "%s: empty %s removed", id, field.Name)
+			}
+		}
+	}
+	require.Greater(t, groups, 50, "groups of settings")
+}
+
+// filledIn returns a config with a value for every setting in fields.
+func filledIn(fields []pluginsdk.ConfigField) map[string]any {
+	config := map[string]any{}
+	for _, field := range fields {
+		var value any = "x"
+		if len(field.Fields) > 0 {
+			value = filledIn(field.Fields)
+			if field.IsArray {
+				value = []any{value}
+			}
+		}
+		config[field.Name] = value
+	}
+	return config
 }
 
 func TestAMaskUnderOneSpellingIsRestoredFromAnother(t *testing.T) {
@@ -233,6 +299,9 @@ func (s structTypes) fields(st *ast.StructType, in map[string]*ast.StructType) [
 			continue
 		}
 		field := pluginsdk.ConfigField{Name: name, Type: pluginsdk.FieldTypeString, Sensitive: tag.Get("sensitive") == "true"}
+		if def, ok := tag.Lookup("default"); ok {
+			field.Default = def
+		}
 		if nested != nil {
 			field.Type, field.IsArray, field.Fields = pluginsdk.FieldTypeObject, list, s.fields(nested, from)
 		}

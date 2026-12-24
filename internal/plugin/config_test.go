@@ -448,13 +448,35 @@ func TestRestoreMaskedFieldsFromSpec_AnEmptyGroupIsNotItsDefaults(t *testing.T) 
 		{Name: "tls", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{
 			{Name: "enabled", Type: pluginsdk.FieldTypeBool, Default: true},
 			{Name: "ca_cert_path", Type: pluginsdk.FieldTypeString},
+			{Name: "pins", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "sha256", Type: pluginsdk.FieldTypeString}}},
 		}},
 	}
 	restore := func(from, to map[string]interface{}) error {
-		return RestoreMaskedFieldsFromSpec(
-			map[string]interface{}{"password": SensitiveMask, "tls": to},
-			map[string]interface{}{"password": "stored", "tls": from}, spec)
+		config := map[string]interface{}{"password": SensitiveMask}
+		previous := map[string]interface{}{"password": "stored"}
+		if from != nil {
+			previous["tls"] = from
+		}
+		if to != nil {
+			config["tls"] = to
+		}
+		return RestoreMaskedFieldsFromSpec(config, previous, spec)
 	}
+	for _, empty := range []map[string]interface{}{{}, {"ca_cert_path": ""}, {"enabled": nil}} {
+		assert.Error(t, restore(nil, empty), "no group to %v", empty)
+		assert.Error(t, restore(empty, nil), "%v to no group", empty)
+		assert.NoError(t, restore(empty, map[string]interface{}{}), "%v to an empty group", empty)
+	}
+	assert.NoError(t, restore(nil, nil))
+	assert.NoError(t, RestoreMaskedFieldsFromSpec(
+		map[string]interface{}{"password": SensitiveMask, "tls": nil}, map[string]interface{}{"password": "stored"}, spec), "null is no group")
+	assert.Error(t, RestoreMaskedFieldsFromSpec(
+		map[string]interface{}{"password": SensitiveMask, "TLS": map[string]interface{}{}}, map[string]interface{}{"password": "stored"}, spec), "however the group is written")
+	ca := map[string]interface{}{"ca_cert_path": "/ca"}
+	pinned := map[string]interface{}{"ca_cert_path": "/ca", "pins": map[string]interface{}{}}
+	assert.Error(t, restore(ca, pinned), "a group in a group")
+	assert.Error(t, restore(pinned, ca), "a group in a group")
+	assert.NoError(t, restore(pinned, map[string]interface{}{"ca_cert_path": "/ca", "enabled": true, "pins": map[string]interface{}{"sha256": ""}}))
 	on := map[string]interface{}{"enabled": true}
 	for _, off := range []map[string]interface{}{{}, {"ca_cert_path": ""}, {"enabled": false}} {
 		assert.Error(t, restore(on, off), "%v", off)
