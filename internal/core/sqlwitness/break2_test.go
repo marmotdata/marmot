@@ -38,6 +38,8 @@ func TestTester2Lost(t *testing.T) {
 		{"dbt puts brackets around a model on Snowflake", "snowflake", "create or replace transient table marts.x as (with a as (select id from orders where status = 'paid') select * from a);", "cond orders.status = 'paid'"},
 		{"PostgreSQL writes every view with IN so", "postgresql", "SELECT id FROM orders WHERE ((status)::text = ANY (ARRAY['paid'::text, 'shipped'::text]))", "cond orders.status IN ('paid', 'shipped')"},
 		{"WITH SCHEMABINDING is no query", "sqlserver", "CREATE VIEW dbo.v WITH SCHEMABINDING AS SELECT o.id FROM dbo.orders o WHERE o.status = 'paid'", "cond orders.status = 'paid'"},
+		{"T-SQL without semicolons", "sqlserver", "DECLARE @d date = '2026-11-01'\nDECLARE @n int = (SELECT 1)\nSELECT t.id FROM dbo.tickets t WHERE t.closed_at >= @d AND t.status = 'closed'", "cond tickets.status = 'closed'"},
+		{"programs write IS NOT NULL so", "postgresql", "SELECT id FROM tickets WHERE NOT closed_at IS NULL", "cond tickets.closed_at IS NOT NULL"},
 		{"(nolock) without WITH", "sqlserver", "SELECT o.id FROM orders o (nolock) WHERE o.status = 'paid'", "cond orders.status = 'paid'"},
 	} {
 		assert.Contains(t, told2lines(read(t, c.dialect, c.text)), c.want, "%s\n%s", c.why, c.text)

@@ -583,7 +583,13 @@ func (p *parser) and() *expr {
 func (p *parser) not() *expr {
 	if p.take("not") {
 		defer p.deeper()()
-		return &expr{kind: notExpr, args: []*expr{p.not()}}
+		e := p.not()
+		if e.kind == isExpr || e.kind == inExpr {
+			// NOT a IS NULL, as programs write it
+			e.negated = !e.negated
+			return e
+		}
+		return &expr{kind: notExpr, args: []*expr{e}}
 	}
 	return p.comparison()
 }

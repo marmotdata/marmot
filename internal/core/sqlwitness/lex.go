@@ -339,7 +339,7 @@ func (l *lexer) template() {
 	l.skipTo(end)
 }
 
-// split parts tokens into statements, at semicolons and in SQL Server at GO on a line of its own.
+// split parts tokens into statements, at semicolons and in SQL Server at GO on a line of its own and behind the short statements people leave without a semicolon.
 func split(toks []token, d Dialect) [][]token {
 	var out [][]token
 	from := 0
@@ -347,10 +347,18 @@ func split(toks []token, d Dialect) [][]token {
 		if t.is(";") || d == SQLServer && t.is("go") && (i == 0 || toks[i-1].line < t.line) && (i+1 == len(toks) || toks[i+1].line > t.line) {
 			out = append(out, toks[from:i])
 			from = i + 1
+		} else if d == SQLServer && i > from && toks[i-1].line < t.line && short[toks[from].low] && begins[t.low] && (toks[i-1].kind != opToken || toks[i-1].is(")")) && !toks[i-1].is("for") {
+			out = append(out, toks[from:i])
+			from = i
 		}
 	}
 	return slices.DeleteFunc(append(out, toks[from:]), func(s []token) bool { return len(s) == 0 })
 }
+
+var (
+	short  = wordSet(`use declare set print drop truncate`)
+	begins = wordSet(`select with insert declare set use drop create truncate print if`)
+)
 
 // queryStart is where the query in a statement starts, or -1 when the statement is none. A query that fills a table or defines a view counts.
 func queryStart(toks []token) int {
