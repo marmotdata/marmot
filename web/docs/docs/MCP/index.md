@@ -43,7 +43,7 @@ The server gives an assistant these tools:
 
 Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query.
 
-Where a source declares a table's keys, the asset and a `query_data` answer that reads it say what one row is and what its columns point to. They also carry the descriptions and glossary terms people gave its columns.
+Where a source declares a table's keys, the asset and a `query_data` answer that reads it say what one row is and what its columns point to. They also carry the descriptions and glossary terms people gave its columns and, for a source whose [tables Marmot checks](../data-queries.md#tables-marmot-checks-by-itself), which values a category column had and how much of a column was empty, with the day that was counted.
 
 Text from the catalog, such as summaries, descriptions, documentation pages, definitions and knowledge write-ups, comes back as a Markdown quote, names and other single values stay on one line, and a name in a suggested next call is shown in quotes, so nothing written into the catalog can look like the server's own headings or suggested next calls. Characters nobody can see, such as zero-width, bidirectional and Unicode tag characters, are removed from every answer, except a zero-width joiner or non-joiner inside an emoji or a word in a script that uses them, such as Arabic or Devanagari.
 

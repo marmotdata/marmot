@@ -27,6 +27,36 @@ Turning querying on for a pipeline needs `access:manage`. Under the same section
 
 A source Marmot can't reach, such as a database on a private network, can still answer queries: run its plugin inside that network and it [serves queries](Populating/serve-queries.md) over a connection it opens to Marmot.
 
+## Tables Marmot checks by itself
+
+Marmot can count what a source's tables hold after each successful pipeline run, so that Ask Marmot, agents and MCP clients know which values a status takes and which columns are often empty before they write a query. It's off until you turn it on for a pipeline, which needs `access:manage`. Read the pipeline, set `check_tables` and send it back:
+
+```bash
+curl -s https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
+  -H "X-API-Key: ${MARMOT_API_KEY}" | jq '.check_tables = true' |
+curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
+  -H "X-API-Key: ${MARMOT_API_KEY}" \
+  -H "Content-Type: application/json" -d @-
+```
+
+It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Marmot looks only at tables somebody queried in the last 30 days:
+
+- how many rows have no value in each column;
+- the values of up to five columns whose name says they hold a category, such as `status` or `currency`, when there are at most 50. A value is kept only if at least 10 rows share it.
+
+A table or column that's marked or recognized as sensitive is never read, and what was counted is deleted when a column is marked later, changes type or goes. Every count carries the day it was made and is dropped after 30 days. Anyone who can see the table can see them.
+
+| Bound | Value |
+| --- | --- |
+| Tables in one run | 20, most queried first |
+| How often a table is checked | At most once a day |
+| Statements at a time | One, stopped after 10 seconds |
+| Time for one run | 5 minutes |
+| Rows in a table | 5 million |
+| Read from BigQuery in one run | 1 GB |
+
+The statements are in the [query audit](query-audit.md) with `marmot` as the caller, and don't count towards a table's use.
+
 ## Permissions
 
 | Permission | Lets you | Held by default by |
