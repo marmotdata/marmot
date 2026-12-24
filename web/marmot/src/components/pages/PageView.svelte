@@ -168,14 +168,16 @@
 	<div class="page"><mm-skeleton loading count={6}></mm-skeleton></div>
 {:else if editing}
 	<div class="page">
-		<PageEditor
-			page={shown}
-			saving={busy === 'save'}
-			error={unsaved}
-			onsave={save}
-			oncancel={() => (editing = false)}
-			onreload={load}
-		/>
+		<PageBrand brand={shown.brand}>
+			<PageEditor
+				page={shown}
+				saving={busy === 'save'}
+				error={unsaved}
+				onsave={save}
+				oncancel={() => (editing = false)}
+				onreload={load}
+			/>
+		</PageBrand>
 	</div>
 {:else}
 	<div class="page">
