@@ -26,6 +26,8 @@ type Declaration struct {
 	Schemes []string `json:"schemes,omitempty"`
 	// Files are names of files that show the source is used where they are.
 	Files []string `json:"files,omitempty"`
+	// Cache says that the source mostly holds copies of what is elsewhere, so it is offered last.
+	Cache bool `json:"cache,omitempty"`
 	// Settings says which settings of the plugin take the address.
 	Settings Settings `json:"settings,omitzero"`
 }

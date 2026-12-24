@@ -3054,6 +3054,7 @@
           "redis",
           "rediss"
         ],
+        "cache": true,
         "settings": {
           "host": "host",
           "port": "port"

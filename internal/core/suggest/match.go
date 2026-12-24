@@ -28,7 +28,7 @@ type Suggestion struct {
 	Config map[string]any `json:"config"`
 	Seen   Seen           `json:"seen"`
 
-	queryable bool
+	rank int
 } // @name SourceSuggestion
 
 // Seen is where a suggestion comes from.
@@ -305,6 +305,20 @@ func (r recogniser) plugin(c container) string {
 	return best
 }
 
+// rank orders offers by what connecting them brings: answers to queries, then other databases, then the rest, and caches last.
+func (r recogniser) rank(id string) int {
+	summary := r.manifest.Plugins[id].Summary
+	switch {
+	case r.declarations[id].Cache:
+		return 3
+	case summary != nil && summary.SupportsQuery:
+		return 0
+	case summary != nil && summary.Category == "database":
+		return 1
+	}
+	return 2
+}
+
 func settingsFor(s recognise.Settings, at address) map[string]any {
 	switch {
 	case s.Address != "":
@@ -326,7 +340,7 @@ type input struct {
 	contained bool
 }
 
-// suggestions works out what to offer: one for each real thing, sources that answer queries first.
+// suggestions works out what to offer: one for each real thing, best first.
 func (r recogniser) suggestions(in input) []Suggestion {
 	bySchedule := map[string][]sighting{}
 	for _, s := range in.seen {
@@ -371,8 +385,9 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			}
 			s := Suggestion{ID: idOf(c.thing()), PluginID: id, Name: id, Address: at[0].String(), Config: settingsFor(d.Settings, at[0]), Seen: Seen{Kind: "container", Name: c.Name, Host: c.Host}}
 			if summary := r.manifest.Plugins[id].Summary; summary != nil {
-				s.Name, s.Icon, s.queryable = summary.Name, summary.Icon, summary.SupportsQuery
+				s.Name, s.Icon = summary.Name, summary.Icon
 			}
+			s.rank = r.rank(id)
 			// Two pipelines may read one Docker host, and then the address that sorts first stands, so that the list does not flicker.
 			if other, seen := offers[s.ID]; !seen || s.Address < other.Address {
 				offers[s.ID] = s
@@ -385,13 +400,7 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		out = append(out, s)
 	}
 	slices.SortFunc(out, func(a, b Suggestion) int {
-		if a.queryable != b.queryable {
-			if a.queryable {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Seen.Name, b.Seen.Name), cmp.Compare(a.Seen.Host, b.Seen.Host))
+		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Seen.Name, b.Seen.Name), cmp.Compare(a.Seen.Host, b.Seen.Host))
 	})
 	return out
 }

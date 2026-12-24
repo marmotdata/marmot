@@ -4,5 +4,6 @@
   "environment": ["REDIS_VERSION"],
   "port": 6379,
   "schemes": ["redis", "rediss"],
+  "cache": true,
   "settings": { "host": "host", "port": "port" }
 }

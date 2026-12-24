@@ -163,13 +163,15 @@ func TestOneOfferForOneThing(t *testing.T) {
 	}
 }
 
-func TestSourcesThatAnswerQueriesComeFirst(t *testing.T) {
+func TestSourcesThatAnswerQueriesComeFirstAndCachesLast(t *testing.T) {
 	in := input{seen: on("nas",
+		container{Name: "a-cache", Image: "redis", Ports: []string{"6379:6379/tcp"}},
+		container{Name: "docs", Image: "mongo", Ports: []string{"27017:27017/tcp"}},
 		container{Name: "bi", Image: "metabase/metabase", Ports: []string{"3000:3000/tcp"}},
 		container{Name: "z-db", Image: "postgres", Ports: []string{"5432:5432/tcp"}},
 		container{Name: "a-db", Image: "postgres", Ports: []string{"5433:5432/tcp"}},
 	), pipelines: []pipeline{dockerAt("/var/run/docker.sock")}}
-	assert.Equal(t, []string{"postgresql localhost:5433", "postgresql localhost:5432", "metabase localhost:3000"}, offered(in, t))
+	assert.Equal(t, []string{"postgresql localhost:5433", "postgresql localhost:5432", "mongodb localhost:27017", "metabase localhost:3000", "redis localhost:6379"}, offered(in, t))
 }
 
 func TestAnOfferFillsInTheAddressAndNothingElse(t *testing.T) {
