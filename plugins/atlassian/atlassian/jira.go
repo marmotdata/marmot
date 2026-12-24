@@ -98,6 +98,7 @@ func (b *builder) jira(ctx context.Context) error {
 		issues, err := b.listIssues(ctx, p.Key)
 		if err != nil {
 			log.Warn().Err(err).Str("project", p.Key).Msg("Failed to list Jira issues")
+			b.result.NotRead = append(b.result.NotRead, notListed(mrn, issueType, "issues of some Jira projects"))
 		}
 		for j := range issues {
 			b.addIssue(p, mrn, &issues[j])
