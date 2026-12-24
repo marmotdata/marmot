@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -98,6 +99,9 @@ type TopicDetails struct {
 	replicationFactor int
 }
 
+// errNoTopic says that a topic the cluster listed is there no more.
+var errNoTopic = errors.New("topic not found in metadata")
+
 func (s *Source) getTopicDetails(ctx context.Context, topic string) (*TopicDetails, error) {
 	metadata, err := s.admin.ListTopics(ctx, topic)
 	if err != nil {
@@ -106,7 +110,7 @@ func (s *Source) getTopicDetails(ctx context.Context, topic string) (*TopicDetai
 
 	topicMetadata, exists := metadata[topic]
 	if !exists {
-		return nil, fmt.Errorf("topic %s not found in metadata", topic)
+		return nil, fmt.Errorf("%w: %s", errNoTopic, topic)
 	}
 
 	partitionCount := len(topicMetadata.Partitions)

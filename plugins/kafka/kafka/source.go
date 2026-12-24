@@ -3,6 +3,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -198,13 +199,24 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	var assets []pluginsdk.Asset
+	unread := 0
+	var lastErr error
 	for _, topic := range topics {
 		asset, err := s.createTopicAsset(ctx, topic)
-		if err != nil {
-			log.Warn().Err(err).Str("topic", topic).Msg("Failed to create asset for topic")
+		if errors.Is(err, errNoTopic) {
 			continue
 		}
+		if err != nil {
+			log.Warn().Err(err).Str("topic", topic).Msg("Failed to read topic, cataloguing its name only")
+			unread++
+			lastErr = err
+			asset = s.listedTopic(topic)
+		}
 		assets = append(assets, asset)
+	}
+	// With no topic read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no topic could be read: %w", lastErr)
 	}
 
 	return &pluginsdk.DiscoveryResult{
@@ -246,4 +258,16 @@ func normaliseBroker(broker string) string {
 		return net.JoinHostPort(strings.Trim(broker, "[]"), "9092")
 	}
 	return broker
+}
+
+// listedTopic is a topic the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedTopic(topic string) pluginsdk.Asset {
+	mrnValue := s.topicMRN(topic)
+	return pluginsdk.Asset{
+		Name:      &topic,
+		MRN:       &mrnValue,
+		Type:      "Topic",
+		Providers: []string{"Kafka"},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }
