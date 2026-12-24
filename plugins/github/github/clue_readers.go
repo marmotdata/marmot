@@ -242,7 +242,8 @@ var (
 	requiredProviders = regexp.MustCompile(`^\s*required_providers\s*\{`)
 	// terraformSource is a provider's address, read only in required_providers.
 	terraformSource = regexp.MustCompile(`\bsource\s*=\s*"(?:registry\.(?:terraform\.io|opentofu\.org)/)?[A-Za-z0-9_-]+/([a-z0-9-]+)"`)
-	heredoc         = regexp.MustCompile(`<<[-~]?\s*"?([A-Za-z_][A-Za-z0-9_]*)"?\s*$`)
+	heredoc         = regexp.MustCompile(`<<[-~]?\s*([A-Za-z_][A-Za-z0-9_]*)\s*$`)
+	tfComment       = regexp.MustCompile(`(?:#|//).*$`)
 	quotedText      = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 )
 
@@ -271,7 +272,7 @@ func readTerraform(text string, add func(kind, value string)) {
 		if at := strings.LastIndex(bare, "/*"); at >= 0 && !strings.Contains(bare[at:], "*/") && !strings.ContainsAny(bare[:at], "#") {
 			comment = true
 			line, _, _ = strings.Cut(line, "/*")
-		} else if m := heredoc.FindStringSubmatch(line); m != nil {
+		} else if m := heredoc.FindStringSubmatch(tfComment.ReplaceAllString(bare, "")); m != nil {
 			until = m[1]
 		}
 		if m := terraformBlock.FindStringSubmatch(line); m != nil {
@@ -298,9 +299,20 @@ var (
 	envLine = regexp.MustCompile(`^\s*(?:export\s+)?([A-Z][A-Z0-9_]{1,60})\s*[=:]\s*(.*)$`)
 	// envTelling is a variable that says where something is or how to sign in to it, as SNOWFLAKE_ACCOUNT does and LOG_LEVEL does not.
 	envTelling = regexp.MustCompile(`_(?:HOST|HOSTNAME|HOSTS|SERVER|SERVERS|BROKERS|ENDPOINT|URL|URI|DSN|CONN|CONNECTION_STRING|ACCOUNT|ACCOUNT_ID|PROJECT|PROJECT_ID|WAREHOUSE|DATABASE|DB|DBNAME|BUCKET|REGION|CLUSTER|CATALOG|ACCESS_KEY_ID|API_KEY|TOKEN|PASSWORD|CREDENTIALS)$`)
+	// envMail is a variable of a mail server, which holds no data to catalog.
+	envMail = regexp.MustCompile(`^(?:MAIL|SMTP|EMAIL|IMAP)`)
 	// envSecret is a variable whose value is not looked at, not even for the scheme and host of a URL.
 	envSecret = regexp.MustCompile(`SECRET|PASSW|TOKEN|KEY|CREDENTIAL|WEBHOOK|SALT|PRIVATE`)
 )
+
+// envValue is a value without its quotes and the comment after it. A hash that may belong to a password is left in, as the address then loses its host.
+func envValue(v string) string {
+	v = strings.TrimSpace(v)
+	if at := strings.Index(v, " #"); at >= 0 && !strings.Contains(v[at:], "@") {
+		v = strings.TrimSpace(v[:at])
+	}
+	return strings.Trim(v, `"'`)
+}
 
 // readEnvExample keeps the names of telling variables, and of a URL its scheme and host. No other value is kept, since people paste real ones into example files.
 func readEnvExample(text string, add func(kind, value string)) {
@@ -309,12 +321,12 @@ func readEnvExample(text string, add func(kind, value string)) {
 		if m == nil {
 			continue
 		}
-		if envTelling.MatchString(m[1]) {
+		if envTelling.MatchString(m[1]) && !envMail.MatchString(m[1]) {
 			add(clueEnv, m[1])
 		}
 		if !envSecret.MatchString(m[1]) {
 			// That something is reached over HTTP says nothing without its host.
-			if address := addressOf(strings.Trim(strings.TrimSpace(m[2]), `"'`)); address != "http://" && address != "https://" {
+			if address := addressOf(envValue(m[2])); address != "http://" && address != "https://" {
 				add(clueURL, address)
 			}
 		}
@@ -343,7 +355,8 @@ var (
 		redshift-connector sqlalchemy-redshift clickhouse-connect clickhouse-driver cassandra-driver neo4j kafka-python confluent-kafka aiokafka pika nats-py elasticsearch
 		opensearch-py trino presto-python-client duckdb pyodbc pymssql oracledb cx-oracle boto3 awswrangler azure-storage-blob azure-cosmos influxdb-client
 		dbt-core dbt-postgres dbt-snowflake dbt-bigquery dbt-redshift dbt-databricks dbt-duckdb dbt-trino dbt-clickhouse dbt-athena apache-airflow dagster prefect
-		great-expectations mlflow apache-superset pyiceberg deltalake`)
+		apache-airflow-providers-snowflake apache-airflow-providers-google apache-airflow-providers-amazon apache-airflow-providers-postgres apache-airflow-providers-mysql
+		apache-airflow-providers-databricks apache-airflow-providers-microsoft-azure mlflow apache-superset pyiceberg deltalake`)
 	goDrivers = words(`github.com/jackc/pgx github.com/lib/pq github.com/go-sql-driver/mysql go.mongodb.org/mongo-driver github.com/redis/go-redis github.com/go-redis/redis
 		github.com/gomodule/redigo github.com/snowflakedb/gosnowflake cloud.google.com/go/bigquery cloud.google.com/go/storage cloud.google.com/go/pubsub
 		github.com/databricks/databricks-sql-go github.com/clickhouse/clickhouse-go github.com/gocql/gocql github.com/neo4j/neo4j-go-driver github.com/segmentio/kafka-go
@@ -358,7 +371,7 @@ var (
 	rubyDrivers = words(`pg mysql2 mongo mongoid redis google-cloud-bigquery google-cloud-storage ruby-kafka rdkafka karafka bunny elasticsearch opensearch-ruby aws-sdk-s3
 		aws-sdk-dynamodb aws-sdk-sqs cassandra-driver tiny_tds clickhouse-activerecord`)
 	phpDrivers = words(`mongodb/mongodb predis/predis google/cloud-bigquery google/cloud-storage aws/aws-sdk-php elasticsearch/elasticsearch php-amqplib/php-amqplib
-		opensearch-project/opensearch-php mongodb/laravel-mongodb`)
+		opensearch-project/opensearch-php mongodb/laravel-mongodb ext-pdo_mysql ext-pdo_pgsql ext-mongodb ext-redis`)
 	rustDrivers   = words(`tokio-postgres postgres mysql mysql_async mongodb redis rdkafka scylla neo4rs clickhouse elasticsearch opensearch lapin async-nats duckdb tiberius deltalake iceberg aws-sdk-s3 aws-sdk-dynamodb`)
 	dotnetDrivers = words(`npgsql npgsql.entityframeworkcore.postgresql mysqlconnector mysql.data pomelo.entityframeworkcore.mysql mongodb.driver stackexchange.redis snowflake.data google.cloud.bigquery.v2
 		confluent.kafka rabbitmq.client elastic.clients.elasticsearch microsoft.data.sqlclient microsoft.entityframeworkcore.sqlserver oracle.manageddataaccess.core clickhouse.client
@@ -388,32 +401,64 @@ func readPackageJSON(text string, add func(kind, value string)) {
 }
 
 var (
-	// pythonName is the start of a requirement, as in requirements.txt, a quoted entry of pyproject.toml or a key of Poetry's.
-	pythonName  = regexp.MustCompile(`(?:^\s*|["'])([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:$|[\[=<>!~;,"' ])`)
-	goModule    = regexp.MustCompile(`^\s*(?:require\s+)?([a-zA-Z0-9.-]+\.[a-z]+/[a-zA-Z0-9._/-]+)\s+v[0-9]`)
-	majorSuffix = regexp.MustCompile(`/v[0-9]+$`)
-	mavenBlock  = regexp.MustCompile(`(?s)<dependency>(.*?)</dependency>`)
-	mavenName   = regexp.MustCompile(`<artifactId>\s*([a-z0-9.-]+)\s*</artifactId>`)
-	mavenTest   = regexp.MustCompile(`<scope>\s*test\s*</scope>`)
-	xmlComment  = regexp.MustCompile(`(?s)<!--.*?-->`)
-	gradleName  = regexp.MustCompile(`^\s*([a-zA-Z]+)\b[^"']*["'][A-Za-z0-9.-]+:([a-z0-9.-]+)(?::[^"']*)?["']`)
-	quotedName  = regexp.MustCompile(`["']([A-Za-z0-9][A-Za-z0-9._/-]*)["']`)
-	cargoName   = regexp.MustCompile(`^\s*([a-z0-9_-]+)\s*(?:=|\.)`)
-	cargoTable  = regexp.MustCompile(`^\s*\[(.*)\]\s*$`)
+	// pythonLine is a line of requirements.txt or a key of Poetry's table, and pythonQuoted an entry of a list in pyproject.toml.
+	pythonLine   = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:$|[\[=<>!~;# ])`)
+	pythonQuoted = regexp.MustCompile(`["']([A-Za-z0-9][A-Za-z0-9._-]*)\s*[^"']*["']`)
+	tomlTable    = regexp.MustCompile(`^\s*\[+([^\]]+)\]+\s*(?:#.*)?$`)
+	projectList  = regexp.MustCompile(`^\s*dependencies\s*=\s*\[`)
+	goModule     = regexp.MustCompile(`^\s*(?:require\s+)?([a-zA-Z0-9.-]+\.[a-z]+/[a-zA-Z0-9._/-]+)\s+v[0-9]`)
+	majorSuffix  = regexp.MustCompile(`/v[0-9]+$`)
+	mavenBlock   = regexp.MustCompile(`(?s)<dependency>(.*?)</dependency>`)
+	mavenName    = regexp.MustCompile(`<artifactId>\s*([a-z0-9.-]+)\s*</artifactId>`)
+	mavenTest    = regexp.MustCompile(`<scope>\s*test\s*</scope>`)
+	xmlComment   = regexp.MustCompile(`(?s)<!--.*?-->`)
+	gradleName   = regexp.MustCompile(`^\s*(?:implementation|api|compile|compileOnly|runtime|runtimeOnly)\b[^"']*["'](?:[A-Za-z0-9.-]+:([a-z0-9.-]+)(?::[^"']*)?["']|[A-Za-z0-9.-]+["']\s*,\s*name\s*[:=]\s*["']([a-z0-9.-]+)["'])`)
+	slashStar    = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	gemLine      = regexp.MustCompile(`^\s*gem[\s(]+["']([A-Za-z0-9_-]+)["']`)
+	gemGroup     = regexp.MustCompile(`^\s*group\b.*\bdo\b`)
+	gemTest      = regexp.MustCompile(`:(?:test|development)\b|["'](?:test|development)["']`)
+	nugetName    = regexp.MustCompile(`<PackageReference\s+(?:Include|Update)\s*=\s*["']([A-Za-z0-9._-]+)["']`)
+	cargoName    = regexp.MustCompile(`^\s*([a-z0-9_-]+)\s*(?:=|\.)`)
+	cargoTable   = regexp.MustCompile(`^\s*\[(.*)\]\s*$`)
 )
 
+// readPython reads a requirements.txt, or of a pyproject.toml the lists and tables of what the project itself needs.
 func readPython(text string, add func(kind, value string)) {
+	keep := func(name string) {
+		if name = strings.ReplaceAll(strings.ToLower(name), "_", "-"); pythonDrivers[name] {
+			add(clueDriver, name)
+		}
+	}
+	toml, table, listed := false, "", false
 	for line := range lines(text) {
 		if strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
-		for _, m := range pythonName.FindAllStringSubmatch(line, 20) {
-			if name := strings.ReplaceAll(strings.ToLower(m[1]), "_", "-"); pythonDrivers[name] {
-				add(clueDriver, name)
+		if m := tomlTable.FindStringSubmatch(line); m != nil && !listed {
+			toml, table = true, strings.TrimSpace(m[1])
+			continue
+		}
+		if !toml || table == "tool.poetry.dependencies" {
+			if m := pythonLine.FindStringSubmatch(line); m != nil {
+				keep(m[1])
 			}
+			continue
+		}
+		if table == "project" && projectList.MatchString(line) {
+			listed = true
+			_, line, _ = strings.Cut(line, "[")
+		}
+		if listed {
+			for _, m := range pythonQuoted.FindAllStringSubmatch(line, 50) {
+				keep(m[1])
+			}
+			// An extra, as in psycopg[binary], has a bracket inside the quotes.
+			listed = !strings.Contains(quotedText.ReplaceAllString(singleQuoted.ReplaceAllString(line, ""), ""), "]")
 		}
 	}
 }
+
+var singleQuoted = regexp.MustCompile(`'[^']*'`)
 
 func readGoMod(text string, add func(kind, value string)) {
 	for line := range lines(text) {
@@ -435,9 +480,9 @@ func readJava(text string, add func(kind, value string)) {
 			add(clueDriver, m[1])
 		}
 	}
-	for line := range lines(text) {
-		if m := gradleName.FindStringSubmatch(line); m != nil && !strings.HasPrefix(m[1], "test") && javaDrivers[m[2]] {
-			add(clueDriver, m[2])
+	for line := range lines(slashStar.ReplaceAllString(text, "")) {
+		if m := gradleName.FindStringSubmatch(line); m != nil && javaDrivers[m[1]+m[2]] {
+			add(clueDriver, m[1]+m[2])
 		}
 	}
 }
@@ -459,19 +504,37 @@ func readCargo(text string, add func(kind, value string)) {
 	}
 }
 
-// readQuoted finds the packages of a list wherever a manifest quotes them, as a Gemfile, a composer.json and a .csproj do.
-func readQuoted(drivers map[string]bool) func(text string, add func(kind, value string)) {
-	return func(text string, add func(kind, value string)) {
-		for line := range lines(text) {
-			t := strings.TrimSpace(line)
-			if strings.HasPrefix(t, "#") || strings.HasPrefix(t, "<!--") {
-				continue
-			}
-			for _, m := range quotedName.FindAllStringSubmatch(line, 20) {
-				if name := strings.ToLower(m[1]); drivers[name] {
-					add(clueDriver, name)
-				}
-			}
+func readGemfile(text string, add func(kind, value string)) {
+	skipping := false
+	for line := range lines(text) {
+		if gemGroup.MatchString(line) {
+			skipping = gemTest.MatchString(line)
+		} else if strings.TrimSpace(line) == "end" {
+			skipping = false
+		} else if m := gemLine.FindStringSubmatch(line); m != nil && !skipping && !gemTest.MatchString(line) && rubyDrivers[m[1]] {
+			add(clueDriver, m[1])
+		}
+	}
+}
+
+func readComposer(text string, add func(kind, value string)) {
+	var manifest struct {
+		Require map[string]json.RawMessage `json:"require"`
+	}
+	if json.Unmarshal([]byte(text), &manifest) != nil {
+		return
+	}
+	for name := range manifest.Require {
+		if name = strings.ToLower(name); phpDrivers[name] {
+			add(clueDriver, name)
+		}
+	}
+}
+
+func readCsproj(text string, add func(kind, value string)) {
+	for _, m := range nugetName.FindAllStringSubmatch(xmlComment.ReplaceAllString(text, ""), 500) {
+		if name := strings.ToLower(m[1]); dotnetDrivers[name] {
+			add(clueDriver, name)
 		}
 	}
 }

@@ -38,10 +38,10 @@ var clueReaders = []clueReader{
 	{"python", regexp.MustCompile(`^(?:requirements\.txt|pyproject\.toml)$`), 1, readPython},
 	{"go", regexp.MustCompile(`^go\.mod$`), 1, readGoMod},
 	{"java", regexp.MustCompile(`^(?:pom\.xml|build\.gradle(?:\.kts)?)$`), 1, readJava},
-	{"ruby", regexp.MustCompile(`^gemfile$`), 1, readQuoted(rubyDrivers)},
-	{"php", regexp.MustCompile(`^composer\.json$`), 1, readQuoted(phpDrivers)},
+	{"ruby", regexp.MustCompile(`^gemfile$`), 1, readGemfile},
+	{"php", regexp.MustCompile(`^composer\.json$`), 1, readComposer},
 	{"rust", regexp.MustCompile(`^cargo\.toml$`), 1, readCargo},
-	{"dotnet", regexp.MustCompile(`^[a-z0-9_.-]+\.csproj$`), 1, readQuoted(dotnetDrivers)},
+	{"dotnet", regexp.MustCompile(`^[a-z0-9_.-]+\.csproj$`), 1, readCsproj},
 }
 
 // clueFileNames are files whose name alone is a clue, so none of them is read for it.
@@ -68,6 +68,9 @@ type pickedFile struct {
 
 // seenIn is how a clue names the file: by its path, unless that holds anything another person could use to say something, then by its name alone.
 func seenIn(p string) string {
+	if slices.ContainsFunc(strings.Split(p, "/"), func(folder string) bool { return len(folder) > 40 }) {
+		return path.Base(p)
+	}
 	if c := (clue{Kind: clueFile, Value: "x", SeenIn: p}); c.allowed() {
 		return p
 	}

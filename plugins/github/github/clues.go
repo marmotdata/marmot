@@ -32,8 +32,10 @@ const (
 	// clueBatch is how many repositories share one query for their files.
 	clueBatch   = 10
 	clueWorkers = 4
-	// maxRefused is how many repositories in a row may refuse their files before the rest are not asked: the token has no right to read contents.
-	maxRefused = 3
+	// maxRefused is how many repositories in a row may refuse their files before the rest wait for the next run: most likely the token has no right to read contents.
+	maxRefused = 10
+	// maxClueCalls keeps a run well under the 900 requests a minute GitHub allows, whatever else the plugin asks for.
+	maxClueCalls = 600
 	// clueVersion is raised when the readers change, so that repositories nobody pushed to are read again.
 	clueVersion     = 1
 	maxClueCache    = 32 << 20
@@ -47,7 +49,9 @@ var clueTime = time.Minute
 type clueEntry struct {
 	PushedAt time.Time `json:"pushed_at"`
 	Branch   string    `json:"branch"`
-	Clues    []clue    `json:"clues"`
+	Clues    []clue    `json:"clues,omitempty"`
+	// Refused says that the token may not read the files, so the repository is asked again after all others.
+	Refused bool `json:"refused,omitempty"`
 }
 
 type clueCache struct {
@@ -96,13 +100,21 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 			continue
 		}
 		eligible = append(eligible, r)
-		if e, ok := known[r.Name]; ok && r.PushedAt != nil && e.PushedAt.Equal(*r.PushedAt) && e.Branch == r.DefaultBranch {
+		if e, ok := known[r.Name]; ok && !e.Refused && r.PushedAt != nil && e.PushedAt.Equal(*r.PushedAt) && e.Branch == r.DefaultBranch {
 			run.fresh[r.Name] = e
 			continue
 		}
 		wanted = append(wanted, r)
 	}
-	slices.SortStableFunc(wanted, func(a, b *repository) int { return pushed(b).Compare(pushed(a)) })
+	slices.SortStableFunc(wanted, func(a, b *repository) int {
+		if x, y := known[a.Name].Refused, known[b.Name].Refused; x != y {
+			if x {
+				return 1
+			}
+			return -1
+		}
+		return pushed(b).Compare(pushed(a))
+	})
 	unchanged := len(run.fresh)
 	run.readAll(ctx, wanted)
 
@@ -112,7 +124,10 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 		if !ok {
 			missed++
 			// The earlier entry keeps its date, so the next run reads the files.
-			if e, ok = known[r.Name]; !ok {
+			if e, ok = known[r.Name]; !ok || e.Refused {
+				if run.denied[r.Name] || e.Refused {
+					keep[r.Name] = clueEntry{Refused: true}
+				}
 				if !run.denied[r.Name] && !run.allRefused() {
 					metadata[r.Name][cluesUnreadKey] = true
 				}
@@ -184,19 +199,28 @@ func (cr *clueRun) isStopped() bool {
 	return cr.stopped != ""
 }
 
-var errStopped = errors.New("no more files are read in this run")
+var (
+	errStopped = errors.New("no more files are read in this run")
+	errNoList  = errors.New("the answer holds no list of files")
+)
 
 // call sends one request, once. A rate limit is not waited out here, as the clues can wait for the next run, and a fifth of the hour's requests is left to the plugin's other work and to whoever shares the token.
 func (cr *clueRun) call(ctx context.Context, method, target, label string, data []byte, out any) error {
 	if cr.isStopped() || ctx.Err() != nil {
 		return errStopped
 	}
-	header, wait, err := cr.client.send(ctx, method, target, label, data, out)
 	cr.mu.Lock()
 	cr.calls++
+	calls := cr.calls
 	cr.mu.Unlock()
+	if calls == maxClueCalls {
+		cr.stop("enough was asked of GitHub at once")
+	}
+	header, wait, err := cr.client.send(ctx, method, target, label, data, out)
 	if wait > 0 || statusOf(err) == http.StatusTooManyRequests || (err != nil && strings.Contains(err.Error(), "rate limit")) {
+		// GitHub answers a limit with 403 as well, which is no refusal.
 		cr.stop("GitHub's rate limit is reached")
+		return errStopped
 	}
 	left, errLeft := strconv.Atoi(header.Get("X-RateLimit-Remaining"))
 	all, errAll := strconv.Atoi(header.Get("X-RateLimit-Limit"))
@@ -265,6 +289,9 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 		}
 		return nil, err
 	}
+	if err == nil && t.Tree == nil {
+		err = errNoList
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -279,8 +306,12 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 		if err := cr.call(ctx, http.MethodGet, cr.client.url(path, nil), path, nil, &root); err != nil {
 			return nil, err
 		}
+		have := make(map[string]bool, len(t.Tree))
+		for _, e := range t.Tree {
+			have[e.Path] = true
+		}
 		for _, e := range root.Tree {
-			if !slices.ContainsFunc(t.Tree, func(o treeEntry) bool { return o.Path == e.Path }) {
+			if !have[e.Path] {
 				t.Tree = append(t.Tree, e)
 			}
 		}
@@ -368,13 +399,11 @@ func (cr *clueRun) fetchMissing(ctx context.Context, rf *repoFiles) bool {
 		if err := cr.call(ctx, http.MethodGet, cr.client.url(path, nil), path, nil, &b); err != nil {
 			return false
 		}
-		text := ""
-		if b.Encoding == "base64" {
-			if data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(b.Content, "\n", "")); err == nil {
-				text = string(data)
-			}
+		data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(b.Content, "\n", ""))
+		if b.Encoding != "base64" || err != nil {
+			return false
 		}
-		rf.texts[file.SHA] = text
+		rf.texts[file.SHA] = string(data)
 	}
 	return true
 }
@@ -456,7 +485,11 @@ func clueCacheDir() string {
 	if dir, err := os.UserCacheDir(); err == nil {
 		parents = append(parents, dir)
 	}
-	for _, parent := range append(parents, os.TempDir()) {
+	// Root could open a folder another user made there.
+	if os.Geteuid() != 0 {
+		parents = append(parents, os.TempDir())
+	}
+	for _, parent := range parents {
 		dir := filepath.Join(parent, "marmot-plugin-github")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			continue

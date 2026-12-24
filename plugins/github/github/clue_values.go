@@ -60,41 +60,38 @@ var (
 	// secretPrefix is how well-known credentials start.
 	secretPrefix = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:gh[pousr]_|github_pat_|glpat-|(?:sk|pk|rk)[-_](?:live|test|ant|proj|or)[-_]|sk-[a-z0-9]{16}|xox[a-z]-|xapp-|(?-i:A[KS]IA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{10}|eyJ[A-Za-z0-9_-]{10})|hf_[a-z0-9]{10}|npm_[a-z0-9]{10}|pypi-[a-z0-9_-]{16}|dop_v1_|shp(?:at|ss|ca|pa)_|dapi[0-9a-f]{16}|dckr_pat_|atatt|ya29\.|sg\.[a-z0-9_-]{16}|hv[sb]\.|lin_api_|glsa_|nrak-|pul-[0-9a-f]{16}|dt0c01)`)
 	uuidPattern  = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	alnumRun     = regexp.MustCompile(`[A-Za-z0-9]{16,}`)
-	hexRun       = regexp.MustCompile(`(?i)^[0-9a-f]{20,}$`)
+	hexRun       = regexp.MustCompile(`(?i)[0-9a-f]{20,}`)
+	letterRun    = regexp.MustCompile(`[a-z]{24,}|[A-Z]{24,}`)
+	// tokenRun is as long a piece as a token may be, dashes and underscores included, since many hold them.
+	tokenRun = regexp.MustCompile(`[A-Za-z0-9_-]{12,}`)
 )
 
-// mayBeSecret reports whether a value has the look of a credential: a known prefix, a UUID, a long hexadecimal number or a long run of mixed characters no person would choose as a name. It errs towards dropping a clue.
+// mayBeSecret reports whether a value has the look of a credential: a known prefix, a UUID, a long hexadecimal number, a long word without a break, or characters that change between capitals, small letters and digits more often than in any name. It errs towards dropping a clue. A password that is a plain word cannot be told from a name.
 func mayBeSecret(s string) bool {
-	if secretPrefix.MatchString(s) || uuidPattern.MatchString(s) {
+	if secretPrefix.MatchString(s) || uuidPattern.MatchString(s) || hexRun.MatchString(s) || letterRun.MatchString(s) {
 		return true
 	}
-	for _, run := range alnumRun.FindAllString(s, -1) {
-		if hexRun.MatchString(run) {
-			return true
-		}
-		var lower, upper, digits, turns int
-		for i, c := range run {
-			switch {
-			case c >= '0' && c <= '9':
-				digits++
-			case c >= 'a':
-				lower++
-			default:
-				upper++
+	for _, run := range tokenRun.FindAllString(s, -1) {
+		upper, changes := false, 0
+		for i := range len(run) {
+			upper = upper || isUpper(run[i])
+			if i == 0 || isBreak(run[i]) || isBreak(run[i-1]) {
+				continue
 			}
-			if i > 0 && isDigit(run[i-1]) != isDigit(run[i]) {
-				turns++
+			// A capital followed by a small letter begins a word, which is no change.
+			if isDigit(run[i]) != isDigit(run[i-1]) || (isUpper(run[i]) && !isUpper(run[i-1])) {
+				changes++
 			}
 		}
-		// Letters and digits by turns, or letters of both cases with digits among them, are what a generator writes.
-		if turns >= 4 || (upper > 0 && lower > 0 && digits > 0) || (len(run) >= 24 && upper > 2 && lower > 2) {
+		if (upper && changes >= 4) || (changes >= 6 && len(run) >= 16) {
 			return true
 		}
 	}
 	return false
 }
 
+func isUpper(b byte) bool { return b >= 'A' && b <= 'Z' }
+func isBreak(b byte) bool { return b == '-' || b == '_' }
 func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 
 // placeholders are hosts an example file names that stand for no host.
@@ -151,11 +148,15 @@ func addressOf(raw string) string {
 	}
 	authority, after := rest[:end], rest[end:]
 	// A password holding a slash or a hash ends the authority early, and what is left of the @ is then no host.
-	if strings.Contains(after, "@") {
+	if strings.Contains(after, "@") || strings.Contains(after, "host=") {
 		return scheme
 	}
 	if at := strings.LastIndex(authority, "@"); at >= 0 {
 		authority = authority[at+1:]
+		// With neither a port nor a path after it this may be the end of a password with an @ in it, whose host was left out.
+		if strings.Trim(after, "/") == "" && !strings.Contains(authority, ":") {
+			return scheme
+		}
 	}
 	host, port := authority, ""
 	if h, p, err := net.SplitHostPort(authority); err == nil {
