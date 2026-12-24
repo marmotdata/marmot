@@ -17,7 +17,8 @@ var (
 
 // more is a filter with what was not read in it read, where this can.
 func (r *reading) more(s *sqlSelect, c *condition) *condition {
-	if c == nil || c.op == "test" {
+	if c == nil || c.op == "test" || c.op == "not" {
+		// Not what a NOT is over, since what is read here takes rows with no value into account, which NOT turns round too
 		return c
 	}
 	if c.op != "unknown" {
@@ -131,12 +132,14 @@ func (r *reading) readBeside(s *sqlSelect, tokens []sqlToken) *condition {
 		return nil
 	}
 	other, after, ok := readColumn(rest[1:])
-	if !ok || len(after) > 0 || strings.EqualFold(column.name, other.name) {
+	// A name in quotes is a text in MySQL and BigQuery
+	if !ok || len(after) > 0 || strings.EqualFold(column.name, other.name) || slices.ContainsFunc(rest, func(t sqlToken) bool { return t.kind == tokQuoted }) {
 		return nil
 	}
-	_, a, ok1 := r.column(s, column)
-	_, b, ok2 := r.column(s, other)
-	if !ok1 || !ok2 || a.Type == "" || b.Type == "" {
+	of, a, ok1 := r.column(s, column)
+	with, b, ok2 := r.column(s, other)
+	_, _, alone := r.column(s, columnRef{name: other.name})
+	if !ok1 || !ok2 || !alone || a.Type == "" || b.Type == "" {
 		return nil
 	}
 	op := rest[0].text
@@ -144,7 +147,7 @@ func (r *reading) readBeside(s *sqlSelect, tokens []sqlToken) *condition {
 		op = "<>"
 	}
 	always := func(null *bool) bool { return null != nil && !*null }
-	if op == "<>" && (!always(a.Nullable) || !always(b.Nullable)) || op != "<>" && (!numberType.MatchString(a.Type) || !numberType.MatchString(b.Type)) {
+	if op == "<>" && (of.optional || with.optional || !always(a.Nullable) || !always(b.Nullable)) || op != "<>" && (!numberType.MatchString(a.Type) || !numberType.MatchString(b.Type)) {
 		return nil
 	}
 	return testOf(columnTest{column: column, through: "column", op: op, values: []sqlValue{{other.name, tokWord}}})

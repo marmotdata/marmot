@@ -55,11 +55,14 @@ func (r *reading) figures(s *sqlSelect) (where *condition, out []ownFigure, ok b
 			continue
 		}
 		if unconditional(it.words) {
+			if a, ok := readAggregate(it.words); (!ok || a.name != "count") && r.weighs(s, it.words) {
+				return nil, nil, false
+			}
 			out = append(out, ownFigure{name: it.alias})
 			continue
 		}
 		f := ownFigure{name: it.alias}
-		if a, ok := readAggregate(it.words); ok {
+		if a, ok := readAggregate(it.words); ok && (a.name == "count" || !r.weighs(s, a.of)) {
 			f.rows = r.more(s, a.rows)
 		} else if top, under, ok := readShare(it.words); ok && top.rows != nil && (top.name == "count" || top.name == "sum") && top.name == under.name && slices.Equal(top.of, under.of) {
 			f.rows = r.more(s, under.rows)
@@ -100,6 +103,21 @@ func (r *reading) figures(s *sqlSelect) (where *condition, out []ownFigure, ok b
 	return both(s.where, shared), out, true
 }
 
+// weighs reports whether an amount is worked out with a yes or no, as sum(pieces * ruined::int) is, which leaves rows out as a condition does.
+func (r *reading) weighs(s *sqlSelect, tokens []sqlToken) bool {
+	for i := range tokens {
+		if i > 0 && tokens[i-1].is(".") {
+			continue
+		}
+		if c, _, ok := readColumn(tokens[i:]); ok {
+			if _, info, _ := r.column(s, c); strings.HasPrefix(strings.ToLower(info.Type), "bool") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // key reports whether an item of a list is no figure: a column, a value the rows are grouped by, or a CASE that only gives a row a label. None of them keeps a row out.
 func (it selectItem) key(i int, groups [][]sqlToken) bool {
 	if it.column != nil {
@@ -129,7 +147,12 @@ func (it selectItem) key(i int, groups [][]sqlToken) bool {
 
 // both is the filter of two, either of which may be nil.
 func both(a, b *condition) *condition {
-	kids := append(a.parts(), b.parts()...)
+	var kids []*condition
+	for _, k := range append(a.parts(), b.parts()...) {
+		if !slices.ContainsFunc(kids, func(o *condition) bool { return reflect.DeepEqual(o, k) }) {
+			kids = append(kids, k)
+		}
+	}
 	switch len(kids) {
 	case 0:
 		return nil
@@ -433,10 +456,44 @@ func (r *reading) figureWords(s *sqlSelect, where *condition, figures []ownFigur
 	return text.String(), true
 }
 
+// dropsBlanks reports whether a test, one of those every row a filter keeps has passed, drops rows with no value in its column that the filter's other tests would keep.
+func (r *reading) dropsBlanks(s *sqlSelect, t columnTest, in *condition) bool {
+	if _, _, lost := r.losesBlanks(s, t, in.always()); lost {
+		return true
+	}
+	table, _, ok := r.column(s, t.column)
+	return ok && table.optional && t.leavesOut() && !slices.ContainsFunc(in.always(), func(o columnTest) bool { return o.op == "not null" && o.column == t.column })
+}
+
+// oneName reports whether each column the conditions are on has a name of its own, as the sentences do not say which table a column is of.
+func (r *reading) oneName(s *sqlSelect, where *condition, figures []ownFigure) bool {
+	tests := where.all()
+	for _, f := range figures {
+		tests = append(append(tests, f.rows.all()...), f.share.all()...)
+	}
+	of := map[string]string{}
+	for _, t := range tests {
+		alias := strings.ToLower(t.column.table)
+		if table, _, ok := r.column(s, t.column); ok {
+			if table.matchedOn != "" && (t.op == "null" || t.op == "not null") {
+				// Said as a match in the table, by its name
+				continue
+			}
+			alias = strings.ToLower(table.alias)
+		}
+		name := strings.ToLower(t.column.name)
+		if known, ok := of[name]; ok && known != alias {
+			return false
+		}
+		of[name] = alias
+	}
+	return true
+}
+
 // withValues adds to a figure's filter that a column has a value, where the filter leaves some values out and loses the rows with none with them, unless another filter lost those before.
 func (r *reading) withValues(s *sqlSelect, c, before *condition) *condition {
 	for _, t := range c.always() {
-		if _, _, lost := r.losesBlanks(s, t, both(before, c).all()); lost && t.op != "false" && !slices.ContainsFunc(before.always(), func(o columnTest) bool { return o.leavesOut() && o.column == t.column }) {
+		if r.dropsBlanks(s, t, both(before, c)) && t.op != "false" && !slices.ContainsFunc(before.always(), func(o columnTest) bool { return o.leavesOut() && o.column == t.column }) {
 			c = both(c, &condition{op: "test", test: columnTest{column: t.column, op: "not null"}})
 		}
 	}

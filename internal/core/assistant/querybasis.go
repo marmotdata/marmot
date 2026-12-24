@@ -32,7 +32,7 @@ func (c *QueryCard) basis() string {
 		return ""
 	}
 	where, figures, ok := r.figures(s)
-	if !ok {
+	if !ok || !r.oneName(s, where, figures) {
 		return ""
 	}
 	text := ""
@@ -61,7 +61,7 @@ func (c *QueryCard) basis() string {
 	text = strings.TrimSpace(text + more)
 	var said []string
 	for _, t := range where.always() {
-		if _, _, lost := r.losesBlanks(s, t, where.all()); lost && !slices.Contains(said, t.column.name) {
+		if r.dropsBlanks(s, t, where) && !slices.Contains(said, t.column.name) {
 			said = append(said, t.column.name)
 			text += " Rows with no value in " + t.column.name + " are left out."
 		}
@@ -87,6 +87,13 @@ func (r *reading) rows(s *sqlSelect, c *condition) (string, bool) {
 		return "rows", true
 	}
 	if !c.known() || slices.ContainsFunc(c.all(), func(t columnTest) bool { return r.ambiguous(s, t.column) }) {
+		return "", false
+	}
+	tests := c.always()
+	if slices.ContainsFunc(tests, func(t columnTest) bool {
+		return t.op == "null" && slices.ContainsFunc(tests, func(o columnTest) bool { return o.column == t.column && o.op != "null" })
+	}) {
+		// No row passes both, though the words would let some
 		return "", false
 	}
 	rest, matches, ok := r.matches(s, c)
@@ -196,11 +203,15 @@ func (r *reading) phrases(s *sqlSelect, c *condition) ([]string, bool) {
 				t.op, t.values = ">=", []sqlValue{{d.AddDate(0, 0, 1).Format(time.DateOnly), tokString}}
 			}
 		}
+		if t.through == "" && momentType.MatchString(info.Type) && slices.Contains([]string{"=", "in", "<>", "not in"}, t.op) && slices.ContainsFunc(t.values, func(v sqlValue) bool { _, _, ok := dayIn(v); return ok }) {
+			// A moment that is a day is only its midnight
+			return nil, false
+		}
 		if from, to, ok := span(t); ok {
 			// The other end of the period, when another condition gives it
 			for j := i + 1; j < len(tests) && (from.IsZero() || to.IsZero()); j++ {
 				f, u, ok := span(tests[j])
-				if !ok || tests[j].column != t.column || from.IsZero() == f.IsZero() {
+				if !ok || tests[j].column != t.column || from.IsZero() == f.IsZero() || to.IsZero() == u.IsZero() {
 					continue
 				}
 				if from.IsZero() {
@@ -265,7 +276,7 @@ func dayIn(v sqlValue) (day time.Time, last, ok bool) {
 		return day, false, ok
 	}
 	d, err := time.Parse("2006-01-02 15:04:05", strings.Replace(v.text, "T", " ", 1))
-	return d, true, err == nil && d.Format(time.TimeOnly) == "23:59:59"
+	return d, true, err == nil && d.Nanosecond() == 0 && d.Format(time.TimeOnly) == "23:59:59"
 }
 
 // span is the days a test on a date keeps, the last at noon when the statement names it as the last, at its last second when it names that and at midnight when it stops before the day after. An end the test does not give is zero.
@@ -316,6 +327,10 @@ func phrase(t columnTest) (string, bool) {
 	values := make([]string, 0, len(t.values))
 	for _, v := range t.values {
 		text := v.text
+		if v.kind == tokWord && text == "null" && t.through != "column" {
+			// No row is the same as no value
+			return "", false
+		}
 		if t.through == "lower" && text != strings.ToLower(text) || t.through == "upper" && text != strings.ToUpper(text) {
 			// It holds for no row, whatever the words would say
 			return "", false

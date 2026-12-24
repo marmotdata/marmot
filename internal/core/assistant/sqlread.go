@@ -136,6 +136,8 @@ type tableRef struct {
 	name, alias string
 	// matchedOn is, for a table a LEFT JOIN adds, the columns the join is on, joined with spaces: a row where one of them has no value is a row with no match in it. It is empty for any other.
 	matchedOn string
+	// optional is set when a join keeps rows without one of the table's, so any of its columns may have no value
+	optional bool
 }
 
 // short is the table's name without its schema.
@@ -172,7 +174,7 @@ type sqlSelect struct {
 	limited, having, distinct bool
 	// nested is set when it reads from a select of its own rather than from tables only
 	nested bool
-	// partial is set when its list or its joins hold conditions this did not read, and joinsPartial when it is not its list alone
+	// partial is set when its list or its joins hold conditions this did not read, and joinsPartial when its rows are narrowed by more than its filter and its figures: by a join, or to one of each kind
 	partial, joinsPartial bool
 }
 
@@ -301,8 +303,8 @@ func readSelect(tokens []sqlToken) *sqlSelect {
 			i = closing(tokens, i)
 			continue
 		}
-		// The FROM of IS DISTINCT FROM starts nothing
-		if i == len(tokens) || tokens[i].is(clauses...) && (i == 0 || !tokens[i-1].is(".", "as")) && (i < 2 || !tokens[i-1].is("distinct") || !tokens[i-2].is("is", "not")) {
+		// The FROM of IS DISTINCT FROM and the GROUP of WITHIN GROUP start nothing
+		if i == len(tokens) || tokens[i].is(clauses...) && (i == 0 || !tokens[i-1].is(".", "as", "within")) && (i < 2 || !tokens[i-1].is("distinct") || !tokens[i-2].is("is", "not")) {
 			parts[name] = tokens[start:i]
 			if i < len(tokens) {
 				name, start = strings.ToLower(tokens[i].text), i+1
@@ -320,7 +322,11 @@ func readSelect(tokens []sqlToken) *sqlSelect {
 	_, qualify := parts["qualify"]
 	s.having = having || qualify
 	s.readFrom(parts["from"])
-	s.joinsPartial = s.partial
+	// FOR SYSTEM_TIME AS OF reads the table as it was
+	_, asOf := parts["for"]
+	// LIMIT 1 BY kind keeps the first of each
+	firstOf := slices.ContainsFunc(slices.Concat(parts["limit"], parts["offset"]), func(t sqlToken) bool { return t.is("by") })
+	s.joinsPartial = s.partial || asOf || firstOf || !tablesOnly(parts["from"])
 	s.readList(parts["select"])
 	s.from, s.filter, s.group = parts["from"], parts["where"], parts["group"]
 	if where, ok := parts["where"]; ok {
@@ -398,6 +404,7 @@ func (s *sqlSelect) readList(tokens []sqlToken) {
 	if len(tokens) > 0 && tokens[0].is("distinct") {
 		s.distinct = true
 		tokens = tokens[1:]
+		s.joinsPartial = s.joinsPartial || len(tokens) > 0 && tokens[0].is("on")
 	}
 	if len(tokens) > 0 && tokens[0].is("top") {
 		s.limited = true
@@ -531,15 +538,131 @@ func (s *sqlSelect) readFrom(tokens []sqlToken) {
 			t.alias = tokens[i].text
 		}
 		if joined > 1 && (tokens[joined-2].is("left") || tokens[joined-2].is("outer") && joined > 2 && tokens[joined-3].is("left")) {
-			t.matchedOn = joinedOn(tokens[i+1:])
+			t.matchedOn = joinedOn(t, tokens[i+1:])
+			t.optional = true
+		}
+		if joined > 1 {
+			kind := tokens[joined-2]
+			if kind.is("outer") && joined > 2 {
+				kind = tokens[joined-3]
+			}
+			if kind.is("right", "full") {
+				for i := range s.tables {
+					s.tables[i].optional = true
+				}
+				t.optional = kind.is("full")
+			}
 		}
 		s.tables = append(s.tables, t)
 	}
 }
 
-// joinedOn is the names of the columns that what follows a joined table says it is joined on, in lower case with spaces around each, or empty when it is not only a list of columns or of columns that equal each other.
-func joinedOn(tokens []sqlToken) string {
-	end := slices.IndexFunc(tokens, func(t sqlToken) bool { return t.is(",", "join", "inner", "left", "right", "full", "cross", "natural") })
+// endsJoin are the words that end what a joined table is joined on.
+var endsJoin = []string{",", "join", "inner", "left", "right", "full", "cross", "natural"}
+
+// tablesOnly reports whether a FROM is nothing but tables, each with its alias, and the plain joins of them. Any other word may leave rows out, as STRAIGHT_JOIN, ANTI JOIN, PARTITION and ONLY do in one database or another.
+func tablesOnly(tokens []sqlToken) bool {
+	for len(tokens) > 0 {
+		if !tokens[0].named() || tokens[0].is("only") {
+			return false
+		}
+		tokens = tokens[1:]
+		for len(tokens) > 1 && tokens[0].is(".") && tokens[1].named() {
+			tokens = tokens[2:]
+		}
+		if len(tokens) > 1 && tokens[0].is("as") {
+			tokens = tokens[1:]
+		}
+		if len(tokens) > 0 && tokens[0].named() && !tokens[0].is(endsTable...) {
+			tokens = tokens[1:]
+		}
+		// How the table is to be read, which changes no row
+		switch {
+		case len(tokens) > 0 && tokens[0].is("final"):
+			tokens = tokens[1:]
+		case len(tokens) > 1 && tokens[0].is("with") && tokens[1].is("("):
+			tokens = tokens[closing(tokens, 1)+1:]
+		case len(tokens) > 2 && tokens[0].is("use") && tokens[1].is("index") && tokens[2].is("("):
+			tokens = tokens[closing(tokens, 2)+1:]
+		}
+		if len(tokens) > 1 && tokens[0].is("using") && tokens[1].is("(") {
+			tokens = tokens[closing(tokens, 1)+1:]
+		} else if len(tokens) > 0 && tokens[0].is("on") {
+			end := 1
+			for ; end < len(tokens) && !tokens[end].is(endsJoin...); end++ {
+				if tokens[end].is("(") {
+					end = closing(tokens, end)
+				}
+			}
+			if !matchesOnly(tokens[1:end]) {
+				return false
+			}
+			tokens = tokens[end:]
+		}
+		if len(tokens) == 0 {
+			return true
+		}
+		if tokens[0].is(",") {
+			tokens = tokens[1:]
+			continue
+		}
+		if tokens[0].is("natural") {
+			tokens = tokens[1:]
+		}
+		if len(tokens) > 0 && tokens[0].is("left", "right", "full", "inner", "cross") {
+			tokens = tokens[1:]
+			if len(tokens) > 0 && tokens[0].is("outer") {
+				tokens = tokens[1:]
+			}
+		}
+		if len(tokens) < 2 || !tokens[0].is("join") {
+			return false
+		}
+		tokens = tokens[1:]
+	}
+	return true
+}
+
+// matchesOnly reports whether what a table is joined on asks only that columns of one table equal those of another, so that the join is no filter of its own.
+func matchesOnly(tokens []sqlToken) bool {
+	return !slices.ContainsFunc(readCondition(tokens).parts(), func(c *condition) bool {
+		sides := splitAt(c.words, "=")
+		if c.op != "unknown" || len(sides) != 2 || slices.ContainsFunc(c.words, func(t sqlToken) bool {
+			return t.kind == tokSymbol && !t.is("=", ".", "(", ")") || t.is("and", "or", "not", "is", "in", "like", "ilike", "between", "case", "div", "mod", "xor")
+		}) {
+			return true
+		}
+		for i, t := range c.words {
+			// Another function may hold a condition, as nullif and decode do
+			if i > 0 && t.is("(") && c.words[i-1].kind == tokWord && keepsMeaning[strings.ToLower(c.words[i-1].text)] == "" && !c.words[i-1].is("trim", "cast") {
+				return true
+			}
+		}
+		left, right := onlyTable(sides[0]), onlyTable(sides[1])
+		return left == "" || right == "" || strings.EqualFold(left, right)
+	})
+}
+
+// onlyTable is the table all the columns in tokens say they are of, or empty when there is none or more than one.
+func onlyTable(tokens []sqlToken) string {
+	table := ""
+	for i := range tokens {
+		if i > 0 && tokens[i-1].is(".") {
+			continue
+		}
+		if c, _, ok := readColumn(tokens[i:]); ok {
+			if c.table == "" || table != "" && !strings.EqualFold(table, c.table) {
+				return ""
+			}
+			table = c.table
+		}
+	}
+	return table
+}
+
+// joinedOn is the names of its own columns that what follows a joined table says it is joined on, in lower case with spaces around each, or empty when it is not only a list of columns or of columns that equal each other.
+func joinedOn(table tableRef, tokens []sqlToken) string {
+	end := slices.IndexFunc(tokens, func(t sqlToken) bool { return t.is(endsJoin...) })
 	if end >= 0 {
 		tokens = tokens[:end]
 	}
@@ -552,7 +675,8 @@ func joinedOn(tokens []sqlToken) string {
 		case t.is("and", "=", ".", "(", ")"):
 		case !t.named():
 			return ""
-		case next >= len(tokens) || !tokens[next].is("."):
+		case next < len(tokens) && tokens[next].is("."):
+		case i < 2 || !tokens[i].is(".") || strings.EqualFold(tokens[i-1].text, table.alias):
 			names += strings.ToLower(t.text) + " "
 		}
 	}
@@ -599,7 +723,13 @@ func readCondition(tokens []sqlToken) *condition {
 		}
 	}
 	if len(tokens) > 1 && tokens[0].is("not") {
-		return &condition{op: "not", kids: []*condition{readCondition(tokens[1:])}}
+		k := readCondition(tokens[1:])
+		if k.op == "test" && (k.test.op == "true" || k.test.op == "false") && slices.ContainsFunc(tokens, func(t sqlToken) bool { return t.is("is") }) {
+			// NOT (a IS TRUE) takes in rows with no value, unlike NOT a
+			k.test.op = "is not " + k.test.op
+			return k
+		}
+		return &condition{op: "not", kids: []*condition{k}}
 	}
 	if t, ok := readTest(tokens); ok {
 		return &condition{op: "test", test: t}

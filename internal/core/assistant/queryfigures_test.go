@@ -192,3 +192,87 @@ func TestAConditionTheChecksDoNotReadHasItsWords(t *testing.T) {
 		t.Errorf("says %q", got)
 	}
 }
+
+// Each of these had a line that was wrong before.
+func TestALineThatWouldMisleadIsNotGiven(t *testing.T) {
+	for rest, want := range map[string]string{
+		"loans WHERE NOT (trim(insurer) = '')":                                                                           "",
+		"loans WHERE NOT (lent_on = CURRENT_DATE)":                                                                       "",
+		"loans WHERE NOT coalesce(damaged, false)":                                                                       "",
+		"loans WHERE NOT (insurer IS NOT DISTINCT FROM 'Ark')":                                                           "",
+		"loans WHERE NOT (damaged IS TRUE)":                                                                              "Covers only rows where damaged is false or has no value.",
+		"loans WHERE NOT (damaged IS FALSE)":                                                                             "Covers only rows where damaged is true or has no value.",
+		"loans WHERE NOT damaged":                                                                                        "Covers only rows where damaged is false. Rows with no value in damaged are left out.",
+		"loans WHERE (insurer IS NULL OR insurer <> 'Ark') AND insurer <> 'Fen'":                                         "Covers only rows where insurer is not Ark or has no value and insurer is not Fen. Rows with no value in insurer are left out.",
+		"members m LEFT JOIN loans l ON l.member_id = m.member_id WHERE l.condition <> 'worn'":                           "Covers only rows where condition is not worn. Rows with no value in condition are left out.",
+		"loans l RIGHT JOIN members m ON l.member_id = m.member_id WHERE l.condition <> 'worn'":                          "Covers only rows where condition is not worn. Rows with no value in condition are left out.",
+		"loans l RIGHT JOIN members m ON l.member_id = m.member_id WHERE m.full_name <> 'Ann'":                           "Covers only rows where full_name is not Ann.",
+		"members m LEFT JOIN loans l ON l.member_id = m.member_id WHERE l.condition <> m.full_name":                      "",
+		"loans WHERE seen_at = '2026-06-30'":                                                                             "",
+		"loans WHERE seen_at IN ('2026-06-30', '2026-07-01')":                                                            "",
+		"loans WHERE seen_at IS DISTINCT FROM '2026-06-30'":                                                              "",
+		"loans WHERE lent_on = '2026-06-30'":                                                                             "Covers only rows where lent_on is 30 June 2026.",
+		"loans WHERE seen_at <= '2026-06-30 23:59:59.999'":                                                               "",
+		"members m JOIN branches b ON b.branch_id = m.branch_id WHERE m.town = 'Clun' AND b.town = 'Ludlow'":             "",
+		`loans WHERE condition <> "insurer"`:                                                                             "",
+		"loans WHERE lent_on < '2027-01-01' AND lent_on BETWEEN '2026-04-01' AND '2026-07-01'":                           "Covers only rows where lent_on is 31 December 2026 or earlier and lent_on is from 1 April 2026 to 1 July 2026.",
+		"members m JOIN loans l ON l.member_id = m.member_id AND l.damaged":                                              "",
+		"members m JOIN loans l ON l.member_id = m.member_id AND NOT l.damaged":                                          "",
+		"members m JOIN loans l ON l.member_id = m.member_id AND l.deposit > l.loan_id":                                  "",
+		"members m JOIN loans l ON (l.member_id = m.member_id AND l.branch_id = m.branch_id)":                            "Covers every row of members joined to loans.",
+		"loans l LEFT ANTI JOIN members m ON l.member_id = m.member_id":                                                  "",
+		"loans l STRAIGHT_JOIN members m ON l.member_id = m.member_id":                                                   "",
+		"loans PARTITION (p2026)":                                                                                        "",
+		"loans FOR SYSTEM_TIME AS OF '2026-01-01'":                                                                       "",
+		"loans AT (OFFSET => -3600)":                                                                                     "",
+		"ONLY loans":                                                                                                     "",
+		"loans CONNECT BY tool_id = loan_id":                                                                             "",
+		"loans l CROSS APPLY tags(l.loan_id)":                                                                            "",
+		"loans PIVOT (count(tool_id) FOR condition IN ('worn'))":                                                         "",
+		"loans l JOIN members m ON l.member_id = nullif(m.member_id, 5)":                                                 "",
+		"loans WITH (NOLOCK) WHERE damaged":                                                                              "Covers only rows where damaged is true.",
+		"loans l USE INDEX (a, b) WHERE damaged":                                                                         "Covers only rows where damaged is true.",
+		"loans l NATURAL JOIN members m":                                                                                 "Covers every row of loans joined to members.",
+		"loans l JOIN members m USING (member_id, branch_id) LEFT OUTER JOIN tools t ON t.tool_id = l.tool_id, branches": "Covers every row of loans joined to members, tools and branches.",
+		"members m LEFT JOIN loans l ON l.loan_id = m.branch_id WHERE l.branch_id IS NULL":                               "",
+		"members m LEFT JOIN loans l ON l.loan_id = m.branch_id WHERE l.loan_id IS NULL":                                 "Covers only rows of members with no match in loans.",
+		"members m LEFT JOIN loans ON loans.loan_id = m.branch_id WHERE loans.branch_id IS NOT NULL":                     "",
+		"loans l JOIN members m ON (l.member_id, true) = (m.member_id, m.active)":                                        "",
+		"loans l JOIN members m ON l.member_id = greatest(m.member_id, 5)":                                               "",
+		"loans WHERE damaged LIMIT 1 BY condition":                                                                       "",
+		"loans LEFT JOIN loans p ON p.loan_id = loans.member_id WHERE p.member_id IS NULL":                               "",
+		"loans l JOIN members m ON l.member_id = m.member_id * m.active":                                                 "",
+		"loans l JOIN members m ON l.member_id = m.member_id::int":                                                       "",
+		"loans WHERE damaged LIMIT 1 OFFSET 2 BY condition":                                                              "",
+		"loans l SEMI JOIN members m ON l.member_id = m.member_id":                                                       "",
+		"loans l ANY LEFT JOIN members m ON l.member_id = m.member_id":                                                   "",
+		"loans l JOIN members m ON l.member_id = m.member_id AND l.condition = l.insurer":                                "",
+		"loans l JOIN members m ON l.member_id = m.member_id AND l.lent_on = CURRENT_DATE":                               "",
+		"loans l JOIN members m ON lower(l.insurer) = lower(m.town)":                                                     "Covers every row of loans joined to members.",
+		"loans WHERE insurer IS NULL AND insurer <> 'Ark'":                                                               "",
+		"loans WHERE condition IN ('worn', NULL)":                                                                        "",
+	} {
+		_, card := readTurn("", ranQuery{"SELECT count(*) AS n FROM " + rest, one("n", "78")})
+		if got := card.basis(); got != want {
+			t.Errorf("%s\nsays %q\nnot  %q", rest, got, want)
+		}
+	}
+	for statement, want := range map[string]string{
+		"SELECT count(*) AS n, count(*) FILTER (WHERE m.town = 'Clun') AS a, count(*) FILTER (WHERE b.town = 'Clun') AS c FROM members m JOIN branches b ON b.branch_id = m.branch_id": "",
+		"SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY deposit) FILTER (WHERE damaged) AS mid FROM loans":                                                                         "",
+		"SELECT sum(deposit * damaged::int) AS n FROM loans WHERE condition = 'worn'":                                                                                                  "",
+		"SELECT sum(l.damaged::int) AS a, count(*) FILTER (WHERE deposit > 5) AS b FROM loans l":                                                                                       "",
+		"SELECT avg(CAST(damaged AS int)) AS a FROM loans":                                                                                                                             "",
+		"SELECT sum(CASE WHEN condition = 'worn' THEN damaged::int END) AS a FROM loans":                                                                                               "",
+		"SELECT DISTINCT ON (member_id) member_id, deposit FROM loans":                                                                                                                 "",
+		"SELECT count(damaged) AS a FROM loans":                                                                                                                                        "Covers every row of loans.",
+		"SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY deposit) AS mid FROM loans":                                                                                                "Covers every row of loans.",
+		"SELECT count(*) FILTER (WHERE damaged) AS n FROM loans WHERE damaged":                                                                                                         "Covers only rows where damaged is true.",
+		"SELECT count(*) AS n, count(*) FILTER (WHERE insurer NOT IN ('Fen')) AS k FROM loans WHERE insurer IS NULL OR insurer <> 'Ark'":                                               "Covers only rows where insurer is not Ark or has no value. k is for rows where insurer is not Fen and insurer has a value.",
+	} {
+		_, card := readTurn("", ranQuery{statement, one("n", "78")})
+		if got := card.basis(); got != want {
+			t.Errorf("%s\nsays %q\nnot  %q", statement, got, want)
+		}
+	}
+}
