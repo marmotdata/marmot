@@ -15,6 +15,8 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 	tagged.Tags = []string{"pii"}
 	born := tagged
 	born.Columns = append(slices.Clone(born.Columns), Column{Name: "born_on", Type: "date", Labels: []string{"pii"}})
+	hired := tagged
+	hired.Columns = append(slices.Clone(hired.Columns), Column{Name: "hired_on", Type: "date"})
 	customers := Asset{MRN: "mrn://asset/table/postgresql/customers", Name: "customers", Columns: []Column{{Name: "id"}, {Name: "name"}, {Name: "country"}}}
 	for _, c := range []struct {
 		statement string
@@ -52,8 +54,29 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 		{"SELECT count(*) FROM parcels WHERE sent_on = '2026-12-01 13:45:12'", tagged, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE sent_on >= '2026-12-01' AND town = 'Leeds'", tagged, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE sent_on >= '2026-12-01' AND vip", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= date_trunc('month', CURRENT_DATE)", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= TIMESTAMP_TRUNC(CURRENT_TIMESTAMP(), MONTH)", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= DATEADD(month, -1, CURRENT_DATE())", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on BETWEEN '2026-12-01' AND '2026-12-31 23:59:59'", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on > now() - interval '5 minutes'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on > now() - INTERVAL 5 MINUTE", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on > DATEADD(second, 4951, '2026-12-01')", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE EXTRACT(hour FROM sent_on) = 13", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE date_part('epoch', sent_on) = 13", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE hour(sent_on) = 13", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = to_timestamp(1764596712)", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = 1764596712", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = make_timestamp(2026, 12, 1, 13, 45, 12)", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = '20261201T134512'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = '2026-12-01 1 PM'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = '2026-12-01 00:00:00+05:13'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on > CURRENT_DATE - 5 / 1440", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE to_char(sent_on, 'HH24MISS') = '1345'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = (SELECT max(sent_on) FROM parcels)", tagged, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE left_on >= '2026-12-01'", tagged, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE sent_on::text LIKE '2026%' AND parcels::text LIKE '%Ana%'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE hired_on = '2020-05-01' AND sent_on = '2026-12-01'", hired, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE born_on = '1980-02-03'", born, "parcels"},
 		{"SELECT count(*) FROM parcels p WHERE p::text LIKE '%Ana Ruiz%'", parcels, "parcels.receiver"},
 		{"SELECT count(*) FROM parcels p WHERE (p.*)::text LIKE '%Ana Ruiz%'", parcels, "parcels.receiver"},
@@ -86,7 +109,10 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 }
 
 func TestDayTypes(t *testing.T) {
-	for _, s := range []string{"date", "timestamp without time zone", "TIMESTAMP_NTZ(9)", "datetime", "datetime2(7)", "smalldatetime", "DateTime64(3)", "Nullable(DateTime)", "Date32", "time"} {
+	for _, s := range []string{"time", "time without time zone", "timetz", "integer", "text"} {
+		assert.False(t, dayType.MatchString(s), s)
+	}
+	for _, s := range []string{"date", "timestamp without time zone", "TIMESTAMP_NTZ(9)", "datetime", "datetime2(7)", "smalldatetime", "DateTime64(3)", "Nullable(DateTime)", "Date32", "timestamptz", "TIMESTAMP_LTZ"} {
 		assert.True(t, dayType.MatchString(s), s)
 	}
 	for _, s := range []string{"text", "timeline", "dates_enum", "integer", "", "updated"} {

@@ -68,30 +68,59 @@ func pickedOf(a Asset, names []string, any bool) string {
 }
 
 var (
-	// dayType is a type of column that holds a day or a moment.
-	dayType = regexp.MustCompile(`(?i)^(?:nullable\()?(?:small)?(?:date|time)(?:time|stamp|$|\b|32|64|2|_)`)
-	// clock is a time of day in a value, of which one that is not midnight can be that of a single row.
-	clock = regexp.MustCompile(`\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[ap]m)?`)
+	// dayType is a type of column that holds a day or a moment. One of a time of day alone holds neither.
+	dayType = regexp.MustCompile(`(?i)^(?:nullable\()?(?:small)?(?:date(?:time)?|timestamp(?:_?(?:tz|ntz|ltz))?)(?:32|64|2)?\b`)
+	// dayText is what a string says that names whole days: a day or month, with the midnight it begins or ends at, a number of days or a unit.
+	dayText = regexp.MustCompile(`(?i)^(?:\d{4}-\d{2}(?:-\d{2}(?:[ t](?:00:00(?::00(?:\.0+)?)?|23:59(?::59(?:\.9+)?)?)(?: ?(?:z|utc|[+-]00(?::?00)?))?)?)?|(?:\d{1,4} )?(?:day|week|month|quarter|year)s?|\d{1,4})$`)
 	// nowNames are the names of the present day and moment.
 	nowNames = []string{"current_date", "current_timestamp", "localtimestamp", "sysdate", "systimestamp", "today"}
+	// dayFunctions are the functions that turn days into days or parts of the calendar, or count what fits.
+	dayFunctions = strings.Fields("count sum avg min max coalesce round cast now getdate getutcdate curdate today current_date current_timestamp date timestamp date_trunc datetrunc timestamp_trunc datetime_trunc last_day date_add date_sub timestamp_add timestamp_sub dateadd date_diff datediff extract date_part datepart year quarter month week day")
+	// hours are the units shorter than a day.
+	hours = strings.Fields("hour minute second time")
 )
 
-// onlyDays reports whether everything in a statement's conditions is a column of days or moments, and no value in them says a time of day.
+// onlyDays reports whether a statement picks its rows by whole days of one column and by nothing else. It knows what such a statement is made of, so that whatever could tell one moment, or one person's set of dates, from another is refused for not being known: other functions and units, longer numbers, fractions, joined strings and a query within the query.
 func onlyDays(paths [][]string, toks []token, written []string, assets []Asset) bool {
+	selects := 0
 	for i, t := range toks {
-		if t.kind == stringToken && slices.ContainsFunc(clock.FindAllString(written[i], -1), func(c string) bool { return strings.Trim(c, "0:.") != "" }) {
-			return false
+		called := i+1 < len(toks) && toks[i+1].kind == symbolToken && toks[i+1].text == "("
+		switch t.kind {
+		case stringToken:
+			if !dayText.MatchString(strings.Trim(written[i], "'")) {
+				return false
+			}
+		case numberToken:
+			if len(t.text) > 4 || strings.Contains(t.text, ".") {
+				return false
+			}
+		case symbolToken:
+			if t.text == "/" || t.text == "%" || t.text == "||" {
+				return false
+			}
+		case wordToken:
+			if t.text == "select" {
+				selects++
+			}
+			known := slices.Contains(clauseWords, t.text) || slices.Contains(expressionWords, t.text) || slices.Contains(dayFunctions, t.text)
+			if slices.Contains(hours, t.text) || called && !known {
+				return false
+			}
 		}
 	}
-	days := false
+	if selects != 1 {
+		return false
+	}
+	of := ""
 	for _, path := range paths {
-		if len(path) == 1 && slices.Contains(nowNames, path[0]) {
+		name := path[len(path)-1]
+		if len(path) == 1 && slices.Contains(nowNames, name) {
 			continue
 		}
 		known := false
 		for _, a := range assets {
 			for _, c := range slices.Concat(a.Columns, a.Marked) {
-				if !strings.EqualFold(c.Name, path[len(path)-1]) {
+				if !strings.EqualFold(c.Name, name) {
 					continue
 				}
 				// What people marked carries no type of its own, and two tables can both have the name
@@ -101,12 +130,12 @@ func onlyDays(paths [][]string, toks []token, written []string, assets []Asset) 
 				known = known || c.Type != ""
 			}
 		}
-		if !known {
+		if !known || of != "" && !strings.EqualFold(of, name) {
 			return false
 		}
-		days = true
+		of = name
 	}
-	return days
+	return of != ""
 }
 
 // picking is what a statement picks its rows by.
