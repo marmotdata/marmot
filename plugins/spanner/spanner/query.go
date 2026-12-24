@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -21,123 +22,64 @@ const (
 
 var errReadOnly = errors.New("only a single SELECT or WITH query can run through Marmot")
 
+// changeKeywords change something. No query may use one outside literals and quoted names.
+var changeKeywords = map[string]bool{
+	"insert": true, "update": true, "delete": true, "merge": true, "create": true, "drop": true, "alter": true, "truncate": true, "grant": true,
+	"revoke": true, "call": true, "execute": true, "exec": true,
+}
+
+// googleSyntax and postgresSyntax are Spanner's two dialects. Which one a database has is not known here, so a statement has to be a read in both, or not closed in one, which then cannot run it.
 var (
-	// leadingKeyword admits an optional GoogleSQL statement hint, @{...}, before the query.
-	leadingKeyword = regexp.MustCompile(`(?i)^[\s(]*(@\{[^}]*\}\s*)?(SELECT|WITH)\b`)
-	// changeKeyword finds a statement keyword that changes something, outside literals and quoted names.
-	changeKeyword = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|CALL|EXECUTE|EXEC)\b`)
+	googleSyntax   = sqlSyntax{lineComments: []string{"--", "#"}, names: "`", texts: `'"`, escapes: `'"`, triple: true}
+	postgresSyntax = sqlSyntax{lineComments: []string{"--"}, names: `"`, texts: `'`, escapesAfter: []string{"e"}, tags: true}
 )
 
 // readOnlyStatement checks that a statement is a single query and returns it without a trailing semicolon.
 func readOnlyStatement(sql string) (string, error) {
-	code, err := codeOf(sql)
-	if err != nil {
-		return "", err
+	end := -1
+	for sign, syntax := range map[string]sqlSyntax{"$": googleSyntax, "`": postgresSyntax} {
+		words, err := syntax.read(sql)
+		// GoogleSQL has no dollar sign outside quotes, and PostgreSQL no backtick
+		if errors.Is(err, errOpen) || slices.ContainsFunc(words, func(w sqlWord) bool { return w.sign(sign) }) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", errReadOnly, err)
+		}
+		to, single := words.single()
+		if !single {
+			return "", fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
+		}
+		if !words.withoutHint().first().is("select", "with") {
+			return "", errReadOnly
+		}
+		if w := words.uses(changeKeywords); w != "" {
+			return "", fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(w))
+		}
+		end = max(end, to)
 	}
-	trimmed := strings.TrimRight(code, " \t\r\n")
-	if strings.HasSuffix(trimmed, ";") {
-		trimmed = strings.TrimRight(strings.TrimSuffix(trimmed, ";"), " \t\r\n")
+	if end < 0 {
+		return "", fmt.Errorf("%w: %w", errReadOnly, errOpen)
 	}
-	cut := len(trimmed)
-	if strings.Contains(trimmed, ";") {
-		return "", fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
-	}
-	if !leadingKeyword.MatchString(trimmed) {
-		return "", errReadOnly
-	}
-	if m := changeKeyword.FindString(trimmed); m != "" {
-		return "", fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(m))
-	}
-	// code is the same length as sql, so the cut point carries over.
-	return strings.TrimSpace(sql[:cut]), nil
+	return strings.TrimSpace(sql[:end]), nil
 }
 
-// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
-var loneReturn = regexp.MustCompile(`\r[^\n]`)
-
-// codeOf returns a statement with its comments, string literals and quoted identifiers overwritten, byte for byte the same length, so what is left is only SQL keywords, names and punctuation. It knows both dialects' quoting: GoogleSQL's single, double and triple quoted strings and backtick names, and PostgreSQL's dollar-quoted strings and double-quoted names.
-func codeOf(sql string) (string, error) {
-	out := []byte(sql)
-	fill := func(from, to int, with byte) {
-		for i := from; i < to && i < len(out); i++ {
-			if out[i] != '\n' {
-				out[i] = with
-			}
+// withoutHint leaves out the @{...} that a GoogleSQL statement may begin with.
+func (words sqlWords) withoutHint() sqlWords {
+	at := 0
+	for words.at(at).sign("(") {
+		at++
+	}
+	if !words.at(at).sign("@") || !words.at(at+1).sign("{") {
+		return words
+	}
+	for i := at; i < len(words); i++ {
+		if words[i].sign("}") {
+			return words[i+1:]
 		}
 	}
-	for i := 0; i < len(sql); {
-		rest := sql[i:]
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				end = len(rest)
-			}
-			if loneReturn.MatchString(sql[i:min(i+end+1, len(sql))]) {
-				return "", fmt.Errorf("%w: a comment holds a carriage return", errReadOnly)
-			}
-			fill(i, i+end, ' ')
-			i += end
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest[2:], "*/")
-			if end < 0 {
-				return "", fmt.Errorf("%w: a comment is not closed", errReadOnly)
-			}
-			fill(i, i+end+4, ' ')
-			i += end + 4
-		case strings.HasPrefix(rest, `'''`), strings.HasPrefix(rest, `"""`):
-			end := strings.Index(rest[3:], rest[:3])
-			if end < 0 {
-				return "", fmt.Errorf("%w: a string is not closed", errReadOnly)
-			}
-			fill(i, i+end+6, '0')
-			i += end + 6
-		case rest[0] == '$':
-			// A PostgreSQL dollar-quoted string: $$...$$ or $tag$...$tag$.
-			m := dollarTag.FindString(rest)
-			if m == "" {
-				i++
-				continue
-			}
-			end := strings.Index(rest[len(m):], m)
-			if end < 0 {
-				return "", fmt.Errorf("%w: a dollar-quoted string is not closed", errReadOnly)
-			}
-			fill(i, i+len(m)+end+len(m), '0')
-			i += len(m) + end + len(m)
-		case rest[0] == '\'', rest[0] == '"', rest[0] == '`':
-			quote := rest[0]
-			j := i + 1
-			for ; j < len(sql); j++ {
-				if sql[j] == '\\' {
-					j++
-					continue
-				}
-				if sql[j] == quote {
-					if j+1 < len(sql) && sql[j+1] == quote {
-						j++
-						continue
-					}
-					break
-				}
-			}
-			if j >= len(sql) {
-				return "", fmt.Errorf("%w: a quoted string or name is not closed", errReadOnly)
-			}
-			with := byte('0')
-			if quote != '\'' {
-				with = 'x'
-			}
-			fill(i, j+1, with)
-			i = j + 1
-		default:
-			i++
-		}
-	}
-	return string(out), nil
+	return words
 }
-
-var dollarTag = regexp.MustCompile(`^\$[A-Za-z_]*\$`)
 
 // knownScans are the scan types that read a table or index the plan names, or rows an earlier step produced. Any other scan may read data the plan does not name, so it marks the plan incomplete.
 var knownScans = map[string]bool{"TableScan": true, "IndexScan": true, "BatchScan": true}
