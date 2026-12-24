@@ -680,7 +680,7 @@ An agent you ask for in chat is drafted there. You look the draft over and save 
 ### Limitations
 
 - The bot reads text. It can't open pictures, files or voice messages.
-- A message that looks like it holds a password, key or token is refused. Marmot doesn't save it or send it to a model. Delete the message in chat and change the secret.
+- What you write goes to your model, a password included. When a message looks like it holds a password, key or token, Marmot answers it and warns you. Delete the message in chat and change the credential.
 - Messages in chat are also kept by the chat service, under its own rules.
 - One chat account can send 20 messages a minute, and one channel 60.
 
@@ -5592,7 +5592,7 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "The model reached the most it can write at once before it finished." | Ask for one thing at a time, or raise **Maximum output tokens** for the model in **Settings → Models**. |
 | "The model asked for a lookup in a form its own server could not read" | The model wrote a broken request twice in a row. Ask again. If it happens often, use a larger model. |
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
-| "That message looks like it holds a password, key or token, so it wasn't sent or saved." | Remove the credential and send the message again. |
+| "This looks like it holds a password or key." | The message was sent to your model as you wrote it. If the credential is real, change it, then delete the conversation. Enter credentials on the page for a [new pipeline](../Plugins/index.md) and not in the chat. |
 | Ask Marmot can't find something you know exists | Check that the person asking can open it in **Discover**, then ask for it by its exact name. |
 | Ask Marmot can't query a source | The person needs `assets:query`, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
 
@@ -6143,6 +6143,7 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | `pipelines.scheduler_interval` | Seconds between scheduler checks for due pipeline runs      | `60`    |
 | `pipelines.lease_expiry`       | Seconds before an abandoned run lease is reclaimed          | `300`   |
 | `pipelines.claim_expiry`       | Seconds before an unstarted run claim expires               | `30`    |
+| `docker.endpoint`              | Address of a [Docker filter](../Populating/docker.md), such as `tcp://docker-proxy:2375`. Marmot makes a daily pipeline for it and runs it at once. This happens once: a pipeline you delete doesn't come back. Without the setting that pipeline is switched off, and what it cataloged stays | - |
 
 ### Kubernetes operator
 
@@ -12806,7 +12807,19 @@ What runs on my Docker host, and what shares a network with jellyfin?
 
 Through the filter Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names, ports and mount paths pass as they are, including any secret in them.
 
-The filter has no sign-in, so don't publish its port or add other containers to the `docker` network.
+The filter has no sign-in, so don't publish its port or add other containers to the `docker` network. On Linux, every user of the machine can also reach a container's port. If others sign in there, have the filter listen on a socket in a volume only it and Marmot share, with `--listen unix:///var/lib/marmot/docker.sock`.
+
+To leave the logs out as well, add `"--level", "catalog"` to the filter's command. Of labels it then passes only the names, and the values of a few well-known ones, so **Labels to show** has no effect.
+
+### Stop sharing Docker
+
+If you said yes when Marmot asked whether it may see what runs in Docker, take it back with this in Marmot's folder, normally `~/marmot`:
+
+```bash
+printf '\nMARMOT_SEES_DOCKER=\n' >> .env && docker compose up -d
+```
+
+This removes the filter and switches the pipeline off. If you set up the filter yourself, take it out of `docker-compose.override.yaml`, run `docker compose up -d --remove-orphans` and delete the pipeline. What Marmot cataloged stays until you delete it.
 
 ### Rootless Docker
 
@@ -14985,7 +14998,7 @@ To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted p
 
 ### How it works
 
-1. You write a message. Marmot checks it for credentials, then sends it to the model with instructions and a list of the lookups the model may ask for.
+1. You write a message. Marmot sends it to the model as you wrote it, with instructions and a list of the lookups the model may ask for.
 2. The model asks for lookups. Marmot runs each one through its own API as you, and sends the result back.
 3. When the model asks for a change, Marmot shows it to you and waits. The model can't approve it.
 4. The model writes an answer from what it read. Marmot shows the answer with the results and links behind it.
@@ -15123,7 +15136,7 @@ Your sign-in is never sent. Marmot also looks for credentials, such as private k
 
 | Where it finds one | What happens |
 | --- | --- |
-| In your message | The message is refused. It's neither sent nor saved, and it stays in the box for you to edit. |
+| In your message | The message is sent and saved as you wrote it, and a line under it warns you. If the credential is real, change it. |
 | In a chat thread | The whole message is left out, and Marmot is told that one was. |
 | In a lookup's result or the page you're on | The credential is replaced with `[redacted]` or `[redacted credential]` before the model sees it. |
 
