@@ -134,10 +134,23 @@ func TestFetchSampleData(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestCodeOfRefusesACommentThatMayEndEarlier(t *testing.T) {
-	_, err := codeOf("SELECT 1 --'\r, 2 AS b --'")
+func TestReadOnlyStatementRefusesACommentThatMayEndEarlier(t *testing.T) {
+	_, err := readOnlyStatement("SELECT 1 --'\r, 2 AS b --'")
 	assert.ErrorIs(t, err, errReadOnly)
-	code, err := codeOf("SELECT 1 -- it's\r\nFROM t")
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\nFROM t")
 	assert.NoError(t, err)
-	assert.Contains(t, code, "FROM t")
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\n; DROP TABLE t")
+	assert.ErrorIs(t, err, errReadOnly)
+}
+
+func TestReadOnlyStatementHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool {
+		_, err := readOnlyStatement(statement)
+		return err != nil
+	}
+	refusesEveryVariation(t, syntax, refused, "select {system$abort_session} ( # )", "select 'it\\'s' , \"x'y\" , $$'$$ , {system$wait} ( # )", "select # ; drop table t", "with a as ( select # ) insert into t select * from a", "select # ->> drop table t", "call p ( )", "create table t as select #", "delete from t")
+	for _, s := range []string{"SELECT 1 AS a$$, 2 AS b$$ ; DROP TABLE t", "SELECT 1 /* /* */ ' */ ; DROP TABLE t --'"} {
+		assert.True(t, refused(s), s)
+	}
+	refusesNothingEveryday(t, refused, `SELECT "it's", 'it\'s', $$it's$$, a$$b, v:a.b[0]::STRING, $1 FROM @stage/x // it's one`, "SELECT * FROM t QUALIFY ROW_NUMBER() OVER (ORDER BY a) = 1")
 }
