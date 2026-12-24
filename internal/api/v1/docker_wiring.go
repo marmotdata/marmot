@@ -62,10 +62,12 @@ func connectDocker(ctx context.Context, endpoint string, schedules *runs.Schedul
 			return fmt.Errorf("making the pipeline: %w", err)
 		}
 		made = dockerMade{ID: pipeline.ID, Endpoint: endpoint}
-		if err := runDocker(ctx, pipeline.ID, schedules); err != nil {
+		// Before its first run, so that it is known as ours should that fail to start.
+		if err := store.Set(ctx, dockerKey, made, ""); err != nil {
 			return err
 		}
 		log.Info().Str("pipeline", dockerPipeline).Msg("Cataloging Docker")
+		return runDocker(ctx, pipeline.ID, schedules)
 	}
 	return store.Set(ctx, dockerKey, made, "")
 }

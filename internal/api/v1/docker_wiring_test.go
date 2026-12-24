@@ -2,6 +2,8 @@ package v1
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -117,4 +119,21 @@ func TestDockerEndpointWithAUserIsNeitherStoredNorLogged(t *testing.T) {
 	require.NoError(t, connectDocker(t.Context(), "tcp://an-address:2375", schedules, settings.NewPostgresStore(db)))
 	assert.Contains(t, logged.String(), "Cataloging Docker")
 	assert.NotContains(t, logged.String(), "an-address")
+}
+
+// noRuns refuses every run, as a database that goes away in the middle does.
+type noRuns struct{ runs.ScheduleRepository }
+
+func (noRuns) CreateJobRun(context.Context, *runs.JobRun) error { return errors.New("gone") }
+
+func TestDockerWhoseFirstRunFailedToStartIsStillSwitchedOff(t *testing.T) {
+	db := pgtest.TempDB(t)
+	repo, store := runs.NewSchedulePostgresRepository(db), settings.NewPostgresStore(db)
+	schedules := runs.NewScheduleService(repo)
+	require.Error(t, connectDocker(t.Context(), "unix:///run/docker.sock", runs.NewScheduleService(noRuns{repo}), store))
+	require.NoError(t, connectDocker(t.Context(), "", schedules, store))
+	there, _, err := schedules.ListSchedules(t.Context(), nil, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, there, 1)
+	assert.False(t, there[0].Enabled)
 }
