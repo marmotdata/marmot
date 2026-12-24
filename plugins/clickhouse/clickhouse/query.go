@@ -157,21 +157,30 @@ func sqlCode(statement string) (string, bool) {
 			}
 			i += end
 		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
+			end := commentEnd(statement[i:])
 			if end < 0 {
 				return code.String(), false
 			}
-			i += end + 3
+			i += end - 1
 			code.WriteByte(' ')
-		case statement[i] == '\'':
+		case statement[i] == '$' && !inWord(statement, i) && heredocTag.MatchString(statement[i:]):
+			tag := heredocTag.FindString(statement[i:])
+			end := strings.Index(statement[i+len(tag):], tag)
+			if end < 0 {
+				return code.String(), false
+			}
+			i += 2*len(tag) + end - 1
+			code.WriteString("''")
+		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
+			quote, start := statement[i], i+1
 			closed := false
 			for i++; i < len(statement); i++ {
 				if statement[i] == '\\' {
 					i++
 					continue
 				}
-				if statement[i] == '\'' {
-					if i+1 < len(statement) && statement[i+1] == '\'' {
+				if statement[i] == quote {
+					if i+1 < len(statement) && statement[i+1] == quote {
 						i++
 						continue
 					}
@@ -182,12 +191,49 @@ func sqlCode(statement string) (string, bool) {
 			if !closed {
 				return code.String(), false
 			}
-			code.WriteString("''")
+			switch name := statement[start:i]; {
+			case quote == '\'':
+				code.WriteString("''")
+			case plainName.MatchString(name):
+				// A function may be called by its name in quotes
+				code.WriteString(" " + name)
+			default:
+				code.WriteString(" x")
+			}
 		default:
 			code.WriteByte(statement[i])
 		}
 	}
 	return code.String(), true
+}
+
+var (
+	// heredocTag opens a string that ends at the same tag, such as $$ or $body$.
+	heredocTag = regexp.MustCompile(`^\$\w*\$`)
+	plainName  = regexp.MustCompile(`^\w+$`)
+)
+
+// inWord reports whether the character at i goes on a name or number begun before it.
+func inWord(s string, i int) bool {
+	return i > 0 && (s[i-1] == '$' || plainName.MatchString(s[i-1:i]))
+}
+
+// commentEnd is where the block comment that s begins with ends, or -1. Comments nest in ClickHouse.
+func commentEnd(s string) int {
+	depth := 0
+	for i := 0; i+1 < len(s); i++ {
+		switch s[i : i+2] {
+		case "/*":
+			depth++
+			i++
+		case "*/":
+			i++
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return -1
 }
 
 // isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
@@ -207,7 +253,7 @@ func isReadStatement(statement string) bool {
 }
 
 // externalTableFunctionCall matches ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
-var externalTableFunctionCall = regexp.MustCompile(`(?i)\b(url|s3|file|remote|remoteSecure|cluster|mysql|postgresql|odbc|jdbc|hdfs|azureBlobStorage|input)\s*\(`)
+var externalTableFunctionCall = regexp.MustCompile(`(?i)\b(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input)\s*\(`)
 
 // callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse. These are refused outright rather than merely marked incomplete, because planning must never risk a side effect such as dialling a URL.
 func callsExternalTableFunction(statement string) bool {
@@ -219,8 +265,8 @@ func callsExternalTableFunction(statement string) bool {
 	return externalTableFunctionCall.MatchString(code)
 }
 
-// dictionaryFunctionCall matches ClickHouse's dictGet family, which reads a dictionary by name rather than a table the plan can resolve.
-var dictionaryFunctionCall = regexp.MustCompile(`(?i)\bdict[A-Za-z]*\s*\(`)
+// dictionaryFunctionCall matches ClickHouse's dictGet family, which reads a dictionary by name rather than a table the plan can resolve, and joinGet, which does the same with a Join table.
+var dictionaryFunctionCall = regexp.MustCompile(`(?i)\b(?:dict[A-Za-z0-9]*|joinGet[A-Za-z]*)\s*\(`)
 
 // callsDictionaryFunction reports whether a statement reads a dictionary, which PlanQuery cannot name as a table and so marks the plan incomplete instead of refusing it outright.
 func callsDictionaryFunction(statement string) bool {
