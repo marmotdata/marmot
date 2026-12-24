@@ -8,11 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -206,165 +206,53 @@ func limitAtServer(ctx context.Context, tx *sql.Tx) {
 // "TABLE tbl_name" statement the way some engines do, so it is left out.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true}
 
-// forbiddenReadModifier matches clauses that turn an otherwise read-only
-// statement into one that writes, either to the database (FOR UPDATE, LOCK
-// IN SHARE MODE take locks a read-only transaction refuses) or to the
-// filesystem (INTO OUTFILE/DUMPFILE, which a read-only transaction does not
-// refuse at all).
-var forbiddenReadModifier = regexp.MustCompile(`(?i)\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b|\bINTO\s+(?:OUTFILE|DUMPFILE)\b`)
+// syntax is that of MySQL and MariaDB. Two minus signs begin a comment only before a blank or a control character, and a comment that begins with /*! or /*M! is run as part of the statement, so it is refused. What the server's sql_mode changes is backslashMode's.
+var syntax = sqlSyntax{lineComments: []string{"#", "--"}, dashNeedsBlank: true, flat: true, names: "`", texts: `'"`, escapes: `'"`, refused: []string{"/*!", "/*M!"}}
 
 // classifyRead refuses anything but a single plain read, before the
-// statement ever reaches MariaDB, and returns the statement with its
-// literals and comments blanked out so a caller that needs to look at its
-// structure again, such as for a function call, does not have to reparse
-// it. PlanQuery and ExecuteQuery must have no side effects for statements
-// they refuse, and MariaDB's READ ONLY transaction does not cover DDL,
-// SELECT ... INTO OUTFILE or a user variable surviving onto the next query
-// on the same pooled connection, so this check is the actual boundary
-// rather than the transaction.
-func classifyRead(statement string) (code string, err error) {
-	code, ok := stripLiteralsAndComments(statement)
-	if !ok {
-		return "", errReadOnly
+// statement ever reaches MariaDB. PlanQuery and ExecuteQuery must have no side
+// effects for statements they refuse, and MariaDB's READ ONLY transaction does
+// not cover DDL, SELECT ... INTO OUTFILE or a user variable surviving onto the
+// next query on the same pooled connection, so this check is the actual
+// boundary rather than the transaction. FOR UPDATE and LOCK IN SHARE MODE take
+// locks that such a transaction refuses.
+func classifyRead(statement string) (sqlWords, error) {
+	words, err := syntax.read(statement)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	if hasExtraStatements(code) {
-		return "", errReadOnly
+	_, single := words.single()
+	if first := words.first(); !single || first.kind != kindWord || !readKeywords[first.text] {
+		return nil, errReadOnly
 	}
-
-	rest := strings.TrimLeft(code, " \t\r\n(")
-	end := strings.IndexFunc(rest, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-	})
-	if end < 0 {
-		end = len(rest)
+	if words.has("into", "outfile") || words.has("into", "dumpfile") || words.has("for", "update") || words.has("lock", "in", "share", "mode") || referencesUserVariable(statement) {
+		return nil, errReadOnly
 	}
-	if !readKeywords[strings.ToLower(rest[:end])] {
-		return "", errReadOnly
-	}
-
-	if forbiddenReadModifier.MatchString(code) {
-		return "", errReadOnly
-	}
-	if referencesUserVariable(code) {
-		return "", errReadOnly
-	}
-	return code, nil
+	return words, nil
 }
 
-// referencesUserVariable reports whether code reads or assigns a user
+// referencesUserVariable reports whether a statement reads or assigns a user
 // variable (@name): "SELECT @leak := (...)" and a later "SELECT @leak" are
 // both plain reads as far as classifyRead's keyword check is concerned, but
 // together they are a side channel between two callers sharing a pooled
 // connection, since the variable outlives a rolled-back transaction. "@@"
 // reads a system variable instead, which nothing a single statement run
 // through Marmot can set, so it is left alone.
-func referencesUserVariable(code string) bool {
-	for i := 0; i < len(code); i++ {
-		if code[i] != '@' {
-			continue
-		}
-		if i+1 < len(code) && code[i+1] == '@' {
-			i++
-			continue
-		}
+func referencesUserVariable(statement string) bool {
+	words, err := syntax.read(statement)
+	if err != nil {
 		return true
+	}
+	for i := 0; i < len(words); i++ {
+		if !words[i].sign("@") {
+			continue
+		}
+		if !words.at(i+1).sign("@") || words[i+1].from != words[i].to {
+			return true
+		}
+		i++ // a system variable's second '@'
 	}
 	return false
-}
-
-// lineComment reports whether the rest of a statement begins with a comment that ends with its line. Two minus signs do so only before a blank, a control character or the end; anywhere else they are two minus signs.
-func lineComment(rest string) bool {
-	if strings.HasPrefix(rest, "#") {
-		return true
-	}
-	return strings.HasPrefix(rest, "--") && (len(rest) == 2 || rest[2] <= ' ' || rest[2] == 0x7f)
-}
-
-// codeComment reports whether the rest of a statement begins with a comment that MySQL or MariaDB runs as part of the statement.
-func codeComment(rest string) bool {
-	return strings.HasPrefix(rest, "/*!") || strings.HasPrefix(rest, "/*M!")
-}
-
-// stripLiteralsAndComments blanks out every string literal, quoted
-// identifier and comment in a statement, keeping the surrounding structure
-// so a keyword or punctuation check never trips on what is inside one of
-// them. ok is false when a literal or comment is left open, and the
-// statement is then treated as unsafe rather than guessed at. It is false too
-// for a comment that MariaDB runs.
-func stripLiteralsAndComments(statement string) (code string, ok bool) {
-	var b strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case lineComment(statement[i:]):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return "", false
-			}
-			i += end
-			b.WriteByte('\n')
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 || codeComment(statement[i:]) {
-				return "", false
-			}
-			i += end + 3
-			b.WriteByte(' ')
-		case statement[i] == '\'' || statement[i] == '"':
-			quote := statement[i]
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\\' && i+1 < len(statement) {
-					i++
-					continue
-				}
-				if statement[i] == quote {
-					if i+1 < len(statement) && statement[i+1] == quote {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return "", false
-			}
-			b.WriteByte(quote)
-			b.WriteByte(quote)
-		case statement[i] == '`':
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '`' {
-					if i+1 < len(statement) && statement[i+1] == '`' {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return "", false
-			}
-			b.WriteString("``")
-		default:
-			b.WriteByte(statement[i])
-		}
-	}
-	return b.String(), true
-}
-
-// hasExtraStatements reports whether code, once blanked of literals and
-// comments, holds anything but whitespace after its first semicolon. A
-// single trailing semicolon is fine; anything beyond it is a second
-// statement, which the engine would refuse anyway since the connection
-// never sets MultiStatements.
-func hasExtraStatements(code string) bool {
-	i := strings.IndexByte(code, ';')
-	if i < 0 {
-		return false
-	}
-	return strings.TrimSpace(code[i+1:]) != ""
 }
 
 // loadFunctionNames lists the stored functions of every database the account can see, the only
@@ -387,35 +275,31 @@ func loadFunctionNames(ctx context.Context, tx *sql.Tx) (map[string]bool, error)
 	return names, rows.Err()
 }
 
-// callsKnownFunction reports whether code calls any of the stored functions.
-// The optimizer trace shows the calls of every query, a view's too, but not
-// what stands in VALUES, so the statement's own text is looked at as well.
-func callsKnownFunction(code string, functions map[string]bool) bool {
-	if len(functions) == 0 {
-		return false
-	}
-	names := make([]string, 0, len(functions))
-	for name := range functions {
-		names = append(names, regexp.QuoteMeta(name))
-	}
-	pattern := regexp.MustCompile(`(?i)\b(?:` + strings.Join(names, "|") + `)\s*\(`)
-	return pattern.MatchString(code)
+// callsKnownFunction reports whether a statement calls any of the stored functions, whose names are in small letters. MariaDB takes a letter with an accent for the one without, so a name with one counts as known.
+// The optimizer trace does not show what stands in VALUES, so the statement's own text is looked at as well.
+func callsKnownFunction(words sqlWords, functions map[string]bool) bool {
+	return len(functions) > 0 && slices.ContainsFunc(words.calls(), func(path sqlWords) bool {
+		name := path[len(path)-1]
+		return !name.exact || strings.ContainsFunc(name.text, func(r rune) bool { return r >= utf8.RuneSelf }) || name.can(func(name string) bool { return functions[name] })
+	})
 }
 
-// quotedCallInValues finds what may be a call by a name in quotes, blanked in code, in a statement with VALUES, of which the optimizer trace shows nothing.
-var quotedCallInValues = regexp.MustCompile("(?is)\\bvalues\\b.*``\\s*\\(")
-
 // errBackslash refuses what cannot be read for certain on a server with one of the modes below.
-var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one")
+var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one right before a quote")
 
-// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash is refused there.
+// changesReading reports whether a statement ends its texts elsewhere when a backslash is a plain character. It does so only where one stands right before a quote.
+func changesReading(statement string) bool {
+	return strings.Contains(statement, `\'`) || strings.Contains(statement, `\"`) || strings.Contains(statement, "\\`")
+}
+
+// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash before a quote is refused there.
 func backslashMode(ctx context.Context, tx *sql.Tx, statement string) (plain bool, err error) {
 	var mode string
 	if err := tx.QueryRowContext(ctx, "SELECT @@SESSION.sql_mode").Scan(&mode); err != nil {
 		return false, fmt.Errorf("reading sql_mode: %w", err)
 	}
 	plain = strings.Contains(mode, "NO_BACKSLASH_ESCAPES")
-	if strings.Contains(statement, `\`) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
+	if changesReading(statement) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
 		return plain, errBackslash
 	}
 	return plain, nil
@@ -427,7 +311,7 @@ func backslashMode(ctx context.Context, tx *sql.Tx, statement string) (plain boo
 // anyone has decided whether it may run; see preparedReads. A view stands for
 // the tables under it.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	code, err := classifyRead(req.Statement)
+	words, err := classifyRead(req.Statement)
 	if err != nil {
 		return nil, err
 	}
@@ -462,7 +346,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		mrns, sure := read.resolve(config, req.Statement, places)
 		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: read.unsure || !sure || plain}
 		// A stored function can run a query of its own that reads tables this plan never sees
-		if callsKnownFunction(code, functions) || quotedCallInValues.MatchString(code) || slices.ContainsFunc(read.calls, func(name string) bool { return functions[name] }) {
+		if callsKnownFunction(words, functions) || slices.ContainsFunc(read.calls, func(name string) bool { return functions[name] }) {
 			plan.Incomplete = true
 		}
 		if plan.Incomplete {

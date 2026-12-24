@@ -146,53 +146,27 @@ func TestReferencesUserVariable(t *testing.T) {
 	assert.False(t, referencesUserVariable("select 1"))
 }
 
-func TestStripLiteralsAndComments_BlanksLiteralsAndComments(t *testing.T) {
-	code, ok := stripLiteralsAndComments("SELECT 'a;b', \"c;d\", `e;f` FROM t -- g;h\n/* i;j */ WHERE x = 1")
-	require.True(t, ok)
-	assert.NotContains(t, code, "a;b")
-	assert.NotContains(t, code, "c;d")
-	assert.NotContains(t, code, "e;f")
-	assert.NotContains(t, code, "g;h")
-	assert.NotContains(t, code, "i;j")
-	assert.Contains(t, code, "FROM t")
-	assert.Contains(t, code, "WHERE x = 1")
-}
-
-func TestStripLiteralsAndComments_HandlesEscapesAndDoubling(t *testing.T) {
-	code, ok := stripLiteralsAndComments(`SELECT 'it''s fine', 'back\'slash' FROM t`)
-	require.True(t, ok)
-	assert.Contains(t, code, "FROM t")
-}
-
-func TestStripLiteralsAndComments_FailsClosedOnUnterminated(t *testing.T) {
-	for _, s := range []string{
-		"SELECT 'unterminated",
-		"SELECT /* unterminated",
-		"SELECT `unterminated",
-		"SELECT 1 -- unterminated",
-	} {
-		_, ok := stripLiteralsAndComments(s)
-		assert.False(t, ok, s)
-	}
-}
-
-func TestHasExtraStatements(t *testing.T) {
-	assert.False(t, hasExtraStatements("SELECT 1"))
-	assert.False(t, hasExtraStatements("SELECT 1;"))
-	assert.False(t, hasExtraStatements("SELECT 1;  "))
-	assert.True(t, hasExtraStatements("SELECT 1; SELECT 2"))
-	assert.True(t, hasExtraStatements("SELECT 1; DROP TABLE orders"))
-}
-
 func TestCallsKnownFunction(t *testing.T) {
 	functions := map[string]bool{"get_total": true}
+	calls := func(statement string, functions map[string]bool) bool {
+		words, err := syntax.read(statement)
+		require.NoError(t, err, statement)
+		return callsKnownFunction(words, functions)
+	}
 
-	assert.True(t, callsKnownFunction("SELECT get_total(id) FROM customers", functions))
-	assert.True(t, callsKnownFunction("SELECT shop.get_total(id) FROM customers", functions))
-	assert.True(t, callsKnownFunction("SELECT GET_TOTAL(id) FROM customers", functions))
-	assert.False(t, callsKnownFunction("SELECT id FROM customers", functions))
-	assert.False(t, callsKnownFunction("SELECT get_total_other(id) FROM customers", functions))
-	assert.False(t, callsKnownFunction("SELECT 1", map[string]bool{}))
+	assert.True(t, calls("SELECT get_total(id) FROM customers", functions))
+	assert.True(t, calls("SELECT shop.get_total(id) FROM customers", functions))
+	assert.True(t, calls("SELECT GET_TOTAL(id) FROM customers", functions))
+	assert.False(t, calls("SELECT id FROM customers", functions))
+	assert.False(t, calls("SELECT get_total_other(id) FROM customers", functions))
+	assert.False(t, calls("SELECT 1", map[string]bool{}))
+	assert.True(t, calls("SELECT `get_total` /* a */ (id), 1 FROM customers", functions))
+	assert.True(t, calls("SELECT * FROM t, (VALUES (`Get_Total` (1))) v", functions))
+	assert.True(t, calls("SELECT gèt_total(id) FROM customers", functions))
+	refusesEveryVariation(t, syntax, func(s string) bool {
+		words, err := syntax.read(s)
+		return err != nil || callsKnownFunction(words, functions)
+	}, "select {get_total} ( a ) from t", "select 'it''s' , {shop} . {get_total} ( # ) from t")
 }
 
 func TestParseConfig_DefaultsQueryDatabaseToDatabase(t *testing.T) {
@@ -404,5 +378,30 @@ func TestClassifyReadTakesCommentsAsMariaDBDoes(t *testing.T) {
 	for _, statement := range []string{"SELECT 1--1 FROM orders", "SELECT id --\tFOR UPDATE\nFROM orders", "SELECT id --\nFROM orders", "SELECT '/*! @a */' FROM orders /* @a */"} {
 		_, err := classifyRead(statement)
 		assert.NoError(t, err, statement)
+	}
+}
+
+func TestReadsHoweverTheyAreWritten(t *testing.T) {
+	refused := func(s string) bool {
+		_, err := classifyRead(s)
+		return err != nil
+	}
+	refusesEveryVariation(t, syntax, refused,
+		"select # into outfile '/p'", `select \N into dumpfile '/p' from t`, "select 'it''s' , \"it's\" into outfile '/p'", "select `x'y` , 'a\\'b' into outfile '/p' from t", "select # from t for update", "select # lock in share mode",
+		"select @ a := # from t", "select # - # , @ a", "insert into t values ( # )", "update t set a = #", "delete from t", "drop table t", "set @ a = #")
+	for _, s := range []string{"SELECT 7 INTO\vOUTFILE '/p'", "SELECT 1.5INTO OUTFILE '/p'", "SELECT 1e5INTO OUTFILE '/p'", `SELECT \NINTO OUTFILE '/p'`, "SELECT 1 /*M!INTO OUTFILE '/p' */", "SELECT 1 /*+ x('*/') */ INTO OUTFILE '/p'"} {
+		assert.True(t, refused(s), s)
+	}
+	refusesNothingEveryday(t, refused, `SELECT 'it\'s', "it's" FROM `+"`into outfile`", "SELECT 1--1 # it's one\nFROM t", "SELECT @@version", "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1", "SELECT 0x1F, 1 INTERVAL FROM t")
+}
+
+func TestClassifyReadLooksPastTextAndComments(t *testing.T) {
+	for _, s := range []string{"SELECT 'a;b', \"c;d\", `e;f` FROM t -- g;h\n/* i;j */ WHERE x = 1", `SELECT 'it''s; fine', 'back\'sl;ash' FROM t`, "SELECT 1;", "SELECT 1;  ", "SELECT 1 -- the end"} {
+		_, err := classifyRead(s)
+		assert.NoError(t, err, s)
+	}
+	for _, s := range []string{"SELECT 'open", "SELECT /* open", "SELECT `open", "SELECT 1; SELECT 2", "SELECT 1; DROP TABLE orders", "SELECT 'a' ; SELECT 'b;"} {
+		_, err := classifyRead(s)
+		assert.ErrorIs(t, err, errReadOnly, s)
 	}
 }

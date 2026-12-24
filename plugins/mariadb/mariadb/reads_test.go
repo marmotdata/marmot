@@ -218,7 +218,7 @@ func TestAServerThatTakesABackslashAsItIs(t *testing.T) {
 		{"ANSI_QUOTES", `SELECT 1 AS "\", @a := 5 AS "\"`, false, true},
 		{"NO_BACKSLASH_ESCAPES", `SELECT 1`, true, false},
 		{"NO_BACKSLASH_ESCAPES", `SELECT '\', @a := 5, '\'`, true, true},
-		{"ANSI", `SELECT '\d'`, false, true},
+		{"ANSI", `SELECT '\d'`, false, false},
 	} {
 		tx, err := db.BeginTx(t.Context(), nil)
 		require.NoError(t, err)
