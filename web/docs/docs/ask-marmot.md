@@ -59,6 +59,8 @@ When Ask Marmot runs a query, a card under the answer shows the result as a sing
 
 A query that the answer doesn't rest on is folded under the others.
 
+To keep an answer with its results at an address of its own, select **Make a page** under it. See [Pages](pages.md).
+
 The card for "How many orders did each country place?", with its SQL open:
 
 <ThemedImg

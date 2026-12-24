@@ -94,6 +94,7 @@ Nothing can read the stored secrets without the key. To start again with a new o
 4. Start Marmot. Everyone signs in again, and API keys keep working.
 5. Enter every stored secret again: pipeline credentials, model API keys, chat bot tokens, webhook URLs, alert source secrets, the GitHub App and the sign-in apps of community plugins.
 6. Reset [two-factor sign-in](Authentication/totp.md) for everyone who uses it, enrol again any [plugin that serves queries](../Populating/serve-queries.md) from outside Marmot and have the systems that trust [workload identity](workload-identity.md) read its new keys.
+7. [Pages](../pages.md) can't be read with another key. Their owners delete them and make them again.
 
 A Marmot that ran without an encryption key can also be told that its secrets look encrypted, when a stored password or token is a long base64 string. Nothing is lost then: write a key from `marmot generate-encryption-key` to the file yourself, start Marmot and enter that one credential again.
 

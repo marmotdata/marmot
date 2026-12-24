@@ -177,6 +177,7 @@ const sidebars: SidebarsConfig = {
       label: 'Use the catalog',
       items: [
         doc('ask-marmot', 'Ask Marmot'),
+        doc('pages', 'Pages'),
         {
           type: 'category',
           label: 'Slack, Discord and Telegram',
