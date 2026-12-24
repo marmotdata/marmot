@@ -393,6 +393,22 @@
 		el?.focus();
 	}
 
+	/** Puts the cursor in the first setting a link left for the person: a secret, or one that is needed. */
+	async function focusFirstEmpty() {
+		await tick();
+		for (const f of selectedPlugin?.config_spec ?? []) {
+			const isSecret = f.sensitive || f.type === 'password';
+			const isNeeded = f.required || (databaseWanted && f.name === 'query_database');
+			if (!(isSecret || isNeeded) || config[f.name]) continue;
+			const el = document.querySelector<HTMLElement>(`[data-field-path="${CSS.escape(f.name)}"]`);
+			// Settings in a closed section are there but can't be typed in
+			if (!el?.checkVisibility()) continue;
+			// Not where the page would have to scroll, as that hides what the link filled in
+			if (el.getBoundingClientRect().bottom <= window.innerHeight) el.focus();
+			return;
+		}
+	}
+
 	async function validateConfig(): Promise<boolean> {
 		if (!selectedPlugin) return false;
 		if (databaseWanted && queryCapable && queryEnabled && !config.query_database) {
@@ -549,8 +565,10 @@
 			const preset = params.get('plugin');
 			if (preset && plugins.some((p) => p.id === preset)) {
 				choosePlugin(preset).then((ready) => {
-					if (ready)
-						step = fillFrom(new URLSearchParams(params.toString())) ? 'configure' : 'basics';
+					if (!ready) return;
+					const filled = fillFrom(new URLSearchParams(params.toString()));
+					step = filled ? 'configure' : 'basics';
+					if (filled) focusFirstEmpty();
 				});
 			}
 		});

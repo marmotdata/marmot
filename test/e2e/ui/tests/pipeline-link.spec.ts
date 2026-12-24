@@ -45,11 +45,12 @@ test('a link fills in the address and leaves the secret to the person', async ({
 	await expect(page.getByText('Goes to kelp.example.test')).toBeVisible();
 	const password = page.locator('[data-field-path="password"] input');
 	await expect(password).toHaveValue('');
+	await expect(password).toBeFocused();
 	await expect(page.getByRole('textbox', { name: 'Token file' })).toHaveValue('');
 	expect(page.url()).not.toContain('planted');
 	expect(sent).toEqual([]);
 
-	await password.fill('kelp-e2e-secret');
+	await page.keyboard.type('kelp-e2e-secret');
 	await page.getByRole('button', { name: 'Check and continue' }).click();
 	await page.getByRole('button', { name: 'Create pipeline' }).click();
 	await expect.poll(() => sent).toEqual(['/validate', '/schedules', '/schedules/kelp-1/trigger']);
