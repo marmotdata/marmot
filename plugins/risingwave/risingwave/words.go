@@ -3,6 +3,7 @@ package risingwave
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -20,7 +21,7 @@ type sqlSyntax struct {
 	returnEnds bool
 	// lineGoesOn is set where a backslash at the end of a line takes its comment on to the next.
 	lineGoesOn bool
-	// nests says that a comment can hold another, and flat that the first end closes it. With neither, one that holds the start of another is not certain.
+	// nests says that a comment can hold another, and flat that the first end closes it. With neither, one that holds the start of another is not certain when a second end follows.
 	nests, flat bool
 	// names and texts are the characters that quote a name and a string.
 	names, texts string
@@ -141,8 +142,8 @@ func (x sqlSyntax) read(statement string) (sqlWords, error) {
 			continue
 		}
 		if w, end, isQuote, err := x.quoted(rest, words.before(i)); isQuote {
-			// Where a blank beyond ASCII is a letter, a dollar sign or a prefix right after it is part of a name. A prefix after a number may be part of that
-			if last := words.at(len(words) - 1); odd && r == '$' || last.to == i && (!last.exact || last.glued) && x.prefix(words.before(i)) || x.prefixInside(words.before(i)) {
+			// Where a blank beyond ASCII is a letter, a dollar sign or a prefix right after it is part of a name. A prefix after a number may be part of that, and one after # is part of a name in Oracle
+			if last := words.at(len(words) - 1); odd && r == '$' || last.to == i && (!last.exact || last.glued) && x.prefix(words.before(i)) || x.prefixInside(words.before(i)) || x.brackets && last.to == i && x.prefix(last.text) && words.at(len(words)-2).sign("#") && words.at(len(words)-2).to == last.from {
 				return nil, errUnsure
 			}
 			if err != nil {
@@ -225,6 +226,9 @@ func (x sqlSyntax) prefixInside(word string) bool {
 	return x.prefix(word[at+size:])
 }
 
+// hintQuoted is a name or a text that ends at the same quote for every engine.
+var hintQuoted = regexp.MustCompile("'[^'\"`\\\\*]*'|\"[^'\"`\\\\*]*\"|`[^'\"`\\\\*]*`")
+
 // comment gives the end of the comment that rest begins with.
 func (x sqlSyntax) comment(rest string) (end int, isComment bool, err error) {
 	if strings.HasPrefix(rest, "/*") {
@@ -232,8 +236,8 @@ func (x sqlSyntax) comment(rest string) (end int, isComment bool, err error) {
 		if err != nil {
 			return 0, true, err
 		}
-		// Some engines read a hint as code
-		if hint := rest[2 : end-2]; strings.HasPrefix(hint, "+") && strings.ContainsAny(hint, "'\"`-/#\\") {
+		// Some engines read a hint as code. In every reading it ends here when all its quotes are closed and it holds no comment
+		if hint := hintQuoted.ReplaceAllString(rest[2:end-2], " "); strings.HasPrefix(hint, "+") && (strings.ContainsAny(hint, "'\"`\\") || strings.Contains(hint+"*", "/*") || slices.ContainsFunc(x.lineComments, func(s string) bool { return strings.Contains(hint, s) })) {
 			return 0, true, errComment
 		}
 		return end, true, nil
@@ -270,8 +274,8 @@ func (x sqlSyntax) blockEnd(s string) (int, error) {
 		switch {
 		case end < 0:
 			return 0, errOpen
-		// The star of an end such as /*/ can open another
-		case !x.flat && (strings.Contains(s[2:3+end], "/*") || s[2:2+end] == "*"):
+		// The star of an end such as /*/ can open another, and then there is another end
+		case !x.flat && (strings.Contains(s[2:3+end], "/*") || s[2:2+end] == "*") && strings.Contains(s[end+4:], "*/"):
 			return 0, errComment
 		}
 		return end + 4, nil
