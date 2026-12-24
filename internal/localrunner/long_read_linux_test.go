@@ -84,7 +84,8 @@ func TestAShutdownDuringALongReadStartsNothing(t *testing.T) {
 		t.Fatal("it did not stop")
 	}
 	assert.Zero(t, runner.childPID())
-	assert.Zero(t, r.lockHolder())
+	// Postgres frees it once it has noticed that the connection is closed
+	assert.Eventually(t, func() bool { return r.lockHolder() == 0 }, 5*time.Second, 20*time.Millisecond)
 	assert.Zero(t, r.keys())
 }
 
