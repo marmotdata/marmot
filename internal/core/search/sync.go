@@ -20,6 +20,8 @@ type SearchObserver interface {
 type IndexSyncService struct {
 	indexer SearchIndexer
 	repo    IndexRepository
+	// turns bounds how many entities are read and sent at once, since a pipeline can save thousands
+	turns chan struct{}
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -33,11 +35,14 @@ type IndexRepository interface {
 	CountSearchDocuments(ctx context.Context) (int, error)
 }
 
+const syncsAtOnce = 8
+
 // NewIndexSyncService creates a new sync service.
 func NewIndexSyncService(indexer SearchIndexer, repo IndexRepository) *IndexSyncService {
 	return &IndexSyncService{
 		indexer: indexer,
 		repo:    repo,
+		turns:   make(chan struct{}, syncsAtOnce),
 	}
 }
 
@@ -90,6 +95,8 @@ func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID st
 	s.wg.Add(1)
 	go func() { //nolint:gosec // G118: intentionally detached from request context to avoid cancellation
 		defer s.wg.Done()
+		s.turns <- struct{}{}
+		defer func() { <-s.turns }()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()

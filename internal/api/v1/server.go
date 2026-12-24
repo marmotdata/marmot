@@ -682,18 +682,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				syncSvc = searchService.NewIndexSyncService(esClient, searchRepo)
 				syncSvc.Start(context.Background())
 
-				assetSvc.AddMembershipObserver(&assetSearchSyncAdapter{syncSvc: syncSvc})
-				assetSvc.SetNotificationObserver(&assetNotificationSearchAdapter{
-					syncSvc: syncSvc,
-					delegate: &assetChangeNotifier{
-						notificationSvc: notificationSvc,
-						teamSvc:         teamSvc,
-						lineageSvc:      lineageSvc,
-						assetSvc:        assetSvc,
-						subscriptionSvc: subscriptionSvc,
-					},
-				})
-
+				assetSvc.SetSearchObserver(syncSvc)
 				glossarySvc.SetSearchObserver(syncSvc)
 				teamSvc.SetSearchObserver(syncSvc)
 				dataProductSvc.SetSearchObserver(syncSvc)
@@ -1909,40 +1898,10 @@ func (a *docsSearchSyncAdapter) OnDocChanged(ctx context.Context, entityType doc
 			log.Warn().Err(err).Str("entity_id", entityID).Msg("Failed to resolve asset for search sync")
 			return
 		}
-		a.syncSvc.SyncAsset(ctx, asst.ID)
+		a.syncSvc.OnEntityChanged(ctx, string(entityType), asst.ID)
 	default:
 		a.syncSvc.OnEntityChanged(ctx, string(entityType), entityID)
 	}
-}
-
-// assetSearchSyncAdapter adapts IndexSyncService to asset.MembershipObserver.
-type assetSearchSyncAdapter struct {
-	syncSvc *searchService.IndexSyncService
-}
-
-func (a *assetSearchSyncAdapter) OnAssetCreated(ctx context.Context, asst *asset.Asset) {
-	a.syncSvc.SyncAsset(ctx, asst.ID)
-}
-
-func (a *assetSearchSyncAdapter) OnAssetDeleted(ctx context.Context, assetID string) error {
-	a.syncSvc.DeleteAsset(ctx, assetID)
-	return nil
-}
-
-// assetNotificationSearchAdapter wraps NotificationObserver to also sync changes to ES.
-type assetNotificationSearchAdapter struct {
-	syncSvc  *searchService.IndexSyncService
-	delegate asset.NotificationObserver
-}
-
-func (a *assetNotificationSearchAdapter) OnAssetUpdated(ctx context.Context, asst *asset.Asset, changeType string, changedFields []string) {
-	a.syncSvc.SyncAsset(ctx, asst.ID)
-	a.delegate.OnAssetUpdated(ctx, asst, changeType, changedFields)
-}
-
-func (a *assetNotificationSearchAdapter) OnAssetDeleted(ctx context.Context, asst *asset.Asset) {
-	a.syncSvc.DeleteAsset(ctx, asst.ID)
-	a.delegate.OnAssetDeleted(ctx, asst)
 }
 
 type responseWriter struct {

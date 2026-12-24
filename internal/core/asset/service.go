@@ -266,6 +266,14 @@ type Service interface {
 	SetNotificationObserver(observer NotificationObserver)
 	// AddChangeObserver registers one more that hears of every change once it is saved. Call it before anything can change an asset.
 	AddChangeObserver(observer ChangeObserver)
+	// SetSearchObserver registers what keeps an external search index in step with the assets.
+	SetSearchObserver(observer SearchObserver)
+}
+
+// SearchObserver hears of every saved change that a search could find, also of the quiet ones that ChangeObserver leaves out, such as a pipeline's new metadata.
+type SearchObserver interface {
+	OnEntityChanged(ctx context.Context, entityType, entityID string)
+	OnEntityDeleted(ctx context.Context, entityType, entityID string)
 }
 
 // MembershipObserver is notified when assets are created or deleted.
@@ -335,6 +343,7 @@ type service struct {
 	membershipObservers  []MembershipObserver
 	notificationObserver NotificationObserver
 	changeObservers      changeObservers
+	searchObserver       SearchObserver
 	summaryCache         summaryCache
 	metadataFieldsCache  metadataFieldsCache
 }
@@ -395,6 +404,30 @@ func (s *service) SetNotificationObserver(observer NotificationObserver) {
 
 func (s *service) AddChangeObserver(observer ChangeObserver) {
 	s.changeObservers = append(s.changeObservers, observer)
+}
+
+func (s *service) SetSearchObserver(observer SearchObserver) {
+	s.searchObserver = observer
+}
+
+// searchedEntity is the kind an asset has in the search index.
+const searchedEntity = "asset"
+
+func (s *service) searchChanged(ctx context.Context, assetID string) {
+	if s.searchObserver != nil {
+		s.searchObserver.OnEntityChanged(ctx, searchedEntity, assetID)
+	}
+}
+
+func (s *service) searchDeleted(ctx context.Context, assetID string) {
+	if s.searchObserver != nil {
+		s.searchObserver.OnEntityDeleted(ctx, searchedEntity, assetID)
+	}
+}
+
+// isSearched reports whether a search looks at a field. Sources say when a pipeline last looked, which changes on every run.
+func isSearched(field string) bool {
+	return slices.Contains([]string{FieldName, FieldDescription, FieldUserDescription, FieldTags, FieldSchema, FieldMetadata}, field)
 }
 
 func (s *service) GetRunHistoryHistogram(ctx context.Context, assetID string, days int) ([]HistogramBucket, error) {
@@ -616,6 +649,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 	}
 	if !asset.IsStub {
 		s.changeObservers.AssetCreated(ctx, asset)
+		s.searchChanged(ctx, asset.ID)
 	}
 
 	return asset, nil
@@ -791,6 +825,9 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields)
 	}
 	s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
+	if oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
+		s.searchChanged(ctx, id)
+	}
 
 	return asset, nil
 }
@@ -949,6 +986,7 @@ func (s *service) Delete(ctx context.Context, id string) error {
 	if !asset.IsStub {
 		s.changeObservers.AssetDeleted(ctx, asset)
 	}
+	s.searchDeleted(ctx, asset.ID)
 
 	log.Info().
 		Str("asset_id", id).
@@ -997,6 +1035,7 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 	if !asset.IsStub {
 		s.changeObservers.AssetDeleted(ctx, asset)
 	}
+	s.searchDeleted(ctx, asset.ID)
 
 	log.Info().
 		Str("asset_mrn", mrn).

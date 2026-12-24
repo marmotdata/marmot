@@ -584,6 +584,7 @@ func (s *service) MoveMRN(ctx context.Context, assetID, newMRN, reason string) e
 		}
 		return err
 	}
+	s.searchChanged(ctx, assetID)
 	return nil
 }
 
@@ -618,6 +619,7 @@ func (s *service) Merge(ctx context.Context, loserID, winnerID string) (*Asset, 
 		}
 		return nil, err
 	}
+	s.searchDeleted(ctx, loserID)
 	return s.recompute(ctx, winnerID, true)
 }
 
