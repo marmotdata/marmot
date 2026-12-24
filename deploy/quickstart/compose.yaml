@@ -1,0 +1,60 @@
+# Marmot on your own machine: docker compose up -d --wait, then open http://localhost:8080
+# If port 8080 is taken, choose another: MARMOT_PORT=8090 docker compose up -d --wait
+name: marmot-quickstart
+
+services:
+  # Makes a random database password the first time, then exits. The volume starts with the owner of /var/lib/marmot, so Marmot can read what is in it.
+  init:
+    image: ghcr.io/marmotdata/marmot:latest
+    command: ["init", "/var/lib/marmot/database-password"]
+    network_mode: none
+    volumes:
+      - secrets:/var/lib/marmot
+
+  postgres:
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_USER: marmot
+      POSTGRES_DB: marmot
+      POSTGRES_PASSWORD_FILE: /run/marmot/database-password
+    volumes:
+      - database:/var/lib/postgresql
+      - secrets:/run/marmot:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    # Over TCP, because while it sets itself up Postgres answers only on its socket.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "marmot", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 60
+
+  marmot:
+    image: ghcr.io/marmotdata/marmot:latest
+    # Only this machine can open Marmot.
+    ports:
+      - "127.0.0.1:${MARMOT_PORT:-8080}:${MARMOT_PORT:-8080}"
+    environment:
+      MARMOT_SERVER_PORT: ${MARMOT_PORT:-8080}
+      MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
+      MARMOT_DATABASE_HOST: postgres
+      MARMOT_DATABASE_USER: marmot
+      MARMOT_DATABASE_PASSWORD_FILE: /run/marmot/database-password
+    # Lets Marmot catalog what runs on this machine.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - files:/var/lib/marmot
+      - secrets:/run/marmot:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${MARMOT_PORT:-8080}/readyz"]
+      interval: 2s
+      retries: 60
+
+volumes:
+  database:
+  files:
+  secrets:

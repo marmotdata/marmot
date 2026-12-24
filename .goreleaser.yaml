@@ -10,6 +10,7 @@ before:
     - make clean
     - make swagger
     - make frontend-build
+    - make quickstart-file VERSION={{ .Version }}
 
 builds:
   - id: marmot
@@ -105,6 +106,7 @@ checksum:
   algorithm: sha256
   extra_files:
     - glob: ./install.sh
+    - glob: ./bin/compose.yaml
 
 # Keyless Sigstore signatures, tied to this repository's release workflow
 # identity: the checksum file as a bundle, which covers every binary listed in
@@ -226,6 +228,7 @@ release:
   name_template: "v{{.Version}}"
   extra_files:
     - glob: ./install.sh
+    - glob: ./bin/compose.yaml
 
 changelog:
   use: github

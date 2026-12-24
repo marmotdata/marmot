@@ -74,6 +74,9 @@ jobs:
           cd web/marmot && pnpm install && cd ../..
           make frontend-build
 
+      - name: Stamp the quick-start Compose file
+        run: make quickstart-file VERSION="$GITHUB_REF_NAME"
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 

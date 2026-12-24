@@ -1,4 +1,4 @@
-.PHONY: swagger docs-llms assistant-eval evals evals-final evals-summary evals-compare evals-dry build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger docs-llms assistant-eval evals evals-final evals-summary evals-compare evals-dry build run test test-sandbox-container clean dev release docker-build quickstart-file openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -198,6 +198,12 @@ load: ## Load smoke: fresh stack, seed scale S, k6 smoke profile with an error-r
 
 profile: ## Profiling run: fresh stack, seed scale M, an A/A pair, then every scenario with pprof and Postgres statistics per phase into test/load/.results/<time>/
 	test/load/run.sh profile
+
+# The quick-start Compose file as a release carries it, in bin/compose.yaml: every Marmot image in it is that release's, so the file a person fetched keeps running the version it came with.
+quickstart-file:
+	@mkdir -p bin
+	sed 's|\(ghcr.io/marmotdata/marmot\):latest$$|\1:$(VERSION:v%=%)|' deploy/quickstart/compose.yaml > bin/compose.yaml
+	@! grep -n 'marmot:latest' bin/compose.yaml
 
 clean:
 	rm -rf bin/ internal/static/build/
