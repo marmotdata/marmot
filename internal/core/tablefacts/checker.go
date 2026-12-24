@@ -19,7 +19,10 @@ import (
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/joinfinder"
+	"github.com/marmotdata/marmot/internal/core/joinwitness"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/sqlwitness"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -39,13 +42,13 @@ const (
 	maxFailures = 3
 )
 
-// Catalog reads the assets a Checker measures.
+// Catalog reads the assets that are measured.
 type Catalog interface {
 	Terms
 	Get(ctx context.Context, id string) (*asset.Asset, error)
 }
 
-// Checker measures the tables of a source, those people query first, after a pipeline run that ended well, for the sources where that is switched on. One source is measured at a time on each server, and never by two servers at once.
+// Checker measures the tables of a source, those people query first, and then looks for joins between them, after a pipeline run that ended well, for the sources where that is switched on. One source is measured at a time on each server, and never by two servers at once.
 type Checker struct {
 	db      *pgxpool.Pool
 	store   store
@@ -54,6 +57,7 @@ type Checker struct {
 	catalog Catalog
 	marks   sensitivity.FieldMarks
 	judge   sensitivity.Classifier
+	seen    func(context.Context, []sqlwitness.Table) ([]joinfinder.Seen, error)
 	now     func() time.Time
 
 	mu      sync.Mutex
@@ -64,7 +68,7 @@ type Checker struct {
 }
 
 func NewChecker(db *pgxpool.Pool, checks dataquery.Checks, catalog Catalog, marks sensitivity.FieldMarks, judge sensitivity.Classifier) *Checker {
-	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, now: time.Now, wake: make(chan struct{}, 1)}
+	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, seen: joinwitness.New(db).JoinsSeen, now: time.Now, wake: make(chan struct{}, 1)}
 	c.reader.now = func() time.Time { return c.now() }
 	return c
 }
@@ -175,7 +179,10 @@ func (c *Checker) Check(ctx context.Context, source string) error {
 	if err := c.tidy(run, source); err != nil {
 		return err
 	}
-	err = c.checkAll(run, &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}, tables)
+	asks := &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}
+	if err = c.checkAll(run, asks, tables); err == nil {
+		err = c.findJoins(run, asks, tables)
+	}
 	// Switched off meanwhile, it may have been kept after everything else was deleted
 	after, cancelAfter := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelAfter()

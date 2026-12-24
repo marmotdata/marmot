@@ -59,7 +59,7 @@ type Schedule struct {
 	Enabled        bool                   `json:"enabled"`
 	Queryable      bool                   `json:"queryable"`
 	IngestOnQuery  bool                   `json:"ingest_on_query"`
-	// CheckTables is whether Marmot counts empty values and lists what category columns hold in this source's tables after a pipeline run; absent while nobody has chosen.
+	// CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run; absent while nobody has chosen.
 	CheckTables   *bool      `json:"check_tables,omitempty"`
 	LastRunAt     *time.Time `json:"last_run_at,omitempty"`
 	LastRunStatus *string    `json:"last_run_status,omitempty"`

@@ -39,7 +39,7 @@ class Schedule(BaseModel):
     )
     check_tables: StrictBool | None = Field(
         default=None,
-        description="CheckTables is whether Marmot counts empty values and lists what category columns hold in this source's tables after a pipeline run; absent while nobody has chosen.",
+        description="CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run; absent while nobody has chosen.",
     )
     config: dict[str, Any] | None = None
     created_at: StrictStr | None = None

@@ -44,11 +44,17 @@ type Held struct{ Filled, Distinct int64 }
 // Match is what counting a join gave.
 type Match struct {
 	// Rows are the rows of From with a value and Values the different values in them. RowsFound and ValuesFound are those To holds.
-	Rows, RowsFound, Values, ValuesFound int64
+	Rows        int64 `json:"rows"`
+	RowsFound   int64 `json:"rows_found"`
+	Values      int64 `json:"values"`
+	ValuesFound int64 `json:"values_found"`
 	// Run are the values found that stand in a run of numbers in To: of the gaps to the next two on either side, two that touch are equal. The number of a code counts as well, and its last letter where it ends in one. With several columns it is about the last one, among the rows that agree on the others.
-	Run int64
+	Run int64 `json:"run"`
 	// Of are the different values of To, Past those above the highest one of From, Between those from its lowest to its highest and Holes the places there where To skips numbers. All are 0 where no whole numbers are compared.
-	Of, Past, Between, Holes int64
+	Of      int64 `json:"of"`
+	Past    int64 `json:"past"`
+	Between int64 `json:"between"`
+	Holes   int64 `json:"holes"`
 }
 
 // Counter answers counts about tables. An error means not counted, whatever the reason.

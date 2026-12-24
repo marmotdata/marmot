@@ -29,6 +29,8 @@ const (
 const (
 	kindCounts = "counts"
 	kindValues = "values"
+	// kindJoin is what a table's columns may refer to, see joinRow. Everything here but the functions for joins leaves it out.
+	kindJoin = "join"
 	// kindLook is about the table, with an empty column: when it was last looked at.
 	kindLook = "look"
 )
@@ -71,7 +73,7 @@ func checkedSources(plugins string) string {
 func (s store) of(ctx context.Context, assetID string) ([]fact, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT field_path, kind, column_type, fact, source, statement, query_id::text, measured_at
-		FROM asset_facts WHERE asset_id = $1 AND source IN `+checkedSources("$2")+` ORDER BY field_path, kind, measured_at DESC`, assetID, dataquery.CheckedPlugins())
+		FROM asset_facts WHERE asset_id = $1 AND kind <> '`+kindJoin+`' AND source IN `+checkedSources("$2")+` ORDER BY field_path, kind, measured_at DESC`, assetID, dataquery.CheckedPlugins())
 	if err != nil {
 		return nil, fmt.Errorf("reading what was measured of a table: %w", err)
 	}
@@ -108,11 +110,11 @@ func (s store) looks(ctx context.Context, source string, assetIDs []string) (map
 	return out, rows.Err()
 }
 
-// save writes facts of a table as a source has it. all takes away every other of that source.
+// save writes facts of a table as a source has it. all takes away every other of that source but its joins.
 func (s store) save(ctx context.Context, source, assetID string, all bool, facts ...fact) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if all {
-			if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND source = $2`, assetID, source); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND source = $2 AND kind <> '`+kindJoin+`'`, assetID, source); err != nil {
 				return err
 			}
 		}
@@ -154,7 +156,7 @@ func (s store) forgetSource(ctx context.Context, source string) error {
 
 // measured lists the tables that something is kept of from a source.
 func (s store) measured(ctx context.Context, source string) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT asset_id FROM asset_facts WHERE source = $1 AND field_path <> ''`, source)
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT asset_id FROM asset_facts WHERE source = $1 AND field_path <> '' AND kind <> '`+kindJoin+`'`, source)
 	if err != nil {
 		return nil, fmt.Errorf("listing measured tables: %w", err)
 	}
