@@ -80,6 +80,11 @@
 		border-block-start: var(--space-1) solid var(--brand);
 		padding-block-start: var(--space-6);
 	}
+	/* A dark colour looks like the text around it */
+	.colored :global(.mm-prose a) {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
 	img {
 		--ground: transparent;
 		justify-self: start;
@@ -94,5 +99,8 @@
 	}
 	.on-dark {
 		--ground: light-dark(transparent, var(--mm-text));
+	}
+	.on-light.on-dark {
+		--ground: var(--mm-text-3);
 	}
 </style>

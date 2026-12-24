@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ const (
 	maxLogos  = 2
 	maxColors = 5
 	maxURL    = 2048
+	// maxWait is the longest one style sheet or logo is waited for, so that a slow one costs no other
+	maxWait = 3 * time.Second
 )
 
 var (
@@ -104,26 +107,30 @@ func (r *Reader) Read(ctx context.Context, address string) (*Found, error) {
 		return nil, fmt.Errorf("%w: %w", ErrUnread, err)
 	}
 	p := readPage(page, at)
-	css := p.css
-	for _, sheet := range p.sheets[:min(len(p.sheets), maxSheets)] {
-		// One that cannot be read leaves what the others say
-		if text, _, err := r.get(ctx, sheet, &left, "text/css"); err == nil {
-			css = append(css, string(text))
-		}
+	find := func(u *url.URL, accept string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, maxWait)
+		defer cancel()
+		file, _, err := r.get(ctx, u, &left, accept)
+		return file, err
 	}
 	found := &Found{Host: at.Hostname(), SVGLogo: p.svg}
-	found.Colors = colors(p.theme, css)
-	found.Font, found.Kind = font(css)
-	for _, logo := range p.logos {
-		if len(found.Logos) == maxLogos {
-			break
-		}
+	// Before the style sheets, which can be long enough to leave nothing for them
+	for _, logo := range p.logos[:min(len(p.logos), maxLogos)] {
 		if logo.data != nil {
 			found.Logos = append(found.Logos, logo.data)
-		} else if file, _, err := r.get(ctx, logo.at, &left, "image/png,image/webp,image/jpeg,image/gif"); err == nil {
+		} else if file, err := find(logo.at, "image/png,image/webp,image/jpeg,image/gif"); err == nil {
 			found.Logos = append(found.Logos, file)
 		}
 	}
+	css := p.css
+	for _, sheet := range p.sheets[:min(len(p.sheets), maxSheets)] {
+		// One that cannot be read leaves what the others say
+		if text, err := find(sheet, "text/css"); err == nil {
+			css = append(css, string(text))
+		}
+	}
+	found.Colors = colors(p.theme, css)
+	found.Font, found.Kind = font(css)
 	return found, nil
 }
 
@@ -153,6 +160,9 @@ func (r *Reader) get(ctx context.Context, u *url.URL, left *int64, accept string
 	}
 	return body, res.Request.URL, nil
 }
+
+// isLogo is a name that holds the word logo, and neither logout nor the logos of others.
+var isLogo = regexp.MustCompile(`(?i:logo)(?:[^a-z]|(?i:type|mark|im)|$)`)
 
 type logo struct {
 	at   *url.URL
@@ -195,7 +205,8 @@ func readPage(markup []byte, at *url.URL) page {
 		}
 		*to = append(*to, logo{at: u})
 	}
-	inStyle, budget := false, 4096
+	// within is how many more tags may stand in what is called a logo, such as the link around its image
+	inStyle, budget, within := false, 4096, 0
 	for z := html.NewTokenizer(strings.NewReader(string(markup))); ; {
 		switch z.Next() {
 		case html.ErrorToken:
@@ -223,7 +234,16 @@ func readPage(markup []byte, at *url.URL) page {
 				}
 				return false
 			}
+			called := isLogo.MatchString(attr["class"] + " " + attr["id"] + " " + attr["alt"] + " " + attr["aria-label"] + " " + name(attr["src"]))
+			within--
+			if called {
+				within = 3
+			}
 			switch {
+			case t.Data == "base":
+				if u, err := at.Parse(attr["href"]); err == nil {
+					at = u
+				}
 			case t.Data == "meta" && strings.EqualFold(attr["name"], "theme-color") && p.theme == "":
 				p.theme = attr["content"]
 			case t.Data == "link" && has("stylesheet") && len(p.sheets) < maxSheets:
@@ -236,7 +256,7 @@ func readPage(markup []byte, at *url.URL) page {
 				add(&icons, attr["href"])
 			case (t.Data == "img" || t.Data == "svg") && budget > 0 && !p.svg && len(named) == 0:
 				budget--
-				if !strings.Contains(strings.ToLower(attr["class"]+" "+attr["id"]+" "+attr["alt"]+" "+attr["aria-label"]+" "+name(attr["src"])), "logo") {
+				if within < 0 {
 					continue
 				}
 				if t.Data == "svg" {

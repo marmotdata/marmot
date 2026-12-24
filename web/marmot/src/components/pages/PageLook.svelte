@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { getBrand, PageError, readBrand, setBrand, type PagePart } from '#lib/pages/api.ts';
 	import {
+		asColor,
 		isColor,
 		logoFromFile,
 		type Brand,
@@ -29,6 +30,7 @@
 	let failed = $state<PageError | null>(null);
 	let unread = $state('');
 	let refused = $state<{ for: 'logo' | 'color' | 'save'; text: string } | null>(null);
+	let samples = $state<HTMLElement | null>(null);
 	let picker = $state<HTMLInputElement | null>(null);
 
 	const asError = (err: unknown) => (err instanceof PageError ? err : new PageError('failed'));
@@ -38,7 +40,7 @@
 		logo: brand.logo
 	});
 	const brandOf = (look: Look): Brand => ({
-		color: isColor(look.color) ? look.color : undefined,
+		color: isColor(asColor(look.color)) ? asColor(look.color) : undefined,
 		font: look.font === 'sans' ? undefined : look.font,
 		logo: look.logo
 	});
@@ -100,9 +102,9 @@
 		try {
 			found = await readBrand(address);
 			next = {
-				color: found.colors[0] ?? next.color,
-				font: found.font ?? next.font,
-				logo: found.logos[0] ?? next.logo
+				color: found.colors[0] ?? now?.color ?? '',
+				font: found.font ?? now?.font ?? 'sans',
+				logo: found.logos[0] ?? now?.logo
 			};
 			refused = null;
 		} catch (err) {
@@ -118,13 +120,18 @@
 		e.currentTarget.value = '';
 		if (!file) return;
 		const logo = await logoFromFile(file);
-		refused = logo ? null : { for: 'logo', text: m.pages_error_logo() };
+		refused = logo
+			? null
+			: {
+					for: 'logo',
+					text: file.type === 'image/svg+xml' ? m.pages_error_logo_svg() : m.pages_error_logo()
+				};
 		if (logo) next.logo = logo;
 	}
 
 	async function save() {
 		if (busy) return;
-		if (next.color && !isColor(next.color)) {
+		if (next.color && !isColor(asColor(next.color))) {
 			refused = { for: 'color', text: m.pages_error_brand() };
 			return;
 		}
@@ -135,6 +142,8 @@
 			next = { ...now };
 			found = null;
 			address = '';
+			// The button that was pressed is gone
+			samples?.focus({ preventScroll: true });
 			toasts.success(m.settings_pages_brand_saved());
 		} catch (err) {
 			const error = asError(err);
@@ -261,13 +270,13 @@
 						autocomplete="off"
 						value={next.color}
 						error={refused?.for === 'color' ? refused.text : ''}
-						onmm-input={(e: CustomEvent<{ value: string }>) => (next.color = e.detail.value.trim())}
+						onmm-input={(e: CustomEvent<{ value: string }>) => (next.color = e.detail.value)}
 					></mm-text-field>
 					<!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the library has no colour picker -->
 					<input
 						type="color"
 						aria-label={m.settings_pages_brand_color_pick()}
-						value={isColor(next.color) ? next.color : '#808080'}
+						value={isColor(asColor(next.color)) ? asColor(next.color) : '#808080'}
 						oninput={(e) => (next.color = e.currentTarget.value)}
 					/>
 				</div>
@@ -309,8 +318,12 @@
 			{#if refused?.for === 'save'}
 				<mm-callout tone="danger" urgent>{refused.text}</mm-callout>
 			{/if}
+			<div class="samples" class:two={changed} bind:this={samples} tabindex="-1">
+				{@render shown(changed ? m.settings_pages_brand_now() : '', now)}
+				{#if changed}{@render shown(m.settings_pages_brand_new(), next)}{/if}
+			</div>
 			{#if changed}
-				<div class="row">
+				<div class="row end">
 					<mm-button variant="primary" loading={busy === 'save'} onclick={save}>
 						{m.common_save()}
 					</mm-button>
@@ -319,10 +332,6 @@
 					</mm-button>
 				</div>
 			{/if}
-			<div class="samples">
-				{@render shown(changed ? m.settings_pages_brand_now() : '', now)}
-				{#if changed}{@render shown(m.settings_pages_brand_new(), next)}{/if}
-			</div>
 		</div>
 	{/if}
 </mm-section>
@@ -406,10 +415,33 @@
 	.mark.on-dark {
 		--ground: light-dark(transparent, var(--mm-text));
 	}
+	.mark.on-light.on-dark {
+		--ground: var(--mm-text-3);
+	}
 	.samples {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
 		gap: var(--space-6);
+	}
+	.samples:focus {
+		outline: none;
+	}
+	/* In one column what is new comes first */
+	@media (max-width: 900px) {
+		.two .shown:last-child {
+			order: -1;
+		}
+	}
+	/* In sight while what is chosen above and shown below is compared */
+	.end {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: 1;
+		border-block-start: 1px solid var(--mm-rule);
+		padding-block: var(--space-3);
+		background: var(--mm-paper);
+		/* Nothing shows between it and the edge of the screen */
+		box-shadow: 0 var(--space-5) 0 var(--mm-paper);
 	}
 	.shown {
 		display: grid;

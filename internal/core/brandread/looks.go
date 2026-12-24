@@ -15,8 +15,9 @@ const maxValue = 400
 
 var (
 	// color is a colour as hex digits or by its parts.
-	color = regexp.MustCompile(`(?i)#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|(?:rgb|hsl)a?\([^()]{1,60}\)`)
-	parts = regexp.MustCompile(`-?\d*\.?\d+%?`)
+	color   = regexp.MustCompile(`(?i)#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|(?:rgba?|hsla?|oklch)\([^()]{1,60}\)`)
+	parts   = regexp.MustCompile(`-?\d*\.?\d+%?`)
+	bareHSL = regexp.MustCompile(`^\d{1,3}(?:\.\d+)?(?:deg)? \d{1,3}(?:\.\d+)?% \d{1,3}(?:\.\d+)?%$`)
 	// main is a custom property for the colour that stands for a company.
 	main = regexp.MustCompile(`(?i)brand|primary|accent`)
 	// aside is one for a state, a ground or a shade of it.
@@ -62,6 +63,10 @@ func colors(theme string, css []string) []string {
 		declarations(sheet, func(property, value string) {
 			switch {
 			case strings.HasPrefix(property, "--") && main.MatchString(property):
+				// Some give only the parts, for hsl() to be written around them where they are used
+				if bareHSL.MatchString(value) {
+					value = "hsl(" + value + ")"
+				}
 				if aside.MatchString(property) {
 					add(value, 3)
 				} else {
@@ -140,9 +145,12 @@ func hexOf(s string) (string, bool) {
 		if len(p) > 3 {
 			alpha = of(3, 1)
 		}
-		if strings.HasPrefix(s, "hsl") {
+		switch {
+		case strings.HasPrefix(s, "hsl"):
 			r, g, b = fromHSL(of(0, 360), of(1, 1), of(2, 1))
-		} else {
+		case strings.HasPrefix(s, "oklch"):
+			r, g, b = fromOKLCH(of(0, 1), of(1, 0.4), of(2, 360))
+		default:
 			r, g, b = of(0, 255), of(1, 255), of(2, 255)
 		}
 	}
@@ -161,6 +169,20 @@ func fromHSL(h, s, l float64) (r, g, b float64) {
 		return 255 * (l - s*min(l, 1-l)*max(-1, min(k-3, 9-k, 1)))
 	}
 	return part(0), part(8), part(4)
+}
+
+// fromOKLCH follows the conversion CSS Color 4 gives. A colour outside what a screen shows is cut to its edge.
+func fromOKLCH(l, c, h float64) (r, g, b float64) {
+	a, d := c*math.Cos(h*math.Pi/180), c*math.Sin(h*math.Pi/180)
+	cube := func(v float64) float64 { return v * v * v }
+	x, y, z := cube(l+0.3963377774*a+0.2158037573*d), cube(l-0.1055613458*a-0.0638541728*d), cube(l-0.0894841775*a-1.2914855480*d)
+	part := func(v float64) float64 {
+		if v <= 0.0031308 {
+			return 255 * 12.92 * v
+		}
+		return 255 * (1.055*math.Pow(v, 1/2.4) - 0.055)
+	}
+	return part(4.0767416621*x - 3.3077115913*y + 0.2309699292*z), part(-1.2684380046*x + 2.6097574011*y - 0.3413193965*z), part(-0.0041960863*x - 0.7034186147*y + 1.7076147010*z)
 }
 
 // font is the font most of a page's rules name, and which of sans and serif comes nearest to it. One for code is left out, since most pages have it beside that of their text.

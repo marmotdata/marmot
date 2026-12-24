@@ -38,5 +38,7 @@ test('a logo is lost where nothing sets it off', () => {
 	assert.deepEqual(lost(image(255, 40)), { lost_on_light: true, lost_on_dark: false });
 	assert.deepEqual(lost(image(0, 40)), { lost_on_light: false, lost_on_dark: true });
 	assert.deepEqual(lost(image(255, 0)), {});
-	assert.deepEqual(lost(image(255, 100)), {});
+	assert.equal(lost(image(255, 100)), undefined);
+	const both = [...image(255, 50).slice(200), ...image(0, 50)];
+	assert.deepEqual(lost(both), { lost_on_light: true, lost_on_dark: true });
 });

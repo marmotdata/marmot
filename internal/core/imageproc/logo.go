@@ -21,6 +21,8 @@ const (
 	maxLogoPixels = 6_000_000
 	// minLogoSide is the least a logo measures on its longer side. Anything smaller is an icon for a tab, which turns to blocks at the size a logo has.
 	minLogoSide = 32
+	// minLogoEdge is the least it measures on the other side at the size it is kept.
+	minLogoEdge = 8
 )
 
 // LogoImage is a logo drawn anew and made small enough to send along with a page.
@@ -61,10 +63,16 @@ func Logo(data []byte) (*LogoImage, error) {
 		by := min(float64(logoWidth)/float64(w), float64(logoHeight)/float64(h))
 		w, h = max(1, int(float64(w)*by)), max(1, int(float64(h)*by))
 	}
+	if min(w, h) < minLogoEdge {
+		return nil, fmt.Errorf("%w: it is too thin for a logo", ErrDecodeFailed)
+	}
 	to := image.NewNRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(to, to.Bounds(), img, from, draw.Src, nil)
 	out := &LogoImage{}
-	out.LostOnLight, out.LostOnDark = lost(to)
+	var seen bool
+	if out.LostOnLight, out.LostOnDark, seen = lost(to); !seen {
+		return nil, fmt.Errorf("%w: there is nothing on it", ErrDecodeFailed)
+	}
 	var buf bytes.Buffer
 	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, to); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrEncodeFailed, err)
@@ -84,26 +92,35 @@ func decodeLogo(data []byte, decodeConfig func(io.Reader) (image.Config, error),
 	return decodeWithinLimits(data, decodeConfig, decode)
 }
 
-// lost reports whether a tenth of what an image shows, or more, is too near to white or to black to be seen on it. An image that covers its whole area stands on its own ground.
-func lost(img *image.NRGBA) (onLight, onDark bool) {
-	var clear, shown, pale, deep int
+// lost reports whether a tenth of what an image shows, or more, is too near to a light or a dark page to be seen on it. One that covers its whole area stands on its own ground. seen is false for an image with nothing on it.
+func lost(img *image.NRGBA) (onLight, onDark, seen bool) {
+	var solid uint8
+	for i := 3; i < len(img.Pix); i += 4 {
+		solid = max(solid, img.Pix[i])
+	}
+	if solid < 26 {
+		return false, false, false
+	}
+	var shown, pale, deep int
 	for i := 0; i < len(img.Pix); i += 4 {
-		if img.Pix[i+3] < 128 {
-			clear++
+		// The rest is clear, or the soft edge of something
+		if img.Pix[i+3] < solid/2 {
 			continue
 		}
 		shown++
-		switch y := color.GrayModel.Convert(color.NRGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], 255}).(color.Gray).Y; {
-		case y > 215:
+		grey := int(color.GrayModel.Convert(color.NRGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], 255}).(color.Gray).Y)
+		opaque := int(img.Pix[i+3])
+		if (255-grey)*opaque < 60*255 {
 			pale++
-		case y < 70:
+		}
+		if grey*opaque < 85*255 {
 			deep++
 		}
 	}
-	if clear*50 < clear+shown {
-		return false, false
+	if all := len(img.Pix) / 4; (all-shown)*50 < all {
+		return false, false, true
 	}
-	onDark = shown > 0 && deep*10 >= shown
-	// One with both, such as a black drawing with a white edge, is meant for a light ground
-	return shown > 0 && pale*10 >= shown && !onDark, onDark
+	onDark = deep*10 >= shown
+	// A dark drawing with a white edge is meant for a light page, and one that is as much white as dark can be seen on neither
+	return pale*10 >= shown && (!onDark || pale*4 >= shown), onDark, true
 }

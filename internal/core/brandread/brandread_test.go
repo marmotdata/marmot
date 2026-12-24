@@ -55,8 +55,10 @@ func TestReadsALogoColoursAndAFont(t *testing.T) {
 
 func TestALogoAfterTheFirstIsSomeoneElses(t *testing.T) {
 	for name, page := range map[string]string{
-		"an SVG first":  `<svg class=logo></svg><img alt="Customer logo" src=/customer.png><link rel=apple-touch-icon href=/own.png>`,
-		"its own first": `<img class=logo src=/own.png><img alt="Customer logo" src=/customer.png>`,
+		"an SVG first":      `<svg class=logo></svg><img alt="Customer logo" src=/customer.png><link rel=apple-touch-icon href=/own.png>`,
+		"a link called one": `<a class="site-logo"><picture><img src=/own.png></picture></a><p><img src=/customer.png>`,
+		"signing out":       `<img alt=Logout src=/customer.png><div class=logos><img src=/customer.png></div><img id=logoImage src=own.png>`,
+		"its own first":     `<img class=logo src=/own.png><img alt="Customer logo" src=/customer.png>`,
 	} {
 		s, _ := serve(t, map[string]string{"/": page, "/own.png": "own", "/customer.png": "customer"})
 		got, err := open().Read(t.Context(), s.URL)
@@ -150,7 +152,25 @@ func TestAPageCannotAskForMuch(t *testing.T) {
 	t.Cleanup(s.Close)
 	_, err := open().Read(t.Context(), s.URL)
 	require.NoError(t, err)
-	assert.LessOrEqual(t, asked.Load(), int64(1+maxSheets+2*maxLogos))
+	assert.LessOrEqual(t, asked.Load(), int64(1+maxSheets+maxLogos))
+}
+
+func TestASlowStyleSheetCostsNoLogo(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			_, _ = w.Write([]byte(`<base href="/new/"><style>:root{--primary: 160 85% 27%}</style><link rel=stylesheet href=/hangs><img class=logo src=own.png>`))
+		case "/new/own.png":
+			_, _ = w.Write([]byte("own"))
+		default:
+			<-r.Context().Done()
+		}
+	}))
+	t.Cleanup(s.Close)
+	got, err := open().Read(t.Context(), s.URL)
+	require.NoError(t, err)
+	assert.Equal(t, [][]byte{[]byte("own")}, got.Logos)
+	assert.Equal(t, []string{"#0a7f58"}, got.Colors)
 }
 
 func TestAnEndlessPageIsCut(t *testing.T) {
@@ -187,6 +207,7 @@ func TestHexOf(t *testing.T) {
 	for in, want := range map[string]string{
 		"#FA0": "#ffaa00", "#fa0f": "#ffaa00", "#0a7f5a": "#0a7f5a", "#0a7f5aff": "#0a7f5a",
 		"rgb(10, 127, 90)": "#0a7f5a", "rgb(10 127 90 / 90%)": "#0a7f5a", "hsl(0, 100%, 50%)": "#ff0000", "hsl(120 100% 25%)": "#008000", "hsl(-120, 100%, 50%)": "#0000ff",
+		"oklch(0.628 0.2577 29.23)": "#ff0000", "oklch(62.8% .2577 29.23)": "#ff0000",
 		"rgb(999, 0, 0)": "#ff0000",
 		"#777":           "", "#fff": "", "#0a7f5a20": "", "rgba(10,127,90,.2)": "", "rgb(var(--x))": "", "rgb(1)": "",
 	} {
