@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -249,7 +250,7 @@ type table struct {
 	parts []string
 }
 
-// describe reads that of a table. What is said of a partition counts for the table it is of, whose rows it holds.
+// describe reads that of a table. What is said of a partition counts for the table it is of, whose rows it holds, and is taken once, since a table may have thousands that all say the same.
 func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*table, error) {
 	terms, err := r.terms.GetTerms(ctx, a.ID)
 	if err != nil {
@@ -268,6 +269,24 @@ func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*table, error) {
 		return nil, err
 	}
 	about.Tags = slices.Clone(about.Tags)
+	seen := map[string]bool{}
+	// first reports whether something is said for the first time
+	first := func(said ...string) bool {
+		key := strings.Join(said, "\x00")
+		was := seen[key]
+		seen[key] = true
+		return !was
+	}
+	news := func(list []string, kind string) []string {
+		return slices.DeleteFunc(slices.Clone(list), func(s string) bool { return !first(kind, s) })
+	}
+	saysMore := func(c sensitivity.Column) bool {
+		return first(append([]string{"column", c.Name, c.Description}, c.Labels...)...)
+	}
+	for _, c := range about.Columns {
+		first("column", c.Name, "")
+		saysMore(c)
+	}
 	for _, p := range parts[a.ID] {
 		terms, marks = nil, nil
 		if p.Marked {
@@ -280,9 +299,15 @@ func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*table, error) {
 		}
 		part := sensitivity.Describe(&p.Asset, terms, marks)
 		about.parts = append(about.parts, part.Name)
-		about.Description += part.Description
-		about.Tags, about.Terms = append(about.Tags, part.Tags...), append(about.Terms, part.Terms...)
-		about.Marked = append(append(about.Marked, part.Marked...), part.Columns...)
+		if first("description", part.Description) {
+			about.Description += part.Description
+		}
+		about.Tags, about.Terms = append(about.Tags, news(part.Tags, "tag")...), append(about.Terms, news(part.Terms, "term")...)
+		for _, col := range slices.Concat(part.Marked, part.Columns) {
+			if saysMore(col) {
+				about.Marked = append(about.Marked, col)
+			}
+		}
 	}
 	return about, nil
 }
