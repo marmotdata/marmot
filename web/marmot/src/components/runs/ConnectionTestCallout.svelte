@@ -43,8 +43,12 @@
 	// On a small screen the button is under the whole form and this is above it, so what the test found is brought into view
 	$effect(() => {
 		if (!result && !error) return;
-		// The callouts get their height only once they have drawn themselves, and a warning is under what was found
-		const drawn = setTimeout(() => found?.scrollIntoView({ block: 'nearest' }), 50);
+		// The callouts get their height only once they have drawn themselves, and a warning is under what was found. One too tall for the screen shows its heading and not its end.
+		const drawn = setTimeout(() => {
+			if (!found) return;
+			const tall = found.offsetHeight > window.innerHeight - 120;
+			found.scrollIntoView({ block: tall ? 'start' : 'nearest' });
+		}, 50);
 		return () => clearTimeout(drawn);
 	});
 </script>
