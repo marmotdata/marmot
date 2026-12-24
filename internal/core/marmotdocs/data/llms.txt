@@ -61,7 +61,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [Two-factor authentication](https://marmotdata.io/docs/Configure/Authentication/totp): Ask local username and password accounts for a code from an authenticator app, optionally or for everyone.
 - [Users, roles and access](https://marmotdata.io/docs/Configure/access-control): Who can sign in to open source Marmot, what each role grants, how members, service accounts and API keys work and how to check what someone can do.
 - [Your account](https://marmotdata.io/docs/Configure/account): Change your job title, theme, language and password, see your roles, and manage your personal API keys and the apps that sign in as you.
-- [Run agents on your server](https://marmotdata.io/docs/next/Configure/agents): Choose the model agents run on, keep spend down, connect alerting systems and stop everything.
+- [Run agents on your server](https://marmotdata.io/docs/next/Configure/agents): Choose the model agents run on, keep spend down, connect alerting systems and stop or turn off agents.
 - [Anonymous access](https://marmotdata.io/docs/Configure/anonymous-access): Anonymous access lets people browse the catalog without signing in. Requests without credentials get the permissions of one role, and anyone who si...
 - [Set up Ask Marmot](https://marmotdata.io/docs/next/Configure/ask-marmot): Turn on Marmot's assistant by connecting a language model, then choose how long conversations are kept and who can use it.
 - [Banner](https://marmotdata.io/docs/Configure/banner): Show a message across the top of Marmot, such as a maintenance notice.
@@ -124,7 +124,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [What an agent may do](https://marmotdata.io/docs/next/agent-access): Whose access an agent uses, which changes need approval, who can see its results or change it, and why an agent is paused.
 - [What starts an agent](https://marmotdata.io/docs/next/agent-triggers): Start an agent on a schedule, an event, an alert or a signed webhook, and what happens to events that repeat, arrive in a flood or can't be decided.
 - [API reference](https://marmotdata.io/docs/api-reference): Everything in Marmot is available over its REST API at `https://<your-marmot-server>/api/v1`: assets, lineage, glossary terms, data products, pipel...
-- [Approving changes](https://marmotdata.io/docs/next/approve-changes): Who may approve a change to your systems, how risk decides what it takes, what each state means and which changes can't be undone.
+- [Approving changes](https://marmotdata.io/docs/next/approve-changes): Approve or decline a change to your systems, read its card, approve one in advance, undo it, stop everything and see who approved what.
 - [Ask Marmot](https://marmotdata.io/docs/next/ask-marmot): How Marmot's built-in assistant answers questions about your catalog and data, makes changes you approve, and what it sends to the language model.
 - [Asset rules](https://marmotdata.io/docs/asset-rules): An asset rule adds glossary terms and links to every asset that matches a search, and keeps doing it as the catalog changes. Assets that stop match...
 - [Assets](https://marmotdata.io/docs/assets): Read an asset's page, describe it with notes, documentation, tags, owners, links and glossary terms, and add assets that no plugin catalogs.

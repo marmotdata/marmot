@@ -415,6 +415,8 @@ Approve a change from the direct message Marmot sends you about it. Whoever may 
 2. Read the whole plan. If it's too long for chat, open it in Marmot to approve it.
 3. Select **Approve**, or **Decline**. If you asked for the change yourself, **Cancel** takes it back.
 
+The message also says what depends on the target, what manages it and whether you can undo the change. Open the change in Marmot to [approve it in advance](../approve-changes.md#approve-in-advance), or when the message says the rest is too long.
+
 The message then says what became of the change. When several people may approve it, the first decision settles it and the others' messages say who decided.
 
 You approve the plan the message shows. If the plan has changed since, nothing runs. Each button works once, only for the person it was sent to and only while the change waits.
@@ -426,7 +428,7 @@ For some changes the message has a link to Marmot in place of **Approve**:
 | The change | Why |
 | --- | --- |
 | Needs 2 approvals | Both people approve it in Marmot |
-| Can destroy data, removes something or can't be undone | It needs a sign-in from the last hour, which chat doesn't give |
+| Can destroy data, removes something from the catalog, can't be undone or recovers by itself, such as a restart | It needs a sign-in from the last hour, which chat doesn't give |
 | Asks you to type the name of what it changes | You type it on the change's page |
 | Doesn't fit in one message | You read all of it before you approve |
 
@@ -470,7 +472,7 @@ Every decision is recorded with the change, with the name of whoever made it and
 
 ### Next steps
 
-- [Approving changes](../approve-changes.md): what each risk takes and what can be undone.
+- [Approving changes](../approve-changes.md): what each risk takes, how to undo a change and how to stop everything.
 - [What an agent may do](../agent-access.md): choose who approves an agent's changes.
 
 ---
@@ -5194,7 +5196,7 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `assistant:manage` | Change how long Ask Marmot conversations are kept. |
 | `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
 | `tool:approve` | [Approve changes](../approve-changes.md) to the pipelines you own. |
-| `tool:manage` | Pause every change and see the runner. With `ingestion:manage`, switch tools on for a pipeline. |
+| `tool:manage` | [Stop every agent and change](../approve-changes.md#stop-everything), see the runner and, with `assets:view`, export the change log. With `ingestion:manage`, switch tools on for a pipeline. |
 | `tasks:view` | See the [agents](../agent-access.md) Marmot runs, their instructions and their runs, without what they found. |
 | `tasks:manage` | Create agents, and change, run and delete your own. |
 | `tasks:read` | Read what every agent found. |
@@ -5208,7 +5210,7 @@ Two of these carry more than their name suggests. `roles:manage` can grant itsel
 
 ### Teams
 
-Teams in open source Marmot express ownership, not access. A team owns assets and data products and receives their notifications, but it carries no roles, so adding someone to one doesn't change what they can reach. Grant roles to people and use teams to say who's responsible.
+Teams in open source Marmot express ownership, not access. A team owns assets and data products and receives their notifications, but it carries no roles, so adding someone to one doesn't change what they can reach. The one exception is a team that owns a pipeline: its members can [approve changes](../approve-changes.md#who-can-approve) made through it. Grant roles to people and use teams to say who's responsible.
 
 A team's membership can follow a group in your identity provider. Under **Settings → Authentication**, select **Add group mapping** and map a group to a team, a role or both; it applies at every sign-in, and a mapped role replaces the base role. [Single sign-on](Authentication/index.md#manage-sign-in-in-settings) covers the options, including creating a team for every group automatically.
 
@@ -5447,13 +5449,9 @@ Anyone who has both can start the agents that listen to this source and choose t
 
 If the secret leaks, open the source's menu and select **Replace secret**. That also changes the address, and the old ones stop working at once. A server can have up to 50 alert sources.
 
-### Stop everything
+### Stop or turn off agents
 
-To stop every agent and every change at once, select **Stop everything** under **Changes** or run `marmot changes stop`. For agents this means:
-
-- those under way are cancelled within seconds;
-- none starts, and events that arrive meanwhile aren't run later;
-- an agent whose time came while everything was stopped runs once after you select **Resume**.
+To stop every agent and every change at once, [stop everything](../approve-changes.md#stop-everything) under **Changes**.
 
 To turn agents off for good, change the setting and restart Marmot. They are kept and start working again once you turn them back on:
 
@@ -7354,9 +7352,9 @@ sources:
 
 | Key | What it does | Default |
 | --- | --- | --- |
-| `approvals.max_age` | How long an approval lasts, at most `1h` | `15m` |
+| `approvals.max_age` | How long the approvals of one change count, from the first one, at most `1h` | `15m` |
 | `approvals.sole_admin` | Let one administrator approve a change of the highest risk when nobody else may | `true` in the file Marmot writes |
-| `approvals.standing` | Let someone approve one tool on one target until a date, so Marmot runs it there without asking again. It never covers a tool of the highest risk, one that can't be undone or one that needs 2 people | `true` in the file Marmot writes |
+| `approvals.standing` | Let people [approve a change in advance](../approve-changes.md#approve-in-advance) | `true` in the file Marmot writes |
 | `defaults.approvals` | People who must approve each change, `0` to `2` | `1` |
 | `deny` | Tools never to run, as `pipeline/tool`. `*` matches anything | None |
 | `sources.<pipeline>` | Rules for one pipeline. It takes the `tools`, `actors`, `origins` and `manifest` keys of the [runner reference](serving-reference.md#sources) | None |
@@ -7376,7 +7374,7 @@ defaults:
 
 This applies only to tools marked **Small change** that can be undone. Every other change still needs its approvals, and Marmot refuses a file that asks for fewer. To choose single tools, set `approvals: 0` on the tool under `sources` and leave the default at `1`.
 
-A change someone asks for in a chat with Marmot, in Ask Marmot or in Slack, Discord or Telegram, always waits for at least one person.
+A change someone asks for in a chat with Marmot, in Ask Marmot or in Slack, Discord or Telegram, still waits for a person, unless someone [approved it in advance](../approve-changes.md#approve-in-advance).
 
 ### Audit log
 
@@ -7387,6 +7385,38 @@ Marmot keeps two records of what tools did:
 
 In both, each entry carries a hash of the one before, so an edited or removed entry shows.
 
+To see who approved one change, [open it under **Changes**](../approve-changes.md#see-who-approved-what).
+
+#### Export the change log
+
+There is no button for this. Call the API with a key whose account holds `tool:manage` and `assets:view`:
+
+```bash
+curl -fH "X-API-Key: ${MARMOT_API_KEY}" -o changes.jsonl \
+  https://marmot.example.com/api/v1/actions/log/export
+```
+
+The file holds every entry, oldest first, one JSON object to a line. Each entry says what happened (`kind`), who did it (`actor`) and when. The `proposed` entry of a change says what it does and to which target, and the entries that follow have the same `proposal_id`. To read only part of the log, such as the approvals of one month, use:
+
+```bash
+curl -fH "X-API-Key: ${MARMOT_API_KEY}" -o approvals.json \
+  -G https://marmot.example.com/api/v1/actions/log \
+  -d kind=approved -d limit=100 \
+  -d since=2026-12-01T00:00:00Z -d until=2027-01-01T00:00:00Z
+```
+
+It returns up to 100 entries, newest first. For the next page, add `-d before=<seq>` with the last entry's number, its `seq`. Changes that ran on an [approval given in advance](../approve-changes.md#approve-in-advance) have the kind `rule_applied`.
+
+#### Check that nothing was altered
+
+To check the change log, run this from any machine, signed in with an account that holds `tool:manage`:
+
+```bash
+marmot verify --head-file marmot-head.json
+```
+
+It says that the log is intact, or names the first entry that was altered. It also notes the log's length and last hash in the file. The next check compares with them, which shows a log that was cut short or rebuilt since. Without a file from an earlier check, a rebuilt log can't be told from the original, so run this regularly and keep the file somewhere other than the database. To check a whole export instead, add `--file changes.jsonl`.
+
 To check the runner's files, run this on the server:
 
 ```bash
@@ -7396,21 +7426,13 @@ docker exec marmot marmot ingest verify-audit-log \
 
 When nothing is wrong it says that the audit log is intact and matches what the database recorded. Otherwise it names each file that was edited, cut short or removed.
 
-To check the change log, run this from any machine, with an account that holds `tool:manage`:
-
-```bash
-marmot verify --head-file marmot-head.json
-```
-
-It says that the log is intact, or names the first entry that was altered. It also writes the log's length and last hash to the file, and the next check compares with them, which shows a log that was cut short or rebuilt since. Keep the file somewhere other than the database.
-
 #### When a file is missing or changed
 
 **Settings → Plugins → Tools** then shows **Record of what ran**. Marmot keeps the finding, starts a new file and asks for unused approvals to be given again. This happens when the server's disk is replaced. If yours wasn't, find out who can reach the files.
 
 #### What the logs can't prove
 
-- Someone who can write to the database can add a believable entry at the end of the change log, or rebuild all of it. Only a `head` you kept elsewhere shows a rebuild.
+- Someone who can write to the database can add a believable entry at the end of the change log, or rebuild all of it.
 - Someone who controls the server controls both logs. To keep a record apart from Marmot, copy the audit files to another system or run [your own runner](#use-a-runner-of-your-own).
 
 ### Several servers
@@ -7682,7 +7704,7 @@ Self-hosted servers can keep the signing keys in a KMS, so a copy of Marmot's da
 
 - A runner serves 1 queryable run per pipeline. Split other sources into their own pipelines and runners.
 - Results are capped at 256 MiB for queries and 256 KiB for reads.
-- Objects managed by Flux or Argo CD are refused by Kubernetes tools, because their changes belong in Git and the next reconcile would revert them.
+- Kubernetes tools refuse to change an object that something else manages, such as Flux or Argo CD, because the next sync would put it back. [Change a managed workload](../Populating/kubernetes-tools.md#change-a-managed-workload) has the exceptions.
 - Approvals signed by your own identity provider are not offered. Approvals are Marmot-signed on every plan.
 - The serve port carries mutual TLS end to end, so it can't sit behind a proxy or Ingress that terminates TLS.
 
@@ -10624,7 +10646,7 @@ The server also sends connected clients short instructions on which tool fits wh
 
 ### Changes to your systems
 
-When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant can use them on the system behind it. A read answers straight away. A change doesn't run: the assistant gets the plan and a link to give you.
+When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant can use them on the system behind it. A read answers straight away. A change waits, unless it is one that [runs without approval](../Configure/plugin-tools.md#let-small-changes-run-without-approval) or was [approved in advance](../approve-changes.md#approve-in-advance): the assistant gets the plan, what depends on the target, whether the change can be undone and a link to give you.
 
 Open the link, check the change and select **Approve**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
 
@@ -11122,6 +11144,10 @@ You hear about assets your teams own without doing anything. To hear about an as
 ### Choose what you hear about
 
 Under **Account → Notifications**, turn each kind of notification on or off for everything you own or follow:
+
+### Changes that wait for you
+
+When a [change to one of your systems](../approve-changes.md) waits for your approval, you get a notification that opens it. You also hear when a change you asked for was approved and then failed, was refused or was out of date.
 
 ### Expiring access
 
@@ -12849,7 +12875,7 @@ sources:
         cooldown: 30m
 ```
 
-This runner lets people and tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes.
+This runner lets people and tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes. To let people [approve changes in advance](../approve-changes.md#approve-in-advance), add `standing: true` under `approvals`.
 
 Run it as a Deployment in the `marmot` namespace with the chart's service account, `marmot-tools`. Keep the API key in a Secret and the pipeline and policy in a ConfigMap:
 
@@ -12940,7 +12966,7 @@ Marmot refuses to change a workload that something else defines, because the cha
 
 You can still restart what Flux, Argo CD or Helm manages, because they leave a restart in place.
 
-To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`.
+To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`. Turn the setting off again afterwards and make the same change where the workload is defined. For one urgent change, use the tools below. See [break-glass changes](../approve-changes.md#break-glass-changes).
 
 #### In an emergency
 
@@ -12990,7 +13016,7 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | A change is refused because the object is managed by something else | Make it where the refusal says. See [Change a managed workload](#change-a-managed-workload). |
 | `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
 | The run warns `The plugin may not get …` or `The plugin may not list …` | Upgrade the chart with `discovery.enabled=true`. |
-| A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
+| A change says **Out of date** | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
 ### Next steps
 
@@ -14417,7 +14443,7 @@ An error without a code leaves it empty: `None` in Python, `""` in Go and `undef
 
 ## What an agent may do
 
-An agent works with the access of whoever saved it last, so it can never see or do more than they can. It reads the catalog, knowledge and pipeline runs, queries your data and uses the tools you give it. A change to another system waits for [approval](approve-changes.md), unless whoever runs Marmot lets [small changes run without it](#changes-that-run-without-asking).
+An agent works with the access of whoever saved it last, so it can never see or do more than they can. It reads the catalog, knowledge and pipeline runs, queries your data and uses the tools you give it. A change to another system waits for [approval](approve-changes.md), unless it is one of those that [run without asking](#changes-that-run-without-asking).
 
 ### Whose access it uses
 
@@ -14439,7 +14465,7 @@ Marmot checks each time that the agent's owner may still choose that account. Wh
 You choose which [plugin tools](plugin-tools.md) an agent may use. A tool that only reads runs straight away. A change follows the same [approval rules](approve-changes.md) as one asked for in Ask Marmot, and waits under **Changes** in the same way. These rules are for agents only:
 
 - Unless you name approvers, the pipeline's owner and administrators approve. You can name other people only if you could approve the change yourself. If you lose that right, the people you named stop counting unless they could approve it anyway, and when too few are left the pipeline's owner and administrators approve.
-- For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve.
+- For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve. If they're the only administrator and nobody else may approve it, they can [approve it alone](approve-changes.md#what-each-risk-takes).
 - Every change waits when an alert or a request to a webhook started the run. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
 - One run can ask for at most 3 changes.
 
@@ -14449,12 +14475,14 @@ An agent can't edit the catalog, change its own instructions or create other age
 
 #### Changes that run without asking
 
-By default every change waits. Whoever runs Marmot can let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
+By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). It asks all the same when the agent used another tool in that run or read data that looks sensitive, and the card says why.
+
+Whoever runs Marmot can also let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
 
 - **A small change that can be undone**, such as pausing a DAG, when it used no other tool in that run and read no data that looks sensitive, such as a column of email addresses.
 - **A message to the one channel you chose for it**, also after it used tools that read, such as one that reads logs. It still waits when the agent read data that looks sensitive.
 
-Neither runs on its own when an alert or a request to a webhook started the run. Everything else waits for a person.
+None of these runs on its own when an alert or a request to a webhook started the run. Everything else waits for a person.
 
 An agent that may do this isn't shown the text in an event that starts it, such as a crash's log line. See [what the agent is told about an event](agent-triggers.md#what-the-agent-is-told-about-an-event).
 
@@ -14493,7 +14521,7 @@ Pausing or renaming someone else's agent doesn't take it over.
 
 An agent's page says why it's paused. It stays paused until someone resumes it, and until then nobody can run it either. Runs that were waiting to start are cancelled.
 
-Pausing also stops a run that is under way. A change already sent to the other system is finished and recorded, and nothing after it is sent. Changes that wait for approval can't be approved while the agent is paused. You can still undo what it changed.
+Pausing also stops a run that is under way. To stop every agent at once, [stop everything](approve-changes.md#stop-everything). Pausing one agent lets a change already sent to the other system finish, and nothing after it is sent. Stopping everything calls that change off too, so it may or may not have happened. Changes that wait for approval can't be approved while the agent is paused. You can still undo what it changed.
 
 | Reason | What to do |
 | --- | --- |
@@ -14518,7 +14546,7 @@ Every run has limits on steps (calls to the model), queries, rows for each query
 
 ### Next steps
 
-- [Approving changes](approve-changes.md): what each kind of change takes and how to undo one.
+- [Approving changes](approve-changes.md): what each kind of change takes, how to undo one and how to stop everything.
 - [What starts an agent](agent-triggers.md): schedules, events, alerts and webhooks.
 - [Users, roles and access](Configure/access-control.md): choose who can create agents.
 
@@ -14617,7 +14645,7 @@ The run's page shows everything the event said to those who may read its results
 
 #### Events Marmot can't decide on
 
-Before an event starts a run, Marmot checks a few things, such as whether tools are paused. If it can't read them, for example because the database is overloaded, the event waits and Marmot tries again every 30 seconds.
+Before an event starts a run, Marmot checks a few things, such as whether everything is stopped. If it can't read them, for example because the database is overloaded, the event waits and Marmot tries again every 30 seconds.
 
 After 15 minutes it stops trying, because the problem may be long over. The agent then gets one failed run for all such events, which says why, and its owner is notified. If the agent was paused in the meantime, there is no run.
 
@@ -14693,49 +14721,52 @@ The [full API reference](/api) lists every endpoint with its request and respons
 
 ## Approving changes
 
-When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person can give it, signed in to Marmot or in a direct message from a linked chat account. A model, a connected app, an API key and a service account can't.
+When a person or an agent uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. Only changes [approved in advance](#approve-in-advance) and [small changes your server lets through](Configure/plugin-tools.md#let-small-changes-run-without-approval) don't wait. A model, a connected app, an API key and a service account can't approve. If something is going wrong now, [stop everything](#stop-everything).
 
-### How it works
+### Approve or decline a change
 
-1. Someone asks for a change in Ask Marmot or through an [MCP client](MCP/index.md).
-2. The plugin plans it: what it would change, the values before and after and any warnings.
-3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone. Once the change is decided, that notification says what became of it.
-4. Someone selects **Approve**. If the target is still as it was when planned, the change runs.
+The people who may approve a change get a notification that opens it, and **Changes** in the menu shows how many wait for you. With a linked chat account, you also get a [direct message](Chat/approvals-in-chat.md). Marmot doesn't notify you of a change that you asked for in a chat and can approve alone.
 
-The card says what happens, who is affected and whether it can be undone. Everything else is under **Details**:
+1. Open **Changes**. What waits for you is at the top, and the first one is open.
+2. Check the target, the values and what the change affects. [What the card tells you](#what-the-card-tells-you) explains each line.
+3. Select **Approve** or **Decline**. After you decline, you can select **Add a reason**, which whoever asked can read. Declining from Slack, Discord or Telegram takes no reason.
 
-What you approve is that exact plan. If the plan changes while you read it, your approval doesn't count and Marmot shows you the new one.
+The change runs as soon as it has its approvals. You approve exactly what the card shows: if the plan or the target has changed since, nothing runs.
+
+A change waits for a day, also when you write another message in Ask Marmot. Whoever asked can take it back with **Cancel request**. From a terminal, [`marmot changes decide`](cli.md#marmot-changes) shows a change and opens its page for you to decide.
+
+### What the card tells you
+
+| Line | What it says |
+| --- | --- |
+| **Affects** | What depends directly on the target, as far as the catalog knows |
+| **Owner** | Who owns the target in the catalog. Left out when nobody does |
+| **Managed by** | What else defines the target, such as Argo CD, and may put it back to how it was |
+| **Risk** | The worst the tool can do. A small change shows it under **Details** |
+| **Undo** | Whether you can [undo it](#undo-a-change) afterwards |
+| **Needs approval because** | Why Marmot asks about a change it could otherwise make |
+| **Agent's reason** | The agent's own words, which can be wrong |
+| **Check before you approve** | Warnings from the plugin |
+
+**Details** has the pipeline, who asked, when the change expires and exactly what the tool is given.
+
+#### When Marmot doesn't know
+
+**Affects: Marmot cannot tell** doesn't mean that nothing depends on the target. Marmot couldn't match the target to one asset in the catalog, or you may not see assets. Look at the target itself, or ask the pipeline's owner, before you approve.
+
+The other answers go only as far as the catalog does:
+
+- **Nothing else in the catalog**: something Marmot doesn't catalog can still depend on it.
+- **perhaps 2 linked to it**: two assets are linked to it, and the links don't say which depends on which.
+- **No "Managed by" line**: the catalog names nothing that manages it. Something still might.
 
 ### Who can approve
 
-The pipeline's owner and administrators can approve. When a team owns the pipeline, so can its members. Owners also need `tool:approve`, which the built-in `user` role holds.
+The pipeline's owner and administrators can approve. When a team owns the pipeline, so can its members. Owners also need `tool:approve`, which the built-in `user` role holds. Whoever saves an agent can [name other approvers](agent-access.md#what-needs-approval) for its changes.
 
 You can approve a change you asked for yourself when you're one of those people. Otherwise it waits for someone else.
 
-Only the person who asked and the people who may approve can open a change. Whoever asked can cancel it while it waits, even without permission to approve.
-
-You can also approve from a [direct message in Slack, Discord or Telegram](Chat/approvals-in-chat.md), once your chat account is linked. A change that needs 2 people or a recent sign-in is approved in Marmot.
-
-### Approve in advance
-
-To stop being asked about the same change, select **Don't ask again** before you approve. For 30 days, Marmot then makes that kind of change to that target by itself, whichever person or agent asks. The line under the box says what may differ next time, such as the number of replicas.
-
-The box is missing when Marmot has to ask each time, such as when:
-
-- the change can destroy data or can't be undone;
-- something else manages the target, such as Argo CD;
-- the change needs 2 approvals;
-- the pipeline runs on [a server of your own](Configure/serving-reference.md) that doesn't take approvals in advance.
-
-What was approved in advance is listed under **Changes**. Select **Ask each time** beside an entry to end it.
-
-### Go round what manages a target
-
-A plugin can offer a tool that changes a target directly although something else manages it, such as Argo CD. It's for when the usual way is broken and the change can't wait. The card warns that the change may be put back, and the first person to approve it has to say why it's needed now. The next approver reads that reason on the card.
-
-Once the change ran, it stays on the Changes page under **To follow up**. Make the same change where the target is defined, so it isn't put back, then select **Close**.
-
-### Risk
+### What each risk takes
 
 Each tool has a risk, set by its plugin:
 
@@ -14746,63 +14777,112 @@ Each tool has a risk, set by its plugin:
 | **Can cost money or interrupt work** | Scale a workload | 1 approval |
 | **Can destroy data** | Terminate a workflow | 2 approvals |
 
-A change that can destroy data, or that isn't marked **Can be undone**, also needs a sign-in from the last hour. Marmot asks you to confirm it's you if yours is older.
+- **A recent sign-in**: a change needs a sign-in from the last hour when it can destroy data, can't be undone or recovers by itself, such as a restart. Marmot asks you to confirm it's you.
+- **2 approvals**: the second must come within 15 minutes of the first, or both are needed again. If you asked for the change and may approve it, you count as one of the 2.
+- **Only one administrator**: when nobody else may approve a change that can destroy data, an administrator can do it alone by typing the name of what it changes. Someone who is away still counts, so the change waits for them and expires after a day. A runner of your own has to [allow this](Configure/serving-reference.md#policy-file).
 
-If you ask for a change that can destroy data, you count as one of the 2 people when you may approve it.
+Whoever runs Marmot can ask for more approvals, or let small changes that agents and AI clients ask for [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval).
 
-When only one administrator could approve such a change, they can do it alone. Marmot then asks them to type the name of what it changes.
+### Approve in advance
 
-Whoever runs Marmot can ask for more approvals, or let small changes that can be undone [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval). That is off until they choose it in a file on the server, and a change asked for in a chat with Marmot always waits for someone, unless they [approved it in advance](#approve-in-advance).
+To stop being asked about the same change, tick **Don't ask again** before you select **Approve**. For 30 days, Marmot then uses that tool on that target by itself, whoever asks, agents included. The line under the box says what may differ next time, such as "any replicas except 0".
+
+Nobody is told each time. These changes are listed under **Changes** and say **Approved in advance**, with your name.
+
+#### Changes that always ask
+
+The box is missing, and an approval in advance doesn't count, when the change:
+
+- can destroy data or can't be undone;
+- needs 2 approvals;
+- acts on a target that something else manages, according to the catalog. A restart, which recovers by itself, can still be approved in advance;
+- names a target that fits more than one asset in the catalog;
+- sets a number to 0, such as replicas;
+- is an undo;
+- comes from an agent that an alert or a webhook started, that used another tool in that run or that read data that looks sensitive;
+- goes through a runner whose policy file doesn't [allow it](Configure/plugin-tools.md#limit-what-tools-may-do).
+
+#### Why Marmot asks again
+
+An approval in advance stops counting when:
+
+- the pipeline's settings or the tool changed, for example after a plugin update;
+- 30 days have passed, or someone selected **Ask each time**;
+- you lost the right to approve the change;
+- the change is now one that [always asks](#changes-that-always-ask).
+
+To renew it, tick **Don't ask again** on the change that waits.
+
+#### End it, or forbid a change
+
+To be asked again, find the entry under **Approved in advance** on **Changes** and select **Ask each time**. You can end your own, and those for pipelines whose changes you may approve.
+
+To forbid a change whoever approves it, whoever runs Marmot adds the tool to [`deny` in the policy file](Configure/plugin-tools.md#limit-what-tools-may-do).
+
+### Break-glass changes
+
+When something else manages a target, such as Argo CD, make the change there. A plugin can refuse to make it directly, and then says where it belongs.
+
+A break-glass tool makes the change directly anyway. Use it only when the usual way is broken and the change can't wait. An administrator has to switch it on beforehand, on the pipeline's **Tools** tab, where it says **Goes round what manages it**.
+
+1. Ask for the change as usual. Its card warns that the change may be put back.
+2. The first person to approve says why it's needed now. The next one reads that reason on the card. It takes the same approvals as a change that can destroy data.
+3. Afterwards, find it under **To follow up** on **Changes**. Make the same change where the target is defined, then select **Close**.
+
+Most plugins have no break-glass tool. Kubernetes has [three](Populating/kubernetes-tools.md#in-an-emergency). An administrator can also [let the ordinary tools change managed workloads](Populating/kubernetes-tools.md#change-a-managed-workload). Marmot keeps no follow-up for those, so turn the setting off again and make the change where the target is defined.
+
+### Undo a change
+
+Open the change under **Changes** and select **Undo**. This asks for the opposite change, which needs at least as many approvals as the first. You need `tool:approve` to ask for it.
+
+The card says before you approve whether a change can be undone:
+
+| **Undo** says | What it means |
+| --- | --- |
+| **Can be undone afterwards** | Marmot can ask for the opposite change |
+| **Only once … is switched on for this pipeline** | Switch on the opposite tool on the pipeline's **Tools** tab first |
+| **Not needed, since it recovers by itself** | There is nothing to put back, such as after a restart |
+| **Cannot be undone** | The plugin can't reverse it, such as a message that was deleted |
+
+A change that could be undone can lose its undo when the pipeline's settings change, because the undo could reach another system. It also has no undo while another one waits, or once it was undone. The card then says why.
+
+### Stop everything
+
+Select **Stop everything** under **Changes**, or run [`marmot changes stop`](cli.md#marmot-changes). It acts at once, without asking first, and takes `tool:manage`, which administrators hold.
+
+- Agents under way are cancelled within seconds, and none starts.
+- No change can be approved, and no plugin tool runs, not even one that only reads.
+- A change that was already sent may or may not have happened. Its card says so. Look at the target before you ask for it again.
+
+To start again, select **Resume** under **Changes**. That takes the same permission and a person signed in to Marmot. Changes that still wait can then be approved. An agent whose scheduled time passed runs once, and events that arrived meanwhile are not run.
+
+### See who approved what
+
+Open **Changes** and filter by status or pipeline, then open a change. **History** lists who asked, who approved or declined it and when it ran:
+
+You see the changes you asked for and those you may approve. Administrators see all of them, and can [export the record](Configure/plugin-tools.md#export-the-change-log) and [check that nobody altered it](Configure/plugin-tools.md#check-that-nothing-was-altered).
 
 ### What each state means
 
 | State | What it means |
 | --- | --- |
 | **Waiting for you** | You can approve it. |
-| **Waiting on others**, **Partly approved** | It needs someone else, or one more person. The first approval lapses after 15 minutes by default. |
-| **On hold** | Nobody can approve it now. The page says why, such as a tool that was switched off. |
-| **Stopped** | Someone [stopped everything](#stop-everything). It keeps waiting. |
+| **Waiting on others**, **Partly approved** | It needs someone else, or one more person. |
+| **On hold** | Nobody can approve it now. The card says why, such as a tool that was switched off. |
+| **Stopped** | Someone [stopped everything](#stop-everything). It still expires after a day. |
 | **Running** | It was approved and sent. This takes up to 2 minutes. |
 | **Done**, **Undone** | It ran, or it ran and was undone later. |
 | **Failed**, **Refused** | It ran into an error, or it was turned down before anything ran. |
 | **May have run** | Marmot sent it and didn't hear how it ended. Look at the target before you ask again. |
 | **Out of date** | The target changed after the plan, so nothing ran. Select **Plan again**. |
-| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. Whoever declined it can select **Add a reason**, which whoever asked can read. |
+| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. |
 | **Expired** | Nobody approved it within a day. |
-
-Writing another message in Ask Marmot doesn't close one of these changes. It keeps waiting under **Changes**.
-
-### What can't be undone
-
-**Undo** asks for the opposite change. It goes through approval again, and its tool must be switched on for the pipeline.
-
-A change has no undo when:
-
-- **the plugin can't reverse it**, such as a DAG run that has started or a message that was deleted;
-- **it recovers on its own**, such as a rolling restart;
-- **the pipeline's settings changed since**, because the undo could reach another system than the one that was changed;
-- **an undo is already waiting or done**.
-
-Before you approve, the card says under **Undo** whether that will be possible.
-
-### Stop everything
-
-An administrator can stop every agent and every change at once: select **Stop everything** under **Changes**, or run `marmot changes stop`. Agents under way are cancelled within seconds, none starts and nothing can be approved.
-
-A change that was already sent may or may not have happened, and its card says so. Look at the target before you ask for it again.
-
-To let everything go on, select **Resume** there. Changes that were waiting can then be approved.
-
-### Limitations
-
-- Read the target and the values before you approve. The reason on a change can be the model's own words, and a model can be wrong. When an agent looked nothing up before it asked, the reason says so.
-- Marmot removes the pipeline's own credentials from what a plugin returns. It doesn't remove what someone typed into the request. [What redaction covers](Configure/plugin-tools.md#what-redaction-covers) has the details.
 
 ### Next steps
 
 - [Change your systems from Ask Marmot](plugin-tools.md): switch on a tool and try it.
+- [What an agent may do](agent-access.md): the rules for changes that agents ask for.
 - [Run plugin tools on your server](Configure/plugin-tools.md): change how many approvals a tool needs.
-- [Users, roles and access](Configure/access-control.md): choose who may ask for changes and approve them.
 
 ---
 
@@ -15401,18 +15481,19 @@ View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`.
 marmot changes <list | show | decide | stop | resume> [flags]
 ```
 
-Look at the changes agents and people ask for through plugin tools, decide them and stop them all. `list --waiting` shows only those you may approve now.
+Look at the [changes](approve-changes.md) agents and people ask for through plugin tools, decide them and stop everything. `list --waiting` shows only those you may approve now:
 
 ```bash
 marmot changes list --waiting
-marmot changes decide 7c0f1b1e-6f0e-4b55-9a53-0d3b7a1f2c11
+marmot changes show <change-id>
+marmot changes decide <change-id>
 marmot changes stop --reason "Orders are failing"
 marmot changes resume
 ```
 
-You approve and decline in your browser, signed in as yourself. `decide` shows the change, opens its page and waits to tell you what became of it. `resume` does the same after a stop. The CLI's own token can do neither, because any program or agent on your machine could use it. Over SSH the command prints the address instead, for you to open on another machine.
+`decide` and `resume` open the page in your browser, where you approve or resume signed in as yourself, and wait for the outcome. The CLI's own token can do neither, because any program on your machine could use it. Over SSH, or with `--no-launch-browser`, they print the address for you to open elsewhere.
 
-`stop` acts at once, for every agent and every change on the instance. Agents under way are cancelled and none starts. A change that was running may or may not have happened, so look at its target. Stopping and resuming need the `tool:manage` permission, which admins hold by default. A script can stop everything with an API key.
+`stop` [stops every agent and every change](approve-changes.md#stop-everything) at once, without asking first. A script can run it with an API key that holds `tool:manage`.
 
 #### marmot query
 
@@ -15571,12 +15652,12 @@ Print every command, flag, exit code and setting as one JSON document, with whet
 marmot verify [--head-file <path>] [--file <export>]
 ```
 
-Check that the record of every change has not been altered. It exits with `1` when something is wrong.
+Check that the [record of every change](Configure/plugin-tools.md#audit-log) hasn't been altered. It exits with `1` when something is wrong.
 
 | Flag | What it does |
 | --- | --- |
 | `--head-file` | Compare with what the last check wrote to this file, then write what this one found |
-| `--file` | Check an export of the log instead, with no server |
+| `--file` | Check an [export of the log](Configure/plugin-tools.md#export-the-change-log) instead, with no server |
 
 #### marmot plugins
 
@@ -16721,7 +16802,7 @@ If Ask Marmot says that the plugin runs its tools only for agents, [ask through 
 
 Otherwise a card shows what will change. Nothing has happened yet:
 
-Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+Check the target, then select **Approve** on the card. If you may not approve it, the change waits under **Changes** for the pipeline's owner or an administrator.
 
 The change runs as soon as it has its approval, and the card says how it went.
 
@@ -16739,7 +16820,7 @@ The change waits under **Changes**, where you approve it and undo it.
 
 ### Check that it worked
 
-Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran. In this one, one person asked and another approved:
+Open **Changes**. The first change says **Undone**, and its **History** shows [who asked, who approved and when it ran](approve-changes.md#see-who-approved-what).
 
 ### Troubleshooting
 
@@ -16750,11 +16831,11 @@ Open **Changes**. The first change says **Undone**, and its **History** shows wh
 | The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
-| No **Undo** on a change that ran | The change says why. [What can't be undone](approve-changes.md#what-cant-be-undone) lists the reasons. |
+| No **Undo** on a change that ran | The change says why. See [undo a change](approve-changes.md#undo-a-change). |
 
 ### Next steps
 
-- [Approving changes](approve-changes.md): who may approve and what each state means.
+- [Approving changes](approve-changes.md): who may approve, what the card tells you and how to stop everything.
 - [Run plugin tools on your server](Configure/plugin-tools.md): limit what tools may do and keep the audit log.
 - [Ask Marmot](ask-marmot.md): what else you can ask.
 
