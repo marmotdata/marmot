@@ -24,8 +24,6 @@ type told struct {
 	at     *relation
 	period bool
 	day    Day
-	// inJoin is set in an outer join, which keeps the rows without a match.
-	inJoin bool
 }
 
 // selectionReader reads what one SELECT says.
@@ -39,17 +37,13 @@ type selectionReader struct {
 	held []told
 	// gone are relations that the statement wants no row of, as in LEFT JOIN … WHERE id IS NULL.
 	gone map[*relation]bool
-	// more is set when the rows are narrowed in a way that is not told.
-	more bool
-	// rows is what its figures are made of, once one asked.
-	rows *basis
 }
 
 // readQuery reads a query and those in it. apart is set for one that rows must not be in, whose conditions say what the table's rows are not.
 func (r *reader) readQuery(q *query, apart bool) {
 	r.step()
 	for _, s := range q.arms {
-		r.readSelection(s, apart, "")
+		r.readSelection(s, apart)
 	}
 	r.readNamed(q, apart)
 }
@@ -61,7 +55,7 @@ func (r *reader) readNamed(q *query, apart bool) {
 	}
 }
 
-func (r *reader) readSelection(s *selection, apart bool, name string) {
+func (r *reader) readSelection(s *selection, apart bool) {
 	r.step()
 	apart = apart || s.unwanted
 	sr := r.look(s)
@@ -91,32 +85,8 @@ func (r *reader) readSelection(s *selection, apart bool, name string) {
 	for _, d := range sr.grouped() {
 		r.days[d.text] = d
 	}
-	if !apart {
-		for _, it := range s.items {
-			if it.star {
-				continue
-			}
-			called := it.written
-			if len(s.items) == 1 && called == "" {
-				called = name
-			}
-			if f, ok := sr.figure(it.e, called); ok {
-				r.figures[f.text] = f
-			}
-		}
-	}
-	// The queries inside expressions. A query for one number takes its name from the column it fills
-	for _, it := range s.items {
-		if !it.star && it.e.kind == queryExpr {
-			for _, inner := range it.e.query.arms {
-				r.readInner(it.e.query, inner, apart, it.written)
-			}
-			r.readNamed(it.e.query, apart)
-		} else if !it.star {
-			r.readInside(it.e, apart)
-		}
-	}
-	for _, e := range s.expressions()[len(s.items)-stars(s):] {
+	// The queries inside expressions
+	for _, e := range s.expressions() {
 		r.readInside(e, apart)
 	}
 }
@@ -126,23 +96,6 @@ func (r *selectionReader) contradicted(c told) bool {
 	return slices.ContainsFunc(r.held, func(o told) bool {
 		return !o.period && o.at != c.at && o.Table == c.Table && o.Column == c.Column && o.text != c.text
 	})
-}
-
-func stars(s *selection) int {
-	n := 0
-	for _, it := range s.items {
-		if it.star {
-			n++
-		}
-	}
-	return n
-}
-
-func (r *reader) readInner(q *query, s *selection, apart bool, name string) {
-	if len(q.arms) > 1 {
-		name = ""
-	}
-	r.readSelection(s, apart, name)
 }
 
 // readInside reads the queries in an expression. Under a NOT their conditions are of rows that are not wanted.
@@ -170,7 +123,6 @@ func (r *reader) look(s *selection) *selectionReader {
 	sr := &selectionReader{reader: r, s: s, ties: map[[2]*relation]*tie{}, gone: map[*relation]bool{}}
 	s.looked = sr
 	for _, o := range s.ons {
-		sr.more = sr.more || o.natural
 		for _, name := range o.using {
 			sr.using(o, name)
 		}
@@ -180,9 +132,6 @@ func (r *reader) look(s *selection) *selectionReader {
 	}
 	for _, e := range conjuncts(s.where) {
 		sr.meet(e, nil)
-	}
-	if s.having != nil || s.qualify != nil {
-		sr.more = true
 	}
 	return sr
 }
@@ -281,7 +230,6 @@ func (r *selectionReader) using(o *on, name string) {
 	case known && also && a.column != nil && b.column != nil:
 		r.pair(a, b, false)
 	default:
-		r.more = true
 		for _, left := range o.left {
 			for _, right := range o.right {
 				t, _ := r.tie(left, right)
@@ -382,7 +330,6 @@ func (r *selectionReader) mentioned(e *expr) []*relation {
 
 // untold notes a condition that is not told, which may tie relations all the same.
 func (r *selectionReader) untold(e *expr, o *on) {
-	r.more = true
 	rels := r.mentioned(e)
 	if o != nil && o.outer && len(rels) > 1 {
 		// It decides which row of the joined side is taken, whichever tables it speaks of
@@ -405,8 +352,6 @@ func (r *selectionReader) meet(e *expr, o *on) {
 	r.step()
 	switch {
 	case constant(e):
-		// WHERE 1 = 1 is written to add to, and any other may leave no row
-		r.more = r.more || !always(e)
 		return
 	case e.kind == binaryExpr && (e.text == "=" || e.text == "<=>"):
 		if e.args[0].kind == tupleExpr && e.args[1].kind == tupleExpr && len(e.args[0].args) == len(e.args[1].args) {
@@ -423,10 +368,8 @@ func (r *selectionReader) meet(e *expr, o *on) {
 		}
 	case e.kind == inExpr && e.query != nil:
 		r.among(e)
-		r.more = true
 		return
 	case e.kind == existsExpr, e.kind == notExpr && e.args[0].kind == existsExpr:
-		r.more = true
 		return
 	}
 	if e.kind == isExpr && e.text == "NULL" && !e.negated && e.args[0].kind == columnExpr && o == nil {
@@ -494,7 +437,7 @@ func (r *selectionReader) first(es []*expr) *relation {
 func (r *selectionReader) keeps(c Condition, h hit, o *on) bool {
 	if o != nil && (o.outer || h.at.nullable) {
 		if r.binds(h, o) {
-			r.held = append(r.held, told{Condition: c, at: h.at, inJoin: true})
+			r.held = append(r.held, told{Condition: c, at: h.at})
 		}
 		return false
 	}
@@ -515,14 +458,6 @@ func (r *selectionReader) keeps(c Condition, h hit, o *on) bool {
 // binds reports whether a condition in ON holds for all rows read of its table: an outer join keeps those of the other side whatever the condition says.
 func (r *selectionReader) binds(h hit, o *on) bool {
 	return !o.outer || slices.Contains(o.optional, h.at) && !o.both
-}
-
-// always reports whether a condition is TRUE or compares a value with itself.
-func always(e *expr) bool {
-	if e.kind == binaryExpr && e.text == "=" {
-		return isLiteral(e.args[0]) && e.args[0].kind == e.args[1].kind && e.args[0].text == e.args[1].text && e.args[0].text != "NULL"
-	}
-	return e.kind == wordExpr && e.text == "TRUE"
 }
 
 // removal reports whether a column by its name says that a row was taken away, so that no value in it means the row is there.

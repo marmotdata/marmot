@@ -44,7 +44,6 @@ type Agreed struct {
 	Joins      []Witnesses[Join]
 	Conditions []Witnesses[Condition]
 	Days       []Witnesses[Day]
-	Figures    []Witnesses[Figure]
 }
 
 type count[T any] struct {
@@ -73,7 +72,6 @@ type Tally struct {
 	joins      map[string]*count[Join]
 	conditions map[string]*count[Condition]
 	days       map[string]*count[Day]
-	figures    map[string]*count[Figure]
 	reads      map[string]map[uint64]bool
 	// asked is the value that a statement asks for in one place, and varied those places where it asks for another at times, as behind a drop-down. That one was picked and says nothing of the table.
 	asked  map[choice]uint64
@@ -81,7 +79,7 @@ type Tally struct {
 }
 
 func NewTally() *Tally {
-	return &Tally{joins: map[string]*count[Join]{}, conditions: map[string]*count[Condition]{}, days: map[string]*count[Day]{}, figures: map[string]*count[Figure]{}, reads: map[string]map[uint64]bool{}, asked: map[choice]uint64{}, varied: map[choice]bool{}}
+	return &Tally{joins: map[string]*count[Join]{}, conditions: map[string]*count[Condition]{}, days: map[string]*count[Day]{}, reads: map[string]map[uint64]bool{}, asked: map[choice]uint64{}, varied: map[choice]bool{}}
 }
 
 // Add counts what a text says.
@@ -108,13 +106,6 @@ func (t *Tally) Add(r Reading) {
 		}
 		for _, d := range s.Days {
 			see(t.days, d.Table+" "+d.String(), "", d, s)
-		}
-		for _, f := range s.Figures {
-			asks["= "+f.Name] += f.String() + "\n"
-		}
-		for _, f := range s.Figures {
-			t.choose(s.Print, "= "+f.Name, asks["= "+f.Name])
-			see(t.figures, strings.Join(f.Tables, " ")+" "+f.String(), "= "+f.Name, f, s)
 		}
 	}
 }
@@ -205,15 +196,5 @@ func (t *Tally) Agreed(b Bar) Agreed {
 		Joins:      agreed(t, t.joins, b, false, func(j Join) int { return min(reads(j.Left.Table), reads(j.Right.Table)) }),
 		Conditions: agreed(t, t.conditions, b, true, func(c Condition) int { return reads(c.Table) }),
 		Days:       agreed(t, t.days, b, true, func(d Day) int { return reads(d.Table) }),
-		Figures: agreed(t, t.figures, b, false, func(f Figure) int {
-			if len(f.Tables) == 0 {
-				return 0
-			}
-			least := reads(f.Tables[0])
-			for _, id := range f.Tables {
-				least = min(least, reads(id))
-			}
-			return least
-		}),
 	}
 }

@@ -23,8 +23,8 @@ type hit struct {
 	// e is what the column is worked out from, in the selection of, when it is no table's column as it is.
 	e  *expr
 	of *selection
-	// plain is set when every row of the table comes through once, with nothing grouped, counted or cut off on the way, and nullable when an outer join on the way may have left it empty.
-	plain, nullable bool
+	// nullable is set when an outer join on the way may have left it empty.
+	nullable bool
 	// chosen is set when the rows were picked on the way, such as the last of each, so a condition on the column says nothing of the others.
 	chosen bool
 	// above is set for a column of a query around this one.
@@ -47,7 +47,6 @@ type reader struct {
 	joins      map[string]Join
 	conditions map[string]Condition
 	days       map[string]Day
-	figures    map[string]Figure
 	tables     map[string]bool
 }
 
@@ -167,21 +166,9 @@ func (e *expr) each(fn func(*expr)) {
 	e.filter.each(fn)
 }
 
-// plain reports whether each row of a selection is one of its tables' rows.
-func (s *selection) plain() bool {
-	return !s.distinct && !s.limited && !s.grouped && s.having == nil && s.qualify == nil && !slices.ContainsFunc(s.items, func(it item) bool { return it.e != nil && (aggregated(it.e) || spreads(it.e)) })
-}
-
 // picks reports whether a selection may leave out rows by their place among the others.
 func (s *selection) picks() bool {
 	return s.first || s.limited || s.qualify != nil || slices.ContainsFunc(s.items, func(it item) bool { return it.e != nil && windowed(it.e) })
-}
-
-// spreads reports whether an expression makes several rows of one.
-func spreads(e *expr) bool {
-	yes := false
-	e.each(func(e *expr) { yes = yes || e.kind == callExpr && manyRows[e.text] })
-	return yes
 }
 
 var (
@@ -191,9 +178,6 @@ var (
 	gathered = wordSet(`array_agg string_agg group_concat listagg any_value arbitrary bool_and bool_or every max_by min_by json_agg jsonb_agg json_object_agg jsonb_object_agg object_agg first last mode corr
 		approx_quantiles approx_percentile approx_top_count array_concat_agg logical_or logical_and bit_and bit_or bit_xor hll_count.init arg_max arg_min argmax argmin grouping json_arrayagg json_objectagg stdev stdevp var varp boolor_agg booland_agg array_unique_agg checksum_agg geometric_mean`)
 )
-
-// manyRows are functions that give several rows for one.
-var manyRows = wordSet(`unnest explode explode_outer posexplode generate_series generate_subscripts regexp_split_to_table regexp_matches string_to_table json_array_elements json_array_elements_text jsonb_array_elements jsonb_array_elements_text json_each jsonb_each json_each_text jsonb_each_text json_object_keys jsonb_object_keys jsonb_path_query split_to_table flatten`)
 
 func aggregated(e *expr) bool {
 	yes := false
@@ -232,7 +216,7 @@ func (r *reader) find(rel *relation, name string) hit {
 		case !listed:
 			h.state = absent
 		case column != nil:
-			h = hit{state: found, base: rel, column: column, plain: true}
+			h = hit{state: found, base: rel, column: column}
 		}
 	case rel.query != nil:
 		h = r.output(rel.query, name)
@@ -253,7 +237,6 @@ func (r *reader) output(q *query, name string) hit {
 	q.busy[name] = true
 	h := r.selected(q.arms[0], name)
 	if h.state == found && (len(q.arms) > 1 || q.limited) {
-		h.plain = false
 		h.chosen = h.chosen || q.limited
 	}
 	if len(q.arms) > 1 && h.state != unknown {
@@ -338,7 +321,7 @@ func (r *reader) selected(s *selection, name string) hit {
 	switch {
 	case len(hits) == 1:
 		h := hits[0]
-		h.plain, h.chosen = h.plain && s.plain(), h.chosen || s.picks()
+		h.chosen = h.chosen || s.picks()
 		return h
 	case len(hits) == 0 && !unsure:
 		return hit{state: absent}
@@ -365,14 +348,12 @@ func (s *selection) merges(name string) bool {
 func (r *reader) meaning(s *selection, e *expr) hit {
 	if e.kind == columnExpr {
 		h := r.resolve(s, e.path)
-		// A column of a query around this one is no row of its own tables
-		h.plain = h.plain && !h.above
 		if h.state == absent {
 			h.state = unknown
 		}
 		return h
 	}
-	return hit{state: found, e: e, of: s, plain: true}
+	return hit{state: found, e: e, of: s}
 }
 
 // called reports whether a name before a column means this relation.

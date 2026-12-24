@@ -33,8 +33,6 @@ const (
 	maxSteps = 50_000
 	// maxAllSteps is how many one text may cost.
 	maxAllSteps = 1_000_000
-	// maxSaid is the most bytes of a figure's expression. A longer one is left out.
-	maxSaid = 240
 	// maxValues is the most values one condition may list.
 	maxValues = 20
 )
@@ -94,22 +92,6 @@ type Day struct {
 	text string
 }
 
-// Figure is how a number is worked out.
-type Figure struct {
-	// Name is what the statement calls it.
-	Name string
-	// Expression is what is added up or counted, with the tables' own names and columns.
-	Expression string
-	Tables     []string
-	Where      []Condition
-	// Periods are the columns by which the statement keeps to some period, which one is not kept.
-	Periods []Day
-	// More is set when the statement narrows the rows, or joins them, in ways that are not told here.
-	More bool
-
-	text string
-}
-
 // The String forms are one short line each, with the names the catalogue has. Two that read the same say the same.
 func (j Join) String() string {
 	s := j.text
@@ -123,7 +105,6 @@ func (j Join) String() string {
 }
 func (c Condition) String() string { return c.text }
 func (d Day) String() string       { return d.text }
-func (f Figure) String() string    { return f.text }
 
 // Place is where a statement stands.
 type Place struct {
@@ -146,7 +127,6 @@ type Said struct {
 	Joins      []Join
 	Conditions []Condition
 	Days       []Day
-	Figures    []Figure
 }
 
 // Reading is what a text says. Other counts statements that are no query, such as a migration's, and Skipped queries that could not be read.
@@ -283,7 +263,7 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 	if sc.steps > maxAllSteps || len(toks) > maxTokens || last.end-toks[0].start > maxStatement {
 		return said, isSkipped
 	}
-	r := &reader{catalogue: c, dialect: d, script: sc, joins: map[string]Join{}, conditions: map[string]Condition{}, days: map[string]Day{}, figures: map[string]Figure{}, tables: map[string]bool{}}
+	r := &reader{catalogue: c, dialect: d, script: sc, joins: map[string]Join{}, conditions: map[string]Condition{}, days: map[string]Day{}, tables: map[string]bool{}}
 	defer func() {
 		sc.steps += r.steps
 		if r := recover(); r != nil {
@@ -306,7 +286,6 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 		Joins:      sortedValues(r.joins),
 		Conditions: sortedValues(r.conditions),
 		Days:       sortedValues(r.days),
-		Figures:    sortedValues(r.figures),
 	}, isRead
 }
 
