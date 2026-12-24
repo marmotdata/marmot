@@ -232,6 +232,8 @@ type Service interface {
 	AddTerms(ctx context.Context, assetID string, termIDs []string, source string, createdBy string) error
 	RemoveTerm(ctx context.Context, assetID string, termID string) error
 	GetTerms(ctx context.Context, assetID string) ([]AssetTerm, error)
+	// GetTermsOf reads the terms of several assets at once, by asset.
+	GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error)
 	GetAssetsByTerm(ctx context.Context, termID string, limit, offset int) ([]*Asset, int, error)
 	// GetAssetsByTermLink pages through a term's assets linked one way: "" for all, "manual" or "rule:<id>".
 	GetAssetsByTermLink(ctx context.Context, termID, link string, limit, offset int) ([]*Asset, int, error)
@@ -1216,6 +1218,14 @@ func (s *service) GetTerms(ctx context.Context, assetID string) ([]AssetTerm, er
 		return nil, fmt.Errorf("getting asset terms: %w", err)
 	}
 
+	return terms, nil
+}
+
+func (s *service) GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error) {
+	terms, err := s.repo.GetTermsOf(ctx, assetIDs)
+	if err != nil {
+		return nil, fmt.Errorf("getting the terms of assets: %w", err)
+	}
 	return terms, nil
 }
 

@@ -62,6 +62,7 @@ type Repository interface {
 	AddTerms(ctx context.Context, assetID string, termIDs []string, source string, createdBy string) error
 	RemoveTerm(ctx context.Context, assetID string, termID string) error
 	GetTerms(ctx context.Context, assetID string) ([]AssetTerm, error)
+	GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error)
 	GetAssetsByTerm(ctx context.Context, termID string, limit, offset int) ([]*Asset, int, error)
 	GetAssetsByTermLink(ctx context.Context, termID, link string, limit, offset int) ([]*Asset, int, error)
 	GetTermLinks(ctx context.Context, termID string, assetIDs []string) ([]TermLink, error)
@@ -1480,26 +1481,37 @@ func (r *PostgresRepository) RemoveTerm(ctx context.Context, assetID string, ter
 
 // GetTerms retrieves all glossary terms associated with an asset
 func (r *PostgresRepository) GetTerms(ctx context.Context, assetID string) ([]AssetTerm, error) {
+	terms, err := r.GetTermsOf(ctx, []string{assetID})
+	if err != nil {
+		return nil, err
+	}
+	return append([]AssetTerm{}, terms[assetID]...), nil
+}
+
+// GetTermsOf reads the glossary terms of several assets in one query, by asset.
+func (r *PostgresRepository) GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error) {
 	query := `
 		SELECT
-			gt.id, gt.name, gt.definition,
+			at.asset_id, gt.id, gt.name, gt.definition,
 			at.source, at.created_at, at.created_by, u.username
 		FROM asset_terms at
 		JOIN glossary_terms gt ON at.glossary_term_id = gt.id
 		LEFT JOIN users u ON at.created_by = u.id
-		WHERE at.asset_id = $1 AND gt.deleted_at IS NULL
+		WHERE at.asset_id = ANY($1) AND gt.deleted_at IS NULL
 		ORDER BY gt.name ASC`
 
-	rows, err := r.db.Query(ctx, query, assetID)
+	rows, err := r.db.Query(ctx, query, assetIDs)
 	if err != nil {
 		return nil, fmt.Errorf("querying asset terms: %w", err)
 	}
 	defer rows.Close()
 
-	terms := []AssetTerm{}
+	terms := map[string][]AssetTerm{}
 	for rows.Next() {
+		var id string
 		var term AssetTerm
 		err := rows.Scan(
+			&id,
 			&term.TermID,
 			&term.TermName,
 			&term.Definition,
@@ -1511,7 +1523,7 @@ func (r *PostgresRepository) GetTerms(ctx context.Context, assetID string) ([]As
 		if err != nil {
 			return nil, fmt.Errorf("scanning asset term: %w", err)
 		}
-		terms = append(terms, term)
+		terms[id] = append(terms[id], term)
 	}
 
 	if rows.Err() != nil {

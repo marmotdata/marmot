@@ -75,8 +75,17 @@ func NewStore(db *pgxpool.Pool) *Store {
 
 // ListFieldAnnotations returns every annotated field of an asset, ordered by schema and path.
 func (s *Store) ListFieldAnnotations(ctx context.Context, assetID string) ([]FieldAnnotation, error) {
+	of, err := s.ListFieldAnnotationsOf(ctx, []string{assetID})
+	if err != nil {
+		return nil, err
+	}
+	return append([]FieldAnnotation{}, of[assetID]...), nil
+}
+
+// ListFieldAnnotationsOf is ListFieldAnnotations for several assets in one query, by asset.
+func (s *Store) ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (map[string][]FieldAnnotation, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT f.schema_name, f.field_path, f.pii, f.certified, f.description,
+		SELECT f.asset_id, f.schema_name, f.field_path, f.pii, f.certified, f.description,
 		       COALESCE(f.updated_by, ''), f.updated_at,
 		       COALESCE(array_agg(t.id::text ORDER BY t.name) FILTER (WHERE t.id IS NOT NULL), '{}'),
 		       COALESCE(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.id IS NOT NULL), '{}')
@@ -84,26 +93,27 @@ func (s *Store) ListFieldAnnotations(ctx context.Context, assetID string) ([]Fie
 		LEFT JOIN asset_field_terms ft
 		       ON ft.asset_id = f.asset_id AND ft.schema_name = f.schema_name AND ft.field_path = f.field_path
 		LEFT JOIN glossary_terms t ON t.id = ft.glossary_term_id AND t.deleted_at IS NULL
-		WHERE f.asset_id = $1
-		GROUP BY f.schema_name, f.field_path, f.pii, f.certified, f.description, f.updated_by, f.updated_at
-		ORDER BY f.schema_name, f.field_path`, assetID)
+		WHERE f.asset_id = ANY($1)
+		GROUP BY f.asset_id, f.schema_name, f.field_path, f.pii, f.certified, f.description, f.updated_by, f.updated_at
+		ORDER BY f.schema_name, f.field_path`, assetIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing field annotations: %w", err)
 	}
 	defer rows.Close()
 
-	out := []FieldAnnotation{}
+	out := map[string][]FieldAnnotation{}
 	for rows.Next() {
+		var assetID string
 		var a FieldAnnotation
 		var ids, names []string
-		if err := rows.Scan(&a.Schema, &a.Path, &a.PII, &a.Certified, &a.Description, &a.UpdatedBy, &a.UpdatedAt, &ids, &names); err != nil {
+		if err := rows.Scan(&assetID, &a.Schema, &a.Path, &a.PII, &a.Certified, &a.Description, &a.UpdatedBy, &a.UpdatedAt, &ids, &names); err != nil {
 			return nil, fmt.Errorf("scanning field annotation: %w", err)
 		}
 		a.Terms = make([]FieldTerm, len(ids))
 		for i := range ids {
 			a.Terms[i] = FieldTerm{ID: ids[i], Name: names[i]}
 		}
-		out = append(out, a)
+		out[assetID] = append(out[assetID], a)
 	}
 	return out, rows.Err()
 }
