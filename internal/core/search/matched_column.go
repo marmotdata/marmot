@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/rs/zerolog/log"
 )
 
@@ -91,7 +92,7 @@ func (r *PostgresRepository) NameMatchedColumns(ctx context.Context, searchQuery
 	}
 	for _, res := range results {
 		if res.Type == ResultTypeAsset {
-			res.MatchedColumn, res.MatchedComment = columns[res.ID], comments[res.ID]
+			res.MatchedColumn, res.MatchedComment = columns[res.ID], safetext.Line(comments[res.ID])
 		}
 	}
 }

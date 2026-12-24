@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -155,6 +156,12 @@ const (
 	queryTypeFuzzy
 	queryTypeFullText
 )
+
+// betweenQuotes is the dot of a name copied from SQL, as in "shop"."marts", which the parser of queries sets apart.
+var betweenQuotes = regexp.MustCompile("[\"`]\\s*\\.\\s*[\"`]")
+
+// levelName is a level of a name in a path.
+var levelName = regexp.MustCompile(`^([\p{L}\p{N}_][\p{L}\p{N}_-]*)?\p{L}[\p{L}\p{N}_-]*$|^\d{3,}$`)
 
 // searchOperatorChars send a query to full-text search with websearch_to_tsquery semantics.
 const searchOperatorChars = "\"'*?+-|&()~:"
@@ -329,7 +336,11 @@ func textArms(searchQuery string) ([]textArm, []any) {
 	var name, nameRank, tsquery string
 	ranker := "ts_rank"
 	var params []any
-	switch classifyQuery(searchQuery) {
+	kind := classifyQuery(searchQuery)
+	if name := FullName(searchQuery); name != "" {
+		searchQuery, kind = name, queryTypeFuzzy
+	}
+	switch kind {
 	case queryTypePrefix:
 		name = "(lower(name) = $1 OR lower(name) LIKE $1 || '%')"
 		nameRank = "CASE WHEN lower(name) = $1 THEN 1000.0 ELSE 500.0 END"
@@ -365,7 +376,17 @@ func textArms(searchQuery string) ([]textArm, []any) {
 	}
 	arms[0].but = "NOT " + name
 	arms[1].but += " AND NOT " + name
-	return append([]textArm{{from: "search_index", where: name, rank: nameRank}}, arms...), params
+	arms = append([]textArm{{from: "search_index", where: name, rank: nameRank}}, arms...)
+	if parts := Levels(searchQuery); len(parts) > 1 {
+		// marts.refunds in full is the table refunds in marts, before what only mentions both
+		params = append(params, strings.ToLower(parts[len(parts)-1]))
+		there := fmt.Sprintf("(lower(name) = $%d AND COALESCE(right(mrn, length($1) + 1) IN ('.' || lower($1), '/' || lower($1)), FALSE))", len(params))
+		for i := range arms {
+			arms[i].but = strings.TrimPrefix(arms[i].but+" AND NOT "+there, " AND ")
+		}
+		arms = append([]textArm{{from: "search_index", where: there, rank: "101"}}, arms...)
+	}
+	return arms, params
 }
 
 // rows is the FROM and WHERE of an arm. OFFSET 0 keeps Postgres from moving the check for earlier arms down to the rows of the whole catalog.
@@ -454,12 +475,38 @@ func prefixQuery(q string) string {
 			prefix = ":*"
 		}
 		terms[i] = "'" + strings.ReplaceAll(strings.ReplaceAll(w, `\`, `\\`), "'", "''") + "'" + prefix
+		if parts := Levels(w); len(parts) > 1 {
+			terms[i] = "(" + terms[i] + " | ('" + strings.Join(parts, "' & '") + "'" + prefix + "))"
+		}
 		// The columns of a wide table are kept as one word each as well, see asset_column_words
 		if whole := strings.ReplaceAll(strings.Trim(notWord.ReplaceAllString(w, "_"), "_"), "_", "qzq"); whole != "" && strings.Contains(w, "_") {
 			terms[i] = "(" + terms[i] + " | '" + whole + "'" + prefix + ")"
 		}
 	}
 	return strings.Join(terms, " & ")
+}
+
+// Levels splits a name written with its levels, such as shop.marts.refunds or landing/parcels, into them. A number such as 1.5 has none, and one of three digits or more, as in sales.2024, is a level.
+func Levels(word string) []string {
+	parts := strings.FieldsFunc(word, func(r rune) bool { return r == '.' || r == '/' })
+	for _, part := range parts {
+		if !levelName.MatchString(part) {
+			return nil
+		}
+	}
+	return parts
+}
+
+// FullName is a search for one name written with its levels, without the quotes and the punctuation around it, or nothing. A text wholly in double quotes is asked for as it stands.
+func FullName(q string) string {
+	q = strings.Trim(strings.TrimSpace(q), "'`,;:?!")
+	if joined := betweenQuotes.ReplaceAllString(q, "."); joined != q {
+		q = strings.Trim(joined, "\"`")
+	}
+	if parts := Levels(q); len(parts) < 2 || slices.ContainsFunc(parts, func(part string) bool { return part[0] == '-' }) || strings.Trim(q, "0123456789./") == "" {
+		return ""
+	}
+	return q
 }
 
 // buildFilterClauses constructs WHERE clause conditions for filters

@@ -18,7 +18,8 @@ const (
 	startsName = 3000
 	inName     = 1500
 	inAbout    = 750 // the description, type and providers
-	inWords    = 400 // the columns, tags, documentation and metadata
+	inWords    = 300 // the path, columns, tags, documentation and metadata
+	partInName = 50  // on top, when the name holds one of the words, and again when it is that word
 )
 
 // shortQuery is how many letters only begin a name, and elsewhere match a whole word.
@@ -50,6 +51,7 @@ func textQuery(q string) clause {
 }
 
 func wordsQuery(q string) clause {
+	q = cmp.Or(search.FullName(q), q)
 	name := bareName(q)
 	kinds := []clause{worth(exactName, anyOf(is("exact_name", q), is("exact_name", name)))}
 	if hasOperators(q) {
@@ -68,8 +70,12 @@ func wordsQuery(q string) clause {
 		matches = append(matches, other)
 		kinds = append(kinds, worth(otherName, other))
 	}
+	if levels := search.Levels(name); len(levels) > 1 {
+		// marts.refunds in full is the table refunds in marts
+		kinds = append(kinds, worth(exactName, clause{"bool": clause{"must": []clause{is("exact_name", levels[len(levels)-1]), {"match_phrase": clause{"words": search.Words(name)}}}}}))
+	}
 	// Among names that hold the words a short one scores above a long one
-	return ranked(anyOf(matches...), kinds, clause{"match_phrase_prefix": clause{"names": search.Words(subject(q))}})
+	return ranked(anyOf(matches...), kinds, clause{"match_phrase_prefix": clause{"names": search.Words(subject(q))}}, worth(partInName, clause{"match": clause{"names": search.Words(subject(q))}}), worth(partInName, clause{"terms": clause{"exact_name": strings.Fields(strings.ToLower(q))}}))
 }
 
 // hasCloseMatches reports whether something much like a search can stand in for it. An MRN, a text in quotes and a word to leave out are meant as they are written.

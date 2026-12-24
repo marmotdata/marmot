@@ -1,6 +1,6 @@
 ---- tern: disable-tx ----
 
--- The comments of what is in the catalog already, 250 assets at a time with a commit after each, so that a save waits no longer than one batch. An asset that is being saved is passed over and looked at again at the end: waiting for it while holding the others could deadlock with that save. Run again, it writes only what is still missing.
+-- The comments and paths of what is in the catalog already, 250 assets at a time with a commit after each, so that a save waits no longer than one batch. An asset that is being saved is passed over and looked at again at the end: waiting for it while holding the others could deadlock with that save. Run again, it writes only what is still missing.
 DO $$
 DECLARE
     last_id text := '';

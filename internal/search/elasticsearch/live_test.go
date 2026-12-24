@@ -73,6 +73,9 @@ func TestWhatASearchFinds(t *testing.T) {
 		table("supplier_accounts", "Where money goes", "", "iban shipTo ship To"),
 		table("order_items", "Lines of each sale", "", "id", "month-end"),
 		table("order", "", "", "id"),
+		table("order_a", "", "", "id"),
+		table("parcels", "", "", "id"),
+		table("mentions", "", "The parcels of shop, shop parcels and parcels in shop", "id"),
 		table("absences", "Days of sick leave", "Runbook\nWho approves holidays", "email of the customer"),
 		table("people.premium.rejected.v2", "", "", "id"),
 		table("churn_rates", "", "", "id"),
@@ -108,6 +111,12 @@ func TestWhatASearchFinds(t *testing.T) {
 		"(mrn://asset/table/pg/shop.public.absences)":                             "absences",
 		"give me all supplier accounts":                                           "supplier_accounts",
 		"shop.public.absences":                                                    "absences",
+		"shop absences":                                                           "absences",
+		"shop parcels":                                                            "parcels",
+		"shop order":                                                              "order",
+		"public.order":                                                            "order",
+		"shop.public.Order":                                                       "order",
+		"public.absences":                                                         "absences",
 		`customers "`:                                                             "customers",
 	} {
 		got := found(t, c, search.Filter{Query: q})

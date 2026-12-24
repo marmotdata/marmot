@@ -181,6 +181,7 @@ func TestWhatTheSourceSaysIsFound(t *testing.T) {
 	commented(t, db, "s4", "topic", "", `{"comment": {"not": "walrus"}, "row_comment_count": "walrus"}`, "value",
 		`{"type":"record","name":"r","doc":"Every parcel scanned","fields":[{"name":"b","type":["null",{"type":"record","name":"g","fields":[{"name":"w","type":"double","doc":"Weight in grams"}]}]}]}`)
 	commented(t, db, "s5", "odd", "", `{}`, "columns", `[{"column_name":"x","comment":7},{"column_name":"y","comment":null},"walrus"]`)
+	commented(t, db, "s7", "nested", "", `{"purpose": "Announcements"}`, "columns", `[{"column_name":"x","children":[{"column_name":"y","description":"Heron"}]}]`)
 	commented(t, db, "s6", "cut", "", `{}`, "columns", `[{"column_name":"x","comment":"walrus"`)
 
 	for _, tc := range []struct{ query, want, column, comment string }{
@@ -194,6 +195,8 @@ func TestWhatTheSourceSaysIsFound(t *testing.T) {
 		{"courier", "evt", "description", ""},
 		{"degrees", "evt", "geo.lat", ""},
 		{"parcel", "topic", "", ""},
+		{"announcement", "nested", "", "Announcements"},
+		{"heron", "nested", "", ""},
 		{"grams", "topic", "b.w", ""},
 	} {
 		resp, err := svc.Search(t.Context(), Filter{Query: tc.query})
@@ -219,9 +222,65 @@ func TestNamesAndPeoplesWordsGoBeforeTheSources(t *testing.T) {
 	commented(t, db, "o5", "customer", "", `{}`, "columns", nothing)
 	_, err := db.Exec(t.Context(), `UPDATE assets SET user_description = 'Who a customer is' WHERE id = 'o4'`)
 	require.NoError(t, err)
+	// The later an asset was written the earlier it would come among equals
+	for i, id := range []string{"o5", "o4", "o3", "o2", "o1"} {
+		_, err := db.Exec(t.Context(), `UPDATE assets SET updated_at = now() + make_interval(hours => $2) WHERE id = $1`, id, i)
+		require.NoError(t, err)
+	}
 	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
 
 	assert.Equal(t, []string{"customer", "described", "table_comment", "column_name", "column_comments"}, namesOf(t, svc, Filter{Query: "customer"}))
+}
+
+func TestATableIsFoundByWhereItIs(t *testing.T) {
+	db := pgtest.TempDB(t)
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	for i, a := range [][3]string{
+		{"mrn://asset/table/postgresql@prod-eu/shop.marts.refunds", "refunds", "What went back"},
+		{"mrn://asset/table/postgresql/shop.marts.payments", "payments", ""},
+		{"mrn://asset/table/postgresql/shop.raw.refunds_old", "refunds_old", ""},
+		{"mrn://asset/table/mysql/till.shop", "shop", ""},
+		{"mrn://asset/view/bigquery/acme.sales.by_day", "sales.by_day", ""},
+		{"mrn://asset/file/s3/lake/landing/parcels", "parcels", ""},
+		{"mrn://asset/table/bigquery/acme-prod.sales.order-items", "order-items", ""},
+		{"mrn://asset/table/pg/shop.arch.2024", "2024", ""},
+		{"mrn://asset/table/pg/mention", "mention", "Copied from shop.marts.refunds with marts.refunds"},
+	} {
+		addAsset(t, db, a[1], a[1], a[2], `{}`)
+		_, err := db.Exec(t.Context(), `UPDATE assets SET mrn = $2, updated_at = now() + make_interval(secs => $3) WHERE id = $1`, a[1], a[0], i)
+		require.NoError(t, err)
+	}
+	for query, want := range map[string][]string{
+		"shop":                        {"shop", "mention", "2024", "refunds_old", "payments", "refunds"},
+		"marts":                       {"mention", "payments", "refunds"},
+		"till":                        {"shop"},
+		"marts refunds":               {"refunds"},
+		"refunds marts":               {"refunds"},
+		"payments shop":               {"payments"},
+		"marts.refunds":               {"refunds", "mention"},
+		"SHOP.marts.Refunds":          {"refunds", "mention"},
+		"acme-prod.sales.order-items": {"order-items"},
+		"sales.order-items":           {"order-items"},
+		"acme-prod.sales":             {"order-items"},
+		"arch.2024":                   {"2024"},
+		"shop.marts.refunds;":         {"refunds", "mention"},
+		"'marts.refunds'":             {"refunds", "mention"},
+		`"shop"."marts"."refunds"`:    {"refunds", "mention"},
+		"shop.marts":                  {"mention", "payments", "refunds"},
+		"shop.refunds":                {"refunds_old", "refunds"},
+		"acme":                        {"order-items", "sales.by_day"},
+		"acme by_day":                 {"sales.by_day"},
+		"sales":                       {"sales.by_day", "order-items"},
+		"landing":                     {"parcels"},
+		"lake parcels":                {"parcels"},
+		"landing/parcels":             {"parcels"},
+		"shop.marts.refunds payments": {},
+	} {
+		resp, err := svc.Search(t.Context(), Filter{Query: query})
+		require.NoError(t, err)
+		assert.Equal(t, want, names(resp.Results), query)
+		assert.Equal(t, len(want), resp.Total, query)
+	}
 }
 
 func TestCommentsFollowTheCatalog(t *testing.T) {
