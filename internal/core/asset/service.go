@@ -1070,18 +1070,10 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		return asset, nil
 	}
 
-	contribs, err := s.repo.ListContributions(ctx, id)
-	if err != nil {
-		return nil, err
+	if err := s.repo.ContributeTag(ctx, id, tag); err != nil {
+		return nil, fmt.Errorf("failed to add tag to asset: %w", err)
 	}
-	var fields ContributionFields
-	for _, c := range contribs {
-		if c.Writer == uiWriter {
-			fields = c.Fields
-		}
-	}
-	fields.Tags = append(fields.Tags, tag)
-	updated, err := s.Contribute(ctx, id, uiWriter, RoleManual, fields, true)
+	updated, err := s.recompute(ctx, id, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to add tag to asset: %w", err)
 	}

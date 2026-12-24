@@ -359,7 +359,7 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 	return nil
 }
 
-// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, the tags and links people added to both, and that a person linked a term a rule or a pipeline had linked too.
+// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, what one person changed on both, and that a person linked a term a rule or a pipeline had linked too.
 var moveWritten = []string{
 	`UPDATE assets w SET user_description = CASE WHEN btrim(COALESCE(w.user_description, '')) = '' THEN l.user_description ELSE w.user_description || E'\n\n' || l.user_description END
 		FROM assets l WHERE l.id = $1 AND w.id = $2 AND btrim(COALESCE(l.user_description, '')) <> '' AND l.user_description IS DISTINCT FROM l.description AND l.user_description IS DISTINCT FROM w.user_description`,
@@ -372,7 +372,9 @@ var moveWritten = []string{
 		ON CONFLICT DO NOTHING`,
 	`UPDATE asset_terms w SET source = l.source, created_by = l.created_by FROM asset_terms l
 		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.glossary_term_id = w.glossary_term_id AND l.source = 'user' AND w.source IS DISTINCT FROM 'user'`,
-	`UPDATE asset_contributions w SET fields = w.fields || jsonb_build_object('tags', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].tags[*]') v),
+	`UPDATE asset_contributions w SET fields = l.fields || jsonb_strip_nulls(w.fields - 'metadata') || jsonb_build_object(
+			'metadata', COALESCE(NULLIF(l.fields->'metadata', 'null'), '{}') || COALESCE(NULLIF(w.fields->'metadata', 'null'), '{}'),
+			'tags', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].tags[*]') v),
 			'external_links', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].external_links[*]') v))
 		FROM asset_contributions l WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.writer = '` + uiWriter + `' OR starts_with(l.writer, 'api:user:'))`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
@@ -422,6 +424,20 @@ func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribut
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (asset_id, writer) DO UPDATE SET role = EXCLUDED.role, fields = EXCLUDED.fields, last_seen_at = NOW()`,
 		c.AssetID, c.Writer, c.Role, raw)
+	if err != nil {
+		return fmt.Errorf("writing contribution: %w", err)
+	}
+	return nil
+}
+
+// ContributeTag adds a tag to those people put on an asset in Marmot, in one step so that tags added at once all stay.
+func (r *PostgresRepository) ContributeTag(ctx context.Context, assetID, tag string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO asset_contributions AS c (asset_id, writer, role, fields)
+		VALUES ($1, $2, $3, jsonb_build_object('tags', jsonb_build_array($4::text)))
+		ON CONFLICT (asset_id, writer) DO UPDATE SET last_seen_at = NOW(),
+			fields = c.fields || jsonb_build_object('tags', COALESCE(NULLIF(c.fields->'tags', 'null'), '[]') || (EXCLUDED.fields->'tags'))`,
+		assetID, uiWriter, RoleManual, tag)
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
 	}
@@ -788,20 +804,36 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 	fields.ExternalLinks = dropNonWebLinks(fields.ExternalLinks, writer, assetID)
 	var gone []string
 	if isEdit(writer, fields) {
-		contribs, err := s.repo.ListContributions(ctx, assetID)
-		if err != nil {
+		var err error
+		if fields.Tags, gone, err = s.ownTags(ctx, assetID, writer, fields.Tags); err != nil {
 			return nil, err
-		}
-		for _, c := range contribs {
-			if c.Writer == writer {
-				gone = slices.DeleteFunc(slices.Clone(c.Fields.Tags), func(tag string) bool { return slices.Contains(fields.Tags, tag) })
-			}
 		}
 	}
 	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}); err != nil {
 		return nil, err
 	}
 	return s.recompute(ctx, assetID, skipNotification, gone...)
+}
+
+// ownTags tells the tags a person put on an asset from those it had already, which the asset page sends along, and says which of their own they took off.
+func (s *service) ownTags(ctx context.Context, assetID, writer string, sent []string) (own, gone []string, err error) {
+	a, err := s.Get(ctx, assetID)
+	if err != nil {
+		return nil, nil, err
+	}
+	contribs, err := s.repo.ListContributions(ctx, assetID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var before []string
+	for _, c := range contribs {
+		if c.Writer == writer {
+			before = c.Fields.Tags
+		}
+	}
+	own = slices.DeleteFunc(slices.Clone(sent), func(tag string) bool { return slices.Contains(a.Tags, tag) && !slices.Contains(before, tag) })
+	gone = slices.DeleteFunc(slices.Clone(before), func(tag string) bool { return slices.Contains(sent, tag) })
+	return own, gone, nil
 }
 
 // TouchContribution notes that a writer saw an asset again unchanged. It reports false when the writer had no contribution yet.

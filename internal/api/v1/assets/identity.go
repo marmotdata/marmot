@@ -167,7 +167,8 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 	if !ok {
 		return nil, fmt.Errorf("%w: authentication required", asset.ErrInvalidInput)
 	}
-	if _, err := h.assetService.Get(ctx, id); err != nil {
+	current, err := h.assetService.Get(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 
@@ -198,6 +199,17 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 	}
 	if names := clears.heldBy(asset.MergeContributions(removable), asset.MergeContributions(others)); held == refuseHeld && len(names) > 0 {
 		return nil, names
+	}
+	// Nobody sends an asset any more that only people's edits are left of, so the tags its last source gave it come off here.
+	if req.Tags != nil && !slices.ContainsFunc(contribs, func(c asset.Contribution) bool { return !c.Edited() }) {
+		for _, tag := range current.Tags {
+			if slices.Contains(req.Tags, tag) {
+				continue
+			}
+			if _, err := h.assetService.RemoveTag(ctx, id, tag); err != nil {
+				return nil, err
+			}
+		}
 	}
 	touched := false
 	if req.Name != nil {
@@ -313,8 +325,13 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusBadRequest, msg)
 			return
 		}
+		// Whoever sends an asset by its MRN describes it, which its type tells from an edit; the asset keeps the type it has.
+		typ := a.Type
+		if typ == "" {
+			typ = req.Type
+		}
 		updated, err := h.applyManualUpdate(r, a.ID, UpdateRequest{
-			Name: &req.Name, Description: req.Description, UserDescription: req.UserDescription, Metadata: req.Metadata,
+			Type: typ, Name: &req.Name, Description: req.Description, UserDescription: req.UserDescription, Metadata: req.Metadata,
 			Schema: req.Schema, Tags: req.Tags, Sources: req.Sources, Environments: req.Environments, ExternalLinks: req.ExternalLinks,
 		}, keepHeld)
 		if errors.Is(err, asset.ErrInvalidInput) {
