@@ -1,6 +1,7 @@
 package install
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -29,7 +30,7 @@ func ConnectsBy(spec []pluginsdk.ConfigField) Connects {
 	fields := map[string]pluginsdk.ConfigField{}
 	var web []string
 	for _, f := range spec {
-		if f.Sensitive || f.Hidden || f.Group != "" || f.ShowWhen != nil {
+		if f.Sensitive || f.Hidden || f.Group != "" || !shownAtFirst(f, spec) {
 			continue
 		}
 		fields[f.Name] = f
@@ -57,6 +58,28 @@ func ConnectsBy(spec []pluginsdk.ConfigField) Connects {
 	}
 	c.List = fields[c.Address+c.URL].Type == pluginsdk.FieldTypeMultiselect
 	return c
+}
+
+// shownAtFirst reports whether the form shows a setting as it opens, with every other at its default.
+func shownAtFirst(f pluginsdk.ConfigField, spec []pluginsdk.ConfigField) bool {
+	if f.ShowWhen == nil {
+		return true
+	}
+	now := ""
+	for _, other := range spec {
+		if other.Name == f.ShowWhen.Field && other.Default != nil {
+			now = fmt.Sprint(other.Default)
+		}
+	}
+	switch f.ShowWhen.Operator {
+	case pluginsdk.ShowWhenSet:
+		return now != ""
+	case pluginsdk.ShowWhenUnset:
+		return now == ""
+	case pluginsdk.ShowWhenNotEquals:
+		return now != f.ShowWhen.Value
+	}
+	return now == f.ShowWhen.Value
 }
 
 // takesWeb reports whether a setting takes a web address, by the example its description gives or by being called a URL.

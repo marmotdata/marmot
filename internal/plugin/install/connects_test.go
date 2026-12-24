@@ -31,12 +31,16 @@ func TestConnectsBy(t *testing.T) {
 			[]pluginsdk.ConfigField{text("host", "Such as http://metabase:3000")},
 			Connects{Settings: recognise.Settings{URL: "host"}},
 		},
-		"an account":                 {[]pluginsdk.ConfigField{text("owner", "")}, Connects{Account: "owner"}},
-		"an address of another kind": {[]pluginsdk.ConfigField{text("uri", "Such as bolt://neo4j:7687")}, Connects{}},
+		"an account": {[]pluginsdk.ConfigField{text("owner", "")}, Connects{Account: "owner"}},
+		"a setting shown until another is filled in": {
+			[]pluginsdk.ConfigField{{Name: "url", Description: "Such as https://git.internal", ShowWhen: &pluginsdk.ShowWhen{Field: "connection", Operator: pluginsdk.ShowWhenUnset}}, {Name: "connection"}},
+			Connects{Settings: recognise.Settings{URL: "url"}},
+		},
+		"an address of another kind":                  {[]pluginsdk.ConfigField{text("uri", "Such as bolt://neo4j:7687")}, Connects{}},
 		"a host alone, which has no place for a port": {[]pluginsdk.ConfigField{text("host", "Server hostname")}, Connects{}},
 		"two web addresses, either may be meant":      {[]pluginsdk.ConfigField{text("api_url", ""), text("auth_url", "")}, Connects{}},
-		"what a link never fills in: a secret, what is hidden, folded away or shown for one choice only": {
-			[]pluginsdk.ConfigField{{Name: "url", Sensitive: true}, {Name: "user", Hidden: true}, {Name: "database", Group: "Advanced"}, {Name: "account", ShowWhen: &pluginsdk.ShowWhen{}}},
+		"what a link never fills in: a secret, what is hidden, folded away or shown only for another choice": {
+			[]pluginsdk.ConfigField{{Name: "url", Sensitive: true}, {Name: "user", Hidden: true}, {Name: "database", Group: "Advanced"}, {Name: "account", ShowWhen: &pluginsdk.ShowWhen{Field: "flavor", Value: "purview"}}, {Name: "flavor", Default: "atlas"}},
 			Connects{},
 		},
 	} {
