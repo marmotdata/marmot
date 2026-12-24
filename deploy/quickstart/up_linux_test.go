@@ -186,7 +186,7 @@ func TestUpTakesTheFilterAwayWithoutAYes(t *testing.T) {
 }
 
 func TestUpCountsOnlyAOneAsAYes(t *testing.T) {
-	for stored, says := range map[string]bool{"0": true, "no": true, "\"0\"": true, "\nMARMOT_DOCKER_GID=998": false} {
+	for stored, says := range map[string]bool{"0": true, "no": true, "\"0\"": true, "0 # mine": true, "\nMARMOT_DOCKER_GID=998": false} {
 		r := newRun(t, "FAKE_GROUP=998")
 		_, err := r.play(t)
 		require.NoError(t, err)
@@ -210,11 +210,15 @@ func TestUpCountsOnlyAOneAsAYes(t *testing.T) {
 	assert.Contains(t, out, question)
 	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=1\n")
 
-	yes := "MARMOT_SEES_DOCKER=\"1\"\nMARMOT_DOCKER_GID=998\n"
-	require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte(yes), 0o600))
-	out, err = r.typing(t, "")
-	require.NoError(t, err, out)
-	assert.Equal(t, yes, r.saved(t))
+	// Every form of a yes that Compose reads.
+	for _, yes := range []string{"MARMOT_SEES_DOCKER=\"1\"", "export MARMOT_SEES_DOCKER=1", "MARMOT_SEES_DOCKER = 1", " MARMOT_SEES_DOCKER=1\t", "MARMOT_SEES_DOCKER=1 # mine"} {
+		yes += "\nMARMOT_DOCKER_GID=998\n"
+		require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte(yes), 0o600))
+		out, err = r.typing(t, "")
+		require.NoError(t, err, out)
+		assert.Equal(t, yes, r.saved(t))
+		assert.NotContains(t, out, question, yes)
+	}
 }
 
 func TestUpWritesDownOnlyAPlainSocketPath(t *testing.T) {

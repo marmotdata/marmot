@@ -161,7 +161,7 @@ forget_keys() {
 ask_docker() {
     sees=''
     grep -q '^  docker-proxy:' "$file" || return 0
-    ! grep -q '^MARMOT_SEES_DOCKER=' "$dir/.env" 2>/dev/null || return 0
+    [ "$(stored MARMOT_SEES_DOCKER)" = - ] || return 0
     { [ -t 1 ] && (: </dev/tty); } 2>/dev/null || return 0
     # Without a place to keep the answer it would be asked for ever.
     [ -w "$dir/.env" ] || { [ ! -e "$dir/.env" ] && [ -w "$dir" ]; } || return 0
@@ -182,12 +182,20 @@ ask_docker() {
     done
 }
 
+# stored NAME: its value in .env in every form that Compose reads, with export, spaces, quotes or a comment, or - without a line for it.
+stored() {
+    line=$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*[=:]/=/p" "$dir/.env" 2>/dev/null | tail -n 1)
+    [ -n "$line" ] || line=-
+    say "${line#=}" | sed -E 's/[[:space:]]+#.*//' | tr -d "\"'[:space:]"
+}
+
 # only_yes makes every stored answer other than 1 an empty one, before Compose reads it, and empties what went with a yes that was taken back.
 only_yes() {
-    stored() { sed -n "s/^$1=//p" "$dir/.env" 2>/dev/null | tail -n 1 | tr -d "\"' \r"; }
     was=$(stored MARMOT_SEES_DOCKER)
-    [ "$was" != 1 ] && [ -n "$was$(stored MARMOT_DOCKER_GID)" ] || return 0
+    [ "$was" != 1 ] || return 0
     # Without a line for the answer it is asked again, so none is written.
+    [ "$was" != - ] || was=''
+    case "$was$(stored MARMOT_DOCKER_GID)" in '' | -) return 0 ;; esac
     answer=''
     [ -z "$was" ] || answer='MARMOT_SEES_DOCKER=
 '
