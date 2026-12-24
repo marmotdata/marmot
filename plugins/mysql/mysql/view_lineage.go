@@ -30,7 +30,25 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 		return nil, nil
 	}
 
+	addViewSQL(dbAssets, viewDefs)
 	return viewColumnLineage(ctx, dbName, dbAssets, viewDefs, columns), nil
+}
+
+// addViewSQL gives each view the SQL it is defined by, unless that shows a secret.
+func addViewSQL(assets []pluginsdk.Asset, definitions map[string]string) {
+	for i := range assets {
+		name, _ := assets[i].Metadata["table_name"].(string)
+		definition := definitions[name]
+		if assets[i].Type != "View" || definition == "" {
+			continue
+		}
+		if showsSecret(definition) {
+			log.Info().Str("view", name).Msg("The view's SQL is left out, as it shows a password or a key")
+			continue
+		}
+		language := "sql"
+		assets[i].Query, assets[i].QueryLanguage = &definition, &language
+	}
 }
 
 // viewColumnLineage is the database-free half of discoverViewLineage:

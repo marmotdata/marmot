@@ -185,6 +185,8 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}
 
 	assets = append(assets, objectAssets...)
+	// What is still added to them is to reach the result
+	objectAssets = assets[len(assets)-len(objectAssets):]
 	for _, objAsset := range objectAssets {
 		lineages = append(lineages, pluginsdk.LineageEdge{
 			Source: *dbAsset.MRN,

@@ -6,6 +6,8 @@ A column with an enum type, or with a validated constraint such as `CHECK (statu
 
 A partitioned table is a table with its columns, its keys and what it is partitioned by in `partition_key`. Its row count and size are those of all its partitions together. Each partition is a table of its own as well, which the partitioned table contains.
 
+A view or materialized view has its SQL, as PostgreSQL words it. SQL that shows a password, a token or a decryption key in one of the usual forms, as a view over `dblink` can, is left out. Keep secrets out of views all the same, since PostgreSQL shows their SQL to every login.
+
 Tables and views are identified in their MRN by `database.schema.object`, for example `mrn://asset/table/postgresql/shop.public.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
 Assets carry no `created` time, because PostgreSQL does not record when a database, table or view was created. Earlier versions put the time of the scan there, which rewrote every asset on every run.

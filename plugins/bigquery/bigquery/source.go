@@ -639,6 +639,7 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 				Priority:   1,
 			}},
 		})
+		addViewSQL(&assets[len(assets)-1])
 	}
 
 	return assets, stats, nil

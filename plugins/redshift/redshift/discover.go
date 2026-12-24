@@ -103,7 +103,7 @@ type object struct {
 	metadata  map[string]any
 	columns   []map[string]any
 	comment   string
-	// definition is a view's SQL, for lineage.
+	// definition is a view's SQL.
 	definition string
 	mrn        string
 	// tableID is the table's oid in its database, which query history names tables by.
@@ -257,6 +257,12 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 			schema["columns"] = string(raw)
 		}
 		d.addAsset(k.name, o.mrn, o.assetType, description, o.metadata, schema)
+		if definition := strings.TrimSpace(o.definition); showsSecret(definition) {
+			log.Info().Str("view", k.String()).Msg("The view's SQL is left out, as it shows a password or a key")
+		} else if definition != "" {
+			a, language := &d.assets[len(d.assets)-1], "sql"
+			a.Query, a.QueryLanguage = &definition, &language
+		}
 		d.addEdge(d.config.assetMRN(databaseType, k.database), o.mrn, "CONTAINS", nil)
 	}
 

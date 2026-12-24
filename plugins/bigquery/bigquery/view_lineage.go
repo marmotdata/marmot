@@ -120,6 +120,15 @@ func viewQueryOf(a *pluginsdk.Asset) string {
 	return q
 }
 
+// addViewSQL gives a view or materialized view the SQL it is defined by. Legacy SQL is another language and stays in the metadata alone.
+func addViewSQL(a *pluginsdk.Asset) {
+	legacy, _ := a.Metadata["use_legacy_sql"].(bool)
+	if sql := viewQueryOf(a); sql != "" && !legacy {
+		language := "sql"
+		a.Query, a.QueryLanguage = &sql, &language
+	}
+}
+
 func buildExtractSources(assetIdx map[datasetTable]*pluginsdk.Asset, projectID string) []sqllineage.ExtractSource {
 	sources := make([]sqllineage.ExtractSource, 0, len(assetIdx))
 	for dt, a := range assetIdx {

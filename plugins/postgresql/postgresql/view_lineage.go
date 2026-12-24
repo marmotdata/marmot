@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -37,6 +38,7 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 		}
 		assetIdx[st] = a
 	}
+	addViewSQL(assetIdx, viewDefs)
 
 	sources := buildExtractSources(assetIdx, dbName)
 	if len(sources) == 0 {
@@ -76,6 +78,22 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 	}
 
 	return edges, nil
+}
+
+// addViewSQL gives each view the SQL it is defined by, unless that shows a secret.
+func addViewSQL(assets map[schemaTable]*pluginsdk.Asset, definitions map[schemaTable]string) {
+	for st, definition := range definitions {
+		a, definition := assets[st], strings.TrimSpace(definition)
+		if a == nil || definition == "" {
+			continue
+		}
+		if showsSecret(definition) {
+			log.Info().Str("view", st.String()).Msg("The view's SQL is left out, as it shows a password or a key")
+			continue
+		}
+		language := "sql"
+		a.Query, a.QueryLanguage = &definition, &language
+	}
 }
 
 type schemaTable struct{ schema, table string }

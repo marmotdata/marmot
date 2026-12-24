@@ -16,6 +16,14 @@ GRANT SELECT ON your_database.* TO 'marmot_reader'@'%';
 GRANT SELECT ON information_schema.* TO 'marmot_reader'@'%';
 ```
 
+MySQL shows a view's SQL only to a user with `SHOW VIEW`. Without it a view is catalogued with neither its SQL nor its lineage. To have both:
+
+```sql
+GRANT SHOW VIEW ON your_database.* TO 'marmot_reader'@'%';
+```
+
+SQL that shows a password, a token or a decryption key in one of the usual forms is left out.
+
 ## Querying
 
 Marmot can run read-only SQL against this source. Each statement runs alone in a `START TRANSACTION READ ONLY` transaction that is always rolled back. The plugin refuses anything that is not a read, along with `INTO OUTFILE`, `INTO DUMPFILE`, `FOR SHARE`, `LOCK IN SHARE MODE`, any use of a user variable (`@name`) and functions that read files, wait, lock or reach another server, such as `LOAD_FILE` and `SLEEP`. It never reuses an idle connection, so one caller's session state cannot reach another.

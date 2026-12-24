@@ -153,6 +153,11 @@ func TestDiscoverCluster(t *testing.T) {
 	_, storage := assets["mrn://asset/table/redshift@eu-prod/analytics.public.mv_tbl__daily_sales__0"]
 	assert.False(t, storage, "a materialised view's storage table is not catalogued")
 
+	assert.Nil(t, orders.Query, "a table has no SQL")
+	require.NotNil(t, mv.Query)
+	assert.Equal(t, "create materialized view daily_sales auto refresh yes as select trunc(ordered_at) as day, sum(amount) as total from public.orders group by 1;", *mv.Query)
+	assert.Equal(t, "sql", *mv.QueryLanguage)
+
 	lb := assets["mrn://asset/view/redshift@eu-prod/analytics.public.orders_lb"]
 	assert.Equal(t, "late_binding_view", lb.Metadata["object_type"])
 	assert.Equal(t, []map[string]any{{"column_name": "order_id", "data_type": "integer"}, {"column_name": "customer_id", "data_type": "integer"}}, columnsOf(t, lb))

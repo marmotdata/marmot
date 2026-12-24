@@ -240,6 +240,8 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			unread = append(unread, unreadDatabase{dbName, whyUnread(err)})
 		} else {
 			assets = append(assets, objectAssets...)
+			// What is still added to them is to reach the result
+			objectAssets = assets[len(assets)-len(objectAssets):]
 			log.Debug().Int("count", len(objectAssets)).Msg("Discovered tables and views")
 
 			// Collect statistics if enabled
