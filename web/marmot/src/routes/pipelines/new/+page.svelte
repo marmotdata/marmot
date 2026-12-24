@@ -36,6 +36,7 @@
 		certificateField,
 		TrustedHere,
 		cleanConfigForSubmit,
+		refusedLogin,
 		unshownErrors,
 		detectSourceType,
 		formatList,
@@ -525,8 +526,8 @@
 	// How long creating a pipeline waits for a look at how the connection is protected, which a server shows as soon as it answers
 	const PROTECTION_WAIT = 10_000;
 
-	// Shows a certificate nobody vouches for, or a server without the encryption asked for, before the pipeline is saved, since a saved password would have to be entered again to change that later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
-	async function stopsAtProtection(cleaned: ConfigObject): Promise<boolean> {
+	// Shows a certificate nobody vouches for, a server without the encryption asked for or a login turned down before the pipeline is saved, since a saved password would have to be entered again to change that later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
+	async function stopsAtTest(cleaned: ConfigObject): Promise<boolean> {
 		if (connectionTest || testError || cleaned[CERTIFICATE_FIELD]) return false;
 		const spec = selectedPlugin?.config_spec;
 		if (!certificateField(spec, config) && !asksForEncryption(spec, config)) return false;
@@ -537,8 +538,9 @@
 				undefined,
 				AbortSignal.timeout(PROTECTION_WAIT)
 			);
-			if (!res.result?.certificate && !res.result?.less_safe) return false;
-			connectionTest = trustedHere.show(res.result, cleaned, selectedPluginId);
+			const result = res.result;
+			if (!result?.certificate && !result?.less_safe && !refusedLogin(result)) return false;
+			connectionTest = trustedHere.show(result, cleaned, selectedPluginId);
 			return true;
 		} catch {
 			return false;
@@ -672,7 +674,7 @@
 			const cleaned = selectedPlugin?.config_spec
 				? cleanConfigForSubmit(config, selectedPlugin.config_spec)
 				: config;
-			if (await stopsAtProtection(cleaned)) return;
+			if (await stopsAtTest(cleaned)) return;
 			if (!(await gate.check(name.trim(), selectedPluginId, cleaned))) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',
@@ -770,6 +772,7 @@
 		ongoto={goToSetting}
 		certificateField={certificateField(selectedPlugin?.config_spec, config)}
 		{testing}
+		creates={step === 'schedule'}
 		ontrust={trustCertificate}
 		onlesssafe={acceptLessSafe}
 	/>

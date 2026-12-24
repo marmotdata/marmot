@@ -122,6 +122,14 @@ export function asksForEncryption(
 	);
 }
 
+// What the drivers of databases say, and services over HTTP. No answer and a refused connection are no sign of it.
+const LOGIN_REFUSED =
+	/authentication ?failed|access denied for user .*using password|login failed for user|\bWRONGPASS\b|\b401 unauthorized\b|\bstatus(?: code)?:? 401\b/i;
+
+/** Whether a failed test says for certain that the source turned the login down. */
+export const refusedLogin = (result: ConnectionTestResult | undefined): boolean =>
+	!!result && !result.succeeded && !result.timed_out && LOGIN_REFUSED.test(result.error ?? '');
+
 /** Remembers which certificate was trusted during a visit to the form, so that neither emptying the setting nor editing another makes a changed one a first one before anything is saved. */
 export class TrustedHere {
 	#byPlugin = new Map<string, string>();

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-// A server without TLS, met when a pipeline is created without a connection test. A real one needs a plugin installed, so the connection test is answered here for a made-up plugin; the Go tests cover what it answers.
+// A server without TLS, or one that turns the login down, met when a pipeline is created without a connection test. A real one needs a plugin installed, so the connection test is answered here for a made-up plugin; the Go tests cover what it answers.
 
 const PLUGIN = 'kelp';
 const configSpec = [
@@ -8,7 +8,7 @@ const configSpec = [
 	{ name: 'ssl_mode', type: 'string', label: 'SSL Mode', description: 'How to encrypt.', required: false, sensitive: false, default: 'disable', options: [{ label: 'disable', value: 'disable' }, { label: 'require', value: 'require' }] }
 ];
 
-async function fakeSource(page: Page) {
+async function fakeSource(page: Page, refuses?: string) {
 	const source = { tested: [] as unknown[], created: [] as unknown[] };
 	await page.route('**/api/v1/plugins', async (route) => {
 		const res = await route.fetch();
@@ -20,7 +20,7 @@ async function fakeSource(page: Page) {
 		const { config } = JSON.parse(route.request().postData() ?? '{}') as { config: Record<string, unknown> };
 		source.tested.push(config.ssl_mode);
 		const counts = { duration_ms: 12, assets: 0, tables: 0, lineage: 0 };
-		const result = config.ssl_mode === 'require' ? { succeeded: false, error: 'server refused TLS connection', less_safe: { reason: 'plaintext', setting: 'ssl_mode', value: 'disable' } } : { succeeded: true };
+		const result = refuses ? { succeeded: false, error: refuses } : config.ssl_mode === 'require' ? { succeeded: false, error: 'server refused TLS connection', less_safe: { reason: 'plaintext', setting: 'ssl_mode', value: 'disable' } } : { succeeded: true };
 		await route.fulfill({ json: { valid: true, result: { ...counts, ...result } } });
 	});
 	await page.route('**/api/v1/ingestion/schedules', async (route) => {
@@ -41,7 +41,7 @@ async function create(page: Page, sslMode: string) {
 		await page.getByRole('option', { name: sslMode }).click();
 	}
 	await page.getByRole('button', { name: 'Check and continue' }).click();
-	await page.getByRole('button', { name: 'Create pipeline' }).click();
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
 }
 
 test.afterEach(async ({ page }) => {
@@ -53,7 +53,7 @@ test('creating a pipeline stops at a server without TLS, and one press goes on w
 	await create(page, 'require');
 	await expect(page.getByText('This server answered without TLS.')).toBeVisible();
 	expect(source.created).toHaveLength(0);
-	await page.getByRole('button', { name: 'Turn off TLS and test again' }).click();
+	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
 	await expect.poll(() => source.created).toEqual(['disable']);
 	expect(source.tested).toEqual(['require', 'disable']);
 });
@@ -62,7 +62,22 @@ test('creating again leaves the encryption as it was asked for', async ({ page }
 	const source = await fakeSource(page);
 	await create(page, 'require');
 	await expect(page.getByText('This server answered without TLS.')).toBeVisible();
-	await page.getByRole('button', { name: 'Create pipeline' }).click();
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+	await expect.poll(() => source.created).toEqual(['require']);
+});
+
+test('creating a pipeline stops once at a login the source turned down', async ({ page }) => {
+	const source = await fakeSource(page, 'pinging database: FATAL: password authentication failed for user "marmot" (SQLSTATE 28P01)');
+	await create(page, 'require');
+	await expect(page.getByText('password authentication failed')).toBeVisible();
+	expect(source.created).toHaveLength(0);
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+	await expect.poll(() => source.created).toEqual(['require']);
+});
+
+test('creating a pipeline does not stop at a source that can not be reached', async ({ page }) => {
+	const source = await fakeSource(page, 'dial tcp 10.0.0.5:5432: connect: connection refused');
+	await create(page, 'require');
 	await expect.poll(() => source.created).toEqual(['require']);
 });
 

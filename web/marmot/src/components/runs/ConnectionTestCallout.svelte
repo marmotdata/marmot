@@ -17,6 +17,7 @@
 		ongoto,
 		certificateField,
 		testing = false,
+		creates = false,
 		ontrust,
 		onlesssafe
 	}: {
@@ -28,6 +29,8 @@
 		/** The setting that trusts a certificate, for a plugin that has one. */
 		certificateField?: ConfigField;
 		testing?: boolean;
+		/** Whether giving up some protection creates the pipeline once its test passes. */
+		creates?: boolean;
 		/** Trusts the certificate with this fingerprint and tests again. */
 		ontrust?: (fingerprint: string) => void;
 		/** Changes the setting that gives up some protection and tests again. */
@@ -186,8 +189,12 @@
 					onclick={() => onlesssafe(change)}
 				>
 					{change.reason === 'plaintext'
-						? m.pipelines_test_plaintext_action()
-						: m.pipelines_test_certificate_unchecked_action()}
+						? creates
+							? m.pipelines_test_plaintext_create()
+							: m.pipelines_test_plaintext_action()
+						: creates
+							? m.pipelines_test_certificate_unchecked_create()
+							: m.pipelines_test_certificate_unchecked_action()}
 				</mm-button>
 			</mm-callout>
 		{:else if result}

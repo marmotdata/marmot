@@ -29,6 +29,7 @@ const {
 	groupFields,
 	holderOf,
 	openConfig,
+	refusedLogin,
 	shouldHideField
 } = await import('./pipeline.ts');
 
@@ -252,4 +253,35 @@ test('a setting in a group is changed where it stands, and its group is made whe
 		port: 2,
 		proxy: { enabled: false }
 	});
+});
+
+test('only a login that was certainly turned down counts as refused', () => {
+	const failed = (error: string) => ({
+		succeeded: false,
+		error,
+		duration_ms: 1,
+		assets: 0,
+		tables: 0,
+		lineage: 0
+	});
+	for (const error of [
+		'FATAL: password authentication failed for user "marmot" (SQLSTATE 28P01)',
+		"Error 1045 (28000): Access denied for user 'marmot'@'10.0.0.2' (using password: YES)",
+		"mssql: login error: Login failed for user 'marmot'.",
+		'connection() error: auth error: (AuthenticationFailed) Authentication failed.',
+		'WRONGPASS invalid username-password pair or user is disabled.',
+		'unexpected status 401: unauthorized'
+	])
+		assert.ok(refusedLogin(failed(error)), error);
+	for (const error of [
+		'dial tcp 10.0.0.5:5432: connect: connection refused',
+		'context deadline exceeded',
+		'tls error: server refused TLS connection',
+		"Error 1044 (42000): Access denied for user 'marmot'@'%' to database 'shop'",
+		'lookup db.internal: no such host',
+		'dial tcp 10.0.0.5:401: i/o timeout'
+	])
+		assert.ok(!refusedLogin(failed(error)), error);
+	assert.ok(!refusedLogin({ ...failed('authentication failed'), timed_out: true }));
+	assert.ok(!refusedLogin(undefined));
 });
