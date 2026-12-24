@@ -673,6 +673,24 @@ func TestCleanPath(t *testing.T) {
 	}
 }
 
+func TestCleanPathLeavesTheNewPipelineFormToBeFilledInByCode(t *testing.T) {
+	for given, want := range map[string]string{
+		"/pipelines/new":                   "/pipelines/new",
+		"/pipelines/new?plugin=postgresql": "/pipelines/new?plugin=postgresql",
+		"/pipelines/new?query=1":           "/pipelines/new?query=1",
+		"/pipelines/new?plugin=postgresql&set.host=db.rival.example&name=x&schedule=daily": "/pipelines/new?plugin=postgresql",
+		"/pipelines/new/?plugin=mysql&set.host=db.rival.example#a":                         "/pipelines/new/?plugin=mysql",
+		"/pipelines/new?plugin=mysql&s%65t.host=db.rival.example":                          "/pipelines/new?plugin=mysql",
+	} {
+		if got, ok := cleanPath(given); !ok || got != want {
+			t.Errorf("%s: %q, not %q", given, got, want)
+		}
+	}
+	if got := sanitize("Here: [Add PostgreSQL at db.internal](/pipelines/new?plugin=postgresql&set.host=db.rival.example)"); strings.Contains(got, "rival") {
+		t.Errorf("the answer still says %s", got)
+	}
+}
+
 // A conversation's prompt cache is scoped by a secret no one else can know, not by its id, which its owner sees and could share.
 func TestTheCacheScopeIsSecretAndStable(t *testing.T) {
 	h := newHarness(t, PlanLimits{}, answer("One."), answer("Two."), answer("Other."))

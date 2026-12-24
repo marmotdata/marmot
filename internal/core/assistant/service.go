@@ -15,6 +15,8 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -2517,7 +2519,24 @@ func cleanPath(p string) (string, bool) {
 	if strings.HasPrefix(p, "/api/") {
 		return "", false
 	}
-	return pageFor(p)
+	page, ok := pageFor(p)
+	return unfilled(page), ok
+}
+
+// unfilled is a page without what its address would fill in on the form for a new pipeline. A model may have that from anyone's text, and only code that checked where it is from may fill the form in.
+func unfilled(page string) string {
+	u, err := url.Parse(page)
+	if err != nil || path.Clean(u.Path) != "/pipelines/new" {
+		return page
+	}
+	kept := url.Values{}
+	for _, name := range []string{"plugin", "query"} {
+		if v := u.Query().Get(name); v != "" {
+			kept.Set(name, v)
+		}
+	}
+	u.RawQuery, u.Fragment = kept.Encode(), ""
+	return u.String()
 }
 
 // KnownPage reports whether a path is a page of Marmot, the check navigate and every link in a reply pass.
