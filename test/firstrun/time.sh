@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plays a person's first run of Marmot once and times it against bar.json: the documented line, the setup link it prints, the sample company, the first question and the sample's removal. It exits 1 when any step fails or misses the bar, and never tries a step again.
+# Plays a person's first run of Marmot once and times it against bar.json: the documented line, the setup link it prints and, once there is a way to it, the first answer from the person's own data. It exits 1 when any step fails or misses the bar, and never tries a step again.
 #
 #   time.sh cold|warm [results.json]
 #
@@ -77,28 +77,6 @@ setup_link() {
   api POST /api/v1/users/setup "$(printf '%s\n%s' "$code" "$password" | jq -Rn '{code: input, new_password: input}')" | jq -er .access_token >"$work/token" || { echo 'the setup link did not sign the person in'; return 1; }
 }
 
-sample() {
-  [[ -n "$token" ]] || { echo 'not signed in'; return 1; }
-  while [[ "$(api GET /api/v1/sample | jq -r .state)" != loaded ]]; do
-    ((SECONDS < give_up)) || { echo 'the sample company was not loaded'; return 1; }
-    sleep 0.2
-  done
-  local id
-  id="$(api GET '/api/v1/search?q=bookings&types=asset&limit=20' | jq -er '[.results[] | select(.name | test("(^|[.])bookings$"))][0].id')" || { echo 'search did not find bookings'; return 1; }
-  api GET "/api/v1/lineage/assets/$id?limit=1&direction=both" | jq -e '.edges | length > 0' >/dev/null || { echo 'bookings has no lineage'; return 1; }
-}
-
-first_question() {
-  local ask
-  ask="$(api GET /api/v1/sample | jq -e '{source: .source, statement: .questions[0].sql}')" || { echo 'the sample has no questions'; return 1; }
-  api POST /api/v1/query/run "$ask" | jq -e '.rows | length > 0' >/dev/null || { echo 'the first question gave no rows'; return 1; }
-}
-
-removed() {
-  [[ "$(api DELETE /api/v1/sample | jq -r .state)" == absent ]] || { echo 'the sample company was not removed'; return 1; }
-  api GET '/api/v1/search?q=bookings&types=asset&limit=20' | jq -e '.results | length == 0' >/dev/null || { echo 'search still finds bookings'; return 1; }
-}
-
 not_yet() { echo 'not measured yet: nothing to measure exists'; return 1; }
 
 step 'start' start
@@ -106,14 +84,12 @@ step 'ready' ready
 step 'known password refused' known_password
 step 'setup link' setup_link
 token="$(cat "$work/token" 2>/dev/null)"
-step 'sample ready' sample
+step 'first answer from own data' not_yet
 total="$(elapsed "$began")"
-step 'first question' first_question
-step 'sample removed' removed
 step 'actions, fields and words' not_yet
 step 'download and memory' not_yet
 
 result="$(jq -n --slurpfile bar "$bar" --arg cache "$cache" --arg arch "$(uname -m)" --argjson seconds "$total" --argjson steps "$steps" --argjson failed "$failed" \
-  '($bar[0][$cache + "_seconds_max"]) as $max | {cache: $cache, arch: $arch, seconds_to_sample: $seconds, seconds_max: $max, passed: ($failed == 0 and $seconds <= $max), steps: $steps}')"
+  '($bar[0][$cache + "_seconds_max"]) as $max | {cache: $cache, arch: $arch, seconds: $seconds, seconds_max: $max, passed: ($failed == 0 and $seconds <= $max), steps: $steps}')"
 printf '%s\n' "$result" | tee "$out"
 jq -e .passed <<<"$result" >/dev/null

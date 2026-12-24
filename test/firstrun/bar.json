@@ -1,5 +1,5 @@
 {
-  "note": "Set before the first run. Whoever builds the first run never edits this file, and a missed number is reported as missed. null means recorded in the first timed run and given a number after it.",
+  "note": "Set before the first run. Whoever builds the first run never edits this file, and a missed number is reported as missed. null means recorded in the first timed run and given a number after it. Since 2026-12-24 the seconds and actions run to the first answer from the person's own data; the numbers were set while a sample company was planned, and are to be set again before that way is built.",
   "actions_max": 3,
   "fields_max": 1,
   "cold_seconds_max": 120,
