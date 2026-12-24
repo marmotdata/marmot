@@ -51,13 +51,14 @@ var toolNotes = []toolNote{
 // extraNotes are the tools of ExtraTools the hints know, for the people who are offered them. The prompt says when to use them where it speaks of what they do, since not everyone has them.
 var extraNotes = []toolNote{
 	{toolDraftAgent, "draft an agent that Marmot runs on its own, for the person to save", "agent agents automate automation automatic automatically schedule scheduled monitor watch alert every day daily morning week weekly hourly regularly whenever create make build set up new"},
+	{toolPrepare, "offer the page to connect a source with its address filled in, when they ask to connect or add one", "connect add source sources database warehouse pipeline ingest catalog plug hook link set up everything"},
 	{toolFindActions, "find what can be done to a live system behind the catalogue, such as pausing a DAG, scaling a workload or reading its logs, before you say it cannot be done", "pause unpause resume trigger rerun retry restart scale stop start clear purge drain kill cancel rollback dag workload deployment pod queue consumer replicas logs live system cluster"},
 }
 
 // ownTool reports whether name is one of the assistant's own tools.
 func ownTool(name string) bool {
 	return name == toolFind || name == toolCallAPI || name == toolNavigate || name == toolShowItems || name == toolDiscover ||
-		name == toolDocs || name == toolDocsPage
+		name == toolDocs || name == toolDocsPage || name == toolPrepare
 }
 
 // pageKind says what a kind of page shows: what its id is and the tools and operations that fit it best. The browser names the kind (web/marmot/src/lib/assistant/pageContext.ts).
@@ -521,7 +522,7 @@ const assistantTools = plainTools + `|` + ourTools
 const (
 	// plainTools have a name that could be somebody's table or column, or a word of an answer.
 	plainTools = `search|fetch|navigate`
-	ourTools   = `get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|show_items|discover_link|search_docs|read_docs_page|draft_agent`
+	ourTools   = `get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|show_items|discover_link|search_docs|read_docs_page|draft_agent|prepare_connection`
 	// callOpens is what stands between a tool's name and its first field in a call written as text.
 	callOpens = "[*_`]*\\s*(?:(?:```)?json\\s*)?(?:\\(\\s*\\{?|\\{)\\s*[\"']?"
 	// plainFields are the fields of the plain tools.

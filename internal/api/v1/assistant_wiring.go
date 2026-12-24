@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -32,6 +33,18 @@ func newAssistant(cfg *config.Config, db *pgxpool.Pool, models *modelconn.Servic
 		}
 		return tokens.GenerateChatToken(ctx, u, "", time.Minute)
 	})
+	if m, err := install.CoreManifest(); err != nil {
+		log.Warn().Err(err).Msg("Marmot, the assistant, cannot prepare connections")
+	} else {
+		names := make(map[string]string, len(m.Plugins))
+		for id, pin := range m.Plugins {
+			names[id] = id
+			if pin.Summary != nil && pin.Summary.Name != "" {
+				names[id] = pin.Summary.Name
+			}
+		}
+		svc.WithSources(assistant.Sources{Names: names, Declarations: m.Declarations()})
+	}
 	svc.Start(context.Background())
 	return svc
 }

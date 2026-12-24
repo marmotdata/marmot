@@ -187,6 +187,8 @@ type Service struct {
 	address string
 	// extras are tools from beside Marmot's API; nil offers none.
 	extras ExtraTools
+	// sources is what a connection is prepared from; nil leaves prepare_connection out.
+	sources *Sources
 
 	mu sync.RWMutex
 	// queries is where what a query read is looked up; nil leaves every result untraced.
@@ -907,7 +909,9 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	)
 	if q != nil {
 		var lexical bool
-		matches, lexical = match(q.text, q.page, func(name string) bool { return cat.has(name) || ownTool(name) || sess.extra[name] })
+		matches, lexical = match(q.text, q.page, func(name string) bool {
+			return cat.has(name) || ownTool(name) && (name != toolPrepare || sess.prepares) || sess.extra[name]
+		})
 		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions]) + credentialNote(q.text)
 		if s.docs != nil {
 			hints += howToNote(q.text, s.cfg.DocsEdition)
@@ -1805,7 +1809,7 @@ func asksForChange(call llm.ToolCall, ops map[string]*Operation) bool {
 
 // presentational reports whether a tool only shows the person something, so it never counts towards the cap.
 func presentational(name string) bool {
-	return name == toolNavigate || name == toolShowItems || name == toolDiscover
+	return name == toolNavigate || name == toolShowItems || name == toolDiscover || name == toolPrepare
 }
 
 // answerNow is what the model hears when it ended a turn that looked things up without writing anything to the person.
@@ -2042,6 +2046,13 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		rows.navigated = append(rows.navigated, path)
 		s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
 		return toolResult(call, "The link is shown to the person.", false, byMarmot), nil
+
+	case call.Name == toolPrepare && sess.prepares:
+		var in prepareInput
+		if err := json.Unmarshal(call.Input, &in); err != nil {
+			return fail("input is not a JSON object")
+		}
+		return toolResult(call, s.offerSources(ctx, saveCtx, convID, tr, in, rows, sink), false, byMarmot), nil
 
 	case call.Name == toolDiscover:
 		var in discoverInput

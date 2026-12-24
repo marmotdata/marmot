@@ -65,6 +65,8 @@ type session struct {
 	byName map[string]*Operation
 	system string
 	tools  []llm.ToolDef
+	// prepares says that the person may add a source, and so is offered prepare_connection.
+	prepares bool
 	// extra names the tools that come from ExtraTools.
 	extra map[string]bool
 	// chat is the turn's context on its model, nil until it is opened.
@@ -104,6 +106,10 @@ func (s *Service) open(ctx context.Context, c Caller) (*session, error) {
 		sess.cat = nil
 	}
 	sess.tools = append(catalogDefs(sess.cat), ownTools(ops)...)
+	if s.sources != nil && mayConnect(c) {
+		sess.prepares = true
+		sess.tools = append(sess.tools, prepareTool())
+	}
 	sess.extra = map[string]bool{}
 	if s.extras != nil {
 		for _, def := range s.extras.Defs(ctx, c) {
