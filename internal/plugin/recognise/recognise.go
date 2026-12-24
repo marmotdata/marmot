@@ -26,6 +26,13 @@ type Declaration struct {
 	Port int `json:"port,omitempty"`
 	// Schemes start an address of the source, such as postgres in postgres://.
 	Schemes []string `json:"schemes,omitempty"`
+	// Charts are names of Helm charts that start the source.
+	Charts []string `json:"charts,omitempty"`
+	// Providers and Resources are names in Terraform, such as snowflake and aws_s3_bucket.
+	Providers []string `json:"terraform_providers,omitempty"`
+	Resources []string `json:"terraform_resources,omitempty"`
+	// OtherPorts are ports of the source on which it speaks another protocol than the settings take.
+	OtherPorts []int `json:"other_ports,omitempty"`
 	// Files are names of files that show the source is used where they are.
 	Files []string `json:"files,omitempty"`
 	// Cache says that the source mostly holds copies of what is elsewhere, so it is offered last.
@@ -34,17 +41,19 @@ type Declaration struct {
 	Settings Settings `json:"settings,omitzero"`
 }
 
-// Settings names settings of a plugin. A plugin takes an address in one of three ways: host and port apart, host:port in one, or a web address.
+// Settings names settings of a plugin. A plugin takes an address in one of four ways: host and port apart, host:port in one, a web address, or the name of an account.
 type Settings struct {
 	Host    string `json:"host,omitempty"`
 	Port    string `json:"port,omitempty"`
 	Address string `json:"address,omitempty"`
 	URL     string `json:"url,omitempty"`
+	// Account takes the name of an account or project, for a source in a cloud that has no address of its own.
+	Account string `json:"account,omitempty"`
 }
 
 // Names returns the settings named.
 func (s Settings) Names() []string {
-	return slices.DeleteFunc([]string{s.Host, s.Port, s.Address, s.URL}, func(n string) bool { return n == "" })
+	return slices.DeleteFunc([]string{s.Host, s.Port, s.Address, s.URL, s.Account}, func(n string) bool { return n == "" })
 }
 
 // For returns the plugin's settings for an address and nothing else.
@@ -70,6 +79,8 @@ var (
 	variable    = regexp.MustCompile(`^[A-Z][A-Z0-9_]{2,63}$`)
 	scheme      = regexp.MustCompile(`^[a-z][a-z0-9+]{1,31}$`)
 	fileName    = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$`)
+	chart       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,52}$`)
+	resource    = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)+$`)
 	setting     = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	secretWords = regexp.MustCompile(`(^|_)(pass|passwd|password|passphrase|secret|token|key|credential|credentials|cert|certificate)(_|$)`)
 )
@@ -110,6 +121,9 @@ func (d *Declaration) Check(plugin string) error {
 		{"image", d.Images, image},
 		{"environment variable", d.Environment, variable},
 		{"scheme", d.Schemes, scheme},
+		{"chart", d.Charts, chart},
+		{"Terraform provider", d.Providers, chart},
+		{"Terraform resource", d.Resources, resource},
 		{"file", d.Files, fileName},
 		{"setting", d.Settings.Names(), setting},
 	} {
@@ -133,17 +147,19 @@ func (d *Declaration) Check(plugin string) error {
 			return fmt.Errorf("the setting %q may hold a secret", s)
 		}
 	}
-	if d.Port < 0 || d.Port > 65535 {
-		return fmt.Errorf("%d is not a port", d.Port)
+	for _, port := range append([]int{d.Port}, d.OtherPorts...) {
+		if port < 0 || port > 65535 {
+			return fmt.Errorf("%d is not a port", port)
+		}
 	}
-	if len(d.Images)+len(d.Environment)+len(d.Schemes)+len(d.Files) == 0 {
+	if len(d.Images)+len(d.Environment)+len(d.Schemes)+len(d.Files)+len(d.Charts)+len(d.Providers)+len(d.Resources) == 0 {
 		return errors.New("it recognises nothing")
 	}
-	if len(d.Images)+len(d.Environment) > 0 && (d.Port == 0 || !d.Settings.whole()) {
+	if len(d.Images)+len(d.Environment) > 0 && (d.Port == 0 || !d.Settings.whole() || d.Settings.Account != "") {
 		return errors.New("an image needs its port and the settings the address goes in")
 	}
 	if len(d.Settings.Names()) > 0 && !d.Settings.whole() {
-		return errors.New("the settings are host and port, or address, or url")
+		return errors.New("the settings are host and port, or address, or url, or account")
 	}
 	return nil
 }
@@ -151,7 +167,7 @@ func (d *Declaration) Check(plugin string) error {
 func (s Settings) whole() bool {
 	switch len(s.Names()) {
 	case 1:
-		return s.Address != "" || s.URL != ""
+		return s.Address != "" || s.URL != "" || s.Account != ""
 	case 2:
 		return s.Host != "" && s.Port != ""
 	}

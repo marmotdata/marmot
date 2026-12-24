@@ -36386,7 +36386,7 @@
             "type": "object",
             "properties": {
                 "address": {
-                    "description": "Address is where Marmot would reach it. It was worked out and not tried.",
+                    "description": "Address is where Marmot would reach it. It was worked out and not tried, and it is empty when nothing says where the source is.",
                     "type": "string",
                     "example": "localhost:5432"
                 },
@@ -36421,7 +36421,7 @@
             "type": "object",
             "properties": {
                 "host": {
-                    "description": "Host is the name of the machine it runs on.",
+                    "description": "Host is the name of the machine it runs on, or of the repository the file is in.",
                     "type": "string",
                     "example": "nas"
                 },
@@ -36431,13 +36431,23 @@
                     "example": "registry.example.com/data/postgres:17"
                 },
                 "kind": {
-                    "description": "Kind is always container for now.",
+                    "description": "Kind is container for one that runs, and file when only the files of a repository name it.",
                     "type": "string",
+                    "enum": [
+                        "container",
+                        "file"
+                    ],
                     "example": "container"
                 },
                 "name": {
+                    "description": "Name is the container's, or the path of the file.",
                     "type": "string",
                     "example": "shop-db"
+                },
+                "others": {
+                    "description": "Others is how many more repositories name it.",
+                    "type": "integer",
+                    "example": 2
                 }
             }
         },

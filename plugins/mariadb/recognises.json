@@ -4,5 +4,6 @@
   "environment": ["GOSU_VERSION", "MARIADB_VERSION"],
   "port": 3306,
   "schemes": ["mariadb"],
+  "charts": ["mariadb", "mariadb-galera"],
   "settings": { "host": "host", "port": "port" }
 }

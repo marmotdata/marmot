@@ -4,5 +4,6 @@
   "environment": ["RABBITMQ_VERSION", "RABBITMQ_DATA_DIR"],
   "port": 15672,
   "schemes": ["amqp", "amqps"],
+  "charts": ["rabbitmq"],
   "settings": { "url": "url" }
 }

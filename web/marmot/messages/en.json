@@ -2858,10 +2858,28 @@
 	"errors_unreachable_heading": "Marmot cannot reach its API",
 	"errors_with_reference": "{message} (reference {reference})",
 	"found_sources_actions": "Actions for {name}",
+	"found_sources_address_in_file": "{address}, not checked. {place}",
 	"found_sources_heading": "Found, not connected",
 	"found_sources_ignore": "Ignore",
 	"found_sources_ignore_error": "Could not ignore it. Try again.",
 	"found_sources_ignored": "Marmot won't suggest {name} again.",
+	"found_sources_in_file": "Named in {file} of {repository}",
+	"found_sources_in_files": [
+		{
+			"declarations": [
+				"input file",
+				"input repository",
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Named in {file} of {repository} and 1 more repository",
+				"countPlural=other": "Named in {file} of {repository} and {formatted} more repositories"
+			}
+		}
+	],
 	"found_sources_more": "Show {count} more",
 	"found_sources_seen": "{name}, running in Docker on {host}",
 	"found_sources_seen_image": "{name} from {image}, running in Docker on {host}",

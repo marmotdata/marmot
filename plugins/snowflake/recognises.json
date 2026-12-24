@@ -1,0 +1,6 @@
+{
+  "plugin": "snowflake",
+  "schemes": ["snowflake"],
+  "terraform_providers": ["snowflake"],
+  "settings": { "account": "account" }
+}

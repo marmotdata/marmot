@@ -25,7 +25,7 @@ type Suggestion struct {
 	// Name is what the plugin calls the kind of source.
 	Name string `json:"name" example:"PostgreSQL"`
 	Icon string `json:"icon,omitempty" example:"postgresql"`
-	// Address is where Marmot would reach it. It was worked out and not tried.
+	// Address is where Marmot would reach it. It was worked out and not tried, and it is empty when nothing says where the source is.
 	Address string `json:"address" example:"localhost:5432"`
 	// Config holds the plugin's settings that take the address and nothing else.
 	Config map[string]any `json:"config"`
@@ -38,11 +38,14 @@ type Suggestion struct {
 
 // Seen is where a suggestion comes from.
 type Seen struct {
-	// Kind is always container for now.
-	Kind string `json:"kind" example:"container"`
+	// Kind is container for one that runs, and file when only the files of a repository name it.
+	Kind string `json:"kind" enums:"container,file" example:"container"`
+	// Name is the container's, or the path of the file.
 	Name string `json:"name" example:"shop-db"`
-	// Host is the name of the machine it runs on.
+	// Host is the name of the machine it runs on, or of the repository the file is in.
 	Host string `json:"host" example:"nas"`
+	// Others is how many more repositories name it.
+	Others int `json:"others,omitempty" example:"2"`
 	// Image is what it was started from, when that is not the image the makers of the source publish.
 	Image string `json:"image,omitempty" example:"registry.example.com/data/postgres:17"`
 } // @name SourceSuggestionSeen
@@ -594,9 +597,13 @@ func (x index) near(c container) []address {
 
 // input is all that suggestions are worked out from.
 type input struct {
-	seen      []sighting
-	pipelines []pipeline
-	ignored   map[string]bool
+	seen []sighting
+	// repositories are those whose files name a source.
+	repositories []repository
+	pipelines    []pipeline
+	ignored      map[string]bool
+	// ignoredPlugins are the kinds of source that were ignored, wherever they were.
+	ignoredPlugins []string
 	// own are the databases Marmot itself runs on.
 	own []address
 	// contained says that Marmot runs in a container.
@@ -699,7 +706,13 @@ func (r recogniser) suggestions(in input) []Suggestion {
 	endpoints := map[string]string{}
 	connected, byPlugin := index{}, map[string]index{}
 	hidden := map[string]bool{}
+	// known are the plugins that files have nothing to add to: those that are connected, offered already or ignored.
+	known := map[string]bool{}
+	for _, id := range in.ignoredPlugins {
+		known[id] = true
+	}
 	for _, p := range in.pipelines {
+		known[p.plugin] = true
 		if readers[p.plugin] != nil {
 			if p.schedule != "" {
 				endpoints[p.schedule], _ = p.config["host"].(string)
@@ -753,6 +766,10 @@ func (r recogniser) suggestions(in input) []Suggestion {
 				continue
 			}
 			port := r.declarations[id].Port
+			// A row from before the plugin was kept in it still tells as much while the container is there.
+			if in.ignored[site.key(c.container)] {
+				known[id] = true
+			}
 			k := candidate{container: c.container, plugin: id}
 			k.one = r.oneOf(c.container, id)
 			if in.ignored[site.key(c.container)] || in.isOwn(site, c, port, located) ||
@@ -792,10 +809,11 @@ func (r recogniser) suggestions(in input) []Suggestion {
 
 	out := make([]Suggestion, 0, len(offers))
 	for _, s := range offers {
-		out = append(out, s)
+		out, known[s.PluginID] = append(out, s), true
 	}
+	out = append(out, r.fromFiles(in, known)...)
 	slices.SortFunc(out, func(a, b Suggestion) int {
-		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Seen.Name, b.Seen.Name), cmp.Compare(a.Seen.Host, b.Seen.Host))
+		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(b.Seen.Others, a.Seen.Others), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Seen.Name, b.Seen.Name), cmp.Compare(a.Seen.Host, b.Seen.Host))
 	})
 	return out
 }

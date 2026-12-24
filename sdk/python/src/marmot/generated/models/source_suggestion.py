@@ -30,7 +30,7 @@ class SourceSuggestion(BaseModel):
 
     address: StrictStr | None = Field(
         default=None,
-        description="Address is where Marmot would reach it. It was worked out and not tried.",
+        description="Address is where Marmot would reach it. It was worked out and not tried, and it is empty when nothing says where the source is.",
         json_schema_extra={"examples": ["localhost:5432"]},
     )
     config: dict[str, Any] | None = Field(

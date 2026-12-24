@@ -1,0 +1,5 @@
+{
+  "plugin": "databricks",
+  "schemes": ["databricks"],
+  "terraform_providers": ["databricks"]
+}

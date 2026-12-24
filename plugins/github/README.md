@@ -52,6 +52,8 @@ It lists each repository's file names, then reads at most ten of these files:
 | `.env.example` and the like | Names of variables such as `SNOWFLAKE_ACCOUNT`; of a database or service URL, only its scheme, such as `postgres://` |
 | `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `pom.xml`, `build.gradle`, `Gemfile`, `composer.json`, `Cargo.toml`, `*.csproj` | Names of known database, queue and cloud drivers |
 
+After a run, what the files name and no pipeline reads is under **Found, not connected** in the first step of **Add plugin**. Marmot connects to nothing until you do. A kind of source that is already connected is not suggested, and neither is one that only a driver or a variable's name points to.
+
 Each kept fact is stored in the repository's metadata under `source_clues`, with the file it was seen in. **Anyone who can see the repository in Marmot can see these facts**, also when they cannot open a private repository on GitHub. The plugin drops everything else before anything reaches Marmot, and leaves out any fact that has the look of a key or token.
 
 The plugin never reads `.env`, `.env.local` or another real environment file, Terraform variables or state, key files, files with `secret`, `credential`, `passw` or `private` in their name, symbolic links, files over 128 KB, or folders of tests, examples and installed packages. It skips archived repositories and forks.

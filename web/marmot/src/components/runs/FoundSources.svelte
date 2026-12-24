@@ -4,10 +4,12 @@
 	import { toast } from '@marmotdata/elements/toast.js';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		ignoreSuggestion,
 		listSuggestions,
+		nameOf,
 		restoreSuggestion,
 		type SourceSuggestion
 	} from '#lib/connect/suggestions.ts';
@@ -32,7 +34,9 @@
 		found.filter(
 			(s) =>
 				allows(s.plugin_id) &&
-				[s.name, s.plugin_id, s.seen.name, s.seen.host].some((t) => t.toLowerCase().includes(query))
+				[s.name, s.plugin_id, s.address, s.seen.name, s.seen.host].some((t) =>
+					t.toLowerCase().includes(query)
+				)
 		)
 	);
 	let shown = $derived(all || query ? matching : matching.slice(0, FEW));
@@ -50,13 +54,31 @@
 		}
 	}
 
+	function whereSeen({ address, seen }: SourceSuggestion): string {
+		const { name, host, image } = seen;
+		if (seen.kind === 'file') {
+			const place = seen.others
+				? m.found_sources_in_files({
+						file: name,
+						repository: host,
+						count: seen.others,
+						formatted: formatNumber(seen.others)
+					})
+				: m.found_sources_in_file({ file: name, repository: host });
+			return address ? m.found_sources_address_in_file({ address, place }) : place;
+		}
+		return image
+			? m.found_sources_seen_image({ name, image, host })
+			: m.found_sources_seen({ name, host });
+	}
+
 	async function ignore(s: SourceSuggestion) {
 		try {
 			await ignoreSuggestion(s.id);
 			await load();
 			toast({
 				tone: 'success',
-				message: m.found_sources_ignored({ name: s.seen.name }),
+				message: m.found_sources_ignored({ name: nameOf(s) }),
 				action: m.found_sources_undo(),
 				duration: 8000,
 				onAction: () => restore(s)
@@ -83,17 +105,7 @@
 		<mm-text variant="label" block>{m.found_sources_heading()}</mm-text>
 		<mm-list aria-label={m.found_sources_heading()}>
 			{#each shown as s (s.id)}
-				<mm-list-item
-					interactive
-					secondary={s.seen.image
-						? m.found_sources_seen_image({
-								name: s.seen.name,
-								image: s.seen.image,
-								host: s.seen.host
-							})
-						: m.found_sources_seen({ name: s.seen.name, host: s.seen.host })}
-					onmm-activate={() => onconnect(s)}
-				>
+				<mm-list-item interactive secondary={whereSeen(s)} onmm-activate={() => onconnect(s)}>
 					<mm-provider-logo
 						slot="start"
 						provider={pluginLogo(s.plugin_id, s.icon)}
@@ -107,11 +119,11 @@
 						size="sm"
 						icon="more-horiz"
 						icon-only
-						label={m.found_sources_actions({ name: s.seen.name })}
+						label={m.found_sources_actions({ name: nameOf(s) })}
 						placement="bottom-end"
 					>
 						<mm-menu
-							label={m.found_sources_actions({ name: s.seen.name })}
+							label={m.found_sources_actions({ name: nameOf(s) })}
 							onmm-select={() => ignore(s)}
 						>
 							<mm-menu-item value="ignore" icon="visibility-off">

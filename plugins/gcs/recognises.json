@@ -1,0 +1,4 @@
+{
+  "plugin": "gcs",
+  "terraform_resources": ["google_storage_bucket"]
+}

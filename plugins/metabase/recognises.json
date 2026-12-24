@@ -2,5 +2,6 @@
   "plugin": "metabase",
   "images": ["metabase", "metabase-enterprise"],
   "port": 3000,
+  "charts": ["metabase"],
   "settings": { "url": "host" }
 }

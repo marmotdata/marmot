@@ -4,9 +4,13 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // SourceSuggestionSeen source suggestion seen
@@ -14,7 +18,7 @@ import (
 // swagger:model SourceSuggestionSeen
 type SourceSuggestionSeen struct {
 
-	// Host is the name of the machine it runs on.
+	// Host is the name of the machine it runs on, or of the repository the file is in.
 	// Example: nas
 	Host string `json:"host,omitempty"`
 
@@ -22,17 +26,73 @@ type SourceSuggestionSeen struct {
 	// Example: registry.example.com/data/postgres:17
 	Image string `json:"image,omitempty"`
 
-	// Kind is always container for now.
+	// Kind is container for one that runs, and file when only the files of a repository name it.
 	// Example: container
+	// Enum: ["container","file"]
 	Kind string `json:"kind,omitempty"`
 
-	// name
+	// Name is the container's, or the path of the file.
 	// Example: shop-db
 	Name string `json:"name,omitempty"`
+
+	// Others is how many more repositories name it.
+	// Example: 2
+	Others int64 `json:"others,omitempty"`
 }
 
 // Validate validates this source suggestion seen
-func (m *SourceSuggestionSeen) Validate(_ strfmt.Registry) error {
+func (m *SourceSuggestionSeen) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateKind(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+var sourceSuggestionSeenTypeKindPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["container","file"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		sourceSuggestionSeenTypeKindPropEnum = append(sourceSuggestionSeenTypeKindPropEnum, v)
+	}
+}
+
+const (
+
+	// SourceSuggestionSeenKindContainer captures enum value "container"
+	SourceSuggestionSeenKindContainer string = "container"
+
+	// SourceSuggestionSeenKindFile captures enum value "file"
+	SourceSuggestionSeenKindFile string = "file"
+)
+
+// prop value enum
+func (m *SourceSuggestionSeen) validateKindEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, sourceSuggestionSeenTypeKindPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *SourceSuggestionSeen) validateKind(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Kind) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateKindEnum("kind", "body", m.Kind); err != nil {
+		return err
+	}
+
 	return nil
 }
 

@@ -7701,7 +7701,7 @@ definitions:
     properties:
       address:
         description: Address is where Marmot would reach it. It was worked out and
-          not tried.
+          not tried, and it is empty when nothing says where the source is.
         example: localhost:5432
         type: string
       config:
@@ -7728,7 +7728,8 @@ definitions:
   SourceSuggestionSeen:
     properties:
       host:
-        description: Host is the name of the machine it runs on.
+        description: Host is the name of the machine it runs on, or of the repository
+          the file is in.
         example: nas
         type: string
       image:
@@ -7737,12 +7738,21 @@ definitions:
         example: registry.example.com/data/postgres:17
         type: string
       kind:
-        description: Kind is always container for now.
+        description: Kind is container for one that runs, and file when only the files
+          of a repository name it.
+        enum:
+        - container
+        - file
         example: container
         type: string
       name:
+        description: Name is the container's, or the path of the file.
         example: shop-db
         type: string
+      others:
+        description: Others is how many more repositories name it.
+        example: 2
+        type: integer
     type: object
   SourceSuggestionsResponse:
     properties:

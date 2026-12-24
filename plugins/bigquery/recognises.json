@@ -1,0 +1,6 @@
+{
+  "plugin": "bigquery",
+  "schemes": ["bigquery"],
+  "terraform_resources": ["google_bigquery_dataset", "google_bigquery_table"],
+  "settings": { "account": "project_id" }
+}

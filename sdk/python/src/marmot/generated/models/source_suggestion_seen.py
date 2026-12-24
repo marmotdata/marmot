@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,7 +28,7 @@ class SourceSuggestionSeen(BaseModel):
 
     host: StrictStr | None = Field(
         default=None,
-        description="Host is the name of the machine it runs on.",
+        description="Host is the name of the machine it runs on, or of the repository the file is in.",
         json_schema_extra={"examples": ["nas"]},
     )
     image: StrictStr | None = Field(
@@ -38,11 +38,30 @@ class SourceSuggestionSeen(BaseModel):
     )
     kind: StrictStr | None = Field(
         default=None,
-        description="Kind is always container for now.",
+        description="Kind is container for one that runs, and file when only the files of a repository name it.",
         json_schema_extra={"examples": ["container"]},
     )
-    name: StrictStr | None = Field(default=None, json_schema_extra={"examples": ["shop-db"]})
-    __properties: ClassVar[list[str]] = ["host", "image", "kind", "name"]
+    name: StrictStr | None = Field(
+        default=None,
+        description="Name is the container's, or the path of the file.",
+        json_schema_extra={"examples": ["shop-db"]},
+    )
+    others: StrictInt | None = Field(
+        default=None,
+        description="Others is how many more repositories name it.",
+        json_schema_extra={"examples": [2]},
+    )
+    __properties: ClassVar[list[str]] = ["host", "image", "kind", "name", "others"]
+
+    @field_validator("kind")
+    def kind_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["container", "file"]):
+            raise ValueError("must be one of enum values ('container', 'file')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -97,5 +116,6 @@ class SourceSuggestionSeen(BaseModel):
                 "image": obj.get("image"),
                 "kind": obj.get("kind"),
                 "name": obj.get("name"),
+                "others": obj.get("others"),
             }
         )

@@ -3,6 +3,7 @@
   "images": ["mysql", "mysql-server", "percona", "percona-server"],
   "environment": ["MYSQL_MAJOR", "MYSQL_VERSION"],
   "port": 3306,
-  "schemes": ["mysql"],
+  "schemes": ["mysql", "mysql2"],
+  "charts": ["mysql"],
   "settings": { "host": "host", "port": "port" }
 }

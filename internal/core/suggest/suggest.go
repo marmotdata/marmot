@@ -1,4 +1,4 @@
-// Package suggest offers the sources that what is connected already names: the databases among the containers of a connected Docker host. It calls nothing. A pipeline's run leaves clues, core plugins say in recognises.json which clues mean them, and what nobody has connected or ignored is offered.
+// Package suggest offers the sources that what is connected already names: the databases among the containers of a connected Docker host, and what the files of connected repositories name. It calls nothing. A pipeline's run leaves clues, core plugins say in recognises.json which clues mean them, and what nobody has connected or ignored is offered.
 package suggest
 
 import (
@@ -71,9 +71,10 @@ func whereItAnswers(ctx context.Context, db *pgxpool.Pool) (ownDatabase, error) 
 // ownerOfSchedule starts the owner of a run that Marmot itself made for a pipeline. What a run on someone's laptop saw is near that laptop and not near Marmot.
 const ownerOfSchedule = "schedule:"
 
-// readers are the plugins whose assets hold clues.
-var readers = map[string]func(ctx context.Context, tx pgx.Tx, writer string) ([]clue, error){
-	"docker": readContainers,
+// readers are the plugins whose assets hold clues, and what replaces those of a pipeline with what its writer has in the catalog now.
+var readers = map[string]func(ctx context.Context, tx pgx.Tx, schedule, writer string) error{
+	"docker": saveContainers,
+	"github": readRepositories,
 }
 
 // clue is one thing a pipeline saw, with the asset it is in the catalog.
@@ -119,27 +120,36 @@ func (s *Service) refresh(ctx context.Context, run *plugin.Run) error {
 		if moved {
 			return nil
 		}
-		clues, err := readers[run.SourceName](ctx, tx, runs.WriterKey(run.PipelineName, run.SourceName, run.Owner))
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM source_clues WHERE schedule_id = $1`, id); err != nil {
-			return fmt.Errorf("removing old clues: %w", err)
-		}
-		batch := &pgx.Batch{}
-		for _, c := range clues {
-			c.From = idOf(endpoint)
-			facts, err := json.Marshal(c.container)
-			if err != nil {
-				return fmt.Errorf("encoding a clue: %w", err)
-			}
-			batch.Queue(`INSERT INTO source_clues (schedule_id, asset_id, kind, thing, facts) VALUES ($1, $2, 'container', $3, $4) ON CONFLICT DO NOTHING`, id, c.asset, c.thing(), facts)
-		}
-		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
-			return fmt.Errorf("saving clues: %w", err)
-		}
-		return nil
+		return readers[run.SourceName](ctx, tx, id, runs.WriterKey(run.PipelineName, run.SourceName, run.Owner))
 	})
+}
+
+// saveContainers replaces a Docker pipeline's clues with the containers that run now.
+func saveContainers(ctx context.Context, tx pgx.Tx, schedule, writer string) error {
+	var endpoint string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(config->>'host', '') FROM ingestion_schedules WHERE id = $1`, schedule).Scan(&endpoint); err != nil {
+		return fmt.Errorf("reading where the pipeline points: %w", err)
+	}
+	clues, err := readContainers(ctx, tx, writer)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM source_clues WHERE schedule_id = $1`, schedule); err != nil {
+		return fmt.Errorf("removing old clues: %w", err)
+	}
+	batch := &pgx.Batch{}
+	for _, c := range clues {
+		c.From = idOf(endpoint)
+		facts, err := json.Marshal(c.container)
+		if err != nil {
+			return fmt.Errorf("encoding a clue: %w", err)
+		}
+		batch.Queue(`INSERT INTO source_clues (schedule_id, asset_id, kind, thing, facts) VALUES ($1, $2, 'container', $3, $4) ON CONFLICT DO NOTHING`, schedule, c.asset, c.thing(), facts)
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("saving clues: %w", err)
+	}
+	return nil
 }
 
 // testLabel is on every container that Testcontainers starts for the length of a test.
@@ -232,6 +242,19 @@ func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 		}
 		if kind == "ignored" {
 			in.ignored[thing] = true
+			// One ignored before its plugin was kept says less, which is no reason to list nothing.
+			var what ignoredFacts
+			if json.Unmarshal(facts, &what) == nil && what.Plugin != "" {
+				in.ignoredPlugins = append(in.ignoredPlugins, what.Plugin)
+			}
+			continue
+		}
+		if kind == "repository" {
+			var r repository
+			if err := json.Unmarshal(facts, &r); err != nil {
+				return nil, fmt.Errorf("decoding a clue: %w", err)
+			}
+			in.repositories = append(in.repositories, r)
 			continue
 		}
 		if err := json.Unmarshal(facts, &seen.container); err != nil {
@@ -242,7 +265,7 @@ func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading clues: %w", err)
 	}
-	if len(in.seen) == 0 {
+	if len(in.seen)+len(in.repositories) == 0 {
 		return []Suggestion{}, nil
 	}
 	if in.ownDatabase, err = s.answers(ctx); err != nil {
@@ -303,14 +326,20 @@ func (s *Service) Ignore(ctx context.Context, id, by string) error {
 	if at < 0 {
 		return ErrNotFound
 	}
-	facts, err := json.Marshal(map[string]string{"by": by})
+	facts, err := json.Marshal(ignoredFacts{By: by, Plugin: offered[at].PluginID})
 	if err != nil {
-		return fmt.Errorf("encoding who ignored it: %w", err)
+		return fmt.Errorf("encoding what was ignored: %w", err)
 	}
 	if _, err := s.db.Exec(ctx, `INSERT INTO source_clues (kind, thing, facts) VALUES ('ignored', $1, $2) ON CONFLICT DO NOTHING`, offered[at].key, facts); err != nil {
 		return fmt.Errorf("ignoring a suggestion: %w", err)
 	}
 	return nil
+}
+
+// ignoredFacts is who ignored a source and what it was, since the container itself may be gone by the time a file names one like it.
+type ignoredFacts struct {
+	By     string `json:"by"`
+	Plugin string `json:"plugin,omitempty"`
 }
 
 // Restore offers an ignored thing again.

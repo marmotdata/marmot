@@ -45,7 +45,8 @@ class TestSourceSuggestion(unittest.TestCase):
                     host = 'nas',
                     image = 'registry.example.com/data/postgres:17',
                     kind = 'container',
-                    name = 'shop-db', )
+                    name = 'shop-db',
+                    others = 2, )
             )
         else:
             return SourceSuggestion(

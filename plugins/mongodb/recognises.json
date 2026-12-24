@@ -4,5 +4,6 @@
   "environment": ["MONGO_MAJOR", "MONGO_VERSION"],
   "port": 27017,
   "schemes": ["mongodb", "mongodb+srv"],
+  "charts": ["mongodb", "mongodb-sharded"],
   "settings": { "host": "host", "port": "port" }
 }

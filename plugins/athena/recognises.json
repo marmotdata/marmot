@@ -1,0 +1,5 @@
+{
+  "plugin": "athena",
+  "schemes": ["athena"],
+  "terraform_resources": ["aws_athena_workgroup", "aws_athena_database"]
+}

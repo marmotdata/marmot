@@ -3,6 +3,7 @@
   "images": ["postgres", "postgresql", "pgvector", "postgis"],
   "environment": ["PG_MAJOR", "PG_VERSION", "PGDATA"],
   "port": 5432,
-  "schemes": ["postgres", "postgresql"],
+  "schemes": ["postgres", "postgresql", "pgsql"],
+  "charts": ["postgresql", "postgresql-ha"],
   "settings": { "host": "host", "port": "port" }
 }

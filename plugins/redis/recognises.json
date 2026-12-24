@@ -3,7 +3,8 @@
   "images": ["redis", "redis-stack", "redis-stack-server"],
   "environment": ["REDIS_VERSION"],
   "port": 6379,
-  "schemes": ["redis", "rediss"],
+  "schemes": ["redis", "rediss", "valkey"],
   "cache": true,
+  "charts": ["redis", "redis-cluster"],
   "settings": { "host": "host", "port": "port" }
 }

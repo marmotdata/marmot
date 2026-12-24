@@ -3,5 +3,6 @@
   "images": ["nats", "nats-server"],
   "port": 4222,
   "schemes": ["nats"],
+  "charts": ["nats"],
   "settings": { "host": "host", "port": "port" }
 }

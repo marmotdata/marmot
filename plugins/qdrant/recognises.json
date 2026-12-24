@@ -2,5 +2,6 @@
   "plugin": "qdrant",
   "images": ["qdrant"],
   "port": 6333,
+  "charts": ["qdrant"],
   "settings": { "url": "url" }
 }

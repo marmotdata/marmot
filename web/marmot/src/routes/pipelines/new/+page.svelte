@@ -102,6 +102,15 @@
 	let installingId = $state('');
 	let installError = $state('');
 	let installForbidden = $state(false);
+	let installFailure = $state<HTMLElement>();
+
+	// It stands below every plugin, far from the one that was picked
+	$effect(() => {
+		if (!installError && !installForbidden) return;
+		// Once drawn, or it would be as high as its first line
+		const frame = requestAnimationFrame(() => installFailure?.scrollIntoView({ block: 'nearest' }));
+		return () => cancelAnimationFrame(frame);
+	});
 	// The plugin's name until the person or a link gives another
 	let givenName = $state<string | null>(null);
 	let name = $derived(
@@ -390,7 +399,8 @@
 		const settings = Object.entries(found.config).map(([k, v]) => [`set.${k}`, String(v)]);
 		link = new URLSearchParams([
 			['plugin', found.plugin_id],
-			['name', found.seen.name],
+			// A file's path is no name for a pipeline
+			['name', found.seen.kind === 'file' ? found.plugin_id : found.seen.name],
 			...settings
 		]);
 		if ((await choosePlugin(found.plugin_id)) && turn === opened) {
@@ -927,6 +937,7 @@
 								></mm-callout>
 							{:else if installForbidden}
 								<mm-empty-state
+									bind:this={installFailure}
 									compact
 									heading={m.common_no_access_heading({
 										thing: m.pipelines_install_no_access_thing()
@@ -935,6 +946,7 @@
 								></mm-empty-state>
 							{:else if installError}
 								<mm-callout
+									bind:this={installFailure}
 									tone="danger"
 									compact
 									heading={m.pipelines_install_plugin_failed({

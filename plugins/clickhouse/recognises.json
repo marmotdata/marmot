@@ -3,6 +3,8 @@
   "images": ["clickhouse", "clickhouse-server"],
   "environment": ["CLICKHOUSE_CONFIG"],
   "port": 9000,
+  "other_ports": [8123, 8443],
   "schemes": ["clickhouse"],
+  "charts": ["clickhouse"],
   "settings": { "host": "host", "port": "port" }
 }

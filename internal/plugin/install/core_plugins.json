@@ -49,6 +49,9 @@
           "AIRFLOW_VERSION"
         ],
         "port": 8080,
+        "charts": [
+          "airflow"
+        ],
         "settings": {
           "url": "host"
         }
@@ -240,6 +243,16 @@
           "Catalog"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "athena",
+        "schemes": [
+          "athena"
+        ],
+        "terraform_resources": [
+          "aws_athena_workgroup",
+          "aws_athena_database"
+        ]
       }
     },
     "atlan": {
@@ -403,6 +416,19 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "bigquery",
+        "schemes": [
+          "bigquery"
+        ],
+        "terraform_resources": [
+          "google_bigquery_dataset",
+          "google_bigquery_table"
+        ],
+        "settings": {
+          "account": "project_id"
+        }
       }
     },
     "bigtable": {
@@ -550,6 +576,13 @@
         "port": 9000,
         "schemes": [
           "clickhouse"
+        ],
+        "charts": [
+          "clickhouse"
+        ],
+        "other_ports": [
+          8123,
+          8443
         ],
         "settings": {
           "host": "host",
@@ -779,6 +812,15 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "databricks",
+        "schemes": [
+          "databricks"
+        ],
+        "terraform_providers": [
+          "databricks"
+        ]
       }
     },
     "datacontract": {
@@ -1110,6 +1152,12 @@
         "features": [
           "Assets"
         ]
+      },
+      "recognises": {
+        "plugin": "dynamodb",
+        "terraform_resources": [
+          "aws_dynamodb_table"
+        ]
       }
     },
     "eks": {
@@ -1390,6 +1438,12 @@
         "catalogs": [
           "Bucket"
         ]
+      },
+      "recognises": {
+        "plugin": "gcs",
+        "terraform_resources": [
+          "google_storage_bucket"
+        ]
       }
     },
     "gitbook": {
@@ -1542,6 +1596,14 @@
           "Crawler"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "glue",
+        "terraform_resources": [
+          "aws_glue_catalog_database",
+          "aws_glue_catalog_table",
+          "aws_glue_crawler"
+        ]
       }
     },
     "gluepipeline": {
@@ -1837,6 +1899,9 @@
         "schemes": [
           "kafka"
         ],
+        "charts": [
+          "kafka"
+        ],
         "settings": {
           "address": "bootstrap_servers"
         }
@@ -2102,6 +2167,10 @@
         "schemes": [
           "mariadb"
         ],
+        "charts": [
+          "mariadb",
+          "mariadb-galera"
+        ],
         "settings": {
           "host": "host",
           "port": "port"
@@ -2217,6 +2286,9 @@
           "metabase-enterprise"
         ],
         "port": 3000,
+        "charts": [
+          "metabase"
+        ],
         "settings": {
           "url": "host"
         }
@@ -2326,6 +2398,10 @@
           "mongodb",
           "mongodb+srv"
         ],
+        "charts": [
+          "mongodb",
+          "mongodb-sharded"
+        ],
         "settings": {
           "host": "host",
           "port": "port"
@@ -2412,6 +2488,10 @@
         ],
         "port": 3306,
         "schemes": [
+          "mysql",
+          "mysql2"
+        ],
+        "charts": [
           "mysql"
         ],
         "settings": {
@@ -2444,6 +2524,9 @@
         ],
         "port": 4222,
         "schemes": [
+          "nats"
+        ],
+        "charts": [
           "nats"
         ],
         "settings": {
@@ -2776,7 +2859,12 @@
         "port": 5432,
         "schemes": [
           "postgres",
-          "postgresql"
+          "postgresql",
+          "pgsql"
+        ],
+        "charts": [
+          "postgresql",
+          "postgresql-ha"
         ],
         "settings": {
           "host": "host",
@@ -2978,6 +3066,9 @@
           "qdrant"
         ],
         "port": 6333,
+        "charts": [
+          "qdrant"
+        ],
         "settings": {
           "url": "url"
         }
@@ -3038,6 +3129,9 @@
           "amqp",
           "amqps"
         ],
+        "charts": [
+          "rabbitmq"
+        ],
         "settings": {
           "url": "url"
         }
@@ -3094,7 +3188,12 @@
         "port": 6379,
         "schemes": [
           "redis",
-          "rediss"
+          "rediss",
+          "valkey"
+        ],
+        "charts": [
+          "redis",
+          "redis-cluster"
         ],
         "cache": true,
         "settings": {
@@ -3135,6 +3234,16 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "redshift",
+        "schemes": [
+          "redshift"
+        ],
+        "terraform_resources": [
+          "aws_redshift_cluster",
+          "aws_redshiftserverless_workgroup"
+        ]
       }
     },
     "risingwave": {
@@ -3197,6 +3306,12 @@
         ],
         "catalogs": [
           "AWS S3"
+        ]
+      },
+      "recognises": {
+        "plugin": "s3",
+        "terraform_resources": [
+          "aws_s3_bucket"
         ]
       }
     },
@@ -3440,6 +3555,18 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "snowflake",
+        "schemes": [
+          "snowflake"
+        ],
+        "terraform_providers": [
+          "snowflake"
+        ],
+        "settings": {
+          "account": "account"
+        }
       }
     },
     "sns": {
@@ -3649,6 +3776,9 @@
           "SUPERSET_HOME"
         ],
         "port": 8088,
+        "charts": [
+          "superset"
+        ],
         "settings": {
           "url": "host"
         }
@@ -3785,6 +3915,9 @@
         ],
         "port": 8080,
         "schemes": [
+          "trino"
+        ],
+        "charts": [
           "trino"
         ],
         "settings": {

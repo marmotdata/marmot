@@ -17,7 +17,7 @@ import (
 // swagger:model SourceSuggestion
 type SourceSuggestion struct {
 
-	// Address is where Marmot would reach it. It was worked out and not tried.
+	// Address is where Marmot would reach it. It was worked out and not tried, and it is empty when nothing says where the source is.
 	// Example: localhost:5432
 	Address string `json:"address,omitempty"`
 

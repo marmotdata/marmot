@@ -8,8 +8,19 @@ export interface SourceSuggestion {
 	icon?: string;
 	address: string;
 	config: Record<string, string | number>;
-	/** `image` is set when it is not one the makers of the source publish. */
-	seen: { kind: string; name: string; host: string; image?: string };
+	/** A container on its host, or a file of a repository, which `others` more repositories name as well. `image` is set when it is not one the makers of the source publish. */
+	seen: {
+		kind: 'container' | 'file';
+		name: string;
+		host: string;
+		others?: number;
+		image?: string;
+	};
+}
+
+/** What a suggestion is called: a container by its own name, and what only a file names by its kind of source. */
+export function nameOf(s: SourceSuggestion): string {
+	return s.seen.kind === 'file' ? s.name : s.seen.name;
 }
 
 export async function listSuggestions(
