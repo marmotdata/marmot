@@ -131,21 +131,25 @@ var glossaryUpdateCmd = &cobra.Command{
 			return err
 		}
 
-		in := marmot.UpdateTermInput{}
+		in := marmot.TermPatch{}
 		if cmd.Flags().Changed("name") {
-			in.Name, _ = cmd.Flags().GetString("name")
+			v, _ := cmd.Flags().GetString("name")
+			in.Name = &v
 		}
 		if cmd.Flags().Changed("definition") {
-			in.Definition, _ = cmd.Flags().GetString("definition")
+			v, _ := cmd.Flags().GetString("definition")
+			in.Definition = &v
 		}
 		if cmd.Flags().Changed("description") {
-			in.Description, _ = cmd.Flags().GetString("description")
+			v, _ := cmd.Flags().GetString("description")
+			in.Description = &v
 		}
 		if cmd.Flags().Changed("parent-id") {
-			in.ParentTermID, _ = cmd.Flags().GetString("parent-id")
+			v, _ := cmd.Flags().GetString("parent-id")
+			in.ParentTermID = &v
 		}
 
-		term, err := c.Glossary.Update(cmd.Context(), args[0], in)
+		term, err := c.Glossary.Patch(cmd.Context(), args[0], in)
 		if err != nil {
 			return err
 		}
