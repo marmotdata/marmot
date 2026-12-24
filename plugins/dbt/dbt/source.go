@@ -89,17 +89,17 @@ tags:
 
 // DBT artifact structures
 type DBTManifest struct {
-	Metadata       ManifestMetadata           `json:"metadata"`
-	Nodes          map[string]ManifestNode    `json:"nodes"`
-	Sources        map[string]ManifestNode    `json:"sources"`
-	Macros         map[string]interface{}     `json:"macros"`
-	ChildMap       map[string][]string        `json:"child_map"`
-	ParentMap      map[string][]string        `json:"parent_map"`
-	Exposures      map[string]json.RawMessage `json:"exposures"`
-	Metrics        map[string]json.RawMessage `json:"metrics"`
-	SemanticModels map[string]json.RawMessage `json:"semantic_models"`
-	Groups         map[string]json.RawMessage `json:"groups"`
-	Dependencies   map[string]interface{}     `json:"dependencies"`
+	Metadata       ManifestMetadata                  `json:"metadata"`
+	Nodes          map[string]ManifestNode           `json:"nodes"`
+	Sources        map[string]ManifestNode           `json:"sources"`
+	Macros         map[string]interface{}            `json:"macros"`
+	ChildMap       map[string][]string               `json:"child_map"`
+	ParentMap      map[string][]string               `json:"parent_map"`
+	Exposures      map[string]json.RawMessage        `json:"exposures"`
+	Metrics        map[string]json.RawMessage        `json:"metrics"`
+	SemanticModels loose[map[string]json.RawMessage] `json:"semantic_models"`
+	Groups         loose[map[string]json.RawMessage] `json:"groups"`
+	Dependencies   map[string]interface{}            `json:"dependencies"`
 }
 
 type ManifestMetadata struct {
@@ -132,20 +132,31 @@ type ManifestNode struct {
 	RawSQL       string                 `json:"raw_sql"`
 	RawCode      string                 `json:"raw_code"`
 	Materialized string                 `json:"materialized"`
-	Group        string                 `json:"group"`
+	Group        loose[string]          `json:"group"`
 
 	// SourceName and SourceMeta are what a source table's own source is called and says.
-	SourceName string                 `json:"source_name"`
-	SourceMeta map[string]interface{} `json:"source_meta"`
+	SourceName loose[string]                 `json:"source_name"`
+	SourceMeta loose[map[string]interface{}] `json:"source_meta"`
 
 	// Version and LatestVersion are a number or text, on versioned models only.
 	Version       interface{} `json:"version"`
 	LatestVersion interface{} `json:"latest_version"`
 
 	// TestMetadata is set on generic tests, AttachedNode on those of a model and ColumnName on those of a column.
-	TestMetadata *TestMetadata `json:"test_metadata"`
-	AttachedNode string        `json:"attached_node"`
-	ColumnName   string        `json:"column_name"`
+	TestMetadata loose[*TestMetadata] `json:"test_metadata"`
+	AttachedNode loose[string]        `json:"attached_node"`
+	ColumnName   loose[string]        `json:"column_name"`
+}
+
+// loose is a field that stays empty when it has a form nobody knows, so that reading more of the artifacts never fails a run.
+type loose[T any] struct{ V T }
+
+func (l *loose[T]) UnmarshalJSON(raw []byte) error {
+	var v T
+	if json.Unmarshal(raw, &v) == nil {
+		l.V = v
+	}
+	return nil
 }
 
 // TestMetadata names a generic test and its arguments.
@@ -231,7 +242,7 @@ type RunResult struct {
 	Failures        int                    `json:"failures"`
 	AdapterResponse map[string]interface{} `json:"adapter_response"`
 	Thread          string                 `json:"thread_id"`
-	Timing          []RunTiming            `json:"timing"`
+	Timing          loose[[]RunTiming]     `json:"timing"`
 }
 
 // RunTiming is when a step of a result ended.
@@ -249,10 +260,12 @@ type Source struct {
 	// testResults are the results in run_results.json by node, read for facts also when include_run_results is off, and testsAt is when the file was written.
 	testResults map[string]RunResult
 	testsAt     time.Time
+	// testsUnknown is whether the file is there and can't be read, and testsPartial whether its run built no rows or a sample of them.
+	testsUnknown, testsPartial bool
 
 	metrics        map[string]metric
 	semanticModels map[string]semanticModel
-	columnNames    map[string]map[string]string
+	columnNames    map[string]map[string][]string
 }
 
 // parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime; Validate and Discover both go through it.
@@ -400,12 +413,15 @@ func (s *Source) loadArtifacts(ctx context.Context) error {
 		} else {
 			var runResults DBTRunResults
 			if err := json.Unmarshal(runResultsData, &runResults); err != nil {
+				s.testsUnknown = true
 				log.Warn().Err(err).Msg("Failed to parse run_results.json")
 			} else {
 				if s.config.IncludeRunResults {
 					s.runResults = &runResults
 				}
 				s.testsAt = runResults.Metadata.GeneratedAt
+				args, _ := runResults.Args.(map[string]any)
+				s.testsPartial = args["empty"] == true || args["sample"] != nil && args["sample"] != false
 				s.testResults = make(map[string]RunResult, len(runResults.Results))
 				for _, result := range runResults.Results {
 					s.testResults[result.UniqueID] = result

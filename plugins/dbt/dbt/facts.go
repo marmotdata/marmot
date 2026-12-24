@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -52,13 +53,15 @@ const factSource = "dbt"
 type tableFacts struct {
 	// unique and filled hold the day each column's unique and not_null test last passed.
 	unique, filled map[string]string
-	keys           []uniqueKey
-	references     []reference
-	values         []acceptedValues
-	metrics        []string
-	usedBy         []string
-	owners         []string
-	ownersFrom     string
+	// meant are the columns written down as unique, whether or not a test shows them to be.
+	meant      map[string]bool
+	keys       []uniqueKey
+	references []reference
+	values     []acceptedValues
+	metrics    []string
+	usedBy     []string
+	owners     []string
+	ownersFrom string
 }
 
 // reference is a foreignKey with the table and column it points to by MRN, to tell its direction once every test is read.
@@ -72,13 +75,13 @@ func (s *Source) facts() map[string]map[string]any {
 	tables := map[string]*tableFacts{}
 	at := func(mrn string) *tableFacts {
 		if tables[mrn] == nil {
-			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}}
+			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]bool{}}
 		}
 		return tables[mrn]
 	}
 
 	for _, id := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
-		if node := s.manifest.Nodes[id]; node.ResourceType == "test" && node.TestMetadata != nil {
+		if node := s.manifest.Nodes[id]; node.ResourceType == "test" && node.TestMetadata.V != nil {
 			s.readTest(node, at)
 		}
 	}
@@ -95,8 +98,8 @@ func (s *Source) facts() map[string]map[string]any {
 
 // readTest adds what one generic test says of its table. A test that fails, is switched off or looks at only some of the rows says nothing.
 func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts) {
-	kind, args := test.TestMetadata.Name, test.TestMetadata.Kwargs
-	switch namespace := test.TestMetadata.Namespace; {
+	kind, args := test.TestMetadata.V.Name, test.TestMetadata.V.Kwargs
+	switch namespace := test.TestMetadata.V.Namespace; {
 	case namespace == "" || namespace == "dbt":
 	case namespace == "dbt_utils" && kind == "unique_combination_of_columns":
 	default:
@@ -107,19 +110,30 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts) {
 	if !ok {
 		return
 	}
-	tested, ok := s.standing(test)
-	if !ok {
+	// A project's own test of a built-in name runs in its place, and only its macro tells.
+	if slices.ContainsFunc(test.DependsOn.Macros, func(macro string) bool {
+		return strings.HasSuffix(macro, ".test_"+kind) && !strings.HasPrefix(macro, "macro.dbt.") && !strings.HasPrefix(macro, "macro.dbt_utils.")
+	}) {
 		return
 	}
 	named, _ := args["column_name"].(string)
-	column, known := s.column(own, cmp.Or(test.ColumnName, named))
-	if !wholeTable(test, column) {
+	column, known := s.column(own, cmp.Or(test.ColumnName.V, named))
+	names, _ := args["combination_of_columns"].([]any)
+	if kind == "unique" && known {
+		at(mrn).meant[column] = true
+	} else if len(names) == 1 {
+		name, _ := names[0].(string)
+		if c, ok := s.column(own, name); ok {
+			at(mrn).meant[c] = true
+		}
+	}
+	tested, ok := s.standing(test)
+	if !ok || !wholeTable(test, column) {
 		return
 	}
 
 	switch kind {
 	case "unique_combination_of_columns":
-		names, _ := args["combination_of_columns"].([]any)
 		var columns []string
 		for _, n := range names {
 			name, _ := n.(string)
@@ -141,7 +155,7 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts) {
 			at(mrn).filled[column] = max(tested, at(mrn).filled[column])
 		}
 	case "accepted_values":
-		if values, ok := shortValues(args["values"]); ok && known {
+		if values, ok := shortValues(args["values"], args["quote"] == false); ok && known {
 			at(mrn).values = append(at(mrn).values, acceptedValues{Column: column, Values: values, Source: factSource, Tested: tested})
 		}
 	case "relationships":
@@ -182,14 +196,8 @@ func (t *tableFacts) metadata(tables map[string]*tableFacts) map[string]any {
 	var references []foreignKey
 	for _, r := range t.references {
 		// A test that every customer has an order runs from the key to the column that points to it, which is no reference of the customers.
-		if _, unique := t.unique[r.Columns[0]]; unique {
-			target := tables[r.table]
-			if target == nil {
-				continue
-			}
-			if _, unique := target.unique[r.ReferencedColumns[0]]; !unique {
-				continue
-			}
+		if target := tables[r.table]; t.meant[r.Columns[0]] && (target == nil || !target.meant[r.ReferencedColumns[0]]) {
+			continue
 		}
 		references = append(references, r.foreignKey)
 	}
@@ -247,11 +255,15 @@ func (s *Source) standing(test ManifestNode) (day string, ok bool) {
 	if enabled, said := test.Config["enabled"].(bool); said && !enabled {
 		return "", false
 	}
+	// With a count of its own a test can pass over failures.
+	if calc, _ := test.Config["fail_calc"].(string); calc != "" && strings.ReplaceAll(strings.ToLower(calc), " ", "") != "count(*)" || s.testsUnknown {
+		return "", false
+	}
 	if result, ran := s.testResults[test.UniqueID]; ran {
-		switch strings.ToLower(result.Status) {
-		case "pass":
+		switch status := strings.ToLower(result.Status); {
+		case status == "pass" && !s.testsPartial:
 			return s.testDay(result), result.Failures == 0
-		case "success", "skipped", "no-op":
+		case slices.Contains([]string{"pass", "success", "skipped", "no-op"}, status):
 			// dbt docs generate and dbt compile write success for every test and run none.
 		default:
 			return "", false
@@ -268,7 +280,7 @@ func (s *Source) standing(test ManifestNode) (day string, ok bool) {
 
 // testDay is the day a test's result is of.
 func (s *Source) testDay(result RunResult) string {
-	for _, t := range slices.Backward(result.Timing) {
+	for _, t := range slices.Backward(result.Timing.V) {
 		if day, _, ok := strings.Cut(t.CompletedAt, "T"); ok {
 			return day
 		}
@@ -283,18 +295,25 @@ func (s *Source) testDay(result RunResult) string {
 func wholeTable(test ManifestNode, column string) bool {
 	where, _ := test.Config["where"].(string)
 	words := strings.Fields(strings.ToLower(where))
-	return len(words) == 0 || column != "" && len(words) == 4 && strings.Trim(words[0], "\"`[]") == strings.ToLower(column) && slices.Equal(words[1:], []string{"is", "not", "null"})
+	// not_null over the filled rows alone can never fail.
+	return len(words) == 0 || test.TestMetadata.V.Name != "not_null" && column != "" && len(words) == 4 && strings.Trim(words[0], "\"`[]") == strings.ToLower(column) && slices.Equal(words[1:], []string{"is", "not", "null"})
 }
 
-// shortValues is a list of values that names categories, or false when it is no list or too long to be one.
-func shortValues(v any) ([]any, bool) {
+// shortValues is a list of values that names categories, or false when it is no list or too long to be one. As sql, its texts are expressions, of which only a plain literal is a value.
+func shortValues(v any, sql bool) ([]any, bool) {
 	values, ok := v.([]any)
 	if !ok || len(values) == 0 || len(values) > maxListed {
 		return nil, false
 	}
-	for _, value := range values {
+	values = slices.Clone(values)
+	for i, value := range values {
 		switch x := value.(type) {
 		case string:
+			if literal := sqlLiteral.FindStringSubmatch(x); sql && literal == nil {
+				return nil, false
+			} else if sql {
+				values[i] = literal[1] + literal[2]
+			}
 			if utf8.RuneCountInString(x) > maxValueLength || strings.Contains(x, "{{") {
 				return nil, false
 			}
@@ -310,15 +329,16 @@ var (
 	refCall     = regexp.MustCompile(`\b(ref|source)\s*\(([^)]*)\)`)
 	quotedArg   = regexp.MustCompile(`(?:^|,)\s*(?:'([^']*)'|"([^"]*)")`)
 	versionArg  = regexp.MustCompile(`\b(?:v|version)\s*=\s*['"]?([\w.-]+)`)
+	sqlLiteral  = regexp.MustCompile(`^\s*(?:'([^'\\]*)'|(-?[0-9]+(?:\.[0-9]+)?))\s*$`)
 	plainColumn = regexp.MustCompile(`^[\pL_][\pL\pN_$]*$`)
 )
 
 // testedNode is the node a generic test is written on. Manifests name it for a model, and for a source only in the test's model argument.
 func (s *Source) testedNode(test ManifestNode) string {
-	if _, ok := s.lookupNode(test.AttachedNode); ok {
-		return test.AttachedNode
+	if _, ok := s.lookupNode(test.AttachedNode.V); ok {
+		return test.AttachedNode.V
 	}
-	if model, _ := test.TestMetadata.Kwargs["model"].(string); model != "" {
+	if model, _ := test.TestMetadata.V.Kwargs["model"].(string); model != "" {
 		if id := s.resolveRef(model, test.DependsOn.Nodes); id != "" {
 			return id
 		}
@@ -366,7 +386,7 @@ func (s *Source) resolveRef(call string, among []string) string {
 			continue
 		}
 		if m[1] == "source" {
-			if node.SourceName == args[0] {
+			if node.SourceName.V == args[0] {
 				found = append(found, id)
 			}
 			continue
@@ -402,14 +422,21 @@ func (s *Source) column(id, name string) (string, bool) {
 		return "", false
 	}
 	if columns := s.builtColumns(id); len(columns) > 0 {
-		built, ok := columns[strings.ToLower(name)]
-		return built, ok
+		spelt := columns[strings.ToLower(name)]
+		switch {
+		case len(spelt) == 1:
+			return spelt[0], true
+		case quoted && slices.Contains(spelt, name):
+			return name, true
+		}
+		// Which of two that differ only in case a bare name means depends on the warehouse.
+		return "", false
 	}
 	return name, quoted || plainColumn.MatchString(name)
 }
 
-// builtColumns maps the lower-cased columns catalog.json has for a node to their spelling in the warehouse, and is empty when it has none.
-func (s *Source) builtColumns(id string) map[string]string {
+// builtColumns maps the lower-cased columns catalog.json has for a node to their spellings in the warehouse, and is empty when it has none.
+func (s *Source) builtColumns(id string) map[string][]string {
 	if s.catalog == nil {
 		return nil
 	}
@@ -417,13 +444,13 @@ func (s *Source) builtColumns(id string) map[string]string {
 		return columns
 	}
 	node, _ := s.catalogNode(id)
-	columns := make(map[string]string, len(node.Columns))
+	columns := make(map[string][]string, len(node.Columns))
 	for key, c := range node.Columns {
 		name := cmp.Or(c.Name, key)
-		columns[strings.ToLower(name)] = name
+		columns[strings.ToLower(name)] = append(columns[strings.ToLower(name)], name)
 	}
 	if s.columnNames == nil {
-		s.columnNames = map[string]map[string]string{}
+		s.columnNames = map[string]map[string][]string{}
 	}
 	s.columnNames[id] = columns
 	return columns
@@ -501,7 +528,7 @@ func (s *Source) readExposures(at func(string) *tableFacts) {
 		if enabled, said := e.Config["enabled"].(bool); said && !enabled {
 			continue
 		}
-		about := []string{e.Type}
+		about := []string{oneLine(e.Type)}
 		if owners := ownerNames(e.Owner); len(owners) > 0 {
 			about = append(about, "owner "+strings.Join(owners, " and "))
 		}
@@ -524,7 +551,7 @@ type group struct {
 
 // readOwners adds who answers for each table: the owner in its own meta, else in its source's, else its group's.
 func (s *Source) readOwners(at func(string) *tableFacts) {
-	groups := parseEach[group]("group", s.manifest.Groups)
+	groups := parseEach[group]("group", s.manifest.Groups.V)
 	read := func(nodes map[string]ManifestNode) {
 		for _, id := range slices.Sorted(maps.Keys(nodes)) {
 			mrn, ok := s.tableMRN(id)
@@ -550,15 +577,19 @@ func (s *Source) readOwners(at func(string) *tableFacts) {
 
 func nodeOwners(node ManifestNode, groups map[string]group) (owners []string, from string) {
 	configured, _ := node.Config["meta"].(map[string]any)
-	for _, meta := range []map[string]any{node.Meta, configured, node.SourceMeta} {
+	for i, meta := range []map[string]any{node.Meta, configured, node.SourceMeta.V} {
 		for _, key := range []string{"owner", "owners"} {
+			// dbt copies a source's meta into each of its tables, whose own word comes first.
+			if i < 2 && meta[key] != nil && reflect.DeepEqual(meta[key], node.SourceMeta.V[key]) {
+				continue
+			}
 			if owners := ownerNames(meta[key]); len(owners) > 0 {
 				return owners, "dbt meta"
 			}
 		}
 	}
 	name, _ := node.Config["group"].(string)
-	if name = cmp.Or(node.Group, name); name == "" {
+	if name = cmp.Or(node.Group.V, name); name == "" {
 		return nil, ""
 	}
 	return ownerNames(groups["group."+node.PackageName+"."+name].Owner), "dbt group " + name
