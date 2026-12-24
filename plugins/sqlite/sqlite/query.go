@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -164,110 +163,23 @@ func configHash(c *Config) string {
 // readKeywords are the leading keywords of a statement that can only read. SQLite also allows a bare compound-select element of the form TABLE t, equivalent to SELECT * FROM t, so it is accepted alongside the usual three. Anything else, including PRAGMA, is refused before SQLite ever sees it: a PRAGMA's effect can take hold the moment the statement is prepared, which happens during planning too, well before Marmot has decided whether the caller may run it.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
 
-// loadExtensionCall matches a call to load_extension, the one SQL function that can pull in arbitrary native code. modernc.org/sqlite refuses it at the engine level already (extension loading is off unless a caller enables it through an API this driver does not expose), but a statement that calls it is refused here too rather than relying on that.
-var loadExtensionCall = regexp.MustCompile(`(?i)\bload_extension\s*\(`)
-
-// maskStatement blanks out every comment and quoted literal in statement with spaces, leaving code elsewhere untouched and the string the same length, so a semicolon or keyword found in what is left is never one that only appears inside a string or a comment. ok is false when a string, a quoted identifier or a comment is left unterminated, which callers treat as a statement they cannot read safely.
-func maskStatement(statement string) (masked string, ok bool) {
-	var b strings.Builder
-	b.Grow(len(statement))
-
-	fail := func(from int) (string, bool) {
-		b.WriteString(strings.Repeat(" ", len(statement)-from))
-		return b.String(), false
-	}
-
-	i := 0
-	for i < len(statement) {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				// A line comment with no newline after it runs to the end of the statement, which is ordinary at the end of a query and not a sign of anything unterminated.
-				b.WriteString(strings.Repeat(" ", len(statement)-i))
-				i = len(statement)
-				continue
-			}
-			b.WriteString(strings.Repeat(" ", end))
-			b.WriteByte('\n')
-			i += end + 1
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return fail(i)
-			}
-			b.WriteString(strings.Repeat(" ", end+4))
-			i += end + 4
-		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
-			quote := statement[i]
-			j := i + 1
-			closed := false
-			for j < len(statement) {
-				if statement[j] == quote {
-					if j+1 < len(statement) && statement[j+1] == quote {
-						j += 2
-						continue
-					}
-					closed = true
-					j++
-					break
-				}
-				j++
-			}
-			if !closed {
-				return fail(i)
-			}
-			b.WriteString(strings.Repeat(" ", j-i))
-			i = j
-		case statement[i] == '[':
-			end := strings.IndexByte(statement[i:], ']')
-			if end < 0 {
-				return fail(i)
-			}
-			b.WriteString(strings.Repeat(" ", end+1))
-			i += end + 1
-		default:
-			b.WriteByte(statement[i])
-			i++
-		}
-	}
-	return b.String(), true
-}
-
-// leadingKeyword returns the lowercased first word of masked, after any leading whitespace and opening parentheses, such as the "(" in a parenthesised SELECT that starts a compound query.
-func leadingKeyword(masked string) string {
-	rest := strings.TrimLeft(masked, " \t\r\n(")
-	end := strings.IndexFunc(rest, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-	})
-	if end < 0 {
-		end = len(rest)
-	}
-	return strings.ToLower(rest[:end])
-}
-
-// hasTrailingStatement reports whether masked holds a second statement after its first top-level semicolon. Marmot validates and runs one statement per call, and some modernc.org/sqlite code paths step straight through every statement in a script once the first one is read, so a hidden second statement is refused here rather than ever reaching the driver.
-func hasTrailingStatement(masked string) bool {
-	semi := strings.IndexByte(masked, ';')
-	if semi < 0 {
-		return false
-	}
-	return strings.TrimSpace(masked[semi+1:]) != ""
-}
+// syntax is SQLite's.
+var syntax = sqlSyntax{lineComments: []string{"--"}, flat: true, names: "\"`[", texts: `'`}
 
 // checkStatement refuses anything that is not a single read statement, before the statement is prepared for real: a second statement hidden after a semicolon, a write, ATTACH or DETACH (ATTACH can bring in another file under a connection that was opened read-only, widening what the caller can read), PRAGMA, VACUUM and a call to load_extension anywhere in the text.
 func checkStatement(statement string) error {
-	masked, ok := maskStatement(statement)
-	if !ok {
-		return errReadOnly
+	words, err := syntax.read(statement)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	if hasTrailingStatement(masked) {
+	if _, single := words.single(); !single {
 		return errMultipleStatements
 	}
-	if !readKeywords[leadingKeyword(masked)] {
+	if words.first().kind != kindWord || !readKeywords[words.first().text] {
 		return errReadOnly
 	}
-	if loadExtensionCall.MatchString(masked) {
+	// load_extension is the one SQL function that can pull in native code. The engine refuses it already, as this driver has no way to allow it
+	if words.called(func(name string) bool { return name == "load_extension" }) {
 		return errReadOnly
 	}
 	return nil
