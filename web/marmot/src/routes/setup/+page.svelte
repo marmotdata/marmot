@@ -18,6 +18,7 @@
 	let password = $state('');
 	let error = $state('');
 	let saving = $state(false);
+	let taken = $state(false);
 	let enrollmentToken = $state('');
 	let field = $state<MmTextField>();
 
@@ -46,8 +47,12 @@
 		e.preventDefault();
 		if (saving) return;
 		error = '';
-		if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
-			error = m.setup_password_length();
+		if ([...password].length < 8) {
+			error = m.setup_password_short();
+			return;
+		}
+		if (new TextEncoder().encode(password).length > 72) {
+			error = m.setup_password_long();
 			return;
 		}
 		saving = true;
@@ -58,7 +63,10 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ code: used, new_password: password })
 			});
-			if (response.status === 404) return leave('/login');
+			if (response.status === 404) {
+				taken = true;
+				return;
+			}
 			if (response.status === 410) {
 				endedCode = used;
 				return;
@@ -92,6 +100,12 @@
 		<mm-heading level={1} variant="display-title">{m.totp_enrollment_title()}</mm-heading>
 		<mm-text variant="body" tone="secondary" block>{m.totp_enrollment_help()}</mm-text>
 		<TOTPSettings {enrollmentToken} onEnrolled={() => leave('/')} />
+	{:else if taken}
+		<mm-heading level={1} variant="display-title">{m.setup_taken_heading()}</mm-heading>
+		<mm-text variant="body" tone="secondary" block>{m.setup_taken_body()}</mm-text>
+		<mm-button class="block" variant="primary" href={resolve('/login')}>
+			{m.login_signin_button()}
+		</mm-button>
 	{:else if loading}
 		<mm-loading label={m.setup_title()}></mm-loading>
 	{:else if hasLink}

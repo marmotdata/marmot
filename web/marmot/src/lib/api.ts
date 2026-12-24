@@ -32,7 +32,8 @@ export async function fetchApi(endpoint: string, options: FetchApiOptions = {}) 
 
 	if (response.status === 401 && !skipAuth) {
 		auth.clearToken();
-		goto(resolve('/login'));
+		// A setup link opens in a browser that still holds a token of an earlier Marmot at this address
+		if (window.location.pathname !== resolve('/setup')) goto(resolve('/login'));
 		throw new Error('Unauthorized');
 	}
 
