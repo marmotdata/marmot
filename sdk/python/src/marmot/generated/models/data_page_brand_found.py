@@ -40,11 +40,22 @@ class DataPageBrandFound(BaseModel):
     logos: list[DataPageLogo] | None = Field(
         default=None, description="Logos are the page's logos drawn anew, the likeliest first."
     )
-    svg_logo: StrictBool | None = Field(
+    svg: StrictStr | None = Field(
         default=None,
-        description="SVGLogo is whether it has a logo that was left alone because it is an SVG.",
+        description="SVG is that logo when it is nothing but shapes, written anew. It is only for drawing in an image element, where nothing in it runs or is fetched, and never for the markup of a page. Marmot keeps none.",
     )
-    __properties: ClassVar[list[str]] = ["colors", "font", "font_name", "host", "logos", "svg_logo"]
+    svg_logo: StrictBool | None = Field(
+        default=None, description="SVGLogo is whether it has a logo that is an SVG."
+    )
+    __properties: ClassVar[list[str]] = [
+        "colors",
+        "font",
+        "font_name",
+        "host",
+        "logos",
+        "svg",
+        "svg_logo",
+    ]
 
     @field_validator("font")
     def font_validate_enum(cls, value):
@@ -119,6 +130,7 @@ class DataPageBrandFound(BaseModel):
                 "logos": [DataPageLogo.from_dict(_item) for _item in obj["logos"]]
                 if obj.get("logos") is not None
                 else None,
+                "svg": obj.get("svg"),
                 "svg_logo": obj.get("svg_logo"),
             }
         )

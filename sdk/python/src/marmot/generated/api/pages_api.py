@@ -19,6 +19,7 @@ from marmot.generated.models.data_page import DataPage
 from marmot.generated.models.data_page_brand import DataPageBrand
 from marmot.generated.models.data_page_brand_found import DataPageBrandFound
 from marmot.generated.models.data_page_brand_read_request import DataPageBrandReadRequest
+from marmot.generated.models.data_page_brand_set import DataPageBrandSet
 from marmot.generated.models.data_page_change_request import DataPageChangeRequest
 from marmot.generated.models.data_page_edit import DataPageEdit
 from marmot.generated.models.data_page_link_request import DataPageLinkRequest
@@ -2031,10 +2032,10 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> DataPageBrand:
+    ) -> DataPageBrandSet:
         """Get how pages look
 
-        The logo, main colour and font every page has. Empty when nobody chose any.
+        The logo, main colour and font every page has, none of them when nobody chose any, and the company's likely website.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2066,7 +2067,7 @@ class PagesApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "DataPageBrand",
+            "200": "DataPageBrandSet",
             "401": "ErrorResponse",
             "403": "DataPageError",
         }
@@ -2087,10 +2088,10 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[DataPageBrand]:
+    ) -> ApiResponse[DataPageBrandSet]:
         """Get how pages look
 
-        The logo, main colour and font every page has. Empty when nobody chose any.
+        The logo, main colour and font every page has, none of them when nobody chose any, and the company's likely website.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2122,7 +2123,7 @@ class PagesApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "DataPageBrand",
+            "200": "DataPageBrandSet",
             "401": "ErrorResponse",
             "403": "DataPageError",
         }
@@ -2146,7 +2147,7 @@ class PagesApi:
     ) -> RESTResponseType:
         """Get how pages look
 
-        The logo, main colour and font every page has. Empty when nobody chose any.
+        The logo, main colour and font every page has, none of them when nobody chose any, and the company's likely website.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2178,7 +2179,7 @@ class PagesApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "DataPageBrand",
+            "200": "DataPageBrandSet",
             "401": "ErrorResponse",
             "403": "DataPageError",
         }
@@ -2195,7 +2196,7 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> DataPageBrand:
+    ) -> DataPageBrandSet:
         """Get how pages look (synchronous)
 
         Synchronous variant of :meth:`get_page_brand`. It calls the asynchronous
@@ -2221,7 +2222,7 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[DataPageBrand]:
+    ) -> ApiResponse[DataPageBrandSet]:
         """Get how pages look (synchronous)
 
         Synchronous variant of :meth:`get_page_brand_with_http_info`. It calls the
@@ -4941,7 +4942,7 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> DataPageBrand:
+    ) -> DataPageBrandSet:
         """Set how pages look
 
         Sets the logo, main colour and font of every page at once, also of those opened by a link. Whatever is left out goes back to Marmot's own. A logo is a PNG, JPEG, WebP or GIF as a base64 data address, and is drawn anew at the size of a logo.
@@ -4979,7 +4980,7 @@ class PagesApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "DataPageBrand",
+            "200": "DataPageBrandSet",
             "400": "DataPageError",
             "401": "ErrorResponse",
             "403": "DataPageError",
@@ -5002,7 +5003,7 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[DataPageBrand]:
+    ) -> ApiResponse[DataPageBrandSet]:
         """Set how pages look
 
         Sets the logo, main colour and font of every page at once, also of those opened by a link. Whatever is left out goes back to Marmot's own. A logo is a PNG, JPEG, WebP or GIF as a base64 data address, and is drawn anew at the size of a logo.
@@ -5040,7 +5041,7 @@ class PagesApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "DataPageBrand",
+            "200": "DataPageBrandSet",
             "400": "DataPageError",
             "401": "ErrorResponse",
             "403": "DataPageError",
@@ -5101,7 +5102,7 @@ class PagesApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "DataPageBrand",
+            "200": "DataPageBrandSet",
             "400": "DataPageError",
             "401": "ErrorResponse",
             "403": "DataPageError",
@@ -5120,7 +5121,7 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> DataPageBrand:
+    ) -> DataPageBrandSet:
         """Set how pages look (synchronous)
 
         Synchronous variant of :meth:`set_page_brand`. It calls the asynchronous
@@ -5148,7 +5149,7 @@ class PagesApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[DataPageBrand]:
+    ) -> ApiResponse[DataPageBrandSet]:
         """Set how pages look (synchronous)
 
         Synchronous variant of :meth:`set_page_brand_with_http_info`. It calls the

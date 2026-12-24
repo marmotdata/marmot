@@ -579,7 +579,7 @@ func (a *Client) GetPageContext(ctx context.Context, params *GetPageParams, auth
 
 // GetPageBrand gets how pages look.
 //
-// The logo, main colour and font every page has. Empty when nobody chose any..
+// The logo, main colour and font every page has, none of them when nobody chose any, and the company's likely website..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -598,7 +598,7 @@ func (a *Client) GetPageBrand(params *GetPageBrandParams, authInfo runtime.Clien
 
 // GetPageBrandContext gets how pages look.
 //
-// The logo, main colour and font every page has. Empty when nobody chose any..
+// The logo, main colour and font every page has, none of them when nobody chose any, and the company's likely website..
 //
 // Do not use the deprecated [GetPageBrandParams.Context] with this method: it would be ignored.
 func (a *Client) GetPageBrandContext(ctx context.Context, params *GetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageBrandOK, error) {

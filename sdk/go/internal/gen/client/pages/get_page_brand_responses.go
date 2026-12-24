@@ -54,7 +54,7 @@ func NewGetPageBrandOK() *GetPageBrandOK {
 //
 // OK
 type GetPageBrandOK struct {
-	Payload *models.DataPageBrand
+	Payload *models.DataPageBrandSet
 }
 
 // IsSuccess returns true when this get page brand OK response has a 2xx status code
@@ -97,13 +97,13 @@ func (o *GetPageBrandOK) String() string {
 	return fmt.Sprintf("[GET /api/v1/page-brand][%d] getPageBrandOK %s", 200, payload)
 }
 
-func (o *GetPageBrandOK) GetPayload() *models.DataPageBrand {
+func (o *GetPageBrandOK) GetPayload() *models.DataPageBrandSet {
 	return o.Payload
 }
 
 func (o *GetPageBrandOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.DataPageBrand)
+	o.Payload = new(models.DataPageBrandSet)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

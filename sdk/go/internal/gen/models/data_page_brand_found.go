@@ -36,7 +36,10 @@ type DataPageBrandFound struct {
 	// Logos are the page's logos drawn anew, the likeliest first.
 	Logos []*DataPageLogo `json:"logos"`
 
-	// SVGLogo is whether it has a logo that was left alone because it is an SVG.
+	// SVG is that logo when it is nothing but shapes, written anew. It is only for drawing in an image element, where nothing in it runs or is fetched, and never for the markup of a page. Marmot keeps none.
+	Svg string `json:"svg,omitempty"`
+
+	// SVGLogo is whether it has a logo that is an SVG.
 	SvgLogo bool `json:"svg_logo,omitempty"`
 }
 

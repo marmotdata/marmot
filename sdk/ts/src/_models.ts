@@ -158,6 +158,7 @@ export type DataPage = S["DataPage"];
 export type DataPageBrand = S["DataPageBrand"];
 export type DataPageBrandFound = S["DataPageBrandFound"];
 export type DataPageBrandReadRequest = S["DataPageBrandReadRequest"];
+export type DataPageBrandSet = S["DataPageBrandSet"];
 export type DataPageChangeRequest = S["DataPageChangeRequest"];
 export type DataPageEdit = S["DataPageEdit"];
 export type DataPageError = S["DataPageError"];

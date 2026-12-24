@@ -185,6 +185,7 @@ __all__ = [
     "DataPageBrand",
     "DataPageBrandFound",
     "DataPageBrandReadRequest",
+    "DataPageBrandSet",
     "DataPageChangeRequest",
     "DataPageEdit",
     "DataPageError",
@@ -840,6 +841,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.data_page_brand import DataPageBrand
     from marmot.generated.models.data_page_brand_found import DataPageBrandFound
     from marmot.generated.models.data_page_brand_read_request import DataPageBrandReadRequest
+    from marmot.generated.models.data_page_brand_set import DataPageBrandSet
     from marmot.generated.models.data_page_change_request import DataPageChangeRequest
     from marmot.generated.models.data_page_edit import DataPageEdit
     from marmot.generated.models.data_page_error import DataPageError
@@ -1488,6 +1490,7 @@ else:
         "DataPageBrand": ".data_page_brand",
         "DataPageBrandFound": ".data_page_brand_found",
         "DataPageBrandReadRequest": ".data_page_brand_read_request",
+        "DataPageBrandSet": ".data_page_brand_set",
         "DataPageChangeRequest": ".data_page_change_request",
         "DataPageEdit": ".data_page_edit",
         "DataPageError": ".data_page_error",

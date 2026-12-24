@@ -45,6 +45,7 @@ class TestDataPageBrandFound(unittest.TestCase):
                         lost_on_dark = True,
                         lost_on_light = True, )
                     ],
+                svg = '',
                 svg_logo = True
             )
         else:
