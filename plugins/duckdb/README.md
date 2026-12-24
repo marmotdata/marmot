@@ -8,4 +8,6 @@ With `discover_foreign_keys` on, the default, each table's metadata lists its fo
 
 Marmot can run read-only queries against this source. Each runs on a connection opened with `access_mode=read_only`, which DuckDB enforces: no statement on it can write. `enable_external_access=false` blocks anything that reaches outside the file, such as `read_csv`, `read_parquet`, `glob`, `ATTACH`, `COPY ... TO` and loading extensions, and `lock_configuration=true` stops a statement turning that back on. Only one statement is accepted per call.
 
+Before a statement runs, Marmot reads its tables from DuckDB's parser, which runs no part of it. Where the statement alone does not show every table, the query needs access to the whole source. This is so for a macro, a table function such as `query_table`, `SUMMARIZE` and a `PIVOT` that does not list its values. A view stands for the tables under it.
+
 The account Marmot runs as still needs read access to the file, and nothing more.

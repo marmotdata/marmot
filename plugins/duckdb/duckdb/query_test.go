@@ -3,7 +3,6 @@ package duckdb
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -89,109 +88,6 @@ func TestSingleStatement(t *testing.T) {
 	for _, s := range multiple {
 		assert.False(t, singleStatement(s), s)
 	}
-}
-
-func TestParseTableRef(t *testing.T) {
-	ref, ok := parseTableRef("mydb.main.orders")
-	require.True(t, ok)
-	assert.Equal(t, tableRef{schema: "main", table: "orders"}, ref)
-
-	_, ok = parseTableRef("orders")
-	assert.False(t, ok, "a bare name has no schema to split off")
-}
-
-func TestWalkPlanCollectsTablesFromJoin(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{
-		"name": "HASH_JOIN",
-		"children": [
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}},
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.customers"}}
-		],
-		"extra_info": {}
-	}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.ElementsMatch(t, []string{
-		assetMRN(&Config{}, "db", "Table", "main", "orders"),
-		assetMRN(&Config{}, "db", "Table", "main", "customers"),
-	}, plan.ReferencedMRNs)
-	assert.False(t, plan.Incomplete)
-}
-
-func TestWalkPlanDeduplicatesRepeatedTables(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{
-		"name": "UNION",
-		"children": [
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}},
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}}
-		],
-		"extra_info": {}
-	}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Equal(t, []string{assetMRN(&Config{}, "db", "Table", "main", "orders")}, plan.ReferencedMRNs)
-}
-
-func TestWalkPlanIgnoresCTEScan(t *testing.T) {
-	// A materialised CTE's second reference plans as a CTE_SCAN with no Table field; only the CTE node's own definition names a real table.
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{
-		"name": "CTE",
-		"children": [
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}},
-			{"name": "CTE_SCAN", "children": [], "extra_info": {"CTE Index": "0"}}
-		],
-		"extra_info": {"CTE Name": "cte"}
-	}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Equal(t, []string{assetMRN(&Config{}, "db", "Table", "main", "orders")}, plan.ReferencedMRNs)
-	assert.False(t, plan.Incomplete)
-}
-
-func TestWalkPlanKnownGeneratorIsNotIncomplete(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{"name": "RANGE", "children": [], "extra_info": {"Function": "RANGE"}}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Empty(t, plan.ReferencedMRNs)
-	assert.False(t, plan.Incomplete)
-}
-
-func TestWalkPlanUnknownTableFunctionIsIncomplete(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{"name": "DUCKDB_TABLES", "children": [], "extra_info": {"Function": "DUCKDB_TABLES"}}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Empty(t, plan.ReferencedMRNs)
-	assert.True(t, plan.Incomplete, "the host then requires a grant on the whole source")
 }
 
 // Two sources served by one process must each keep their own connection; asking for one never closes the other.

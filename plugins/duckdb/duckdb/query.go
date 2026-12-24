@@ -307,23 +307,7 @@ func commentEnd(s string) int {
 	return -1
 }
 
-// explainNode mirrors the parts of EXPLAIN (FORMAT JSON) output the planner needs. A scan of a real table or view names it under extra_info.Table as "<database>.<schema>.<name>"; DuckDB has no materialised views, so a statement over a view never reaches the planner as a view at all, it is rewritten into the view's defining query first and the plan names the view's own base tables instead. A table function such as range or read_csv names itself under extra_info.Function instead, with no asset behind it.
-type explainNode struct {
-	Children  []explainNode  `json:"children"`
-	ExtraInfo map[string]any `json:"extra_info"`
-}
-
-// safeTableFunctions are table functions DuckDB can run entirely from their own arguments, generating rows rather than reading them from anywhere. enable_external_access already refuses every function that would touch the filesystem or the network, but any other table function Marmot has not vetted is treated as possibly reading data the plan cannot name.
-var safeTableFunctions = map[string]bool{
-	"RANGE": true, "GENERATE_SERIES": true, "UNNEST": true, "REPEAT_ROW": true,
-}
-
-// tableRef is a schema-qualified table or view name, in the same shape discovery addresses one by.
-type tableRef struct {
-	schema, table string
-}
-
-// PlanQuery asks DuckDB what a statement would read via EXPLAIN (FORMAT JSON), so the engine does the SQL parsing, then maps each scanned table to the same MRN discovery gives it so grants written against catalogued assets bind on the query path too.
+// PlanQuery says which tables a statement reads, by the MRNs discovery gives them, so grants written against catalogued assets bind on the query path too. DuckDB parses the statement and runs no part of it, because this comes before anyone has decided whether it may run; see tableReader. A view stands for the tables under it.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
 	if !singleStatement(req.Statement) || !isReadStatement(req.Statement) {
 		return nil, errReadOnly
@@ -339,55 +323,15 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	}
 	database := databaseName(config.Path)
 
-	rows, err := db.QueryContext(ctx, "EXPLAIN (FORMAT JSON) "+req.Statement)
+	read, err := readTables(ctx, db, req.Statement)
 	if err != nil {
-		return nil, fmt.Errorf("planning statement: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for rows.Next() {
-		var key, value string
-		if err := rows.Scan(&key, &value); err != nil {
-			return nil, fmt.Errorf("reading plan: %w", err)
-		}
-		var nodes []explainNode
-		if err := json.Unmarshal([]byte(value), &nodes); err != nil {
-			return nil, fmt.Errorf("parsing plan: %w", err)
-		}
-		for _, n := range nodes {
-			walkPlan(config, database, n, plan, seen)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating plan rows: %w", err)
+	plan := &pluginsdk.QueryPlan{Incomplete: read.unsure}
+	for _, ref := range read.found {
+		plan.ReferencedMRNs = append(plan.ReferencedMRNs, assetMRN(config, database, "Table", ref.schema, ref.table))
 	}
 	return plan, nil
-}
-
-// walkPlan adds every table the plan scans and marks it incomplete if it calls a table function Marmot has not vetted as side-effect and data free.
-func walkPlan(cfg *Config, database string, node explainNode, plan *pluginsdk.QueryPlan, seen map[tableRef]bool) {
-	if qualified, _ := node.ExtraInfo["Table"].(string); qualified != "" {
-		if ref, ok := parseTableRef(qualified); ok && !seen[ref] {
-			seen[ref] = true
-			plan.ReferencedMRNs = append(plan.ReferencedMRNs, assetMRN(cfg, database, "Table", ref.schema, ref.table))
-		}
-	} else if fn, _ := node.ExtraInfo["Function"].(string); fn != "" && !safeTableFunctions[fn] {
-		plan.Incomplete = true
-	}
-	for _, child := range node.Children {
-		walkPlan(cfg, database, child, plan, seen)
-	}
-}
-
-// parseTableRef splits a plan's "<database>.<schema>.<name>" into the schema and name discovery addresses the same table or view by; the database component is the file itself, which the MRN takes from the configured path instead.
-func parseTableRef(qualified string) (tableRef, bool) {
-	parts := strings.Split(qualified, ".")
-	if len(parts) < 2 {
-		return tableRef{}, false
-	}
-	return tableRef{schema: parts[len(parts)-2], table: parts[len(parts)-1]}, true
 }
 
 // ExecuteQuery runs the statement and streams rows back in chunks, the first carrying the column schema. The database/sql driver refuses to run a write against a connection opened with access_mode=read_only, so the read-only DSN is the hard boundary; the keyword and single-statement checks below only keep an obvious misuse from ever reaching the engine.
