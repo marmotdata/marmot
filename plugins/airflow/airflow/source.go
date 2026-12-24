@@ -162,7 +162,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		datasetAssets, datasetLineages, err := s.discoverDatasets(ctx, created)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover datasets (requires Airflow 2.4+)")
-			notRead = append(notRead, notListed("", "Dataset", "datasets"))
+			for _, assetType := range datasetTypes {
+				notRead = append(notRead, notListed("", assetType, "datasets"))
+			}
 		} else {
 			assets = append(assets, datasetAssets...)
 			lineages = append(lineages, datasetLineages...)
@@ -567,6 +569,9 @@ type datasetRef struct {
 	Owned bool
 	URI   string
 }
+
+// datasetTypes are the asset types parseDatasetURI gives a dataset, by the system its URI names.
+var datasetTypes = []string{"Dataset", "Bucket", "Topic", "Table", "Endpoint", "File"}
 
 // Name is the dataset's own name: the last level of its path.
 func (r datasetRef) Name() string { return r.Path[len(r.Path)-1] }

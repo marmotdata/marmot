@@ -212,6 +212,9 @@ func (d *discovery) discoverModel(ctx context.Context, m registeredModel) {
 		r, err = d.client.getRun(ctx, latest.RunID)
 		if err != nil {
 			log.Warn().Err(err).Str("model", m.Name).Str("run_id", latest.RunID).Msg("Failed to fetch the run behind the latest model version")
+			if d.config.IncludeDatasets {
+				d.notRead = append(d.notRead, pluginsdk.NotRead{Type: "Dataset", Reason: "The datasets of some models could not be read, as the run behind the latest version may have been deleted or may not be read."})
+			}
 		}
 	}
 

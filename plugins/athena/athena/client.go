@@ -2,6 +2,7 @@ package athena
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -391,7 +392,7 @@ func (s *Source) listWorkGroups(ctx context.Context) ([]athenatypes.WorkGroup, e
 	return out, nil
 }
 
-// listNamedQueries returns the saved queries of one workgroup. Athena has no
+// listNamedQueries returns the saved queries of one workgroup, and those it could read beside an error when it could not read them all. Athena has no
 // call that lists them across workgroups, so the caller iterates workgroups.
 func (s *Source) listNamedQueries(ctx context.Context, workGroup string) ([]athenatypes.NamedQuery, error) {
 	var ids []string
@@ -413,8 +414,8 @@ func (s *Source) listNamedQueries(ctx context.Context, workGroup string) ([]athe
 		}
 		token = resp.NextToken
 		if page == maxPages-1 {
-			log.Warn().Str("workgroup", workGroup).Int("pages", maxPages).
-				Msg("Stopped listing named queries at the page cap")
+			queries, err := s.fetchNamedQueries(ctx, ids)
+			return queries, errors.Join(err, fmt.Errorf("workgroup %s has more than %d pages of named queries", workGroup, maxPages))
 		}
 	}
 
@@ -429,6 +430,7 @@ const namedQueryBatchSize = 50
 // implement it, which is the case for some Athena-compatible endpoints.
 func (s *Source) fetchNamedQueries(ctx context.Context, ids []string) ([]athenatypes.NamedQuery, error) {
 	var out []athenatypes.NamedQuery
+	var unread error
 
 	for start := 0; start < len(ids); start += namedQueryBatchSize {
 		end := min(start+namedQueryBatchSize, len(ids))
@@ -440,26 +442,28 @@ func (s *Source) fetchNamedQueries(ctx context.Context, ids []string) ([]athenat
 		if err != nil {
 			log.Debug().Err(err).Msg("BatchGetNamedQuery unavailable, fetching saved queries one at a time")
 			one, oneErr := s.fetchNamedQueriesIndividually(ctx, batch)
-			if oneErr != nil {
-				return nil, oneErr
-			}
+			unread = errors.Join(unread, oneErr)
 			out = append(out, one...)
 			continue
 		}
 
 		out = append(out, resp.NamedQueries...)
+		for _, u := range resp.UnprocessedNamedQueryIds {
+			unread = errors.Join(unread, fmt.Errorf("named query %s: %s", deref(u.NamedQueryId), deref(u.ErrorMessage)))
+		}
 	}
 
-	return out, nil
+	return out, unread
 }
 
 func (s *Source) fetchNamedQueriesIndividually(ctx context.Context, ids []string) ([]athenatypes.NamedQuery, error) {
 	var out []athenatypes.NamedQuery
+	var unread error
 
 	for _, id := range ids {
 		resp, err := s.athena.GetNamedQuery(ctx, &athena.GetNamedQueryInput{NamedQueryId: &id})
 		if err != nil {
-			log.Warn().Err(err).Str("named_query_id", id).Msg("Failed to get saved query")
+			unread = errors.Join(unread, fmt.Errorf("getting named query %s: %w", id, err))
 			continue
 		}
 		if resp.NamedQuery == nil {
@@ -468,7 +472,7 @@ func (s *Source) fetchNamedQueriesIndividually(ctx context.Context, ids []string
 		out = append(out, *resp.NamedQuery)
 	}
 
-	return out, nil
+	return out, unread
 }
 
 // resourceTags reads the tags of a workgroup or data catalog. Athena answers

@@ -335,7 +335,6 @@ func (s *Source) discoverWorkGroups(ctx context.Context, tables *tableIndex) ([]
 		if err != nil {
 			log.Warn().Err(err).Str("workgroup", name).Msg("Failed to list saved queries")
 			s.notRead = append(s.notRead, notListed(s.workGroupMRN(name), typeSavedQuery, "saved queries of some workgroups"))
-			continue
 		}
 
 		for _, q := range queries {

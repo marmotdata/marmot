@@ -388,8 +388,7 @@ func (s *Source) listTables(ctx context.Context, owner string) ([]tableRow, erro
 		var t tableRow
 		if err := rows.Scan(&t.Owner, &t.Name, &t.Tablespace, &t.NumRows, &t.Blocks, &t.LastAnalyzed,
 			&t.Partitioned, &t.Temporary, &t.IOTType, &t.Compression); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan table row")
-			continue
+			return nil, fmt.Errorf("scanning table row: %w", err)
 		}
 		tables = append(tables, t)
 	}
@@ -451,8 +450,7 @@ func (s *Source) scanViews(ctx context.Context, query, owner string) ([]viewRow,
 		var textLength sql.NullInt64
 		var textVC, text sql.NullString
 		if err := rows.Scan(&v.Owner, &v.Name, &textLength, &textVC, &text); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan view row")
-			continue
+			return nil, fmt.Errorf("scanning view row: %w", err)
 		}
 		v.TextLength = textLength.Int64
 		// The LONG column holds the complete text; TEXT_VC is cut at 4000
@@ -515,8 +513,7 @@ func (s *Source) listMaterializedViews(ctx context.Context, owner string) ([]mvi
 		var mv mviewRow
 		var text sql.NullString
 		if err := rows.Scan(&mv.Owner, &mv.Name, &text, &mv.RefreshMode, &mv.RefreshMethod, &mv.BuildMode, &mv.LastRefresh, &mv.Staleness); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan materialized view row")
-			continue
+			return nil, fmt.Errorf("scanning materialized view row: %w", err)
 		}
 		mv.Query = text.String
 		mviews = append(mviews, mv)
@@ -744,8 +741,7 @@ func (s *Source) listProcedures(ctx context.Context, owner string) ([]procedureR
 		var p procedureRow
 		var status sql.NullString
 		if err := rows.Scan(&p.Owner, &p.Name, &p.Type, &status, &p.Created, &p.LastDDL); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan procedure row")
-			continue
+			return nil, fmt.Errorf("scanning procedure row: %w", err)
 		}
 		p.Status = status.String
 		procedures = append(procedures, p)
