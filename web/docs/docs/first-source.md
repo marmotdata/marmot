@@ -102,7 +102,7 @@ The host is `marketplace` because that's the service's name on the Docker Compos
   </Step>
   <Step title="Watch the first run">
 
-The first run starts by itself, because the pipeline answers queries. It takes a few seconds. To run it again later, select **Run now** on the pipeline's page. When the run finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
+The first run starts by itself. It takes a few seconds. To run it again later, select **Run now** on the pipeline's page. When the run finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
 
   </Step>
   <Step title="Find a table">

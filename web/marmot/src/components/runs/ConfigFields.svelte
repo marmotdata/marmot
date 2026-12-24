@@ -38,6 +38,8 @@
 		config: ConfigObject;
 		fieldErrors: Record<string, string>;
 		awsStatus?: AwsStatus | null;
+		// Where the secrets typed here go, said beside each when a link chose the address
+		sentTo?: string;
 		// Called after any edit, with the path of the field that changed
 		onedit: (path: string) => void;
 		// Whether a saved pipeline shows a top-level setting's default that nobody has chosen
@@ -50,6 +52,7 @@
 		config = $bindable(),
 		fieldErrors,
 		awsStatus,
+		sentTo = '',
 		onedit,
 		unchosen
 	}: Props = $props();
@@ -285,7 +288,9 @@
 		<mm-text-field
 			{type}
 			label={field.label}
-			help={field.description}
+			help={sentTo && type === 'password'
+				? m.pipelines_link_sent_to({ address: sentTo })
+				: field.description}
 			required={field.required}
 			optional={!field.required}
 			mono={type !== 'password'}

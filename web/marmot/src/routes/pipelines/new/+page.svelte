@@ -3,7 +3,7 @@
 	import '@marmotdata/elements/stepper.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { get } from 'svelte/store';
@@ -44,7 +44,7 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
-	import { dateLocale } from '#lib/utils/dateLocale.ts';
+	import { addressIn, freeName, readLink } from '#components/runs/link.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
 	const STEPS: Step[] = ['plugin', 'basics', 'configure', 'schedule'];
@@ -91,7 +91,17 @@
 	let installingId = $state('');
 	let installError = $state('');
 	let installForbidden = $state(false);
-	let name = $state('');
+	// The plugin's name until the person or a link gives another
+	let givenName = $state<string | null>(null);
+	let name = $derived(
+		givenName ??
+			(selectedPluginId
+				? freeName(
+						selectedPluginId,
+						existing.map((p) => p.name)
+					)
+				: '')
+	);
 	let nameError = $state('');
 	let description = $state('');
 	let owner = $state<Owner | null>(null);
@@ -112,6 +122,8 @@
 	let saving = $state(false);
 	let error = $state('');
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
+	// What the link to this page filled in, for the person to check
+	let filledIn = $state<string[]>([]);
 	// The last connection test, cleared whenever the settings change so it never describes other settings
 	let connectionTest = $state<ConnectionTestResult | null>(null);
 	let testError = $state('');
@@ -149,26 +161,6 @@
 		basics: m.pipelines_step_basic_info(),
 		configure: m.pipelines_step_configure(),
 		schedule: m.pipelines_step_schedule_filter()
-	});
-
-	// What the person will see once it exists, so the side column only says what is still to come
-	let firstRun = $derived.by(() => {
-		if (queryCapable && queryEnabled) return m.pipelines_first_run_now();
-		if (!scheduled) return m.pipelines_first_run_manual();
-		try {
-			const next = new Cron(cronExpression).nextRun();
-			return next
-				? next.toLocaleString(dateLocale(), {
-						weekday: 'short',
-						day: 'numeric',
-						month: 'short',
-						hour: '2-digit',
-						minute: '2-digit'
-					})
-				: m.pipelines_first_run_manual();
-		} catch {
-			return m.pipelines_first_run_manual();
-		}
 	});
 
 	async function fetchPlugins() {
@@ -271,6 +263,31 @@
 		ingestOnQuery = canQuery;
 
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
+		return true;
+	}
+
+	/** Lays what a link says over the plugin's defaults, and tells whether it said where the source is. */
+	function fillFrom(params: URLSearchParams): boolean {
+		const link = readLink(params, selectedPlugin?.config_spec ?? []);
+		if (link.refused.length > 0) {
+			const kept = new URL(page.url.href);
+			for (const key of link.refused) kept.searchParams.delete(key);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page's own address
+			replaceState(kept, page.state);
+		}
+		if (link.name)
+			givenName = freeName(
+				link.name,
+				existing.map((p) => p.name)
+			);
+		if (link.cron) {
+			cronExpression = link.cron;
+			scheduled = true;
+		}
+		if (link.filled.length === 0) return false;
+		config = { ...config, ...link.config };
+		detectSourceType(selectedPlugin?.config_spec, config);
+		filledIn = link.cron ? [...link.filled, m.pipelines_schedule_label()] : link.filled;
 		return true;
 	}
 
@@ -481,13 +498,18 @@
 			}
 			const created: { id?: string } = await res.json().catch(() => ({}));
 
-			// A source that answers queries is only useful once its tables are cataloged, so its first run starts straight away
-			if (created.id && queryCapable && queryEnabled) {
+			// A source is only useful once it is cataloged, so its first run starts straight away
+			if (created.id) {
 				const trigger = await fetchApi(
 					`/ingestion/schedules/${encodeURIComponent(created.id)}/trigger`,
 					{ method: 'POST' }
 				).catch(() => null);
-				if (trigger?.ok) toasts.success(m.pipelines_first_run_started({ name: name.trim() }));
+				if (trigger?.ok)
+					toasts.success(
+						(queryCapable && queryEnabled
+							? m.pipelines_first_run_started
+							: m.pipelines_first_run_running)({ name: name.trim() })
+					);
 			}
 
 			goto(created.id ? resolve('/runs/[id]', { id: created.id }) : resolve('/runs'));
@@ -507,13 +529,13 @@
 		// Links such as the gallery and the Query page's empty state can preselect a plugin or the querying filter
 		const params = page.url.searchParams;
 		if (params.get('query') === '1') queryOnly = true;
-		fetchExisting();
 		fetchTiers();
-		fetchPlugins().then(() => {
+		// The pipelines there are say which name is free
+		Promise.all([fetchPlugins(), fetchExisting()]).then(() => {
 			const preset = params.get('plugin');
 			if (preset && plugins.some((p) => p.id === preset)) {
 				choosePlugin(preset).then((ready) => {
-					if (ready) step = 'basics';
+					if (ready) step = fillFrom(new URLSearchParams(params.toString())) ? 'configure' : 'basics';
 				});
 			}
 		});
@@ -732,7 +754,7 @@
 							value={name}
 							data-field-path="name"
 							onmm-input={(e: CustomEvent<{ value: string }>) => {
-								name = e.detail.value;
+								givenName = e.detail.value;
 								gate.reset();
 								if (nameError && name.trim()) nameError = '';
 							}}
@@ -745,6 +767,13 @@
 					{#if queryCapable}
 						<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
 					{/if}
+					{#if filledIn.length > 0}
+						<mm-callout
+							tone="info"
+							compact
+							heading={m.pipelines_link_filled({ settings: formatList(filledIn) })}
+						></mm-callout>
+					{/if}
 					{@render tested()}
 					{#if selectedPlugin?.config_spec && selectedPlugin.config_spec.length > 0}
 						<ConfigFields
@@ -753,6 +782,7 @@
 							bind:config
 							{fieldErrors}
 							{awsStatus}
+							sentTo={filledIn.length > 0 ? addressIn(config) : ''}
 							onedit={onConfigEdit}
 						/>
 					{:else}
@@ -804,7 +834,9 @@
 			{#if step === 'schedule'}
 				<mm-heading level={2} variant="heading-sm">{m.pipelines_when_created()}</mm-heading>
 				<mm-description-list layout="stacked">
-					<mm-description term={m.pipelines_first_run()}>{firstRun}</mm-description>
+					<mm-description term={m.pipelines_first_run()}>
+						{m.pipelines_first_run_now()}
+					</mm-description>
 					{#if connectionTest?.succeeded}
 						<mm-description term={m.pipelines_tables_visible()}>
 							{formatNumber(connectionTest.tables)}

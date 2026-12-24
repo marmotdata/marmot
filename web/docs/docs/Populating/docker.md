@@ -58,7 +58,7 @@ On **Plugins**, select **Add plugin**, choose **Docker** and give the pipeline a
 </Step>
 <Step title="Enter the endpoint and run it">
 
-Under **Configure**, enter `tcp://docker-proxy:2375` as the **Docker endpoint**. Nothing else is needed. Continue to the end and select **Create pipeline**, then **Run now** on its row.
+Under **Configure**, enter `tcp://docker-proxy:2375` as the **Docker endpoint**. Nothing else is needed. Continue to the end and select **Create pipeline**. The first run starts by itself.
 
 </Step>
 <Step title="Look or ask">

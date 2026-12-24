@@ -20,9 +20,9 @@ The **Plugins** page creates and runs [pipelines](Pipelines.md) from a form, whi
 
 1. On **Plugins**, select **Add plugin**, or pick a plugin under **Add a source**.
 2. Under **Choose plugin**, search for your source, select it and select **Continue**.
-3. Under **Basic info**, enter a **Pipeline name**, such as `marketplace-postgres`, and select **Continue**.
+3. Under **Basic info**, keep the **Pipeline name** or enter your own, such as `marketplace-postgres`, and select **Continue**.
 4. Under **Configure**, fill in the connection details. **Test connection** lists what the plugin can see without changing the catalog. For a plugin marked **Supports querying**, turn on **Let agents and people query this source** if it should answer read-only queries. Select **Check and continue**.
-5. Under **Schedule and filters**, turn on **Run on a schedule** if it should run by itself, choose when the **First run** happens and select **Create pipeline**.
+5. Under **Schedule and filters**, turn on **Run on a schedule** if it should run again by itself and select **Create pipeline**. The first run starts straight away.
 
 The plugin chosen:
 
