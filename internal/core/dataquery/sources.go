@@ -379,10 +379,13 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
 var plainIdent = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
+// reservedIdents are words that tables are named by and that mean something else where a table is expected, in PostgreSQL, Trino, ClickHouse, SQLite or DuckDB. A bare user even reads as the person signed in.
+var reservedIdents = strings.Fields("all analyze and any array as asc authorization between binary both by case cast check collate collation column constraint create cross current_date current_user cube default delete desc distinct do else end escape except exists false fetch for foreign freeze from full grant group grouping having in index initially inner insert intersect into is join lateral leading left like limit localtime natural not null offset on only or order outer overlaps placing primary references returning right rollup select session_user set similar some symmetric table tablesample then to trailing transaction trigger true union unique unnest update user using values variadic verbose when where window with")
+
 // quoteIdent leaves plain lower-case identifiers bare and double-quotes
 // anything else, which is valid in both PostgreSQL and Trino.
 func quoteIdent(id string) string {
-	if plainIdent.MatchString(id) {
+	if plainIdent.MatchString(id) && !slices.Contains(reservedIdents, id) {
 		return id
 	}
 	return `"` + strings.ReplaceAll(id, `"`, `""`) + `"`
@@ -635,13 +638,16 @@ func (r *PostgresRepository) SourceActivity(ctx context.Context, sources []*Sour
 	return rows.Err()
 }
 
+// maxSourceTables bounds how many tables are listed at once.
+const maxSourceTables = 1000
+
 // ListSourceTables lists the catalogued tables a source can reach, busiest
 // first, each with a statement that previews it.
 func (s *service) ListSourceTables(ctx context.Context, principal auth.Principal, sourceName, search string, limit int) ([]SourceTable, error) {
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 {
 		limit = 25
 	}
-	return s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: limit})
+	return s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: min(limit, maxSourceTables)})
 }
 
 // AssetPreview is how to preview one catalogued table: the source to run it against and the statement in that source's dialect.

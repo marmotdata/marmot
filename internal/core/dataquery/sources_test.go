@@ -151,3 +151,8 @@ func TestEveryQueryablePluginHasALocator(t *testing.T) {
 		assert.True(t, ok, "plugin %s answers queries but has no preview locator", id)
 	}
 }
+
+func TestAReservedWordIsQuoted(t *testing.T) {
+	assert.Equal(t, `"user"`, quoteIdent("user"), "a bare user reads as the person signed in")
+	assert.Equal(t, `"order"`, quoteIdent("order"))
+}

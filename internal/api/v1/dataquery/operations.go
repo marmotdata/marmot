@@ -110,6 +110,9 @@ func (h *Handler) listSources(w http.ResponseWriter, r *http.Request) {
 // @Router   /api/v1/query/sources/{name}/tables [get]
 func (h *Handler) listSourceTables(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit > 100 {
+		limit = 0
+	}
 	principal, _ := common.PrincipalFromContext(r.Context())
 	tables, err := h.queryService.ListSourceTables(r.Context(), principal, r.PathValue("name"), r.URL.Query().Get("q"), limit)
 	if err != nil {
