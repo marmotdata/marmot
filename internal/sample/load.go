@@ -78,8 +78,12 @@ func (s *Sample) catalogue(ctx context.Context, r *record, password string) erro
 	if err != nil {
 		return err
 	}
-	job, err := s.Pipelines.CreateJobRun(ctx, &id, madeBy)
+	job, err := s.Pipelines.CreateJobRun(ctx, &id, "system")
 	if err != nil {
+		return err
+	}
+	r.Job = job.ID
+	if err := s.write(ctx, r); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, runWait)
@@ -204,6 +208,12 @@ func (l *loader) describe(ctx context.Context, c *catalog) error {
 		if err := l.own(ctx, a, t.Owners); err != nil {
 			return err
 		}
+		// What the table's own comment says is better than what the plugin makes up.
+		if about, _ := a.Metadata["comment"].(string); about != "" {
+			if _, err := l.Assets.Contribute(ctx, a.ID, "marmot", asset.RoleManual, asset.ContributionFields{Description: &about}, false); err != nil {
+				return err
+			}
+		}
 		for _, tag := range t.Tags {
 			if _, err := l.Assets.AddTag(ctx, a.ID, tag); err != nil {
 				return err
@@ -243,7 +253,7 @@ func (l *loader) describe(ctx context.Context, c *catalog) error {
 		}
 	}
 	for _, k := range c.Knowledge {
-		if err := l.know(ctx, k.Kind, k.Name, k.Description, k.Text, k.Fields, k.About); err != nil {
+		if err := l.know(ctx, k.Kind, k.Name, k.Description, k.Text, k.Fields, k.About, k.Owners); err != nil {
 			return fmt.Errorf("%s: %w", k.Name, err)
 		}
 	}
@@ -279,13 +289,16 @@ func (l *loader) feeds(ctx context.Context, from, to string) error {
 	return err
 }
 
-func (l *loader) know(ctx context.Context, kindID, name, description, text string, fields map[string]any, about []string) error {
+func (l *loader) know(ctx context.Context, kindID, name, description, text string, fields map[string]any, about, owners []string) error {
 	kind, ok := knowledge.KindByID(kindID)
 	if !ok {
 		return errors.New("there is no such kind of knowledge")
 	}
 	a, err := l.asset(ctx, kind.Type, knowledge.Provider, name, description)
 	if err != nil {
+		return err
+	}
+	if err := l.own(ctx, a, owners); err != nil {
 		return err
 	}
 	links := make([]knowledge.LinkInput, len(about))

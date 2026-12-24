@@ -66,6 +66,7 @@ type catalog struct {
 		Kind        string         `yaml:"kind"`
 		Name        string         `yaml:"name"`
 		Description string         `yaml:"description"`
+		Owners      []string       `yaml:"owners"`
 		About       []string       `yaml:"about"`
 		Fields      map[string]any `yaml:"fields"`
 		Text        string         `yaml:"text"`

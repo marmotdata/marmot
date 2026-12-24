@@ -136,13 +136,13 @@ func TestTheSampleCompanyIsNotCounted(t *testing.T) {
 		INSERT INTO lineage_events (event_id, event_time, event_type, event_data) VALUES ('00000000-0000-0000-0000-00000000000d', now(), 'DIRECT', '{}');
 		INSERT INTO lineage_edges (event_id, source_mrn, target_mrn, type) VALUES ('00000000-0000-0000-0000-00000000000d', 'mrn://asset/table/postgresql/a', 'mrn://asset/table/postgresql/b', 'DIRECT'), ('00000000-0000-0000-0000-00000000000d', 'mrn://asset/table/postgresql/a', 'mrn://asset/table/mysql/c', 'DIRECT');
 		INSERT INTO runs (id, pipeline_name, source_name, run_id) VALUES ('00000000-0000-0000-0000-00000000000a', 'cinemas', 'postgresql', 'r1'), ('00000000-0000-0000-0000-00000000000b', 'mine', 'postgresql', 'r2');
-		INSERT INTO ingestion_schedules (id, name, plugin_id, config, cron_expression) VALUES ('00000000-0000-0000-0000-00000000000c', 'cinemas', 'postgresql', '{}', '');
+		INSERT INTO ingestion_schedules (id, name, plugin_id, config, cron_expression) VALUES ('00000000-0000-0000-0000-00000000000c', 'cinemas', 'postgresql', '{"host": "sample"}', '');
 		INSERT INTO ingestion_job_runs (schedule_id, plugin_run_id, status, created_by) VALUES ('00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-00000000000a', 'succeeded', 'x')`)
 	require.NoError(t, err)
 	all := count()
 	assert.Equal(t, []int{3, 2, 2}, []int{all.AssetCount, all.LineageEdges, all.ConnectorCounts["postgresql"]}, "without a sample everything counts")
 
-	_, err = db.Exec(ctx, `INSERT INTO instance_settings (key, value) VALUES ('sample', '{"state": "loaded", "pipeline": "00000000-0000-0000-0000-00000000000c", "assets": ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"]}')`)
+	_, err = db.Exec(ctx, `INSERT INTO instance_settings (key, value) VALUES ('sample', '{"state": "loaded", "host": "sample", "pipeline": "00000000-0000-0000-0000-00000000000c", "assets": ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"]}')`)
 	require.NoError(t, err)
 	mine := count()
 	assert.Equal(t, []int{1, 1, 1}, []int{mine.AssetCount, mine.LineageEdges, mine.ConnectorCounts["postgresql"]})

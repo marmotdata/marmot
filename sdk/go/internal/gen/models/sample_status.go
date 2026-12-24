@@ -19,7 +19,7 @@ import (
 // swagger:model SampleStatus
 type SampleStatus struct {
 
-	// Failed is true when the last load did not work. It can be asked for again, and the reason is in Marmot's log.
+	// Failed is true when the last load or removal did not work or was cut short, whatever the state is, and nothing is under way. It can be asked for again, and the reason is in Marmot's log.
 	Failed bool `json:"failed,omitempty"`
 
 	// questions

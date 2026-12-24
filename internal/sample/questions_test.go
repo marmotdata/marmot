@@ -225,6 +225,7 @@ func TestCatalogNamesOnlyWhatThereIs(t *testing.T) {
 	}
 	for _, x := range c.Knowledge {
 		has(x.About, things)
+		has(x.Owners, teams)
 	}
 	require.NotContains(t, catalogYAML+schemaSQL+dataSQL, "—")
 	require.Empty(t, regexp.MustCompile(`[\w.]+@[\w.]+`).FindAllString(strings.ReplaceAll(catalogYAML+schemaSQL, "@example.org", ""), -1))

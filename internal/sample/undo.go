@@ -16,8 +16,8 @@ import (
 	"github.com/marmotdata/marmot/internal/core/team"
 )
 
-// stopWait is how long removal waits for a run of the sample's pipeline that is already writing.
-const stopWait = time.Minute
+// stopWait is how long removal waits for a run of the sample's pipeline that is already writing, which takes a fraction of a second. After it the run counts as dead: a Marmot that was stopped while it wrote.
+const stopWait = 10 * time.Second
 
 // undo takes out all that r says was made, and what using it left behind. Each step leaves alone what is no longer there, so it can be run again after it stopped half way.
 func (s *Sample) undo(ctx context.Context, r *record) error {
@@ -82,11 +82,9 @@ func (s *Sample) findLast(ctx context.Context, r *record) error {
 	return nil
 }
 
-// gather notes what the pipeline has run under and what it has written since the load, before any of it goes. Of a pipeline that someone has since pointed at a server of their own it only forgets the pipeline: that is theirs, and stays with what it found there.
+// gather notes what the pipeline has run under and what it has written since the load, before any of it goes. Of a pipeline that someone has since pointed at a server of their own it only takes the run that loaded the sample: the rest is theirs, and stays with what it found there.
 func (s *Sample) gather(ctx context.Context, r *record) error {
-	if !slices.Contains(r.Names, Source) {
-		r.Names = append(r.Names, Source)
-	}
+	theirs := false
 	if r.Pipeline != "" {
 		p, err := s.Pipelines.GetSchedule(ctx, r.Pipeline)
 		switch {
@@ -95,32 +93,46 @@ func (s *Sample) gather(ctx context.Context, r *record) error {
 		case err != nil:
 			return err
 		default:
-			if host, _ := p.Config["host"].(string); host != s.Server.Host {
+			host, _ := p.Config["host"].(string)
+			theirs = host != r.Host
+			if theirs {
 				r.Pipeline = ""
-				break
-			}
-			if err := s.Pipelines.StopScheduleRuns(ctx, p.ID, stopWait); err != nil {
-				return err
-			}
-			var names []string
-			if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(DISTINCT pipeline_name), '{}') FROM ingestion_job_runs WHERE schedule_id = $1 AND pipeline_name <> ''", p.ID).Scan(&names); err != nil {
-				return err
-			}
-			for _, name := range append(names, p.Name) {
-				if !slices.Contains(r.Names, name) {
-					r.Names = append(r.Names, name)
-				}
-			}
-			for _, name := range r.Names {
-				ids, err := s.Assets.AssetIDsByWriter(ctx, "run:"+name+"/*")
-				if err != nil {
+				if err := s.dropFirstRun(ctx, r.Job); err != nil {
 					return err
 				}
-				r.Assets = append(r.Assets, ids...)
+				break
 			}
-			slices.Sort(r.Assets)
-			r.Assets = slices.Compact(r.Assets)
+			if err := s.stopRuns(ctx, p.ID); err != nil {
+				return err
+			}
+			r.Names = append(r.Names, p.Name)
 		}
+	}
+	if !theirs {
+		r.Names = append(r.Names, Source)
+		var names, ids []string
+		// A run that was named otherwise, and a query, still know which pipeline they were of.
+		if err := s.DB.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM (SELECT u.pipeline_name AS n FROM runs u JOIN ingestion_job_runs j ON j.plugin_run_id = u.id WHERE j.schedule_id::text = $1
+			UNION SELECT source_name FROM data_queries WHERE source_id::text = $1) names WHERE n <> ''`, r.Pipeline).Scan(&names); err != nil {
+			return err
+		}
+		r.Names = append(r.Names, names...)
+		slices.Sort(r.Names)
+		r.Names = slices.Compact(r.Names)
+		for _, name := range r.Names {
+			ids, err := s.Assets.AssetIDsByWriter(ctx, "run:"+name+"/*")
+			if err != nil {
+				return err
+			}
+			r.Assets = append(r.Assets, ids...)
+		}
+		// An asset is made just before its writer is noted, so one that was made last may have none.
+		if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(id::text), '{}') FROM assets a WHERE created_at >= $1 AND NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = a.id) AND (starts_with(mrn, 'mrn://asset/table/postgresql/' || $2 || '.') OR starts_with(mrn, 'mrn://asset/view/postgresql/' || $2 || '.') OR mrn = 'mrn://asset/database/postgresql/' || $2)", r.LoadedAt.Add(-time.Minute), s.Server.database()).Scan(&ids); err != nil {
+			return err
+		}
+		r.Assets = append(r.Assets, ids...)
+		slices.Sort(r.Assets)
+		r.Assets = slices.Compact(r.Assets)
 	}
 	var mrns []string
 	if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(mrn), '{}') FROM assets WHERE id::text = ANY($1)", r.Assets).Scan(&mrns); err != nil {
@@ -128,6 +140,24 @@ func (s *Sample) gather(ctx context.Context, r *record) error {
 	}
 	r.MRNs = append(r.MRNs, mrns...)
 	return s.write(ctx, r)
+}
+
+// stopRuns stops the pipeline's runs, and ends those whose Marmot was stopped while they wrote.
+func (s *Sample) stopRuns(ctx context.Context, pipeline string) error {
+	err := s.Pipelines.StopScheduleRuns(ctx, pipeline, stopWait)
+	if !errors.Is(err, runs.ErrJobRunsStillWriting) {
+		return err
+	}
+	_, err = s.DB.Exec(ctx, "UPDATE runs SET status = 'failed', completed_at = now() WHERE status = 'running' AND id IN (SELECT plugin_run_id FROM ingestion_job_runs WHERE schedule_id::text = $1)", pipeline)
+	return err
+}
+
+func (s *Sample) dropFirstRun(ctx context.Context, job string) error {
+	if _, err := s.DB.Exec(ctx, "DELETE FROM runs WHERE id = (SELECT plugin_run_id FROM ingestion_job_runs WHERE id::text = $1)", job); err != nil {
+		return err
+	}
+	_, err := s.DB.Exec(ctx, "DELETE FROM ingestion_job_runs WHERE id::text = $1", job)
+	return err
 }
 
 func (s *Sample) dropPipeline(ctx context.Context, r *record) error {
@@ -167,6 +197,7 @@ func (s *Sample) sweep(ctx context.Context, r *record) error {
 		}{
 			{"DELETE FROM runs WHERE pipeline_name = ANY($1)", r.Names},
 			{"DELETE FROM data_queries WHERE source_name = ANY($1)", r.Names},
+			{"DELETE FROM data_queries WHERE referenced_mrns && $1", r.MRNs},
 			{"DELETE FROM data_query_stats_hourly WHERE source_name = ANY($1)", r.Names},
 			{"DELETE FROM data_query_access_requests WHERE source_name = ANY($1)", r.Names},
 			{"DELETE FROM data_query_table_stats_hourly WHERE mrn = ANY($1)", r.MRNs},
@@ -177,6 +208,7 @@ func (s *Sample) sweep(ctx context.Context, r *record) error {
 			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_mrn' = ANY($1)", r.MRNs},
 			{"DELETE FROM notifications WHERE data ->> 'asset_mrn' = ANY($1)", r.MRNs},
 			{"DELETE FROM notifications WHERE data ->> 'pipeline_name' = ANY($1)", r.Names},
+			{"DELETE FROM notifications WHERE data ->> 'team_id' = ANY($1) AND NOT EXISTS (SELECT 1 FROM teams WHERE id::text = data ->> 'team_id')", r.Teams},
 			{"DELETE FROM recent_views WHERE item_id = ANY($1)", things},
 			// Marmot counts a term out both when it is hidden and when its row goes, so it is counted in again first.
 			{"UPDATE summary_counts SET count = count + (SELECT count(*) FROM glossary_terms WHERE id::text = ANY($1) AND deleted_at IS NOT NULL) WHERE dimension = 'entity_type' AND key = 'glossary'", r.Terms},

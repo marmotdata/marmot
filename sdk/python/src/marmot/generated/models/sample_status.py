@@ -32,7 +32,7 @@ class SampleStatus(BaseModel):
 
     failed: StrictBool | None = Field(
         default=None,
-        description="Failed is true when the last load did not work. It can be asked for again, and the reason is in Marmot's log.",
+        description="Failed is true when the last load or removal did not work or was cut short, whatever the state is, and nothing is under way. It can be asked for again, and the reason is in Marmot's log.",
     )
     questions: list[SampleQuestion] | None = None
     source: StrictStr | None = None

@@ -52,12 +52,13 @@ knowledge:
   - kind: incident
     name: The power kept failing at Ambercombe
     description: Five days of power cuts at Ambercombe, and most people asked for their money back.
+    owners: [Box Office]
     about: [bookings, daily_takings]
     fields: {started_at: '{{power_from}}', resolved_at: '{{power_to}}', severity: sev3}
     text: |
       ## Summary
 
-      An old fuse box at Ambercombe took five days to replace, and until then the screens went dark in the middle of films. We offered everyone a refund. Most people took it, so Ambercombe gave back far more money than any other cinema.
+      An old fuse box at Ambercombe took five days to replace, from {{power_from}} to {{power_to}}, and until then the screens went dark in the middle of films. We offered everyone a refund. Most people took it, so Ambercombe gave back far more money than any other cinema.
 
       ## What we'll change
 
@@ -65,6 +66,7 @@ knowledge:
   - kind: policy
     name: Refunds
     description: When people get their money back.
+    owners: [Box Office]
     about: [bookings]
     text: |
       ## What the policy says

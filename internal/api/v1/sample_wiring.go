@@ -29,6 +29,7 @@ func newSample(cfg *config.Config, db *pgxpool.Pool, assets asset.Service, pages
 	password, err := crypto.ReadSecretFile(cfg.Sample.PasswordFile)
 	if err != nil {
 		log.Error().Err(err).Msg("The sample company is switched off, because sample.password_file cannot be read")
+		cfg.Sample.Enabled = false
 		return nil
 	}
 	deps := sample.Deps{

@@ -144,7 +144,7 @@ func GetOrCreateInstallID(ctx context.Context, db *pgxpool.Pool) (string, error)
 // The sample company says nothing about how Marmot is used, so its own things are not counted.
 const (
 	sampleAssets = "SELECT jsonb_array_elements_text(value -> 'assets') FROM instance_settings WHERE key = '" + sample.SettingKey + "'"
-	sampleRuns   = "SELECT j.plugin_run_id FROM ingestion_job_runs j JOIN instance_settings s ON s.value ->> 'pipeline' = j.schedule_id::text WHERE s.key = '" + sample.SettingKey + "' AND j.plugin_run_id IS NOT NULL"
+	sampleRuns   = "SELECT j.plugin_run_id FROM ingestion_job_runs j JOIN ingestion_schedules p ON p.id = j.schedule_id JOIN instance_settings s ON s.value ->> 'pipeline' = p.id::text AND s.value ->> 'host' = p.config ->> 'host' WHERE s.key = '" + sample.SettingKey + "' AND j.plugin_run_id IS NOT NULL"
 	sampleMRNs   = "SELECT mrn FROM assets WHERE id IN (" + sampleAssets + ")"
 )
 

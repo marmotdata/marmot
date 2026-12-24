@@ -19,13 +19,13 @@ import (
 type SampleTie struct {
 
 	// kind
-	// Enum: ["asset","term","pipeline","data_product","note","team"]
+	// Enum: ["asset","term","pipeline","data_product","note","team","asset_rule","saved_query","agent"]
 	Kind string `json:"kind,omitempty"`
 
 	// name
 	Name string `json:"name,omitempty"`
 
-	// Stays is false for a note written on one of the sample's own things, which goes with it. What stays only loses its link to the sample.
+	// Stays is false for one of the sample's own things that people have written on, or a note there, which goes with the sample. What stays only loses its link to it.
 	Stays bool `json:"stays,omitempty"`
 }
 
@@ -47,7 +47,7 @@ var sampleTieTypeKindPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["asset","term","pipeline","data_product","note","team"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["asset","term","pipeline","data_product","note","team","asset_rule","saved_query","agent"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -74,6 +74,15 @@ const (
 
 	// SampleTieKindTeam captures enum value "team"
 	SampleTieKindTeam string = "team"
+
+	// SampleTieKindAssetRule captures enum value "asset_rule"
+	SampleTieKindAssetRule string = "asset_rule"
+
+	// SampleTieKindSavedQuery captures enum value "saved_query"
+	SampleTieKindSavedQuery string = "saved_query"
+
+	// SampleTieKindAgent captures enum value "agent"
+	SampleTieKindAgent string = "agent"
 )
 
 // prop value enum

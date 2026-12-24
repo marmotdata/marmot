@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,6 +75,8 @@ type Deps struct {
 type Sample struct {
 	Deps
 	settings settings.Store
+	// retrying is true while Start waits to try again.
+	retrying atomic.Bool
 }
 
 func New(d Deps) *Sample {
@@ -85,19 +88,24 @@ type record struct {
 	State    State      `json:"state"`
 	LoadedBy string     `json:"loaded_by,omitempty"`
 	LoadedAt *time.Time `json:"loaded_at,omitempty"`
-	// Failed is set when loading failed. The state is then absent, or still loading when what it made could not be taken back either.
+	// Finished is when the database's clock said the load was done, so what was written on the sample since is someone else's.
+	Finished *time.Time `json:"finished,omitempty"`
+	// Host is the sample's server as the pipeline knows it. A pipeline that names another is no longer the sample's.
+	Host string `json:"host,omitempty"`
+	// Failed is set when the last load or removal failed. The state then says how far it came.
 	Failed    bool       `json:"failed,omitempty"`
 	RemovedBy string     `json:"removed_by,omitempty"`
 	RemovedAt *time.Time `json:"removed_at,omitempty"`
 
 	Pipeline string   `json:"pipeline,omitempty"`
+	Job      string   `json:"job,omitempty"`
 	Teams    []string `json:"teams,omitempty"`
 	Terms    []string `json:"terms,omitempty"`
 	// Assets are also what telemetry leaves out of its counts.
 	Assets []string `json:"assets,omitempty"`
 	Making *making  `json:"making,omitempty"`
 
-	// Names and MRNs are what the pipeline ran under and what the assets were called, kept from the moment a removal begins because the history left behind is only found by them.
+	// Names and MRNs are what the pipeline ran under and what the assets were called, kept from the moment a removal begins until its last look, because the history left behind is only found by them.
 	Names []string `json:"names,omitempty"`
 	MRNs  []string `json:"mrns,omitempty"`
 }
@@ -112,7 +120,7 @@ type making struct {
 // Status is the sample as the console shows it.
 type Status struct {
 	State State `json:"state"`
-	// Failed is true when the last load did not work. It can be asked for again, and the reason is in Marmot's log.
+	// Failed is true when the last load or removal did not work or was cut short, whatever the state is, and nothing is under way. It can be asked for again, and the reason is in Marmot's log.
 	Failed    bool       `json:"failed"`
 	Source    string     `json:"source"`
 	Questions []Question `json:"questions"`
@@ -125,6 +133,13 @@ func (s *Sample) Status(ctx context.Context) (*Status, error) {
 	r, err := s.read(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if s.retrying.Load() && r.State != Loaded && r.RemovedAt == nil {
+		r.State, r.Failed = Loading, false
+	} else if r.State == Loading || r.State == Removing {
+		if r.Failed, err = s.nobody(ctx); err != nil {
+			return nil, err
+		}
 	}
 	st := &Status{State: r.State, Failed: r.Failed, Source: Source, Questions: []Question{}, Ties: []Tie{}}
 	if r.State != Loaded {
@@ -141,6 +156,7 @@ func (s *Sample) Status(ctx context.Context) (*Status, error) {
 
 // Start loads the sample into a Marmot that has never had it and holds nothing yet, and finishes a removal or clears up a load that was cut short. It tries a few times, since the sample's Postgres and the plugin's download may come later than Marmot. It returns when it is done or ctx ends.
 func (s *Sample) Start(ctx context.Context) {
+	defer s.retrying.Store(false)
 	for wait := time.Second; ; wait *= 2 {
 		err := s.start(ctx)
 		switch {
@@ -154,6 +170,7 @@ func (s *Sample) Start(ctx context.Context) {
 			return
 		}
 		log.Warn().Err(err).Msg("The sample company is not as it should be yet; trying again")
+		s.retrying.Store(true)
 		select {
 		case <-ctx.Done():
 			return
@@ -175,6 +192,9 @@ func (s *Sample) start(ctx context.Context) error {
 		return err
 	}
 	if r.RemovedAt != nil {
+		if r.MRNs != nil {
+			go s.sweepLate(r)
+		}
 		// Its server may not have answered when the rest was removed.
 		return s.alone(ctx, func(pgx.Tx) error { return s.Server.Drop(ctx) })
 	}
@@ -209,7 +229,7 @@ func (s *Sample) Load(ctx context.Context, by string) error {
 			return err
 		}
 		now := time.Now().UTC()
-		r := &record{State: Loading, LoadedBy: by, LoadedAt: &now}
+		r := &record{State: Loading, LoadedBy: by, LoadedAt: &now, Host: s.Server.Host}
 		if err := s.write(ctx, r); err != nil {
 			return err
 		}
@@ -228,6 +248,9 @@ func (s *Sample) Load(ctx context.Context, by string) error {
 			return errors.Join(err, s.write(undo, after))
 		}
 		r.State = Loaded
+		if err := s.DB.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&r.Finished); err != nil {
+			return err
+		}
 		if err := s.write(ctx, r); err != nil {
 			return err
 		}
@@ -251,6 +274,14 @@ func (s *Sample) alone(ctx context.Context, fn func(pgx.Tx) error) error {
 		return ErrBusy
 	}
 	return fn(tx)
+}
+
+// nobody says whether the lock is free, which with a load or a removal on record means that it was cut short.
+func (s *Sample) nobody(ctx context.Context) (bool, error) {
+	var free bool
+	err := s.DB.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+		AND (classid::bigint << 32) | objid::bigint = $1)`, int64(lock)).Scan(&free)
+	return free, err
 }
 
 func (s *Sample) read(ctx context.Context) (*record, error) {

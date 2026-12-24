@@ -22,7 +22,7 @@ create table films (
 	minutes int not null,
 	released_on date not null
 );
-comment on table films is 'The films we have shown in the last six weeks';
+comment on table films is 'The films we showed in these six weeks';
 comment on column films.certificate is 'The youngest age the film is for. U is for everyone and PG means parents should decide';
 
 create table members (
@@ -41,7 +41,7 @@ create table screenings (
 	screen_id int not null references screens,
 	starts_at timestamp not null
 );
-comment on table screenings is 'One row each time a film was shown. It covers the last six weeks and ends yesterday';
+comment on table screenings is 'One row each time a film was shown. It covers six weeks';
 
 create table bookings (
 	booking_id int primary key,

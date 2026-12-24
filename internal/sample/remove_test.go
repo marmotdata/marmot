@@ -137,7 +137,7 @@ func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []Tie{
 		{Kind: "note", Name: "On your table"},
-		{Kind: "asset", Name: "our_table", Stays: true}, {Kind: "data_product", Name: "Our product", Stays: true}, {Kind: "term", Name: "Our term", Stays: true},
+		{Kind: "asset", Name: "our_table", Stays: true}, {Kind: "data_product", Name: "Our product", Stays: true}, {Kind: "saved_query", Name: "Our query", Stays: true}, {Kind: "term", Name: "Our term", Stays: true},
 	}, st.Ties)
 
 	words := []string{"%my cinemas%", "%ticket sold%", "%monday takings%", "%ambercombe%", "%" + s.Server.database() + "%"}
@@ -158,8 +158,11 @@ func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
 	database, role := exists(t, s.Server)
 	require.False(t, database || role)
 
-	// All that is left says who loaded it and who removed it.
 	r, err := s.read(ctx)
+	require.NoError(t, err)
+	s.sweepAgain(r, true)
+	// All that is left says who loaded it and who removed it.
+	r, err = s.read(ctx)
 	require.NoError(t, err)
 	require.NotNil(t, r.RemovedAt)
 	require.Equal(t, &record{State: Absent, LoadedBy: "admin", LoadedAt: r.LoadedAt, RemovedBy: "someone else", RemovedAt: r.RemovedAt}, r)
@@ -176,18 +179,20 @@ func TestLateTracesAreSwept(t *testing.T) {
 	s, _ := marmot(t)
 	empty := tables(t, s.DB)
 	require.NoError(t, s.Load(ctx, "admin"))
+	require.NoError(t, s.Remove(ctx, "admin"))
 	gone, err := s.read(ctx)
 	require.NoError(t, err)
-	require.NoError(t, s.gather(ctx, gone))
-	require.NoError(t, s.Remove(ctx, "admin"))
 	_, err = s.DB.Exec(ctx, "INSERT INTO data_query_stats_hourly (bucket, principal_type, principal_id, audit_subject, source_name, decision, status) VALUES (now(), 'user', 'x', 'x', $1, 'allowed', 'failed')", Source)
 	require.NoError(t, err)
-	s.sweepAgain(gone)
+	s.sweepAgain(gone, false)
 	require.Equal(t, empty, tables(t, s.DB))
+	still, err := s.read(ctx)
+	require.NoError(t, err)
+	require.Equal(t, gone, still, "so that a Marmot stopped before its last look can do it at the next start")
 
 	require.NoError(t, s.Load(ctx, "admin"))
 	runs := count(t, s.DB, "runs")
-	s.sweepAgain(gone)
+	s.sweepAgain(gone, true)
 	require.Equal(t, runs, count(t, s.DB, "runs"))
 }
 

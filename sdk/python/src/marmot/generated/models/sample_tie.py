@@ -30,7 +30,7 @@ class SampleTie(BaseModel):
     name: StrictStr | None = None
     stays: StrictBool | None = Field(
         default=None,
-        description="Stays is false for a note written on one of the sample's own things, which goes with it. What stays only loses its link to the sample.",
+        description="Stays is false for one of the sample's own things that people have written on, or a note there, which goes with the sample. What stays only loses its link to it.",
     )
     __properties: ClassVar[list[str]] = ["kind", "name", "stays"]
 
@@ -40,9 +40,21 @@ class SampleTie(BaseModel):
         if value is None:
             return value
 
-        if value not in set(["asset", "term", "pipeline", "data_product", "note", "team"]):
+        if value not in set(
+            [
+                "asset",
+                "term",
+                "pipeline",
+                "data_product",
+                "note",
+                "team",
+                "asset_rule",
+                "saved_query",
+                "agent",
+            ]
+        ):
             raise ValueError(
-                "must be one of enum values ('asset', 'term', 'pipeline', 'data_product', 'note', 'team')"
+                "must be one of enum values ('asset', 'term', 'pipeline', 'data_product', 'note', 'team', 'asset_rule', 'saved_query', 'agent')"
             )
         return value
 
