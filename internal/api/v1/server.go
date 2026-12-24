@@ -177,6 +177,8 @@ type Server struct {
 
 	// assistant answers people on the connected model; it calls the routes RegisterRoutes sets up
 	assistant *assistant.Service
+	// pages keeps the pages people make from its answers
+	pages *datapage.Service
 
 	// agents runs the agents people made, or is nil where they are switched off
 	agents *tasks.Service
@@ -885,12 +887,14 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 	if querySvc != nil {
 		pages, err := datapage.New(datapage.Deps{
-			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{},
+			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{}, Notifier: notificationSvc,
 			Classifier: sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))),
 		})
 		if err != nil {
 			log.Fatal().Err(err).Msg("Failed to set up pages")
 		}
+		pages.Start(context.Background())
+		server.pages = pages
 		server.handlers = append(server.handlers, pagesAPI.NewHandler(pages, server.assistant, userSvc, authSvc, config))
 	}
 	if serveHub != nil {
@@ -951,6 +955,9 @@ func (s *Server) Stop() {
 	}
 	if s.assistant != nil {
 		s.assistant.Stop()
+	}
+	if s.pages != nil {
+		s.pages.Stop()
 	}
 	// Before what they act through, so that a run under way ends as interrupted rather than as failed
 	if s.agents != nil {

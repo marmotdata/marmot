@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
@@ -97,6 +98,7 @@ type Deps struct {
 	Queries    Queries
 	Classifier sensitivity.Classifier
 	Reader     Reader
+	Notifier   Notifier
 }
 
 // Service makes, keeps and refreshes pages. Every method is scoped to the owner.
@@ -105,6 +107,7 @@ type Service struct {
 	seal      *sealer
 	deps      Deps
 	refreshes *ratelimit.Limiter
+	sweeper   *background.SingletonTask
 	now       func() time.Time
 }
 

@@ -103,6 +103,7 @@ type world struct {
 	db  *pgxpool.Pool
 	q   *fakeQueries
 	at  time.Time
+	in  *inbox
 	ana auth.Principal
 	ben auth.Principal
 }
@@ -113,13 +114,13 @@ func newWorld(t *testing.T) *world {
 	require.NoError(t, err)
 	enc, err := crypto.NewEncryptor(key)
 	require.NoError(t, err)
-	w := &world{db: pgtest.TempDB(t), at: time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)}
+	w := &world{db: pgtest.TempDB(t), at: time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC), in: &inbox{}}
 	w.q = &fakeQueries{
 		rows:    map[string][][]any{byDepot: {{"Leeds", int64(40)}, {"Hull", int64(2)}}, overall: {{int64(42)}}},
 		columns: map[string][]string{byDepot: {"depot", "parcels"}, overall: {"parcels"}},
 		fail:    map[string]error{},
 	}
-	w.Service, err = New(Deps{DB: w.db, Encryptor: enc, Queries: w.q, Classifier: fixedClass(sensitivity.Clean), Reader: digitReader{}})
+	w.Service, err = New(Deps{DB: w.db, Encryptor: enc, Queries: w.q, Classifier: fixedClass(sensitivity.Clean), Reader: digitReader{}, Notifier: w.in})
 	require.NoError(t, err)
 	w.now = func() time.Time { return w.at }
 	w.ana, w.ben = person(t, w.db, "ana"), person(t, w.db, "ben")

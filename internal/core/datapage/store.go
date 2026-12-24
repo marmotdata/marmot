@@ -381,9 +381,3 @@ func named(err error, doing string) error {
 	}
 	return fmt.Errorf("%s: %w", doing, err)
 }
-
-// How long an unused page lasts: archived after archiveAfter without being opened, and deleted purgeAfter later.
-const (
-	archiveAfter = 90 * 24 * time.Hour
-	purgeAfter   = 30 * 24 * time.Hour
-)
