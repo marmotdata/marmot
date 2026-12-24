@@ -771,7 +771,7 @@ func (tc *ToolContext) ownerList(ctx context.Context, assetID string) string {
 	}
 	owners, err := tc.teamService.ListAssetOwners(ctx, assetID)
 	if err != nil {
-		return ""
+		return "could not be read just now"
 	}
 	parts := make([]string, 0, len(owners))
 	for _, o := range owners {

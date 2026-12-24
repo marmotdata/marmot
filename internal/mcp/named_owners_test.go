@@ -29,3 +29,22 @@ func TestTheCardSaysWhoTheSourceNamesOnlyWhereNobodyWasMadeOwner(t *testing.T) {
 	assert.Contains(t, card, "\nOwners: Ana (user)")
 	assert.NotContains(t, card, "Named by the source", "a person's word stands")
 }
+
+type askedTeams struct {
+	namedTeams
+	asked *[]string
+}
+
+func (f askedTeams) OwnersNamed(_ context.Context, names []string) (map[string]Owner, error) {
+	*f.asked = names
+	return nil, nil
+}
+
+func TestABareHandleIsALoginOnlyWhereTheSourceIsGitHub(t *testing.T) {
+	for provider, want := range map[string][]string{"GitHub": {"@ana", "@acme/data"}, "PostgreSQL": {"@acme/data"}} {
+		var asked []string
+		a := &asset.Asset{ID: a1, Name: strPtr("orders"), Type: "Table", Providers: []string{provider}, Metadata: map[string]any{"owners": []any{"@ana", "@acme/data"}}}
+		(&ToolContext{teamService: askedTeams{asked: &asked}}).sourceOwners(context.Background(), a)
+		assert.Equal(t, want, asked, provider)
+	}
+}

@@ -31,7 +31,7 @@ type handle struct {
 	// login is a GitHub login, which is no Marmot username: two people may go by the same one.
 	login string
 	email string
-	// name is a team's or a person's, group a single sign-on group's and slug a team's as a host writes it.
+	// name is a team's or a person's, group a single sign-on group's and slug a team's as a host writes it, which only fits a team without a group of its own: the group says which organisation's team it is.
 	name, group, slug string
 }
 
@@ -47,22 +47,22 @@ func readHandle(name string) handle {
 	case strings.Contains(name, "@"):
 		return handle{email: name}
 	}
-	return handle{name: name, group: name, slug: mrn.Slug(name)}
+	return handle{name: name, group: name}
 }
 
-// OwnersNamed lists the active people and the teams a handle could stand for.
+// OwnersNamed lists the people and teams a handle could stand for, at most two of them. Someone who left counts, since the name may be theirs, and is nobody when alone.
 func (r *PostgresRepository) OwnersNamed(ctx context.Context, h handle) ([]*Owner, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT 'user', u.id::text, u.name, u.username, NULL::text, u.profile_picture
+		SELECT 'user', u.id::text, u.name, u.username, NULL::text, u.profile_picture, u.active
 		FROM users u
-		WHERE u.active AND (
-			$1 <> '' AND EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.provider = 'github' AND lower(i.provider_data->>'login') = $1)
+		WHERE $1 <> '' AND EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.provider = 'github' AND lower(i.provider_data->>'login') = $1)
 			OR $2 <> '' AND (lower(u.username) = $2 OR EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND lower(i.provider_email) = $2))
-			OR $3 <> '' AND (lower(u.username) = $3 OR lower(u.name) = $3))
+			OR $3 <> '' AND (lower(u.username) = $3 OR lower(u.name) = $3)
 		UNION ALL
-		SELECT 'team', t.id::text, t.name, NULL, NULL, NULL
+		SELECT 'team', t.id::text, t.name, NULL, NULL, NULL, true
 		FROM teams t
-		WHERE $5 <> '' AND trim(BOTH '-' FROM regexp_replace(lower(t.name), '[^[:alnum:]._]+', '-', 'g')) = $5
+		WHERE $3 <> '' AND translate(lower(t.name), '-_', '  ') = translate($3, '-_', '  ')
+			OR $5 <> '' AND trim(BOTH '-' FROM regexp_replace(lower(t.name), '[^[:alnum:]._]+', '-', 'g')) = $5 AND NOT EXISTS (SELECT 1 FROM sso_team_mappings m WHERE m.team_id = t.id)
 			OR $4 <> '' AND EXISTS (SELECT 1 FROM sso_team_mappings m WHERE m.team_id = t.id AND lower(m.sso_group_name) = $4)
 		LIMIT 2`, h.login, h.email, h.name, h.group, h.slug)
 	if err != nil {
@@ -70,12 +70,16 @@ func (r *PostgresRepository) OwnersNamed(ctx context.Context, h handle) ([]*Owne
 	}
 	defer rows.Close()
 	var out []*Owner
+	here := true
 	for rows.Next() {
-		o := &Owner{}
-		if err := rows.Scan(&o.Type, &o.ID, &o.Name, &o.Username, &o.Email, &o.ProfilePicture); err != nil {
+		o, active := &Owner{}, false
+		if err := rows.Scan(&o.Type, &o.ID, &o.Name, &o.Username, &o.Email, &o.ProfilePicture, &active); err != nil {
 			return nil, fmt.Errorf("reading a named owner: %w", err)
 		}
-		out = append(out, o)
+		out, here = append(out, o), here && active
+	}
+	if len(out) == 1 && !here {
+		return nil, rows.Err()
 	}
 	return out, rows.Err()
 }

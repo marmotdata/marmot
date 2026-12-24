@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -18,10 +19,18 @@ func (tc *ToolContext) sourceOwners(ctx context.Context, a *asset.Asset) string 
 	if err != nil || json.Unmarshal(raw, &names) != nil || len(names) == 0 {
 		return ""
 	}
+	names = slices.DeleteFunc(names, func(name string) bool { return oneLine(name) == "" })
+	if len(names) == 0 {
+		return ""
+	}
 	names = names[:min(len(names), maxSourceOwners)]
 	here := map[string]Owner{}
 	if tc.teamService != nil {
-		if found, err := tc.teamService.OwnersNamed(ctx, names); err == nil {
+		// A bare @name is a login where the source is GitHub, and elsewhere another site's or a chat handle.
+		known := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+			return strings.HasPrefix(strings.TrimSpace(name), "@") && !strings.Contains(name, "/") && !slices.Contains(a.Providers, "GitHub")
+		})
+		if found, err := tc.teamService.OwnersNamed(ctx, known); err == nil {
 			here = found
 		}
 	}
