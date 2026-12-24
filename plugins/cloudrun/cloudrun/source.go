@@ -67,7 +67,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "cloudrun",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Google Cloud Run",
 		Description:   "Discover services and jobs from Google Cloud Run",
@@ -207,6 +207,7 @@ func (s *Source) discoverServices(ctx context.Context, c *client, result *plugin
 		}
 		if err != nil {
 			log.Warn().Err(err).Str("parent", parent).Msg("Failed to list services")
+			result.NotRead = append(result.NotRead, notListed("", typeService, "services of some locations"))
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -216,6 +217,7 @@ func (s *Source) discoverServices(ctx context.Context, c *client, result *plugin
 
 		for _, location := range unreachable {
 			log.Warn().Str("location", location).Msg("Cloud Run could not reach this location, its services are missing from this run")
+			result.NotRead = append(result.NotRead, pluginsdk.NotRead{Type: typeService, Reason: "Cloud Run could not reach some locations, so their services were not read."})
 		}
 
 		for _, service := range services {
@@ -246,6 +248,7 @@ func (s *Source) discoverJobs(ctx context.Context, c *client, parents []string, 
 		jobs, err := c.listJobs(ctx, parent)
 		if err != nil {
 			log.Warn().Err(err).Str("parent", parent).Msg("Failed to list jobs")
+			result.NotRead = append(result.NotRead, notListed("", typeJob, "jobs of some locations"))
 			if firstErr == nil {
 				firstErr = err
 			}
