@@ -42,6 +42,8 @@ func (t token) is(low string) bool {
 func (t token) name() bool { return t.kind == wordToken || t.kind == quotedToken }
 
 var (
+	// psqlLine is a command to psql itself, such as \set.
+	psqlLine     = regexp.MustCompile(`(?m)^\\[a-z].*$`)
 	jinjaComment = regexp.MustCompile(`(?s)\{#.*?#\}`)
 	jinjaSet     = regexp.MustCompile(`(?s)\{%-?\s*set\s+\w+\s*=[^%]*%\}`)
 	// incremental is the part of a dbt model that a full run leaves out, so the model without it is one that is run.
@@ -58,6 +60,9 @@ var (
 func withoutTemplates(text string) string {
 	blank := func(mark string) func(string) string {
 		return func(s string) string { return mark + strings.Repeat("\n", strings.Count(s, "\n")) + " " }
+	}
+	if strings.Contains(text, `\`) {
+		text = psqlLine.ReplaceAllString(text, "")
 	}
 	if strings.Contains(text, "{") {
 		for _, r := range []*regexp.Regexp{jinjaComment, jinjaSet, incremental, jinjaConfig, optional} {
@@ -402,7 +407,7 @@ func (l *lexer) template() {
 	l.skipTo(end)
 }
 
-// split parts tokens into statements, at semicolons and at SQL Server's GO on a line of its own.
+// split parts tokens into statements, at semicolons and in SQL Server at GO on a line of its own and behind the short statements people leave without a semicolon.
 func split(toks []token, d Dialect) [][]token {
 	var out [][]token
 	from := 0
@@ -410,17 +415,27 @@ func split(toks []token, d Dialect) [][]token {
 		if to > from {
 			out = append(out, toks[from:to])
 		}
-		from = to + 1
 	}
 	for i, t := range toks {
-		alone := (i == 0 || toks[i-1].line < t.line) && (i+1 == len(toks) || toks[i+1].line > t.line)
-		if t.is(";") || d == SQLServer && t.is("go") && alone {
+		first := i == 0 || toks[i-1].line < t.line
+		if t.is(";") || d == SQLServer && t.is("go") && first && (i+1 == len(toks) || toks[i+1].line > t.line) {
 			cut(i)
+			from = i + 1
+			continue
+		}
+		if d == SQLServer && first && i > from && (short[toks[from].low] && begins[t.low] && toks[i-1].kind != opToken && !toks[i-1].is("for") || toks[from].is("use")) {
+			cut(i)
+			from = i
 		}
 	}
 	cut(len(toks))
 	return out
 }
+
+var (
+	short  = wordSet(`use declare set print drop truncate`)
+	begins = wordSet(`select with insert declare set use drop create truncate print if`)
+)
 
 // queryStart is where the query in a statement starts, or -1 when the statement is none. A query that fills a table or defines a view counts.
 func queryStart(toks []token) int {
@@ -434,6 +449,12 @@ func queryStart(toks []token) int {
 	switch toks[first].low {
 	case "select", "with":
 		return 0
+	case "copy":
+		// COPY (SELECT …) TO
+		if len(toks) > 2 && toks[1].is("(") {
+			return 1
+		}
+		return -1
 	case "create", "insert", "replace":
 	default:
 		return -1
@@ -458,7 +479,7 @@ func queryStart(toks []token) int {
 			}
 		case t.is(")"):
 			depth--
-		case depth == 0 && t.is("select"), depth == 0 && t.is("with") && i+2 < len(toks) && (toks[i+1].is("recursive") || toks[i+1].name() && (toks[i+2].is("as") || toks[i+2].is("(")) && !toks[i+1].is("schema")) && !toks[min(i+2, len(toks)-1)].is("no"):
+		case depth == 0 && t.is("select"), depth == 0 && t.is("with") && i+2 < len(toks) && (toks[i+1].is("recursive") || toks[i+1].name() && (toks[i+2].is("as") || toks[i+2].is("(")) && !toks[i+1].is("schema") && !toks[i+1].is("schemabinding")) && !toks[min(i+2, len(toks)-1)].is("no"):
 			return i
 		}
 	}

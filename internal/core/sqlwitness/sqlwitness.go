@@ -301,7 +301,7 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 	r.bind(q, nil, nil)
 	r.readQuery(q, false)
 	return Said{
-		Print:      fingerprint(toks),
+		Print:      fingerprint(toks[start:]),
 		Tables:     sortedKeys(r.tables),
 		Joins:      sortedValues(r.joins),
 		Conditions: sortedValues(r.conditions),
@@ -315,6 +315,8 @@ func (p *parser) ends(first token) bool {
 	switch {
 	case first.is("insert"):
 		return p.at().kind == endToken || p.see("on", "duplicate", "key") || p.see("on", "conflict") || p.see("returning")
+	case first.is("copy"):
+		return p.see("to")
 	case first.is("create"):
 		if !p.take("with", "no", "data") && !p.take("with", "data") {
 			p.take("with", "no", "schema", "binding")
@@ -328,16 +330,57 @@ type script struct {
 	steps int
 	// made are tables and views the text itself fills, which are not those of the catalogue.
 	made map[string]bool
-	// home are the databases or schemas it said to use.
-	home []string
+	// database and schema are those it said to use, or empty.
+	database, schema string
 }
 
+// means reports whether a name can be the table's, after what the script said to use. What the name itself says goes first.
 func (s *script) means(path []string, t *table) bool {
 	if s.made[strings.ToLower(strings.Join(path, "."))] {
 		return false
 	}
-	return len(s.home) == 0 || len(path) == len(t.path) || slices.ContainsFunc(s.home, func(h string) bool { return slices.Contains(t.path, h) }) ||
-		slices.ContainsFunc(path[:len(path)-1], func(p string) bool { return slices.Contains(s.home, strings.ToLower(p)) })
+	schema := s.schema == "" || len(path) > 1 || len(t.path) > 1 && t.path[len(t.path)-2] == s.schema
+	return schema && (s.database == "" || len(path) == len(t.path) || t.path[0] == s.database)
+}
+
+// uses reads what a script says to use from here on. A search_path of several schemas is taken for the first, as a table of another may be there too.
+func (s *script) uses(toks []token) {
+	is := func(i int, words ...string) bool {
+		return i < len(toks) && slices.ContainsFunc(words, toks[i].is)
+	}
+	var names []string
+	i := 1
+	for is(i, "local", "session", "search_path", "schema", "database", "catalog", "to", "=") {
+		i++
+	}
+	for ; i < len(toks) && len(names) < 2; i++ {
+		t := toks[i]
+		switch {
+		case t.kind == paramToken, t.name(), t.kind == stringToken:
+			if t.text != "$user" {
+				names = append(names, strings.ToLower(t.text))
+			}
+		case !t.is(".") && !t.is(","):
+			return
+		}
+		if len(names) == 1 && !is(i+1, ".") {
+			if names[0] == "" && is(i+1, ",") {
+				// "$user", public
+				names = nil
+				continue
+			}
+			break
+		}
+	}
+	switch {
+	case len(names) == 2:
+		s.database, s.schema = names[0], names[1]
+	case len(names) == 0:
+	case is(0, "set") || is(1, "schema"):
+		s.schema = names[0]
+	default:
+		s.database, s.schema = names[0], ""
+	}
 }
 
 func (s *script) after(toks []token, what outcome) {
@@ -345,26 +388,14 @@ func (s *script) after(toks []token, what outcome) {
 		return i < len(toks) && slices.ContainsFunc(words, toks[i].is)
 	}
 	switch {
-	case is(0, "use"), is(0, "set") && is(1, "search_path", "schema"):
-		s.home = nil
-		for _, t := range toks[1:] {
-			if t.kind == paramToken {
-				s.home = nil
-				return
-			}
-			if (t.name() || t.kind == stringToken) && !t.is("search_path") && !t.is("schema") && !t.is("database") && !t.is("catalog") && !t.is("to") && !t.is("role") && !t.is("warehouse") {
-				s.home = append(s.home, strings.ToLower(t.text))
-			}
-		}
-		if is(0, "use") && is(1, "role", "warehouse") {
-			s.home = nil
-		}
+	case is(0, "use") && !is(1, "role", "warehouse", "secondary"), is(0, "set") && (is(1, "search_path", "schema") || is(1, "local", "session") && is(2, "search_path", "schema")):
+		s.uses(toks)
 	case is(0, "create"):
 		for i := 1; i < min(len(toks), 8); i++ {
 			if !is(i, "table", "view") {
 				continue
 			}
-			if what == isOther && !is(1, "temp", "temporary") {
+			if what == isOther && !slices.ContainsFunc(toks[1:i], func(t token) bool { return t.is("temp") || t.is("temporary") }) {
 				return
 			}
 			for i++; is(i, "if", "not", "exists"); i++ {
@@ -375,7 +406,9 @@ func (s *script) after(toks []token, what outcome) {
 	default:
 		for i := range toks {
 			if is(i, "into") && !is(0, "insert") {
-				s.make(toks[i+1:])
+				for i++; is(i, "temp", "temporary", "unlogged", "table"); i++ {
+				}
+				s.make(toks[i:])
 				return
 			}
 		}

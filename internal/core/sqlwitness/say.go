@@ -22,6 +22,8 @@ var (
 const (
 	maxValue = 40
 	maxName  = 60
+	// maxTold is the most conditions told of one figure.
+	maxTold = 10
 )
 
 func (c *Column) yesNo() bool { return yesNoType.MatchString(c.Type) || isSwitch.MatchString(c.Name) }
@@ -53,6 +55,11 @@ func (c *Column) kept(e *expr) (string, bool) {
 }
 
 var flipped = map[string]string{"=": "=", "<>": "<>", "<": ">", "<=": ">=", ">": "<", ">=": "<="}
+
+// round reports whether a number has at most three digits that count, as 100, 3600, 1.25 and 0.001 have and a number of somebody seldom.
+func round(text string) bool {
+	return plainNumber.MatchString(text) && len(strings.Trim(strings.NewReplacer("-", "", ".", "").Replace(strings.TrimRight(text, "0")), "0")) <= 3
+}
 
 func isLiteral(e *expr) bool {
 	return e.kind == stringExpr || e.kind == numberExpr || e.kind == wordExpr || e.kind == castExpr && isLiteral(e.args[0])
@@ -100,7 +107,9 @@ func (r *selectionReader) condition(e *expr) (Condition, hit, bool) {
 		return Condition{}, hit{}, false
 	}
 	// Text of any length is what it was, and any other type may change the value
-	if on.kind == castExpr && plainText[on.text] && !slices.ContainsFunc(values, func(v *expr) bool { return v.kind != stringExpr }) {
+	if on.kind == castExpr && plainText[on.text] && !slices.ContainsFunc(values, func(v *expr) bool {
+		return v.kind != stringExpr && (v.kind != castExpr || !plainText[v.text] || v.args[0].kind != stringExpr)
+	}) {
 		on = on.args[0]
 	}
 	if on.kind != columnExpr {
@@ -142,10 +151,25 @@ var (
 	now = wordSet(`current_date current_timestamp localtimestamp sysdate systimestamp now getdate getutcdate sysdatetime sysutcdatetime curdate utc_date utc_timestamp today to_date to_timestamp date timestamp str_to_date parse_date from_unixtime datefromparts date_from_parts make_date from_iso8601_date date_trunc dateadd date_add date_sub`)
 )
 
+// repeating are parts of a date that come again, so that a condition on one keeps to no period.
+var repeating = wordSet(`hour minute second dayofweek dayofmonth dayofyear weekday day_name dayname day dow isodow dw doy dy hh mi ss dd d`)
+
+// ofDay reports whether a function takes such a part of a date.
+func ofDay(e *expr) bool {
+	if slices.Contains([]string{"extract", "date_part", "datepart", "datename"}, e.text) && len(e.args) > 0 {
+		return repeating[strings.ToLower(e.args[0].text)]
+	}
+	return repeating[e.text]
+}
+
 // dated is the column of days under the functions that make a period of it.
 func (r *selectionReader) dated(e *expr) (h hit, changed, ok bool) {
 	for depth := 0; depth < maxDepth; depth++ {
 		switch {
+		case e.kind == castExpr && strings.HasPrefix(e.text, "time") && !strings.HasPrefix(e.text, "timestamp") && e.text != "time zone":
+			return hit{}, false, false
+		case e.kind == callExpr && ofDay(e):
+			return hit{}, false, false
 		case e.kind == castExpr:
 			changed = changed || strings.Contains(e.text, "date") || strings.Contains(e.text, "time")
 			e = e.args[0]
@@ -211,7 +235,7 @@ func (r *selectionReader) day(e *expr, o *on) bool {
 		h = r.resolve(r.s, on.path)
 		ok = h.state == found && h.column != nil && h.column.Type == "" && !h.column.Held
 	}
-	if !ok || slices.ContainsFunc(against, func(a *expr) bool { return !constant(a) }) || h.above {
+	if !ok || slices.ContainsFunc(against, func(a *expr) bool { return !constant(a) }) || h.above || h.chosen {
 		return false
 	}
 	inJoin := o != nil && (o.outer || h.at.nullable)
@@ -301,22 +325,8 @@ func (r *selectionReader) figure(e *expr, name string) (Figure, bool) {
 	f.Expression = w.b.String()
 	f.Tables = basis.tables
 	f.More = basis.more || basis.cut || basis.strange
-	f.text = name + " = " + f.Expression + " over " + strings.Join(basis.said, ", ")
-	var where, periods []string
-	for _, k := range sortedKeys(basis.where) {
-		f.Where = append(f.Where, basis.where[k])
-		where = append(where, k)
-	}
-	for _, k := range sortedKeys(basis.days) {
-		f.Periods = append(f.Periods, basis.days[k])
-		periods = append(periods, k)
-	}
-	if len(where) > 0 {
-		f.text += " where " + strings.Join(where, " and ")
-	}
-	if len(periods) > 0 {
-		f.text += " in a period of " + strings.Join(periods, ", ")
-	}
+	f.Where, f.Periods = basis.conditions, basis.periods
+	f.text = name + " = " + f.Expression + basis.text
 	if f.More {
 		f.text += " and more"
 	}
@@ -330,6 +340,10 @@ type basis struct {
 	days         map[string]Day
 	// more is set for a condition that is not told, cut for a query in FROM that gives other rows than its tables have and strange for a relation the catalogue does not know.
 	more, cut, strange bool
+	// conditions, periods and text are the same for all figures of a selection.
+	conditions []Condition
+	periods    []Day
+	text       string
 	// twice is set when a table is read in two roles.
 	twice bool
 }
@@ -390,7 +404,29 @@ func (r *selectionReader) gather() basis {
 	b.twice = b.twice || len(b.tables) < all
 	slices.Sort(b.said)
 	b.said = slices.Compact(b.said)
+	b.finish()
 	return b
+}
+
+// finish puts what was gathered in order. Of more than maxTold conditions the rest goes untold.
+func (b *basis) finish() {
+	b.text = " over " + strings.Join(b.said, ", ")
+	where, periods := sortedKeys(b.where), sortedKeys(b.days)
+	if len(where) > maxTold {
+		where, b.more = where[:maxTold], true
+	}
+	for _, k := range where {
+		b.conditions = append(b.conditions, b.where[k])
+	}
+	for _, k := range periods {
+		b.periods = append(b.periods, b.days[k])
+	}
+	if len(where) > 0 {
+		b.text += " where " + strings.Join(where, " and ")
+	}
+	if len(periods) > 0 {
+		b.text += " in a period of " + strings.Join(periods, ", ")
+	}
 }
 
 // writer writes an expression with the tables' own names. It fails on what cannot be said, on a value that may not be kept and past maxSaid.
@@ -423,7 +459,7 @@ func (w *writer) part(e *expr, above int, which numbers) {
 	case unitsOnly:
 		ok = ok || e.text == "1" || e.text == "-1"
 	case anyFactor:
-		ok = plainNumber.MatchString(e.text)
+		ok = round(e.text)
 	}
 	w.failed = w.failed || !ok
 	w.write(e.text)
@@ -496,7 +532,7 @@ func (w *writer) expr(e *expr, above int) {
 		w.write(e.text)
 	case spanExpr:
 		w.failed = w.failed || len(e.args) > 0 || !plainSpan.MatchString(e.text)
-		w.write("INTERVAL " + e.text)
+		w.write("INTERVAL '" + e.text + "'")
 	case castExpr:
 		w.write("CAST(")
 		w.expr(e.args[0], 0)
@@ -505,6 +541,7 @@ func (w *writer) expr(e *expr, above int) {
 		base, _, _ = strings.Cut(base, " with")
 		w.failed = w.failed || !knownTypes[strings.TrimSuffix(strings.Fields(base + " x")[0], "[]")] || !plainType.MatchString(e.text)
 	case unaryExpr:
+		w.failed = w.failed || e.args[0].kind == unaryExpr
 		w.write(e.text)
 		w.expr(e.args[0], 8)
 	case callExpr:
@@ -526,7 +563,7 @@ func (w *writer) expr(e *expr, above int) {
 			w.compared(e.args[0], strings.ToUpper(e.text), e.args[1:])
 		case strings.Contains("+-*/%", e.text):
 			which := unitsOnly
-			if own == 7 {
+			if own == 7 && e.text != "%" && !constant(e) {
 				which = anyFactor
 			}
 			w.part(e.args[0], own, which)
@@ -586,7 +623,11 @@ func (w *writer) call(e *expr) {
 		w.failed = true
 		return
 	}
-	w.write(strings.ToUpper(e.text) + "(")
+	w.write(strings.ToUpper(e.text))
+	if noBrackets[e.text] && len(e.args) == 0 {
+		return
+	}
+	w.write("(")
 	if e.distinct {
 		w.write("DISTINCT ")
 	}
@@ -607,7 +648,7 @@ func (w *writer) call(e *expr) {
 		}
 		which := noughtOnly
 		switch {
-		case roundings[e.text], constant(e) && unitFunctions[e.text]:
+		case roundings[e.text] && !constant(e), len(e.within) > 0, constant(e) && unitFunctions[e.text]:
 			which = anyFactor
 		case constant(e), i > 0 && (e.text == "if" || e.text == "iff" || e.text == "iif"):
 			which = unitsOnly

@@ -47,24 +47,34 @@ type selectionReader struct {
 
 // readQuery reads a query and those in it. apart is set for one that rows must not be in, whose conditions say what the table's rows are not.
 func (r *reader) readQuery(q *query, apart bool) {
-	for _, c := range q.ctes {
-		r.readQuery(c.query, apart)
-	}
+	r.step()
 	for _, s := range q.arms {
 		r.readSelection(s, apart, "")
+	}
+	r.readNamed(q, apart)
+}
+
+// readNamed reads the queries given by WITH, those last that others may use. One that is only used for the rows it lacks, or not at all, is of rows that are not wanted.
+func (r *reader) readNamed(q *query, apart bool) {
+	for _, c := range slices.Backward(q.ctes) {
+		r.readQuery(c.query, apart || !c.query.wanted)
 	}
 }
 
 func (r *reader) readSelection(s *selection, apart bool, name string) {
 	r.step()
 	apart = apart || s.unwanted
+	sr := r.look(s)
 	for _, rel := range s.relations {
-		// One that WITH gave was read there
-		if rel.query != nil && len(rel.path) == 0 {
-			r.readQuery(rel.query, apart)
+		switch unwanted := apart || sr.gone[rel]; {
+		case rel.query == nil:
+		case len(rel.path) > 0:
+			// One that WITH gave is read there
+			rel.query.wanted = rel.query.wanted || !unwanted
+		default:
+			r.readQuery(rel.query, unwanted)
 		}
 	}
-	sr := r.look(s)
 	for _, t := range sr.order {
 		// What a column must be in is narrowed for each row around it, so its own columns are not all that tie the two
 		t.more = t.more || s.within && slices.ContainsFunc([]*relation{t.a, t.b}, func(rel *relation) bool { return s.outer != nil && slices.Contains(s.outer.relations, rel) })
@@ -101,6 +111,7 @@ func (r *reader) readSelection(s *selection, apart bool, name string) {
 			for _, inner := range it.e.query.arms {
 				r.readInner(it.e.query, inner, apart, it.written)
 			}
+			r.readNamed(it.e.query, apart)
 		} else if !it.star {
 			r.readInside(it.e, apart)
 		}
@@ -128,9 +139,6 @@ func stars(s *selection) int {
 }
 
 func (r *reader) readInner(q *query, s *selection, apart bool, name string) {
-	for _, c := range q.ctes {
-		r.readQuery(c.query, apart)
-	}
 	if len(q.arms) > 1 {
 		name = ""
 	}
@@ -143,7 +151,7 @@ func (r *reader) readInside(e *expr, apart bool) {
 		return
 	}
 	r.step()
-	if e.kind == notExpr || e.kind == inExpr && e.negated || e.kind == binaryExpr && e.text == "<>" {
+	if e.kind == notExpr || e.kind == inExpr && e.negated || e.kind == binaryExpr && (e.text == "<>" || slices.ContainsFunc(e.args, func(a *expr) bool { return a.kind == wordExpr && a.text == "FALSE" })) {
 		apart = true
 	}
 	if e.query != nil {
@@ -421,10 +429,19 @@ func (r *selectionReader) meet(e *expr, o *on) {
 		r.more = true
 		return
 	}
+	if e.kind == isExpr && e.text == "NULL" && !e.negated && e.args[0].kind == columnExpr && o == nil {
+		// LEFT JOIN … WHERE id IS NULL looks for rows without a match
+		h := r.resolve(r.s, e.args[0].path)
+		if h.state == found && !h.above && h.at.nullable && (h.column == nil || !removal(h.column.Name)) {
+			r.gone[h.at] = true
+			r.untold(e, o)
+			return
+		}
+	}
 	if r.day(e, o) {
 		return
 	}
-	if c, h, ok := r.condition(e); ok && !h.above && r.keeps(c, h, o) {
+	if c, h, ok := r.condition(e); ok && !h.above && !h.chosen && r.keeps(c, h, o) {
 		return
 	}
 	r.untold(e, o)
@@ -484,11 +501,7 @@ func (r *selectionReader) keeps(c Condition, h hit, o *on) bool {
 	if h.nullable {
 		switch c.Op {
 		case "IS NULL":
-			if !h.at.nullable {
-				return false
-			}
-			if !removal(c.Column) {
-				r.gone[h.at] = true
+			if !h.at.nullable || !removal(c.Column) {
 				return false
 			}
 		case "IS NOT NULL", "IS NOT TRUE", "IS NOT FALSE":

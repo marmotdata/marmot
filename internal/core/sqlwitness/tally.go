@@ -2,6 +2,7 @@ package sqlwitness
 
 import (
 	"cmp"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"time"
@@ -17,7 +18,7 @@ const (
 
 // Bar is how much must agree before something counts as said.
 type Bar struct {
-	// Statements is the fewest different statements that say it, and Writers the fewest who wrote one of them that no other of the writers did.
+	// Statements is the fewest different statements that say it, and Writers the fewest who wrote one of them.
 	Statements, Writers int
 	// Share is the least part of the statements which read a table that must have a condition or a period of it.
 	Share float64
@@ -29,7 +30,7 @@ var DefaultBar = Bar{Statements: 3, Writers: 2, Share: 0.2}
 // Witnesses is something said with how many say it.
 type Witnesses[T any] struct {
 	Said T
-	// Statements are the different ones that say it, not counting those that differ in values alone, and Writers how many have one of their own among them: whoever only runs what another wrote is no second opinion.
+	// Statements are the different ones that say it, not counting those that differ in values alone, and Writers how many wrote one of them, which is whoever it was first seen of: to run what another wrote is no second opinion.
 	Statements, Writers int
 	// Of is how many different statements read the table at all, for a join the one of its two that fewer read.
 	Of int
@@ -48,12 +49,18 @@ type Agreed struct {
 
 type count[T any] struct {
 	said T
-	// prints are the statements by writer.
-	prints      map[string]map[uint64]bool
+	// prints are the statements, each with who wrote it.
+	prints      map[uint64]author
 	first, last time.Time
 	places      []Place
 	// choice is what the statement may ask with another value, see varied.
 	choice string
+}
+
+// author is who a statement was first seen of, and when. Whoever ran it later did not write it.
+type author struct {
+	name string
+	at   time.Time
 }
 
 type choice struct {
@@ -69,12 +76,12 @@ type Tally struct {
 	figures    map[string]*count[Figure]
 	reads      map[string]map[uint64]bool
 	// asked is the value that a statement asks for in one place, and varied those places where it asks for another at times, as behind a drop-down. That one was picked and says nothing of the table.
-	asked  map[choice]string
+	asked  map[choice]uint64
 	varied map[choice]bool
 }
 
 func NewTally() *Tally {
-	return &Tally{joins: map[string]*count[Join]{}, conditions: map[string]*count[Condition]{}, days: map[string]*count[Day]{}, figures: map[string]*count[Figure]{}, reads: map[string]map[uint64]bool{}, asked: map[choice]string{}, varied: map[choice]bool{}}
+	return &Tally{joins: map[string]*count[Join]{}, conditions: map[string]*count[Condition]{}, days: map[string]*count[Day]{}, figures: map[string]*count[Figure]{}, reads: map[string]map[uint64]bool{}, asked: map[choice]uint64{}, varied: map[choice]bool{}}
 }
 
 // Add counts what a text says.
@@ -87,16 +94,27 @@ func (t *Tally) Add(r Reading) {
 			mark(t.reads[id], s.Print)
 		}
 		for _, j := range s.Joins {
-			see(t, t.joins, j.String(), "", j, s)
+			see(t.joins, j.String(), "", j, s)
+		}
+		// All that one statement says of a column at once is one choice
+		asks := map[string]string{}
+		for _, c := range s.Conditions {
+			asks[c.Table+" "+c.Column] += c.String() + "\n"
 		}
 		for _, c := range s.Conditions {
-			see(t, t.conditions, c.Table+" "+c.String(), c.Table+" "+c.Column, c, s)
+			of := c.Table + " " + c.Column
+			t.choose(s.Print, of, asks[of])
+			see(t.conditions, c.Table+" "+c.String(), of, c, s)
 		}
 		for _, d := range s.Days {
-			see(t, t.days, d.Table+" "+d.String(), "", d, s)
+			see(t.days, d.Table+" "+d.String(), "", d, s)
 		}
 		for _, f := range s.Figures {
-			see(t, t.figures, strings.Join(f.Tables, " ")+" "+f.String(), f.Name, f, s)
+			asks["= "+f.Name] += f.String() + "\n"
+		}
+		for _, f := range s.Figures {
+			t.choose(s.Print, "= "+f.Name, asks["= "+f.Name])
+			see(t.figures, strings.Join(f.Tables, " ")+" "+f.String(), "= "+f.Name, f, s)
 		}
 	}
 }
@@ -107,27 +125,31 @@ func mark(set map[uint64]bool, v uint64) {
 	}
 }
 
-func see[T any](t *Tally, all map[string]*count[T], key, of string, said T, s Said) {
-	if at := (choice{s.Print, of}); of != "" {
-		if before, ok := t.asked[at]; ok && before != key {
-			t.varied[at] = true
-		} else if len(t.asked) < maxCounted {
-			t.asked[at] = key
-		}
+// choose notes what a statement asks for in one place, by a hash since it can be long.
+func (t *Tally) choose(print uint64, of, asked string) {
+	h := fnv.New64a()
+	h.Write([]byte(asked))
+	at := choice{print, of}
+	if before, ok := t.asked[at]; ok && before != h.Sum64() {
+		t.varied[at] = true
+	} else if len(t.asked) < maxPrints {
+		t.asked[at] = h.Sum64()
 	}
+}
+
+func see[T any](all map[string]*count[T], key, of string, said T, s Said) {
 	c := all[key]
 	if c == nil {
 		if len(all) >= maxCounted {
 			return
 		}
-		c = &count[T]{said: said, prints: map[string]map[uint64]bool{}, choice: of}
+		c = &count[T]{said: said, prints: map[uint64]author{}, choice: of}
 		all[key] = c
 	}
-	writer := strings.ToLower(strings.TrimSpace(s.Writer))
-	if c.prints[writer] == nil {
-		c.prints[writer] = map[uint64]bool{}
+	by, known := c.prints[s.Print]
+	if !known && len(c.prints) < maxPrints || known && !s.At.IsZero() && (by.at.IsZero() || s.At.Before(by.at)) {
+		c.prints[s.Print] = author{strings.ToLower(strings.TrimSpace(s.Writer)), s.At}
 	}
-	mark(c.prints[writer], s.Print)
 	if !s.At.IsZero() {
 		if c.first.IsZero() || s.At.Before(c.first) {
 			c.first = s.At
@@ -144,23 +166,19 @@ func see[T any](t *Tally, all map[string]*count[T], key, of string, said T, s Sa
 	c.places = c.places[:min(len(c.places), maxPlaces)]
 }
 
-// counted is how many different statements say a thing and how many writers have one of their own among them, those who wrote most first.
+// counted is how many different statements say a thing and how many people or tools wrote them. One that nobody is known to have written counts for nobody.
 func counted[T any](t *Tally, c *count[T]) (statements, writers int) {
-	by := sortedKeys(c.prints)
-	slices.SortStableFunc(by, func(a, b string) int { return cmp.Compare(len(c.prints[b]), len(c.prints[a])) })
-	seen := map[uint64]bool{}
-	for _, w := range by {
-		own := false
-		for p := range c.prints[w] {
-			if !seen[p] && (c.choice == "" || !t.varied[choice{p, c.choice}]) {
-				seen[p], own = true, true
-			}
+	names := map[string]bool{}
+	for p, by := range c.prints {
+		if c.choice != "" && t.varied[choice{p, c.choice}] {
+			continue
 		}
-		if own {
-			writers++
+		statements++
+		if by.name != "" {
+			names[by.name] = true
 		}
 	}
-	return len(seen), writers
+	return statements, len(names)
 }
 
 func agreed[T any](t *Tally, all map[string]*count[T], b Bar, share bool, of func(T) int) []Witnesses[T] {

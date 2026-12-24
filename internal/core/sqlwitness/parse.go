@@ -21,9 +21,9 @@ var (
 	// reserved are words that are no name on their own and no alias.
 	reserved = wordSet(`select from where group order having limit offset fetch union intersect except minus window qualify on using join inner left right full outer cross natural straight_join
 		and or not in is like ilike rlike regexp similar between when then else end case as by distinct all any some exists with into values set null true false asc desc for option top
-		pivot unpivot match_recognize tablesample connect start prewhere final settings returning lateral apply asof semi anti sample use force ignore collate escape interval`)
+		pivot unpivot match_recognize tablesample returning lateral apply asof semi anti sample use force ignore collate escape interval`)
 	// callable are reserved words that are functions with a bracket after them.
-	callable = wordSet(`left right values any some all interval`)
+	callable = wordSet(`left right values any some all interval offset`)
 	// noBrackets are functions without brackets.
 	noBrackets = wordSet(`current_date current_time current_timestamp localtime localtimestamp sysdate systimestamp session_user current_user`)
 	units      = wordSet(`year years quarter quarters month months week weeks day days hour hours minute minutes second seconds millisecond milliseconds microsecond microseconds
@@ -100,6 +100,8 @@ type query struct {
 
 	memo map[string]hit
 	busy map[string]bool
+	// wanted is set once something reads the query for the rows it has, not for those it lacks.
+	wanted bool
 }
 
 type cte struct {
@@ -122,6 +124,8 @@ type item struct {
 
 type selection struct {
 	distinct, limited bool
+	// first is set for DISTINCT ON, which takes one row of each.
+	first             bool
 	items             []item
 	relations         []*relation
 	ons               []*on
@@ -284,7 +288,12 @@ func (p *parser) query() *query {
 			inner := p.query()
 			p.need(")")
 			if len(inner.ctes) > 0 {
-				p.fail()
+				// dbt puts all of a model in brackets. Beside another query its names would have to be kept apart
+				if len(q.ctes)+len(q.arms) > 0 || p.see("union") || p.see("intersect") || p.see("except") || p.see("minus") {
+					p.fail()
+				}
+				p.tail(&selection{}, inner)
+				return inner
 			}
 			if inner.limited {
 				for _, s := range inner.arms {
@@ -356,7 +365,7 @@ func (p *parser) tail(s *selection, q *query) {
 			p.brackets()
 		default:
 			if q != nil {
-				q.limited = limited
+				q.limited = q.limited || limited
 			} else {
 				s.limited = s.limited || limited
 			}
@@ -402,6 +411,7 @@ func (p *parser) selection() *selection {
 	if p.take("distinct") {
 		s.distinct = true
 		if p.take("on") {
+			s.first = true
 			p.need("(")
 			p.list()
 			p.need(")")
@@ -737,15 +747,18 @@ func (p *parser) relation(s *selection) []*relation {
 		p.brackets()
 		r.part = true
 	}
+	if p.dialect == Snowflake && (p.see("at", "(") || p.see("before", "(")) {
+		p.i++
+		p.brackets()
+		r.part = true
+	}
+	p.hint()
 	if len(s.relations) >= maxRelations {
 		p.fail()
 	}
-	if p.dialect == SQLServer && p.see("with", "(") {
-		p.i++
-		p.brackets()
-	}
 	if t := p.at(); p.take("as") || t.name() && (t.kind == quotedToken || !reserved[t.low]) {
 		r.alias = strings.ToLower(p.name())
+		p.hint()
 		if p.see("(") {
 			// Names of columns, with their types where a function gives any rows
 			for _, t := range p.toks[p.i+1:] {
@@ -764,10 +777,7 @@ func (p *parser) relation(s *selection) []*relation {
 	if p.dialect == BigQuery && p.take("with", "offset") && (p.take("as") || p.at().name() && !reserved[p.at().low]) {
 		p.name()
 	}
-	if p.dialect == SQLServer && p.see("with", "(") {
-		p.i++
-		p.brackets()
-	}
+	p.hint()
 	if p.dialect == MySQL && p.takeOne("use", "force", "ignore") != "" {
 		if !p.take("index") {
 			p.need("key")
@@ -783,6 +793,19 @@ func (p *parser) relation(s *selection) []*relation {
 	}
 	s.relations = append(s.relations, r)
 	return []*relation{r}
+}
+
+// hint passes over SQL Server's WITH (NOLOCK), which may stand without WITH.
+func (p *parser) hint() {
+	if p.dialect != SQLServer {
+		return
+	}
+	if p.see("(", "nolock", ")") {
+		p.i += 3
+	} else if p.see("with", "(") {
+		p.i++
+		p.brackets()
+	}
 }
 
 func (p *parser) expression() *expr {
@@ -1007,6 +1030,7 @@ func (p *parser) unary() *expr {
 			e = &expr{kind: castExpr, text: "time zone", args: []*expr{e, p.primary()}}
 		case p.take("collate"):
 			p.path()
+			e = &expr{kind: castExpr, text: styled, args: []*expr{e}}
 		case e.kind != columnExpr && p.take("."):
 			// A field of what a function or a bracket gives
 			if !p.take("*") {
@@ -1018,6 +1042,9 @@ func (p *parser) unary() *expr {
 		}
 	}
 }
+
+// styled marks a cast that does more than its type says.
+const styled = " in a style"
 
 func (p *parser) typeName() string {
 	t := p.at()
@@ -1159,6 +1186,7 @@ func (p *parser) word(t token) *expr {
 			e.text = p.typeName()
 			if p.take("format") {
 				p.expression()
+				e.text += styled
 			}
 			p.need(")")
 			return e
@@ -1171,6 +1199,7 @@ func (p *parser) word(t token) *expr {
 			e.args = append(e.args, p.expression())
 			if p.take(",") {
 				p.expression()
+				e.text += styled
 			}
 			p.need(")")
 			return e
