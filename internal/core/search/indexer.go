@@ -22,6 +22,8 @@ type SearchDocument struct {
 	UpdatedAt       time.Time
 	Metadata        map[string]interface{}
 	Documentation   *string
+	// Columns holds the names of an asset's columns and fields, apart by spaces.
+	Columns string
 }
 
 // SearchIndexer defines the interface for external search backends.

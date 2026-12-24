@@ -23,17 +23,34 @@ func spelled(s string) string {
 	return "_" + strings.Trim(notWord.ReplaceAllString(strings.ToLower(camelBreak.ReplaceAllString(s, "${1}_${2}")), "_"), "_") + "_"
 }
 
+// Words writes text as an external index is asked for it: in small letters, with names such as fct_orders and OrderItems split into their words.
+func Words(text string) string {
+	return strings.TrimSpace(strings.ReplaceAll(spelled(text), "_", " "))
+}
+
+// IndexedWords is text as an external index holds it: its Words, and a name in camel case as one word too.
+func IndexedWords(text string) string {
+	words := []string{}
+	for _, w := range strings.Fields(text) {
+		words = append(words, Words(w))
+		if camelBreak.MatchString(w) {
+			words = append(words, strings.TrimSpace(notWord.ReplaceAllString(strings.ToLower(w), " ")))
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 // has reports whether a word begins a word in text, or is one of its words in the plural or the singular.
 func has(text, word string) bool {
 	word = strings.Trim(word, "_")
-	return strings.Contains(text, "_"+word) || slices.ContainsFunc(otherNumbers(word), func(form string) bool { return strings.Contains(text, "_"+form+"_") })
+	return strings.Contains(text, "_"+word) || slices.ContainsFunc(OtherNumbers(word), func(form string) bool { return strings.Contains(text, "_"+form+"_") })
 }
 
 // maxColumnsTried bounds how many columns of one asset are compared with a word.
 const maxColumnsTried = 50
 
-// nameMatchedColumns sets the column that an asset was found by, when a word searched for is not in what a result shows of it. It is best effort: a failure is logged and leaves it out.
-func (r *PostgresRepository) nameMatchedColumns(ctx context.Context, searchQuery string, results []*Result) {
+// NameMatchedColumns sets the column that an asset was found by, when a word searched for is not in what a result shows of it. It is best effort: a failure is logged and leaves it out.
+func (r *PostgresRepository) NameMatchedColumns(ctx context.Context, searchQuery string, results []*Result) {
 	words := strings.Fields(searchQuery)
 	typing := !strings.ContainsAny(searchQuery, searchOperatorChars)
 	unseen := map[string][]string{}

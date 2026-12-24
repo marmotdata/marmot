@@ -141,6 +141,11 @@ type resultEnricher interface {
 	EnrichResults(ctx context.Context, results []*Result)
 }
 
+// columnNamer sets the column that each result was found by. Postgres does it for both search paths, as it holds the schemas.
+type columnNamer interface {
+	NameMatchedColumns(ctx context.Context, searchQuery string, results []*Result)
+}
+
 type service struct {
 	repo      Repository
 	validator *validator.Validate
@@ -190,5 +195,12 @@ func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) 
 func (s *service) EnrichResults(ctx context.Context, results []*Result) {
 	if e, ok := s.repo.(resultEnricher); ok {
 		e.EnrichResults(ctx, results)
+	}
+}
+
+// NameMatchedColumns sets the column each result was found by when the repository can.
+func (s *service) NameMatchedColumns(ctx context.Context, searchQuery string, results []*Result) {
+	if n, ok := s.repo.(columnNamer); ok {
+		n.NameMatchedColumns(ctx, searchQuery, results)
 	}
 }

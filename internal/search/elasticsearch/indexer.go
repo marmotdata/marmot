@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/opensearch-project/opensearch-go/v4/opensearchapi"
+	"github.com/rs/zerolog/log"
 )
 
 // docID returns the document ID for a given type and entity ID.
@@ -127,13 +129,25 @@ func (c *Client) Search(ctx context.Context, filter search.Filter) ([]*search.Re
 	return results, total, facets, nil
 }
 
-// CreateIndex creates the search index with mappings and settings if it does
-// not already exist.
+// addWordFields adds the fields of wordMappings to an index that is there already. Without the right to do so Elasticsearch adds them itself as documents come in, only without stemming.
+func (c *Client) addWordFields(ctx context.Context) {
+	body, err := json.Marshal(map[string]any{"properties": wordMappings()})
+	if err == nil {
+		_, err = c.es.Indices.Mapping.Put(ctx, opensearchapi.MappingPutReq{Indices: []string{c.index}, Body: bytes.NewReader(body)})
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("index", c.index).Msg("Failed to add the fields for whole words to the search index")
+	}
+}
+
+// CreateIndex creates the search index with mappings and settings, or adds
+// the fields that an index of an earlier release lacks.
 func (c *Client) CreateIndex(ctx context.Context) error {
 	existsResp, err := c.es.Indices.Exists(ctx, opensearchapi.IndicesExistsReq{
 		Indices: []string{c.index},
 	})
 	if existsResp != nil && existsResp.StatusCode == http.StatusOK {
+		c.addWordFields(ctx)
 		return nil
 	}
 	if err != nil && (existsResp == nil || existsResp.StatusCode != http.StatusNotFound) {
@@ -161,12 +175,21 @@ func (c *Client) CreateIndex(ctx context.Context) error {
 
 // documentToMap converts a SearchDocument to a map for JSON serialization.
 func documentToMap(doc search.SearchDocument) map[string]interface{} {
+	about := slices.Concat([]string{deref(doc.Description), deref(doc.AssetType)}, doc.Providers)
+	words := slices.Concat([]string{doc.Name}, about, doc.Tags, []string{deref(doc.Documentation), doc.Columns})
+	for _, v := range doc.Metadata {
+		words = append(words, fmt.Sprintf("%v", v))
+	}
 	m := map[string]interface{}{
 		"type":       doc.Type,
 		"entity_id":  doc.EntityID,
 		"name":       doc.Name,
 		"url_path":   doc.URLPath,
 		"updated_at": doc.UpdatedAt.Format(time.RFC3339),
+		"exact_name": strings.ToLower(doc.Name),
+		"names":      search.Words(doc.Name),
+		"about":      search.IndexedWords(strings.Join(about, " ")),
+		"words":      search.IndexedWords(strings.Join(words, " ")),
 	}
 
 	if doc.Description != nil {
@@ -311,6 +334,13 @@ func extractFacets(raw json.RawMessage) *search.Facets {
 	}
 
 	return facets
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func getString(m map[string]interface{}, key string) string {

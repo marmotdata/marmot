@@ -69,6 +69,9 @@ func (s *ExternalSearchService) Search(ctx context.Context, filter Filter) (*Res
 	if e, ok := s.pgSvc.(resultEnricher); ok {
 		e.EnrichResults(ctx, results)
 	}
+	if n, ok := s.pgSvc.(columnNamer); ok {
+		n.NameMatchedColumns(ctx, filter.Query, results)
+	}
 	if facets != nil && facets.Owners == nil {
 		facets.Owners = []OwnerFacetValue{}
 	}

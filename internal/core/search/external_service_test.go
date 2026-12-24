@@ -3,8 +3,15 @@ package search
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
 // mockIndexer implements SearchIndexer for testing.
@@ -237,5 +244,50 @@ func TestExternalSearchService_NameSortStaysOnIndexer(t *testing.T) {
 	}
 	if !called || resp.Facets.Owners == nil {
 		t.Fatal("expected the indexer to answer with an empty owner facet")
+	}
+}
+
+// The columns, the pages and the column a result was found by come from Postgres, whichever backend answers.
+func TestExternalIndexGetsColumnsAndResultsNameThem(t *testing.T) {
+	db := pgtest.TempDB(t)
+	wide := []string{}
+	for i := range 101 {
+		wide = append(wide, fmt.Sprintf(`{"name": "col-%d"}`, i))
+	}
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by, updated_at) VALUES
+			('a1', 'suppliers', 'mrn://asset/table/pg/suppliers', 'table', '{postgresql}', '{}', '{}', jsonb_build_object('columns', '[{"name": "iban"}, {"name": "shipTo"}]'), 'test', now()),
+			('a2', 'wide', 'mrn://asset/table/pg/wide', 'table', '{postgresql}', '{}', '{}', jsonb_build_object('columns', $1::text), 'test', now())`, "["+strings.Join(wide, ",")+"]")
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO doc_pages (entity_type, entity_id, title, content, position) VALUES ('asset', 'mrn://asset/table/pg/suppliers', 'Runbook', 'Who to call', 0)`)
+	require.NoError(t, err)
+	repo := NewPostgresRepository(db, quietRecorder{})
+
+	scanned, err := repo.ScanSearchDocuments(t.Context(), "", "", 10)
+	require.NoError(t, err)
+	require.Len(t, scanned, 2)
+	one, err := repo.GetSearchDocument(t.Context(), "asset", "a1")
+	require.NoError(t, err)
+	assert.Equal(t, scanned[0], *one)
+	assert.Equal(t, []string{"iban", "shipTo", "iban", "ship", "To"}, strings.Fields(one.Columns))
+	require.NotNil(t, one.Documentation)
+	assert.Contains(t, *one.Documentation, "Who to call")
+	assert.Contains(t, scanned[1].Columns, "col-100")
+	assert.NotContains(t, scanned[1].Columns, "qzq", "the joined names are for Postgres alone")
+	next, err := repo.ScanSearchDocuments(t.Context(), "asset", "a1", 10)
+	require.NoError(t, err)
+	assert.Len(t, next, 1)
+	gone, err := repo.GetSearchDocument(t.Context(), "asset", "none")
+	require.NoError(t, err)
+	assert.Nil(t, gone)
+
+	indexer := &mockIndexer{searchFunc: func(context.Context, Filter) ([]*Result, int, *Facets, error) {
+		return []*Result{{Type: ResultTypeAsset, ID: "a1", Name: "suppliers"}}, 1, &Facets{}, nil
+	}}
+	svc := NewExternalSearchService(indexer, NewService(repo), time.Second)
+	for query, column := range map[string]string{"iban": "iban", "ship": "shipTo", "supplier": ""} {
+		resp, err := svc.Search(t.Context(), Filter{Query: query})
+		require.NoError(t, err)
+		assert.Equal(t, column, resp.Results[0].MatchedColumn, query)
 	}
 }

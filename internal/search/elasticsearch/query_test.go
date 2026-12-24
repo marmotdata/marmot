@@ -48,16 +48,25 @@ func TestBuildSearchQuery_TextQuery(t *testing.T) {
 	}
 
 	must, ok := boolQ["must"].([]interface{})
-	if !ok || len(must) == 0 {
-		t.Fatal("expected must clause with multi_match")
+	if !ok || len(must) != 1 {
+		t.Fatal("expected one must clause with the text query")
+	}
+	either, ok := must[0].(map[string]interface{})["bool"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected a bool query for the text")
+	}
+	ways, ok := either["should"].([]interface{})
+	if !ok || len(ways) != 2 || either["minimum_should_match"] != float64(1) {
+		t.Fatalf("expected documents of an earlier release or of this one, got %v", either)
 	}
 
-	// Verify multi_match is present with correct field boosts
-	mm, ok := must[0].(map[string]interface{})
-	if !ok {
-		t.Fatal("expected multi_match object")
+	// Documents of an earlier release keep the search they had
+	earlier := ways[0].(map[string]interface{})["bool"].(map[string]interface{})
+	exists := earlier["must_not"].(map[string]interface{})["exists"].(map[string]interface{})
+	if exists["field"] != "words" {
+		t.Errorf("expected documents without words, got %v", exists)
 	}
-	mmInner, ok := mm["multi_match"].(map[string]interface{})
+	mmInner, ok := earlier["must"].(map[string]interface{})["multi_match"].(map[string]interface{})
 	if !ok {
 		t.Fatal("expected multi_match key")
 	}

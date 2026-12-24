@@ -1,8 +1,10 @@
 package elasticsearch
 
+import "maps"
+
 // buildTypeMappings returns the type mapping JSON for the marmot search index.
 func buildTypeMappings() map[string]any {
-	return map[string]any{
+	mappings := map[string]any{
 		"dynamic_templates": []map[string]any{
 			{
 				"metadata_as_text": map[string]any{
@@ -37,6 +39,19 @@ func buildTypeMappings() map[string]any {
 				"dynamic": true,
 			},
 		},
+	}
+	maps.Copy(mappings["properties"].(map[string]any), wordMappings())
+	return mappings
+}
+
+// wordMappings are the fields a text search asks, with their words split and stemmed as Postgres does. They use nothing from the index's settings, so an index made before them can take them on without being made again.
+func wordMappings() map[string]any {
+	words := map[string]any{"type": "text", "analyzer": "english"}
+	return map[string]any{
+		"exact_name": map[string]any{"type": "keyword", "ignore_above": 1000},
+		"names":      words,
+		"about":      words,
+		"words":      words,
 	}
 }
 

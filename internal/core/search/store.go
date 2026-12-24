@@ -139,7 +139,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 		return nil, 0, nil, fmt.Errorf("building facets: %w", err)
 	}
 
-	r.nameMatchedColumns(ctx, parsedQuery.GetFreeText(), results)
+	r.NameMatchedColumns(ctx, parsedQuery.GetFreeText(), results)
 
 	r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), true)
 	return results, total, facets, nil
@@ -293,8 +293,8 @@ func (r *PostgresRepository) canUseIndexedSort(parsedQuery *query.Query, filter 
 // nearName is how much like the word a name must be to go before every match in the text. Below it a name shares only part of the word, as pages does with wages.
 const nearName = 0.75
 
-// otherNumbers guesses the plural and the singular of a word by how English spells them. A guess that is no word does no harm, as it is only compared with whole names, but two letters left of a word such as gps are more often another name than its singular.
-func otherNumbers(word string) []string {
+// OtherNumbers guesses the plural and the singular of a word by how English spells them. A guess that is no word does no harm, as it is only compared with whole names, but two letters left of a word such as gps are more often another name than its singular.
+func OtherNumbers(word string) []string {
 	w := strings.ToLower(word)
 	forms := []string{w + "s", w + "es"}
 	if one, ok := strings.CutSuffix(w, "y"); ok {
@@ -336,7 +336,7 @@ func textArms(searchQuery string) ([]textArm, []any) {
 		tsquery, params = "websearch_to_tsquery('english', $2)", []any{strings.ToLower(searchQuery), searchQuery}
 	case queryTypeFuzzy:
 		name = "(name %> $1 OR lower(name) = ANY($3))"
-		tsquery, params = "to_tsquery('english', $2)", []any{searchQuery, prefixQuery(searchQuery), otherNumbers(searchQuery)}
+		tsquery, params = "to_tsquery('english', $2)", []any{searchQuery, prefixQuery(searchQuery), OtherNumbers(searchQuery)}
 		// The word itself ranks 101 and its plural just after it, before the names that only hold it
 		nameRank = fmt.Sprintf(`CASE
 			WHEN lower(name) = ANY($3) THEN 100.999
@@ -936,68 +936,46 @@ func (r *PostgresRepository) GetMetadata(ctx context.Context, resultType ResultT
 	return result, nil
 }
 
-// GetSearchDocument reads a single row from the search_index table.
-func (r *PostgresRepository) GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error) {
+// searchDocumentSQL reads what an external index holds of a row of the search_index table. In a wide table asset_column_words also gives each name joined by qzq, which only Postgres needs.
+const searchDocumentSQL = `
+	SELECT si.type, si.entity_id, si.name, si.description, si.url_path,
+	       si.asset_type, si.primary_provider, si.providers, si.tags,
+	       si.mrn, si.created_by, si.created_at, si.updated_at, si.metadata,
+	       (SELECT STRING_AGG(dp.title || E'\n' || COALESCE(dp.content, ''), E'\n\n' ORDER BY dp.position)
+	        FROM doc_pages dp
+	        WHERE dp.entity_type = si.type
+	          AND dp.entity_id = CASE WHEN si.type = 'asset' THEN si.mrn ELSE si.entity_id END) AS documentation,
+	       COALESCE((SELECT regexp_replace(asset_column_words(a.schema), '\S*qzq\S*', '', 'g')
+	        FROM assets a WHERE si.type = 'asset' AND a.id = si.entity_id), '') AS columns
+	FROM search_index si`
+
+func scanSearchDocument(row pgx.Row) (*SearchDocument, error) {
 	var doc SearchDocument
-	err := r.db.QueryRow(ctx, `
-		SELECT si.type, si.entity_id, si.name, si.description, si.url_path,
-		       si.asset_type, si.primary_provider, si.providers, si.tags,
-		       si.mrn, si.created_by, si.created_at, si.updated_at, si.metadata,
-		       (SELECT STRING_AGG(dp.title || E'\n' || COALESCE(dp.content, ''), E'\n\n' ORDER BY dp.position)
-		        FROM doc_pages dp
-		        WHERE dp.entity_type = si.type
-		          AND dp.entity_id = CASE WHEN si.type = 'asset' THEN si.mrn ELSE si.entity_id END) AS documentation
-		FROM search_index si
-		WHERE si.type = $1 AND si.entity_id = $2
-	`, entityType, entityID).Scan(
+	err := row.Scan(
 		&doc.Type, &doc.EntityID, &doc.Name, &doc.Description, &doc.URLPath,
 		&doc.AssetType, &doc.PrimaryProvider, &doc.Providers, &doc.Tags,
 		&doc.MRN, &doc.CreatedBy, &doc.CreatedAt, &doc.UpdatedAt, &doc.Metadata,
-		&doc.Documentation,
+		&doc.Documentation, &doc.Columns,
 	)
+	return &doc, err
+}
+
+// GetSearchDocument reads a single row from the search_index table.
+func (r *PostgresRepository) GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error) {
+	doc, err := scanSearchDocument(r.db.QueryRow(ctx, searchDocumentSQL+` WHERE si.type = $1 AND si.entity_id = $2`, entityType, entityID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
 		return nil, fmt.Errorf("getting search document: %w", err)
 	}
-	return &doc, nil
+	return doc, nil
 }
 
 // ScanSearchDocuments reads search_index rows using keyset pagination.
 // Pass empty strings for afterType/afterID to start from the beginning.
 func (r *PostgresRepository) ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error) {
-	var rows pgx.Rows
-	var err error
-
-	if afterType == "" && afterID == "" {
-		rows, err = r.db.Query(ctx, `
-			SELECT si.type, si.entity_id, si.name, si.description, si.url_path,
-			       si.asset_type, si.primary_provider, si.providers, si.tags,
-			       si.mrn, si.created_by, si.created_at, si.updated_at, si.metadata,
-			       (SELECT STRING_AGG(dp.title || E'\n' || COALESCE(dp.content, ''), E'\n\n' ORDER BY dp.position)
-			        FROM doc_pages dp
-			        WHERE dp.entity_type = si.type
-			          AND dp.entity_id = CASE WHEN si.type = 'asset' THEN si.mrn ELSE si.entity_id END) AS documentation
-			FROM search_index si
-			ORDER BY si.type, si.entity_id
-			LIMIT $1
-		`, limit)
-	} else {
-		rows, err = r.db.Query(ctx, `
-			SELECT si.type, si.entity_id, si.name, si.description, si.url_path,
-			       si.asset_type, si.primary_provider, si.providers, si.tags,
-			       si.mrn, si.created_by, si.created_at, si.updated_at, si.metadata,
-			       (SELECT STRING_AGG(dp.title || E'\n' || COALESCE(dp.content, ''), E'\n\n' ORDER BY dp.position)
-			        FROM doc_pages dp
-			        WHERE dp.entity_type = si.type
-			          AND dp.entity_id = CASE WHEN si.type = 'asset' THEN si.mrn ELSE si.entity_id END) AS documentation
-			FROM search_index si
-			WHERE (si.type, si.entity_id) > ($1, $2)
-			ORDER BY si.type, si.entity_id
-			LIMIT $3
-		`, afterType, afterID, limit)
-	}
+	rows, err := r.db.Query(ctx, searchDocumentSQL+` WHERE (si.type, si.entity_id) > ($1, $2) ORDER BY si.type, si.entity_id LIMIT $3`, afterType, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("scanning search documents: %w", err)
 	}
@@ -1005,21 +983,13 @@ func (r *PostgresRepository) ScanSearchDocuments(ctx context.Context, afterType,
 
 	var docs []SearchDocument
 	for rows.Next() {
-		var doc SearchDocument
-		if err := rows.Scan(
-			&doc.Type, &doc.EntityID, &doc.Name, &doc.Description, &doc.URLPath,
-			&doc.AssetType, &doc.PrimaryProvider, &doc.Providers, &doc.Tags,
-			&doc.MRN, &doc.CreatedBy, &doc.CreatedAt, &doc.UpdatedAt, &doc.Metadata,
-			&doc.Documentation,
-		); err != nil {
+		doc, err := scanSearchDocument(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scanning search document row: %w", err)
 		}
-		docs = append(docs, doc)
+		docs = append(docs, *doc)
 	}
-	if rows.Err() != nil {
-		return nil, rows.Err()
-	}
-	return docs, nil
+	return docs, rows.Err()
 }
 
 // CountSearchDocuments returns the total number of rows in search_index.
