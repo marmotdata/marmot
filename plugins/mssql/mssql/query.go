@@ -6,7 +6,6 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -39,109 +38,35 @@ const queryExecuteTimeout = 5 * time.Minute
 
 var errReadOnly = errors.New("only a single SELECT statement can run through Marmot")
 
-// leadingKeyword finds a statement's first word after comments, whitespace and opening parentheses.
-var leadingKeyword = regexp.MustCompile(`^[\s(]*([A-Za-z]+)`)
-
 // refusedWords are the reserved words that write data or schema, run code, change the session, control transactions or reach another server. A SELECT needs none of them. INTO refuses SELECT INTO, which creates a table.
-var refusedWords = regexp.MustCompile(`(?i)\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|DROP|CREATE|ALTER|GRANT|REVOKE|DENY|EXEC|EXECUTE|INTO|SET|DECLARE|USE|BEGIN|COMMIT|ROLLBACK|SAVE|TRAN|TRANSACTION|BACKUP|RESTORE|DBCC|BULK|KILL|SHUTDOWN|RECONFIGURE|WAITFOR|OPENROWSET|OPENQUERY|OPENDATASOURCE|OPENXML|WRITETEXT|UPDATETEXT|READTEXT|CHECKPOINT|SETUSER|REVERT)\b`)
+var refusedWords = map[string]bool{
+	"insert": true, "update": true, "delete": true, "merge": true, "truncate": true, "drop": true, "create": true, "alter": true, "grant": true,
+	"revoke": true, "deny": true, "exec": true, "execute": true, "into": true, "set": true, "declare": true, "use": true, "begin": true,
+	"commit": true, "rollback": true, "save": true, "tran": true, "transaction": true, "backup": true, "restore": true, "dbcc": true, "bulk": true,
+	"kill": true, "shutdown": true, "reconfigure": true, "waitfor": true, "openrowset": true, "openquery": true, "opendatasource": true, "openxml": true, "writetext": true,
+	"updatetext": true, "readtext": true, "checkpoint": true, "setuser": true, "revert": true,
+}
 
-// refusedClauses are reads with a side effect: NEXT VALUE FOR advances a sequence, which no rollback undoes, and the locking hints hold locks other sessions wait on.
-var refusedClauses = regexp.MustCompile(`(?i)\bNEXT\s+VALUE\s+FOR\b|\b(?:UPDLOCK|XLOCK|TABLOCK|TABLOCKX|HOLDLOCK|PAGLOCK|SERIALIZABLE|REPEATABLEREAD)\b`)
+// lockHints hold locks other sessions wait on.
+var lockHints = map[string]bool{
+	"updlock": true, "xlock": true, "tablock": true, "tablockx": true, "holdlock": true, "paglock": true, "serializable": true, "repeatableread": true,
+}
+
+// syntax is that of T-SQL.
+var syntax = sqlSyntax{lineComments: []string{"--"}, returnEnds: true, nests: true, names: `"[`, texts: `'`}
 
 // checkReadStatement refuses a statement whose text is not a single read, before anything reaches the server.
 func checkReadStatement(statement string) error {
-	masked, ok := maskTSQL(statement)
-	if !ok {
-		return errReadOnly
+	words, err := syntax.read(statement)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	m := leadingKeyword.FindStringSubmatch(masked)
-	if m == nil {
-		return errReadOnly
-	}
-	switch strings.ToUpper(m[1]) {
-	case "SELECT", "WITH":
-	default:
-		return errReadOnly
-	}
-	if refusedWords.MatchString(masked) || refusedClauses.MatchString(masked) {
-		return errReadOnly
-	}
-	// A semicolon may end the statement but not start another.
-	if i := strings.IndexByte(masked, ';'); i >= 0 && strings.TrimSpace(masked[i+1:]) != "" {
+	// NEXT VALUE FOR advances a sequence, which no rollback undoes
+	_, single := words.single()
+	if !single || !words.first().is("select", "with") || words.uses(refusedWords) != "" || words.uses(lockHints) != "" || words.has("next", "value", "for") {
 		return errReadOnly
 	}
 	return nil
-}
-
-// maskTSQL blanks comments and the contents of string literals and quoted
-// names, keeping the text's shape, so a scan for keywords only sees the
-// statement's own words. Block comments nest in T-SQL. It reports false for
-// anything left open, which fails closed.
-func maskTSQL(statement string) (string, bool) {
-	var out strings.Builder
-	out.Grow(len(statement))
-	for i := 0; i < len(statement); {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			// A carriage return ends the comment too
-			end := strings.IndexAny(statement[i:], "\r\n")
-			if end < 0 {
-				return out.String(), true
-			}
-			out.WriteByte('\n')
-			i += end + 1
-		case strings.HasPrefix(statement[i:], "/*"):
-			depth := 0
-			for i < len(statement) {
-				if strings.HasPrefix(statement[i:], "/*") {
-					depth++
-					i += 2
-					continue
-				}
-				if strings.HasPrefix(statement[i:], "*/") {
-					depth--
-					i += 2
-					if depth == 0 {
-						break
-					}
-					continue
-				}
-				i++
-			}
-			if depth != 0 {
-				return "", false
-			}
-			out.WriteByte(' ')
-		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '[':
-			closer := statement[i]
-			if closer == '[' {
-				closer = ']'
-			}
-			out.WriteByte(statement[i])
-			i++
-			closed := false
-			for i < len(statement) {
-				if statement[i] == closer {
-					if i+1 < len(statement) && statement[i+1] == closer {
-						i += 2
-						continue
-					}
-					closed = true
-					break
-				}
-				i++
-			}
-			if !closed {
-				return "", false
-			}
-			out.WriteByte(closer)
-			i++
-		default:
-			out.WriteByte(statement[i])
-			i++
-		}
-	}
-	return out.String(), true
 }
 
 // showPlan is the part of a SHOWPLAN_XML document the plan check reads.
