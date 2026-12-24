@@ -36,14 +36,17 @@ func newAssistant(cfg *config.Config, db *pgxpool.Pool, models *modelconn.Servic
 	if m, err := install.CoreManifest(); err != nil {
 		log.Warn().Err(err).Msg("Marmot, the assistant, cannot prepare connections")
 	} else {
-		names := make(map[string]string, len(m.Plugins))
+		names, connects := make(map[string]string, len(m.Plugins)), make(map[string]install.Connects, len(m.Plugins))
 		for id, pin := range m.Plugins {
 			names[id] = id
 			if pin.Summary != nil && pin.Summary.Name != "" {
 				names[id] = pin.Summary.Name
 			}
+			if pin.Connects != nil {
+				connects[id] = *pin.Connects
+			}
 		}
-		svc.WithSources(assistant.Sources{Names: names, Declarations: m.Declarations()})
+		svc.WithSources(assistant.Sources{Names: names, Declarations: m.Declarations(), Connects: connects})
 	}
 	svc.Start(context.Background())
 	return svc

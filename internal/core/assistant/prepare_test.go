@@ -10,6 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/plugin/install"
+	"github.com/marmotdata/marmot/internal/plugin/recognise"
 )
 
 // addsSources is a principal who may add sources and nothing else.
@@ -32,7 +33,20 @@ func coreSources(t *testing.T) Sources {
 			names[id] = pin.Summary.Name
 		}
 	}
-	return Sources{Names: names, Declarations: m.Declarations()}
+	// As tools/plugin-pin finds them in the plugins
+	apart := recognise.Settings{Host: "host", Port: "port"}
+	return Sources{Names: names, Declarations: m.Declarations(), Connects: map[string]install.Connects{
+		"postgresql":    {Settings: apart, User: "user", Database: "query_database"},
+		"mysql":         {Settings: apart, User: "user", Database: "database"},
+		"mongodb":       {Settings: apart, User: "user"},
+		"mssql":         {Settings: apart, User: "user", Database: "database"},
+		"cassandra":     {Settings: recognise.Settings{Host: "hosts", Port: "port"}, User: "username"},
+		"elasticsearch": {Settings: recognise.Settings{URL: "addresses"}, List: true, User: "username"},
+		"temporal":      {Settings: recognise.Settings{Address: "host_port"}},
+		"neo4j":         {User: "username"},
+		"github":        {Account: "owner"},
+		"snowflake":     {User: "user", Account: "account"},
+	}}
 }
 
 func TestPrepareConnection(t *testing.T) {
@@ -54,7 +68,7 @@ func TestPrepareConnection(t *testing.T) {
 		"an address the person wrote": {
 			text:   "connect our pg on db.internal, user marmot_ro, database shop",
 			input:  map[string]any{"source": "pg", "host": "db.internal", "user": "marmot_ro", "database": "shop"},
-			plugin: "postgresql", set: map[string]string{"host": "db.internal", "user": "marmot_ro", "database": "shop"}, label: "Add PostgreSQL at db.internal",
+			plugin: "postgresql", set: map[string]string{"host": "db.internal", "user": "marmot_ro", "query_database": "shop"}, label: "Add PostgreSQL at db.internal",
 		},
 		"a port, and a list setting that takes both": {
 			text:   "add kafka broker.internal:9093",
@@ -67,7 +81,7 @@ func TestPrepareConnection(t *testing.T) {
 		},
 		"an organisation given as its address": {
 			text: "read https://github.com/acme please", input: map[string]any{"source": "GitHub", "account": "https://github.com/acme"},
-			plugin: "github", set: map[string]string{"account": "acme"}, label: "Add GitHub at acme",
+			plugin: "github", set: map[string]string{"owner": "acme"}, label: "Add GitHub at acme",
 		},
 		"what an existing pipeline shares, without where it connects or its secret": {
 			text: "add our new snowflake, account acme-eu, like snowflake-main", input: map[string]any{"source": "snowflake", "account": "acme-eu", "like": "snowflake-main"},
@@ -162,7 +176,7 @@ func TestPrepareConnection(t *testing.T) {
 				t.Errorf("the page is %s", u)
 			}
 			for k := range got {
-				if setting, ok := strings.CutPrefix(k, "set."); ok && setting != "username" && got.Get(k) != tc.set[setting] {
+				if setting, ok := strings.CutPrefix(k, "set."); ok && got.Get(k) != tc.set[setting] {
 					t.Errorf("%s = %q, not %q", k, got.Get(k), tc.set[setting])
 				}
 			}
@@ -284,7 +298,7 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"postgres on db.internal, port 5439", pg("db.internal", 5439), "host=db.internal port=5439"},
 		{"postgres on db.internal, mysql on x.internal:3306", pg("db.internal", 3306), "host=db.internal"},
 		{"connect our postgres? I have the password\ndb.internal", pg("db.internal", nil), "host=db.internal"},
-		{"connect github, I have a token\nacme", prepareInput{Source: "github", Account: "acme"}, "account=acme"},
+		{"connect github, I have a token\nacme", prepareInput{Source: "github", Account: "acme"}, "owner=acme"},
 		{"connect postgres, the password for db.internal is in 1Password", pg("db.internal", nil), "host=db.internal"},
 		{"connect postgres, I have the password for db.internal, user marmot", prepareInput{Source: "postgres", Host: "db.internal", User: "marmot"}, "host=db.internal user=marmot"},
 		{"postgres on token-db.internal", pg("token-db.internal", nil), "host=token-db.internal"},
@@ -294,11 +308,11 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"connect postgres://marmot@db01/shop", prepareInput{Source: "postgres", Host: "postgres://marmot@db01/shop", User: "marmot"}, "host=db01 user=marmot"},
 		{"connect postgres on db01", pg("db01", nil), "host=10.0.0.7 port=5432; host=db01"},
 		{"connect shop-db as marmot, database shop, call it shop", prepareInput{Source: "postgres", Host: "shop-db", Port: 5432, User: "marmot", Database: "shop", Name: "shop"},
-			"database=shop host=10.0.0.5 name=shop port=5433 user=marmot; database=shop host=shop-db name=shop user=marmot"},
+			"host=10.0.0.5 name=shop port=5433 query_database=shop user=marmot; host=shop-db name=shop query_database=shop user=marmot"},
 		{"snowflake at acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Account: "acme-eu.snowflakecomputing.com"}, "account=acme-eu"},
 		{"snowflake at https://acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "https://acme-eu.snowflakecomputing.com"}, "account=acme-eu"},
-		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Account: "https://github.com/acme/warehouse"}, "account=acme"},
-		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Host: "https://github.com/acme/warehouse"}, "account=acme"},
+		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Account: "https://github.com/acme/warehouse"}, "owner=acme"},
+		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Host: "https://github.com/acme/warehouse"}, "owner=acme"},
 		// The model may know better than the first web address in the conversation
 		{"metabase is http://bi.internal\nsorry, https", bi("https://bi.internal"), "host=https://bi.internal"},
 		{"metabase is https://bi.internal", bi("http://bi.internal"), "host=https://bi.internal"},
@@ -328,7 +342,7 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"connect the postgres on 10.0.0.5", pg("10.0.0.5", nil), "host=10.0.0.5 port=5433; host=10.0.0.5"},
 		{"connect the shop database", pg("shop-db", nil), "host=10.0.0.5 port=5433"},
 		{"snowflake at acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "acme-eu.snowflakecomputing.com", Account: "acme-eu"}, "account=acme-eu"},
-		{"read github.com/acme", prepareInput{Source: "github", Host: "github.com/acme"}, "account=acme"},
+		{"read github.com/acme", prepareInput{Source: "github", Host: "github.com/acme"}, "owner=acme"},
 		{"sql server on db.internal as ACME\\marmot", prepareInput{Source: "mssql", Host: "db.internal", User: `ACME\marmot`}, `host=db.internal user=ACME\marmot`},
 		{"connect spark on db.internal", prepareInput{Source: "spark", Host: "db.internal"}, "No plugin"},
 		{"connect confluence on db.internal", prepareInput{Source: "confluence", Host: "db.internal"}, "No plugin"},
@@ -343,7 +357,7 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 			}
 			var filled []string
 			for k, v := range u.Query() {
-				if k = strings.TrimPrefix(k, "set."); k != "plugin" && k != "schedule" && k != "username" {
+				if k = strings.TrimPrefix(k, "set."); k != "plugin" && k != "schedule" {
 					filled = append(filled, k+"="+v[0])
 				}
 			}
@@ -372,6 +386,12 @@ func TestPrepareSaysWhatThePageHas(t *testing.T) {
 		{"postgres on db.internal:5439", map[string]any{"source": "postgres", "host": "db.internal", "port": 5432}, "Add PostgreSQL at db.internal:5439", `with host "db.internal", port "5439" filled in`},
 		{"postgres on db.internal", map[string]any{"source": "postgres", "host": "db.internal", "user": "admin"}, "Add PostgreSQL at db.internal", `with host "db.internal" filled in. Nothing else of what you gave`},
 		{"connect postgres", map[string]any{"source": "postgres"}, "Add PostgreSQL", "with nothing filled in"},
+		// Each plugin has its own names for its settings, and a button says no address that the page doesn't have
+		{"elastic at es.internal:9200, user marmot", map[string]any{"source": "elastic", "host": "es.internal", "port": 9200, "user": "marmot"}, "Add Elasticsearch at es.internal:9200", `with addresses "https://es.internal:9200", username "marmot" filled in`},
+		{"elastic at http://es.internal:9200", map[string]any{"source": "elastic", "host": "es.internal"}, "Add Elasticsearch at http://es.internal:9200", `with addresses "http://es.internal:9200" filled in`},
+		{"cassandra on c1.internal", map[string]any{"source": "cassandra", "host": "c1.internal"}, "Add Apache Cassandra at c1.internal", `with hosts "c1.internal" filled in`},
+		{"temporal at t.internal:7233", map[string]any{"source": "temporal", "host": "t.internal:7233"}, "Add Temporal at t.internal:7233", `with host_port "t.internal:7233" filled in`},
+		{"neo4j on graph.internal, user marmot", map[string]any{"source": "neo4j", "host": "graph.internal", "user": "marmot"}, "Add Neo4j", `with username "marmot" filled in. Nothing else of what you gave is on the page`},
 	} {
 		h := newHarness(t, PlanLimits{}, calls(call("1", toolPrepare, tc.input)), answer("Here."), answer("Here."))
 		h.svc.WithSources(coreSources(t))

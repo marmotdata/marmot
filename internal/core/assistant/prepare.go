@@ -12,16 +12,27 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/recognise"
 )
 
 const toolPrepare = "prepare_connection"
 
-// Sources is what is known of the plugins that connect a source: the name of each and what it is recognised by.
+// Sources is what is known of the plugins that connect a source: the name of each, what it is recognised by and what it calls its settings.
 type Sources struct {
 	// Names are the plugins' names by their ids.
 	Names        map[string]string
 	Declarations map[string]*recognise.Declaration
+	Connects     map[string]install.Connects
+}
+
+// connects names the settings of a plugin that say where its source is and who signs in. What its declaration names goes first, and a setting it does not have is empty.
+func (s *Sources) connects(plugin string) install.Connects {
+	c := s.Connects[plugin]
+	if d := s.Declarations[plugin]; d != nil && len(d.Settings.Names()) > 0 {
+		c.Settings = d.Settings
+	}
+	return c
 }
 
 // WithSources lets the assistant prepare a connection for someone who may add one.
@@ -123,15 +134,14 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 	}
 
 	// What they said besides the address goes with a source that Marmot found as well
-	extra := url.Values{}
-	for _, more := range []struct{ setting, value string }{{"set.database", in.Database}, {"set.user", in.User}, {"name", in.Name}} {
-		if v := strings.TrimSpace(more.value); plainName.MatchString(v) && theirs(v) && (more.setting != "name" || linkName.MatchString(v)) {
-			extra.Set(more.setting, v)
+	extra, calls := url.Values{}, s.sources.connects(plugin)
+	for _, more := range []struct{ setting, value string }{{calls.Database, in.Database}, {calls.User, in.User}} {
+		if v := strings.TrimSpace(more.value); more.setting != "" && plainName.MatchString(v) && theirs(v) {
+			extra.Set("set."+more.setting, v)
 		}
 	}
-	if user := extra.Get("set.user"); user != "" {
-		// Some plugins call it so, and the page takes the one it has
-		extra.Set("set.username", user)
+	if v := strings.TrimSpace(in.Name); linkName.MatchString(v) && theirs(v) {
+		extra.Set("name", v)
 	}
 	if theirs(in.Like) {
 		for setting, v := range alike(ctx, tr, plugin, in.Like) {
@@ -167,12 +177,12 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 		for setting, v := range s.sources.settingsFor(plugin, at.host, where.port, where.site, at.scheme == "https") {
 			set.Set("set."+setting, v)
 		}
-		label += " at " + s.sources.shown(plugin, at.host, where.port, set)
-	} else if account != "" {
-		label += " at " + account
 	}
-	if account != "" {
-		set.Set("set.account", account)
+	if account != "" && calls.Account != "" {
+		set.Set("set."+calls.Account, account)
+	}
+	if shown := shownOn(calls, set); shown != "" {
+		label += " at " + shown
 	}
 	return append(pages, prepared{"/pipelines/new?" + set.Encode() + andAlso(extra), truncate(label, 80)}), ""
 }
@@ -185,43 +195,39 @@ func andAlso(more url.Values) string {
 	return "&" + more.Encode()
 }
 
-// settingsFor fills in where a source is. Only what the person wrote goes in: site is the web address they gave, and port the port, 0 for the usual one.
+// settingsFor fills in where a source is, in the form its plugin takes, and nothing for a plugin that has no setting for it. Only what the person wrote goes in: site is the web address they gave, and port the port, 0 for the usual one.
 func (s *Sources) settingsFor(plugin, host string, port int, site string, encrypted bool) map[string]string {
+	c, usual := s.connects(plugin), port
+	d := s.Declarations[plugin]
+	if usual == 0 && d != nil {
+		usual = d.Port
+	}
 	inBrackets := host
 	if strings.Contains(host, ":") {
 		inBrackets = "[" + host + "]"
 	}
-	out := map[string]string{}
-	d := s.Declarations[plugin]
-	if d == nil || len(d.Settings.Names()) == 0 {
-		out["host"] = inBrackets
-		if port != 0 {
-			out["port"] = strconv.Itoa(port)
+	with := func(port int) string {
+		if port == 0 {
+			return inBrackets
 		}
-		return out
+		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
-	usual := port
-	if usual == 0 {
-		usual = d.Port
+	switch {
+	case c.URL != "" && site != "":
+		return map[string]string{c.URL: site}
+	case c.URL != "" && (encrypted || d == nil || d.Settings.URL == ""):
+		// Only a declared one is known to answer without encryption. Without a port it is the usual one of the web, as nothing said that the plugin's own is encrypted
+		return map[string]string{c.URL: "https://" + with(port)}
+	case c.URL != "":
+		return map[string]string{c.URL: "http://" + with(usual)}
+	case c.Address != "":
+		return map[string]string{c.Address: with(usual)}
+	case c.Host != "" && port != 0:
+		return map[string]string{c.Host: inBrackets, c.Port: strconv.Itoa(port)}
+	case c.Host != "":
+		return map[string]string{c.Host: inBrackets} // the page has the usual port already
 	}
-	for setting, v := range d.Settings.For(host, usual) {
-		switch {
-		case setting == d.Settings.URL && site != "":
-			v = site
-		case setting == d.Settings.URL && encrypted:
-			// Without a port it is the usual one of the web, as nothing said that the plugin's own is encrypted
-			v = "https://" + inBrackets
-			if port != 0 {
-				v = "https://" + net.JoinHostPort(host, strconv.Itoa(port))
-			}
-		case setting == d.Settings.Host:
-			v = inBrackets
-		case setting == d.Settings.Port && port == 0:
-			continue // the page has the usual port already
-		}
-		out[setting] = fmt.Sprint(v)
-	}
-	return out
+	return nil
 }
 
 // everything is how a call says that no one source is meant.
@@ -416,15 +422,18 @@ type mention struct {
 	port int
 }
 
-// shown is where a source is as its button says it, from what is on the page. Only https goes without saying, as another path or an unencrypted address may be another place.
-func (s *Sources) shown(plugin, host string, port int, page url.Values) string {
-	if d := s.Declarations[plugin]; d != nil && d.Settings.URL != "" {
-		return strings.TrimPrefix(page.Get("set."+d.Settings.URL), "https://")
+// shownOn is where a source is as its button says it, from what is on the page. Only https goes without saying, as another path or an unencrypted address may be another place.
+func shownOn(c install.Connects, page url.Values) string {
+	on := func(setting string) string {
+		if setting == "" {
+			return ""
+		}
+		return page.Get("set." + setting)
 	}
-	if port != 0 {
-		return host + ":" + strconv.Itoa(port)
+	if port := on(c.Port); port != "" {
+		return on(c.Host) + ":" + port
 	}
-	return host
+	return firstOf(strings.TrimPrefix(on(c.URL), "https://"), on(c.Address), on(c.Host), on(c.Account))
 }
 
 // filledIn says all that a page has filled in, so that a model can tell what of its call is not there.
@@ -435,7 +444,7 @@ func filledIn(path string) string {
 	}
 	var all []string
 	for k, v := range u.Query() {
-		if k = strings.TrimPrefix(k, "set."); k != "plugin" && k != "schedule" && k != "username" {
+		if k = strings.TrimPrefix(k, "set."); k != "plugin" && k != "schedule" {
 			all = append(all, k+" "+strconv.Quote(v[0]))
 		}
 	}
@@ -450,8 +459,7 @@ func siteOf(u *url.URL) string {
 // writtenAddress finds how the person wrote the address a model means. Not ok when they wrote several on that host and the model's says not which.
 func (s *Sources) writtenAddress(words, plugin string, at place) (mention, bool) {
 	// A web address is where another product is, unless this one is reached by such an address or the model gave it as one
-	d := s.Declarations[plugin]
-	web := at.site != "" || d != nil && d.Settings.URL != ""
+	web := at.site != "" || s.connects(plugin).URL != ""
 	var all []mention
 	add := func(m mention) {
 		if !slices.Contains(all, m) {
@@ -618,7 +626,7 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID string, tr *
 		}
 		return "No other button was shown: the person has the ones above."
 	}
-	return "Shown to the person: " + strings.Join(labels, "; ") + ". Nothing else of what you gave is on the page, as the person did not write it so: if something is missing or different, tell them. Nothing is connected yet. Say in one or two short sentences what the page has filled in, that they enter the rest and the password or key there, and that it then runs at once and every day unless they change that. Do not repeat the address of the page." + left
+	return "Shown to the person: " + strings.Join(labels, "; ") + ". Nothing else of what you gave is on the page, as the person did not write it so or the page has no place for it: if something is missing or different, tell them. Nothing is connected yet. Say in one or two short sentences what the page has filled in, that they enter the rest and the password or key there, and that it then runs at once and every day unless they change that. Do not repeat the address of the page." + left
 }
 
 // foundSources are the sources Marmot has seen that nobody connected, as far as the person may see them.
