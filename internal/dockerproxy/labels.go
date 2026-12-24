@@ -19,13 +19,16 @@ var storedLabels = []string{
 // credentials are what an address can carry: a user, a password or a token before the @, and a query.
 var credentials = regexp.MustCompile(`(://)(?:[^\s/?#]*@)?([^\s?]*)(?:\?\S*)?`)
 
+// odd is what is left of a user and a password in no proper address, such as one without a scheme or with a slash in the password.
+var odd = regexp.MustCompile(`[^\s/,]*:[^\s,]*@`)
+
 // hide leaves the names of all labels and the values of those that are stored, without the credentials in an address.
 func (l labels) hide() {
 	for name, value := range l {
 		if !slices.Contains(storedLabels, name) {
 			value = ""
 		}
-		l[name] = credentials.ReplaceAllString(value, "$1$2")
+		l[name] = odd.ReplaceAllString(credentials.ReplaceAllString(value, "$1$2"), "")
 	}
 }
 

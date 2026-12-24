@@ -13,7 +13,7 @@ import (
 )
 
 func TestTheCatalogLevelPassesOnlyLabelValuesThatAreStored(t *testing.T) {
-	held := `{"traefik.http.middlewares.a.basicauth.users":"` + canary + `","org.opencontainers.image.source":"https://u:` + canary + `@git.example/shop?token=` + canary + `","com.docker.compose.project":"shop"}`
+	held := `{"traefik.http.middlewares.a.basicauth.users":"` + canary + `","org.opencontainers.image.source":"https://u:` + canary + `@git.example/shop?token=` + canary + `","com.docker.compose.project":"shop","org.opencontainers.image.url":"git@git.example:shop","org.opencontainers.image.title":"u:` + canary + `@git.example","com.docker.compose.project.working_dir":"https://u:a/` + canary + `@git.example/shop","com.docker.compose.project.config_files":"/srv/shop/compose.yaml,https://u:` + canary + `@git.example/b.yaml"}`
 	for target, answer := range map[string]string{
 		"/containers/json":     `[{"Labels":` + held + `}]`,
 		"/containers/web/json": `{"Config":{"Labels":` + held + `}}`,
@@ -28,6 +28,8 @@ func TestTheCatalogLevelPassesOnlyLabelValuesThatAreStored(t *testing.T) {
 		assert.Contains(t, body, "traefik.http.middlewares.a.basicauth.users", "the plugin stores the name")
 		assert.Contains(t, body, `"https://git.example/shop"`, target)
 		assert.Contains(t, body, `"com.docker.compose.project":"shop"`, target)
+		assert.Contains(t, body, `"git@git.example:shop"`, target)
+		assert.Contains(t, body, `"/srv/shop/compose.yaml,https://git.example/b.yaml"`, target)
 
 		_, url, _ = start(t, LevelRead, says(answer))
 		_, body = call(t, "GET", url+target)
