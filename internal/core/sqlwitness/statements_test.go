@@ -112,6 +112,14 @@ var otherwise = map[string]string{
 	"tester-2 49 figure lowest = MIN(stock_levels.on_hand) over stock_levels, warehouses and more":                                                                                                "the day is compared with a query, which is not told",
 	"tester-2 54 figure refunded = SUM(refunds.amount) over payments, refunds and more":                                                                                                           "the day is compared with a variable, which is not told",
 	"tester-2 89 figure first_seen = MIN(sessions.started_at) over sessions, users":                                                                                                               "left out by the tester",
+	"tester-3 07 figure last_order = MAX(orders.placed_at) over orders where orders.status NOT IN ('cancelled', 'refunded') and more":                                                             "left out by the tester",
+	"tester-3 10 figure at = MIN(events.occurred_at) over events and more":                                                                                                                        "left out by the tester",
+	"tester-3 16 figure n_orders = COUNT(orders.id) over customers, orders where customers.is_test = false and more":                                                                              "a condition or a period that is not told, for which it says more",
+	"tester-3 34 figure avg_hours = AVG(TIMESTAMPDIFF(hour, tickets.opened_at, tickets.closed_at)) over tickets in a period of tickets.opened_at":                                                 "HOUR in small letters",
+	"tester-3 38 join orders(store_id) = stores(id) more":                                                                                                                                         "a condition or a tie that is not told, for which it says more",
+	"tester-3 38 figure paid_orders = COUNT(DISTINCT orders.id) over orders, stores and more":                                                                                                     "a condition or a tie that is not told, for which it says more",
+	"tester-3 42 figure avg_order = AVG(orders.amount_cents) over orders, stores and more":                                                                                                        "a condition or a period that is not told, for which it says more",
+	"tester-3 64 join payments(order_id) = refunds(order_id) more":                                                                                                                                "the more is needless: an OR names both tables and ties neither",
 }
 
 func TestStatements(t *testing.T) {
