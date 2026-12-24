@@ -9,10 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -196,35 +196,14 @@ func (p *ioPlan) estimatedBytes() int64 {
 // grants.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
 
+// syntax is Trino's. It reads a name in backticks and then refuses it.
+var syntax = sqlSyntax{lineComments: []string{"--"}, flat: true, names: `"`, texts: `'`, refused: []string{"`"}}
+
 // isReadStatement reports whether a statement's first keyword, after any
 // comments and opening parentheses, is a read.
 func isReadStatement(statement string) bool {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest[2:], "*/")
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+4:]
-		default:
-			end := strings.IndexFunc(rest, func(r rune) bool {
-				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-			})
-			if end < 0 {
-				end = len(rest)
-			}
-			return readKeywords[strings.ToLower(rest[:end])]
-		}
-	}
+	words, err := syntax.read(statement)
+	return err == nil && words.first().kind == kindWord && readKeywords[words.first().text]
 }
 
 // parseIOPlan decodes EXPLAIN (TYPE IO, FORMAT JSON) output and refuses
@@ -386,53 +365,12 @@ func streamRows(rows *sql.Rows, maxRows int64, emit func(pluginsdk.QueryResultCh
 	return nil
 }
 
-// tableFunctionCall matches Trino's table function invocation, TABLE(...), the only syntax that calls one.
-var tableFunctionCall = regexp.MustCompile(`(?i)\bTABLE\s*\(`)
-
-// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
-var loneReturn = regexp.MustCompile(`\r[^\n]`)
-
-// callsTableFunction reports whether a statement invokes a table function, ignoring comments and string literals. A statement it cannot read, such as one with an unterminated literal or comment, counts as calling one, so the check fails closed.
+// callsTableFunction reports whether a statement invokes a table function with TABLE(...), the only syntax that calls one, ignoring comments and string literals. A statement it cannot read, such as one with an unterminated literal or comment, counts as calling one, so the check fails closed.
 func callsTableFunction(statement string) bool {
-	var code strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				end = len(statement) - i
-			}
-			if loneReturn.MatchString(statement[i:min(i+end+1, len(statement))]) {
-				return true
-			}
-			i += end
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return true
-			}
-			i += end + 3
-			code.WriteByte(' ')
-		case statement[i] == '\'' || statement[i] == '"':
-			quote := statement[i]
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == quote {
-					if i+1 < len(statement) && statement[i+1] == quote {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return true
-			}
-			code.WriteString("''")
-		default:
-			code.WriteByte(statement[i])
-		}
-	}
-	return tableFunctionCall.MatchString(code.String())
+	words, err := syntax.read(statement)
+	return err != nil || words.called(func(name string) bool {
+		// Trino ends a name at a dollar sign and at a letter beyond ASCII
+		before, isTable := strings.CutSuffix(name, "table")
+		return isTable && (before == "" || before[len(before)-1] == '$' || before[len(before)-1] >= utf8.RuneSelf)
+	})
 }

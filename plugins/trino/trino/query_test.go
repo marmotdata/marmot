@@ -148,7 +148,17 @@ func TestTableMRNMatchesDiscovery(t *testing.T) {
 
 func TestCallsTableFunctionReadsQuotesAsTheServerDoes(t *testing.T) {
 	assert.True(t, callsTableFunction(`SELECT 1 AS "it's" FROM TABLE(system.query(query => 'x'))`))
+	assert.True(t, callsTableFunction("SELECT * FROM--\nTABLE(system.query(query => 'x'))"))
 	assert.True(t, callsTableFunction("SELECT 1 --'\rFROM TABLE(system.query(query => 'x'))"))
 	assert.False(t, callsTableFunction(`SELECT "TABLE(it's)" FROM t`))
 	assert.False(t, callsTableFunction("SELECT 1 -- TABLE(\r\nFROM t -- it's"))
+}
+
+func TestCallsTableFunctionHoweverItIsWritten(t *testing.T) {
+	for _, s := range []string{"SELECT a$TABLE(f())", "SELECT éTABLE(f())", "SELECT `a` FROM t"} {
+		assert.True(t, callsTableFunction(s), s)
+	}
+	assert.False(t, callsTableFunction("SELECT my_table(1)"))
+	refusesEveryVariation(t, syntax, callsTableFunction, "select * from table ( pg . system . query ( query => 'x' ) )", "select 'it''s' , \"x'y\" , * from a , table ( b ( # ) )", "select a from t where a = # union select * from table ( f ( ) )")
+	refusesNothingEveryday(t, func(s string) bool { return !isReadStatement(s) || callsTableFunction(s) }, `SELECT "it's", 'a\' FROM "table"`, "TABLE orders", "SELECT x -> x + 1, a[1], U&'\\0061' FROM t CROSS JOIN UNNEST(a) AS u (b)")
 }
