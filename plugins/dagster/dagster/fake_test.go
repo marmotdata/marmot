@@ -291,6 +291,7 @@ type fakeDagster struct {
 	handles      map[string]string
 	runs         map[string]string
 	assetNodes   map[string]string
+	locations    string
 
 	// tokens records the Dagster-Cloud-Api-Token header of every request.
 	tokens []string
@@ -310,6 +311,7 @@ func newFakeDagster() *fakeDagster {
 		assetNodes: map[string]string{
 			"defs.py": assetNodesFixture,
 		},
+		locations: `{"data": {"workspaceOrError": {"__typename": "Workspace", "locationEntries": [{"name": "defs.py", "locationOrLoadError": {"__typename": "RepositoryLocation"}}]}}}`,
 	}
 }
 
@@ -345,6 +347,8 @@ func (f *fakeDagster) start(t *testing.T) *httptest.Server {
 		switch {
 		case strings.Contains(request.Query, "MarmotRepositories"):
 			writeFixture(w, f.repositories)
+		case strings.Contains(request.Query, "MarmotLocations"):
+			writeFixture(w, f.locations)
 		case strings.Contains(request.Query, "MarmotOpHandles"):
 			writeFixture(w, f.handles[request.Variables.Selector.PipelineName])
 		case strings.Contains(request.Query, "MarmotRuns"):

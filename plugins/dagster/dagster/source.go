@@ -170,6 +170,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var runHistory []pluginsdk.AssetRunHistory
 	var notRead []pluginsdk.NotRead
 
+	unloaded, err := s.client.UnloadedLocations(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to ask which code locations are loaded")
+		notRead = append(notRead, unloadedParts("Dagster did not say whether all its code locations are loaded.")...)
+	}
+	for _, name := range unloaded {
+		if len(s.config.CodeLocations) == 0 || slices.Contains(s.config.CodeLocations, name) {
+			log.Warn().Str("code_location", name).Msg("Dagster could not load a code location")
+			notRead = append(notRead, unloadedParts("Dagster could not load the code location "+name+".")...)
+		}
+	}
+
 	for _, repo := range repositories {
 		jobAssets, jobLineage, jobRuns := s.discoverJobs(ctx, repo, names)
 		assets = append(assets, jobAssets...)
