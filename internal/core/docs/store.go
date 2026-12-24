@@ -219,12 +219,8 @@ func (r *PostgresRepository) CreatePage(ctx context.Context, entityType EntityTy
 	return &page, nil
 }
 
-// holdAsset keeps an asset from being deleted while a page about it is saved, as nothing else ties the two, and fails for one that goes just then.
+// holdAsset keeps an asset from being deleted while a page about it is saved, as nothing else ties the two, and fails for one that is gone or was merged into another, where nobody would see the page.
 func holdAsset(ctx context.Context, tx pgx.Tx, mrn string) error {
-	var there bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM assets WHERE mrn = $1)`, mrn).Scan(&there); err != nil || !there {
-		return err
-	}
 	held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE mrn = $1 FOR KEY SHARE`, mrn)
 	if err == nil && held.RowsAffected() == 0 {
 		return ErrEntityNotFound

@@ -137,15 +137,22 @@ func (x *index) differs(ids ...string) (gone, missing, stale int) {
 	return gone, missing, stale
 }
 
+// stressRounds is how often a test of many writers at once goes round, which MARMOT_TEST_STRESS_ROUNDS sets.
+func stressRounds(t *testing.T, usual int) int {
+	t.Helper()
+	v := os.Getenv("MARMOT_TEST_STRESS_ROUNDS")
+	if v == "" {
+		return usual
+	}
+	rounds, err := strconv.Atoi(v)
+	require.NoError(t, err)
+	return rounds
+}
+
 // Everything that locks an asset meets on two assets that are merged both ways.
 func TestTester6_TwoAssetsMergedBothWaysWhileAllElseWrites(t *testing.T) {
 	// The lock this test was written for failed about one round in eight. For the full number: MARMOT_TEST_STRESS_ROUNDS=300 go test -run TwoAssetsMergedBothWays ./internal/core/runs
-	rounds := 40
-	if v := os.Getenv("MARMOT_TEST_STRESS_ROUNDS"); v != "" {
-		var err error
-		rounds, err = strconv.Atoi(v)
-		require.NoError(t, err)
-	}
+	rounds := stressRounds(t, 40)
 	type op struct {
 		what string
 		do   func(ctx context.Context, e *wordsEnv, id, mrn string) error

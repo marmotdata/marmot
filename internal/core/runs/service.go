@@ -486,7 +486,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			// Nothing new to say, but a writer that has never contributed to this asset, such as an owner inheriting the baseline from before owners existed, still has to be recorded as one.
 			touched, err := s.assetService.TouchContribution(ctx, assetID, writer)
 			if err == nil && !touched {
-				_, err = s.assetService.Contribute(ctx, assetID, writer, role, fields, true)
+				assetID, err = s.contribute(ctx, community, assetID, assetMRN, writer, role, fields)
 			}
 			if err != nil {
 				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to record the run's contribution")
@@ -540,7 +540,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 
 		if status == StatusUpdated {
-			if _, err := s.assetService.Contribute(ctx, assetID, writer, role, fields, true); err != nil {
+			if assetID, err = s.contribute(ctx, community, assetID, assetMRN, writer, role, fields); err != nil {
 				log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to update asset")
 				assetError = err.Error()
 				status = StatusFailed

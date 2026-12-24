@@ -194,7 +194,7 @@ func place(ctx context.Context, tx pgx.Tx, assetID, key, path string) (string, e
 	var marked bool
 	err := tx.QueryRow(ctx, `
 		SELECT schema, EXISTS (SELECT 1 FROM asset_field_annotations WHERE asset_id = $1 AND schema_name = $2 AND field_path = $3)
-		FROM assets WHERE id = $1`, assetID, key, path).Scan(&raw, &marked)
+		FROM assets WHERE id = $1 FOR KEY SHARE`, assetID, key, path).Scan(&raw, &marked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("%w: asset not found", ErrInvalidInput)
 	}

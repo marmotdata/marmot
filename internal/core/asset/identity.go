@@ -343,9 +343,15 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 		return fmt.Errorf("merging assets: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// Both are locked first, as every other change of several writers does, but not against new rows that refer to them: one that waited here could hold a key this merge needs.
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id IN ($1, $2) ORDER BY id FOR NO KEY UPDATE`, loserID, winnerID); err != nil {
-		return fmt.Errorf("locking assets: %w", err)
+	// Both are locked first, in one order. What is saved on the asset that goes waits and is then told it is gone. A new row on the one that stays may not wait, as it could hold a key this merge needs.
+	locks := []struct{ id, how string }{{loserID, "FOR UPDATE"}, {winnerID, "FOR NO KEY UPDATE"}}
+	if winnerID < loserID {
+		slices.Reverse(locks)
+	}
+	for _, l := range locks {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 `+l.how, l.id); err != nil {
+			return fmt.Errorf("locking assets: %w", err)
+		}
 	}
 	for _, move := range moveWritten {
 		if _, err := tx.Exec(ctx, move, loserID, winnerID); err != nil {
@@ -418,33 +424,41 @@ func (r *PostgresRepository) ListContributions(ctx context.Context, assetID stri
 	return out, rows.Err()
 }
 
-// UpsertContribution records a writer's latest word on an asset.
+// UpsertContribution records a writer's latest word on an asset. It locks the asset first, as whatever changes several writers does, so a merge either moves the word or lets it fail with ErrNotFound.
 func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribution) error {
 	raw, err := json.Marshal(c.Fields)
 	if err != nil {
 		return fmt.Errorf("encoding contribution: %w", err)
 	}
-	_, err = r.db.Exec(ctx, `
+	tag, err := r.db.Exec(ctx, `
+		WITH held AS (SELECT id FROM assets WHERE id = $1 FOR NO KEY UPDATE)
 		INSERT INTO asset_contributions (asset_id, writer, role, fields)
-		VALUES ($1, $2, $3, $4)
+		SELECT id, $2, $3, $4 FROM held
 		ON CONFLICT (asset_id, writer) DO UPDATE SET role = EXCLUDED.role, fields = EXCLUDED.fields, last_seen_at = NOW()`,
 		c.AssetID, c.Writer, c.Role, raw)
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
 
 // ContributeTag adds a tag to those people put on an asset in Marmot, in one step so that tags added at once all stay.
 func (r *PostgresRepository) ContributeTag(ctx context.Context, assetID, tag string) error {
-	_, err := r.db.Exec(ctx, `
+	added, err := r.db.Exec(ctx, `
+		WITH held AS (SELECT id FROM assets WHERE id = $1 FOR NO KEY UPDATE)
 		INSERT INTO asset_contributions AS c (asset_id, writer, role, fields)
-		VALUES ($1, $2, $3, jsonb_build_object('tags', jsonb_build_array($4::text)))
+		SELECT id, $2, $3, jsonb_build_object('tags', jsonb_build_array($4::text)) FROM held
 		ON CONFLICT (asset_id, writer) DO UPDATE SET last_seen_at = NOW(),
 			fields = c.fields || jsonb_build_object('tags', COALESCE(NULLIF(c.fields->'tags', 'null'), '[]') || (EXCLUDED.fields->'tags'))`,
 		assetID, uiWriter, RoleManual, tag)
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
+	}
+	if added.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -839,7 +853,9 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 			return nil, err
 		}
 	}
-	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}); err != nil {
+	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}); errors.Is(err, ErrNotFound) {
+		return nil, ErrAssetNotFound
+	} else if err != nil {
 		return nil, err
 	}
 	return s.recompute(ctx, assetID, skipNotification, gone...)

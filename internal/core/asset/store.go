@@ -1404,6 +1404,11 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 		author = &createdBy
 	}
 
+	// Held, so a merge moves the links made here or lets them fail.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR KEY SHARE`, assetID); err != nil {
+		return fmt.Errorf("holding the asset: %w", err)
+	}
+
 	// A deleted term keeps its row, and a link to it would be saved and shown nowhere
 	var gone bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($1::text[]) AS want(id) WHERE NOT EXISTS (SELECT 1 FROM glossary_terms t WHERE t.id::text = LOWER(want.id) AND t.deleted_at IS NULL))`, termIDs).Scan(&gone); err != nil {

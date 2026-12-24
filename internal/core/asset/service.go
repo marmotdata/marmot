@@ -1080,7 +1080,9 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		return asset, nil
 	}
 
-	if err := s.repo.ContributeTag(ctx, id, tag); err != nil {
+	if err := s.repo.ContributeTag(ctx, id, tag); errors.Is(err, ErrNotFound) {
+		return nil, ErrAssetNotFound
+	} else if err != nil {
 		return nil, fmt.Errorf("failed to add tag to asset: %w", err)
 	}
 	updated, err := s.recompute(ctx, id, true)

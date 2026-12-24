@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -489,4 +490,23 @@ func (s *service) RecordZoneBindings(ctx context.Context, runID string, bindings
 		return fmt.Errorf("%w: community plugin %s may not change the zone of %s, which another source or an administrator bound", ErrCommunityNotAllowed, community.source, strings.Join(hosts, ", "))
 	}
 	return nil
+}
+
+// contribute records what a run says of an asset and returns the asset's id, which is another's when the asset was merged into that one since the run looked it up.
+func (s *service) contribute(ctx context.Context, community *communityRun, assetID, assetMRN, writer, role string, fields asset.ContributionFields) (string, error) {
+	_, err := s.assetService.Contribute(ctx, assetID, writer, role, fields, true)
+	if !errors.Is(err, asset.ErrAssetNotFound) {
+		return assetID, err
+	}
+	kept, lookup := s.assetService.GetByMRN(ctx, assetMRN)
+	if lookup != nil || kept.ID == assetID {
+		return assetID, err
+	}
+	if community != nil {
+		if refusal := s.communityRefusal(ctx, community, kept.ID); refusal != "" {
+			return assetID, errors.New(refusal)
+		}
+	}
+	_, err = s.assetService.Contribute(ctx, kept.ID, writer, role, fields, true)
+	return kept.ID, err
 }
