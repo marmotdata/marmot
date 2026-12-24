@@ -145,6 +145,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
 
+	var unread []unreadPart
 	for _, catalog := range catalogs {
 		if !internalConnectors[connectors[catalog]] {
 			if reason := s.config.unmappedReason(catalog, connectors[catalog]); reason != "" {
@@ -156,12 +157,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		schemas, err := s.discoverSchemas(ctx, catalog)
 		if err != nil {
 			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to discover schemas")
+			unread = append(unread, unreadPart{catalog, "the catalog " + catalog, whyUnread(err)})
 			continue
 		}
 
 		tableAssets, err := s.discoverTables(ctx, catalog, connectors[catalog])
 		if err != nil {
 			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to discover tables")
+			unread = append(unread, unreadPart{catalog, "the catalog " + catalog, whyUnread(err)})
 			continue
 		}
 		log.Debug().Str("catalog", catalog).Int("schemas", len(schemas)).Int("tables", len(tableAssets)).Msg("Discovered tables")
@@ -206,6 +209,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    s.notReadParts(unread),
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     fmt.Sprintf("%s:%d", strings.ToLower(s.config.Host), s.config.Port),
@@ -231,8 +235,7 @@ func (s *Source) discoverCatalogs(ctx context.Context) ([]string, error) {
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan catalog row")
-			continue
+			return nil, fmt.Errorf("reading a catalog: %w", err)
 		}
 
 		if s.config.Catalog != "" && name != s.config.Catalog {
@@ -322,8 +325,7 @@ func (s *Source) discoverSchemas(ctx context.Context, catalog string) ([]string,
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to scan schema row")
-			continue
+			return nil, fmt.Errorf("reading a schema: %w", err)
 		}
 		if s.isExcludedSchema(name) {
 			continue
@@ -377,8 +379,7 @@ func (s *Source) discoverTables(ctx context.Context, catalog, connector string) 
 	for rows.Next() {
 		var schema, table, tableType string
 		if err := rows.Scan(&schema, &table, &tableType); err != nil {
-			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to scan table row")
-			continue
+			return nil, fmt.Errorf("reading a table: %w", err)
 		}
 
 		isView := strings.EqualFold(tableType, "VIEW")
