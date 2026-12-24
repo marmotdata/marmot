@@ -263,3 +263,32 @@ func TestIntegration_ExecuteQueryEmitsSchemaForZeroRows(t *testing.T) {
 	require.Len(t, chunks[0].Columns, 1)
 	assert.Empty(t, chunks[0].Rows)
 }
+
+// Text that DuckDB runs must not pass for part of a comment, a string or a name.
+func TestWhereCommentsAndStringsEnd(t *testing.T) {
+	for _, s := range []string{
+		"SELECT 1 -- a\r; SELECT 2",
+		"SELECT 1 /* /* */ ' */; SELECT 2 --'",
+		"SELECT $$'$$; SELECT 2 --'",
+		"SELECT $a$'$a$; SELECT 2 --'",
+		`SELECT E'\''; SELECT 2 --'`,
+		"SELECT 1 AS `'`; SELECT 2 --'",
+		"-- a\rDELETE FROM t\nSELECT 1",
+		"SELECT 1,\u00a0$$'$$; SELECT 2 --'",
+		"SELECT 1,\u200bE'\\''; SELECT 2 --'",
+		"SELECT $\u20ac$'$\u20ac$; SELECT 2 --'",
+		"SELECT $a\u20ac$'$a\u20ac$; SELECT 2 --'",
+	} {
+		assert.False(t, singleStatement(s) && isReadStatement(s), "%q", s)
+	}
+	for _, s := range []string{
+		"SELECT total // 2, 'it''s' FROM orders",
+		"SELECT `a;b`, \"c;d\", $$e;f$$ FROM orders;",
+		"SELECT 1 -- a;b\r\nFROM orders",
+		"SELECT /* a /* b; */ c */ 1",
+		"SELECT 'http://example.com', 'C:\\' FROM orders",
+		"SELECT '10 \u20ac', gr\u00f6\u00dfe,\u00a01, 'a\u00a0b' FROM orders",
+	} {
+		assert.True(t, singleStatement(s) && isReadStatement(s), "%q", s)
+	}
+}
