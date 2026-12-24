@@ -74,6 +74,8 @@ var (
 	errUnsure = errors.New("it is written in a way that can be read as more than one statement")
 	// errComment is errUnsure for a comment.
 	errComment = fmt.Errorf("a comment in it holds a sign that can end it elsewhere, take that out: %w", errUnsure)
+	// errTwoStrings is errUnsure for a string right after one with escapes.
+	errTwoStrings = fmt.Errorf("a string follows an E'...' string, write them as one string or join them with ||: %w", errUnsure)
 )
 
 // blankRune reports whether a character can be a blank to some engine. One that no engine knows is a blank here too, as the statement then fails there.
@@ -151,7 +153,7 @@ func (x sqlSyntax) read(statement string) (sqlWords, error) {
 			}
 			// A string on the next line goes on with the one before, escapes and all
 			if escaped && w.kind == kindText {
-				return nil, errUnsure
+				return nil, errTwoStrings
 			}
 			escaped = w.kind == kindText && slices.Contains(x.escapesAfter, words.before(i))
 			w.from, w.to = i, i+end

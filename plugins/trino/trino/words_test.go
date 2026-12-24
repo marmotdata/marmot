@@ -63,7 +63,7 @@ func TestSyntaxRead(t *testing.T) {
 		{with(func(x *sqlSyntax) { x.unsure = `'` }), `'a\' b '`, unsure},
 		{with(func(x *sqlSyntax) { x.escapes = `'"` }), `"a\x62"`, unsure},
 		{with(func(x *sqlSyntax) { x.escapesAfter = []string{"e"} }), `E'a\' b ' c, 'a\'`, "e '' c , ''"},
-		{with(func(x *sqlSyntax) { x.escapesAfter = []string{"e"} }), "E'a'\n'b\\' c'", unsure},
+		{with(func(x *sqlSyntax) { x.escapesAfter = []string{"e"} }), "E'a'\n'b\\' c'", errTwoStrings.Error()},
 		{with(func(x *sqlSyntax) { x.escapes, x.rawAfter = `'`, []string{"r"} }), `r'\d' 'a\''`, "r '' ''"},
 		{with(func(x *sqlSyntax) { x.escapes, x.rawAfter = `'`, []string{"r"} }), `r'\' a`, unsure},
 		{with(func(x *sqlSyntax) { x.triple = true }), `'''a ' b''' c`, "'' c"},
