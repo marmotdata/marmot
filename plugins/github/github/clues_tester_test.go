@@ -2370,3 +2370,286 @@ func TestTesterSecondAFilePatternInATerraformCommentHidesTheRestOfTheFile(t *tes
 func TestTesterSecondAnInnerEndClosesATestGroupInAGemfile(t *testing.T) {
 	assert.Empty(t, testerRead(t, "ruby", "Gemfile", "group :development, :test do\n  platforms :mri do\n    gem \"debug\"\n  end\n  gem \"mongo\"\nend\n"))
 }
+
+// testerRepos3 are 12 repositories as people most often have them, written before the second change was read.
+var testerRepos3 = []testerRepo{
+	{
+		name: "t01-fastapi",
+		files: map[string]string{
+			"README.md":          "# API\n",
+			"requirements.txt":   "fastapi==0.110.0\nuvicorn[standard]==0.27.1\nsqlalchemy==2.0.27\npsycopg2-binary==2.9.9\nredis==5.0.1\nalembic==1.13.1\npydantic-settings==2.2.1\n",
+			"docker-compose.yml": "version: \"3.9\"\n\nservices:\n  web:\n    build: .\n    command: uvicorn app.main:app --host 0.0.0.0\n    ports:\n      - \"8000:8000\"\n    env_file: .env\n    depends_on:\n      - db\n      - redis\n\n  db:\n    image: postgres:15\n    environment:\n      POSTGRES_USER: app\n      POSTGRES_PASSWORD: @@pw@@\n      POSTGRES_DB: app\n    ports:\n      - \"5432:5432\"\n    volumes:\n      - postgres_data:/var/lib/postgresql/data/\n\n  redis:\n    image: redis:7-alpine\n    ports:\n      - \"6379:6379\"\n\nvolumes:\n  postgres_data:\n",
+			".env.example":       "DATABASE_URL=postgresql://app:password@db:5432/app\nREDIS_URL=redis://redis:6379/0\nSECRET_KEY=change-me\nDEBUG=true\n",
+			"Dockerfile":         "FROM python:3.12-slim\n",
+			"tests/test_app.py":  "import pytest\n",
+		},
+		truth: []testerFact{{"PostgreSQL driver", "requirements.txt", `psycopg2`}, {"Redis client", "requirements.txt", `^redis$`}, {"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"its port", "docker-compose.yml", `^5432:5432`}, {"Redis via Compose", "docker-compose.yml", `^redis$`}, {"Redis's port", "docker-compose.yml", `^6379:6379`}, {"PostgreSQL via a URL", ".env.example", `postgres|DATABASE_URL`}, {"Redis via a URL", ".env.example", `redis|REDIS_URL`}},
+		never: []string{`(?i)fastapi|uvicorn|alembic|sqlalchemy|python|SECRET`},
+	},
+	{
+		name: "t02-express-mongo",
+		files: map[string]string{
+			"package.json":       "{\n  \"name\": \"storefront-api\",\n  \"version\": \"1.4.0\",\n  \"scripts\": {\n    \"start\": \"node index.js\",\n    \"dev\": \"nodemon index.js\"\n  },\n  \"dependencies\": {\n    \"@aws-sdk/client-s3\": \"^3.500.0\",\n    \"cors\": \"^2.8.5\",\n    \"dotenv\": \"^16.4.1\",\n    \"express\": \"^4.18.2\",\n    \"mongoose\": \"^8.1.1\"\n  },\n  \"devDependencies\": {\n    \"nodemon\": \"^3.0.3\"\n  }\n}\n",
+			"package-lock.json":  "{\"packages\":{\"node_modules/redis\":{}}}\n",
+			".env.example":       "PORT=3000\nMONGODB_URI=mongodb+srv://storefront:@@pw@@@cluster0.x7k2p.mongodb.net/storefront?retryWrites=true&w=majority\nJWT_SECRET=\nAWS_REGION=eu-west-1\nS3_BUCKET=\n",
+			"docker-compose.yml": "services:\n  mongo:\n    image: mongo:7\n    restart: always\n    ports:\n      - 27017:27017\n",
+		},
+		truth: []testerFact{{"MongoDB driver", "package.json", `mongoose`}, {"S3 client", "package.json", `client-s3`}, {"MongoDB Atlas's address", ".env.example", `mongodb.*cluster0\.x7k2p\.mongodb\.net`}, {"S3 via a variable's name", ".env.example", `^S3_BUCKET$`}, {"AWS via a variable's name", ".env.example", `^AWS_REGION$`}, {"MongoDB via Compose", "docker-compose.yml", `^mongo$`}, {"its port", "docker-compose.yml", `^27017`}},
+		also:  []testerFact{{"name", ".env.example", `^MONGODB_URI$`}},
+		never: []string{`(?i)redis|express|cors|JWT|nodemon`},
+	},
+	{
+		name: "t03-dbt-snowflake",
+		files: map[string]string{
+			"dbt_project.yml":                   "name: 'analytics'\nversion: '1.0.0'\nconfig-version: 2\n\nprofile: 'analytics'\n\nmodel-paths: [\"models\"]\nseed-paths: [\"seeds\"]\n\nmodels:\n  analytics:\n    staging:\n      +materialized: view\n    marts:\n      +materialized: table\n",
+			"profiles.yml":                      "analytics:\n  target: prod\n  outputs:\n    prod:\n      type: snowflake\n      account: fk48213.eu-central-1\n      user: \"{{ env_var('DBT_USER') }}\"\n      password: \"{{ env_var('DBT_PASSWORD') }}\"\n      role: TRANSFORMER\n      database: ANALYTICS\n      warehouse: TRANSFORMING\n      schema: MARTS\n      threads: 8\n",
+			"packages.yml":                      "packages:\n  - package: dbt-labs/dbt_utils\n    version: 1.1.1\n",
+			"requirements.txt":                  "dbt-core==1.7.8\ndbt-snowflake==1.7.2\nsqlfluff==3.0.0\n",
+			"models/staging/stg_orders.sql":     "select * from {{ source('shop', 'orders') }}\n",
+			"models/staging/_shop__sources.yml": "sources:\n  - name: shop\n",
+		},
+		truth: []testerFact{{"dbt project", "dbt_project.yml", `^analytics$`}, {"Snowflake", "profiles.yml", `^snowflake$`}, {"its account", "profiles.yml", `fk48213\.eu-central-1`}, {"its database", "profiles.yml", `/ANALYTICS$`}, {"Snowflake through dbt's adapter", "requirements.txt", `dbt-snowflake`}},
+		also:  []testerFact{{"dbt", "requirements.txt", `^dbt-core$`}, {"the file", "dbt_project.yml", `^dbt_project\.yml$`}},
+		never: []string{`TRANSFORM|env_var|sqlfluff|dbt_utils`},
+	},
+	{
+		name: "t04-terraform-aws-platform",
+		files: map[string]string{
+			"main.tf":                  "module \"vpc\" {\n  source  = \"terraform-aws-modules/vpc/aws\"\n  version = \"~> 5.0\"\n\n  name = \"main\"\n  cidr = \"10.0.0.0/16\"\n}\n",
+			"providers.tf":             "terraform {\n  required_version = \">= 1.6\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 5.30\"\n    }\n  }\n\n  backend \"s3\" {\n    bucket = \"acme-terraform-state\"\n    key    = \"platform/terraform.tfstate\"\n    region = \"eu-west-1\"\n  }\n}\n\nprovider \"aws\" {\n  region = var.region\n}\n",
+			"rds.tf":                   "# Main application database\nresource \"aws_db_instance\" \"main\" {\n  identifier        = \"orders-${var.environment}\"\n  engine            = \"postgres\"\n  engine_version    = \"15.4\"\n  instance_class    = \"db.t4g.medium\"\n  allocated_storage = 50\n  username          = \"orders\"\n  password          = random_password.db.result\n}\n\nresource \"random_password\" \"db\" {\n  length = 32\n}\n",
+			"s3.tf":                    "resource \"aws_s3_bucket\" \"uploads\" {\n  bucket = \"acme-uploads\"\n}\n\nresource \"aws_s3_bucket_versioning\" \"uploads\" {\n  bucket = aws_s3_bucket.uploads.id\n}\n",
+			"sqs.tf":                   "resource \"aws_sqs_queue\" \"jobs\" {\n  name = \"jobs\"\n  redrive_policy = jsonencode({\n    maxReceiveCount = 4\n  })\n}\n",
+			"variables.tf":             "variable \"region\" {\n  type    = string\n  default = \"eu-west-1\"\n}\n\nvariable \"environment\" {\n  type = string\n}\n",
+			"outputs.tf":               "output \"db_endpoint\" {\n  value = aws_db_instance.main.endpoint\n}\n",
+			"terraform.tfvars.example": "environment = \"dev\"\n",
+		},
+		truth: []testerFact{{"AWS", "providers.tf", `^aws$`}, {"RDS", "rds.tf", `^aws_db_instance$`}, {"S3", "s3.tf", `^aws_s3_bucket$`}, {"SQS", "sqs.tf", `^aws_sqs_queue$`}},
+		also:  []testerFact{{"other resources", "rds.tf", `^random_password$`}, {"other resources", "s3.tf", `^aws_s3_bucket_versioning$`}},
+		never: []string{`tfstate|vpc|cidr`},
+	},
+	{
+		name: "t05-django-poetry",
+		files: map[string]string{
+			"pyproject.toml":     "[tool.poetry]\nname = \"crm\"\nversion = \"0.1.0\"\ndescription = \"Customer database\"\nauthors = [\"Jo <jo@acme.com>\"]\nreadme = \"README.md\"\n\n[tool.poetry.dependencies]\npython = \"^3.11\"\ndjango = \"^5.0\"\npsycopg = {extras = [\"binary\"], version = \"^3.1.18\"}\ncelery = {extras = [\"redis\"], version = \"^5.3.6\"}\nboto3 = \"^1.34.0\"\n\n[tool.poetry.group.dev.dependencies]\npytest = \"^8.0.0\"\nruff = \"^0.2.0\"\n\n[build-system]\nrequires = [\"poetry-core\"]\nbuild-backend = \"poetry.core.masonry.api\"\n",
+			"docker-compose.yml": "services:\n  postgres:\n    image: postgres:16-alpine\n    ports: [\"5432:5432\"]\n  rabbitmq:\n    image: rabbitmq:3-management\n    ports:\n      - \"5672:5672\"\n      - \"15672:15672\"\n",
+			".env.example":       "# Django\nDJANGO_SECRET_KEY=\nDJANGO_ALLOWED_HOSTS=localhost,127.0.0.1\n\n# Database\nPOSTGRES_HOST=localhost\nPOSTGRES_PORT=5432\nPOSTGRES_DB=crm\nPOSTGRES_USER=crm\nPOSTGRES_PASSWORD=crm\n\nCELERY_BROKER_URL=amqp://guest:guest@localhost:5672//\n",
+		},
+		truth: []testerFact{{"PostgreSQL driver", "pyproject.toml", `^psycopg$`}, {"AWS client", "pyproject.toml", `^boto3$`}, {"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"RabbitMQ via Compose", "docker-compose.yml", `^rabbitmq$`}, {"RabbitMQ's port", "docker-compose.yml", `^5672`}, {"PostgreSQL via a variable's name", ".env.example", `^POSTGRES_HOST$`}, {"RabbitMQ's address", ".env.example", `^amqp://localhost:5672$`}},
+		also:  []testerFact{{"other ports", "docker-compose.yml", `^(5432|15672)`}, {"other names", ".env.example", `^(POSTGRES_(DB|PASSWORD)|CELERY_BROKER_URL|DJANGO_ALLOWED_HOSTS)$`}},
+		never: []string{`(?i)django$|celery$|pytest|SECRET|guest`},
+	},
+	{
+		name: "t06-spring-boot-maven",
+		files: map[string]string{
+			"pom.xml":            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\">\n\t<modelVersion>4.0.0</modelVersion>\n\t<parent>\n\t\t<groupId>org.springframework.boot</groupId>\n\t\t<artifactId>spring-boot-starter-parent</artifactId>\n\t\t<version>3.2.2</version>\n\t</parent>\n\t<groupId>com.acme</groupId>\n\t<artifactId>billing</artifactId>\n\t<dependencies>\n\t\t<dependency>\n\t\t\t<groupId>org.springframework.boot</groupId>\n\t\t\t<artifactId>spring-boot-starter-data-jpa</artifactId>\n\t\t</dependency>\n\t\t<dependency>\n\t\t\t<groupId>org.springframework.kafka</groupId>\n\t\t\t<artifactId>spring-kafka</artifactId>\n\t\t</dependency>\n\t\t<dependency>\n\t\t\t<groupId>com.mysql</groupId>\n\t\t\t<artifactId>mysql-connector-j</artifactId>\n\t\t\t<scope>runtime</scope>\n\t\t</dependency>\n\t\t<dependency>\n\t\t\t<groupId>com.h2database</groupId>\n\t\t\t<artifactId>h2</artifactId>\n\t\t\t<scope>test</scope>\n\t\t</dependency>\n\t</dependencies>\n</project>\n",
+			"docker-compose.yml": "version: '3'\nservices:\n  mysql:\n    image: mysql:8.0\n    environment:\n      MYSQL_ROOT_PASSWORD: root\n      MYSQL_DATABASE: billing\n    ports:\n      - '3306:3306'\n  zookeeper:\n    image: confluentinc/cp-zookeeper:7.5.0\n  kafka:\n    image: confluentinc/cp-kafka:7.5.0\n    depends_on: [zookeeper]\n    ports:\n      - '9092:9092'\n",
+			"src/main/resources/application.properties": "spring.datasource.url=jdbc:mysql://localhost:3306/billing\nspring.datasource.password=@@pw@@\n",
+		},
+		truth:   []testerFact{{"MySQL driver", "pom.xml", `^mysql-connector-j$`}, {"Kafka client", "pom.xml", `kafka`}, {"MySQL via Compose", "docker-compose.yml", `^mysql$`}, {"its port", "docker-compose.yml", `^3306`}, {"Kafka via Compose", "docker-compose.yml", `cp-kafka$`}, {"Kafka's port", "docker-compose.yml", `^9092`}},
+		offList: []testerFact{{"the database's address", "src/main/resources/application.properties", `localhost:3306`}},
+		also:    []testerFact{{"ZooKeeper", "docker-compose.yml", `cp-zookeeper$`}},
+		never:   []string{`h2|starter-parent|billing`},
+	},
+	{
+		name: "t07-go-service-helm",
+		files: map[string]string{
+			"go.mod":             "module github.com/acme/ledger\n\ngo 1.22\n\nrequire (\n\tgithub.com/go-chi/chi/v5 v5.0.12\n\tgithub.com/jackc/pgx/v5 v5.5.3\n\tgithub.com/nats-io/nats.go v1.33.1\n\tgithub.com/redis/go-redis/v9 v9.5.1\n\tgo.uber.org/zap v1.27.0\n)\n\nrequire (\n\tgithub.com/cespare/xxhash/v2 v2.2.0 // indirect\n\tgithub.com/jackc/pgpassfile v1.0.0 // indirect\n)\n",
+			"cmd/ledger/main.go": "package main\n",
+			"chart/Chart.yaml":   "apiVersion: v2\nname: ledger\ndescription: A Helm chart for Kubernetes\ntype: application\nversion: 0.1.0\nappVersion: \"1.16.0\"\ndependencies:\n  - name: postgresql\n    version: 13.2.24\n    repository: https://charts.bitnami.com/bitnami\n    condition: postgresql.enabled\n  - name: nats\n    version: 1.1.7\n    repository: https://nats-io.github.io/k8s/helm/charts/\n",
+			"chart/values.yaml":  "image:\n  repository: ghcr.io/acme/ledger\n",
+			".env.example":       "LEDGER_DATABASE_URL=postgres://ledger:ledger@localhost:5432/ledger?sslmode=disable\nLEDGER_REDIS_ADDR=localhost:6379\nLEDGER_NATS_URL=nats://localhost:4222\nLEDGER_LOG_LEVEL=info\n",
+		},
+		truth: []testerFact{{"PostgreSQL driver", "go.mod", `jackc/pgx`}, {"Redis client", "go.mod", `go-redis`}, {"NATS client", "go.mod", `nats\.go`}, {"PostgreSQL chart", "chart/Chart.yaml", `^postgresql$`}, {"NATS chart", "chart/Chart.yaml", `^nats$`}, {"PostgreSQL's address", ".env.example", `^postgres://localhost:5432$`}, {"NATS's address", ".env.example", `^nats://localhost:4222$`}},
+		also:  []testerFact{{"names", ".env.example", `^LEDGER_(DATABASE|NATS)_URL$`}, {"the file", "chart/Chart.yaml", `^Chart\.yaml$`}},
+		never: []string{`chi|zap|xxhash|pgpassfile|^ledger$|LOG_LEVEL`},
+	},
+	{
+		name: "t08-rails",
+		files: map[string]string{
+			"Gemfile":             "source \"https://rubygems.org\"\n\nruby \"3.3.0\"\n\n# Bundle edge Rails instead: gem \"rails\", github: \"rails/rails\", branch: \"main\"\ngem \"rails\", \"~> 7.1.3\"\n\n# Use postgresql as the database for Active Record\ngem \"pg\", \"~> 1.1\"\n\n# Use the Puma web server [https://github.com/puma/puma]\ngem \"puma\", \">= 5.0\"\n\n# Use Redis adapter to run Action Cable in production\ngem \"redis\", \">= 4.0.1\"\n\ngem \"sidekiq\"\ngem \"aws-sdk-s3\", require: false\n\ngroup :development, :test do\n  # See https://guides.rubyonrails.org/debugging_rails_applications.html\n  gem \"debug\", platforms: %i[ mri windows ]\nend\n\ngroup :test do\n  gem \"capybara\"\n  gem \"selenium-webdriver\"\nend\n",
+			"config/database.yml": "default: &default\n  adapter: postgresql\n",
+			"package.json":        "{\n  \"name\": \"app\",\n  \"private\": \"true\",\n  \"dependencies\": {\n    \"@hotwired/stimulus\": \"^3.2.2\",\n    \"esbuild\": \"^0.20.0\"\n  }\n}\n",
+			"docker-compose.yml":  "services:\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_HOST_AUTH_METHOD: trust\n    ports: [\"5432:5432\"]\n  redis:\n    image: redis:7\n    ports: [\"6379:6379\"]\n",
+		},
+		truth:   []testerFact{{"PostgreSQL driver", "Gemfile", `^pg$`}, {"Redis client", "Gemfile", `^redis$`}, {"S3 client", "Gemfile", `^aws-sdk-s3$`}, {"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"Redis via Compose", "docker-compose.yml", `^redis$`}},
+		offList: []testerFact{{"PostgreSQL in Rails' config", "config/database.yml", `postgresql`}},
+		also:    []testerFact{{"ports", "docker-compose.yml", `^(5432|6379)`}},
+		never:   []string{`rails|puma|capybara|sidekiq|esbuild`},
+	},
+	{
+		name: "t09-dotnet-azure",
+		files: map[string]string{
+			"Acme.Orders.sln": "Microsoft Visual Studio Solution File, Format Version 12.00\n",
+			"src/Acme.Orders.Api/Acme.Orders.Api.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <UserSecretsId>0f6b2c1e-7a53-4d0b-9a62-1b2f0c9f4d11</UserSecretsId>\n  </PropertyGroup>\n\n  <ItemGroup>\n    <PackageReference Include=\"Azure.Storage.Blobs\" Version=\"12.19.1\" />\n    <PackageReference Include=\"Microsoft.EntityFrameworkCore.SqlServer\" Version=\"8.0.2\" />\n    <PackageReference Include=\"Microsoft.EntityFrameworkCore.Tools\" Version=\"8.0.2\">\n      <PrivateAssets>all</PrivateAssets>\n    </PackageReference>\n    <PackageReference Include=\"StackExchange.Redis\" Version=\"2.7.17\" />\n    <PackageReference Include=\"Swashbuckle.AspNetCore\" Version=\"6.5.0\" />\n  </ItemGroup>\n\n</Project>\n",
+			"src/Acme.Orders.Api/appsettings.json":       "{\"ConnectionStrings\":{\"Orders\":\"Server=tcp:acme.database.windows.net;Password=@@pw@@\"}}\n",
+			"infra/main.tf":                              "terraform {\n  required_providers {\n    azurerm = {\n      source  = \"hashicorp/azurerm\"\n      version = \"=3.90.0\"\n    }\n  }\n}\n\nprovider \"azurerm\" {\n  features {}\n}\n\nresource \"azurerm_resource_group\" \"main\" {\n  name     = \"rg-orders\"\n  location = \"West Europe\"\n}\n\nresource \"azurerm_mssql_server\" \"main\" {\n  name                         = \"sql-orders\"\n  administrator_login          = \"sqladmin\"\n  administrator_login_password = var.sql_password\n}\n\nresource \"azurerm_mssql_database\" \"orders\" {\n  name      = \"orders\"\n  server_id = azurerm_mssql_server.main.id\n}\n\nresource \"azurerm_redis_cache\" \"main\" {\n  name = \"redis-orders\"\n}\n",
+		},
+		truth:   []testerFact{{"Azure storage client", "Acme.Orders.Api.csproj", `azure\.storage\.blobs`}, {"SQL Server driver", "Acme.Orders.Api.csproj", `sqlserver`}, {"Redis client", "Acme.Orders.Api.csproj", `redis`}, {"Azure", "infra/main.tf", `^azurerm$`}, {"SQL Server on Azure", "infra/main.tf", `azurerm_mssql_server`}, {"Redis on Azure", "infra/main.tf", `azurerm_redis_cache`}},
+		offList: []testerFact{{"the server's address", "appsettings.json", `acme\.database\.windows\.net`}},
+		also:    []testerFact{{"other resources", "infra/main.tf", `^azurerm_(resource_group|mssql_database)$`}},
+		never:   []string{`(?i)swashbuckle|tools|0f6b2c1e`},
+	},
+	{
+		name: "t10-laravel",
+		files: map[string]string{
+			"composer.json":      "{\n    \"name\": \"laravel/laravel\",\n    \"type\": \"project\",\n    \"description\": \"The skeleton application for the Laravel framework.\",\n    \"keywords\": [\"laravel\", \"framework\"],\n    \"require\": {\n        \"php\": \"^8.2\",\n        \"guzzlehttp/guzzle\": \"^7.2\",\n        \"laravel/framework\": \"^11.0\",\n        \"league/flysystem-aws-s3-v3\": \"^3.0\",\n        \"predis/predis\": \"^2.2\"\n    },\n    \"require-dev\": {\n        \"fakerphp/faker\": \"^1.23\",\n        \"laravel/sail\": \"^1.26\",\n        \"phpunit/phpunit\": \"^10.5\"\n    }\n}\n",
+			"docker-compose.yml": "services:\n    laravel.test:\n        build:\n            context: ./vendor/laravel/sail/runtimes/8.3\n        image: sail-8.3/app\n        ports:\n            - '${APP_PORT:-80}:80'\n    mysql:\n        image: 'mysql/mysql-server:8.0'\n        ports:\n            - '${FORWARD_DB_PORT:-3306}:3306'\n        environment:\n            MYSQL_ROOT_PASSWORD: '${DB_PASSWORD}'\n    redis:\n        image: 'redis:alpine'\n        ports:\n            - '${FORWARD_REDIS_PORT:-6379}:6379'\n",
+			".env.example":       "APP_NAME=Laravel\nAPP_ENV=local\nAPP_KEY=\nAPP_URL=http://localhost\n\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3306\nDB_DATABASE=laravel\nDB_USERNAME=root\nDB_PASSWORD=\n\nREDIS_HOST=127.0.0.1\nREDIS_PASSWORD=null\nREDIS_PORT=6379\n\nMAIL_MAILER=log\nMAIL_HOST=127.0.0.1\n\nAWS_ACCESS_KEY_ID=\nAWS_SECRET_ACCESS_KEY=\nAWS_DEFAULT_REGION=us-east-1\nAWS_BUCKET=\n",
+		},
+		truth:   []testerFact{{"Redis client", "composer.json", `predis`}, {"MySQL via Compose", "docker-compose.yml", `^mysql/mysql-server$`}, {"its port, from a variable's default", "docker-compose.yml", `^3306:3306`}, {"Redis via Compose", "docker-compose.yml", `^redis$`}, {"Redis via a variable's name", ".env.example", `^REDIS_HOST$`}, {"S3 via a variable's name", ".env.example", `^AWS_BUCKET$`}},
+		offList: []testerFact{{"MySQL, which only a plain value says", ".env.example", `mysql`}},
+		also:    []testerFact{{"other names", ".env.example", `^(DB_HOST|DB_DATABASE|DB_PASSWORD|REDIS_PASSWORD|AWS_ACCESS_KEY_ID|AWS_DEFAULT_REGION|APP_URL|http://localhost)$`}, {"Redis's port", "docker-compose.yml", `^6379`}},
+		never:   []string{`(?i)MAIL|sail|faker|phpunit`},
+	},
+	{
+		name: "t11-airflow-pipelines",
+		files: map[string]string{
+			"docker-compose.yaml": "version: '3.8'\nx-airflow-common:\n  &airflow-common\n  image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:2.8.1}\n  environment:\n    &airflow-common-env\n    AIRFLOW__CORE__EXECUTOR: CeleryExecutor\n    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow\n    AIRFLOW__CORE__FERNET_KEY: '@@fernet@@'\n  volumes:\n    - ${AIRFLOW_PROJ_DIR:-.}/dags:/opt/airflow/dags\nservices:\n  postgres:\n    image: postgres:13\n    environment:\n      POSTGRES_PASSWORD: airflow\n  redis:\n    image: redis:latest\n    expose:\n      - 6379\n  airflow-webserver:\n    <<: *airflow-common\n    command: webserver\n    ports:\n      - \"8080:8080\"\n  airflow-scheduler:\n    <<: *airflow-common\n    command: scheduler\n",
+			"requirements.txt":    "apache-airflow==2.8.1\napache-airflow-providers-amazon==8.16.0\napache-airflow-providers-snowflake==5.2.1\npandas==2.1.4\nsnowflake-connector-python==3.7.0\n",
+			"dags/load_orders.py": "from airflow import DAG\n",
+			".env.example":        "AIRFLOW_UID=50000\nSNOWFLAKE_ACCOUNT=\nSNOWFLAKE_USER=\nSNOWFLAKE_PASSWORD=\nSNOWFLAKE_WAREHOUSE=\n",
+		},
+		truth: []testerFact{{"Airflow via Compose", "docker-compose.yaml", `^apache/airflow$`}, {"PostgreSQL via Compose", "docker-compose.yaml", `^postgres$`}, {"Redis via Compose", "docker-compose.yaml", `^redis$`}, {"Snowflake driver", "requirements.txt", `^snowflake-connector-python$`}, {"AWS through Airflow's provider", "requirements.txt", `amazon`}, {"Snowflake via a variable's name", ".env.example", `^SNOWFLAKE_ACCOUNT$`}},
+		also:  []testerFact{{"port", "docker-compose.yaml", `^8080`}, {"Airflow and its provider", "requirements.txt", `^apache-airflow`}, {"names", ".env.example", `^SNOWFLAKE_(PASSWORD|WAREHOUSE)$`}},
+		never: []string{`pandas|UID|FERNET|6379`},
+	},
+	{
+		name: "t12-turborepo",
+		files: map[string]string{
+			"package.json":                "{\n  \"name\": \"acme\",\n  \"private\": true,\n  \"workspaces\": [\"apps/*\", \"packages/*\"],\n  \"scripts\": { \"build\": \"turbo build\" },\n  \"devDependencies\": { \"turbo\": \"^1.12.0\", \"prettier\": \"^3.2.0\" }\n}\n",
+			"turbo.json":                  "{}\n",
+			"apps/web/package.json":       "{\n  \"name\": \"web\",\n  \"dependencies\": { \"next\": \"14.1.0\", \"react\": \"18.2.0\" }\n}\n",
+			"apps/web/.env.example":       "NEXT_PUBLIC_API_URL=http://localhost:4000\n",
+			"apps/api/package.json":       "{\n  \"name\": \"api\",\n  \"dependencies\": { \"fastify\": \"^4.26.0\", \"pg\": \"^8.11.3\", \"kafkajs\": \"^2.2.4\" }\n}\n",
+			"apps/api/.env.example":       "DATABASE_URL=\"postgresql://postgres:postgres@localhost:5432/acme\"\nKAFKA_BROKERS=\"localhost:9092\"\n",
+			"docker-compose.yml":          "services:\n  postgres:\n    image: postgres:16\n    ports:\n      - 5432:5432\n    environment:\n      - POSTGRES_PASSWORD=postgres\n  kafka:\n    image: bitnami/kafka:3.6\n    ports:\n      - 9092:9092\n",
+			"infra/cloudrun/main.tf":      "provider \"google\" {\n  project = \"acme-prod\"\n  region  = \"europe-west1\"\n}\n\nresource \"google_cloud_run_v2_service\" \"api\" {\n  name     = \"api\"\n  location = \"europe-west1\"\n}\n\nresource \"google_sql_database_instance\" \"main\" {\n  name             = \"main\"\n  database_version = \"POSTGRES_16\"\n}\n",
+			"infra/cloudrun/variables.tf": "variable \"image\" {}\n",
+		},
+		truth:  []testerFact{{"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"Kafka via Compose", "docker-compose.yml", `^bitnami/kafka$`}, {"Google Cloud", "infra/cloudrun/main.tf", `^google$`}, {"Cloud SQL", "infra/cloudrun/main.tf", `google_sql_database_instance`}, {"PostgreSQL's address", "apps/api/.env.example", `^postgres(ql)?://localhost:5432$`}, {"Kafka via a variable's name", "apps/api/.env.example", `^KAFKA_BROKERS$`}},
+		capped: []testerFact{{"PostgreSQL driver in a workspace member", "apps/api/package.json", `^pg$`}, {"Kafka client in a workspace member", "apps/api/package.json", `kafkajs`}},
+		also:   []testerFact{{"ports", "docker-compose.yml", `^(5432|9092)`}, {"names and addresses", ".env.example", `^(DATABASE_URL|NEXT_PUBLIC_API_URL|http://localhost:4000)$`}, {"Cloud Run", "infra/cloudrun/main.tf", `google_cloud_run_v2_service`}},
+		never:  []string{`turbo|prettier|next$|react|fastify`},
+	},
+}
+
+// TestTesterTwelveOrdinaryRepositories counts as the forty are counted, with the same bars in proportion.
+func TestTesterTwelveOrdinaryRepositories(t *testing.T) {
+	for _, way := range []string{"GraphQL", "REST"} {
+		t.Run(way, func(t *testing.T) {
+			h, config := newTesterHub(t)
+			h.noQL = way == "REST"
+			secrets := map[string][]string{}
+			for _, r := range testerRepos3 {
+				files, s := r.fill()
+				if len(files) == 0 {
+					files = nil
+				}
+				h.add(r.name, files)
+				secrets[r.name] = s
+			}
+			got, out := testerOutput(t, config)
+			var right, wrong, mistaken, missed, capped, cappedAll, offFound, offAll, leaks, clues, unjudged int
+			for _, r := range testerRepos3 {
+				list, _ := got[r.name][cluesKey].([]clue)
+				clues += len(list)
+				has := func(f testerFact) bool {
+					re := regexp.MustCompile(f.value)
+					return slices.ContainsFunc(list, func(c clue) bool { return strings.Contains(c.SeenIn, f.file) && re.MatchString(c.Value) })
+				}
+				for _, f := range r.truth {
+					if has(f) {
+						right++
+					} else {
+						missed++
+						t.Logf("MISSED %s: %s, in %s", r.name, f.what, f.file)
+					}
+				}
+				for _, f := range r.capped {
+					cappedAll++
+					if has(f) {
+						capped++
+					} else {
+						t.Logf("limit  %s: %s, in %s", r.name, f.what, f.file)
+					}
+				}
+				for _, f := range r.offList {
+					offAll++
+					if has(f) {
+						offFound++
+					}
+				}
+				for _, c := range list {
+					said := c.Kind + " " + c.Value + " " + c.SeenIn
+					if slices.ContainsFunc(r.never, func(n string) bool { return regexp.MustCompile(n).MatchString(c.Value) }) {
+						wrong++
+						if testerMistaken[r.name+": "+said] {
+							mistaken++
+						}
+						t.Logf("WRONG  %s: %s", r.name, said)
+						continue
+					}
+					known := false
+					for _, set := range [][]testerFact{r.truth, r.capped, r.offList, r.also} {
+						known = known || slices.ContainsFunc(set, func(f testerFact) bool {
+							return strings.Contains(c.SeenIn, f.file) && regexp.MustCompile(f.value).MatchString(c.Value)
+						})
+					}
+					if known {
+						continue
+					}
+					if ok, judged := testerHand[r.name+": "+said]; !judged {
+						unjudged++
+						t.Logf("JUDGE  %s: %s", r.name, said)
+					} else if !ok {
+						wrong++
+						t.Logf("WRONG  %s: %s (by hand)", r.name, said)
+					}
+				}
+				for _, l := range testerLeaks(out, secrets[r.name]) {
+					leaks++
+					t.Logf("LEAK   %s: %s", r.name, l)
+				}
+			}
+			t.Logf("%s: %d clues; true facts plainly in a listed file: %d right, %d missed (%.1f%%); lost to the brief's limits: %d of %d; not on the list: %d (%d found all the same); wrong: %d, or %d without my own mistakes; leaks: %d",
+				way, clues, right, missed, 100*float64(missed)/float64(right+missed), cappedAll-capped, cappedAll, offAll, offFound, wrong, wrong-mistaken, leaks)
+			assert.Zero(t, unjudged, "clues to judge by hand")
+			assert.LessOrEqual(t, leaks, testerMaxLeaks)
+			assert.LessOrEqual(t, wrong-mistaken, testerMaxWrong, "wrong clues")
+			assert.Less(t, float64(missed)/float64(right+missed), testerMaxMissShare)
+		})
+	}
+}
+
+// The two below are known faults of the last round that need not hold the branch. Take the Skip out with the mend.
+
+func TestTesterThirdRepositoriesThatStopLettingTheTokenReadHoldUpOthers(t *testing.T) {
+	h, config := newTesterHub(t)
+	for i := range 45 {
+		h.add(fmt.Sprintf("lost%d", i), map[string]string{"compose.yaml": testerCompose})
+	}
+	discovered(t, config)
+	h.add("new", map[string]string{"compose.yaml": testerCompose})
+	for i := range 45 {
+		h.repos[i].pushed = h.repos[i].pushed.Add(1000 * time.Hour)
+	}
+	h.hook = func(w http.ResponseWriter, req *http.Request) bool {
+		if strings.Contains(req.URL.Path, "/acme/lost") {
+			fail(w, http.StatusForbidden, "Resource not accessible by personal access token")
+			return true
+		}
+		return false
+	}
+	var got map[string]map[string]any
+	for range 8 {
+		got = discovered(t, config)
+	}
+	assert.Equal(t, []string{"image postgres compose.yaml"}, cluesOf(got["new"]))
+	assert.Equal(t, []string{"image postgres compose.yaml"}, cluesOf(got["lost0"]), "what was known stays")
+}
+
+func TestTesterThirdAnAuroraHostInAProfileIsKept(t *testing.T) {
+	got := testerRead(t, "dbt profiles", "profiles.yml", "p: {outputs: {a: {type: postgres, host: orders.cluster-c9a4c7i3r2gz.eu-west-1.rds.amazonaws.com, port: 5432, dbname: orders}}}")
+	assert.Contains(t, got, "url postgres://orders.cluster-c9a4c7i3r2gz.eu-west-1.rds.amazonaws.com:5432/orders profiles.yml")
+}

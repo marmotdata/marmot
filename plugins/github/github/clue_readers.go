@@ -195,7 +195,7 @@ func readDbtProfiles(text string, add func(kind, value string)) {
 					break
 				}
 			}
-			if !profileHost.MatchString(host) || placeholders.MatchString(host) || mayBeSecret(host) {
+			if !profileHost.MatchString(host) || placeholders.MatchString(host) || (clue{Kind: clueImage, Value: host}).mayHoldSecret() {
 				continue
 			}
 			address := adapter + "://" + host

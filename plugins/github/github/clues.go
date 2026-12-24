@@ -125,7 +125,7 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 		if !ok {
 			missed++
 			// The earlier entry keeps its date, so the next run reads the files.
-			if e, ok = known[r.Name]; !ok || e.Refused {
+			if e, ok = known[r.Name]; !ok || (e.Refused && len(e.Clues) == 0) {
 				if run.denied[r.Name] {
 					keep[r.Name] = clueEntry{Refused: true, PushedAt: started}
 					continue
@@ -136,6 +136,9 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 				metadata[r.Name][cluesUnreadKey] = true
 				continue
 			}
+		}
+		if run.denied[r.Name] {
+			e.Refused, e.PushedAt = true, started
 		}
 		keep[r.Name] = e
 		if len(e.Clues) > 0 {
