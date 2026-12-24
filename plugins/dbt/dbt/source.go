@@ -293,6 +293,7 @@ type Source struct {
 
 	metrics        map[string]metric
 	semanticModels map[string]semanticModel
+	disabled       map[string][]ManifestNode
 	columnNames    map[string]map[string][]string
 	// tables are the ids of the tables tablesNamed finds, by name.
 	tables map[string][]string

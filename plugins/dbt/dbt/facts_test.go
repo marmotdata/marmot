@@ -41,7 +41,11 @@ func TestFactsOfAProject(t *testing.T) {
 			assert.Equal(t, "Weekly sales (dashboard, owner Ana Pop)", orders["used_by"])
 			assert.Equal(t, []any{"Finance data"}, orders["owners"])
 			assert.Equal(t, "dbt group finance", orders["owners_from"])
-			assert.Contains(t, orders["dbt_metrics"], "revenue = sum(amount) where status = 'paid': Money from")
+			dated := ", dated by current_date"
+			if version == "1.5" {
+				dated = "" // Its metric names no time column.
+			}
+			assert.Contains(t, orders["dbt_metrics"], "revenue = sum(amount) where status = 'paid'"+dated+": Money from")
 
 			assert.Equal(t, []any{key(day, "order_id", "line_no")}, got[pgTable+"marts.order_lines"]["unique_keys"])
 			assert.Equal(t, []any{"crm-team"}, got[pgTable+"marts.customers"]["owners"])
@@ -69,7 +73,7 @@ func TestResultsOfDocsGenerateGiveNoDay(t *testing.T) {
 }
 
 func TestMetricsMadeOfOthers(t *testing.T) {
-	assert.Equal(t, "aov = revenue / order_count: Average order value\norder_count = count(order_id): Orders\nrevenue = sum(amount) where status = 'paid': Money from paid orders",
+	assert.Equal(t, "aov = revenue / order_count: Average order value\norder_count = count(order_id), dated by current_date: Orders\nrevenue = sum(amount) where status = 'paid', dated by current_date: Money from paid orders",
 		discover(t, "testdata/facts", nil)[pgTable+"marts.orders"]["dbt_metrics"])
 }
 
@@ -235,7 +239,7 @@ func TestAMetricInAnUnknownFormLeavesOutOnlyItself(t *testing.T) {
 			"metric.shop.b":{"name":"b","type":"simple","type_params":{"metric_aggregation_params":{"semantic_model":"orders","agg":"count_distinct","expr":"customer_id"}},"depends_on":{"nodes":["model.shop.orders"]}},
 			"metric.shop.c":{"name":"c","type":"simple","type_params":{"metric_aggregation_params":{"agg":"percentile","expr":"amount"}},"depends_on":{"nodes":["model.shop.orders"]}},
 			"metric.shop.d":{"name":"d","label":"Orders abroad","type":"simple","filter":{"where_filters":[{"where_sql_template":"{{ Dimension('customer__region') }} = 'EU'"}]},"type_params":{"metric_aggregation_params":{"agg":"count","expr":"id"}},"depends_on":{"nodes":["model.shop.orders"]}}}}`), 0o600))
-	assert.Equal(t, "b = count(distinct customer_id)\nc\nd: Orders abroad", discover(t, dir, nil)["mrn://asset/table/postgresql/wh.marts.orders"]["dbt_metrics"], "a percentile and a filter on another table can't be said in a line, so they are not said by half")
+	assert.Equal(t, "b = count(distinct customer_id)\nc (how it is worked out is left out here: its aggregation takes more than its name to say)\nd (how it is worked out is left out here: its filter is on time, on another table or in a form of its own): Orders abroad", discover(t, dir, nil)["mrn://asset/table/postgresql/wh.marts.orders"]["dbt_metrics"], "a percentile and a filter on another table can't be said in a line, so they are not said by half")
 }
 
 // dbt writes the table a contract points to as the warehouse calls it.

@@ -25,7 +25,7 @@ The plugin adds what people wrote in the project to the warehouse table it is ab
 | `unique` with `not_null`, and `dbt_utils.unique_combination_of_columns` | The columns that have one row for each value |
 | `relationships` | What a column joins to |
 | `accepted_values` | The values a column holds, for lists of up to 50 values of at most 40 characters |
-| Metrics and semantic models | Each metric's name and description, and how it is worked out where one line of SQL says it in full |
+| Metrics and semantic models | Each metric's name and description, and how it is worked out where one line of SQL says it in full. Otherwise the line says why that is left out |
 | Exposures | Who uses the table: the dashboard or application and its owner |
 | `meta.owner` or `meta.owners`, else the owner of the node's group | Who owns the table |
 

@@ -104,7 +104,8 @@ func (s *Source) facts() map[string]map[string]any {
 			s.readContractReferences(id, mrn, node, at)
 		}
 	}
-	for _, versions := range parseEach[[]ManifestNode]("disabled node", s.manifest.Disabled.V) {
+	s.disabled = parseEach[[]ManifestNode]("disabled node", s.manifest.Disabled.V)
+	for _, versions := range s.disabled {
 		for _, node := range versions {
 			if node.ResourceType == "test" && node.TestMetadata.V != nil {
 				s.readMeant(node, at, doubted)
@@ -488,6 +489,9 @@ func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[str
 	// These two are text and not lists, since readers of an asset show a long text whole and cut a long list.
 	if len(t.metrics) > 0 {
 		out["dbt_metrics"] = strings.Join(t.metrics[:min(len(t.metrics), maxListed)], "\n")
+		if more := len(t.metrics) - maxListed; more > 0 {
+			out["dbt_metrics"] = fmt.Sprintf("%s\n%d more metrics are left out here", out["dbt_metrics"], more)
+		}
 	}
 	if len(t.usedBy) > 0 {
 		out["used_by"] = strings.Join(t.usedBy[:min(len(t.usedBy), maxListed)], "\n")
