@@ -164,6 +164,13 @@ func (s *Sample) start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if r.State == Removing {
+		err := s.Remove(ctx, r.RemovedBy)
+		if errors.Is(err, ErrAbsent) {
+			return nil
+		}
+		return err
+	}
 	if r.RemovedAt != nil {
 		// Its server may not have answered when the rest was removed.
 		return s.alone(ctx, func(pgx.Tx) error { return s.Server.Drop(ctx) })
