@@ -166,8 +166,9 @@ func TestAnotherDatabaseWithTheSameNames(t *testing.T) {
 	const sql = `SELECT * FROM orders o JOIN customers c ON o.customer_id = c.id`
 	s.add(place{id: "board", kind: "Chart", provider: "Tableau", sql: sql, reads: []string{"orders", "elsewhere"}})
 	assert.Empty(t, s.seen())
+	// Tied to both customers, either may be meant
 	s.edge("customers", "board", "FEEDS")
-	assert.Len(t, s.seen(), 1)
+	assert.Empty(t, s.seen())
 }
 
 func TestOneDefinitionCountsOnce(t *testing.T) {
