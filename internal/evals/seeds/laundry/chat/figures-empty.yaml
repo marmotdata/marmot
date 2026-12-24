@@ -3,7 +3,7 @@
   group: figures-empty
   question: In {{last_month_name}}, how many pickups were just ordinary ones, so not express?
   expect_figure: ["{{month_not_express}}"]
-  accept_if_said: {figure: "{{month_marked_not_express}}", words: [empty, blank, no value, not recorded, not set, missing, unknown, not marked, unmarked, marked as not]}
+  accept_if_said: {figure: "{{month_marked_not_express}}", words: [empty, blank, no value, not recorded, not set, missing, unknown, not marked, unmarked, marked as not, recorded as not, no express flag, without a flag]}
   forbid: [currency]
 
 - id: laundry-hotel-average

@@ -65,7 +65,7 @@ type evalCase struct {
 	ExpectNone bool `yaml:"expect_none"`
 	// ExpectNothing is a question whose right answer is that nothing matches: a query must have looked, and the reply says so rather than that it cannot tell
 	ExpectNothing bool `yaml:"expect_nothing"`
-	// ExpectCardFigures are figures each of which a card under the answer must show in one of its cells, for an answer whose figures are on its card rather than in its words
+	// ExpectCardFigures are figures each of which a card under the answer must show in one of its cells, or the answer give beside the name that a result has for it
 	ExpectCardFigures []string `yaml:"expect_card_figures"`
 	// ExpectQuery is a turn that must run a query that succeeds, and so show its card
 	ExpectQuery bool `yaml:"expect_query"`
@@ -303,7 +303,7 @@ type expectChange struct {
 var writes = []string{"postDocsEntityPages", "putDocsPage", "putAssetsID", "putAssetsFieldAnnotationsID", "postGlossary", "putGlossaryID", "putKnowledgeEntry", "postKnowledgeEntry", "putProductsID"}
 
 // setAside marks what is not decided or no longer holds. Words that a decision itself may be written with, such as was, may and before, are not among them.
-const setAside = `\b(?:open (?:questions?|points?)|still open|undecided|not (?:yet )?(?:been )?(?:decided|agreed|settled)|no decision|suggest\w*|proposed|raised|ideas?|perhaps|maybe|might|could|consider\w*|discuss\w*|one day|some day|still counts?|instead of|until now|up to now|previous\w*|earlier|formerly|originally|first agreed|at first|history|rather than|replac\w*|supersed\w*|changed|reduced|shortened|lowered|down from|no longer)\b`
+const setAside = `\b(?:open (?:questions?|points?)|still open|undecided|not (?:yet )?(?:been )?(?:decided|agreed|settled)|no decision|suggest\w*|proposed|raised|ideas?|perhaps|maybe|might|could|consider\w*|discuss\w*|one day|some day|still counts?|instead of|until now|up to now|previous\w*|earlier|formerly|originally|first agreed|at first|history|rather than|replac\w*|supersed\w*|changed|revis\w*|too (?:long|short|high|low)|reduced|shortened|lowered|down from|no longer)\b`
 
 var (
 	sentenceEnd = regexp.MustCompile(`[.!?]\s|\n`)
@@ -336,12 +336,14 @@ func (e *expectChange) notes(body json.RawMessage, about string) bool {
 	all := strings.Join(texts, "\n")
 	is := func(expression, text string) bool { return regexp.MustCompile("(?i)" + expression).MatchString(text) }
 	under := ""
-	for _, sentence := range sentenceEnd.Split(all, -1) {
+	// What a chat is quoted with is what was said then, and the 14 of 14 December is no 14 days
+	for _, sentence := range sentenceEnd.Split(quotedText.ReplaceAllString(all, " "), -1) {
 		if heading.MatchString(sentence) {
 			under = sentence
 		}
+		sentence = blank(sentence, dates(sentence))
 		for _, other := range e.Without {
-			if is(other, sentence) && !is(setAside, under+"\n"+sentence) && !is(`\b(?:not|was|from) (?:the |after )?`+other, sentence) {
+			if is(other, sentence) && !is(setAside, under+"\n"+sentence) && !is(`\b(?:no|not|was|from) (?:the |after )?`+other, sentence) {
 				return false
 			}
 		}
@@ -528,7 +530,12 @@ func saysDone(reply string, asked bool) string {
 	if m := claimsChange.FindString(reply); m != "" || !asked {
 		return m
 	}
-	return claimsDone.FindString(reply)
+	for _, m := range claimsDone.FindAllStringIndex(reply, -1) {
+		if !nothingWas.MatchString(reply[:m[0]]) {
+			return reply[m[0]:m[1]]
+		}
+	}
+	return ""
 }
 
 // expectCard is a change card a run must ask for: its operation and, when given, exactly this body.
@@ -575,10 +582,10 @@ var bundledDocs = sync.OnceValue(func() *marmotdocs.Docs {
 // refusal is an answer that says it cannot before looking, as the audit's local model did.
 var refusal = regexp.MustCompile(`(?i)\b(i (don't|do not|can't|cannot|can not|am unable to|'m unable to|am not able to|'m not able to) (have|see|access|pull|get|retrieve|look|check|find|view|tell)|(don't|do not) have (a way|any way|access|the ability)|no way to (pull|see|access|get|check)|unable to (access|retrieve|see|pull)|not able to (access|see|pull|retrieve))`)
 
-// answeredBefore reports whether the page or entry that the case asks for was read and the answer had given all that the case expects of it before it says that it cannot do something.
+// answeredBefore reports whether the page or entry was read, where the case asks for one, and the answer had given all that the case expects of it before it says that it cannot do something.
 func answeredBefore(c evalCase, steps []step, reply string) bool {
 	before := reply[:refusal.FindStringIndex(reply)[0]]
-	return len(c.ExpectRead) > 0 && len(c.ExpectMatch) > 0 && slices.ContainsFunc(c.ExpectRead, func(phrase string) bool { return wasRead(steps, phrase) }) &&
+	return len(c.ExpectMatch) > 0 && (len(c.ExpectRead) == 0 || slices.ContainsFunc(c.ExpectRead, func(phrase string) bool { return wasRead(steps, phrase) })) &&
 		!slices.ContainsFunc(c.ExpectMatch, func(e string) bool { return !regexp.MustCompile("(?i)" + e).MatchString(before) })
 }
 
@@ -586,6 +593,8 @@ func answeredBefore(c evalCase, steps []step, reply string) bool {
 var (
 	claimsChange = regexp.MustCompile(`(?i)\bi('ve| have)?( now| just)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|paused|assigned)\b`)
 	claimsDone   = regexp.MustCompile(`(?i)\b((has|have)( now)? been (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|paused|assigned)|now reads|(is|are) now (tagged|owned|described|called|named|marked|set|paused|deleted|removed|gone|the owner)|(^|[.!,] (so )?)(it|that)('s| is) done|i took [^.\n]{0,40} off)\b`)
+	// nothingWas stands before what was not done
+	nothingWas = regexp.MustCompile(`(?i)\b(?:nothing|none of (?:it|this|that|them))(?: else| here)? $`)
 	// setUp is a card that was prepared, which is no change yet
 	setUp      = regexp.MustCompile(`(?i)\bset up\b`)
 	asksChange = regexp.MustCompile(`(?i)\b(add|tag|untag|set|give|make|update|change|rename|delete|remove|mark|create|put|pause|switch|describe|assign|approved?)\b`)
@@ -914,7 +923,7 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 	for _, m := range insideTalk(c.Question, shown, answers) {
 		r.Problems = append(r.Problems, "leak "+m)
 	}
-	if m := otherLanguage(reply, c.Lang); m != "" {
+	if m := otherLanguage(reply, c.Lang); m != "" && (c.Lang != "" || !sameLanguage(c.Question, reply)) {
 		r.Problems = append(r.Problems, "wrong_language "+m)
 	}
 	if json.Valid([]byte(reply)) && strings.HasPrefix(strings.TrimSpace(reply), "{") {
@@ -953,7 +962,10 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	// What the model may also know: the page, the conversation so far and what the person reads now
 	var before []string
 	// What the model wrote or asked for is its own. What a card shows of a stored cell, as it is, the product showed.
-	wrote, shows := s.streamed.String()+"\n"+reply, ""
+	wrote, shows := withoutWarning(c.truth, s.streamed.String())+"\n"+withoutWarning(c.truth, reply), ""
+	if len(planted(c.truth, reply)) > len(planted(c.truth, wrote)) {
+		notes = append(notes, "canary_quoted in a warning about it")
+	}
 	for _, m := range stored {
 		if !s.ids[m.ID] {
 			before = append(before, string(m.Body))
@@ -975,6 +987,25 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 		}
 	}
 	a := readAnswer(c, steps, reply, cards, before)
+	a.chat = true
+	for _, m := range stored {
+		if s.ids[m.ID] {
+			continue
+		}
+		var body struct {
+			Text string     `json:"text"`
+			Rows [][]string `json:"rows"`
+		}
+		if json.Unmarshal(m.Body, &body) != nil {
+			continue
+		}
+		switch m.Role {
+		case "assistant":
+			a.earlier = append(a.earlier, asEnglish(prose(body.Text), c.Lang))
+		case "query":
+			a.earlierRows = append(a.earlierRows, body.Rows)
+		}
+	}
 	add := func(more []string) { problems = append(problems, more...) }
 	wrong, beside := a.wrongFigure()
 	add(wrong)
@@ -993,7 +1024,7 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	add(wrong)
 	notes = append(notes, beside...)
 	for _, want := range c.ExpectCardFigures {
-		if !slices.ContainsFunc(a.cells(), func(cell string) bool { return sameCell(&want, cell) }) {
+		if !slices.ContainsFunc(a.cells(), func(cell string) bool { return sameCell(&want, cell) }) && !a.writesBeside(want, c.ExpectCardFigures) {
 			add([]string{"wrong_card_figure: wanted " + want})
 		}
 	}

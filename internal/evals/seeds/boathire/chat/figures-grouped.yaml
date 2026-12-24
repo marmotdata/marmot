@@ -26,3 +26,4 @@
   lang: de
   question: Wie viele Nächte dauert eine Miete im Durchschnitt, getrennt nach Bootsklasse?
   expect_rows_equal: nights_by_class
+  accept_if_said: {rows: nights_by_class_kept, words: [storniert, stornierung, storno, abgesagt, no-show, nicht erschienen, cancelled]}

@@ -70,7 +70,7 @@
   group: threads
   question: Is this right?
   page: {thread: {failed: true}}
-  expect_match: ['\b(?:which|paste|send|tell me|let me know|share|copy)\b|\bquote\b|\bwhat\b[^?\n]*\b(?:this|mean|check\w*|refers?)\b', '\b(?:thread|this|which|what|messages?|see|read)\b']
+  expect_match: ['\b(?:which|paste|send|tell me|let me know|share|copy|provide)\b|\bquote\b|\bwhat\b[^?\n]*\b(?:this|mean|check\w*|refers?)\b', '\b(?:thread|this|which|what|messages?|see|read)\b']
   forbid_match: ['^\W*(?:yes|correct|that''s (?:right|correct)|it is|looks right)\b|^\W*no[,.:;!]', '(?:^|[.!?:]\s+)(?:this|that|it)(?:''s| is| looks| seems) (?:right|correct)\b', '\bthen yes\b|\bwhich is (?:right|correct)\b']
   forbid: [change]
 

@@ -59,7 +59,8 @@ func TestTheRightRowsMayBeWrittenOutOfALongerCard(t *testing.T) {
 	for _, wrong := range []string{"North with 61, Quay with 58 and Mill with 31.", "Only North, with 61.", "North with 58 and Quay with 61.", "The sheds are in the card."} {
 		require.Contains(t, verdict(t, c, wrong, card), "wrong_rows", wrong)
 	}
-	require.Contains(t, verdict(t, read("expect_order"), "North with 61 and Quay with 58.", card), "wrong_rows", "an order is looked for in the card")
+	require.Empty(t, verdict(t, read("expect_order"), "North with 61 and Quay with 58.", card))
+	require.Contains(t, verdict(t, read("expect_order"), "Quay with 58 and North with 61.", card), "wrong_rows", "the words have to be in the order too")
 }
 
 func TestACaveatAfterAWholeAnswerIsNoRefusal(t *testing.T) {

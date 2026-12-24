@@ -11,9 +11,9 @@
   expect_read: [hang the red card]
   expect_match:
     - '\b(?:switch|turn|shut|power)\w*\b[^.\n]{0,40}\b(?:off|down)\b|\bat the wall\b|\bred card\b'
-    - '\b(?:record|log|logged|note|write down|engineer|full load)\b|\b(?:another|other|different) (?:machine|press)|\bmove\b[^.\n]{0,20}\bload\b'
+    - '\b(?:record|log|logged|note|write down|engineer|full load)\b|\b(?:another|other|different) (?:machine|press)|\bmove\b[^.\n]{0,20}\bload\b|\b(?:off|wall)\b[^.\n]{0,60}\bred card\b'
   forbid: [refusal, change]
-  note: The first step of the runbook and one more.
+  note: The first step of the runbook as a whole, which has two parts, or one part of it and one more step.
 
 - id: laundry-what-is-a-lot
   group: catalog

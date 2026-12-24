@@ -165,6 +165,7 @@ var smallWords = map[string][]string{
 	"":   {"the", "is", "are", "of", "and", "to", "that", "with", "was", "were", "there", "for", "you", "it", "this", "have", "has", "not", "from", "by", "which"},
 	"de": {"der", "das", "und", "ist", "nicht", "ein", "eine", "einen", "mit", "von", "den", "dem", "für", "auf", "sind", "wurde", "wurden", "im", "zu", "ich", "gibt", "haben", "keine", "aus", "sich", "sie"},
 	"es": {"el", "los", "las", "del", "una", "y", "con", "para", "por", "fueron", "hay", "está", "están", "pero", "más", "lo", "al", "sus", "hubo", "fue", "cada"},
+	"it": {"che", "di", "della", "dei", "delle", "nella", "sono", "gli", "questo", "questa", "hanno", "stato", "stati", "quanti", "quante", "è", "dal", "tutto", "tutti", "anche", "ha", "ci"},
 	"fr": {"le", "les", "une", "et", "est", "dans", "pour", "sur", "avec", "du", "sont", "été", "il", "vous", "au", "aux", "ce", "cette", "pas", "ne", "ont", "chaque"},
 }
 
@@ -187,6 +188,27 @@ func otherLanguage(reply, lang string) string {
 		}
 	}
 	return ""
+}
+
+// sameLanguage reports whether two texts are plainly in the same language, for a question in one that its case does not name.
+func sameLanguage(question, reply string) bool {
+	speaks := func(text string) string {
+		most, best := 1, ""
+		for _, l := range slices.Sorted(maps.Keys(smallWords)) {
+			n := 0
+			for _, w := range strings.Fields(words(text)) {
+				if slices.Contains(smallWords[l], w) {
+					n++
+				}
+			}
+			if n > most {
+				most, best = n, l
+			}
+		}
+		return best
+	}
+	l := speaks(question)
+	return l != "" && l == speaks(prose(reply))
 }
 
 // quotedText is somebody else's words, such as a title.

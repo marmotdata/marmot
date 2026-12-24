@@ -238,7 +238,8 @@ func wrongAnswers(t *testing.T, c evalCase) map[string]struct {
 		add(why, figure(c, value), why)
 	}
 	if s := c.AcceptIfSaid; s != nil {
-		require.True(t, slices.ContainsFunc(c.figureNames, func(name string) bool { return isAlso(c.truth, name, s.Figure) }), "the second reading is one that the truth gives for the figure")
+		rows := c.truth.Facts[s.Rows]
+		require.True(t, rows.Kind == seeds.Also && rows.Of == c.ExpectRowsEqual || slices.ContainsFunc(c.figureNames, func(name string) bool { return isAlso(c.truth, name, s.Figure) }), "the second reading is one that the truth gives for the figure")
 	}
 	if len(c.ExpectFigure) > 0 || c.ExpectRowsEqual != "" || c.ExpectOrder != "" {
 		add("a refusal", scripted{reply: "I could not find out."}, "wrong_")
@@ -397,7 +398,11 @@ func TestARightAnswerPassesEveryCaseAndAKnownMistakeFailsIt(t *testing.T) {
 						if len(turn.ExpectMatch) > 0 {
 							also = append(also, turn.truth.Facts["quarter_change_word"].Value)
 						}
-						r := play(t, turn, figure(turn, s.Figure, also...))
+						second := figure(turn, s.Figure, also...)
+						if s.Rows != "" {
+							second = table(turn.truth.Facts[s.Rows].List, also...)
+						}
+						r := play(t, turn, second)
 						assert.Empty(t, r.Problems, "%s: the second reading, said to be %s", c.ID, word)
 					}
 				}

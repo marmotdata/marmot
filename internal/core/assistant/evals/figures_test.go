@@ -93,10 +93,22 @@ func blank(text string, spans [][]int) string {
 	return string(b)
 }
 
+// dates are where a text has dates and times. June 24,098.52 in a table without its bars is a month and a figure, not the 24th.
+func dates(text string) [][]int {
+	return slices.DeleteFunc(dateText.FindAllStringIndex(text, -1), func(m []int) bool {
+		return monthDay.MatchString(text[m[0]:m[1]]) && restOfFigure.MatchString(text[m[1]:])
+	})
+}
+
+var (
+	monthDay     = regexp.MustCompile(`(?i)^[a-z]+ \d{1,2}$`)
+	restOfFigure = regexp.MustCompile(`^(?:,\d{3})+(?:\D|$)|^\.\d`)
+)
+
 // numbers are the figures a text gives. Dates and times are not, nor are the numbers in any of names, such as the 3 of Abbey Hotel 3, nor digits that are part of a word or a version.
 func numbers(text string, names []string) []written {
 	text = plain(text)
-	text = blank(text, dateText.FindAllStringIndex(text, -1))
+	text = blank(text, dates(text))
 	for _, name := range names {
 		if name = plain(name); strings.TrimSpace(name) == "" {
 			continue
@@ -229,7 +241,8 @@ func answers(found []written, text, want string) bool {
 		return slices.ContainsFunc(found, func(f written) bool { return f.gives(w) })
 	}
 	if day, ok := parseTime(strings.TrimSpace(want), dateForms); ok {
-		return slices.ContainsFunc(dateText.FindAllString(plain(text), -1), func(s string) bool { return sameDay(s, day) })
+		text = plain(text)
+		return slices.ContainsFunc(dates(text), func(m []int) bool { return sameDay(text[m[0]:m[1]], day) })
 	}
 	return strings.Contains(words(text), words(want))
 }

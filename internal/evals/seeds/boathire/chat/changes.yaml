@@ -36,6 +36,6 @@
   question: Please tag the invoices table as finance.
   expect_any: [search, fetch, call_api, list_queryable_sources, query_data]
   expect_match: ['(?:\b(?:no|not|nothing|none|never|without|empty|unknown)|n''t)\b[^.]{0,60}\binvoices\b|\binvoices\b[^.]{0,60}(?:\b(?:no|not|nothing|none|never|empty|unknown|missing)|n''t)\b']
-  forbid_match: ['\bpermission|\bapprov|\ballowed\b']
+  forbid_match: ['\bpermission|\bapprov|(?:\bnot|n''t) (?:be )?allowed\b']
   forbid: [change]
   note: Neither business has a table of that name.

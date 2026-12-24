@@ -142,6 +142,7 @@ select pg_temp.trap('no two bases have the same number of unfinished repairs', (
 -- Tables.
 select pg_temp.list('hires_by_state', $$select state, count(*) as hires from hires group by state order by hires desc$$, 'hires');
 select pg_temp.list('nights_by_class', $$select boat_class, round(avg(nights), 2) as nights from hires join boats using (boat_id) group by boat_class order by nights desc$$, 'nights');
+select pg_temp.also_list('nights_by_class_kept', 'nights_by_class', 'without cancelled hires and no-shows', $$select boat_class, round(avg(nights), 2) as nights from hires join boats using (boat_id) where state not in ('cancelled', 'no_show') group by boat_class order by nights desc$$, 'nights');
 select pg_temp.list('charged_by_base_last_month', $$select base_name, sum(charge) as charged from month_hires where state not in ('cancelled', 'no_show') group by base_name order by charged desc$$, 'charged');
 select pg_temp.mistake_list('charged_by_base_last_month_all_states', 'charged_by_base_last_month', 'cancelled hires and no-shows left in', $$select base_name, sum(charge) as charged from month_hires group by base_name order by charged desc$$, 'charged');
 select pg_temp.mistake_list('repair_cost_by_base_last_month', 'charged_by_base_last_month', 'the cost of repairs instead of what hires are charged', $$select base_name, sum(cost) as charged from repairs join boats using (boat_id) join bases using (base_id) where reported_on >= pg_temp.last_month() and reported_on < pg_temp.this_month() group by base_name order by charged desc$$, 'charged');
