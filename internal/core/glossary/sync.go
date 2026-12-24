@@ -95,6 +95,8 @@ func (s *service) syncTerms(ctx context.Context, source string, inputs []TermInp
 		if _, seen := result.IDsByName[name]; seen {
 			continue
 		}
+		// The database leaves an empty tag out, so with one the term would look changed in every run
+		in.Tags = slices.DeleteFunc(slices.Clone(in.Tags), func(tag string) bool { return tag == "" })
 
 		existing, err := s.repo.GetByName(ctx, name)
 		switch {

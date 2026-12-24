@@ -60,6 +60,43 @@ func TestWhatHasNoTagsIsFoundByItsText(t *testing.T) {
 	requireFound(t, pool, map[string]string{"walrus": "Churn", "okapi": "Growth", "pangolin": "Sales", "narwhal": "Retention"})
 }
 
+// Postgres refuses to work out a search text from an empty tag, so it is left out where there is one. Assets and data products keep it.
+func TestAnEmptyTagDoesNotStopASave(t *testing.T) {
+	pool := pgtest.TempDB(t)
+	ctx := t.Context()
+	tags := []string{"finance", ""}
+	terms := glossary.NewService(glossary.NewPostgresRepository(pool, untaggedMetrics{}))
+	run := []glossary.TermInput{{Name: "Churn", Definition: "Walruses that left", Tags: tags}}
+	synced, err := terms.SyncTerms(ctx, "run", run)
+	require.NoError(t, err)
+	require.Empty(t, synced.Failed)
+	churn, err := terms.Get(ctx, synced.IDsByName["Churn"])
+	require.NoError(t, err)
+	assert.Equal(t, []string{"finance"}, churn.Tags)
+	synced, err = terms.SyncTerms(ctx, "run", run)
+	require.NoError(t, err)
+	assert.Equal(t, 1, synced.Unchanged, "the next run has nothing to change")
+
+	teams := team.NewService(team.NewPostgresRepository(pool))
+	growth, err := teams.CreateTeam(ctx, "Growth", "Looks after okapis", nil)
+	require.NoError(t, err)
+	require.NoError(t, teams.UpdateTeamFields(ctx, growth.ID, nil, nil, nil, tags))
+	growth, err = teams.GetTeam(ctx, growth.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"finance"}, growth.Tags)
+
+	about := "Every pangolin sold"
+	_, err = dataproduct.NewService(dataproduct.NewPostgresRepository(pool, untaggedMetrics{})).
+		Create(ctx, dataproduct.CreateInput{Name: "Sales", Description: &about, Tags: tags, Owners: []dataproduct.OwnerInput{{ID: growth.ID, Type: "team"}}})
+	require.NoError(t, err)
+	name, mrn, summary := "Retention", "mrn://asset/policy/marmot/retention", "Keep narwhals for seven years"
+	_, err = asset.NewService(asset.NewPostgresRepository(pool, untaggedMetrics{})).
+		Create(ctx, asset.CreateInput{Name: &name, MRN: &mrn, Type: "Policy", Providers: []string{"Marmot"}, CreatedBy: "test", Description: &summary, Tags: tags})
+	require.NoError(t, err)
+
+	requireFound(t, pool, map[string]string{"walrus": "Churn", "okapi": "Growth", "pangolin": "Sales", "narwhal": "Retention"})
+}
+
 func TestWhatWasSavedWithoutTagsBeforeIsFoundByItsText(t *testing.T) {
 	pool := pgtest.TempDB(t)
 	for _, m := range migrateTo(t, pool, 0) {

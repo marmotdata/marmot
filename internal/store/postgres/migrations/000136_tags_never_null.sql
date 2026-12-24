@@ -1,8 +1,8 @@
--- The search text of a glossary term or a team is worked out from its tags too, and Postgres makes the whole of it NULL when there are none. A list without tags is therefore kept as an empty one, whoever writes it.
+-- The search text of a glossary term or a team is worked out from its tags too, and Postgres makes the whole of it NULL when there are none. It refuses the row for an empty tag. A list without tags is therefore kept as an empty one and an empty tag is left out, whoever writes them.
 CREATE OR REPLACE FUNCTION keep_tags_searchable() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    NEW.tags := COALESCE(NEW.tags, '{}');
+    NEW.tags := array_remove(COALESCE(NEW.tags, '{}'), '');
     RETURN NEW;
 END
 $$;
