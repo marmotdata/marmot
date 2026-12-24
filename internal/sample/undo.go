@@ -167,7 +167,8 @@ func (s *Sample) found(ctx context.Context, r *record) (only []string, shared []
 // free leaves out of names what a pipeline of someone else's has or ran under. A run that destroyed a pipeline does not say whose it was, so it goes by the others of its name.
 func free(ctx context.Context, db rower, r *record) (names []string, err error) {
 	err = db.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM unnest($1::text[]) n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE name = n AND id::text <> $2)
-		AND NOT EXISTS (SELECT 1 FROM runs WHERE pipeline_name = n AND source_name <> 'destroy' AND owner <> 'schedule:' || $2)`, r.Names, r.Pipeline).Scan(&names)
+		AND NOT EXISTS (SELECT 1 FROM runs WHERE pipeline_name = n AND source_name <> 'destroy' AND owner <> 'schedule:' || $2)
+		AND NOT EXISTS (SELECT 1 FROM data_queries WHERE source_name = n AND source_id::text <> $2)`, r.Names, r.Pipeline).Scan(&names)
 	return names, err
 }
 
@@ -242,7 +243,7 @@ func (s *Sample) sweep(ctx context.Context, r *record) error {
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM data_queries WHERE source_id::text = $4 OR ((source_name = ANY($1) OR referenced_mrns && $2) AND ($3::timestamptz IS NULL OR started_at <= $3))", names, mrns, r.RemovedAt, r.Pipeline); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM data_queries WHERE source_id::text = $4 OR (((source_name = ANY($1) AND source_id IS NULL) OR referenced_mrns && $2) AND ($3::timestamptz IS NULL OR started_at <= $3))", names, mrns, r.RemovedAt, r.Pipeline); err != nil {
 			return err
 		}
 		for _, q := range []struct {

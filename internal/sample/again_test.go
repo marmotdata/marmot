@@ -171,3 +171,17 @@ func TestTheyTakeItApartFirst(t *testing.T) {
 	require.NoError(t, s.Remove(ctx, "admin"))
 	require.Equal(t, empty, tables(t, s.DB))
 }
+
+// They had a pipeline under a name the sample's once had, asked it something, and deleted it before it ever ran. What they asked is theirs.
+func TestAskedButNeverRan(t *testing.T) {
+	ctx := context.Background()
+	s, _ := marmot(t)
+	require.NoError(t, s.Load(ctx, "someone"))
+	rename(t, s, "Shop")
+	run(t, s)
+	rename(t, s, "Cinemas")
+	_, err := s.DB.Exec(ctx, "INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_name, source_id, statement, decision, status) VALUES ('user', 'x', 'admin', 'ui', 'Shop', gen_random_uuid(), 'SELECT 1 FROM orders', 'allowed', 'completed')")
+	require.NoError(t, err)
+	require.NoError(t, s.Remove(ctx, "someone"))
+	require.Equal(t, 1, count(t, s.DB, "data_queries"))
+}
