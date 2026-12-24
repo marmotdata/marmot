@@ -314,6 +314,8 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	config.MinConns = 1
 	config.MaxConnLifetime = 2 * time.Minute
 	config.MaxConnIdleTime = 30 * time.Second
+	// Closing the pool waits for a connection that is still being made, which knows nothing of the context.
+	config.ConnConfig.ConnectTimeout = 15 * time.Second
 
 	s.config.signIn(ctx, config)
 	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol

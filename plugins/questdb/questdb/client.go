@@ -43,6 +43,8 @@ func (s *Source) initConnection(ctx context.Context) error {
 	config.MinConns = 1
 	config.MaxConnLifetime = 2 * time.Minute
 	config.MaxConnIdleTime = 30 * time.Second
+	// Closing the pool waits for a connection that is still being made, which knows nothing of the context.
+	config.ConnConfig.ConnectTimeout = 15 * time.Second
 
 	// QuestDB does not announce standard_conforming_strings, which pgx's
 	// simple protocol insists on, so queries go over the extended protocol
