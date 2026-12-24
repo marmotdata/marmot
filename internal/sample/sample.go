@@ -104,8 +104,10 @@ type record struct {
 	// Assets are also what telemetry leaves out of its counts.
 	Assets []string `json:"assets,omitempty"`
 	Making *making  `json:"making,omitempty"`
+	// Found are the assets its pipeline found after the load, noted when a removal begins.
+	Found []string `json:"found,omitempty"`
 
-	// Names and MRNs are what the pipeline ran under and what the assets were called, kept from the moment a removal begins until its last look, because the history left behind is only found by them.
+	// Names and MRNs are what the pipeline ran under and what the assets were called, kept until the last look after a removal, because the history left behind is only found by them.
 	Names []string `json:"names,omitempty"`
 	MRNs  []string `json:"mrns,omitempty"`
 	// Runs are the pipeline's own runs, by which the notices about them are found.
@@ -122,7 +124,7 @@ type making struct {
 }
 
 // things are the ids of all that was made, which nothing else can have.
-func (r *record) things() []string { return slices.Concat(r.Assets, r.Terms, r.Teams, r.Gone) }
+func (r *record) things() []string { return slices.Concat(r.Assets, r.Found, r.Terms, r.Teams, r.Gone) }
 
 // Status is the sample as the console shows it.
 type Status struct {
@@ -259,7 +261,7 @@ func (s *Sample) Load(ctx context.Context, by string) error {
 			return errors.Join(err, s.write(undo, after))
 		}
 		r.State = Loaded
-		if err := s.DB.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&r.Finished); err != nil {
+		if err := s.DB.QueryRow(ctx, "SELECT clock_timestamp(), $2::text[] || (SELECT array_agg(mrn::text) FROM assets WHERE id::text = ANY($1))", r.Assets, append([]string{}, r.MRNs...)).Scan(&r.Finished, &r.MRNs); err != nil {
 			return err
 		}
 		if err := s.write(ctx, r); err != nil {

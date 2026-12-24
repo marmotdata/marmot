@@ -48,7 +48,7 @@ func (s *Sample) Remove(ctx context.Context, by string) error {
 			return errors.Join(err, s.write(keep, r))
 		}
 		now := time.Now().UTC()
-		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Host: r.Host, Assets: r.Assets, Terms: r.Terms, Teams: r.Teams, Names: r.Names, MRNs: r.MRNs, Runs: r.Runs, Pipeline: r.Pipeline, Gone: r.Gone}
+		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Host: r.Host, Assets: r.Assets, Found: r.Found, Terms: r.Terms, Teams: r.Teams, Names: r.Names, MRNs: r.MRNs, Runs: r.Runs, Pipeline: r.Pipeline, Gone: r.Gone}
 		if err := s.write(ctx, gone); err != nil {
 			return err
 		}
@@ -109,7 +109,7 @@ func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
 				OR EXISTS (SELECT 1 FROM asset_owners x WHERE x.asset_id = a.id AND x.team_id::text = ANY($3))
 				OR EXISTS (SELECT 1 FROM knowledge_links x WHERE x.entry_id = a.id AND x.target_id IN (SELECT id FROM ours)))
 			UNION SELECT 'asset', o.name, false FROM ours o WHERE o.user_description IS NOT NULL
-				OR EXISTS (SELECT 1 FROM asset_contributions x WHERE x.asset_id = o.id AND x.writer NOT LIKE 'run:%' AND x.last_seen_at > $6)
+				OR EXISTS (SELECT 1 FROM asset_contributions x WHERE x.asset_id = o.id AND right(x.writer, length($4::text) + 10) <> '#schedule:' || $4::text AND x.last_seen_at > $6)
 				OR EXISTS (SELECT 1 FROM asset_field_annotations x WHERE x.asset_id = o.id AND x.updated_at > $6)
 				OR EXISTS (SELECT 1 FROM knowledge_entries x WHERE x.asset_id = o.id AND x.updated_at > $6)
 				OR EXISTS (SELECT 1 FROM documentation x WHERE x.mrn = o.mrn AND x.updated_at > $6)
