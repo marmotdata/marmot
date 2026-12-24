@@ -1,0 +1,112 @@
+teams:
+  - {name: Box Office, description: Sells the tickets and gives money back when something goes wrong.}
+  - {name: Film Programming, description: 'Chooses which films are shown, where and at what time.'}
+terms:
+  - {name: Ticket sold, definition: A ticket that was paid for and not refunded. One booking can hold several tickets.}
+  - {name: Screening, definition: One showing of one film on one screen. A film shown three times in a day has three screenings.}
+  - {name: Takings, definition: 'What people paid for tickets, in pounds, without the bookings that were refunded.'}
+tables:
+  - name: bookings
+    owners: [Box Office]
+    tags: [core]
+    terms: [Ticket sold]
+    columns:
+      - {name: tickets, terms: [Ticket sold]}
+      - {name: paid, terms: [Takings]}
+  - name: screenings
+    owners: [Film Programming]
+    tags: [core]
+    terms: [Screening]
+  - {name: films, owners: [Film Programming]}
+  - {name: screens, owners: [Film Programming]}
+  - {name: cinemas, owners: [Film Programming]}
+  - name: members
+    owners: [Box Office]
+    tags: [personal-data]
+    columns:
+      - {name: name, pii: true}
+      - {name: email, pii: true}
+  - name: daily_takings
+    owners: [Box Office]
+    terms: [Takings]
+others:
+  - name: Ticket till
+    type: Service
+    provider: Kubernetes
+    description: Sells tickets on the website, in the app and at the counter, and writes every booking.
+    owners: [Box Office]
+    feeds: [bookings]
+  - name: Monday takings
+    type: Dashboard
+    provider: Metabase
+    description: What each cinema earned last week, read out at the Monday meeting.
+    owners: [Box Office]
+    reads: [daily_takings]
+  - name: Film planner
+    type: Dashboard
+    provider: Metabase
+    description: How well each film sells, used to choose next week's screenings.
+    owners: [Film Programming]
+    reads: [bookings, screenings, films]
+knowledge:
+  - kind: incident
+    name: The heating failed at Wexcombe
+    description: Five cold days at Wexcombe, and most people asked for their money back.
+    about: [bookings, daily_takings]
+    fields: {started_at: '{{heating_from}}', resolved_at: '{{heating_to}}', severity: sev3}
+    text: |
+      ## Summary
+
+      The boiler at Wexcombe broke and took five days to mend. We kept showing films and offered everyone a refund. Most people took it, so Wexcombe gave back far more money than any other cinema.
+
+      ## What we'll change
+
+      The boiler is now checked every autumn.
+  - kind: policy
+    name: Refunds
+    description: When people get their money back.
+    about: [bookings]
+    text: |
+      ## What the policy says
+
+      Anyone can have their money back up to an hour before the film starts. If something is wrong at the cinema, they can have it back at any time.
+
+      ## What to do
+
+      Fill in `refunded_on` and leave the booking where it is. Takings and tickets sold leave these bookings out.
+# Each opens with one click, so each has one right answer, which questions_test.go works out a second way.
+questions:
+  - ask: Which films sell the most tickets?
+    sql: |
+      SELECT f.title AS film, sum(b.tickets) AS tickets_sold
+      FROM bookings b
+      JOIN screenings s ON s.screening_id = b.screening_id
+      JOIN films f ON f.film_id = s.film_id
+      WHERE b.refunded_on IS NULL
+      GROUP BY f.title
+      ORDER BY tickets_sold DESC
+  - ask: How full is each cinema?
+    sql: |
+      SELECT c.name AS cinema, sum(k.seats) AS seats_on_offer, sum(t.sold) AS tickets_sold,
+        round(100.0 * sum(t.sold) / sum(k.seats)) AS percent_full
+      FROM screenings s
+      JOIN screens k ON k.screen_id = s.screen_id
+      JOIN cinemas c ON c.cinema_id = k.cinema_id
+      LEFT JOIN (
+        SELECT screening_id, sum(tickets) AS sold
+        FROM bookings
+        WHERE refunded_on IS NULL
+        GROUP BY screening_id
+      ) t ON t.screening_id = s.screening_id
+      GROUP BY c.name
+      ORDER BY percent_full DESC
+  - ask: Which cinema gave back the most money?
+    sql: |
+      SELECT c.name AS cinema, sum(b.paid) AS refunded_pounds, count(*) AS bookings_refunded
+      FROM bookings b
+      JOIN screenings s ON s.screening_id = b.screening_id
+      JOIN screens k ON k.screen_id = s.screen_id
+      JOIN cinemas c ON c.cinema_id = k.cinema_id
+      WHERE b.refunded_on IS NOT NULL
+      GROUP BY c.name
+      ORDER BY refunded_pounds DESC
