@@ -159,12 +159,19 @@ func TestFunctionsThatReadWhatATextSays(t *testing.T) {
 		_, err := plan("SELECT " + call + " FROM orders")
 		assert.ErrorContains(t, err, "json_serialize_plan", call)
 	}
+	for _, name := range []string{"columns", "tables", "views"} {
+		got, err := plan("WITH " + name + " AS (SELECT id FROM orders) SELECT id FROM " + name)
+		if assert.NoError(t, err, name) {
+			assert.False(t, got.Incomplete, name)
+		}
+	}
 	for _, statement := range []string{
 		"SELECT max(pg_get_viewdef(n)) FROM range(0, 100) r(n)",
 		"SELECT pg_get_constraintdef(1), id FROM orders",
 		"SELECT pg_get_constraintdef(1, true), id FROM orders",
 		"SELECT format_type(1, 1), id FROM orders",
 		"SELECT currval('seq'), id FROM orders",
+		"SELECT index_key('payroll', 'salary', 0), id FROM orders",
 		"SELECT * FROM histogram_values(payroll, salary)",
 		"SELECT t FROM (WITH duckdb_views AS (SELECT 1 AS x) SELECT * FROM duckdb_views), (SELECT sql AS t FROM duckdb_views), orders",
 		"SELECT * FROM (WITH Sqlite_Master AS (SELECT 1 AS x) SELECT * FROM sqlite_master) a, sqlite_master, orders",
@@ -221,4 +228,27 @@ func TestLongStatementsAreRefused(t *testing.T) {
 	plan, err := s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: "SELECT id FROM a WHERE id IN (1" + strings.Repeat(", 123456", 10_000) + ")"})
 	require.NoError(t, err)
 	assert.False(t, plan.Incomplete)
+}
+
+// DuckDB answers these from a checkpointed table's statistics, and its EXPLAIN then leaves the table out.
+func TestPlanNamesATableAnsweredFromStatistics(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.duckdb")
+	db, err := sql.Open("duckdb", path)
+	require.NoError(t, err)
+	for _, s := range []string{"CREATE TABLE payroll (id INT, name VARCHAR)", "INSERT INTO payroll SELECT range, 'n' || range FROM range(3000)", "CREATE TABLE orders (id INT, town VARCHAR)", "INSERT INTO orders VALUES (1, 'Leeds'), (2, 'York')", "CHECKPOINT"} {
+		_, err = db.Exec(s)
+		require.NoError(t, err, s)
+	}
+	require.NoError(t, db.Close())
+	for _, statement := range []string{
+		"SELECT town, (SELECT max(name) FROM payroll) FROM orders",
+		"SELECT town, (SELECT min(id) FROM payroll) FROM orders",
+		"SELECT town, (SELECT count(*) FROM payroll) FROM orders",
+		"SELECT count(*) FROM orders WHERE town < (SELECT max(name) FROM payroll)",
+	} {
+		plan, err := (&Source{}).PlanQuery(t.Context(), pluginsdk.RawConfig{"path": path}, pluginsdk.QueryRequest{Statement: statement})
+		require.NoError(t, err, statement)
+		assert.ElementsMatch(t, []string{"mrn://asset/table/duckdb/shop.main.orders", "mrn://asset/table/duckdb/shop.main.payroll"}, plan.ReferencedMRNs, statement)
+		assert.False(t, plan.Incomplete, statement)
+	}
 }

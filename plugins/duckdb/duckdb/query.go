@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	duckdbdriver "github.com/duckdb/duckdb-go/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -234,9 +236,6 @@ func singleStatement(sql string) bool {
 
 // redactLiterals blanks out the contents of string and quoted identifier literals and strips comments, so that a semicolon or keyword inside one is never mistaken for a statement boundary or a keyword. It reports false when a quote or block comment is left open, because what follows cannot be classified safely.
 func redactLiterals(s string) (string, bool) {
-	if oddBeforeString.MatchString(s) {
-		return "", false
-	}
 	var out strings.Builder
 	for i := 0; i < len(s); i++ {
 		switch {
@@ -256,6 +255,9 @@ func redactLiterals(s string) (string, bool) {
 			}
 			i += end - 1
 			out.WriteByte(' ')
+		case s[i] == '$' && (oddBefore(s, i) && looseTag.MatchString(s[i:]) || !inWord(s, i) && looseTag.MatchString(s[i:]) && !dollarTag.MatchString(s[i:])):
+			// It may open a string or belong to a name
+			return out.String(), false
 		case s[i] == '$' && !inWord(s, i) && dollarTag.MatchString(s[i:]):
 			tag := dollarTag.FindString(s[i:])
 			end := strings.Index(s[i+len(tag):], tag)
@@ -268,7 +270,9 @@ func redactLiterals(s string) (string, bool) {
 			quote := s[i]
 			closed := false
 			// In a string like E'it\'s' a backslash escapes the quote
-			escapes := quote == '\'' && i > 0 && (s[i-1] == 'e' || s[i-1] == 'E') && !inWord(s, i-1)
+			prefixed := quote == '\'' && i > 0 && (s[i-1] == 'e' || s[i-1] == 'E')
+			escapes := prefixed && !inWord(s, i-1)
+			from := i
 			for i++; i < len(s); i++ {
 				if escapes && s[i] == '\\' {
 					i++
@@ -283,7 +287,7 @@ func redactLiterals(s string) (string, bool) {
 					break
 				}
 			}
-			if !closed {
+			if !closed || prefixed && oddBefore(s, from-1) && strings.Contains(s[from:i], `\`) {
 				return out.String(), false
 			}
 			out.WriteByte('x')
@@ -297,9 +301,15 @@ func redactLiterals(s string) (string, bool) {
 var (
 	// dollarTag opens a string that ends at the same tag, such as $$ or $body$.
 	dollarTag = regexp.MustCompile(`^\$(?:[\pL_][\pL\pM\pN_]*)?\$`)
-	// oddBeforeString is a blank or sign outside ASCII before or in the $$ or E' that may open a string there. DuckDB takes some of them for blanks and some for a part of a word.
-	oddBeforeString = regexp.MustCompile(`[^\x00-\x7F\pL\pM\pN](?:\$|[eE]')|\$[^\x00-\x7F\pL\pM\pN]|\$[\pL_][\pL\pM\pN_]*[^\x00-\x7F\pL\pM\pN]`)
+	// looseTag is what dollarTag takes and the same with blanks and signs outside ASCII. DuckDB takes some of them for blanks and some for a part of a word.
+	looseTag = regexp.MustCompile(`^\$(?:[\pL_\x{80}-\x{10FFFF}][\pL\pM\pN_\x{80}-\x{10FFFF}]*)?\$`)
 )
+
+// oddBefore reports whether a blank or sign outside ASCII is right before i.
+func oddBefore(s string, i int) bool {
+	c, _ := utf8.DecodeLastRuneInString(s[:i])
+	return c > unicode.MaxASCII && !unicode.In(c, unicode.L, unicode.M, unicode.N)
+}
 
 // inWord reports whether the character at i goes on a name or number begun before it.
 func inWord(s string, i int) bool {

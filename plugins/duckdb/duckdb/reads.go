@@ -22,10 +22,10 @@ var outsideFunction = regexp.MustCompile(`(?i)^(read_|sniff_|parquet_|glob$)|_sc
 var (
 	// runsText are the functions that work on a statement given to them as text. The plan of one has the tables' names, columns and, once optimised, some of their values.
 	runsText = map[string]bool{"json_serialize_plan": true}
-	// readsCatalog are the functions other than table functions that read a definition, a sequence or the file itself, which the statement does not name. TestFunctionsOfDuckDB holds the list of all functions these were chosen from.
+	// readsCatalog are the functions other than table functions that read a definition, a sequence, an index or the file itself, which the statement does not name. TestFunctionsOfDuckDB holds the list of all functions these were chosen from.
 	readsCatalog = map[string]bool{
 		"pg_get_viewdef": true, "pg_get_constraintdef": true, "format_type": true, "get_block_size": true,
-		"currval": true, "nextval": true, "setval": true,
+		"currval": true, "nextval": true, "setval": true, "index_key": true,
 	}
 )
 
@@ -42,7 +42,7 @@ type tableReader struct {
 	// views holds each view's definition, and an empty one for a table.
 	views  map[tableRef]string
 	macros map[string]bool
-	// builtin are the views DuckDB itself has.
+	// builtin are the views DuckDB itself has and finds without their schema.
 	builtin map[string]bool
 	found   []tableRef
 	opened  map[tableRef]bool
@@ -67,7 +67,7 @@ func readTables(ctx context.Context, db *sql.DB, statement string) (*tableReader
 	if err != nil {
 		return nil, err
 	}
-	err = r.each(ctx, "SELECT DISTINCT view_name, '', '' FROM duckdb_views() WHERE internal", func(row [3]string) {
+	err = r.each(ctx, "SELECT DISTINCT view_name, '', '' FROM duckdb_views() WHERE internal AND schema_name IN ('main', 'pg_catalog')", func(row [3]string) {
 		r.builtin[strings.ToLower(row[0])] = true
 	})
 	if err != nil {

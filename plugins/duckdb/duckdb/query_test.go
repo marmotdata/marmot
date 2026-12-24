@@ -292,3 +292,69 @@ func TestWhereCommentsAndStringsEnd(t *testing.T) {
 		assert.True(t, singleStatement(s) && isReadStatement(s), "%q", s)
 	}
 }
+
+// Statements as people write them, with signs of other scripts and currencies, that DuckDB runs as one.
+func TestOrdinaryStatementsAreOneStatement(t *testing.T) {
+	for _, s := range []string{
+		"SELECT * FROM orders WHERE status = 'paid' -- only paid\r\nORDER BY id\r\n",
+		"-- report\r\nSELECT count(*) FROM orders",
+		"SELECT '\u20ac' || amount FROM orders",
+		"SELECT 'US$' || amount FROM orders",
+		"SELECT '\u20ac$' AS both FROM orders",
+		"SELECT * FROM orders WHERE note LIKE '%5\u20ac%'",
+		"SELECT * FROM customers WHERE city = 'Z\u00fcrich'",
+		"SELECT * FROM customers WHERE name = 'Ren\u00e9e'",
+		"SELECT * FROM customers WHERE name LIKE '\u00e9%'",
+		"SELECT * FROM t WHERE note = 'price \u2013 $5'",
+		"SELECT * FROM t WHERE note = 'price \u2013$5'",
+		"SELECT * FROM t WHERE note = '$5\u2013$10'",
+		"SELECT * FROM t WHERE note = '$USD\u2014rate'",
+		"SELECT * FROM t WHERE emoji = '\U0001f4b0$'",
+		"SELECT * FROM t WHERE q = '\u201cdone\u201d'",
+		"SELECT * FROM t WHERE q = '\u2026e'",
+		"SELECT * FROM t WHERE q = 'the \u201ceuro\u201de'",
+		"SELECT regexp_matches(note, '^\\$[0-9]+') FROM t",
+		"SELECT regexp_extract(note, '(\\d+)\u20ac$', 1) FROM t",
+		"SELECT regexp_matches(note, '\u20ac$') FROM t",
+		"SELECT regexp_matches(note, '\u2026$') FROM t",
+		"SELECT E'a\\tb' FROM t",
+		"SELECT E'it\\'s' FROM t",
+		"SELECT e'x\\n' || note FROM t",
+		"SELECT $$it's$$ FROM t",
+		"SELECT $1 FROM t",
+		"SELECT $name FROM t",
+		"SELECT /* \u00fcber */ id FROM t",
+		"SELECT id FROM t /* \u20ac$ */",
+		"SELECT id FROM t -- costs \u20ac$5",
+		"SELECT id FROM t -- \u201ce'",
+		"SELECT `my col` FROM t",
+		"SELECT \"gr\u00f6\u00dfe\" FROM t",
+		"SELECT gr\u00f6\u00dfe FROM t",
+		"SELECT \u540d\u524d FROM \u9867\u5ba2 WHERE \u90fd\u5e02 = '\u6771\u4eac'",
+		"SELECT * FROM t WHERE \u90fd\u5e02 = '\u6771\u4eac\u3001$'",
+		"SELECT 'a;b' FROM t;",
+		"SELECT 1; ",
+		"SELECT 'C:\\temp\\' FROM t",
+		"SELECT x -> 'a' FROM t",
+		"SELECT t.a//2 FROM t",
+		"SELECT * FROM t WHERE a = 'x' --\n",
+		"SELECT id,\u00a0name FROM t",
+		"SELECT id FROM t WHERE x = 'a'\u00a0",
+		"SELECT 1e5, .5, 1.e3 FROM t",
+		"SELECT INTERVAL '1' DAY",
+		"SELECT DATE '2026-01-01'",
+		"SELECT 'a' 'b'",
+		"WITH a AS (SELECT 1) SELECT * FROM a -- end",
+	} {
+		assert.True(t, singleStatement(s) && isReadStatement(s), "%q", s)
+	}
+	for _, s := range []string{
+		"SELECT '\u20ac$',\u00a0$$'$$; SELECT 2 --'",
+		"SELECT 1 -- \u20ac$\n,\u00a0$a$'$a$; SELECT 2 --'",
+		"SELECT '\u2026e',\u00a0e'\\''; SELECT 2 --'",
+		"SELECT $\u20ac5$'$\u20ac5$; SELECT 2 --'",
+	} {
+		assert.False(t, singleStatement(s), "%q", s)
+	}
+	assert.True(t, singleStatement("SELECT 1,\u00a0E'a' FROM t"))
+}
