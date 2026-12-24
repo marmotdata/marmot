@@ -54,6 +54,8 @@ type ScheduleDetails struct {
 	CheckedCertificate *string
 	// KeepQueryable and KeepIngestOnQuery leave a query setting as it is stored by then, whatever value the update was called with.
 	KeepQueryable, KeepIngestOnQuery bool
+	// CheckTables switches the checks of the source's tables on or off (see Schedule.ChecksTables).
+	CheckTables *bool
 }
 
 // apply copies the set fields onto a schedule, rejecting an owner that is half given or of an unknown type.
@@ -61,6 +63,9 @@ func (d ScheduleDetails) apply(schedule *Schedule) error {
 	if d.Description != nil {
 		description := *d.Description
 		schedule.Description = &description
+	}
+	if d.CheckTables != nil {
+		schedule.CheckTables = d.CheckTables
 	}
 	if d.OwnerType == nil && d.OwnerID == nil {
 		return nil

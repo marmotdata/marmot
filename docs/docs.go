@@ -28984,6 +28984,10 @@ const docTemplate = `{
         "CreateScheduleRequest": {
             "type": "object",
             "properties": {
+                "check_tables": {
+                    "description": "CheckTables lets Marmot count empty values and list what category columns hold in the source's most queried tables after a pipeline run, for sources that answer queries. It needs the access:manage permission.",
+                    "type": "boolean"
+                },
                 "config": {
                     "type": "object",
                     "additionalProperties": true
@@ -36098,6 +36102,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "check_tables": {
+                    "description": "CheckTables is whether Marmot counts empty values and lists what category columns hold in this source's tables after a pipeline run; absent while nobody has chosen.",
+                    "type": "boolean"
+                },
                 "config": {
                     "type": "object",
                     "additionalProperties": true
@@ -40082,6 +40090,10 @@ const docTemplate = `{
         "UpdateScheduleRequest": {
             "type": "object",
             "properties": {
+                "check_tables": {
+                    "description": "CheckTables lets Marmot count empty values and list what category columns hold in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; changing it needs the access:manage permission.",
+                    "type": "boolean"
+                },
                 "config": {
                     "type": "object",
                     "additionalProperties": true

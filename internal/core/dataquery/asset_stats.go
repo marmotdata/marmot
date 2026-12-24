@@ -117,7 +117,7 @@ func (r *PostgresRepository) AssetStats(ctx context.Context, mrn string, f Stats
 		SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM completed_at - started_at) * 1000)
 		FROM data_queries
 		WHERE referenced_mrns @> ARRAY[$1]::text[] AND started_at >= $2 AND started_at < $3
-		  AND decision = 'allowed' AND completed_at IS NOT NULL`+scope, args...,
+		  AND decision = 'allowed' AND completed_at IS NOT NULL AND principal_type <> '`+PrincipalMarmot+`'`+scope, args...,
 	).Scan(&median); err != nil {
 		return nil, fmt.Errorf("loading asset query median: %w", err)
 	}

@@ -14,6 +14,9 @@ import (
 // swagger:model UpdateScheduleRequest
 type UpdateScheduleRequest struct {
 
+	// CheckTables lets Marmot count empty values and list what category columns hold in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; changing it needs the access:manage permission.
+	CheckTables bool `json:"check_tables,omitempty"`
+
 	// config
 	Config any `json:"config,omitempty"`
 

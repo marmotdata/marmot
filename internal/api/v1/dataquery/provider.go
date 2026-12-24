@@ -68,6 +68,7 @@ func sourceFromSchedule(s *runs.Schedule) *dataquery.Source {
 		PluginID:      s.PluginID,
 		IngestOnQuery: s.IngestOnQuery && !s.Served(),
 		Served:        s.Served(),
+		CheckTables:   s.ChecksTables(),
 		Config:        s.Config,
 	}
 }

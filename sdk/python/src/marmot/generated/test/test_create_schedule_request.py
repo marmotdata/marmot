@@ -33,6 +33,7 @@ class TestCreateScheduleRequest(unittest.TestCase):
         model = CreateScheduleRequest()
         if include_optional:
             return CreateScheduleRequest(
+                check_tables = True,
                 config = { },
                 cron_expression = '',
                 description = '',

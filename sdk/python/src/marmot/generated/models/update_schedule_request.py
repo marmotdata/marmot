@@ -26,6 +26,10 @@ class UpdateScheduleRequest(BaseModel):
     UpdateScheduleRequest
     """
 
+    check_tables: StrictBool | None = Field(
+        default=None,
+        description="CheckTables lets Marmot count empty values and list what category columns hold in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; changing it needs the access:manage permission.",
+    )
     config: dict[str, Any] | None = None
     cron_expression: StrictStr | None = None
     description: StrictStr | None = Field(
@@ -49,6 +53,7 @@ class UpdateScheduleRequest(BaseModel):
         description="Queryable lets agents and users query this source through Marmot; the plugin must support queries. Omit it to leave it unchanged; changing it needs the access:manage permission. Moving to a plugin that does not support queries turns it off.",
     )
     __properties: ClassVar[list[str]] = [
+        "check_tables",
         "config",
         "cron_expression",
         "description",
@@ -110,6 +115,7 @@ class UpdateScheduleRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "check_tables": obj.get("check_tables"),
                 "config": obj.get("config"),
                 "cron_expression": obj.get("cron_expression"),
                 "description": obj.get("description"),

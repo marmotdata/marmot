@@ -86,6 +86,8 @@ type Source struct {
 	// Served is set when a plugin running outside Marmot answers this source's queries; Marmot then holds no usable config for it.
 	Served bool           `json:"served"`
 	Config map[string]any `json:"-"`
+	// CheckTables lets Marmot measure the source's tables by itself (see Checks).
+	CheckTables bool `json:"-"`
 
 	// Activity, filled in when sources are listed.
 	TableCount      int        `json:"table_count"`

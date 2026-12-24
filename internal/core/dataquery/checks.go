@@ -1,0 +1,210 @@
+package dataquery
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/core/sqlguard"
+)
+
+// PrincipalMarmot is who the query log names for a statement Marmot wrote and ran by itself. It is nobody's use of a table, so the statistics leave it out.
+const PrincipalMarmot = "marmot"
+
+// OriginTableCheck is the origin the query log has for the statements that measure a table.
+const OriginTableCheck = "table_check"
+
+// Bounds on the statements Marmot runs by itself on somebody's database.
+const (
+	// checkTimeout ends a statement, and the planning of one.
+	checkTimeout = 10 * time.Second
+	// CheckBudget is how much of a source that bills by use may be read after one pipeline run.
+	CheckBudget = 1 << 30
+	// minBilled is the least BigQuery bills for a table a statement reads.
+	minBilled = 10 << 20
+	// maxTablesRead is how many of a source's most queried tables are looked through for some that are due.
+	maxTablesRead = 200
+)
+
+// checkDialect is what a statement of Marmot's own needs to know of an engine.
+type checkDialect struct {
+	// quote writes a column's name exactly as catalogued, so that an unknown one is an error and never text.
+	quote func(string) string
+	// bills is set for an engine that bills by what is read, whose plan says beforehand how much that is.
+	bills bool
+}
+
+// checkDialects are the plugins whose tables Marmot can check: their plans name the tables a statement reads and none of them starts something that is paid for by the hour. Trino is not among them, since its plugin's estimate is of what a statement gives and not of what it reads.
+var checkDialects = map[string]checkDialect{
+	"postgresql":  {quote: alwaysQuoteIdent},
+	"timescale":   {quote: alwaysQuoteIdent},
+	"cockroachdb": {quote: alwaysQuoteIdent},
+	"mysql":       {quote: backtickIdent},
+	"mariadb":     {quote: backtickIdent},
+	"clickhouse":  {quote: alwaysQuoteIdent},
+	"duckdb":      {quote: alwaysQuoteIdent},
+	// SQLite reads an unknown name in double quotes as text
+	"sqlite":   {quote: backtickIdent},
+	"bigquery": {quote: func(id string) string { return "`" + bigqueryIdent(id) + "`" }, bills: true},
+}
+
+// ChecksTables reports whether Marmot can check the tables of a plugin's sources.
+func ChecksTables(pluginID string) bool { return checkDialects[pluginID].quote != nil }
+
+// Why a statement of Marmot's own did not give a result. An error that is none of these is Marmot's and says nothing of the table.
+var (
+	// ErrCheckOff means the source is gone, answers no queries any more or was switched off.
+	ErrCheckOff = errors.New("the source's tables are not to be checked")
+	// ErrCheckRefused means the statement was not run, since it might read more than its table.
+	ErrCheckRefused = errors.New("the statement was not run")
+	// ErrCheckBudget means it would read more than one run still may of a source that bills by use.
+	ErrCheckBudget = errors.New("the statement would read too much")
+	// ErrCheckTimeout means the table was too slow to read, and ErrCheckUnplanned that the source did not say in time what it would read.
+	ErrCheckTimeout   = errors.New("the statement took too long")
+	ErrCheckUnplanned = errors.New("the source did not answer in time")
+	// ErrCheckFailed means the source reported an error.
+	ErrCheckFailed = errors.New("the source reported an error")
+)
+
+// CheckTable is a table Marmot may check.
+type CheckTable struct {
+	AssetID string
+	MRN     string
+	// From is the table as a statement names it.
+	From string
+	// RowCount is its size as last catalogued, when it was.
+	RowCount *int64
+}
+
+// Checks is what measures tables by itself, for sources that were switched on. It is not a person's way to query: nothing here asks who is calling.
+type Checks interface {
+	// TablesToCheck lists the tables of a source that were queried in the last 30 days, the most queried first, and how it writes a column's name. It gives ErrCheckOff for one that is not switched on.
+	TablesToCheck(ctx context.Context, source string) ([]CheckTable, func(string) string, error)
+	// RunCheck runs a statement Marmot wrote that reads one table and nothing else. budget is what may still be read of a source that bills by use, and is taken from.
+	RunCheck(ctx context.Context, source, statement string, table CheckTable, maxRows int64, budget *int64) (*QueryResult, error)
+}
+
+var _ Checks = (*service)(nil)
+
+func (s *service) checkedSource(ctx context.Context, name string) (*Source, checkDialect, error) {
+	source, err := s.sources.GetQueryableSource(ctx, name)
+	if errors.Is(err, ErrSourceNotFound) {
+		return nil, checkDialect{}, ErrCheckOff
+	}
+	if err != nil {
+		return nil, checkDialect{}, err
+	}
+	dialect := checkDialects[source.PluginID]
+	if !source.CheckTables || source.Served || dialect.quote == nil {
+		return nil, checkDialect{}, ErrCheckOff
+	}
+	return source, dialect, nil
+}
+
+func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]CheckTable, func(string) string, error) {
+	source, dialect, err := s.checkedSource(ctx, sourceName)
+	if err != nil {
+		return nil, nil, err
+	}
+	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{Limit: maxTablesRead})
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []CheckTable
+	for _, t := range tables {
+		from, ok := strings.CutPrefix(t.SampleStatement, "SELECT *\nFROM ")
+		from, whole := strings.CutSuffix(from, "\nLIMIT 10")
+		// What is under a view may be marked and is not listed
+		if t.Queries > 0 && t.Type == "Table" && ok && whole {
+			out = append(out, CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount})
+		}
+	}
+	return out, dialect.quote, nil
+}
+
+func (s *service) RunCheck(ctx context.Context, sourceName, statement string, table CheckTable, maxRows int64, budget *int64) (*QueryResult, error) {
+	source, dialect, err := s.checkedSource(ctx, sourceName)
+	if err != nil {
+		return nil, err
+	}
+	if err := sqlguard.CheckReadOnly(statement); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCheckRefused, err)
+	}
+	runner, err := s.runnerFor(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	req := pluginsdk.QueryRequest{Statement: statement, MaxRows: maxRows + 1, Identity: PrincipalMarmot}
+
+	planCtx, cancelPlan := context.WithTimeout(ctx, checkTimeout)
+	defer cancelPlan()
+	plan, err := runner.plan(planCtx, OriginTableCheck, req)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return nil, ctx.Err()
+	case err != nil && failureReason(err) == ReasonSourceError:
+		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, pluginMessage(err))
+	case err != nil:
+		return nil, ErrCheckUnplanned
+	case plan == nil || plan.Incomplete || len(plan.ReferencedMRNs) != 1:
+		return nil, fmt.Errorf("%w: its plan does not name one table", ErrCheckRefused)
+	}
+	read, err := s.assets.GetByMRNs(ctx, plan.ReferencedMRNs)
+	if err != nil {
+		return nil, fmt.Errorf("reading the table of a check: %w", err)
+	}
+	if a := read[plan.ReferencedMRNs[0]]; a == nil || a.ID != table.AssetID {
+		return nil, fmt.Errorf("%w: its plan names another table", ErrCheckRefused)
+	}
+	if dialect.bills {
+		cost := max(plan.EstimatedBytes, minBilled)
+		if cost > *budget {
+			return nil, ErrCheckBudget
+		}
+		*budget -= cost
+	}
+
+	origin, agent := OriginTableCheck, "Marmot"
+	record := &Query{
+		PrincipalType: PrincipalMarmot, PrincipalID: PrincipalMarmot, AuditSubject: PrincipalMarmot, Client: PrincipalMarmot, Agent: &agent, Origin: &origin,
+		SourceID: &source.ID, SourceName: source.Name, Statement: statement, ReferencedMRNs: plan.ReferencedMRNs,
+		Decision: DecisionAllowed, Status: StatusRunning, OutcomeReason: ReasonPolicy,
+	}
+	if err := s.repo.CreateQuery(ctx, record); err != nil {
+		return nil, err
+	}
+	timeoutCtx, cancelTimeout := context.WithTimeout(ctx, checkTimeout)
+	defer cancelTimeout()
+	queryCtx, cancel := context.WithCancelCause(timeoutCtx)
+	defer cancel(nil)
+	progress := s.running.add(record.ID, cancel)
+	defer s.running.remove(record.ID)
+
+	result, _, err := s.execute(queryCtx, runner, record.ID, OriginTableCheck, req, maxRows, progress)
+	if err != nil {
+		stopped := errors.Is(context.Cause(queryCtx), errCancelled) || ctx.Err() != nil
+		if stopped {
+			s.complete(ctx, record.ID, QueryOutcome{Status: StatusCancelled, Reason: ReasonCancelled})
+			return nil, fmt.Errorf("%w: it was cancelled", ErrCheckOff)
+		}
+		msg := pluginMessage(err)
+		// A source may report the end of its time as an error of its own
+		timedOut := failureReason(err) == ReasonTimeout || queryCtx.Err() != nil
+		reason := failureReason(err)
+		if timedOut {
+			reason = ReasonTimeout
+		}
+		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Reason: reason, Error: &msg})
+		if timedOut {
+			return nil, ErrCheckTimeout
+		}
+		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, msg)
+	}
+	s.complete(ctx, record.ID, QueryOutcome{Status: StatusCompleted, RowsReturned: &result.RowCount, Truncated: result.Truncated})
+	result.QueryID, result.ReferencedMRNs = record.ID, plan.ReferencedMRNs
+	return result, nil
+}

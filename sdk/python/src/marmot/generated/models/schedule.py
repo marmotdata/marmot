@@ -37,6 +37,10 @@ class Schedule(BaseModel):
         default=None,
         description="Certificate is the source's self-made certificate the pipeline was last told to trust, and by whom; it is only filled in when schedules are read one at a time or listed.",
     )
+    check_tables: StrictBool | None = Field(
+        default=None,
+        description="CheckTables is whether Marmot counts empty values and lists what category columns hold in this source's tables after a pipeline run; absent while nobody has chosen.",
+    )
     config: dict[str, Any] | None = None
     created_at: StrictStr | None = None
     created_by: StrictStr | None = None
@@ -85,6 +89,7 @@ class Schedule(BaseModel):
     __properties: ClassVar[list[str]] = [
         "asset_count",
         "certificate",
+        "check_tables",
         "config",
         "created_at",
         "created_by",
@@ -172,6 +177,7 @@ class Schedule(BaseModel):
                 "certificate": TrustedCertificate.from_dict(obj["certificate"])
                 if obj.get("certificate") is not None
                 else None,
+                "check_tables": obj.get("check_tables"),
                 "config": obj.get("config"),
                 "created_at": obj.get("created_at"),
                 "created_by": obj.get("created_by"),

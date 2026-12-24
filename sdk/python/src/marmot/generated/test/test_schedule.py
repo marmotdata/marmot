@@ -39,6 +39,7 @@ class TestSchedule(unittest.TestCase):
                     in_use = True,
                     trusted_at = '',
                     trusted_by = '', ),
+                check_tables = True,
                 config = { },
                 created_at = '',
                 created_by = '',

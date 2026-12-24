@@ -225,6 +225,7 @@ func (r *PostgresRepository) CreateQuery(ctx context.Context, q *Query) error {
 
 // CompleteQuery records a query's outcome and folds it into the hourly
 // rollups in one statement, so the dashboards can never drift from the log.
+// What Marmot ran by itself is nobody's use of a table and stays out of them.
 func (r *PostgresRepository) CompleteQuery(ctx context.Context, id string, outcome QueryOutcome) error {
 	var contextArg, receiptArg any
 	if len(outcome.Context) > 0 {
@@ -243,7 +244,7 @@ func (r *PostgresRepository) CompleteQuery(ctx context.Context, id string, outco
 			          source_name, decision, status, referenced_mrns, COALESCE(rows_returned, 0) AS rows_returned
 		), callers AS (
 			INSERT INTO data_query_stats_hourly (bucket, principal_type, principal_id, audit_subject, source_name, decision, status, queries, rows_returned)
-			SELECT bucket, principal_type, principal_id, audit_subject, source_name, decision, status, 1, rows_returned FROM q
+			SELECT bucket, principal_type, principal_id, audit_subject, source_name, decision, status, 1, rows_returned FROM q WHERE principal_type <> '`+PrincipalMarmot+`'
 			ON CONFLICT (bucket, principal_type, principal_id, source_name, decision, status) DO UPDATE
 			SET queries = data_query_stats_hourly.queries + 1,
 			    rows_returned = data_query_stats_hourly.rows_returned + EXCLUDED.rows_returned,
@@ -252,7 +253,7 @@ func (r *PostgresRepository) CompleteQuery(ctx context.Context, id string, outco
 		INSERT INTO data_query_table_stats_hourly (bucket, mrn, principal_type, principal_id, audit_subject, decision, queries)
 		SELECT DISTINCT q.bucket, m, q.principal_type, q.principal_id, q.audit_subject, q.decision, 1
 		FROM q, unnest(q.referenced_mrns) AS m
-		WHERE m NOT LIKE 'mrn://source/%'
+		WHERE m NOT LIKE 'mrn://source/%' AND q.principal_type <> '`+PrincipalMarmot+`'
 		ON CONFLICT (bucket, mrn, principal_type, principal_id, decision) DO UPDATE
 		SET queries = data_query_table_stats_hourly.queries + 1,
 		    audit_subject = EXCLUDED.audit_subject`,

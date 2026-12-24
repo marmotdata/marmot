@@ -488,6 +488,8 @@ type CreateScheduleRequest struct {
 	// IngestOnQuery refreshes the source's catalog in the background after
 	// data queries, rate-limited per source.
 	IngestOnQuery bool `json:"ingest_on_query"`
+	// CheckTables lets Marmot count empty values and list what category columns hold in the source's most queried tables after a pipeline run, for sources that answer queries. It needs the access:manage permission.
+	CheckTables *bool `json:"check_tables,omitempty"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.
@@ -505,6 +507,8 @@ type UpdateScheduleRequest struct {
 	Queryable *bool `json:"queryable,omitempty"`
 	// IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.
 	IngestOnQuery *bool `json:"ingest_on_query,omitempty"`
+	// CheckTables lets Marmot count empty values and list what category columns hold in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; changing it needs the access:manage permission.
+	CheckTables *bool `json:"check_tables,omitempty"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.
@@ -569,6 +573,10 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !mayCheckTables(w, r, req.PluginID, req.CheckTables, nil) {
+		return
+	}
+
 	if !h.mayTrust(w, r, req.Config, nil) {
 		return
 	}
@@ -605,7 +613,7 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		req.Queryable,
 		req.IngestOnQuery,
 		createdBy,
-		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r)},
+		runs.ScheduleDetails{CheckTables: req.CheckTables, Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r)},
 	)
 
 	if err != nil {
@@ -838,6 +846,10 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !mayCheckTables(w, r, req.PluginID, req.CheckTables, existing.CheckTables) {
+		return
+	}
+
 	checked := runs.CertificateSetting(existing.Config)
 	if !h.mayTrust(w, r, req.Config, existing.Config) {
 		return
@@ -882,7 +894,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		req.Enabled,
 		queryable,
 		ingestOnQuery,
-		runs.ScheduleDetails{KeepQueryable: req.Queryable == nil, KeepIngestOnQuery: req.IngestOnQuery == nil, Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r), CheckedCertificate: &checked},
+		runs.ScheduleDetails{KeepQueryable: req.Queryable == nil, KeepIngestOnQuery: req.IngestOnQuery == nil, CheckTables: req.CheckTables, Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r), CheckedCertificate: &checked},
 	)
 
 	if err != nil {
@@ -915,6 +927,22 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 
 	h.attachIdentity(schedule)
 	common.RespondJSON(w, http.StatusOK, schedule)
+}
+
+// mayCheckTables reports whether the caller may set the switch that lets Marmot check a source's tables, and answers the request when not.
+func mayCheckTables(w http.ResponseWriter, r *http.Request, pluginID string, asked, stored *bool) bool {
+	if asked == nil || stored != nil && *stored == *asked {
+		return true
+	}
+	if !canManageQueries(r) {
+		common.RespondError(w, http.StatusForbidden, "Changing whether Marmot checks a source's tables requires the access:manage permission")
+		return false
+	}
+	if *asked && !dataquery.ChecksTables(pluginID) {
+		common.RespondError(w, http.StatusBadRequest, "Marmot cannot check the tables of this plugin's sources")
+		return false
+	}
+	return true
 }
 
 // deleteSchedule cancels the pipeline's pending and running job runs, then tears down its assets when asked and deletes it. A cancelled run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write, because stopping it part way would leave half its entities behind. Without teardown the delete does not wait for that write. With teardown it waits up to teardownWait for the write to finish before deleting the assets, so none are written back behind the teardown, and answers 409 if the write is still going, leaving the pipeline in place with its runs cancelled so the delete can be retried; 409 rather than deferring the teardown because nothing here could run it later once the request returns.

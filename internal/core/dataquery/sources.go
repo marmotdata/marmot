@@ -616,7 +616,7 @@ func (r *PostgresRepository) SourceActivity(ctx context.Context, sources []*Sour
 		) w ON true
 		LEFT JOIN LATERAL (
 			SELECT started_at FROM data_queries
-			WHERE source_name = n.name
+			WHERE source_name = n.name AND principal_type <> '`+PrincipalMarmot+`'
 			ORDER BY started_at DESC LIMIT 1
 		) l ON true`, names, time.Now().Add(-7*24*time.Hour))
 	if err != nil {

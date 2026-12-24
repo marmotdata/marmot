@@ -59,10 +59,12 @@ type Schedule struct {
 	Enabled        bool                   `json:"enabled"`
 	Queryable      bool                   `json:"queryable"`
 	IngestOnQuery  bool                   `json:"ingest_on_query"`
-	LastRunAt      *time.Time             `json:"last_run_at,omitempty"`
-	LastRunStatus  *string                `json:"last_run_status,omitempty"`
-	NextRunAt      *time.Time             `json:"next_run_at,omitempty"`
-	ManagedBy      *string                `json:"managed_by,omitempty"`
+	// CheckTables is whether Marmot counts empty values and lists what category columns hold in this source's tables after a pipeline run; absent while nobody has chosen.
+	CheckTables   *bool      `json:"check_tables,omitempty"`
+	LastRunAt     *time.Time `json:"last_run_at,omitempty"`
+	LastRunStatus *string    `json:"last_run_status,omitempty"`
+	NextRunAt     *time.Time `json:"next_run_at,omitempty"`
+	ManagedBy     *string    `json:"managed_by,omitempty"`
 	// Identity is what a system must trust to accept this pipeline's
 	// tokens; attached by the API on servers with a workload identity
 	// issuer, absent otherwise.
@@ -124,6 +126,20 @@ func ValidScheduleStatusFilter(status string) bool {
 // Served reports whether a plugin running outside Marmot serves this source, in which case Marmot never runs the plugin itself.
 func (s *Schedule) Served() bool {
 	return s.ServedByID != nil
+}
+
+// CheckTablesByDefault is whether Marmot checks the tables of a source for which nobody has chosen (see Schedule.ChecksTables).
+const CheckTablesByDefault = false
+
+// ChecksTables reports whether Marmot checks the source's tables after a pipeline run.
+func (s *Schedule) ChecksTables() bool {
+	if !s.Queryable || s.Served() {
+		return false
+	}
+	if s.CheckTables != nil {
+		return *s.CheckTables
+	}
+	return CheckTablesByDefault
 }
 
 type JobRun struct {
@@ -259,8 +275,8 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 	ownerUserID, ownerTeamID := scheduleOwnerColumns(schedule)
 	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
-		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15)
+		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at, check_tables)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15, $16)
 		RETURNING id, created_at, updated_at`
 
 	err = r.db.QueryRow(ctx, query,
@@ -279,6 +295,7 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 		trustedFingerprint,
 		trustedBy,
 		trustedAt,
+		schedule.CheckTables,
 	).Scan(&schedule.ID, &schedule.CreatedAt, &schedule.UpdatedAt)
 
 	if err != nil {
@@ -324,7 +341,7 @@ func (r *SchedulePostgresRepository) GetScheduleByName(ctx context.Context, name
 // scheduleSelect reads a schedule with what the pipeline pages show beside it: its owner's and creator's names, its latest run's status, how many assets it currently catalogs and, for a served source, whether its plugin is connected now. The asset count reads the checkpoints of the same baseline run staleness uses, so it agrees with what a run would remove. A served source's plugin ingests through the CLI rather than as a job Marmot schedules, so its last run is read from those runs instead.
 const scheduleSelect = `
 	SELECT
-		s.id, s.name, s.plugin_id, s.config, s.cron_expression, s.enabled, s.queryable, s.ingest_on_query,
+		s.id, s.name, s.plugin_id, s.config, s.cron_expression, s.enabled, s.queryable, s.ingest_on_query, s.check_tables,
 		COALESCE(s.last_run_at, cli.started_at), s.next_run_at, s.managed_by, s.served_by_type, s.served_by_id, s.created_by, s.created_at, s.updated_at,
 		s.description,
 		CASE WHEN s.owner_user_id IS NOT NULL THEN 'user' WHEN s.owner_team_id IS NOT NULL THEN 'team' END,
@@ -392,6 +409,7 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 		&schedule.Enabled,
 		&schedule.Queryable,
 		&schedule.IngestOnQuery,
+		&schedule.CheckTables,
 		&schedule.LastRunAt,
 		&schedule.NextRunAt,
 		&schedule.ManagedBy,
@@ -478,7 +496,7 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 	query := `
 		UPDATE ingestion_schedules
 		SET name = $1, plugin_id = $2, config = $3, cron_expression = $4::varchar, enabled = $5, queryable = $6, ingest_on_query = $7,
-			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, updated_at = NOW(),
+			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, check_tables = $17, updated_at = NOW(),
 			next_run_at = CASE WHEN cron_expression = $4::varchar THEN next_run_at ELSE $16::timestamptz END
 		WHERE id = $8 AND ($15::text IS NULL OR COALESCE(config->>'certificate_fingerprint', '') = $15)
 		RETURNING updated_at`
@@ -500,6 +518,7 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 		trustedAt,
 		schedule.certificateBefore,
 		next,
+		schedule.CheckTables,
 	).Scan(&schedule.UpdatedAt)
 
 	if err != nil {
@@ -773,7 +792,7 @@ func (r *SchedulePostgresRepository) UpdateScheduleLastRun(ctx context.Context, 
 
 func (r *SchedulePostgresRepository) GetSchedulesDueForRun(ctx context.Context, limit int) ([]*Schedule, error) {
 	query := `
-		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
+		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, check_tables, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
 		FROM ingestion_schedules
 		WHERE enabled = true AND managed_by IS NULL AND cron_expression <> '' AND next_run_at IS NOT NULL AND next_run_at <= NOW()
 		ORDER BY next_run_at
@@ -798,6 +817,7 @@ func (r *SchedulePostgresRepository) GetSchedulesDueForRun(ctx context.Context, 
 			&schedule.Enabled,
 			&schedule.Queryable,
 			&schedule.IngestOnQuery,
+			&schedule.CheckTables,
 			&schedule.LastRunAt,
 			&schedule.NextRunAt,
 			&schedule.ManagedBy,
@@ -834,7 +854,7 @@ func (r *SchedulePostgresRepository) ListQueryableSchedules(ctx context.Context,
 	}
 
 	rows, err := r.db.Query(ctx, `
-		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
+		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, check_tables, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
 		FROM ingestion_schedules
 		WHERE queryable = true AND (name ILIKE $1 OR plugin_id ILIKE $1)
 		ORDER BY name
@@ -857,6 +877,7 @@ func (r *SchedulePostgresRepository) ListQueryableSchedules(ctx context.Context,
 			&schedule.Enabled,
 			&schedule.Queryable,
 			&schedule.IngestOnQuery,
+			&schedule.CheckTables,
 			&schedule.LastRunAt,
 			&schedule.NextRunAt,
 			&schedule.ManagedBy,
