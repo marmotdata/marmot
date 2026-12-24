@@ -48,6 +48,8 @@ type ScheduleDetails struct {
 	Description *string
 	OwnerType   *string
 	OwnerID     *string
+	// ManagedBy is only read when a schedule is created.
+	ManagedBy *string
 	// ChangedBy is what people call whoever writes, kept when they trust a certificate.
 	ChangedBy string
 	// CheckedCertificate is the certificate setting an update was allowed on; an update is refused when another one is stored by then.
@@ -96,6 +98,7 @@ func (s *ScheduleService) CreateScheduleWithDetails(ctx context.Context, name, p
 		Queryable:      queryable,
 		IngestOnQuery:  ingestOnQuery,
 		CreatedBy:      createdBy,
+		ManagedBy:      details.ManagedBy,
 	}
 	if err := details.apply(schedule); err != nil {
 		return nil, err
@@ -113,6 +116,9 @@ func (s *ScheduleService) CreateScheduleWithDetails(ctx context.Context, name, p
 	}
 	return schedule, nil
 }
+
+// OfSample reports whether this is the sample company's pipeline.
+func (s *Schedule) OfSample() bool { return s.ManagedBy != nil && *s.ManagedBy == ManagedBySample }
 
 func (s *ScheduleService) GetSchedule(ctx context.Context, id string) (*Schedule, error) {
 	return s.repo.GetSchedule(ctx, id)
@@ -139,6 +145,9 @@ func (s *ScheduleService) UpdateScheduleWithDetails(ctx context.Context, id stri
 	existing, err := s.repo.GetSchedule(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if existing.OfSample() {
+		return nil, ErrSampleSchedule
 	}
 	if err := details.apply(existing); err != nil {
 		return nil, err

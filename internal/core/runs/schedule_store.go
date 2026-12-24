@@ -42,9 +42,14 @@ var (
 	ErrInvalidCronExpression = errors.New("invalid cron expression")
 	// ErrSourceOwned is returned when a source name is already taken by a pipeline Marmot runs or by another principal's served plugin.
 	ErrSourceOwned = errors.New("source name is owned by another pipeline")
+	// ErrSampleSchedule is returned for a change to the sample company's pipeline, which goes with the sample.
+	ErrSampleSchedule = errors.New("the pipeline belongs to the sample company")
 	// ErrScheduleOwnerNotFound is returned when a schedule names an owner that is not a user or team.
 	ErrScheduleOwnerNotFound = errors.New("schedule owner not found")
 )
+
+// ManagedBySample is the manager of the sample company's pipeline. It can be run, but never pointed at another server, so all that it finds is the sample's.
+const ManagedBySample = "sample"
 
 type Schedule struct {
 	// MRN is mrn://pipeline/<name>, derived from the name.
@@ -249,8 +254,8 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 	ownerUserID, ownerTeamID := scheduleOwnerColumns(schedule)
 	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
-		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15)
+		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at, managed_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15, $16)
 		RETURNING id, created_at, updated_at`
 
 	err = r.db.QueryRow(ctx, query,
@@ -269,6 +274,7 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 		trustedFingerprint,
 		trustedBy,
 		trustedAt,
+		schedule.ManagedBy,
 	).Scan(&schedule.ID, &schedule.CreatedAt, &schedule.UpdatedAt)
 
 	if err != nil {
