@@ -123,6 +123,9 @@ func words(s string) []string {
 	return out
 }
 
+// Words splits a name as this package reads it.
+func Words(name string) []string { return words(name) }
+
 // matchList returns the first entry of list found in ws as consecutive words, joined with spaces, or "".
 func matchList(ws []string, list [][]string) string {
 	for _, entry := range list {

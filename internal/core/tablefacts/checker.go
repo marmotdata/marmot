@@ -1,0 +1,472 @@
+package tablefacts
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+// Bounds on what one pipeline run makes Marmot ask of its source. Statements run one after another, each for 10 seconds at most (see dataquery.RunCheck).
+const (
+	maxTablesARun = 20
+	maxRunTime    = 5 * time.Minute
+	// maxTableRows is the most rows a table may be catalogued with to be read.
+	maxTableRows = 5_000_000
+	// minAge is how long a measurement stands before another run replaces it, since a pipeline may run every few minutes.
+	minAge = 24 * time.Hour
+	// maxFailures is how many tables in a row may fail before the source is left alone until its next run.
+	maxFailures = 3
+)
+
+// Catalog reads the assets a Checker measures.
+type Catalog interface {
+	Terms
+	Get(ctx context.Context, id string) (*asset.Asset, error)
+}
+
+// Checker measures the tables people query after a pipeline run that ended well, for the sources where that is switched on. One source is measured at a time on each server, and never by two servers at once.
+type Checker struct {
+	db      *pgxpool.Pool
+	store   store
+	checks  dataquery.Checks
+	catalog Catalog
+	marks   sensitivity.FieldMarks
+	judge   sensitivity.Classifier
+	now     func() time.Time
+
+	mu      sync.Mutex
+	waiting []string
+	wake    chan struct{}
+	stop    context.CancelFunc
+	done    chan struct{}
+}
+
+func NewChecker(db *pgxpool.Pool, checks dataquery.Checks, catalog Catalog, marks sensitivity.FieldMarks, judge sensitivity.Classifier) *Checker {
+	return &Checker{db: db, store: store{db}, checks: checks, catalog: catalog, marks: marks, judge: judge, now: time.Now, wake: make(chan struct{}, 1)}
+}
+
+// IngestionFinished has the source of a run that ended well measured. It implements runs.FinishObserver.
+func (c *Checker) IngestionFinished(_ context.Context, run *plugin.Run) {
+	if run == nil || run.Status != plugin.StatusCompleted || run.PipelineName == "" {
+		return
+	}
+	c.mu.Lock()
+	if !slices.Contains(c.waiting, run.PipelineName) {
+		c.waiting = append(c.waiting, run.PipelineName)
+	}
+	c.mu.Unlock()
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Start measures what runs from now on ask for, until Stop.
+func (c *Checker) Start(ctx context.Context) {
+	ctx, c.stop = context.WithCancel(ctx)
+	c.done = make(chan struct{})
+	go func() {
+		defer close(c.done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-c.wake:
+			}
+			for {
+				source := c.next()
+				if source == "" || ctx.Err() != nil {
+					break
+				}
+				if err := c.Check(ctx, source); err != nil && ctx.Err() == nil {
+					log.Warn().Err(err).Str("source", source).Msg("Marmot could not check the tables of a source")
+				}
+			}
+		}
+	}()
+}
+
+// Stop ends what is under way and waits for it.
+func (c *Checker) Stop() {
+	if c == nil || c.stop == nil {
+		return
+	}
+	c.stop()
+	<-c.done
+}
+
+func (c *Checker) next() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.waiting) == 0 {
+		return ""
+	}
+	source := c.waiting[0]
+	c.waiting = c.waiting[1:]
+	return source
+}
+
+// Check measures the tables of one source that are due, within the bounds of one pipeline run.
+func (c *Checker) Check(ctx context.Context, source string) error {
+	// Asked first and without a lock, as most sources are not switched on
+	tables, quote, err := c.checks.TablesToCheck(ctx, source)
+	if errors.Is(err, dataquery.ErrCheckOff) || err == nil && len(tables) == 0 {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	conn, err := c.db.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	lock := background.GenerateLockID("table_facts:" + source)
+	var mine bool
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", lock).Scan(&mine); err != nil || !mine {
+		return err
+	}
+	defer func() {
+		unlock, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(unlock, "SELECT pg_advisory_unlock($1)", lock); err != nil {
+			log.Warn().Err(err).Str("source", source).Msg("Could not release the lock on a source's checks")
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, maxRunTime)
+	defer cancel()
+	return c.checkAll(ctx, &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}, tables)
+}
+
+func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataquery.CheckTable) error {
+	ids := make([]string, len(tables))
+	for i, t := range tables {
+		ids[i] = t.AssetID
+	}
+	looks, err := c.store.looks(ctx, run.source, ids)
+	if err != nil {
+		return err
+	}
+	// failed are the tables whose statements the source refused, which says nothing of them until it answers for another
+	var failed []looked
+	done := 0
+	for _, t := range tables {
+		if done == maxTablesARun || len(failed) == maxFailures || ctx.Err() != nil {
+			break
+		}
+		if t.RowCount != nil && *t.RowCount > maxTableRows {
+			continue
+		}
+		before, seen := looks[t.AssetID]
+		if seen && c.now().Sub(before.at) < minAge {
+			continue
+		}
+		l, err := c.look(ctx, run, t, before, seen)
+		if err != nil {
+			return err
+		}
+		if l.untouched {
+			if l.stop {
+				return nil
+			}
+			continue
+		}
+		done++
+		// What was measured is kept also when the time of the run is over
+		if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
+			return fmt.Errorf("keeping what was measured of a table: %w", err)
+		}
+		switch {
+		case l.stop:
+			return nil
+		case l.refused:
+			failed = append(failed, l)
+		case l.answered:
+			for _, f := range failed {
+				f.counted.Settled = true
+				if err := c.keep(ctx, run.source, f.table, false, f.fact(c.now())); err != nil {
+					return fmt.Errorf("keeping that a table could not be measured: %w", err)
+				}
+			}
+			failed = nil
+		}
+	}
+	return nil
+}
+
+func (c *Checker) keep(ctx context.Context, source, assetID string, all bool, facts ...fact) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return c.store.save(ctx, source, assetID, all, facts...)
+}
+
+// looked is what came of looking at one table.
+type looked struct {
+	table   string
+	facts   []fact
+	counted counted
+	// untouched means nothing was asked of the source, answered that it gave a result, refused that it reported an error and stop that it is to be left alone.
+	untouched, answered, refused, stop bool
+}
+
+func (l looked) fact(at time.Time) fact {
+	return fact{kind: kindLook, counted: l.counted, at: at}
+}
+
+// look measures one table: how many rows have no value in each column, by one statement, then what each category column holds. before is the last look at it.
+func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTable, before fact, seen bool) (looked, error) {
+	l := looked{table: t.AssetID}
+	a, err := c.catalog.Get(ctx, t.AssetID)
+	if errors.Is(err, asset.ErrAssetNotFound) {
+		l.untouched = true
+		return l, nil
+	}
+	if err != nil {
+		return l, fmt.Errorf("reading a table to check: %w", err)
+	}
+	about, err := describe(ctx, a, c.catalog, c.marks)
+	if err != nil {
+		return l, err
+	}
+	columns := measurable(a, about)
+	l.counted.Schema = fingerprint(columns)
+	same := seen && before.counted.Schema == l.counted.Schema && c.now().Sub(before.at) < maxAge
+	if len(columns) == 0 || same && before.counted.Settled {
+		l.untouched = true
+		return l, nil
+	}
+
+	asked := false
+	// ask runs a statement when the gate takes its result for harmless, and turns what went wrong into what is known of the table
+	ask := func(statement string, results []string, most int64) (*dataquery.QueryResult, bool, error) {
+		from := sensitivity.Origin{Kind: sensitivity.Rows, Source: run.source, Statement: statement, Columns: results, MRNs: []string{t.MRN}}
+		if c.judge.Classify(ctx, from).Class != sensitivity.Clean {
+			l.counted.Why, l.untouched = "not known to be harmless", true
+			return nil, false, nil
+		}
+		asked = true
+		res, err := c.checks.RunCheck(ctx, run.source, statement, t, most, &run.budget)
+		switch {
+		case err == nil:
+			l.answered = true
+			return res, true, nil
+		case errors.Is(err, dataquery.ErrCheckOff), errors.Is(err, dataquery.ErrCheckUnplanned), ctx.Err() != nil:
+			l.counted.Why, l.untouched, l.stop = "the source could not be asked", true, true
+		case errors.Is(err, dataquery.ErrCheckTimeout):
+			// One slow table is enough for one run
+			l.counted.Why, l.counted.Settled, l.stop = "too slow", true, true
+		case errors.Is(err, dataquery.ErrCheckRefused):
+			l.counted.Why, l.counted.Settled = "not run", true
+		case errors.Is(err, dataquery.ErrCheckBudget):
+			// Too much for what is left is for the next run, and too much for a whole one is for none
+			whole := run.budget == dataquery.CheckBudget
+			l.counted.Why, l.counted.Settled, l.untouched, l.stop = "too large", whole, !whole, !whole
+		case errors.Is(err, dataquery.ErrCheckFailed):
+			l.counted.Why, l.refused = "the source reported an error", true
+		default:
+			return nil, false, err
+		}
+		log.Debug().Err(err).Str("source", run.source).Str("table", t.MRN).Msg("A check of a table gave no result")
+		return nil, false, nil
+	}
+
+	at := c.now()
+	empties := columns[:0:0]
+	for _, col := range columns {
+		if (col.Nullable == nil || *col.Nullable) && len(empties) < maxCounted {
+			empties = append(empties, col)
+		}
+	}
+	if len(empties) > 0 {
+		statement := "SELECT count(*)"
+		results := []string{"count"}
+		for _, col := range empties {
+			statement += ", count(" + run.quote(col.Name) + ")"
+			results = append(results, "count")
+		}
+		res, ok, err := ask(statement+" FROM "+t.From, results, 1)
+		if err != nil || !ok {
+			return l, err
+		}
+		facts, rows, err := countsOf(res, empties)
+		if err != nil {
+			l.counted.Why, l.counted.Settled = "the source gave no counts", true
+			return l, nil
+		}
+		for _, f := range facts {
+			f.source, f.statement, f.queryID, f.at = run.source, statement+" FROM "+t.From, &res.QueryID, at
+			l.facts = append(l.facts, f)
+		}
+		if rows == 0 || rows > maxTableRows {
+			return l, nil
+		}
+	}
+	if since := before.counted.SkipSince; same && since != nil && at.Sub(*since) < maxAge {
+		l.counted.Skip, l.counted.SkipSince = slices.Clone(before.counted.Skip), since
+	}
+	skip := func(column string) {
+		if l.counted.SkipSince == nil {
+			l.counted.SkipSince = &at
+		}
+		l.counted.Skip = append(l.counted.Skip, column)
+	}
+	for _, col := range categories(columns) {
+		if slices.Contains(l.counted.Skip, col.Name) {
+			continue
+		}
+		quoted := run.quote(col.Name)
+		statement := fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s LIMIT %d", quoted, t.From, quoted, maxKinds+2)
+		counted := l.counted
+		res, ok, err := ask(statement, []string{col.Name, "count"}, maxKinds+2)
+		if err != nil {
+			return l, err
+		}
+		if !ok {
+			// What was counted stands
+			settled, stop := l.counted.Settled, l.stop
+			l.counted, l.refused, l.untouched = counted, false, false
+			if settled {
+				skip(col.Name)
+			}
+			if stop {
+				break
+			}
+			continue
+		}
+		if f, ok := valuesOf(res, col); ok {
+			f.source, f.statement, f.queryID, f.at = run.source, statement, &res.QueryID, at
+			l.facts = append(l.facts, f)
+		} else {
+			skip(col.Name)
+		}
+	}
+	l.untouched = !asked
+	return l, nil
+}
+
+// sourceRun is what one pipeline run may still ask of its source.
+type sourceRun struct {
+	checks dataquery.Checks
+	source string
+	quote  func(string) string
+	budget int64
+}
+
+// fingerprint stands for the columns of a table and their types.
+func fingerprint(columns []asset.SchemaColumn) string {
+	h := sha256.New()
+	for _, c := range columns {
+		fmt.Fprintf(h, "%q %q\n", c.Name, c.Type)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+var errNoCounts = errors.New("the result is not one of counts")
+
+// countsOf reads how many rows a table has and in how many each column has no value.
+func countsOf(res *dataquery.QueryResult, columns []asset.SchemaColumn) ([]fact, int64, error) {
+	if len(res.Rows) != 1 || len(res.Rows[0]) != len(columns)+1 {
+		return nil, 0, errNoCounts
+	}
+	rows, ok := number(res.Rows[0][0])
+	if !ok || rows < 0 {
+		return nil, 0, errNoCounts
+	}
+	var out []fact
+	for i, c := range columns {
+		n, ok := number(res.Rows[0][i+1])
+		if !ok || n < 0 || n > rows {
+			return nil, 0, errNoCounts
+		}
+		out = append(out, fact{column: c.Name, kind: kindCounts, columnType: c.Type, counted: counted{Rows: rows, Empty: rows - n}})
+	}
+	return out, rows, nil
+}
+
+// valuesOf reads what a category column holds, or reports false when it is none.
+func valuesOf(res *dataquery.QueryResult, c asset.SchemaColumn) (fact, bool) {
+	f := fact{column: c.Name, kind: kindValues, columnType: c.Type}
+	if res.Truncated {
+		return f, false
+	}
+	var groups []Value
+	for _, row := range res.Rows {
+		if len(row) != 2 {
+			return f, false
+		}
+		n, ok := number(row[1])
+		if !ok || n < 1 {
+			return f, false
+		}
+		f.counted.Rows += n
+		if row[0] == nil {
+			f.counted.Empty += n
+			continue
+		}
+		v, ok := valueOf(row[0], strings.ToLower(c.Type))
+		if !ok {
+			return f, false
+		}
+		v.Rows = n
+		groups = append(groups, v)
+	}
+	kept, others, why := keepable(c, groups)
+	f.counted.Values, f.counted.OtherValues = kept, others
+	return f, why == ""
+}
+
+// valueOf is a cell as a statement writes it.
+func valueOf(cell any, kind string) (Value, bool) {
+	switch v := cell.(type) {
+	case string:
+		if blankPadded.MatchString(kind) {
+			v = strings.TrimRight(v, " ")
+		}
+		return Value{Value: v}, true
+	case bool, nil:
+		return Value{}, false
+	default:
+		n, ok := number(v)
+		return Value{Value: strconv.FormatInt(n, 10), Number: true}, ok
+	}
+}
+
+// number reads a whole number, which a plugin may send as any kind of number or as text.
+func number(cell any) (int64, bool) {
+	switch v := cell.(type) {
+	case int64:
+		return v, true
+	case int:
+		return int64(v), true
+	case int32:
+		return int64(v), true
+	case uint64:
+		return int64(v), v <= math.MaxInt64 //nolint:gosec // G115: false says that it did not fit
+	case float64:
+		return int64(v), v == math.Trunc(v) && math.Abs(v) < 1<<53
+	case string:
+		n, err := strconv.ParseInt(v, 10, 64)
+		return n, err == nil
+	case fmt.Stringer:
+		n, err := strconv.ParseInt(v.String(), 10, 64)
+		return n, err == nil
+	}
+	return 0, false
+}

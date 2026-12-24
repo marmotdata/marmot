@@ -35,6 +35,8 @@ type Table struct {
 	References []asset.ForeignKey
 	// Words are what people wrote of its columns, which With adds. They are data like a row is, so whoever hands them to a model of Marmot's says where they came from: see Told.
 	Words []Word
+	// Measured is what Marmot counted in its columns, which WithMeasured adds. Values among it are data as well.
+	Measured []Measured
 }
 
 // Of reads the facts of a table from what its plugins store. Nothing is guessed: a key or reference that names a column the table does not have is left out.
@@ -186,7 +188,7 @@ func (t Table) KeyLine() string {
 	return l
 }
 
-// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names. A line that does not fit is left out whole, since half a key is a wrong one.
+// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what was measured of the columns it names, then what people wrote of them. A line that does not fit is left out whole, since half a key is a wrong one.
 func (t Table) Lines(statement string, room int) []string {
 	words := strings.ToLower(statement)
 	var joined, named []string
@@ -199,12 +201,15 @@ func (t Table) Lines(statement string, room int) []string {
 			named = append(named, referenceLine(ref))
 		}
 	}
-	var said []string
+	var measured, said []string
+	for _, m := range t.measuredIn(statement) {
+		measured = append(measured, m.line())
+	}
 	for _, w := range t.named(statement) {
 		said = append(said, w.line())
 	}
 	var out []string
-	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said) {
+	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, measured, said) {
 		if n := utf8.RuneCountInString(l); n > 0 && n <= room {
 			out = append(out, l)
 			room -= n
