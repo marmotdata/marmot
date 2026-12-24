@@ -40,10 +40,10 @@ func (f askedTeams) OwnersNamed(_ context.Context, names []string) (map[string]O
 	return nil, nil
 }
 
-func TestABareHandleIsALoginOnlyWhereTheSourceIsGitHub(t *testing.T) {
-	for provider, want := range map[string][]string{"GitHub": {"@ana", "@acme/data"}, "PostgreSQL": {"@acme/data"}} {
+func TestAHandleIsLookedUpOnlyForGitHubAndTheRepositorysOwnOrganisation(t *testing.T) {
+	for provider, want := range map[string][]string{"GitHub": {"@ana", "@Acme/data", "ana@acme.example"}, "PostgreSQL": {"ana@acme.example"}} {
 		var asked []string
-		a := &asset.Asset{ID: a1, Name: strPtr("orders"), Type: "Table", Providers: []string{provider}, Metadata: map[string]any{"owners": []any{"@ana", "@acme/data"}}}
+		a := &asset.Asset{ID: a1, Name: strPtr("orders"), Type: "Table", Providers: []string{provider}, Metadata: map[string]any{"owner": "acme", "owners": []any{"@ana", "@Acme/data", "@other/data", "ana@acme.example"}}}
 		(&ToolContext{teamService: askedTeams{asked: &asked}}).sourceOwners(context.Background(), a)
 		assert.Equal(t, want, asked, provider)
 	}

@@ -26,9 +26,12 @@ func (tc *ToolContext) sourceOwners(ctx context.Context, a *asset.Asset) string 
 	names = names[:min(len(names), maxSourceOwners)]
 	here := map[string]Owner{}
 	if tc.teamService != nil {
-		// A bare @name is a login where the source is GitHub, and elsewhere another site's or a chat handle.
+		// An @name is a login where the source is GitHub, and elsewhere another site's or a chat handle. GitHub lets a repository's owners name no team but its own organisation's.
+		org, _ := a.Metadata["owner"].(string)
 		known := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
-			return strings.HasPrefix(strings.TrimSpace(name), "@") && !strings.Contains(name, "/") && !slices.Contains(a.Providers, "GitHub")
+			handle, at := strings.CutPrefix(strings.TrimSpace(name), "@")
+			of, _, team := strings.Cut(handle, "/")
+			return at && (!slices.Contains(a.Providers, "GitHub") || team && !strings.EqualFold(of, org))
 		})
 		if found, err := tc.teamService.OwnersNamed(ctx, known); err == nil {
 			here = found
