@@ -25,3 +25,10 @@ func TestOpaqueCalls(t *testing.T) {
 		assert.Equal(t, want, opaqueCalls(expr), expr)
 	}
 }
+
+func TestOpaqueCallsPastEscapedStrings(t *testing.T) {
+	assert.Equal(t, []string{"read_payroll"}, opaqueCalls(`(e'\'' || read_payroll(id)) || e'\''`))
+	assert.Equal(t, []string{`shop."Read it"`}, opaqueCalls(`(b'\'' = x) AND shop."Read it"(id) IN (1, 2)`))
+	assert.Empty(t, opaqueCalls(`lower(e'read_payroll(1) \' b') = ANY ('{a(1)}') AND pg_catalog.upper(a) = 'a\'`))
+	assert.Equal(t, []string{`"Lower"`}, opaqueCalls(`"Lower"(a)`))
+}

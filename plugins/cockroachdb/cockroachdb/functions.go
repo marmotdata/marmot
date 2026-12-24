@@ -1,12 +1,6 @@
 package cockroachdb
 
-import (
-	"regexp"
-	"strings"
-)
-
-// callPattern finds a function call in a deparsed expression: a name, optionally schema-qualified or quoted, immediately followed by an opening parenthesis. CockroachDB deparses calls with no space before the parenthesis, while keywords such as ANY and IN are followed by one.
-var callPattern = regexp.MustCompile(`((?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*))*)\(`)
+import "strings"
 
 // safeFunctions are built-ins that compute from their arguments alone. None of them reads a table, a file or another session, so a statement calling only these reads nothing beyond the relations in its plan. Anything not listed, including every user-defined function, is treated as able to read data the plan cannot see. A few entries are keywords or type names that deparse like calls, such as COALESCE( and decimal(10,2).
 var safeFunctions = toSet(
@@ -58,16 +52,25 @@ func toSet(names ...string) map[string]bool {
 	return set
 }
 
-// opaqueCalls returns the functions a deparsed plan expression calls that are not known to be safe. An expression it cannot read, such as one with an unterminated string literal, is reported as an opaque call itself, so anything unexpected fails closed.
+// opaqueCalls returns the functions a deparsed plan expression calls that are not known to be safe. CockroachDB deparses a call with no space before the bracket, while keywords such as ANY and IN are followed by one. An expression it cannot read, such as one with an unterminated string literal, is reported as an opaque call itself, so anything unexpected fails closed.
 func opaqueCalls(expr string) []string {
-	stripped, ok := stripLiterals(expr)
-	if !ok {
+	words, err := syntax.read(expr)
+	if err != nil {
 		return []string{"<unreadable expression>"}
 	}
 	var calls []string
-	for _, m := range callPattern.FindAllStringSubmatch(stripped, -1) {
-		if !isSafeFunction(m[1]) {
-			calls = append(calls, m[1])
+	for i := range words {
+		name := words.at(i - 1)
+		if !words[i].sign("(") || name.to != words[i].from || name.kind != kindWord && name.kind != kindName {
+			continue
+		}
+		from := i - 1
+		for words.at(from - 1).sign(".") {
+			from -= 2
+		}
+		path := expr[max(0, words.at(from).from):name.to]
+		if !isSafeFunction(path) {
+			calls = append(calls, path)
 		}
 	}
 	return calls
@@ -85,32 +88,4 @@ func isSafeFunction(name string) bool {
 		return safeFunctions[strings.TrimSuffix(unquoted, `"`)]
 	}
 	return safeFunctions[strings.ToLower(name)]
-}
-
-// stripLiterals removes the contents of single-quoted string literals, which may contain anything including text that looks like a call, and reports false if a literal is not terminated.
-func stripLiterals(expr string) (string, bool) {
-	var b strings.Builder
-	for i := 0; i < len(expr); i++ {
-		c := expr[i]
-		if c != '\'' {
-			b.WriteByte(c)
-			continue
-		}
-		b.WriteString("''")
-		closed := false
-		for i++; i < len(expr); i++ {
-			if expr[i] == '\'' {
-				if i+1 < len(expr) && expr[i+1] == '\'' {
-					i++
-					continue
-				}
-				closed = true
-				break
-			}
-		}
-		if !closed {
-			return "", false
-		}
-	}
-	return b.String(), true
 }
