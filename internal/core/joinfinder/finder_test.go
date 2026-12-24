@@ -322,16 +322,18 @@ func TestACountThatFailedIsNotANo(t *testing.T) {
 	given := func() *memory {
 		m := &memory{}
 		m.add("eu_customers", "id", "id bigint", apart(200, 5000, "%d"))
-		m.add("us_customers", "", "id bigint", sparse)
+		m.add("us_customers", "", "id bigint", sparse, "city text", repeat(sparse, 9, 200))
+		m.add("us_customers_new", "", "id bigint", sparse, "city text", repeat(sparse, 9, 200))
 		m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
 		return m
 	}
 	eu, us := "orders.customer_id>eu_customers.id", "orders.customer_id>us_customers.id"
 	for fails, want := range map[string][2]Standing{
-		"":                                {Dropped, Fact},
-		"orders.customer_id=eu_customers": {NotChecked, Guess},
-		"orders.customer_id=us_customers": {Dropped, NotChecked},
-		"hold us_customers":               {Dropped, NotChecked},
+		"":                                    {Dropped, Fact},
+		"orders.customer_id=eu_customers":     {NotChecked, Guess},
+		"orders.customer_id=us_customers":     {Dropped, NotChecked},
+		"hold us_customers":                   {Dropped, NotChecked},
+		"orders.customer_id=us_customers_new": {Dropped, Guess},
 	} {
 		m := given()
 		m.fails = func(what string) bool { return what == fails }
