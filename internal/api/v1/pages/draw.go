@@ -72,8 +72,8 @@ func (u Catalog) Said(ctx context.Context, statement string, columns, tables []s
 		read = append(read, *a)
 		for _, c := range a.Columns {
 			name := strings.ToLower(c.Name)
-			// Reading a part of a nested field, or what holds it, reads it too
-			if named[name] || slices.ContainsFunc(strings.Split(name, "."), func(part string) bool { return named[strings.TrimSuffix(part, "[]")] }) {
+			// A field inside another is named by its parts, in one word or in several
+			if named[name] || !slices.ContainsFunc(strings.Split(name, "."), func(part string) bool { return !named[strings.TrimSuffix(part, "[]")] }) {
 				found[mrn+" "+name] = true
 			}
 		}

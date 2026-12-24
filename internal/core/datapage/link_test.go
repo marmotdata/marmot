@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -255,7 +256,7 @@ func TestIsInternal(t *testing.T) {
 	t.Parallel()
 	for label, want := range map[string]bool{
 		"internal": true, "INTERNAL": true, "internal_only": true, "InternalOnly": true, "Internal use only": true, "classification:internal": true, "Internal (C2)": true, "company-internal": true, "internal: true": true,
-		"": false, "not internal": false, "non-internal": false, "Internal audit": false, "Internal rate of return": false, "internal=false": false, "international": false, "external": false,
+		"": false, "not internal": false, "non-internal": false, "Internal audit": false, "Internal rate of return": false, "internal=false": false, "No longer internal": false, "Internal staff only": true, "international": false, "external": false,
 	} {
 		assert.Equal(t, want, isInternal(label), label)
 	}
@@ -319,4 +320,40 @@ func TestAnAdministratorSeesWhatIsShared(t *testing.T) {
 	_, err = w.opens(t, w.ben, p.ID)
 	require.ErrorIs(t, err, ErrNotFound)
 	require.ErrorIs(t, w.Close(t.Context(), "sharing", w.ben.ID()), ErrNotFound)
+}
+
+func TestANewLinkLastsItsWholeTimeAndCountsItsOwnOpenings(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	p, old := w.linked(t)
+	require.NoError(t, w.openLink(t, old))
+	w.at = w.at.AddDate(0, 0, 5)
+	token, err := w.MakeLink(t.Context(), w.ana, p.ID, 30)
+	require.NoError(t, err)
+	s, err := w.Sharing(t.Context(), w.ana, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &Link{EndsAt: w.at.AddDate(0, 0, 30), Days: 30}, s.Link.Current)
+	require.ErrorIs(t, w.openLink(t, old), ErrNoLink)
+	require.NoError(t, w.openLink(t, token))
+}
+
+// A figure of the time when its table was internal stays inside, also once the table no longer is.
+func TestWhatAnInternalFigureWasStaysInside(t *testing.T) {
+	t.Parallel()
+	for _, internal := range []bool{false, true} {
+		w := newWorld(t)
+		p, _ := w.linked(t)
+		w.q.set(overall, []any{int64(43)})
+		if internal {
+			w.cat.labels = []Label{{On: "parcels", Name: "internal"}}
+		}
+		require.NoError(t, w.Refresh(t.Context(), w.ana, p.ID, p.Version))
+		w.cat.labels = nil
+		p = w.get(t, p.ID)
+		i := slices.IndexFunc(p.Results, func(r Result) bool { return r.Was != nil })
+		require.GreaterOrEqual(t, i, 0, "its owner sees what it was")
+		token, err := w.MakeLink(t.Context(), w.ana, p.ID, 7)
+		require.NoError(t, err)
+		require.NoError(t, w.OpenLink(t.Context(), token, func(v *OutsideView) { assert.Equal(t, internal, v.Results[i].Was == nil) }))
+	}
 }

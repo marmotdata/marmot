@@ -98,7 +98,7 @@ export interface PageLink {
 	openings: number;
 }
 
-/** What stands against a page's link: its data, its text, figures read while their data was sensitive, rows picked by a sensitive value, data marked as internal, or a source closed to queries. */
+/** What stands against a page's link: its data, its text, figures read while their data was sensitive, rows picked by something sensitive, data marked as internal, or a source closed to queries. */
 export interface Refusal {
 	for: 'data' | 'read' | 'text' | 'filter' | 'internal' | 'source';
 	why?: string;

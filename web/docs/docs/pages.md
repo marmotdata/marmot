@@ -19,7 +19,7 @@ If a query can't run, Marmot says why and makes no page.
 
 The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, the page stays as it was. When a single figure or a chart's total changed, the page says what it was: **320**, was 295 on 17 Dec.
 
-Figures carry a unit when the catalog states one, in the column's name (`total_eur`) or its description ("Order total in EUR"). Without one, the page shows the plain number.
+Figures carry a unit when the catalog states one, in the column's name (`total_eur`) or its description ("Order total in EUR"). When the name or the description leaves a doubt, the page shows the plain number.
 
 **Undo** takes back the last change, whether that was an edit or a refresh. Select it again to go further back. It goes back as far as the results that were read before the last ones.
 
@@ -56,11 +56,11 @@ A link opens one page for anyone who has it, without signing in. Links are off u
 2. Under **People outside Marmot**, choose 7 or 30 days.
 3. Select **Make link**. The link is copied. Marmot can't show it again.
 
-Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot.
+Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot. The cells of a table are shown as they are, so look through them before you make a link.
 
 A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
 
-A count can be about one person. A page gets no link when one of its queries filters a sensitive column by a value, such as `receiver = 'Ana Ruiz'`, or any column of a table marked as sensitive. A total of all rows keeps its link.
+A count can be about one person. A page gets no link when one of its queries picks rows by a sensitive column, such as `receiver = 'Ana Ruiz'`, or by any column of a table marked as sensitive. A total of all rows can have one.
 
 A tag or glossary term such as `internal` or `Internal use only` on a table, or on a column the page uses, also stops the link. So does a term that has such a tag itself. Sharing with colleagues stays possible.
 

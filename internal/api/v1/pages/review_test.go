@@ -87,7 +87,7 @@ func TestReviewACountOfOneNamedPersonGetsNoLink(t *testing.T) {
 	var no ErrorResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &no))
 	assert.Equal(t, "no_link", no.Code)
-	assert.Equal(t, &datapage.Refusal{For: "filter", Why: "A query filters parcels, which is sensitive, by a value"}, no.Refused)
+	assert.Equal(t, &datapage.Refusal{For: "filter", Why: "A query picks its rows by parcels, which is sensitive"}, no.Refused)
 }
 
 func TestReviewATotalOfEveryoneKeepsItsLink(t *testing.T) {
@@ -139,10 +139,10 @@ func TestReviewTheOwnersNameIsATextToo(t *testing.T) {
 }
 
 func TestReviewAColumnInsideAColumnIsFoundInTheCatalogue(t *testing.T) {
-	c := Catalog{Assets: catalog{"orders": {Columns: []sensitivity.Column{{Name: "address.street"}, {Name: "town"}}}}}
+	c := Catalog{Assets: catalog{"orders": {Columns: []sensitivity.Column{{Name: "address.street"}, {Name: "address.zip"}, {Name: "supplier.street"}, {Name: "town"}}}}}
 	got, err := c.Said(t.Context(), "SELECT address.street AS s, town FROM orders", []string{"s", "town"}, []string{"orders"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"orders address.street", "orders town"}, got.Listed)
+	assert.Equal(t, []string{"orders address.street", "orders town"}, got.Listed, "and none beside it")
 }
 
 // A page is up to eight results of a thousand rows, so each one that is open costs memory until it is sent.

@@ -36,7 +36,7 @@ var (
 
 // Refusal is why a page can have no link, or why the one it has opens nothing at present.
 type Refusal struct {
-	// For is what stands against it: data or text that may be sensitive, figures read when their data was (read), rows picked by a sensitive value, which can be those of one person (filter), data marked as internal (internal), or a source that is closed to queries (source).
+	// For is what stands against it: data or text that may be sensitive, figures read when their data was (read), rows picked by something sensitive, which can be those of one person (filter), data marked as internal (internal), or a source that is closed to queries (source).
 	For string `json:"for" enums:"data,read,text,filter,internal,source"`
 	// Why is what Marmot found, in a sentence without its subject. Empty for a source.
 	Why string `json:"why,omitempty"`
@@ -129,8 +129,8 @@ func (s *Service) said(ctx context.Context, p *Page) (held sensitivity.Held, lab
 
 var (
 	// internalLabel is a tag or a term that keeps data within the company, such as "Internal", "internal-only" or "classification:internal". "Internal audit" and "Internal rate of return" only have the word in their name.
-	internalLabel = regexp.MustCompile(`^(?:.* )?internal(?: (?:use|only|data|information|confidential|true|yes|\p{L}?\d))*$`)
-	notInternal   = regexp.MustCompile(`\b(?:not|non) internal\b`)
+	internalLabel = regexp.MustCompile(`^(?:.* )?internal(?: (?:use|only|staff|data|information|confidential|true|yes|\p{L}?\d))*$`)
+	notInternal   = regexp.MustCompile(`\b(?:not|non|no longer) internal\b`)
 	innerCapital  = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
 	betweenWords  = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 )
@@ -194,7 +194,7 @@ func (s *Service) refusal(ctx context.Context, owner auth.Principal, p *Page) (*
 		return because("read", p.held), nil
 	}
 	if pickedBy != "" {
-		return &Refusal{For: "filter", Why: "A query filters " + pickedBy + ", which is sensitive, by a value"}, nil
+		return &Refusal{For: "filter", Why: "A query picks its rows by " + pickedBy + ", which is sensitive"}, nil
 	}
 	why, err := s.internal(ctx, labels)
 	if err != nil {
