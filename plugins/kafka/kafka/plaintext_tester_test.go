@@ -203,6 +203,56 @@ func TestTesterListsOfServers(t *testing.T) {
 	})
 }
 
+func TestTesterServersWrittenByHand(t *testing.T) {
+	plain := brokers(t)
+	off := map[string]any{"enabled": false}
+	for _, servers := range []string{" " + plain, plain + " ", plain + ",", "," + plain, " , " + plain + " ,, ", "\t" + plain + "\n"} {
+		_, err := (&Source{}).Discover(t.Context(), pluginsdk.RawConfig{"bootstrap_servers": servers, "tls": off})
+		assert.NoError(t, err, "%q", servers)
+		message, _ := testerDiscover(t, pluginsdk.RawConfig{"bootstrap_servers": servers})
+		assert.Contains(t, message, notTLS, "%q", servers)
+	}
+	// With no server named, the client must not turn to one of its own choosing, such as this machine
+	for _, servers := range []string{" ", ",", " , "} {
+		s := &Source{}
+		_, err := s.Discover(t.Context(), pluginsdk.RawConfig{"bootstrap_servers": servers, "tls": off})
+		require.Error(t, err, "%q", servers)
+		t.Logf("%q: %v", servers, err)
+		assert.NotContains(t, err.Error(), "127.0.0.1:9092", "%q", servers)
+		assert.NotContains(t, err.Error(), "unable to dial", "%q", servers)
+	}
+}
+
+// Three servers that differ, in every order.
+func TestTesterEveryServerThatAnswersCounts(t *testing.T) {
+	plain, secure := brokers(t), brokers(t, kfake.TLS(testCertificate(t)))
+	silent := serve(t, func(c net.Conn) { _, _ = io.Copy(io.Discard, c) })
+	odd := serve(t, func(c net.Conn) { _, _ = c.Write([]byte("220 mail.example.com ESMTP\r\n")) })
+	dead := "127.0.0.1:1"
+	for _, c := range []struct {
+		servers []string
+		plain   bool
+	}{
+		{[]string{plain}, true},
+		{[]string{plain, dead}, true},
+		{[]string{dead, plain, dead}, true},
+		{[]string{plain, plain, plain}, true},
+		{[]string{dead, dead}, false},
+		{[]string{plain, secure}, false},
+		{[]string{secure, plain}, false},
+		{[]string{plain, odd}, false},
+		{[]string{odd, plain}, false},
+		{[]string{plain, dead, secure}, false},
+		{[]string{plain, silent}, false},
+		{[]string{silent, plain}, false},
+	} {
+		s := &Source{config: &Config{BootstrapServers: strings.Join(c.servers, ", ")}}
+		start := time.Now()
+		assert.Equal(t, c.plain, s.speaksPlainText(t.Context()), "%v", c.servers)
+		assert.Less(t, time.Since(start), 8*time.Second)
+	}
+}
+
 // firstByte lets a listener see how a connection opens before it is served.
 type firstByte struct {
 	net.Listener
