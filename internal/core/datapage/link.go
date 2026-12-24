@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,8 +36,8 @@ var (
 
 // Refusal is why a page can have no link, or why the one it has opens nothing at present.
 type Refusal struct {
-	// For is what stands against it: data or text that may be sensitive, figures read when their data was (read), or a source that is closed to queries (source).
-	For string `json:"for" enums:"data,read,text,source"`
+	// For is what stands against it: data or text that may be sensitive, figures read when their data was (read), data marked as internal (internal), or a source that is closed to queries (source).
+	For string `json:"for" enums:"data,read,text,internal,source"`
 	// Why is what Marmot found, in a sentence without its subject. Empty for a source.
 	Why string `json:"why,omitempty"`
 } // @name DataPageLinkRefusal
@@ -92,7 +94,14 @@ func hashOf(token string) []byte {
 
 // heldNow is what the catalogue says today of the results a page shows.
 func (s *Service) heldNow(ctx context.Context, p *Page) sensitivity.Held {
+	held, _ := s.said(ctx, p)
+	return held
+}
+
+// said is what the catalogue says today of the results a page shows, with the labels on what they read.
+func (s *Service) said(ctx context.Context, p *Page) (sensitivity.Held, []Label) {
 	held := sensitivity.Held{Class: sensitivity.Clean}
+	var labels []Label
 	for _, r := range p.Results {
 		names := make([]string, 0, len(r.Columns))
 		for _, c := range r.Columns {
@@ -101,17 +110,62 @@ func (s *Service) heldNow(ctx context.Context, p *Page) sensitivity.Held {
 		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
 			Kind: sensitivity.Rows, Source: r.Source, Statement: r.Statement, MRNs: r.Resources, Columns: names, Address: sensitivity.HoldsAddress(r.Rows),
 		}))
-		now, err := s.deps.Catalog.Listed(ctx, r.Statement, names, r.Resources)
+		now, err := s.deps.Catalog.Said(ctx, r.Statement, names, r.Resources)
 		if err != nil {
 			log.Warn().Err(err).Str("page", p.ID).Msg("Could not read the catalog to check a page")
 			held = held.With(sensitivity.Held{Class: sensitivity.Sensitive, Why: "Marmot could not read its catalog"})
+			continue
 		}
 		// The page still shows a column by its old name, and what is said of it under the new one would go unseen
-		if slices.ContainsFunc(r.Listed, func(c string) bool { return !slices.Contains(now, c) }) {
+		if slices.ContainsFunc(r.Listed, func(c string) bool { return !slices.Contains(now.Listed, c) }) {
 			held = held.With(sensitivity.Held{Class: sensitivity.UntracedText, Why: "Read a column that was renamed or is no longer in the catalog"})
 		}
+		labels = append(labels, now.Labels...)
 	}
-	return held
+	return held, labels
+}
+
+var (
+	// internalLabel is a tag or a term that keeps data within the company, such as "Internal", "internal-only" or "classification:internal". "Internal audit" and "Internal rate of return" only have the word in their name.
+	internalLabel = regexp.MustCompile(`^(?:.* )?internal(?: (?:use|only|data|information|confidential|true|yes|\p{L}?\d))*$`)
+	notInternal   = regexp.MustCompile(`\b(?:not|non) internal\b`)
+	innerCapital  = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
+	betweenWords  = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+)
+
+func isInternal(label string) bool {
+	l := strings.TrimSpace(betweenWords.ReplaceAllString(strings.ToLower(innerCapital.ReplaceAllString(label, "$1 $2")), " "))
+	return internalLabel.MatchString(l) && !notInternal.MatchString(l)
+}
+
+// internal is why a page is for people inside only, or empty when no label says so. It stops a link and no share, since colleagues are inside.
+func (s *Service) internal(ctx context.Context, labels []Label) (string, error) {
+	var terms []string
+	for _, l := range labels {
+		switch {
+		case isInternal(l.Name) && l.Term:
+			return "Read " + l.On + ", marked " + l.Name, nil
+		case isInternal(l.Name):
+			return "Read " + l.On + ", tagged " + l.Name, nil
+		case l.Term:
+			terms = append(terms, l.Name)
+		}
+	}
+	if len(terms) == 0 {
+		return "", nil
+	}
+	tags, err := s.store.termTags(ctx, terms)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range labels {
+		if l.Term {
+			if i := slices.IndexFunc(tags[l.Name], isInternal); i >= 0 {
+				return "Read " + l.On + ", marked " + l.Name + ", which is tagged " + tags[l.Name][i], nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // refusal is what stands against a link of a page, or nil when nothing does.
@@ -127,7 +181,8 @@ func (s *Service) refusal(ctx context.Context, owner auth.Principal, p *Page) (*
 	because := func(what string, held sensitivity.Held) *Refusal {
 		return &Refusal{For: what, Why: cmp.Or(held.Why, "Marmot could not check everything on it")}
 	}
-	if held := s.heldNow(ctx, p); held.Class.Known() != sensitivity.Clean {
+	held, labels := s.said(ctx, p)
+	if held.Class.Known() != sensitivity.Clean {
 		return because("data", held), nil
 	}
 	if held := heldByText(p); held.Class.Known() != sensitivity.Clean {
@@ -135,6 +190,13 @@ func (s *Service) refusal(ctx context.Context, owner auth.Principal, p *Page) (*
 	}
 	if p.held.Class.Known() != sensitivity.Clean {
 		return because("read", p.held), nil
+	}
+	why, err := s.internal(ctx, labels)
+	if err != nil {
+		return nil, err
+	}
+	if why != "" {
+		return &Refusal{For: "internal", Why: why}, nil
 	}
 	return nil, nil //nolint:nilnil // nothing stands against it
 }
@@ -403,4 +465,23 @@ func (s *store) endLinks(ctx context.Context, now time.Time) error {
 		DELETE FROM page_links l USING pages p
 		WHERE p.id = l.page_id AND (l.ends_at <= $1 OR NOT EXISTS (SELECT 1 FROM users o WHERE o.id = p.owner_id))`, now)
 	return named(err, "ending links of pages")
+}
+
+// termTags is the tags of glossary terms by their names. Terms that share a name share their tags, since a label gives no more than the name.
+func (s *store) termTags(ctx context.Context, names []string) (map[string][]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT name, tags FROM glossary_terms WHERE name = ANY($1) AND deleted_at IS NULL AND tags IS NOT NULL ORDER BY name, id`, names)
+	if err != nil {
+		return nil, fmt.Errorf("reading the tags of glossary terms: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var name string
+		var tags []string
+		if err := rows.Scan(&name, &tags); err != nil {
+			return nil, fmt.Errorf("reading the tags of a glossary term: %w", err)
+		}
+		out[name] = append(out[name], tags...)
+	}
+	return out, rows.Err()
 }

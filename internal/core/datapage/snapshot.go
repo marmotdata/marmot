@@ -115,8 +115,25 @@ type Reader interface {
 type Catalog interface {
 	// Units is the unit of each of the result's columns.
 	Units(ctx context.Context, statement string, columns, tables []string) []string
-	// Listed is the columns of the tables that the statement or its result names.
-	Listed(ctx context.Context, statement string, columns, tables []string) ([]string, error)
+	// Said is what the catalogue says today of what the statement reads.
+	Said(ctx context.Context, statement string, columns, tables []string) (Said, error)
+}
+
+// Said is what the catalogue says of the tables and columns a statement reads.
+type Said struct {
+	// Listed is the columns that the statement or its result names.
+	Listed []string
+	// Labels are the tags and glossary terms on the tables and on the columns it reads.
+	Labels []Label
+}
+
+// Label is a tag or a glossary term.
+type Label struct {
+	// On is the table or column that has it, such as parcels.cost.
+	On   string
+	Name string
+	// Term is set for a glossary term, which can have tags of its own.
+	Term bool
 }
 
 // Deps is what pages are made with.
@@ -269,9 +286,11 @@ func (s *Service) take(ctx context.Context, owner auth.Principal, pageID string,
 			r.Rows = append(r.Rows, cells)
 		}
 		r.Units = s.deps.Catalog.Units(ctx, q.Statement, names, out.ReferencedMRNs)
-		if r.Listed, err = s.deps.Catalog.Listed(ctx, q.Statement, names, out.ReferencedMRNs); err != nil {
+		said, err := s.deps.Catalog.Said(ctx, q.Statement, names, out.ReferencedMRNs)
+		if err != nil {
 			return nil, takenAt, held, fmt.Errorf("reading the catalog for a page: %w", err)
 		}
+		r.Listed = said.Listed
 		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
 			Kind: sensitivity.Rows, Source: q.Source, Statement: q.Statement, MRNs: out.ReferencedMRNs, Columns: names,
 		}))

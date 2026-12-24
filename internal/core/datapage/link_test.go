@@ -131,6 +131,10 @@ func TestWhatEndsALink(t *testing.T) {
 			end:  func(_ *testing.T, w *world, _ *Page) { w.cat.listed = []string{"parcels.depot"} },
 			back: func(_ *testing.T, w *world, _ *Page) { w.cat.listed = usual }, again: true,
 		},
+		"a table is tagged internal": {
+			end:  func(_ *testing.T, w *world, _ *Page) { w.cat.labels = []Label{{On: "parcels", Name: "internal"}} },
+			back: func(_ *testing.T, w *world, _ *Page) { w.cat.labels = nil }, again: true,
+		},
 		"the catalogue cannot be read": {
 			end:  func(_ *testing.T, w *world, _ *Page) { w.cat.err = errors.New("down") },
 			back: func(_ *testing.T, w *world, _ *Page) { w.cat.err = nil }, again: true,
@@ -203,6 +207,52 @@ func TestAPageThatMayShowSensitiveDataGetsNoLink(t *testing.T) {
 	w.q.gone = true
 	_, err = w.MakeLink(t.Context(), w.ana, p.ID, 7)
 	require.Equal(t, &Refusal{For: "source"}, err)
+}
+
+func TestDataMarkedInternalGetsNoLinkAndIsSharedInside(t *testing.T) {
+	w := newWorld(t)
+	p := w.make(t)
+	require.NoError(t, w.AllowLinks(t.Context(), true, w.ana.ID()))
+	_, err := w.db.Exec(t.Context(), `INSERT INTO glossary_terms (name, definition, tags, deleted_at) VALUES
+		('Unit cost', 'x', '{finance,"Internal use only"}', NULL), ('Late', 'x', '{ops}', NULL), ('Gone', 'x', '{internal}', now())`)
+	require.NoError(t, err)
+	for _, c := range []struct {
+		label Label
+		why   string
+	}{
+		{Label{On: "parcels", Name: "Internal"}, "Read parcels, tagged Internal"},
+		{Label{On: "parcels.late", Name: "internal-only", Term: true}, "Read parcels.late, marked internal-only"},
+		{Label{On: "parcels.late", Name: "Unit cost", Term: true}, "Read parcels.late, marked Unit cost, which is tagged Internal use only"},
+		{Label{On: "parcels", Name: "Late", Term: true}, ""},
+		{Label{On: "parcels", Name: "Gone", Term: true}, ""},
+		{Label{On: "parcels", Name: "Unit cost"}, ""},
+	} {
+		w.cat.labels = []Label{{On: "parcels", Name: "logistics"}, c.label}
+		_, err := w.MakeLink(t.Context(), w.ana, p.ID, 7)
+		s, serr := w.Sharing(t.Context(), w.ana, p.ID)
+		require.NoError(t, serr)
+		assert.Empty(t, s.Found, "it is not sensitive to colleagues")
+		if c.why == "" {
+			require.NoError(t, err, c.label)
+			assert.Nil(t, s.Link.Refused)
+			continue
+		}
+		assert.Equal(t, &Refusal{For: "internal", Why: c.why}, err)
+		assert.Equal(t, &Refusal{For: "internal", Why: c.why}, s.Link.Refused)
+	}
+	w.cat.labels = []Label{{On: "parcels", Name: "internal"}}
+	w.share(t, p, ShareWith{Person: w.ben}, false)
+	_, err = w.opens(t, w.ben, p.ID)
+	require.NoError(t, err)
+}
+
+func TestIsInternal(t *testing.T) {
+	for label, want := range map[string]bool{
+		"internal": true, "INTERNAL": true, "internal_only": true, "InternalOnly": true, "Internal use only": true, "classification:internal": true, "Internal (C2)": true, "company-internal": true, "internal: true": true,
+		"": false, "not internal": false, "non-internal": false, "Internal audit": false, "Internal rate of return": false, "internal=false": false, "international": false, "external": false,
+	} {
+		assert.Equal(t, want, isInternal(label), label)
+	}
 }
 
 func TestWrongLinksTakeNothingFromARightOne(t *testing.T) {

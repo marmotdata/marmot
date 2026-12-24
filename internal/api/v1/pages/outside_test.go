@@ -172,10 +172,28 @@ func TestLongTextsOfBracketsAreReadQuickly(t *testing.T) {
 	assert.Less(t, time.Since(start), time.Second)
 }
 
-// A column that was renamed or taken out of the catalogue is no longer listed, and one the statement does not name never was.
-func TestListedColumns(t *testing.T) {
-	c := Catalog{Assets: catalog{"mrn://asset/table/parcels": &sensitivity.Asset{Columns: []sensitivity.Column{{Name: "Depot"}, {Name: "late"}, {Name: "weight"}}}}}
-	got, err := c.Listed(t.Context(), `SELECT "Depot", count(*) AS n FROM parcels WHERE late`, []string{"depot", "n"}, []string{"mrn://asset/table/parcels", "mrn://asset/table/gone"})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"mrn://asset/table/parcels depot", "mrn://asset/table/parcels late"}, got)
+// A column that was renamed or taken out of the catalogue is no longer listed, and one the statement does not name never was. Labels count for a table and for the columns the statement reads.
+func TestWhatTheCatalogueSaysOfAStatement(t *testing.T) {
+	parcels := "mrn://asset/table/parcels"
+	c := Catalog{Assets: catalog{parcels: &sensitivity.Asset{
+		MRN: parcels, Name: "parcels", Tags: []string{"logistics"}, Terms: []string{"Parcel"},
+		Columns: []sensitivity.Column{{Name: "Depot"}, {Name: "late", Labels: []string{"internal"}}, {Name: "weight", Labels: []string{"heavy"}}},
+		Marked:  []sensitivity.Column{{Name: "depot", Labels: []string{"Site"}}},
+	}}}
+	table := []datapage.Label{{On: "parcels", Name: "logistics"}, {On: "parcels", Name: "Parcel", Term: true}}
+	late, weight, depot := datapage.Label{On: "parcels.late", Name: "internal", Term: true}, datapage.Label{On: "parcels.weight", Name: "heavy", Term: true}, datapage.Label{On: "parcels.depot", Name: "Site", Term: true}
+	for statement, want := range map[string]struct {
+		columns, listed []string
+		labels          []datapage.Label
+	}{
+		`SELECT "Depot", count(*) AS n FROM parcels WHERE late`: {[]string{"depot", "n"}, []string{parcels + " depot", parcels + " late"}, []datapage.Label{late, depot}},
+		`SELECT count(*) AS n FROM parcels`:                     {[]string{"n"}, nil, nil},
+		`SELECT * FROM parcels`:                                 {[]string{"depot", "late", "weight"}, []string{parcels + " depot", parcels + " late", parcels + " weight"}, []datapage.Label{late, weight, depot}},
+		`SELECT to_json(p) AS j FROM parcels p`:                 {[]string{"j"}, nil, []datapage.Label{late, weight, depot}},
+	} {
+		got, err := c.Said(t.Context(), statement, want.columns, []string{parcels, "mrn://asset/table/gone"})
+		require.NoError(t, err)
+		assert.Equal(t, want.listed, got.Listed, statement)
+		assert.Equal(t, append(slices.Clone(table), want.labels...), got.Labels, statement)
+	}
 }

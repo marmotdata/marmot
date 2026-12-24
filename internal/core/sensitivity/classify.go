@@ -180,6 +180,11 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	return held
 }
 
+// ColumnsRead is the columns of a table that a statement or its result names, or all of them where it may read the whole of it. A column listed and marked comes twice.
+func ColumnsRead(t Asset, statement string, resultColumns []string) []Column {
+	return selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, tableNames(t)))
+}
+
 // collation is that of the database a SQL Server table is in, or empty when it is not known.
 func (c *classifier) collation(ctx context.Context, table string) string {
 	m, err := mrn.ParseMRN(table)

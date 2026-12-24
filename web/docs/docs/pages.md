@@ -60,6 +60,8 @@ Whoever opens the link sees the title, the text without its links, the figures, 
 
 A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
 
+A tag or glossary term such as `internal` or `Internal use only` on a table, or on a column the page uses, also stops the link. So does a term that has such a tag itself. Sharing with colleagues stays possible.
+
 **End link** ends it early. A page has one link at a time.
 
 ## See and stop what is shared

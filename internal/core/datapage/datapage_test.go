@@ -139,14 +139,15 @@ type world struct {
 // fakeCatalog names the columns of every statement the same.
 type fakeCatalog struct {
 	listed []string
+	labels []Label
 	err    error
 }
 
 var usual = []string{"parcels.depot", "parcels.late"}
 
 func (*fakeCatalog) Units(context.Context, string, []string, []string) []string { return nil }
-func (c *fakeCatalog) Listed(context.Context, string, []string, []string) ([]string, error) {
-	return c.listed, c.err
+func (c *fakeCatalog) Said(context.Context, string, []string, []string) (Said, error) {
+	return Said{Listed: c.listed, Labels: c.labels}, c.err
 }
 
 func newWorld(t *testing.T) *world {

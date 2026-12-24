@@ -28883,12 +28883,13 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "for": {
-                    "description": "For is what stands against it: data or text that may be sensitive, figures read when their data was (read), or a source that is closed to queries (source).",
+                    "description": "For is what stands against it: data or text that may be sensitive, figures read when their data was (read), data marked as internal (internal), or a source that is closed to queries (source).",
                     "type": "string",
                     "enum": [
                         "data",
                         "read",
                         "text",
+                        "internal",
                         "source"
                     ]
                 },

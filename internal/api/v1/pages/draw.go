@@ -52,17 +52,18 @@ type Catalog struct{ Assets sensitivity.Lookup }
 // identifiers are the names in a statement, quoted or not.
 var identifiers = regexp.MustCompile("[\\p{L}_][\\p{L}\\p{N}_$]*|\"[^\"]+\"|`[^`]+`")
 
-// Listed is the columns of the tables that the statement or its result names, each behind its table and in lower case.
-func (u Catalog) Listed(ctx context.Context, statement string, columns, tables []string) ([]string, error) {
+// Said is the columns of the tables that the statement or its result names, each behind its table and in lower case, and the labels on the tables and on the columns it reads.
+func (u Catalog) Said(ctx context.Context, statement string, columns, tables []string) (datapage.Said, error) {
 	named := map[string]bool{}
 	for _, name := range append(identifiers.FindAllString(statement, -1), columns...) {
 		named[strings.ToLower(strings.Trim(name, "\"`"))] = true
 	}
 	found := map[string]bool{}
+	var labels []datapage.Label
 	for _, mrn := range tables {
 		a, err := u.Assets.Asset(ctx, mrn)
 		if err != nil {
-			return nil, err
+			return datapage.Said{}, err
 		}
 		if a == nil {
 			continue
@@ -72,8 +73,20 @@ func (u Catalog) Listed(ctx context.Context, statement string, columns, tables [
 				found[mrn+" "+name] = true
 			}
 		}
+		for _, tag := range a.Tags {
+			labels = append(labels, datapage.Label{On: a.Name, Name: tag})
+		}
+		for _, term := range a.Terms {
+			labels = append(labels, datapage.Label{On: a.Name, Name: term, Term: true})
+		}
+		for _, c := range sensitivity.ColumnsRead(*a, statement, columns) {
+			for _, label := range c.Labels {
+				// The catalogue gives a column's tags and terms together
+				labels = append(labels, datapage.Label{On: a.Name + "." + c.Name, Name: label, Term: true})
+			}
+		}
 	}
-	return slices.Sorted(maps.Keys(found)), nil
+	return datapage.Said{Listed: slices.Sorted(maps.Keys(found)), Labels: labels}, nil
 }
 
 // Units is the unit of each column of a statement's result, or nil when the catalogue states none.

@@ -94,9 +94,9 @@ export interface PageLink {
 	openings: number;
 }
 
-/** What stands against a page's link: its data, its text, figures read while their data was sensitive, or a source closed to queries. */
+/** What stands against a page's link: its data, its text, figures read while their data was sensitive, data marked as internal, or a source closed to queries. */
 export interface Refusal {
-	for: 'data' | 'read' | 'text' | 'source';
+	for: 'data' | 'read' | 'text' | 'internal' | 'source';
 	why?: string;
 }
 
@@ -159,6 +159,8 @@ export function refusalText(refusal: Refusal): string {
 			return m.pages_link_refused_text({ why });
 		case 'read':
 			return m.pages_link_refused_read({ why });
+		case 'internal':
+			return m.pages_link_refused_internal({ why });
 		case 'source':
 			return m.pages_link_refused_source();
 		default:
