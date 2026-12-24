@@ -6,14 +6,18 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
-	_ "github.com/trinodb/trino-go-client/trino"
+	trinoclient "github.com/trinodb/trino-go-client/trino"
 )
 
 // Meta describes the plugin to the Marmot host.
@@ -50,7 +54,7 @@ type Config struct {
 	Host        string `json:"host" validate:"required" description:"Trino coordinator hostname"`
 	Port        int    `json:"port" validate:"omitempty,min=1,max=65535" description:"Trino coordinator port; left empty it is 8443 with secure on and 8080 with secure off"`
 	User        string `json:"user" validate:"required" description:"Username for authentication"`
-	Password    string `json:"password,omitempty" sensitive:"true" description:"Password (requires HTTPS)"`
+	Password    string `json:"password,omitempty" sensitive:"true" description:"Password; it is sent over HTTPS only, so it needs secure on"`
 	Secure      bool   `json:"secure,omitempty" group:"Authentication" default:"true" description:"Use HTTPS"`
 	SSLCertPath string `json:"ssl_cert_path,omitempty" group:"Authentication" label:"SSL Cert Path" description:"Path to TLS certificate file"`
 	AccessToken string `json:"access_token,omitempty" group:"Authentication" sensitive:"true" description:"JWT bearer token"`
@@ -149,6 +153,9 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
+	}
+	if strings.ContainsAny(config.Host, "/@?#") {
+		return nil, errors.New("host must be a host name or IP address: turn secure on for HTTPS, and the login goes in user and password")
 	}
 
 	return config, nil
@@ -268,36 +275,42 @@ func (s *Source) initConnection(ctx context.Context) error {
 	return nil
 }
 
+// driverConfig holds the connection settings, which go to the driver as they are and not as a string.
+func (c *Config) driverConfig() *trinoclient.Config {
+	server := url.URL{
+		Scheme: "http",
+		User:   url.User(c.User),
+		Host:   net.JoinHostPort(strings.Trim(c.Host, "[]"), strconv.Itoa(c.Port)),
+	}
+	if c.Secure {
+		server.Scheme = "https"
+		// Trino takes a password over HTTPS only, and an access token signs in instead of one
+		if c.Password != "" && c.AccessToken == "" {
+			server.User = url.UserPassword(c.User, c.Password)
+		}
+	}
+	return &trinoclient.Config{
+		ServerURI:   server.String(),
+		SSLCertPath: c.SSLCertPath,
+		AccessToken: c.AccessToken,
+	}
+}
+
 // openDB opens and pings a Trino connection for the given config.
 func openDB(ctx context.Context, config *Config) (*sql.DB, error) {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	scheme := "http"
-	if config.Secure {
-		scheme = "https"
+	unsent := ""
+	if config.Password != "" && !config.Secure {
+		unsent = "the password isn't sent, as Trino takes one over HTTPS only; turn secure on to sign in with it"
+		log.Warn().Msg(unsent)
 	}
-
-	dsn := fmt.Sprintf("%s://%s@%s:%d", scheme, config.User, config.Host, config.Port)
-
-	params := []string{}
-	if config.SSLCertPath != "" {
-		params = append(params, "SSLCertPath="+config.SSLCertPath)
-	}
-	if config.AccessToken != "" {
-		params = append(params, "accessToken="+config.AccessToken)
-	}
-	if config.Password != "" {
-		params = append(params, "custom_auth="+config.User+":"+config.Password)
-	}
-	if len(params) > 0 {
-		dsn += "?" + strings.Join(params, "&")
-	}
-
-	db, err := sql.Open("trino", dsn)
+	connector, err := trinoclient.NewConnector(config.driverConfig())
 	if err != nil {
 		return nil, fmt.Errorf("opening connection: %w", err)
 	}
+	db := sql.OpenDB(connector)
 
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(1)
@@ -306,6 +319,9 @@ func openDB(ctx context.Context, config *Config) (*sql.DB, error) {
 
 	if err := db.PingContext(timeoutCtx); err != nil {
 		db.Close()
+		if unsent != "" {
+			return nil, fmt.Errorf("pinging Trino: %w (%s)", err, unsent)
+		}
 		return nil, fmt.Errorf("pinging Trino: %w", err)
 	}
 
