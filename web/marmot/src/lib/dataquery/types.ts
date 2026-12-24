@@ -176,6 +176,14 @@ export interface QueryRunInput {
 	max_rows?: number;
 }
 
+/** A question a person can ask of their own tables, with the MRNs of those it is about. */
+export interface FirstQuestion {
+	ask: string;
+	source: string;
+	plugin_id: string;
+	tables: string[];
+}
+
 export interface QueryResult {
 	query_id: string;
 	columns: QueryColumn[];

@@ -65,6 +65,7 @@
 	interface PipelineRun {
 		id: string;
 		schedule_id?: string;
+		pipeline_name?: string;
 		status: RunState;
 		started_at?: string;
 		finished_at?: string;
@@ -383,6 +384,17 @@
 							: undefined
 				}))
 		}))
+	);
+
+	// The run that failed most lately, within the week, unless its pipeline has run since. The runs come newest first
+	let failedRun = $derived(
+		runs.find(
+			(r, i) =>
+				r.status === 'failed' &&
+				r.pipeline_name &&
+				Date.now() - new Date(r.created_at).getTime() < 7 * 86_400_000 &&
+				runs.findIndex((other) => other.pipeline_name === r.pipeline_name) === i
+		)
 	);
 
 	let firstName = $derived(greetingName($userProfile));
@@ -765,7 +777,12 @@
 		{#if assistant.ready}
 			<p>{m.assistant_home_intro()}</p>
 		{/if}
-		<AskMarmot gettingStarted={onboarding} />
+		<AskMarmot
+			gettingStarted={onboarding}
+			ownQuestions={canQuery && !blank}
+			failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
+			settling={loading}
+		/>
 	</section>
 
 	{#if loading}

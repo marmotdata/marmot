@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pageIcon } from './buttons.ts';
 import { pageContext } from './pageContext.ts';
-import { addedItemIcon, addedSuggestions, extendAssistant } from './registry.ts';
+import { addedItemIcon, addedSuggestions, extendAssistant, todaysQuestions } from './registry.ts';
 
 const open = (routeId: string, params: Record<string, string>, address: string) =>
 	pageContext(routeId, params, new URL(address, 'http://marmot.example'), 'Title');
@@ -60,4 +60,14 @@ test('added suggestions are asked for with what Home knows, and a failure adds n
 	assert.equal((await addedSuggestions({ gettingStarted: false })).length, 1);
 	extendAssistant({ suggestions: () => Promise.reject(new Error('offline')) });
 	assert.deepEqual(await addedSuggestions({ gettingStarted: false }), []);
+});
+
+test('one question a day, steady within it, and all of them at the start', () => {
+	const all = ['a', 'b', 'c'];
+	const at = (day: number, hour: number) =>
+		todaysQuestions(all, false, new Date(2026, 11, day, hour))[0];
+	assert.equal(at(24, 0), at(24, 23));
+	assert.equal(new Set([at(24, 9), at(25, 9), at(26, 9)]).size, 3);
+	assert.deepEqual(todaysQuestions(all, true, new Date()), all);
+	assert.deepEqual(todaysQuestions([], false, new Date()), []);
 });

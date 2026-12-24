@@ -5,8 +5,17 @@ export interface AskSuggestion {
 	text: string;
 	icon?: string;
 	provider?: string;
+	/** What Marmot is told beside the question, such as the table it is about. */
+	detail?: string;
 	/** What picking it does in the console, such as starting a tour, in place of asking its text. */
 	run?: () => void;
+}
+
+/** The questions about the person's own data to offer today: all of them while everything is new, then one, another each day. */
+export function todaysQuestions<T>(questions: T[], gettingStarted: boolean, now: Date): T[] {
+	if (gettingStarted || questions.length === 0) return questions;
+	const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
+	return [questions[day % questions.length]];
 }
 
 /** What a build of the console with pages of its own adds to Ask Marmot. */

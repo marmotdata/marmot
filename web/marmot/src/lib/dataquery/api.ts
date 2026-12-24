@@ -13,7 +13,8 @@ import type {
 	QuerySourceList,
 	QuerySourceTable,
 	QueryStats,
-	QueryAssetStats
+	QueryAssetStats,
+	FirstQuestion
 } from './types';
 
 export async function listQuerySources(
@@ -51,6 +52,13 @@ export async function getAssetQueryPreview(
 	if (res.status === 404) return null;
 	if (!res.ok) await throwApiError(res);
 	return res.json();
+}
+
+/** Questions worth asking of the source with the most to ask. */
+export async function listFirstQuestions(): Promise<FirstQuestion[]> {
+	const res = await fetchApi('/query/first-questions');
+	if (!res.ok) await throwApiError(res);
+	return (await res.json()).questions ?? [];
 }
 
 export async function getQueryStatus(): Promise<QueryInstanceStatus[]> {

@@ -1651,6 +1651,7 @@
 	"assistant_suggest_attention": "What needs my attention today?",
 	"assistant_suggest_capabilities": "What can Marmot do?",
 	"assistant_suggest_failed_pipelines": "Did any pipelines fail this week?",
+	"assistant_suggest_failed_pipeline": "Why did the {name} pipeline fail?",
 	"assistant_suggest_find": "Find tables about customers and tell me who owns them",
 	"assistant_suggest_warehouse": "How do I connect my data warehouse?",
 	"assistant_suggestions_label": "Suggested questions",

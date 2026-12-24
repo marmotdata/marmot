@@ -7,40 +7,112 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
-	import { addedSuggestions, type AskSuggestion } from '#lib/assistant/registry.ts';
+	import {
+		addedSuggestions,
+		todaysQuestions,
+		type AskSuggestion
+	} from '#lib/assistant/registry.ts';
 	import { isNoModelReason } from '#lib/assistant/api.ts';
+	import { listFirstQuestions } from '#lib/dataquery/api.ts';
+	import type { FirstQuestion } from '#lib/dataquery/types.ts';
+	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 
-	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. While the catalog is still being set up there is little to ask about, so the suggestions are about getting started instead.
-	let { gettingStarted = false }: { gettingStarted?: boolean } = $props();
+	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. The suggestions follow what is in this person's Marmot: a pipeline that failed, questions about their own tables, then the usual ones.
+	interface Props {
+		/** While the catalog is still being set up, the usual ones are about getting started. */
+		gettingStarted?: boolean;
+		/** Whether the person may query and there is something in the catalog. */
+		ownQuestions?: boolean;
+		/** The last run of a pipeline that failed this week. */
+		failedRun?: { id: string; pipeline: string };
+		/** Whether the page is still finding out the above. */
+		settling?: boolean;
+	}
+	let {
+		gettingStarted = false,
+		ownQuestions = false,
+		failedRun,
+		settling = false
+	}: Props = $props();
+
+	const SHOWN = 3;
+	const PATIENCE_MS = 2000;
+	const PAGE_PATIENCE_MS = 8000;
 
 	let value = $state('');
 
-	const usual = $derived<AskSuggestion[]>(
-		gettingStarted
-			? [
-					{ text: m.assistant_suggest_warehouse(), icon: 'database' },
-					{ text: m.assistant_suggest_agents(), icon: 'smart-toy' },
-					{ text: m.assistant_suggest_capabilities(), icon: 'info' }
-				]
-			: [
-					{ text: m.assistant_suggest_attention(), icon: 'inbox' },
-					{ text: m.assistant_suggest_failed_pipelines(), icon: 'error' },
-					{ text: m.assistant_suggest_find(), icon: 'search' }
-				]
-	);
-
-	// A build may offer suggestions of its own, asked for once Marmot can answer them. Until they come, or when there are none, the usual ones stand.
-	let added = $state<AskSuggestion[]>([]);
-	const suggestions = $derived(added.length > 0 ? added : usual);
+	// Empty until the page knows what to suggest, or has taken too long to. They keep their room till then and stay as they are after, so that none changes under the pointer.
+	let suggestions = $state.raw<AskSuggestion[]>([]);
+	// A build may offer suggestions of its own, which come before all others. Both are undefined until they have arrived.
+	let added = $state.raw<AskSuggestion[]>();
+	let own = $state.raw<FirstQuestion[]>();
+	const settled = $derived(suggestions.length > 0);
+	function settle() {
+		if (!settled) suggestions = added?.length ? added : suggest(own ?? []);
+	}
 	$effect(() => {
 		if (!assistant.ready) return;
 		let current = true;
-		addedSuggestions({ gettingStarted }).then((found) => {
+		void addedSuggestions({ gettingStarted }).then((found) => {
 			if (current) added = found;
 		});
 		return () => (current = false);
 	});
+	$effect(() => {
+		if (!assistant.ready || !ownQuestions) return;
+		let current = true;
+		listFirstQuestions()
+			.catch(() => [])
+			.then((found) => {
+				if (current) own = found;
+			});
+		return () => (current = false);
+	});
+	$effect(() => {
+		if (!settling && added && (added.length > 0 || own || !ownQuestions)) settle();
+	});
+	$effect(() => {
+		if (settling || !assistant.ready) return;
+		const timer = setTimeout(settle, PATIENCE_MS);
+		return () => clearTimeout(timer);
+	});
+	$effect(() => {
+		if (!assistant.ready) return;
+		const timer = setTimeout(settle, PAGE_PATIENCE_MS);
+		return () => clearTimeout(timer);
+	});
+
+	const suggest = (own: FirstQuestion[]): AskSuggestion[] =>
+		[
+			...(failedRun
+				? [
+						{
+							text: m.assistant_suggest_failed_pipeline({
+								name: failedRun.pipeline.replace(/[\s_-]*pipeline$/i, '') || failedRun.pipeline
+							}),
+							icon: 'error',
+							detail: `Marmot offered this question. It is about the pipeline ${failedRun.pipeline}, whose last run failed. The id of that run is ${failedRun.id}.`
+						}
+					]
+				: []),
+			...todaysQuestions(own, gettingStarted, new Date()).map((q) => ({
+				text: q.ask,
+				provider: pluginLogo(q.plugin_id),
+				detail: `Marmot offered this question. It is about the rows of ${q.tables.join(' and ')}, which query_data can read from the source ${q.source}.`
+			})),
+			...(gettingStarted
+				? [
+						{ text: m.assistant_suggest_warehouse(), icon: 'database' },
+						{ text: m.assistant_suggest_agents(), icon: 'smart-toy' },
+						{ text: m.assistant_suggest_capabilities(), icon: 'info' }
+					]
+				: [
+						{ text: m.assistant_suggest_attention(), icon: 'inbox' },
+						...(failedRun ? [] : [{ text: m.assistant_suggest_failed_pipelines(), icon: 'error' }]),
+						{ text: m.assistant_suggest_find(), icon: 'search' }
+					])
+		].slice(0, SHOWN);
 
 	onMount(() => {
 		// Coming back from connecting a model shows the box without a reload
@@ -48,12 +120,15 @@
 		else void assistant.check();
 	});
 
-	function ask(text: string) {
+	function ask(text: string, detail?: string) {
 		const question = text.trim();
 		if (!question || assistant.running || assistant.limitReached) return;
 		value = '';
 		assistant.reset();
-		assistant.ask(question, pageContext(page.route.id, page.params, page.url, ''));
+		assistant.ask(question, {
+			...pageContext(page.route.id, page.params, page.url, ''),
+			...(detail && { detail })
+		});
 	}
 </script>
 
@@ -80,7 +155,8 @@
 					class="chip"
 					type="button"
 					disabled={assistant.running || assistant.limitReached}
-					onclick={() => (suggestion.run ? suggestion.run() : ask(suggestion.text))}
+					onclick={() =>
+						suggestion.run ? suggestion.run() : ask(suggestion.text, suggestion.detail)}
 				>
 					{#if suggestion.provider}
 						<mm-provider-logo provider={suggestion.provider} size="16" decorative
