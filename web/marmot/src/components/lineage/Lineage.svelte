@@ -23,7 +23,7 @@
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { BladeSlot } from '#lib/mm/index.ts';
 	import type { Asset } from '#lib/assets/types.ts';
-	import type { LineageResponse } from '#lib/lineage/types.ts';
+	import type { LineageEdge, LineageResponse } from '#lib/lineage/types.ts';
 	import { containedName } from '#lib/lineage/names.ts';
 	import { buildGraph, edgeKind, flowNeighbourCount, isGroupId } from './graph';
 	import LineageNodeBlade from './LineageNodeBlade.svelte';
@@ -361,19 +361,35 @@
 		);
 		const edge = candidates.find((x) => edgeKind(x.type) === kind) ?? candidates[0];
 		if (!edge) return;
+		// An edge of a partitioned table can stand for one of each of its partitions, and the next of them takes its place.
+		const partitions = (lineageData?.nodes ?? [])
+			.filter((n) => n.id === source || n.id === target)
+			.reduce((sum, n) => sum + (n.partitions ?? 0), 0);
+		const names = { source: nameOf(source), target: nameOf(target) };
 		const ok = await MmConfirmDialog.confirm({
 			heading: m.lineage_delete_heading(),
-			body: m.lineage_delete_body({ source: nameOf(source), target: nameOf(target) }),
+			body: partitions ? m.lineage_delete_body_partitions(names) : m.lineage_delete_body(names),
 			confirmLabel: m.lineage_delete_edge()
 		});
 		if (!ok) return;
 		try {
-			const res = await fetchApi(`/lineage/direct/${encodeURIComponent(edge.id)}`, {
-				method: 'DELETE'
-			});
-			if (!res.ok) throw new Error();
+			const deleted: string[] = [];
+			for (let next: LineageEdge | undefined = edge; next && deleted.length <= partitions;) {
+				const res = await fetchApi(`/lineage/direct/${encodeURIComponent(next.id)}`, {
+					method: 'DELETE'
+				});
+				if (!res.ok) throw new Error();
+				deleted.push(next.id);
+				await fetchLineage();
+				next = lineageData?.edges.find(
+					(x) =>
+						x.source === source &&
+						x.target === target &&
+						x.type === edge.type &&
+						!deleted.includes(x.id)
+				);
+			}
 			toasts.success(m.lineage_deleted());
-			await fetchLineage();
 		} catch (err) {
 			console.error('Error deleting lineage:', err);
 			toasts.error(m.lineage_delete_error());

@@ -8,7 +8,7 @@ import type {
 } from '@marmotdata/elements/classes/lineage-canvas.js';
 import type { Asset } from '#lib/assets/types.ts';
 import { discoverPath, mrnShortName } from '#lib/mrn.ts';
-import type { LineageEdge, LineageResponse } from '#lib/lineage/types.ts';
+import type { LineageEdge, LineageNode, LineageResponse } from '#lib/lineage/types.ts';
 
 const KINDS = new Set<LineageEdgeKind>([
 	'CONTAINS',
@@ -58,6 +58,28 @@ export function flowNeighbourCount(
 	return flowNeighbourIds(edges, mrn).size;
 }
 
+/** The type a partition is shown as, so that it is told from a table of its own. */
+export const PARTITION = 'partition';
+
+/** The assets that are partitions of the table `mrn`. */
+export function partitionIds(data: LineageResponse | null, mrn: string): Set<string> {
+	if (!data?.nodes.find((n) => n.id === mrn)?.partitions) return new Set();
+	const tables = new Set(data.nodes.filter((n) => n.asset?.type === 'Table').map((n) => n.id));
+	return new Set(
+		data.edges
+			.filter((e) => e.source === mrn && !isFlowEdge(e.type) && tables.has(e.target))
+			.map((e) => e.target)
+	);
+}
+
+/** The table `mrn` is a partition of. */
+export function tableOfPartition(
+	data: LineageResponse | null,
+	mrn: string
+): LineageNode | undefined {
+	return data?.nodes.find((n) => partitionIds(data, n.id).has(mrn));
+}
+
 /** What `mrn` directly contains, counted by asset type, largest first. */
 export function containedByType(
 	data: LineageResponse | null,
@@ -68,10 +90,11 @@ export function containedByType(
 			.filter((e) => !isFlowEdge(e.type) && e.source === mrn && e.target !== mrn)
 			.map((e) => e.target)
 	);
+	const partitions = partitionIds(data, mrn);
 	const counts = new Map<string, number>();
 	for (const n of data?.nodes ?? []) {
 		if (!children.has(n.id)) continue;
-		const type = (n.asset?.type || n.type || '').toLowerCase();
+		const type = partitions.has(n.id) ? PARTITION : (n.asset?.type || n.type || '').toLowerCase();
 		counts.set(type, (counts.get(type) ?? 0) + 1);
 	}
 	return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
@@ -227,12 +250,13 @@ export function buildGraph(
 ): LineageGraph {
 	const currentId = current.mrn || current.id;
 	const nodes = new Map<string, LineageGraphNode>();
+	const partitions = partitionIds(data, currentId);
 	for (const n of data?.nodes ?? []) {
 		nodes.set(n.id, {
 			id: n.id,
 			mrn: n.asset?.mrn || n.id,
 			name: n.asset?.name || mrnShortName(n.id) || n.id,
-			type: (n.asset?.type || n.type || '').toLowerCase(),
+			type: partitions.has(n.id) ? PARTITION : (n.asset?.type || n.type || '').toLowerCase(),
 			provider: providerOf(n.asset),
 			...(n.asset?.is_stub
 				? { state: 'stub' as const }

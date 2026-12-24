@@ -22,6 +22,7 @@ Open an asset and select its **Lineage** tab, or **Open lineage** from **Where i
 - Upstream assets are on the left and downstream on the right.
 - **Depth** sets how many steps out the graph reaches. An asset with more beyond the depth shows a handle such as "+3 upstream".
 - **Observed** adds edges Marmot saw happen, from an agent's recorded runs or its data queries, to the ones declared for it. **Structure** adds containment, such as the database a table sits in.
+- A partitioned table is one asset on the graph, with the links of all its partitions. Its **Contents** tab lists the partitions.
 - Selecting an asset opens its details beside the graph, with its owners and how it connects to the asset you started from.
 
 Declared edges are solid and observed edges dashed; **Legend** explains the rest.

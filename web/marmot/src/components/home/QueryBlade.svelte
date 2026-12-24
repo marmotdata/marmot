@@ -12,7 +12,8 @@
 		assetRouteParams,
 		clientLabel,
 		isRealTime,
-		subjectParts
+		subjectParts,
+		resourcesRead
 	} from '#lib/dataquery/format.ts';
 	import type { QueryRecord } from '#lib/dataquery/types.ts';
 
@@ -45,15 +46,12 @@
 
 	let who = $derived(query ? subjectParts(query.audit_subject) : null);
 	let tables = $derived(
-		(query?.referenced_mrns ?? []).map((mrn) => {
-			const context = query?.context?.find((c) => c.mrn === mrn);
-			return {
-				mrn,
-				name: context?.name || mrnShortName(mrn) || mrn,
-				provider: context?.providers?.[0] ?? '',
-				route: context?.asset_id ? assetRouteParams(mrn) : null
-			};
-		})
+		(query ? resourcesRead(query) : []).map(({ mrn, context }) => ({
+			mrn,
+			name: context?.name || mrnShortName(mrn) || mrn,
+			provider: context?.providers?.[0] ?? '',
+			route: context?.asset_id ? assetRouteParams(mrn) : null
+		}))
 	);
 	// The denial reason names tables by MRN, so it is rewritten with their names
 	let reason = $derived.by(() => {

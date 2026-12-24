@@ -7,6 +7,8 @@ export interface LineageNode {
 	depth: number;
 	/** Outcome of the latest run recorded against the asset. */
 	last_run_status?: 'succeeded' | 'failed' | 'running';
+	/** How many partitions a partitioned table has; their links are given as the table's. */
+	partitions?: number;
 }
 
 export interface ColumnEdge {

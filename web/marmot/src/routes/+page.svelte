@@ -24,7 +24,7 @@
 	import { formatNumber, formatRelativeTime } from '#lib/utils/format.ts';
 	import { trendOf } from '#lib/kpiTrend.ts';
 	import { getQueryStats, listQueryHistory } from '#lib/dataquery/api.ts';
-	import { assetRouteParams, subjectParts } from '#lib/dataquery/format.ts';
+	import { assetRouteParams, resourcesRead, subjectParts } from '#lib/dataquery/format.ts';
 	import type { QueryHistory, QueryRecord, QueryStats } from '#lib/dataquery/types.ts';
 	import {
 		listAgentSummaries,
@@ -424,9 +424,9 @@
 
 	// The first table a query read names it in the feed, falling back to its source
 	function activityTarget(q: QueryRecord): { name: string; href: string } {
-		const mrn = q.referenced_mrns?.[0];
-		if (!mrn) return { name: q.source_name, href: '' };
-		const context = q.context?.find((c) => c.mrn === mrn);
+		const read = resourcesRead(q)[0];
+		if (!read) return { name: q.source_name, href: '' };
+		const { mrn, context } = read;
 		const route = context?.asset_id ? assetRouteParams(mrn) : null;
 		return {
 			name: context?.name || mrnShortName(mrn) || mrn,

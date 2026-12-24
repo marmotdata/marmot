@@ -11,7 +11,12 @@
 	import { assetHref, providerKey } from './assetFormat';
 	import AboutPanel from '#components/knowledge/AboutPanel.svelte';
 	import AssetMark from '#components/asset/AssetMark.svelte';
-	import { containedByType, flowNeighbourIds } from '#components/lineage/graph.ts';
+	import {
+		containedByType,
+		flowNeighbourIds,
+		PARTITION,
+		tableOfPartition
+	} from '#components/lineage/graph.ts';
 	import { containedName } from '#lib/lineage/names.ts';
 
 	// The asset page's blade: what decides whether the asset can be used, then what it means and where it flows; owners, tags and freshness live in the page header so they are not repeated here.
@@ -52,7 +57,10 @@
 	let upstream = $derived(lineage?.nodes.filter((n) => n.depth < 0 && flowIds.has(n.id)) ?? []);
 	let downstream = $derived(lineage?.nodes.filter((n) => n.depth > 0 && flowIds.has(n.id)) ?? []);
 	let contained = $derived(containedByType(lineage, asset.mrn));
+	let partitioned = $derived(contained.some((c) => c.type === PARTITION));
+	let table = $derived(tableOfPartition(lineage, asset.mrn));
 	let nearest = $derived([
+		...(table ? [{ n: table, dir: '' }] : []),
 		...upstream.slice(0, NEAREST_LIMIT).map((n) => ({ n, dir: m.asset_lineage_upstream() })),
 		...downstream.slice(0, NEAREST_LIMIT).map((n) => ({ n, dir: m.asset_lineage_downstream() }))
 	]);
@@ -96,13 +104,15 @@
 	}
 
 	function nodeSecondary(n: LineageNode, dir: string): string {
+		if (!dir) return m.asset_page_partition_of();
 		if (n.asset?.is_stub) return `${dir} · ${m.asset_page_not_catalogued()}`;
 		const type = n.asset?.type;
 		const what =
 			n.last_run_status === 'failed' && type
 				? `${type}, ${m.asset_page_last_run_failed_hint()}`
 				: type;
-		return [dir, what, n.asset ? zoneOf(n.asset) : ''].filter(Boolean).join(' · ');
+		const partitions = n.partitions ? containedName(n.partitions, PARTITION) : '';
+		return [dir, what, partitions, n.asset ? zoneOf(n.asset) : ''].filter(Boolean).join(' · ');
 	}
 
 	function href(n: LineageNode): string | undefined {
@@ -177,9 +187,9 @@
 
 	{#if contained.length > 0}
 		<mm-blade-section heading={m.asset_page_contains()}>
-			<!-- Search has no filter for an asset's children, so the counts lead to the lineage canvas with structure drawn. -->
-			<mm-link slot="actions" href="?tab=lineage&structure=on">
-				{m.asset_page_contains_show()}
+			<!-- Partitions are listed in the Contents tab. Search has no filter for an asset's children, so other counts lead to the lineage canvas with structure drawn. -->
+			<mm-link slot="actions" href={partitioned ? '?tab=contents' : '?tab=lineage&structure=on'}>
+				{partitioned ? m.asset_page_open_contents() : m.asset_page_contains_show()}
 			</mm-link>
 			<mm-text variant="dense" block>
 				{contained.map((c) => containedName(c.count, c.type)).join(' · ')}

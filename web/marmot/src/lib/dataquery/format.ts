@@ -3,6 +3,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatNumber } from '#lib/utils/format.ts';
 import { assetRouteParams as mrnRouteParams, type AssetRouteParams } from '#lib/mrn.ts';
 import type {
+	QueryAssetContext,
 	QueryDecision,
 	QueryRecord,
 	QueryRecordStatus,
@@ -85,9 +86,22 @@ export function durationMs(query: QueryRecord): number | undefined {
 	return new Date(query.completed_at).getTime() - new Date(query.started_at).getTime();
 }
 
+// What a query read, with what the catalog said of it then. Partitions of one table are given as the table when it was read as a whole
+export function resourcesRead(query: QueryRecord): { mrn: string; context?: QueryAssetContext }[] {
+	const read = new Map<string, QueryAssetContext | undefined>();
+	for (const mrn of query.referenced_mrns ?? []) {
+		const known = (query.context ?? []).filter((c) => c.mrn === mrn || c.partitions?.includes(mrn));
+		for (const c of known) read.set(c.mrn, c);
+		if (known.length === 0) read.set(mrn, undefined);
+	}
+	return [...read].map(([mrn, context]) => ({ mrn, context }));
+}
+
 // Tables a query read, without the source-level pseudo MRN that stands for a whole source
 export function tablesRead(query: QueryRecord): string[] {
-	return (query.referenced_mrns ?? []).filter((mrn) => !mrn.startsWith('mrn://source/'));
+	return resourcesRead(query)
+		.map((r) => r.mrn)
+		.filter((mrn) => !mrn.startsWith('mrn://source/'));
 }
 
 // Service accounts are how agents call Marmot, so they read as agents with the robot avatar, as does anyone's key used by an agent that named itself

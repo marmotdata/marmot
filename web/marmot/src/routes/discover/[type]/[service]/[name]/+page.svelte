@@ -19,7 +19,7 @@
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import AssetMetadata from '#components/asset/AssetMetadata.svelte';
 	import Lineage from '#components/lineage/Lineage.svelte';
-	import { flowNeighbourCount } from '#components/lineage/graph.ts';
+	import { flowNeighbourCount, partitionIds } from '#components/lineage/graph.ts';
 	import AssetTools from '#components/asset/AssetTools.svelte';
 	import { getAssetTools, type AssetTools as ToolsOfAsset } from '#lib/changes/api.ts';
 	import AssetContents from '#components/asset/AssetContents.svelte';
@@ -77,6 +77,8 @@
 	let parents: Asset[] = $state([]);
 	// Assets one data-flow edge away; null until known, so the tab falls back to the server's count meanwhile.
 	let flowNeighbours = $state<number | null>(null);
+	// How many partitions the table has, which its Contents tab lists
+	let partitions = $state(0);
 	let loadingChildren = $state(false);
 
 	let editingNotes = $state(false);
@@ -189,8 +191,9 @@
 				icon: 'folder-open',
 				count: children.length,
 				show:
-					driveProviders.has((a.providers?.[0] ?? '').toLowerCase()) &&
-					(children.length > 0 || parents.length > 0)
+					partitions > 0 ||
+					(driveProviders.has((a.providers?.[0] ?? '').toLowerCase()) &&
+						(children.length > 0 || parents.length > 0))
 			},
 			{
 				id: 'tools',
@@ -289,6 +292,7 @@
 			children = [];
 			parents = [];
 			flowNeighbours = null;
+			partitions = 0;
 			return;
 		}
 		const self = asset.mrn;
@@ -308,11 +312,13 @@
 			children = assets.filter((a) => childMrns.has(a.mrn));
 			parents = assets.filter((a) => parentMrns.has(a.mrn));
 			flowNeighbours = flowNeighbourCount(data.edges || [], self);
+			partitions = partitionIds(data, self).size;
 		} catch (err) {
 			console.error('Failed to fetch contents:', err);
 			children = [];
 			parents = [];
 			flowNeighbours = null;
+			partitions = 0;
 		} finally {
 			loadingChildren = false;
 		}

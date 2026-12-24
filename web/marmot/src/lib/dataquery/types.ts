@@ -69,6 +69,8 @@ export interface QueryAssetContext {
 	columns_read?: number;
 	personal_data?: { name: string; read: boolean }[];
 	certified?: boolean;
+	// The referenced MRNs this entry stands for, when the query read several partitions of one table
+	partitions?: string[];
 }
 
 export interface QueryDecisionDetail {
