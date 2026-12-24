@@ -17,6 +17,7 @@ func TestReadOnlyQuery(t *testing.T) {
 		"SELECT Id FROM Account WHERE Name = 'it\\'s; fine'",
 		"SELECT FIELDS(STANDARD) FROM Account LIMIT 10",
 		"SELECT Name, (SELECT LastName FROM Contacts) FROM Account",
+		"SELECT Id FROM Account WHERE Name = 'Zoë\u00a0AG'",
 	} {
 		_, err := readOnlyQuery(ok)
 		assert.NoError(t, err, ok)
@@ -27,6 +28,9 @@ func TestReadOnlyQuery(t *testing.T) {
 		"SELECT Id FROM Account LIMIT 1 for   reference":            "FOR REFERENCE",
 		"SELECT Title FROM FAQ__kav WHERE Id = 'x' UPDATE VIEWSTAT": "UPDATE VIEWSTAT",
 		"SELECT Title FROM FAQ__kav UPDATE TRACKING":                "UPDATE TRACKING",
+		"SELECT Id FROM Account LIMIT 1FOR VIEW":                    "FOR VIEW",
+		"SELECT Id FROM Account LIMIT 1 FOR\u00a0VIEW":              "outside a string",
+		"SELECT Id FROM Account LIMIT 1 FOR\vVIEW":                  "outside a string",
 		"SELECT Id FROM Account; SELECT Id FROM Contact":            "semicolons",
 		"FIND {acme} RETURNING Account":                             "only a single SOQL SELECT",
 		"SELECT Id FROM Account WHERE Name = 'open":                 "not closed",
@@ -46,12 +50,14 @@ func TestPlanQuery(t *testing.T) {
 		object     string
 		incomplete bool
 	}{
-		"SELECT Id, Name FROM Account WHERE Industry = 'Banking'":         {"account", false},
-		"SELECT Id, Account.Name FROM Contact":                            {"contact", true},
-		"SELECT Name, (SELECT LastName FROM Contacts) FROM Account":       {"account", true},
-		"SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Case)": {"account", true},
-		"SELECT TYPEOF What WHEN Account THEN Name END FROM Event":        {"event", true},
-		"SELECT Id FROM Invoice__c WHERE Total__c > 1.5":                  {"invoice__c", false},
+		"SELECT Id, Name FROM Account WHERE Industry = 'Banking'":           {"account", false},
+		"SELECT Id, Account.Name FROM Contact":                              {"contact", true},
+		"SELECT Name, (SELECT LastName FROM Contacts) FROM Account":         {"account", true},
+		"SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Case)":   {"account", true},
+		"SELECT TYPEOF What WHEN Account THEN Name END FROM Event":          {"event", true},
+		"SELECT Id, Account . Name FROM Contact":                            {"contact", true},
+		"SELECT Id FROM Event WHERE CreatedDate > 2026-01-01T00:00:00.000Z": {"event", false},
+		"SELECT Id FROM Invoice__c WHERE Total__c > 1.5":                    {"invoice__c", false},
 	} {
 		plan, err := s.PlanQuery(context.Background(), cfg, pluginsdk.QueryRequest{Statement: stmt})
 		require.NoError(t, err, stmt)

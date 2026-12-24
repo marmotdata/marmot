@@ -28,10 +28,12 @@ var errReadOnly = errors.New("only a single SOQL SELECT query can run through Ma
 
 var (
 	leadingSelect = regexp.MustCompile(`(?i)^\s*SELECT\b`)
-	// stateClause finds the SELECT clauses that change state.
-	stateClause = regexp.MustCompile(`(?i)\bFOR\s+(UPDATE|VIEW|REFERENCE)\b|\bUPDATE\s+(TRACKING|VIEWSTAT)\b`)
-	// traversal finds a relationship path such as Account.Name, which reads another object.
-	traversal  = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_]`)
+	// stateClause finds the SELECT clauses that change state, also right behind a number.
+	stateClause = regexp.MustCompile(`(?i)FOR\s+(UPDATE|VIEW|REFERENCE)\b|UPDATE\s+(TRACKING|VIEWSTAT)\b`)
+	// otherText is what SOQL has no use for outside a string, such as a blank beyond ASCII.
+	otherText = regexp.MustCompile(`[^\t\n\r -~]`)
+	// traversal finds a relationship path such as Account.Name, which reads another object: any dot that is not inside a number.
+	traversal  = regexp.MustCompile(`[^0-9]\.|\.[^0-9]`)
 	fromObject = regexp.MustCompile(`(?i)\bFROM\s+([A-Za-z][A-Za-z0-9_]*)`)
 	countOnly  = regexp.MustCompile(`(?i)^\s*SELECT\s+COUNT\(\s*\)\s+FROM\b`)
 )
@@ -75,6 +77,9 @@ func readOnlyQuery(soql string) (string, error) {
 	code, err := codeOf(soql)
 	if err != nil {
 		return "", err
+	}
+	if c := otherText.FindString(code); c != "" {
+		return "", fmt.Errorf("%w: it has the character %+q outside a string", errReadOnly, c)
 	}
 	if strings.Contains(code, ";") {
 		return "", fmt.Errorf("%w: SOQL takes no semicolons", errReadOnly)
