@@ -37,6 +37,11 @@ func TestConnectsBy(t *testing.T) {
 			[]pluginsdk.ConfigField{{Name: "url", Description: "Such as https://git.internal", ShowWhen: &pluginsdk.ShowWhen{Field: "connection", Operator: pluginsdk.ShowWhenUnset}}, {Name: "connection"}},
 			Connects{Settings: recognise.Settings{URL: "url"}},
 		},
+		"a role and a warehouse": {
+			[]pluginsdk.ConfigField{text("user", ""), text("role", ""), text("warehouse", "")},
+			Connects{User: "user", Shares: []string{"role", "warehouse"}},
+		},
+		"a warehouse that is a group of settings": {[]pluginsdk.ConfigField{{Name: "warehouse", Type: pluginsdk.FieldTypeObject}}, Connects{}},
 		"a choice of encryption, in a section": {
 			[]pluginsdk.ConfigField{{Name: "ssl_mode", Type: pluginsdk.FieldTypeSelect, Group: "Authentication", Default: "disable", Options: []pluginsdk.FieldOption{{Value: "disable"}, {Value: "require"}}}},
 			Connects{Encrypts: &Encryption{Setting: "ssl_mode", Values: []string{"disable", "require"}, Opens: "disable"}},

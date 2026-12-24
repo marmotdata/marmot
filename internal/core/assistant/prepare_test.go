@@ -45,7 +45,7 @@ func coreSources(t *testing.T) Sources {
 		"temporal":      {Settings: recognise.Settings{Address: "host_port"}},
 		"neo4j":         {User: "username"},
 		"github":        {Account: "owner"},
-		"snowflake":     {User: "user", Account: "account"},
+		"snowflake":     {User: "user", Account: "account", Shares: []string{"role", "warehouse"}},
 	}}
 }
 
@@ -134,8 +134,8 @@ func TestPrepareConnection(t *testing.T) {
 		"another host before a query":    {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example?@airflow.internal"}, says: "host or account alone"},
 		"another host before a fragment": {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example#@airflow.internal"}, says: "host or account alone"},
 		"another host before a port":     {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example:8443?x@airflow.internal:443"}, says: "host or account alone"},
-		"part of an IPv6 address":        {text: "postgres at fd00::7:12", input: map[string]any{"source": "postgres", "host": "fd00::7"}, says: "did not write that address"},
-		"a password taken for the host":  {text: "connect postgres, password is Kestrel77", input: map[string]any{"source": "postgres", "host": "Kestrel77"}, says: "did not write that address"},
+		"part of an IPv6 address":       {text: "postgres at fd00::7:12", input: map[string]any{"source": "postgres", "host": "fd00::7"}, says: "did not write that address"},
+		"a password taken for the host": {text: "connect postgres, password is Kestrel77", input: map[string]any{"source": "postgres", "host": "Kestrel77"}, says: "did not write that address"},
 		"no address yet": {
 			text: "connect sql server", input: map[string]any{"source": "sql server"}, plugin: "mssql", set: map[string]string{}, label: "Add Microsoft SQL Server",
 		},

@@ -149,7 +149,7 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 		extra.Set("set."+calls.Encrypts.Setting, stricter)
 	}
 	if theirs(in.Like) && s.sources.called(bare(in.Like)) != plugin {
-		for setting, v := range alike(ctx, tr, plugin, in.Like) {
+		for setting, v := range alike(ctx, tr, plugin, in.Like, append([]string{calls.User}, calls.Shares...)) {
 			if !extra.Has("set." + setting) {
 				extra.Set("set."+setting, v)
 			}
@@ -204,6 +204,9 @@ func andAlso(more url.Values) string {
 	return "&" + more.Encode()
 }
 
+// maxOnPage is the longest value the page for a new pipeline takes from a link.
+const maxOnPage = 253
+
 // settingsFor fills in where a source is, in the form its plugin takes, and nothing for a plugin that has no setting for it. Only what the person wrote goes in: site is the web address they gave, and port the port, 0 for the usual one.
 func (s *Sources) settingsFor(plugin, host string, port int, site string, encrypted bool) map[string]string {
 	c, usual := s.connects(plugin), port
@@ -222,7 +225,7 @@ func (s *Sources) settingsFor(plugin, host string, port int, site string, encryp
 		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
 	switch {
-	case c.URL != "" && site != "" && !plainSite.MatchString(site):
+	case c.URL != "" && site != "" && (!plainSite.MatchString(site) || len(site) > maxOnPage):
 		return nil // the page would leave it out, and one without its path is another place
 	case c.URL != "" && site != "":
 		return map[string]string{c.URL: site}
@@ -464,8 +467,8 @@ func (s *Service) pagesOf(sources []found) []prepared {
 	return pages
 }
 
-// alike are the settings a new connection may share with an existing pipeline of its plugin: never where that one connects to, nor a secret.
-func alike(ctx context.Context, tr *transport, plugin, name string) map[string]string {
+// alike are those of the settings that an existing pipeline of the plugin has for a new one to share: never where that one connects to, nor a secret.
+func alike(ctx context.Context, tr *transport, plugin, name string, settings []string) map[string]string {
 	var list struct {
 		Schedules []struct {
 			Name     string         `json:"name"`
@@ -481,7 +484,7 @@ func alike(ctx context.Context, tr *transport, plugin, name string) map[string]s
 		if !strings.EqualFold(p.Name, name) || p.PluginID != plugin {
 			continue
 		}
-		for _, setting := range []string{"user", "username", "role", "warehouse"} {
+		for _, setting := range settings {
 			if v, ok := p.Config[setting].(string); ok && plainName.MatchString(v) {
 				out[setting] = v
 			}

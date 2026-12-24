@@ -3,6 +3,7 @@ package install
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/plugin/recognise"
@@ -18,6 +19,8 @@ type Connects struct {
 	Database string `json:"database,omitempty"`
 	// Account is whose account it is at a service: an account, an organisation or an owner.
 	Account string `json:"account,omitempty"`
+	// Shares are the settings besides the user that say as whom Marmot works there, such as a role, which another pipeline may have already.
+	Shares []string `json:"shares,omitempty"`
 	// Encrypts is the setting for encryption, which is only ever filled in with more than the page opens with.
 	Encrypts *Encryption `json:"encrypts,omitempty"`
 }
@@ -41,7 +44,7 @@ func ConnectsBy(spec []pluginsdk.ConfigField) Connects {
 	fields := map[string]pluginsdk.ConfigField{}
 	var web []string
 	for _, f := range spec {
-		if f.Sensitive || f.Hidden || f.Group != "" || !shownAtFirst(f, spec) {
+		if f.Sensitive || f.Hidden || f.Group != "" || !takesText(f) || !shownAtFirst(f, spec) {
 			continue
 		}
 		fields[f.Name] = f
@@ -67,9 +70,19 @@ func ConnectsBy(spec []pluginsdk.ConfigField) Connects {
 	case len(web) == 1:
 		c.URL = web[0]
 	}
+	for _, name := range []string{"role", "warehouse"} {
+		if first(name) != "" {
+			c.Shares = append(c.Shares, name)
+		}
+	}
 	c.Encrypts = encryptionBy(spec)
 	c.List = fields[c.Address+c.URL].Type == pluginsdk.FieldTypeMultiselect
 	return c
+}
+
+// takesText reports whether a setting is of a kind that a link fills in. One without a kind is text.
+func takesText(f pluginsdk.ConfigField) bool {
+	return slices.Contains([]pluginsdk.FieldType{"", pluginsdk.FieldTypeString, pluginsdk.FieldTypeInt, pluginsdk.FieldTypeMultiselect}, f.Type)
 }
 
 // encryptionBy finds the setting for encryption, which may stand in any section, as filling it in only makes a connection stricter.
