@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 
@@ -81,6 +80,7 @@ func Main(m *testing.M) int {
 
 // Beside has up to n of a package's parallel tests run beside each other, however many processors there are: fewer would have tests that mostly wait do so in turn, and more would use up the server's connections. A -parallel on the command line wins. Call it before Main.
 func Beside(n int) {
+	fewConnections = true
 	flag.Parse()
 	given := false
 	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "test.parallel" })
@@ -154,8 +154,10 @@ func EmptyDB(t *testing.T) *pgxpool.Pool {
 	return newDB(t, "")
 }
 
-// poolSize is what a pool may open where there are few processors. By default it is one for each, and then a few tests beside each other use up the 100 connections a server takes.
+// poolSize is what a pool may open where there are few processors. By default it is one for each, and then a few tests beside each other use up the 100 connections a server takes. A package whose tests run one by one keeps the default, since more connections make a race between them likelier to show.
 const poolSize = 4
+
+var fewConnections bool
 
 func newDB(t *testing.T, from string) *pgxpool.Pool {
 	t.Helper()
@@ -192,7 +194,7 @@ func newDB(t *testing.T, from string) *pgxpool.Pool {
 		t.Fatalf("parsing MARMOT_TEST_POSTGRES_DSN: %v", err)
 	}
 	cfg.ConnConfig.Database = name
-	if !strings.Contains(dsn, "pool_max_conns") {
+	if fewConnections {
 		cfg.MaxConns = poolSize
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
