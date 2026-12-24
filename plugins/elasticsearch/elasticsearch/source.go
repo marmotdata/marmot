@@ -25,7 +25,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "elasticsearch",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Elasticsearch",
 		Description:   "Discover indices, data streams, and aliases from Elasticsearch clusters",
 		Icon:          "elasticsearch",
@@ -156,6 +156,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
+	var notRead []pluginsdk.NotRead
 
 	clusterName, err := s.getClusterName(ctx)
 	if err != nil {
@@ -175,6 +176,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		dsAssets, dsLineages, err := s.discoverDataStreams(ctx, clusterName)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover data streams")
+			notRead = append(notRead, notListed("", "Data Stream", "data streams"))
 		} else {
 			assets = append(assets, dsAssets...)
 			lineages = append(lineages, dsLineages...)
@@ -186,6 +188,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		aliasAssets, aliasLineages, err := s.discoverAliases(ctx, clusterName)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover aliases")
+			notRead = append(notRead, notListed("", "Alias", "aliases"))
 		} else {
 			assets = append(assets, aliasAssets...)
 			lineages = append(lineages, aliasLineages...)
@@ -203,6 +206,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		Assets:       assets,
 		Lineage:      lineages,
 		Statistics:   statistics,
+		NotRead:      notRead,
 		ZoneBindings: s.zoneBindings(),
 	}, nil
 }
