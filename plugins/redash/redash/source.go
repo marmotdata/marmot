@@ -55,7 +55,7 @@ type Config struct {
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "redash",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Redash",
 		Description:   "Discover dashboards, charts, queries and data sources from Redash",
 		Icon:          "redash",
@@ -156,6 +156,7 @@ func (s *Source) discover(ctx context.Context, client *Client) (*pluginsdk.Disco
 	return &pluginsdk.DiscoveryResult{
 		Assets:       collector.assets,
 		Lineage:      collector.lineage,
+		NotRead:      collector.notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
@@ -178,6 +179,7 @@ type collector struct {
 	client  *Client
 	version version
 
+	notRead []pluginsdk.NotRead
 	assets  []pluginsdk.Asset
 	lineage []pluginsdk.LineageEdge
 
@@ -288,6 +290,7 @@ func (c *collector) collectQueries(ctx context.Context) error {
 		archived, err := c.client.ListArchivedQueries(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to list archived queries")
+			c.notRead = append(c.notRead, notListed("", "Data Model Object", "archived queries"))
 		} else {
 			queries = append(queries, archived...)
 		}

@@ -34,6 +34,8 @@ type fakeRedash struct {
 	// detailByIDFails makes the dashboard detail endpoint reject a numeric
 	// key, the way Redash 8 does.
 	detailByIDFails bool
+	// archiveFails refuses the archived queries.
+	archiveFails bool
 
 	requests []string
 }
@@ -88,6 +90,10 @@ func (f *fakeRedash) start(t *testing.T) string {
 			f.writePage(w, r, f.queries)
 
 		case path == "/api/queries/archive":
+			if f.archiveFails {
+				writeJSON(w, http.StatusForbidden, map[string]any{"message": "Forbidden"})
+				return
+			}
 			f.writePage(w, r, f.archivedQueries)
 
 		case path == "/api/dashboards":
