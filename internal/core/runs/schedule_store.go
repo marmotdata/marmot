@@ -760,7 +760,7 @@ func (r *SchedulePostgresRepository) GetSchedulesDueForRun(ctx context.Context, 
 	query := `
 		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
 		FROM ingestion_schedules
-		WHERE enabled = true AND managed_by IS NULL AND next_run_at IS NOT NULL AND next_run_at <= NOW()
+		WHERE enabled = true AND managed_by IS NULL AND cron_expression <> '' AND next_run_at IS NOT NULL AND next_run_at <= NOW()
 		ORDER BY next_run_at
 		LIMIT $1`
 
