@@ -481,9 +481,14 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 	case search.ResultTypeTask:
 		h.Kind, h.Type, h.ID, h.URL = kindAgent, "Agent", r.ID, tc.pageURL(consolepages.Agent(r.ID))
 	}
+	about := r.MatchedComment
 	if r.Description != nil {
-		h.Snippet = truncate(oneLine(*r.Description), maxListSummary)
+		if about != "" {
+			about = strings.TrimRight(about, ". ") + ". "
+		}
+		about += *r.Description
 	}
+	h.Snippet = truncate(oneLine(about), maxListSummary)
 	for _, o := range r.Owners {
 		h.Owners = append(h.Owners, oneLine(o.Name))
 	}
