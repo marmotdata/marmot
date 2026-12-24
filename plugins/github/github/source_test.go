@@ -434,11 +434,18 @@ func installationFixture(t *testing.T) *fakeGitHub {
 	return f
 }
 
+// handedOver is a connected pipeline's config as the plugin gets it: before every run Marmot swaps the connection for a fresh installation token, deletes the connection and names the App (internal/integrations/githubconnect/inject.go).
+func handedOver(config map[string]any) map[string]any {
+	config["token"] = testInstallationToken
+	config["app_slug"] = "marmot-data"
+	return config
+}
+
 // A connected pipeline catalogues the repositories the installation was
 // granted, private ones included, and never the owner's other public ones.
 func TestDiscoverConnectedListsTheInstallation(t *testing.T) {
 	f := installationFixture(t)
-	connected := map[string]any{"connection": "mgg1.cGF5bG9hZA.bWFj", "include_private": false}
+	connected := handedOver(map[string]any{"include_private": false})
 
 	result := discover(t, f, connected)
 	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/internal-tools"}, assetNames(result),
@@ -489,7 +496,7 @@ func TestDiscoverInstallationToken(t *testing.T) {
 // can read any public repository.
 func TestReadsStayInTheInstallation(t *testing.T) {
 	f := installationFixture(t)
-	connected := map[string]any{"connection": "mgg1.cGF5bG9hZA.bWFj", "include_private": false}
+	connected := handedOver(map[string]any{"include_private": false})
 	e := testEngine(t, f, connected)
 
 	_, err := e.Execute(context.Background(), request(toolReadFile, map[string]any{"repo": "website", "path": "index.html"}))

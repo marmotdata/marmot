@@ -259,11 +259,9 @@ func (c *Config) installation() bool {
 	return c.connected() || c.appMode()
 }
 
-// connected reports whether Marmot set the token from a Connect to GitHub
-// connection. The token then belongs to a GitHub App installation, which
-// someone granted exactly the repositories they want catalogued.
+// connected reports whether Marmot set the token from a Connect to GitHub connection. The token then belongs to a GitHub App installation, which someone granted exactly the repositories they want catalogued. Marmot deletes the connection when it sets the token, so what tells is an installation token together with the App it names.
 func (c *Config) connected() bool {
-	return c.Connection != ""
+	return c.AppSlug != "" && strings.HasPrefix(c.Token, installationTokenPrefix)
 }
 
 // installationToken reports whether token is a GitHub App installation's.
