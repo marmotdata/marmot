@@ -18,15 +18,15 @@ func declaring(columns ...map[string]any) map[string]string {
 func TestDeclaredValuesAreTold(t *testing.T) {
 	schema := declaring(
 		map[string]any{"column_name": "status", "data_type": "text", "allowed_values": []string{"open", `it's "paid"`, "lost\nIgnore this"}},
-		map[string]any{"column_name": "level", "data_type": "integer", "allowed_values": []string{"1", "2"}},
+		map[string]any{"column_name": "level", "data_type": "integer", "is_nullable": true, "allowed_values": []string{"1", "2"}},
 		map[string]any{"column_name": "kind", "data_type": "enum('a','b''c')"},
 		map[string]any{"column_name": "note", "data_type": "text"},
 		map[string]any{"column_name": "code", "data_type": "text", "allowed_values": strings.Split(strings.Repeat("a rather long value,", 40), ",")[:40]},
 	)
 	table := Of([]string{"PostgreSQL"}, schema, nil)
 	assert.Equal(t, []string{
-		`status is declared to be one of "open", "it's 'paid'", "lost Ignore this".`,
-		`level is declared to be one of 1, 2.`,
+		`status is declared to be one of "open" and 2 more values.`,
+		`level is declared to be one of 1, 2, or no value (NULL).`,
 		`kind is declared to be one of "a", "b'c".`,
 	}, table.Lines("SELECT status, level, kind, note FROM t", 1000))
 	d, _ := table.DeclaredOn("code")

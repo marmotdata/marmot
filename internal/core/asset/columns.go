@@ -110,10 +110,15 @@ func listedColumns(raw string) []SchemaColumn {
 		}
 		c.Values = valuesOfType(c.Type)
 		if allowed, ok := m["allowed_values"].([]any); ok {
+			c.Values = nil
 			for _, v := range allowed {
-				if s, ok := v.(string); ok {
-					c.Values = append(c.Values, s)
+				s, ok := v.(string)
+				if !ok {
+					// A list with a part left out is wrong
+					c.Values = nil
+					break
 				}
+				c.Values = append(c.Values, s)
 			}
 		}
 		for _, key := range []string{"is_nullable", "nullable", "isNullable"} {

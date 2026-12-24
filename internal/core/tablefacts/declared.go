@@ -15,37 +15,49 @@ import (
 type Declared struct {
 	Column string
 	Values []string
-	// Number is set when a statement writes them without quotes.
-	Number bool
+	// Number is set when a statement writes those that are numbers without quotes, and Nullable when the column may have no value as well.
+	Number, Nullable bool
 }
 
-var wholeNumber = regexp.MustCompile(`^(?:small|big|tiny|medium)?int`)
+var (
+	wholeNumber = regexp.MustCompile(`^(?:small|big|tiny|medium)?int`)
+	digits      = regexp.MustCompile(`^-?[0-9]{1,20}$`)
+)
 
 func declaredOf(columns []asset.SchemaColumn) (out []Declared) {
 	for _, c := range columns {
 		if len(c.Values) > 0 {
-			out = append(out, Declared{Column: c.Name, Values: c.Values, Number: wholeNumber.MatchString(strings.ToLower(c.Type))})
+			out = append(out, Declared{Column: c.Name, Values: c.Values, Number: wholeNumber.MatchString(strings.ToLower(c.Type)), Nullable: c.Nullable != nil && *c.Nullable})
 		}
 	}
 	return out
 }
 
-// Said is the values, in at most most characters, with how many are left out when they do not all fit.
+// Said is the values, in at most most characters, with how many are left out: those that do not fit and those that cannot be written as they are, since another form of one would find no row.
 func (d Declared) Said(most int) string {
-	parts := make([]string, len(d.Values))
-	for i, v := range d.Values {
-		if parts[i] = line(v); !d.Number {
-			parts[i] = quote(line(v), maxValue)
+	var parts []string
+	for _, v := range d.Values {
+		if len(parts) == maxKinds {
+			break
 		}
+		if d.Number && digits.MatchString(v) {
+			parts = append(parts, v)
+		} else if q := `"` + v + `"`; quote(line(v), maxValue) == q {
+			parts = append(parts, q)
+		}
+	}
+	null := ""
+	if d.Nullable {
+		null = ", or no value (NULL)"
 	}
 	for n := len(parts); n > 0; n-- {
 		s := "is declared to be one of " + strings.Join(parts[:n], ", ")
-		if left := len(parts) - n; left == 1 {
+		if left := len(d.Values) - n; left == 1 {
 			s += " and 1 more value"
 		} else if left > 1 {
 			s += " and " + strconv.Itoa(left) + " more values"
 		}
-		if utf8.RuneCountInString(s) <= most {
+		if s += null; utf8.RuneCountInString(s) <= most {
 			return s
 		}
 	}
@@ -80,10 +92,10 @@ func (t Table) declaredIn(statement string) (out []Declared) {
 }
 
 // toldDeclared is the table with only what is declared of columns whose name makes the result no more sensitive than it is.
-func (t Table) toldDeclared(statement string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) Table {
+func (t Table) toldDeclared(statement, mrn string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) Table {
 	declared := t.declaredIn(statement)
 	t.Declared = nil
-	if len(declared) == 0 {
+	if len(declared) == 0 || from.Kind != sensitivity.Rows || !slices.Contains(from.MRNs, mrn) {
 		return t
 	}
 	alone := judge(from).Class.Known()

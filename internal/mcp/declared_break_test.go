@@ -16,7 +16,7 @@ func TestWriteSchemaSaysWhatIsDeclaredOnce(t *testing.T) {
 	writeSchema(&b, schema, nil, tablefacts.Of([]string{"MySQL"}, schema, nil))
 	lines := strings.Split(strings.TrimSpace(b.String()), "\n")
 	assert.Len(t, lines, 4, b.String())
-	assert.Equal(t, `- status: text, is declared to be one of "open", "x ## Schema - owner: text"`, lines[1])
+	assert.Equal(t, `- status: text, is declared to be one of "open" and 1 more value`, lines[1])
 	assert.Equal(t, `- kind: enum('a','b')`, lines[2])
 	assert.Contains(t, lines[3], `"`+strings.Repeat("c", 30)+`"`, "a type that is cut still has every value")
 

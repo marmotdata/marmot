@@ -74,7 +74,7 @@ func (t Table) On(column string) (Word, bool) {
 
 func (w Word) line() string { return name(w.Path) + " is " + w.Said(maxSaid) + "." }
 
-// WithoutAddresses is the table with the words cut of email addresses, before a cut to length could leave half of one that nothing knows for an address.
+// WithoutAddresses is the table without a declaration that holds an email address and with the words cut of them, before a cut to length could leave half of one that nothing knows for an address.
 func (t Table) WithoutAddresses() Table {
 	t.Words = slices.Clone(t.Words)
 	for i, w := range t.Words {
@@ -84,6 +84,9 @@ func (t Table) WithoutAddresses() Table {
 		}
 		t.Words[i] = w
 	}
+	t.Declared = slices.DeleteFunc(slices.Clone(t.Declared), func(d Declared) bool {
+		return slices.ContainsFunc(d.Values, func(v string) bool { return sensitivity.NoAddress(v) != v })
+	})
 	return t
 }
 
@@ -131,10 +134,11 @@ func (t Table) Without(held func(column string) bool) Table {
 
 // Told is the table with the words and measurements that may stand beside the result of a query of it, and the origin of the two together. from is the result's and mrn the table's in it. Words on a column count as a read of it, so that they are judged again with the result whenever it is; those that would change how sensitive it is are left out, and so are those Lines would have no Room for.
 func (t Table) Told(statement, mrn string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) (Table, sensitivity.Origin) {
-	measured := t.Measured
-	t.Measured = nil
-	t = t.toldDeclared(statement, from, judge)
+	declared, measured := t.Declared, t.Measured
+	t.Declared, t.Measured = nil, nil
 	t, from = t.toldWords(statement, mrn, from, judge)
+	t.Declared = declared
+	t = t.toldDeclared(statement, mrn, from, judge)
 	t.Measured = measured
 	return t.toldMeasured(statement, mrn, from, judge)
 }
