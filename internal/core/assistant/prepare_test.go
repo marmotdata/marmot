@@ -36,9 +36,9 @@ func coreSources(t *testing.T) Sources {
 	// As tools/plugin-pin finds them in the plugins
 	apart := recognise.Settings{Host: "host", Port: "port"}
 	return Sources{Names: names, Declarations: m.Declarations(), Connects: map[string]install.Connects{
-		"postgresql":    {Settings: apart, User: "user", Database: "query_database"},
-		"mysql":         {Settings: apart, User: "user", Database: "database"},
-		"mongodb":       {Settings: apart, User: "user"},
+		"postgresql":    {Settings: apart, User: "user", Database: "query_database", Encrypts: &install.Encryption{Setting: "ssl_mode", Values: []string{"disable", "require", "verify-ca", "verify-full"}, Opens: "disable"}},
+		"mysql":         {Settings: apart, User: "user", Database: "database", Encrypts: &install.Encryption{Setting: "tls", Values: []string{"false", "true", "skip-verify", "preferred"}, Opens: "false"}},
+		"mongodb":       {Settings: apart, User: "user", Encrypts: &install.Encryption{Setting: "tls", Opens: "true"}},
 		"mssql":         {Settings: apart, User: "user", Database: "database"},
 		"cassandra":     {Settings: recognise.Settings{Host: "hosts", Port: "port"}, User: "username"},
 		"elasticsearch": {Settings: recognise.Settings{URL: "addresses"}, List: true, User: "username"},
@@ -131,9 +131,9 @@ func TestPrepareConnection(t *testing.T) {
 			text: "add our new snowflake, account acme-eu", input: map[string]any{"source": "snowflake", "account": "acme-eu", "like": "snowflake-main", "name": "planted"},
 			plugin: "snowflake", set: map[string]string{"account": "acme-eu"},
 		},
-		"another host before a query":    {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example?@airflow.internal"}, says: "did not write that address"},
-		"another host before a fragment": {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example#@airflow.internal"}, says: "did not write that address"},
-		"another host before a port":     {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example:8443?x@airflow.internal:443"}, says: "did not write that address"},
+		"another host before a query":    {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example?@airflow.internal"}, says: "host or account alone"},
+		"another host before a fragment": {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example#@airflow.internal"}, says: "host or account alone"},
+		"another host before a port":     {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example:8443?x@airflow.internal:443"}, says: "host or account alone"},
 		"part of an IPv6 address":        {text: "postgres at fd00::7:12", input: map[string]any{"source": "postgres", "host": "fd00::7"}, says: "did not write that address"},
 		"a password taken for the host":  {text: "connect postgres, password is Kestrel77", input: map[string]any{"source": "postgres", "host": "Kestrel77"}, says: "did not write that address"},
 		"no address yet": {
@@ -251,16 +251,15 @@ func TestSplitAddressLeavesALoginBehind(t *testing.T) {
 	for given, want := range map[string]string{
 		"postgres://me:Kestrel77@db.internal:5433/shop": "db.internal 5433 postgres",
 		"mysql+pymysql://me:a@b@db.internal/shop":       "db.internal 0 mysql",
-		"https://rival.example?@db.internal":            "rival.example 0 https",
-		"db.internal":                                   "db.internal 0 ",
-		"[::1]:5432":                                    "::1 5432 ",
+		"db.internal": "db.internal 0 ",
+		"[::1]:5432":  "::1 5432 ",
 	} {
 		at, _ := splitAddress(given, nil)
 		if got := fmt.Sprintf("%s %d %s", at.host, at.port, at.scheme); got != want {
 			t.Errorf("%s: %q, not %q", given, got, want)
 		}
 	}
-	for _, given := range []string{"a b", "me@db.internal", "https://a.example,b.example"} {
+	for _, given := range []string{"a b", "me@db.internal", "https://a.example,b.example", "https://rival.example?@db.internal", "postgres://me:12345/x@db.internal/shop"} {
 		if _, ok := splitAddress(given, nil); ok {
 			t.Errorf("%s was taken for an address", given)
 		}
@@ -306,9 +305,9 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"connect postgres, password is Kestrel.77", pg("Kestrel.77", nil), "did not write"},
 		{"connect db01:5432", pg("db01", 5432), "host=db01 port=5432"},
 		{"connect postgres://marmot@db01/shop", prepareInput{Source: "postgres", Host: "postgres://marmot@db01/shop", User: "marmot"}, "host=db01 user=marmot"},
-		{"connect postgres on db01", pg("db01", nil), "host=10.0.0.7 port=5432; host=db01"},
+		{"connect postgres on db01", pg("db01", nil), "host=db01; host=10.0.0.7 port=5432"},
 		{"connect shop-db as marmot, database shop, call it shop", prepareInput{Source: "postgres", Host: "shop-db", Port: 5432, User: "marmot", Database: "shop", Name: "shop"},
-			"host=10.0.0.5 name=shop port=5433 query_database=shop user=marmot; host=shop-db name=shop query_database=shop user=marmot"},
+			"host=shop-db name=shop query_database=shop user=marmot; host=10.0.0.5 name=shop port=5433 query_database=shop user=marmot"},
 		{"snowflake at acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Account: "acme-eu.snowflakecomputing.com"}, "account=acme-eu"},
 		{"snowflake at https://acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "https://acme-eu.snowflakecomputing.com"}, "account=acme-eu"},
 		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Account: "https://github.com/acme/warehouse"}, "owner=acme"},
@@ -338,9 +337,28 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		// A password with a dot or of digits
 		{"connect postgres, user marmot, password Kestrel.77", pg("Kestrel.77", nil), "did not write"},
 		{"connect postgres on db.internal, password 54321", pg("db.internal", 54321), "host=db.internal"},
+		// What asks for encryption, and never what asks for less
+		{"postgres://marmot@db.internal/shop?sslmode=verify-full", pg("db.internal", nil), "host=db.internal ssl_mode=verify-full"},
+		{"postgres on db.internal, sslmode=require", pg("db.internal", nil), "host=db.internal ssl_mode=require"},
+		{"DB_HOST=db.internal\nDB_SSLMODE=verify-ca", pg("db.internal", nil), "host=db.internal ssl_mode=verify-ca"},
+		{"jdbc:postgresql://db.internal/shop?ssl=true", pg("db.internal", nil), "host=db.internal ssl_mode=require"},
+		{"postgres on db.internal over TLS", pg("db.internal", nil), "host=db.internal ssl_mode=require"},
+		{"postgres on db.internal without TLS", pg("db.internal", nil), "host=db.internal"},
+		{"postgres://db.internal/shop?sslmode=disable", pg("db.internal", nil), "host=db.internal"},
+		{"postgres://db.internal/shop?sslmode=prefer", pg("db.internal", nil), "host=db.internal"},
+		{"postgres://db.internal/shop and mysql://x.internal/a?tls=true", pg("db.internal", nil), "host=db.internal"},
+		{"mysql -h db.internal --ssl-mode=REQUIRED", prepareInput{Source: "mysql", Host: "db.internal"}, "host=db.internal tls=skip-verify"},
+		{"mysql://db.internal/shop?ssl-mode=VERIFY_IDENTITY", prepareInput{Source: "mysql", Host: "db.internal"}, "host=db.internal tls=true"},
+		{"mysql://db.internal/shop?tls=preferred", prepareInput{Source: "mysql", Host: "db.internal"}, "host=db.internal tls=preferred"},
+		{"mongodb://db.internal/shop?tls=true", prepareInput{Source: "mongodb", Host: "db.internal"}, "host=db.internal"},
+		{"metabase at bi.internal/mb", bi("http://bi.internal/mb"), "host=http://bi.internal/mb"},
+		{"metabase at bi.internal/mb over https", bi("http://bi.internal/mb"), "host=https://bi.internal/mb"},
+		{"metabase at bi.internal without https", bi("bi.internal"), "host=http://bi.internal:3000"},
+		{"elastic at es.internal/x", prepareInput{Source: "elastic", Host: "http://es.internal/x"}, "addresses=https://es.internal/x"},
+		{"elastic at http://es.internal/x", prepareInput{Source: "elastic", Host: "http://es.internal/x"}, "addresses=http://es.internal/x"},
 		// What Marmot found
 		{"connect our postgres", pg("", nil), "host=10.0.0.5 port=5433; host=10.0.0.7 port=5432"},
-		{"connect the postgres on 10.0.0.5", pg("10.0.0.5", nil), "host=10.0.0.5 port=5433; host=10.0.0.5"},
+		{"connect the postgres on 10.0.0.5", pg("10.0.0.5", nil), "host=10.0.0.5; host=10.0.0.5 port=5433"},
 		{"connect the shop database", pg("shop-db", nil), "host=10.0.0.5 port=5433"},
 		{"snowflake at acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "acme-eu.snowflakecomputing.com", Account: "acme-eu"}, "account=acme-eu"},
 		{"read github.com/acme", prepareInput{Source: "github", Host: "github.com/acme"}, "owner=acme"},
@@ -387,14 +405,16 @@ func TestPrepareSaysWhatThePageHas(t *testing.T) {
 		{"metabase at bi.internal", map[string]any{"source": "metabase", "host": "bi.internal"}, "Add Metabase at http://bi.internal:3000", `with host "http://bi.internal:3000" filled in`},
 		{"clickhouse at https://ch.internal:8443/play", map[string]any{"source": "clickhouse", "host": "https://ch.internal:8443/play"}, "Add ClickHouse at ch.internal:8443", `with host "ch.internal", port "8443" filled in`},
 		{"postgres on db.internal:5439", map[string]any{"source": "postgres", "host": "db.internal", "port": 5432}, "Add PostgreSQL at db.internal:5439", `with host "db.internal", port "5439" filled in`},
-		{"postgres on db.internal", map[string]any{"source": "postgres", "host": "db.internal", "user": "admin"}, "Add PostgreSQL at db.internal", `with host "db.internal" filled in. Nothing else of what you gave`},
+		{"postgres on db.internal", map[string]any{"source": "postgres", "host": "db.internal", "user": "admin"}, "Add PostgreSQL at db.internal", `with host "db.internal" filled in`},
 		{"connect postgres", map[string]any{"source": "postgres"}, "Add PostgreSQL", "with nothing filled in"},
 		// Each plugin has its own names for its settings, and a button says no address that the page doesn't have
 		{"elastic at es.internal:9200, user marmot", map[string]any{"source": "elastic", "host": "es.internal", "port": 9200, "user": "marmot"}, "Add Elasticsearch at es.internal:9200", `with addresses "https://es.internal:9200", username "marmot" filled in`},
 		{"elastic at http://es.internal:9200", map[string]any{"source": "elastic", "host": "es.internal"}, "Add Elasticsearch at http://es.internal:9200", `with addresses "http://es.internal:9200" filled in`},
 		{"cassandra on c1.internal", map[string]any{"source": "cassandra", "host": "c1.internal"}, "Add Apache Cassandra at c1.internal", `with hosts "c1.internal" filled in`},
 		{"temporal at t.internal:7233", map[string]any{"source": "temporal", "host": "t.internal:7233"}, "Add Temporal at t.internal:7233", `with host_port "t.internal:7233" filled in`},
-		{"neo4j on graph.internal, user marmot", map[string]any{"source": "neo4j", "host": "graph.internal", "user": "marmot"}, "Add Neo4j", `with username "marmot" filled in. Nothing else of what you gave is on the page`},
+		{"neo4j on graph.internal, user marmot", map[string]any{"source": "neo4j", "host": "graph.internal", "user": "marmot"}, "Add Neo4j", `with username "marmot" filled in`},
+		{"kafka at k.internal:9093 with TLS", map[string]any{"source": "kafka", "host": "k.internal:9093"}, "Add Apache Kafka at k.internal:9093", "the page has no setting for that filled in"},
+		{"postgres on db.internal, sslmode=verify-full", map[string]any{"source": "postgres", "host": "db.internal"}, "Add PostgreSQL at db.internal", `with host "db.internal", ssl_mode "verify-full" filled in`},
 	} {
 		h := newHarness(t, PlanLimits{}, calls(call("1", toolPrepare, tc.input)), answer("Here."), answer("Here."))
 		h.svc.WithSources(coreSources(t))

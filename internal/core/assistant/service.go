@@ -2052,7 +2052,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if err := json.Unmarshal(call.Input, &in); err != nil {
 			return fail("input is not a JSON object")
 		}
-		return toolResult(call, s.offerSources(ctx, saveCtx, convID, tr, in, rows, sink), false, byMarmot), nil
+		return toolResult(call, s.offerSources(ctx, saveCtx, convID, nonce, tr, in, rows, sink), false, byMarmot), nil
 
 	case call.Name == toolDiscover:
 		var in discoverInput
