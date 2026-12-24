@@ -1161,8 +1161,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
                FROM (
                    SELECT tag, COUNT(*) as count 
                    FROM filtered_results,
-                   unnest(tags) as tag
-                   WHERE array_length(tags, 1) > 0
+                   LATERAL (SELECT DISTINCT t AS tag FROM unnest(tags) t WHERE t <> '') once
                    GROUP BY tag
                ) tag_counts
            ) as tags

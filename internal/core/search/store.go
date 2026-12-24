@@ -690,7 +690,7 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 		UNION ALL
 		SELECT 'provider', p, COUNT(*), '', '' FROM matches, unnest(providers) p WHERE type = 'asset' GROUP BY p
 		UNION ALL
-		SELECT 'tag', t, COUNT(*), '', '' FROM matches, unnest(tags) t GROUP BY t
+		SELECT 'tag', t, COUNT(*), '', '' FROM matches, LATERAL (SELECT DISTINCT tag FROM unnest(tags) tag WHERE tag <> '') once(t) GROUP BY t
 		UNION ALL
 		SELECT 'owner', o.owner_id, COUNT(*), o.owner_kind, MAX(o.owner_name)
 		FROM matches JOIN (%s) o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id
@@ -844,6 +844,7 @@ func (r *PostgresRepository) computeArrayFacets(ctx context.Context, baseWhere s
 			%s
 			AND tags IS NOT NULL AND array_length(tags, 1) > 0
 		) sub
+		WHERE t <> ''
 		GROUP BY t
 		ORDER BY cnt DESC
 		LIMIT %d
@@ -1117,7 +1118,7 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 	rows, err := r.db.Query(ctx, `
 		SELECT dimension, key, count
 		FROM summary_counts
-		WHERE count > 0
+		WHERE count > 0 AND NOT (dimension = 'tag' AND key = '')
 		ORDER BY
 			CASE dimension
 				WHEN 'entity_type' THEN 1

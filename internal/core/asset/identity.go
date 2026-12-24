@@ -514,9 +514,14 @@ func (r *PostgresRepository) DropContributedFields(ctx context.Context, assetID 
 	return nil
 }
 
-// TouchContribution marks a writer as having seen an asset again without changing what it said, so a run that found nothing new still shows when it last saw the asset.
+// TouchContribution marks a writer as having seen an asset again without changing what it said, so a run that found nothing new still shows when it last saw the asset. A tag that an earlier release stored twice or empty is left out, and nothing that a person changed comes back.
 func (r *PostgresRepository) TouchContribution(ctx context.Context, assetID, writer string) (bool, error) {
-	tag, err := r.db.Exec(ctx, `UPDATE asset_contributions SET last_seen_at = NOW() WHERE asset_id = $1 AND writer = $2`, assetID, writer)
+	tag, err := r.db.Exec(ctx, `
+		WITH mended AS (
+			UPDATE assets SET tags = ARRAY(SELECT t FROM unnest(tags) WITH ORDINALITY u(t, i) WHERE t <> '' GROUP BY t ORDER BY min(i))
+			WHERE id = $1 AND cardinality(tags) <> (SELECT count(DISTINCT t) FROM unnest(tags) t WHERE t <> '')
+		)
+		UPDATE asset_contributions SET last_seen_at = NOW() WHERE asset_id = $1 AND writer = $2`, assetID, writer)
 	if err != nil {
 		return false, fmt.Errorf("touching contribution: %w", err)
 	}

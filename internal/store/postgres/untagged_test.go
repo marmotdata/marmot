@@ -110,6 +110,32 @@ func TestAnEmptyOrRepeatedTagIsLeftOut(t *testing.T) {
 	requireFound(t, pool, map[string]string{"walrus": "Churn", "okapi": "Growth", "pangolin": "Sales", "narwhal": "Retention"})
 }
 
+// What an earlier release stored stays until it is saved again, and the filters offer no nameless tag for it. Those of a search count its entry once; those of a whole list are counted as tags are stored, which the next save or run mends.
+func TestFiltersLeaveOutEmptyAndRepeatedTags(t *testing.T) {
+	pool := pgtest.TempDB(t)
+	ctx := t.Context()
+	exec(t, pool, `INSERT INTO assets (id, name, mrn, type, providers, tags, created_by) VALUES ('1', 'pangolin', 'mrn://asset/table/pg/pangolin', 'Table', '{pg}', '{daily,"",daily}', 'test')`)
+	exec(t, pool, `INSERT INTO data_products (name, tags) VALUES ('Sales', '{daily,"",daily}')`)
+
+	products, err := dataproduct.NewService(dataproduct.NewPostgresRepository(pool, untaggedMetrics{})).GetFacets(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []dataproduct.TagFacet{{Tag: "daily", Count: 1}}, products.Tags)
+	_, _, assets, err := asset.NewService(asset.NewPostgresRepository(pool, untaggedMetrics{})).Search(ctx, asset.SearchFilter{Query: "pangolin", Limit: 5}, true)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"daily": 1}, assets.Tags)
+	searches := search.NewService(search.NewPostgresRepository(pool, untaggedMetrics{}))
+	found, err := searches.Search(ctx, search.Filter{Query: "pangolin", Limit: 5})
+	require.NoError(t, err)
+	assert.Equal(t, []search.FacetValue{{Value: "daily", Count: 1}}, found.Facets.Tags)
+	for _, all := range []search.Filter{{Limit: 5}, {AssetTypes: []string{"Table"}, Limit: 5}} {
+		listed, err := searches.Search(ctx, all)
+		require.NoError(t, err)
+		if assert.Len(t, listed.Facets.Tags, 1) {
+			assert.Equal(t, "daily", listed.Facets.Tags[0].Value)
+		}
+	}
+}
+
 func TestWhatWasSavedWithoutTagsBeforeIsFoundByItsText(t *testing.T) {
 	pool := pgtest.TempDB(t)
 	for _, m := range migrateTo(t, pool, 0) {

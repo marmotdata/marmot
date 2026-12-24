@@ -350,8 +350,9 @@ func buildSearchQuery(filter search.Filter, text func(string) clause) map[string
 		},
 		"tags": map[string]interface{}{
 			"terms": map[string]interface{}{
-				"field": "tags",
-				"size":  50,
+				"field":   "tags",
+				"size":    50,
+				"exclude": []string{""},
 			},
 		},
 	}

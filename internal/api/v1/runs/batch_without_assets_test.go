@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -30,6 +32,7 @@ const (
 
 type batchEnv struct {
 	handler *Handler
+	pool    *pgxpool.Pool
 	runs    runs.Service
 	assets  asset.Service
 }
@@ -40,7 +43,7 @@ func newBatchEnv(t *testing.T) batchEnv {
 	assets := asset.NewService(asset.NewPostgresRepository(pool, quietRecorder{}))
 	lineageService := lineage.NewService(lineage.NewPostgresRepository(pool), assets)
 	svc := runs.NewService(runs.NewPostgresRepository(pool), assets, lineageService, nil, nil, quietRecorder{})
-	return batchEnv{handler: &Handler{runService: svc}, runs: svc, assets: assets}
+	return batchEnv{handler: &Handler{runService: svc}, pool: pool, runs: svc, assets: assets}
 }
 
 // post starts a run of pipeline and sends body, with the run's names filled in, to the batch handler.
@@ -219,5 +222,24 @@ func TestBatchCreate_StoresATagOnceAndNoEmptyOne(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, found[ordersMRN])
 		assert.ElementsMatch(t, []string{"daily", "finance"}, found[ordersMRN].Tags)
+	}
+}
+
+func TestBatchCreate_MendsTagsStoredTwice(t *testing.T) {
+	e := newBatchEnv(t)
+	for range 2 {
+		code, _ := e.post(t, "warehouse", `{"assets":[{"name":"orders","type":"Table","providers":["PostgreSQL"],"tags":["daily","","finance"]}]}`)
+		require.Equal(t, http.StatusOK, code)
+		found, err := e.assets.GetByMRNs(t.Context(), []string{ordersMRN})
+		require.NoError(t, err)
+		if slices.Contains(found[ordersMRN].Tags, "finance") {
+			_, err = e.assets.RemoveTag(t.Context(), found[ordersMRN].ID, "finance")
+			require.NoError(t, err)
+			// As a release that kept empty and repeated tags left it
+			_, err = e.pool.Exec(t.Context(), `UPDATE assets SET tags = '{mine,"",daily,mine}'`)
+			require.NoError(t, err)
+			continue
+		}
+		assert.Equal(t, []string{"mine", "daily"}, found[ordersMRN].Tags, "what a person took off stays off")
 	}
 }
