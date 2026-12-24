@@ -272,23 +272,30 @@ func referencesUserVariable(code string) bool {
 	return false
 }
 
+// lineComment reports whether the rest of a statement begins with a comment that ends with its line. Two minus signs do so only before a blank, a control character or the end; anywhere else they are two minus signs.
+func lineComment(rest string) bool {
+	if strings.HasPrefix(rest, "#") {
+		return true
+	}
+	return strings.HasPrefix(rest, "--") && (len(rest) == 2 || rest[2] <= ' ' || rest[2] == 0x7f)
+}
+
+// codeComment reports whether the rest of a statement begins with a comment that MySQL or MariaDB runs as part of the statement.
+func codeComment(rest string) bool {
+	return strings.HasPrefix(rest, "/*!") || strings.HasPrefix(rest, "/*M!")
+}
+
 // stripLiteralsAndComments blanks out every string literal, quoted
 // identifier and comment in a statement, keeping the surrounding structure
 // so a keyword or punctuation check never trips on what is inside one of
 // them. ok is false when a literal or comment is left open, and the
-// statement is then treated as unsafe rather than guessed at.
+// statement is then treated as unsafe rather than guessed at. It is false too
+// for a comment that MariaDB runs.
 func stripLiteralsAndComments(statement string) (code string, ok bool) {
 	var b strings.Builder
 	for i := 0; i < len(statement); i++ {
 		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return "", false
-			}
-			i += end
-			b.WriteByte('\n')
-		case statement[i] == '#':
+		case lineComment(statement[i:]):
 			end := strings.IndexByte(statement[i:], '\n')
 			if end < 0 {
 				return "", false
@@ -297,7 +304,7 @@ func stripLiteralsAndComments(statement string) (code string, ok bool) {
 			b.WriteByte('\n')
 		case strings.HasPrefix(statement[i:], "/*"):
 			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
+			if end < 0 || codeComment(statement[i:]) {
 				return "", false
 			}
 			i += end + 3

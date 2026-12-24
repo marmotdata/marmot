@@ -392,3 +392,17 @@ func TestLimitAtServerKeepsAStricterLimit(t *testing.T) {
 	limitAtServer(ctx, tx)
 	assert.InDelta(t, 31, limit(), 2, "no limit becomes the time the call has left and a second")
 }
+
+func TestClassifyReadTakesCommentsAsMariaDBDoes(t *testing.T) {
+	for _, statement := range []string{
+		"SELECT 1--1, @a := 5\nFROM orders", "SELECT 1--1 FROM orders FOR UPDATE\n", "SELECT 1--1 INTO OUTFILE '/tmp/x'\n",
+		"SELECT 1 /*! , @a := 5 */", "SELECT 1 /*M! , @a := 5 */", "SELECT id FROM orders /*!50000 LOCK IN SHARE MODE */", "/*! SELECT */ 1",
+	} {
+		_, err := classifyRead(statement)
+		assert.Error(t, err, statement)
+	}
+	for _, statement := range []string{"SELECT 1--1 FROM orders", "SELECT id --\tFOR UPDATE\nFROM orders", "SELECT id --\nFROM orders", "SELECT '/*! @a */' FROM orders /* @a */"} {
+		_, err := classifyRead(statement)
+		assert.NoError(t, err, statement)
+	}
+}
