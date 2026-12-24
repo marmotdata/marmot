@@ -440,3 +440,25 @@ func TestMaskSensitiveFields_MasksSecretsInsideAListOfStructs(t *testing.T) {
 	assert.Equal(t, SensitiveMask, broker(masked, 0)["password"])
 	assert.Equal(t, "secret", broker(config, 0)["password"], "the source is left alone")
 }
+
+// Kafka reads tls: {} as off and its switch is on by default, so a stored password must not follow the change from one to the other.
+func TestRestoreMaskedFieldsFromSpec_AnEmptyGroupIsNotItsDefaults(t *testing.T) {
+	spec := []pluginsdk.ConfigField{
+		{Name: "password", Type: pluginsdk.FieldTypePassword, Sensitive: true},
+		{Name: "tls", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{
+			{Name: "enabled", Type: pluginsdk.FieldTypeBool, Default: true},
+			{Name: "ca_cert_path", Type: pluginsdk.FieldTypeString},
+		}},
+	}
+	restore := func(from, to map[string]interface{}) error {
+		return RestoreMaskedFieldsFromSpec(
+			map[string]interface{}{"password": SensitiveMask, "tls": to},
+			map[string]interface{}{"password": "stored", "tls": from}, spec)
+	}
+	on := map[string]interface{}{"enabled": true}
+	for _, off := range []map[string]interface{}{{}, {"ca_cert_path": ""}, {"enabled": false}} {
+		assert.Error(t, restore(on, off), "%v", off)
+	}
+	assert.NoError(t, restore(map[string]interface{}{}, map[string]interface{}{}))
+	assert.NoError(t, restore(map[string]interface{}{"ca_cert_path": "/ca"}, map[string]interface{}{"ca_cert_path": "/ca", "enabled": true}))
+}

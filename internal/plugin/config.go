@@ -338,6 +338,10 @@ func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 		value := settings[field.Name]
 		if field.Type == pluginsdk.FieldTypeObject && !field.IsArray && len(field.Fields) > 0 {
 			if nested, ok := value.(map[string]interface{}); ok {
+				// An empty group is left empty, since plugins differ in what it means: Kafka reads an empty tls as off, though its switch is on by default, and a stored password must not follow such a change
+				if pruneEmpty(nested); len(nested) == 0 {
+					continue
+				}
 				if err := fillDefaults(nested, field.Fields); err != nil {
 					return err
 				}
