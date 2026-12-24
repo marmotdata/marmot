@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
@@ -53,6 +54,15 @@ func NewClassifier(catalog Lookup) Classifier {
 
 type classifier struct {
 	catalog Lookup
+	// logged are the doubts already logged, since a conversation is judged again at each turn.
+	logged sync.Map
+}
+
+// logDoubt says once which word of a query Marmot could not place. The query itself can hold values, so it is left out.
+func (c *classifier) logDoubt(source string, d doubt) {
+	if _, before := c.logged.LoadOrStore([2]string{source, d.word}, true); !before {
+		log.Info().Str("source", source).Str("word", d.word).Bool("spelling", d.spelling).Msg("Could not tell which tables a query reads, so its result counts as sensitive")
+	}
 }
 
 func (c *classifier) Classify(ctx context.Context, o Origin) Held {
@@ -134,17 +144,18 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		named = append(named, t)
 	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
-	certain := namesAll(o.Statement, named, func(key string) (string, bool) { return c.setting(ctx, o.Source, key) })
+	unsure := doubtOf(o.Statement, named, func(key string) (string, bool) { return c.setting(ctx, o.Source, key) })
 	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, counted) {
 		for i := range counted {
 			counted[i].Tags = []string{"confidential"}
 		}
-		// A count alone gives no more than a number whatever it reads
-		if certain || onlyCounts(o.Statement, o.Columns, counted) {
+		// A count alone gives no more than a number whatever it reads. A group gives values, but to hold it back for the spelling of a name would get in the way of what people ask every day.
+		if unsure == nil || unsure.spelling || onlyCounts(o.Statement, o.Columns, counted) {
 			return held
 		}
 	}
-	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !certain {
+	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && unsure != nil {
+		c.logDoubt(o.Source, *unsure)
 		held = Held{Class: Sensitive, Why: "Ran a query" + on + " that may read a table Marmot could not check"}
 	}
 	for _, a := range tables {

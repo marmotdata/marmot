@@ -19,6 +19,19 @@ func wordSet(words string) map[string]bool {
 	return out
 }
 
+// datesNotInMySQL are functions on dates and times that other sources have.
+const datesNotInMySQL = `datepart datename datefromparts datetimefromparts datetime2fromparts datetimeoffsetfromparts smalldatetimefromparts timefromparts sysdatetime sysutcdatetime sysdatetimeoffset getutcdate eomonth datediff_big datetrunc switchoffset todatetimeoffset isdate
+	make_date make_time make_timestamp make_timestamptz make_interval justify_days justify_hours justify_interval isfinite clock_timestamp statement_timestamp transaction_timestamp
+	julianday unixepoch epoch epoch_ms isodow isoyear dayofweekiso weekiso months_between add_months next_day numtodsinterval numtoyminterval to_yminterval to_dsinterval
+	toyyyymm toyyyymmdd toyyyymmddhhmmss toyearweek toweek toisoweek toisoyear todayofweek todayofmonth todayofyear tohour tominute tosecond tounixtimestamp
+	tostartofhour tostartofminute tostartofsecond tostartoffiveminutes tostartoftenminutes tostartoffifteenminutes tostartofinterval tostartofisoyear tolastdayofmonth tolastdayofweek
+	totime todate32 todatetime64 now64 formatdatetime parsedatetime parsedatetimebesteffort timeslot addyears addquarters addmonths addweeks adddays addhours addminutes addseconds
+	subtractyears subtractquarters subtractmonths subtractweeks subtractdays subtracthours subtractminutes subtractseconds
+	current_datetime datetime_add datetime_sub datetime_diff timestamp_add timestamp_sub timestamp_diff time_add time_sub time_diff time_trunc date_from_unix_date unix_date unix_seconds unix_millis unix_micros
+	timestamp_seconds timestamp_millis timestamp_micros format_date format_datetime format_timestamp format_time parse_date parse_datetime parse_timestamp parse_time
+	convert_timezone try_to_date try_to_timestamp to_timestamp_ntz to_timestamp_ltz to_timestamp_tz date_from_parts timestamp_from_parts time_slice
+	to_unixtime to_unix_timestamp from_iso8601_date from_iso8601_timestamp to_iso8601 date_parse day_of_week day_of_month day_of_year week_of_year year_of_week`
+
 var (
 	// plainWords may stand in an expression or a clause, and no dialect reads a table after one.
 	plainWords = wordSet(`and or not is null like ilike between true false unknown case when then else end escape collate similar to regexp rlike distinct all any some at time zone
@@ -40,12 +53,14 @@ var (
 		cast try_cast safe_cast convert to_char to_date to_number to_timestamp now date time timestamp datetime year quarter month week day hour minute second dayofweek extract date_part date_trunc
 		datetime_trunc timestamp_trunc date_add date_sub date_diff datediff dateadd timestampdiff timestampadd last_day age unix_timestamp from_unixtime date_format strftime curdate getdate current_date
 		today yesterday todate todatetime toyear tomonth toquarter tomonday tostartofday tostartofweek tostartofmonth tostartofquarter tostartofyear countif sumif avgif uniq uniqexact
-		contains instr regexp_contains regexp_like positioncaseinsensitive`)
+		contains instr regexp_contains regexp_like positioncaseinsensitive
+		utc_timestamp utc_date utc_time weekday dayname monthname dayofmonth dayofyear makedate maketime weekofyear yearweek to_days from_days to_seconds time_to_sec sec_to_time timediff str_to_date time_format
+		adddate subdate addtime subtime period_add period_diff microsecond convert_tz curtime sysdate format ` + datesNotInMySQL)
 	// notInMySQL are those MySQL has not got, where they are functions somebody made.
 	notInMySQL = wordSet(`median mode percentile_cont percentile_disc approx_count_distinct array_agg string_agg listagg bool_and bool_or every corr nvl iif trunc initcap len btrim strpos split_part
 		try_cast safe_cast to_char to_date to_number to_timestamp date_part date_trunc datetime_trunc timestamp_trunc date_diff dateadd age strftime getdate
 		today yesterday todate todatetime toyear tomonth toquarter tomonday tostartofday tostartofweek tostartofmonth tostartofquarter tostartofyear countif sumif avgif uniq uniqexact
-		contains regexp_contains positioncaseinsensitive`)
+		contains regexp_contains positioncaseinsensitive ` + datesNotInMySQL)
 	// fromInside are those with FROM between their arguments, as in extract(year from placed).
 	fromInside = wordSet("extract trim substring")
 )
@@ -67,16 +82,31 @@ type nameReader struct {
 	mysql   bool
 	// dotted is set where a name in backquotes can hold a dot.
 	dotted bool
+	// misspelt is a name written in a way that could mean another table.
+	misspelt string
 	// setting is what the source is set up with under a key, such as its database.
 	setting func(key string) (value string, known bool)
 }
 
 // namesAll reports whether it is certain that a statement reads no table but those given, by their MRNs and names. setting answers what its source is set up with.
 func namesAll(statement string, tables []Asset, setting func(key string) (string, bool)) bool {
+	return doubtOf(statement, tables, setting) == nil
+}
+
+// doubt is why it is not certain which tables a statement reads.
+type doubt struct {
+	// word is what Marmot could not place, or empty where that is no plain word. Text between quotes is left out, as it can be a value.
+	word string
+	// spelling is set when only the way a name is written leaves it open which table it means.
+	spelling bool
+}
+
+// doubtOf is namesAll with the reason, or nil when it is certain.
+func doubtOf(statement string, tables []Asset, setting func(key string) (string, bool)) *doubt {
 	statement, plain := withoutComments(statement)
 	toks, raw, ok := strictTokens(statement)
 	if !plain || !ok {
-		return false
+		return &doubt{}
 	}
 	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]string{}, raw: raw, written: map[*Asset]string{}, setting: setting}
 	for _, t := range tables {
@@ -90,10 +120,15 @@ func namesAll(statement string, tables []Asset, setting func(key string) (string
 		r.dotted = r.mysql || r.dotted || provider == "clickhouse" || provider == "sqlite"
 	}
 	if r.take("with") && !r.with() || !r.query() {
-		return false
+		return &doubt{word: r.word(r.pos)}
 	}
-	r.take(";")
-	return r.done()
+	if r.take(";"); !r.done() {
+		return &doubt{word: r.word(r.pos)}
+	}
+	if r.misspelt != "" {
+		return &doubt{word: r.misspelt, spelling: true}
+	}
+	return nil
 }
 
 // withoutComments takes out the comments from two dashes and a space to the end of the line, the only ones every dialect reads alike. It reports false when it cannot tell where a string ends.
@@ -292,21 +327,25 @@ func (r *nameReader) table() bool {
 	}
 	// In another case it is the same name to some dialects and a table to others
 	if cte != "" && cte != raw {
-		return false
+		r.misspelt = path[0]
 	}
 	if cte == "" {
 		var found *Asset
 		for i := range r.assets {
 			if namedBy(r.assets[i], path) {
 				if found != nil {
-					return false
+					r.misspelt = path[len(path)-1]
 				}
 				found = &r.assets[i]
 			}
 		}
-		// Written in two ways it may be two tables, one of which the plan left out
-		if found == nil || r.written[found] != "" && r.written[found] != raw || !r.filledIn(found.MRN, len(path)) || !r.sameCase(found, raw) {
+		if found == nil {
+			r.pos--
 			return false
+		}
+		// Written in two ways it may be two tables, one of which the plan left out
+		if r.written[found] != "" && r.written[found] != raw || !r.filledIn(found.MRN, len(path)) || !r.sameCase(found, raw) {
+			r.misspelt = path[len(path)-1]
 		}
 		r.written[found] = raw
 	}
@@ -328,8 +367,12 @@ func (r *nameReader) filledIn(id string, written int) bool {
 		filled = []string{path[0], "public"}
 	case "duckdb":
 		filled = []string{path[0], "main"}
-	case "sqlite":
-		filled = []string{path[0]}
+	case "sqlite", "oracle":
+		// The file, or the service of the connection
+		filled = path[:1]
+	case "spanner":
+		// The project, instance and database of the connection, which a statement cannot name
+		filled = path[:min(3, len(path)-1)]
 	case "sql-server":
 		filled = []string{cmp.Or(set("query_database"), set("database")), "dbo"}
 	case "mysql":
@@ -354,19 +397,25 @@ func (r *nameReader) filledIn(id string, written int) bool {
 	return true
 }
 
+// tellApart are the families of SQL Server's collations that tell some capitals apart although their names say they do not: Turkish has two letters for i, and Danish reads aa as one letter but not aA. Found by comparing all names of three ASCII characters on SQL Server 2022.
+var tellApart = strings.Fields("albanian_100_ azeri_ bosnian_latin_ breton_ corsican_ croatian_ czech_ danish_ hungarian_100_ hungarian_ci_ hungarian_cp1250_ latin1_general_cp1254_ maori_ mapudungan_ serbian_ slovak_ traditional_spanish_ turkish_ uighur_ upper_sorbian_ vietnamese_ welsh_")
+
 // sameCase reports whether a table's path is written as its source has it, where Orders and orders are two tables. An MRN has only small letters, so what the catalogue says of the table tells.
 func (r *nameReader) sameCase(t *Asset, raw string) bool {
 	// fold is what the source makes of a name without quotes
 	fold := func(s string) string { return s }
 	// schema is the one filled in where a statement leaves it out
-	anyCase, schema := false, ""
+	anyCase, anyDatabase, schema := false, false, ""
 	switch providerOf(t.MRN) {
-	case "mysql", "mariadb", "clickhouse", "bigquery":
+	case "mysql", "mariadb":
+		// One is as the source is set up and one as the server keeps it, and only a server that ignores capitals finds it by both
+		anyDatabase = strings.EqualFold(t.Database, t.Schema) && t.Database != t.Schema
+		anyCase = anyDatabase
+	case "clickhouse", "bigquery":
 	case "sql-server":
 		schema = "dbo"
-		// Others may tell capitals apart all the same: Turkish has two letters for i and Danish reads aa as one, but not aA
-		c := strings.ToUpper(t.Collation)
-		anyCase = strings.Contains(c, "_CI_") && (strings.HasPrefix(c, "LATIN1_GENERAL_") || strings.HasPrefix(c, "SQL_LATIN1_GENERAL_CP1_"))
+		c := strings.TrimPrefix(strings.ToLower(t.Collation), "sql_")
+		anyCase = strings.Contains(c, "_ci_") && !slices.ContainsFunc(tellApart, func(family string) bool { return strings.HasPrefix(c, family) })
 	case "cockroachdb", "risingwave":
 		schema, fold = "public", strings.ToLower
 	case "snowflake":
@@ -425,7 +474,7 @@ func (r *nameReader) sameCase(t *Asset, raw string) bool {
 			plain = fold(plain)
 		}
 		// A database's collation says nothing of its own name, which the server's decides
-		if plain != own[above+i] && (!anyCase || above+i == 0 || !strings.EqualFold(plain, own[above+i])) {
+		if plain != own[above+i] && (!anyCase || above+i == 0 && !anyDatabase || !strings.EqualFold(plain, own[above+i])) {
 			return false
 		}
 	}
