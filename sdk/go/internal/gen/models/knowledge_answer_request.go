@@ -17,7 +17,7 @@ type KnowledgeAnswerRequest struct {
 	// Keep is true to keep the fact and false to turn it down.
 	Keep bool `json:"keep,omitempty"`
 
-	// Note says why, for the person's own record and whoever decides.
+	// Note says why it is turned down.
 	Note string `json:"note,omitempty"`
 }
 

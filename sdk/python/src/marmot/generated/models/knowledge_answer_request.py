@@ -29,9 +29,7 @@ class KnowledgeAnswerRequest(BaseModel):
     keep: StrictBool | None = Field(
         default=None, description="Keep is true to keep the fact and false to turn it down."
     )
-    note: StrictStr | None = Field(
-        default=None, description="Note says why, for the person's own record and whoever decides."
-    )
+    note: StrictStr | None = Field(default=None, description="Note says why it is turned down.")
     __properties: ClassVar[list[str]] = ["keep", "note"]
 
     model_config = ConfigDict(
