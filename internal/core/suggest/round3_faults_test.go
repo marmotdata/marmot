@@ -1,11 +1,15 @@
 package suggest
 
 import (
+	"context"
+	"net"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
 // Two tasks of one Swarm service answer at one address, so there is one thing to connect.
@@ -80,4 +84,77 @@ func TestNumberedDatabasesOfOneProjectAreOneOffer(t *testing.T) {
 	assert.ElementsMatch(t, []string{"mongodb localhost:27017", "mongodb localhost:27020", "mongodb localhost:27021"}, e.list())
 	e.connect("chat", "mongodb", map[string]any{"host": "localhost", "port": 27018})
 	assert.ElementsMatch(t, []string{"mongodb localhost:27020", "mongodb localhost:27021"}, e.list())
+}
+
+// The database says itself in which container it is, and nothing is called after Marmot.
+func TestMarmotsOwnDatabaseIsKnownByWhereItAnswers(t *testing.T) {
+	db := func(name, published, own string) runs.CreateAssetInput {
+		return ran(name, "postgres:17", map[string]any{"ports": []any{published + ":5432/tcp"}, "networks": []any{"apps"}, "addresses": []any{own}})
+	}
+	for _, tc := range []struct {
+		what, endpoint, configured string
+		want                       []string
+	}{
+		{"on this machine, through a name only the network knows", "tcp://docker-proxy:2375", "store-alias:5432", []string{"postgresql host.docker.internal:5433"}},
+		{"on another machine, given by address", "tcp://docker01.corp.example:2376", "10.1.0.4:5432", []string{"postgresql docker01.corp.example:5433"}},
+		{"on this machine, while the pipeline reads another that gave the same address", "tcp://docker01.corp.example:2376", "store-alias:5432", []string{"postgresql docker01.corp.example:5432", "postgresql docker01.corp.example:5433"}},
+	} {
+		t.Run(tc.what, func(t *testing.T) {
+			e := newEnv(t)
+			e.suggest.here = Here{Databases: []string{tc.configured}, Contained: true, Database: "catalogue"}
+			e.suggest.answers = func(context.Context) (address, error) { return address{"172.18.0.2", 5432}, nil }
+			found := []runs.CreateAssetInput{db("store", "5432", "172.18.0.2"), db("shop", "5433", "172.18.0.3")}
+			if tc.endpoint == "tcp://docker-proxy:2375" {
+				found = append(found, ran("docker-proxy", "tecnativa/docker-socket-proxy", map[string]any{"networks": []any{"apps"}}))
+			}
+			runOnce(t, e, e.dockerAt("containers", tc.endpoint), found)
+			assert.ElementsMatch(t, tc.want, e.list())
+		})
+	}
+}
+
+func TestADatabaseSaysWhereItAnswers(t *testing.T) {
+	at, err := whereItAnswers(t.Context(), pgtest.TempDB(t))
+	require.NoError(t, err)
+	assert.NotNil(t, net.ParseIP(at.host))
+	assert.Equal(t, 5432, at.port)
+}
+
+// Where the address settles nothing, a PostgreSQL that goes by the name of Marmot's database is not offered, and other sources and names are.
+func TestAPostgresCalledLikeMarmotsDatabaseIsNotOffered(t *testing.T) {
+	e := newEnv(t)
+	e.suggest.here = Here{Databases: []string{"10.1.0.4:6432"}, Database: "catalogue"}
+	runOnce(t, e, e.dockerAt("containers", "tcp://docker01.corp.example:2376"), []runs.CreateAssetInput{
+		ran("catalogue-db", "postgres:17", port("5432:5432/tcp")),
+		ran("marmot-pg", "postgres:17", port("5433:5432/tcp")),
+		ran("shop-db", "postgres:17", port("5434:5432/tcp")),
+		ran("catalogue-cache", "redis:8", port("6379:6379/tcp")),
+	})
+	assert.ElementsMatch(t, []string{"postgresql docker01.corp.example:5434", "redis docker01.corp.example:6379"}, e.list())
+	e.suggest.here.Database = "postgres"
+	assert.Contains(t, e.list(), "postgresql docker01.corp.example:5432")
+}
+
+func TestAnIgnoredSourceIsOfferedAgainOnceRestored(t *testing.T) {
+	e := newEnv(t)
+	runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), []runs.CreateAssetInput{ran("shop-db", "postgres:17", port("5432:5432/tcp"))})
+	offered, err := e.suggest.List(t.Context())
+	require.NoError(t, err)
+	require.Len(t, offered, 1)
+	require.NoError(t, e.suggest.Ignore(t.Context(), offered[0].ID, "user:7"))
+	require.Empty(t, e.list())
+	require.NoError(t, e.suggest.Restore(t.Context(), offered[0].ID))
+	assert.Equal(t, []string{"postgresql localhost:5432"}, e.list())
+	assert.ErrorIs(t, e.suggest.Restore(t.Context(), offered[0].ID), ErrNotFound)
+}
+
+// A source that was connected by its container's own address is connected.
+func TestAContainersOwnAddressIsThatContainer(t *testing.T) {
+	e := newEnv(t)
+	db := ran("shop-db", "postgres:17", port("5433:5432/tcp"))
+	db.Metadata["addresses"] = []any{"172.18.0.4"}
+	runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), []runs.CreateAssetInput{db})
+	require.Len(t, e.list(), 1)
+	e.connect("shop", "postgresql", map[string]any{"host": "172.18.0.4", "port": 5432})
+	assert.Empty(t, e.list())
 }

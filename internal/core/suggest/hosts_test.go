@@ -36,7 +36,9 @@ type hostCase struct {
 		Endpoint  string
 		Contained bool
 		DB        string
-		Connected []struct {
+		// Answers is what inet_server_addr() and inet_server_port() of Marmot's database say, and Name what the database is called.
+		Answers, Name string
+		Connected     []struct {
 			Plugin string
 			Config map[string]any
 		}
@@ -51,7 +53,9 @@ type hostCase struct {
 type hostContainer struct {
 	Name, Image, From, State, Project, Service string
 	Ports, Networks, Env                       []string
-	Labels                                     map[string]string
+	// Addresses are the container's own, one for each of its networks. Without them it gets some that are nobody else's.
+	Addresses []string
+	Labels    map[string]string
 }
 
 type imageFacts map[string]struct{ Env, Exposed []string }
@@ -66,7 +70,7 @@ func (f imageFacts) of(c hostContainer) (env, exposed []string) {
 }
 
 // inspected is a container as Docker's API answers for it, with values that must never be kept.
-func (f imageFacts) inspected(c hostContainer) map[string]any {
+func (f imageFacts) inspected(c hostContainer, number int) map[string]any {
 	names, exposed := f.of(c)
 	env := []string{}
 	for _, n := range slices.Concat(names, c.Env) {
@@ -95,11 +99,19 @@ func (f imageFacts) inspected(c hostContainer) map[string]any {
 		labels["com.docker.compose.project"], labels["com.docker.compose.service"] = c.Project, c.Service
 	}
 	networks, mode := map[string]any{}, "bridge"
-	for _, n := range c.Networks {
-		networks[n], mode = map[string]any{"IPAddress": "172.30.0.9"}, n
+	on := c.Networks
+	if len(on) == 0 {
+		on = []string{"bridge"}
 	}
-	if len(networks) == 0 {
-		networks["bridge"] = map[string]any{"IPAddress": "172.17.0.9"}
+	for i, n := range on {
+		ip := fmt.Sprintf("10.255.%d.%d", i, number+2)
+		if i < len(c.Addresses) {
+			ip = c.Addresses[i]
+		}
+		if n == "host" || n == "none" {
+			ip = ""
+		}
+		networks[n], mode = map[string]any{"IPAddress": ip}, n
 	}
 	state := c.State
 	if state == "" {
@@ -121,8 +133,8 @@ func fakeDocker(t *testing.T, h hostCase, facts imageFacts) string {
 	var list, images []any
 	byID, listed := map[string]any{}, map[string]bool{}
 	networks := map[string]bool{"bridge": true, "host": true, "none": true}
-	for _, c := range h.Containers {
-		full := facts.inspected(c)
+	for i, c := range h.Containers {
+		full := facts.inspected(c, i)
 		for _, n := range c.Networks {
 			networks[n] = true
 		}
@@ -287,7 +299,9 @@ func judgeHosts(t *testing.T, file string, count int) (wrong, missed []string) {
 	require.NoError(t, yaml.Unmarshal(data, &hosts))
 	require.Len(t, hosts, count)
 	facts := imageFacts{}
-	for _, known := range []string{"testdata/image_facts.json", "testdata/image_facts2.json", "testdata/image_facts3.json"} {
+	known, err := filepath.Glob("testdata/image_facts*.json")
+	require.NoError(t, err)
+	for _, known := range known {
 		data, err = os.ReadFile(known)
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(data, &facts))
@@ -301,7 +315,13 @@ func judgeHosts(t *testing.T, file string, count int) (wrong, missed []string) {
 		e := newEnv(t)
 		db := mustAddress(t, h.Marmot.DB)
 		// The hosts were written when the quick start came with a sample database of Marmot's own.
-		e.suggest = NewService(e.db, manifest, Here{Databases: []string{db.String(), "sample:5432"}, Contained: h.Marmot.Contained})
+		e.suggest = NewService(e.db, manifest, Here{Databases: []string{db.String(), "sample:5432"}, Contained: h.Marmot.Contained, Database: h.Marmot.Name})
+		e.suggest.answers = func(context.Context) (address, error) {
+			if h.Marmot.Answers == "" {
+				return address{}, nil
+			}
+			return mustAddress(t, h.Marmot.Answers), nil
+		}
 		docker := e.connect("containers", "docker", map[string]any{"host": h.Marmot.Endpoint})
 		for n, c := range h.Marmot.Connected {
 			e.connect(fmt.Sprintf("connected-%d", n), c.Plugin, c.Config)

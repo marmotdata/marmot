@@ -20,6 +20,7 @@ import (
 type Suggester interface {
 	List(ctx context.Context) ([]suggest.Suggestion, error)
 	Ignore(ctx context.Context, id, by string) error
+	Restore(ctx context.Context, id string) error
 }
 
 type Handler struct {
@@ -43,6 +44,7 @@ func (h *Handler) Routes() []common.Route {
 	return []common.Route{
 		{Path: "/api/v1/ingestion/suggestions", Method: http.MethodGet, Handler: h.list, Middleware: middleware},
 		{Path: "/api/v1/ingestion/suggestions/{id}", Method: http.MethodDelete, Handler: h.ignore, Middleware: middleware},
+		{Path: "/api/v1/ingestion/suggestions/{id}/restore", Method: http.MethodPost, Handler: h.restore, Middleware: middleware},
 	}
 }
 
@@ -106,6 +108,32 @@ func (h *Handler) ignore(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		log.Error().Err(err).Msg("Failed to ignore a suggested source")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to ignore the suggested source")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// @Summary Suggest an ignored source again
+// @Description Undoes ignoring a source, for everyone.
+// @Tags ingestion
+// @Param id path string true "ID of the suggestion"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 204
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID restoreSourceSuggestion
+// @Router /api/v1/ingestion/suggestions/{id}/restore [post]
+func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
+	err := h.suggester.Restore(r.Context(), r.PathValue("id"))
+	switch {
+	case errors.Is(err, suggest.ErrNotFound):
+		common.RespondError(w, http.StatusNotFound, "Suggestion not found")
+	case err != nil:
+		log.Error().Err(err).Msg("Failed to suggest an ignored source again")
+		common.RespondError(w, http.StatusInternalServerError, "Failed to suggest the ignored source again")
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

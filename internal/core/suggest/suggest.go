@@ -33,16 +33,29 @@ type Here struct {
 	Contained bool
 	// Names are the host name and addresses of the machine, as Marmot sees them.
 	Names []string
+	// Database is the name of Marmot's own database.
+	Database string
 }
 
 type Service struct {
-	db    *pgxpool.Pool
-	here  Here
-	known recogniser
+	db   *pgxpool.Pool
+	here Here
+	// answers is where Marmot's own database says that it answers.
+	answers func(context.Context) (address, error)
+	known   recogniser
 }
 
 func NewService(db *pgxpool.Pool, manifest *install.Manifest, here Here) *Service {
-	return &Service{db: db, here: here, known: recogniser{manifest: manifest, declarations: manifest.Declarations()}}
+	return &Service{db: db, here: here, answers: func(ctx context.Context) (address, error) { return whereItAnswers(ctx, db) }, known: recogniser{manifest: manifest, declarations: manifest.Declarations()}}
+}
+
+// whereItAnswers asks a database for the address and port its connection arrived at. In a container that is the container's own, whatever published port or name led there. Over a socket there is none.
+func whereItAnswers(ctx context.Context, db *pgxpool.Pool) (address, error) {
+	var at address
+	if err := db.QueryRow(ctx, `SELECT COALESCE(host(inet_server_addr()), ''), COALESCE(inet_server_port(), 0)`).Scan(&at.host, &at.port); err != nil {
+		return address{}, fmt.Errorf("asking Marmot's database where it answers: %w", err)
+	}
+	return at, nil
 }
 
 // ownerOfSchedule starts the owner of a run that Marmot itself made for a pipeline. What a run on someone's laptop saw is near that laptop and not near Marmot.
@@ -154,6 +167,7 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 			OS               string   `json:"os"`
 			Ports            []string `json:"ports"`
 			Networks         []string `json:"networks"`
+			Addresses        []string `json:"addresses"`
 			ComposeProject   string   `json:"compose_project"`
 			ComposeService   string   `json:"compose_service"`
 			EnvironmentNames []string `json:"environment_names"`
@@ -171,7 +185,7 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 		if m.State != "running" || slices.Contains(m.LabelNames, testLabel) || slices.Contains(m.EnvironmentNames, jobVariable) || jobProject.MatchString(m.ComposeProject) {
 			continue
 		}
-		out = append(out, clue{asset: asset, container: container{Name: name, Host: m.Host, Image: m.Image, Project: m.ComposeProject, Service: m.ComposeService, Environment: m.EnvironmentNames, Ports: m.Ports, Networks: m.Networks}})
+		out = append(out, clue{asset: asset, container: container{Name: name, Host: m.Host, Image: m.Image, Project: m.ComposeProject, Service: m.ComposeService, Environment: m.EnvironmentNames, Ports: m.Ports, Networks: m.Networks, Addresses: m.Addresses}})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading containers: %w", err)
@@ -184,7 +198,7 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 
 // List returns what to offer now, best first. It checks no rights and names containers and hosts, so the caller makes sure that the person may connect a source (ingestion:manage) and see assets (assets:view).
 func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
-	in := input{ignored: map[string]bool{}, contained: s.here.Contained, names: s.here.Names}
+	in := input{ignored: map[string]bool{}, contained: s.here.Contained, names: s.here.Names, database: s.here.Database}
 	for _, own := range s.here.Databases {
 		host, port, err := net.SplitHostPort(own)
 		if n, bad := strconv.Atoi(port); err == nil && bad == nil {
@@ -217,6 +231,9 @@ func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 	}
 	if len(in.seen) == 0 {
 		return []Suggestion{}, nil
+	}
+	if in.answers, err = s.answers(ctx); err != nil {
+		return nil, err
 	}
 	if in.pipelines, err = s.pipelines(ctx); err != nil {
 		return nil, err
@@ -280,6 +297,26 @@ func (s *Service) Ignore(ctx context.Context, id, by string) error {
 	thing := container{Name: seen.Name, Host: seen.Host}.thing()
 	if _, err := s.db.Exec(ctx, `INSERT INTO source_clues (kind, thing, facts) VALUES ('ignored', $1, $2) ON CONFLICT DO NOTHING`, thing, facts); err != nil {
 		return fmt.Errorf("ignoring a suggestion: %w", err)
+	}
+	return nil
+}
+
+// Restore offers an ignored thing again.
+func (s *Service) Restore(ctx context.Context, id string) error {
+	rows, err := s.db.Query(ctx, `SELECT thing FROM source_clues WHERE kind = 'ignored'`)
+	if err != nil {
+		return fmt.Errorf("reading what is ignored: %w", err)
+	}
+	things, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("reading what is ignored: %w", err)
+	}
+	at := slices.IndexFunc(things, func(thing string) bool { return idOf(thing) == id })
+	if at < 0 {
+		return ErrNotFound
+	}
+	if _, err := s.db.Exec(ctx, `DELETE FROM source_clues WHERE kind = 'ignored' AND thing = $1`, things[at]); err != nil {
+		return fmt.Errorf("offering an ignored source again: %w", err)
 	}
 	return nil
 }

@@ -46,6 +46,8 @@ func newEnv(t *testing.T) *env {
 		schedules: runs.NewScheduleService(runs.NewSchedulePostgresRepository(db)),
 		suggest:   NewService(db, manifest, Here{}),
 	}
+	// The server these tests run on is no part of the hosts they make up.
+	e.suggest.answers = func(context.Context) (address, error) { return address{}, nil }
 	e.runs.SetFinishObserver(e.suggest)
 	return e
 }

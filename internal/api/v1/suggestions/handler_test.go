@@ -17,8 +17,16 @@ import (
 )
 
 type fake struct {
-	ignored string
-	err     error
+	ignored, restored string
+	err               error
+}
+
+func (f *fake) Restore(_ context.Context, id string) error {
+	if f.err == nil && id != "one" {
+		return suggest.ErrNotFound
+	}
+	f.restored = id
+	return f.err
 }
 
 func (f *fake) List(context.Context) ([]suggest.Suggestion, error) {
@@ -69,6 +77,10 @@ func TestOnlyWhoMayConnectAndSeeAssetsIsTold(t *testing.T) {
 		rec = call(t, f, tc.perms, http.MethodDelete, "/api/v1/ingestion/suggestions/one")
 		assert.Equal(t, tc.want == http.StatusOK, rec.Code == http.StatusNoContent, tc.perms)
 		assert.Equal(t, tc.want == http.StatusOK, f.ignored == "one", tc.perms)
+
+		rec = call(t, f, tc.perms, http.MethodPost, "/api/v1/ingestion/suggestions/one/restore")
+		assert.Equal(t, tc.want == http.StatusOK, rec.Code == http.StatusNoContent, tc.perms)
+		assert.Equal(t, tc.want == http.StatusOK, f.restored == "one", tc.perms)
 	}
 }
 
@@ -77,14 +89,18 @@ func TestListIsCutAndCounted(t *testing.T) {
 	rec := call(t, &fake{}, allowed, http.MethodGet, "/api/v1/ingestion/suggestions?limit=1")
 	assert.JSONEq(t, `{"suggestions":[{"id":"one","plugin_id":"postgresql","name":"","address":"","config":null,"seen":{"kind":"","name":"shop-db","host":""}}],"total":2}`, rec.Body.String())
 	assert.Equal(t, http.StatusNotFound, call(t, &fake{}, allowed, http.MethodDelete, "/api/v1/ingestion/suggestions/three").Code)
+	assert.Equal(t, http.StatusNotFound, call(t, &fake{}, allowed, http.MethodPost, "/api/v1/ingestion/suggestions/three/restore").Code)
 }
 
 func TestErrorsSayNothingOfTheDatabase(t *testing.T) {
 	f := &fake{err: errors.New("dial tcp 192.0.2.1:5432")}
-	for _, method := range []string{http.MethodGet, http.MethodDelete} {
+	for _, method := range []string{http.MethodGet, http.MethodDelete, http.MethodPost} {
 		path := "/api/v1/ingestion/suggestions"
 		if method == http.MethodDelete {
 			path += "/one"
+		}
+		if method == http.MethodPost {
+			path += "/one/restore"
 		}
 		rec := call(t, f, []string{"ingestion:manage", "assets:view"}, method, path)
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
