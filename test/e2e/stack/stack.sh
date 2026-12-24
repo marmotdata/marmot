@@ -91,8 +91,22 @@ start_db() {
     -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=all ${E2E_DB_ARGS:-}
 }
 
+# require_free_ports stops the stack when something already listens where Marmot is to. Marmot would fail to start there, and the tests would sign in to the other one and change it.
+require_free_ports() {
+  local p
+  for p in "$port" "$metrics_port"; do
+    if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then
+      log "port $p: address already in use; set E2E_PORT and E2E_METRICS_PORT to free ones"
+      return 1
+    fi
+  done
+}
+
+marmot_runs() { kill -0 "$(cat "$stack/marmot.pid")" 2>/dev/null; }
+
 up() {
   down
+  require_free_ports
   mkdir -p "$stack/files"
   umask 077
 
@@ -120,6 +134,8 @@ up() {
   key="$(head -c 32 /dev/urandom | base64)"
   password="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
   printf '%s' "$password" > "$stack/admin-password"
+  # The builds take a while, so the ports may have been taken since.
+  require_free_ports
   (
     if [[ -n "${E2E_EXTRA_ENV:-}" ]]; then
       IFS=':' read -r -a extra <<< "$E2E_EXTRA_ENV"
@@ -144,10 +160,13 @@ up() {
   local ready=""
   for _ in $(seq 1 90); do
     if curl -sf -o /dev/null "$url/readyz"; then ready=1; break; fi
-    kill -0 "$(cat "$stack/marmot.pid")" 2>/dev/null || { log "marmot exited; see $stack/marmot.log"; tail -20 "$stack/marmot.log" >&2; return 1; }
+    marmot_runs || { log "marmot exited; see $stack/marmot.log"; tail -20 "$stack/marmot.log" >&2; return 1; }
     sleep 1
   done
   [[ -n "$ready" ]] || { log "marmot did not answer on $url"; return 1; }
+  # An answer may come from another Marmot that took the port meanwhile, in which case this one stops as soon as it tries to listen.
+  sleep 1
+  marmot_runs || { log "marmot exited, and what answers on $url is not this stack's; see $stack/marmot.log"; tail -20 "$stack/marmot.log" >&2; return 1; }
 
   token="$(curl -sf -X POST "$url/api/v1/users/login" -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$password\"}" | jq -r .access_token)"
   apikey="$(curl -sf -X POST "$url/api/v1/users/apikeys" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"name":"e2e","expires_in_days":1}' | jq -r .key)"
