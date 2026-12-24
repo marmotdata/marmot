@@ -1,0 +1,8 @@
+{
+  "plugin": "mongodb",
+  "images": ["mongo", "mongodb", "mongodb-community-server", "mongodb-enterprise-server", "percona-server-mongodb"],
+  "environment": ["MONGO_MAJOR", "MONGO_VERSION"],
+  "port": 27017,
+  "schemes": ["mongodb", "mongodb+srv"],
+  "settings": { "host": "host", "port": "port" }
+}

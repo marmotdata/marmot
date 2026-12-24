@@ -37,6 +37,21 @@
           "Dataset",
           "DAGRun"
         ]
+      },
+      "recognises": {
+        "plugin": "airflow",
+        "images": [
+          "airflow",
+          "astro-runtime"
+        ],
+        "environment": [
+          "AIRFLOW_HOME",
+          "AIRFLOW_VERSION"
+        ],
+        "port": 8080,
+        "settings": {
+          "url": "host"
+        }
       }
     },
     "airtable": {
@@ -522,6 +537,24 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "clickhouse",
+        "images": [
+          "clickhouse",
+          "clickhouse-server"
+        ],
+        "environment": [
+          "CLICKHOUSE_CONFIG"
+        ],
+        "port": 9000,
+        "schemes": [
+          "clickhouse"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "clickup": {
@@ -885,6 +918,12 @@
           "Stats"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "dbt",
+        "files": [
+          "dbt_project.yml"
+        ]
       }
     },
     "dbtcloud": {
@@ -1785,6 +1824,22 @@
         "catalogs": [
           "Topic"
         ]
+      },
+      "recognises": {
+        "plugin": "kafka",
+        "images": [
+          "kafka",
+          "kafka-native",
+          "cp-kafka",
+          "cp-server"
+        ],
+        "port": 9092,
+        "schemes": [
+          "kafka"
+        ],
+        "settings": {
+          "address": "bootstrap_servers"
+        }
       }
     },
     "kafkaconnect": {
@@ -2033,6 +2088,24 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "mariadb",
+        "images": [
+          "mariadb"
+        ],
+        "environment": [
+          "GOSU_VERSION",
+          "MARIADB_VERSION"
+        ],
+        "port": 3306,
+        "schemes": [
+          "mariadb"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "markdown": {
@@ -2136,6 +2209,17 @@
           "Card"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "metabase",
+        "images": [
+          "metabase",
+          "metabase-enterprise"
+        ],
+        "port": 3000,
+        "settings": {
+          "url": "host"
+        }
       }
     },
     "mixpanel": {
@@ -2223,6 +2307,29 @@
           "Schema"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "mongodb",
+        "images": [
+          "mongo",
+          "mongodb",
+          "mongodb-community-server",
+          "mongodb-enterprise-server",
+          "percona-server-mongodb"
+        ],
+        "environment": [
+          "MONGO_MAJOR",
+          "MONGO_VERSION"
+        ],
+        "port": 27017,
+        "schemes": [
+          "mongodb",
+          "mongodb+srv"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "mssql": {
@@ -2248,6 +2355,25 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "mssql",
+        "images": [
+          "mssql/server"
+        ],
+        "environment": [
+          "MSSQL_RPC_PORT",
+          "MSSQL_PID"
+        ],
+        "port": 1433,
+        "schemes": [
+          "sqlserver",
+          "mssql"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "mysql": {
@@ -2270,6 +2396,27 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "mysql",
+        "images": [
+          "mysql",
+          "mysql-server",
+          "percona",
+          "percona-server"
+        ],
+        "environment": [
+          "MYSQL_MAJOR",
+          "MYSQL_VERSION"
+        ],
+        "port": 3306,
+        "schemes": [
+          "mysql"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "nats": {
@@ -2580,6 +2727,29 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "postgresql",
+        "images": [
+          "postgres",
+          "postgresql",
+          "pgvector",
+          "postgis"
+        ],
+        "environment": [
+          "PG_MAJOR",
+          "PG_VERSION",
+          "PGDATA"
+        ],
+        "port": 5432,
+        "schemes": [
+          "postgres",
+          "postgresql"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "posthog": {
@@ -2811,6 +2981,24 @@
           "Stream"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "rabbitmq",
+        "images": [
+          "rabbitmq"
+        ],
+        "environment": [
+          "RABBITMQ_VERSION",
+          "RABBITMQ_DATA_DIR"
+        ],
+        "port": 15672,
+        "schemes": [
+          "amqp",
+          "amqps"
+        ],
+        "settings": {
+          "url": "url"
+        }
       }
     },
     "redash": {
@@ -2850,6 +3038,26 @@
         "catalogs": [
           "Database"
         ]
+      },
+      "recognises": {
+        "plugin": "redis",
+        "images": [
+          "redis",
+          "redis-stack",
+          "redis-stack-server"
+        ],
+        "environment": [
+          "REDIS_VERSION"
+        ],
+        "port": 6379,
+        "schemes": [
+          "redis",
+          "rediss"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "redpanda": {
@@ -3388,6 +3596,19 @@
           "Database"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "superset",
+        "images": [
+          "superset"
+        ],
+        "environment": [
+          "SUPERSET_HOME"
+        ],
+        "port": 8088,
+        "settings": {
+          "url": "host"
+        }
       }
     },
     "tableau": {
@@ -3457,6 +3678,18 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "timescale",
+        "images": [
+          "timescaledb",
+          "timescaledb-ha"
+        ],
+        "port": 5432,
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "trello": {

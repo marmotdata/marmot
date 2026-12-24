@@ -1,0 +1,8 @@
+{
+  "plugin": "rabbitmq",
+  "images": ["rabbitmq"],
+  "environment": ["RABBITMQ_VERSION", "RABBITMQ_DATA_DIR"],
+  "port": 15672,
+  "schemes": ["amqp", "amqps"],
+  "settings": { "url": "url" }
+}

@@ -1,0 +1,7 @@
+{
+  "plugin": "airflow",
+  "images": ["airflow", "astro-runtime"],
+  "environment": ["AIRFLOW_HOME", "AIRFLOW_VERSION"],
+  "port": 8080,
+  "settings": { "url": "host" }
+}

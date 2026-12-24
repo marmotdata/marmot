@@ -175,6 +175,7 @@ agent-setup:
 verify-plugin:
 	@if [ -z "$(P)" ] || [ ! -f plugins/$(P)/go.mod ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
 	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
+	GOWORK=off go test ./internal/plugin/install -run TestDeclarations
 
 # End-to-end suite (test/e2e): a throwaway Marmot built from this checkout, core journeys and plugin tests against real services, emulators and fakes. Run by hand before a release; never a PR check.
 E2E_RUN = cd test/e2e && GOWORK=off go run ./cmd/e2e

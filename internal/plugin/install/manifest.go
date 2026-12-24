@@ -8,6 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/plugin/recognise"
 )
 
 // coreManifestJSON pins the core plugin set for this Marmot release. It
@@ -36,6 +40,24 @@ type ManifestPlugin struct {
 	Digest string `json:"digest"`
 	// Summary is what the gallery shows of the plugin before it is installed, written from the pinned binary's own metadata by tools/plugin-pin.
 	Summary *Summary `json:"summary,omitempty"`
+	// Recognises is what the plugin's source is recognised by, copied from plugins/<name>/recognises.json by tools/plugin-pin.
+	Recognises *recognise.Declaration `json:"recognises,omitempty"`
+}
+
+// Declarations returns what each core plugin is recognised by, by plugin ID. A declaration that breaks the rules is left out alone, so one bad entry never costs the others.
+func (m *Manifest) Declarations() map[string]*recognise.Declaration {
+	out := map[string]*recognise.Declaration{}
+	for name, pin := range m.Plugins {
+		if pin.Recognises == nil {
+			continue
+		}
+		if err := pin.Recognises.Check(name); err != nil {
+			log.Warn().Err(err).Str("plugin", name).Msg("Nothing is recognised by this plugin's declaration")
+			continue
+		}
+		out[name] = pin.Recognises
+	}
+	return out
 }
 
 // CoreManifest returns the core plugin manifest embedded in this build.

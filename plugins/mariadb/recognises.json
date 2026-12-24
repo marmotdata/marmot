@@ -1,0 +1,8 @@
+{
+  "plugin": "mariadb",
+  "images": ["mariadb"],
+  "environment": ["GOSU_VERSION", "MARIADB_VERSION"],
+  "port": 3306,
+  "schemes": ["mariadb"],
+  "settings": { "host": "host", "port": "port" }
+}

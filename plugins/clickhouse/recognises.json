@@ -1,0 +1,8 @@
+{
+  "plugin": "clickhouse",
+  "images": ["clickhouse", "clickhouse-server"],
+  "environment": ["CLICKHOUSE_CONFIG"],
+  "port": 9000,
+  "schemes": ["clickhouse"],
+  "settings": { "host": "host", "port": "port" }
+}

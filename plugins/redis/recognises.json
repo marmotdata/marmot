@@ -1,0 +1,8 @@
+{
+  "plugin": "redis",
+  "images": ["redis", "redis-stack", "redis-stack-server"],
+  "environment": ["REDIS_VERSION"],
+  "port": 6379,
+  "schemes": ["redis", "rediss"],
+  "settings": { "host": "host", "port": "port" }
+}

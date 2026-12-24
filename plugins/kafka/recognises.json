@@ -1,0 +1,7 @@
+{
+  "plugin": "kafka",
+  "images": ["kafka", "kafka-native", "cp-kafka", "cp-server"],
+  "port": 9092,
+  "schemes": ["kafka"],
+  "settings": { "address": "bootstrap_servers" }
+}

@@ -1,0 +1,8 @@
+{
+  "plugin": "mssql",
+  "images": ["mssql/server"],
+  "environment": ["MSSQL_RPC_PORT", "MSSQL_PID"],
+  "port": 1433,
+  "schemes": ["sqlserver", "mssql"],
+  "settings": { "host": "host", "port": "port" }
+}
