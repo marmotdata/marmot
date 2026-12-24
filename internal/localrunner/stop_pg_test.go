@@ -26,6 +26,7 @@ import (
 
 // Everything is stopped while an agent's change is in the middle of running, with the switch, the broker, the agents, the runner's process and its plugin joined as a server joins them. Only the model and what it may query are stand-ins.
 func TestStoppingEverythingInTheMiddleOfAnAgentsChange(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.switchedBy = func(ctx context.Context) (held bool, err error) {
 		err = r.db.QueryRow(ctx, `SELECT actions_paused FROM task_action_settings WHERE id`).Scan(&held)
