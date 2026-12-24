@@ -20,12 +20,14 @@ const NAME =
 const PATHS = /^(projects|groups|repositories)$/;
 const NUMBER = /^(port|db)$/;
 
-// Plugins put these values into connection strings, so a value holds nothing that could begin another part of one, such as @ ( ? or &
-const HOST = String.raw`(?:\[[0-9a-f:.]+\]|[\p{L}\p{N}_](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}_])?)(?::\d{1,5})?`;
-const isHosts = new RegExp(`^${HOST}(?:,${HOST})*$`, 'iu');
-const isWeb = new RegExp(`^[a-z][a-z0-9+]{1,20}://${HOST}(?:,${HOST})*(?:/[\\w./~-]*)?$`, 'iu');
-const isName = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u;
-const isPath = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:\/[\p{L}\p{N}_.-]+)*$/u;
+// Plugins put these values into connection strings, so a value holds nothing that could begin another part of one, such as @ ( ? or &. Only plain letters, as others can look like them; a host written in others has an xn-- form
+const HOST = String.raw`(?:\[[0-9a-f:.]+\]|\w(?:[\w.-]*\w)?)(?::\d{1,5})?`;
+// A program that doesn't know a scheme can take it for the host. Those that turn the certificate check off, such as bolt+ssc, are left out
+const SCHEME = 'https?|tcp|mongodb(?:\\+srv)?|couchbases?|neo4j(?:\\+s)?|bolt(?:\\+s)?|ldaps?';
+const isHosts = new RegExp(`^${HOST}(?:,${HOST})*$`, 'i');
+const isWeb = new RegExp(`^(?:${SCHEME})://${HOST}(?:,${HOST})*(?:/[\\w./~-]*)?$`, 'i');
+const isName = /^\w[\w.-]*$/;
+const isPath = /^\w[\w.-]*(?:\/[\w.-]+)*$/;
 
 export interface FromLink {
 	name?: string;
@@ -33,8 +35,6 @@ export interface FromLink {
 	config: ConfigObject;
 	/** The labels of what the link filled in, in the form's order. */
 	filled: string[];
-	/** Names in the link that were not used, to be taken out of the address bar. */
-	refused: string[];
 }
 
 const mayFill = (f: ConfigField) =>
@@ -62,23 +62,20 @@ function read(field: ConfigField, given: string[]): ConfigValue | undefined {
 
 /** Reads the parameters of a link against the settings of the plugin it names. */
 export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink {
-	const link: FromLink = { config: {}, filled: [], refused: [] };
+	const link: FromLink = { config: {}, filled: [] };
 	const name = params.get('name')?.trim();
 	if (name && /^[\w.-]{1,63}$/.test(name)) link.name = name;
 	const schedule = params.get('schedule') ?? '';
 	if (Object.hasOwn(SCHEDULES, schedule)) link.cron = SCHEDULES[schedule];
 
-	const names = new Set([...params.keys()].filter((k) => k.startsWith(PREFIX)));
 	for (const field of spec) {
 		const key = PREFIX + field.name;
-		if (!names.has(key) || !mayFill(field)) continue;
+		if (!params.has(key) || !mayFill(field)) continue;
 		const value = read(field, params.getAll(key));
 		if (value === undefined) continue;
-		names.delete(key);
 		link.config[field.name] = value;
 		link.filled.push(field.label);
 	}
-	link.refused = [...names];
 	return link;
 }
 
@@ -113,6 +110,14 @@ export function sentFrom(path: string, spec: ConfigField[], config: ConfigObject
 	}
 	return addressIn(found);
 }
+
+/** The settings a link names, to be taken out of the address bar: anyone may have put a secret among them. */
+export const settingsIn = (params: URLSearchParams): string[] => [
+	...new Set([...params.keys()].filter((k) => k.toLowerCase().startsWith(PREFIX)))
+];
+
+/** Whether an address says that nothing on the way to it is encrypted. */
+export const isPlain = (address: string): boolean => /\b(http|bolt):\/\//i.test(address);
 
 /** A name for a pipeline that nobody uses yet: the plugin's, numbered when it is taken. */
 export function freeName(wanted: string, taken: string[]): string {

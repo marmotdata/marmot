@@ -16,11 +16,21 @@
 		token: Snippet;
 		/** Called after switching between the two ways, for anything else that holds a token to follow. */
 		onswitch?: (useToken: boolean) => void;
+		/** Where the sign-in's token goes, said when a link chose the address. */
+		sentTo?: string;
 		/** Whether the plugin has an owner setting, which connecting fills with the account the App was installed on. */
 		hasOwner?: boolean;
 	}
 
-	let { config = $bindable(), status, onedit, token, onswitch, hasOwner = true }: Props = $props();
+	let {
+		config = $bindable(),
+		status,
+		onedit,
+		token,
+		onswitch,
+		sentTo = '',
+		hasOwner = true
+	}: Props = $props();
 
 	// What a saved sensitive field reads as; sent back unchanged, the server keeps the stored grant
 	const MASK = '********';
@@ -211,6 +221,9 @@
 			</mm-button>
 		</div>
 		<p class="mm-caption m-0">{m.pipelines_github_connect_hint()}</p>
+	{/if}
+	{#if sentTo && !(useToken || !status.available)}
+		<p class="mm-caption m-0">{sentTo}</p>
 	{/if}
 	{#if error}
 		<mm-callout tone="danger" compact>{error}</mm-callout>

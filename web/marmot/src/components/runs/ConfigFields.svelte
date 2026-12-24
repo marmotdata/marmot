@@ -25,7 +25,7 @@
 		type ConfigObject,
 		type ConfigValue
 	} from './pipeline';
-	import { sentFrom } from './link';
+	import { isPlain, sentFrom } from './link';
 
 	interface AwsStatus {
 		available: boolean;
@@ -129,7 +129,13 @@
 		return 'text';
 	}
 
-	const goesTo = (path: string) => (fromLink ? sentFrom(path, spec, config) : '');
+	function goesTo(path: string): string {
+		const address = fromLink ? sentFrom(path, spec, config) : '';
+		if (!address) return '';
+		return isPlain(address)
+			? m.pipelines_link_sent_to_plain({ address })
+			: m.pipelines_link_sent_to({ address });
+	}
 	const isNumber = (field: ConfigField) =>
 		field.type === 'int' || field.type === 'number' || field.type === 'integer';
 	const isBool = (field: ConfigField) => field.type === 'bool' || field.type === 'boolean';
@@ -143,7 +149,13 @@
 		{#each fields as field (field.name)}
 			{#if githubConnect && !prefix && field.name === 'token'}
 				<div class="wide">
-					<GitHubConnect bind:config status={githubStatus} {onedit} {hasOwner}>
+					<GitHubConnect
+						bind:config
+						status={githubStatus}
+						sentTo={goesTo('token')}
+						{onedit}
+						{hasOwner}
+					>
 						{#snippet token()}
 							{@render renderField(field, field.name, obj)}
 						{/snippet}
@@ -156,6 +168,7 @@
 						{pluginId}
 						signIn={signIns[path]}
 						value={obj[field.name]}
+						sentTo={goesTo(path)}
 						onchange={(value) => {
 							if (value === undefined) delete obj[field.name];
 							else obj[field.name] = value;
@@ -290,9 +303,7 @@
 		<mm-text-field
 			{type}
 			label={field.label}
-			help={type === 'password' && goesTo(path)
-				? m.pipelines_link_sent_to({ address: goesTo(path) })
-				: field.description}
+			help={(type === 'password' && goesTo(path)) || field.description}
 			required={field.required}
 			optional={!field.required}
 			mono={type !== 'password'}

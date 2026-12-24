@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addressIn, freeName, readLink, sentFrom } from './link.ts';
+import { addressIn, freeName, isPlain, readLink, sentFrom, settingsIn } from './link.ts';
 import type { ConfigField } from './pipeline.ts';
 
 const field = (name: string, over: Partial<ConfigField> = {}): ConfigField => ({
@@ -56,8 +56,7 @@ test('a link fills in the address, the user, the name and the schedule', () => {
 			user: 'me',
 			repositories: ['a', 'b/c']
 		},
-		filled: ['host', 'port', 'user', 'repositories'],
-		refused: []
+		filled: ['host', 'port', 'user', 'repositories']
 	});
 });
 
@@ -83,7 +82,6 @@ test('a link never fills in a secret, what points at one, or how safe the connec
 	]) {
 		const link = read(`set.${name}=x`);
 		assert.deepEqual(link.config, {}, name);
-		assert.deepEqual(link.refused, [`set.${name}`], name);
 	}
 });
 
@@ -125,6 +123,10 @@ test('no value holds what would begin another part of a connection string', () =
 		['url', 'https://db.internal@evil.example'],
 		['url', 'https://db.internal?next=evil.example'],
 		['url', 'javascript:alert(1)'],
+		['host', 'localhost://nats.internal.example/'],
+		['url', 'evil.example://db.internal'],
+		['url', 'bolt+ssc://db.internal'],
+		['url', 'neo4j+ssc://db.internal'],
 		['bootstrap_servers', 'a:9092,b@evil.example:9092'],
 		['repositories', '../../evil']
 	])
@@ -140,6 +142,33 @@ test('no value holds what would begin another part of a connection string', () =
 		['database', 'shop_eu-1.x']
 	])
 		assert.deepEqual(read(`set.${name}=${encodeURIComponent(value)}`).config, { [name]: value });
+});
+
+test('only plain letters are filled in, as others can look like them or like nothing', () => {
+	for (const [name, value] of [
+		['host', '\u0430pple.example'],
+		['host', 'b\u00fccher.example'],
+		['host', 'db\u3164.example'],
+		['host', '\u017fhop.example'],
+		['host', '\u212Aelp.example'],
+		['url', 'https://\u0430pple.example'],
+		['user', 'm\u0435'],
+		['repositories', '\u0430cme/shop']
+	])
+		assert.deepEqual(read(`set.${name}=${encodeURIComponent(value)}`).config, {}, value);
+	assert.deepEqual(read('set.host=xn--pple-43d.example').config, { host: 'xn--pple-43d.example' });
+});
+
+test('every setting a link names is taken out of the address bar', () => {
+	const params = new URLSearchParams('plugin=x&set.host=a&SET.password=b&set.host=c&name=d');
+	assert.deepEqual(settingsIn(params), ['set.host', 'SET.password']);
+});
+
+test('an address without encryption is known', () => {
+	for (const address of ['http://a.example', 'a:1, http://b.example', 'bolt://a.example'])
+		assert.ok(isPlain(address), address);
+	for (const address of ['https://a.example', 'bolt+s://a.example', 'http.example', 'a:1'])
+		assert.ok(!isPlain(address), address);
 });
 
 test('every address a link can fill in stands beside the secrets', () => {

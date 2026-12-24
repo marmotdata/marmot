@@ -3,8 +3,7 @@
 	import '@marmotdata/elements/stepper.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { goto, replaceState } from '$app/navigation';
-	import { page } from '$app/state';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { get } from 'svelte/store';
 	import { Cron } from 'croner';
@@ -24,6 +23,7 @@
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import NoAccess from '#components/ui/NoAccess.svelte';
 	import TierBadge from '#components/settings/plugins/TierBadge.svelte';
 	import { communityOwner, isCommunityId, listCommunity } from '#lib/plugins/community.ts';
 	import { installPlugin, PluginInstallForbiddenError } from '#lib/plugins/api.ts';
@@ -44,9 +44,10 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
-	import { freeName, readLink } from '#components/runs/link.ts';
+	import { freeName, readLink, settingsIn } from '#components/runs/link.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
+	const canManage = auth.hasPermission('ingestion', 'manage');
 	const STEPS: Step[] = ['plugin', 'basics', 'configure', 'schedule'];
 
 	interface NewConfig extends ConfigObject {
@@ -124,6 +125,10 @@
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 	// What the link to this page filled in, for the person to check
 	let filledIn = $state<string[]>([]);
+	// A link chose the address, so where each secret goes is said beside it
+	let addressFromLink = $state(false);
+	// A link not used yet, as its plugin still has to be installed
+	let link: URLSearchParams | null = null;
 	// Set when the plugin would query a database it presets, which a link's source may not have
 	let databaseWanted = $state(false);
 	// The last connection test, cleared whenever the settings change so it never describes other settings
@@ -246,6 +251,7 @@
 			if (selectedPluginId !== pluginId) return false;
 		}
 		filledIn = [];
+		addressFromLink = false;
 		databaseWanted = false;
 		// The plugin's own settings start from its defaults; tags, links and filters carry over
 		config = {
@@ -270,34 +276,105 @@
 		return true;
 	}
 
-	/** Lays what a link says over the plugin's defaults, and tells whether it said where the source is. */
-	function fillFrom(params: URLSearchParams): boolean {
-		const link = readLink(params, selectedPlugin?.config_spec ?? []);
-		if (link.refused.length > 0) {
-			const kept = new URL(page.url.href);
-			for (const key of link.refused) kept.searchParams.delete(key);
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page's own address
-			replaceState(kept, page.state);
-		}
-		if (link.name)
+	/** Chooses a plugin by hand, which lets go of a link to another one. */
+	function pickPlugin(pluginId: string) {
+		opened++;
+		if (link?.get('plugin') !== pluginId) link = null;
+		choosePlugin(pluginId);
+	}
+
+	/** Lays what the link says over the plugin's defaults and goes to the first step it leaves open; false when there is no link. */
+	function useLink(): boolean {
+		if (!link) return false;
+		const said = readLink(link, selectedPlugin?.config_spec ?? []);
+		link = null;
+		if (said.name)
 			givenName = freeName(
-				link.name,
+				said.name,
 				existing.map((p) => p.name)
 			);
-		if (link.cron) {
-			cronExpression = link.cron;
+		if (said.cron) {
+			cronExpression = said.cron;
 			scheduled = true;
 		}
-		if (link.filled.length === 0) return false;
-		config = { ...config, ...link.config };
+		filledIn = [
+			...(said.name ? [m.pipelines_name_label()] : []),
+			...said.filled,
+			...(said.cron ? [m.pipelines_schedule_label()] : [])
+		];
+		addressFromLink = said.filled.length > 0;
+		if (!addressFromLink) {
+			step = 'basics';
+			return true;
+		}
+		config = { ...config, ...said.config };
 		const preset = selectedPlugin?.config_spec?.find((f) => f.name === 'query_database')?.default;
-		if (preset && !link.config.query_database) {
+		if (preset && !said.config.query_database) {
 			config.query_database = '';
 			databaseWanted = true;
 		}
 		detectSourceType(selectedPlugin?.config_spec, config);
-		filledIn = link.cron ? [...link.filled, m.pipelines_schedule_label()] : link.filled;
+		step = 'configure';
+		focusFirstEmpty();
 		return true;
+	}
+
+	// Counts the links opened and plugins picked, so an answer that arrives late does not overwrite a newer choice
+	let opened = 0;
+	let loaded: Promise<unknown> | undefined;
+	/** The address without the settings a link put in it, while going there. */
+	let cleaned = '';
+
+	/** Starts the form from the page's address. A plugin that isn't installed is only installed at once for a link inside Marmot, as anyone can write one outside it. */
+	async function openLink(url: URL, inside: boolean) {
+		// Links such as the gallery and the Query page's empty state can preselect a plugin or the querying filter
+		const params = new URLSearchParams(url.searchParams);
+		if (params.get('query') === '1') queryOnly = true;
+		const settings = settingsIn(params);
+		if (settings.length > 0) {
+			const kept = new URL(url.href);
+			for (const key of settings) kept.searchParams.delete(key);
+			cleaned = kept.href;
+			// Going there rather than replacing the address, as that keeps the old one in the history entry
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page's own address
+			await goto(kept, { replace: true, reset: false });
+		}
+		const pluginId = params.get('plugin');
+		if (!pluginId) return;
+		const turn = ++opened;
+		await loaded;
+		if (turn !== opened) return;
+		startOver();
+		const plugin = plugins.find((p) => p.id === pluginId);
+		if (!plugin) return;
+		link = params;
+		if (!inside && !isInstalled(plugin)) {
+			selectedPluginId = pluginId;
+			pluginSearch = plugin.name;
+			return;
+		}
+		if ((await choosePlugin(pluginId)) && turn === opened) useLink();
+	}
+
+	/** Empties the form for another link. */
+	function startOver() {
+		step = 'plugin';
+		link = null;
+		selectedPluginId = '';
+		installError = '';
+		installForbidden = false;
+		givenName = null;
+		nameError = '';
+		description = '';
+		owner = null;
+		config = { tags: [], external_links: [], filter: { include: [], exclude: [] } };
+		scheduled = false;
+		cronExpression = '';
+		cronError = '';
+		filledIn = [];
+		addressFromLink = false;
+		error = '';
+		gate.reset();
 	}
 
 	function onConfigEdit(path: string) {
@@ -466,7 +543,7 @@
 				return;
 			}
 			if (!selectedReady && !(await choosePlugin(selectedPluginId))) return;
-			step = 'basics';
+			if (!useLink()) step = 'basics';
 		} else if (step === 'basics') {
 			if (!name.trim()) {
 				nameError = m.pipelines_error_name_required();
@@ -556,22 +633,19 @@
 			goto(resolve('/runs'));
 			return;
 		}
-		// Links such as the gallery and the Query page's empty state can preselect a plugin or the querying filter
-		const params = page.url.searchParams;
-		if (params.get('query') === '1') queryOnly = true;
+		if (!canManage) return;
 		fetchTiers();
 		// The pipelines there are say which name is free
-		Promise.all([fetchPlugins(), fetchExisting()]).then(() => {
-			const preset = params.get('plugin');
-			if (preset && plugins.some((p) => p.id === preset)) {
-				choosePlugin(preset).then((ready) => {
-					if (!ready) return;
-					const filled = fillFrom(new URLSearchParams(params.toString()));
-					step = filled ? 'configure' : 'basics';
-					if (filled) focusFirstEmpty();
-				});
-			}
-		});
+		loaded = Promise.all([fetchPlugins(), fetchExisting()]);
+	});
+
+	afterNavigate(({ type, to }) => {
+		if (!loaded || !to) return;
+		if (to.url.href === cleaned) {
+			cleaned = '';
+			return;
+		}
+		openLink(to.url, type === 'link' || type === 'goto');
 	});
 
 	onDestroy(() => {
@@ -582,6 +656,16 @@
 <svelte:head>
 	<title>{m.pipelines_new_pipeline()}</title>
 </svelte:head>
+
+{#snippet fromLink()}
+	{#if filledIn.length > 0}
+		<mm-callout
+			tone="info"
+			compact
+			heading={m.pipelines_link_filled({ settings: formatList(filledIn) })}
+		></mm-callout>
+	{/if}
+{/snippet}
 
 {#snippet tested()}
 	<ConnectionTestCallout
@@ -598,323 +682,333 @@
 <div class="mm-stack" style="max-inline-size: 72rem">
 	<mm-page-header heading={m.pipelines_new_pipeline()}></mm-page-header>
 
-	<mm-stepper
-		label={m.pipelines_new_pipeline()}
-		value={step}
-		navigable
-		onmm-step-change={(e: CustomEvent<{ value: string }>) => {
-			error = '';
-			// The later steps need the plugin's settings, which only an installed plugin has
-			if (e.detail.value !== 'plugin' && !selectedReady) {
-				error = m.pipelines_error_select_plugin();
-				return;
-			}
-			step = e.detail.value as Step;
-		}}
-	>
-		<mm-step
-			value="plugin"
-			label={stepLabels.plugin}
-			description={index > 0 ? (selectedPlugin?.name ?? '') : ''}
-		></mm-step>
-		<mm-step value="basics" label={stepLabels.basics} description={index > 1 ? name : ''}></mm-step>
-		<mm-step
-			value="configure"
-			label={stepLabels.configure}
-			description={index > 2 && configValidated
-				? connectionTest?.succeeded
-					? m.pipelines_step_connection_tested()
-					: m.pipelines_step_settings_checked()
-				: ''}
-			error={step === 'configure' &&
-				(Object.keys(fieldErrors).length > 0 ||
-					(connectionTest !== null &&
-						!connectionTest.succeeded &&
-						!connectionTest.timed_out &&
-						(!connectionTest.certificate || connectionTest.certificate.changed)))}
-		></mm-step>
-		<mm-step value="schedule" label={stepLabels.schedule}></mm-step>
-	</mm-stepper>
+	{#if canManage}
+		<mm-stepper
+			label={m.pipelines_new_pipeline()}
+			value={step}
+			navigable
+			onmm-step-change={(e: CustomEvent<{ value: string }>) => {
+				error = '';
+				// The later steps need the plugin's settings, which only an installed plugin has
+				if (e.detail.value !== 'plugin' && !selectedReady) {
+					error = m.pipelines_error_select_plugin();
+					return;
+				}
+				if (e.detail.value !== 'plugin' && useLink()) return;
+				step = e.detail.value as Step;
+			}}
+		>
+			<mm-step
+				value="plugin"
+				label={stepLabels.plugin}
+				description={index > 0 ? (selectedPlugin?.name ?? '') : ''}
+			></mm-step>
+			<mm-step value="basics" label={stepLabels.basics} description={index > 1 ? name : ''}
+			></mm-step>
+			<mm-step
+				value="configure"
+				label={stepLabels.configure}
+				description={index > 2 && configValidated
+					? connectionTest?.succeeded
+						? m.pipelines_step_connection_tested()
+						: m.pipelines_step_settings_checked()
+					: ''}
+				error={step === 'configure' &&
+					(Object.keys(fieldErrors).length > 0 ||
+						(connectionTest !== null &&
+							!connectionTest.succeeded &&
+							!connectionTest.timed_out &&
+							(!connectionTest.certificate || connectionTest.certificate.changed)))}
+			></mm-step>
+			<mm-step value="schedule" label={stepLabels.schedule}></mm-step>
+		</mm-stepper>
 
-	<form
-		class="mm-split"
-		style="gap: var(--space-12)"
-		aria-label={m.pipelines_form_label({ step: stepLabels[step] })}
-		novalidate
-		onsubmit={(e) => {
-			e.preventDefault();
-			next();
-		}}
-	>
-		<div class="mm-stack" bind:this={stepContent}>
-			{#if error}
-				<mm-callout tone="danger" compact heading={error}></mm-callout>
-			{/if}
+		<form
+			class="mm-split"
+			style="gap: var(--space-12)"
+			aria-label={m.pipelines_form_label({ step: stepLabels[step] })}
+			novalidate
+			onsubmit={(e) => {
+				e.preventDefault();
+				next();
+			}}
+		>
+			<div class="mm-stack" bind:this={stepContent}>
+				{#if error}
+					<mm-callout tone="danger" compact heading={error}></mm-callout>
+				{/if}
 
-			{#if step === 'plugin'}
-				<mm-section description={m.pipelines_choose_plugin_hint()}>
-					<div class="mm-stack" style="--mm-gap: var(--space-4)">
-						{#if pluginsStillLoading}
-							<mm-callout tone="info" compact heading={m.pipelines_plugins_still_loading_list()}
-							></mm-callout>
-						{/if}
-						<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-							<mm-search-field
-								label={m.pipelines_search_plugins_placeholder()}
-								hide-label
-								placeholder={m.pipelines_search_plugins_placeholder()}
-								value={pluginSearch}
-								style="flex: 1; min-inline-size: 12rem"
-								oninput={(e: Event) => (pluginSearch = (e.currentTarget as HTMLInputElement).value)}
-								onmm-search={(e: CustomEvent<{ value: string }>) => {
-									e.preventDefault();
-									if (shownPlugins.length === 1) choosePlugin(shownPlugins[0].id);
-								}}
-							></mm-search-field>
-							{#if queryCount > 0}
-								<mm-filter-pill
-									pressed={queryOnly}
-									count={queryCount}
-									onmm-change={(e: CustomEvent<{ pressed: boolean }>) =>
-										(queryOnly = e.detail.pressed)}
+				{#if step === 'plugin'}
+					<mm-section description={m.pipelines_choose_plugin_hint()}>
+						<div class="mm-stack" style="--mm-gap: var(--space-4)">
+							{#if pluginsStillLoading}
+								<mm-callout tone="info" compact heading={m.pipelines_plugins_still_loading_list()}
+								></mm-callout>
+							{/if}
+							<div class="mm-cluster" style="--mm-gap: var(--space-3)">
+								<mm-search-field
+									label={m.pipelines_search_plugins_placeholder()}
+									hide-label
+									placeholder={m.pipelines_search_plugins_placeholder()}
+									value={pluginSearch}
+									style="flex: 1; min-inline-size: 12rem"
+									oninput={(e: Event) =>
+										(pluginSearch = (e.currentTarget as HTMLInputElement).value)}
+									onmm-search={(e: CustomEvent<{ value: string }>) => {
+										e.preventDefault();
+										if (shownPlugins.length === 1) pickPlugin(shownPlugins[0].id);
+									}}
+								></mm-search-field>
+								{#if queryCount > 0}
+									<mm-filter-pill
+										pressed={queryOnly}
+										count={queryCount}
+										onmm-change={(e: CustomEvent<{ pressed: boolean }>) =>
+											(queryOnly = e.detail.pressed)}
+									>
+										<mm-icon slot="start" name="terminal"></mm-icon>{m.plugins_filter_queryable()}
+									</mm-filter-pill>
+								{/if}
+							</div>
+							{#if loadingPlugins && plugins.length === 0}
+								<mm-skeleton count={6}></mm-skeleton>
+							{:else if shownPlugins.length === 0}
+								<mm-empty-state
+									compact
+									heading={m.plugins_gallery_no_match_heading()}
+									description={m.plugins_gallery_no_match_body()}
+								></mm-empty-state>
+							{:else}
+								<mm-list aria-label={m.pipelines_available_plugins_aria()}>
+									{#each shownPlugins as p (p.id)}
+										<mm-list-item
+											interactive
+											selected={p.id === selectedPluginId}
+											secondary={isCommunityId(p.id) ? undefined : p.description}
+											onmm-activate={() => pickPlugin(p.id)}
+										>
+											{#if isCommunityId(p.id)}
+												<span slot="secondary" class="mm-stack" style="--mm-gap: 0">
+													<span>{p.description}</span>
+													<span>
+														{m.community_third_party_published_by({
+															owner: communityOwner(p.id)
+														})}
+													</span>
+												</span>
+											{/if}
+											<mm-provider-logo
+												slot="start"
+												provider={pluginLogo(p.id, p.icon)}
+												size="20"
+												decorative
+											></mm-provider-logo>
+											{p.name}
+											{#if isCommunityId(p.id)}
+												<span slot="badges"><TierBadge tier={tiers[p.id] ?? 'community'} /></span>
+											{:else if !isInstalled(p)}
+												<span slot="badges">
+													<mm-tag>{m.plugins_state_not_installed()}</mm-tag>
+												</span>
+											{/if}
+											{#if p.supports_query}
+												<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-1)">
+													<mm-icon name="terminal" aria-hidden="true"></mm-icon>
+													<mm-text variant="caption">{m.plugins_filter_queryable()}</mm-text>
+												</span>
+											{/if}
+										</mm-list-item>
+									{/each}
+								</mm-list>
+							{/if}
+							{#if installingId}
+								<mm-callout
+									tone="info"
+									compact
+									heading={m.pipelines_installing_plugin({
+										name: selectedPlugin?.name ?? installingId
+									})}
+									description={m.pipelines_installing_plugin_body()}
+								></mm-callout>
+							{:else if installForbidden}
+								<mm-empty-state
+									compact
+									heading={m.common_no_access_heading({
+										thing: m.pipelines_install_no_access_thing()
+									})}
+									description={m.common_no_access_body()}
+								></mm-empty-state>
+							{:else if installError}
+								<mm-callout
+									tone="danger"
+									compact
+									heading={m.pipelines_install_plugin_failed({
+										name: selectedPlugin?.name ?? selectedPluginId
+									})}
 								>
-									<mm-icon slot="start" name="terminal"></mm-icon>{m.plugins_filter_queryable()}
-								</mm-filter-pill>
+									{installError}
+									{#if selectedPlugin?.state !== 'unavailable'}
+										<mm-button
+											slot="actions"
+											size="sm"
+											icon="refresh"
+											onclick={() => choosePlugin(selectedPluginId)}
+										>
+											{m.common_retry()}
+										</mm-button>
+									{/if}
+								</mm-callout>
 							{/if}
 						</div>
-						{#if loadingPlugins && plugins.length === 0}
-							<mm-skeleton count={6}></mm-skeleton>
-						{:else if shownPlugins.length === 0}
-							<mm-empty-state
-								compact
-								heading={m.plugins_gallery_no_match_heading()}
-								description={m.plugins_gallery_no_match_body()}
-							></mm-empty-state>
+					</mm-section>
+				{:else if step === 'basics'}
+					<mm-section>
+						<div class="mm-stack" style="--mm-gap: var(--space-5)">
+							{@render fromLink()}
+							<mm-text-field
+								label={m.pipelines_name_label()}
+								name="name"
+								mono
+								required
+								maxlength={63}
+								autocomplete="off"
+								placeholder={m.pipelines_name_placeholder()}
+								help={m.pipelines_name_help()}
+								error={nameError}
+								value={name}
+								data-field-path="name"
+								onmm-input={(e: CustomEvent<{ value: string }>) => {
+									givenName = e.detail.value;
+									gate.reset();
+									if (nameError && name.trim()) nameError = '';
+								}}
+							></mm-text-field>
+							<PipelineDetailsFields bind:description bind:owner />
+						</div>
+					</mm-section>
+				{:else if step === 'configure'}
+					<div class="mm-stack" style="--mm-gap: var(--space-6)">
+						{#if queryCapable}
+							<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
+						{/if}
+						{@render fromLink()}
+						{@render tested()}
+						{#if selectedPlugin?.config_spec && selectedPlugin.config_spec.length > 0}
+							<ConfigFields
+								pluginId={selectedPluginId}
+								spec={selectedPlugin.config_spec}
+								bind:config
+								{fieldErrors}
+								{awsStatus}
+								fromLink={addressFromLink}
+								onedit={onConfigEdit}
+							/>
 						{:else}
-							<mm-list aria-label={m.pipelines_available_plugins_aria()}>
-								{#each shownPlugins as p (p.id)}
-									<mm-list-item
-										interactive
-										selected={p.id === selectedPluginId}
-										secondary={isCommunityId(p.id) ? undefined : p.description}
-										onmm-activate={() => choosePlugin(p.id)}
-									>
-										{#if isCommunityId(p.id)}
-											<span slot="secondary" class="mm-stack" style="--mm-gap: 0">
-												<span>{p.description}</span>
-												<span>
-													{m.community_third_party_published_by({
-														owner: communityOwner(p.id)
-													})}
-												</span>
-											</span>
-										{/if}
-										<mm-provider-logo
-											slot="start"
-											provider={pluginLogo(p.id, p.icon)}
-											size="20"
-											decorative
-										></mm-provider-logo>
-										{p.name}
-										{#if isCommunityId(p.id)}
-											<span slot="badges"><TierBadge tier={tiers[p.id] ?? 'community'} /></span>
-										{:else if !isInstalled(p)}
-											<span slot="badges"><mm-tag>{m.plugins_state_not_installed()}</mm-tag></span>
-										{/if}
-										{#if p.supports_query}
-											<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-1)">
-												<mm-icon name="terminal" aria-hidden="true"></mm-icon>
-												<mm-text variant="caption">{m.plugins_filter_queryable()}</mm-text>
-											</span>
-										{/if}
-									</mm-list-item>
-								{/each}
-							</mm-list>
-						{/if}
-						{#if installingId}
-							<mm-callout
-								tone="info"
-								compact
-								heading={m.pipelines_installing_plugin({
-									name: selectedPlugin?.name ?? installingId
-								})}
-								description={m.pipelines_installing_plugin_body()}
-							></mm-callout>
-						{:else if installForbidden}
-							<mm-empty-state
-								compact
-								heading={m.common_no_access_heading({
-									thing: m.pipelines_install_no_access_thing()
-								})}
-								description={m.common_no_access_body()}
-							></mm-empty-state>
-						{:else if installError}
-							<mm-callout
-								tone="danger"
-								compact
-								heading={m.pipelines_install_plugin_failed({
-									name: selectedPlugin?.name ?? selectedPluginId
-								})}
-							>
-								{installError}
-								{#if selectedPlugin?.state !== 'unavailable'}
-									<mm-button
-										slot="actions"
-										size="sm"
-										icon="refresh"
-										onclick={() => choosePlugin(selectedPluginId)}
-									>
-										{m.common_retry()}
-									</mm-button>
-								{/if}
-							</mm-callout>
+							<mm-text block variant="dense" tone="secondary">
+								{m.pipelines_no_config_hint()}
+							</mm-text>
 						{/if}
 					</div>
-				</mm-section>
-			{:else if step === 'basics'}
-				<mm-section>
-					<div class="mm-stack" style="--mm-gap: var(--space-5)">
-						<mm-text-field
-							label={m.pipelines_name_label()}
-							name="name"
-							mono
-							required
-							maxlength={63}
-							autocomplete="off"
-							placeholder={m.pipelines_name_placeholder()}
-							help={m.pipelines_name_help()}
-							error={nameError}
-							value={name}
-							data-field-path="name"
-							onmm-input={(e: CustomEvent<{ value: string }>) => {
-								givenName = e.detail.value;
-								gate.reset();
-								if (nameError && name.trim()) nameError = '';
-							}}
-						></mm-text-field>
-						<PipelineDetailsFields bind:description bind:owner />
-					</div>
-				</mm-section>
-			{:else if step === 'configure'}
-				<div class="mm-stack" style="--mm-gap: var(--space-6)">
-					{#if queryCapable}
-						<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
+				{:else}
+					{#if testError || (connectionTest && !connectionTest.succeeded && !connectionTest.timed_out)}
+						{@render tested()}
 					{/if}
-					{#if filledIn.length > 0}
-						<mm-callout
-							tone="info"
-							compact
-							heading={m.pipelines_link_filled({ settings: formatList(filledIn) })}
-						></mm-callout>
-					{/if}
-					{@render tested()}
-					{#if selectedPlugin?.config_spec && selectedPlugin.config_spec.length > 0}
-						<ConfigFields
-							pluginId={selectedPluginId}
-							spec={selectedPlugin.config_spec}
-							bind:config
-							{fieldErrors}
-							{awsStatus}
-							fromLink={filledIn.length > 0}
-							onedit={onConfigEdit}
-						/>
-					{:else}
-						<mm-text block variant="dense" tone="secondary">{m.pipelines_no_config_hint()}</mm-text>
-					{/if}
-				</div>
-			{:else}
-				{#if testError || (connectionTest && !connectionTest.succeeded && !connectionTest.timed_out)}
-					{@render tested()}
+					<ScheduleFields bind:cronExpression bind:scheduled bind:config {cronError} />
 				{/if}
-				<ScheduleFields bind:cronExpression bind:scheduled bind:config {cronError} />
-			{/if}
 
-			{#if step === 'schedule' && gate.needs}
-				<AllowanceConfirm needs={gate.needs} />
-			{/if}
+				{#if step === 'schedule' && gate.needs}
+					<AllowanceConfirm needs={gate.needs} />
+				{/if}
 
-			<hr class="mm-rule" />
-			<div class="mm-cluster">
-				<mm-button variant="ghost" href={resolve('/runs')}>{m.common_cancel()}</mm-button>
-				<span class="mm-push"></span>
-				{#if index > 0}
-					<mm-button variant="secondary" icon="arrow-back" onclick={back}>
-						{m.common_back()}
+				<hr class="mm-rule" />
+				<div class="mm-cluster">
+					<mm-button variant="ghost" href={resolve('/runs')}>{m.common_cancel()}</mm-button>
+					<span class="mm-push"></span>
+					{#if index > 0}
+						<mm-button variant="secondary" icon="arrow-back" onclick={back}>
+							{m.common_back()}
+						</mm-button>
+					{/if}
+					<mm-button
+						variant="primary"
+						type="submit"
+						loading={validating || saving || installingId !== ''}
+						disabled={validating ||
+							saving ||
+							testing ||
+							installingId !== '' ||
+							(step === 'plugin' && !selectedPluginId)}
+					>
+						{step === 'schedule'
+							? gate.needs
+								? m.community_allow_and_create()
+								: m.pipelines_create_pipeline()
+							: step === 'configure'
+								? m.pipelines_check_and_continue()
+								: m.pipelines_continue()}
 					</mm-button>
-				{/if}
-				<mm-button
-					variant="primary"
-					type="submit"
-					loading={validating || saving || installingId !== ''}
-					disabled={validating ||
-						saving ||
-						testing ||
-						installingId !== '' ||
-						(step === 'plugin' && !selectedPluginId)}
-				>
-					{step === 'schedule'
-						? gate.needs
-							? m.community_allow_and_create()
-							: m.pipelines_create_pipeline()
-						: step === 'configure'
-							? m.pipelines_check_and_continue()
-							: m.pipelines_continue()}
-				</mm-button>
+				</div>
 			</div>
-		</div>
 
-		<aside class="mm-stack" style="--mm-gap: var(--space-4)" aria-label={m.pipelines_help_label()}>
-			{#if step === 'schedule'}
-				<mm-heading level={2} variant="heading-sm">{m.pipelines_when_created()}</mm-heading>
-				<mm-description-list layout="stacked">
-					<mm-description term={m.pipelines_first_run()}>
-						{m.pipelines_first_run_now()}
-					</mm-description>
-					{#if connectionTest?.succeeded}
-						<mm-description term={m.pipelines_tables_visible()}>
-							{formatNumber(connectionTest.tables)}
-						</mm-description>
-					{/if}
-					{#if queryCapable}
-						<mm-description term={m.plugins_query_card_title()}>
-							{queryEnabled ? m.pipelines_answers_queries_yes() : m.common_no()}
-						</mm-description>
-					{/if}
-				</mm-description-list>
-			{:else if selectedPlugin}
-				<PluginSummary plugin={selectedPlugin} />
-				{#if step === 'plugin'}
+			<aside
+				class="mm-stack"
+				style="--mm-gap: var(--space-4)"
+				aria-label={m.pipelines_help_label()}
+			>
+				{#if step === 'schedule'}
+					<mm-heading level={2} variant="heading-sm">{m.pipelines_when_created()}</mm-heading>
 					<mm-description-list layout="stacked">
-						{#if selectedPlugin.catalogs?.length}
-							<mm-description term={m.pipelines_catalogs_label()}>
-								{formatList(selectedPlugin.catalogs)}
+						<mm-description term={m.pipelines_first_run()}>
+							{m.pipelines_first_run_now()}
+						</mm-description>
+						{#if connectionTest?.succeeded}
+							<mm-description term={m.pipelines_tables_visible()}>
+								{formatNumber(connectionTest.tables)}
 							</mm-description>
 						{/if}
-						<mm-description term={m.pipelines_lineage_label()}>
-							{selectedPlugin.produces_lineage
-								? m.pipelines_lineage_yes()
-								: m.pipelines_lineage_no()}
-						</mm-description>
-						{#if connectedHere.length > 0}
-							<mm-description term={m.pipelines_already_connected()}>
-								{connectedHere.join(', ')}
+						{#if queryCapable}
+							<mm-description term={m.plugins_query_card_title()}>
+								{queryEnabled ? m.pipelines_answers_queries_yes() : m.common_no()}
 							</mm-description>
 						{/if}
 					</mm-description-list>
-				{:else if step === 'configure'}
-					<div>
-						<mm-button
-							variant="secondary"
-							icon="cable"
-							loading={testing}
-							disabled={testing || validating}
-							onclick={() => runConnectionTest()}
-						>
-							{m.pipelines_test_connection()}
-						</mm-button>
-					</div>
+				{:else if selectedPlugin}
+					<PluginSummary plugin={selectedPlugin} />
+					{#if step === 'plugin'}
+						<mm-description-list layout="stacked">
+							{#if selectedPlugin.catalogs?.length}
+								<mm-description term={m.pipelines_catalogs_label()}>
+									{formatList(selectedPlugin.catalogs)}
+								</mm-description>
+							{/if}
+							<mm-description term={m.pipelines_lineage_label()}>
+								{selectedPlugin.produces_lineage
+									? m.pipelines_lineage_yes()
+									: m.pipelines_lineage_no()}
+							</mm-description>
+							{#if connectedHere.length > 0}
+								<mm-description term={m.pipelines_already_connected()}>
+									{connectedHere.join(', ')}
+								</mm-description>
+							{/if}
+						</mm-description-list>
+					{:else if step === 'configure'}
+						<div>
+							<mm-button
+								variant="secondary"
+								icon="cable"
+								loading={testing}
+								disabled={testing || validating}
+								onclick={() => runConnectionTest()}
+							>
+								{m.pipelines_test_connection()}
+							</mm-button>
+						</div>
+					{/if}
 				{/if}
-			{/if}
-		</aside>
-	</form>
+			</aside>
+		</form>
+	{:else}
+		<NoAccess thing={m.pipelines_no_access_thing()} />
+	{/if}
 </div>
