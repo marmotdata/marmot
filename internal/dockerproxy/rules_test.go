@@ -1,7 +1,10 @@
 package dockerproxy
 
 import (
+	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -158,4 +161,27 @@ func FuzzMatch(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestTheCatalogLevelFiltersEventsOnlyByTypeAndEvent(t *testing.T) {
+	ask := func(level Level, filters string) error {
+		_, _, err := match(level, "GET", "/events?filters="+url.QueryEscape(filters))
+		return err
+	}
+	for _, filters := range []string{`{"type":["container"],"event":["kill","stop"]}`, `{"event":["die"]}`, `{}`} {
+		assert.NoError(t, ask(LevelCatalog, filters), filters)
+	}
+	for _, filters := range []string{
+		`{"label":["password=a"]}`, `{"type":["container"],"label":["password=a"]}`, `{"container":["web"]}`, `{"type":["container"],"event":["kill"],"image":["a"]}`,
+		`{"type":{"container":true}}`, `{"\u006cabel":["a"]}`, `{"type":["a"], "label":["b"]}`, `{"event":["exec_create: a"]}`,
+	} {
+		assert.Error(t, ask(LevelCatalog, filters), filters)
+		assert.NoError(t, ask(LevelRead, filters), "the levels there were stay as they are")
+	}
+	// What the plugin asks, read from its source.
+	source, err := os.ReadFile(filepath.Join("..", "..", "plugins", "docker", "docker", "watch.go"))
+	require.NoError(t, err)
+	asked := regexp.MustCompile("\"filters\": +\\{`([^`]+)`").FindSubmatch(source)
+	require.NotNil(t, asked)
+	assert.NoError(t, ask(LevelCatalog, string(asked[1])))
 }

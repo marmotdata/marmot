@@ -26,10 +26,12 @@ const (
 	version   = `(?:/v1\.[4-9][0-9])?`
 	container = `[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}`
 
-	yes      = `1|true`
-	yesNo    = `0|1|false|true`
-	when     = `[0-9]{1,10}(?:\.[0-9]{1,9})?`
-	filter   = `\{[ -~]{0,1000}\}`
+	yes    = `1|true`
+	yesNo  = `0|1|false|true`
+	when   = `[0-9]{1,10}(?:\.[0-9]{1,9})?`
+	filter = `\{[ -~]{0,1000}\}`
+	// watched is a filter by type and event, which the plugin uses. Any other would tell whether a label has a certain value.
+	watched  = `\{(?:"(?:type|event)":\["[a-z_]+"(?:,"[a-z_]+")*\](?:,"(?:type|event)":\["[a-z_]+"(?:,"[a-z_]+")*\])?)?\}`
 	seconds  = `[0-9]{1,2}|[1-5][0-9]{2}`
 	maxQuery = 4 << 10
 )
@@ -55,6 +57,8 @@ type route struct {
 	limit  time.Duration
 	answer answer
 	keys   []key
+	// catalog is what the values of these keys are held to as well at the level catalog.
+	catalog map[string]*regexp.Regexp
 	// held marks a call that stays open for minutes, which has a small limit of its own so that it cannot keep the others out.
 	held bool
 }
@@ -65,6 +69,12 @@ func allow(level Level, method, pattern string, limit time.Duration, a answer, k
 
 func hold(rt route) route {
 	rt.held = true
+	return rt
+}
+
+// narrow holds the values of one key to a narrower form at the level catalog.
+func narrow(rt route, name, value string) route {
+	rt.catalog = map[string]*regexp.Regexp{name: whole(value)}
 	return rt
 }
 
@@ -84,7 +94,7 @@ var routes = []route{
 	allow(LevelCatalog, "GET", `/images/json`, 30*time.Second, only[[]imageSummary]),
 	allow(LevelCatalog, "GET", `/networks`, 30*time.Second, only[[]network]),
 	allow(LevelCatalog, "GET", `/volumes`, 30*time.Second, only[volumes]),
-	hold(allow(LevelCatalog, "GET", `/events`, 5*time.Minute, events, may("since", when), may("until", when), may("filters", filter))),
+	narrow(hold(allow(LevelCatalog, "GET", `/events`, 5*time.Minute, events, may("since", when), may("until", when), may("filters", filter))), "filters", watched),
 
 	allow(LevelLifecycle, "POST", `/containers/`+container+`/restart`, 11*time.Minute, done, may("t", seconds)),
 	allow(LevelLifecycle, "POST", `/containers/`+container+`/stop`, 11*time.Minute, done, may("t", seconds)),
@@ -102,7 +112,7 @@ func match(level Level, method, target string) (*route, *url.URL, error) {
 		if rt.method != method || !rt.path.MatchString(rawPath) || !slices.Contains(passes[level], rt.level) {
 			continue
 		}
-		query, err := rt.query(rawQuery)
+		query, err := rt.query(level, rawQuery)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -111,7 +121,7 @@ func match(level Level, method, target string) (*route, *url.URL, error) {
 	return nil, nil, errors.New("the call is not on the list")
 }
 
-func (rt *route) query(raw string) (string, error) {
+func (rt *route) query(level Level, raw string) (string, error) {
 	if len(raw) > maxQuery {
 		return "", errors.New("the query is too long")
 	}
@@ -129,6 +139,9 @@ func (rt *route) query(raw string) (string, error) {
 			continue
 		}
 		if len(values) != 1 || !k.value.MatchString(values[0]) {
+			return "", errors.New("the query has a value that is not allowed for " + k.name)
+		}
+		if held := rt.catalog[k.name]; level == LevelCatalog && held != nil && !held.MatchString(values[0]) {
 			return "", errors.New("the query has a value that is not allowed for " + k.name)
 		}
 		known++
