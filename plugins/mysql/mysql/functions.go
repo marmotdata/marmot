@@ -1,17 +1,6 @@
 package mysql
 
-import (
-	"regexp"
-	"strings"
-)
-
-// callPattern finds a function call in a statement: a name, optionally
-// schema-qualified or backtick-quoted, immediately followed by an opening
-// parenthesis. A stored routine call requires no space before the
-// parenthesis unless the IGNORE_SPACE SQL mode is set, so a call written
-// with a space is missed here the same way it is by MySQL's own default
-// parsing.
-var callPattern = regexp.MustCompile("((?:`(?:[^`]|``)+`|[A-Za-z_][A-Za-z0-9_$]*)(?:\\.(?:`(?:[^`]|``)+`|[A-Za-z_][A-Za-z0-9_$]*))*)\\(")
+import "slices"
 
 // safeFunctions are built-ins that compute from their arguments alone. None
 // of them reads a table or a file, so a statement calling only these reads
@@ -60,33 +49,58 @@ func toSet(names ...string) map[string]bool {
 	return set
 }
 
+// beforeBrackets are reserved words that an opening bracket can follow without a call. MySQL lets no function have such a name outside quotes.
+var beforeBrackets = toSet(
+	"select", "all", "distinct", "from", "join", "straight_join", "partition", "match", "where", "having", "by", "on", "using", "as", "over", "values", "in", "and", "or", "xor", "not", "exists",
+	"when", "then", "else", "case", "between", "like", "regexp", "rlike", "is", "div", "mod", "union", "except", "intersect", "with", "limit", "interval", "index", "key", "lateral",
+	"if", "left", "right", "replace", "insert", "repeat", "char", "convert", "binary",
+)
+
 // opaqueCalls returns the statement's calls to functions that are not known
 // to be safe, scanning the statement text itself rather than the plan,
 // because MySQL's EXPLAIN FORMAT=JSON does not surface a function used only
 // in the select list the way it surfaces one used in a condition.
 func opaqueCalls(statement string) []string {
-	masked := maskLiteralsAndComments(statement)
+	words, err := syntax.read(statement)
+	if err != nil {
+		return []string{"<unreadable statement>"}
+	}
 	var calls []string
-	seen := map[string]bool{}
-	for _, m := range callPattern.FindAllStringSubmatch(masked, -1) {
-		if isSafeFunction(m[1]) || seen[m[1]] {
+	for i := range words {
+		// After AS or a closing bracket stands an alias or a type, and after ANY or SOME a query
+		name, after := words.at(i-1), words.at(i-2)
+		if !words[i].sign("(") || after.is("as") || after.sign(")") || name.is("any", "some") && words.at(i+1).is("select", "with", "values", "table") {
 			continue
 		}
-		seen[m[1]] = true
-		calls = append(calls, m[1])
+		if name.kind != kindWord && name.kind != kindName && (name.kind != kindText || name.text == "") {
+			continue
+		}
+		if words.namesQuery(i) {
+			continue
+		}
+		schema := ""
+		if words.at(i - 2).sign(".") {
+			schema = words.at(i-3).text + "."
+		}
+		// A built-in is called by its plain name with the bracket right after it. In quotes, with a blank or in a schema the name can be that of a stored function
+		safe := schema == "" && name.kind == kindWord && name.exact && (safeFunctions[name.text] && name.to == words[i].from || beforeBrackets[name.text])
+		if called := schema + name.text; !safe && !slices.Contains(calls, called) {
+			calls = append(calls, called)
+		}
 	}
 	return calls
 }
 
-// isSafeFunction reports whether a called name is an allowlisted built-in.
-// A schema-qualified call is always someone's stored function, since no
-// built-in is called that way, and a stored routine name is not case
-// sensitive, unlike a MySQL table name can be, so both quoted and unquoted
-// forms are compared in lower case.
-func isSafeFunction(name string) bool {
-	if strings.Contains(name, ".") {
+// namesQuery reports whether the brackets that open at i are the columns of a query that WITH names.
+func (words sqlWords) namesQuery(i int) bool {
+	before := words.at(i - 2)
+	if !before.sign(",") && !before.is("with", "recursive") {
 		return false
 	}
-	name = strings.ReplaceAll(strings.Trim(name, "`"), "``", "`")
-	return safeFunctions[strings.ToLower(name)]
+	for i++; i < len(words) && !words[i].sign("("); i++ {
+		if words[i].sign(")") {
+			return words.at(i+1).is("as") && words.at(i+2).sign("(")
+		}
+	}
+	return false
 }

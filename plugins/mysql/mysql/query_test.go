@@ -609,3 +609,31 @@ func TestLimitAtServerKeepsAStricterLimit(t *testing.T) {
 	limitAtServer(ctx, tx)
 	assert.InDelta(t, 31000, limit(), 2000, "no limit becomes the time the call has left and a second")
 }
+
+func TestReadsHoweverTheyAreWritten(t *testing.T) {
+	refused := func(s string) bool {
+		return classifyStatement(s) == notARead || hasRefusedClause(s) || referencesUserVariable(s)
+	}
+	refusesEveryVariation(t, syntax, refused,
+		"select # into outfile '/p'", `select \N into dumpfile '/p' from t`, "select 'it''s' , \"it's\" into outfile '/p'", "select `x'y` , 'a\\'b' into outfile '/p' from t", "select # from t for update", "select # lock in share mode",
+		"select @ a := # from t", "select # - # , @ a", "insert into t values ( # )", "update t set a = #", "delete from t", "drop table t", "set @ a = #")
+	for _, s := range []string{"SELECT 7 INTO\vOUTFILE '/p'", "SELECT 1.5INTO OUTFILE '/p'", "SELECT 1e5INTO OUTFILE '/p'", `SELECT \NINTO OUTFILE '/p'`, "SELECT 1 /*!INTO OUTFILE '/p' */", "SELECT 1 /*+ x('*/') */ INTO OUTFILE '/p'"} {
+		assert.True(t, refused(s), s)
+	}
+	refusesNothingEveryday(t, refused, `SELECT 'it\'s', "it's" FROM `+"`into outfile`", "SELECT 1--1 # it's one\nFROM t", "SELECT @@version", "SELECT a->'$.b', a->>'$.b' FROM t USE INDEX (PRIMARY)", "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1", "SELECT 0x1F, 1 INTERVAL FROM t")
+}
+
+func TestOpaqueCallsHoweverTheyAreWritten(t *testing.T) {
+	opaque := func(statement string) bool { return len(opaqueCalls(statement)) > 0 }
+	refusesEveryVariation(t, syntax, opaque, "select {add_one} ( a ) from t", "select a , {shop} . {add_one} ( # ) from t", "select 'it''s' , {shop} . lower ( a ) from t", "select a from t where a = # and {add_one} ( a ) = #")
+	for _, s := range []string{"SELECT `lower`(a)", "SELECT count (a)", "SELECT ſum(a)", "SELECT x\u00a0lower(a)", "SELECT shop.lower(a)", "SELECT any (1)", "SELECT a = any (1)", "SELECT 1 AS a, peek (1)", "SELECT 'a"} {
+		assert.True(t, opaque(s), s)
+	}
+	for _, s := range []string{
+		"SELECT COUNT(*), Upper(name), IF (a, 1, 2) FROM t WHERE a IN (1) AND (b OR (c)) AND NOT (d) AND EXISTS (SELECT 1)", "WITH a (b, c) AS (SELECT 1, 2), d (e) AS (SELECT 1) SELECT * FROM a JOIN d USING (b)",
+		"SELECT SUM(a) OVER (PARTITION BY b) FROM t USE INDEX (PRIMARY) UNION (SELECT 1)", "SELECT 1AND (2)", "SELECT id FROM t PARTITION (p0) UNION ALL (SELECT 1)",
+		"SELECT * FROM t WHERE MATCH (a) AGAINST ('x') AND b = ANY (SELECT 1)", "SELECT CAST(a AS DECIMAL (10, 2)) FROM t STRAIGHT_JOIN (SELECT 1) AS d (b)",
+	} {
+		assert.Empty(t, opaqueCalls(s), s)
+	}
+}

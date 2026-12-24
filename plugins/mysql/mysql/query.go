@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -219,6 +218,9 @@ const (
 var selectLikeKeywords = map[string]bool{"select": true, "with": true, "table": true, "values": true}
 var showLikeKeywords = map[string]bool{"show": true, "desc": true, "describe": true}
 
+// syntax is that of MySQL and MariaDB. Two minus signs begin a comment only before a blank or a control character, and a comment that begins with /*! or /*M! is run as part of the statement, so it is refused. What the server's sql_mode changes is backslashMode's.
+var syntax = sqlSyntax{lineComments: []string{"#", "--"}, dashNeedsBlank: true, flat: true, names: "`", texts: `'"`, escapes: `'"`, refused: []string{"/*!", "/*M!"}}
+
 // classifyStatement reports whether a statement's first keyword, after any
 // comments and opening parentheses, is a read, and if so which kind. A
 // WITH clause can precede UPDATE or DELETE as well as SELECT in MySQL, so
@@ -227,64 +229,30 @@ var showLikeKeywords = map[string]bool{"show": true, "desc": true, "describe": t
 // a fast, clear refusal for the ordinary case rather than the last line of
 // defence.
 func classifyStatement(statement string) statementKind {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case lineComment(rest):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return notARead
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest[2:], "*/")
-			if end < 0 || codeComment(rest) {
-				return notARead
-			}
-			rest = rest[end+4:]
-		default:
-			end := strings.IndexFunc(rest, func(r rune) bool {
-				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-			})
-			if end < 0 {
-				end = len(rest)
-			}
-			word := strings.ToLower(rest[:end])
-			switch {
-			case selectLikeKeywords[word]:
-				return readSelect
-			case showLikeKeywords[word]:
-				return readShow
-			default:
-				return notARead
-			}
-		}
+	words, err := syntax.read(statement)
+	if err != nil {
+		return notARead
+	}
+	switch first := words.first(); {
+	case first.kind != kindWord:
+		return notARead
+	case selectLikeKeywords[first.text]:
+		return readSelect
+	case showLikeKeywords[first.text]:
+		return readShow
+	default:
+		return notARead
 	}
 }
 
-// lineComment reports whether the rest of a statement begins with a comment that ends with its line. Two minus signs do so only before a blank, a control character or the end; anywhere else they are two minus signs.
-func lineComment(rest string) bool {
-	if strings.HasPrefix(rest, "#") {
-		return true
-	}
-	return strings.HasPrefix(rest, "--") && (len(rest) == 2 || rest[2] <= ' ' || rest[2] == 0x7f)
-}
-
-// codeComment reports whether the rest of a statement begins with a comment that MySQL or MariaDB runs as part of the statement.
-func codeComment(rest string) bool {
-	return strings.HasPrefix(rest, "/*!") || strings.HasPrefix(rest, "/*M!")
-}
-
-// refusedClausePattern matches constructs that reach outside what the READ
-// ONLY transaction stops. INTO OUTFILE and INTO DUMPFILE write a file
-// rather than a table, which a read-only transaction does not prevent, and
-// MySQL only refuses FOR UPDATE in such a transaction, not FOR SHARE or
-// LOCK IN SHARE MODE. A comment that MySQL runs is refused whatever it holds.
-var refusedClausePattern = regexp.MustCompile(`(?i)/\*!|\bINTO\s+(OUTFILE|DUMPFILE)\b|\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b|\bFOR\s+SHARE\b`)
-
+// hasRefusedClause reports whether a statement has a clause that reaches
+// outside what the READ ONLY transaction stops. INTO OUTFILE and INTO DUMPFILE
+// write a file rather than a table, which a read-only transaction does not
+// prevent, and MySQL only refuses FOR UPDATE in such a transaction, not FOR
+// SHARE or LOCK IN SHARE MODE.
 func hasRefusedClause(statement string) bool {
-	return refusedClausePattern.MatchString(maskLiteralsAndComments(statement))
+	words, err := syntax.read(statement)
+	return err != nil || words.has("into", "outfile") || words.has("into", "dumpfile") || words.has("for", "update") || words.has("for", "share") || words.has("lock", "in", "share", "mode")
 }
 
 // referencesUserVariable reports whether a statement reads or assigns a
@@ -296,80 +264,22 @@ func hasRefusedClause(statement string) bool {
 // @leak, on whatever pooled connection it happens to be handed. A system
 // variable (@@name) carries no caller data, so reading one is left alone;
 // setting one is a SET statement, already refused by classifyStatement
-// before this is ever reached. @ inside a comment, a string or a quoted
-// identifier is not a reference, so this scans the same masked statement
-// hasRefusedClause does.
+// before this is ever reached.
 func referencesUserVariable(statement string) bool {
-	masked := maskLiteralsAndComments(statement)
-	for i := 0; i < len(masked); i++ {
-		if masked[i] != '@' {
-			continue
-		}
-		if i+1 < len(masked) && masked[i+1] == '@' {
-			i++ // a system variable's second '@': skip past the pair
-			continue
-		}
+	words, err := syntax.read(statement)
+	if err != nil {
 		return true
 	}
-	return false
-}
-
-// maskLiteralsAndComments blanks the content of comments, string literals
-// and quoted identifiers in a statement, keeping its overall shape, so a
-// scan for a clause such as INTO OUTFILE or a call to a particular function
-// name never matches text that is only there because it sits inside a
-// comment, a quoted name or a string value.
-func maskLiteralsAndComments(statement string) string {
-	var out strings.Builder
-	out.Grow(len(statement))
-	for i := 0; i < len(statement); {
-		switch {
-		case lineComment(statement[i:]):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return out.String()
-			}
-			out.WriteByte('\n')
-			i += end + 1
-		case codeComment(statement[i:]):
-			// Left as it is, which refuses the statement
-			out.WriteString("/*!")
-			i += 3
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return out.String()
-			}
-			out.WriteByte(' ')
-			i += end + 4
-		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
-			quote := statement[i]
-			out.WriteByte(quote)
-			i++
-			for i < len(statement) {
-				if quote != '`' && statement[i] == '\\' && i+1 < len(statement) {
-					i += 2
-					continue
-				}
-				if statement[i] == quote {
-					if i+1 < len(statement) && statement[i+1] == quote {
-						i += 2
-						continue
-					}
-					break
-				}
-				i++
-			}
-			if i < len(statement) {
-				out.WriteByte(quote)
-				i++
-			}
-		default:
-			out.WriteByte(statement[i])
-			i++
+	for i := 0; i < len(words); i++ {
+		if !words[i].sign("@") {
+			continue
 		}
+		if !words.at(i+1).sign("@") || words[i+1].from != words[i].to {
+			return true
+		}
+		i++ // a system variable's second '@'
 	}
-	return out.String()
+	return false
 }
 
 // ownRows are the engines whose tables hold the rows that are read from them. One of any other engine, such as MRG_MyISAM or FEDERATED, can give those of another table.
@@ -394,16 +304,21 @@ func typeOf(ctx context.Context, tx *sql.Tx, db, table string) (tableType string
 }
 
 // errBackslash refuses what cannot be read for certain on a server with one of the modes below.
-var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one")
+var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one right before a quote")
 
-// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash is refused there.
+// changesReading reports whether a statement ends its texts elsewhere when a backslash is a plain character. It does so only where one stands right before a quote.
+func changesReading(statement string) bool {
+	return strings.Contains(statement, `\'`) || strings.Contains(statement, `\"`) || strings.Contains(statement, "\\`")
+}
+
+// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash before a quote is refused there.
 func backslashMode(ctx context.Context, tx *sql.Tx, statement string) (plain bool, err error) {
 	var mode string
 	if err := tx.QueryRowContext(ctx, "SELECT @@SESSION.sql_mode").Scan(&mode); err != nil {
 		return false, fmt.Errorf("reading sql_mode: %w", err)
 	}
 	plain = strings.Contains(mode, "NO_BACKSLASH_ESCAPES")
-	if strings.Contains(statement, `\`) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
+	if changesReading(statement) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
 		return plain, errBackslash
 	}
 	return plain, nil
