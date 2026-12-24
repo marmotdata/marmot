@@ -403,6 +403,7 @@
 			['plugin', found.plugin_id],
 			// A file's path is no name for a pipeline
 			['name', found.seen.kind === 'file' ? found.plugin_id : found.seen.name],
+			['schedule', 'daily'],
 			...settings
 		]);
 		if ((await choosePlugin(found.plugin_id)) && turn === opened) {

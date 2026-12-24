@@ -91,6 +91,10 @@ test('a found source opens with the cursor where the person goes on', async ({ p
 	await expect(page.getByRole('textbox', { name: 'Host' })).toHaveValue('kelp.example.test');
 	await expect(page.locator('[data-field-path="password"] input')).toBeFocused();
 	await expect(page.getByText(/A link filled in/)).toHaveCount(0);
+	await page.locator('[data-field-path="password"] input').fill('kelp-e2e-secret');
+	await page.getByRole('button', { name: 'Check and continue' }).click();
+	// The same schedule as a connection that was pasted or that Marmot prepared
+	await expect(page.getByRole('switch', { name: 'Run on a schedule' })).toBeChecked();
 });
 
 test('without a link the page starts as before, with a free name filled in', async ({ page }) => {
