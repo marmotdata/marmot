@@ -16,6 +16,8 @@ type finder struct {
 	perTable int
 	// named are the tables that each stem looked for names.
 	named map[string][]hit
+	// twins are the pairs of schemas that are copies of one another.
+	twins map[[2]string]bool
 }
 
 type hit struct {
@@ -53,6 +55,8 @@ type rival struct {
 	Verdict
 	from, to *table
 	fit      fit
+	// nameless is set where the values alone chose To, so that any other table which holds them is as good.
+	nameless bool
 	// repeats is set when To's column is no key, though its name says so.
 	repeats bool
 }
@@ -129,7 +133,7 @@ func (f *finder) spend(ctx context.Context, t *table) error {
 }
 
 func (f *finder) run(ctx context.Context) []Verdict {
-	twins := f.twins()
+	f.twins = f.findTwins()
 	for _, t := range f.tables {
 		t.original = f.original(t)
 		for i := range t.columns {
@@ -143,7 +147,7 @@ func (f *finder) run(ctx context.Context) []Verdict {
 		}
 		var all [][]*rival
 		for _, c := range t.columns {
-			all = append(all, f.tested(ctx, f.propose(t, c, twins)))
+			all = append(all, f.tested(ctx, f.propose(t, c)))
 		}
 		for _, rs := range append(all, f.composites(ctx, t)...) {
 			decide(rs)
@@ -167,27 +171,27 @@ func (f *finder) nameless(ctx context.Context, found []Verdict) []Verdict {
 		*table
 		column string
 	}
-	keys := map[string][]key{}
+	var keys []key
 	for _, t := range f.tables {
 		for _, k := range t.columns {
 			if k.kind == id && k.own && t.original == nil && !t.stale() {
-				keys[t.Schema] = append(keys[t.Schema], key{t, k.Name})
+				keys = append(keys, key{t, k.Name})
 			}
 		}
 	}
-	for _, ks := range keys {
-		slices.SortStableFunc(ks, func(a, b key) int { return cmp.Compare(pointed[b.Table], pointed[a.Table]) })
-	}
+	slices.SortStableFunc(keys, func(a, b key) int { return cmp.Compare(pointed[b.Table], pointed[a.Table]) })
 	point := func(from *table, column string, to key) *rival {
-		return newRival(from, to.table, []string{column}, []string{to.column}, exact)
+		r := newRival(from, to.table, []string{column}, []string{to.column}, exact)
+		r.nameless = true
+		return r
 	}
 	// sharing are the keys that have a uuid in common with one, as accounts may with users
 	shared := map[key][]key{}
 	sharing := func(k key) []key {
 		if _, ok := shared[k]; !ok {
 			shared[k] = []key{}
-			for _, o := range keys[k.Schema] {
-				if r := point(o.table, o.column, k); o.table != k.table {
+			for _, o := range keys {
+				if r := point(o.table, o.column, k); o.table != k.table && !f.twins[[2]string{o.Schema, k.Schema}] {
 					if f.match(ctx, r); r.Match.RowsFound > 0 || r.Standing == NotChecked {
 						shared[k] = append(shared[k], o)
 					}
@@ -202,25 +206,29 @@ func (f *finder) nameless(ctx context.Context, found []Verdict) []Verdict {
 			if c.kind != id || c.own || len(f.naming(c.stem)) > 0 {
 				continue
 			}
-			var unknown []*rival
-			for _, k := range keys[t.Schema] {
+			// unknown are the rivals not checked, which are told of also when none of the others holds the values
+			var found, unknown []*rival
+			for _, k := range keys {
+				if k.Schema != t.Schema {
+					continue
+				}
 				r := point(t, c.Name, k)
 				rs := f.tested(ctx, []*rival{r})
 				if r.Standing == NotChecked {
 					unknown = append(unknown, r)
 				}
-				if r.Match.Share() < nearly {
-					continue
+				if r.Match.Share() >= nearly {
+					for _, o := range sharing(k) {
+						rs = append(rs, f.tested(ctx, []*rival{point(t, c.Name, o)})...)
+					}
+					found = rs
+					break
 				}
-				for _, o := range sharing(k) {
-					rs = append(rs, f.tested(ctx, []*rival{point(t, c.Name, o)})...)
-				}
-				rs = append(rs, unknown...)
-				decide(rs)
-				for _, r := range rs {
-					out = append(out, r.Verdict)
-				}
-				break
+			}
+			found = append(found, unknown...)
+			decide(found)
+			for _, r := range found {
+				out = append(out, r.Verdict)
 			}
 		}
 	}
@@ -257,8 +265,8 @@ func (f *finder) naming(stem []string) []hit {
 	return out
 }
 
-// twins are the pairs of schemas that are copies of one another: at least two tables and half of the smaller have the same names.
-func (f *finder) twins() map[[2]string]bool {
+// findTwins gives the pairs of schemas that are copies of one another: at least two tables and half of the smaller have the same names.
+func (f *finder) findTwins() map[[2]string]bool {
 	names := map[string]map[string]bool{}
 	for _, t := range f.tables {
 		if names[t.Schema] == nil {
@@ -318,13 +326,13 @@ func alike(a, b *table) bool {
 }
 
 // propose lists the tables a column may point at by its name and type, the best fit first and those of its own schema before others.
-func (f *finder) propose(t *table, c column, twins map[[2]string]bool) []*rival {
+func (f *finder) propose(t *table, c column) []*rival {
 	if c.kind == other || c.own {
 		return nil
 	}
 	var out []*rival
 	for _, to := range f.naming(c.stem) {
-		if to.original != nil || to.stale() || twins[[2]string{t.Schema, to.Schema}] {
+		if to.original != nil || to.stale() || f.twins[[2]string{t.Schema, to.Schema}] {
 			continue
 		}
 		for _, k := range to.columns {
@@ -454,9 +462,6 @@ func decide(rs []*rival) {
 		case r.to.original != nil:
 			copies = append(copies, r)
 			r.Standing, r.Reason = Dropped, "the table is a copy of another"
-			if r.Match.Share() >= nearly {
-				r.Doubts = append(r.doubts(), SeveralFit)
-			}
 		case r.Standing == Dropped:
 			lacking = append(lacking, r)
 		case r.Match.Share() < nearly:
@@ -471,7 +476,7 @@ func decide(rs []*rival) {
 	}
 	best, several := held[0], false
 	for _, r := range held[1:] {
-		several = several || r.fit < best.fit || r.Match.RowsFound > best.Match.RowsFound || r.to.Schema == best.to.Schema || best.to.Schema != best.from.Schema
+		several = several || r.nameless || r.fit < best.fit || r.Match.RowsFound > best.Match.RowsFound || r.to.Schema == best.to.Schema || best.to.Schema != best.from.Schema
 	}
 	for _, r := range held {
 		r.Doubts = r.doubts()
@@ -482,7 +487,7 @@ func decide(rs []*rival) {
 			r.Doubts = append(r.Doubts, RivalNotChecked)
 		}
 		if slices.ContainsFunc(lacking, func(o *rival) bool {
-			return o.fit < r.fit || o.to != r.to && o.Match.Share() > 0.5 || o.repeats && o.fit == r.fit && (o.to != r.to || ending(o) < ending(r))
+			return o.fit < r.fit || o.to != r.to && (o.Match.Share() > 0.5 || r.Match.chance() > unlikely) || o.repeats && o.fit == r.fit && (o.to != r.to || ending(o) < ending(r))
 		}) {
 			r.Doubts = append(r.Doubts, RivalLacks)
 		}
@@ -503,8 +508,11 @@ func decide(rs []*rival) {
 // doubts are those about a join that holds, whatever else its columns may point at.
 func (r *rival) doubts() []Doubt {
 	var out []Doubt
-	if r.Match.Share() < holds || r.Match.RowsFound < r.Match.Rows && r.from.sorts(r.FromColumns[0]) {
+	if r.Match.Share() < holds {
 		out = append(out, SomeMissing)
+	}
+	if r.from.sorts(r.FromColumns[0]) && (r.Match.RowsFound < r.Match.Rows || r.Match.chance() > unlikely) {
+		out = append(out, TypeBeside)
 	}
 	if r.Compare == AsText {
 		out = append(out, OtherType)

@@ -75,6 +75,7 @@ type Doubt string
 
 const (
 	SomeMissing     Doubt = "some values are missing on the other side"
+	TypeBeside      Doubt = "a column beside it says which table each row means"
 	OtherType       Doubt = "the values are of another type on the other side"
 	ByChance        Doubt = "so few values, or codes that count up, match by chance"
 	FromCopy        Doubt = "the table is a copy"
@@ -99,9 +100,9 @@ type Verdict struct {
 	Witness *Seen
 }
 
-// AwaitsWitness reports whether a second source that names the same join settles it without another count: the values are there, and in doubt is only whether they are meant.
+// AwaitsWitness reports whether a second source that names the same join settles it without another count: the values are there, and in doubt is only whether they are meant. Where each row says which table it means, the join holds for some of them alone.
 func (v Verdict) AwaitsWitness() bool {
-	return len(v.Doubts) > 0 && !slices.Contains(v.Doubts, SomeMissing)
+	return len(v.Doubts) > 0 && !slices.Contains(v.Doubts, SomeMissing) && !slices.Contains(v.Doubts, TypeBeside)
 }
 
 // Share is the part of From's rows whose value To holds.

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Settle makes facts of the guesses that something else names as well, without another count. A guess whose values are missing stays one, and so does a column that is seen joined to two of the tables it may point at. The verdicts given are left as they are.
+// Settle makes facts of the guesses that something else names as well, without another count. A guess whose values are missing stays one, and so does a column that is seen joined to two of the tables its name may mean, whatever the count said of them. The verdicts given are left as they are.
 func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 	out := slices.Clone(verdicts)
 	groups := map[string][]int{}
@@ -14,25 +14,24 @@ func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 		groups[of] = append(groups[of], i)
 	}
 	for _, group := range groups {
-		named, tables := -1, 0
+		// The count alone says it
+		if slices.ContainsFunc(group, func(i int) bool { return out[i].Standing == Fact }) {
+			continue
+		}
+		var named []int
 		for _, i := range group {
-			if out[i].Standing == Fact {
-				// The count alone says it
-				tables = 0
-				break
-			}
-			if j := slices.IndexFunc(seen, out[i].isIn); j >= 0 {
-				named, tables = i, tables+1
-				out[i].Witness = &seen[j]
+			if slices.ContainsFunc(seen, out[i].isIn) {
+				named = append(named, i)
 			}
 		}
+		if len(named) != 1 || !out[named[0]].AwaitsWitness() {
+			continue
+		}
 		for _, i := range group {
-			switch v := &out[i]; {
-			case tables != 1:
-				v.Witness = nil
-			case i == named:
+			if v := &out[i]; i == named[0] {
+				v.Witness = &seen[slices.IndexFunc(seen, v.isIn)]
 				v.Standing, v.Reason = Fact, "also joined this way in "+v.Witness.Where
-			case v.Standing == Guess:
+			} else if v.Standing == Guess {
 				v.Standing, v.Reason = Dropped, "another table is the one that is joined"
 			}
 		}
@@ -40,9 +39,9 @@ func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 	return out
 }
 
-// isIn reports whether a seen join is the one of a verdict that awaits a witness.
+// isIn reports whether a seen join is the one of a verdict.
 func (v Verdict) isIn(s Seen) bool {
-	return v.AwaitsWitness() && (v.Compare == AsIs || s.Converted) && (v.is(s.A, s.B) || !s.Directed && v.is(s.B, s.A))
+	return (v.Compare == AsIs || s.Converted) && (v.is(s.A, s.B) || !s.Directed && v.is(s.B, s.A))
 }
 
 // is reports whether two sides are those of a join, with the same pairs of columns in any order.

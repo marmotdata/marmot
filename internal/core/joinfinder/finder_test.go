@@ -412,6 +412,20 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			m.add("purchase_orders", "id", "id bigint", dense[:120], "day text", dense[:120])
 			m.add("moves", "", "order_id bigint", repeat(dense, 199, 600), "purchase_order_id bigint", repeat(dense, 119, 600))
 		}, map[string]Standing{"moves.order_id>orders.id": Guess, "moves.order_id>purchase_orders.id": Dropped, "moves.purchase_order_id>purchase_orders.id": Guess, "moves.purchase_order_id>orders.id": Dropped}},
+		"a type beside an id whose numbers are all found": {func(m *memory) {
+			m.add("items", "id", "id bigint", skipping)
+			m.add("lines", "", "item_type text", repeat([]string{"item", "bundle"}, 2, 600), "item_id bigint", repeat(skipping, 199, 600))
+		}, map[string]Standing{"lines.item_id>items.id": Guess}},
+		"running numbers, some of them of a shorter table": {func(m *memory) {
+			m.add("orders", "id", "id bigint", skipping)
+			m.add("purchase_orders", "id", "id bigint", skipping[:20])
+			m.add("moves", "", "order_id bigint", repeat(skipping, 199, 600))
+		}, map[string]Standing{"moves.order_id>orders.id": Guess, "moves.order_id>purchase_orders.id": Dropped}},
+		"a uuid that a table of another schema shares": {func(m *memory) {
+			m.add("auth.users", "id", "id uuid", sparse)
+			m.add("accounts", "id", "id uuid", sparse)
+			m.add("files", "", "created_by uuid", repeat(sparse, 150, 600))
+		}, map[string]Standing{"files.created_by>accounts.id": Guess, "files.created_by>auth.users.id": Dropped}},
 		"nothing to look for": {func(m *memory) {
 			m.add("customers", "id", "id bigint", sparse)
 			m.add("orders", "", "customer_id bigint", []string{"", ""})
@@ -507,7 +521,7 @@ func TestNames(t *testing.T) {
 		stem, _ := meant(words(column))
 		require.Equal(t, want, strings.Join(stem, " "), column)
 	}
-	for table, want := range map[string]string{"Companies": "company", "appointment_statuses": "appointment status", "houses": "house", "addresses": "address", "movies": "movy", "movie": "movy", "zip_codes": "zip", "boxes": "box", "bus": "bus", "tblStaff": "staff", "dim": "dim", "stg_order_items": "order item", "customers_2023": "customer 2023"} {
+	for table, want := range map[string]string{"Companies": "company", "appointment_statuses": "appointment status", "houses": "house", "addresses": "address", "movies": "movy", "members_member": "member", "movie": "movy", "zip_codes": "zip", "boxes": "box", "bus": "bus", "tblStaff": "staff", "dim": "dim", "stg_order_items": "order item", "customers_2023": "customer 2023"} {
 		require.Equal(t, want, strings.Join(thing(table), " "), table)
 	}
 	require.Equal(t, short, fits([]string{"acct"}, []string{"account"}))

@@ -75,7 +75,8 @@ func thing(table string) []string {
 	for len(ws) > 1 && slices.Contains(layerWords, ws[0]) {
 		ws = ws[1:]
 	}
-	return ws
+	// Django writes members_member
+	return slices.Compact(ws)
 }
 
 // meant is what a column's words say it identifies: customer for customer_id, nothing for id. keyed is whether there is a key word at all.

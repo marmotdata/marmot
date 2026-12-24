@@ -31,6 +31,8 @@ func TestSettle(t *testing.T) {
 		"the rival is named":                  {[]Verdict{guess(customers, Guess, SeveralFit), guess(clients, Dropped, SeveralFit)}, []Seen{seen("k"), seen("k")}, []Standing{Dropped, Fact}},
 		"both are named":                      {[]Verdict{guess(customers, Guess, SeveralFit), guess(clients, Dropped, SeveralFit)}, []Seen{seen("k"), seen("c")}, []Standing{Guess, Dropped}},
 		"dropped for what the count said":     {[]Verdict{guess(customers, Dropped)}, []Seen{seen("c")}, []Standing{Dropped}},
+		"a rival the count left out is named": {[]Verdict{guess(customers, Guess, ByChance), guess(clients, Dropped)}, []Seen{seen("k"), seen("c")}, []Standing{Guess, Dropped}},
+		"each row says its table":             {[]Verdict{guess(customers, Guess, TypeBeside, ByChance)}, []Seen{seen("c")}, []Standing{Guess}},
 		"a fact stands":                       {[]Verdict{guess(customers, Fact), guess(clients, Dropped, SeveralFit)}, []Seen{seen("k")}, []Standing{Fact, Dropped}},
 		"another type and no conversion seen": {[]Verdict{text}, []Seen{seen("c")}, []Standing{Guess}},
 		"another type and a conversion seen":  {[]Verdict{text}, []Seen{with(seen("c"), func(s *Seen) { s.Converted = true })}, []Standing{Fact}},
@@ -51,5 +53,7 @@ func TestSettle(t *testing.T) {
 			require.Equal(t, before, c.given[0])
 		})
 	}
+	settled := Settle([]Verdict{guess(customers, Guess, ByChance)}, []Seen{seen("c")})
+	require.Equal(t, settled, Settle(settled, []Seen{seen("c")}))
 	require.Equal(t, "also joined this way in the dbt model sales", Settle([]Verdict{guess(customers, Guess, ByChance)}, []Seen{seen("c")})[0].Reason)
 }
