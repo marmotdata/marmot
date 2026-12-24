@@ -4,6 +4,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Counting people is not reading about them. This file finds the queries whose every result column is certain to be a count, a sum or an average, or what the rows are grouped by, so that how many customers there are in each country is not refused for being about customers. It reads the whole statement against a small grammar, and anything outside that grammar is left to sensitiveRead, however harmless it looks. To allow more, extend the grammar and never skip what it does not know.
@@ -16,19 +20,44 @@ const (
 	stringToken
 	numberToken
 	symbolToken
+	// anyLettersToken is a quoted name with letters outside ASCII. The lists of sensitive words do not know every language, so it may be counted and never shown, grouped by or compared.
+	anyLettersToken
 )
 
 type token struct {
 	kind tokenKind
-	// text is in lower case for a word and a quoted name, and empty for a string.
+	// text is in lower case for a word and a quoted name, as it is written for an anyLettersToken, and empty for a string.
 	text string
 }
 
 // strictToken is every token the grammar knows. A quoted name holds nothing that a dialect which reads it as a string could read differently.
 var strictToken = regexp.MustCompile("^(?:([A-Za-z_][A-Za-z0-9_]*)|\"([A-Za-z0-9_ ]+)\"|`([A-Za-z0-9_ .-]+)`|('(?:[^'\\\\]|'')*')|([0-9]+(?:\\.[0-9]+)?)|(::|<>|<=|>=|!=|\\|\\||[-=<>+*/%(),.;]))")
 
+// anyLettersName is a quoted name of letters and digits of any script.
+var anyLettersName = regexp.MustCompile("^(?:\"([\\p{L}\\p{Nd}_][\\p{L}\\p{M}\\p{Nd}_ ]*)\"|`([\\p{L}\\p{Nd}_][\\p{L}\\p{M}\\p{Nd}_ ]*)`)")
+
+// anyLetters reads a quoted name of any letters at the start of a statement, or gives "" when there is none or it could look like another: only the usual form of each letter will do and nothing invisible.
+func anyLetters(statement string) (name string, length int) {
+	m := anyLettersName.FindStringSubmatch(statement)
+	if m == nil {
+		return "", 0
+	}
+	name = m[1] + m[2]
+	if !norm.NFC.IsNormalString(name) || strings.ContainsFunc(name, func(r rune) bool {
+		return unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+	}) {
+		return "", 0
+	}
+	return name, len(m[0])
+}
+
 // strictTokens splits a statement, with each token as it is written there beside it, or reports false when it holds anything strictToken does not know: a comment, a backslash, a dollar, a bracket, a character outside ASCII that is not in a string, or a word or number that runs into the next token.
 func strictTokens(statement string) (toks []token, written []string, ok bool) {
+	return tokensOf(statement, false)
+}
+
+// tokensOf is strictTokens, which with names set reads quoted names of any letters as well. Only onlyCounts sets it.
+func tokensOf(statement string, names bool) (toks []token, written []string, ok bool) {
 	for {
 		statement = strings.TrimLeft(statement, " \t\r\n")
 		if statement == "" {
@@ -39,7 +68,13 @@ func strictTokens(statement string) (toks []token, written []string, ok bool) {
 		}
 		m := strictToken.FindStringSubmatchIndex(statement)
 		if m == nil {
-			return nil, nil, false
+			name, length := anyLetters(statement)
+			if !names || name == "" || startsWord(statement[length:]) {
+				return nil, nil, false
+			}
+			toks, written = append(toks, token{anyLettersToken, name}), append(written, statement[:length])
+			statement = statement[length:]
+			continue
 		}
 		group := func(i int) string {
 			if m[2*i] < 0 {
@@ -96,6 +131,12 @@ func divided(statement string, assets []Asset) string {
 		}
 		return s
 	})
+}
+
+// startsWord reports whether what follows a name runs into it.
+func startsWord(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return s != "" && (strings.ContainsRune("'\"`_", r) || unicode.In(r, unicode.L, unicode.M, unicode.N))
 }
 
 // withoutTop takes out SQL Server's TOP and what belongs to it, such as TOP (10) PERCENT WITH TIES, which only says how many of the rows to give.
@@ -168,7 +209,7 @@ type countReader struct {
 
 // onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
 func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
-	toks, written, ok := strictTokens(divided(statement, assets))
+	toks, written, ok := tokensOf(divided(statement, assets), true)
 	if !ok || len(assets) == 0 {
 		return false
 	}
@@ -259,6 +300,8 @@ func (r *countReader) path() ([]string, bool) {
 type resultColumn struct {
 	function string
 	column   []string
+	// anyLetters is the name counted when it is an anyLettersToken.
+	anyLetters string
 }
 
 func (r *countReader) statement(results int) bool {
@@ -333,6 +376,9 @@ func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Col
 			aggregates++
 		}
 		if c.function == "count" {
+			if c.anyLetters != "" && !r.isOneColumn(c.anyLetters) {
+				return false
+			}
 			continue
 		}
 		col, of := r.resolve(c.column)
@@ -377,6 +423,10 @@ func (r *countReader) resultColumn() (resultColumn, bool) {
 			return resultColumn{function: fn}, true
 		}
 		r.take("distinct")
+		if t := r.at(r.pos); t.kind == anyLettersToken {
+			r.pos++
+			return resultColumn{function: fn, anyLetters: t.text}, r.take(")")
+		}
 		return resultColumn{function: fn}, r.expression(")") && r.take(")")
 	case "sum", "avg":
 		path, ok := r.path()
@@ -393,6 +443,9 @@ func (r *countReader) expression(ends ...string) bool {
 		t := r.at(r.pos)
 		if depth == 0 && t.kind != quotedToken && t.kind != stringToken && slices.Contains(ends, t.text) {
 			break
+		}
+		if t.kind == anyLettersToken {
+			return false
 		}
 		joins := t.kind == wordToken && slices.Contains(expressionWords, t.text)
 		switch {
@@ -537,6 +590,19 @@ func (r *countReader) resolve(path []string) (*Column, *Asset) {
 	return found, of
 }
 
+// isOneColumn reports whether name is that of one catalogued column of the tables read, and of no other that differs in capitals alone.
+func (r *countReader) isOneColumn(name string) bool {
+	var found []string
+	for _, ref := range r.refs {
+		for _, c := range ref.asset.Columns {
+			if strings.EqualFold(c.Name, name) {
+				found = append(found, c.Name)
+			}
+		}
+	}
+	return len(found) == 1 && found[0] == name
+}
+
 // order reads ORDER BY over what the result shows already: a grouped column, an alias, a position or a count.
 func (r *countReader) order(aliases map[string]bool, grouped []*Column) bool {
 	for {
@@ -544,7 +610,7 @@ func (r *countReader) order(aliases map[string]bool, grouped []*Column) bool {
 		case t.kind == numberToken:
 			r.pos++
 		case t.text == "count" && r.at(r.pos+1) == (token{symbolToken, "("}):
-			if _, ok := r.resultColumn(); !ok {
+			if c, ok := r.resultColumn(); !ok || c.anyLetters != "" {
 				return false
 			}
 		default:
