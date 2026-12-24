@@ -76,7 +76,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "sentry",
 		Category:      "observability",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(OrganizationFields{}, organizationType, "Sentry organization metadata fields"),

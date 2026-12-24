@@ -70,7 +70,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "clickup",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(WorkspaceFields{}, workspaceType, "ClickUp workspace metadata fields"),

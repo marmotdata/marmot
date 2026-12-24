@@ -69,7 +69,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "cassandra",
 		Category:      "database",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(CassandraKeyspaceFields{}, "Keyspace",

@@ -22,7 +22,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "collibra",
 		Category:      "catalog",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Glossary"},
+		Features:      []string{"Assets", "Lineage", "Glossary", "Unread Parts"},
 		Federates:     true,
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{

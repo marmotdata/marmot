@@ -64,7 +64,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "monday",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(WorkspaceFields{}, workspaceType, "monday.com workspace metadata fields"),

@@ -73,7 +73,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "looker",
 		Category:      "dashboard",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(FolderFields{}, folderType, "Looker folder metadata fields"),
