@@ -36,9 +36,10 @@
 	let byHand = $state(false);
 	/** Whether someone asked for another look than the one that is set. */
 	let changing = $state(false);
-	/** The colour that came with a chosen logo and leaves with it, and whether the logo has none. */
+	/** The colour that came with a chosen logo and leaves with it, whether the logo has none, and whether someone chose a colour, which no logo replaces. */
 	let brought = $state('');
 	let grey = $state(false);
+	let chosen = false;
 	let busy = $state<'' | 'read' | 'save'>('');
 	let failed = $state<PageError | null>(null);
 	let unread = $state('');
@@ -66,7 +67,7 @@
 	const proposed = $derived(!!found || changed);
 	/** Whether it asks for the website: until there is a look, and when another is wanted. It stays while the fields below it are used. */
 	const asks = $derived(
-		!!now && !found && (!changed || byHand) && (changing || !differ(now, plain))
+		!!now && !found && (!changed || byHand || changing) && (changing || !differ(now, plain))
 	);
 	/** Where the look on show was read, or what it lacks. */
 	const said = $derived.by(() => {
@@ -154,6 +155,7 @@
 			found = it;
 			next = { color: it.colors[0] ?? '', font: it.font ?? 'sans', logo: it.logos[0] };
 			refused = null;
+			chosen = false;
 			await show();
 		} catch (err) {
 			unread = asError(err).message;
@@ -178,7 +180,7 @@
 		refused = null;
 		next.logo = it.logo;
 		grey = !it.color;
-		if (first || !next.color || next.color === brought) next.color = brought = it.color ?? '';
+		if (it.color ? !chosen : next.color === brought) next.color = brought = it.color ?? '';
 		if (first) await show();
 	}
 
@@ -214,6 +216,7 @@
 
 	function recolor(color: string) {
 		next.color = color;
+		chosen = !!color;
 		if (refused?.for === 'color') refused = null;
 	}
 
@@ -244,7 +247,7 @@
 		if (now) next = { ...now };
 		found = refused = null;
 		unread = '';
-		adjusting = changing = byHand = grey = false;
+		adjusting = changing = byHand = grey = chosen = false;
 		brought = '';
 	}
 
@@ -445,6 +448,8 @@
 						onclick={() => {
 							byHand = asks;
 							adjusting = !adjusting;
+							// The button that was pressed is gone then
+							if (byHand) void show();
 						}}
 					>
 						{proposed ? m.settings_pages_brand_adjust() : m.settings_pages_brand_by_hand()}
