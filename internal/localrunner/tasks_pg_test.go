@@ -89,6 +89,9 @@ func (warehouse) Search(context.Context, asset.SearchFilter, bool) ([]*asset.Ass
 }
 
 func (warehouse) GetTerms(context.Context, string) ([]asset.AssetTerm, error) { return nil, nil }
+func (warehouse) GetTermsOf(context.Context, []string) (map[string][]asset.AssetTerm, error) {
+	return nil, nil
+}
 
 func (warehouse) GetByMRN(context.Context, string) (*asset.Asset, error) {
 	return nil, asset.ErrAssetNotFound

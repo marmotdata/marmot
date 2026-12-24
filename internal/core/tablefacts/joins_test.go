@@ -3,6 +3,7 @@ package tablefacts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/joinfinder"
 	"github.com/marmotdata/marmot/internal/core/sqlwitness"
@@ -320,7 +322,7 @@ func TestMergedCounts(t *testing.T) {
 	const fact, dropped, open = joinfinder.Fact, joinfinder.Dropped, joinfinder.NotChecked
 	for name, c := range map[string]struct {
 		kept, counted []joinRow
-		ended         bool
+		stays         bool
 		want          []joinRow
 	}{
 		"a new count":                 {[]joinRow{row(1, fact)}, []joinRow{row(2, fact)}, false, []joinRow{row(2, fact)}},
@@ -331,6 +333,200 @@ func TestMergedCounts(t *testing.T) {
 		"no longer proposed":          {[]joinRow{row(1, fact)}, nil, false, nil},
 		"not reached":                 {[]joinRow{row(1, fact)}, nil, true, []joinRow{row(1, fact)}},
 	} {
-		t.Run(name, func(t *testing.T) { assert.Equal(t, c.want, merged(c.kept, c.counted, c.ended)) })
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, c.want, merged(c.kept, c.counted, func(joinRow) bool { return c.stays }))
+		})
 	}
+}
+
+// timesOut has the counts of joins from some tables take too long.
+func (b *joinBench) timesOut(from ...string) {
+	b.source.answer = func(statement string) error {
+		if isJoinCount(statement) && slices.ContainsFunc(from, func(t string) bool { return strings.Contains(statement, "shop."+t) }) {
+			return dataquery.ErrCheckTimeout
+		}
+		return nil
+	}
+}
+
+func TestOneSlowJoinHoldsBackNoOther(t *testing.T) {
+	b := newJoinBench(t)
+	b.source.answer = func(statement string) error {
+		if isJoinCount(statement) && strings.Contains(statement, "shop.shops") {
+			return dataquery.ErrCheckTimeout
+		}
+		return nil
+	}
+	b.schema(b.orders, "id integer!", "shop_id integer", "customer_id integer")
+	b.check()
+	assert.Contains(t, b.told(), "customer_id", "it is of the same table")
+	b.next(24 * time.Hour)
+	assert.Equal(t, 1, b.counts(), "the slow one is left alone")
+	b.next(unusedAge)
+	assert.Equal(t, 2, b.counts())
+}
+
+func TestTheRunEndsAfterThreeSlowCountsInARow(t *testing.T) {
+	b := newJoinBench(t)
+	var logs []string
+	for i := range 5 {
+		logs = append(logs, fmt.Sprintf("log_%c", 'a'+i))
+		b.joinTable(logs[i], "id integer!", "customer_id integer")
+	}
+	// Those of orders are counted between the first two and the rest
+	t0 := b.source.tables
+	b.source.tables = slices.Concat(t0[:2], t0[3:5], t0[2:3], t0[5:])
+	b.timesOut(logs...)
+	b.check()
+	assert.Equal(t, 7, b.counts(), "the two of orders were answered, so it starts again")
+	b.source.tables = slices.Concat(t0[:2], t0[3:], t0[2:3])
+	b.exec(`DELETE FROM asset_facts`)
+	b.check()
+	assert.Equal(t, 3, b.counts())
+	b.next(time.Hour)
+	assert.Zero(t, b.counts(), "a source with enough to do is left alone")
+	b.next(24 * time.Hour)
+	assert.Equal(t, 4, b.counts(), "two more slow ones and those of orders")
+	assert.Contains(t, b.told(), "customer_id")
+}
+
+func TestARunThatBrokeOffGoesOnAtTheNext(t *testing.T) {
+	b := newJoinBench(t)
+	b.source.answer = func(statement string) error {
+		if isJoinCount(statement) {
+			return dataquery.ErrCheckUnplanned
+		}
+		return nil
+	}
+	b.check()
+	assert.Equal(t, 1, b.counts())
+	b.source.answer = nil
+	b.next(time.Minute)
+	assert.Equal(t, 2, b.counts())
+	b.next(time.Minute)
+	assert.Zero(t, b.counts())
+}
+
+// newTreeBench is a shop whose categories are in one another.
+func newTreeBench(t *testing.T) (*joinBench, func() (told, kept bool)) {
+	t.Helper()
+	b := &joinBench{bench: newBench(t)}
+	b.orders = b.joinTable("categories", "id integer!", "parent_category_id integer")
+	b.exec(`INSERT INTO shop.categories SELECT n * n + 7, (n % 150 + 1) * (n % 150 + 1) + 7 FROM generate_series(1, 900) n`)
+	b.checker.seen = func(context.Context, []sqlwitness.Table) ([]joinfinder.Seen, error) { return nil, nil }
+	return b, func() (told, kept bool) {
+		// Kept is asked first, since telling deletes what no longer holds
+		require.NoError(t, b.db.QueryRow(context.Background(), `SELECT EXISTS (SELECT FROM asset_facts WHERE kind = 'join' AND field_path <> '')`).Scan(&kept))
+		_, told = b.told()["parent_category_id"]
+		return told, kept
+	}
+}
+
+// waysToMark are the ways to say that something of a table is sensitive, on the column that refers and on the one referred to.
+func waysToMark() map[string]func(b *joinBench, a *asset.Asset, column string) {
+	return map[string]func(b *joinBench, a *asset.Asset, column string){
+		"a tag": func(b *joinBench, a *asset.Asset, _ string) {
+			b.exec(`UPDATE assets SET tags = '{pii}' WHERE id = $1`, a.ID)
+		},
+		"a marked column": func(b *joinBench, a *asset.Asset, column string) {
+			b.exec(`INSERT INTO asset_field_annotations (asset_id, field_path, pii) VALUES ($1, $2, true)`, a.ID, column)
+		},
+		"a described column": func(b *joinBench, a *asset.Asset, column string) {
+			b.exec(`INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ($1, $2, 'Confidential.')`, a.ID, column)
+		},
+		"a glossary term": func(b *joinBench, a *asset.Asset, _ string) {
+			b.exec(`INSERT INTO glossary_terms (name, definition) VALUES ('Personal data', 'x')`)
+			b.exec(`INSERT INTO asset_terms (asset_id, glossary_term_id, source) SELECT $1, id, 'user' FROM glossary_terms`, a.ID)
+		},
+	}
+}
+
+func TestAMarkOnEitherSideOfATableThatRefersToItself(t *testing.T) {
+	for name, mark := range waysToMark() {
+		for _, column := range []string{"id", "parent_category_id"} {
+			t.Run(name+" "+column, func(t *testing.T) {
+				b, state := newTreeBench(t)
+				b.check()
+				told, kept := state()
+				require.True(t, told && kept)
+				mark(b, b.orders, column)
+				told, _ = state()
+				assert.False(t, told)
+				_, kept = state()
+				assert.False(t, kept)
+
+				b.next(24 * time.Hour)
+				assert.Zero(t, b.counts())
+
+				b, state = newTreeBench(t)
+				b.source.answer = func(statement string) error {
+					if isJoinCount(statement) {
+						mark(b, b.orders, column)
+					}
+					return nil
+				}
+				b.check()
+				require.Equal(t, 1, b.counts())
+				told, kept = state()
+				assert.False(t, told || kept, "marked while it was counted")
+			})
+		}
+	}
+}
+
+func TestAMarkIsHeededFromTheNextStatementOn(t *testing.T) {
+	for name, mark := range waysToMark() {
+		t.Run(name, func(t *testing.T) {
+			b := newJoinBench(t)
+			b.source.answer = func(statement string) error {
+				if isJoinCount(statement) && b.counts() == 1 {
+					mark(b, b.orders, "shop_id")
+				}
+				return nil
+			}
+			b.check()
+			assert.Equal(t, 1, b.counts(), "the shops are not asked for any more")
+		})
+	}
+}
+
+func TestASourceWithoutTablesOrWithAnotherPluginKeepsNoJoin(t *testing.T) {
+	for name, change := range map[string]func(b *joinBench){
+		"no tables": func(b *joinBench) { b.source.tables = nil },
+		"another plugin": func(b *joinBench) {
+			for i := range b.source.tables {
+				b.source.tables[i].Plugin = "mysql"
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newJoinBench(t)
+			b.check()
+			require.NotEmpty(t, b.told())
+			change(b)
+			b.next(time.Hour)
+			assert.Empty(t, b.told())
+		})
+	}
+}
+
+// failingMarks fails for one table.
+type failingMarks struct {
+	Marks
+	of string
+}
+
+func (f failingMarks) ListFieldAnnotationsOf(ctx context.Context, ids []string) (map[string][]assetdetail.FieldAnnotation, error) {
+	if slices.Contains(ids, f.of) {
+		return nil, errors.New("no answer")
+	}
+	return f.Marks.ListFieldAnnotationsOf(ctx, ids)
+}
+
+func TestAnErrorAboutATableSomebodyMayNotViewIsNotTold(t *testing.T) {
+	b := newJoinBench(t)
+	b.check()
+	require.NotEmpty(t, b.told())
+	b.reader.marks = failingMarks{b.marks, b.customers.ID}
+	assert.Empty(t, b.told(*b.customers.MRN))
 }

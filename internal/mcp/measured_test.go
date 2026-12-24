@@ -23,7 +23,9 @@ func (clean) Classify(context.Context, sensitivity.Origin) sensitivity.Held {
 
 type noTerms struct{}
 
-func (noTerms) GetTerms(context.Context, string) ([]asset.AssetTerm, error) { return nil, nil }
+func (noTerms) GetTermsOf(context.Context, []string) (map[string][]asset.AssetTerm, error) {
+	return nil, nil
+}
 
 func TestWhatWasCountedIsOnTheCardAndBesideAResult(t *testing.T) {
 	db := pgtest.TempDB(t)

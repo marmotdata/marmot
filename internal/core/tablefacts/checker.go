@@ -46,6 +46,7 @@ const (
 type Catalog interface {
 	Terms
 	Get(ctx context.Context, id string) (*asset.Asset, error)
+	GetByIDs(ctx context.Context, ids []string) ([]*asset.Asset, error)
 }
 
 // Checker measures the tables of a source, those people query first, and then looks for joins between them, after a pipeline run that ended well, for the sources where that is switched on. One source is measured at a time on each server, and never by two servers at once.
@@ -55,7 +56,7 @@ type Checker struct {
 	reader  *Reader
 	checks  dataquery.Checks
 	catalog Catalog
-	marks   sensitivity.FieldMarks
+	marks   Marks
 	judge   sensitivity.Classifier
 	seen    func(context.Context, []sqlwitness.Table) ([]joinfinder.Seen, error)
 	now     func() time.Time
@@ -67,7 +68,7 @@ type Checker struct {
 	done    chan struct{}
 }
 
-func NewChecker(db *pgxpool.Pool, checks dataquery.Checks, catalog Catalog, marks sensitivity.FieldMarks, judge sensitivity.Classifier) *Checker {
+func NewChecker(db *pgxpool.Pool, checks dataquery.Checks, catalog Catalog, marks Marks, judge sensitivity.Classifier) *Checker {
 	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, seen: joinwitness.New(db).JoinsSeen, now: time.Now, wake: make(chan struct{}, 1)}
 	c.reader.now = func() time.Time { return c.now() }
 	return c

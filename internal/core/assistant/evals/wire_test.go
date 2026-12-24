@@ -101,6 +101,18 @@ func (m instance) GetByMRN(ctx context.Context, mrn string) (*asset.Asset, error
 	return &a, err
 }
 
+func (m instance) GetTermsOf(ctx context.Context, ids []string) (map[string][]asset.AssetTerm, error) {
+	out := map[string][]asset.AssetTerm{}
+	for _, id := range ids {
+		terms, err := m.GetTerms(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = terms
+	}
+	return out, nil
+}
+
 func (m instance) GetTerms(ctx context.Context, id string) (terms []asset.AssetTerm, err error) {
 	err = m.get(ctx, "/api/v1/assets/terms/"+id, nil, &terms)
 	return terms, err

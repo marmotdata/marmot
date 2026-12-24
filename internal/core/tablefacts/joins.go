@@ -18,7 +18,6 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/joinfinder"
-	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/sqlwitness"
 )
 
@@ -62,15 +61,36 @@ type joinWitness struct {
 	At    time.Time `json:"at"`
 }
 
-// joinLook is when a source was last looked through for joins. It is kept beside one of its tables, with an empty column.
+// joinLook is how far a source was looked through for joins. It is kept beside one of its tables, with an empty column.
 type joinLook struct {
 	// settled is when what was counted was last held against people's SQL.
-	settled   time.Time
-	CountedAt time.Time `json:"counted_at"`
-	// Tables stands for the tables there were and their columns.
-	Tables string `json:"tables"`
-	// Slow are the counts that took too long and when, which are left alone for unusedAge.
-	Slow map[string]time.Time `json:"slow,omitempty"`
+	settled time.Time
+	// Tables stands for the tables there were with what bears on their joins, and Changed is when that last became something else.
+	Tables  string    `json:"tables"`
+	Changed time.Time `json:"changed"`
+	// Tried is when the joins of some columns were last tried, by joinRow.key.
+	Tried map[string]joinTry `json:"tried"`
+	// Broken means that the source stopped answering, so that the next run goes on at once.
+	Broken bool `json:"broken,omitempty"`
+}
+
+// joinTry is when and how the joins of some columns were tried.
+type joinTry struct {
+	At time.Time `json:"at"`
+	// Open means that a count gave no result, and Slow that it took too long.
+	Open bool `json:"open,omitempty"`
+	Slow bool `json:"slow,omitempty"`
+}
+
+// due reports whether columns are to be tried again. What was counted stands for a time and until the tables change, what was not is due at once and what was too slow is left alone for long.
+func (t joinTry) due(now, changed time.Time, again time.Duration) bool {
+	switch {
+	case t.Slow:
+		return now.Sub(t.At) >= unusedAge
+	case t.Open:
+		return true
+	}
+	return t.At.Before(changed) || now.Sub(t.At) >= again
 }
 
 // path is how a set of columns is kept.
@@ -78,6 +98,9 @@ func (r joinRow) path() string {
 	raw, _ := json.Marshal(r.columns) //nolint:errchkjson // strings
 	return string(raw)
 }
+
+// key is what a row is about.
+func (r joinRow) key() string { return r.assetID + " " + r.path() }
 
 // maxJoinPath is what fits the index of what is kept.
 const maxJoinPath = 1000
@@ -100,34 +123,66 @@ func (r JoinReader) tables() tables { return tables{r, map[string]*known{}} }
 
 // get is a table, or nil when it is gone.
 func (ts tables) get(ctx context.Context, id string) (*known, error) {
-	if t, ok := ts.read[id]; ok {
-		return t, nil
+	err := ts.load(ctx, []string{id})
+	return ts.read[id], err
+}
+
+// load reads those of some tables that were not read yet, in one go. One that is gone is nil.
+func (ts tables) load(ctx context.Context, ids []string) error {
+	var missing []string
+	for _, id := range ids {
+		if _, ok := ts.read[id]; !ok {
+			ts.read[id] = nil
+			missing = append(missing, id)
+		}
 	}
-	a, err := ts.catalog.Get(ctx, id)
-	if errors.Is(err, asset.ErrAssetNotFound) {
-		ts.read[id] = nil
-		return nil, nil //nolint:nilnil // nil is the documented answer for a table that is gone
+	for some := range slices.Chunk(missing, asset.MaxBatchIDs) {
+		list, err := ts.catalog.GetByIDs(ctx, some)
+		if err != nil {
+			return fmt.Errorf("reading the tables of joins: %w", err)
+		}
+		for _, a := range list {
+			t := &known{Asset: a, columns: map[string]string{}}
+			for _, c := range asset.Columns(a.Schema) {
+				t.columns[c.Name] = c.Type
+			}
+			t.keys, _ = asset.ForeignKeys(a.Metadata)
+			ts.read[a.ID] = t
+		}
 	}
-	if err != nil {
-		return nil, fmt.Errorf("reading a table of a join: %w", err)
+	return nil
+}
+
+// describe reads what is said of those of some tables of which it was not read yet, in one go.
+func (ts tables) describe(ctx context.Context, ids ...string) error {
+	var list []*asset.Asset
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
+		if t := ts.read[id]; t != nil && t.about == nil {
+			list = append(list, t.Asset)
+		}
 	}
-	t := &known{Asset: a, columns: map[string]string{}}
-	for _, c := range asset.Columns(a.Schema) {
-		t.columns[c.Name] = c.Type
+	if len(list) == 0 {
+		return nil
 	}
-	t.keys, _ = asset.ForeignKeys(a.Metadata)
-	ts.read[id] = t
-	return t, nil
+	about, err := ts.reader.describeAll(ctx, list)
+	for _, a := range list {
+		ts.read[a.ID].about = about[a.ID]
+	}
+	return err
+}
+
+// know is load with what is said of each.
+func (ts tables) know(ctx context.Context, ids []string) error {
+	if err := ts.load(ctx, ids); err != nil {
+		return err
+	}
+	return ts.describe(ctx, ids...)
 }
 
 // marked reports whether something says of a table or of one of the columns that it is sensitive. Its name alone does not, since only the numbers of a count leave the source.
 func (ts tables) marked(ctx context.Context, t *known, columns []string) (bool, error) {
-	if t.about == nil {
-		about, err := ts.reader.describe(ctx, t.Asset)
-		if err != nil {
-			return false, err
-		}
-		t.about = about
+	if err := ts.describe(ctx, t.ID); err != nil {
+		return false, err
 	}
 	return slices.ContainsFunc(columns, t.about.ColumnMarked), nil
 }
@@ -158,8 +213,17 @@ func (ts tables) holds(ctx context.Context, r joinRow, j joinFact) (bool, error)
 			return false, nil
 		}
 	}
-	for t, columns := range map[*known][]string{from: r.columns, to: j.ToColumns} {
-		if marked, err := ts.marked(ctx, t, columns); err != nil || marked {
+	if marked, err := ts.marked(ctx, from, r.columns); err != nil || marked {
+		return false, err
+	}
+	marked, err := ts.marked(ctx, to, j.ToColumns)
+	return !marked, err
+}
+
+// allHold reports whether every join of a row holds.
+func (ts tables) allHold(ctx context.Context, r joinRow) (bool, error) {
+	for _, j := range r.joins {
+		if holds, err := ts.holds(ctx, r, j); err != nil || !holds {
 			return false, err
 		}
 	}
@@ -173,7 +237,7 @@ type JoinReader struct {
 }
 
 // NewJoinReader returns a JoinReader over what is kept in db.
-func NewJoinReader(db *pgxpool.Pool, catalog Catalog, marks sensitivity.FieldMarks) JoinReader {
+func NewJoinReader(db *pgxpool.Pool, catalog Catalog, marks Marks) JoinReader {
 	return JoinReader{NewReader(db, catalog, marks, nil), catalog}
 }
 
@@ -212,6 +276,18 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees func(ctx contex
 			continue
 		}
 		j := row.joins[i]
+		other, err := ts.get(ctx, j.To)
+		if err != nil {
+			return nil, err
+		}
+		// Asked before anything else of the other table is, so that not even an error tells of it
+		if other != nil && other.MRN != nil {
+			if ok, err := sees(ctx, *other.MRN); err != nil {
+				return nil, err
+			} else if !ok {
+				continue
+			}
+		}
 		holds, err := ts.holds(ctx, row, j)
 		if err != nil {
 			return nil, err
@@ -222,13 +298,8 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees func(ctx contex
 			}
 			continue
 		}
-		to := ts.read[j.To].Asset
+		to := other.Asset
 		if to.MRN == nil {
-			continue
-		}
-		if ok, err := sees(ctx, *to.MRN); err != nil {
-			return nil, err
-		} else if !ok {
 			continue
 		}
 		if ok, err := r.reader.store.checked(ctx, row.source, a.ID, j.To); err != nil {
@@ -273,8 +344,12 @@ var joinPlugins = []string{"postgresql", "timescale"}
 
 // findJoins looks for joins between the tables of a source by counting, and holds what was counted against the SQL people wrote.
 func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquery.CheckTable) error {
-	if ctx.Err() != nil || len(list) == 0 || !slices.Contains(joinPlugins, list[0].Plugin) {
+	if ctx.Err() != nil {
 		return nil
+	}
+	if len(list) == 0 || !slices.Contains(joinPlugins, list[0].Plugin) {
+		// Those of tables it had or of a plugin it had
+		return c.store.forgetJoins(ctx, run.source)
 	}
 	last, err := c.store.joinLook(ctx, run.source)
 	if err != nil {
@@ -285,38 +360,48 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		return err
 	}
 	ts := JoinReader{c.reader, c.catalog}.tables()
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, r.assetID)
+		for _, j := range r.joins {
+			ids = append(ids, j.To)
+		}
+	}
+	if err := ts.know(ctx, ids); err != nil {
+		return err
+	}
 	kept := rows[:0:0]
 	for _, r := range rows {
-		holds := true
-		for i := 0; i < len(r.joins) && holds; i++ {
-			if holds, err = ts.holds(ctx, r, r.joins[i]); err != nil {
-				return err
-			}
-		}
-		if holds {
+		if holds, err := ts.allHold(ctx, r); err != nil {
+			return err
+		} else if holds {
 			kept = append(kept, r)
 		} else if err := c.store.forgetJoin(ctx, r); err != nil {
 			return err
 		}
 	}
 	now := c.now()
-	if now.Sub(last.settled) < minAge {
+	if now.Sub(last.settled) < minAge && !last.Broken {
 		return nil
 	}
+	for _, t := range list {
+		ids = append(ids, t.AssetID)
+	}
+	if err := ts.know(ctx, ids); err != nil {
+		return err
+	}
 
-	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, slow: map[string]time.Time{}}
-	used := false
+	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, before: last.Tried, tried: map[string]joinTry{}, now: now, again: unusedAge}
 	var found []*joinfinder.Table
 	var named []sqlwitness.Table
 	for _, t := range list {
-		a, err := ts.get(ctx, t.AssetID)
-		if err != nil {
-			return err
-		}
+		a := ts.read[t.AssetID]
 		if a == nil || a.Name == nil || a.MRN == nil {
 			continue
 		}
-		used = used || t.Queries > 0
+		if t.Queries > 0 {
+			j.again = minAge
+		}
 		j.list[t.AssetID] = t
 		table := joinTable(a)
 		found, named = append(found, table), append(named, namedTable(a, table))
@@ -331,31 +416,40 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	if err != nil {
 		return err
 	}
-	again := minAge
-	if !used {
-		again = unusedAge
+	if print := ts.print(found); print != last.Tables {
+		last.Tables, last.Changed = print, now
 	}
-	if print := printOf(found); print != last.Tables || now.Sub(last.CountedAt) >= again {
-		for what, at := range last.Slow {
-			if now.Sub(at) < unusedAge {
-				j.slow[what] = at
-			}
-		}
-		verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{})
-		if j.err != nil {
-			return j.err
-		}
-		if j.off {
-			return nil
-		}
-		kept = merged(kept, j.rows(verdicts, now), j.stopped || ctx.Err() != nil)
-		last = joinLook{CountedAt: now, Tables: print, Slow: j.slow}
+	j.changed = last.Changed
+	verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{Line: j})
+	if j.off {
+		return nil
 	}
+	kept = merged(kept, j.rows(verdicts, now), j.stays)
 	settle(kept, found, ts.declared(found), seen)
-	last.settled = now
+	last.settled, last.Tried, last.Broken = now, j.tried, j.broken
+	// What was marked or changed since the run began is not kept
+	fresh := JoinReader{c.reader, c.catalog}.tables()
+	ids = nil
+	for _, r := range kept {
+		ids = append(ids, r.assetID)
+		for _, j := range r.joins {
+			ids = append(ids, j.To)
+		}
+	}
 	save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	return c.store.saveJoins(save, run.source, list[0].AssetID, last, kept)
+	if err := fresh.know(save, ids); err != nil {
+		return err
+	}
+	var still []joinRow
+	for _, r := range kept {
+		if holds, err := fresh.allHold(save, r); err != nil {
+			return err
+		} else if holds {
+			still = append(still, r)
+		}
+	}
+	return errors.Join(j.err, c.store.saveJoins(save, run.source, list[0].AssetID, last, still))
 }
 
 // joinTable is a table as the finder takes it.
@@ -390,12 +484,16 @@ func namedTable(a *known, t *joinfinder.Table) sqlwitness.Table {
 	return out
 }
 
-// printOf stands for the tables, their columns and their types.
-func printOf(tables []*joinfinder.Table) string {
+// print stands for the tables, their columns with their types and marks, and the keys their source declares.
+func (ts tables) print(tables []*joinfinder.Table) string {
 	var all []asset.SchemaColumn
 	for _, t := range slices.SortedFunc(slices.Values(tables), func(a, b *joinfinder.Table) int { return strings.Compare(a.ID, b.ID) }) {
-		all = append(all, asset.SchemaColumn{Name: t.ID})
+		k := ts.read[t.ID]
+		all = append(all, asset.SchemaColumn{Name: t.ID, Type: fmt.Sprint(t.Key, k.keys)})
 		for _, c := range t.Columns {
+			if k.about.ColumnMarked(c.Name) {
+				c.Type += " marked"
+			}
 			all = append(all, asset.SchemaColumn{Name: c.Name, Type: c.Type})
 		}
 	}
@@ -456,17 +554,16 @@ func settle(rows []joinRow, list []*joinfinder.Table, declared []joinfinder.Verd
 	}
 }
 
-// merged puts new counts in the place of those kept. One that was not made says nothing, so what is kept of the same columns stays when it knows of every table the new one does. ended means that the run was over before it had looked at every column.
-func merged(kept, counted []joinRow, ended bool) []joinRow {
-	key := func(r joinRow) string { return r.assetID + "\x00" + r.path() }
+// merged puts new counts in the place of those kept. One that was not made says nothing, so what is kept of the same columns stays when it knows of every table the new one does. Of what was not counted now, that stays which stays says.
+func merged(kept, counted []joinRow, stays func(joinRow) bool) []joinRow {
 	before := map[string]joinRow{}
 	for _, r := range kept {
-		before[key(r)] = r
+		before[r.key()] = r
 	}
 	var out []joinRow
 	for _, r := range counted {
-		old, was := before[key(r)]
-		delete(before, key(r))
+		old, was := before[r.key()]
+		delete(before, r.key())
 		open := slices.ContainsFunc(r.joins, func(j joinFact) bool { return j.Counted == joinfinder.NotChecked })
 		knew := !slices.ContainsFunc(r.joins, func(j joinFact) bool {
 			return !slices.ContainsFunc(old.joins, func(o joinFact) bool { return o.To == j.To && slices.Equal(o.ToColumns, j.ToColumns) })
@@ -478,8 +575,8 @@ func merged(kept, counted []joinRow, ended bool) []joinRow {
 			out = append(out, r)
 		}
 	}
-	if ended {
-		for _, k := range slices.Sorted(maps.Keys(before)) {
+	for _, k := range slices.Sorted(maps.Keys(before)) {
+		if stays(before[k]) {
 			out = append(out, before[k])
 		}
 	}
@@ -499,54 +596,96 @@ type joinCounter struct {
 	tables  tables
 	list    map[string]dataquery.CheckTable
 	asked   map[string]asked
-	slow    map[string]time.Time
-	late    int
-	// stopped means that the source is to be asked nothing more, off that it was switched off, and err is what went wrong in Marmot.
-	stopped, off bool
-	err          error
+	// before is when columns were tried in earlier runs and tried the same as it is after this one, of those there are now.
+	before, tried map[string]joinTry
+	now, changed  time.Time
+	again         time.Duration
+	// late is how many counts in a row took too long.
+	late int
+	// stopped means that the source is to be asked nothing more, broken that this is for want of an answer and off that it was switched off. err is what went wrong in Marmot.
+	stopped, broken, off bool
+	err                  error
 }
 
-var errNotCounted = errors.New("not counted")
+func keyOf(t *joinfinder.Table, columns []string) string {
+	return joinRow{assetID: t.ID, columns: slices.Sorted(slices.Values(columns))}.key()
+}
+
+// Turn implements joinfinder.Line.
+func (c *joinCounter) Turn(from *joinfinder.Table, columns []string) (time.Time, bool) {
+	key := keyOf(from, columns)
+	last, was := c.before[key]
+	if c.tried[key] = last; !was {
+		return time.Time{}, true
+	}
+	return last.At, last.due(c.now, c.changed, c.again)
+}
+
+// Tried implements joinfinder.Line.
+func (c *joinCounter) Tried(from *joinfinder.Table, columns []string, err error) {
+	slow := errors.Is(err, dataquery.ErrCheckTimeout)
+	c.tried[keyOf(from, columns)] = joinTry{At: c.now, Open: err != nil && !slow, Slow: slow}
+}
+
+// stays reports whether what is kept of some columns still stands although nothing was counted for them now: they are there, and their turn did not come or gave no result.
+func (c *joinCounter) stays(r joinRow) bool {
+	t, there := c.tried[r.key()]
+	return there && (t == c.before[r.key()] || t.Open || t.Slow)
+}
 
 func (c *joinCounter) sql() joinfinder.Postgres {
 	return joinfinder.Postgres{Quote: c.run.quote, From: func(t *joinfinder.Table) string { return c.list[t.ID].From }}
 }
 
-// may reports whether the columns of a table may be read.
-func (c *joinCounter) may(ctx context.Context, t *joinfinder.Table, columns []string) bool {
+// may says why the columns of some tables may not be read, if so. What is marked is read anew each time, as a run takes minutes.
+func (c *joinCounter) may(ctx context.Context, sides ...joinfinder.Side) error {
 	if c.stopped {
-		return false
+		return joinfinder.ErrStop
 	}
-	if rows := c.list[t.ID].RowCount; rows != nil && *rows > maxTableRows {
-		return false
+	refused := func(ts tables) bool {
+		return slices.ContainsFunc(sides, func(s joinfinder.Side) bool {
+			t, rows := ts.read[s.Table], c.list[s.Table].RowCount
+			return t == nil || rows != nil && *rows > maxTableRows || slices.ContainsFunc(s.Columns, t.about.ColumnMarked)
+		})
 	}
-	marked, err := c.tables.marked(ctx, c.tables.read[t.ID], columns)
-	if err != nil {
-		c.err, c.stopped = err, true
+	if refused(c.tables) {
+		return joinfinder.ErrMayNot
 	}
-	return err == nil && !marked
+	fresh := c.tables.tables()
+	var ids []string
+	for _, s := range sides {
+		ids = append(ids, s.Table)
+	}
+	if err := fresh.know(ctx, ids); err != nil {
+		if ctx.Err() == nil {
+			c.err = err
+		}
+		c.stopped, c.broken = true, true
+		return err
+	}
+	if refused(fresh) {
+		return joinfinder.ErrMayNot
+	}
+	return nil
 }
 
-// ask runs one statement, which gives a row of n numbers. what names it among the slow ones.
-func (c *joinCounter) ask(ctx context.Context, what, statement string, n int, tables ...dataquery.CheckTable) ([]int64, string, error) {
-	if _, slow := c.slow[what]; slow {
-		return nil, "", errNotCounted
-	}
+// ask runs one statement, which gives a row of n numbers.
+func (c *joinCounter) ask(ctx context.Context, statement string, n int, tables ...dataquery.CheckTable) ([]int64, string, error) {
 	res, err := c.run.checks.RunCheck(ctx, c.run.source, statement, 1, &c.run.budget, tables...)
 	switch {
 	case err == nil:
+		c.late = 0
 	case ctx.Err() != nil, errors.Is(err, dataquery.ErrCheckUnplanned):
-		c.stopped = true
+		c.stopped, c.broken = true, true
 	case errors.Is(err, dataquery.ErrCheckOff):
 		c.stopped, c.off = true, true
 	case errors.Is(err, dataquery.ErrCheckTimeout):
-		// It is not the first to be asked again each day, and what comes after it has its turn
-		c.slow[what] = c.checker.now()
+		// One slow table says nothing of the next, but several in a row that the source has enough to do
 		c.late++
 		c.stopped = c.late == maxFailures
 	case errors.Is(err, dataquery.ErrCheckRefused), errors.Is(err, dataquery.ErrCheckFailed), errors.Is(err, dataquery.ErrCheckBudget), errors.Is(err, dataquery.ErrCheckTooLarge):
 	default:
-		c.err, c.stopped = err, true
+		c.err, c.stopped, c.broken = err, true, true
 	}
 	if err != nil {
 		log.Debug().Err(err).Str("source", c.run.source).Msg("A count for a join gave no result")
@@ -568,10 +707,10 @@ func (c *joinCounter) ask(ctx context.Context, what, statement string, n int, ta
 
 // Hold implements joinfinder.Counter.
 func (c *joinCounter) Hold(ctx context.Context, t *joinfinder.Table, columns []string) (int64, []joinfinder.Held, error) {
-	if !c.may(ctx, t, columns) {
-		return 0, nil, errNotCounted
+	if err := c.may(ctx, joinfinder.Side{Table: t.ID, Columns: columns}); err != nil {
+		return 0, nil, err
 	}
-	n, _, err := c.ask(ctx, "keys of "+t.ID, c.sql().Hold(t, columns), 1+2*len(columns), c.list[t.ID])
+	n, _, err := c.ask(ctx, c.sql().Hold(t, columns), 1+2*len(columns), c.list[t.ID])
 	if err != nil {
 		return 0, nil, err
 	}
@@ -584,11 +723,14 @@ func (c *joinCounter) Hold(ctx context.Context, t *joinfinder.Table, columns []s
 
 // Match implements joinfinder.Counter.
 func (c *joinCounter) Match(ctx context.Context, j joinfinder.Join, how joinfinder.Compare) (joinfinder.Match, error) {
-	if c.tables.read[j.From.ID].declares(j.FromColumns) || !c.may(ctx, j.From, j.FromColumns) || !c.may(ctx, j.To, j.ToColumns) {
-		return joinfinder.Match{}, errNotCounted
+	if c.tables.read[j.From.ID].declares(j.FromColumns) {
+		return joinfinder.Match{}, joinfinder.ErrMayNot
+	}
+	if err := c.may(ctx, joinfinder.Side{Table: j.From.ID, Columns: j.FromColumns}, joinfinder.Side{Table: j.To.ID, Columns: j.ToColumns}); err != nil {
+		return joinfinder.Match{}, err
 	}
 	statement := c.sql().Match(j, how)
-	n, id, err := c.ask(ctx, "joins from "+j.From.ID, statement, 9, c.list[j.From.ID], c.list[j.To.ID])
+	n, id, err := c.ask(ctx, statement, 9, c.list[j.From.ID], c.list[j.To.ID])
 	if err != nil {
 		return joinfinder.Match{}, err
 	}
@@ -620,10 +762,11 @@ func (c *joinCounter) rows(verdicts []joinfinder.Verdict, at time.Time) []joinRo
 			r.columns, j.ToColumns = append(r.columns, p[0]), append(j.ToColumns, p[1])
 			j.Types = append(j.Types, [2]string{from.columns[p[0]], to.columns[p[1]]})
 		}
-		if len(r.path()) > maxJoinPath {
+		key := r.key()
+		// Of columns it did not get through nothing is known yet
+		if len(r.path()) > maxJoinPath || c.tried[key] == c.before[key] {
 			continue
 		}
-		key := r.assetID + "\x00" + r.path()
 		if _, ok := place[key]; !ok {
 			place[key] = len(out)
 			out = append(out, r)
@@ -676,6 +819,14 @@ func (s store) joinLook(ctx context.Context, source string) (joinLook, error) {
 		return l, fmt.Errorf("reading when a source was looked through for joins: %w", err)
 	}
 	return l, json.Unmarshal(raw, &l)
+}
+
+// forgetJoins deletes all joins of a source.
+func (s store) forgetJoins(ctx context.Context, source string) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1 AND kind = '`+kindJoin+`'`, source); err != nil {
+		return fmt.Errorf("deleting the joins of a source: %w", err)
+	}
+	return nil
 }
 
 // saveJoins puts rows in the place of all joins of a source.

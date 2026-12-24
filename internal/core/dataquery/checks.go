@@ -29,7 +29,7 @@ const (
 	// minBilled is the least BigQuery bills for a table a statement reads.
 	minBilled = 10 << 20
 	// maxTablesRead is how many of a source's tables are looked through for some that can be measured and are due.
-	maxTablesRead = 1000
+	maxTablesRead = 5000
 )
 
 // checkDialect is what a statement of Marmot's own needs to know of an engine.

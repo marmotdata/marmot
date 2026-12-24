@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -172,21 +173,26 @@ func (s store) forget(ctx context.Context, assetID string, gone []fact) error {
 	return nil
 }
 
-// Terms reads the glossary terms of an asset.
+// Terms reads the glossary terms of assets, by asset.
 type Terms interface {
-	GetTerms(ctx context.Context, assetID string) ([]asset.AssetTerm, error)
+	GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]asset.AssetTerm, error)
+}
+
+// Marks reads what is marked on the columns of assets, by asset.
+type Marks interface {
+	ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (map[string][]assetdetail.FieldAnnotation, error)
 }
 
 // Reader gives what was measured of a table as long as it can be told: everyone who may view the table may see it, so what no longer fits the table is left out and deleted.
 type Reader struct {
 	store store
 	terms Terms
-	marks sensitivity.FieldMarks
+	marks Marks
 	judge sensitivity.Classifier
 	now   func() time.Time
 }
 
-func NewReader(db *pgxpool.Pool, terms Terms, marks sensitivity.FieldMarks, judge sensitivity.Classifier) *Reader {
+func NewReader(db *pgxpool.Pool, terms Terms, marks Marks, judge sensitivity.Classifier) *Reader {
 	return &Reader{store: store{db}, terms: terms, marks: marks, judge: judge, now: time.Now}
 }
 
@@ -265,22 +271,68 @@ type table struct {
 
 // describe reads that of a table. What is said of a partition counts for the table it is of, whose rows it holds, and is taken once, since a table may have thousands that all say the same.
 func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*table, error) {
-	terms, err := r.terms.GetTerms(ctx, a.ID)
-	if err != nil {
-		return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
+	about, err := r.describeAll(ctx, []*asset.Asset{a})
+	return about[a.ID], err
+}
+
+// describeAll is describe for several tables, by asset, with as many reads as for one.
+func (r *Reader) describeAll(ctx context.Context, list []*asset.Asset) (map[string]*table, error) {
+	var ids, partitioned, marked []string
+	for _, a := range list {
+		ids = append(ids, a.ID)
+		if a.Metadata["partition_key"] != nil {
+			partitioned = append(partitioned, a.ID)
+		}
 	}
-	marks, err := r.marks.ListFieldAnnotations(ctx, a.ID)
-	if err != nil {
-		return nil, fmt.Errorf("reading what is marked on the asset's columns: %w", err)
-	}
-	about := &table{Asset: sensitivity.Describe(a, terms, marks)}
-	if a.Metadata["partition_key"] == nil {
-		return about, nil
-	}
-	parts, err := dataquery.PartitionsOf(ctx, r.store.db, []string{a.ID}, true)
+	terms, marks, err := r.said(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
+	out := map[string]*table{}
+	for _, a := range list {
+		out[a.ID] = &table{Asset: sensitivity.Describe(a, terms[a.ID], marks[a.ID])}
+	}
+	if len(partitioned) == 0 {
+		return out, nil
+	}
+	parts, err := dataquery.PartitionsOf(ctx, r.store.db, partitioned, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, list := range parts {
+		for _, p := range list {
+			if p.Marked {
+				marked = append(marked, p.Asset.ID)
+			}
+		}
+	}
+	if terms, marks, err = r.said(ctx, marked); err != nil {
+		return nil, err
+	}
+	for id, list := range parts {
+		out[id].add(list, terms, marks)
+	}
+	return out, nil
+}
+
+// said reads the glossary terms of some assets and what is marked on their columns.
+func (r *Reader) said(ctx context.Context, ids []string) (map[string][]asset.AssetTerm, map[string][]assetdetail.FieldAnnotation, error) {
+	if len(ids) == 0 {
+		return nil, nil, nil
+	}
+	terms, err := r.terms.GetTermsOf(ctx, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the glossary terms of tables: %w", err)
+	}
+	marks, err := r.marks.ListFieldAnnotationsOf(ctx, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading what is marked on the columns of tables: %w", err)
+	}
+	return terms, marks, nil
+}
+
+// add takes over what is said of the partitions of a table.
+func (about *table) add(parts []dataquery.Partition, terms map[string][]asset.AssetTerm, marks map[string][]assetdetail.FieldAnnotation) {
 	about.Tags = slices.Clone(about.Tags)
 	seen := map[string]bool{}
 	// first reports whether something is said for the first time
@@ -300,17 +352,8 @@ func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*table, error) {
 		first("column", c.Name, "")
 		saysMore(c)
 	}
-	for _, p := range parts[a.ID] {
-		terms, marks = nil, nil
-		if p.Marked {
-			if terms, err = r.terms.GetTerms(ctx, p.Asset.ID); err != nil {
-				return nil, fmt.Errorf("reading a partition's glossary terms: %w", err)
-			}
-			if marks, err = r.marks.ListFieldAnnotations(ctx, p.Asset.ID); err != nil {
-				return nil, fmt.Errorf("reading what is marked on a partition's columns: %w", err)
-			}
-		}
-		part := sensitivity.Describe(&p.Asset, terms, marks)
+	for _, p := range parts {
+		part := sensitivity.Describe(&p.Asset, terms[p.Asset.ID], marks[p.Asset.ID])
 		about.parts = append(about.parts, part.Name)
 		if first("description", part.Description) {
 			about.Description += part.Description
@@ -322,5 +365,4 @@ func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*table, error) {
 			}
 		}
 	}
-	return about, nil
 }

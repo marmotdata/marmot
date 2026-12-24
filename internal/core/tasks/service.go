@@ -74,6 +74,7 @@ type Catalog interface {
 	Search(ctx context.Context, filter asset.SearchFilter, calculateCounts bool) ([]*asset.Asset, int, asset.AvailableFilters, error)
 	GetByMRN(ctx context.Context, mrn string) (*asset.Asset, error)
 	GetTerms(ctx context.Context, assetID string) ([]asset.AssetTerm, error)
+	GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]asset.AssetTerm, error)
 }
 
 // Knowledge is the part of the knowledge service the agent reads. Entries are catalog assets, so whether the run-as principal may see one is the catalog's ordinary asset:view decision.
