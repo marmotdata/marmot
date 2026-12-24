@@ -46,6 +46,10 @@ class JobRun(BaseModel):
     error_message: StrictStr | None = None
     extracting_at: StrictStr | None = None
     finished_at: StrictStr | None = None
+    found_nothing: StrictBool | None = Field(
+        default=None,
+        description="FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.",
+    )
     id: StrictStr | None = None
     lineage_created: StrictInt | None = None
     log: StrictStr | None = None
@@ -77,6 +81,7 @@ class JobRun(BaseModel):
         "error_message",
         "extracting_at",
         "finished_at",
+        "found_nothing",
         "id",
         "lineage_created",
         "log",
@@ -155,6 +160,7 @@ class JobRun(BaseModel):
                 "error_message": obj.get("error_message"),
                 "extracting_at": obj.get("extracting_at"),
                 "finished_at": obj.get("finished_at"),
+                "found_nothing": obj.get("found_nothing"),
                 "id": obj.get("id"),
                 "lineage_created": obj.get("lineage_created"),
                 "log": obj.get("log"),

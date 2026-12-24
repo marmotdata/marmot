@@ -170,6 +170,8 @@ type RunSummary struct {
 	LineageDeleted int `json:"lineage_deleted,omitempty"`
 	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
 	Warnings []string `json:"warnings,omitempty"`
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool `json:"found_nothing,omitempty"`
 } // @name RunSummary
 
 // RunCheckpoint tracks what entities were processed in a run

@@ -155,6 +155,8 @@ type JobRun struct {
 	WritingAt    *time.Time `json:"writing_at,omitempty"`
 	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
 	Warnings []string `json:"warnings,omitempty"`
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool `json:"found_nothing,omitempty"`
 	// CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.
 	CertificateNotTrusted bool `json:"certificate_not_trusted,omitempty"`
 } // @name JobRun
@@ -952,6 +954,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 			COALESCE(s.config, '{}'::jsonb) as config,
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
+			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
 			jr.certificate_not_trusted
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
@@ -987,6 +990,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 		&configJSON,
 		&run.CreatedBy,
 		&run.Warnings,
+		&run.FoundNothing,
 		&run.CertificateNotTrusted,
 	)
 
@@ -1102,6 +1106,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			COALESCE(s.config, '{}'::jsonb) as config,
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
+			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
 			jr.certificate_not_trusted
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
@@ -1156,6 +1161,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			&configJSON,
 			&run.CreatedBy,
 			&run.Warnings,
+			&run.FoundNothing,
 			&run.CertificateNotTrusted,
 		)
 		if err != nil {
@@ -1320,6 +1326,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 			COALESCE(s.config, '{}'::jsonb) as config,
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
+			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
 			jr.certificate_not_trusted
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
@@ -1355,6 +1362,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 		&configJSON,
 		&run.CreatedBy,
 		&run.Warnings,
+		&run.FoundNothing,
 		&run.CertificateNotTrusted,
 	)
 

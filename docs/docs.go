@@ -31263,6 +31263,10 @@ const docTemplate = `{
                 "finished_at": {
                     "type": "string"
                 },
+                "found_nothing": {
+                    "description": "FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -35826,6 +35830,10 @@ const docTemplate = `{
                 },
                 "errors_count": {
                     "type": "integer"
+                },
+                "found_nothing": {
+                    "description": "FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.",
+                    "type": "boolean"
                 },
                 "glossary_terms_created": {
                     "description": "Glossary counts are absent from runs that predate them, and from\nsources that curate no business terms.",

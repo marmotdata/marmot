@@ -210,6 +210,8 @@ export interface JobRun {
 	error_message?: string;
 	/** What to know of a run that succeeded, such as a part of the source it could not read */
 	warnings?: string[];
+	/** The first of the warnings says that the run found nothing. */
+	found_nothing?: boolean;
 	/** The run stopped because the source showed a certificate that is not trusted. */
 	certificate_not_trusted?: boolean;
 	assets_created: number;

@@ -56,6 +56,9 @@ type JobRun struct {
 	// finished at
 	FinishedAt string `json:"finished_at,omitempty"`
 
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool `json:"found_nothing,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
 

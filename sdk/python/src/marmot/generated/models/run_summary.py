@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -33,6 +33,10 @@ class RunSummary(BaseModel):
     documentation_added: StrictInt | None = None
     duration_seconds: StrictInt | None = None
     errors_count: StrictInt | None = None
+    found_nothing: StrictBool | None = Field(
+        default=None,
+        description="FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.",
+    )
     glossary_terms_created: StrictInt | None = Field(
         default=None,
         description="Glossary counts are absent from runs that predate them, and from sources that curate no business terms.",
@@ -58,6 +62,7 @@ class RunSummary(BaseModel):
         "documentation_added",
         "duration_seconds",
         "errors_count",
+        "found_nothing",
         "glossary_terms_created",
         "glossary_terms_removed",
         "glossary_terms_updated",
@@ -124,6 +129,7 @@ class RunSummary(BaseModel):
                 "documentation_added": obj.get("documentation_added"),
                 "duration_seconds": obj.get("duration_seconds"),
                 "errors_count": obj.get("errors_count"),
+                "found_nothing": obj.get("found_nothing"),
                 "glossary_terms_created": obj.get("glossary_terms_created"),
                 "glossary_terms_removed": obj.get("glossary_terms_removed"),
                 "glossary_terms_updated": obj.get("glossary_terms_updated"),

@@ -200,21 +200,43 @@ func namesInFilter(config plugin.RawPluginConfig) func(*asset.Asset) bool {
 	}
 }
 
+// What the warnings of emptiedWarning start with, which is how a run of the CLI knows them in the server's answer.
+const (
+	foundNo      = "This run found no"
+	nothingAtAll = foundNo + "thing at all"
+)
+
+// WithNothing puts what plugin.FoundNothing said of a run before the warnings it got, and reports whether the first now says that the run found nothing. What Marmot kept of the run says so already. filtered means that the pipeline's filter left every asset out: then the login is not to blame that no links were found, but if assets were kept that the filter lets through, the filter is not the cause.
+func WithNothing(warnings []string, nothing string, filtered bool) ([]string, bool) {
+	kept := slices.IndexFunc(warnings, func(w string) bool { return strings.HasPrefix(w, foundNo) })
+	if kept >= 0 && filtered && nothing != "" && strings.HasPrefix(warnings[kept], nothingAtAll) {
+		warnings, kept = slices.Delete(slices.Clone(warnings), kept, kept+1), -1
+	}
+	if kept >= 0 {
+		said := warnings[kept]
+		return slices.Insert(slices.Delete(slices.Clone(warnings), kept, kept+1), 0, said), true
+	}
+	if nothing == "" {
+		return warnings, false
+	}
+	return slices.Insert(slices.Clone(warnings), 0, nothing), true
+}
+
 // emptiedWarning says what a run kept because it found nothing where there was something, and how to say that it is really gone.
 func emptiedWarning(kept int, emptied []string) string {
 	assets := fmt.Sprintf("%d assets", kept)
 	switch {
 	case kept == 0:
-		return "This run found nothing at all, so Marmot kept the links, documents and glossary terms it had: they couldn't be read, or are really gone. Check that the login may still read them. If they are really gone, delete the pipeline together with its assets"
+		return nothingAtAll + ", so Marmot kept the links, documents and glossary terms it had: they couldn't be read, or are really gone. Check that the login may still read them. If they are really gone, delete the pipeline together with its assets"
 	case kept == 1:
 		assets = "1 asset"
 	}
 	if len(emptied) == 0 {
-		return fmt.Sprintf("This run found no assets, so Marmot kept the %s it had: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete the pipeline together with its assets", assets)
+		return fmt.Sprintf(foundNo+" assets, so Marmot kept the %s it had: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete the pipeline together with its assets", assets)
 	}
 	names := strings.Join(emptied[:min(len(emptied), maxNamedEmpty)], ", ")
 	if more := len(emptied) - maxNamedEmpty; more > 0 {
 		names += fmt.Sprintf(" and %d more", more)
 	}
-	return fmt.Sprintf("This run found nothing in %s, so Marmot kept the %s it had from there: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete what held them to remove them all with the next run, which adds it again if it is still there", names, assets)
+	return fmt.Sprintf(foundNo+"thing in %s, so Marmot kept the %s it had from there: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete what held them to remove them all with the next run, which adds it again if it is still there", names, assets)
 }

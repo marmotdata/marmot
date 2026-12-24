@@ -47,6 +47,7 @@ class TestJobRun(unittest.TestCase):
                 error_message = '',
                 extracting_at = '',
                 finished_at = '',
+                found_nothing = True,
                 id = '',
                 lineage_created = 56,
                 log = '',

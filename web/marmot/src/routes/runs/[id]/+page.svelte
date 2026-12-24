@@ -120,13 +120,12 @@
 		durations.length === 0 ? null : durations.reduce((n, d) => n + d, 0) / durations.length
 	);
 	let durationDelta = $derived(halfChange(durations));
-	// What every run so far has warned of was never right, so it is said here and not only in the run. So is why there is nothing at all.
-	let unsettled = $derived.by(() => {
-		if (latest?.status !== 'succeeded') return undefined;
-		const warning = latest.warnings?.[0];
-		const always = recent.every((r) => r.status !== 'succeeded' || r.warnings?.[0] === warning);
-		return !pipeline?.asset_count || always ? warning : undefined;
-	});
+	// What a first run warns of, and that a run found nothing, is said here and not only in the run
+	let unsettled = $derived(
+		latest?.status === 'succeeded' && (latest.found_nothing || recent.length === 1)
+			? latest.warnings?.[0]
+			: undefined
+	);
 	let lastSuccess = $derived(recent.find((r) => r.status === 'succeeded'));
 
 	let nextRun = $derived.by(() => {

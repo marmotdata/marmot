@@ -896,10 +896,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		log.Debug().Int("run_history_stored", runHistoryStored).Msg("Processed run history")
 	}
 
-	// What the run kept because it found nothing says so already, unless it is the pipeline's filter that leaves everything out: then the login is not to blame
-	if nothing != "" && (len(response.Warnings) == 0 || leftOut > 0 && len(result.Assets) == 0) {
-		response.Warnings = []string{nothing}
-	}
+	warnings, foundNothing := WithNothing(response.Warnings, nothing, leftOut > 0 && len(result.Assets) == 0)
 	summary := &plugin.RunSummary{
 		AssetsCreated:      assetsCreated,
 		AssetsUpdated:      assetsUpdated,
@@ -907,7 +904,8 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		LineageCreated:     lineageCreated,
 		DocumentationAdded: docsAdded,
 		TotalEntities:      len(result.Assets) + len(result.Lineage) + len(result.Documentation),
-		Warnings:           response.Warnings,
+		Warnings:           warnings,
+		FoundNothing:       foundNothing,
 	}
 	if response.Glossary != nil {
 		summary.GlossaryTermsCreated = response.Glossary.TermsCreated

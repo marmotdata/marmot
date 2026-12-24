@@ -20,6 +20,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/rs/zerolog"
@@ -866,11 +867,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
-	// What the server kept because the run found nothing says so already, unless it is the pipeline's filter that leaves everything out: then the login is not to blame
-	if nothing != "" && (len(assetResponse.Warnings) == 0 || leftOut > 0 && len(result.Assets) == 0) {
-		assetResponse.Warnings = []string{redactSecrets(nothing)}
-	}
-	runSummary.Warnings = assetResponse.Warnings
+	runSummary.Warnings, runSummary.FoundNothing = runs.WithNothing(assetResponse.Warnings, redactSecrets(nothing), leftOut > 0 && len(result.Assets) == 0)
 	processAssetResults(assetResponse.Assets, runSummary, overallSummary)
 	processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
 	processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)
@@ -885,7 +882,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	if n := len(assetResponse.StaleContributionsWithdrawn); n > 0 {
 		printWarning(fmt.Sprintf("%d assets this run no longer found were kept because another source still describes them", n))
 	}
-	for _, warning := range assetResponse.Warnings {
+	for _, warning := range runSummary.Warnings {
 		printWarning(warning)
 	}
 

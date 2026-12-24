@@ -35,6 +35,9 @@ type RunSummary struct {
 	// errors count
 	ErrorsCount int64 `json:"errors_count,omitempty"`
 
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool `json:"found_nothing,omitempty"`
+
 	// Glossary counts are absent from runs that predate them, and from
 	// sources that curate no business terms.
 	GlossaryTermsCreated int64 `json:"glossary_terms_created,omitempty"`

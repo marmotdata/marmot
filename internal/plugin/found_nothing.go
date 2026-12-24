@@ -13,7 +13,7 @@ import (
 // outerTypes are the asset types that hold a database's tables, so finding them alone usually means that the login may connect but not look inside. innerTypes are what they may hold besides, or have next to them.
 var (
 	outerTypes = []string{"Bucket", "Catalog", "Cluster", "Database", "Dataset", "Instance", "Keyspace"}
-	innerTypes = []string{"Namespace", "Schema", "Warehouse", "Workgroup"}
+	innerTypes = []string{"Namespace", "Schema", "Warehouse", "Workgroup", "Work Group"}
 )
 
 func isOneOf(types []string, assetType string) bool {

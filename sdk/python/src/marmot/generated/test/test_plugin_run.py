@@ -53,6 +53,7 @@ class TestPluginRun(unittest.TestCase):
                     documentation_added = 56,
                     duration_seconds = 56,
                     errors_count = 56,
+                    found_nothing = True,
                     glossary_terms_created = 56,
                     glossary_terms_removed = 56,
                     glossary_terms_updated = 56,
