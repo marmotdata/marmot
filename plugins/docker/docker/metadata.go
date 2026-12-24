@@ -31,6 +31,7 @@ type ContainerFields struct {
 	Ports            []string          `json:"ports,omitempty" metadata:"ports" description:"Ports published on the host, as host port, container port and protocol, with the host address when a single one is bound"`
 	Mounts           []string          `json:"mounts,omitempty" metadata:"mounts" description:"Volumes and host folders in the container, as source and path, with ro when it can only read them"`
 	Networks         []string          `json:"networks,omitempty" metadata:"networks" description:"Networks the container is on"`
+	Addresses        []string          `json:"addresses,omitempty" metadata:"addresses" description:"Addresses the running container has on its networks, which Docker may change when it starts again"`
 	NetworkOf        string            `json:"network_of,omitempty" metadata:"network_of" description:"Container whose network this one uses instead of its own, such as a VPN container"`
 	Privileged       bool              `json:"privileged" metadata:"privileged" description:"Whether the container has full access to the host"`
 	ComposeProject   string            `json:"compose_project,omitempty" metadata:"compose_project" description:"Compose project the container belongs to"`

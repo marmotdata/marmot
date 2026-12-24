@@ -58,7 +58,7 @@ func home(t *testing.T) *fakeDocker {
 		container("c1", "media-jellyfin-1", "jellyfin/jellyfin:10", web, func(c obj) {
 			c["Config"].(obj)["Env"] = []string{"JELLYFIN_KEY=x", "PATH=/bin", "FLAG"}
 			c["State"].(obj)["Health"] = obj{"Status": "healthy"}
-			c["NetworkSettings"] = obj{"Networks": obj{"media": obj{}}, "Ports": obj{
+			c["NetworkSettings"] = obj{"Networks": obj{"media": obj{"IPAddress": "172.20.0.4"}}, "Ports": obj{
 				"8096/tcp": []obj{{"HostIp": "0.0.0.0", "HostPort": "8096"}, {"HostIp": "::", "HostPort": "8096"}},
 				"9000/udp": []obj{{"HostIp": "192.0.2.4", "HostPort": "9000"}},
 				"7000/tcp": nil,
@@ -128,6 +128,7 @@ func TestDiscover(t *testing.T) {
 	m := jellyfin.Metadata
 	assert.Equal(t, []any{"FLAG", "JELLYFIN_KEY", "PATH"}, m["environment_names"])
 	assert.Equal(t, []any{"192.0.2.4:9000:9000/udp", "8096:8096/tcp"}, m["ports"])
+	assert.Equal(t, []any{"172.20.0.4"}, m["addresses"])
 	assert.Equal(t, []any{"/srv/films:/films:ro", "media_config:/config"}, m["mounts"])
 	assert.Equal(t, "healthy", m["health"])
 	assert.Equal(t, "unless-stopped", m["restart_policy"])

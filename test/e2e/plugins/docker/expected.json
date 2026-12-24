@@ -340,6 +340,7 @@
         ]
       },
       "volatile_metadata": {
+        "addresses": "array",
         "image_id": "nonempty",
         "label_names": "array"
       }
@@ -393,6 +394,7 @@
         ]
       },
       "volatile_metadata": {
+        "addresses": "array",
         "image_id": "nonempty",
         "label_names": "array"
       }
@@ -484,6 +486,7 @@
         ]
       },
       "volatile_metadata": {
+        "addresses": "array",
         "image_id": "nonempty"
       }
     },
@@ -601,6 +604,7 @@
         ]
       },
       "volatile_metadata": {
+        "addresses": "array",
         "image_id": "nonempty"
       }
     }

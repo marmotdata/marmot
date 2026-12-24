@@ -291,7 +291,7 @@ func (d *discovery) addContainers(containers []*containerInfo, watchtower bool, 
 		f := ContainerFields{
 			Host: d.host, Image: c.Config.Image, ImageID: c.Image,
 			State: c.State.Status, Health: c.health(), RestartPolicy: c.restartPolicy(),
-			Ports: c.ports(), Mounts: c.mounts(), Networks: c.networks(), NetworkOf: names[c.networkOf()],
+			Ports: c.ports(), Mounts: c.mounts(), Networks: c.networks(), Addresses: c.addresses(), NetworkOf: names[c.networkOf()],
 			Privileged:     c.HostConfig.Privileged,
 			ComposeProject: labels[labelProject], ComposeService: labels[labelService],
 			EnvironmentNames: envNames(c.Config.Env),
@@ -373,6 +373,17 @@ func (c *containerInfo) networks() []string {
 	var out []string
 	for name := range c.NetworkSettings.Networks {
 		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (c *containerInfo) addresses() []string {
+	var out []string
+	for _, n := range c.NetworkSettings.Networks {
+		if n.IPAddress != "" {
+			out = append(out, n.IPAddress)
+		}
 	}
 	slices.Sort(out)
 	return out
