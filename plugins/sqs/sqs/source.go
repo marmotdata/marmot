@@ -4,6 +4,7 @@ package sqs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -156,17 +157,30 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	queueArns := make(map[string]string)
+	unread := 0
+	var lastErr error
 
 	for _, queueURL := range queues {
 		name := extractQueueName(queueURL)
 
 		asset, arn, err := s.createQueueAsset(ctx, queueURL)
+		var gone *types.QueueDoesNotExist
+		if errors.As(err, &gone) {
+			continue
+		}
 		if err != nil {
-			log.Warn().Err(err).Str("queue", queueURL).Msg("Failed to create asset for queue")
+			log.Warn().Err(err).Str("queue", queueURL).Msg("Failed to read queue, cataloguing its name only")
+			unread++
+			lastErr = err
+			assets = append(assets, s.listedQueue(name))
 			continue
 		}
 		assets = append(assets, asset)
 		queueArns[name] = arn
+	}
+	// With no queue read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no queue could be read: %w", lastErr)
 	}
 
 	if s.config.DiscoverDLQ {
@@ -219,7 +233,7 @@ func (s *Source) createQueueAsset(ctx context.Context, queueURL string) (plugins
 	}
 
 	metadata := make(map[string]interface{})
-	if s.config.TagsToMetadata {
+	if s.config.AWSConfig != nil && s.config.TagsToMetadata {
 		tagsOutput, err := s.client.ListQueueTags(ctx, &sqs.ListQueueTagsInput{
 			QueueUrl: &queueURL,
 		})
@@ -348,4 +362,16 @@ func (s *Source) dlqEdge(sourceName, targetName string, queueArns map[string]str
 		Target: s.config.AssetMRN("Queue", "SQS", targetName),
 		Type:   "DLQ",
 	}, true
+}
+
+// listedQueue is a queue the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedQueue(name string) pluginsdk.Asset {
+	mrnValue := s.config.AssetMRN("Queue", "SQS", name)
+	return pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Queue",
+		Providers: []string{"SQS"},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }
