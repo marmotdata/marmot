@@ -3,6 +3,7 @@ package converse
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,8 +97,6 @@ func TestWhoIsNotAnswered(t *testing.T) {
 	assert.Contains(t, calls[len(calls)-1].Out.Text, "does not answer in that channel")
 	assert.Equal(t, "alice", calls[len(calls)-1].Out.OnlyTo)
 
-	w.say(w.dm("alice", "my key is AKIAIOSFODNN7EXAMPLE and secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"))
-	assert.Contains(t, w.last(), "password, key or token")
 	w.say(w.dm("alice", ""))
 	assert.Contains(t, w.last(), "only read text")
 
@@ -106,6 +105,30 @@ func TestWhoIsNotAnswered(t *testing.T) {
 	assert.Contains(t, w.last(), "/marmot link")
 	assert.Empty(t, w.model.Turns)
 	assert.Zero(t, w.conversations())
+}
+
+func TestAMessageWithACredentialIsAnsweredWithAWarningToWhoWroteIt(t *testing.T) {
+	w := newWorld(t, says("It has twelve tables."), says("It has twelve tables."), says("Alice does."))
+	w.answersIn("C1", "alice")
+	w.say(w.mention("alice", "C1", "T1", "How many tables are in postgres://admin:hunter2secret@db.internal/orders?"))
+	var warnings int
+	for _, c := range w.platform.Calls() {
+		if strings.Contains(c.Out.Text, "looks like it holds a password") {
+			warnings++
+			assert.Equal(t, "alice", c.Out.OnlyTo)
+			assert.NotContains(t, c.Out.Text, "hunter2secret")
+			require.Len(t, c.Out.Buttons, 1)
+			assert.Equal(t, root+"/pipelines/new", c.Out.Buttons[0].URL)
+		}
+	}
+	assert.Equal(t, 1, warnings)
+	assert.Contains(t, w.sent(), "It has twelve tables.")
+
+	before := len(w.platform.Calls())
+	w.say(w.dm("alice", "Who owns orders?"))
+	for _, c := range w.platform.Calls()[before:] {
+		assert.NotContains(t, c.Out.Text, "looks like it holds a password")
+	}
 }
 
 // reads makes the test's platform one whose channels can be shared with another company.

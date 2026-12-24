@@ -108,6 +108,8 @@ export interface MessageBody {
 	page?: { path: string; title?: string };
 	/** On a message written in a chat thread: how many of the thread's messages were read with it, and how many were left out because they may hold a secret. */
 	thread?: { read: number; secrets?: number };
+	/** On a person's message: it looks like it holds a password, key or token, which the model has now seen. */
+	credential?: boolean;
 	tool?: string;
 	label?: string;
 	status?: string;

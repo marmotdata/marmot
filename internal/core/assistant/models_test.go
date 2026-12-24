@@ -111,43 +111,45 @@ func TestWithNoModelAMessageIsRefusedAndNothingIsStored(t *testing.T) {
 	}
 }
 
-func TestAMessageWithACredentialIsRefusedBeforeAnythingIsStored(t *testing.T) {
-	h := newHarness(t, PlanLimits{}, answer("Hello."))
-	for _, text := range []string{
-		"connect with postgres://admin:hunter2secret@db.internal:5432/orders please",
-		"my key is AKIAIOSFODNN7EXAMPLA and it stopped working",
-		"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----",
+func TestAMessageWithACredentialIsSentAndMarked(t *testing.T) {
+	for text, secret := range map[string]string{
+		"connect with postgres://admin:hunter2secret@db.internal:5432/orders please": "hunter2secret",
+		"DB_PASSWORD=hunter2secret does not work":                                    "hunter2secret",
+		"who owns the password reset service?":                                       "",
 	} {
+		h := newHarness(t, PlanLimits{}, answer("Hello."))
 		e := &events{}
-		err := h.svc.Send(t.Context(), h.alice, "", text, nil, e)
-		if !errors.Is(err, ErrSecretRefused) {
+		if err := h.svc.Send(t.Context(), h.alice, "", text, nil, e); err != nil {
 			t.Fatalf("%q: %v", text, err)
 		}
-		if len(e.list) != 0 {
-			t.Errorf("sent %v", e.list)
+		conv, err := h.svc.Conversation(t.Context(), h.alice.UserID, conversationID(t, e))
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if n := h.stored(t); n != 0 {
-		t.Errorf("%d rows stored", n)
-	}
-	if len(h.model.Turns) != 0 {
-		t.Error("the model was sent a credential")
-	}
-
-	// In a conversation that exists, nothing is added to it, and its title is checked too
-	e := &events{}
-	if err := h.svc.Send(t.Context(), h.alice, "", "hi", nil, e); err != nil {
-		t.Fatal(err)
-	}
-	id, before := conversationID(t, e), h.stored(t)
-	if err := h.svc.Send(t.Context(), h.alice, id, "password=Sup3rS3cretValue9", nil, &events{}); !errors.Is(err, ErrSecretRefused) {
-		t.Errorf("in a conversation: %v", err)
-	}
-	if err := h.svc.Rename(t.Context(), h.alice.UserID, id, "postgres://admin:hunter2secret@db/orders"); !errors.Is(err, ErrSecretRefused) {
-		t.Errorf("as a title: %v", err)
-	}
-	if after := h.stored(t); after != before {
-		t.Errorf("%d rows, had %d", after, before)
+		var body struct {
+			Text       string `json:"text"`
+			Credential bool   `json:"credential"`
+		}
+		if err := json.Unmarshal(conv.Messages[0].Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Text != text || body.Credential != (secret != "") {
+			t.Errorf("%q: stored %+v", text, body)
+		}
+		if len(h.model.Turns) == 0 {
+			t.Fatalf("%q: nothing was sent", text)
+		}
+		sent := h.model.Turns[0].Text
+		if !strings.Contains(sent, text) || strings.Contains(sent, "Never write it in your answer") != (secret != "") {
+			t.Errorf("%q: the model was sent %s", text, sent)
+		}
+		// The list of past conversations shows titles, which may be read over a shoulder
+		if secret != "" && strings.HasPrefix(text, "connect") && strings.Contains(conv.Title, secret) {
+			t.Errorf("the title is %q", conv.Title)
+		}
+		if err := h.svc.Rename(t.Context(), h.alice.UserID, conv.ID, "postgres://admin:hunter2secret@db/orders"); !errors.Is(err, ErrSecretRefused) {
+			t.Errorf("as a title: %v", err)
+		}
 	}
 }
 

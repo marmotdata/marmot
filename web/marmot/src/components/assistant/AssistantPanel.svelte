@@ -4,6 +4,7 @@
 	import '@marmotdata/elements/chat-message.js';
 	import '@marmotdata/elements/chat-step.js';
 	import '@marmotdata/elements/composer.js';
+	import '@marmotdata/elements/link.js';
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import type { MmChatPanel } from '@marmotdata/elements/classes/chat-panel.js';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
@@ -18,6 +19,7 @@
 	import { daysFromToday, formatStamp } from '#lib/assistant/stamps.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { tick, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ensureRecentSignIn } from '#lib/auth/stepUp.ts';
@@ -91,7 +93,6 @@
 		undo_failed: m.assistant_error_undo_failed,
 		no_model: m.assistant_error_no_model,
 		no_default: m.assistant_error_no_default,
-		secret_refused: m.assistant_error_secret_refused,
 		context_too_small: m.assistant_error_context_too_small,
 		sensitive_data: m.assistant_error_sensitive_data,
 		unavailable: m.assistant_error_failed,
@@ -598,6 +599,12 @@
 				{@const msg = row.msg}
 				{#if msg.role === 'user'}
 					<mm-chat-message from="person">{msg.body.text}</mm-chat-message>
+					{#if msg.body.credential}
+						<mm-text variant="caption" tone="warning" block>
+							{m.assistant_credential_warning()}
+							<mm-link href={resolve('/pipelines/new')}>{m.assistant_credential_connect()}</mm-link>
+						</mm-text>
+					{/if}
 					{#if threadLine(msg.body.thread)}
 						<mm-text variant="caption" tone="secondary" block>
 							{threadLine(msg.body.thread)}

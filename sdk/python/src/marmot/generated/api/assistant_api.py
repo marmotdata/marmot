@@ -3207,7 +3207,7 @@ class AssistantApi:
     ) -> str:
         """Ask Marmot
 
-        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that looks like it holds a credential is sent like any other, and its body then has credential set, for the client to say so. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, context_too_small when the model's context window cannot hold the assistant's instructions.
 
         :param assistant_send_request: The message (required)
         :type assistant_send_request: AssistantSendRequest
@@ -3272,7 +3272,7 @@ class AssistantApi:
     ) -> ApiResponse[str]:
         """Ask Marmot
 
-        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that looks like it holds a credential is sent like any other, and its body then has credential set, for the client to say so. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, context_too_small when the model's context window cannot hold the assistant's instructions.
 
         :param assistant_send_request: The message (required)
         :type assistant_send_request: AssistantSendRequest
@@ -3337,7 +3337,7 @@ class AssistantApi:
     ) -> RESTResponseType:
         """Ask Marmot
 
-        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that looks like it holds a credential is sent like any other, and its body then has credential set, for the client to say so. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, context_too_small when the model's context window cannot hold the assistant's instructions.
 
         :param assistant_send_request: The message (required)
         :type assistant_send_request: AssistantSendRequest

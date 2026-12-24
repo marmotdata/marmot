@@ -17,11 +17,11 @@ import (
 
 // What the bot says itself, in the markup of package chat.
 const (
-	tryLater      = "Something went wrong. Try again in a minute."
-	interrupted   = "This answer was interrupted. Ask again."
-	secretRefused = "That message looks like it holds a password, key or token, so I did not save it or send it to a model. Please delete it here and change the secret."
-	cannotPost    = "I could not post my answer where you just asked. If that is a channel, ask me here instead, or ask whoever manages the channel to let me post in it."
-	mentionAgain  = "_To go on, mention me again in this thread._"
+	tryLater     = "Something went wrong. Try again in a minute."
+	interrupted  = "This answer was interrupted. Ask again."
+	holdsSecret  = "Your message looks like it holds a password, key or token. The model has seen it, so delete it here and change it if it is real. To connect a source, enter it in Marmot instead."
+	cannotPost   = "I could not post my answer where you just asked. If that is a channel, ask me here instead, or ask whoever manages the channel to let me post in it."
+	mentionAgain = "_To go on, mention me again in this thread._"
 )
 
 // notLinked is what an account Marmot answers nothing is told, and what to do about it.
@@ -83,7 +83,6 @@ func refusal(err error) string {
 		{assistant.ErrNoModel, "No model is connected, so Marmot cannot answer. Ask a Marmot administrator to connect one."},
 		{assistant.ErrNoDefault, "No model is chosen for chat, so Marmot cannot answer. Ask a Marmot administrator to choose one."},
 		{assistant.ErrContextTooSmall, "The connected model does not have room for Marmot's instructions. Ask a Marmot administrator to choose a larger one."},
-		{assistant.ErrSecretRefused, secretRefused},
 		{assistant.ErrInvalid, "I could not take that message. It may be too long, so try a shorter one."},
 		{assistant.ErrActionClosed, "That change was already decided or has expired."},
 		{assistant.ErrNotFound, "That is no longer there."},

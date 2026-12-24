@@ -214,6 +214,8 @@ func (t *turn) Event(name string, data any) {
 		return
 	}
 	switch m.Role {
+	case "user":
+		t.warn(m.Body)
 	case "assistant", "notice":
 		var body struct {
 			Text string `json:"text"`
@@ -225,6 +227,23 @@ func (t *turn) Event(name string, data any) {
 		text := wentWrong(m.Body)
 		t.cut = text == interrupted
 		t.say(text)
+	}
+}
+
+// warn tells the person, and nobody else, that what they wrote looks like it holds a credential.
+func (t *turn) warn(message json.RawMessage) {
+	var body struct {
+		Credential bool `json:"credential"`
+	}
+	if json.Unmarshal(message, &body) != nil || !body.Credential {
+		return
+	}
+	out := chat.Outgoing{Text: holdsSecret}
+	if t.linkBase != "" {
+		out.Buttons = []chat.Button{{Label: "Connect a source", URL: strings.TrimRight(t.linkBase, "/") + "/pipelines/new"}}
+	}
+	if err := t.s.sayOut(t.at, out); err != nil {
+		log.Warn().Err(err).Str("connection_id", t.at.connectionID).Msg("Warning about a credential in chat failed")
 	}
 }
 

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
 // A candidate is a tool or an operation that may fit what the person wrote. Weak models pick tools far better from a short list beside the question than from a long one in the system prompt, so each turn names the few that fit best, scored on words alone with no extra model call.
@@ -350,6 +352,14 @@ func sizeNote(text string) string {
 		return ""
 	}
 	return "\n\n(Row counts and sizes are in the catalogue's metadata: read them with fetch, or list tables with getAssetsSearch, before running a query. If the answer covers only some tables, say which.)"
+}
+
+// credentialNote is added to a message that looks like it holds a credential, which a line beside it tells the person.
+func credentialNote(text string) string {
+	if !llm.MayHoldSecret(text) {
+		return ""
+	}
+	return "\n\n(Their message looks like it holds a password, key or token, and Marmot has told them so. Never write it in your answer, a lookup, a query or a change. To connect a source, offer its page, where they enter it. Answer the rest as usual.)"
 }
 
 // howToNote is added to a question that asks how to do something. gpt-oss answered "How do I connect my AI agents over MCP?" with five clients set up in turn, and described menus in the console the page it read does not name, though the system prompt says both: it weighs the person's own message far more than a rule some thousands of tokens before it.

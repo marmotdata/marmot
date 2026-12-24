@@ -77,3 +77,20 @@ func TestRedactSecretsRemovesTheWholeCredential(t *testing.T) {
 	assert.Equal(t, "[redacted credential]", RedactSecrets(key[:60]), "cut before its end")
 	assert.Equal(t, "postgres://admin77:[redacted]@db/x", RedactSecrets("postgres://admin77:admin77@db/x"), "a password that is also the user name")
 }
+
+func TestMayHoldSecret(t *testing.T) {
+	for _, text := range []string{
+		"DB_PASSWORD=Sekret991", "PGPASSWORD='Sekret991' psql -h db", "MYSQL_PWD: Sekret991", `"client_secret": "Sekret-991"`,
+		"redis://:Sekret991@cache.internal", "postgres://app:Hunter2pass@db.internal/orders",
+	} {
+		assert.True(t, MayHoldSecret(text), text)
+	}
+	for _, text := range []string{
+		"DB_PASSWORD=${DB_PASSWORD}", "POSTGRES_PASSWORD=changeme", "DB_PASSWORD: ********", "DB_PASSWORD=<your password>",
+		"SELECT password_changed_at, password_hash FROM users WHERE password_hash = 'x'", "Who owns the password reset service?",
+		"http://localhost:8080/@scope/package", "redis://cache.internal:6379",
+	} {
+		assert.False(t, MayHoldSecret(text), text)
+	}
+	assert.Equal(t, "existing_secret: orders-db-1", RedactSecrets("existing_secret: orders-db-1"), "only a message is judged this loosely")
+}

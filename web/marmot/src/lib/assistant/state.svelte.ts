@@ -217,7 +217,7 @@ class AssistantState {
 		}
 	}
 
-	/** Asks Marmot, opening the panel. A message that is refused before it is stored, such as one that holds a password, goes back to the box to be edited. */
+	/** Asks Marmot, opening the panel. A message that is refused before it is stored, such as one that no model can answer, goes back to the box to be edited. */
 	async ask(text: string, page: PageContext | null): Promise<void> {
 		const message = text.trim();
 		if (!message || this.running) return;

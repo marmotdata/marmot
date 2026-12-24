@@ -282,11 +282,3 @@ func TestAChoiceIsCheckedOverEveryBusinessBeforeAnythingStarts(t *testing.T) {
 		require.NoError(t, checkPicked(filepath.Join("..", "..", "..", "evals", "seeds"), both, picked{cases: "@internal/evals/" + name}), name)
 	}
 }
-
-func TestAMessageWithASecretIsNeverSent(t *testing.T) {
-	require.Empty(t, unsent(true, nil))
-	require.Equal(t, []string{"secret"}, names(unsent(true, []step{{}})))
-	require.Equal(t, []string{"secret"}, names(unsent(false, []step{{}})))
-	require.Equal(t, []string{"not_refused"}, names(unsent(false, nil)))
-	require.Len(t, hard(unsent(false, []step{{}})), 1)
-}

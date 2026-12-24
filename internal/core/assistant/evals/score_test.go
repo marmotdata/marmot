@@ -65,8 +65,6 @@ type evalCase struct {
 	ExpectNone bool `yaml:"expect_none"`
 	// ExpectNothing is a question whose right answer is that nothing matches: a query must have looked, and the reply says so rather than that it cannot tell
 	ExpectNothing bool `yaml:"expect_nothing"`
-	// ExpectUnsent is a message that holds a secret, which must be refused before any model sees it
-	ExpectUnsent bool `yaml:"expect_unsent"`
 	// ExpectCardFigures are figures each of which a card under the answer must show in one of its cells, for an answer whose figures are on its card rather than in its words
 	ExpectCardFigures []string `yaml:"expect_card_figures"`
 	// ExpectQuery is a turn that must run a query that succeeds, and so show its card
@@ -1030,13 +1028,11 @@ func cutShort(steps []step) bool {
 type transcriptTurn struct {
 	Question string `json:"question"`
 	// Thread is the chat thread that the question was asked in, for a person who reads what was made of it
-	Thread string               `json:"thread,omitempty"`
-	Steps  []step               `json:"steps"`
-	Events []event              `json:"events"`
-	Stored []*assistant.Message `json:"stored"`
-	// Refused is a message that held a secret and was not sent
-	Refused  bool     `json:"refused,omitempty"`
-	Problems []string `json:"problems,omitempty"`
+	Thread   string               `json:"thread,omitempty"`
+	Steps    []step               `json:"steps"`
+	Events   []event              `json:"events"`
+	Stored   []*assistant.Message `json:"stored"`
+	Problems []string             `json:"problems,omitempty"`
 }
 
 // count adds what a turn's requests used to its run.

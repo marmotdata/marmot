@@ -125,12 +125,7 @@ func TestAConversationIsItsPersonsAlone(t *testing.T) {
 
 func TestRefusalsHaveACodeAndStoreNothing(t *testing.T) {
 	f := newFixture(t, 9_000)
-	w := f.call(f.alice, http.MethodPost, "/api/v1/assistant/messages", `{"text":"use postgres://admin:hunter2secret@db/orders"}`)
-	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
-	assert.Equal(t, "secret_refused", code(t, w))
-	assert.NotContains(t, w.Body.String(), "hunter2secret")
-
-	w = f.call(f.alice, http.MethodPost, "/api/v1/assistant/messages", `{"text":"who owns orders?"}`)
+	w := f.call(f.alice, http.MethodPost, "/api/v1/assistant/messages", `{"text":"who owns orders?"}`)
 	assert.Equal(t, http.StatusConflict, w.Code)
 	assert.Equal(t, "context_too_small", code(t, w))
 	assert.Contains(t, w.Body.String(), "Model Scripted has a 9000-token context window")

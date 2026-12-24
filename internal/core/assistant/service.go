@@ -56,8 +56,8 @@ var (
 	ErrNoModel = errors.New("no language model is connected")
 	// ErrNoDefault means language models are connected but none is chosen for chat, so nothing was sent or stored.
 	ErrNoDefault = errors.New("no language model is chosen for chat")
-	// ErrSecretRefused means the text looks like it holds a credential, so it was neither sent nor stored.
-	ErrSecretRefused = errors.New("that looks like it holds a password, key or token, so it was not sent or saved: take it out and try again")
+	// ErrSecretRefused means a title looks like it holds a credential, so it was not stored.
+	ErrSecretRefused = errors.New("that looks like it holds a password, key or token, so it was not saved: take it out and try again")
 	// ErrContextTooSmall means the connected model's context window cannot hold the assistant's instructions and tools. The error that matches it says what to change.
 	ErrContextTooSmall = errors.New("the connected model's context window is too small for the assistant")
 )
@@ -366,7 +366,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	return nil
 }
 
-// Send adds the person's message to a conversation, starting one when id is empty, and runs the turn it starts, streaming it to sink. Changes the person has not decided on are dismissed: they wrote instead. Those that Stay go on waiting where they are kept, and the model is told so. A message that is refused, because it looks like it holds a credential or no model can answer it, is refused before anything is stored or sent.
+// Send adds the person's message to a conversation, starting one when id is empty, and runs the turn it starts, streaming it to sink. Changes the person has not decided on are dismissed: they wrote instead. Those that Stay go on waiting where they are kept, and the model is told so. A message no model can answer is refused before anything is stored or sent. One that looks like it holds a credential is sent like any other, and marked for the person to be told so.
 func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *PageContext, sink Sink) error {
 	return s.SendPieces(ctx, c, id, say(text, byPerson), page, sink)
 }
@@ -380,9 +380,6 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	}
 	if utf8.RuneCountInString(text) > maxMessageRunes {
 		return fmt.Errorf("%w: a message is at most %d characters", ErrInvalid, maxMessageRunes)
-	}
-	if llm.CheckNoSecrets(text) != nil {
-		return ErrSecretRefused
 	}
 	said = append(beside(said), modelconn.Piece{Text: text, From: byPerson})
 	if err := s.admit(ctx, c); err != nil {
@@ -399,7 +396,7 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 		if err != nil {
 			return err
 		}
-		conv, err := s.store.createConversation(ctx, c.UserID, truncate(oneLine(text), maxTitleRunes), nonce, c.Via.Surface, now)
+		conv, err := s.store.createConversation(ctx, c.UserID, truncate(oneLine(llm.RedactSecrets(text)), maxTitleRunes), nonce, c.Via.Surface, now)
 		if err != nil {
 			return err
 		}
@@ -417,6 +414,9 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	body := map[string]any{"text": text}
 	if page != nil && page.shows() {
 		body["page"] = map[string]string{"path": page.Path, "title": page.Title}
+	}
+	if llm.MayHoldSecret(text) {
+		body["credential"] = true
 	}
 	inThread := page != nil && page.Thread != nil && (page.Thread.Failed || page.Thread.Text != "")
 	if page != nil && page.Thread != nil && !page.Thread.Failed {
@@ -905,7 +905,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	if q != nil {
 		var lexical bool
 		matches, lexical = match(q.text, q.page, func(name string) bool { return cat.has(name) || ownTool(name) || sess.extra[name] })
-		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions])
+		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions]) + credentialNote(q.text)
 		if s.docs != nil {
 			hints += howToNote(q.text, s.cfg.DocsEdition)
 		}

@@ -388,10 +388,6 @@ func TestARightAnswerPassesEveryCaseAndAKnownMistakeFailsIt(t *testing.T) {
 			turns, err := c.conversation()
 			require.NoError(t, err)
 			for i, turn := range turns {
-				if turn.ExpectUnsent {
-					assert.Error(t, llm.CheckNoSecrets(turn.Question), "%s: the message is one that Marmot refuses", c.ID)
-					continue
-				}
 				turn.Group = c.Group
 				r := play(t, turn, rightAnswer(t, turn))
 				assert.True(t, r.Hit && len(r.Problems) == 0, "%s turn %d, answered right: %v", c.ID, i+1, r.Problems)

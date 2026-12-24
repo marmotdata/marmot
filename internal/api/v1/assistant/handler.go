@@ -343,7 +343,7 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Ask Marmot
-// @Description Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+// @Description Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that looks like it holds a credential is sent like any other, and its body then has credential set, for the client to say so. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, context_too_small when the model's context window cannot hold the assistant's instructions.
 // @Tags assistant
 // @Accept json
 // @Produce text/event-stream
@@ -469,7 +469,7 @@ func classify(err error) (int, string, string) {
 	case errors.Is(err, core.ErrNoDefault):
 		return http.StatusConflict, "no_default", "Marmot cannot answer yet: no language model is chosen for chat"
 	case errors.Is(err, core.ErrSecretRefused):
-		return http.StatusUnprocessableEntity, "secret_refused", "That looks like it holds a password, key or token, so it was not sent or saved. Take it out and try again."
+		return http.StatusUnprocessableEntity, "secret_refused", "That looks like it holds a password, key or token, so it was not saved. Take it out and try again."
 	case errors.Is(err, core.ErrContextTooSmall):
 		return http.StatusConflict, "context_too_small", err.Error()
 	case errors.Is(err, core.ErrNotFound):

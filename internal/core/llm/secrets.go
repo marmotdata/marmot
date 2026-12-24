@@ -9,14 +9,14 @@ import (
 // ErrLooksLikeSecret is matched by every *SecretError.
 var ErrLooksLikeSecret = errors.New("the text looks like it holds a credential")
 
-// SecretError is returned for text a person wrote that looks like it holds a credential. Marmot never sends a credential to a model, so the text is refused and the person is told where credentials belong.
+// SecretError is returned for text that looks like it holds a credential and that others read or a model is sent again and again, such as an agent's instructions. It is refused and the person is told where credentials belong.
 type SecretError struct {
 	// Kind names what was recognised, such as "an AWS access key"; it never holds the value.
 	Kind string
 }
 
 func (e *SecretError) Error() string {
-	return "this looks like it contains " + e.Kind + ". Marmot never sends credentials to a language model: remove it and keep credentials in a connection's settings, where they are stored encrypted"
+	return "this looks like it contains " + e.Kind + ". Remove it and keep credentials in a connection's settings, where they are stored encrypted"
 }
 
 // Is makes errors.Is(err, ErrLooksLikeSecret) hold.
@@ -71,7 +71,7 @@ func credentialValue(p secretPattern, match []string) bool {
 	return letters && others
 }
 
-// CheckNoSecrets refuses text a person wrote, such as a chat message or an agent's instructions, when it looks like it holds a credential.
+// CheckNoSecrets refuses text a person wrote for others or for later, such as an agent's instructions or a knowledge entry, when it looks like it holds a credential.
 func CheckNoSecrets(text string) error {
 	for _, p := range secretPatterns {
 		for _, m := range p.re.FindAllStringSubmatch(text, -1) {
@@ -81,6 +81,27 @@ func CheckNoSecrets(text string) error {
 		}
 	}
 	return nil
+}
+
+// likelyPatterns are looked for in a person's own message besides secretPatterns: a name that ends in a word for a password, such as DB_PASSWORD or PGPASSWORD, and an address with a password and no user. The message is sent all the same, so a wrong guess costs a line of text and no more.
+var likelyPatterns = []secretPattern{
+	{re: regexp.MustCompile(`(?i)\b\w+(?:password|passwd|pwd|secret)["']?\s*[:=]\s*["']?([^\s"',;\\]{8,})`), value: 1},
+	{re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+)@`), value: 1},
+}
+
+// MayHoldSecret reports whether a message a person wrote looks like it holds a credential, for them to be told that the model has seen it.
+func MayHoldSecret(text string) bool {
+	if CheckNoSecrets(text) != nil {
+		return true
+	}
+	for _, p := range likelyPatterns {
+		for _, m := range p.re.FindAllStringSubmatch(text, -1) {
+			if credentialValue(p, m) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // RedactSecrets replaces what looks like a credential in text from outside the conversation, such as a tool's result, so it never reaches the model. Refusing would stop a run over text nobody in it wrote, so the value is removed instead.

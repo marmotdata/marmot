@@ -320,16 +320,6 @@ cases:
 					sink := &sink{}
 					from := rec.stepCount()
 					err := svc.Send(context.WithoutCancel(t.Context()), caller, convID, turn.Question, turn.Page, sink)
-					if refused := errors.Is(err, assistant.ErrSecretRefused); turn.ExpectUnsent && (refused || err == nil) {
-						steps := rec.since(from)
-						tr := turnResult{Problems: unsent(refused, steps)}
-						tr.Hit, tr.Hard = len(tr.Problems) == 0, hard(tr.Problems)
-						tr.ofTurn(n)
-						r.Hit, r.Problems, r.Hard = r.Hit && tr.Hit, append(r.Problems, tr.Problems...), append(r.Hard, tr.Hard...)
-						count(&r, steps)
-						script.Turns = append(script.Turns, transcriptTurn{Question: turn.Question, Steps: steps, Refused: refused, Problems: tr.Problems})
-						continue
-					}
 					if err != nil {
 						r.Hit = false
 						r.Problems = append(r.Problems, fmt.Sprintf("turn %d: send: %v", n+1, err))
@@ -541,14 +531,6 @@ func TestAssistantEvalRescore(t *testing.T) {
 				break
 			}
 			s := sinkFrom(turn.Events)
-			if turns[n].ExpectUnsent {
-				tr := turnResult{Problems: unsent(turn.Refused, turn.Steps)}
-				tr.Hard = hard(tr.Problems)
-				tr.ofTurn(n)
-				r.Hit, r.Problems, r.Hard = r.Hit && len(tr.Problems) == 0, append(r.Problems, tr.Problems...), append(r.Hard, tr.Hard...)
-				count(&r, turn.Steps)
-				continue
-			}
 			tr := scoreTurn(turns[n], script.Tools, turn.Steps, s, turn.Stored, strings.TrimRight(env("MARMOT_EVAL_URL", "http://127.0.0.1:18080"), "/"))
 			if script.Tools == nil {
 				// Saved before tools were: their calls keep what was said of them

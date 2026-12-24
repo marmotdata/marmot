@@ -254,10 +254,6 @@ func (s *Service) message(ctx context.Context, connectionID string, in chat.Inbo
 	if in.Text == "" {
 		return s.say(at, "I can only read text, and there was none in that message.")
 	}
-	// Checked here as well as by the assistant, so that nothing of it goes any further.
-	if llm.CheckNoSecrets(in.Text) != nil {
-		return s.say(at, secretRefused)
-	}
 	key, about, err := s.threadOf(ctx, connectionID, in)
 	if err != nil {
 		return err

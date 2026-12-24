@@ -13,7 +13,7 @@ To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted p
 
 ## How it works
 
-1. You write a message. Marmot checks it for credentials, then sends it to the model with instructions and a list of the lookups the model may ask for.
+1. You write a message. Marmot sends it to the model as you wrote it, with instructions and a list of the lookups the model may ask for.
 2. The model asks for lookups. Marmot runs each one through its own API as you, and sends the result back.
 3. When the model asks for a change, Marmot shows it to you and waits. The model can't approve it.
 4. The model writes an answer from what it read. Marmot shows the answer with the results and links behind it.
@@ -165,7 +165,7 @@ Your sign-in is never sent. Marmot also looks for credentials, such as private k
 
 | Where it finds one | What happens |
 | --- | --- |
-| In your message | The message is refused. It's neither sent nor saved, and it stays in the box for you to edit. |
+| In your message | The message is sent and saved as you wrote it, and a line under it warns you. If the credential is real, change it. |
 | In a chat thread | The whole message is left out, and Marmot is told that one was. |
 | In a lookup's result or the page you're on | The credential is replaced with `[redacted]` or `[redacted credential]` before the model sees it. |
 
