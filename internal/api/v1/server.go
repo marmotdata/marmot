@@ -421,7 +421,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 	pluginVersionsCtx, stopPluginVersions := context.WithCancel(context.Background())
 	ownEndpoints, ownPorts, ownDirs := communityApprovals.OwnAddresses(config)
-	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, Settings: config.Plugins.Community, OwnEndpoints: ownEndpoints, OwnPorts: ownPorts, OwnDirs: ownDirs})
+	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, ListenDSN: config.BuildDirectDSN(), Settings: config.Plugins.Community, OwnEndpoints: ownEndpoints, OwnPorts: ownPorts, OwnDirs: ownDirs})
 	runsSvc.SetCommunityApprovals(communityPlugins)
 	if pluginVersions != nil {
 		// The signed plugin index can withdraw trust from a community plugin; every replica acts on it as it verifies the index.
@@ -1034,6 +1034,7 @@ func newPluginVersions(cfg *config.Config, db *pgxpool.Pool, opts install.Option
 	}
 	return pluginUpdates.New(pluginUpdates.Config{
 		DB:            db,
+		ListenDSN:     cfg.BuildDirectDSN(),
 		Install:       opts,
 		IndexEnabled:  cfg.Plugins.Updates.Enabled,
 		IndexRef:      cfg.Plugins.Updates.Index,

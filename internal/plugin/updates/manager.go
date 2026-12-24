@@ -68,6 +68,8 @@ var (
 // Config configures a Manager.
 type Config struct {
 	DB *pgxpool.Pool
+	// ListenDSN reaches the database itself, since a pooler never passes notifications on; the address of DB by default.
+	ListenDSN string
 	// Install is how plugins are pulled; the manager supplies Pins itself.
 	Install install.Options
 	// IndexEnabled turns on checking the plugin index. Off, plugins run the release's pins or whatever an admin set before.
@@ -367,7 +369,14 @@ func (m *Manager) listen(ctx context.Context) {
 
 // listenOnce listens on its own connection rather than one taken from the pool, so it never counts against the pool the rest of Marmot queries through.
 func (m *Manager) listenOnce(ctx context.Context) error {
-	c, err := pgx.ConnectConfig(ctx, m.cfg.DB.Config().ConnConfig.Copy())
+	cfg := m.cfg.DB.Config().ConnConfig.Copy()
+	if m.cfg.ListenDSN != "" {
+		var err error
+		if cfg, err = pgx.ParseConfig(m.cfg.ListenDSN); err != nil {
+			return err
+		}
+	}
+	c, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return err
 	}

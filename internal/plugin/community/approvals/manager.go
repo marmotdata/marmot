@@ -47,8 +47,10 @@ var (
 
 // Config configures a Manager.
 type Config struct {
-	DB       *pgxpool.Pool
-	Settings config.CommunityPluginsConfig
+	DB *pgxpool.Pool
+	// ListenDSN reaches the database itself, since a pooler never passes notifications on; the address of DB by default.
+	ListenDSN string
+	Settings  config.CommunityPluginsConfig
 	// CacheDir overrides where plugin binaries are kept.
 	CacheDir string
 	// PlainHTTP talks to registries without TLS, for tests.
@@ -676,7 +678,14 @@ func (m *Manager) listen(ctx context.Context) {
 
 // listenOnce listens on its own connection rather than one taken from the pool.
 func (m *Manager) listenOnce(ctx context.Context) error {
-	c, err := pgx.ConnectConfig(ctx, m.cfg.DB.Config().ConnConfig.Copy())
+	cfg := m.cfg.DB.Config().ConnConfig.Copy()
+	if m.cfg.ListenDSN != "" {
+		var err error
+		if cfg, err = pgx.ParseConfig(m.cfg.ListenDSN); err != nil {
+			return err
+		}
+	}
+	c, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return err
 	}

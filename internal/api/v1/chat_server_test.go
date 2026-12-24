@@ -1,9 +1,11 @@
 package v1
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +39,7 @@ import (
 	"github.com/marmotdata/marmot/internal/integrations/slack"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
@@ -467,18 +471,58 @@ func TestAWholeServerOnSlackThatKeepsApprovalsInMarmot(t *testing.T) {
 	assert.Equal(t, 1, s.count(`SELECT COUNT(*) FROM task_action_proposals WHERE status = 'pending'`))
 }
 
-// Behind a pooler nothing would ever be passed on, so the server is told of changed bots on a connection to the database itself.
-func TestAWholeServerIsToldOfChangedBotsByTheDatabaseItself(t *testing.T) {
+// listens notes what is listened to on the connections made through it.
+type listens struct {
+	mu   sync.Mutex
+	sent []byte
+}
+
+func (l *listens) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.sent = append(l.sent, b...)
+	return len(b), nil
+}
+
+func (l *listens) to(channel string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return bytes.Contains(l.sent, []byte("LISTEN "+channel+"\x00"))
+}
+
+// Behind a pooler nothing would ever be passed on, so whatever waits to be told of a change does so on a connection to the database itself.
+func TestAWholeServerIsToldOfChangesByTheDatabaseItself(t *testing.T) {
 	direct, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer direct.Close() //nolint:errcheck // it only has to be gone
+	heard := &listens{}
 	newSlackServer(t, func(c *config.Config) {
+		database := net.JoinHostPort(c.Database.Host, strconv.Itoa(c.Database.Port))
+		go func() {
+			for {
+				from, err := direct.Accept()
+				if err != nil {
+					return
+				}
+				to, err := net.Dial("tcp", database)
+				if err != nil {
+					_ = from.Close()
+					continue
+				}
+				go func() { _, _ = io.Copy(from, to); _ = from.Close() }()
+				go func() { _, _ = io.Copy(io.MultiWriter(to, heard), from); _ = to.Close() }()
+			}
+		}()
 		c.Database.DirectHost, c.Database.DirectPort = "127.0.0.1", direct.Addr().(*net.TCPAddr).Port
+		c.Plugins.Community.Enabled, c.Plugins.Community.Sandbox.Minimum = true, "restricted"
 	})
-	require.NoError(t, direct.(*net.TCPListener).SetDeadline(time.Now().Add(slackPatience)))
-	conn, err := direct.Accept()
-	require.NoError(t, err, "nothing connected to database.direct_host")
-	require.NoError(t, conn.Close())
+	channels := []string{"chat_connections", "core_plugin_versions"}
+	if sandbox.Probe().Level != sandbox.LevelUnavailable { // Without one no community plugin runs, and nothing waits for their approvals
+		channels = append(channels, "community_plugins")
+	}
+	for _, channel := range channels {
+		assert.Eventually(t, func() bool { return heard.to(channel) }, slackPatience, 20*time.Millisecond, "%s is not listened to there", channel)
+	}
 }
 
 // The tool is one this runner lets run without approval. Sam has no account in Marmot, and alice only asks what is going on.
