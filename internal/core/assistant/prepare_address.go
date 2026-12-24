@@ -18,10 +18,19 @@ var (
 	// brokenLogin is a login whose password holds a sign that ends one, up to the last @ of the address, and plainLogin is any other
 	brokenLogin = regexp.MustCompile(`://\S*[/?#]\S*@`)
 	plainLogin  = regexp.MustCompile(`(://[^\s:@/]*):[^\s@/]*@`)
+	// bareLogin is a login without a scheme before it, as in user:password@host and Oracle's user/password@host
+	bareLogin = regexp.MustCompile(`([\w.%+-]+)[:/]\S*@`)
+	// tokenLogin is a login without a password at a service that takes a token there
+	tokenLogin = regexp.MustCompile(`(?i)\b(https?|rediss?|nats)://[^\s/@]+@`)
+	// colonLogin is a line of PostgreSQL's file of passwords, host:port:database:user:password
+	colonLogin = regexp.MustCompile(`([^\s:"'` + "`" + `]+:(?:\d+|\*):[^\s:]+:[^\s:]+:)\S+`)
+	onlyHex    = regexp.MustCompile(`(?i)^[0-9a-f:.\[\]]+$`)
+	// flagLogin is a password given to a client by a letter. Only these mean one by it, as -p is a port elsewhere
+	flagLogin = regexp.MustCompile(`(?i)(\b(?:(?:mysql|mariadb)\w*\b[^\n]*?\s(?-i:-p)|redis-cli\b[^\n]*?\s-a\s*|mongo\w*\b[^\n]*?\s(?-i:-p)\s*|sqlcmd\b[^\n]*?\s(?-i:-P)\s*|sshpass\s+-p\s*|curl\b[^\n]*?\s-u\s*[^\s:]+:))(?:"[^"\n]*"|'[^'\n]*'|\S+)`)
 	// slashLogin is a login with its password behind a slash
 	slashLogin = regexp.MustCompile(`(?i)(\b(?:user|username|login|credentials?|creds)\W+[\w@-]+)/[^\s/]\S*`)
 	// assigned is a value given to a name that ends in a word for a secret, such as DB_PASSWORD
-	assigned = regexp.MustCompile(`(?i)([\w-]*(?:password|passwd|pass|pwd|secret|token|key)["']?\s*=\s*)\S+`)
+	assigned = regexp.MustCompile(`(?i)([\w-]*(?:password|passwd|pass|pwd|secret|token|key)["']?\s*=\s*)(?:"[^"\n]*"|'[^'\n]*'|\S+)`)
 	// besidePassword is a word for a secret, not the start of a longer name, and what stands right behind it
 	besidePassword = regexp.MustCompile(`(?i)(^|[^\w.-])` + secretWord + `((?:[ \t]+(?:for|of|für)[ \t]+\S+)?)(?:[ \t]*(?:\b(?:is|ist|es|est)\b|:|=|->)+[ \t]*|[ \t]+)["'` + "`" + `]?[^\s"'` + "`" + `,;]+`)
 )
@@ -31,6 +40,20 @@ const secretWord = `(?:pass(?:word|wort|phrase|wd|code)?|pwd|pw|secret|token|ken
 // withoutPasswords is what a person wrote without what looks like a password in it, so that a model which takes one for a name or a host fills in nothing.
 func withoutPasswords(words string) string {
 	words = plainLogin.ReplaceAllString(brokenLogin.ReplaceAllString(words, "://"), "$1@")
+	words = tokenLogin.ReplaceAllString(words, "$1://")
+	words = bareLogin.ReplaceAllStringFunc(words, func(login string) string {
+		if strings.Contains(login, "://") {
+			return login // seen to above
+		}
+		return bareLogin.ReplaceAllString(login, "$1@")
+	})
+	words = colonLogin.ReplaceAllStringFunc(words, func(line string) string {
+		if onlyHex.MatchString(line) {
+			return line // an IPv6 address
+		}
+		return colonLogin.ReplaceAllString(line, "$1 … ")
+	})
+	words = flagLogin.ReplaceAllString(words, "$1 … ")
 	words = assigned.ReplaceAllString(llm.RedactMessage(words), "$1 … ")
 	words = besidePassword.ReplaceAllString(words, "$1$2 … ")
 	return slashLogin.ReplaceAllString(words, "$1 … ")
@@ -76,12 +99,13 @@ type place struct {
 // splitAddress takes the host and port out of what a model gives as a host, which may be a whole address. A login in it is left behind. False when it is no address.
 func splitAddress(given string, givenPort any) (at place, ok bool) {
 	given = strings.TrimPrefix(strings.TrimSpace(given), "jdbc:")
-	port := ""
+	port, beside := "", given
 	if strings.Contains(given, "://") {
 		u, err := url.Parse(given)
-		if err != nil || strings.Contains(u.Path+u.RawQuery+u.Fragment, "@") {
-			return place{}, false // a password with such a sign in it was cut in two
+		if err != nil {
+			return place{}, false
 		}
+		beside = u.Path + u.RawQuery + u.Fragment
 		at.scheme, _, _ = strings.Cut(strings.ToLower(u.Scheme), "+")
 		at.host, port = u.Hostname(), u.Port()
 		if at.scheme == "http" || at.scheme == "https" {
@@ -92,7 +116,8 @@ func splitAddress(given string, givenPort any) (at place, ok bool) {
 	} else {
 		at.host = strings.Trim(given, "[]")
 	}
-	if given != "" && !hostName.MatchString(at.host) {
+	// An @ besides the one of a login means that a password was cut in two, and its parts stand where the host and the port do
+	if strings.Contains(beside, "@") || given != "" && !hostName.MatchString(at.host) {
 		return place{}, false
 	}
 	if port == "" {

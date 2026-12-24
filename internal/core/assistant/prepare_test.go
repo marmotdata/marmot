@@ -134,6 +134,10 @@ func TestPrepareConnection(t *testing.T) {
 		"another host before a query":    {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example?@airflow.internal"}, says: "host or account alone"},
 		"another host before a fragment": {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example#@airflow.internal"}, says: "host or account alone"},
 		"another host before a port":     {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example:8443?x@airflow.internal:443"}, says: "host or account alone"},
+		"an IPv6 address in full": {
+			text: "postgres at fd00:1:2:3:4:5:6:7", input: map[string]any{"source": "postgres", "host": "fd00:1:2:3:4:5:6:7"},
+			plugin: "postgresql", set: map[string]string{"host": "[fd00:1:2:3:4:5:6:7]"},
+		},
 		"part of an IPv6 address":       {text: "postgres at fd00::7:12", input: map[string]any{"source": "postgres", "host": "fd00::7"}, says: "did not write that address"},
 		"a password taken for the host": {text: "connect postgres, password is Kestrel77", input: map[string]any{"source": "postgres", "host": "Kestrel77"}, says: "did not write that address"},
 		"no address yet": {
@@ -426,6 +430,58 @@ func TestPrepareSaysWhatThePageHas(t *testing.T) {
 		heard := h.model.Turns[1].Results[0].Content
 		if got := messagesOf(t, e, "navigate"); len(got) != 1 || got[0]["label"] != tc.label || !strings.Contains(heard, tc.says) {
 			t.Errorf("%s: offered %v, the model heard %q", tc.text, got, heard)
+		}
+	}
+}
+
+// What stands in a password's place is no name, however much it looks like one, so a model that takes it for the user, the database or a name fills in nothing.
+func TestPreparePasswordsThatLookLikeNames(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	h.svc.WithSources(coreSources(t))
+	h.api.get = map[string]string{"/api/v1/ingestion/suggestions": `{"suggestions":[]}`}
+	tr := &transport{token: "t", api: h.api}
+	for _, tc := range []struct{ source, words string }{
+		{"postgres", "postgres://marmot:PW@db.internal/shop"},
+		{"postgres", "marmot:PW@db.internal:5433/shop"},
+		{"postgres", "db.internal:5433:shop:marmot:PW"},
+		{"postgres", "db.internal:*:shop:marmot:PW"},
+		{"postgres", "host=db.internal user=marmot password=PW dbname=shop"},
+		{"postgres", "PGPASSWORD=PW psql -h db.internal -U marmot shop"},
+		{"postgres", "PGPASSWORD='PW' psql -h db.internal -U marmot shop"},
+		{"postgres", "db.internal, user marmot, password: PW"},
+		{"mysql", "marmot:PW@tcp(db.internal:3306)/shop"},
+		{"mysql", "mysql -h db.internal -u marmot -pPW shop"},
+		{"mysql", "mysql -h db.internal -P3307 -u marmot -pPW shop"},
+		{"mysql", "mysqldump -u marmot -p'PW' -h db.internal shop"},
+		{"mysql", "mysql --host db.internal --user marmot --password=PW shop"},
+		{"mssql", "Server=db.internal;Database=shop;User Id=marmot;Password=PW"},
+		{"mssql", "sqlcmd -S db.internal -U marmot -P PW"},
+		{"oracle", "marmot/PW@db.internal:1521/ORCL"},
+		{"oracle", "sqlplus marmot/PW@//db.internal:1521/ORCL"},
+		{"redis", "redis://PW@db.internal:6379/0"},
+		{"redis", "redis-cli -h db.internal -a PW"},
+		{"mongodb", "mongosh --host db.internal -u marmot -p PW"},
+		{"metabase", "https://PW@db.internal/mb"},
+		{"metabase", "curl -u marmot:PW https://db.internal/mb"},
+	} {
+		for _, pw := range []string{"kestrelblue", "815993", "4711"} {
+			words := "connect our " + tc.source + ": " + strings.ReplaceAll(tc.words, "PW", pw) + "\nthanks"
+			pages, say := h.svc.prepare(t.Context(), tr, prepareInput{Source: tc.source, Host: "db.internal", Port: pw, User: pw, Database: pw, Name: pw, Like: pw}, words)
+			if len(pages) == 0 {
+				t.Errorf("%s: nothing was offered, %s", words, say)
+			}
+			for _, p := range append(pages, prepared{label: say}) {
+				if strings.Contains(p.path+p.label, pw) {
+					t.Errorf("%s: %s, %s", words, p.path, p.label)
+				}
+			}
+		}
+	}
+	// A name in a name's place stays one
+	for _, words := range []string{"postgres://marmot@db.internal/shop", "psql -h db.internal -p 5433 -U marmot shop", "postgres on db.internal:5433, user marmot, database shop", "marmot@db.internal, database shop", "postgres on db.internal, not fd00:1:2:3:4:5:6:7, user marmot, database shop"} {
+		pages, say := h.svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: "db.internal", User: "marmot", Database: "shop"}, words)
+		if len(pages) != 1 || !strings.Contains(pages[0].path, "set.user=marmot") || !strings.Contains(pages[0].path, "set.query_database=shop") {
+			t.Errorf("%s: %v %s", words, pages, say)
 		}
 	}
 }
