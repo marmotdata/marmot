@@ -536,16 +536,16 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
+		// An asset is no longer an earlier owner's when that owner can't come back, as the runs from before runs had owners, or when it moved to this owner's zone. Otherwise the same person's other runs may read another system that shares it, so theirs stays with them.
 		earlierWriter := ""
-		if inheritedBaseline {
+		if inheritedBaseline && baselineOwner == "" {
 			earlierWriter = legacyWriter
-		} else if owner := heldFor(assetCheckpoints[assetMRN]); owner != "" {
-			earlierWriter = WriterKey(pipelineName, sourceName, owner)
+		} else if person, _, zoned := strings.Cut(run.Owner, "/"); zoned && id.movedFrom != "" {
+			earlierWriter = WriterKey(pipelineName, sourceName, person)
 		}
-		if status != StatusFailed && status != StatusSkipped && earlierWriter != "" && assetID != "" && writer != earlierWriter {
-			// This owner now speaks for the asset, so the contribution recorded by the baseline's owner is withdrawn. Another owner who also saw the asset keeps it alive with their own contribution.
+		if status != StatusFailed && status != StatusSkipped && earlierWriter != "" && assetID != "" {
 			if _, err := s.assetService.Withdraw(ctx, assetID, earlierWriter); err != nil {
-				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to hand over the pre-owner contribution")
+				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to hand over the earlier owner's contribution")
 			}
 		}
 
@@ -612,6 +612,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
 	}
 	if glossarySynced {
+		if baselineOwner != "" {
+			// A term has no zone, so nothing tells that the same person's other runs no longer send it.
+			legacyWriter = writer
+		}
 		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, len(notRead) > 0, sentTermIDs, response)
 	}
 
