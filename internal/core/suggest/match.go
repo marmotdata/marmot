@@ -83,17 +83,21 @@ func (c container) networkName() string {
 	return c.Name
 }
 
-// answersTo reports whether a name is one that Docker gives the container on its networks. A stack's service goes by its name in the file as well.
+// answers returns the names that Docker gives the container on its networks, in lower case. A stack's service goes by its name in the file as well.
+func (c container) answers() []string {
+	out := []string{c.Name, c.Service}
+	if service := c.networkName(); service != c.Name {
+		_, short, _ := strings.Cut(service, "_")
+		out = append(out, service, short)
+	}
+	for i := range out {
+		out[i] = strings.ToLower(out[i])
+	}
+	return slices.DeleteFunc(out, func(n string) bool { return n == "" })
+}
+
 func (c container) answersTo(host string) bool {
-	if strings.EqualFold(host, c.Name) || strings.EqualFold(host, c.Service) && host != "" {
-		return true
-	}
-	service := c.networkName()
-	if service == c.Name {
-		return false
-	}
-	_, short, _ := strings.Cut(service, "_")
-	return strings.EqualFold(host, service) || short != "" && strings.EqualFold(host, short)
+	return slices.Contains(c.answers(), strings.ToLower(host))
 }
 
 // sighting is a container as one pipeline saw it.
@@ -145,7 +149,7 @@ func parsePort(s string) (published, bool) {
 	var p published
 	outer := rest
 	if ip, port, err := net.SplitHostPort(rest); err == nil {
-		p.ip, outer = ip, port
+		p.ip, outer = plain(ip), port
 	}
 	var err1, err2 error
 	p.outer, err1 = strconv.Atoi(outer)
@@ -173,10 +177,21 @@ type site struct {
 	project string
 	// marmots are the containers that look like a Marmot, on whatever machine.
 	marmots []sighting
-	// all are the containers seen there.
-	all []sighting
 	// beside says that Marmot runs there too, also when that shows only by the address of its own container.
 	beside bool
+	// named are the names containers there answer to, in their Compose project and in any, and open the ports the machine passes on.
+	named map[inProject]bool
+	open  map[int]bool
+}
+
+type inProject struct{ project, name string }
+
+// plain is the one spelling of an address, which IPv6 has many of. A name stays as it is.
+func plain(host string) string {
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.String()
+	}
+	return host
 }
 
 // builtIn are the networks of every Docker host, on which containers have no names for each other.
@@ -193,14 +208,24 @@ func (c container) isMarmot() bool {
 
 // newSite works out where Marmot is. names are what the machine it runs on goes by: its host name and addresses, as far as Marmot sees them.
 func newSite(endpoint string, containers []sighting, contained bool, names []string) site {
-	s := site{networks: map[string]bool{}, all: containers}
+	s := site{networks: map[string]bool{}, named: map[inProject]bool{}, open: map[int]bool{}}
+	for _, c := range containers {
+		for _, name := range c.answers() {
+			s.named[inProject{"", name}], s.named[inProject{c.Project, name}] = true, true
+		}
+		for _, text := range c.Ports {
+			if p, ok := parsePort(text); ok {
+				s.open[p.outer] = true
+			}
+		}
+	}
 	host := ""
 	if !strings.HasPrefix(endpoint, "/") && !strings.HasPrefix(endpoint, "unix:") {
 		if !strings.Contains(endpoint, "://") {
 			endpoint = "tcp://" + endpoint
 		}
 		if u, err := url.Parse(endpoint); err == nil {
-			host = u.Hostname()
+			host = plain(u.Hostname())
 		}
 	}
 	// A filter in front of Docker is most often a container on the same host, named by itself or by its service.
@@ -321,7 +346,7 @@ func (s site) isWhere(d ownDatabase, at address, c sighting) (is, certain bool) 
 
 // hasNamed reports whether a container there answers to a name, in one Compose project or in any.
 func (s site) hasNamed(host, project string) bool {
-	return slices.ContainsFunc(s.all, func(c sighting) bool { return (project == "" || c.Project == project) && c.answersTo(host) })
+	return s.named[inProject{project, strings.ToLower(host)}]
 }
 
 // mayHaveMoved reports whether a container could be Marmot's database although it had another address when it was seen, as after a restart: the database is behind a published port, and this container has that one, or behind a pooler, or it goes by an alias of a network they share, which Docker does not tell.
@@ -338,7 +363,7 @@ func (s site) mayHaveMoved(d ownDatabase, at address, c container) bool {
 		return true
 	}
 	// Behind a pooler, which another container there is or which is no container at all.
-	return near && (s.hasNamed(at.host, "") || thisMachine(at.host) && !slices.ContainsFunc(s.all, func(o sighting) bool { return o.opens(at.port) }))
+	return near && (s.hasNamed(at.host, "") || thisMachine(at.host) && !s.open[at.port])
 }
 
 // nextToMarmot reports whether a container shares a network with Marmot's own, whatever projects they are of.
@@ -441,13 +466,13 @@ func addressesOf(p pipeline, d *recognise.Declaration) ([]address, bool) {
 			port = usual
 		}
 		if host := text(settings.Host); host != "" {
-			out = append(out, address{strings.Trim(host, "[]"), port})
+			out = append(out, address{plain(strings.Trim(host, "[]")), port})
 		}
 	case settings.Address != "":
 		for one := range strings.SplitSeq(text(settings.Address), ",") {
 			host, port, err := net.SplitHostPort(strings.TrimSpace(one))
 			if n, bad := strconv.Atoi(port); err == nil && bad == nil {
-				out = append(out, address{host, n})
+				out = append(out, address{plain(host), n})
 			}
 		}
 	case settings.URL != "":
@@ -459,7 +484,7 @@ func addressesOf(p pipeline, d *recognise.Declaration) ([]address, bool) {
 					port = 80
 				}
 			}
-			out = append(out, address{u.Hostname(), port})
+			out = append(out, address{plain(u.Hostname()), port})
 		}
 	}
 	return out, len(out) > 0
@@ -581,6 +606,19 @@ type input struct {
 	ownDatabase
 }
 
+// plain returns the input with Marmot's own addresses in their one spelling, which is also how Docker writes a container's.
+func (in input) plain() input {
+	in.own, in.names = slices.Clone(in.own), slices.Clone(in.names)
+	for i := range in.own {
+		in.own[i].host = plain(in.own[i].host)
+	}
+	for i := range in.names {
+		in.names[i] = plain(in.names[i])
+	}
+	in.answers.host = plain(in.answers.host)
+	return in
+}
+
 // isOther reports whether a container is certainly not Marmot's own database, which says that it answers elsewhere.
 func (in input) isOther(c sighting) bool {
 	ip := net.ParseIP(in.answers.host)
@@ -653,6 +691,7 @@ func (c container) publishes(inside int) bool {
 
 // suggestions works out what to offer: one for each real thing, best first.
 func (r recogniser) suggestions(in input) []Suggestion {
+	in = in.plain()
 	bySchedule := map[string][]sighting{}
 	for _, s := range in.seen {
 		bySchedule[s.schedule] = append(bySchedule[s.schedule], s)

@@ -326,3 +326,12 @@ func TestTheFirstContainersOfTwoMachinesAreNotOne(t *testing.T) {
 		t.Run(what, s.check)
 	}
 }
+
+// An IPv6 address has many spellings, and a setting may use any of them.
+func TestMarmotsOwnDatabaseAtAnIPv6AddressSpeltAnotherWay(t *testing.T) {
+	for _, host := range []string{"fd12:3456::10", "FD12:3456::10", "fd12:3456:0:0:0:0:0:10"} {
+		t.Run(host, func(t *testing.T) {
+			setUp{false, append(slices.Clone(onMachine), "fd12:3456::10"), at(host), says("172.17.0.2", false), map[string][]container{socket: {store("store", "bridge", "172.17.0.2", "5432:5432/tcp"), store("shop-db", "bridge", "172.17.0.3", "5433:5432/tcp")}}, []string{"shop-db"}}.check(t)
+		})
+	}
+}

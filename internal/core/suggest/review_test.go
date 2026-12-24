@@ -2,6 +2,7 @@ package suggest
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,8 +117,19 @@ func TestTenThousandContainersAreQuick(t *testing.T) {
 	for i := range 5_000 {
 		in.pipelines = append(in.pipelines, pipeline{plugin: "postgresql", config: map[string]any{"host": fmt.Sprintf("db%d.example.com", i), "port": 5432}})
 	}
-	start := time.Now()
-	out := r.suggestions(in)
-	t.Log(len(out), time.Since(start))
-	assert.Less(t, time.Since(start), 3*time.Second)
+	for i := range in.seen {
+		in.seen[i].Addresses = []string{fmt.Sprintf("172.18.%d.%d", i/250+1, i%250+1)}
+	}
+	for name, own := range map[string]address{"a server that does not say where it answers": {"db", 5432}, "by its service": {"db", 5432}, "by an alias": {"pg", 5432}, "behind a pooler on this machine": {"127.0.0.1", 6432}, "behind a pooler by its service": {"s7", 6432}} {
+		t.Run(name, func(t *testing.T) {
+			in.own, in.ownDatabase = []address{own}, says("172.18.0.250", own.port == postgresPort)
+			if strings.HasPrefix(name, "a server") {
+				in.ownDatabase = ownDatabase{}
+			}
+			start := time.Now()
+			out := r.suggestions(in)
+			t.Log(len(out), time.Since(start))
+			assert.Less(t, time.Since(start), time.Second)
+		})
+	}
 }
