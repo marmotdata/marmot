@@ -182,6 +182,9 @@ __all__ = [
     "CreateUserInput",
     "CurrentUser",
     "DataPage",
+    "DataPageBrand",
+    "DataPageBrandFound",
+    "DataPageBrandReadRequest",
     "DataPageChangeRequest",
     "DataPageEdit",
     "DataPageError",
@@ -190,6 +193,7 @@ __all__ = [
     "DataPageLinkRequest",
     "DataPageLinksRequest",
     "DataPageList",
+    "DataPageLogo",
     "DataPageMade",
     "DataPageMadeLink",
     "DataPageMakeRequest",
@@ -832,6 +836,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.create_user_input import CreateUserInput
     from marmot.generated.models.current_user import CurrentUser
     from marmot.generated.models.data_page import DataPage
+    from marmot.generated.models.data_page_brand import DataPageBrand
+    from marmot.generated.models.data_page_brand_found import DataPageBrandFound
+    from marmot.generated.models.data_page_brand_read_request import DataPageBrandReadRequest
     from marmot.generated.models.data_page_change_request import DataPageChangeRequest
     from marmot.generated.models.data_page_edit import DataPageEdit
     from marmot.generated.models.data_page_error import DataPageError
@@ -840,6 +847,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.data_page_link_request import DataPageLinkRequest
     from marmot.generated.models.data_page_links_request import DataPageLinksRequest
     from marmot.generated.models.data_page_list import DataPageList
+    from marmot.generated.models.data_page_logo import DataPageLogo
     from marmot.generated.models.data_page_made import DataPageMade
     from marmot.generated.models.data_page_made_link import DataPageMadeLink
     from marmot.generated.models.data_page_make_request import DataPageMakeRequest
@@ -1475,6 +1483,9 @@ else:
         "CreateUserInput": ".create_user_input",
         "CurrentUser": ".current_user",
         "DataPage": ".data_page",
+        "DataPageBrand": ".data_page_brand",
+        "DataPageBrandFound": ".data_page_brand_found",
+        "DataPageBrandReadRequest": ".data_page_brand_read_request",
         "DataPageChangeRequest": ".data_page_change_request",
         "DataPageEdit": ".data_page_edit",
         "DataPageError": ".data_page_error",
@@ -1483,6 +1494,7 @@ else:
         "DataPageLinkRequest": ".data_page_link_request",
         "DataPageLinksRequest": ".data_page_links_request",
         "DataPageList": ".data_page_list",
+        "DataPageLogo": ".data_page_logo",
         "DataPageMade": ".data_page_made",
         "DataPageMadeLink": ".data_page_made_link",
         "DataPageMakeRequest": ".data_page_make_request",

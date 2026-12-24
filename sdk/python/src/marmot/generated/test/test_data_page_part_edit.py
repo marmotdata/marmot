@@ -34,7 +34,8 @@ class TestDataPagePartEdit(unittest.TestCase):
         if include_optional:
             return DataPagePartEdit(
                 part = 56,
-                text = ''
+                text = '',
+                unit = ''
             )
         else:
             return DataPagePartEdit(

@@ -19,6 +19,11 @@ import (
 // swagger:model DataPageOutside
 type DataPageOutside struct {
 
+	// Brand is how the instance's pages look, absent when nobody chose.
+	Brand struct {
+		DataPageBrand
+	} `json:"brand,omitempty"`
+
 	// Owner is the name of whoever shares it.
 	Owner string `json:"owner,omitempty"`
 
@@ -36,6 +41,10 @@ type DataPageOutside struct {
 func (m *DataPageOutside) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateBrand(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateParts(formats); err != nil {
 		res = append(res, err)
 	}
@@ -43,6 +52,14 @@ func (m *DataPageOutside) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *DataPageOutside) validateBrand(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Brand) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -80,6 +97,10 @@ func (m *DataPageOutside) validateParts(formats strfmt.Registry) error {
 func (m *DataPageOutside) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateBrand(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateParts(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -87,6 +108,11 @@ func (m *DataPageOutside) ContextValidate(ctx context.Context, formats strfmt.Re
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *DataPageOutside) contextValidateBrand(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

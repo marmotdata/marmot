@@ -95,6 +95,18 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
         Get a page
         """
 
+    async def test_get_page_brand(self) -> None:
+        """Test case for get_page_brand
+
+        Get how pages look
+        """
+
+    def test_get_page_brand_sync(self) -> None:
+        """Test case for get_page_brand (synchronous)
+
+        Get how pages look
+        """
+
     async def test_get_page_sharing(self) -> None:
         """Test case for get_page_sharing
 
@@ -167,6 +179,18 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
         Open a page by its link
         """
 
+    async def test_read_page_brand(self) -> None:
+        """Test case for read_page_brand
+
+        Read a brand from a web page
+        """
+
+    def test_read_page_brand_sync(self) -> None:
+        """Test case for read_page_brand (synchronous)
+
+        Read a brand from a web page
+        """
+
     async def test_refresh_page(self) -> None:
         """Test case for refresh_page
 
@@ -177,6 +201,18 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
         """Test case for refresh_page (synchronous)
 
         Refresh one of your pages
+        """
+
+    async def test_set_page_brand(self) -> None:
+        """Test case for set_page_brand
+
+        Set how pages look
+        """
+
+    def test_set_page_brand_sync(self) -> None:
+        """Test case for set_page_brand (synchronous)
+
+        Set how pages look
         """
 
     async def test_share_page(self) -> None:

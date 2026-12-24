@@ -36,7 +36,8 @@ class TestDataPageEdit(unittest.TestCase):
                 parts = [
                     marmot.generated.models.data_page_part_edit.DataPagePartEdit(
                         part = 56,
-                        text = '', )
+                        text = '',
+                        unit = '', )
                     ],
                 title = '',
                 version = 56

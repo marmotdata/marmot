@@ -34,7 +34,11 @@ class DataPagePartEdit(BaseModel):
         default=None,
         description="Text is the words, for new ones or to change those of a part. A result takes none.",
     )
-    __properties: ClassVar[list[str]] = ["part", "text"]
+    unit: StrictStr | None = Field(
+        default=None,
+        description="Unit is a result's unit, such as EUR or kg, and empty for none. Left out to keep what it has.",
+    )
+    __properties: ClassVar[list[str]] = ["part", "text", "unit"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -83,4 +87,6 @@ class DataPagePartEdit(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
-        return cls.model_validate({"part": obj.get("part"), "text": obj.get("text")})
+        return cls.model_validate(
+            {"part": obj.get("part"), "text": obj.get("text"), "unit": obj.get("unit")}
+        )

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.data_page_brand import DataPageBrand
 from marmot.generated.models.data_page_part import DataPagePart
 
 
@@ -28,6 +29,10 @@ class DataPageOutside(BaseModel):
     DataPageOutside
     """
 
+    brand: DataPageBrand | None = Field(
+        default=None,
+        description="Brand is how the instance's pages look, absent when nobody chose.",
+    )
     owner: StrictStr | None = Field(
         default=None, description="Owner is the name of whoever shares it."
     )
@@ -36,7 +41,7 @@ class DataPageOutside(BaseModel):
         default=None, description="TakenAt is when its figures were read."
     )
     title: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["owner", "parts", "taken_at", "title"]
+    __properties: ClassVar[list[str]] = ["brand", "owner", "parts", "taken_at", "title"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -75,6 +80,9 @@ class DataPageOutside(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of brand
+        if self.brand:
+            _dict["brand"] = self.brand.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in parts (list)
         _items = []
         if self.parts:
@@ -94,6 +102,9 @@ class DataPageOutside(BaseModel):
 
         return cls.model_validate(
             {
+                "brand": DataPageBrand.from_dict(obj["brand"])
+                if obj.get("brand") is not None
+                else None,
                 "owner": obj.get("owner"),
                 "parts": [DataPagePart.from_dict(_item) for _item in obj["parts"]]
                 if obj.get("parts") is not None

@@ -33,6 +33,7 @@ class TestDataPagePart(unittest.TestCase):
         model = DataPagePart()
         if include_optional:
             return DataPagePart(
+                format = '',
                 hidden = True,
                 kind = 'words',
                 result = marmot.generated.models.assistant_query_card.AssistantQueryCard(

@@ -29,6 +29,10 @@ class DataPagePart(BaseModel):
     DataPagePart
     """
 
+    format: StrictStr | None = Field(
+        default=None,
+        description="Format is how the answer had its result shown, given to its owner once the result has a unit of their own, which can stand in its way.",
+    )
     hidden: StrictBool | None = Field(
         default=None,
         description="Hidden words are not shown on the page until they are edited, since figures they give are gone.",
@@ -56,6 +60,7 @@ class DataPagePart(BaseModel):
         description="WrittenFor is when the figures the words were written for were read, when the page's are others.",
     )
     __properties: ClassVar[list[str]] = [
+        "format",
         "hidden",
         "kind",
         "result",
@@ -132,6 +137,7 @@ class DataPagePart(BaseModel):
 
         return cls.model_validate(
             {
+                "format": obj.get("format"),
                 "hidden": obj.get("hidden"),
                 "kind": obj.get("kind"),
                 "result": AssistantQueryCard.from_dict(obj["result"])

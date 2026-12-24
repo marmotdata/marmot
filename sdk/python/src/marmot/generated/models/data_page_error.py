@@ -30,7 +30,7 @@ class DataPageError(BaseModel):
 
     code: StrictStr | None = Field(
         default=None,
-        description="Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+        description="Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, not_a_unit, not_a_brand, not_a_logo, not_an_address, page_not_read, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
     )
     error: StrictStr | None = None
     refused: DataPageLinkRefusal | None = Field(

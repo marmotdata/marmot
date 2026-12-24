@@ -19,6 +19,9 @@ type DataPagePartEdit struct {
 
 	// Text is the words, for new ones or to change those of a part. A result takes none.
 	Text string `json:"text,omitempty"`
+
+	// Unit is a result's unit, such as EUR or kg, and empty for none. Left out to keep what it has.
+	Unit string `json:"unit,omitempty"`
 }
 
 // Validate validates this data page part edit

@@ -18,6 +18,9 @@ import (
 // swagger:model DataPagePart
 type DataPagePart struct {
 
+	// Format is how the answer had its result shown, given to its owner once the result has a unit of their own, which can stand in its way.
+	Format string `json:"format,omitempty"`
+
 	// Hidden words are not shown on the page until they are edited, since figures they give are gone.
 	Hidden bool `json:"hidden,omitempty"`
 

@@ -92,6 +92,12 @@ type ClientService interface {
 	// GetPageContext get a page.
 	GetPageContext(ctx context.Context, params *GetPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageOK, error)
 
+	// GetPageBrand get how pages look.
+	GetPageBrand(params *GetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageBrandOK, error)
+
+	// GetPageBrandContext get how pages look.
+	GetPageBrandContext(ctx context.Context, params *GetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageBrandOK, error)
+
 	// GetPageSharing see who may open one of your pages.
 	GetPageSharing(params *GetPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageSharingOK, error)
 
@@ -128,11 +134,23 @@ type ClientService interface {
 	// OpenPageLinkContext open a page by its link.
 	OpenPageLinkContext(ctx context.Context, params *OpenPageLinkParams, opts ...ClientOption) (*OpenPageLinkOK, error)
 
+	// ReadPageBrand read a brand from a web page.
+	ReadPageBrand(params *ReadPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReadPageBrandOK, error)
+
+	// ReadPageBrandContext read a brand from a web page.
+	ReadPageBrandContext(ctx context.Context, params *ReadPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReadPageBrandOK, error)
+
 	// RefreshPage refresh one of your pages.
 	RefreshPage(params *RefreshPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RefreshPageOK, error)
 
 	// RefreshPageContext refresh one of your pages.
 	RefreshPageContext(ctx context.Context, params *RefreshPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RefreshPageOK, error)
+
+	// SetPageBrand set how pages look.
+	SetPageBrand(params *SetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetPageBrandOK, error)
+
+	// SetPageBrandContext set how pages look.
+	SetPageBrandContext(ctx context.Context, params *SetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetPageBrandOK, error)
 
 	// SharePage share one of your pages.
 	SharePage(params *SharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SharePageOK, error)
@@ -559,6 +577,73 @@ func (a *Client) GetPageContext(ctx context.Context, params *GetPageParams, auth
 	panic(msg)
 }
 
+// GetPageBrand gets how pages look.
+//
+// The logo, main colour and font every page has. Empty when nobody chose any..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetPageBrandContext] instead.
+func (a *Client) GetPageBrand(params *GetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageBrandOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetPageBrandContext(ctx, params, authInfo, opts...)
+}
+
+// GetPageBrandContext gets how pages look.
+//
+// The logo, main colour and font every page has. Empty when nobody chose any..
+//
+// Do not use the deprecated [GetPageBrandParams.Context] with this method: it would be ignored.
+func (a *Client) GetPageBrandContext(ctx context.Context, params *GetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageBrandOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetPageBrandParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getPageBrand",
+		Method:             "GET",
+		PathPattern:        "/api/v1/page-brand",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetPageBrandReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetPageBrandOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getPageBrand: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // GetPageSharing sees who may open one of your pages.
 //
 // The people and teams a page is shared with, and what Marmot found of its data that may be sensitive..
@@ -960,6 +1045,73 @@ func (a *Client) OpenPageLinkContext(ctx context.Context, params *OpenPageLinkPa
 	panic(msg)
 }
 
+// ReadPageBrand reads a brand from a web page.
+//
+// Reads the logo, colours and font of a public web page as a suggestion, and changes nothing. Marmot connects to public addresses only, on ports 80 and 443, and runs none of the page's scripts. An address that is not public is answered like one that cannot be reached..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ReadPageBrandContext] instead.
+func (a *Client) ReadPageBrand(params *ReadPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReadPageBrandOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ReadPageBrandContext(ctx, params, authInfo, opts...)
+}
+
+// ReadPageBrandContext reads a brand from a web page.
+//
+// Reads the logo, colours and font of a public web page as a suggestion, and changes nothing. Marmot connects to public addresses only, on ports 80 and 443, and runs none of the page's scripts. An address that is not public is answered like one that cannot be reached..
+//
+// Do not use the deprecated [ReadPageBrandParams.Context] with this method: it would be ignored.
+func (a *Client) ReadPageBrandContext(ctx context.Context, params *ReadPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReadPageBrandOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewReadPageBrandParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "readPageBrand",
+		Method:             "POST",
+		PathPattern:        "/api/v1/page-brand/read",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ReadPageBrandReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ReadPageBrandOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for readPageBrand: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // RefreshPage refreshes one of your pages.
 //
 // Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited..
@@ -1024,6 +1176,73 @@ func (a *Client) RefreshPageContext(ctx context.Context, params *RefreshPagePara
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for refreshPage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// SetPageBrand sets how pages look.
+//
+// Sets the logo, main colour and font of every page at once, also of those opened by a link. Whatever is left out goes back to Marmot's own. A logo is a PNG, JPEG, WebP or GIF as a base64 data address, and is drawn anew at the size of a logo..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.SetPageBrandContext] instead.
+func (a *Client) SetPageBrand(params *SetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetPageBrandOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.SetPageBrandContext(ctx, params, authInfo, opts...)
+}
+
+// SetPageBrandContext sets how pages look.
+//
+// Sets the logo, main colour and font of every page at once, also of those opened by a link. Whatever is left out goes back to Marmot's own. A logo is a PNG, JPEG, WebP or GIF as a base64 data address, and is drawn anew at the size of a logo..
+//
+// Do not use the deprecated [SetPageBrandParams.Context] with this method: it would be ignored.
+func (a *Client) SetPageBrandContext(ctx context.Context, params *SetPageBrandParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetPageBrandOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetPageBrandParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "setPageBrand",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/page-brand",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &SetPageBrandReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetPageBrandOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for setPageBrand: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

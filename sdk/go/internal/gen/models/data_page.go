@@ -19,6 +19,11 @@ import (
 // swagger:model DataPage
 type DataPage struct {
 
+	// Brand is how the instance's pages look, absent when nobody chose.
+	Brand struct {
+		DataPageBrand
+	} `json:"brand,omitempty"`
+
 	// CanUndo is whether its last change can be taken back.
 	CanUndo bool `json:"can_undo,omitempty"`
 
@@ -51,6 +56,10 @@ type DataPage struct {
 func (m *DataPage) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateBrand(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateParts(formats); err != nil {
 		res = append(res, err)
 	}
@@ -58,6 +67,14 @@ func (m *DataPage) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *DataPage) validateBrand(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Brand) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -95,6 +112,10 @@ func (m *DataPage) validateParts(formats strfmt.Registry) error {
 func (m *DataPage) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateBrand(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateParts(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -102,6 +123,11 @@ func (m *DataPage) ContextValidate(ctx context.Context, formats strfmt.Registry)
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *DataPage) contextValidateBrand(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

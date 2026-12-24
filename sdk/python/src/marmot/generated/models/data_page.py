@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.data_page_brand import DataPageBrand
 from marmot.generated.models.data_page_part import DataPagePart
 
 
@@ -28,6 +29,10 @@ class DataPage(BaseModel):
     DataPage
     """
 
+    brand: DataPageBrand | None = Field(
+        default=None,
+        description="Brand is how the instance's pages look, absent when nobody chose.",
+    )
     can_undo: StrictBool | None = Field(
         default=None, description="CanUndo is whether its last change can be taken back."
     )
@@ -54,6 +59,7 @@ class DataPage(BaseModel):
         description="Version is sent back with a change, which is refused when the page has changed since.",
     )
     __properties: ClassVar[list[str]] = [
+        "brand",
         "can_undo",
         "id",
         "mine",
@@ -102,6 +108,9 @@ class DataPage(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of brand
+        if self.brand:
+            _dict["brand"] = self.brand.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in parts (list)
         _items = []
         if self.parts:
@@ -121,6 +130,9 @@ class DataPage(BaseModel):
 
         return cls.model_validate(
             {
+                "brand": DataPageBrand.from_dict(obj["brand"])
+                if obj.get("brand") is not None
+                else None,
                 "can_undo": obj.get("can_undo"),
                 "id": obj.get("id"),
                 "mine": obj.get("mine"),

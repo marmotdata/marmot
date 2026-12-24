@@ -33,9 +33,17 @@ class TestDataPageOutside(unittest.TestCase):
         model = DataPageOutside()
         if include_optional:
             return DataPageOutside(
+                brand = marmot.generated.models.data_page_brand.DataPageBrand(
+                    color = '',
+                    font = 'sans',
+                    logo = marmot.generated.models.data_page_logo.DataPageLogo(
+                        image = '',
+                        lost_on_dark = True,
+                        lost_on_light = True, ), ),
                 owner = '',
                 parts = [
                     marmot.generated.models.data_page_part.DataPagePart(
+                        format = '',
                         hidden = True,
                         kind = 'words',
                         result = null,
