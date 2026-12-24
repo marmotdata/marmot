@@ -25,11 +25,27 @@ func PickedBy(statement string, assets []Asset) string {
 			return on
 		}
 	}
+	// A name that is no column's can be a table's, whose rows are then compared as a whole
+	if slices.ContainsFunc(picks.alone, func(n string) bool {
+		return !slices.ContainsFunc(assets, func(a Asset) bool {
+			return slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool { return isNamed(n, c) })
+		})
+	}) {
+		for _, a := range assets {
+			for _, c := range slices.Concat(a.Columns, a.Marked) {
+				if marked(a, c) {
+					return a.Name + "." + c.Name
+				}
+			}
+		}
+	}
 	// A row of another table can stand for the person it is joined to by such a column
 	if picks.columns {
 		for _, a := range assets {
-			if on := pickedOf(a, joins, false); on != "" {
-				return on
+			for _, c := range slices.Concat(a.Columns, a.Marked) {
+				if sensitive(c) && slices.ContainsFunc(joins, func(n string) bool { return isNamed(n, c) }) {
+					return a.Name + "." + c.Name
+				}
 			}
 		}
 	}
@@ -55,6 +71,8 @@ type picking struct {
 	names []string
 	// columns is whether a condition holds a name at all.
 	columns bool
+	// alone are the names without a table before them, and those of every column of a table, such as p.*.
+	alone []string
 }
 
 // pickers finds what a statement picks its rows by, and the names of the columns it only joins tables on. A column that is only counted or looked at for being there picks nobody.
@@ -91,7 +109,13 @@ func pickers(toks []token) (picks picking, joins []string) {
 		order
 	)
 	where, counting := elsewhere, 0
+	depth := 0
 	for i := 0; i < len(toks); {
+		if counting == 0 && word(i, "(") {
+			depth++
+		} else if counting == 0 && word(i, ")") {
+			depth--
+		}
 		switch {
 		case counting > 0 && word(i, "("):
 			counting++
@@ -110,7 +134,8 @@ func pickers(toks []token) (picks picking, joins []string) {
 			counting = 1
 			i += 2
 			continue
-		case counting > 0:
+		case counting > 0 || depth > 0:
+			// FROM and the like belong to a function here, as in extract(year FROM at)
 		case word(i, "where", "having"):
 			where = conditions
 		case word(i, "on"):
@@ -134,6 +159,8 @@ func pickers(toks []token) (picks picking, joins []string) {
 		only := word(end, "is") && (word(end+1, "null") || word(end+1, "not") && word(end+2, "null"))
 		switch {
 		case only:
+		case word(i-1, "::", "as"):
+			// A type
 		case where == using && counting == 0:
 			joins = append(joins, names...)
 		case where == join && counting == 0 && word(i-1, "on", "and", "(") && word(end, "="):
@@ -151,6 +178,11 @@ func pickers(toks []token) (picks picking, joins []string) {
 			picks.names = append(picks.names, names...)
 		default:
 			picks.names, picks.columns = append(picks.names, names...), true
+			if len(names) == 1 {
+				picks.alone = append(picks.alone, names[0])
+			} else if names[len(names)-1] == "*" {
+				picks.alone = append(picks.alone, "*")
+			}
 		}
 		i = end
 	}
@@ -167,6 +199,9 @@ func markedWhole(a Asset) bool { return labelled(a) != "" || sensitiveText(a.Des
 
 // marked reports whether a column is sensitive, or tells one person from the next in a table about people.
 func marked(a Asset, c Column) bool {
-	return sensitiveColumnName(c.Name) || slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description) ||
-		personTable(a.Name) && matchList(words(c.Name), onePerson) != ""
+	return sensitive(c) || personTable(a.Name) && matchList(words(c.Name), onePerson) != ""
+}
+
+func sensitive(c Column) bool {
+	return sensitiveColumnName(c.Name) || slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description)
 }
