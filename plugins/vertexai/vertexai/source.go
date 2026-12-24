@@ -22,7 +22,7 @@ const provider = "Vertex AI"
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "vertexai",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Google Vertex AI",
 		Description:   "Discover models, endpoints, datasets, feature groups and pipeline jobs from Google Vertex AI",
@@ -169,6 +169,7 @@ type scan struct {
 	datasets      []scanned[*aiplatform.GoogleCloudAiplatformV1Dataset]
 	featureGroups []scannedFeatureGroup
 	pipelineJobs  []scanned[*aiplatform.GoogleCloudAiplatformV1PipelineJob]
+	notRead       []pluginsdk.NotRead
 }
 
 // scanned pairs an API resource with the location it was listed from, which
@@ -207,6 +208,7 @@ func (s *Source) scanLocation(ctx context.Context, service *aiplatform.Service, 
 		endpoints, err := listEndpoints(ctx, service, parent)
 		if err != nil {
 			log.Warn().Err(err).Str("location", location).Msg("Failed to list endpoints")
+			out.notRead = append(out.notRead, notListed("", "Endpoint", "endpoints"))
 		}
 		for _, endpoint := range endpoints {
 			out.endpoints = append(out.endpoints, scanned[*aiplatform.GoogleCloudAiplatformV1Endpoint]{resource: endpoint, location: location})
@@ -217,6 +219,7 @@ func (s *Source) scanLocation(ctx context.Context, service *aiplatform.Service, 
 		datasets, err := listDatasets(ctx, service, parent)
 		if err != nil {
 			log.Warn().Err(err).Str("location", location).Msg("Failed to list datasets")
+			out.notRead = append(out.notRead, notListed("", "Dataset", "datasets"))
 		}
 		for _, dataset := range datasets {
 			out.datasets = append(out.datasets, scanned[*aiplatform.GoogleCloudAiplatformV1Dataset]{resource: dataset, location: location})
@@ -227,6 +230,7 @@ func (s *Source) scanLocation(ctx context.Context, service *aiplatform.Service, 
 		groups, err := listFeatureGroups(ctx, service, parent)
 		if err != nil {
 			log.Warn().Err(err).Str("location", location).Msg("Failed to list feature groups")
+			out.notRead = append(out.notRead, notListed("", "Dataset", "feature groups"))
 		}
 		for _, group := range groups {
 			// One group whose features cannot be read still belongs in the
@@ -248,6 +252,7 @@ func (s *Source) scanLocation(ctx context.Context, service *aiplatform.Service, 
 		jobs, err := listPipelineJobs(ctx, service, parent, s.config.MaxPipelineJobs)
 		if err != nil {
 			log.Warn().Err(err).Str("location", location).Msg("Failed to list pipeline jobs")
+			out.notRead = append(out.notRead, notListed("", "Job", "pipeline jobs"))
 		}
 		for _, job := range jobs {
 			out.pipelineJobs = append(out.pipelineJobs, scanned[*aiplatform.GoogleCloudAiplatformV1PipelineJob]{resource: job, location: location})
@@ -262,7 +267,7 @@ func (s *Source) scanLocation(ctx context.Context, service *aiplatform.Service, 
 // before endpoints, because each of those passes links back to the names
 // the previous one handed out.
 func (s *Source) build(scan *scan) *pluginsdk.DiscoveryResult {
-	result := &pluginsdk.DiscoveryResult{}
+	result := &pluginsdk.DiscoveryResult{NotRead: scan.notRead}
 	edges := newEdgeSet()
 
 	jobAssets, jobs, runs := s.pipelineJobAssets(scan.pipelineJobs)
