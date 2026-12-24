@@ -19,7 +19,7 @@ A mapped table gets the native plugin's MRN, for example `mrn://asset/table/post
 
 ## Required permissions
 
-The connecting user needs `SELECT` access to `system.metadata.catalogs`, `system.metadata.table_comments` and each catalog's `information_schema`.
+The connecting user needs `SELECT` access to `system.metadata.catalogs`, `system.metadata.table_comments` and each catalog's `information_schema`. If people query this source, give Marmot a user that can only read, and only what they may see, because its privileges are the real boundary on what a query can do.
 
 ## AI enrichment
 

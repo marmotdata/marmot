@@ -14,6 +14,8 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO marmot;
 GRANT SELECT ON ALL MATERIALIZED VIEWS IN SCHEMA public TO marmot;
 ```
 
+If people query this source, give those queries a source of their own that signs in as a user with only the `SELECT` grants above, not as a superuser, because its privileges are the real boundary on what a query can do.
+
 Pausing and resuming a source needs a user that may alter it, and cancelling a job one that owns it. Tools change only the sources and schemas listed under `tools`.
 
 ## Naming
