@@ -71,7 +71,11 @@ make_folder() {
     dir=${MARMOT_DIR:-${HOME:?}/marmot}
     # There is one Marmot of this name on a machine, so the folder it was started from is the one to use.
     project=$(compose_file | sed -n 's/^name: *//p')
-    there=$(docker ps -a --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=marmot --format '{{.Label "com.docker.compose.project.working_dir"}}|image: {{.Image}}' 2>/dev/null </dev/null | head -n 1)
+    # Marmot's own container is gone while it is upgraded, and the database's still says which folder it is.
+    for service in marmot postgres; do
+        there=$(docker ps -a --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service" --format '{{.Label "com.docker.compose.project.working_dir"}}|image: {{.Image}}' 2>/dev/null </dev/null | head -n 1)
+        [ -z "$there" ] || break
+    done
     lost=''
     if [ -n "$there" ] && is_ours "${there%|*}"; then
         dir=${there%|*}
@@ -222,6 +226,9 @@ unpick() {
     if docker ps -a --filter "label=com.docker.compose.project=$project" --format '{{.Names}}' 2>/dev/null </dev/null | grep -Eq '^[0-9a-f]{12}_'; then compose rm -sf >/dev/null 2>&1 || true; fi
 }
 
+# clear_marmot: so that Compose makes a container and never replaces one, as being stopped in the middle of that is what it cannot get over.
+clear_marmot() { compose rm -sf init marmot >/dev/null 2>&1; }
+
 # finish runs however this script ends.
 finish() {
     code=$?
@@ -229,8 +236,12 @@ finish() {
     trap '' HUP
     # Never the newer version on the older data, which is what a way back stopped in the middle can leave.
     if [ -n "$stopped" ] && [ -z "$lost" ] && [ ! -e "$dir/backup/going-back" ]; then
-        unpick
-        compose up -d marmot >/dev/null 2>&1 || true
+        # Docker may still be busy with what was stopped.
+        for wait in 1 2 3 0; do
+            clear_marmot
+            if compose up -d marmot >/dev/null 2>&1; then break; fi
+            sleep "$wait"
+        done
     fi
     if [ -n "$held" ]; then rm -f "$dir/.busy" "$dir/compose.yaml.new.$$" 2>/dev/null || true; fi
     exit "$code"
@@ -254,10 +265,12 @@ save_database() {
     now=$(date '+%Y-%m-%d %H:%M')
     saved=$dir/backup/marmot-$1-$(date +%Y%m%d-%H%M%S).dump
     (umask 077 && mkdir -p "$dir/backup" && rm -f "$dir"/backup/*.part && : >"$saved.part") 2>/dev/null || stop "Nothing could be written into $dir/backup, so nothing was changed. Either the disk is full or the folder belongs to another user. Put that right and run the same line again."
-    if ! compose up -d --wait ${failed:+--force-recreate} postgres && ! healthy postgres; then stop "$(why)"; fi
     stopped=yes
+    clear_marmot || stop "Marmot could not be stopped, so nothing was changed. Run the same line again."
+    if [ -n "$failed" ]; then compose rm -sf >/dev/null 2>&1 || true; fi
+    if ! compose up -d --wait postgres && ! healthy postgres; then stop "$(why)"; fi
     # Read back whole, as a full disk can cut it short.
-    if ! { compose stop marmot && compose exec -T postgres pg_dump -U marmot -Fc marmot >"$saved.part" &&
+    if ! { compose exec -T postgres pg_dump -U marmot -Fc marmot >"$saved.part" &&
         compose_reading exec -T postgres pg_restore -f /dev/null <"$saved.part" && mv "$saved.part" "$saved"; }; then
         rm -f "$saved.part" 2>/dev/null || true
         stop "The database could not be saved into $dir/backup, and the lines above say why, so nothing was changed. Put that right and run the same line again."
@@ -373,8 +386,11 @@ main() {
         back) go_back ;;
     esac
     if [ -n "$known" ]; then say "Starting Marmot."; else say "Starting Marmot. The first time takes a minute or two."; fi
+    # Saving the database made init from the version before.
+    if [ -n "$stopped" ]; then clear_marmot || true; fi
     # Compose leaves a container that waits to be restarted as it is, so one that has been failing is made anew. The data is in volumes and stays.
-    if ! compose up -d --wait ${failed:+--force-recreate} && ! healthy marmot; then
+    if [ -n "$failed" ]; then compose rm -sf >/dev/null 2>&1 || true; fi
+    if ! compose up -d --wait && ! healthy marmot; then
         stopped=''
         said=$(why)
         [ ! -e "$dir/backup/trying" ] || [ ! -e "$dir/backup/last" ] || said="$said To go back to $(head -n 1 "$dir/backup/last") as it was before the upgrade, end the line with -s back instead."

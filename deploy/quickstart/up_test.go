@@ -202,7 +202,7 @@ func TestUpRepairsAStartThatFailed(t *testing.T) {
 		r := newRun(t, "FAKE_STATE="+state)
 		out, err := r.play(t)
 		require.NoError(t, err, out)
-		assert.Contains(t, r.asked(t), "up -d --wait --force-recreate\n", state)
+		assert.Regexp(t, `(?s) rm -sf\n.* up -d --wait\n`, r.asked(t), state)
 	}
 }
 
@@ -731,4 +731,19 @@ func TestUpUnpicksAContainerHalfReplaced(t *testing.T) {
 	out, err := r.play(t)
 	require.NoError(t, err, out)
 	assert.Regexp(t, `(?s)rm -sf\n.* up -d --wait`, r.asked(t), "Compose waits for ever otherwise")
+}
+
+func TestUpNeverHasComposeReplaceMarmot(t *testing.T) {
+	r := newRun(t)
+	_, err := r.play(t)
+	require.NoError(t, err)
+	assert.NotContains(t, r.asked(t), " rm -sf", "a Marmot that is well keeps its containers")
+	for _, word := range []string{"upgrade", "back"} {
+		require.NoError(t, os.Remove(r.calls))
+		r.at("1.3.0").word = word
+		out, err := r.play(t)
+		require.NoError(t, err, out)
+		assert.Regexp(t, `(?s) rm -sf init marmot\n.*pg_dump.* rm -sf init marmot\n[^\n]* up -d --wait\n`, r.asked(t))
+		assert.NotContains(t, r.asked(t), "--force-recreate")
+	}
 }
