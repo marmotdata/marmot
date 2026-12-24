@@ -13,6 +13,18 @@ const configSpec = [
 	text('query_database', 'Database')
 ];
 
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+/** Opens the home page with no conversation to go on with, as the server knows none of those made up here. */
+async function newVisit(page: Page) {
+	await page.goto('/');
+	if (!(await page.evaluate(() => sessionStorage.length))) return;
+	await page.evaluate(() => sessionStorage.clear());
+	await page.reload();
+}
+
 /** Everything the browser sends or keeps, looked through for the password. */
 async function fake(page: Page, { offers, plugin, refused, silent }: { offers?: string; plugin?: object; refused?: number; silent?: boolean } = {}) {
 	const requests: string[] = [];
@@ -22,12 +34,13 @@ async function fake(page: Page, { offers, plugin, refused, silent }: { offers?: 
 	const now = new Date().toISOString();
 	const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 	await page.route('**/api/v1/assistant/status', (r) => r.fulfill({ json: { available: true, model: 'Stand-in' } }));
+	let id = 0;
 	await page.route('**/api/v1/assistant/messages', (r) => {
 		const { text } = r.request().postDataJSON() as { text: string };
 		if (refused) return r.fulfill({ status: refused, json: { error: 'refused' } });
 		return r.fulfill({
 			contentType: 'text/event-stream',
-			body: event('conversation', { id: 'c1', title: 'Connect', created_at: now, updated_at: now }) + event('message', { id: 1, role: 'user', body: { text }, created_at: now }) + (silent ? event('message', { id: 2, role: 'error', body: { code: 'model_failed' }, created_at: now }) : event('message', { id: 2, role: 'assistant', body: { text: 'Its page is ready.' }, created_at: now })) + (offers ? event('message', { id: 3, role: 'navigate', body: { path: offers, label: 'Add PostgreSQL' }, created_at: now }) : '') + event('done', {})
+			body: event('conversation', { id: 'c1', title: 'Connect', created_at: now, updated_at: now }) + event('message', { id: ++id, role: 'user', body: { text }, created_at: now }) + (silent ? event('message', { id: ++id, role: 'error', body: { code: 'model_failed' }, created_at: now }) : event('message', { id: ++id, role: 'assistant', body: { text: 'Its page is ready.' }, created_at: now })) + (offers ? event('message', { id: ++id, role: 'navigate', body: { path: offers, label: 'Add PostgreSQL' }, created_at: now }) : '') + event('done', {})
 		});
 	});
 	await page.route('**/api/v1/plugins', async (route) => {
@@ -45,7 +58,7 @@ async function fake(page: Page, { offers, plugin, refused, silent }: { offers?: 
 }
 
 async function paste(page: Page, message: string) {
-	await page.goto('/');
+	await newVisit(page);
 	const box = page.getByRole('textbox', { name: /ask marmot/i }).first();
 	await box.fill(message);
 	await box.press('Enter');
@@ -85,7 +98,7 @@ test('the filled form is the one way on, and a button for another source stays',
 	// Without an answer it is there as well
 	await page.unrouteAll();
 	const { holds } = await fake(page, { silent: true });
-	await page.goto('/');
+	await newVisit(page);
 	const box = page.getByRole('textbox', { name: /ask marmot/i }).first();
 	await box.fill(PASTE);
 	await box.press('Enter');
