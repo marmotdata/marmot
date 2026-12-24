@@ -162,6 +162,17 @@ test('encryption is off only when the text says so itself or the host is this ma
 		'postgres://me:s3cretpw@db.internal/shop with no TLS'
 	])
 		assert.ok(!off(text), text);
+	// A flag beside an address or a setting its driver doesn't know may ask for it
+	for (const text of [
+		'redis-cli --tls -u redis://:s3cretpw@cache.internal:6379/0',
+		'redis-cli -u "redis://:s3cretpw@cache.internal:6379/0" --tls',
+		'mongosh "mongodb://me:s3cretpw@localhost/shop" --ssl',
+		'clickhouse-client --secure "clickhouse://me:s3cretpw@localhost:9000/shop"',
+		'me:s3cretpw@tcp(db.internal:3306)/shop?ssl-mode=REQUIRED',
+		'me:s3cretpw@tcp(db.internal:3306)/shop?tls=false&TLS=true'
+	])
+		assert.equal(parse(text), null, text);
+	assert.ok(parse('redis-cli -u redis://:s3cretpw@cache.internal:6379/0'));
 	// The plugin takes this address as it is, so nothing would turn encryption on
 	assert.equal(parse('mongodb://me:s3cretpw@a.internal:27017,b.internal:27017/shop'), null);
 });

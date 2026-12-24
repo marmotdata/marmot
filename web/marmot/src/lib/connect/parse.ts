@@ -143,6 +143,8 @@ function readAddress(text: string): Pasted | null {
 	const before = text.slice(0, from.index);
 	const after = text.slice(from.index + from[0].length);
 	if (!/(^|[\s"'`=(:])$/.test(before) || from[0].includes('\\')) return null;
+	// Another flag beside the address, such as --tls, is a setting that nobody reads here
+	if (/(^|\s)[-–—]+(?!(u|d|url|uri|dsn)\s)\w/i.test(`${before} ${after}`)) return null;
 	const quote = /["'`]$/.exec(before)?.[0];
 	if (
 		quote
@@ -545,7 +547,12 @@ function readGo(line: string): Pasted | null {
 			line
 		) ?? [];
 	const params = new URLSearchParams(query);
-	const some = [...params.keys()].some((key) => !HARMLESS.has(key.toLowerCase()));
+	// The driver itself knows no other name for encryption
+	const some = [...params.keys()].some(
+		(key) =>
+			key !== 'tls' &&
+			(!HARMLESS.has(key.toLowerCase()) || /tls|ssl|secure|crypt|cert|bind/i.test(key))
+	);
 	if (!password || some || params.getAll('tls').length > 1) return null;
 	const tls = params.get('tls') ?? undefined;
 	return settle(
