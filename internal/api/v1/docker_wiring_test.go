@@ -2,6 +2,7 @@ package v1
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,7 +27,8 @@ func TestDockerIsCatalogedOnceAndStaysAway(t *testing.T) {
 	require.Len(t, there, 1)
 	assert.Equal(t, map[string]any{"host": "tcp://docker-proxy:2375"}, there[0].Config)
 	assert.True(t, there[0].Enabled)
-	assert.NotNil(t, there[0].NextRunAt)
+	require.NotNil(t, there[0].NextRunAt)
+	assert.WithinDuration(t, time.Now().Add(dockerAgain), *there[0].NextRunAt, time.Minute, "should the first fail")
 	require.Len(t, start("tcp://docker-proxy:2375"), 1)
 	first, _, err := schedules.ListJobRuns(t.Context(), &there[0].ID, nil, 10, 0)
 	require.NoError(t, err)
