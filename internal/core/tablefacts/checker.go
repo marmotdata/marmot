@@ -273,8 +273,8 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		// What was measured is kept also when the time of the run is over
 		if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
 			log.Warn().Err(err).Str("source", run.source).Str("table", t.MRN).Msg("Could not keep what was measured of a table")
-			// It is left alone from now on, or it would be the first to be read every time
-			l.counted.Why, l.counted.Settled = "could not be kept", true
+			// It is not the first to be read the next time, which may go better
+			l.counted.Why = "could not be kept"
 			if err := c.keep(ctx, run.source, t.AssetID, false, l.fact(c.now())); err != nil {
 				if unkept++; unkept == maxFailures {
 					return fmt.Errorf("keeping what was measured of tables: %w", err)

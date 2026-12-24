@@ -104,3 +104,8 @@ func TestWithAgentsSwitchedOffNothingTheyAskedForGoesAhead(t *testing.T) {
 	p.UndoOf = uuid.NewString()
 	require.NoError(t, tasks.SwitchedOff().Allowed(t.Context(), p), "what they changed can still be undone")
 }
+
+func TestWithDataQueriesOffNothingCountedIsRead(t *testing.T) {
+	assert.Nil(t, measuredFacts(nil, nil, nil, nil))
+	assert.NotNil(t, measuredFacts(struct{ dataquery.Service }{}, nil, nil, nil))
+}

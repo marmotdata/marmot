@@ -9,9 +9,13 @@ import (
 	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/localrunner"
@@ -111,3 +115,11 @@ func (s *Server) StartAgents() {
 
 // Agents is what runs agents, or nil where the configuration switches them off.
 func (s *Server) Agents() *tasks.Service { return s.agents }
+
+// measuredFacts reads what Marmot counted in tables, or is nil with data queries off, when nothing that was found by one is told.
+func measuredFacts(queries dataquery.Service, db *pgxpool.Pool, assets asset.Service, judge sensitivity.Classifier) *tablefacts.Reader {
+	if queries == nil {
+		return nil
+	}
+	return tablefacts.NewReader(db, assets, assetdetail.NewStore(db), judge)
+}

@@ -248,10 +248,13 @@ func NewService(cfg Config, deps Deps) *Service {
 		drafts:     ratelimit.New(draftBurst, draftPerMin),
 		sensitive:  sensitive,
 		marks:      marks,
-		measured:   tablefacts.NewReader(deps.DB, deps.Catalog, marks, sensitive),
 		replica:    host + "/" + uuid.NewString()[:8],
 		now:        time.Now,
 		usage:      modelusage.New(deps.DB),
+	}
+	// With data queries off nothing that was found by one is told
+	if deps.Queries != nil {
+		s.measured = tablefacts.NewReader(deps.DB, deps.Catalog, marks, sensitive)
 	}
 	if s.people == nil {
 		s.people = actions.RolePeople{}

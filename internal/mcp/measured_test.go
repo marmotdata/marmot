@@ -30,6 +30,7 @@ func TestWhatWasCountedIsOnTheCardAndBesideAResult(t *testing.T) {
 	a := orderLines()
 	for _, statement := range []string{
 		`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('` + a.ID + `', 'order_lines', '` + *a.MRN + `', 'Table', '{postgresql}', 't')`,
+		`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('shop', 'postgresql', '{}', '', true, true, true)`,
 		`INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source) VALUES ('` + a.ID + `', 'qty', 'counts', '{"rows":100,"empty":40}', 'integer', 'shop')`,
 	} {
 		_, err := db.Exec(context.Background(), statement)

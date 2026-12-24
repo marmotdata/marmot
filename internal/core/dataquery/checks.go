@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -55,6 +56,9 @@ var checkDialects = map[string]checkDialect{
 
 // ChecksTables reports whether Marmot can check the tables of a plugin's sources.
 func ChecksTables(pluginID string) bool { return checkDialects[pluginID].quote != nil }
+
+// CheckedPlugins are the plugins whose sources' tables Marmot can check.
+func CheckedPlugins() []string { return slices.Sorted(maps.Keys(checkDialects)) }
 
 // Why a statement of Marmot's own did not give a result. An error that is none of these is Marmot's and says nothing of the table.
 var (

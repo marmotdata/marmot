@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
@@ -62,10 +63,15 @@ type counted struct {
 // store keeps what was measured. A new measurement of a table replaces all of the last from the same source.
 type store struct{ db *pgxpool.Pool }
 
+// checkedSources are the sources whose tables Marmot checks now, among the plugins of the parameter given. What is kept of any other is told nobody, whatever became of deleting it.
+func checkedSources(plugins string) string {
+	return "(SELECT name FROM ingestion_schedules WHERE plugin_id = ANY(" + plugins + ") AND " + runs.ChecksTablesSQL + ")"
+}
+
 func (s store) of(ctx context.Context, assetID string) ([]fact, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT field_path, kind, column_type, fact, source, statement, query_id::text, measured_at
-		FROM asset_facts WHERE asset_id = $1 ORDER BY field_path, kind, measured_at DESC`, assetID)
+		FROM asset_facts WHERE asset_id = $1 AND source IN `+checkedSources("$2")+` ORDER BY field_path, kind, measured_at DESC`, assetID, dataquery.CheckedPlugins())
 	if err != nil {
 		return nil, fmt.Errorf("reading what was measured of a table: %w", err)
 	}

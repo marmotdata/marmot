@@ -115,3 +115,40 @@ func TestSwitchedOffDuringACheckKeepsNothing(t *testing.T) {
 	b.check()
 	assert.Zero(t, b.stored(a), "switched off before a statement was asked")
 }
+
+func TestATableThatCouldNotBeKeptOnceIsKeptTheNextDay(t *testing.T) {
+	b := newBench(t)
+	a := b.paid("jobs")[0]
+	b.exec(`ALTER TABLE asset_facts ADD CONSTRAINT passing CHECK (kind <> 'values')`)
+	b.check()
+	require.Zero(t, b.stored(a))
+	b.exec(`ALTER TABLE asset_facts DROP CONSTRAINT passing`)
+	b.now = b.now.Add(24 * time.Hour)
+	b.check()
+	assert.NotZero(t, b.stored(a))
+}
+
+// Deleting comes with the switch, but what is left for any reason is told nobody either.
+func TestOnlyWhatASourceCheckedNowGaveIsTold(t *testing.T) {
+	b := newBench(t)
+	a := b.paid("jobs")[0]
+	b.check()
+	for name, change := range map[string]string{
+		"switched off":           `check_tables = false`,
+		"nobody chose":           `check_tables = NULL`,
+		"answers no queries":     `queryable = false`,
+		"served from elsewhere":  `served_by_type = 'operator', served_by_id = '00000000-0000-0000-0000-000000000001'`,
+		"a plugin never checked": `plugin_id = 'trino'`,
+		"another name":           `name = 'shop 2'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			b.T = t
+			require.NotEmpty(t, b.facts(a))
+			b.exec(`UPDATE ingestion_schedules SET ` + change + ` WHERE name = 'shop'`)
+			assert.Empty(t, b.facts(a))
+			b.exec(`UPDATE ingestion_schedules SET name = 'shop', plugin_id = 'postgresql', queryable = true, check_tables = true, served_by_type = NULL, served_by_id = NULL WHERE name IN ('shop', 'shop 2')`)
+		})
+	}
+	b.exec(`UPDATE ingestion_schedules SET enabled = false`)
+	assert.NotEmpty(t, b.facts(a), "a paused pipeline's stay")
+}

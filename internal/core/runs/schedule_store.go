@@ -142,6 +142,9 @@ func (s *Schedule) ChecksTables() bool {
 	return CheckTablesByDefault
 }
 
+// ChecksTablesSQL is ChecksTables as a condition on a row of ingestion_schedules.
+var ChecksTablesSQL = fmt.Sprintf("(queryable AND served_by_id IS NULL AND COALESCE(check_tables, %t))", CheckTablesByDefault)
+
 type JobRun struct {
 	ID                 string                 `json:"id"`
 	ScheduleID         *string                `json:"schedule_id,omitempty"`

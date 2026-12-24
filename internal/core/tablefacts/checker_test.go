@@ -89,6 +89,9 @@ func newBench(t *testing.T) *bench {
 	b.checker = NewChecker(db, b.source, b.assets, b.marks, judge)
 	b.reader = NewReader(db, b.assets, b.marks, judge)
 	b.exec("CREATE SCHEMA shop")
+	for _, source := range []string{"shop", "old name", "new name", "live", "staging"} {
+		b.exec(`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ($1, 'postgresql', '{}', '', true, true, true)`, source)
+	}
 	b.checker.now = func() time.Time { return b.now }
 	b.reader.now = b.checker.now
 	return b

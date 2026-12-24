@@ -21,6 +21,7 @@ func TestWhatWasCountedInAColumnReachesAnAgent(t *testing.T) {
 	table.Schema["columns"] = strings.TrimSuffix(table.Schema["columns"], "]") + `,{"column_name":"status","data_type":"text"}]`
 	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
 	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lines', 'order_lines', $1, 'Table', '{postgresql}', 't')`, orderLinesMRN)
+	a.exec(t, `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('warehouse', 'postgresql', '{}', '', true, true, true)`)
 	a.exec(t, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source, statement) VALUES ('lines', 'status', 'values', '{"rows":100,"empty":5,"values":[{"value":"paid","rows":95}]}', 'text', 'warehouse', 'SELECT "status", count(*) FROM shop.order_lines GROUP BY "status" LIMIT 52')`)
 
 	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
@@ -43,4 +44,12 @@ func TestWhatWasCountedInAColumnReachesAnAgent(t *testing.T) {
 	data, err = g.Query(ctx, "warehouse", "SELECT count(*) AS n FROM order_lines WHERE status = 'Paid'", 10)
 	require.NoError(t, err)
 	assert.NotContains(t, strings.Join(data.Notes, "\n"), "status had")
+}
+
+func TestWithDataQueriesOffNothingCountedIsTold(t *testing.T) {
+	a := newActionHarness(t)
+	deps := Deps{DB: a.svc.store.db, Models: a.models, Catalog: a.catalog, Access: a.access}
+	assert.Nil(t, NewService(a.svc.cfg, deps).measured)
+	deps.Queries = a.queries
+	assert.NotNil(t, NewService(a.svc.cfg, deps).measured)
 }

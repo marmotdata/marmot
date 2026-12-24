@@ -800,7 +800,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 	classifier := sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc)))
 	server.modelConnections.SetClassifier(classifier)
-	measured := tablefacts.NewReader(db, assetSvc, assetdetail.NewStore(db), classifier)
+	measured := measuredFacts(querySvc, db, assetSvc, classifier)
 	server.modelConnections.OnRefusal(newRefusalNotice(db, notificationSvc))
 	server.modelConnections.Usage().Start(context.Background())
 	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore, userSvc, authSvc)
