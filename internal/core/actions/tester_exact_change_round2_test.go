@@ -55,3 +55,40 @@ func TestTesterARuleTellsWhoMayNotViewAssetsNoMoreThanTheChange(t *testing.T) {
 	assert.NotContains(t, asText(t, es), api)
 	h.logVerifies()
 }
+
+// Whoever set a rule and whoever sees every change are told what it covers, before and after the owner looked, and also a person who set it and was not named again.
+func TestTesterWhoSetARuleIsToldWhatItCovers(t *testing.T) {
+	h := newLabels(t)
+	req := readBefore(h.labels(`{"value":"only-for-carol"}`))
+	req.Origin, req.Rule.Approvers, req.Rule.Approvals = Origin(OriginTaskRun, uuid.NewString()), h.named("carol"), 1
+	p := h.propose(req)
+	_, err := h.ApproveWith(t.Context(), h.person("carol"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
+	require.NoError(t, err)
+	for range 2 {
+		for who, told := range map[string]bool{"alice": false, "carol": true, "admin": true} {
+			rules := h.rulesOf(who)
+			require.Len(t, rules, 1, who)
+			assert.Equal(t, told, rules[0].Params != nil, who)
+		}
+	}
+	// It still covers the change
+	next, err := h.Propose(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, next.Proposal.Status, next.Proposal.ApprovalReason)
+
+	// Where nobody is named the owner sees the change, whoever approved it
+	open := h.exactlyBy("admin", readBefore(h.labels(`{"value":"for everybody"}`)))
+	_, err = h.Get(t.Context(), h.principal("alice"), open.ID)
+	require.NoError(t, err)
+	for _, r := range h.rulesOf("alice") {
+		t.Logf("alice is told of %s's rule: %q, params %v", r.SetBy.Name, r.Says, r.Params)
+	}
+}
+
+func (h *harness) exactlyBy(name string, req Request) *Proposal {
+	h.t.Helper()
+	p := h.propose(req)
+	p, err := h.ApproveWith(h.t.Context(), h.person(name), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
+	require.NoError(h.t, err)
+	return p
+}
