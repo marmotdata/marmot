@@ -203,6 +203,8 @@ func TestDiscoverDepthAndLimits(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 3, n, "the named folder and two items")
+	reason := "The run stopped at 2 folders and documents, the pipeline's max_items. Raise it to read the rest."
+	assert.Equal(t, []pluginsdk.NotRead{{Type: folderType, Reason: reason}, {Type: documentType, Reason: reason}}, r.NotRead)
 }
 
 func TestDiscoverWithoutMetadataGroupsOrFiles(t *testing.T) {

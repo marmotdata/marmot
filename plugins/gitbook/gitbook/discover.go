@@ -120,6 +120,8 @@ type reader struct {
 	spaces      []space
 	pages       []catalogPage
 	sites       []catalogSite
+	// truncated is set when max_pages left pages unread.
+	truncated bool
 }
 
 func (r *reader) read(ctx context.Context) error {
@@ -152,6 +154,7 @@ func (r *reader) read(ctx context.Context) error {
 	for i := range r.spaces {
 		if len(r.pages) >= r.config.MaxPages {
 			log.Warn().Int("max_pages", r.config.MaxPages).Msg("Reached max_pages; the remaining spaces' pages are not catalogued")
+			r.truncated = true
 			break
 		}
 		if err := r.readPages(ctx, &r.spaces[i]); err != nil {
@@ -275,6 +278,7 @@ func (r *reader) readPages(ctx context.Context, s *space) error {
 			}
 			if len(r.pages) >= r.config.MaxPages {
 				log.Warn().Int("max_pages", r.config.MaxPages).Msg("Reached max_pages; the remaining pages are not catalogued")
+				r.truncated = true
 				return nil
 			}
 			cp := catalogPage{page: p, space: s, parent: parent}
@@ -310,6 +314,9 @@ func (r *reader) readPages(ctx context.Context, s *space) error {
 func (r *reader) build() *pluginsdk.DiscoveryResult {
 	cfg := r.config
 	result := &pluginsdk.DiscoveryResult{}
+	if r.truncated {
+		result.NotRead = []pluginsdk.NotRead{{Type: pageType, Reason: fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", cfg.MaxPages)}}
+	}
 	edge := func(source, target, kind string) {
 		if source != "" && target != "" && source != target {
 			result.Lineage = append(result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: kind})

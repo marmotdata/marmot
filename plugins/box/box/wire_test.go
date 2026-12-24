@@ -19,7 +19,7 @@ func TestBinaryOverTheWire(t *testing.T) {
 	assert.True(t, meta.SupportsTools)
 	assert.True(t, meta.SupportsTriggers)
 	assert.Equal(t, pluginsdk.ManifestDigest(ToolSpecs()), meta.ToolsDigest)
-	assert.Equal(t, ">=0.13.0", meta.MarmotVersion)
+	assert.Equal(t, ">=0.17.0", meta.MarmotVersion)
 
 	_, err = bin.Validate(ctx, ccgConfig(map[string]any{"folders": []any{"100"}}))
 	require.NoError(t, err)

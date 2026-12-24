@@ -44,14 +44,14 @@ const idChars = `[A-Za-z0-9_-]{1,64}`
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "gitbook",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "GitBook",
 		Description:   "Discover organizations, collections, spaces, pages and sites from GitBook, with page text as documentation and links from Git-synced spaces to their repositories",
 		Icon:          "gitbook",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each page's document is read on its own, so a large space takes a while.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),

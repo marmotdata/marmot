@@ -40,14 +40,14 @@ var (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "box",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Box",
 		Description:   "Discover Box metadata templates, classification labels, folders and documents, with document text as documentation",
 		Icon:          "box",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each folder's metadata and groups, and each document's metadata and text, is a request of its own.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),

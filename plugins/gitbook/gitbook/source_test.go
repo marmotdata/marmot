@@ -252,4 +252,5 @@ func TestMaxPagesBoundsARun(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, pages)
+	assert.Equal(t, []pluginsdk.NotRead{{Type: pageType, Reason: "The run stopped at 2 pages, the pipeline's max_pages. Raise it to read the rest."}}, result.NotRead)
 }
