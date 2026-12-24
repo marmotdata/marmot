@@ -1,9 +1,12 @@
 package v1
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -47,4 +50,64 @@ func TestDockerSomebodyConnectedIsLeftAlone(t *testing.T) {
 	there, _, err := schedules.ListSchedules(t.Context(), nil, 10, 0)
 	require.NoError(t, err)
 	assert.Len(t, there, 1)
+}
+
+func TestDockerNoLongerSharedIsSwitchedOff(t *testing.T) {
+	db := pgtest.TempDB(t)
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	const endpoint = "unix:///run/docker-proxy/docker.sock"
+	start := func(endpoint string) *runs.Schedule {
+		require.NoError(t, connectDocker(t.Context(), endpoint, schedules, settings.NewPostgresStore(db)))
+		there, _, err := schedules.ListSchedules(t.Context(), nil, 10, 0)
+		require.NoError(t, err)
+		require.Len(t, there, 1)
+		return there[0]
+	}
+	started := func(id string) int {
+		all, _, err := schedules.ListJobRuns(t.Context(), &id, nil, 10, 0)
+		require.NoError(t, err)
+		return len(all)
+	}
+	change := func(p *runs.Schedule, host string, enabled bool) {
+		_, err := schedules.UpdateSchedule(t.Context(), p.ID, p.Name, p.PluginID, map[string]any{"host": host}, p.CronExpression, enabled, false, false)
+		require.NoError(t, err)
+	}
+
+	p := start(endpoint)
+	assert.False(t, start("").Enabled, "it would fail every night")
+	assert.False(t, start("").Enabled)
+	assert.Equal(t, 1, started(p.ID))
+	assert.True(t, start(endpoint).Enabled, "shared again")
+	assert.Equal(t, 2, started(p.ID))
+	assert.True(t, start(endpoint).Enabled)
+	assert.Equal(t, 2, started(p.ID))
+
+	// What a person decided stays.
+	change(p, endpoint, false)
+	assert.False(t, start("").Enabled)
+	assert.False(t, start(endpoint).Enabled, "a person switched it off")
+	change(p, "tcp://another:2375", true)
+	assert.True(t, start("").Enabled, "a person pointed it at another Docker")
+}
+
+func TestDockerEndpointWithAUserIsNeitherStoredNorLogged(t *testing.T) {
+	db := pgtest.TempDB(t)
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	var logged bytes.Buffer
+	before := log.Logger
+	log.Logger = zerolog.New(&logged)
+	t.Cleanup(func() { log.Logger = before })
+
+	for _, endpoint := range []string{"tcp://u:canary@docker:2375", "u:canary@docker:2375", "https://docker:2376/?token=canary", "tcp://docker:2375#canary"} {
+		err := connectDocker(t.Context(), endpoint, schedules, settings.NewPostgresStore(db))
+		require.ErrorContains(t, err, "docker.endpoint has to be an address alone")
+		assert.NotContains(t, err.Error(), "canary")
+	}
+	there, _, err := schedules.ListSchedules(t.Context(), nil, 10, 0)
+	require.NoError(t, err)
+	assert.Empty(t, there)
+
+	require.NoError(t, connectDocker(t.Context(), "tcp://an-address:2375", schedules, settings.NewPostgresStore(db)))
+	assert.Contains(t, logged.String(), "Cataloging Docker")
+	assert.NotContains(t, logged.String(), "an-address")
 }
