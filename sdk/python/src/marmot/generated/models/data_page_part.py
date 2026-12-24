@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.assistant_query_card import AssistantQueryCard
+from marmot.generated.models.data_page_missing import DataPageMissing
 from marmot.generated.models.data_page_was import DataPageWas
 
 
@@ -29,6 +30,10 @@ class DataPagePart(BaseModel):
     DataPagePart
     """
 
+    failed: StrictStr | None = Field(
+        default=None,
+        description="Failed is why the result's query did not run at the last refresh, or when the page was made. Told only to its owner.",
+    )
     format: StrictStr | None = Field(
         default=None,
         description="Format is how the answer had its result shown, given to its owner once the result has a unit of their own, which can stand in its way.",
@@ -38,6 +43,14 @@ class DataPagePart(BaseModel):
         description="Hidden words are not shown on the page until they are edited, since figures they give are gone.",
     )
     kind: StrictStr | None = None
+    missing: DataPageMissing | None = Field(
+        default=None,
+        description="Missing stands in place of a result that could not be read yet. Only its owner sees such a part.",
+    )
+    read_at: StrictStr | None = Field(
+        default=None,
+        description="ReadAt is when the result was read, when its query did not run at the last refresh and it is older than the page's others.",
+    )
     result: AssistantQueryCard | None = Field(
         default=None,
         description="Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.",
@@ -60,9 +73,12 @@ class DataPagePart(BaseModel):
         description="WrittenFor is when the figures the words were written for were read, when the page's are others.",
     )
     __properties: ClassVar[list[str]] = [
+        "failed",
         "format",
         "hidden",
         "kind",
+        "missing",
+        "read_at",
         "result",
         "stale",
         "text",
@@ -70,6 +86,18 @@ class DataPagePart(BaseModel):
         "was",
         "written_for",
     ]
+
+    @field_validator("failed")
+    def failed_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["not_allowed", "source_gone", "source_failed"]):
+            raise ValueError(
+                "must be one of enum values ('not_allowed', 'source_gone', 'source_failed')"
+            )
+        return value
 
     @field_validator("kind")
     def kind_validate_enum(cls, value):
@@ -118,6 +146,9 @@ class DataPagePart(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of missing
+        if self.missing:
+            _dict["missing"] = self.missing.to_dict()
         # override the default output from pydantic by calling `to_dict()` of result
         if self.result:
             _dict["result"] = self.result.to_dict()
@@ -137,9 +168,14 @@ class DataPagePart(BaseModel):
 
         return cls.model_validate(
             {
+                "failed": obj.get("failed"),
                 "format": obj.get("format"),
                 "hidden": obj.get("hidden"),
                 "kind": obj.get("kind"),
+                "missing": DataPageMissing.from_dict(obj["missing"])
+                if obj.get("missing") is not None
+                else None,
+                "read_at": obj.get("read_at"),
                 "result": AssistantQueryCard.from_dict(obj["result"])
                 if obj.get("result") is not None
                 else None,

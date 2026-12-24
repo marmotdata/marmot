@@ -43,9 +43,12 @@ class TestDataPageOutside(unittest.TestCase):
                 owner = '',
                 parts = [
                     marmot.generated.models.data_page_part.DataPagePart(
+                        failed = 'not_allowed',
                         format = '',
                         hidden = True,
                         kind = 'words',
+                        missing = null,
+                        read_at = '',
                         result = null,
                         stale = [
                             ''

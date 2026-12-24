@@ -33,9 +33,16 @@ class TestDataPagePart(unittest.TestCase):
         model = DataPagePart()
         if include_optional:
             return DataPagePart(
+                failed = 'not_allowed',
                 format = '',
                 hidden = True,
                 kind = 'words',
+                missing = marmot.generated.models.data_page_missing.DataPageMissing(
+                    columns = [
+                        ''
+                        ],
+                    source = '', ),
+                read_at = '',
                 result = marmot.generated.models.assistant_query_card.AssistantQueryCard(
                     basis = '',
                     chart = null,

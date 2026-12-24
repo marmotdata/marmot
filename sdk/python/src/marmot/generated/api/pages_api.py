@@ -3218,7 +3218,7 @@ class PagesApi:
     ) -> DataPageMade:
         """Make a page from an answer
 
-        Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made.
+        Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made. Only one that the chat folds and the answer takes a figure from may fail: the page is made without it and says that it is missing.
 
         :param data_page_make_request: The answer (required)
         :type data_page_make_request: DataPageMakeRequest
@@ -3282,7 +3282,7 @@ class PagesApi:
     ) -> ApiResponse[DataPageMade]:
         """Make a page from an answer
 
-        Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made.
+        Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made. Only one that the chat folds and the answer takes a figure from may fail: the page is made without it and says that it is missing.
 
         :param data_page_make_request: The answer (required)
         :type data_page_make_request: DataPageMakeRequest
@@ -3346,7 +3346,7 @@ class PagesApi:
     ) -> RESTResponseType:
         """Make a page from an answer
 
-        Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made.
+        Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made. Only one that the chat folds and the answer takes a figure from may fail: the page is made without it and says that it is missing.
 
         :param data_page_make_request: The answer (required)
         :type data_page_make_request: DataPageMakeRequest
@@ -4578,7 +4578,7 @@ class PagesApi:
     ) -> DataPage:
         """Refresh one of your pages
 
-        Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited.
+        Runs the page's queries once more, as the signed-in person. A result whose query does not run stays as it was, with when it was read. When none of them runs, so does the page. Words that give a figure the new results no longer hold are not shown until they are edited.
 
         :param id: Page ID (required)
         :type id: str
@@ -4650,7 +4650,7 @@ class PagesApi:
     ) -> ApiResponse[DataPage]:
         """Refresh one of your pages
 
-        Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited.
+        Runs the page's queries once more, as the signed-in person. A result whose query does not run stays as it was, with when it was read. When none of them runs, so does the page. Words that give a figure the new results no longer hold are not shown until they are edited.
 
         :param id: Page ID (required)
         :type id: str
@@ -4722,7 +4722,7 @@ class PagesApi:
     ) -> RESTResponseType:
         """Refresh one of your pages
 
-        Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited.
+        Runs the page's queries once more, as the signed-in person. A result whose query does not run stays as it was, with when it was read. When none of them runs, so does the page. Words that give a figure the new results no longer hold are not shown until they are edited.
 
         :param id: Page ID (required)
         :type id: str

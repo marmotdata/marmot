@@ -170,6 +170,7 @@ export type DataPageLogo = S["DataPageLogo"];
 export type DataPageMade = S["DataPageMade"];
 export type DataPageMadeLink = S["DataPageMadeLink"];
 export type DataPageMakeRequest = S["DataPageMakeRequest"];
+export type DataPageMissing = S["DataPageMissing"];
 export type DataPageOpen = S["DataPageOpen"];
 export type DataPageOpenPages = S["DataPageOpenPages"];
 export type DataPageOutside = S["DataPageOutside"];

@@ -18,6 +18,10 @@ import (
 // swagger:model DataPagePart
 type DataPagePart struct {
 
+	// Failed is why the result's query did not run at the last refresh, or when the page was made. Told only to its owner.
+	// Enum: ["not_allowed","source_gone","source_failed"]
+	Failed string `json:"failed,omitempty"`
+
 	// Format is how the answer had its result shown, given to its owner once the result has a unit of their own, which can stand in its way.
 	Format string `json:"format,omitempty"`
 
@@ -27,6 +31,14 @@ type DataPagePart struct {
 	// kind
 	// Enum: ["words","result"]
 	Kind string `json:"kind,omitempty"`
+
+	// Missing stands in place of a result that could not be read yet. Only its owner sees such a part.
+	Missing struct {
+		DataPageMissing
+	} `json:"missing,omitempty"`
+
+	// ReadAt is when the result was read, when its query did not run at the last refresh and it is older than the page's others.
+	ReadAt string `json:"read_at,omitempty"`
 
 	// Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.
 	Result struct {
@@ -55,7 +67,15 @@ type DataPagePart struct {
 func (m *DataPagePart) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateFailed(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateKind(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateMissing(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -70,6 +90,51 @@ func (m *DataPagePart) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+var dataPagePartTypeFailedPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["not_allowed","source_gone","source_failed"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		dataPagePartTypeFailedPropEnum = append(dataPagePartTypeFailedPropEnum, v)
+	}
+}
+
+const (
+
+	// DataPagePartFailedNotAllowed captures enum value "not_allowed"
+	DataPagePartFailedNotAllowed string = "not_allowed"
+
+	// DataPagePartFailedSourceGone captures enum value "source_gone"
+	DataPagePartFailedSourceGone string = "source_gone"
+
+	// DataPagePartFailedSourceFailed captures enum value "source_failed"
+	DataPagePartFailedSourceFailed string = "source_failed"
+)
+
+// prop value enum
+func (m *DataPagePart) validateFailedEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, dataPagePartTypeFailedPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *DataPagePart) validateFailed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Failed) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateFailedEnum("failed", "body", m.Failed); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -115,6 +180,14 @@ func (m *DataPagePart) validateKind(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *DataPagePart) validateMissing(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Missing) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 func (m *DataPagePart) validateResult(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Result) { // not required
 		return nil
@@ -135,6 +208,10 @@ func (m *DataPagePart) validateWas(formats strfmt.Registry) error {
 func (m *DataPagePart) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateMissing(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateResult(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -146,6 +223,11 @@ func (m *DataPagePart) ContextValidate(ctx context.Context, formats strfmt.Regis
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *DataPagePart) contextValidateMissing(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

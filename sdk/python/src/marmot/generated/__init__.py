@@ -245,6 +245,7 @@ __all__ = [
     "DataPageMade",
     "DataPageMadeLink",
     "DataPageMakeRequest",
+    "DataPageMissing",
     "DataPageOpen",
     "DataPageOpenPages",
     "DataPageOutside",
@@ -1135,6 +1136,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.data_page_make_request import (
         DataPageMakeRequest as DataPageMakeRequest,
     )
+    from marmot.generated.models.data_page_missing import DataPageMissing as DataPageMissing
     from marmot.generated.models.data_page_open import DataPageOpen as DataPageOpen
     from marmot.generated.models.data_page_open_pages import DataPageOpenPages as DataPageOpenPages
     from marmot.generated.models.data_page_outside import DataPageOutside as DataPageOutside
@@ -2214,6 +2216,7 @@ else:
         "DataPageMade": ".models.data_page_made",
         "DataPageMadeLink": ".models.data_page_made_link",
         "DataPageMakeRequest": ".models.data_page_make_request",
+        "DataPageMissing": ".models.data_page_missing",
         "DataPageOpen": ".models.data_page_open",
         "DataPageOpenPages": ".models.data_page_open_pages",
         "DataPageOutside": ".models.data_page_outside",

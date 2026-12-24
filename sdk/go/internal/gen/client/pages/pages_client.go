@@ -847,7 +847,7 @@ func (a *Client) ListPagesContext(ctx context.Context, params *ListPagesParams, 
 
 // MakePage makes a page from an answer.
 //
-// Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made..
+// Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made. Only one that the chat folds and the answer takes a figure from may fail: the page is made without it and says that it is missing..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -866,7 +866,7 @@ func (a *Client) MakePage(params *MakePageParams, authInfo runtime.ClientAuthInf
 
 // MakePageContext makes a page from an answer.
 //
-// Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made..
+// Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made. Only one that the chat folds and the answer takes a figure from may fail: the page is made without it and says that it is missing..
 //
 // Do not use the deprecated [MakePageParams.Context] with this method: it would be ignored.
 func (a *Client) MakePageContext(ctx context.Context, params *MakePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*MakePageOK, error) {
@@ -1114,7 +1114,7 @@ func (a *Client) ReadPageBrandContext(ctx context.Context, params *ReadPageBrand
 
 // RefreshPage refreshes one of your pages.
 //
-// Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited..
+// Runs the page's queries once more, as the signed-in person. A result whose query does not run stays as it was, with when it was read. When none of them runs, so does the page. Words that give a figure the new results no longer hold are not shown until they are edited..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1133,7 +1133,7 @@ func (a *Client) RefreshPage(params *RefreshPageParams, authInfo runtime.ClientA
 
 // RefreshPageContext refreshes one of your pages.
 //
-// Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited..
+// Runs the page's queries once more, as the signed-in person. A result whose query does not run stays as it was, with when it was read. When none of them runs, so does the page. Words that give a figure the new results no longer hold are not shown until they are edited..
 //
 // Do not use the deprecated [RefreshPageParams.Context] with this method: it would be ignored.
 func (a *Client) RefreshPageContext(ctx context.Context, params *RefreshPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RefreshPageOK, error) {
