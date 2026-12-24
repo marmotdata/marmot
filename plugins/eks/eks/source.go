@@ -60,7 +60,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "eks",
 		Category:      "compute",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Run History"},
+		Features:      []string{"Assets", "Lineage", "Run History", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 	}

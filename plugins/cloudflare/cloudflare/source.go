@@ -20,7 +20,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "cloudflare",
 		Category:      "network",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(ZoneFields{}, typeZone, "Fields of a domain"),

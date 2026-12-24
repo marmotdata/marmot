@@ -19,7 +19,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "proxmox",
 		Category:      "compute",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec: pluginsdk.DeriveSpec(Config{},
 			pluginsdk.Override("host", pluginsdk.Placeholder("https://pve.lan:8006")),
 		),

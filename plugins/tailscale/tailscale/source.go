@@ -19,7 +19,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "tailscale",
 		Category:      "network",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(TailnetFields{}, typeTailnet, "Fields of a tailnet"),

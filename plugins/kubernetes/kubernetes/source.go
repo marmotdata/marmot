@@ -584,7 +584,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "kubernetes",
 		Category:      "compute",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Run History"},
+		Features:      []string{"Assets", "Lineage", "Run History", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		// Marmot's own identity, where the API server trusts its issuer,
 		// leaves no token to create or rotate. With none of these settings

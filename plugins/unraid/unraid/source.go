@@ -20,7 +20,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "unraid",
 		Category:      "compute",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		// The Docker plugin describes the same containers and knows more about them, so what it says comes first.
 		Federates:  true,
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
