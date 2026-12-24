@@ -25,7 +25,9 @@ func TestARefusedKindIsNamedAsUnread(t *testing.T) {
 	whole := f.discover(t, f.tokenConfig(nil))
 	assert.Empty(t, whole.NotRead)
 
-	f.refuse(func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/pages") || strings.HasSuffix(r.URL.Path, "/search/jql") })
+	f.refuse(func(r *http.Request) bool {
+		return strings.HasSuffix(r.URL.Path, "/pages") || strings.HasSuffix(r.URL.Path, "/search/jql")
+	})
 	result := f.discover(t, f.tokenConfig(nil))
 	holders := map[string]string{}
 	for _, a := range whole.Assets {

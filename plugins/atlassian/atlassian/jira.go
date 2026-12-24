@@ -144,7 +144,7 @@ func (b *builder) listIssues(ctx context.Context, key string) ([]jiraIssue, erro
 	var out []jiraIssue
 	token := ""
 	seen := map[string]bool{}
-	for len(out) < b.config.MaxIssues {
+	for calls := 0; len(out) < b.config.MaxIssues; calls++ {
 		q := url.Values{
 			"jql":        {jql},
 			"maxResults": {strconv.Itoa(min(jiraPageSize, b.config.MaxIssues-len(out)))},
@@ -162,9 +162,12 @@ func (b *builder) listIssues(ctx context.Context, key string) ([]jiraIssue, erro
 			return out, err
 		}
 		out = append(out, page.Issues...)
-		// A token seen before would read the same pages again.
-		if page.IsLast || page.NextPageToken == "" || len(page.Issues) == 0 || seen[page.NextPageToken] {
+		// An empty page can have more after it.
+		if page.IsLast || page.NextPageToken == "" {
 			break
+		}
+		if seen[page.NextPageToken] || calls == maxCursorPages {
+			return out, fmt.Errorf("searching issues: Jira's pages never end")
 		}
 		seen[page.NextPageToken] = true
 		token = page.NextPageToken

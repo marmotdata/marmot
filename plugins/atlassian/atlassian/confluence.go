@@ -112,8 +112,12 @@ func listCursor[T any](ctx context.Context, c *client, path string, query url.Va
 			return out[:limit], nil
 		}
 		next := nextCursor(page.Links.Next)
-		if next == "" || next == cursor || len(page.Results) == 0 {
+		if next == "" {
 			return out, nil
+		}
+		// An empty page can have more after it, as Confluence takes out what the login may not view once it has cut the page.
+		if next == cursor {
+			return out, fmt.Errorf("listing %s: Confluence points back at the same page", path)
 		}
 		cursor = next
 	}
@@ -138,7 +142,7 @@ func (b *builder) confluence(ctx context.Context) error {
 
 	var kept []confluenceSpace
 	pages := map[string][]confluencePage{}
-	unread := map[string]bool{}
+	unread := map[string]pluginsdk.NotRead{}
 	accounts := map[string]bool{}
 	for _, s := range spaces {
 		if len(b.config.Spaces) > 0 && !slices.Contains(b.config.Spaces, s.Key) {
@@ -157,7 +161,10 @@ func (b *builder) confluence(ctx context.Context) error {
 		list, err := listCursor[confluencePage](ctx, b.client, "/wiki/api/v2/spaces/"+url.PathEscape(s.ID)+"/pages", pq, b.config.MaxPages)
 		if err != nil {
 			log.Warn().Err(err).Str("space", s.Key).Msg("Failed to list Confluence pages")
-			unread[s.ID] = true
+			unread[s.ID] = notListed("", pageType, "pages of some Confluence spaces")
+		} else if len(list) >= b.config.MaxPages {
+			// A page whose child pages fall past the limit looks as if they were deleted
+			unread[s.ID] = pluginsdk.NotRead{Type: pageType, Reason: fmt.Sprintf("Some Confluence spaces have %d pages or more, the pipeline's max_pages_per_space. Raise it to read the rest.", b.config.MaxPages)}
 		}
 		pages[s.ID] = list
 		for _, p := range list {
@@ -169,8 +176,9 @@ func (b *builder) confluence(ctx context.Context) error {
 
 	for _, s := range kept {
 		spaceMRN := b.addSpace(s, names)
-		if unread[s.ID] {
-			b.result.NotRead = append(b.result.NotRead, notListed(spaceMRN, pageType, "pages of some Confluence spaces"))
+		if n, ok := unread[s.ID]; ok {
+			n.Under = spaceMRN
+			b.result.NotRead = append(b.result.NotRead, n)
 		}
 		pageMRN := map[string]string{}
 		for _, p := range pages[s.ID] {
