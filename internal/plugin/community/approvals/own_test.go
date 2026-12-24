@@ -36,8 +36,9 @@ func TestOwnAddressesComeFromTheConfig(t *testing.T) {
 	assert.Equal(t, []string{"/var/run/postgresql"}, dirs)
 
 	c.Server.EncryptionKeyFile = "/var/lib/marmot/encryption.key"
+	c.Database.PasswordFile = "/run/marmot/database-password"
 	_, _, dirs = approvals.OwnAddresses(c)
-	assert.Equal(t, []string{"/var/run/postgresql", "/var/lib/marmot/encryption.key"}, dirs)
+	assert.Equal(t, []string{"/var/run/postgresql", "/var/lib/marmot/encryption.key", "/run/marmot/database-password"}, dirs)
 }
 
 // fixedResolver answers every name with one address.

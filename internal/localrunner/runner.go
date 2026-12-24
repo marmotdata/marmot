@@ -79,8 +79,8 @@ type Options struct {
 	// Dir holds the policy file and the audit files.
 	Dir              string
 	AllowedFilePaths []string
-	// DeniedFilePath is the server's encryption key file, which no plugin is pointed at.
-	DeniedFilePath string
+	// DeniedFilePaths are the files holding the server's own secrets, which no plugin is pointed at.
+	DeniedFilePaths []string
 	// Tier3Approvals is how many people must approve a tool of the highest risk, 2 when unset.
 	Tier3Approvals int
 	// Held reports whether every agent is stopped. It is asked at every look and before every tool, and should read the switch from where it is kept, so a restart does not forget it. While it fails nothing new starts and what runs goes on. Never held when unset.
@@ -526,7 +526,7 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 		Tier3Approvals:   r.opts.Tier3Approvals,
 		Audit:            *audit,
 		AllowedFilePaths: r.opts.AllowedFilePaths,
-		DeniedFilePath:   r.opts.DeniedFilePath,
+		DeniedFilePaths:  r.opts.DeniedFilePaths,
 		PluginsDir:       pluginsDir,
 		PluginCacheDir:   cacheDir,
 		LogLevel:         zerolog.GlobalLevel().String(),

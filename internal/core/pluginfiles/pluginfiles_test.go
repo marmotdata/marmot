@@ -189,14 +189,15 @@ func TestIsFileField(t *testing.T) {
 	}
 }
 
-func TestTheEncryptionKeyFileIsNeverAllowed(t *testing.T) {
+func TestTheServersSecretFilesAreNeverAllowed(t *testing.T) {
 	dir := t.TempDir()
 	key := write(t, filepath.Join(dir, "encryption.key"))
 	cert := write(t, filepath.Join(dir, "certs", "ca.pem"))
 	link := filepath.Join(dir, "certs", "link")
 	require.NoError(t, os.Symlink(key, link))
-	p := Policy{Allowed: []string{dir}, Denied: key}
-	for _, path := range []string{key, link, dir} {
+	password := write(t, filepath.Join(dir, "database", "password"))
+	p := Policy{Allowed: []string{dir}, Denied: []string{key, password}}
+	for _, path := range []string{key, link, dir, password, filepath.Dir(password)} {
 		require.ErrorIs(t, p.CheckPath(path), ErrNotAllowed, path)
 	}
 	require.NoError(t, p.CheckPath(cert))

@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -419,5 +420,43 @@ func TestLoadConfig_EncryptionKeyFile(t *testing.T) {
 	err := loadConfig("")
 	if err == nil || !strings.Contains(err.Error(), "both set") || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("both settings: got %v", err)
+	}
+}
+
+func TestLoadConfig_DatabasePasswordFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "database-password")
+	t.Setenv("MARMOT_DATABASE_PASSWORD_FILE", path)
+	if err := loadConfig(""); err == nil || !strings.Contains(err.Error(), "database.password_file") {
+		t.Fatalf("a missing file: got %v", err)
+	}
+	for content, want := range map[string]string{"": "", "\n": "", "p@ss word\n": "p@ss word"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := loadConfig("")
+		if want == "" {
+			if err == nil || !strings.Contains(err.Error(), "is empty") {
+				t.Fatalf("%q: got %v", content, err)
+			}
+			continue
+		}
+		if err != nil || config.Database.Password != want {
+			t.Fatalf("%q: got %v and the wrong password", content, err)
+		}
+	}
+
+	t.Setenv("MARMOT_DATABASE_PASSWORD", "hunter2")
+	if err := loadConfig(""); err == nil || !strings.Contains(err.Error(), "both set") || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("both settings: got %v", err)
+	}
+}
+
+func TestLoadConfig_DatabasePasswordWithoutAFile(t *testing.T) {
+	if err := loadConfig(""); err != nil || config.Database.Password != "postgres" {
+		t.Fatalf("the default: got %v and %q", err, config.Database.Password)
+	}
+	t.Setenv("MARMOT_DATABASE_PASSWORD", "from-env")
+	if err := loadConfig(""); err != nil || config.Database.Password != "from-env" {
+		t.Fatalf("the environment: got %v and %q", err, config.Database.Password)
 	}
 }

@@ -11,5 +11,5 @@ import (
 // account is not among them: the Kubernetes plugin finds it itself and needs
 // no path.
 func guardPluginFiles(cfg *config.Config) {
-	plugin.SetFileGuard(pluginfiles.Policy{Allowed: cfg.Plugins.AllowedFilePaths, Denied: cfg.Server.EncryptionKeyFile}.CheckConfig)
+	plugin.SetFileGuard(pluginfiles.Policy{Allowed: cfg.Plugins.AllowedFilePaths, Denied: cfg.SecretFiles()}.CheckConfig)
 }

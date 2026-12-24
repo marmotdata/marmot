@@ -9,6 +9,8 @@ import (
 	"sync"
 
 	"github.com/spf13/viper"
+
+	"github.com/marmotdata/marmot/internal/crypto"
 )
 
 type AnonymousAuthConfig struct {
@@ -115,10 +117,12 @@ type Config struct {
 	} `mapstructure:"metrics"`
 
 	Database struct {
-		Host         string `mapstructure:"host"`
-		Port         int    `mapstructure:"port"`
-		User         string `mapstructure:"user"`
-		Password     string `mapstructure:"password"`
+		Host     string `mapstructure:"host"`
+		Port     int    `mapstructure:"port"`
+		User     string `mapstructure:"user"`
+		Password string `mapstructure:"password"`
+		// PasswordFile is a file holding the password, read into Password when the config is loaded.
+		PasswordFile string `mapstructure:"password_file"`
 		Name         string `mapstructure:"name"`
 		SSLMode      string `mapstructure:"sslmode"`
 		MaxConns     int    `mapstructure:"max_conns"`
@@ -560,6 +564,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("plugins.allowed_file_paths")
 	v.BindEnv("plugins.preinstall")
 	v.BindEnv("plugins.local_runner.enabled")
+	v.BindEnv("database.password")
+	v.BindEnv("database.password_file")
 	v.BindEnv("database.direct_host")
 	v.BindEnv("database.direct_port")
 
@@ -588,7 +594,38 @@ func loadConfig(configPath string) error {
 	if err := validate(config); err != nil {
 		return err
 	}
+	if err := config.readPasswordFile(); err != nil {
+		return err
+	}
 	return config.Agents.check()
+}
+
+// readPasswordFile sets the database password from database.password_file. Without the setting it does nothing.
+func (c *Config) readPasswordFile() error {
+	path := c.Database.PasswordFile
+	if path == "" {
+		return nil
+	}
+	password, err := crypto.ReadSecretFile(path)
+	if err != nil {
+		return fmt.Errorf("database.password_file: %w", err)
+	}
+	if password == "" {
+		return fmt.Errorf("database.password_file: the file %s is empty: put the database's password in it", path)
+	}
+	c.Database.Password = password
+	return nil
+}
+
+// SecretFiles are the files holding the server's own secrets, which no plugin may be pointed at.
+func (c *Config) SecretFiles() []string {
+	var files []string
+	for _, file := range []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile} {
+		if file != "" {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 // CommunityPluginsConfig configures community plugins.
@@ -696,7 +733,10 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("database.host", "localhost")
 	v.SetDefault("database.port", 5432)
 	v.SetDefault("database.user", "postgres")
-	v.SetDefault("database.password", "postgres")
+	// Without the default, a password beside a password file was set by someone.
+	if v.GetString("database.password_file") == "" {
+		v.SetDefault("database.password", "postgres")
+	}
 	v.SetDefault("database.name", "marmot")
 	v.SetDefault("database.sslmode", "disable")
 	v.SetDefault("database.max_conns", 50)
@@ -915,6 +955,9 @@ func validate(cfg *Config) error {
 		return fmt.Errorf("invalid server.ingest_body_timeout: %d", cfg.Server.IngestBodyTimeout)
 	}
 
+	if cfg.Database.Password != "" && cfg.Database.PasswordFile != "" {
+		return fmt.Errorf("database.password and database.password_file are both set: keep one and remove the other")
+	}
 	if cfg.Database.Port < 1 || cfg.Database.Port > 65535 {
 		return fmt.Errorf("invalid database port: %d", cfg.Database.Port)
 	}

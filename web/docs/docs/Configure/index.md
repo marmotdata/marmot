@@ -123,6 +123,7 @@ Marmot needs PostgreSQL 15 or later, and a database user that can create tables 
 | `database.port`          | PostgreSQL port                          | `5432`      |
 | `database.user`          | Database username                        | `postgres`  |
 | `database.password`      | Database password                        | `postgres`  |
+| `database.password_file` | Path of a file that holds the database password. Set this or `database.password`, not both | -           |
 | `database.name`          | Database name                            | `marmot`    |
 | `database.sslmode`       | SSL mode (disable, require, verify-full) | `disable`   |
 | `database.max_conns`     | Maximum open connections                 | `50`        |

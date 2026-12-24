@@ -394,7 +394,7 @@ func initializeDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool,
 		return nil, fmt.Errorf("creating connection pool: %w", err)
 	}
 
-	if err := waitForDatabase(ctx, pool); err != nil {
+	if err := waitForDatabase(ctx, pool, cfg.Database.PasswordFile); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -412,6 +412,8 @@ const (
 	databaseWaitTimeout = 2 * time.Minute
 	// pgCannotConnectNow is the SQLSTATE of a server still starting up.
 	pgCannotConnectNow = "57P03"
+	// pgInvalidPassword is the SQLSTATE of a refused password.
+	pgInvalidPassword = "28P01"
 )
 
 // waitForDatabase pings until the database answers. When Marmot and Postgres
@@ -420,7 +422,7 @@ const (
 // is up; attempts a second apart connect within a second of it. An
 // error the server reports, a wrong password or a missing database, will not
 // fix itself and fails at once, except that the server is still starting.
-func waitForDatabase(ctx context.Context, pool *pgxpool.Pool) error {
+func waitForDatabase(ctx context.Context, pool *pgxpool.Pool, passwordFile string) error {
 	ctx, cancel := context.WithTimeout(ctx, databaseWaitTimeout)
 	defer cancel()
 	for attempt := 1; ; attempt++ {
@@ -433,6 +435,9 @@ func waitForDatabase(ctx context.Context, pool *pgxpool.Pool) error {
 			return nil
 		}
 		var pgErr *pgconn.PgError
+		if passwordFile != "" && errors.As(err, &pgErr) && pgErr.Code == pgInvalidPassword {
+			return fmt.Errorf("the database refused the password in %s: put back the file it was set up with, or put the password it uses now in that file: %w", passwordFile, err)
+		}
 		if errors.As(err, &pgErr) && pgErr.Code != pgCannotConnectNow {
 			return fmt.Errorf("pinging database: %w", err)
 		}

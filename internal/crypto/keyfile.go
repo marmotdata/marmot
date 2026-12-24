@@ -3,7 +3,6 @@ package crypto
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,36 +12,20 @@ import (
 // ErrNoKeyFile is returned by ReadKeyFile when there is no file at the path.
 var ErrNoKeyFile = errors.New("there is no encryption key file")
 
-// maxKeyFileBytes is well over the 44 characters of a key, so a wrong path never reads a large file into memory.
-const maxKeyFileBytes = 1024
-
 // ReadKeyFile returns the encoded key the file holds, following links as a mounted secret needs. No error quotes what is in the file.
 func ReadKeyFile(path string) (string, error) {
-	info, err := os.Stat(path)
+	held, err := ReadSecretFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("%w at %s", ErrNoKeyFile, path)
 	}
 	if err != nil {
-		return "", fmt.Errorf("the encryption key file cannot be read: %w", err)
+		return "", fmt.Errorf("reading the encryption key: %w", err)
 	}
-	// Opening a named pipe would wait for ever.
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("the encryption key file %s is not a file", path)
-	}
-	f, err := os.Open(path) //nolint:gosec // G304: the path is the administrator's own setting
-	if err != nil {
-		return "", fmt.Errorf("the encryption key file cannot be read: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxKeyFileBytes+1))
-	if err != nil {
-		return "", fmt.Errorf("the encryption key file cannot be read: %w", err)
-	}
-	encoded := strings.TrimSpace(string(data))
+	encoded := strings.TrimSpace(held)
 	if encoded == "" {
 		return "", fmt.Errorf("the encryption key file %s is empty: put the key back from your backup, or remove the file and Marmot makes a key if none was in use", path)
 	}
-	if _, err := DecodeKey(encoded); err != nil || len(data) > maxKeyFileBytes {
+	if _, err := DecodeKey(encoded); err != nil {
 		return "", fmt.Errorf("the encryption key file %s does not hold an encryption key: put the key back from your backup", path)
 	}
 	return encoded, nil
@@ -55,46 +38,27 @@ func CreateKeyFile(path string) (encoded string, created bool, err error) {
 		return "", false, err
 	}
 	encoded = EncodeKey(key)
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, unfinishedPrefix(path)+"*")
-	if err != nil {
-		return "", false, fmt.Errorf("the encryption key file cannot be written, so check that its folder exists and that Marmot's user may write to it: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	_, err = tmp.WriteString(encoded + "\n")
+	err = CreateSecretFile(path, encoded)
 	if err == nil {
-		err = tmp.Sync()
+		return encoded, true, nil
 	}
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
+	if errors.Is(err, errNotSaved) {
+		return "", false, fmt.Errorf("the encryption key: %w", err)
 	}
-	if err != nil {
-		return "", false, fmt.Errorf("the encryption key file cannot be written: %w", err)
+	// Another server may have made the file first, and then cleared this one's unfinished file away.
+	made, readErr := ReadKeyFile(path)
+	switch {
+	case readErr == nil:
+		return made, false, nil
+	case !errors.Is(err, fs.ErrExist):
+		return "", false, fmt.Errorf("the encryption key was not saved, so if this folder cannot hold it, make a key with `marmot generate-encryption-key` and put it in the file yourself: %w", err)
+	case errors.Is(readErr, ErrNoKeyFile):
+		return "", false, fmt.Errorf("%s is a link to a file that does not exist", path)
 	}
-
-	// A link, unlike a rename, fails when the name is taken, so of two servers starting together one makes the file and both use it.
-	switch err := os.Link(tmp.Name(), path); {
-	case errors.Is(err, fs.ErrExist):
-		encoded, err = ReadKeyFile(path)
-		if errors.Is(err, ErrNoKeyFile) {
-			return "", false, fmt.Errorf("%s is a link to a file that does not exist", path)
-		}
-		return encoded, false, err
-	case err != nil:
-		// A server that found the finished file may have cleared this one's unfinished file away.
-		if made, readErr := ReadKeyFile(path); readErr == nil {
-			return made, false, nil
-		}
-		return "", false, fmt.Errorf("the encryption key file cannot be made in this folder, so make a key with `marmot generate-encryption-key` and put it in the file yourself: %w", err)
-	}
-	// Without this a power cut could lose the file after the database has been encrypted with its key.
-	if err := syncDir(dir); err != nil {
-		return "", false, fmt.Errorf("the encryption key file cannot be saved: %w", err)
-	}
-	return encoded, true, nil
+	return "", false, readErr
 }
 
-// unfinishedPrefix starts the names of the files CreateKeyFile writes before it puts one at path.
+// unfinishedPrefix starts the names of the files CreateSecretFile writes before it puts one at path.
 func unfinishedPrefix(path string) string {
 	return "." + filepath.Base(path) + ".new-"
 }

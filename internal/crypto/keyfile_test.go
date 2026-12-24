@@ -64,7 +64,7 @@ func TestReadKeyFileRefusesWhatIsNoKey(t *testing.T) {
 		"blank":     " \n",
 		"not a key": "hunter2-is-my-secret",
 		"too short": EncodeKey(make([]byte, 16)),
-		"too long":  EncodeKey(make([]byte, 32)) + strings.Repeat("\n", maxKeyFileBytes),
+		"too long":  EncodeKey(make([]byte, 32)) + strings.Repeat("\n", maxSecretFileBytes),
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "encryption.key")
