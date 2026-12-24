@@ -2,6 +2,7 @@ package dataquery
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -13,7 +14,7 @@ import (
 
 // A plugin says which tables a statement reads, but a database may leave out of its plan what it answers without reading rows. This file reads the statement on its own for the names that stand where a table does, so that a plan without one of them is not taken for complete. It is no parser: it knows the places a table can stand in, not what the statement means.
 //
-// Known to be missed, and left to the plugins: what a function reads outside a table's place, a function of somebody's own that has a name in fromValues, and what follows a quote beyond ASCII, which ClickHouse takes for a quote.
+// Known to be missed, and left to the plugins: what a function reads outside a table's place, a function of somebody's own that has a name in fromValues or that of a planned table, a table's name after IN without brackets, and what follows a quote beyond ASCII, which ClickHouse takes for a quote.
 
 type sqlKind int
 
@@ -73,7 +74,7 @@ var settled = map[string]string{
 	"mysql":       "brackets=no hash=yes spaced=yes nested=no triple=no slashes=no escapes=no names=no wide=no",
 	"mariadb":     "brackets=no hash=yes spaced=yes nested=no triple=no slashes=no escapes=no names=no wide=no",
 	"sql-server":  "backslash=no brackets=yes dollars=no hash=no spaced=no nested=yes hints=no triple=no slashes=no escapes=no names=no",
-	"sqlite":      "backslash=no brackets=yes dollars=no hash=no spaced=no nested=no hints=no triple=no slashes=no escapes=no names=no wide=no",
+	"sqlite":      "backslash=no brackets=yes dollars=no hash=no spaced=no nested=no hints=no triple=no slashes=no escapes=no names=no",
 	"clickhouse":  "backslash=yes strings=no brackets=no spaced=no hints=no triple=no slashes=no escapes=no names=yes",
 	"snowflake":   "backslash=yes strings=no brackets=no dollars=yes hash=no spaced=no nested=no hints=no triple=no slashes=yes escapes=no names=no",
 	"bigquery":    "backslash=yes strings=yes brackets=no dollars=no hash=yes spaced=no nested=no hints=no triple=yes slashes=no escapes=no names=yes",
@@ -206,15 +207,15 @@ func (r reading) tokens(s string) ([]sqlToken, bool) {
 			}
 			goesOn := r.escapes && c == '\'' && (escaped || joined && len(out) > 0 && out[len(out)-1].is("e"))
 			n, text := r.quoted(s, backslash || goesOn)
-			if n < 0 {
+			if n < 0 || joined && len(out) > 0 && otherEnd(out[len(out)-1], s[:n]) {
 				return nil, false
 			}
 			add(sqlToken{kind: kind, text: text, quote: s[0], open: c == '"'}, n)
 			escaped = goesOn
-		case digit(c):
+		case digit(c), (c == '$' || unicode.Is(unicode.Sc, c)) && len(s) > size && digit(rune(s[size])):
 			// What follows its digits is a word: some sources read 1JOIN as 1 and JOIN
-			n := strings.IndexFunc(s, func(c rune) bool { return !digit(c) && c != '.' })
-			if n < 0 {
+			n := strings.IndexFunc(s[size:], func(c rune) bool { return !digit(c) && c != '.' }) + size
+			if n < size {
 				n = len(s)
 			}
 			add(sqlToken{kind: sqlNumber, text: s[:n]}, n)
@@ -229,6 +230,11 @@ func (r reading) tokens(s string) ([]sqlToken, bool) {
 		}
 	}
 	return out, !hinted
+}
+
+// otherEnd reports whether a string can end elsewhere than where it was read to, for the letters before it.
+func otherEnd(before sqlToken, text string) bool {
+	return before.is("q", "nq") || before.is("b", "r", "br", "rb") && strings.Contains(text, `\`+text[:1])
 }
 
 func commentEnd(s string, nested bool) int {
@@ -264,7 +270,7 @@ func (r reading) quoted(s string, backslash bool) (int, string) {
 		quote = "]"
 	}
 	if three := strings.Repeat(quote, 3); r.triple && quote != "]" && strings.HasPrefix(s, three) {
-		if end := strings.Index(s[3:], three); end >= 0 {
+		if end := strings.Index(s[3:], three); end >= 0 && !(backslash && strings.Contains(s[3:end+6], `\`+quote)) {
 			return end + 6, s[3 : end+3]
 		}
 		return -1, ""
@@ -305,9 +311,13 @@ type frame struct {
 	with, recursive bool
 	// names are the ones given in here, by WITH and to tables, which end with the brackets.
 	names []string
-	// cte is what the brackets around this frame are the query of.
-	cte *sqlToken
+	// cte is what the brackets around this frame are the query of, and itself is set where that can read its own rows after a UNION.
+	cte    *sqlToken
+	itself bool
 }
+
+// restOfNumber is what letters and digits can go on with a number and hide no word.
+var restOfNumber = regexp.MustCompile(`^(?i:[e_][0-9_]*|x[0-9a-f_]+|o[0-7_]+|b[01_]+|[a-z])$`)
 
 var (
 	// fromValues are functions in a table's place that only work on the values they are given.
@@ -348,13 +358,49 @@ func (n *nameScan) give(f *frame, name string) {
 	n.given[name]++
 }
 
+// forget ends what the tables of a SELECT are called, which the next one does not know.
+func (n *nameScan) forget(f *frame) {
+	f.names = slices.DeleteFunc(f.names, func(name string) bool {
+		if name[:1] != "\x00" {
+			return false
+		}
+		n.given[name]--
+		return true
+	})
+}
+
+// glued reports whether sources part the token at i from the word right behind it in different places, such as 1eFROM.
+func (n *nameScan) glued(i int) bool {
+	t, next := n.at(i), n.at(i+1)
+	word := next.kind == sqlWord && next.joined
+	// Outside quotes a backslash is only known from \N
+	return t.kind == sqlNumber && word && !restOfNumber.MatchString(next.text) || t.symbol(`\`) && !(word && next.is("n"))
+}
+
+// compared reports whether the FROM at i belongs to IS DISTINCT FROM or IS NOT DISTINCT FROM.
+func (n *nameScan) compared(i int) bool {
+	if !n.at(i - 1).is("distinct") {
+		return false
+	}
+	if i -= 2; n.at(i).is("not") {
+		i--
+	}
+	// A column can be called is, so something has to stand before it that it compares
+	before := n.at(i - 1)
+	return n.at(i).is("is") && (before.kind != sqlSymbol || before.symbol(")") || before.symbol("]") || before.symbol("?")) && !before.is("select", "all", "distinct", "as")
+}
+
 // keyword reports whether the word at i can be one, rather than a name after a dot or AS.
 func (n *nameScan) keyword(i int) bool {
-	before := n.at(i - 1)
+	before, after := n.at(i-1), n.at(i+1)
+	if before.is("as") && n.at(i).is("from") {
+		// A column can be called as, and one called from is followed by what no FROM is
+		return !after.symbol(",") && !after.symbol(")") && !after.is("from")
+	}
 	if before.symbol(".") || before.is("as") && !n.top().with && !n.at(i-2).symbol(".") && !n.at(i-2).is("as") {
 		return false
 	}
-	return !n.at(i+1).symbol(".") || n.at(i).is("from", "join", "straight_join")
+	return !after.symbol(".") || n.at(i).is("from", "join", "straight_join")
 }
 
 // begins is the first token of a statement.
@@ -376,6 +422,9 @@ func (n *nameScan) read() {
 			starts = false
 			n.unknown = n.unknown || !t.is(firstWords...) || t.is("show", "describe", "desc")
 		}
+		n.unknown = n.unknown || n.glued(i)
+		// A name after its rows ends VALUES
+		f.rows = f.rows && (!t.named() || t.is("row"))
 		switch {
 		case t.symbol("(") || t.symbol("["):
 			if f.table && t.text == "[" {
@@ -387,10 +436,7 @@ func (n *nameScan) read() {
 				f.table = false
 			}
 			if f.with {
-				inner.cte = n.nameBefore(i)
-				if inner.cte != nil && f.recursive {
-					n.give(f, n.fold(*inner.cte))
-				}
+				inner.cte, inner.itself = n.nameBefore(i), f.recursive || slices.Contains(selfNaming, n.dialect)
 			}
 			n.frames = append(n.frames, inner)
 		case t.symbol(")") || t.symbol("]"):
@@ -450,6 +496,7 @@ func (n *nameScan) clause(i int) bool {
 	ends := false
 	switch t.low {
 	case "select":
+		n.forget(f)
 		f.query, f.from, f.table, f.with, f.rows = true, false, false, false, false
 	case "with":
 		if f.from && (!first || after.symbol("(")) {
@@ -477,7 +524,7 @@ func (n *nameScan) clause(i int) bool {
 		return false
 	case "from":
 		trims := before.symbol("(") && n.at(i-2).is("trim", "ltrim", "rtrim")
-		if trims || !f.query && !first && len(n.frames) > 1 || before.is("distinct") && n.at(i-2).is("is", "not") {
+		if trims || !f.query && !first && len(n.frames) > 1 || n.compared(i) {
 			return true
 		}
 		f.query, f.from, f.table, f.with, f.rows = true, true, true, false, false
@@ -504,8 +551,12 @@ func (n *nameScan) clause(i int) bool {
 		f.from = false
 	case "lateral", "only":
 		return f.table
-	case "union":
-		if f.cte != nil && slices.Contains(selfNaming, n.dialect) {
+	case "union", "except", "intersect", "minus":
+		n.forget(f)
+		if t.low != "union" {
+			return false
+		}
+		if f.cte != nil && f.itself {
 			n.give(f, n.fold(*f.cte))
 		}
 	case "by":
@@ -564,6 +615,11 @@ func (n *nameScan) table(i int) int {
 			continue
 		}
 		break
+	}
+	if next := n.at(i + 1); next.symbol("#") || next.symbol("@") && n.dialect != "cockroachdb" || next.symbol(":") {
+		// The name goes on, belongs to another database or is what the table after it is called
+		n.unknown = true
+		return i
 	}
 	last := path[len(path)-1]
 	called := n.at(i+1).symbol("(") && !(n.dialect == "sql-server" && n.at(i+2).is("nolock"))
@@ -661,6 +717,10 @@ func notNamed(ctx context.Context, dialect, statement string, planned []string) 
 			return nil, false
 		}
 		toks, ok := r.tokens(statement)
+		if !ok && r.hints {
+			// Some of its comments may run and others not
+			return nil, false
+		}
 		if !ok {
 			continue
 		}
