@@ -53,7 +53,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "metabase",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Metabase",
 		Description:   "Discover dashboards, charts and models from Metabase, with lineage from the tables they read",
 		Icon:          "metabase",
@@ -132,6 +132,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return &pluginsdk.DiscoveryResult{
 		Assets:       c.assets,
 		Lineage:      c.edges,
+		NotRead:      c.notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
@@ -139,8 +140,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 // collector holds one run's state: what Metabase returned, the assets
 // built from it, and the edges between them.
 type collector struct {
-	config *Config
-	client *client
+	config  *Config
+	client  *client
+	notRead []pluginsdk.NotRead
 
 	collections map[collectionID]collection
 	databases   map[int]database
@@ -201,6 +203,7 @@ func (c *collector) run(ctx context.Context) error {
 		archived, err := c.client.listCards(ctx, true)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to list archived cards")
+			c.notRead = append(c.notRead, notListed("", "Chart", "archived cards"), notListed("", "Data Model Object", "archived cards"))
 		} else {
 			c.cards = append(c.cards, archived...)
 		}
@@ -215,6 +218,7 @@ func (c *collector) run(ctx context.Context) error {
 		archived, err := c.client.listDashboards(ctx, true)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to list archived dashboards")
+			c.notRead = append(c.notRead, notListed("", "Dashboard", "archived dashboards"))
 		} else {
 			dashboards = append(dashboards, archived...)
 		}
