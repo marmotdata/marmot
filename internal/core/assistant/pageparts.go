@@ -73,6 +73,8 @@ func (s *Service) PageAnswer(ctx context.Context, userID, conversationID string,
 	}
 	a.Question = oneLine(asked.Text)
 	var words []string
+	var cards []*QueryCard
+	ran := map[*QueryCard]time.Time{}
 	for _, m := range msgs[first+1:] {
 		if m.Role == "user" {
 			break
@@ -91,21 +93,133 @@ func (s *Service) PageAnswer(ctx context.Context, userID, conversationID string,
 			if err := json.Unmarshal(m.Body, card); err != nil {
 				return nil, fmt.Errorf("reading a query's card: %w", err)
 			}
-			if card.Superseded {
-				continue
-			}
-			if utf8.RuneCountInString(card.Statement) > maxMessageRunes {
+			if !card.Superseded && utf8.RuneCountInString(card.Statement) > maxMessageRunes {
 				return nil, ErrStatementCut
 			}
-			a.Cards = append(a.Cards, card)
-			a.At = m.CreatedAt
+			cards = append(cards, card)
+			ran[card] = m.CreatedAt
 		}
 	}
+	a.Words = strings.Join(words, "\n\n")
+	a.Cards = pageCards(cards, a.Words, a.Question)
 	if len(a.Cards) == 0 {
 		return nil, ErrNoResults
 	}
-	a.Words = strings.Join(words, "\n\n")
+	a.At = ran[a.Cards[len(a.Cards)-1]]
 	return a, nil
+}
+
+// maxPageCards is how many results a page holds (internal/core/datapage).
+const maxPageCards = 8
+
+// pageCards are the cards of an answer that its page shows, in the order the answer has them: those the chat shows, and of those it folds the ones holding a figure of the words that nothing else on the page does. The chat folds a query whose figures are all small whole numbers, which may stand for anything, but a page that says 88 parcels are late has to show where 88 is from.
+func pageCards(cards []*QueryCard, words, asked string) []*QueryCard {
+	on := map[*QueryCard]bool{}
+	var shown, folded []*QueryCard
+	n := 0
+	for _, c := range cards {
+		if !c.Superseded {
+			on[c] = true
+			n++
+			shown = append(shown, withDrawn(c)...)
+		} else if utf8.RuneCountInString(c.Statement) <= maxMessageRunes {
+			folded = append(folded, c)
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	text := figureText(words)
+	figures := append(proseFigures(text), spelled(text)...)
+	for ; n < maxPageCards; n++ {
+		open := UnheldFigures(words, asked, shown)
+		// The one that holds most of what is missing, the later on a tie
+		var best *QueryCard
+		most := 1
+		for _, c := range folded {
+			if on[c] {
+				continue
+			}
+			read, held := resultFigures(c), map[string]bool{}
+			for _, f := range figures {
+				if name := f.name(text); slices.Contains(open, name) && f.gives(text, read) {
+					held[name] = true
+				}
+			}
+			if len(held) >= most {
+				best, most = c, len(held)
+			}
+		}
+		if best == nil {
+			break
+		}
+		on[best] = true
+		shown = append(shown, withDrawn(best)...)
+	}
+	return slices.DeleteFunc(slices.Clone(cards), func(c *QueryCard) bool { return !on[c] })
+}
+
+// withDrawn is a card and, as it keeps only its first rows, one of the rows its chart draws.
+func withDrawn(c *QueryCard) []*QueryCard {
+	if c.Chart == nil || len(c.Chart.Rows) == 0 {
+		return []*QueryCard{c}
+	}
+	columns := []string{c.Chart.X, c.Chart.Y}
+	if len(c.Chart.Rows[0]) > 2 {
+		columns = []string{c.Chart.X, c.Chart.Series, c.Chart.Y}
+	}
+	return []*QueryCard{c, {Columns: columns, Rows: c.Chart.Rows, RowCount: c.RowCount, Truncated: c.Truncated, Format: c.Format, Unit: c.Unit, Chart: &Chart{Y: c.Chart.Y}}}
+}
+
+// resultFigures are the figures a result itself gives: its numbers, how many rows it has, and what its chart and columns add up to.
+func resultFigures(card *QueryCard) []float64 {
+	out := append(drawnTotals(card.Chart), float64(card.RowCount))
+	for _, c := range withDrawn(card) {
+		totals := map[int]float64{}
+		c.eachFigure(func(i int, text string) {
+			if v, ok := cellNumber(text); ok {
+				out = append(out, v)
+				totals[i] += v
+			}
+		})
+		if !c.Truncated && len(c.Rows) == c.RowCount {
+			for _, v := range totals {
+				out = append(out, v)
+			}
+		}
+	}
+	return absolute(out)
+}
+
+// eachFigure gives each cell with its column's place, as the words were written from it: as chat shows it, never as 3.174e+07.
+func (c *QueryCard) eachFigure(give func(column int, text string)) {
+	scales := map[int]float64{}
+	for _, row := range c.Rows {
+		for i, cell := range row {
+			if v, ok := cellNumber(cell); ok {
+				scales[i] = max(scales[i], math.Abs(v))
+			}
+		}
+	}
+	d := c.display()
+	for _, row := range c.Rows {
+		for i, cell := range row {
+			name := ""
+			if i < len(c.Columns) {
+				name = c.Columns[i]
+			}
+			give(i, figureAs(cell, scales[i], d.money(name, cell)))
+		}
+	}
+}
+
+// gives reports whether one of the figures read is the one f stands for in text, a percentage as itself or as a fraction.
+func (f proseFigure) gives(text string, read []float64) bool {
+	f.value, f.other = math.Abs(f.value), math.Abs(f.other)
+	if roughBefore.MatchString(plainSpaces(text[:f.start])) {
+		f.slack = max(f.slack, roundedTo(text[f.digits:f.end]))
+	}
+	return f.grounded(read) || f.percent(text) && fraction(f).grounded(read)
 }
 
 // holds is what a conversation holds, as its last turn left it.
@@ -187,25 +301,7 @@ func UnheldFigures(words, asked string, cards []*QueryCard) []string {
 	for _, c := range cards {
 		// A bound the query names, such as orders over 500, is no figure of its result and still true
 		e.said(dateText.ReplaceAllString(rowBound.ReplaceAllString(c.Statement, " "), " "))
-		// The words were written from the figures as chat shows them, never from 3.174e+07
-		scales := map[int]float64{}
-		for _, row := range c.Rows {
-			for i, cell := range row {
-				if v, ok := cellNumber(cell); ok {
-					scales[i] = max(scales[i], math.Abs(v))
-				}
-			}
-		}
-		d := c.display()
-		for _, row := range c.Rows {
-			for i, cell := range row {
-				name := ""
-				if i < len(c.Columns) {
-					name = c.Columns[i]
-				}
-				e.said(figureAs(cell, scales[i], d.money(name, cell)))
-			}
-		}
+		c.eachFigure(func(_ int, text string) { e.said(text) })
 		e.numbers = append(e.numbers, float64(c.RowCount))
 		e.tabled(c.Columns, c.Rows, !c.Truncated)
 		e.numbers = append(e.numbers, drawnTotals(c.Chart)...)

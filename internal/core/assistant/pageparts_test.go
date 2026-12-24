@@ -71,6 +71,54 @@ func TestAPageStartsFromOneAnswer(t *testing.T) {
 	}
 }
 
+func TestAPageShowsWhereItsFiguresAreFrom(t *testing.T) {
+	card := func(name string, folded bool, columns []string, rows ...[]string) *QueryCard {
+		return &QueryCard{Statement: name, Superseded: folded, Columns: columns, Rows: rows, RowCount: len(rows)}
+	}
+	one := []string{"late"}
+	cost := card("cost", false, []string{"depot", "cost"}, []string{"Leeds", "1200.50"}, []string{"Hull", "310.25"})
+	late := card("late", true, one, []string{"270"})
+	again := card("again", true, one, []string{"270"})
+	perDepot := card("depots", true, []string{"depot", "late"}, []string{"Hull", "88"}, []string{"Leeds", "61"})
+	charted := card("charted", true, []string{"day", "late"}, []string{"1", "2"})
+	charted.RowCount, charted.Chart = 7, &Chart{Kind: ChartBar, X: "day", Y: "late", Rows: [][]string{{"1", "2"}, {"6", "13"}}}
+	long := card(strings.Repeat("x", maxMessageRunes+1), true, one, []string{"270"})
+	for name, c := range map[string]struct {
+		words, asked string
+		cards        []*QueryCard
+		want         []string
+	}{
+		"small whole numbers bring theirs":         {"270 parcels arrived late. Hull has the most with 88. Leeds cost 1,200.50.", "", []*QueryCard{late, perDepot, cost}, []string{"late", "depots", "cost"}},
+		"a query no figure is from stays out":      {"270 parcels arrived late. Leeds cost 1,200.50.", "", []*QueryCard{late, perDepot, cost}, []string{"late", "cost"}},
+		"the same result comes once":               {"270 parcels arrived late.", "", []*QueryCard{late, again, cost}, []string{"again", "cost"}},
+		"a figure the page holds brings none":      {"Leeds cost 1,200.50, and 2 depots cost money.", "", []*QueryCard{card("two", true, one, []string{"2"}), cost}, []string{"cost"}},
+		"the person's own figure brings none":      {"Leeds cost 1,200.50, above 270.", "Who is above 270?", []*QueryCard{late, cost}, []string{"cost"}},
+		"a day is no figure":                       {"Leeds cost 1,200.50 on 24 December 2026.", "", []*QueryCard{card("day", true, one, []string{"24"}), cost}, []string{"cost"}},
+		"a number written as a word":               {"Leeds cost 1,200.50, and eleven are late.", "", []*QueryCard{card("eleven", true, one, []string{"11"}), cost}, []string{"eleven", "cost"}},
+		"a percentage a query gives as a fraction": {"Leeds cost 1,200.50, and 37% are late.", "", []*QueryCard{card("share", true, one, []string{"0.37"}), cost}, []string{"share", "cost"}},
+		"a figure only the chart keeps":            {"Leeds cost 1,200.50. The worst day had 13.", "", []*QueryCard{charted, cost}, []string{"charted", "cost"}},
+		"a figure nothing holds brings none":       {"Leeds cost 1,200.50, and 999 are late.", "", []*QueryCard{late, cost}, []string{"cost"}},
+		"a statement cut short stays out":          {"270 parcels arrived late. Leeds cost 1,200.50.", "", []*QueryCard{long, cost}, []string{"cost"}},
+		"an answer that rests on nothing":          {"No table holds that.", "", []*QueryCard{late}, nil},
+	} {
+		var got []string
+		for _, card := range pageCards(c.cards, c.words, c.asked) {
+			got = append(got, card.Statement)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+	words, many := "Leeds cost 1,200.50.", []*QueryCard{}
+	for i := range 10 {
+		many = append(many, card(fmt.Sprint(i), true, one, []string{fmt.Sprint(7001 + 113*i*i*i)}))
+		words += fmt.Sprintf(" Line %c had %d.", 'A'+i, 7001+113*i*i*i)
+	}
+	if got := pageCards(append(many, cost), words, ""); len(got) != maxPageCards || got[len(got)-1] != cost {
+		t.Errorf("a page holds %d results", len(got))
+	}
+}
+
 func depotRows(n int) [][]string {
 	rows := make([][]string, 0, n)
 	for i := range n {
