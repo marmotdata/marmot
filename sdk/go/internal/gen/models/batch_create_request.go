@@ -44,7 +44,7 @@ type BatchCreateRequest struct {
 	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. A batch with no assets removes none either way.
 	ReadInFull bool `json:"read_in_full,omitempty"`
 
-	// RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all.
+	// RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all. Only whoever started the run may set it.
 	RemoveAll bool `json:"remove_all,omitempty"`
 
 	// run history

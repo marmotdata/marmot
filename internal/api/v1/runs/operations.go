@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/marmotdata/marmot/internal/core/asset"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
@@ -59,7 +61,7 @@ type BatchCreateRequest struct {
 	NotRead []plugin.NotRead `json:"not_read,omitempty"`
 	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. A batch with no assets removes none either way.
 	ReadInFull bool `json:"read_in_full,omitempty"`
-	// RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all.
+	// RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all. Only whoever started the run may set it.
 	RemoveAll    bool                   `json:"remove_all,omitempty"`
 	Config       plugin.RawPluginConfig `json:"config"`
 	PipelineName string                 `json:"pipeline_name" validate:"required"`
@@ -207,7 +209,7 @@ func (h *Handler) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The run belongs to whoever started it, so two people running the same pipeline file keep separate baselines and never delete each other's assets as stale.
-	owner := string(principal.Type()) + ":" + principal.ID()
+	owner := runOwner(principal)
 	// One person running the same pipeline against two systems, such as the dev.duckdb on two laptops, has a baseline per system: the zone is part of who owns the run.
 	if zone, _ := req.Config["zone"].(string); zone != "" {
 		owner += "/" + zone
@@ -281,7 +283,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Batch create assets
-// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, and except when the batch holds no assets at all, unless read_in_full is set.
+// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set, which is refused for a run somebody else started.
 // @Tags runs
 // @Accept json
 // @Produce json
@@ -295,6 +297,9 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	var req BatchCreateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if req.RemoveAll && !h.startedRun(w, r, req.RunID) {
 		return
 	}
 	assets := make([]runs.CreateAssetInput, len(req.Assets))
@@ -400,6 +405,30 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.RespondJSON(w, http.StatusOK, response)
+}
+
+// runOwner is who the runs a principal starts belong to, before any zone.
+func runOwner(principal auth.Principal) string {
+	return string(principal.Type()) + ":" + principal.ID()
+}
+
+// startedRun reports whether the caller started the run, in any zone, and answers the request itself when not.
+func (h *Handler) startedRun(w http.ResponseWriter, r *http.Request, runID string) bool {
+	principal, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		common.RespondError(w, http.StatusUnauthorized, "Authentication required")
+		return false
+	}
+	run, err := h.runService.GetByRunID(r.Context(), runID)
+	if err != nil {
+		respondRunError(w, r, "Failed to get run", err)
+		return false
+	}
+	if owner := runOwner(principal); run.Owner != owner && !strings.HasPrefix(run.Owner, owner+"/") {
+		common.RespondError(w, http.StatusForbidden, "Only whoever started a run can remove everything with it")
+		return false
+	}
+	return true
 }
 
 // @Summary Destroy pipeline

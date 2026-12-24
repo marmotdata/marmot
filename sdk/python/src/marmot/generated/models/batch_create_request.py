@@ -54,7 +54,7 @@ class BatchCreateRequest(BaseModel):
     )
     remove_all: StrictBool | None = Field(
         default=None,
-        description="RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all.",
+        description="RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all. Only whoever started the run may set it.",
     )
     run_history: list[CreateRunHistoryRequest] | None = None
     run_id: StrictStr

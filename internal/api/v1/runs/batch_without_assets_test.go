@@ -11,9 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
@@ -43,8 +46,14 @@ func newBatchEnv(t *testing.T) batchEnv {
 // post starts a run of pipeline and sends body, with the run's names filled in, to the batch handler.
 func (e batchEnv) post(t *testing.T, pipeline, body string) (int, BatchCreateResponseBody) {
 	t.Helper()
+	return e.postAs(t, "ana", "user:ana", pipeline, body)
+}
+
+// postAs is post by a caller for a run of owner.
+func (e batchEnv) postAs(t *testing.T, caller, owner, pipeline, body string) (int, BatchCreateResponseBody) {
+	t.Helper()
 	ctx := context.Background()
-	run, err := e.runs.StartRun(ctx, pipeline, "postgresql", "tester", plugin.RawPluginConfig{})
+	run, err := e.runs.StartRunAs(ctx, pipeline, "postgresql", "tester", owner, plugin.RawPluginConfig{})
 	require.NoError(t, err)
 
 	var fields map[string]any
@@ -56,6 +65,9 @@ func (e batchEnv) post(t *testing.T, pipeline, body string) (int, BatchCreateRes
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/runs/assets/batch", strings.NewReader(string(encoded)))
+	if caller != "" {
+		req = req.WithContext(context.WithValue(ctx, common.PrincipalContextKey, auth.NewUserPrincipal(&user.User{ID: caller})))
+	}
 	rec := httptest.NewRecorder()
 	e.handler.batchCreateAssets(rec, req)
 
@@ -160,4 +172,39 @@ func TestBatchCreate_KeepsThePartsTheRunCouldNotRead(t *testing.T) {
 	code, _ = e.post(t, "warehouse", `{"not_read":[{"under":"`+customersMRN+`","reason":"The role can't read customers."}]}`)
 	assert.Equal(t, http.StatusBadRequest, code)
 	assert.True(t, e.exists(t, ordersMRN))
+}
+
+func TestBatchCreate_OnlyWhoeverStartedARunRemovesEverythingWithIt(t *testing.T) {
+	for owner, others := range map[string][]string{
+		"user:ana":      {"", "bob", "an", "ana2"},
+		"user:ana/home": {"", "bob", "an"},
+		"schedule:ana":  {"", "ana"},
+		"":              {"", "ana"},
+	} {
+		t.Run(owner, func(t *testing.T) {
+			e := newBatchEnv(t)
+			code, _ := e.postAs(t, "ana", owner, "warehouse", twoTables)
+			require.Equal(t, http.StatusOK, code)
+
+			for _, other := range others {
+				want := http.StatusForbidden
+				if other == "" {
+					want = http.StatusUnauthorized
+				}
+				code, _ = e.postAs(t, other, owner, "warehouse", `{"remove_all":true}`)
+				assert.Equal(t, want, code, "as %q", other)
+				assert.True(t, e.exists(t, ordersMRN), "as %q", other)
+			}
+		})
+	}
+
+	e := newBatchEnv(t)
+	code, _ := e.postAs(t, "ana", "user:ana/home", "warehouse", twoTables)
+	require.Equal(t, http.StatusOK, code)
+	code, _ = e.postAs(t, "bob", "user:bob", "warehouse", `{"remove_all":true}`)
+	assert.Equal(t, http.StatusOK, code, "Bob's own run")
+	assert.True(t, e.exists(t, ordersMRN), "takes nothing of Ana's")
+	code, _ = e.postAs(t, "ana", "user:ana/home", "warehouse", `{"remove_all":true}`)
+	assert.Equal(t, http.StatusOK, code, "her own run in a zone")
+	assert.False(t, e.exists(t, ordersMRN))
 }
