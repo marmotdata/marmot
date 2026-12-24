@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package glue seeds a Moto server with the Glue catalogue, jobs and crawler in fixture/seed.py and a bucket, catalogues the bucket with a zoneless s3 pipeline, runs the glue plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing, that deleting a table removes its asset, and finally runs the tools against Moto.
+// Package glue seeds a Moto server with the Glue catalogue, jobs and crawler in fixture/seed.py and a bucket, catalogues the bucket with a zoneless s3 pipeline, runs the glue plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing, that a database emptied of its last table keeps that table's asset with a warning, that deleting a job removes its asset, and finally runs the tools against Moto.
 package glue
 
 import (
@@ -95,13 +95,20 @@ func TestGlue(t *testing.T) {
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
-	// Removal: delete the daily_revenue table; its asset goes.
+	// Emptied: delete daily_revenue, the only table e2e_marts gave. Lake Formation leaves out what a login may not see without an error, so an empty database may be one it lost the right to, and Marmot keeps the table and says so.
 	py(t, "fixture/remove.py", prefix)
-	gone := "mrn://asset/table/glue@" + zone + "/e2e_marts.daily_revenue"
 	third := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, third)
-	if third.AssetsDeleted != 1 {
-		t.Errorf("run after deleting a table deleted %d assets, want 1", third.AssetsDeleted)
+	harness.AssertEmptiedKept(t, third)
+	harness.AssertCatalog(t, c, want)
+
+	// Removal: delete one of the two jobs; its asset goes.
+	py(t, "fixture/remove_job.py", prefix)
+	gone := "mrn://asset/job/glue@" + zone + "/e2e-cleanup"
+	fourth := c.RunPipeline(t, p.ID, 3*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != 1 {
+		t.Errorf("run after deleting a job deleted %d assets, want 1", fourth.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
 	if t.Failed() {

@@ -5,6 +5,7 @@ package harness
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -122,6 +123,23 @@ func RequireSucceeded(t testing.TB, run *JobRun) {
 		}
 	}
 	t.Fatalf("job run %s ended %s: %s\n%s", run.ID, run.Status, msg, logText)
+}
+
+// AssertEmptiedKept fails the test unless a run that found a container empty kept the last asset it had held and said so in one warning, as Marmot does when the plugin cannot say what it could not read.
+func AssertEmptiedKept(t testing.TB, run *JobRun) {
+	t.Helper()
+	if run.AssetsDeleted != 0 {
+		t.Errorf("run that found a container empty deleted %d assets, want 0", run.AssetsDeleted)
+	}
+	var said []string
+	for _, w := range run.Warnings {
+		if strings.HasPrefix(w, "This run found nothing in ") {
+			said = append(said, w)
+		}
+	}
+	if len(said) != 1 || !strings.Contains(said[0], "Marmot kept the 1 asset it had from there") {
+		t.Errorf("run that found a container empty must say once that it kept its 1 asset, its warnings are %q", run.Warnings)
+	}
 }
 
 // RunEntity is one entity a run touched.
