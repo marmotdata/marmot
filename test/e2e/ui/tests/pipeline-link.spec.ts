@@ -64,6 +64,35 @@ test('a link fills in the address and leaves the secret to the person', async ({
 	});
 });
 
+test('the cursor goes to the first setting that is needed and empty, past the switches for querying', async ({ page }) => {
+	await fake(page, {
+		supports_query: true,
+		config_spec: [text('host', 'Host', { required: true }), text('schema', 'Schema'), text('user', 'User', { required: true }), text('password', 'Password', { type: 'password', sensitive: true })]
+	});
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+	await expect(page.getByRole('switch').first()).toBeVisible();
+	const user = page.locator('[data-field-path="user"] input');
+	await expect(user).toBeFocused();
+	await expect(user).toBeInViewport();
+
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test&set.user=reader`);
+	await expect(page.locator('[data-field-path="password"] input')).toBeFocused();
+});
+
+test('a found source opens with the cursor where the person goes on', async ({ page }) => {
+	await fake(page, { supports_query: true });
+	await page.route('**/api/v1/ingestion/suggestions*', (route) =>
+		route.fulfill({
+			json: { suggestions: [{ id: 'found-1', plugin_id: PLUGIN, name: 'Kelp', address: 'kelp.example.test', config: { host: 'kelp.example.test' }, seen: { kind: 'container', name: 'kelp-db', host: 'nas' } }], total: 1 }
+		})
+	);
+	await page.goto('/pipelines/new');
+	await page.locator('mm-list-item', { hasText: 'kelp-db' }).click();
+	await expect(page.getByRole('textbox', { name: 'Host' })).toHaveValue('kelp.example.test');
+	await expect(page.locator('[data-field-path="password"] input')).toBeFocused();
+	await expect(page.getByText(/A link filled in/)).toHaveCount(0);
+});
+
 test('without a link the page starts as before, with a free name filled in', async ({ page }) => {
 	await fake(page);
 	await page.goto(`/pipelines/new?plugin=${PLUGIN}`);

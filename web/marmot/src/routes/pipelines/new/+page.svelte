@@ -68,20 +68,23 @@
 	let step = $state<Step>('plugin');
 	let stepContent = $state<HTMLDivElement>();
 	let shownStep: Step | null = null;
+	// While a link opens the settings, the cursor goes to the first one it left open and not to the step's first field
+	let filling = false;
 
 	// A new step replaces the controls that had focus, so focus would fall to the page; move it to the step's first field instead, the way a new page would start
 	$effect(() => {
 		const current = step;
-		if (shownStep !== null && shownStep !== current) {
-			tick().then(() => {
-				const first = stepContent?.querySelector<HTMLElement>(
-					'mm-search-field, mm-text-field, mm-textarea, mm-select, mm-combobox, mm-multiselect, mm-switch, mm-cron-field, mm-list, mm-checkbox, input, select, textarea, mm-button, button'
-				);
-				first?.focus();
-			});
-		}
+		if (shownStep !== null && shownStep !== current && !filling) tick().then(focusFirst);
 		shownStep = current;
 	});
+
+	function focusFirst() {
+		stepContent
+			?.querySelector<HTMLElement>(
+				'mm-search-field, mm-text-field, mm-textarea, mm-select, mm-combobox, mm-multiselect, mm-switch, mm-cron-field, mm-list, mm-checkbox, input, select, textarea, mm-button, button'
+			)
+			?.focus();
+	}
 	let plugins = $state<PluginInfo[]>([]);
 	let existing = $state<Pipeline[]>([]);
 	let loadingPlugins = $state(true);
@@ -520,7 +523,9 @@
 
 	/** Puts the cursor in the first setting a link left for the person: a secret, or one that is needed. */
 	async function focusFirstEmpty() {
+		filling = true;
 		await tick();
+		filling = false;
 		for (const f of selectedPlugin?.config_spec ?? []) {
 			const isSecret = f.sensitive || f.type === 'password';
 			const isNeeded = f.required || (databaseWanted && f.name === 'query_database');
@@ -528,10 +533,12 @@
 			const el = document.querySelector<HTMLElement>(`[data-field-path="${CSS.escape(f.name)}"]`);
 			// Settings in a closed section are there but can't be typed in
 			if (!el?.checkVisibility()) continue;
-			// Not where the page would have to scroll, as that hides what the link filled in
-			if (el.getBoundingClientRect().bottom <= window.innerHeight) el.focus();
+			// No further than needed, as scrolling hides what the link filled in
+			el.focus({ preventScroll: true });
+			el.scrollIntoView({ block: 'nearest' });
 			return;
 		}
+		focusFirst();
 	}
 
 	async function validateConfig(): Promise<boolean> {
