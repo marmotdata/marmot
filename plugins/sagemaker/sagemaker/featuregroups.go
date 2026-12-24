@@ -32,7 +32,8 @@ func (s *Source) discoverFeatureGroups(ctx context.Context) ([]pluginsdk.Asset, 
 
 		asset, err := s.featureGroupAsset(ctx, name, summary)
 		if err != nil {
-			log.Warn().Err(err).Str("feature_group", name).Msg("Failed to describe feature group")
+			log.Warn().Err(err).Str("feature_group", name).Msg("Failed to describe feature group, cataloguing its name only")
+			assets = append(assets, s.newAsset("Dataset", name, "", nil))
 			continue
 		}
 		assets = append(assets, asset)

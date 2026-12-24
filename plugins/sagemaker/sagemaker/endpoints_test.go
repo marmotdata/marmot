@@ -106,15 +106,13 @@ func TestDiscoverEndpoints_KeepsTheEndpointWhenItsConfigurationIsGone(t *testing
 	assert.NotContains(t, endpoint.Metadata, "variants")
 }
 
-func TestDiscoverEndpoints_SkipsAnEndpointItCannotDescribe(t *testing.T) {
+func TestDiscoverEndpoints_SendsTheNameOfAnEndpointItCannotDescribe(t *testing.T) {
 	fake := fullFake()
 	fake.endpoints = append(fake.endpoints, types.EndpointSummary{EndpointName: aws.String("ghost")})
 
 	result := discoverWith(t, fake, nil)
 
-	for _, a := range result.Assets {
-		assert.NotEqual(t, "ghost", *a.Name)
-	}
+	assert.Empty(t, assetNamed(t, result, "Endpoint", "ghost").Metadata)
 	assetNamed(t, result, "Endpoint", "churn-prod")
 }
 

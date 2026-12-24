@@ -29,7 +29,8 @@ func (s *Source) discoverEndpoints(ctx context.Context, index *modelIndex) ([]pl
 
 		asset, err := s.endpointAsset(ctx, name, summary)
 		if err != nil {
-			log.Warn().Err(err).Str("endpoint", name).Msg("Failed to describe endpoint")
+			log.Warn().Err(err).Str("endpoint", name).Msg("Failed to describe endpoint, cataloguing its name only")
+			assets = append(assets, s.newAsset("Endpoint", name, "", nil))
 			continue
 		}
 		assets = append(assets, asset)

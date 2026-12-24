@@ -190,15 +190,13 @@ func TestDiscoverTrainingJobs_RecordsTheFailureReason(t *testing.T) {
 	assert.Equal(t, "FAIL", result.RunHistory[0].Runs[1].EventType)
 }
 
-func TestDiscoverTrainingJobs_SkipsAJobItCannotDescribe(t *testing.T) {
+func TestDiscoverTrainingJobs_SendsTheNameOfAJobItCannotDescribe(t *testing.T) {
 	fake := fullFake()
 	fake.trainingJobs = append(fake.trainingJobs, types.TrainingJobSummary{TrainingJobName: aws.String("ghost")})
 
 	result := discoverWith(t, fake, withTrainingJobs)
 
-	for _, a := range result.Assets {
-		assert.NotEqual(t, "ghost", *a.Name)
-	}
+	assert.Empty(t, assetNamed(t, result, "Job", "ghost").Metadata)
 	assetNamed(t, result, "Job", "churn-train-2026-09-01")
 }
 

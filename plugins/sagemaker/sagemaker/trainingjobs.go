@@ -35,7 +35,8 @@ func (s *Source) discoverTrainingJobs(ctx context.Context, index *modelIndex) ([
 
 		detail, err := s.client.DescribeTrainingJob(ctx, &sagemaker.DescribeTrainingJobInput{TrainingJobName: &name})
 		if err != nil {
-			log.Warn().Err(err).Str("training_job", name).Msg("Failed to describe training job")
+			log.Warn().Err(err).Str("training_job", name).Msg("Failed to describe training job, cataloguing its name only")
+			assets = append(assets, s.newAsset("Job", name, "", nil))
 			continue
 		}
 

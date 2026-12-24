@@ -205,6 +205,7 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 }
 
 // newAsset fills in the parts every SageMaker asset shares.
+// newAsset builds an asset. One without metadata is a resource that is listed but could not be described: it is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
 func (s *Source) newAsset(assetType, name, description string, metadata map[string]any) pluginsdk.Asset {
 	mrnValue := s.config.AssetMRN(assetType, provider, name)
 
