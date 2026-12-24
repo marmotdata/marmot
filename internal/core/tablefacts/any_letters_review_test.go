@@ -15,7 +15,7 @@ import (
 // What Marmot asks a source by itself of columns with other letters, and what is kept and told of them.
 func TestReviewOtherLettersAreCountedAndNothingElse(t *testing.T) {
 	b := newBench(t)
-	other := []string{"état", "имя", "телефон", "prénom", "状态", "ÉTAPE", "étape", "nom\u0308bre", "e\u0301tape", "statuṡ", "日 付"}
+	other := []string{"état", "имя", "телефон", "salário", "状态", "ÉTAPE", "étape", "nom\u0308bre", "e\u0301tape", "statuṡ", "日 付"}
 	a := b.named("jobs", append([]string{"status"}, other...)...)
 	b.exec(`UPDATE shop.jobs SET status = 'open', "état" = 'canary', "имя" = 'canary', "телефон" = 'canary', "状态" = 'canary' WHERE ctid IN (SELECT ctid FROM shop.jobs LIMIT 15)`)
 	require.NoError(t, b.marks.SetFieldAnnotation(context.Background(), a.ID, assetdetail.FieldAnnotationInput{Schema: "columns", Path: "имя", PII: new(true)}, "alice"))
@@ -26,7 +26,7 @@ func TestReviewOtherLettersAreCountedAndNothingElse(t *testing.T) {
 			assert.False(t, strings.ContainsFunc(s, func(r rune) bool { return r > 127 }), "lists values: %s", s)
 		}
 		assert.NotContains(t, s, "имя", "it is marked")
-		assert.NotContains(t, s, "prénom", "it is a first name")
+		assert.NotContains(t, s, "salário", "it is pay")
 	}
 	got := b.facts(a)
 	for name, m := range got {
@@ -40,7 +40,7 @@ func TestReviewOtherLettersAreCountedAndNothingElse(t *testing.T) {
 	assert.Equal(t, int64(5), got["телефон"].Empty)
 	assert.Equal(t, int64(5), got["状态"].Empty)
 	assert.NotContains(t, got, "имя")
-	assert.NotContains(t, got, "prénom")
+	assert.NotContains(t, got, "salário")
 	assert.NotContains(t, got, "étape", "another differs in capitals alone")
 
 	// Marked since, it is told no longer

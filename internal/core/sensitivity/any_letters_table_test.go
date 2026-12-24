@@ -37,6 +37,7 @@ func TestATableOfAnyLettersMayBeCounted(t *testing.T) {
 		{`SELECT "status", count(*) FROM public."aufträge" GROUP BY "status" LIMIT 22`, 2, latin},
 		{`SELECT a.status, count(*) FROM "aufträge" a GROUP BY a.status`, 2, latin},
 		{`SELECT count(*), count("closed_at"), count("état") FROM public."заказы"`, 3, other},
+		{`SELECT "status", count(*) FROM public."заказы" GROUP BY "status"`, 2, other},
 		{`SELECT "status", count(*) FROM "größe".orders GROUP BY "status"`, 2, schema},
 		{`SELECT "status", count(*) FROM public."Größe" GROUP BY "status"`, 2, capital},
 	} {
@@ -47,8 +48,8 @@ func TestATableOfAnyLettersMayBeCounted(t *testing.T) {
 		results   int
 		table     Asset
 	}{
-		// The lists of words cannot tell whether it is about people
-		{`SELECT "status", count(*) FROM public."заказы" GROUP BY "status"`, 2, other},
+		// The lists of words may not know that it is about people, which matters for a note and not for a status
+		{`SELECT "note", count(*) FROM public."заказы" GROUP BY "note"`, 2, other},
 		{`SELECT "note", count(*) FROM public."user_aufträge" GROUP BY "note"`, 2, people},
 		{`SELECT "salary", count(*) FROM public."aufträge" GROUP BY "salary"`, 2, latin},
 		{`SELECT "état", count(*) FROM public."aufträge" GROUP BY "état"`, 2, latin},

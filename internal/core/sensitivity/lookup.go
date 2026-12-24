@@ -99,5 +99,5 @@ func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.Field
 		}
 		out.Marked = append(out.Marked, c)
 	}
-	return out
+	return &judged([]Asset{*out})[0]
 }

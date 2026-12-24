@@ -61,5 +61,5 @@ func TestReviewOnlyCountsAndGroupsOfATableOfAnyLetters(t *testing.T) {
 		}
 	}
 	s := `SELECT a.status, count(*) FROM "aufträge" a JOIN "заказы" z ON z.id = a.id GROUP BY a.status`
-	assert.NotEqual(t, Clean, c.Classify(t.Context(), rows(s, []string{"status", "count"}, latin.MRN, other.MRN)).Class, s)
+	assert.Equal(t, Clean, c.Classify(t.Context(), rows(s, []string{"status", "count"}, latin.MRN, other.MRN)).Class, s, "a status is not held back for the letters of a table's name alone")
 }

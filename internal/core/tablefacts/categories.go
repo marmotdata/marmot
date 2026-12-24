@@ -64,10 +64,7 @@ func floorOf(about *table) int64 {
 }
 
 // kinds are the words that say of a column by its name alone that its values are kinds of something, those a filter names most first. Words for what may be called after people are left out, such as channel, source, group and class, since no pattern tells a name from a label.
-var kinds = strings.Fields(`status state stage phase type kind category priority severity currency country region method level tier plan mode outcome unit grade rating size colour color format language locale
-	environment env platform os browser carrier department role
-	st sts stat typ cat ccy curr sev prio lvl flg flag
-	estado tipo categoria divisa pais moneda prioridad statut etat categorie devise pays priorite zustand kategorie waehrung prioritaet situacao moeda prioridade`)
+var kinds = sensitivity.Kinds
 
 // suffixes may stand after a kind and change nothing: country_code is a country.
 var suffixes = strings.Fields(`code cd`)

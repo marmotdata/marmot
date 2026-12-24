@@ -197,8 +197,6 @@ var expressionWords = strings.Fields("and or not in is null like ilike between t
 type tableRef struct {
 	asset *Asset
 	alias string
-	// unread is set where its path has letters the lists of words know nothing of.
-	unread bool
 }
 
 // countReader reads one statement. Each method reads what it is named for and reports false when it is not there or not certain.
@@ -209,13 +207,14 @@ type countReader struct {
 	refs   []tableRef
 }
 
-// onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, or has a name in letters the lists of words know nothing of, only counts without a GROUP BY will do.
+// onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
 func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
 	toks, written, ok := tokensOf(divided(statement, assets), true)
 	if !ok || len(assets) == 0 {
 		return false
 	}
 	toks, written = withoutTop(toks, written, assets)
+	assets = judged(assets)
 	if slices.ContainsFunc(assets, func(a Asset) bool {
 		return slices.Contains([]string{"mysql", "mariadb", "bigquery", "databricks", "spanner"}, providerOf(a.MRN))
 	}) && countsString(toks, written) {
@@ -283,14 +282,14 @@ func (r *countReader) name() (string, bool) {
 	return t.text, true
 }
 
-// tableName is name for a part of a table's path, which can be of any letters because the catalogue says which table it is. unread is set for letters the lists of words know nothing of.
-func (r *countReader) tableName() (name string, unread, ok bool) {
+// tableName is name for a part of a table's path, which can be of any letters because the catalogue says which table it is. written is that part with its capitals when it has other letters than those of ASCII.
+func (r *countReader) tableName() (name, written string, ok bool) {
 	if t := r.at(r.pos); t.kind == anyLettersToken {
 		r.pos++
-		return strings.ToLower(t.text), strings.ContainsFunc(t.text, func(c rune) bool { return unicode.IsLetter(c) && !unicode.Is(unicode.Latin, c) }), true
+		return strings.ToLower(t.text), t.text, true
 	}
 	name, ok = r.name()
-	return name, false, ok
+	return name, name, ok
 }
 
 // path reads a name with those before it, such as shop.public.orders.
@@ -378,8 +377,7 @@ func (r *countReader) statement(results int) bool {
 
 // allowed judges the result's columns once the statement is known to be one the grammar covers.
 func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Column) bool {
-	marked := slices.ContainsFunc(r.assets, func(a Asset) bool { return labelled(a) != "" || sensitiveText(a.Description) }) ||
-		slices.ContainsFunc(r.refs, func(ref tableRef) bool { return ref.unread })
+	marked := slices.ContainsFunc(r.assets, markedWhole)
 	if marked && hasGroups {
 		return false
 	}
@@ -398,7 +396,7 @@ func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Col
 		if marked || col == nil || !harmless(*of, col.Name) {
 			return false
 		}
-		if c.function == "" && (!slices.Contains(grouped, col) || (personTable(of.Name) && matchList(words(col.Name), onePerson) != "")) {
+		if c.function == "" && (!slices.Contains(grouped, col) || of.tellsOnePerson(*col)) {
 			return false
 		}
 	}
@@ -408,6 +406,16 @@ func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Col
 
 // onePerson are words in the name of a people table's column that tells one person from the next or holds what was written about them, so a group of it is a row about someone.
 var onePerson = wordLists("name", "names", "username", "nickname", "login", "handle", "id", "ids", "uuid", "guid", "number", "note", "notes", "comment", "comments", "bio")
+
+// tellsOnePerson reports whether a column names someone, or tells one person from the next in a table that is about people or whose name has letters that the lists of words may not know it by.
+func (a Asset) tellsOnePerson(c Column) bool {
+	if namesSomeone(c) {
+		return true
+	}
+	n := folded(c.Name)
+	tells := matchList(words(c.Name), onePerson) != "" || slices.ContainsFunc([]signs{names, partsOfNames, ownFacts, logins, people}, func(s signs) bool { return s.anywhere.MatchString(n) })
+	return tells && otherLetters(a.Name) || (tells || ownWords(c)) && a.OfPeople()
+}
 
 // harmless reports whether nothing the catalogue says of the asset's column called name, in its schema or as people marked it, makes it sensitive, and it holds no nested fields.
 func harmless(a Asset, name string) bool {
@@ -539,23 +547,18 @@ func (r *countReader) tables() bool {
 }
 
 func (r *countReader) table() bool {
-	var (
-		path []string
-		ref  tableRef
-	)
-	written := ""
+	var path, written []string
 	for {
-		written = r.at(r.pos).text
-		n, unread, ok := r.tableName()
+		n, w, ok := r.tableName()
 		if !ok {
 			return false
 		}
-		path, ref.unread = append(path, strings.Split(n, ".")...), ref.unread || unread
+		path, written = append(path, strings.Split(n, ".")...), append(written, strings.Split(w, ".")...)
 		if !r.take(".") {
 			break
 		}
 	}
-	ref.alias = path[len(path)-1]
+	ref := tableRef{alias: path[len(path)-1]}
 	for i := range r.assets {
 		if !namedBy(r.assets[i], path) {
 			continue
@@ -583,15 +586,44 @@ func (r *countReader) table() bool {
 
 // namedBy reports whether path is the end of the asset's MRN, part for part, so crm.orders is not taken for shop.orders.
 func namedBy(a Asset, path []string) bool {
-	name := strings.ToLower(a.MRN)
-	parts := strings.Split(name[strings.LastIndex(name, "/")+1:], ".")
+	parts := mrnPath(a)
 	return len(path) <= len(parts) && slices.Equal(parts[len(parts)-len(path):], path)
 }
 
-// isWritten reports whether a name of any letters is the asset's to the letter. An MRN has only small letters, and Größe and größe are two tables.
-func isWritten(a Asset, name string) bool {
-	ascii := !strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII })
-	return ascii || a.Name[strings.LastIndex(a.Name, ".")+1:] == name
+func mrnPath(a Asset) []string {
+	name := strings.ToLower(a.MRN)
+	return strings.Split(name[strings.LastIndex(name, "/")+1:], ".")
+}
+
+// isWritten reports whether each part of a path that namedBy accepts and that has letters outside ASCII is the asset's to the letter. An MRN has only small letters, and Größe and größe are two tables, or two schemas.
+func isWritten(a Asset, path []string) bool {
+	parts := mrnPath(a)
+	for i, n := range path {
+		if !otherLetters(n) {
+			continue
+		}
+		of, at := []string{a.Name[strings.LastIndex(a.Name, ".")+1:]}, len(parts)-len(path)+i
+		if i < len(path)-1 {
+			of = []string{a.Schema, a.Database}
+			if len(parts) > 2 {
+				of = of[min(1, len(parts)-2-at):][:1]
+			}
+			of = slices.DeleteFunc(of, func(s string) bool { return strings.ToLower(s) != parts[at] })
+		}
+		// What the catalogue does not know as it is written is only known by the MRN
+		if len(of) == 0 {
+			of = parts[at : at+1]
+		}
+		if !slices.Contains(of, n) {
+			return false
+		}
+	}
+	return true
+}
+
+// otherLetters reports whether a name has a character outside ASCII.
+func otherLetters(name string) bool {
+	return strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
 // resolve finds the one catalogued column a path names, with its table, or nil when there is none or more than one.

@@ -13,6 +13,7 @@ import (
 var sensitiveLabels = wordLists(
 	"pii", "personal data", "personal information", "personally identifiable", "sensitive", "confidential",
 	"restricted", "secret", "gdpr", "phi", "pci", "private", "special category",
+	"hipaa", "dsgvo", "rgpd", "vertraulich", "confidencial", "confidentiel", "confidentielle", "confidenziale", "vertrouwelijk", "do not share",
 )
 
 // sensitiveColumns are names, and words in descriptions, of fields that hold sensitive values. Each entry is a sequence of words; plurals are listed where a name would use them.
@@ -174,10 +175,10 @@ func personTable(name string) bool {
 // customerWords are the words of personTables that the main tables of a shop or a software firm have in their names, such as customer_orders and user_subscriptions.
 var customerWords = strings.Fields(`customer customers user users member members contact contacts employee employees subscriber subscribers leads`)
 
-// AboutPeople reports whether the asset's name says it is a table about people, and whether nothing of it is to be read: closed is set where the name also speaks of people of another kind or of something sensitive.
+// AboutPeople reports whether a table is about people, and whether nothing of it is to be read: closed is set where its name says so and also speaks of people of another kind or of something sensitive.
 func (a Asset) AboutPeople() (people, closed bool) {
 	if !personTable(a.Name) {
-		return false, false
+		return a.OfPeople(), false
 	}
 	rest := strings.Join(slices.DeleteFunc(words(a.Name), func(w string) bool { return slices.Contains(customerWords, w) }), " ")
 	return true, personTable(rest) || sensitiveColumnName(rest)

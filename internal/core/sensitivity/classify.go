@@ -26,6 +26,8 @@ type Asset struct {
 	Columns []Column
 	// Marked are columns with what people marked on them, whether or not the schema still lists them.
 	Marked []Column
+	// ofPeople is set by judged.
+	ofPeople *bool
 }
 
 // Lookup reads assets from the catalogue.
@@ -396,7 +398,7 @@ func sensitiveRead(t Asset, statement string, resultColumns []string) string {
 	selected := selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, t))
 	for _, c := range selected {
 		switch {
-		case sensitiveColumnName(c.Name):
+		case sensitiveColumnName(c.Name), namesSomeone(c):
 			return "Read " + t.Name + "." + c.Name
 		case slices.ContainsFunc(c.Labels, sensitiveLabel):
 			return "Read " + t.Name + "." + c.Name + ", tagged sensitive"
@@ -419,7 +421,7 @@ func sensitiveRead(t Asset, statement string, resultColumns []string) string {
 			}
 		}
 	}
-	if personTable(t.Name) {
+	if t.OfPeople() {
 		for _, c := range selected {
 			if !isAggregate(c.Name) {
 				return "Read " + t.Name + "." + c.Name

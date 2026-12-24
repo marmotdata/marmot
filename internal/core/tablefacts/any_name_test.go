@@ -193,12 +193,9 @@ func TestATableOfAnyNameIsMeasured(t *testing.T) {
 	for range 3 {
 		b.check()
 	}
-	for _, a := range []*asset.Asset{latin, schema} {
+	for _, a := range []*asset.Asset{latin, schema, other} {
 		got := b.facts(a)
 		assert.Equal(t, []Value{{Value: "paid", Rows: 40}, {Value: "open", Rows: 20}}, got["status"].Values, *a.MRN)
 		assert.Contains(t, got, "closed_at", *a.MRN)
 	}
-	got := b.facts(other)
-	assert.Contains(t, got, "closed_at")
-	assert.Empty(t, got["status"].Values, "no list of words says whether such a table is about people")
 }

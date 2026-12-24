@@ -76,7 +76,7 @@ func aboutPeople(about *table) (people, closed bool) {
 				!falseFriends.MatchString(w) && slices.ContainsFunc(peopleParts, func(p string) bool { return strings.Contains(w, p) })
 		})
 	}
-	return people, false
+	return people || about.OfPeople(), false
 }
 
 // peopleKinds are those of kinds that say nothing of a person's worth, home or work, which the rest may in a table about people: a grade, a size, a unit, a department, st for a street.

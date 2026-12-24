@@ -10,6 +10,7 @@ import (
 
 // PickedBy is what a query picks its rows by that is sensitive, such as parcels.receiver, or empty. In a table marked sensitive as a whole that is any column but its dates, and the table is what it gives: how many joined this month is about nobody, unless the date is itself marked. assets are the tables the query read. When it cannot read the statement, anything sensitive in one of them is enough, named or not.
 func PickedBy(statement string, assets []Asset) string {
+	assets = judged(assets)
 	plain, whole := withoutComments(divided(statement, assets))
 	toks, written, ok := tokensOf(plain, true)
 	for i, t := range toks {
@@ -563,7 +564,7 @@ func markedWhole(a Asset) bool { return labelled(a) != "" || sensitiveText(a.Des
 
 // marked reports whether a column is sensitive, or tells one person from the next in a table about people.
 func marked(a Asset, c Column) bool {
-	return sensitive(c) || personTable(a.Name) && matchList(words(c.Name), onePerson) != ""
+	return sensitive(c) || a.tellsOnePerson(c)
 }
 
 func sensitive(c Column) bool {
