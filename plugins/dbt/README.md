@@ -50,8 +50,4 @@ On Databricks, the tables are filed under Databricks and not under Unity Catalog
 
 ## Sources that moved to another name
 
-Earlier versions filed a source that has an `identifier` under its dbt name. It is now a new asset, and the old one isn't moved, as the warehouse may have another table of that name. The first run removes the old asset when no other pipeline describes it, together with the description, owners and glossary terms people added to it in Marmot. To keep them:
-
-1. Before you upgrade, add a tag to the old asset in Marmot, which keeps it.
-2. Upgrade and run the pipeline.
-3. [Merge the old asset](https://marmotdata.io/docs/MRNs#merge-two-assets) into the new one.
+Earlier versions filed a source that has an `identifier` under its dbt name. It is now a new asset, and the old one isn't moved, as the warehouse may have another table of that name. The first run removes the old asset when no other pipeline describes it and nobody added a description, an owner or anything else to it in Marmot. If people did, it stays and the run's warning names it: [merge it](https://marmotdata.io/docs/MRNs#merge-two-assets) into the new asset to move what they wrote.
