@@ -78,7 +78,6 @@ func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func
 
 // applySettings gives this process the server's settings that plugins are run by. It is handed none of the MARMOT_ variables, so each of them has to be in the frame; variables of other names, such as those for a proxy or certificates, it inherits.
 func (f *frame) applySettings() {
-	plugin.TiePluginsToProcess()
 	plugin.UseDirs(f.PluginsDir, f.PluginCacheDir)
 	plugin.SetFileGuard(pluginfiles.Policy{Allowed: f.AllowedFilePaths, Denied: f.DeniedFilePaths}.CheckConfig)
 }

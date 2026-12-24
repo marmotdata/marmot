@@ -121,6 +121,11 @@ func launch() error {
 		return fmt.Errorf("closing inherited file descriptors: %w", err)
 	}
 
+	// The kernel ends the plugin when Marmot dies, however it dies. It is asked for last, as a change of user or capabilities clears it.
+	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0); err != nil {
+		return fmt.Errorf("tying the plugin to Marmot: %w", err)
+	}
+
 	// Inside a PID namespace no other process is visible, and from Landlock 6 the kernel keeps signals inside the sandbox. Without either the filter does it.
 	opts := filterOptions{self: os.Getpid(), confineSignals: cfg.Level != LevelNamespaces && abi < 6, sharedFilesystem: cfg.Level != LevelNamespaces}
 	if err := loadFilter(buildFilter(opts)); err != nil {

@@ -144,6 +144,7 @@ func runMarmot(_ *cobra.Command) error {
 		return fmt.Errorf("Failed to initialize database: %v", err)
 	}
 	defer closeDatabase(db)
+	defer plugin.EndPlugins()
 	if err := useEncryptionKeyFile(ctx, cfg, db); err != nil {
 		return err
 	}

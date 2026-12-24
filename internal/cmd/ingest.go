@@ -380,6 +380,7 @@ func (c *apiClient) keepRun(parent context.Context, runID string) (context.Conte
 		telling, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer done()
 		_ = c.completeRun(telling, CompleteRunRequest{RunID: runID, Status: plugin.StatusCancelled})
+		plugin.EndPlugins()
 		code := 1
 		if number, ok := s.(syscall.Signal); ok {
 			code = 128 + int(number)
@@ -421,7 +422,7 @@ func (c *apiClient) keepRun(parent context.Context, runID string) (context.Conte
 // whyStopped is err, or that Marmot has ended the run when that is the reason for it.
 func (c *apiClient) whyStopped(ctx context.Context, runID string, err error) error {
 	refused := (*statusError)(nil)
-	if errors.Is(context.Cause(ctx), errRunEnded) || errors.As(c.renewRun(ctx, runID), &refused) && refused.code == http.StatusConflict {
+	if errors.As(c.renewRun(ctx, runID), &refused) && refused.code == http.StatusConflict {
 		return errRunEnded
 	}
 	return err
@@ -559,6 +560,11 @@ func runIngestion(ctx context.Context, oneZone bool) error {
 		return runDestroy(ctx, config, client)
 	}
 
+	// A plugin that is killed leaves its socket behind. The folder goes with this process, or with the next Marmot when this one is stopped. Without one, plugins use the temp folder itself.
+	if sockets, err := plugin.NewSocketDir(); err == nil {
+		plugin.UseSocketDir(sockets)
+		defer sockets.Remove()
+	}
 	// Only the plugins this pipeline names are downloaded, not every core plugin.
 	if err := loadPlugins(ctx, pluginInstallOptions(), sourceNames(config)); err != nil {
 		return err
@@ -823,9 +829,10 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	}
 
 	if err != nil {
-		err = client.whyStopped(ctx, ingestionRun.RunID, err)
+		stopKeeping()
+		err = client.whyStopped(command, ingestionRun.RunID, err)
 		printError(fmt.Sprintf("Discovery failed: %v", err))
-		_ = client.completeRun(ctx, CompleteRunRequest{
+		_ = client.completeRun(command, CompleteRunRequest{
 			RunID:  ingestionRun.RunID,
 			Status: plugin.StatusFailed,
 			Error:  redactSecrets(err.Error()),
@@ -968,9 +975,10 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	assetResponse, err := client.batchCreateAssets(ctx, batchReq)
 	if err != nil {
 		clearProgress()
-		err = client.whyStopped(ctx, ingestionRun.RunID, err)
+		stopKeeping()
+		err = client.whyStopped(command, ingestionRun.RunID, err)
 		printError(fmt.Sprintf("Asset sync failed: %v", err))
-		_ = client.completeRun(ctx, CompleteRunRequest{
+		_ = client.completeRun(command, CompleteRunRequest{
 			RunID:  ingestionRun.RunID,
 			Status: plugin.StatusFailed,
 			Error:  redactSecrets(err.Error()),

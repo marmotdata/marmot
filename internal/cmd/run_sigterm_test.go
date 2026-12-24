@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"net"
 	"net/http"
@@ -45,7 +46,7 @@ func startMarmot(t *testing.T, db *pgxpool.Pool) *realServer {
 	s.cmd.Dir = t.TempDir()
 	s.cmd.Env = append(os.Environ(), asMarmot+"=1", "HOME="+s.cmd.Dir, "MARMOT_SERVER_HOST=127.0.0.1", "MARMOT_SERVER_PORT="+port, "MARMOT_SERVER_ALLOW_UNENCRYPTED=true",
 		"MARMOT_DATABASE_HOST="+c.Host, "MARMOT_DATABASE_PORT="+strconv.Itoa(int(c.Port)), "MARMOT_DATABASE_USER="+c.User, "MARMOT_DATABASE_PASSWORD="+c.Password, "MARMOT_DATABASE_NAME="+c.Database, "MARMOT_DATABASE_SSLMODE=disable",
-		"MARMOT_PLUGINS_AUTOINSTALL=false", "MARMOT_PLUGINS_LOCAL_RUNNER_ENABLED=false", "MARMOT_PLUGINS_DIR="+s.cmd.Dir, "MARMOT_TELEMETRY_ENABLED=false")
+		"MARMOT_PLUGINS_AUTOINSTALL=false", "MARMOT_PLUGINS_LOCAL_RUNNER_ENABLED=false", "MARMOT_PLUGINS_DIR="+cmp.Or(os.Getenv("TEST_PLUGINS_DIR"), s.cmd.Dir), "MARMOT_TELEMETRY_ENABLED=false")
 	s.cmd.Stdout, s.cmd.Stderr = s.said, s.said
 	require.NoError(t, s.cmd.Start())
 	go func() { s.exited <- s.cmd.Wait() }()

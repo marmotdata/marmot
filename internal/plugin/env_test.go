@@ -22,22 +22,16 @@ func TestAPluginIsNotGivenTheServersSecrets(t *testing.T) {
 	entry, err := GetRegistry().Get("faketools")
 	require.NoError(t, err)
 
-	for name, tied := range map[string]bool{"by the server": false, "by the local runner": true} {
-		t.Run(name, func(t *testing.T) {
-			tiePluginsToProcess.Store(tied)
-			t.Cleanup(func() { tiePluginsToProcess.Store(false) })
-			seen := filepath.Join(t.TempDir(), "env")
-			_, err := entry.Source.Validate(RawPluginConfig{"state_file": "unused", "env_file": seen})
-			require.NoError(t, err)
-			data, err := os.ReadFile(seen) //nolint:gosec // G304: the test's own temporary directory
-			require.NoError(t, err)
-			names := strings.Split(string(data), "\n")
-			assert.Contains(t, names, "PLUGIN_OWN_TOKEN")
-			assert.Contains(t, names, "PATH")
-			for _, secret := range []string{"MARMOT_SERVER_ENCRYPTION_KEY", "OPENAI_API_KEY", "EMPTY_MODEL_KEY"} {
-				assert.NotContains(t, names, secret)
-			}
-		})
+	seen := filepath.Join(t.TempDir(), "env")
+	_, err = entry.Source.Validate(RawPluginConfig{"state_file": "unused", "env_file": seen})
+	require.NoError(t, err)
+	data, err := os.ReadFile(seen) //nolint:gosec // G304: the test's own temporary directory
+	require.NoError(t, err)
+	names := strings.Split(string(data), "\n")
+	assert.Contains(t, names, "PLUGIN_OWN_TOKEN")
+	assert.Contains(t, names, "PATH")
+	for _, secret := range []string{"MARMOT_SERVER_ENCRYPTION_KEY", "OPENAI_API_KEY", "EMPTY_MODEL_KEY"} {
+		assert.NotContains(t, names, secret)
 	}
 }
 

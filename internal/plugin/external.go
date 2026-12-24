@@ -186,14 +186,24 @@ type Binary struct {
 }
 
 func (b Binary) open() (*pluginsdk.PluginProcess, error) {
-	if tiePluginsToProcess.Load() {
-		cmd, err := b.tiedCommand()
-		if err != nil {
-			return nil, err
-		}
-		return pluginsdk.OpenWithOptions(b.Path, nil, pluginLogger(), pluginsdk.OpenOptions{Cmd: cmd})
+	cmd, err := b.tiedCommand()
+	if err != nil {
+		return nil, err
 	}
-	return pluginsdk.OpenWithOptions(b.Path, b.SHA256, pluginLogger(), pluginsdk.OpenOptions{Env: environment()})
+	starting.Add(1)
+	defer starting.Add(-1)
+	process, err := pluginsdk.OpenWithOptions(b.Path, nil, pluginLogger, pluginsdk.OpenOptions{Cmd: cmd})
+	if err != nil {
+		return nil, err
+	}
+	started.Range(func(p, _ any) bool {
+		if p.(*pluginsdk.PluginProcess).Exited() {
+			started.Delete(p)
+		}
+		return true
+	})
+	started.Store(process, nil)
+	return process, nil
 }
 
 // ExternalSource adapts an external plugin binary to the internal
@@ -267,10 +277,8 @@ func convertDiscoveryResult(sdkResult *pluginsdk.DiscoveryResult) (*DiscoveryRes
 	return &result, nil
 }
 
-func pluginLogger() hclog.Logger {
-	return hclog.New(&hclog.LoggerOptions{
-		Name:   "plugin",
-		Level:  hclog.Warn,
-		Output: os.Stderr,
-	})
-}
+var pluginLogger = hclog.New(&hclog.LoggerOptions{
+	Name:   "plugin",
+	Level:  hclog.Warn,
+	Output: os.Stderr,
+})
