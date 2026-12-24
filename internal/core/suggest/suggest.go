@@ -176,7 +176,7 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 	return out, nil
 }
 
-// List returns what to offer now, best first. It names containers, so only who may connect a source and see assets may read it.
+// List returns what to offer now, best first. It checks no rights and names containers and hosts, so the caller makes sure that the person may connect a source (ingestion:manage) and see assets (assets:view).
 func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 	in := input{ignored: map[string]bool{}, contained: s.here.Contained}
 	for _, own := range s.here.Databases {
