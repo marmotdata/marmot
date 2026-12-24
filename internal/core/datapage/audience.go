@@ -367,6 +367,7 @@ func (s *store) shared(ctx context.Context, personID string, mayQuery bool) ([]S
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (SharedPage, error) {
 		var p SharedPage
 		err := row.Scan(&p.ID, &p.Title, &p.Owner, &p.TakenAt)
+		p.Owner = sensitivity.NoAddress(p.Owner)
 		return p, err
 	})
 	if err != nil {
@@ -386,6 +387,7 @@ func (s *store) shares(ctx context.Context, id string) ([]Share, error) {
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Share, error) {
 		var h Share
 		err := row.Scan(&h.Kind, &h.ID, &h.Name, &h.Picture, &h.Beyond)
+		h.Name = sensitivity.NoAddress(h.Name)
 		return h, err
 	})
 	if err != nil {

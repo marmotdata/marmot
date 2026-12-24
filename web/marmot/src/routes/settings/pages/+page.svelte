@@ -121,7 +121,7 @@
 							disabled={saving}
 							onclick={() => stop(page)}
 						>
-							{m.settings_pages_stop()}<span class="mm-visually-hidden">: {page.title}</span>
+							{m.settings_pages_stop()}<span class="mm-visually-hidden">&nbsp;{page.title}</span>
 						</mm-button>
 					</mm-list-item>
 				{/each}

@@ -2,6 +2,7 @@ package pages
 
 import (
 	"bytes"
+	"html"
 	"regexp"
 	"strings"
 
@@ -12,25 +13,25 @@ var (
 	// linkTarget is where a link by name leads, which Markdown allows inside a quote or a list and over two lines. Anything after the address but a title makes it plain text.
 	linkTarget = regexp.MustCompile(`(?m)^[ \t>*+-]*\[([^\[\]\n]+)\]:[ \t]*(?:\n[ \t>]*)?(?:<[^<>\n]*>|\S+)[ \t]*(?:\n?[ \t]*(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$`)
 	// linkTag is HTML that holds an address.
-	linkTag = regexp.MustCompile(`(?is)<[a-z][a-z0-9-]*\b[^<>]*\b(?:href|src|action|data)\s*=[^<>]*>`)
-	// bareLink is an address in the text: with its scheme, of a host by www or with a port, or a path of two parts and more.
-	bareLink = regexp.MustCompile("(?i)<?\\b(?:[a-z][a-z0-9+.-]*:(?://|\\\\\\\\)|www\\.|(?:[a-z0-9-]+\\.)*[a-z0-9-]+:\\d{2,5}/)[^\\s<>)\\]\"'`]*>?")
-	barePath = regexp.MustCompile("(^|[\\s(\"'`|])/{1,2}[\\p{L}][\\p{L}\\p{N}._~%-]*(?:/[^\\s()\"'`|]+)+")
-	entity   = regexp.MustCompile(`(?i)&#(?:x0*(?:3a|2f|28|29|5b|5d)|0*(?:58|47|40|41|91|93));?|&(?:colon|sol|lpar|rpar|lbrack|lsqb|rbrack|rsqb);`)
+	linkTag = regexp.MustCompile(`(?is)<(?:a|area|img|image|iframe|link|form|object|embed|video|audio|source|script|base|button|input|use|track)\b[^<>]*>`)
+	// bareLink is an address in the text: with its scheme, a share of files, or a host by www, with a port or a path.
+	bareLink = regexp.MustCompile("(?i)<?(?:\\b(?:[a-z][a-z0-9+.-]*:(?://|\\\\\\\\)|mrn:|mailto:|www\\.|(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]+(?::\\d{2,5}\\b|/)|\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{2,5}\\b|/)|localhost(?::\\d{2,5}\\b|/)|[a-z][a-z0-9-]*:\\d{4,5}/[a-z])|\\\\\\\\[a-z0-9.-]+\\\\)[^\\s<>)\\]\"'`*”’]*>?")
+	// barePath is a path of two parts and more, which "and/or", "1/2", "km/h" and "/week" are not.
+	barePath = regexp.MustCompile("(^|[^\\p{L}\\p{N}/.…%)])\\.{0,2}/{1,2}\\p{L}[\\p{L}\\p{N}._~%-]*(?:/[^\\s()\"'`|*<>\\]”’]+)+")
+	// escaped is a character of an address that a backslash hides.
+	escaped = regexp.MustCompile(`([\p{L}\p{N}])\\([.@/:_-])`)
+	// marked is an address whose host is written in bold and the like.
+	marked = regexp.MustCompile("([\\p{L}\\p{N}][*_~`]*@)[*_~`]+")
+	// shortAddress is an email address at a host without a dot, or one that signs in to a repository.
+	shortAddress = regexp.MustCompile(`([\p{L}\p{N}][\p{L}\p{N}._%+-]*)@\p{L}[\p{L}\p{N}.-]*`)
 )
-
-// entities are the characters links are made of, by how HTML can write them.
-var entities = map[string]string{"3a": ":", "58": ":", "colon": ":", "2f": "/", "47": "/", "sol": "/", "28": "(", "40": "(", "lpar": "(", "29": ")", "41": ")", "rpar": ")", "5b": "[", "91": "[", "lbrack": "[", "lsqb": "[", "5d": "]", "93": "]", "rbrack": "]", "rsqb": "]"}
 
 // unlinked is a text of Markdown as someone outside may have it: without links and addresses, which may name what is inside. A link keeps its words, a bare address becomes an ellipsis, and an email address only its name.
 func unlinked(s string) string {
-	s = entity.ReplaceAllStringFunc(s, func(e string) string {
-		name := strings.ToLower(strings.Trim(e, "&;"))
-		if n, ok := strings.CutPrefix(name, "#"); ok {
-			name = strings.TrimLeft(strings.TrimPrefix(n, "x"), "0")
-		}
-		return entities[name]
-	})
+	// As it reads on the screen, so that nothing hides in how it is written
+	s = html.UnescapeString(s)
+	s = escaped.ReplaceAllString(s, "$1$2")
+	s = marked.ReplaceAllString(s, "$1")
 	named := map[string]bool{}
 	for _, m := range linkTarget.FindAllStringSubmatch(s, -1) {
 		named[strings.ToLower(m[1])] = true
@@ -40,7 +41,9 @@ func unlinked(s string) string {
 	s = linkTag.ReplaceAllString(s, "")
 	s = bareLink.ReplaceAllString(s, "…")
 	s = barePath.ReplaceAllString(s, "$1…")
-	return sensitivity.NoAddress(s)
+	s = shortAddress.ReplaceAllString(sensitivity.NoAddress(s), "$1")
+	// What is left of a link that was not read as one above, and must not be one on the screen either
+	return strings.ReplaceAll(s, "](", "] (")
 }
 
 // withoutLinks puts the words of each link in its place. named are the links that lead somewhere by name.

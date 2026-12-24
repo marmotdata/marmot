@@ -95,10 +95,15 @@ func TestNoUnitWhereTheValueMayBeInAnother(t *testing.T) {
 		{"amount_eur", "stored as an integer, two implied decimals"}, {"amount_eur", "in hundreds"}, {"amount_eur", "amount * 100"}, {"amount_eur", "scaled by 1e6"}, {"amount_eur", "in øre"}, {"tax_eur", "in ct"}, {"price_cents", "in USD"}, {"weight_kg", "in grams"},
 		{"start_ms", ""}, {"end_ms", ""}, {"placed_ms", ""}, {"paid_ms", ""}, {"published_ms", ""}, {"shipped_seconds", ""}, {"last_login_seconds", ""}, {"arrival_minutes", "minutes after midnight"}, {"birth_days", "days since 1900"},
 		{"sales_gb", "Sales in Great Britain"}, {"country_gb", ""}, {"region_mb", ""},
+		{"tests_nok", "Tests that were not OK"}, {"files_cad", "CAD files"}, {"dauer_sek", ""}, {"smart_meters", ""}, {"co2_km", ""}, {"price_kwh", ""}, {"is_eur", ""}, {"users_eur", ""}, {"qty_eur", ""}, {"files_bytes", "Number of files"},
+		{"orders_eur", "Number of orders paid in EUR"}, {"customers", "Customers who pay in EUR"}, {"discount_eur", "Discount in %"}, {"margin_eur", "Margin in percent"}, {"tax_eur", "Tax rate"},
+		{"revenue_eur", "Umsatz in T€"}, {"revenue_eur", "Revenue in tsd."}, {"revenue_eur", "montant en milliers"}, {"revenue_inr", "Revenue, lakh"}, {"cost_usd", "Cost in USDk"}, {"cost_usd", "Cost, USDm"}, {"price_eur", "price in eurocents"}, {"amount_inr", "amount in paise"}, {"amount100_usd", ""},
+		{"price_cents", "originally in cents, now EUR"}, {"price_cents", "Price in millicents"}, {"duration_ms", "Duration in µs"}, {"weight_kg", "Weight in lb"}, {"size_bytes", "Size in kilobytes"}, {"traffic_gb", "Traffic in Great Britain"},
+		{"processing_start_ms", ""}, {"photo_taken_ms", ""}, {"order_taken_ms", ""},
 	} {
 		assert.Empty(t, statedUnit(c, false), "%s: %s", c.Name, c.Description)
 	}
-	for c, want := range map[StatedColumn]string{{"duration_ms", ""}: "ms", {"wait", "Waiting time in seconds"}: "s", {"file_size_mb", ""}: "MB", {"price", "Unit price in EUR"}: "EUR", {"price_cents", "Price in cents"}: "cents"} {
+	for c, want := range map[StatedColumn]string{{"duration_ms", ""}: "ms", {"wait", "Waiting time in seconds"}: "s", {"cost", "Cost (EUR)"}: "EUR", {"fare_usd", "Fare in dollars"}: "USD", {"response_ms", ""}: "ms", {"download_mb", ""}: "MB", {"total_eur", "Cost including VAT"}: "EUR", {"distance_km", "Distance driven"}: "km", {"file_size_mb", ""}: "MB", {"price", "Unit price in EUR"}: "EUR", {"price_cents", "Price in cents"}: "cents"} {
 		assert.Equal(t, want, statedUnit(c, false), "%s: %s", c.Name, c.Description)
 	}
 }

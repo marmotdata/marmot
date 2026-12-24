@@ -58,7 +58,7 @@ A link opens one page for anyone who has it, without signing in. Links are off u
 
 Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot.
 
-A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables and columns it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
+A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
 
 **End link** ends it early. A page has one link at a time.
 

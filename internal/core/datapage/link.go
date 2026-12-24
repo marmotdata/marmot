@@ -369,6 +369,7 @@ func (s *store) openPages(ctx context.Context, now time.Time) ([]OpenPage, error
 		var endsAt *time.Time
 		var openings *int64
 		err := row.Scan(&p.ID, &p.Title, &p.Owner, &p.People, &p.Teams, &endsAt, &openings)
+		p.Owner = sensitivity.NoAddress(p.Owner)
 		if endsAt != nil {
 			p.Link = &Link{EndsAt: endsAt.UTC(), Openings: *openings}
 		}

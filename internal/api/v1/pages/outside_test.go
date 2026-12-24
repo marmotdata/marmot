@@ -141,7 +141,20 @@ func TestTextsLoseTheirLinks(t *testing.T) {
 		"`mrn://asset/table/x`":                                  "`…`",
 		"http&#58;//x/y and [a]&#40;/x&#x29;":                    "… and a",
 		"Ask olive@example.test or [her](mailto:o@example.test)": "Ask olive or her",
-		"At 12:30/13:30":                                         "At …",
+		"Late 10:30/11:30, Late:630/1890, from 09:00/17:00":      "Late 10:30/11:30, Late:630/1890, from 09:00/17:00",
+		"Hull:120/Leeds:80, date:2026/12 and 24/7":               "Hull:120/Leeds:80, date:2026/12 and 24/7",
+		"x <y and src = 4 and z> w":                              "x <y and src = 4 and z> w",
+		"R&D cost 5 @ 3, 40 (12) and up. Next":                   "R&D cost 5 @ 3, 40 (12) and up. Next",
+		`[a](/x '(')`:                                            "[a] (/x '(')",
+		"**/discover/table/x**, [/discover/x], “/a/b”":           "**…**, […], “…”",
+		"at=/discover/x — /discover/y":                           "at=… — …",
+		"marmot.example.com/discover/x, 10.0.0.5/pages/x":        "… …",
+		"marmot.internal:8080 and mrn:asset/table/x":             "… and …",
+		`see \\server\share\x`:                                   "see …",
+		"/disco&#118;er/x or ../pages/x":                         "… or …",
+		"olive&commat;example.test, olive&#64;example.test":      "olive, olive",
+		`olive@example\.test, olive@**example.test**`:            "olive, olive**",
+		"olive@corp, olive@localhost, git@example.test":          "olive, olive, git",
 	} {
 		assert.Equal(t, want, unlinked(in), in)
 	}

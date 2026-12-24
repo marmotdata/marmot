@@ -123,8 +123,7 @@ export function resultNotes(card: QueryCard, source: string, count = ''): string
 			})
 		);
 	}
-	// Read from the statement, which does not know that the page kept only the first rows
-	if (!(card.truncated && card.basis?.startsWith('Covers every row'))) notes.push(card.basis ?? '');
+	notes.push(card.basis ?? '');
 	if (source) notes.push(m.pages_from({ source }));
 	return notes
 		.filter(Boolean)
