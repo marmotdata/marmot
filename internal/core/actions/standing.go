@@ -184,25 +184,19 @@ func takenAway(before, after any, at []string) [][]string {
 	return gone
 }
 
-// withoutStamps is v without the fields that hold just one of stamps.
+// withoutStamps is v without the fields that hold just one of stamps. A list is kept whole, since what an item there says can be what the change is about.
 func withoutStamps(v any, stamps ...string) any {
-	switch v := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(v))
-		for k, field := range v {
-			if text, ok := field.(string); !ok || text == "" || !slices.Contains(stamps, text) {
-				out[k] = withoutStamps(field, stamps...)
-			}
-		}
-		return out
-	case []any:
-		out := make([]any, len(v))
-		for i, item := range v {
-			out[i] = withoutStamps(item, stamps...)
-		}
-		return out
+	fields, ok := v.(map[string]any)
+	if !ok {
+		return v
 	}
-	return v
+	out := make(map[string]any, len(fields))
+	for k, field := range fields {
+		if text, ok := field.(string); !ok || text == "" || !slices.Contains(stamps, text) {
+			out[k] = withoutStamps(field, stamps...)
+		}
+	}
+	return out
 }
 
 func tellsEnd(p *Proposal) bool {
