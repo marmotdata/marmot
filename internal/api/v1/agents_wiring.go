@@ -27,12 +27,19 @@ type agentEvents interface {
 	runs.FinishObserver
 }
 
-// tellAgents has agents hear of every change to the catalog and every pipeline run that ends on this server, whichever way it came in. Each change is told once, by the server that made it.
-func tellAgents(agents agentEvents, assets asset.Service, teams *team.Service, edges lineage.Service, ingestion runs.Service, schedules *runs.ScheduleService) {
+// runEnds is all that hears of every pipeline run that ends on this server.
+type runEnds []runs.FinishObserver
+
+func (r runEnds) IngestionFinished(ctx context.Context, run *plugin.Run) {
+	for _, observer := range r {
+		observer.IngestionFinished(ctx, run)
+	}
+}
+
+// tellAgents has agents hear of every change to the catalog on this server, whichever way it came in. Each change is told once, by the server that made it.
+func tellAgents(agents agentEvents, assets asset.Service, teams *team.Service, edges lineage.Service) {
 	assets.AddChangeObserver(agents)
 	edges.SetEdgeObserver(agents)
-	ingestion.SetFinishObserver(agents)
-	schedules.SetFinishObserver(agents)
 	teams.OnAssetOwnersChanged(func(ctx context.Context, assetID string) {
 		a, err := assets.Get(ctx, assetID)
 		if err != nil {

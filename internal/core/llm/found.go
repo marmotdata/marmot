@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/netpolicy"
+	"github.com/marmotdata/marmot/internal/core/sysinfo"
 )
 
 // FoundModel is a model that answers at one of the addresses where people run models themselves.
@@ -66,20 +66,10 @@ var (
 
 // OllamaAddress is where Ollama on this machine would be reached from here. In a container localhost is the container itself.
 func OllamaAddress() (address string, contained bool) {
-	if inContainer() {
+	if sysinfo.InContainer() {
 		return "http://" + dockerHost + ":11434/v1", true
 	}
 	return "http://localhost:11434/v1", false
-}
-
-// inContainer reports whether Marmot runs in a Docker or Podman container.
-func inContainer() bool {
-	for _, mark := range []string{"/.dockerenv", "/run/.containerenv"} {
-		if _, err := os.Stat(mark); err == nil {
-			return true
-		}
-	}
-	return false
 }
 
 type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
@@ -111,7 +101,7 @@ func lookupClient(dial dialFunc) *http.Client {
 
 // FindModels looks for a model someone already runs, at most one for each program, the best it has for Marmot. It finds nothing rather than something doubtful.
 func FindModels(ctx context.Context) []FoundModel {
-	return findModels(ctx, lookupClient(nil), inContainer())
+	return findModels(ctx, lookupClient(nil), sysinfo.InContainer())
 }
 
 func findModels(ctx context.Context, client *http.Client, contained bool) []FoundModel {

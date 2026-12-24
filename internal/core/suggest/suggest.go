@@ -1,0 +1,259 @@
+// Package suggest offers the sources that what is connected already names: the databases among the containers of a connected Docker host. It calls nothing. A pipeline's run leaves clues, core plugins say in recognises.json which clues mean them, and what nobody has connected or ignored is offered.
+package suggest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/plugin/install"
+)
+
+// ErrNotFound is returned for a suggestion that is not offered, or no longer.
+var ErrNotFound = errors.New("suggestion not found")
+
+// Here is what the engine has to know of Marmot itself.
+type Here struct {
+	// DatabaseHost and DatabasePort are Marmot's own database, which is never offered.
+	DatabaseHost string
+	DatabasePort int
+	// Contained says that Marmot runs in a container.
+	Contained bool
+}
+
+type Service struct {
+	db    *pgxpool.Pool
+	here  Here
+	known recogniser
+}
+
+func NewService(db *pgxpool.Pool, manifest *install.Manifest, here Here) *Service {
+	return &Service{db: db, here: here, known: recogniser{manifest: manifest, declarations: manifest.Declarations()}}
+}
+
+// ownerOfSchedule starts the owner of a run that Marmot itself made for a pipeline. What a run on someone's laptop saw is near that laptop and not near Marmot.
+const ownerOfSchedule = "schedule:"
+
+// readers are the plugins whose assets hold clues.
+var readers = map[string]func(ctx context.Context, tx pgx.Tx, writer string) ([]clue, error){
+	"docker": readContainers,
+}
+
+// clue is one thing a pipeline saw, with the asset it is in the catalog.
+type clue struct {
+	asset string
+	container
+}
+
+const refreshTimeout = 30 * time.Second
+
+// IngestionFinished reads the clues of a pipeline again once a run of it has succeeded. A run that failed says nothing about what is still there.
+func (s *Service) IngestionFinished(ctx context.Context, run *plugin.Run) {
+	if run.Status != plugin.StatusCompleted || readers[run.SourceName] == nil || !strings.HasPrefix(run.Owner, ownerOfSchedule) {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+		defer cancel()
+		if err := s.refresh(ctx, run); err != nil {
+			log.Warn().Err(err).Str("pipeline", run.PipelineName).Msg("Sources to suggest are as they were before the run")
+		}
+	}()
+}
+
+// refresh replaces a pipeline's clues with what its assets hold now.
+func (s *Service) refresh(ctx context.Context, run *plugin.Run) error {
+	schedule := strings.TrimPrefix(run.Owner, ownerOfSchedule)
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// Two runs that end at once take turns, and the second reads what the first left.
+		var id string
+		err := tx.QueryRow(ctx, `SELECT id::text FROM ingestion_schedules WHERE id::text = $1 FOR NO KEY UPDATE`, schedule).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("locking the pipeline: %w", err)
+		}
+		clues, err := readers[run.SourceName](ctx, tx, runs.WriterKey(run.PipelineName, run.SourceName, run.Owner))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM source_clues WHERE schedule_id = $1`, id); err != nil {
+			return fmt.Errorf("removing old clues: %w", err)
+		}
+		batch := &pgx.Batch{}
+		for _, c := range clues {
+			facts, err := json.Marshal(c.container)
+			if err != nil {
+				return fmt.Errorf("encoding a clue: %w", err)
+			}
+			batch.Queue(`INSERT INTO source_clues (schedule_id, asset_id, kind, thing, facts) VALUES ($1, $2, 'container', $3, $4) ON CONFLICT DO NOTHING`, id, c.asset, c.thing(), facts)
+		}
+		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+			return fmt.Errorf("saving clues: %w", err)
+		}
+		return nil
+	})
+}
+
+// testLabel is on every container that Testcontainers starts for the length of a test.
+const testLabel = "org.testcontainers"
+
+// readContainers returns the running containers a Docker pipeline has in the catalog. It reads what the pipeline itself wrote, so nobody else's edit of an asset makes a clue.
+func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT c.asset_id, c.fields->>'type', COALESCE(c.fields->>'name', ''), COALESCE(c.fields->'metadata', '{}')
+		FROM asset_contributions c
+		JOIN assets a ON a.id = c.asset_id
+		WHERE c.writer = $1 AND c.fields->>'type' IN ('Host', 'Container')`, writer)
+	if err != nil {
+		return nil, fmt.Errorf("reading containers: %w", err)
+	}
+	defer rows.Close()
+	desktops := map[string]bool{}
+	var out []clue
+	for rows.Next() {
+		var asset, kind, name string
+		var data []byte
+		if err := rows.Scan(&asset, &kind, &name, &data); err != nil {
+			return nil, fmt.Errorf("reading a container: %w", err)
+		}
+		var m struct {
+			Host             string   `json:"host"`
+			Image            string   `json:"image"`
+			State            string   `json:"state"`
+			OS               string   `json:"os"`
+			Ports            []string `json:"ports"`
+			Networks         []string `json:"networks"`
+			ComposeService   string   `json:"compose_service"`
+			EnvironmentNames []string `json:"environment_names"`
+			LabelNames       []string `json:"label_names"`
+		}
+		// One asset in another shape is no reason to lose the rest.
+		if err := json.Unmarshal(data, &m); err != nil {
+			log.Debug().Err(err).Str("asset_id", asset).Msg("A container is not read for clues")
+			continue
+		}
+		if kind == "Host" {
+			desktops[name] = m.OS == "Docker Desktop"
+			continue
+		}
+		if m.State != "running" || slices.Contains(m.LabelNames, testLabel) {
+			continue
+		}
+		out = append(out, clue{asset: asset, container: container{Name: name, Host: m.Host, Image: m.Image, Service: m.ComposeService, Environment: m.EnvironmentNames, Ports: m.Ports, Networks: m.Networks}})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading containers: %w", err)
+	}
+	for i := range out {
+		out[i].Desktop = desktops[out[i].Host]
+	}
+	return out, nil
+}
+
+// List returns what to offer now, best first. It names containers, so only who may connect a source and see assets may read it.
+func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
+	in := input{ignored: map[string]bool{}, own: address{s.here.DatabaseHost, s.here.DatabasePort}, contained: s.here.Contained}
+	rows, err := s.db.Query(ctx, `SELECT kind, COALESCE(schedule_id::text, ''), thing, facts FROM source_clues`)
+	if err != nil {
+		return nil, fmt.Errorf("reading clues: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, thing string
+		var seen sighting
+		var facts []byte
+		if err := rows.Scan(&kind, &seen.schedule, &thing, &facts); err != nil {
+			return nil, fmt.Errorf("reading a clue: %w", err)
+		}
+		if kind == "ignored" {
+			in.ignored[thing] = true
+			continue
+		}
+		if err := json.Unmarshal(facts, &seen.container); err != nil {
+			return nil, fmt.Errorf("decoding a clue: %w", err)
+		}
+		in.seen = append(in.seen, seen)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading clues: %w", err)
+	}
+	if len(in.seen) == 0 {
+		return []Suggestion{}, nil
+	}
+	if in.pipelines, err = s.pipelines(ctx); err != nil {
+		return nil, err
+	}
+	return s.known.suggestions(in), nil
+}
+
+// recentRuns is how long a pipeline that Marmot does not run itself counts as connected after its last good run.
+const recentRuns = "30 days"
+
+// pipelines returns every source that is connected: the pipelines Marmot runs, and those that people run with the CLI. Secrets in their settings are encrypted in the first and masked in the second.
+func (s *Service) pipelines(ctx context.Context) ([]pipeline, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT id::text, plugin_id, config FROM ingestion_schedules
+		UNION ALL
+		SELECT '', source_name, config FROM (
+			SELECT DISTINCT ON (pipeline_name, source_name, owner) source_name, config
+			FROM runs
+			WHERE status = 'completed' AND owner NOT LIKE 'schedule:%' AND completed_at > NOW() - $1::interval
+			ORDER BY pipeline_name, source_name, owner, completed_at DESC
+		) cli`, recentRuns)
+	if err != nil {
+		return nil, fmt.Errorf("reading pipelines: %w", err)
+	}
+	defer rows.Close()
+	var out []pipeline
+	for rows.Next() {
+		var p pipeline
+		var config []byte
+		if err := rows.Scan(&p.schedule, &p.plugin, &config); err != nil {
+			return nil, fmt.Errorf("reading a pipeline: %w", err)
+		}
+		if len(config) > 0 {
+			if err := json.Unmarshal(config, &p.config); err != nil {
+				return nil, fmt.Errorf("decoding a pipeline's settings: %w", err)
+			}
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading pipelines: %w", err)
+	}
+	return out, nil
+}
+
+// Ignore stops offering a suggestion for good, for everyone. Only what is offered can be ignored.
+func (s *Service) Ignore(ctx context.Context, id, by string) error {
+	offered, err := s.List(ctx)
+	if err != nil {
+		return err
+	}
+	at := slices.IndexFunc(offered, func(o Suggestion) bool { return o.ID == id })
+	if at < 0 {
+		return ErrNotFound
+	}
+	seen := offered[at].Seen
+	facts, err := json.Marshal(map[string]string{"by": by})
+	if err != nil {
+		return fmt.Errorf("encoding who ignored it: %w", err)
+	}
+	thing := container{Name: seen.Name, Host: seen.Host}.thing()
+	if _, err := s.db.Exec(ctx, `INSERT INTO source_clues (kind, thing, facts) VALUES ('ignored', $1, $2) ON CONFLICT DO NOTHING`, thing, facts); err != nil {
+		return fmt.Errorf("ignoring a suggestion: %w", err)
+	}
+	return nil
+}

@@ -56,6 +56,7 @@ import (
 	searchAPI "github.com/marmotdata/marmot/internal/api/v1/search"
 	serviceaccountsAPI "github.com/marmotdata/marmot/internal/api/v1/serviceaccounts"
 	subscriptionsAPI "github.com/marmotdata/marmot/internal/api/v1/subscriptions"
+	suggestionsAPI "github.com/marmotdata/marmot/internal/api/v1/suggestions"
 	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 	"github.com/marmotdata/marmot/internal/api/v1/teams"
 	"github.com/marmotdata/marmot/internal/api/v1/ui"
@@ -92,6 +93,8 @@ import (
 	serviceaccountService "github.com/marmotdata/marmot/internal/core/serviceaccount"
 	settingsService "github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/subscription"
+	"github.com/marmotdata/marmot/internal/core/suggest"
+	"github.com/marmotdata/marmot/internal/core/sysinfo"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	teamService "github.com/marmotdata/marmot/internal/core/team"
 	userService "github.com/marmotdata/marmot/internal/core/user"
@@ -803,9 +806,18 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		agentDeps.Search = syncSvc
 	}
 	server.agents = newAgents(config, agentDeps, server.actions, localRunner.runner, serveHub)
-	if server.agents != nil {
-		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc, runsSvc, scheduleSvc)
+	coreManifest, err := install.CoreManifest()
+	if err != nil {
+		log.Fatal().Err(err).Msg("Failed to read the core plugins")
 	}
+	suggestSvc := suggest.NewService(db, coreManifest, suggest.Here{DatabaseHost: config.Database.Host, DatabasePort: config.Database.Port, Contained: sysinfo.InContainer()})
+	finished := runEnds{suggestSvc}
+	if server.agents != nil {
+		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc)
+		finished = append(finished, server.agents)
+	}
+	runsSvc.SetFinishObserver(finished)
+	scheduleSvc.SetFinishObserver(finished)
 	server.chat = newChat(config, chatDeps{
 		DB: db, Encryptor: scheduleEncryptor, Settings: settingsStore, Users: userSvc, Teams: teamSvc, Inbox: notificationSvc, Tokens: authSvc, Audience: audience,
 		Assistant: server.assistant, Changes: server.actions.service, Agents: server.agents, Platforms: out.platforms,
@@ -895,6 +907,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
+		suggestionsAPI.NewHandler(suggestSvc, userSvc, authSvc, config),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 		modelsHandler,
