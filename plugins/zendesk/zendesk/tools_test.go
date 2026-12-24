@@ -360,3 +360,26 @@ func TestLocalePattern(t *testing.T) {
 		assert.Equal(t, ok, localePattern(l), l)
 	}
 }
+
+// Without a locale the draft is the one in the article's own language. That language is not among the parameters, so the state after the change says which one it is.
+func TestReviewUpdateDraftNamesTheLanguageItWrites(t *testing.T) {
+	const article, body = "/api/v2/help_center/articles/4001", "<p>Wait 30 minutes.</p>"
+	f := newFake(t)
+	s, ctx := f.source(), context.Background()
+	after := map[string]string{}
+	for _, locale := range []string{"en-us", "fr"} {
+		f.override(route{Method: http.MethodGet, Path: article, Body: map[string]any{"article": map[string]any{"id": 4001, "section_id": 21, "title": "Locked accounts", "locale": locale, "source_locale": locale, "draft": true, "updated_at": "2026-12-20T09:50:00Z"}}})
+		f.override(route{Method: http.MethodGet, Path: article + "/translations/" + locale, Body: map[string]any{"translation": map[string]any{"title": "Locked accounts", "body": "<p>" + locale + "</p>", "locale": locale, "draft": true, "updated_at": "2026-12-20T09:50:00Z"}}})
+		f.override(route{Method: http.MethodPut, Path: article + "/translations/" + locale, Body: map[string]any{"translation": map[string]any{"title": "Locked accounts", "updated_at": "2026-12-20T09:55:00Z"}}})
+		req := request(toolUpdateDraft, map[string]any{"article_id": "4001", "title": "Locked accounts", "body": body})
+		plan, err := s.PlanTool(ctx, toolConfig(f, nil), req)
+		require.NoError(t, err)
+		req.Precondition = plan.Precondition
+		_, err = s.ExecuteTool(ctx, toolConfig(f, nil), req)
+		require.NoError(t, err)
+		require.Len(t, f.calls(http.MethodPut, article+"/translations/"+locale), 1, "the %s draft is the one replaced", locale)
+		after[locale] = string(plan.After)
+		t.Logf("%s: %s: after %s", locale, plan.Summary, plan.After)
+	}
+	assert.NotEqual(t, after["en-us"], after["fr"], "two drafts, and the state after the change is the same")
+}

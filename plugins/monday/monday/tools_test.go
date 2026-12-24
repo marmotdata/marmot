@@ -121,3 +121,20 @@ func TestAddUpdate(t *testing.T) {
 	assert.Nil(t, res.Undo, "an update cannot be taken back")
 	assert.Equal(t, "Root cause: &lt;b&gt;late&lt;/b&gt; file<br>Rerun done.<br><br>[Posted by Marmot, task_run:run-1]", f.last("MarmotAddUpdate").Vars["body"])
 }
+
+// Without a group the item goes to the top one. Which that is is not among the parameters, so the state after the change says it.
+func TestReviewCreateItemNamesTheGroupItGoesTo(t *testing.T) {
+	f := newFake(t)
+	s, ctx := f.source(), context.Background()
+	r := req(toolCreateItem, map[string]any{"board_id": "2001", "name": "Backfill orders"}, "")
+	first, err := s.PlanTool(ctx, toolsConfig, r)
+	require.NoError(t, err)
+	b := f.board("2001")
+	b["groups"] = append([]any{map[string]any{"id": "triage", "title": "Triage", "position": "10", "archived": false, "deleted": false}}, b["groups"].([]any)...)
+	second, err := s.PlanTool(ctx, toolsConfig, r)
+	require.NoError(t, err)
+	require.NotEqual(t, first.Precondition, second.Precondition, "the board has another top group")
+	t.Logf("first: %s: after %s", first.Summary, first.After)
+	t.Logf("second: %s: after %s", second.Summary, second.After)
+	assert.NotEqual(t, string(first.After), string(second.After), "two groups, and the state after the change is the same")
+}
