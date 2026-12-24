@@ -797,7 +797,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	server.knowledgeUpkeep = knowledgeService.NewUpkeep(knowledgeSvc, db)
 	assetSvc.AddChangeObserver(server.knowledgeUpkeep)
 	server.knowledgeUpkeep.Start(context.Background())
-	server.sample = newSample(config, db, assetSvc, docsSvc, glossarySvc, knowledgeSvc, lineageSvc, runsSvc, scheduleSvc, teamSvc, scheduleEncryptor, pluginVersions)
+	server.sample = newSample(config, db, assetSvc, docsSvc, glossarySvc, knowledgeSvc, lineageSvc, scheduleSvc, teamSvc, scheduleEncryptor, pluginVersions)
 	agentDeps := tasks.Deps{
 		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,
 		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,

@@ -22,7 +22,7 @@ import (
 )
 
 // newSample returns nil where the sample is switched off, which is everywhere but in the quick start.
-func newSample(cfg *config.Config, db *pgxpool.Pool, assets asset.Service, pages *docs.Service, terms glossary.Service, entries knowledge.Service, edges lineage.Service, ran runs.Service, pipelines *runs.ScheduleService, teams *team.Service, secrets *crypto.Encryptor, plugins *updates.Manager) *sample.Sample {
+func newSample(cfg *config.Config, db *pgxpool.Pool, assets asset.Service, pages *docs.Service, terms glossary.Service, entries knowledge.Service, edges lineage.Service, pipelines *runs.ScheduleService, teams *team.Service, secrets *crypto.Encryptor, plugins *updates.Manager) *sample.Sample {
 	if !cfg.Sample.Enabled {
 		return nil
 	}
@@ -34,7 +34,7 @@ func newSample(cfg *config.Config, db *pgxpool.Pool, assets asset.Service, pages
 	}
 	deps := sample.Deps{
 		DB: db, Server: sample.Server{Host: cfg.Sample.Host, Port: cfg.Sample.Port, User: cfg.Sample.User, Password: password},
-		Assets: assets, Details: assetdetail.NewStore(db), Docs: pages, Glossary: terms, Knowledge: entries, Lineage: edges, Runs: ran, Pipelines: pipelines, Teams: teams,
+		Assets: assets, Details: assetdetail.NewStore(db), Docs: pages, Glossary: terms, Knowledge: entries, Lineage: edges, Pipelines: pipelines, Teams: teams,
 		Encryptor: secrets, Ready: plugin.GetLoadState().Done(),
 	}
 	if plugins != nil {

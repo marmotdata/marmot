@@ -82,63 +82,48 @@ func (s *Sample) findLast(ctx context.Context, r *record) error {
 	return nil
 }
 
-// gather notes what the pipeline has run under and what it has written since the load, before any of it goes. Of a pipeline that someone has since pointed at a server of their own it only takes the run that loaded the sample: the rest is theirs, and stays with what it found there.
+// gather notes what the pipeline has run under and what it has written since the load, before any of it goes. All of that carries the pipeline's id, which a name does not replace: someone else's pipeline may have taken one that this one had. Of a pipeline that someone has since pointed at a server of their own it only takes the run that loaded the sample: the rest is theirs, and stays with what it found there.
 func (s *Sample) gather(ctx context.Context, r *record) error {
-	theirs := false
 	if r.Pipeline != "" {
 		p, err := s.Pipelines.GetSchedule(ctx, r.Pipeline)
 		switch {
 		case errors.Is(err, runs.ErrScheduleNotFound):
-			r.Pipeline = ""
+			// An earlier try took it away, and noted what it had.
 		case err != nil:
 			return err
-		default:
-			host, _ := p.Config["host"].(string)
-			theirs = host != r.Host
-			if theirs {
-				r.Pipeline = ""
-				if err := s.dropFirstRun(ctx, r.Job); err != nil {
-					return err
-				}
-				break
+		case p.Config["host"] != r.Host:
+			r.Pipeline = ""
+			if err := s.dropFirstRun(ctx, r.Job); err != nil {
+				return err
 			}
+		default:
 			if err := s.stopRuns(ctx, p.ID); err != nil {
 				return err
 			}
-			r.Names = append(r.Names, p.Name)
-		}
-	}
-	if !theirs {
-		r.Names = append(r.Names, Source)
-		var names, ids []string
-		var ran []string
-		if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(plugin_run_id::text), '{}') FROM ingestion_job_runs WHERE schedule_id::text = $1 AND plugin_run_id IS NOT NULL", r.Pipeline).Scan(&ran); err != nil {
-			return err
-		}
-		r.Runs = append(r.Runs, ran...)
-		// A run that was named otherwise, and a query, still know which pipeline they were of.
-		if err := s.DB.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM (SELECT u.pipeline_name AS n FROM runs u JOIN ingestion_job_runs j ON j.plugin_run_id = u.id WHERE j.schedule_id::text = $1
-			UNION SELECT source_name FROM data_queries WHERE source_id::text = $1) names WHERE n <> ''`, r.Pipeline).Scan(&names); err != nil {
-			return err
-		}
-		r.Names = append(r.Names, names...)
-		slices.Sort(r.Names)
-		var err error
-		if r.Names, err = s.onlyOurs(ctx, s.DB, r, slices.Compact(r.Names)); err != nil {
-			return err
-		}
-		for _, name := range r.Names {
-			ids, err := s.Assets.AssetIDsByWriter(ctx, "run:"+name+"/*")
-			if err != nil {
+			if err := s.DB.QueryRow(ctx, `SELECT coalesce(array_agg(DISTINCT n), '{}') FROM (SELECT pipeline_name AS n FROM runs WHERE owner = 'schedule:' || $1 UNION SELECT source_name FROM data_queries WHERE source_id::text = $1 UNION SELECT $2) names WHERE n <> ''`, r.Pipeline, p.Name).Scan(&r.Names); err != nil {
 				return err
 			}
-			r.Assets = append(r.Assets, ids...)
+			if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(id::text), '{}') FROM runs WHERE owner = 'schedule:' || $1", r.Pipeline).Scan(&r.Runs); err != nil {
+				return err
+			}
 		}
-		// An asset is made just before its writer is noted, so one that was made last may have none.
-		if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(id::text), '{}') FROM assets a WHERE created_at >= $1 AND NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = a.id) AND (starts_with(mrn, 'mrn://asset/table/postgresql/' || $2 || '.') OR starts_with(mrn, 'mrn://asset/view/postgresql/' || $2 || '.') OR mrn = 'mrn://asset/database/postgresql/' || $2)", r.LoadedAt.Add(-time.Minute), s.Server.database()).Scan(&ids); err != nil {
+	}
+	if r.Pipeline != "" {
+		found, shared, err := s.found(ctx, r)
+		if err != nil {
 			return err
 		}
-		r.Assets = append(r.Assets, ids...)
+		for _, x := range shared {
+			if _, err := s.Assets.Withdraw(ctx, x.asset, x.writer); err != nil {
+				return err
+			}
+		}
+		// An asset is made just before its writer is noted, so one that was made last may have none.
+		var last []string
+		if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(id::text), '{}') FROM assets a WHERE created_at >= $1 AND NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = a.id) AND (starts_with(mrn, 'mrn://asset/table/postgresql/' || $2 || '.') OR starts_with(mrn, 'mrn://asset/view/postgresql/' || $2 || '.') OR mrn = 'mrn://asset/database/postgresql/' || $2)", r.LoadedAt.Add(-time.Minute), s.Server.database()).Scan(&last); err != nil {
+			return err
+		}
+		r.Assets = slices.Concat(r.Assets, found, last)
 		slices.Sort(r.Assets)
 		r.Assets = slices.Compact(r.Assets)
 	}
@@ -150,12 +135,34 @@ func (s *Sample) gather(ctx context.Context, r *record) error {
 	return s.write(ctx, r)
 }
 
-// onlyOurs leaves out of names what a pipeline of someone else's has or ran under. They may well take a name that the sample's pipeline once had.
-func (s *Sample) onlyOurs(ctx context.Context, db rower, r *record, names []string) ([]string, error) {
-	var ours []string
-	err := db.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM unnest($1::text[]) n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules p WHERE p.name = n AND p.id::text <> $3)
-		AND (n = $2 OR NOT EXISTS (SELECT 1 FROM runs u WHERE u.pipeline_name = n AND u.source_name <> 'destroy' AND u.id::text <> ALL($4)))`, names, Source, r.Pipeline, append([]string{}, r.Runs...)).Scan(&ours)
-	return ours, err
+type written struct{ asset, writer string }
+
+// found lists the assets that the sample's pipeline has written since the load. Shared are those that someone else wrote down first or that another tool finds too: they stay, without what this pipeline said of them.
+func (s *Sample) found(ctx context.Context, r *record) (only []string, shared []written, err error) {
+	rows, err := s.DB.Query(ctx, `SELECT c.asset_id, c.writer, EXISTS (SELECT 1 FROM asset_contributions o WHERE o.asset_id = c.asset_id AND right(o.writer, length(w)) <> w
+			AND (o.writer LIKE 'run:%' OR o.writer LIKE 'api:%' OR o.writer = 'openlineage' OR o.first_seen_at < c.first_seen_at))
+		FROM asset_contributions c, (SELECT '#schedule:' || $1 AS w) ours WHERE right(c.writer, length(w)) = w AND c.asset_id <> ALL($2)`, r.Pipeline, append([]string{}, r.Assets...))
+	if err != nil {
+		return nil, nil, err
+	}
+	var x written
+	var others bool
+	_, err = pgx.ForEachRow(rows, []any{&x.asset, &x.writer, &others}, func() error {
+		if others {
+			shared = append(shared, x)
+		} else {
+			only = append(only, x.asset)
+		}
+		return nil
+	})
+	return only, shared, err
+}
+
+// free leaves out of names what a pipeline of someone else's has or ran under.
+func free(ctx context.Context, db rower, r *record) (names []string, err error) {
+	err = db.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM unnest($1::text[]) n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE name = n AND id::text <> $2)
+		AND NOT EXISTS (SELECT 1 FROM runs WHERE pipeline_name = n AND owner <> 'schedule:' || $2)`, r.Names, r.Pipeline).Scan(&names)
+	return names, err
 }
 
 // stopRuns stops the pipeline's runs, and ends those whose Marmot was stopped while they wrote.
@@ -180,12 +187,10 @@ func (s *Sample) dropPipeline(ctx context.Context, r *record) error {
 	if r.Pipeline == "" {
 		return nil
 	}
-	for _, name := range r.Names {
-		if _, err := s.Runs.DestroyPipeline(ctx, name); err != nil {
-			return err
-		}
+	if err := s.Pipelines.DeleteSchedule(ctx, r.Pipeline); err != nil && !errors.Is(err, runs.ErrScheduleNotFound) {
+		return err
 	}
-	return s.Pipelines.DeleteSchedule(ctx, r.Pipeline)
+	return nil
 }
 
 // dropTeam removes one of the sample's teams, unless someone has set it up as their own: its webhooks, chat channels and sign-in groups would go with it.
@@ -207,7 +212,7 @@ func (s *Sample) dropTeam(ctx context.Context, id string) error {
 func (s *Sample) sweep(ctx context.Context, r *record) error {
 	things := r.things()
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		names, err := s.onlyOurs(ctx, tx, r, r.Names)
+		names, err := free(ctx, tx, r)
 		if err != nil {
 			return err
 		}
@@ -221,7 +226,6 @@ func (s *Sample) sweep(ctx context.Context, r *record) error {
 				arg any
 			}{
 				{"DELETE FROM runs WHERE id::text = ANY($1)", r.Runs},
-				{"DELETE FROM runs WHERE pipeline_name = ANY($1)", names},
 				{"DELETE FROM documentation WHERE mrn = ANY($1)", mrns},
 				{"DELETE FROM doc_pages WHERE entity_type = 'asset' AND entity_id = ANY($1)", mrns},
 				{"DELETE FROM lineage_events WHERE event_data ->> 'source' = ANY($1) OR event_data ->> 'target' = ANY($1)", mrns},
@@ -231,7 +235,7 @@ func (s *Sample) sweep(ctx context.Context, r *record) error {
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM data_queries WHERE (source_name = ANY($1) OR referenced_mrns && $2) AND ($3::timestamptz IS NULL OR started_at <= $3)", names, mrns, r.RemovedAt); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM data_queries WHERE source_id::text = $4 OR ((source_name = ANY($1) OR referenced_mrns && $2) AND ($3::timestamptz IS NULL OR started_at <= $3))", names, mrns, r.RemovedAt, r.Pipeline); err != nil {
 			return err
 		}
 		for _, q := range []struct {
@@ -244,6 +248,7 @@ func (s *Sample) sweep(ctx context.Context, r *record) error {
 			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_id' = ANY($1)", things},
 			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_mrn' = ANY($1)", mrns},
 			{"DELETE FROM notifications WHERE data ->> 'asset_mrn' = ANY($1)", mrns},
+			{"DELETE FROM notifications WHERE data ->> 'run_id' = ANY($1)", r.Runs},
 			{"DELETE FROM notifications WHERE data ->> 'pipeline_name' = ANY($1)", names},
 			{"DELETE FROM notifications WHERE data ->> 'team_id' = ANY($1) AND NOT EXISTS (SELECT 1 FROM teams WHERE id::text = data ->> 'team_id')", things},
 			{"DELETE FROM recent_views WHERE item_id = ANY($1)", things},

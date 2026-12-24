@@ -86,7 +86,7 @@ func marmot(t *testing.T) (*Sample, *reader) {
 
 	return New(Deps{
 		DB: db, Server: server, Assets: assets, Details: assetdetail.NewStore(db), Docs: docs.NewService(docs.NewPostgresRepository(db)), Glossary: terms,
-		Knowledge: knowledge.NewService(knowledge.NewPostgresRepository(db)), Lineage: edges, Runs: ran, Pipelines: pipelines, Teams: team.NewService(team.NewPostgresRepository(db)),
+		Knowledge: knowledge.NewService(knowledge.NewPostgresRepository(db)), Lineage: edges, Pipelines: pipelines, Teams: team.NewService(team.NewPostgresRepository(db)),
 		Encryptor: secrets, Ready: state.Done(),
 	}), postgres
 }

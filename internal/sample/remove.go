@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,7 +48,7 @@ func (s *Sample) Remove(ctx context.Context, by string) error {
 			return errors.Join(err, s.write(keep, r))
 		}
 		now := time.Now().UTC()
-		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Host: r.Host, Assets: r.Assets, Terms: r.Terms, Teams: r.Teams, Names: r.Names, MRNs: r.MRNs, Runs: r.Runs, Gone: r.Gone}
+		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Host: r.Host, Assets: r.Assets, Terms: r.Terms, Teams: r.Teams, Names: r.Names, MRNs: r.MRNs, Runs: r.Runs, Pipeline: r.Pipeline, Gone: r.Gone}
 		if err := s.write(ctx, gone); err != nil {
 			return err
 		}
@@ -90,6 +91,14 @@ func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
 	if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(n), '{}') FROM (SELECT $1::text AS n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE name = $1::text AND config ->> 'host' IS DISTINCT FROM $3) UNION SELECT name FROM ingestion_schedules WHERE id::text = $2 AND config ->> 'host' = $3) names", Source, r.Pipeline, r.Host).Scan(&names); err != nil {
 		return nil, err
 	}
+	assets := r.Assets
+	if len(names) > 0 {
+		found, _, err := s.found(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		assets = slices.Concat(assets, found)
+	}
 	rows, err := s.DB.Query(ctx, `
 		WITH ours AS (SELECT id, mrn, coalesce(name, mrn) AS name, user_description FROM assets WHERE id::text = ANY($1))
 		SELECT kind, name, stays FROM (
@@ -117,7 +126,7 @@ func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
 			UNION SELECT 'note', n.title, false FROM doc_pages n WHERE n.updated_at > $6 AND n.entity_type = 'asset' AND n.entity_id IN (SELECT mrn FROM ours)
 			UNION SELECT 'team', t.name, false FROM teams t WHERE t.id::text = ANY($3) AND t.updated_at > $6 AND NOT EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = t.id) AND NOT EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = t.id) AND NOT EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = t.id)
 			UNION SELECT 'team', t.name, true FROM teams t WHERE t.id::text = ANY($3) AND (EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = t.id))
-		) ties ORDER BY stays, kind, name LIMIT $5`, r.Assets, r.Terms, r.Teams, r.Pipeline, maxTies, r.Finished, names)
+		) ties ORDER BY stays, kind, name LIMIT $5`, assets, r.Terms, r.Teams, r.Pipeline, maxTies, r.Finished, names)
 	if err != nil {
 		return nil, fmt.Errorf("listing what leans on the sample: %w", err)
 	}

@@ -63,7 +63,6 @@ type Deps struct {
 	Glossary  glossary.Service
 	Knowledge knowledge.Service
 	Lineage   lineage.Service
-	Runs      runs.Service
 	Pipelines *runs.ScheduleService
 	Teams     *team.Service
 	Encryptor *crypto.Encryptor
@@ -109,7 +108,7 @@ type record struct {
 	// Names and MRNs are what the pipeline ran under and what the assets were called, kept from the moment a removal begins until its last look, because the history left behind is only found by them.
 	Names []string `json:"names,omitempty"`
 	MRNs  []string `json:"mrns,omitempty"`
-	// Runs are the pipeline's own runs, which tell a name it once had from the same name on a pipeline of someone else's.
+	// Runs are the pipeline's own runs, by which the notices about them are found.
 	Runs []string `json:"runs,omitempty"`
 	// Gone are the ids of a sample that was removed so shortly before this one was loaded that something may still name them.
 	Gone []string `json:"gone,omitempty"`
