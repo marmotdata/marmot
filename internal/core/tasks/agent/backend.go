@@ -73,6 +73,8 @@ type AssetDetail struct {
 	// Key says what one row of a table is, in words.
 	Key     string        `json:"key,omitempty"`
 	Columns []AssetColumn `json:"columns,omitempty"`
+	// Joins are what its columns refer to by Marmot's own count, in words, where nobody declared it.
+	Joins []string `json:"joins_found,omitempty"`
 	// MoreColumns is how many columns are not shown.
 	MoreColumns int               `json:"columns_not_shown,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`

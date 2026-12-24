@@ -173,8 +173,9 @@ func (s store) forget(ctx context.Context, assetID string, gone []fact) error {
 	return nil
 }
 
-// Terms reads the glossary terms of assets, by asset.
-type Terms interface {
+// Assets reads several assets at once, and their glossary terms by asset.
+type Assets interface {
+	GetByIDs(ctx context.Context, ids []string) ([]*asset.Asset, error)
 	GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]asset.AssetTerm, error)
 }
 
@@ -185,15 +186,15 @@ type Marks interface {
 
 // Reader gives what was measured of a table as long as it can be told: everyone who may view the table may see it, so what no longer fits the table is left out and deleted.
 type Reader struct {
-	store store
-	terms Terms
-	marks Marks
-	judge sensitivity.Classifier
-	now   func() time.Time
+	store  store
+	assets Assets
+	marks  Marks
+	judge  sensitivity.Classifier
+	now    func() time.Time
 }
 
-func NewReader(db *pgxpool.Pool, terms Terms, marks Marks, judge sensitivity.Classifier) *Reader {
-	return &Reader{store: store{db}, terms: terms, marks: marks, judge: judge, now: time.Now}
+func NewReader(db *pgxpool.Pool, assets Assets, marks Marks, judge sensitivity.Classifier) *Reader {
+	return &Reader{store: store{db}, assets: assets, marks: marks, judge: judge, now: time.Now}
 }
 
 // Of gives one measurement for each column that has any. A column that is gone, has another type, is marked or named as sensitive by now or was measured too long ago has none.
@@ -320,7 +321,7 @@ func (r *Reader) said(ctx context.Context, ids []string) (map[string][]asset.Ass
 	if len(ids) == 0 {
 		return nil, nil, nil
 	}
-	terms, err := r.terms.GetTermsOf(ctx, ids)
+	terms, err := r.assets.GetTermsOf(ctx, ids)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading the glossary terms of tables: %w", err)
 	}

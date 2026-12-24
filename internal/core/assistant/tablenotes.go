@@ -245,6 +245,8 @@ type noteAsset struct {
 	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations"`
 	// ColumnFacts are what Marmot counted in them.
 	ColumnFacts []tablefacts.Measured `json:"column_facts"`
+	// Joins are those Marmot found that nobody declared.
+	Joins []tablefacts.KnownJoin `json:"joins"`
 }
 
 // readNoteAsset reads an asset as the person, or nil when they may not read it.
@@ -275,7 +277,7 @@ func (a *noteAsset) facts(failed bool) tablefacts.Table {
 		t.References = nil
 		return t
 	}
-	return t.With(a.Schema, a.FieldAnnotations).WithMeasured(a.ColumnFacts)
+	return t.With(a.Schema, a.FieldAnnotations).WithMeasured(a.ColumnFacts).WithJoins(a.Joins)
 }
 
 // note is the table's part of the note: what people wrote of it, or else its description, its comment, and its columns' comments, those the statement names first, with each of facts on a line below. Empty when the catalogue says nothing of it.

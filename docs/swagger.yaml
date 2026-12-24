@@ -354,6 +354,129 @@ definitions:
           $ref: '#/definitions/TeamOwner'
         type: array
     type: object
+  AssetResponse:
+    properties:
+      attach_only:
+        description: AttachOnly marks a discovered asset that only adds to an asset
+          the catalog already holds and is never created; input only, like Terms.
+        type: boolean
+      column_count:
+        type: integer
+      column_facts:
+        description: ColumnFacts are what Marmot counted in the table's columns by
+          itself, each with when; absent for a source it does not check.
+        items:
+          $ref: '#/definitions/ColumnFact'
+        type: array
+      created_at:
+        type: string
+      created_by:
+        type: string
+      description:
+        type: string
+      enriched_external_links:
+        items:
+          $ref: '#/definitions/EnrichedExternalLink'
+        type: array
+      environments:
+        additionalProperties:
+          $ref: '#/definitions/Environment'
+        type: object
+      external_links:
+        items:
+          $ref: '#/definitions/AssetExternalLink'
+        type: array
+      field_annotations:
+        description: FieldAnnotations are the markers people set on schema fields,
+          merged by the UI onto the fields the schema describes.
+        items:
+          $ref: '#/definitions/FieldAnnotation'
+        type: array
+      has_run_history:
+        type: boolean
+      id:
+        type: string
+      is_stub:
+        type: boolean
+      joins:
+        description: Joins are what the table's columns refer to by Marmot's own count,
+          where nobody declared it; only those to tables the caller may view.
+        items:
+          $ref: '#/definitions/KnownJoin'
+        type: array
+      last_sync_at:
+        type: string
+      metadata:
+        additionalProperties: true
+        type: object
+      mrn:
+        type: string
+      mrn_parts:
+        allOf:
+        - $ref: '#/definitions/MRNParts'
+        description: MRNParts is the MRN split into kind, type, provider, zone and
+          name, so clients never split the string themselves.
+      name:
+        type: string
+      parent_mrn:
+        type: string
+      popularity:
+        description: Popularity is a level from 0 to 4 from the asset's views over
+          the last 30 days.
+        type: integer
+      previous_mrns:
+        description: PreviousMRNs carries the MRNs a plugin gave this asset before;
+          input only, like Terms.
+        items:
+          type: string
+        type: array
+      providers:
+        items:
+          type: string
+        type: array
+      query:
+        type: string
+      query_language:
+        type: string
+      row_count:
+        description: RowCount and ColumnCount give the asset's size for its header,
+          read from what its plugin recorded; absent when no plugin said.
+        type: integer
+      schema:
+        additionalProperties:
+          type: string
+        type: object
+      size_bytes:
+        description: SizeBytes is how much the asset holds as its plugin last measured
+          it; absent when none has lately.
+        type: integer
+      sources:
+        items:
+          $ref: '#/definitions/AssetSource'
+        type: array
+      stale:
+        description: Stale is true when the pipeline that refreshes the asset has
+          missed more than two runs' worth of time.
+        type: boolean
+      tags:
+        items:
+          type: string
+        type: array
+      terms:
+        description: |-
+          Terms carries glossary term names a discovery assigned to this
+          asset. It is input only: the links live in asset_terms, so reading
+          an asset back from the database never fills this in.
+        items:
+          type: string
+        type: array
+      type:
+        type: string
+      updated_at:
+        type: string
+      user_description:
+        type: string
+    type: object
   AssetRule:
     properties:
       created_at:
@@ -1634,6 +1757,33 @@ definitions:
         type: string
       transform:
         type: string
+    type: object
+  ColumnFact:
+    properties:
+      checked_at:
+        type: string
+      column:
+        type: string
+      empty:
+        type: integer
+      other_values:
+        type: integer
+      rows:
+        description: Rows is how many the table had, and Empty how many of them had
+          no value.
+        type: integer
+      source:
+        description: Source and Statement say what was run where.
+        type: string
+      statement:
+        type: string
+      values:
+        description: Values are those of a column that holds a few that many rows
+          share, the most frequent first, and OtherValues how many more it had, which
+          are not told since few rows have them or they read like text.
+        items:
+          $ref: '#/definitions/MeasuredValue'
+        type: array
     type: object
   CommunityAllowanceNeedsRequest:
     properties:
@@ -3506,6 +3656,21 @@ definitions:
       type:
         type: string
     type: object
+  EnrichedExternalLink:
+    properties:
+      icon:
+        type: string
+      name:
+        type: string
+      rule_id:
+        type: string
+      rule_name:
+        type: string
+      source:
+        type: string
+      url:
+        type: string
+    type: object
   Environment:
     properties:
       metadata:
@@ -4741,6 +4906,40 @@ definitions:
       to:
         type: string
     type: object
+  KnownJoin:
+    properties:
+      all:
+        description: All is set where every value was found in the other table, and
+          otherwise nearly every row's was. Seen is set where people's SQL has the
+          join too.
+        type: boolean
+      as_text:
+        description: AsText is set where the two are written differently, so that
+          they match as text without blanks, capitals and zeros in front.
+        type: boolean
+      checked_at:
+        type: string
+      columns:
+        items:
+          type: string
+        type: array
+      seen:
+        type: boolean
+      source:
+        type: string
+      to:
+        description: Table is To with its schema, as SQL names it.
+        type: string
+      to_columns:
+        items:
+          type: string
+        type: array
+      to_mrn:
+        type: string
+      why:
+        description: Why says in a few words what it rests on.
+        type: string
+    type: object
   LessSafeSetting:
     properties:
       reason:
@@ -5047,6 +5246,16 @@ definitions:
       type:
         type: string
       zone:
+        type: string
+    type: object
+  MeasuredValue:
+    properties:
+      number:
+        description: Number is set when a statement writes the value without quotes.
+        type: boolean
+      rows:
+        type: integer
+      value:
         type: string
     type: object
   MergeAssetRequest:
@@ -13706,7 +13915,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/Asset'
+            $ref: '#/definitions/AssetResponse'
         "404":
           description: Not Found
           schema:
@@ -14252,7 +14461,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/Asset'
+            $ref: '#/definitions/AssetResponse'
         "400":
           description: Bad Request
           schema:
@@ -14300,7 +14509,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/Asset'
+            $ref: '#/definitions/AssetResponse'
         "404":
           description: Not Found
           schema:
@@ -14595,7 +14804,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/Asset'
+            $ref: '#/definitions/AssetResponse'
         "404":
           description: Not Found
           schema:
@@ -14631,7 +14840,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/Asset'
+            $ref: '#/definitions/AssetResponse'
         "404":
           description: Not Found
           schema:

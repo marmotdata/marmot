@@ -44,9 +44,8 @@ const (
 
 // Catalog reads the assets that are measured.
 type Catalog interface {
-	Terms
+	Assets
 	Get(ctx context.Context, id string) (*asset.Asset, error)
-	GetByIDs(ctx context.Context, ids []string) ([]*asset.Asset, error)
 }
 
 // Checker measures the tables of a source, those people query first, and then looks for joins between them, after a pipeline run that ended well, for the sources where that is switched on. One source is measured at a time on each server, and never by two servers at once.

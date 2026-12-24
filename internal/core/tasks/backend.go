@@ -185,7 +185,11 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if err != nil {
 		return nil, err
 	}
-	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithoutAddresses()
+	joins, err := g.svc.measured.Joins(ctx, a, views(id))
+	if err != nil {
+		return nil, err
+	}
+	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithoutAddresses()
 	if len(facts.Words) > 0 || len(facts.Declared) > 0 {
 		terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
 		if err != nil {
@@ -194,6 +198,9 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
 	}
 	detail.Key = facts.KeyLine()
+	for _, l := range facts.JoinLines() {
+		detail.Joins = append(detail.Joins, sensitivity.NoAddress(l))
+	}
 	pointsTo, _ := asset.ColumnReferences(a.Metadata)
 	columns := asset.Columns(a.Schema)
 	if n := len(columns) - maxAssetColumns; n > 0 {
@@ -345,13 +352,35 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 		if err != nil {
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read what was measured of a table to say it beside a query's result")
 		}
-		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithoutAddresses()
+		joins, err := g.svc.measured.Joins(ctx, a, views(id))
+		if err != nil {
+			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read the joins found from a table to say them beside a query's result")
+		}
+		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithoutAddresses()
 		facts, from = facts.Told(statement, c.MRN, from, func(o sensitivity.Origin) sensitivity.Held { return g.svc.sensitive.Classify(ctx, o) })
 		for _, l := range facts.Lines(statement, tablefacts.Room) {
 			out = append(out, sensitivity.NoAddress(tableName(c)+": "+l))
 		}
 	}
 	return out, from
+}
+
+// views asks which assets the principal may view.
+func views(id Identity) tablefacts.Sees {
+	if id.SeesEveryAsset("view") {
+		return tablefacts.SeesAll(true)
+	}
+	return func(ctx context.Context, mrns []string) (map[string]bool, error) {
+		out := map[string]bool{}
+		for _, m := range mrns {
+			ok, err := id.SeesAsset(ctx, "view", m)
+			if err != nil {
+				return nil, err
+			}
+			out[m] = ok
+		}
+		return out, nil
+	}
 }
 
 // tableName is a table with its database and schema, since a query may read two of one name.

@@ -21,7 +21,7 @@ type Value struct {
 	// Number is set when a statement writes the value without quotes.
 	Number bool  `json:"number,omitempty"`
 	Rows   int64 `json:"rows"`
-}
+} // @name MeasuredValue
 
 // Measured is what Marmot counted in one column of a table, by statements it wrote itself.
 type Measured struct {
@@ -36,7 +36,7 @@ type Measured struct {
 	// Source and Statement say what was run where.
 	Source    string `json:"source"`
 	Statement string `json:"statement"`
-}
+} // @name ColumnFact
 
 // share is a part of a whole in words that never round a few to none or most to all.
 func share(part, whole int64) string {
@@ -115,9 +115,10 @@ func (t Table) WithMeasured(measured []Measured) Table {
 	return t
 }
 
-// MeasuredIn is the table with only what was measured in one source, which is what a query of that source may be told: another may hold a copy with other values.
+// MeasuredIn is the table with only what was measured and found in one source, which is what a query of that source may be told: another may hold a copy with other values.
 func (t Table) MeasuredIn(source string) Table {
 	t.Measured = slices.DeleteFunc(slices.Clone(t.Measured), func(m Measured) bool { return m.Source != source })
+	t.Joins = slices.DeleteFunc(slices.Clone(t.Joins), func(j KnownJoin) bool { return j.Source != source })
 	return t
 }
 

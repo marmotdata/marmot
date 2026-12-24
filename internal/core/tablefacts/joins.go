@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 
@@ -102,6 +102,14 @@ func (r joinRow) path() string {
 // key is what a row is about.
 func (r joinRow) key() string { return r.assetID + " " + r.path() }
 
+// fact is the join that can be told, if there is one.
+func (r joinRow) fact() *joinFact {
+	if i := slices.IndexFunc(r.joins, func(j joinFact) bool { return j.Standing == joinfinder.Fact }); i >= 0 {
+		return &r.joins[i]
+	}
+	return nil
+}
+
 // maxJoinPath is what fits the index of what is kept.
 const maxJoinPath = 1000
 
@@ -137,7 +145,7 @@ func (ts tables) load(ctx context.Context, ids []string) error {
 		}
 	}
 	for some := range slices.Chunk(missing, asset.MaxBatchIDs) {
-		list, err := ts.catalog.GetByIDs(ctx, some)
+		list, err := ts.reader.assets.GetByIDs(ctx, some)
 		if err != nil {
 			return fmt.Errorf("reading the tables of joins: %w", err)
 		}
@@ -231,36 +239,53 @@ func (ts tables) allHold(ctx context.Context, r joinRow) (bool, error) {
 }
 
 // JoinReader gives the joins between tables that Marmot found.
-type JoinReader struct {
-	reader  *Reader
-	catalog Catalog
+type JoinReader struct{ reader *Reader }
+
+// Sees tells which assets someone may view, by MRN.
+type Sees func(ctx context.Context, mrns []string) (map[string]bool, error)
+
+// SeesAll is Sees for someone who may view every asset or none.
+func SeesAll(ok bool) Sees {
+	return func(_ context.Context, mrns []string) (map[string]bool, error) {
+		out := map[string]bool{}
+		for _, m := range mrns {
+			out[m] = ok
+		}
+		return out, nil
+	}
 }
 
-// NewJoinReader returns a JoinReader over what is kept in db.
-func NewJoinReader(db *pgxpool.Pool, catalog Catalog, marks Marks) JoinReader {
-	return JoinReader{NewReader(db, catalog, marks, nil), catalog}
+// Joins is JoinReader.Of over what the reader reads. A nil reader gives none, as with data queries off.
+func (r *Reader) Joins(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJoin, error) {
+	if r == nil {
+		return nil, nil
+	}
+	return JoinReader{r}.Of(ctx, a, sees)
 }
 
 // KnownJoin is a join nobody declared that can be told.
 type KnownJoin struct {
-	Columns   []string
-	To        *asset.Asset
-	ToColumns []string
+	Columns []string     `json:"columns"`
+	To      *asset.Asset `json:"-"`
+	// Table is To with its schema, as SQL names it.
+	Table     string   `json:"to"`
+	ToMRN     string   `json:"to_mrn"`
+	ToColumns []string `json:"to_columns"`
 	// AsText is set where the two are written differently, so that they match as text without blanks, capitals and zeros in front.
-	AsText bool
+	AsText bool `json:"as_text,omitempty"`
+	// All is set where every value was found in the other table, and otherwise nearly every row's was. Seen is set where people's SQL has the join too.
+	All  bool `json:"all,omitempty"`
+	Seen bool `json:"seen,omitempty"`
 	// Why says in a few words what it rests on.
-	Why       string
-	CheckedAt time.Time
-	Source    string
-}
+	Why       string    `json:"why"`
+	CheckedAt time.Time `json:"checked_at"`
+	Source    string    `json:"source"`
+} // @name KnownJoin
 
-// Of gives what the columns of a table refer to, as found by Marmot, to someone who may view both tables. sees reports whether they may view an asset, by its MRN. A place in people's SQL is named only to who may view that too. What no longer fits the tables is left out and deleted. A guess is not told, nor is a join of which either table is no longer in the source it was counted in or that source is not checked now.
-func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees func(ctx context.Context, mrn string) (bool, error)) ([]KnownJoin, error) {
+// Of gives what the columns of a table refer to, as found by Marmot, to someone who may view both tables. A place in people's SQL is named only to who may view that too. What no longer fits the tables is left out and deleted. A guess is not told, nor is a join of which either table is no longer in the source it was counted in or that source is not checked now. However many joins there are, it reads as often as for one.
+func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJoin, error) {
 	if a == nil || a.MRN == nil {
 		return nil, nil
-	}
-	if ok, err := sees(ctx, *a.MRN); err != nil || !ok {
-		return nil, err
 	}
 	rows, err := r.reader.store.joins(ctx, "asset_id", a.ID)
 	if err != nil || len(rows) == 0 {
@@ -268,27 +293,48 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees func(ctx contex
 	}
 	// Of two sources that hold the table the last to be counted is right, as in Reader.Of
 	newest := slices.MaxFunc(rows, func(a, b joinRow) int { return a.at.Compare(b.at) })
+	rows = slices.DeleteFunc(rows, func(row joinRow) bool { return row.source != newest.source || row.fact() == nil })
+	ids := []string{a.ID}
+	for _, row := range rows {
+		ids = append(ids, row.fact().To)
+		if w := row.fact().Witness; w != nil {
+			ids = append(ids, w.Asset)
+		}
+	}
 	ts := r.tables()
+	if err := ts.load(ctx, ids); err != nil {
+		return nil, err
+	}
+	mrns := []string{*a.MRN}
+	for _, t := range ts.read {
+		if t != nil && t.MRN != nil {
+			mrns = append(mrns, *t.MRN)
+		}
+	}
+	seen, err := sees(ctx, mrns)
+	if err != nil || !seen[*a.MRN] {
+		return nil, err
+	}
+	// Before anything else of the other tables is read, so that not even an error tells of one that may not be viewed
+	rows = slices.DeleteFunc(rows, func(row joinRow) bool {
+		to := ts.read[row.fact().To]
+		return to != nil && (to.MRN == nil || !seen[*to.MRN])
+	})
+	joined := []string{a.ID}
+	for _, row := range rows {
+		joined = append(joined, row.fact().To)
+	}
+	if err := ts.describe(ctx, joined...); err != nil {
+		return nil, err
+	}
+	checked, err := r.reader.store.checked(ctx, newest.source, joined)
+	if err != nil {
+		return nil, err
+	}
 	var out []KnownJoin
 	for _, row := range rows {
-		i := slices.IndexFunc(row.joins, func(j joinFact) bool { return j.Standing == joinfinder.Fact })
-		if i < 0 || row.source != newest.source {
-			continue
-		}
-		j := row.joins[i]
-		other, err := ts.get(ctx, j.To)
-		if err != nil {
-			return nil, err
-		}
-		// Asked before anything else of the other table is, so that not even an error tells of it
-		if other != nil && other.MRN != nil {
-			if ok, err := sees(ctx, *other.MRN); err != nil {
-				return nil, err
-			} else if !ok {
-				continue
-			}
-		}
-		holds, err := ts.holds(ctx, row, j)
+		j := row.fact()
+		holds, err := ts.holds(ctx, row, *j)
 		if err != nil {
 			return nil, err
 		}
@@ -298,45 +344,74 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees func(ctx contex
 			}
 			continue
 		}
-		to := other.Asset
-		if to.MRN == nil {
-			continue
-		}
-		if ok, err := r.reader.store.checked(ctx, row.source, a.ID, j.To); err != nil {
-			return nil, err
-		} else if !ok {
+		if !slices.Contains(checked, a.ID) || !slices.Contains(checked, j.To) {
 			continue
 		}
 		why := "the name fits and the values are there"
 		if j.Witness != nil {
-			if why, err = ts.said(ctx, *j.Witness, sees); err != nil {
-				return nil, err
-			}
-			if why == "" {
+			place := ts.read[j.Witness.Asset]
+			if place == nil {
+				// Without the place the join is a guess again
 				continue
 			}
+			why = "also joined this way in a query"
+			if place.MRN != nil && seen[*place.MRN] {
+				why = "also joined this way in " + j.Witness.Where
+			}
 		}
-		out = append(out, KnownJoin{Columns: row.columns, To: to, ToColumns: j.ToColumns, AsText: j.AsText, Why: why, CheckedAt: row.at, Source: row.source})
+		to := ts.read[j.To].Asset
+		out = append(out, KnownJoin{Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source})
 	}
 	return out, nil
 }
 
-// said is what a witness adds, or empty when its place is gone and the join a guess again.
-func (ts tables) said(ctx context.Context, w joinWitness, sees func(ctx context.Context, mrn string) (bool, error)) (string, error) {
-	place, err := ts.get(ctx, w.Asset)
-	if err != nil || place == nil {
-		return "", err
+// tableName is a table's name with its schema, where that is known.
+func tableName(a *asset.Asset) string {
+	name := a.MRN
+	if a.Name != nil {
+		name = a.Name
 	}
-	if place.MRN != nil {
-		ok, err := sees(ctx, *place.MRN)
-		if err != nil {
-			return "", err
-		}
-		if ok {
-			return "also joined this way in " + w.Where, nil
+	if schema, _ := a.Metadata["schema"].(string); schema != "" {
+		return schema + "." + *name
+	}
+	return *name
+}
+
+// line says a join in words that are the same for every one, with nothing a person wrote but the names of the tables and columns.
+func (j KnownJoin) line() string {
+	found := "nearly every row has its match"
+	if j.All {
+		found = "every value is found there"
+	}
+	if j.Seen {
+		found += " and people's SQL joins them too"
+	}
+	said := strings.TrimSuffix(referenceLine(asset.ForeignKey{Columns: j.Columns, ReferencedTable: j.Table, ReferencedColumns: j.ToColumns}), ".") +
+		" (not declared; counted on " + j.CheckedAt.UTC().Format("2 January 2006") + ": " + found + ")."
+	if j.AsText {
+		said += " They are written differently, so compare both as text, trimmed, in upper case and without leading zeros."
+	}
+	return said
+}
+
+// WithJoins is the table with the joins Marmot found, as Reader gives them.
+func (t Table) WithJoins(joins []KnownJoin) Table {
+	t.Joins = joins
+	return t
+}
+
+// maxJoins is how many joins a card lists, and maxJoinsBeside how many stand beside one query's result.
+const maxJoins, maxJoinsBeside = 10, 2
+
+// JoinLines are the joins Marmot found, one a line, for a card.
+func (t Table) JoinLines() []string {
+	var out []string
+	for _, j := range t.Joins {
+		if l := j.line(); utf8.RuneCountInString(l) <= maxKeyLine && len(out) < maxJoins {
+			out = append(out, l)
 		}
 	}
-	return "also joined this way in a query", nil
+	return out
 }
 
 // joinPlugins are those whose sources take the SQL that counts a join.
@@ -359,7 +434,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	if err != nil {
 		return err
 	}
-	ts := JoinReader{c.reader, c.catalog}.tables()
+	ts := JoinReader{c.reader}.tables()
 	var ids []string
 	for _, r := range rows {
 		ids = append(ids, r.assetID)
@@ -428,7 +503,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	settle(kept, found, ts.declared(found), seen)
 	last.settled, last.Tried, last.Broken = now, j.tried, j.broken
 	// What was marked or changed since the run began is not kept
-	fresh := JoinReader{c.reader, c.catalog}.tables()
+	fresh := JoinReader{c.reader}.tables()
 	ids = nil
 	for _, r := range kept {
 		ids = append(ids, r.assetID)
@@ -795,17 +870,15 @@ func (s store) joins(ctx context.Context, by, value string) ([]joinRow, error) {
 	})
 }
 
-// checked reports whether every one of some tables is in a source that is checked now.
-func (s store) checked(ctx context.Context, source string, ids ...string) (bool, error) {
-	var ok bool
-	err := s.db.QueryRow(ctx, `
-		SELECT NOT EXISTS (SELECT FROM unnest($1::text[]) t(asset_id) WHERE NOT EXISTS (
-			SELECT FROM asset_schedules link JOIN ingestion_schedules s ON s.id = link.schedule_id
-			WHERE link.asset_id = t.asset_id AND s.name = $2 AND s.name IN `+checkedSources("$3")+`))`, ids, source, dataquery.CheckedPlugins()).Scan(&ok)
+// checked are those of some tables that are in a source that is checked now.
+func (s store) checked(ctx context.Context, source string, ids []string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT DISTINCT link.asset_id FROM asset_schedules link JOIN ingestion_schedules s ON s.id = link.schedule_id
+		WHERE link.asset_id = ANY($1) AND s.name = $2 AND s.name IN `+checkedSources("$3"), ids, source, dataquery.CheckedPlugins())
 	if err != nil {
-		return false, fmt.Errorf("asking whether the source of a join is checked: %w", err)
+		return nil, fmt.Errorf("asking whether the source of a join is checked: %w", err)
 	}
-	return ok, nil
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func (s store) joinLook(ctx context.Context, source string) (joinLook, error) {

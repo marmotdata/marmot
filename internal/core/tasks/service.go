@@ -71,6 +71,7 @@ type QueryService interface {
 
 // Catalog is the part of the asset service a run uses.
 type Catalog interface {
+	GetByIDs(ctx context.Context, ids []string) ([]*asset.Asset, error)
 	Search(ctx context.Context, filter asset.SearchFilter, calculateCounts bool) ([]*asset.Asset, int, asset.AvailableFilters, error)
 	GetByMRN(ctx context.Context, mrn string) (*asset.Asset, error)
 	GetTerms(ctx context.Context, assetID string) ([]asset.AssetTerm, error)

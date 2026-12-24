@@ -39,6 +39,8 @@ type Table struct {
 	Words []Word
 	// Measured is what Marmot counted in its columns, which WithMeasured adds. Values among it are data as well.
 	Measured []Measured
+	// Joins are those to other tables that Marmot found and nobody declared, which WithJoins adds.
+	Joins []KnownJoin
 }
 
 // Of reads the facts of a table from what its plugins store. Nothing is guessed: a key or reference that names a column the table does not have is left out.
@@ -192,19 +194,27 @@ func (t Table) KeyLine() string {
 	return l
 }
 
-// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names, then what was measured of them. A line that does not fit is left out whole, since half a key is a wrong one.
+// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names, then the values their source declares, then the joins Marmot found and last what was measured. A line that does not fit is left out whole, since half a key is a wrong one.
 func (t Table) Lines(statement string, room int) []string {
 	words := strings.ToLower(statement)
-	var joined, named []string
-	for _, ref := range t.References {
-		target := ref.ReferencedTable[strings.LastIndex(ref.ReferencedTable, ".")+1:]
+	var joined, named, foundJoined, foundNamed []string
+	bearing := func(table string, columns []string, line string, joined, named *[]string) {
+		target := table[strings.LastIndex(table, ".")+1:]
 		switch {
 		case Names(words, strings.ToLower(target)):
-			joined = append(joined, referenceLine(ref))
-		case slices.ContainsFunc(ref.Columns, func(c string) bool { return Names(words, strings.ToLower(c)) }):
-			named = append(named, referenceLine(ref))
+			*joined = append(*joined, line)
+		case slices.ContainsFunc(columns, func(c string) bool { return Names(words, strings.ToLower(c)) }):
+			*named = append(*named, line)
 		}
 	}
+	for _, ref := range t.References {
+		bearing(ref.ReferencedTable, ref.Columns, referenceLine(ref), &joined, &named)
+	}
+	for _, j := range t.Joins {
+		bearing(j.Table, j.Columns, j.line(), &foundJoined, &foundNamed)
+	}
+	found := slices.Concat(foundJoined, foundNamed)
+	found = found[:min(len(found), maxJoinsBeside)]
 	var declared, measured, said []string
 	for _, d := range t.declaredIn(statement) {
 		declared = append(declared, d.line())
@@ -216,7 +226,7 @@ func (t Table) Lines(statement string, room int) []string {
 		said = append(said, w.line())
 	}
 	var out []string
-	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, declared, measured) {
+	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, declared, found, measured) {
 		if n := utf8.RuneCountInString(l); n > 0 && n <= room {
 			out = append(out, l)
 			room -= n

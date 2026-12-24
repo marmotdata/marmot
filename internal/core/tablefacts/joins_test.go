@@ -59,7 +59,7 @@ func (b *joinBench) told(hidden ...string) map[string]KnownJoin {
 	b.Helper()
 	a, err := b.assets.Get(context.Background(), b.orders.ID)
 	require.NoError(b, err)
-	list, err := JoinReader{b.reader, b.assets}.Of(context.Background(), a, func(_ context.Context, mrn string) (bool, error) { return !slices.Contains(hidden, mrn), nil })
+	list, err := JoinReader{b.reader}.Of(context.Background(), a, allBut(hidden...))
 	require.NoError(b, err)
 	out := map[string]KnownJoin{}
 	for _, j := range list {

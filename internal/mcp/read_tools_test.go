@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,6 +138,19 @@ func (f *readAssets) Search(_ context.Context, filter asset.SearchFilter, _ bool
 
 func (f *readAssets) Summary(context.Context) (*asset.AssetSummary, error) {
 	return &asset.AssetSummary{Types: map[string]asset.AssetTypeSummary{"Table": {}, "Topic": {}}, Providers: map[string]int{"PostgreSQL": 1, "Kafka": 1}, Tags: map[string]int{"pii": 3}}, nil
+}
+
+func (f *readAssets) GetByIDs(_ context.Context, ids []string) (out []*asset.Asset, err error) {
+	for _, a := range f.assets {
+		if slices.Contains(ids, a.ID) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (f *readAssets) GetTermsOf(context.Context, []string) (map[string][]asset.AssetTerm, error) {
+	return nil, nil
 }
 
 func (f *readAssets) GetTerms(context.Context, string) ([]asset.AssetTerm, error) {

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -27,6 +28,8 @@ func (noTerms) GetTermsOf(context.Context, []string) (map[string][]asset.AssetTe
 	return nil, nil
 }
 
+func (noTerms) GetByIDs(context.Context, []string) ([]*asset.Asset, error) { return nil, nil }
+
 func TestWhatWasCountedIsOnTheCardAndBesideAResult(t *testing.T) {
 	db := pgtest.TempDB(t)
 	a := orderLines()
@@ -48,4 +51,55 @@ func TestWhatWasCountedIsOnTheCardAndBesideAResult(t *testing.T) {
 	res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "shop", Statement: "SELECT avg(qty) FROM order_lines"})
 	require.NoError(t, err)
 	assert.Contains(t, resultString(res), "qty had no value (NULL) in 40% of rows (counted on ")
+}
+
+// joined is a join Marmot counted between two tables, as it is kept.
+func joined(to, standing string) string {
+	return `[{"to":"` + to + `","to_columns":["id"],"types":[["integer","integer"]],"counted":"` + standing + `","standing":"` + standing + `"}]`
+}
+
+func TestAJoinThatWasFoundIsOnTheCardAndBesideAResult(t *testing.T) {
+	db := pgtest.TempDB(t)
+	a, stock := orderLines(), tableAsset("22222222-2222-2222-2222-222222222222", "stock", "Table", "PostgreSQL")
+	a.Schema["columns"] = strings.TrimSuffix(a.Schema["columns"], "]") + `,{"column_name":"stock_id","data_type":"integer"},{"column_name":"bin_id","data_type":"integer"}]`
+	stock.Schema = map[string]string{"columns": `[{"column_name":"id","data_type":"integer"}]`}
+	stock.Metadata = map[string]any{"schema": "public"}
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(context.Background(), statement, args...)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('shop', 'postgresql', '{}', '', true, true, true)`)
+	for _, table := range []*asset.Asset{a, stock} {
+		exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, $2, $3, 'Table', '{postgresql}', 't')`, table.ID, *table.Name, *table.MRN)
+		exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules`, table.ID)
+	}
+	for column, standing := range map[string]string{"stock_id": "fact", "bin_id": "guess", "order_id": "fact"} {
+		exec(`INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ($1, $2, 'join', $3, 'shop')`, a.ID, `["`+column+`"]`, joined(stock.ID, standing))
+	}
+	assets := &readAssets{assets: []*asset.Asset{a, stock}}
+	tc := readContext(assets)
+	tc.measured = tablefacts.NewReader(db, assets, assetdetail.NewStore(db), clean{})
+	tc.queryService = answered{read: []dataquery.AssetContext{{MRN: *a.MRN, Name: "order_lines", Type: "Table"}}}
+	told := func() (card, beside string) {
+		card = must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1}))
+		res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "shop", Statement: "SELECT stock_id, bin_id FROM order_lines"})
+		require.NoError(t, err)
+		return card, resultString(res)
+	}
+	tc.principal = stubPrincipal{permissions: map[string]bool{"assets:view": true}}
+	card, beside := told()
+	const line = "stock_id points to public.stock.id (not declared; counted on "
+	assert.Contains(t, card, "\n\n## Joins Marmot found\n- "+line)
+	assert.Contains(t, beside, line)
+	assert.Equal(t, 1, strings.Count(card, "not declared"), "neither a guess nor what the source declares")
+	assert.Equal(t, 1, strings.Count(card, "public.orders.id"))
+	assert.Equal(t, 1, strings.Count(beside, "not declared"))
+
+	tc.principal = stubPrincipal{}
+	card, beside = told()
+	assert.NotContains(t, card+beside, "not declared", "to someone who may not view the tables")
+	tc.principal, tc.measured = stubPrincipal{admin: true}, nil
+	card, beside = told()
+	assert.NotContains(t, card+beside, "not declared", "with data queries off")
 }

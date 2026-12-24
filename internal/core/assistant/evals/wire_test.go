@@ -101,6 +101,18 @@ func (m instance) GetByMRN(ctx context.Context, mrn string) (*asset.Asset, error
 	return &a, err
 }
 
+func (m instance) GetByIDs(ctx context.Context, ids []string) ([]*asset.Asset, error) {
+	var out []*asset.Asset
+	for _, id := range ids {
+		var a asset.Asset
+		if err := m.get(ctx, "/api/v1/assets/"+id, nil, &a); err != nil {
+			return nil, err
+		}
+		out = append(out, &a)
+	}
+	return out, nil
+}
+
 func (m instance) GetTermsOf(ctx context.Context, ids []string) (map[string][]asset.AssetTerm, error) {
 	out := map[string][]asset.AssetTerm{}
 	for _, id := range ids {

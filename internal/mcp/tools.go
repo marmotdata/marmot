@@ -710,6 +710,9 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	if shown := writeSchema(&after, a.Schema, keys, facts); all && shown == len(keys) {
 		delete(metadata, "foreign_keys")
 	}
+	if joins := facts.JoinLines(); len(joins) > 0 {
+		after.WriteString("\n\n## Joins Marmot found\n- " + strings.Join(joins, "\n- "))
+	}
 	writeMetadata(&after, metadata)
 	if a.Query != nil && strings.TrimSpace(*a.Query) != "" {
 		lang := "sql"
@@ -886,7 +889,11 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was measured of a table's columns")
 	}
-	facts = facts.WithMeasured(measured)
+	joins, err := tc.measured.Joins(ctx, a, tablefacts.SeesAll(tc.may(ctx, "assets", "view")))
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read the joins found from a table")
+	}
+	facts = facts.WithMeasured(measured).WithJoins(joins)
 	if tc.marks == nil {
 		return facts, nil
 	}

@@ -31,11 +31,13 @@ type AssetResponse struct {
 	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations,omitempty"`
 	// ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check.
 	ColumnFacts []tablefacts.Measured `json:"column_facts,omitempty"`
+	// Joins are what the table's columns refer to by Marmot's own count, where nobody declared it; only those to tables the caller may view.
+	Joins []tablefacts.KnownJoin `json:"joins,omitempty"`
 	// Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.
 	Stale bool `json:"stale"`
 	// Popularity is a level from 0 to 4 from the asset's views over the last 30 days.
 	Popularity *int `json:"popularity,omitempty"`
-}
+} // @name AssetResponse
 
 type CreateRequest struct {
 	Name string `json:"name" validate:"required"`
@@ -287,6 +289,9 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 	if resp.ColumnFacts, err = h.measured.Of(r.Context(), result); err != nil {
 		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get what was measured of the asset's columns")
 	}
+	if resp.Joins, err = h.measured.Joins(r.Context(), result, tablefacts.SeesAll(common.HasPermission(r.Context(), "assets", "view"))); err != nil {
+		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get the joins found from the asset")
+	}
 
 	return resp
 }
@@ -299,7 +304,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 // @Param id path string true "Asset ID"
 // @Security ApiKeyAuth
 // @Security BearerAuth
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsID
@@ -424,7 +429,7 @@ func (h *Handler) deleteAsset(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param name path string true "Asset qualified name"
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsQualifiedNameQualifiedName
@@ -469,7 +474,7 @@ func (h *Handler) getAssetByMRN(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param name query string true "Asset qualified name"
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsQualifiedName

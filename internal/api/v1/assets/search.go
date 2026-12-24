@@ -208,7 +208,7 @@ func parseFilter(r *http.Request) (asset.Filter, error) {
 // @Param name path string true "Asset name"
 // @Security ApiKeyAuth
 // @Security BearerAuth
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsLookupTypeServiceName
@@ -265,7 +265,7 @@ func lookupMRN(assetType, service, name string) (string, error) {
 // @Param type query string true "Asset type"
 // @Param service query string true "Service/Provider name, with @zone when the MRN has one"
 // @Param name query string true "Asset name"
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse

@@ -109,7 +109,7 @@ type EnrichedExternalLink struct {
 	Source   string  `json:"source"`
 	RuleID   *string `json:"rule_id,omitempty"`
 	RuleName *string `json:"rule_name,omitempty"`
-}
+} // @name EnrichedExternalLink
 
 // SearchFilter for searching asset rules.
 type SearchFilter struct {

@@ -134,12 +134,14 @@ func (t Table) Without(held func(column string) bool) Table {
 
 // Told is the table with the words and measurements that may stand beside the result of a query of it, and the origin of the two together. from is the result's and mrn the table's in it. Words on a column count as a read of it, so that they are judged again with the result whenever it is; those that would change how sensitive it is are left out, and so are those Lines would have no Room for.
 func (t Table) Told(statement, mrn string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) (Table, sensitivity.Origin) {
-	declared, measured := t.Declared, t.Measured
-	t.Declared, t.Measured = nil, nil
+	t = t.MeasuredIn(from.Source)
+	// Words come first, so they are chosen as if nothing had been declared or found
+	declared, measured, joins := t.Declared, t.Measured, t.Joins
+	t.Declared, t.Measured, t.Joins = nil, nil, nil
 	t, from = t.toldWords(statement, mrn, from, judge)
 	t.Declared = declared
 	t = t.toldDeclared(statement, mrn, from, judge)
-	t.Measured = measured
+	t.Measured, t.Joins = measured, joins
 	return t.toldMeasured(statement, mrn, from, judge)
 }
 

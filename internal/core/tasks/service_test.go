@@ -146,6 +146,15 @@ func (f *fakeCatalog) GetTermsOf(context.Context, []string) (map[string][]asset.
 	return nil, nil
 }
 
+func (f *fakeCatalog) GetByIDs(_ context.Context, ids []string) (out []*asset.Asset, err error) {
+	for _, a := range f.assets {
+		if slices.Contains(ids, a.ID) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeCatalog) GetTerms(context.Context, string) ([]asset.AssetTerm, error) { return nil, nil }
 
 // fakeAccess is the access of an instance on roles, except that everyone may do what perms say, written "resource:action". It counts how often it is asked and how many searches were narrowed.

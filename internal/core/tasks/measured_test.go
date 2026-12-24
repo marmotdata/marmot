@@ -53,3 +53,34 @@ func TestWithDataQueriesOffNothingCountedIsTold(t *testing.T) {
 	deps.Queries = a.queries
 	assert.NotNil(t, NewService(a.svc.cfg, deps).measured)
 }
+
+func TestAJoinThatWasFoundReachesAnAgentThatMayViewBothTables(t *testing.T) {
+	a := newActionHarness(t)
+	const stockMRN = "mrn://asset/table/postgresql/db.shop.stock"
+	table := orderLinesAsset()
+	table.Schema["columns"] = strings.TrimSuffix(table.Schema["columns"], "]") + `,{"column_name":"stock_id","data_type":"integer"},{"column_name":"bin_id","data_type":"integer"}]`
+	stock := &asset.Asset{ID: "stock", MRN: new(stockMRN), Name: new("stock"), Type: "Table", Providers: []string{"PostgreSQL"}, Schema: map[string]string{"columns": `[{"column_name":"id","data_type":"integer"}]`}, Metadata: map[string]any{"schema": "shop"}}
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table, stockMRN: stock}
+	a.exec(t, `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('warehouse', 'postgresql', '{}', '', true, true, true)`)
+	for id, mrn := range map[string]string{"lines": orderLinesMRN, "stock": stockMRN} {
+		a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, $2, $3, 'Table', '{postgresql}', 't')`, id, id, mrn)
+		a.exec(t, `INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules WHERE name = 'warehouse'`, id)
+	}
+	for column, standing := range map[string]string{"stock_id": "fact", "bin_id": "guess"} {
+		a.exec(t, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ('lines', $1, 'join', $2, 'warehouse')`, `["`+column+`"]`,
+			`[{"to":"stock","to_columns":["id"],"types":[["integer","integer"]],"counted":"`+standing+`","standing":"`+standing+`"}]`)
+	}
+	const line = "stock_id points to shop.stock.id (not declared; counted on "
+	got, err := (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(t.Context(), orderLinesMRN)
+	require.NoError(t, err)
+	require.Len(t, got.Joins, 1)
+	assert.Contains(t, got.Joins[0], line)
+
+	const statement = "SELECT stock_id, bin_id FROM order_lines"
+	res := &dataquery.QueryResult{ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}
+	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "warehouse", Statement: statement, MRNs: res.ReferencedMRNs}
+	for both, want := range map[bool]int{true: 1, false: 0} {
+		notes, _ := (&governed{svc: a.svc}).tableNotes(t.Context(), scopedIdentity{visible: map[string]bool{orderLinesMRN: true, stockMRN: both}}, statement, res, from)
+		assert.Equal(t, want, strings.Count(strings.Join(notes, "\n"), "not declared"), "may view both: %v", both)
+	}
+}

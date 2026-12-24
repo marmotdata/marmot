@@ -180,3 +180,13 @@ func TestWhatWasCountedIsReadFromTheAsset(t *testing.T) {
 		t.Errorf("facts = %q", got)
 	}
 }
+
+func TestAJoinThatWasFoundIsReadFromTheAsset(t *testing.T) {
+	var a noteAsset
+	if err := json.Unmarshal([]byte(`{"name":"orders","joins":[{"columns":["customer_id"],"to":"shop.customers","to_columns":["id"],"all":true,"checked_at":"2026-12-20T09:00:00Z","source":"shop"}]}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.facts(false).Lines("select 1 from orders join customers on true", tablefacts.Room); len(got) != 1 || got[0] != "customer_id points to shop.customers.id (not declared; counted on 20 December 2026: every value is found there)." {
+		t.Errorf("facts = %q", got)
+	}
+}
