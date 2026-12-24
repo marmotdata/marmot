@@ -53,6 +53,8 @@ type rival struct {
 	Verdict
 	from, to *table
 	fit      fit
+	// repeats is set when To's column is no key, though its name says so.
+	repeats bool
 }
 
 func read(t *Table) *table {
@@ -86,7 +88,23 @@ func (t *table) fit(stem []string) fit {
 	if t.tag != "" && len(stem) == 1 && stem[0] == singular(t.tag) {
 		return exact
 	}
+	if len(t.Key) == 1 && len(stem) > 0 && len(t.thing) > 0 {
+		// The declared key may say more than the table: skip_serial and lorry_reg, for skips.skip_serial and lorries.reg
+		k := t.column(t.Key[0]).stem
+		if len(k) > 1 && k[0] == t.thing[len(t.thing)-1] && slices.Equal(stem, k) || len(k) > 0 && slices.Equal(stem, slices.Concat(t.thing, k)) {
+			return exact
+		}
+	}
 	return fits(stem, t.thing)
+}
+
+// sorts reports whether a column has one beside it that says which table each row means: item_type beside item_id.
+func (t *table) sorts(name string) bool {
+	stem := t.column(name).stem
+	return len(stem) > 0 && slices.ContainsFunc(t.columns, func(c column) bool {
+		n := len(c.stem) - 1
+		return n > 0 && slices.Equal(c.stem[:n], stem) && slices.Contains(typeWords, c.stem[n])
+	})
 }
 
 func (t *table) isKey(column string) bool { return len(t.Key) == 1 && t.Key[0] == column }
@@ -134,6 +152,78 @@ func (f *finder) run(ctx context.Context) []Verdict {
 			}
 		}
 	}
+	return append(out, f.nameless(ctx, out)...)
+}
+
+// nameless looks for the tables of identifiers whose names tell none, such as a teacher_id that is of a user. The values settle it, since a uuid is found nowhere by chance: the tables most pointed to come first, and the first one that holds them is taken, unless another shares its uuids.
+func (f *finder) nameless(ctx context.Context, found []Verdict) []Verdict {
+	pointed := map[*Table]int{}
+	for _, v := range found {
+		if v.Standing == Fact || v.Standing == Guess {
+			pointed[v.To]++
+		}
+	}
+	type key struct {
+		*table
+		column string
+	}
+	keys := map[string][]key{}
+	for _, t := range f.tables {
+		for _, k := range t.columns {
+			if k.kind == id && k.own && t.original == nil && !t.stale() {
+				keys[t.Schema] = append(keys[t.Schema], key{t, k.Name})
+			}
+		}
+	}
+	for _, ks := range keys {
+		slices.SortStableFunc(ks, func(a, b key) int { return cmp.Compare(pointed[b.Table], pointed[a.Table]) })
+	}
+	point := func(from *table, column string, to key) *rival {
+		return newRival(from, to.table, []string{column}, []string{to.column}, exact)
+	}
+	// sharing are the keys that have a uuid in common with one, as accounts may with users
+	shared := map[key][]key{}
+	sharing := func(k key) []key {
+		if _, ok := shared[k]; !ok {
+			shared[k] = []key{}
+			for _, o := range keys[k.Schema] {
+				if r := point(o.table, o.column, k); o.table != k.table {
+					if f.match(ctx, r); r.Match.RowsFound > 0 || r.Standing == NotChecked {
+						shared[k] = append(shared[k], o)
+					}
+				}
+			}
+		}
+		return shared[k]
+	}
+	var out []Verdict
+	for _, t := range f.tables {
+		for _, c := range t.columns {
+			if c.kind != id || c.own || len(f.naming(c.stem)) > 0 {
+				continue
+			}
+			var unknown []*rival
+			for _, k := range keys[t.Schema] {
+				r := point(t, c.Name, k)
+				rs := f.tested(ctx, []*rival{r})
+				if r.Standing == NotChecked {
+					unknown = append(unknown, r)
+				}
+				if r.Match.Share() < nearly {
+					continue
+				}
+				for _, o := range sharing(k) {
+					rs = append(rs, f.tested(ctx, []*rival{point(t, c.Name, o)})...)
+				}
+				rs = append(rs, unknown...)
+				decide(rs)
+				for _, r := range rs {
+					out = append(out, r.Verdict)
+				}
+				break
+			}
+		}
+	}
 	return out
 }
 
@@ -146,7 +236,7 @@ func (f *finder) own(t *table, stem []string) bool {
 	case exact:
 		return true
 	case partly, short:
-		return len(stem) <= len(t.thing) && !slices.ContainsFunc(f.naming(stem), func(o hit) bool { return o.Schema == t.Schema && o.fit == exact })
+		return len(stem) <= len(t.thing) && !slices.ContainsFunc(f.naming(stem), func(o hit) bool { return o.Schema == t.Schema && o.fit == exact && o.table != t.original })
 	default:
 		return false
 	}
@@ -193,18 +283,27 @@ func (f *finder) twins() map[[2]string]bool {
 
 // stale reports whether a table's name says that it is not the one in use.
 func (t *table) stale() bool {
-	return slices.ContainsFunc(t.thing, func(w string) bool { return slices.Contains(staleWords, w) })
+	return slices.ContainsFunc(words(t.Name), func(w string) bool { return slices.Contains(staleWords, w) })
 }
 
-// original is the table that t is a copy of: one whose name is t's without some words at an end, and that has the same columns.
+// original is the table that t is a copy of: one whose name is t's without a word at an end that says so, and that has the same columns.
 func (f *finder) original(t *table) *table {
 	for _, o := range f.tables {
-		n := o.thing
-		if o.Schema == t.Schema && len(n) > 0 && len(n) < len(t.thing) && (slices.Equal(n, t.thing[:len(n)]) || slices.Equal(n, t.thing[len(t.thing)-len(n):])) && alike(t, o) {
+		n := len(o.thing)
+		if o.Schema != t.Schema || n == 0 || n >= len(t.thing) || !alike(t, o) {
+			continue
+		}
+		if slices.Equal(o.thing, t.thing[:n]) && ofCopy(t.thing[n:]) || slices.Equal(o.thing, t.thing[len(t.thing)-n:]) && ofCopy(t.thing[:len(t.thing)-n]) {
 			return o
 		}
 	}
 	return nil
+}
+
+func ofCopy(ws []string) bool {
+	return slices.ContainsFunc(ws, func(w string) bool {
+		return w[0] >= '0' && w[0] <= '9' || slices.Contains(staleWords, w) || slices.Contains(copyWords, w)
+	})
 }
 
 // alike reports whether two tables share most of their columns.
@@ -249,9 +348,18 @@ func newRival(from, to *table, a, b []string, fit fit) *rival {
 // away is 1 for a table in another schema.
 func away(r *rival) int { return len(slices.Compact([]string{r.from.Schema, r.to.Schema})) - 1 }
 
+// ending is 1 where the two columns end in different words: employee_id and employee_key.
+func ending(r *rival) int {
+	a, b := r.from.column(r.FromColumns[0]).words, r.to.column(r.ToColumns[0]).words
+	if len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		return 0
+	}
+	return 1
+}
+
 func sorted(rs []*rival) []*rival {
 	slices.SortStableFunc(rs, func(a, b *rival) int {
-		return cmp.Or(cmp.Compare(a.fit, b.fit), cmp.Compare(away(a), away(b)), cmp.Compare(a.Compare, b.Compare))
+		return cmp.Or(cmp.Compare(away(a), away(b)), cmp.Compare(a.fit, b.fit), cmp.Compare(a.Compare, b.Compare), cmp.Compare(ending(a), ending(b)))
 	})
 	return rs
 }
@@ -270,7 +378,7 @@ func (f *finder) tested(ctx context.Context, rs []*rival) []*rival {
 		case !known:
 			r.Standing, r.Reason = NotChecked, "not known whether the other column is unique"
 		case !unique:
-			r.Standing, r.Reason = Dropped, "the other column repeats values or lacks some"
+			r.repeats, r.Standing, r.Reason = true, Dropped, "the other column repeats values or lacks some"
 		default:
 			same[r.to] = r.Compare == AsIs
 			f.match(ctx, r)
@@ -304,7 +412,7 @@ func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
 			columns = append(columns, c.Name)
 		}
 	}
-	if f.spend(ctx, r.from) != nil {
+	if f.spend(ctx, t) != nil {
 		return false, false
 	}
 	rows, held, err := f.counter.Hold(ctx, t.Table, columns)
@@ -363,7 +471,7 @@ func decide(rs []*rival) {
 	}
 	best, several := held[0], false
 	for _, r := range held[1:] {
-		several = several || r.to.Schema == best.to.Schema || best.to.Schema != best.from.Schema
+		several = several || r.fit < best.fit || r.Match.RowsFound > best.Match.RowsFound || r.to.Schema == best.to.Schema || best.to.Schema != best.from.Schema
 	}
 	for _, r := range held {
 		r.Doubts = r.doubts()
@@ -374,7 +482,7 @@ func decide(rs []*rival) {
 			r.Doubts = append(r.Doubts, RivalNotChecked)
 		}
 		if slices.ContainsFunc(lacking, func(o *rival) bool {
-			return o.fit < r.fit || o.to != r.to && o.Match.Share() > 0.5
+			return o.fit < r.fit || o.to != r.to && o.Match.Share() > 0.5 || o.repeats && o.fit == r.fit && (o.to != r.to || ending(o) < ending(r))
 		}) {
 			r.Doubts = append(r.Doubts, RivalLacks)
 		}
@@ -395,13 +503,13 @@ func decide(rs []*rival) {
 // doubts are those about a join that holds, whatever else its columns may point at.
 func (r *rival) doubts() []Doubt {
 	var out []Doubt
-	if r.Match.Share() < holds {
+	if r.Match.Share() < holds || r.Match.RowsFound < r.Match.Rows && r.from.sorts(r.FromColumns[0]) {
 		out = append(out, SomeMissing)
 	}
 	if r.Compare == AsText {
 		out = append(out, OtherType)
 	}
-	if r.Match.chance() > unlikely || r.fit != exact && r.Match.ValuesFound < few {
+	if r.Match.chance() > unlikely && (r.fit != exact || !r.Match.follows()) || r.Match.ValuesFound < few || r.fit != exact && r.Match.ValuesFound < more {
 		out = append(out, ByChance)
 	}
 	if r.from.original != nil {

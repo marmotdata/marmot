@@ -53,8 +53,8 @@ func (c *counter) Hold(ctx context.Context, t *joinfinder.Table, columns []strin
 }
 
 func (c *counter) Match(ctx context.Context, j joinfinder.Join, how joinfinder.Compare) (joinfinder.Match, error) {
-	n, err := c.ask(ctx, c.sql.Match(j, how), 5)
-	return joinfinder.Match{Rows: n[0], RowsFound: n[1], Values: n[2], ValuesFound: n[3], Run: n[4]}, err
+	n, err := c.ask(ctx, c.sql.Match(j, how), 9)
+	return joinfinder.Match{Rows: n[0], RowsFound: n[1], Values: n[2], ValuesFound: n[3], Run: n[4], Of: n[5], Past: n[6], Between: n[7], Holes: n[8]}, err
 }
 
 func main() {
@@ -93,7 +93,7 @@ func run(ctx context.Context, dsn string, all bool) error {
 		}
 		if err := out.Encode(map[string]any{
 			"from_table": v.From.Schema + "." + v.From.Name, "from_columns": v.FromColumns, "to_table": v.To.Schema + "." + v.To.Name, "to_columns": v.ToColumns, "standing": standing,
-			"reason": v.Reason, "awaits_witness": v.AwaitsWitness(), "share": v.Match.Share(), "rows": v.Match.Rows, "values": v.Match.Values, "run": v.Match.Run, "at": v.At.UTC().Format(time.RFC3339),
+			"reason": v.Reason, "awaits_witness": v.AwaitsWitness(), "share": v.Match.Share(), "rows": v.Match.Rows, "values": v.Match.Values, "run": v.Match.Run, "of": v.Match.Of, "past": v.Match.Past, "between": v.Match.Between, "holes": v.Match.Holes, "at": v.At.UTC().Format(time.RFC3339),
 		}); err != nil {
 			return err
 		}

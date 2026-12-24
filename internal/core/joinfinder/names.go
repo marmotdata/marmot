@@ -7,10 +7,19 @@ import (
 )
 
 // keyWords say that a column identifies something.
-var keyWords = []string{"id", "key", "code", "no", "nr", "num", "number", "sk", "pk", "fk", "uuid", "guid", "ref"}
+var keyWords = []string{"id", "key", "code", "cd", "no", "nr", "num", "number", "sk", "pk", "fk", "uuid", "guid", "ref"}
 
 // staleWords say that a table is not the one in use.
-var staleWords = []string{"old", "bak", "backup", "tmp", "temp", "legacy", "archive", "copy"}
+var staleWords = []string{"old", "bak", "backup", "tmp", "temp", "legacy", "archive", "archived", "copy"}
+
+// copyWords say with the ones above and any number that a table is another one's copy: customers_2023, uat_orders. Two tables whose names differ in other words are two things: orders and purchase_orders.
+var copyWords = []string{"new", "v", "test", "uat", "dev", "staging", "import", "export", "snapshot", "hist", "hst", "history", "retired", "deleted", "raw"}
+
+// layerWords stand in front of a table's name and say what sort of table it is: tblStaff, dim_date, stg_orders.
+var layerWords = []string{"t", "tb", "tbl", "dim", "fct", "fact", "stg", "raw", "src", "lkp", "ref"}
+
+// typeWords end the name of a column that says which table the one beside it means.
+var typeWords = []string{"type", "kind", "class", "table", "model"}
 
 // words splits a name at underscores, capitals and digits into lower-case words.
 func words(name string) []string {
@@ -45,6 +54,9 @@ func singular(w string) string {
 		return w
 	case strings.HasSuffix(w, "ies"):
 		return w[:len(w)-3] + "y"
+	case strings.HasSuffix(w, "ie"):
+		// As movies becomes movy
+		return w[:len(w)-2] + "y"
 	case strings.HasSuffix(w, "uses") && !strings.HasSuffix(w, "ouses") && !strings.HasSuffix(w, "auses"), strings.HasSuffix(w, "sses"), strings.HasSuffix(w, "xes"), strings.HasSuffix(w, "ches"), strings.HasSuffix(w, "shes"):
 		return w[:len(w)-2]
 	}
@@ -60,6 +72,9 @@ func thing(table string) []string {
 	for len(ws) > 1 && slices.Contains(keyWords, ws[len(ws)-1]) {
 		ws = ws[:len(ws)-1]
 	}
+	for len(ws) > 1 && slices.Contains(layerWords, ws[0]) {
+		ws = ws[1:]
+	}
 	return ws
 }
 
@@ -70,6 +85,10 @@ func meant(ws []string) (stem []string, keyed bool) {
 	}
 	for len(ws) > 0 && slices.Contains(keyWords, ws[len(ws)-1]) {
 		ws, keyed = ws[:len(ws)-1], true
+	}
+	// id_cliente
+	if len(ws) > 1 && ws[0] == "id" {
+		ws, keyed = ws[1:], true
 	}
 	stem = slices.Clone(ws)
 	for i := range stem {
