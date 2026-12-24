@@ -2,7 +2,7 @@ The PostgreSQL plugin discovers databases, schemas, and tables from PostgreSQL i
 
 With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
 
-A column with an enum type, or with a validated constraint such as `CHECK (status IN ('open', 'paid'))`, lists the values it may hold under `allowed_values` in the schema.
+A column with an enum type, or with a validated constraint such as `CHECK (status IN ('open', 'paid'))`, lists the values it may hold under `allowed_values` in the schema. Lists of more than 100 values are left out, and so are the constraints of foreign tables, of tables with a foreign partition and of columns whose collation ignores case.
 
 A partitioned table is a table with its columns, its keys and what it is partitioned by in `partition_key`. Its row count and size are those of all its partitions together. Each partition is a table of its own as well, which the partitioned table contains.
 

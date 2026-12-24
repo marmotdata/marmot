@@ -123,17 +123,31 @@ func TestAPartitionedTableWithAForeignPartitionDeclaresNothing(t *testing.T) {
 	pool, err := pgxpool.New(ctx, dsn)
 	require.NoError(t, err)
 	defer pool.Close()
-	tx, err := pool.Begin(ctx)
+	// A database of its own, since an extension belongs to the whole of one
+	const own = "allowed_break_foreign"
+	_, err = pool.Exec(ctx, `DROP DATABASE IF EXISTS `+own)
 	require.NoError(t, err)
-	defer tx.Rollback(ctx) //nolint:errcheck // nothing of it is kept
-	_, err = tx.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS file_fdw; CREATE SERVER allowed_break FOREIGN DATA WRAPPER file_fdw;
-		CREATE TABLE allowed_break_p (k int, s text CHECK (s IN ('a', 'b'))) PARTITION BY LIST (k);
-		CREATE FOREIGN TABLE allowed_break_f PARTITION OF allowed_break_p FOR VALUES IN (1) SERVER allowed_break OPTIONS (program 'printf "1,zzz\n"', format 'csv')`)
+	_, err = pool.Exec(ctx, `CREATE DATABASE `+own)
 	require.NoError(t, err)
-	var s, definition string
-	require.NoError(t, tx.QueryRow(ctx, `SELECT s, (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'allowed_break_p'::regclass AND contype = 'c' AND convalidated) FROM allowed_break_p`).Scan(&s, &definition))
-	t.Logf("%s holds %q", definition, s)
-	if list := checkedValues(definition, "s"); list != nil {
-		assert.Contains(t, list, s, "a query of the table gives a value its constraint does not allow")
+	defer pool.Exec(ctx, `DROP DATABASE `+own) //nolint:errcheck // the next run drops it
+	config := pool.Config()
+	config.ConnConfig.Database = own
+	there, err := pgxpool.NewWithConfig(ctx, config)
+	require.NoError(t, err)
+	defer there.Close()
+	_, err = there.Exec(ctx, `CREATE EXTENSION file_fdw; CREATE SERVER allowed_break FOREIGN DATA WRAPPER file_fdw;
+		CREATE TABLE p (k int, s text CHECK (s IN ('a', 'b'))) PARTITION BY LIST (k);
+		CREATE FOREIGN TABLE f PARTITION OF p FOR VALUES IN (1) SERVER allowed_break OPTIONS (program 'printf "1,zzz\n"', format 'csv');
+		CREATE TABLE whole (k int, s text CHECK (s IN ('a', 'b'))) PARTITION BY LIST (k);
+		CREATE TABLE part PARTITION OF whole FOR VALUES IN (1)`)
+	require.NoError(t, err)
+	var s string
+	require.NoError(t, there.QueryRow(ctx, `SELECT s FROM p`).Scan(&s))
+	require.Equal(t, "zzz", s, "a query of the table gives a value its constraint does not allow")
+	columns, err := (&Source{pool: there}).getBulkColumnInfo(ctx, []struct{ schema, table string }{{"public", "p"}, {"public", "f"}, {"public", "whole"}})
+	require.NoError(t, err)
+	for table, want := range map[string][]string{"p": nil, "f": nil, "whole": {"a", "b"}} {
+		list, _ := columns["public."+table][1].(map[string]any)["allowed_values"].([]string)
+		assert.Equal(t, want, list, table)
 	}
 }

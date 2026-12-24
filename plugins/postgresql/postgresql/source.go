@@ -670,7 +670,17 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
         col_description(a.attrelid, a.attnum) AS comment,
         ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = a.atttypid ORDER BY e.enumsortorder) AS labels,
         ARRAY(SELECT pg_catalog.pg_get_constraintdef(con.oid) FROM pg_catalog.pg_constraint con
-              WHERE con.conrelid = a.attrelid AND con.contype = 'c' AND con.convalidated AND con.conkey = ARRAY[a.attnum]) AS checks
+              WHERE con.conrelid = a.attrelid AND con.contype = 'c' AND con.convalidated AND con.conkey = ARRAY[a.attnum]
+              -- Under some collations a list with 'a' allows 'A' too, and PostgreSQL checks nothing in a foreign table
+              AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_collation col WHERE col.oid = a.attcollation AND to_jsonb(col)->>'collisdeterministic' = 'false')
+              AND c.relkind <> 'f'
+              AND NOT (c.relhassubclass AND EXISTS (
+                  WITH RECURSIVE part AS (
+                      SELECT i.inhrelid FROM pg_catalog.pg_inherits i WHERE i.inhparent = c.oid
+                      UNION
+                      SELECT i.inhrelid FROM part JOIN pg_catalog.pg_inherits i ON i.inhparent = part.inhrelid)
+                  SELECT 1 FROM part JOIN pg_catalog.pg_class f ON f.oid = part.inhrelid WHERE f.relkind = 'f'))
+              ORDER BY con.conname) AS checks
     FROM
         pg_catalog.pg_attribute a
         JOIN pg_catalog.pg_class c ON a.attrelid = c.oid

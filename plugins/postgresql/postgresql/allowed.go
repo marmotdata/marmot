@@ -14,6 +14,7 @@ var plainCasts = []string{"::text", "::character varying", "::bpchar", "::charac
 
 // checkedValues reads the values a CHECK constraint of one column allows, or none when it says anything else than that the column is one of a list. A list with NULL in it allows every value.
 func checkedValues(definition, column string) []string {
+	quoted := `"` + strings.ReplaceAll(column, `"`, `""`) + `"`
 	var parts []string
 	for _, t := range checkToken.FindAllString(definition, -1) {
 		if t == "(" || t == ")" {
@@ -21,6 +22,10 @@ func checkedValues(definition, column string) []string {
 		}
 		if strings.HasPrefix(t, "::") {
 			if !slices.Contains(plainCasts, strings.TrimSuffix(t, "[]")) {
+				return nil
+			}
+			// Read as a number 1.2 is 1 and '01' is as well, so the column itself may only be seen as text
+			if last := len(parts) - 1; last >= 0 && (parts[last] == column || parts[last] == quoted) && t != "::text" && t != "::character varying" {
 				return nil
 			}
 			continue
@@ -50,7 +55,7 @@ func checkedValues(definition, column string) []string {
 		return true
 	}
 	named := func() bool {
-		return take(column) || take(`"`+strings.ReplaceAll(column, `"`, `""`)+`"`)
+		return take(column) || take(quoted)
 	}
 	if !take("CHECK") {
 		return nil
@@ -84,6 +89,9 @@ func checkedValues(definition, column string) []string {
 	return out
 }
 
+// maxAllowed is the most values a list has, past which the column is no category.
+const maxAllowed = 100
+
 // allowedValues are the values a column may hold as its type and constraints declare them, or none when they do not. Of several lists the shortest holds, since a value has to be in each.
 func allowedValues(column string, labels, checks []string) []string {
 	out := labels
@@ -91,6 +99,9 @@ func allowedValues(column string, labels, checks []string) []string {
 		if v := checkedValues(c, column); len(v) > 0 && (len(out) == 0 || len(v) < len(out)) {
 			out = v
 		}
+	}
+	if len(out) > maxAllowed {
+		return nil
 	}
 	return out
 }
