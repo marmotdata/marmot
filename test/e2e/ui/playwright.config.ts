@@ -19,7 +19,8 @@ export default defineConfig({
 		video: 'off',
 		trace: 'off'
 	},
-	projects: [
+	// A Marmot nobody has set up yet has no admin to sign in as, so its journey runs alone.
+	projects: process.env.MARMOT_SETUP_LINK ? [{ name: 'setup link', testMatch: /setup-link\.ts/, use: devices['Desktop Chrome'] }] : [
 		{ name: 'login', testMatch: /login\.setup\.ts/ },
 		{
 			name: 'journeys',

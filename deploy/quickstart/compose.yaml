@@ -1,4 +1,6 @@
-# Marmot on your own machine: docker compose up -d --wait, then open http://localhost:8080
+# Marmot on your own machine:
+# docker compose up -d --wait && docker compose exec marmot marmot setup-link
+# Open the link it prints and choose your password. After that Marmot is at http://localhost:8080
 # If port 8080 is taken, put MARMOT_PORT=8090 in a file called .env beside this one.
 # If Marmot does not start, this says why: docker compose logs marmot
 name: marmot-up
@@ -40,6 +42,7 @@ services:
       - "127.0.0.1:${MARMOT_PORT:-8080}:${MARMOT_PORT:-8080}"
     environment:
       MARMOT_SERVER_PORT: ${MARMOT_PORT:-8080}
+      MARMOT_AUTH_SETUP_LINK: "true"
       MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_USER: marmot
