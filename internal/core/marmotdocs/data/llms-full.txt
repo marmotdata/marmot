@@ -11178,7 +11178,7 @@ Each binding shows its provider, host, zone and origin, which is `discovered` fo
 
 ## Notifications
 
-Marmot tells you when assets you own or follow change, when a pipeline finishes and when someone mentions you. The bell in the top bar shows how many are unread and opens **Notifications**, where you can mark them read or delete them:
+Marmot tells you when assets you own or follow change, when a pipeline you started fails and when someone mentions you. The bell in the top bar shows how many are unread and opens **Notifications**, where you can mark them read or delete them:
 
 Read notifications are kept for 14 days.
 
@@ -11195,6 +11195,10 @@ Under **Account → Notifications**, turn each kind of notification on or off fo
 ### Changes that wait for you
 
 When a [change to one of your systems](../approve-changes.md) waits for your approval, you get a notification that opens it. You also hear when a change you asked for was approved and then failed, was refused or was out of date.
+
+### Pipelines you started
+
+When a pipeline you started fails or is cancelled, you get a notification that opens the run. You get one more when it works again after a failure. A run that went as usual sends none: find it under [runs](../Populating/runs.md).
 
 ### Expiring access
 
@@ -13239,7 +13243,7 @@ marmot runs list --pipelines caches --statuses failed
 ### Next steps
 
 - [Pipelines](Pipelines.md): how pipelines run, their credentials and schedules.
-- [Notifications](../Notifications/index.md): hear when a pipeline you started finishes or fails.
+- [Notifications](../Notifications/index.md): hear when a pipeline you started fails, and when it works again.
 - [Plugin registry](https://plugins.marmotdata.io): the options for each plugin.
 
 ---
@@ -15025,7 +15029,7 @@ When Ask Marmot runs a query, a card under the answer shows the result as a sing
 - **Open in Query** opens the statement in [Query](query-data.md), where you can change it and run it again.
 - A line under the result says what the query covers, such as "Covers only rows where status is not cancelled." It comes from the statement and not from the model. It's missing when Marmot can't read the statement with certainty.
 
-A query that the answer doesn't rest on is folded under the others.
+Queries that the answer doesn't rest on fold into one line under the cards, such as **3 earlier queries**. Select it to see the SQL of each.
 
 To keep an answer with its results at an address of its own, select **Make a page** under it. See [Pages](pages.md).
 
@@ -15953,7 +15957,7 @@ An agent can post what it finds to [Slack, Discord or Telegram](Chat/index.md). 
 
 Everyone in the channel sees the results, also people who can't read them in Marmot. When the agent read data marked sensitive, the channel gets only a title and a link. When it finds nothing new, it posts nothing and the run is kept in Marmot.
 
-An agent that starts on a webhook, an alert or a failed pipeline works on text from outside Marmot. The page then says **Posts what it receives to** your channel, and saving the agent allows that. Until you save it that way, the channel gets a title and a link and the agent's owner is told where to read the result. An agent on a schedule posts why your pipelines failed, but one that an event started and that then looks up other failures keeps its result in Marmot.
+An agent that starts on a webhook, an alert or a failed pipeline works on text from outside Marmot. The page then says **Posts what it receives to** your channel, and saving the agent allows that. Until you save it that way, the channel gets a title and a link. The first time, the agent's owner is told where to read the result. An agent on a schedule posts why your pipelines failed, but one that an event started and that then looks up other failures keeps its result in Marmot.
 
 ### Set a monthly limit
 
@@ -16877,7 +16881,7 @@ Pages need `pages:view` and `pages:manage`, which every built-in role has, and a
 
 Select **Make a page** under an answer that rests on a query. Marmot runs the answer's queries again as you, keeps up to 1,000 rows of each and opens the page. One answer makes one page: once it exists, the button reads **Open the page**.
 
-If a query can't run, Marmot says why and makes no page. When it is one the chat shows as **Earlier query**, the page is made without it and says which result is missing. **Refresh** tries it again.
+If a query can't run, Marmot says why and makes no page. When it is one the chat folds as an earlier query, the page is made without it and says which result is missing. **Refresh** tries it again.
 
 ### Refresh and undo
 
