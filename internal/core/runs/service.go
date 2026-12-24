@@ -754,8 +754,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	s.removeWithdrawn(ctx, run, lastCheckpoints, current, kept, !inheritedBaseline, response)
-	if !inheritedBaseline {
-		// The first run says nothing, since the same file may run another zone right after this one.
+	if !inheritedBaseline && len(notRead) == 0 {
+		// The first run says nothing, since the same file may run another zone right after this one. Nor does a run with parts it could not read, as only the earlier runs may hold those.
 		s.warnOfEarlierZones(ctx, run, response)
 	}
 
@@ -797,7 +797,7 @@ func (s *service) warnOfEarlierZones(ctx context.Context, run *plugin.Run, respo
 		if zoned {
 			from = fmt.Sprintf("with zone %q", zone)
 		}
-		response.Warnings = append(response.Warnings, fmt.Sprintf("Runs of this pipeline %s, the last on %s, still keep assets (%d) and glossary terms (%d). If this run replaces them, remove what only they keep with: marmot ingest -c <pipeline file> --destroy --zone %q",
+		response.Warnings = append(response.Warnings, fmt.Sprintf("Runs of this pipeline %s, the last on %s, still keep assets (%d) and glossary terms (%d). If they read another system, leave them. If this run replaces them, remove what only they keep with: marmot ingest -c <pipeline file> --destroy --zone %q",
 			from, idle[owner].Format("2 January 2006"), len(assets), len(terms), zone))
 	}
 }

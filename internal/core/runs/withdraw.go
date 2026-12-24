@@ -53,6 +53,10 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 			continue
 		}
 		elsewhere, err := s.repo.CheckpointedElsewhere(ctx, cp.EntityType, key, run.PipelineName, run.SourceName, run.Owner, samePipelineSource)
+		if err == nil && !elsewhere && renamed != key {
+			// Another run may have sent it since its assets moved, such as to a zone.
+			elsewhere, err = s.repo.CheckpointedElsewhere(ctx, cp.EntityType, renamed, run.PipelineName, run.SourceName, run.Owner, samePipelineSource)
+		}
 		if err != nil {
 			log.Warn().Err(err).Str("entity_mrn", key).Msg("Failed to check whether another run still sends a withdrawn entity, keeping it")
 			s.keepInBaseline(ctx, run, cp, key)

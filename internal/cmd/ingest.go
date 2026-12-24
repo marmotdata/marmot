@@ -570,7 +570,7 @@ func runDestroyZone(ctx context.Context, config plugin.Config, client *apiClient
 		from = fmt.Sprintf("with zone %q", zone)
 	}
 	fmt.Printf("Pipeline: %s\n\n", config.Name)
-	fmt.Printf("⚠️  WARNING: This will permanently delete what only your runs %s keep\n\n", from)
+	fmt.Printf("⚠️  WARNING: This will permanently delete what only your runs %s keep, including anything your other runs could not read\n\n", from)
 	if ok, err := confirmDestroy(); err != nil || !ok {
 		return err
 	}

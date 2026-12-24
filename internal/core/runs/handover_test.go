@@ -246,3 +246,40 @@ func TestZone_ARenamedAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
 	e.as(t, "lab", "user:1/work", things([]string{"node/w"}), plugin.StatusCompleted)
 	assert.True(t, e.has(t, at("bucket/eu.x")))
 }
+
+// The links and documents of a moved asset are in the earlier runs under its MRN without the zone, and still the zone's.
+func TestZone_EndingTheEarlierZoneLeavesTheLinksAndDocumentsOfTheNewOne(t *testing.T) {
+	e := newTrial(t)
+	full := func() sent {
+		s := things([]string{"node/a", "vm/1"}, [2]string{"node/a", "vm/1"})
+		s.docs = []DocumentationInput{{AssetMRN: at("vm/1"), Content: "notes", Type: "notes"}}
+		return s
+	}
+	inHome := func() sent {
+		s := zoned(full(), "home")
+		s.docs = []DocumentationInput{{AssetMRN: inZone(at("vm/1"), "home"), Content: "notes", Type: "notes"}}
+		return s
+	}
+	e.as(t, "lab", "user:1", full(), plugin.StatusCompleted)
+	e.as(t, "lab", "user:1/home", inHome(), plugin.StatusCompleted)
+	e.as(t, "lab", "user:1", sent{}, plugin.StatusCompleted)
+	assert.True(t, e.edgeExists(t, inZone(at("node/a"), "home"), inZone(at("vm/1"), "home")))
+	assert.Len(t, e.stored(t, inZone(at("vm/1"), "home")), 1)
+
+	e.as(t, "lab", "user:1/home", zoned(things([]string{"node/a", "vm/1"}), "home"), plugin.StatusCompleted)
+	assert.False(t, e.edgeExists(t, inZone(at("node/a"), "home"), inZone(at("vm/1"), "home")))
+	assert.Empty(t, e.stored(t, inZone(at("vm/1"), "home")))
+}
+
+func TestZone_TheCommandIsNotOfferedWhileAPartIsUnread(t *testing.T) {
+	e := newTrial(t)
+	unread := NotReadInput{Type: "vm", Reason: "The token can't list guests."}
+	e.zoneRun(t, "", things([]string{"node/a", "vm/1"}))
+	for range 3 {
+		for _, w := range e.zoneRun(t, "home", things([]string{"node/a"}), unread).Warnings {
+			assert.NotContains(t, w, "--destroy")
+		}
+	}
+	e.zoneRun(t, "home", things([]string{"node/a", "vm/1"}))
+	assert.Empty(t, e.zoneRun(t, "home", things([]string{"node/a", "vm/1"})).Warnings)
+}
