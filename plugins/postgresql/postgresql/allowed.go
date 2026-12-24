@@ -9,6 +9,9 @@ import (
 // checkToken is one part of a constraint as pg_get_constraintdef writes it: a string, a cast, a number, a name or a sign.
 var checkToken = regexp.MustCompile(`'(?:[^']|'')*'|::(?:"[^"]*"|[a-z_]+)(?: varying)?(?:\[\])?|-?[0-9]+(?:\.[0-9]+)?|"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_$]*|\S`)
 
+// wholeValue is a whole number as PostgreSQL gives it.
+var wholeValue = regexp.MustCompile(`^(?:0|-?[1-9][0-9]*)$`)
+
 // plainCasts are the types a value may be written as without being another value there.
 var plainCasts = []string{"::text", "::character varying", "::bpchar", "::character", "::integer", "::smallint", "::bigint"}
 
@@ -16,6 +19,7 @@ var plainCasts = []string{"::text", "::character varying", "::bpchar", "::charac
 func checkedValues(definition, column string) []string {
 	quoted := `"` + strings.ReplaceAll(column, `"`, `""`) + `"`
 	var parts []string
+	var blank, whole bool
 	for _, t := range checkToken.FindAllString(definition, -1) {
 		if t == "(" || t == ")" {
 			continue
@@ -28,6 +32,8 @@ func checkedValues(definition, column string) []string {
 			if last := len(parts) - 1; last >= 0 && (parts[last] == column || parts[last] == quoted) && t != "::text" && t != "::character varying" {
 				return nil
 			}
+			blank = blank || strings.HasPrefix(t, "::bpchar") || strings.HasPrefix(t, "::character") && !strings.HasPrefix(t, "::character varying")
+			whole = whole || strings.Contains(t, "int")
 			continue
 		}
 		parts = append(parts, t)
@@ -83,7 +89,10 @@ func checkedValues(definition, column string) []string {
 			break
 		}
 	}
-	if len(parts) > 0 {
+	// A cast that takes the blanks off a value or rounds it makes it another
+	if len(parts) > 0 || slices.ContainsFunc(out, func(v string) bool {
+		return blank && strings.HasSuffix(v, " ") || whole && !wholeValue.MatchString(v)
+	}) {
 		return nil
 	}
 	return out
