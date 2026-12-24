@@ -56,7 +56,7 @@ func TestReviewWhatAnOutsideModelIsSentOfOtherLetters(t *testing.T) {
 					}
 					_, err = s.Send(t.Context(), Turn{Results: []Result{{ToolResult: llm.ToolResult{CallID: "c1", Content: canary}, From: from}}}, nil)
 					if err != nil {
-						requireRefused(t, r, err)
+						_ = requireRefused(t, r, err)
 						continue
 					}
 					break

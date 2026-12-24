@@ -39,7 +39,7 @@ func TestReviewEveryLetterAName(t *testing.T) {
 func write(t *testing.T, name, text string) {
 	t.Helper()
 	if dir := os.Getenv("REVIEW_OUT"); dir != "" {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600)) //nolint:gosec // G703: the folder is given by who runs the test
 	}
 }
 
