@@ -829,20 +829,16 @@ func (r *PostgresRepository) SummariseTeams(ctx context.Context, teams []*Team) 
 }
 
 func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) (bool, error) {
-	var query string
+	column := "team_id"
 	if ownerType == OwnerTypeUser {
-		query = `
-			INSERT INTO asset_owners (asset_id, user_id)
-			VALUES ($1, $2)
-			ON CONFLICT DO NOTHING`
-	} else {
-		query = `
-			INSERT INTO asset_owners (asset_id, team_id)
-			VALUES ($1, $2)
-			ON CONFLICT DO NOTHING`
+		column = "user_id"
 	}
-
-	tag, err := r.db.Exec(ctx, query, assetID, ownerID)
+	// The asset is held before the owner is added, so a merge of it waits here or this waits for the merge, and neither for the other.
+	var held, added bool
+	err := r.db.QueryRow(ctx, `
+		WITH held AS (UPDATE assets SET updated_at = NOW() WHERE id = $1 RETURNING id),
+			added AS (INSERT INTO asset_owners (asset_id, `+column+`) SELECT id, $2::uuid FROM held ON CONFLICT DO NOTHING RETURNING asset_id)
+		SELECT EXISTS (SELECT 1 FROM held), EXISTS (SELECT 1 FROM added)`, assetID, ownerID).Scan(&held, &added)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
@@ -850,13 +846,10 @@ func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerTy
 		}
 		return false, fmt.Errorf("failed to add asset owner: %w", err)
 	}
-
-	_, err = r.db.Exec(ctx, `UPDATE assets SET updated_at = NOW() WHERE id = $1`, assetID)
-	if err != nil {
-		return false, fmt.Errorf("failed to update asset timestamp: %w", err)
+	if !held {
+		return false, fmt.Errorf("%w: the asset is gone", ErrOwnerNotFound)
 	}
-
-	return tag.RowsAffected() > 0, nil
+	return added, nil
 }
 
 func (r *PostgresRepository) RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {
