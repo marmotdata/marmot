@@ -1,6 +1,7 @@
 # Marmot on your own machine: docker compose up -d --wait, then open http://localhost:8080
-# If port 8080 is taken, choose another: MARMOT_PORT=8090 docker compose up -d --wait
-name: marmot-quickstart
+# If port 8080 is taken, put MARMOT_PORT=8090 in a file called .env beside this one.
+# If Marmot does not start, this says why: docker compose logs marmot
+name: marmot-up
 
 services:
   # Makes a random database password the first time, then exits. The volume starts with the owner of /var/lib/marmot, so Marmot can read what is in it.
@@ -56,5 +57,8 @@ services:
 
 volumes:
   database:
+  # Holds the encryption key. Back it up with the database.
   files:
+  # Holds only the database password. If this volume is lost, start again and then give the database the new password:
+  # docker compose exec postgres sh -c "echo \"ALTER ROLE marmot PASSWORD '\$(cat /run/marmot/database-password)'\" | psql -U marmot"
   secrets:

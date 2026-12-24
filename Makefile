@@ -203,7 +203,7 @@ profile: ## Profiling run: fresh stack, seed scale M, an A/A pair, then every sc
 quickstart-file:
 	@mkdir -p bin
 	sed 's|\(ghcr.io/marmotdata/marmot\):latest$$|\1:$(VERSION:v%=%)|' deploy/quickstart/compose.yaml > bin/compose.yaml
-	@! grep -n 'marmot:latest' bin/compose.yaml
+	@! grep -nE 'marmotdata/marmot:(latest)?$$' bin/compose.yaml
 
 clean:
 	rm -rf bin/ internal/static/build/
