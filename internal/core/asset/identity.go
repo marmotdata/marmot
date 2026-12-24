@@ -343,8 +343,8 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 		return fmt.Errorf("merging assets: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// Both are locked first, as every other change of several writers does.
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id IN ($1, $2) ORDER BY id FOR UPDATE`, loserID, winnerID); err != nil {
+	// Both are locked first, as every other change of several writers does, but not against new rows that refer to them: one that waited here could hold a key this merge needs.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id IN ($1, $2) ORDER BY id FOR NO KEY UPDATE`, loserID, winnerID); err != nil {
 		return fmt.Errorf("locking assets: %w", err)
 	}
 	for _, move := range moveWritten {
@@ -976,6 +976,10 @@ func (s *service) recompute(ctx context.Context, assetID string, skipNotificatio
 		}
 		// What they say is compared too, as two writes can carry the same time.
 		if try == maxRewrites || reflect.DeepEqual(contribs, now) {
+			if try > 1 {
+				// The others' writes crossed with these, so the search index may have read one that is gone.
+				s.searchChanged(ctx, assetID)
+			}
 			return a, nil
 		}
 		// Someone else wrote meanwhile and may have been written over.
