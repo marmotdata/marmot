@@ -37,7 +37,7 @@ An agent can't edit the catalog, change its own instructions or create other age
 
 ### Changes that run without asking
 
-By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). That also holds after the agent used other tools or read data that looks sensitive, so approve in advance only what any agent may do to that target.
+By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). It asks all the same when the agent used another tool in that run or read data that looks sensitive, and the card says why.
 
 Whoever runs Marmot can also let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
 

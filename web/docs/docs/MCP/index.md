@@ -55,7 +55,7 @@ The server also sends connected clients short instructions on which tool fits wh
 
 ## Changes to your systems
 
-When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant can use them on the system behind it. A read answers straight away. A change waits, unless it is one that [runs without approval](../Configure/plugin-tools.md#let-small-changes-run-without-approval) or was [approved in advance](../approve-changes.md#approve-in-advance): the assistant gets the plan and a link to give you.
+When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant can use them on the system behind it. A read answers straight away. A change waits, unless it is one that [runs without approval](../Configure/plugin-tools.md#let-small-changes-run-without-approval) or was [approved in advance](../approve-changes.md#approve-in-advance): the assistant gets the plan, what depends on the target, whether the change can be undone and a link to give you.
 
 Open the link, check the change and select **Approve**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
 

@@ -37,6 +37,7 @@ A change waits for a day, also when you write another message in Ask Marmot. Who
 | **Managed by** | What else defines the target, such as Argo CD, and may put it back to how it was |
 | **Risk** | The worst the tool can do. A small change shows it under **Details** |
 | **Undo** | Whether you can [undo it](#undo-a-change) afterwards |
+| **Needs approval because** | Why Marmot asks about a change it could otherwise make |
 | **Agent's reason** | The agent's own words, which can be wrong |
 | **Check before you approve** | Warnings from the plugin |
 
@@ -91,7 +92,7 @@ The box is missing, and an approval in advance doesn't count, when the change:
 - names a target that fits more than one asset in the catalog;
 - sets a number to 0, such as replicas;
 - is an undo;
-- comes from an agent that an alert or a webhook started;
+- comes from an agent that an alert or a webhook started, that used another tool in that run or that read data that looks sensitive;
 - goes through a runner whose policy file doesn't [allow it](Configure/plugin-tools.md#limit-what-tools-may-do).
 
 ### Why Marmot asks again
@@ -121,7 +122,7 @@ A break-glass tool makes the change directly anyway. Use it only when the usual 
 2. The first person to approve says why it's needed now. The next one reads that reason on the card. It takes the same approvals as a change that can destroy data.
 3. Afterwards, find it under **To follow up** on **Changes**. Make the same change where the target is defined, then select **Close**.
 
-Most plugins have no break-glass tool. For Kubernetes, an administrator can [let the ordinary tools change managed workloads](Populating/kubernetes-tools.md#change-a-managed-workload) instead. Marmot then keeps no follow-up, so turn the setting off again and make the change where the target is defined.
+Most plugins have no break-glass tool. Kubernetes has [three](Populating/kubernetes-tools.md#in-an-emergency). An administrator can also [let the ordinary tools change managed workloads](Populating/kubernetes-tools.md#change-a-managed-workload). Marmot keeps no follow-up for those, so turn the setting off again and make the change where the target is defined.
 
 ## Undo a change
 
@@ -131,12 +132,12 @@ The card says before you approve whether a change can be undone:
 
 | **Undo** says | What it means |
 | --- | --- |
-| **Yes** | Marmot can ask for the opposite change |
+| **Can be undone afterwards** | Marmot can ask for the opposite change |
 | **Only once … is switched on for this pipeline** | Switch on the opposite tool on the pipeline's **Tools** tab first |
 | **Not needed, since it recovers by itself** | There is nothing to put back, such as after a restart |
-| **No, this can't be undone** | The plugin can't reverse it, such as a message that was deleted |
+| **Cannot be undone** | The plugin can't reverse it, such as a message that was deleted |
 
-A change that said **Yes** can lose its undo when the pipeline's settings change, because the undo could reach another system. It also has no undo while another one waits, or once it was undone. The card then says why.
+A change that could be undone can lose its undo when the pipeline's settings change, because the undo could reach another system. It also has no undo while another one waits, or once it was undone. The card then says why.
 
 ## Stop everything
 

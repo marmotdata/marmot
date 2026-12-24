@@ -19,7 +19,7 @@ Approve a change from the direct message Marmot sends you about it. Whoever may 
 2. Read the whole plan. If it's too long for chat, open it in Marmot to approve it.
 3. Select **Approve**, or **Decline**. If you asked for the change yourself, **Cancel** takes it back.
 
-The message doesn't say what depends on the target, what manages it or whether you can undo the change. Open the change in Marmot to see [the whole card](../approve-changes.md#what-the-card-tells-you) or to [approve it in advance](../approve-changes.md#approve-in-advance).
+The message also says what depends on the target, what manages it and whether you can undo the change. Open the change in Marmot to [approve it in advance](../approve-changes.md#approve-in-advance), or when the message says the rest is too long.
 
 The message then says what became of the change. When several people may approve it, the first decision settles it and the others' messages say who decided.
 
