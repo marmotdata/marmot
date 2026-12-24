@@ -6,6 +6,8 @@ DECLARE
     last_type text := '';
     last_id   text := '';
     n         int;
+    missing   int;
+    passes    int  := 0;
 BEGIN
     LOOP
         WITH batch AS (
@@ -23,12 +25,20 @@ BEGIN
         INTO n, last_type, last_id FROM batch;
         COMMIT;
         IF n = 0 THEN
-            EXIT WHEN NOT EXISTS (SELECT 1 FROM search_index WHERE NOT EXISTS (SELECT 1 FROM search_words WHERE of_type = type AND of_id = entity_id));
+            SELECT count(*) INTO missing FROM search_index WHERE NOT EXISTS (SELECT 1 FROM search_words WHERE of_type = type AND of_id = entity_id);
+            EXIT WHEN missing = 0;
+            IF passes % 100 = 10 THEN
+                RAISE INFO 'Preparing search: entries still waited for because other connections are changing them: %. It goes on when those connections commit or close', missing;
+            END IF;
+            passes := passes + 1;
             last_type := '';
             last_id := '';
             PERFORM pg_sleep(0.1);
         END IF;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM search_words) THEN
+        RAISE INFO 'Preparing search: building its index, which waits for transactions that are open now to end';
+    END IF;
 END
 $$;
 
