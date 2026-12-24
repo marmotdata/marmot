@@ -38,7 +38,7 @@ type CreateTermInput struct {
 	Metadata     map[string]any
 }
 
-// UpdateTermInput is the input for GlossaryService.Update.
+// UpdateTermInput is the input for GlossaryService.Update. Empty fields are left as they are; GlossaryService.Patch can clear them.
 type UpdateTermInput struct {
 	Name         string
 	Definition   string
@@ -47,6 +47,12 @@ type UpdateTermInput struct {
 	Owners       []TermOwner
 	Metadata     map[string]any
 }
+
+// TermPatch is the input for GlossaryService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list.
+type TermPatch = models.UpdateTermRequest
+
+// TermOwnerPatch is an owner in TermPatch, whose Owners replaces every owner.
+type TermOwnerPatch = models.OwnerRequest
 
 // TermOwner references a user or team that owns a glossary term.
 type TermOwner struct {
@@ -139,19 +145,24 @@ func (s *GlossaryService) Create(ctx context.Context, in CreateTermInput) (*Glos
 	return resp.Payload, nil
 }
 
-// Update modifies an existing glossary term.
+// Update modifies an existing glossary term. Empty fields on in are skipped; use Patch to clear them.
 func (s *GlossaryService) Update(ctx context.Context, id string, in UpdateTermInput) (*GlossaryTerm, error) {
-	body := &models.UpdateTermRequest{
-		Name:         in.Name,
-		Definition:   in.Definition,
-		Description:  in.Description,
-		ParentTermID: in.ParentTermID,
+	patch := TermPatch{
+		Name:         unlessEmpty(in.Name),
+		Definition:   unlessEmpty(in.Definition),
+		Description:  unlessEmpty(in.Description),
+		ParentTermID: unlessEmpty(in.ParentTermID),
 		Owners:       ownerRequests(in.Owners),
 	}
 	if len(in.Metadata) > 0 {
-		body.Metadata = in.Metadata
+		patch.Metadata = in.Metadata
 	}
-	p := glossary.NewPutGlossaryIDParams().WithContext(ctx).WithID(id).WithTerm(body)
+	return s.Patch(ctx, id, patch)
+}
+
+// Patch changes the fields of a glossary term that in sets, and can clear them.
+func (s *GlossaryService) Patch(ctx context.Context, id string, in TermPatch) (*GlossaryTerm, error) {
+	p := glossary.NewPutGlossaryIDParams().WithContext(ctx).WithID(id).WithTerm(&in)
 	resp, err := s.gen.Glossary.PutGlossaryID(p, nil)
 	if err != nil {
 		return nil, mapErr(err)

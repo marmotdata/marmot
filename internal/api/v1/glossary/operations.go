@@ -32,10 +32,10 @@ type CreateTermRequest struct {
 } // @name CreateTermRequest
 
 type UpdateTermRequest struct {
-	Name         *string                `json:"name,omitempty"`
-	Definition   *string                `json:"definition,omitempty"`
-	Description  *string                `json:"description,omitempty"`
-	ParentTermID *string                `json:"parent_term_id,omitempty"`
+	Name         *string                `json:"name,omitempty" extensions:"x-isnullable"`
+	Definition   *string                `json:"definition,omitempty" extensions:"x-isnullable"`
+	Description  *string                `json:"description,omitempty" extensions:"x-isnullable"`
+	ParentTermID *string                `json:"parent_term_id,omitempty" extensions:"x-isnullable"`
 	Owners       []OwnerRequest         `json:"owners,omitempty"`
 	Metadata     map[string]interface{} `json:"metadata,omitempty"`
 	Tags         []string               `json:"tags,omitempty"`

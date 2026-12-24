@@ -9,6 +9,10 @@
 //
 //	assets, err := c.Assets.Search(ctx, marmot.AssetSearchOptions{Query: "orders"})
 //
+// The Update methods skip empty fields. The Patch methods write every field that is not nil, so they can also clear one:
+//
+//	_, err = c.Glossary.Patch(ctx, id, marmot.TermPatch{Description: new("")})
+//
 // Credentials resolve from ClientOptions, then MARMOT_API_KEY / MARMOT_TOKEN,
 // then the cached `marmot login` token, then a Kubernetes service-account
 // token. API errors are typed: *AuthError, *NotFoundError, *ValidationError,

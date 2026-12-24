@@ -34,7 +34,7 @@ Requires Python 3.10+. Package name is `marmot-sdk`, import name is `marmot`.
 go get github.com/marmotdata/marmot/sdk/go
 ```
 
-Requires Go 1.24+. Import path is `github.com/marmotdata/marmot/sdk/go`, package name is `marmot`.
+Requires Go 1.27+. Import path is `github.com/marmotdata/marmot/sdk/go`, package name is `marmot`.
 
 </TabPanel>
 
@@ -481,8 +481,16 @@ if err != nil {
 _, err = client.Assets.Update(ctx, *created.ID, marmot.UpdateAssetInput{
     Description: "Customer orders",
 })
+
+// Patch writes every field that isn't nil, so it can also clear one.
+_, err = client.Assets.Patch(ctx, *created.ID, marmot.AssetPatch{
+    Tags:            []string{},
+    UserDescription: new(""),
+})
 err = client.Assets.Delete(ctx, *created.ID)
 ```
+
+`Update` skips empty text, so it can't clear a description, and it skips `Active: false` on a service account. Use `Patch` for both. Data products, glossary terms, teams, users and service accounts have the same two methods.
 
 </TabPanel>
 

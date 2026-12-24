@@ -38,8 +38,8 @@ type CreateTeamRequest struct {
 
 // UpdateTeamRequest represents the request body for updating a team.
 type UpdateTeamRequest struct {
-	Name        *string                `json:"name,omitempty"`
-	Description *string                `json:"description,omitempty"`
+	Name        *string                `json:"name,omitempty" extensions:"x-isnullable"`
+	Description *string                `json:"description,omitempty" extensions:"x-isnullable"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 } // @name UpdateTeamRequest

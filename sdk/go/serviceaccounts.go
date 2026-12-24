@@ -21,13 +21,16 @@ type CreateServiceAccountInput struct {
 	RoleIDs     []string
 }
 
-// UpdateServiceAccountInput is the input for ServiceAccountsService.Update.
+// UpdateServiceAccountInput is the input for ServiceAccountsService.Update. Empty text and a false Active are left as they are, while empty roles that are not nil remove every role; ServiceAccountsService.Patch can clear text and deactivate the account.
 type UpdateServiceAccountInput struct {
 	Name        string
 	Description string
 	Active      bool
 	RoleIDs     []string
 }
+
+// ServiceAccountPatch is the input for ServiceAccountsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text, new(false) deactivates the account and an empty RoleIDs removes every role.
+type ServiceAccountPatch = models.UpdateServiceAccountRequest
 
 // CreateServiceAccountAPIKeyInput is the input for ServiceAccountsService.CreateAPIKey.
 type CreateServiceAccountAPIKeyInput struct {
@@ -75,15 +78,22 @@ func (s *ServiceAccountsService) Create(ctx context.Context, in CreateServiceAcc
 	return resp.Payload, nil
 }
 
-// Update modifies a service account.
+// Update modifies a service account. Empty text and a false Active on in are skipped; use Patch to clear a text or deactivate the account.
 func (s *ServiceAccountsService) Update(ctx context.Context, id string, in UpdateServiceAccountInput) (*ServiceAccount, error) {
-	body := &models.UpdateServiceAccountRequest{
-		Name:        in.Name,
-		Description: in.Description,
-		Active:      in.Active,
+	patch := ServiceAccountPatch{
+		Name:        unlessEmpty(in.Name),
+		Description: unlessEmpty(in.Description),
 		RoleIDs:     in.RoleIDs,
 	}
-	p := service_accounts.NewPatchServiceAccountsIDParams().WithContext(ctx).WithID(id).WithAccount(body)
+	if in.Active {
+		patch.Active = &in.Active
+	}
+	return s.Patch(ctx, id, patch)
+}
+
+// Patch changes the fields of a service account that in sets, and can clear them.
+func (s *ServiceAccountsService) Patch(ctx context.Context, id string, in ServiceAccountPatch) (*ServiceAccount, error) {
+	p := service_accounts.NewPatchServiceAccountsIDParams().WithContext(ctx).WithID(id).WithAccount(&in)
 	resp, err := s.gen.ServiceAccounts.PatchServiceAccountsIDContext(ctx, p, nil)
 	if err != nil {
 		return nil, mapErr(err)

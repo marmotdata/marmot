@@ -25,9 +25,9 @@ type CreatePageRequest struct {
 } // @name DocsCreatePageRequest
 
 type UpdatePageRequest struct {
-	Title   *string `json:"title,omitempty"`
-	Emoji   *string `json:"emoji,omitempty"`
-	Content *string `json:"content,omitempty"`
+	Title   *string `json:"title,omitempty" extensions:"x-isnullable"`
+	Emoji   *string `json:"emoji,omitempty" extensions:"x-isnullable"`
+	Content *string `json:"content,omitempty" extensions:"x-isnullable"`
 } // @name DocsUpdatePageRequest
 
 type MovePageRequest struct {

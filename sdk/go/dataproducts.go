@@ -78,7 +78,7 @@ type CreateDataProductInput struct {
 	Rules       []ProductRuleInput
 }
 
-// UpdateDataProductInput is the input for DataProductsService.Update.
+// UpdateDataProductInput is the input for DataProductsService.Update. Empty text, metadata and owners are left as they are, while empty tags that are not nil clear them; DataProductsService.Patch can clear either.
 type UpdateDataProductInput struct {
 	Name        string
 	Description string
@@ -86,6 +86,12 @@ type UpdateDataProductInput struct {
 	Tags        []string
 	Owners      []ProductOwner
 }
+
+// DataProductPatch is the input for DataProductsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list.
+type DataProductPatch = models.UpdateDataProductRequest
+
+// ProductOwnerPatch is an owner in DataProductPatch, whose Owners replaces every owner.
+type ProductOwnerPatch = models.DataProductOwnerRequest
 
 func productOwnerRequests(owners []ProductOwner) []*models.DataProductOwnerRequest {
 	if len(owners) == 0 {
@@ -194,18 +200,23 @@ func (s *DataProductsService) Create(ctx context.Context, in CreateDataProductIn
 	return resp.Payload, nil
 }
 
-// Update modifies an existing data product.
+// Update modifies an existing data product. Empty text and metadata on in are skipped; use Patch to clear them.
 func (s *DataProductsService) Update(ctx context.Context, id string, in UpdateDataProductInput) (*DataProduct, error) {
-	body := &models.UpdateDataProductRequest{
-		Name:        in.Name,
-		Description: in.Description,
+	patch := DataProductPatch{
+		Name:        unlessEmpty(in.Name),
+		Description: unlessEmpty(in.Description),
 		Tags:        in.Tags,
 		Owners:      productOwnerRequests(in.Owners),
 	}
 	if len(in.Metadata) > 0 {
-		body.Metadata = in.Metadata
+		patch.Metadata = in.Metadata
 	}
-	p := products.NewPutProductsIDParams().WithContext(ctx).WithID(id).WithProduct(body)
+	return s.Patch(ctx, id, patch)
+}
+
+// Patch changes the fields of a data product that in sets, and can clear them.
+func (s *DataProductsService) Patch(ctx context.Context, id string, in DataProductPatch) (*DataProduct, error) {
+	p := products.NewPutProductsIDParams().WithContext(ctx).WithID(id).WithProduct(&in)
 	resp, err := s.gen.Products.PutProductsID(p, nil)
 	if err != nil {
 		return nil, mapErr(err)

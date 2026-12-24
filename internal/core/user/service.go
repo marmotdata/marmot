@@ -86,10 +86,10 @@ type CreateUserInput struct {
 } // @name CreateUserInput
 
 type UpdateUserInput struct {
-	Name           *string                `json:"name,omitempty"`
-	ProfilePicture *string                `json:"profile_picture,omitempty"`
-	Password       *string                `json:"password,omitempty" validate:"omitempty,min=8"`
-	Active         *bool                  `json:"active,omitempty"`
+	Name           *string                `json:"name,omitempty" extensions:"x-isnullable"`
+	ProfilePicture *string                `json:"profile_picture,omitempty" extensions:"x-isnullable"`
+	Password       *string                `json:"password,omitempty" validate:"omitempty,min=8" extensions:"x-isnullable"`
+	Active         *bool                  `json:"active,omitempty" extensions:"x-isnullable"`
 	Preferences    map[string]interface{} `json:"preferences,omitempty"`
 	RoleNames      []string               `json:"role_names,omitempty" validate:"omitempty,min=1"`
 } // @name UpdateUserInput

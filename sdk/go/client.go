@@ -224,3 +224,11 @@ func hasUserAgent(req *http.Request) bool {
 	}
 	return false
 }
+
+// unlessEmpty is how the Update methods leave an empty text out of the request.
+func unlessEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

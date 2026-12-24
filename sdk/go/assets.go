@@ -64,8 +64,7 @@ type LookupInput struct {
 	Name    string
 }
 
-// UpdateAssetInput is the input for AssetsService.Update. Empty fields are
-// omitted from the patch — the server treats absent fields as "leave unchanged".
+// UpdateAssetInput is the input for AssetsService.Update. Empty text and maps are left as they are, while an empty list that is not nil clears it; AssetsService.Patch can clear either.
 type UpdateAssetInput struct {
 	Name            string
 	Type            string
@@ -79,6 +78,9 @@ type UpdateAssetInput struct {
 	Sources         []*AssetSource
 	Environments    map[string]AssetEnvironment
 }
+
+// AssetPatch is the input for AssetsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list. Clearing removes only what you wrote, so what a pipeline says about the asset shows again. The server keeps the last Description, Schema and ExternalLinks when nobody else wrote any, and only ever adds to Environments and Sources.
+type AssetPatch = models.UpdateAssetRequest
 
 // AssetsService covers asset CRUD, search, summary, and tag management.
 type AssetsService struct {
@@ -177,24 +179,33 @@ func (s *AssetsService) Find(ctx context.Context, in LookupInput) (*Asset, error
 	return asset, nil
 }
 
-// Update modifies an existing asset by ID. Empty fields on in are skipped.
+// Update modifies an existing asset by ID. Empty text and maps on in are skipped; use Patch to clear them.
 func (s *AssetsService) Update(ctx context.Context, id string, in UpdateAssetInput) (*Asset, error) {
-	body := &models.UpdateAssetRequest{
-		Name:            in.Name,
-		Type:            in.Type,
-		Description:     in.Description,
-		UserDescription: in.UserDescription,
+	patch := AssetPatch{
+		Name:            unlessEmpty(in.Name),
+		Type:            unlessEmpty(in.Type),
+		Description:     unlessEmpty(in.Description),
+		UserDescription: unlessEmpty(in.UserDescription),
 		Providers:       in.Providers,
 		Tags:            in.Tags,
-		Schema:          in.Schema,
 		ExternalLinks:   in.ExternalLinks,
 		Sources:         in.Sources,
-		Environments:    in.Environments,
+	}
+	if len(in.Schema) > 0 {
+		patch.Schema = in.Schema
+	}
+	if len(in.Environments) > 0 {
+		patch.Environments = in.Environments
 	}
 	if len(in.Metadata) > 0 {
-		body.Metadata = in.Metadata
+		patch.Metadata = in.Metadata
 	}
-	p := assets.NewPutAssetsIDParams().WithContext(ctx).WithID(id).WithAsset(body)
+	return s.Patch(ctx, id, patch)
+}
+
+// Patch changes the fields of an asset that in sets, and can clear them.
+func (s *AssetsService) Patch(ctx context.Context, id string, in AssetPatch) (*Asset, error) {
+	p := assets.NewPutAssetsIDParams().WithContext(ctx).WithID(id).WithAsset(&in)
 	resp, err := s.gen.Assets.PutAssetsID(p, nil)
 	if err != nil {
 		return nil, mapErr(err)

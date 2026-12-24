@@ -44,8 +44,8 @@ type CreateRequest struct {
 } // @name CreateDataProductRequest
 
 type UpdateRequest struct {
-	Name        *string                `json:"name,omitempty"`
-	Description *string                `json:"description,omitempty"`
+	Name        *string                `json:"name,omitempty" extensions:"x-isnullable"`
+	Description *string                `json:"description,omitempty" extensions:"x-isnullable"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 	Owners      []OwnerRequest         `json:"owners,omitempty"`

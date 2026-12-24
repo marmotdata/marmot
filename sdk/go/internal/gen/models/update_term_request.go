@@ -20,22 +20,22 @@ import (
 type UpdateTermRequest struct {
 
 	// definition
-	Definition string `json:"definition,omitempty"`
+	Definition *string `json:"definition,omitempty"`
 
 	// description
-	Description string `json:"description,omitempty"`
+	Description *string `json:"description,omitempty"`
 
 	// metadata
 	Metadata any `json:"metadata,omitempty"`
 
 	// name
-	Name string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
 
 	// owners
 	Owners []*OwnerRequest `json:"owners"`
 
 	// parent term ID
-	ParentTermID string `json:"parent_term_id,omitempty"`
+	ParentTermID *string `json:"parent_term_id,omitempty"`
 
 	// RelatedTermIDs replaces the term's related terms when present; an empty list clears them.
 	RelatedTermIDs []string `json:"related_term_ids"`

@@ -3374,10 +3374,13 @@ definitions:
     properties:
       content:
         type: string
+        x-isnullable: true
       emoji:
         type: string
+        x-isnullable: true
       title:
         type: string
+        x-isnullable: true
     type: object
   DocsUploadImageRequest:
     properties:
@@ -10099,10 +10102,12 @@ definitions:
     properties:
       description:
         type: string
+        x-isnullable: true
       environments:
         additionalProperties:
           $ref: '#/definitions/Environment'
         type: object
+        x-omitempty: false
       external_links:
         items:
           $ref: '#/definitions/AssetExternalLink'
@@ -10112,6 +10117,7 @@ definitions:
         type: object
       name:
         type: string
+        x-isnullable: true
       providers:
         items:
           type: string
@@ -10120,6 +10126,7 @@ definitions:
         additionalProperties:
           type: string
         type: object
+        x-omitempty: false
       sources:
         items:
           $ref: '#/definitions/AssetSource'
@@ -10130,8 +10137,10 @@ definitions:
         type: array
       type:
         type: string
+        x-isnullable: true
       user_description:
         type: string
+        x-isnullable: true
     type: object
   UpdateAssetRuleRequest:
     properties:
@@ -10220,11 +10229,13 @@ definitions:
     properties:
       description:
         type: string
+        x-isnullable: true
       metadata:
         additionalProperties: true
         type: object
       name:
         type: string
+        x-isnullable: true
       owners:
         items:
           $ref: '#/definitions/DataProductOwnerRequest'
@@ -10309,10 +10320,13 @@ definitions:
     properties:
       active:
         type: boolean
+        x-isnullable: true
       description:
         type: string
+        x-isnullable: true
       name:
         type: string
+        x-isnullable: true
       role_ids:
         items:
           type: string
@@ -10322,11 +10336,13 @@ definitions:
     properties:
       description:
         type: string
+        x-isnullable: true
       metadata:
         additionalProperties: true
         type: object
       name:
         type: string
+        x-isnullable: true
       tags:
         items:
           type: string
@@ -10336,19 +10352,23 @@ definitions:
     properties:
       definition:
         type: string
+        x-isnullable: true
       description:
         type: string
+        x-isnullable: true
       metadata:
         additionalProperties: true
         type: object
       name:
         type: string
+        x-isnullable: true
       owners:
         items:
           $ref: '#/definitions/OwnerRequest'
         type: array
       parent_term_id:
         type: string
+        x-isnullable: true
       related_term_ids:
         description: RelatedTermIDs replaces the term's related terms when present;
           an empty list clears them.
@@ -10364,16 +10384,20 @@ definitions:
     properties:
       active:
         type: boolean
+        x-isnullable: true
       name:
         type: string
+        x-isnullable: true
       password:
         minLength: 8
         type: string
+        x-isnullable: true
       preferences:
         additionalProperties: true
         type: object
       profile_picture:
         type: string
+        x-isnullable: true
       role_names:
         items:
           type: string

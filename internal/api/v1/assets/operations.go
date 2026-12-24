@@ -64,16 +64,16 @@ type CreateOwner struct {
 } // @name CreateAssetOwner
 
 type UpdateRequest struct {
-	Name            *string                      `json:"name"`
-	Description     *string                      `json:"description"`
-	UserDescription *string                      `json:"user_description"`
+	Name            *string                      `json:"name" extensions:"x-isnullable"`
+	Description     *string                      `json:"description" extensions:"x-isnullable"`
+	UserDescription *string                      `json:"user_description" extensions:"x-isnullable"`
 	Metadata        map[string]interface{}       `json:"metadata"`
-	Type            string                       `json:"type"`
+	Type            string                       `json:"type" extensions:"x-isnullable"`
 	Providers       []string                     `json:"providers"`
-	Schema          map[string]string            `json:"schema"`
+	Schema          map[string]string            `json:"schema" extensions:"!x-omitempty"`
 	Tags            []string                     `json:"tags"`
 	Sources         []asset.AssetSource          `json:"sources"`
-	Environments    map[string]asset.Environment `json:"environments"`
+	Environments    map[string]asset.Environment `json:"environments" extensions:"!x-omitempty"`
 	ExternalLinks   []asset.ExternalLink         `json:"external_links"`
 } // @name UpdateAssetRequest
 

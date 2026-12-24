@@ -20,9 +20,9 @@ type createServiceAccountRequest struct {
 } // @name CreateServiceAccountRequest
 
 type updateServiceAccountRequest struct {
-	Name        *string  `json:"name,omitempty"`
-	Description *string  `json:"description,omitempty"`
-	Active      *bool    `json:"active,omitempty"`
+	Name        *string  `json:"name,omitempty" extensions:"x-isnullable"`
+	Description *string  `json:"description,omitempty" extensions:"x-isnullable"`
+	Active      *bool    `json:"active,omitempty" extensions:"x-isnullable"`
 	RoleIDs     []string `json:"role_ids,omitempty"`
 } // @name UpdateServiceAccountRequest
 

@@ -30208,13 +30208,16 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "content": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "emoji": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "title": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 }
             }
         },
@@ -39363,13 +39366,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "environments": {
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/Environment"
-                    }
+                    },
+                    "x-omitempty": false
                 },
                 "external_links": {
                     "type": "array",
@@ -39382,7 +39387,8 @@ const docTemplate = `{
                     "additionalProperties": true
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "providers": {
                     "type": "array",
@@ -39394,7 +39400,8 @@ const docTemplate = `{
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"
-                    }
+                    },
+                    "x-omitempty": false
                 },
                 "sources": {
                     "type": "array",
@@ -39409,10 +39416,12 @@ const docTemplate = `{
                     }
                 },
                 "type": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "user_description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 }
             }
         },
@@ -39541,14 +39550,16 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "metadata": {
                     "type": "object",
                     "additionalProperties": true
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "owners": {
                     "type": "array",
@@ -39662,13 +39673,16 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "active": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-isnullable": true
                 },
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "role_ids": {
                     "type": "array",
@@ -39682,14 +39696,16 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "metadata": {
                     "type": "object",
                     "additionalProperties": true
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "tags": {
                     "type": "array",
@@ -39703,17 +39719,20 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "definition": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "metadata": {
                     "type": "object",
                     "additionalProperties": true
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "owners": {
                     "type": "array",
@@ -39722,7 +39741,8 @@ const docTemplate = `{
                     }
                 },
                 "parent_term_id": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "related_term_ids": {
                     "description": "RelatedTermIDs replaces the term's related terms when present; an empty list clears them.",
@@ -39743,21 +39763,25 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "active": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-isnullable": true
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "password": {
                     "type": "string",
-                    "minLength": 8
+                    "minLength": 8,
+                    "x-isnullable": true
                 },
                 "preferences": {
                     "type": "object",
                     "additionalProperties": true
                 },
                 "profile_picture": {
-                    "type": "string"
+                    "type": "string",
+                    "x-isnullable": true
                 },
                 "role_names": {
                     "type": "array",
