@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -137,7 +139,13 @@ func (x *index) differs(ids ...string) (gone, missing, stale int) {
 
 // Everything that locks an asset meets on two assets that are merged both ways.
 func TestTester6_TwoAssetsMergedBothWaysWhileAllElseWrites(t *testing.T) {
-	const rounds = 300
+	// The lock this test was written for failed about one round in eight. For the full number: MARMOT_TEST_STRESS_ROUNDS=300 go test -run TwoAssetsMergedBothWays ./internal/core/runs
+	rounds := 40
+	if v := os.Getenv("MARMOT_TEST_STRESS_ROUNDS"); v != "" {
+		var err error
+		rounds, err = strconv.Atoi(v)
+		require.NoError(t, err)
+	}
 	type op struct {
 		what string
 		do   func(ctx context.Context, e *wordsEnv, id, mrn string) error
