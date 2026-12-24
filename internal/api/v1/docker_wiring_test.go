@@ -82,6 +82,13 @@ func TestDockerNoLongerSharedIsSwitchedOff(t *testing.T) {
 	assert.True(t, start(endpoint).Enabled)
 	assert.Equal(t, 2, started(p.ID))
 
+	// Switched on by a person before it was shared again, which is no reason to leave it on the next time.
+	start("")
+	change(p, endpoint, true)
+	assert.True(t, start(endpoint).Enabled)
+	assert.False(t, start("").Enabled)
+	assert.True(t, start(endpoint).Enabled)
+
 	// What a person decided stays.
 	change(p, endpoint, false)
 	assert.False(t, start("").Enabled)

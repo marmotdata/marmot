@@ -82,8 +82,8 @@ func switchDocker(ctx context.Context, endpoint string, made dockerMade, schedul
 	if err != nil {
 		return err
 	}
-	// Whoever switched it themselves or pointed it at another Docker has decided.
-	if p.Enabled == shared || p.Config["host"] != made.Endpoint {
+	// Whoever switched it off themselves or pointed it at another Docker has decided.
+	if (!shared && !p.Enabled) || p.Config["host"] != made.Endpoint {
 		return nil
 	}
 	if shared {
