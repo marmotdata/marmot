@@ -13,6 +13,16 @@ export interface PagePart {
 	/** Words that are not shown until they are edited, since figures they give are gone. */
 	hidden?: boolean;
 	result?: QueryCard;
+	/** The unit of each of the result's columns, empty where the catalogue states none. */
+	units?: string[];
+	/** The single value or the chart's total before the last refresh, when that changed it. */
+	was?: Was;
+}
+
+/** A figure as it was, and when that was read. */
+export interface Was {
+	value: string;
+	read_at: string;
 }
 
 export interface Page {

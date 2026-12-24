@@ -2629,6 +2629,17 @@ definitions:
       text:
         description: Text is the words, in Markdown.
         type: string
+      units:
+        description: Units is the unit of each of the result's columns, where the
+          catalogue states one.
+        items:
+          type: string
+        type: array
+      was:
+        allOf:
+        - $ref: '#/definitions/DataPageWas'
+        description: Was is the single value or the chart's total before the last
+          refresh, when that changed it.
       written_for:
         description: WrittenFor is when the figures the words were written for were
           read, when the page's are others.
@@ -2666,6 +2677,13 @@ definitions:
         description: TakenAt is when the figures on it were read.
         type: string
       title:
+        type: string
+    type: object
+  DataPageWas:
+    properties:
+      read_at:
+        type: string
+      value:
         type: string
     type: object
   DataProduct:

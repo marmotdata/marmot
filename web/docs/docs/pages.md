@@ -17,7 +17,9 @@ If a query can't run, Marmot says why and makes no page.
 
 ## Refresh and undo
 
-The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, the page stays as it was.
+The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, the page stays as it was. When a single figure or a chart's total changed, the page says what it was: **320**, was 295 on 17 Dec.
+
+Figures carry a unit when the catalog states one, in the column's name (`total_eur`) or its description ("Order total in EUR"). Without one, the page shows the plain number.
 
 **Undo** takes back the last change, whether that was an edit or a refresh. Select it again to go further back. It goes back as far as the results that were read before the last ones.
 

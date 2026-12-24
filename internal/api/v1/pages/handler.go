@@ -104,6 +104,10 @@ type Part struct {
 	Hidden bool `json:"hidden,omitempty"`
 	// Result is a query with every row the page holds, and how it is drawn.
 	Result *assistant.QueryCard `json:"result,omitempty"`
+	// Units is the unit of each of the result's columns, where the catalogue states one.
+	Units []string `json:"units,omitempty"`
+	// Was is the single value or the chart's total before the last refresh, when that changed it.
+	Was *datapage.Was `json:"was,omitempty"`
 } // @name DataPagePart
 
 // List is the person's pages.

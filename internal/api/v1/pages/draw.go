@@ -1,10 +1,16 @@
 package pages
 
 import (
+	"context"
+	"slices"
+	"strings"
 	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/datapage"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/safetext"
 )
 
@@ -28,6 +34,52 @@ func (Reader) Unheld(text, asked string, results []datapage.Result) []string {
 func (Reader) Again(q datapage.Query) datapage.Query {
 	q.Basis = assistant.BasisAgain(q.Basis)
 	return q
+}
+
+// Changed gives the figure a result led with before, when it leads with another now.
+func (Reader) Changed(before, now datapage.Result) (string, bool) {
+	a, b := cardOf(before, time.Time{}), cardOf(now, time.Time{})
+	was, wasShown, had := a.Headline()
+	_, shown, has := b.Headline()
+	return was, had && has && (a.Chart == nil) == (b.Chart == nil) && slices.Equal(a.Columns, b.Columns) && wasShown != shown
+}
+
+// Units reads units from the catalogue.
+type Units struct{ Catalog sensitivity.Lookup }
+
+// Units is the unit of each column of a statement's result, or nil when the catalogue states none.
+func (u Units) Units(ctx context.Context, statement string, columns, tables []string) []string {
+	read := make([][]assistant.StatedColumn, 0, len(tables))
+	for _, mrn := range tables {
+		a, err := u.Catalog.Asset(ctx, mrn)
+		if err != nil {
+			log.Warn().Err(err).Str("asset", mrn).Msg("Could not read the units of a page's figures")
+			return nil
+		}
+		if a == nil {
+			// What it calls its columns is not known, so nor is whose column a name is
+			if len(tables) > 1 {
+				return nil
+			}
+			continue
+		}
+		var stated []assistant.StatedColumn
+		for _, c := range append(slices.Clone(a.Columns), a.Marked...) {
+			at := slices.IndexFunc(stated, func(s assistant.StatedColumn) bool { return strings.EqualFold(s.Name, c.Name) })
+			if at < 0 {
+				stated = append(stated, assistant.StatedColumn{Name: c.Name, Description: c.Description})
+			} else if c.Description != "" {
+				// A person's words stand beside the source's, and two that differ state nothing
+				stated[at].Description += "\n" + c.Description
+			}
+		}
+		read = append(read, stated)
+	}
+	units := assistant.ColumnUnits(statement, columns, read)
+	if !slices.ContainsFunc(units, func(unit string) bool { return unit != "" }) {
+		return nil
+	}
+	return units
 }
 
 // cardOf is a result as an answer in chat would show it, with all of its rows.
@@ -76,7 +128,9 @@ func drawn(p *datapage.Page) Page {
 	for _, part := range p.Parts {
 		d := Part{Kind: part.Kind, Text: part.Text, Stale: part.Stale, Hidden: part.Hidden}
 		if part.Kind == datapage.KindResult {
-			d.Result = cardOf(p.Results[part.Result], p.TakenAt)
+			r := p.Results[part.Result]
+			d.Result, d.Units = assistant.WithUnits(cardOf(r, p.TakenAt), r.Units)
+			d.Was = r.Was
 		} else if part.WrittenFor.Before(p.TakenAt) {
 			d.WrittenFor = &part.WrittenFor
 		}

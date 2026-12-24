@@ -20,10 +20,12 @@
 			<mm-kpi-tile
 				label={tile.label}
 				value={tile.value}
-				context={resultNotes(tile.card, named ? tile.card.source : '')}
+				context={[tile.was, resultNotes(tile.card, named ? tile.card.source : '')]
+					.filter(Boolean)
+					.join(' · ')}
 			></mm-kpi-tile>
 		{/each}
 	</mm-kpi-row>
 {:else}
-	<PageResult card={block.card} source={named ? block.card.source : ''} />
+	<PageResult part={block.part} source={named ? block.part.result.source : ''} />
 {/if}

@@ -28329,6 +28329,21 @@ const docTemplate = `{
                     "description": "Text is the words, in Markdown.",
                     "type": "string"
                 },
+                "units": {
+                    "description": "Units is the unit of each of the result's columns, where the catalogue states one.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "was": {
+                    "description": "Was is the single value or the chart's total before the last refresh, when that changed it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DataPageWas"
+                        }
+                    ]
+                },
                 "written_for": {
                     "description": "WrittenFor is when the figures the words were written for were read, when the page's are others.",
                     "type": "string"
@@ -28374,6 +28389,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "DataPageWas": {
+            "type": "object",
+            "properties": {
+                "read_at": {
+                    "type": "string"
+                },
+                "value": {
                     "type": "string"
                 }
             }

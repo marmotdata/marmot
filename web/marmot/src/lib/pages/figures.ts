@@ -4,34 +4,63 @@ import { columnFormat, figureLabel, formatCell, readsAsFigure } from '#lib/assis
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
-import type { PagePart } from './api.ts';
+import type { PagePart, Was } from './api.ts';
 
 /** A result that is one value short enough to read at a glance, as a tile shows it. Undefined for any other. */
 export function figureOf(
-	card: QueryCard | undefined
-): { label: string; value: string } | undefined {
+	part: PagePart
+): { label: string; value: string; was: string } | undefined {
+	const card = part.result;
 	if (!card || card.rows.length !== 1 || card.columns.length !== 1 || card.truncated) return;
 	const raw = (card.rows[0][0] ?? '').trim();
-	const value = formatCell(raw, getLocale(), {
-		column: card.columns[0],
-		format: card.format ?? columnFormat([raw]),
-		unit: card.unit,
-		dateLocale: dateLocale()
-	});
+	const shown = (text: string) =>
+		formatCell(text, getLocale(), {
+			column: card.columns[0],
+			format: card.format ?? columnFormat([raw]),
+			unit: card.unit,
+			dateLocale: dateLocale()
+		});
+	const value = shown(raw);
 	if (!value || !readsAsFigure(value)) return;
 	return {
 		label:
 			figureLabel(unitless(card.columns[0])) ||
 			figureLabel(card.columns[0]) ||
 			m.assistant_query_result(),
-		value
+		value,
+		was: wasText(part.was, shown, value)
 	};
+}
+
+/** What a figure was before the last refresh and when that was read, such as "was 295 on 17 Dec". Empty when it reads the same as now. */
+export function wasText(was: Was | undefined, shown: (raw: string) => string, now: string): string {
+	if (!was || shown(was.value) === now) return '';
+	const at = new Date(was.read_at);
+	const today = new Date();
+	const value = shown(was.value);
+	if (at.toDateString() === today.toDateString())
+		return m.pages_was_at({
+			value,
+			time: at.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })
+		});
+	return m.pages_was({
+		value,
+		day: at.toLocaleDateString(dateLocale(), {
+			day: 'numeric',
+			month: 'short',
+			year: at.getFullYear() === today.getFullYear() ? undefined : 'numeric'
+		})
+	});
 }
 
 export type Block =
 	| { kind: 'words'; at: number; part: PagePart }
-	| { kind: 'figures'; at: number; tiles: { label: string; value: string; card: QueryCard }[] }
-	| { kind: 'result'; at: number; card: QueryCard };
+	| {
+			kind: 'figures';
+			at: number;
+			tiles: { label: string; value: string; was: string; card: QueryCard }[];
+	  }
+	| { kind: 'result'; at: number; part: PagePart & { result: QueryCard } };
 
 /** A page's parts as they are laid out: single values that follow each other share a row. */
 export function blocksOf(parts: PagePart[]): Block[] {
@@ -41,9 +70,9 @@ export function blocksOf(parts: PagePart[]): Block[] {
 			out.push({ kind: 'words', at, part });
 			return;
 		}
-		const figure = figureOf(part.result);
+		const figure = figureOf(part);
 		if (!figure) {
-			out.push({ kind: 'result', at, card: part.result });
+			out.push({ kind: 'result', at, part: { ...part, result: part.result } });
 			return;
 		}
 		const tile = { ...figure, card: part.result };

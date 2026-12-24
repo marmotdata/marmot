@@ -4186,6 +4186,8 @@
 	"pages_title_missing": "Give the page a title.",
 	"pages_undo": "Undo",
 	"pages_unsaved_body": "Your changes to this page are not saved.",
+	"pages_was": "was {value} on {day}",
+	"pages_was_at": "was {value} at {time}",
 	"pages_words_from": "Written for the figures of {when}, which may have changed since.",
 	"pages_words_hidden": "The text here is hidden because its figures changed.",
 	"pages_words_unheld": [

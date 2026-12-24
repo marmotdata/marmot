@@ -901,9 +901,10 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		server.handlers = append(server.handlers, queryAPI.NewWorkspaceHandler(querySvc, queryService.NewSavedQueryStore(db), queryService.NewPostgresRepository(db), userSvc, authSvc, config))
 	}
 	if querySvc != nil {
+		catalog := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
 		pages, err := datapage.New(datapage.Deps{
 			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{}, Notifier: notificationSvc,
-			Classifier: sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))),
+			Classifier: sensitivity.NewClassifier(catalog), Units: pagesAPI.Units{Catalog: catalog},
 		})
 		if err != nil {
 			log.Fatal().Err(err).Msg("Failed to set up pages")

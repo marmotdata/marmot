@@ -295,3 +295,78 @@ func TestWithoutAnEncryptionKeyThereAreNoPages(t *testing.T) {
 	assert.Equal(t, "no_key", e.Code)
 	assert.Empty(t, f.data.ran)
 }
+
+func TestAChartSaysWhatItsTotalWas(t *testing.T) {
+	f := newFixture(t, true)
+	p := f.made()
+	require.Nil(t, p.Parts[1].Was)
+
+	f.data.rows = [][]any{{"Leeds", int64(35)}, {"Hull", int64(9)}, {"Derby", int64(1)}}
+	f.want(200, f.ana, "POST", "/"+p.ID+"/refresh", fmt.Sprintf(`{"version":%d}`, p.Version), &p)
+	require.NotNil(t, p.Parts[1].Was)
+	assert.Equal(t, "42", p.Parts[1].Was.Value)
+
+	f.data.rows = [][]any{{"Leeds", int64(30)}, {"Hull", int64(15)}}
+	var again Page
+	f.want(200, f.ana, "POST", "/"+p.ID+"/refresh", fmt.Sprintf(`{"version":%d}`, p.Version), &again)
+	assert.Nil(t, again.Parts[1].Was, "45 both times")
+}
+
+func TestOnlyFiguresOfOneKindAreCompared(t *testing.T) {
+	result := func(columns []string, rows ...[]string) datapage.Result {
+		r := datapage.Result{Query: datapage.Query{Source: "s", Statement: "SELECT 1"}, Rows: rows}
+		for _, c := range columns {
+			r.Columns = append(r.Columns, datapage.Column{Name: c})
+		}
+		return r
+	}
+	two := []string{"depot", "cost"}
+	chart := result(two, []string{"Leeds", "3.10"}, []string{"Hull", "1"})
+	cut := chart
+	cut.Truncated = true
+	averages := []string{"depot", "avg_cost"}
+	for name, c := range map[string]struct {
+		before, now datapage.Result
+		was         string
+	}{
+		"a single value":              {result([]string{"n"}, []string{"295"}), result([]string{"n"}, []string{"320"}), "295"},
+		"the same":                    {result([]string{"n"}, []string{"320"}), result([]string{"n"}, []string{"320"}), ""},
+		"the same once rounded":       {result([]string{"n"}, []string{"0.30000000000000004"}), result([]string{"n"}, []string{"0.3"}), ""},
+		"nothing before":              {result([]string{"n"}, []string{""}), result([]string{"n"}, []string{"3"}), ""},
+		"a total":                     {chart, result(two, []string{"Leeds", "5"}, []string{"Hull", "1"}), "4.1"},
+		"a total of part of the rows": {cut, result(two, []string{"Leeds", "5"}, []string{"Hull", "1"}), ""},
+		"averages do not add up":      {result(averages, []string{"Leeds", "3"}, []string{"Hull", "1"}), result(averages, []string{"Leeds", "5"}, []string{"Hull", "1"}), ""},
+		"a list that became one row":  {chart, result(two, []string{"Leeds", "5"}), ""},
+	} {
+		was, changed := Reader{}.Changed(c.before, c.now)
+		assert.Equal(t, c.was != "", changed, name)
+		if changed {
+			assert.Equal(t, c.was, was, name)
+		}
+	}
+}
+
+type catalog map[string]*sensitivity.Asset
+
+func (c catalog) Asset(_ context.Context, mrn string) (*sensitivity.Asset, error) { return c[mrn], nil }
+
+func TestUnitsComeFromTheCatalogue(t *testing.T) {
+	u := Units{Catalog: catalog{
+		"orders": {Columns: []sensitivity.Column{{Name: "total", Description: "Order total"}}, Marked: []sensitivity.Column{{Name: "TOTAL", Description: "In EUR"}}},
+		"other":  {Columns: []sensitivity.Column{{Name: "id"}}},
+	}}
+	sum := "SELECT sum(total) AS revenue FROM orders"
+	assert.Equal(t, []string{"EUR"}, u.Units(t.Context(), sum, []string{"revenue"}, []string{"orders"}), "what a person wrote of a column counts")
+	assert.Equal(t, []string{"EUR"}, u.Units(t.Context(), sum, []string{"revenue"}, []string{"orders", "other"}))
+	assert.Nil(t, u.Units(t.Context(), sum, []string{"revenue"}, []string{"orders", "unknown"}), "the column may be of a table the catalogue does not know")
+	assert.Nil(t, u.Units(t.Context(), sum, []string{"revenue"}, []string{"unknown"}))
+
+	p := drawn(&datapage.Page{Parts: []datapage.Part{{Kind: datapage.KindResult}}, Results: []datapage.Result{{
+		Query: datapage.Query{Statement: sum}, Columns: []datapage.Column{{Name: "revenue"}}, Rows: [][]string{{"13611.61"}}, Units: []string{"EUR"},
+	}}})
+	assert.Equal(t, "EUR", p.Parts[0].Result.Unit)
+	p = drawn(&datapage.Page{Parts: []datapage.Part{{Kind: datapage.KindResult}}, Results: []datapage.Result{{
+		Query: datapage.Query{Statement: sum, Format: "percent"}, Columns: []datapage.Column{{Name: "revenue"}}, Rows: [][]string{{"0.12"}}, Units: []string{"EUR"},
+	}}})
+	assert.Empty(t, p.Parts[0].Result.Unit)
+}

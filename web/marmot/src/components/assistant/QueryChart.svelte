@@ -24,7 +24,16 @@
 	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 	// A query card's chart, drawn from the rows the server chose it for: a title with the total where one adds up, then the chart in SVG with a tooltip on hover. The table stays one button away on the card.
-	let { chart, card }: { chart: Chart; card: QueryCard } = $props();
+	let {
+		chart,
+		card,
+		before
+	}: {
+		chart: Chart;
+		card: QueryCard;
+		/** What to say beside the total of what it was, given how the chart writes a value and the total as written. */
+		before?: (shown: (raw: string) => string, now: string) => string;
+	} = $props();
 
 	let width = $state(0);
 	// Until the card has a width, lay out at the panel's usual one
@@ -116,6 +125,8 @@
 		if (stacked) return fmt(String(stacked.total));
 		return '';
 	});
+
+	const was = $derived(total ? (before?.(fmt, total) ?? '') : '');
 
 	// What a screen reader hears in place of the picture
 	const summary = $derived.by(() => {
@@ -214,7 +225,12 @@
 <div class="chart">
 	<div class="title">
 		<span class="name">{title}</span>
-		{#if total}<span class="total">{total}</span>{/if}
+		{#if total}
+			<span class="figures">
+				<span class="total">{total}</span>
+				{#if was}<span class="was">{was}</span>{/if}
+			</span>
+		{/if}
 	</div>
 	<div class="plot" bind:clientWidth={width}>
 		{#if bars}
@@ -504,6 +520,24 @@
 	.total {
 		font-family: var(--font-mono);
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	/* On a phone the title keeps its line and the figures take the next */
+	.title:has(.was) {
+		flex-wrap: wrap;
+	}
+	.figures {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: end;
+		column-gap: var(--space-2);
+		flex: none;
+	}
+	.was {
+		font: var(--text-caption);
+		font-variant-numeric: tabular-nums;
+		color: var(--mm-text-2);
 		white-space: nowrap;
 	}
 	.plot {

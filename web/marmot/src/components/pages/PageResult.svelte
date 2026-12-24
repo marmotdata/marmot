@@ -4,17 +4,19 @@
 	import { cardTable } from '#lib/assistant/cardTable.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
-	import { resultNotes } from '#lib/pages/figures.ts';
+	import type { PagePart } from '#lib/pages/api.ts';
+	import { resultNotes, wasText } from '#lib/pages/figures.ts';
 
 	// A result on a page: its chart with the table one button away, or the table, and under it how much it holds and what it covers.
-	let { card, source }: { card: QueryCard; source: string } = $props();
+	let { part, source }: { part: PagePart & { result: QueryCard }; source: string } = $props();
+	const card = $derived(part.result);
 
 	// Past this many rows a table scrolls in itself, so what comes after it stays near
 	const LONG = 12;
 
 	let open = $state(false);
 	const tableId = $props.id();
-	const table = $derived(cardTable(card));
+	const table = $derived(cardTable(card, part.units));
 	const shown = $derived(!card.chart || open);
 	const count = $derived.by(() => {
 		const rows = m.assistant_query_rows({
@@ -28,7 +30,7 @@
 
 <section class="result" aria-label={m.assistant_query_label()}>
 	{#if card.chart}
-		<QueryChart chart={card.chart} {card} />
+		<QueryChart chart={card.chart} {card} before={(shown, now) => wasText(part.was, shown, now)} />
 	{/if}
 	{#if shown}
 		{#if card.rows.length}

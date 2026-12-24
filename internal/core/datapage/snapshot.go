@@ -51,9 +51,19 @@ type Result struct {
 	Truncated bool `json:"truncated,omitempty"`
 	// Resources are the tables the query read, as the query service named them.
 	Resources []string `json:"resources,omitempty"`
+	// Units is the unit of each column where the catalogue stated one when the query ran.
+	Units []string `json:"units,omitempty"`
+	// Was is the figure the result led with before the last refresh, when that changed it.
+	Was *Was `json:"was,omitempty"`
 	// QueryID is the query's id in the query log.
 	QueryID string `json:"query_id"`
 }
+
+// Was is a figure as an earlier run gave it, and when that was read.
+type Was struct {
+	Value string    `json:"value"`
+	At    time.Time `json:"read_at"`
+} // @name DataPageWas
 
 // Column is one column of a result.
 type Column struct {
@@ -89,6 +99,13 @@ type Reader interface {
 	Unheld(text, asked string, results []Result) []string
 	// Again is a query about to run again, without what was said of it that only held for the rows it returned before.
 	Again(q Query) Query
+	// Changed gives the figure a result led with, such as a count or a total, when the result now leads with another one of the same kind.
+	Changed(before, now Result) (was string, changed bool)
+}
+
+// Units reads the unit of each of a result's columns from what the catalogue says of the tables the statement read.
+type Units interface {
+	Units(ctx context.Context, statement string, columns, tables []string) []string
 }
 
 // Deps is what pages are made with.
@@ -98,7 +115,9 @@ type Deps struct {
 	Queries    Queries
 	Classifier sensitivity.Classifier
 	Reader     Reader
-	Notifier   Notifier
+	// Units may be nil, which leaves figures without one the answer did not give.
+	Units    Units
+	Notifier Notifier
 }
 
 // Service makes, keeps and refreshes pages. Every method is scoped to the owner.
@@ -234,6 +253,9 @@ func (s *Service) take(ctx context.Context, owner auth.Principal, pageID string,
 				}
 			}
 			r.Rows = append(r.Rows, cells)
+		}
+		if s.deps.Units != nil {
+			r.Units = s.deps.Units.Units(ctx, q.Statement, names, out.ReferencedMRNs)
 		}
 		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
 			Kind: sensitivity.Rows, Source: q.Source, Statement: q.Statement, MRNs: out.ReferencedMRNs, Columns: names,
@@ -440,6 +462,11 @@ func (s *Service) Refresh(ctx context.Context, owner auth.Principal, id string, 
 	results, takenAt, held, err := s.take(ctx, owner, p.ID, queries)
 	if err != nil {
 		return err
+	}
+	for i := range results {
+		if was, changed := s.deps.Reader.Changed(before[i], results[i]); changed {
+			results[i].Was = &Was{Value: was, At: p.TakenAt}
+		}
 	}
 	// Words were written for a take as a whole: a result not read again says nothing of them
 	same := len(before) == len(p.Results) && sameResults(before, results)

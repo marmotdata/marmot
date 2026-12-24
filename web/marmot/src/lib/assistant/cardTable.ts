@@ -7,14 +7,18 @@ import { cardCellFormat, formatCell } from './querycard.ts';
 
 export type CardRow = { id: number; cells: string[] };
 
-/** A query card's rows as a table shows them: each column in the model's format or the one its values call for, numbers in line on their last digit and the value as the source gave it in the tooltip. */
-export function cardTable(card: QueryCard): {
+/** A query card's rows as a table shows them: each column in the model's format or the one its values call for, in the unit the catalogue states where units gives one, numbers in line on their last digit and the value as the source gave it in the tooltip. */
+export function cardTable(
+	card: QueryCard,
+	units: string[] = []
+): {
 	columns: DataTableColumn<CardRow>[];
 	rows: CardRow[];
 } {
 	const columns = card.columns.map((header, c): DataTableColumn<CardRow> => {
 		const values = card.rows.map((row) => row[c]);
-		const format = cardCellFormat(card, c, values);
+		const own = cardCellFormat(card, c, values);
+		const format = { ...own, unit: own.unit ?? (units[c] || undefined) };
 		const given = values.map((v) => (v ?? '').trim()).filter(Boolean);
 		const numeric = given.length > 0 && given.every((v) => Number.isFinite(Number(v)));
 		return {

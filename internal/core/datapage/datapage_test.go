@@ -85,6 +85,14 @@ type digitReader struct{}
 
 func (digitReader) Again(q Query) Query { return q }
 
+// Changed compares results of one cell.
+func (digitReader) Changed(before, now Result) (string, bool) {
+	if len(before.Rows) != 1 || len(now.Rows) != 1 || len(before.Columns) != 1 {
+		return "", false
+	}
+	return before.Rows[0][0], before.Rows[0][0] != now.Rows[0][0]
+}
+
 // Unheld is every number of a text that no cell is.
 func (digitReader) Unheld(text, _ string, results []Result) []string {
 	var out []string
@@ -523,4 +531,22 @@ func TestWhatTheOwnerWroteIsNeverHidden(t *testing.T) {
 	assert.True(t, p.Parts[0].Hidden)
 	assert.False(t, p.Parts[3].Hidden)
 	assert.Equal(t, []string{"42"}, p.Parts[3].Stale)
+}
+
+func TestARefreshSaysWhatAFigureWas(t *testing.T) {
+	w := newWorld(t)
+	p := w.make(t)
+	first := p.TakenAt
+	assert.Nil(t, p.Results[0].Was)
+
+	w.q.set(overall, []any{int64(50)})
+	p = w.refresh(t, p)
+	require.NotNil(t, p.Results[0].Was)
+	assert.Equal(t, "42", p.Results[0].Was.Value)
+	assert.True(t, first.Equal(p.Results[0].Was.At))
+
+	p = w.refresh(t, p)
+	assert.Nil(t, p.Results[0].Was, "the last refresh changed nothing")
+	require.NoError(t, w.Undo(t.Context(), w.ana.ID(), p.ID, p.Version))
+	assert.NotNil(t, w.get(t, p.ID).Results[0].Was, "the page is as it was after the first one")
 }
