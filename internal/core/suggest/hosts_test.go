@@ -187,6 +187,7 @@ func builtPlugin(t *testing.T, id string) plugin.Source {
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	plugin.LoadBinary(path)
+	t.Cleanup(func() { plugin.GetRegistry().RemoveCore(id) })
 	source, err := plugin.GetRegistry().GetSource(id)
 	require.NoError(t, err)
 	return source
@@ -261,20 +262,37 @@ var (
 
 // TestThirtyDockerHosts runs hosts as people have them through the real Docker plugin, a real run and the real engine, against what was written down beforehand.
 func TestThirtyDockerHosts(t *testing.T) {
+	wrong, missed := judgeHosts(t, "testdata/docker_hosts.yaml", 30)
+	assert.ElementsMatch(t, knownWrong, wrong)
+	assert.ElementsMatch(t, knownMissed, missed)
+}
+
+// TestTwentyMoreDockerHosts is the second round, whose truth was written before the engine's changes since the first were read.
+func TestTwentyMoreDockerHosts(t *testing.T) {
+	wrong, missed := judgeHosts(t, "testdata/docker_hosts2.yaml", 20)
+	assert.Empty(t, wrong)
+	assert.Empty(t, missed)
+}
+
+// judgeHosts runs every host of a file and returns what was offered against its truth and what of it was not.
+func judgeHosts(t *testing.T, file string, count int) (wrong, missed []string) {
+	t.Helper()
 	var hosts []hostCase
-	data, err := os.ReadFile("testdata/docker_hosts.yaml")
+	data, err := os.ReadFile(file)
 	require.NoError(t, err)
 	require.NoError(t, yaml.Unmarshal(data, &hosts))
-	require.Len(t, hosts, 30)
+	require.Len(t, hosts, count)
 	facts := imageFacts{}
-	data, err = os.ReadFile("testdata/image_facts.json")
-	require.NoError(t, err)
-	require.NoError(t, json.Unmarshal(data, &facts))
+	for _, known := range []string{"testdata/image_facts.json", "testdata/image_facts2.json"} {
+		data, err = os.ReadFile(known)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(data, &facts))
+	}
 	source := dockerPlugin(t)
 	manifest, err := install.CoreManifest()
 	require.NoError(t, err)
 
-	right, wrong, missed, open := 0, []string{}, []string{}, []string{}
+	var right, open []string
 	for i, h := range hosts {
 		e := newEnv(t)
 		db := mustAddress(t, h.Marmot.DB)
@@ -308,7 +326,7 @@ func TestThirtyDockerHosts(t *testing.T) {
 				wrong = append(wrong, what+fmt.Sprintf(": not where it answers, %v", h.Want[n].At))
 				met[n] = true
 			default:
-				right++
+				right = append(right, what)
 				met[n] = true
 			}
 		}
@@ -318,7 +336,6 @@ func TestThirtyDockerHosts(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("right %d, wrong %d, missed %d, open %d\nwrong:\n  %s\nmissed:\n  %s\nopen:\n  %s", right, len(wrong), len(missed), len(open), strings.Join(wrong, "\n  "), strings.Join(missed, "\n  "), strings.Join(open, "\n  "))
-	assert.ElementsMatch(t, knownWrong, wrong)
-	assert.ElementsMatch(t, knownMissed, missed)
+	t.Logf("right %d, wrong %d, missed %d, open %d\nright:\n  %s\nwrong:\n  %s\nmissed:\n  %s\nopen:\n  %s", len(right), len(wrong), len(missed), len(open), strings.Join(right, "\n  "), strings.Join(wrong, "\n  "), strings.Join(missed, "\n  "), strings.Join(open, "\n  "))
+	return wrong, missed
 }
