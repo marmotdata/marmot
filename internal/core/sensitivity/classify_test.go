@@ -430,8 +430,15 @@ func TestColumnHeld(t *testing.T) {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
+	orders.Columns = append(orders.Columns, Column{Name: "address_id"}, Column{Name: "email", Description: "Never shown."})
+	for name, want := range map[string]bool{"id": false, "address_id": false, "email": false, "note": true, "ref": true, "agent": true, "buyer": true, "gone": true} {
+		if got := orders.ColumnMarked(name); got != want {
+			t.Errorf("%s marked: %v", name, got)
+		}
+	}
 	for _, whole := range []Asset{{Tags: []string{"PII"}}, {Terms: []string{"Confidential"}}, {Description: "Holds salaries."}} {
-		if !whole.ColumnHeld("id") {
+		whole.Columns = []Column{{Name: "id"}}
+		if !whole.ColumnHeld("id") || !whole.ColumnMarked("id") {
 			t.Errorf("%+v", whole)
 		}
 	}
