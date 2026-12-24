@@ -41,7 +41,7 @@ class ToolAction(BaseModel):
     approval_expires_at: StrictStr | None = None
     approval_reason: StrictStr | None = Field(
         default=None,
-        description="ApprovalReason says why a change that could have run without approval waited for one.",
+        description="ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.",
     )
     approval_rule: StrictStr | None = Field(
         default=None,
