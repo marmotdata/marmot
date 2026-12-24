@@ -121,7 +121,7 @@ func TestTheModelHearsWhatIsWrongWithAnEntry(t *testing.T) {
 		"a bad date":          {good(map[string]any{"review_by": "next year"}), "YYYY-MM-DD"},
 		"an owner":            {good(map[string]any{"owners": []any{map[string]string{"type": "user", "id": "bob"}}}), "leave owners out"},
 		"replacing no entry":  {good(map[string]any{"supersedes": "t1"}), "no decision"},
-		"a password":          {good(map[string]any{"content": "Log in.\npassword: hunter2-Xk9pQ7vL"}), "password or key"},
+		"a password":          {good(map[string]any{"content": "Log in.\npostgres://app:hunter2-Xk9pQ7vL@db/orders"}), "password or key"},
 		"more links than fit": {good(map[string]any{"links": slices.Repeat([]any{map[string]string{"target_id": "t1"}}, maxEntryLinks+1)}), "at most 20"},
 	} {
 		t.Run(name, func(t *testing.T) {

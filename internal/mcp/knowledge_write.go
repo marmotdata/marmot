@@ -19,6 +19,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/core/llm"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog/log"
 )
@@ -109,7 +110,7 @@ func (tc *ToolContext) planKnowledge(ctx context.Context, args CreateKnowledgeIn
 	}
 	for _, f := range []struct{ name, text string }{{"title", args.Title}, {"summary", args.Summary}, {"writeup", args.Writeup}, {"fields", fieldsText(args.Fields)}} {
 		if what := findSecret(f.text); what != "" {
-			problems = append(problems, fmt.Sprintf("the %s looks like it holds %s. Entries are readable by the whole company, so leave secrets out and say where to get them instead (for example, \"from the secret manager\")", f.name, what))
+			problems = append(problems, fmt.Sprintf("the %s holds %s. Entries are readable by the whole company, so leave secrets out and say where to get them instead (for example, \"from the secret manager\")", f.name, what))
 		}
 	}
 
@@ -240,31 +241,13 @@ func (tc *ToolContext) signPreview(args CreateKnowledgeInput, exp string) string
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-var (
-	emailRe   = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	secretRes = []struct {
-		what string
-		re   *regexp.Regexp
-	}{
-		{"a private key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)},
-		{"an AWS access key", regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`)},
-		{"a GitHub token", regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{30,}`)},
-		{"a Slack token", regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`)},
-		{"a Marmot API key", regexp.MustCompile(`\bmrmt_[A-Za-z0-9_+/=-]{20,}`)},
-		{"an API key", regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`)},
-		{"a Google API key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
-		{"a token", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
-		{"a password or key value", regexp.MustCompile(`(?i)\b(password|passwd|secret|api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*["']?[^\s"'<>${}]{8,}`)},
-		{"a connection string with a password", regexp.MustCompile(`[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s@<>${}]{3,}@`)},
-	}
-)
+var emailRe = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
 
-// findSecret names the kind of secret text appears to contain, or returns "" when it looks clean. Placeholders such as <password> and ${PG_PASSWORD} are allowed.
+// findSecret names the kind of credential text surely holds, or returns "". A column described as "password: varchar(255)" and placeholders such as <password> are allowed.
 func findSecret(text string) string {
-	for _, s := range secretRes {
-		if s.re.MatchString(text) {
-			return s.what
-		}
+	var held *llm.SecretError
+	if errors.As(llm.CheckNoSureSecrets(text), &held) {
+		return held.Kind
 	}
 	return ""
 }
@@ -274,7 +257,7 @@ func fieldsText(fields map[string]any) string {
 		return ""
 	}
 	b, _ := json.Marshal(fields)
-	return string(b)
+	return strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(string(b))
 }
 
 // canSaveKnowledge reports whether create_knowledge is listed for this caller.

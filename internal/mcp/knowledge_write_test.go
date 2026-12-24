@@ -126,7 +126,6 @@ func TestFindSecret(t *testing.T) {
 		"github":     "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
 		"marmot":     "X-API-Key: mrmt_u_i_xABmjqX-QIJcyZDyAAmvpiDpkSIXX",
 		"private":    "-----BEGIN OPENSSH PRIVATE KEY-----",
-		"password":   "password: hunter2hunter2",
 		"connection": "postgres://marmot:s3cretpass@db.internal:5432/marmot",
 	}
 	for name, text := range secrets {
@@ -138,6 +137,8 @@ func TestFindSecret(t *testing.T) {
 		`printf %s "$VALUE" | gcloud secrets versions add <secret> --data-file=-`,
 		"postgres://marmot:${PG_PASSWORD}@db.internal:5432/marmot",
 		"password: <database-password>",
+		"password: varchar(255), hashed with bcrypt",
+		fieldsText(map[string]any{"address": "postgres://marmot:<password>@db.internal/marmot"}),
 		"Set api_key to ${MARMOT_API_KEY}.",
 		"kubectl -n monitoring logs deploy/alloy",
 	}

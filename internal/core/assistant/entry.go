@@ -93,8 +93,8 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 	if in.Fields, err = knowledge.CheckFields(kind, in.Status, in.Fields); err != nil {
 		return nobody + err.Error()
 	}
-	if slices.ContainsFunc(entryTexts(kind, in), func(text string) bool { return llm.CheckNoSecrets(text) != nil }) {
-		return nobody + "the entry looks like it holds a password or key, which the whole company could read. Leave it out and say where it is kept instead."
+	if slices.ContainsFunc(entryTexts(kind, in), func(text string) bool { return llm.CheckNoSureSecrets(text) != nil }) {
+		return nobody + "the entry holds a password or key, which the whole company could read. Leave it out and say where it is kept instead."
 	}
 	if len(in.Links) > maxEntryLinks {
 		return nobody + fmt.Sprintf("link at most %d assets, or use a rule to cover every asset with a tag, of a type or from a provider.", maxEntryLinks)

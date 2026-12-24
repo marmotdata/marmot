@@ -9,8 +9,8 @@ import (
 
 // A password is refused wherever it is in an entry, however it is quoted.
 func TestAQuotedPasswordIsRefusedInEveryPartOfAnEntry(t *testing.T) {
-	const secret = `Log in with password: "hunter2-Xk9pQ7vL"`
-	if llm.CheckNoSecrets(secret) == nil {
+	const secret = `Log in with "postgres://app:hunter2-Xk9pQ7vL@db/orders"`
+	if llm.CheckNoSureSecrets(secret) == nil {
 		t.Fatal("the text itself does not read as a password")
 	}
 	for name, more := range map[string]map[string]any{

@@ -74,7 +74,7 @@ func credentialValue(p secretPattern, match []string) bool {
 	return letters && others
 }
 
-// CheckNoSecrets refuses text a person wrote for others or for later, such as an agent's instructions or a knowledge entry, when it looks like it holds a credential.
+// CheckNoSecrets refuses text that looks like it holds a credential, going by a name beside a value too, for text nobody is asked about, such as a thread's.
 func CheckNoSecrets(text string) error {
 	for _, p := range secretPatterns {
 		for _, m := range p.re.FindAllStringSubmatch(text, -1) {
@@ -89,7 +89,7 @@ func CheckNoSecrets(text string) error {
 // likelyPatterns are looked for in a person's own message besides secretPatterns: a name that ends in a word for a password, such as DB_PASSWORD or PGPASSWORD, and an address with a password and no user. The message is sent all the same, so a wrong guess costs a line of text and no more.
 var likelyPatterns = []secretPattern{
 	{re: regexp.MustCompile(`(?i)\b\w+(?:password|passwd|pwd|secret)["']?\s*[:=]\s*["']?([^\s"',;\\]{8,})`), value: 1, guess: true},
-	{re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+)@`), value: 1},
+	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+)@`), value: 1},
 }
 
 // messagePatterns are all that a person's own message is looked through for.
@@ -105,18 +105,35 @@ func MayHoldSecret(text string) bool {
 // minSure is the shortest password in an address that is told from an ordinary word by itself.
 const minSure = 8
 
-// template is a mark for where a password goes, as people write it when they document an address.
-var template = regexp.MustCompile(`^(?:\{.*\}|\$\(.*\)|%.*%)$`)
+// template is a mark for where a password goes, as people write it when they document an address: {password}, db_password or a masked one.
+var template = regexp.MustCompile(`(?i)^(?:\{.*\}|\[.*\]|\$\(.*\)|%.*%|\*{3}.*|[a-z_.-]*(?:password|passwd|pwd|pass|secret|token))$`)
+
+// masked is a key of a known format with its characters crossed out.
+var masked = regexp.MustCompile(`(?i)x{8}`)
+
+// sureSecret reports whether a match is surely a credential, and not a stand-in for one.
+func sureSecret(p secretPattern, match []string) bool {
+	return !p.guess && credentialValue(p, match) && !template.MatchString(match[p.value]) && !masked.MatchString(match[p.value])
+}
+
+// CheckNoSureSecrets refuses text a person wrote for others or for later, such as an agent's instructions or a knowledge entry, when it holds a credential that needs no guessing. "password: varchar(255)" describes a column, so it passes.
+func CheckNoSureSecrets(text string) error {
+	for _, p := range messagePatterns {
+		for _, m := range p.re.FindAllStringSubmatch(text, -1) {
+			if sureSecret(p, m) {
+				return &SecretError{Kind: p.kind}
+			}
+		}
+	}
+	return nil
+}
 
 // SureSecrets returns the credentials in a message that need no guessing: those of a published format and the passwords in addresses. A value beside a word such as password may be a column's type or where the password is kept, so it is not among them.
 func SureSecrets(text string) []string {
 	var out []string
 	for _, p := range messagePatterns {
-		if p.guess {
-			continue
-		}
 		for _, m := range p.re.FindAllStringSubmatch(text, -1) {
-			if credentialValue(p, m) && len(m[p.value]) >= minSure && !template.MatchString(m[p.value]) {
+			if sureSecret(p, m) && len(m[p.value]) >= minSure {
 				out = append(out, m[p.value])
 			}
 		}

@@ -129,7 +129,7 @@ func checkNoSecrets(name, description, prompt string) error {
 }
 
 func checkNoSecret(field, text string) error {
-	err := llm.CheckNoSecrets(text)
+	err := llm.CheckNoSureSecrets(text)
 	if err == nil {
 		return nil
 	}

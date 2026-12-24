@@ -33,6 +33,28 @@ func TestCheckNoSecretsRefusesCredentials(t *testing.T) {
 	}
 }
 
+func TestCheckNoSureSecrets(t *testing.T) {
+	for kind, text := range map[string]string{
+		"an AWS access key":   "use AKIAIOSFODNN7EXAMPL3 for the bucket",
+		"a GitHub token":      "token ghp_" + strings.Repeat("a1B2", 9),
+		"a private key":       "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n",
+		"a password in a URL": "connect to postgres://app:pg12@db.internal/orders",
+	} {
+		var held *SecretError
+		if assert.ErrorAs(t, CheckNoSureSecrets(text), &held, text) {
+			assert.Equal(t, kind, held.Kind)
+		}
+	}
+	assert.Error(t, CheckNoSureSecrets("redis://:Kestrel77@cache.internal"))
+	for _, text := range []string{
+		"orders.customers has password: varchar(255), hashed", "token: char(36)", "secret = vault/orders-db/1",
+		"postgres://app:{password}@db/shop", "postgres://app:db_password@db/shop", "postgres://app:***REDACTED***@db/shop", "postgres://app:****@db/shop",
+		"ghp_" + strings.Repeat("x", 36), "keys look like sk-ant-" + strings.Repeat("x", 24), "AKIAXXXXXXXXXXXXXXXX",
+	} {
+		assert.NoError(t, CheckNoSureSecrets(text), text)
+	}
+}
+
 func TestCheckNoSecretsLeavesOrdinaryTextAlone(t *testing.T) {
 	for _, text := range []string{
 		"How many orders did we take last week?",

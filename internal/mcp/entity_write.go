@@ -222,7 +222,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 	if in.Documentation != nil {
 		doc := strings.TrimSpace(*in.Documentation)
 		if secret := findSecret(doc); secret != "" {
-			return nil, toolError(codeInvalidArgument, fmt.Sprintf("The summary looks like it contains %s. Remove it; asset summaries are visible to the whole company.", secret))
+			return nil, toolError(codeInvalidArgument, fmt.Sprintf("The summary contains %s. Remove it; asset summaries are visible to the whole company.", secret))
 		}
 		if doc != deref(a.UserDescription) {
 			plan.doc = &doc

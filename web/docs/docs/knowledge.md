@@ -115,7 +115,7 @@ An assistant connected to the [MCP server](MCP/index.md) gets these tools for kn
 
 - `search_knowledge` finds entries by words or kind, or, given a repository, service or table, every entry that applies to it, including inherited and rule-matched ones.
 - `read_knowledge` reads one entry in full: its status, owners, details, what it covers and its write-up. Long write-ups come back in parts by section.
-- `create_knowledge` saves something to knowledge, such as the steps that fixed an incident. It's only offered to identities with `assets:manage`. The assistant shows a preview first and saves only after the user approves it, the entry starts as a draft for someone to review, and text that looks like a password or key is refused.
+- `create_knowledge` saves something to knowledge, such as the steps that fixed an incident. It's only offered to identities with `assets:manage`. The assistant shows a preview first and saves only after the user approves it, the entry starts as a draft for someone to review, and text that holds a key, or an address with a password in it, is refused.
 
 The server tells connected assistants to check knowledge before they write docs, copy, UI or code for your company, and to say which entries they relied on. Superseded and retired entries are left out of searches unless the assistant asks for them, and reading one names the entry that replaced it.
 
