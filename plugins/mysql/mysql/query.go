@@ -393,6 +393,22 @@ func typeOf(ctx context.Context, tx *sql.Tx, db, table string) (tableType string
 	return tableType, tableType == "VIEW" || slices.Contains(ownRows, strings.ToLower(engine)), nil
 }
 
+// errBackslash refuses what cannot be read for certain on a server with one of the modes below.
+var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one")
+
+// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash is refused there.
+func backslashMode(ctx context.Context, tx *sql.Tx, statement string) (plain bool, err error) {
+	var mode string
+	if err := tx.QueryRowContext(ctx, "SELECT @@SESSION.sql_mode").Scan(&mode); err != nil {
+		return false, fmt.Errorf("reading sql_mode: %w", err)
+	}
+	plain = strings.Contains(mode, "NO_BACKSLASH_ESCAPES")
+	if strings.Contains(statement, `\`) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
+		return plain, errBackslash
+	}
+	return plain, nil
+}
+
 // PlanQuery says which tables a statement reads, by the MRNs discovery gives
 // them, so grants written against catalogued assets bind here too. MySQL
 // prepares the statement and runs no part of it, because this comes before
@@ -418,11 +434,16 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, db, func(tx *sql.Tx) error {
+		plain, err := backslashMode(ctx, tx, req.Statement)
+		if err != nil {
+			return err
+		}
 		refs, sure, err := preparedReads(ctx, tx, req.Statement)
 		if err != nil {
 			return err
 		}
-		if !sure {
+		// The trace is read with a backslash as an escape too
+		if !sure || plain {
 			plan.Incomplete = true
 			log.Info().Msg("MySQL does not show every table the statement reads; it needs access to the whole source")
 		}
@@ -479,6 +500,9 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	return readOnly(ctx, db, func(tx *sql.Tx) error {
+		if _, err := backslashMode(ctx, tx, req.Statement); err != nil {
+			return err
+		}
 		limitAtServer(ctx, tx)
 
 		rows, err := tx.QueryContext(ctx, req.Statement)
