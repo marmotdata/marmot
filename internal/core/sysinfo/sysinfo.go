@@ -4,6 +4,7 @@ package sysinfo
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -29,6 +30,24 @@ func InContainer() bool {
 		}
 	}
 	return false
+}
+
+// MachineNames returns the host name and the addresses of the machine Marmot runs on, or of its container.
+func MachineNames() []string {
+	var out []string
+	if name, err := os.Hostname(); err == nil {
+		out = append(out, name)
+	}
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return out
+	}
+	for _, a := range addresses {
+		if ip, _, err := net.ParseCIDR(a.String()); err == nil {
+			out = append(out, ip.String())
+		}
+	}
+	return out
 }
 
 // ReadBuild returns the build of the running binary.

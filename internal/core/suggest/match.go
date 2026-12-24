@@ -163,6 +163,8 @@ type site struct {
 	networks map[string]bool
 	// project is the Compose project Marmot's container belongs to.
 	project string
+	// marmots are the containers that look like a Marmot, on whatever machine.
+	marmots []sighting
 }
 
 // builtIn are the networks of every Docker host, on which containers have no names for each other.
@@ -171,7 +173,14 @@ var builtIn = []string{"bridge", "host", "none"}
 // marmotImage is the last part of the name of Marmot's own image.
 var marmotImage = recognise.Declaration{Images: []string{"marmot"}}
 
-func newSite(endpoint string, containers []sighting, contained bool) site {
+// isMarmot reports whether a container looks like a Marmot: by its image, by an image built from it as Compose names one or by its settings.
+func (c container) isMarmot() bool {
+	image, _, _ := strings.Cut(c.Image[strings.LastIndex(c.Image, "/")+1:], ":")
+	return marmotImage.MatchesImage(c.Image) > 0 || strings.HasSuffix(image, "-marmot") || slices.Contains(c.Environment, "MARMOT_DATABASE_HOST")
+}
+
+// newSite works out where Marmot is. names are what the machine it runs on goes by: its host name and addresses, as far as Marmot sees them.
+func newSite(endpoint string, containers []sighting, contained bool, names []string) site {
 	s := site{networks: map[string]bool{}}
 	host := ""
 	if !strings.HasPrefix(endpoint, "/") && !strings.HasPrefix(endpoint, "unix:") {
@@ -184,23 +193,26 @@ func newSite(endpoint string, containers []sighting, contained bool) site {
 	}
 	// A filter in front of Docker is most often a container on the same host, named by itself or by its service.
 	s.here = host == "" || thisMachine(host) || slices.ContainsFunc(containers, func(c sighting) bool { return c.answersTo(host) })
+	s.marmots = slices.DeleteFunc(slices.Clone(containers), func(c sighting) bool { return !c.isMarmot() || c.answersTo(host) })
+	// In a container the names are the container's own, unless it is on the host's network.
+	named := slices.ContainsFunc(names, func(n string) bool {
+		return strings.EqualFold(n, host) || !contained && slices.ContainsFunc(containers, func(c sighting) bool { return strings.EqualFold(n, c.Host) })
+	})
+	s.here = s.here || named
 	if !s.here {
 		s.machine = host
 		return s
 	}
-	own := slices.DeleteFunc(slices.Clone(containers), func(c sighting) bool {
-		return marmotImage.MatchesImage(c.Image) == 0 || c.answersTo(host)
-	})
 	// On the host's own network a container reaches what the machine itself reaches. Marmot is there when it finds Docker at its own loopback address, or when every container of its image is.
 	ip := net.ParseIP(host)
-	onHost := host == "localhost" || ip != nil && ip.IsLoopback() ||
-		len(own) > 0 && !slices.ContainsFunc(own, func(c sighting) bool { return !slices.Contains(c.Networks, "host") })
+	onHost := named || host == "localhost" || ip != nil && ip.IsLoopback() ||
+		len(s.marmots) > 0 && !slices.ContainsFunc(s.marmots, func(c sighting) bool { return !slices.Contains(c.Networks, "host") })
 	s.machine, s.contained = "localhost", contained && !onHost
 	if !s.contained {
 		return s
 	}
 	s.machine = dockerHost
-	for _, c := range own {
+	for _, c := range s.marmots {
 		s.project = cmp.Or(s.project, c.Project)
 		for _, n := range c.Networks {
 			if !slices.Contains(builtIn, n) {
@@ -259,10 +271,24 @@ func (s site) covers(at address, c container, inside int) bool {
 
 // isOwn reports whether an address Marmot itself uses is that container. A service name counts in Marmot's own Compose project only, since every other one may have a service called postgres as well.
 func (s site) isOwn(at address, c container, inside int) bool {
+	if at.port == inside && c.answersTo(at.host) && s.besideMarmot(c) {
+		return true
+	}
 	if s.project != "" && c.Project != s.project && c.Name != at.host && c.Service == at.host {
 		return false
 	}
-	return s.covers(at, c, inside) || s.here && s.mayBe(at, c, inside)
+	// On another machine a private address says too little, unless the container goes by Marmot's name.
+	return s.covers(at, c, inside) || (s.here || strings.Contains(strings.ToLower(c.Name+" "+c.Project), "marmot")) && s.mayBe(at, c, inside)
+}
+
+// besideMarmot reports whether a container was started with a Marmot. That holds on a machine Marmot does not know for its own too, as when the pipeline gives it by its address on the network.
+func (s site) besideMarmot(c container) bool {
+	return slices.ContainsFunc(s.marmots, func(m sighting) bool {
+		if m.Project != "" || c.Project != "" {
+			return m.Project == c.Project
+		}
+		return slices.ContainsFunc(m.Networks, func(n string) bool { return !slices.Contains(builtIn, n) && slices.Contains(c.Networks, n) })
+	})
 }
 
 // shared are the addresses that networks such as Tailscale give to machines.
@@ -400,6 +426,8 @@ type input struct {
 	own []address
 	// contained says that Marmot runs in a container.
 	contained bool
+	// names are the host name and addresses of the machine, as Marmot sees them.
+	names []string
 }
 
 // candidate is a container that may be offered. Of those with the same one, a single one is.
@@ -407,6 +435,26 @@ type candidate struct {
 	container
 	plugin, one string
 	at          address
+}
+
+// numbered is a service that is one of several by its name, such as mongo2.
+var numbered = regexp.MustCompile(`^(.*[^-_\d])[-_]?\d+$`)
+
+// oneOf returns what all containers of one source share. The tasks of a Swarm service answer at one address. Several brokers of one image in one project are one cluster, and so are databases that only a number tells apart. Nothing else is: a project may well have two databases, or a Metabase for each customer.
+func (r recogniser) oneOf(c container, id string) string {
+	if service := c.networkName(); service != c.Name {
+		return "container:" + c.Host + "/" + service
+	}
+	if c.Project == "" {
+		return c.thing()
+	}
+	if r.isBroker(id) {
+		return strings.Join([]string{c.Host, c.Project, c.Image}, "\n")
+	}
+	if m := numbered.FindStringSubmatch(c.Service); m != nil && r.isDatabase(id) {
+		return strings.Join([]string{c.Host, c.Project, c.Image, m[1]}, "\n")
+	}
+	return c.thing()
 }
 
 // publishes reports whether the machine passes a port of the container on.
@@ -451,7 +499,7 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			continue
 		}
 		containers = slices.DeleteFunc(containers, func(c sighting) bool { return c.From != "" && c.From != idOf(endpoint) })
-		site := newSite(endpoint, containers, in.contained)
+		site := newSite(endpoint, containers, in.contained, in.names)
 		var found []candidate
 		settled := map[string]bool{}
 		for _, c := range containers {
@@ -460,11 +508,8 @@ func (r recogniser) suggestions(in input) []Suggestion {
 				continue
 			}
 			port := r.declarations[id].Port
-			k := candidate{container: c.container, plugin: id, one: c.thing()}
-			// Several brokers of one image in one project are one cluster. Nothing else is: a project may well have two databases, or a Metabase for each customer.
-			if c.Project != "" && r.isBroker(id) {
-				k.one = strings.Join([]string{c.Host, c.Project, c.Image}, "\n")
-			}
+			k := candidate{container: c.container, plugin: id}
+			k.one = r.oneOf(c.container, id)
 			if in.ignored[c.thing()] ||
 				slices.ContainsFunc(in.own, func(a address) bool { return site.isOwn(a, c.container, port) }) ||
 				slices.ContainsFunc(connected, func(a address) bool { return site.covers(a, c.container, port) }) ||

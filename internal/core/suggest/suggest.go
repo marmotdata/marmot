@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,8 @@ type Here struct {
 	Databases []string
 	// Contained says that Marmot runs in a container.
 	Contained bool
+	// Names are the host name and addresses of the machine, as Marmot sees them.
+	Names []string
 }
 
 type Service struct {
@@ -122,6 +125,9 @@ const testLabel = "org.testcontainers"
 // jobVariable is in every container that a GitHub Actions runner starts for the length of a job.
 const jobVariable = "GITHUB_ACTIONS"
 
+// jobProject is a Compose project that is named after one numbered run of a build.
+var jobProject = regexp.MustCompile(`(^|[-_])(ci|build|job|pr)[-_]?\d+([-_]|$)`)
+
 // readContainers returns the running containers a Docker pipeline has in the catalog. It reads what the pipeline itself wrote, so nobody else's edit of an asset makes a clue.
 func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, error) {
 	rows, err := tx.Query(ctx, `
@@ -162,7 +168,7 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 			desktops[name] = m.OS == "Docker Desktop"
 			continue
 		}
-		if m.State != "running" || slices.Contains(m.LabelNames, testLabel) || slices.Contains(m.EnvironmentNames, jobVariable) {
+		if m.State != "running" || slices.Contains(m.LabelNames, testLabel) || slices.Contains(m.EnvironmentNames, jobVariable) || jobProject.MatchString(m.ComposeProject) {
 			continue
 		}
 		out = append(out, clue{asset: asset, container: container{Name: name, Host: m.Host, Image: m.Image, Project: m.ComposeProject, Service: m.ComposeService, Environment: m.EnvironmentNames, Ports: m.Ports, Networks: m.Networks}})
@@ -178,7 +184,7 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 
 // List returns what to offer now, best first. It checks no rights and names containers and hosts, so the caller makes sure that the person may connect a source (ingestion:manage) and see assets (assets:view).
 func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
-	in := input{ignored: map[string]bool{}, contained: s.here.Contained}
+	in := input{ignored: map[string]bool{}, contained: s.here.Contained, names: s.here.Names}
 	for _, own := range s.here.Databases {
 		host, port, err := net.SplitHostPort(own)
 		if n, bad := strconv.Atoi(port); err == nil && bad == nil {

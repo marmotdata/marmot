@@ -812,7 +812,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 	suggestSvc := suggest.NewService(db, coreManifest, suggest.Here{Databases: []string{
 		net.JoinHostPort(config.Database.Host, strconv.Itoa(config.Database.Port)),
-	}, Contained: sysinfo.InContainer()})
+	}, Contained: sysinfo.InContainer(), Names: sysinfo.MachineNames()})
 	finished := runEnds{suggestSvc}
 	if server.agents != nil {
 		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc)

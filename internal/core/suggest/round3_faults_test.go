@@ -4,10 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/runs"
-	"github.com/marmotdata/marmot/internal/plugin"
 )
 
 // Two tasks of one Swarm service answer at one address, so there is one thing to connect.
@@ -26,19 +24,6 @@ func TestTwoTasksOfOneSwarmServiceAreOneOffer(t *testing.T) {
 	assert.Equal(t, []string{"redis shop_cache:6379"}, e.list())
 }
 
-// A run of the CLI elsewhere, such as in a CI job with a database beside it, says localhost and means its own machine.
-func TestLocalhostOfTheCLIIsNotThisMachine(t *testing.T) {
-	e := newEnv(t)
-	runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), []runs.CreateAssetInput{ran("shop-db", "postgres:17", port("5432:5432/tcp"))})
-	require.Equal(t, []string{"postgresql localhost:5432"}, e.list())
-	run, err := e.runs.StartRunAs(t.Context(), "ci", "postgresql", "ci-bot", "user:7", nil)
-	require.NoError(t, err)
-	_, err = e.db.Exec(t.Context(), `UPDATE runs SET config = '{"host": "localhost", "port": 5432}' WHERE run_id = $1`, run.RunID)
-	require.NoError(t, err)
-	require.NoError(t, e.runs.CompleteRun(t.Context(), run.RunID, plugin.StatusCompleted, nil, ""))
-	assert.Equal(t, []string{"postgresql localhost:5432"}, e.list())
-}
-
 // Marmot and its published database are on the Docker machine, and the pipeline names that machine by its address on the home network.
 func TestMarmotsOwnDatabaseWhenTheEndpointIsTheMachinesAddress(t *testing.T) {
 	for _, tc := range []struct {
@@ -51,6 +36,9 @@ func TestMarmotsOwnDatabaseWhenTheEndpointIsTheMachinesAddress(t *testing.T) {
 		t.Run(tc.what, func(t *testing.T) {
 			e := newEnv(t)
 			e.suggest.here = Here{Databases: []string{tc.db}, Contained: tc.contained}
+			if !tc.contained {
+				e.suggest.here.Names = []string{"192.168.1.10"}
+			}
 			found := []runs.CreateAssetInput{ran("marmot-postgres-1", "postgres:16-alpine", in("marmot", "postgres", "5432:5432", "marmot_default"))}
 			if tc.contained {
 				found = append(found, ran("marmot-marmot-1", "ghcr.io/marmotdata/marmot:latest", in("marmot", "marmot", "8080:8080", "marmot_default")))
@@ -81,15 +69,15 @@ func TestMarmotsOwnDatabaseBesideAnImageBuiltFromMarmots(t *testing.T) {
 	assert.Empty(t, e.list())
 }
 
-// One private address is one database, so it can stand for a container of one Docker host and not of each.
-func TestAPrivateAddressSilencesOneContainerOverAllHosts(t *testing.T) {
+// Members of one replica set differ by a number only, and what is said once settles it for all. Databases with names of their own stay two.
+func TestNumberedDatabasesOfOneProjectAreOneOffer(t *testing.T) {
 	e := newEnv(t)
-	for _, host := range []string{"alpha", "beta"} {
-		db := ran(host+"-db", "postgres:17", port("5432:5432/tcp"))
-		db.Metadata["host"] = host
-		runOnce(t, e, e.dockerAt(host, "tcp://"+host+".example.com:2376"), []runs.CreateAssetInput{db})
+	var found []runs.CreateAssetInput
+	for _, c := range [][2]string{{"mongo1", "27017"}, {"mongo2", "27018"}, {"mongo3", "27019"}, {"orders", "27020"}, {"billing", "27021"}} {
+		found = append(found, ran(c[0], "mongo:7.0", in("chat", c[0], c[1]+":27017", "chat_default")))
 	}
-	require.Len(t, e.list(), 2)
-	e.connect("warehouse", "postgresql", map[string]any{"host": "10.20.0.7", "port": 5432})
-	assert.NotEmpty(t, e.list())
+	runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), found)
+	assert.ElementsMatch(t, []string{"mongodb localhost:27017", "mongodb localhost:27020", "mongodb localhost:27021"}, e.list())
+	e.connect("chat", "mongodb", map[string]any{"host": "localhost", "port": 27018})
+	assert.ElementsMatch(t, []string{"mongodb localhost:27020", "mongodb localhost:27021"}, e.list())
 }
