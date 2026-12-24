@@ -2,6 +2,8 @@ package agent
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -251,10 +253,49 @@ func opening(cfg Config, nonce, dataMap string) []modelconn.Piece {
 			p.add(sensitivity.Origin{Kind: sensitivity.Derived, From: cfg.Last.Held}, llm.WrapData(nonce, cfg.Last.Text)+"\n")
 		}
 	}
+	if told := notApproved(cfg); told != "" {
+		own("\nChanges this task asked for before that were not approved, listed as data. Do not ask for a declined one again while its target and values are the same: it would be refused. One that expired may be asked for again if it is still needed.\n")
+		p.add(sensitivity.Origin{Kind: sensitivity.Record, Beside: []sensitivity.Origin{fromPerson}}, llm.WrapData(nonce, told)+"\n")
+	}
 	if cfg.Actions.any() && cfg.Actions.MaxProposals > 0 && len(cfg.Actions.Writes) > 0 {
 		own("This run may make at most %d proposal(s).\n", cfg.Actions.MaxProposals)
 	}
 	return p
+}
+
+// notApproved lists cfg.NotApproved, one line for each.
+func notApproved(cfg Config) string {
+	lines := make([]string, 0, len(cfg.NotApproved)+1)
+	for _, c := range cfg.NotApproved {
+		line := "- " + c.Action + " on " + c.Source
+		if c.Target != "" {
+			line += ", target " + c.Target
+		}
+		var given []string
+		for _, name := range slices.Sorted(maps.Keys(c.Params)) {
+			given = append(given, fmt.Sprintf("%s=%v", name, c.Params[name]))
+		}
+		if c.LeftOut {
+			given = append(given, "and values left out here")
+		}
+		if len(given) > 0 {
+			line += " (" + strings.Join(given, ", ") + ")"
+		}
+		at := c.At.In(cfg.Now.Location()).Format(time.DateOnly)
+		if c.By == "" {
+			line += ": nobody decided in time, so it expired on " + at + "."
+		} else {
+			line += ": declined by " + c.By + " on " + at + "."
+			if c.Why != "" {
+				line += " What they wrote about it: \"" + strings.ReplaceAll(c.Why, `"`, "'") + "\"."
+			}
+		}
+		lines = append(lines, clean(sanitizeText(line)))
+	}
+	if n := cfg.NotApprovedMore; n > 0 {
+		lines = append(lines, fmt.Sprintf("(%d more are not listed)", n))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // started says what starts the task and that this run has it, so that a task that speaks of a message or a failure is never answered with there being none. What starts it can name sources and pipelines, so it is wrapped as data.

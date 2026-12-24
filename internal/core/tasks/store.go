@@ -749,6 +749,18 @@ func (s *store) latestResult(ctx context.Context, taskID string) (*Run, error) {
 	return r, nil
 }
 
+// lastSucceeded is when the last run of a task that succeeded began, or zero.
+func (s *store) lastSucceeded(ctx context.Context, taskID string) (time.Time, error) {
+	var at *time.Time
+	if err := s.db.QueryRow(ctx, `SELECT MAX(started_at) FROM task_runs WHERE task_id = $1 AND status = 'succeeded'`, taskID).Scan(&at); err != nil {
+		return time.Time{}, fmt.Errorf("reading when an agent last ran: %w", err)
+	}
+	if at == nil {
+		return time.Time{}, nil
+	}
+	return *at, nil
+}
+
 // latestNews returns the most recent run of a task that handed in a result other than that it found nothing, made with the access the task has now, or nil.
 func (s *store) latestNews(ctx context.Context, t *Task) (*Run, error) {
 	r, err := scanRun(s.db.QueryRow(ctx, `

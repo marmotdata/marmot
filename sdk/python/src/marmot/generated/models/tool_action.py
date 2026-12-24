@@ -67,7 +67,7 @@ class ToolAction(BaseModel):
     )
     cancelled: StrictBool | None = Field(
         default=None,
-        description="Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.",
+        description="Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo. What an agent asked for nobody took back, so whoever it runs as declines it.",
     )
     card: ActionsCard | None = None
     confirm_name: StrictStr | None = Field(

@@ -4412,7 +4412,7 @@ class ActionsApi:
     ) -> ToolAction:
         """Plan a change again
 
-        Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can.
+        Plan a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. A declined one takes someone who may approve it. Only a person signed in to Marmot can.
 
         :param id: Change ID (required)
         :type id: str
@@ -4476,7 +4476,7 @@ class ActionsApi:
     ) -> ApiResponse[ToolAction]:
         """Plan a change again
 
-        Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can.
+        Plan a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. A declined one takes someone who may approve it. Only a person signed in to Marmot can.
 
         :param id: Change ID (required)
         :type id: str
@@ -4540,7 +4540,7 @@ class ActionsApi:
     ) -> RESTResponseType:
         """Plan a change again
 
-        Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can.
+        Plan a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. A declined one takes someone who may approve it. Only a person signed in to Marmot can.
 
         :param id: Change ID (required)
         :type id: str

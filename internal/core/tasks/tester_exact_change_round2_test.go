@@ -93,8 +93,7 @@ func TestTesterAnAgentThatUsesAToolEachTimeDoesNotAskForGood(t *testing.T) {
 					can, err := a.actions.Can(t.Context(), a.signIn(t, a.aliceU), p.ID)
 					require.NoError(t, err)
 					t.Logf("don't ask again: %v %s", can[p.ID].DontAskAgain.Allowed, can[p.ID].DontAskAgain.Reason)
-					_, err = a.actions.Reject(t.Context(), a.person(t, a.aliceU), p.ID, "no")
-					require.NoError(t, err)
+					a.nobodyAnswers(t, p.ID)
 				}
 			}
 			assert.Equal(t, actions.StatusSucceeded, got[4], "it still asks: %v", got)

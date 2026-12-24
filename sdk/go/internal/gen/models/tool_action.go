@@ -53,7 +53,7 @@ type ToolAction struct {
 	// CanApprove says whether whoever is looking may approve it now.
 	CanApprove bool `json:"can_approve,omitempty"`
 
-	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.
+	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo. What an agent asked for nobody took back, so whoever it runs as declines it.
 	Cancelled bool `json:"cancelled,omitempty"`
 
 	// card

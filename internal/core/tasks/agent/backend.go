@@ -31,6 +31,8 @@ type Backend interface {
 type ToolError struct {
 	// Denied marks a permission refusal, as opposed to a failure.
 	Denied bool
+	// Declined marks a change that a person declined before, so that asking for it again is no news.
+	Declined bool
 	// QueryID is the query audit entry, when the governed query made one.
 	QueryID string
 	Message string

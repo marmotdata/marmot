@@ -101,8 +101,7 @@ func TestTesterNoOrderOfRunsCarriesOutsideTextToAChangeUnasked(t *testing.T) {
 				}
 				if p.Status == actions.StatusPending {
 					asked++
-					_, err := a.actions.Reject(t.Context(), a.person(t, a.bob), p.ID, "no")
-					require.NoError(t, err)
+					a.nobodyAnswers(t, p.ID)
 				} else {
 					ran++
 				}

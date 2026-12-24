@@ -520,8 +520,12 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 	if err := decode(raw, &in); err != nil {
 		return "", err
 	}
-	if limit := r.cfg.Actions.MaxProposals; limit > 0 && r.proposals >= limit {
+	if limit := r.cfg.Actions.MaxProposals; limit > 0 && r.proposals-r.declined >= limit {
 		return "", reject("This run has made its %d proposal(s). Submit a result that says what you proposed.", limit)
+	}
+	// Each is planned by its plugin before it is known for one that was declined
+	if limit := r.cfg.Actions.MaxProposals; limit > 0 && r.declined >= 2*limit {
+		return "", reject("This run keeps asking for changes that were declined before. Submit a result.")
 	}
 	tool, ok := findTool(r.cfg.Actions.Writes, strings.TrimSpace(in.Source), strings.TrimSpace(in.Action))
 	if !ok {

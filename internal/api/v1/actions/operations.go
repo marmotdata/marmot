@@ -250,7 +250,7 @@ func (h *Handler) reject(w http.ResponseWriter, r *http.Request) {
 
 // replan plans a change again
 // @Summary Plan a change again
-// @Description Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can.
+// @Description Plan a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. A declined one takes someone who may approve it. Only a person signed in to Marmot can.
 // @Tags actions
 // @Produce json
 // @Security BearerAuth

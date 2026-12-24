@@ -276,6 +276,15 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			g.recordRead(runRead{LastUsed: true})
 		}
 	}
+	if cfg.Actions != nil && len(cfg.Actions.Writes) > 0 {
+		if cfg.NotApproved, cfg.NotApprovedMore, err = s.notApproved(bg, id.Principal(), t); err != nil {
+			logger.Warn().Err(err).Msg("Reading which of an agent's changes were not approved failed; the run goes on without them")
+		}
+		if modelconn.CheckContext(conn, agent.Needs(cfg)) != nil {
+			// Asking for a declined one again is answered with why, so a small model can do without
+			cfg.NotApproved, cfg.NotApprovedMore = nil, 0
+		}
+	}
 	if err := modelconn.CheckContext(conn, agent.Needs(cfg)); err != nil {
 		cancel(nil)
 		<-hbDone

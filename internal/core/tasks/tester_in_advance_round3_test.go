@@ -117,10 +117,9 @@ func TestTesterAnAgentStartedByAFailureOnceDoesNotAskForGood(t *testing.T) {
 		p := a.startedBy(t, teller, finished(a.clock, result, detail), false, reply(scales("c1", replicas[i])), done("Looked at the run."))
 		require.NotNil(t, p)
 		got = append(got, p.Status+" "+p.ApprovalReason)
-		// Decided, so that the next is not given a change that waits
+		// Gone, so that the next is not given a change that waits
 		if p.Status == actions.StatusPending {
-			_, err := a.actions.Reject(t.Context(), a.person(t, a.aliceU), p.ID, "no")
-			require.NoError(t, err)
+			a.nobodyAnswers(t, p.ID)
 		}
 	}
 	ran, outside, last := actions.StatusSucceeded+" ", actions.StatusPending+" "+reasonOutsideText, actions.StatusPending+" "+reasonLastUsed

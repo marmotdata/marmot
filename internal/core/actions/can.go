@@ -641,7 +641,10 @@ func (f *facts) mayFollowUp(ctx context.Context, q Queryer, who Person, p *Propo
 	return nil
 }
 
-func plannable(p *Proposal) bool { return p.Status == StatusStale || isOpen(p.Status) }
+// plannable includes a change somebody declined, which is how a decline is taken back.
+func plannable(p *Proposal) bool {
+	return p.Status == StatusStale || isOpen(p.Status) || (p.Status == StatusRejected && !p.Cancelled)
+}
 
 // mayReplan checks everything about planning p again short of planning it, and moves p to what its pipeline is now.
 func (f *facts) mayReplan(ctx context.Context, who Person, p *Proposal) (*servedTool, error) {
@@ -657,7 +660,18 @@ func (f *facts) mayReplan(ctx context.Context, who Person, p *Proposal) (*served
 	if !plannable(p) {
 		return nil, ErrNotPlannable
 	}
-	if p.UndoOf != "" && p.Status == StatusStale && p.undoTaken {
+	if p.Status == StatusRejected {
+		// A no is taken back by who gave it or by someone who may approve, and not by whoever only asked
+		voters, err := f.electorate(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		m, ok := find(active(voters.all), who.userID)
+		if (!ok || !m.counts && !m.Admin) && p.DecidedBy != cleanLine(who.subject(), 255) {
+			return nil, ErrNotAllowed
+		}
+	}
+	if p.UndoOf != "" && !isOpen(p.Status) && p.undoTaken {
 		return nil, errUndoTaken
 	}
 	if err := f.follow(ctx, p); err != nil {

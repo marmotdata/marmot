@@ -621,6 +621,9 @@ func ChangeState(p *actions.Proposal, now time.Time) string {
 	case actions.StatusUndone:
 		return "It ran and has been undone."
 	case actions.StatusRejected:
+		if _, said := actions.WhoDeclined(p); said != "" {
+			why = " Why: " + named(oneLine(said)) + "."
+		}
 		return "It was rejected. Nothing has changed. Do not ask for it again unless the user does." + why
 	case actions.StatusStale:
 		return "It did not run: its target changed after it was planned. Nothing has changed. A person can have it planned again in Marmot." + why
@@ -642,7 +645,7 @@ func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *
 			}
 			return toolError(codeRefused, fmt.Sprintf("%s of pipeline %s runs its tools only for agents, in the version that is installed. Nothing was run, and asking again gives the same answer. The tool is switched on and an agent can run it: tell the user that, and that they can have an agent do it, which they run themselves and whose change they approve. Do not say that the tool is switched off or that updating the plugin helps: nothing here says so.", which, named(pipeline)))
 		}
-		if r.Denied {
+		if r.Denied && !r.Declined {
 			return toolError(codePermission, oneLine(r.Message))
 		}
 		return toolError(codeRefused, oneLine(r.Message))

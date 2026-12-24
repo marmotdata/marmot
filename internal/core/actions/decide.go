@@ -370,7 +370,7 @@ func (s *Service) Reject(ctx context.Context, who Person, id, reason string) (*P
 	return s.viewed(ctx, who, id)
 }
 
-// Replan plans a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan.
+// Replan plans a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan.
 func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal, error) {
 	if err := s.mayPlan(ctx, who); err != nil {
 		return nil, err
@@ -414,6 +414,10 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 		// The plan was made outside the lock, since the runner is a network call away.
 		if !plannable(cur) {
 			return ErrNotPlannable
+		}
+		// Who may take a no back was asked of the one there was then
+		if cur.Status == StatusRejected && (was != StatusRejected || p.DecidedAt == nil || cur.DecidedAt == nil || !cur.DecidedAt.Equal(*p.DecidedAt)) {
+			return ErrClosed
 		}
 		if err := clearApprovals(ctx, tx, cur); err != nil {
 			return err

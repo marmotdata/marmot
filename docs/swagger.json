@@ -1035,7 +1035,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can.",
+                "description": "Plan a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. A declined one takes someone who may approve it. Only a person signed in to Marmot can.",
                 "produces": [
                     "application/json"
                 ],
@@ -38585,7 +38585,7 @@
                     "type": "boolean"
                 },
                 "cancelled": {
-                    "description": "Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.",
+                    "description": "Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo. What an agent asked for nobody took back, so whoever it runs as declines it.",
                     "type": "boolean"
                 },
                 "card": {

@@ -15,7 +15,7 @@ The people who may approve a change get a notification that opens it, and **Chan
 
 1. Open **Changes**. What waits for you is at the top, and the first one is open.
 2. Check the target, the values and what the change affects. [What the card tells you](#what-the-card-tells-you) explains each line.
-3. Select **Approve** or **Decline**. After you decline, you can select **Add a reason**, which whoever asked can read. Declining from Slack, Discord or Telegram takes no reason.
+3. Select **Approve** or **Decline**. After you decline, you can select **Add a reason**, which whoever asked can read. Declining from Slack, Discord or Telegram takes no reason. An agent [gets it on its next run](#when-an-agents-change-is-declined).
 
 <ThemedImg
   lightSrc="/img/change-waiting-light.png"
@@ -27,6 +27,12 @@ The people who may approve a change get a notification that opens it, and **Chan
 The change runs as soon as it has its approvals. You approve exactly what the card shows: if the plan or the target has changed since, nothing runs.
 
 A change waits for a day, also when you write another message in Ask Marmot. Whoever asked can take it back with **Cancel request**. From a terminal, [`marmot changes decide`](cli.md#marmot-changes) shows a change and opens its page for you to decide.
+
+### When an agent's change is declined
+
+The agent's next run is told what was declined, by whom and why, and what expired. For a week after a decline, Marmot also refuses the same change from that agent without asking anyone, unless its values or its target are different by then. If only the target is different, a person is asked, even when the change was approved in advance. If the agent had [read something first](#when-an-agent-read-something-first), a person is also asked that week when it wants the same tool on the same target with other values, unless that's exactly what was approved in advance. Its other changes follow their usual rules. A chat works the same way when someone else declined.
+
+To take a decline back, open the change under **Changes** and select **Plan again**. That takes whoever declined it, or someone who may approve it. It then waits for approval as if it were new. To have the agent never ask for something, change its task.
 
 ## What the card tells you
 
@@ -123,7 +129,7 @@ To renew an approval that no longer counts, tick **Don't ask again** on the chan
 
 ### End it, or forbid a change
 
-To be asked again, find the entry under **Approved in advance** on **Changes** and select **Ask each time**. You can end your own, and those for pipelines whose changes you may approve. Declining a change doesn't end the approval you gave before.
+To be asked again, find the entry under **Approved in advance** on **Changes** and select **Ask each time**. You can end your own, and those for pipelines whose changes you may approve. Declining a change doesn't end the approval you gave before, but the agent that asked [can't make that change for a week](#when-an-agents-change-is-declined).
 
 To forbid a change whoever approves it, whoever runs Marmot adds the tool to [`deny` in the policy file](Configure/plugin-tools.md#limit-what-tools-may-do).
 
@@ -190,7 +196,7 @@ You see the changes you asked for and those you may approve. Administrators see 
 | **Failed**, **Refused** | It ran into an error, or it was turned down before anything ran. |
 | **May have run** | Marmot sent it and didn't hear how it ended. Look at the target before you ask again. |
 | **Out of date** | The target changed after the plan, so nothing ran. Select **Plan again**. |
-| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. |
+| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. **Plan again** brings a declined change back. |
 | **Expired** | Nobody approved it within a day. |
 
 ## Next steps

@@ -991,7 +991,7 @@ func (a *Client) RejectToolActionContext(ctx context.Context, params *RejectTool
 
 // ReplanToolAction plans a change again.
 //
-// Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can..
+// Plan a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. A declined one takes someone who may approve it. Only a person signed in to Marmot can..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1010,7 +1010,7 @@ func (a *Client) ReplanToolAction(params *ReplanToolActionParams, authInfo runti
 
 // ReplanToolActionContext plans a change again.
 //
-// Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can..
+// Plan a waiting change, one that was declined or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. A declined one takes someone who may approve it. Only a person signed in to Marmot can..
 //
 // Do not use the deprecated [ReplanToolActionParams.Context] with this method: it would be ignored.
 func (a *Client) ReplanToolActionContext(ctx context.Context, params *ReplanToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReplanToolActionOK, error) {

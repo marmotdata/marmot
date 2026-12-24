@@ -31,7 +31,7 @@ You choose which [plugin tools](plugin-tools.md) an agent may use. A tool that o
 - Every change waits when an alert or a request to a webhook started the run. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
 - One run can ask for at most 3 changes.
 
-The agent doesn't wait for the answer. Its run ends, and the change keeps waiting for up to a day.
+The agent doesn't wait for the answer. Its run ends, and the change keeps waiting for up to a day. Its next run is told [what was declined and why](approve-changes.md#when-an-agents-change-is-declined).
 
 An agent can't edit the catalog, change its own instructions or create other agents.
 

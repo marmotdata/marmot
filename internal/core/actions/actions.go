@@ -234,7 +234,7 @@ var (
 	ErrPlanAgain = errors.New("this change must be planned again before it can be approved")
 	// ErrPlanChanged means it was planned again after the person read it, so what they decided on is not what would run. It is an ErrPlanAgain: read it again, then decide.
 	ErrPlanChanged     error = planChanged{}
-	ErrNotPlannable          = errors.New("only a waiting change, or one whose target moved on, can be planned again")
+	ErrNotPlannable          = errors.New("only a change that waits, was declined or whose target moved on can be planned again")
 	ErrNotUndoable           = errors.New("this change cannot be undone")
 	ErrBusy                  = errors.New("people's access is being changed right now: try again in a moment")
 	ErrRunnerOffline         = errors.New("the runner for this pipeline is not connected, so nothing was approved: try again once it is back")
@@ -256,6 +256,8 @@ type Refusal struct {
 	Starting bool
 	// Outside is set when Message has words of the plugin or its runner in it, which may quote what the tool worked on.
 	Outside bool
+	// Declined is set when a person declined the same change before, so nobody was asked again.
+	Declined bool
 }
 
 func (r *Refusal) Error() string { return r.Message }
@@ -450,7 +452,7 @@ type Proposal struct {
 	DecidedBy string `json:"decided_by,omitempty"`
 	// DecidedByName is what whoever declined it is called now, or their username when they set no name or are gone.
 	DecidedByName string `json:"decided_by_name,omitempty"`
-	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.
+	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo. What an agent asked for nobody took back, so whoever it runs as declines it.
 	Cancelled  bool       `json:"cancelled"`
 	DecidedAt  *time.Time `json:"decided_at,omitempty"`
 	ExecutedAt *time.Time `json:"executed_at,omitempty"`

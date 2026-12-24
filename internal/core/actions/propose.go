@@ -128,6 +128,34 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		s.logRefusal(ctx, kind, p, err)
 		return nil, err
 	}
+	err = s.stillDeclined(ctx, p)
+	if moved := new(movedOn); errors.As(err, &moved) {
+		// Planned again, since who has to approve it and the version they approve rest on both
+		because := moved.Error()
+		switch {
+		case p.ApprovalReasonRead:
+			because = p.ApprovalReason + ". " + because
+		case p.ApprovalReason != "":
+			because += ". " + p.ApprovalReason
+		}
+		p.ApprovalReason, p.ApprovalReasonRead = cleanLine(because, 600), false
+		p.approvalsFloor = max(p.approvalsFloor, 1)
+		receipt, may, err = s.plan(ctx, p, sa)
+	}
+	if err == nil && p.ApprovalReason == "" {
+		var held bool
+		if held, err = s.heldBack(ctx, p); held {
+			p.ApprovalReason, p.ApprovalReasonRead = reasonHeldBack, true
+			p.approvalsFloor = max(p.approvalsFloor, 1)
+			receipt, may, err = s.plan(ctx, p, sa)
+		}
+	}
+	if err != nil {
+		if errors.As(err, new(*Refusal)) {
+			s.logRefusal(ctx, EventProposalRefused, p, err)
+		}
+		return nil, err
+	}
 	now := s.now().UTC()
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	err = s.insert(ctx, p, receipt, s.cfg.MaxPerOrigin, p.entry(EventProposed, p.actor, map[string]any{

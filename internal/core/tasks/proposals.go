@@ -172,7 +172,7 @@ func (g *governed) actionError(ctx context.Context, kind string, b ActionBinding
 		if refusal.Outside {
 			from = agent.WhyFailed(cmp.Or(b.Title, b.Action), b.Source)
 		}
-		return &agent.ToolError{Denied: refusal.Denied, Message: refusal.Message, From: from}
+		return &agent.ToolError{Denied: refusal.Denied, Declined: refusal.Declined, Message: refusal.Message, From: from}
 	}
 	for _, known := range []error{actions.ErrUnavailable, actions.ErrPaused, actions.ErrToolOff, actions.ErrNotAllowed} {
 		if errors.Is(err, known) {

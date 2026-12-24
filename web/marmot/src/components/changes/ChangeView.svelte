@@ -144,6 +144,8 @@
 	let nested = $derived(!!chat || inList);
 	let phase = $derived<Phase | null>(change ? phaseOf(change, now) : null);
 	let mine = $derived(!!change && askedBy(change, auth.getCurrentUserId()));
+	/** Whoever an agent runs as did not ask for its change, so they decline it like anyone else. */
+	let takesBack = $derived(mine && !!change && (!change.task_name || !!change.undo_of));
 	let mayApproveNow = $derived(!!change?.can.approve.allowed && phase === 'yours' && !newer);
 	let offered = $derived(
 		mayApproveNow && change?.can.dont_ask_again?.allowed ? change.can.dont_ask_again : null
@@ -420,7 +422,7 @@
 	}
 
 	function decline() {
-		const declines = !mine;
+		const declines = !takesBack;
 		void act('decline', false, async (shown) => {
 			const next = await (chat ? chat.decline() : declineChange(shown.id));
 			if (declines && next.status === 'rejected' && !next.error) explain = 'offered';
@@ -468,7 +470,8 @@
 	});
 
 	let mayReplan = $derived(
-		!!change?.can.replan.allowed && (phase === 'stale' || change.can.approve.code === 'plan_again')
+		!!change?.can.replan.allowed &&
+			(phase === 'stale' || phase === 'declined' || change.can.approve.code === 'plan_again')
 	);
 	let why = $derived(
 		phase === 'held' || phase === 'others' ? (change?.can.approve.reason ?? '') : ''
@@ -614,7 +617,7 @@
 					approve-label={doing === 'approve' && !confirming
 						? m.changes_approving()
 						: m.changes_approve()}
-					decline-label={mine ? m.changes_cancel_request() : m.assistant_change_decline()}
+					decline-label={takesBack ? m.changes_cancel_request() : m.assistant_change_decline()}
 					class:person={!change.task_name || !!change.undo_of}
 					class:no-approve={!mayApproveNow}
 					class:no-decline={!mayDecline}

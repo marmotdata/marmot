@@ -102,9 +102,12 @@ type Config struct {
 	// Quiet is set for an agent that reports to a channel: its run may hand in OutcomeNothingFound, which nobody is told of. Without it the model is told nothing of that outcome or of Last.
 	Quiet bool
 	// Last is the agent's last result with something to tell, so that a run can tell news from what was said before. Nil when there is none.
-	Last   *LastResult
-	Now    time.Time
-	Limits Limits
+	Last *LastResult
+	// NotApproved are the changes earlier runs asked for that people declined or left to expire, the newest first, and NotApprovedMore how many more there are.
+	NotApproved     []NotApproved
+	NotApprovedMore int
+	Now             time.Time
+	Limits          Limits
 }
 
 // LastResult is an earlier result of the same agent, which it wrote from data that run read. It is data to this run like any other, and as open or as confidential as what RunID read.
@@ -114,6 +117,19 @@ type LastResult struct {
 	Text  string
 	// Held is what that run held when it wrote it.
 	Held sensitivity.Held
+}
+
+// NotApproved is a change an earlier run asked for that nobody approved. All but By and Why are names, numbers and states, and nothing in it is an email address.
+type NotApproved struct {
+	Action, Source string
+	// Target is empty when it is more than a name.
+	Target string
+	// Params are what the change was given, Left out those that are more than a name or a number.
+	Params  map[string]any
+	LeftOut bool
+	// By is who declined it, empty when it expired, and Why what they wrote about it.
+	By, Why string
+	At      time.Time
 }
 
 // Usage is what a run consumed.
@@ -197,6 +213,8 @@ type run struct {
 	// which is all a proposal may cite as evidence.
 	observations int
 	proposals    int
+	// declined counts those of proposals that a person had declined before, which nobody was asked about.
+	declined int
 	// asked is set once the run asked for a change, whatever came of it.
 	asked bool
 	// lost counts the changes the run asked for and was not told of whether they were accepted.
@@ -249,6 +267,7 @@ func Run(ctx context.Context, gate modelconn.Gate, open modelconn.Opening, backe
 			r.allowed.dates = append(r.allowed.dates, both, first, last)
 		}
 	}
+	r.allowed.addTrusted(notApproved(cfg))
 	r.readCurrency(strings.Join([]string{cfg.Goal, cfg.TaskName, cfg.TriggerContext, string(mustJSON(cfg.Alerts))}, "\n"))
 	if _, ok := r.actionBackend(); !ok {
 		// Without an ActionBackend nothing could serve the tools, so they
@@ -598,7 +617,7 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 		if r.lost > 0 {
 			corrected = true
 			res.Lead(r.leadUnsure(ctx, res))
-		} else if r.allRefused(ctx) {
+		} else if (res.Outcome != OutcomeNothingFound || r.proposals > r.declined) && r.allRefused(ctx) {
 			// Always, whatever the summary says of it: models that are told only that a change was refused write that it was proposed, in more ways than can be looked for
 			corrected = true
 			res.Lead("No change this run asked for was accepted, so it changed nothing and nobody will be asked to approve anything")
@@ -641,6 +660,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	started := time.Now()
 	r.from = sensitivity.Origin{}
 	step := Step{Kind: StepTool, Tool: call.Name, Input: recordInput(call.Input), Status: StepOK}
+	declined := false
 	defer func() {
 		step.Duration = time.Since(started)
 		// Also for a run that is stopped now, whose catalog would else fail to answer
@@ -650,7 +670,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 			r.read = r.read.With(held)
 		}
 		if slices.Contains(troubleTools, call.Name) {
-			r.tried(call, step.Status == StepOK)
+			r.tried(call, step.Status == StepOK || declined)
 		}
 		step = cleanStep(step)
 		seq := r.record(context.WithoutCancel(ctx), step)
@@ -689,6 +709,10 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 		step.QueryID = toolErr.QueryID
 		r.from = toolErr.From
 		message := clean(toolErr.Message)
+		if declined = toolErr.Declined; declined {
+			r.declined++
+			r.allowed.addTrusted(message)
+		}
 		step.Summary = truncateRunes(message, 500)
 		if call.Name == toolProposeAction && r.from.Kind == sensitivity.Untraced && !r.mayRead(ctx) {
 			// People read why in the run
@@ -1341,9 +1365,9 @@ func (r *run) readWhy() string {
 // changeTools are what a run needs to ask for a change and no more.
 var changeTools = []string{toolProposeAction, toolCheckChanges, toolObserve, toolListSources}
 
-// hasNews reports whether a result that says nothing was found holds something to tell all the same: values or tables it read, a change it asked for, or something it was to read or ask for and could not.
+// hasNews reports whether a result that says nothing was found holds something to tell all the same: values or tables it read, a change it asked for that nobody had declined before, or something it was to read or ask for and could not.
 func (r *run) hasNews(res *Result) bool {
-	if len(res.Figures)+len(res.Tables) > 0 || r.proposals > 0 || strings.TrimSpace(withoutTypedTables(res.Template)) != strings.TrimSpace(res.Template) {
+	if len(res.Figures)+len(res.Tables) > 0 || r.proposals > r.declined || strings.TrimSpace(withoutTypedTables(res.Template)) != strings.TrimSpace(res.Template) {
 		return true
 	}
 	return len(r.failing) > 0
