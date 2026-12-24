@@ -377,7 +377,9 @@ func (s *Source) listWorkGroups(ctx context.Context) ([]athenatypes.WorkGroup, e
 		}
 		resp, err := s.athena.GetWorkGroup(ctx, &athena.GetWorkGroupInput{WorkGroup: &name})
 		if err != nil {
-			log.Warn().Err(err).Str("workgroup", name).Msg("Failed to describe workgroup")
+			log.Warn().Err(err).Str("workgroup", name).Msg("Failed to describe workgroup, cataloguing its name only")
+			// Athena lists it, and what a run leaves out is taken for removed.
+			out = append(out, athenatypes.WorkGroup{Name: &name})
 			continue
 		}
 		if resp.WorkGroup == nil {

@@ -236,6 +236,19 @@ func TestDiscover_WorkGroupIsFiledUnderTheAthenaProvider(t *testing.T) {
 	assert.Equal(t, "ENABLED", workGroup.Metadata["state"])
 }
 
+// A workgroup Athena lists but doesn't describe is still there, so it is sent by its name.
+func TestDiscover_SendsTheNameOfAWorkGroupThatCannotBeRead(t *testing.T) {
+	api := seedAthena()
+	api.refused = "analytics"
+	result, err := newTestSource(t, api, seedGlue(), pluginsdk.RawConfig{}).discover(t.Context())
+	require.NoError(t, err)
+
+	unread := findAsset(t, result.Assets, "analytics")
+	assert.Equal(t, typeWorkGroup, unread.Type)
+	assert.NotContains(t, unread.Metadata, "output_location")
+	findAsset(t, result.Assets, "daily-revenue")
+}
+
 func TestDiscover_WorkGroupCarriesItsResultConfiguration(t *testing.T) {
 	assets := discoverAssets(t, pluginsdk.RawConfig{})
 	workGroup := findAsset(t, assets, "analytics")

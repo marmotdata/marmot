@@ -37,6 +37,8 @@ type fakeAthena struct {
 	tableMetadataErr error
 	// batchErr makes BatchGetNamedQuery fail, forcing the per-id path.
 	batchErr error
+	// refused names a workgroup that is listed but can't be described.
+	refused string
 
 	getNamedQueryCalls int
 }
@@ -74,6 +76,9 @@ func (f *fakeAthena) ListWorkGroups(ctx context.Context, in *athena.ListWorkGrou
 }
 
 func (f *fakeAthena) GetWorkGroup(ctx context.Context, in *athena.GetWorkGroupInput, opts ...func(*athena.Options)) (*athena.GetWorkGroupOutput, error) {
+	if f.refused != "" && aws.ToString(in.WorkGroup) == f.refused {
+		return nil, errors.New("access denied")
+	}
 	for _, wg := range f.workGroups {
 		if aws.ToString(wg.Name) == aws.ToString(in.WorkGroup) {
 			return &athena.GetWorkGroupOutput{WorkGroup: &wg}, nil
