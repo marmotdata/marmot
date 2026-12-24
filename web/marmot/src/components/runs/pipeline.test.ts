@@ -282,6 +282,10 @@ test('only a login that was certainly turned down counts as refused', () => {
 		'dial tcp 10.0.0.5:401: i/o timeout'
 	])
 		assert.ok(!refusedLogin(failed(error)), error);
+	// A long answer made to be slow to search costs no more than a short one
+	const start = performance.now();
+	assert.ok(!refusedLogin(failed('access denied for user '.repeat(400_000))));
+	assert.ok(performance.now() - start < 1000);
 	assert.ok(!refusedLogin({ ...failed('authentication failed'), timed_out: true }));
 	assert.ok(!refusedLogin(undefined));
 });

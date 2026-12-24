@@ -447,7 +447,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		if stored == nil && result.Certificate == nil {
 			result.LessSafe = runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, req.Config)
 		}
-		result.Error = redact(result.Error)
+		result.Error = runs.ShortError(redact(result.Error))
 		for i, warning := range result.Warnings {
 			result.Warnings[i] = redact(warning)
 		}

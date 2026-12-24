@@ -111,9 +111,15 @@ export function certificateField(
 const LOGIN_REFUSED =
 	/authentication ?failed|access denied for user .*using password|login failed for user|\berror 1698\b|\bORA-01017\b|authorization violation|\b(?:WRONGPASS|NOAUTH)\b|\b401 unauthorized\b|\bstatus(?: code)?:? 401\b/i;
 
+// Whatever a source answers is searched for it, and a source may answer anything at any length
+const MAX_SEARCHED = 2000;
+
 /** Whether a failed test says for certain that the source turned the login down. */
 export const refusedLogin = (result: ConnectionTestResult | undefined): boolean =>
-	!!result && !result.succeeded && !result.timed_out && LOGIN_REFUSED.test(result.error ?? '');
+	!!result &&
+	!result.succeeded &&
+	!result.timed_out &&
+	LOGIN_REFUSED.test((result.error ?? '').slice(0, MAX_SEARCHED));
 
 /** Remembers which certificate was trusted during a visit to the form, so that neither emptying the setting nor editing another makes a changed one a first one before anything is saved. */
 export class TrustedHere {

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/lineage"
@@ -73,6 +75,14 @@ func TestConnectionTestShowsThePluginsWordsWithoutGRPCs(t *testing.T) {
 		source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) { return nil, err }}
 		assert.Equal(t, want, TestConnection(context.Background(), pluginsdk.Meta{}, source, plugin.RawPluginConfig{}, time.Second).Error)
 	}
+}
+
+func TestShortError(t *testing.T) {
+	assert.Equal(t, "connection refused", ShortError("connection refused"))
+	got := ShortError("x" + strings.Repeat("é", 1<<20))
+	assert.LessOrEqual(t, len(got), maxErrorLength+len("…"))
+	assert.True(t, utf8.ValidString(got))
+	assert.True(t, strings.HasSuffix(got, "é…"))
 }
 
 func TestConnectionTestStopsAtTheTimeout(t *testing.T) {

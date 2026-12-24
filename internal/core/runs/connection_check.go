@@ -98,6 +98,17 @@ func TestConnection(ctx context.Context, meta pluginsdk.Meta, source plugin.Sour
 	return out
 }
 
+// maxErrorLength is how much of an error is shown, in bytes. A plugin passes on what its source answered, which can be anything at any length.
+const maxErrorLength = 8 << 10
+
+// ShortError is an error cut to a length a page can show. Secrets are taken out before, as one that is cut in two is no longer found.
+func ShortError(text string) string {
+	if len(text) <= maxErrorLength {
+		return text
+	}
+	return strings.ToValidUTF8(text[:maxErrorLength], "") + "…"
+}
+
 // pluginWords is an error without gRPC's "rpc error: code = ... desc =" in front of what the plugin said, wherever in it that stands.
 func pluginWords(err error) string {
 	var remote interface{ GRPCStatus() *status.Status }
