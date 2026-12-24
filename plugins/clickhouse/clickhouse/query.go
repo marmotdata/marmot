@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -150,12 +151,13 @@ func sqlCode(statement string) (string, bool) {
 	var code strings.Builder
 	for i := 0; i < len(statement); i++ {
 		switch {
-		case strings.HasPrefix(statement[i:], "--"), statement[i] == '#':
+		case lineComment.MatchString(statement[i:]):
 			end := strings.IndexByte(statement[i:], '\n')
 			if end < 0 {
 				return code.String(), false
 			}
 			i += end
+			code.WriteByte(' ')
 		case strings.HasPrefix(statement[i:], "/*"):
 			end := commentEnd(statement[i:])
 			if end < 0 {
@@ -191,15 +193,29 @@ func sqlCode(statement string) (string, bool) {
 			if !closed {
 				return code.String(), false
 			}
-			switch name := statement[start:i]; {
-			case quote == '\'':
+			if quote == '\'' {
 				code.WriteString("''")
-			case plainName.MatchString(name):
-				// A function may be called by its name in quotes
-				code.WriteString(" " + name)
-			default:
-				code.WriteString(" x")
+			} else {
+				code.WriteString(quotedName(statement[start:i]))
 			}
+		case strings.HasPrefix(statement[i:], "‘"), strings.HasPrefix(statement[i:], "“"):
+			// Typographic quotes, three bytes each, that a word processor makes of plain ones
+			closing, text := "’", "''"
+			if strings.HasPrefix(statement[i:], "“") {
+				closing = "”"
+			}
+			end := strings.Index(statement[i:], closing)
+			if end < 0 {
+				return code.String(), false
+			}
+			if closing == "”" {
+				text = quotedName(statement[i+3 : i+end])
+			}
+			code.WriteString(text)
+			i += end + 2
+		case statement[i] == '\v' || statement[i] >= utf8.RuneSelf:
+			// No name goes on past these outside quotes, and most of them are blanks to ClickHouse
+			code.WriteByte(' ')
 		default:
 			code.WriteByte(statement[i])
 		}
@@ -211,7 +227,17 @@ var (
 	// heredocTag opens a string that ends at the same tag, such as $$ or $body$.
 	heredocTag = regexp.MustCompile(`^\$\w*\$`)
 	plainName  = regexp.MustCompile(`^\w+$`)
+	// lineComment opens a comment that ends with its line. ClickHouse takes a minus sign for a hyphen too.
+	lineComment = regexp.MustCompile(`^(?:[-−]{2}|//|#)`)
 )
+
+// quotedName is what sqlCode puts for a name in quotes. A function may be called by its name in quotes, so a plain one is kept.
+func quotedName(name string) string {
+	if plainName.MatchString(name) {
+		return " " + name + " "
+	}
+	return " x "
+}
 
 // inWord reports whether the character at i goes on a name or number begun before it.
 func inWord(s string, i int) bool {
