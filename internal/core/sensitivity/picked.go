@@ -8,13 +8,16 @@ import (
 
 // A count of everyone says nothing of anyone, and one of the rows where the name is Ana Ruiz says something of her. This file finds the queries that pick rows by a value of something sensitive. It changes no class: it is asked beside Classify by whoever shows figures to people who may not read the data.
 
-// PickedBy is what a query picks its rows by that is sensitive, such as parcels.receiver, or empty. In a table marked sensitive as a whole that is any column but its dates, and the table is what it gives: how many joined this month is about nobody, unless the date is itself marked. assets are the tables the query read. When it cannot read the statement, a sensitive name in it is enough.
+// PickedBy is what a query picks its rows by that is sensitive, such as parcels.receiver, or empty. In a table marked sensitive as a whole that is any column but its dates, and the table is what it gives: how many joined this month is about nobody, unless the date is itself marked. assets are the tables the query read. When it cannot read the statement, anything sensitive in one of them is enough, named or not.
 func PickedBy(statement string, assets []Asset) string {
-	plain, _ := withoutComments(statement)
+	plain, whole := withoutComments(statement)
 	toks, written, ok := strictTokens(plain)
-	if !ok {
+	if !whole || !ok {
 		for _, a := range assets {
-			if on := pickedOf(a, identifier.FindAllString(strings.ToLower(statement), -1), true); on != "" {
+			if markedWhole(a) {
+				return a.Name
+			}
+			if on := markedColumn(a); on != "" {
 				return on
 			}
 		}
@@ -35,10 +38,8 @@ func PickedBy(statement string, assets []Asset) string {
 		})
 	}) {
 		for _, a := range assets {
-			for _, c := range slices.Concat(a.Columns, a.Marked) {
-				if marked(a, c) {
-					return a.Name + "." + c.Name
-				}
+			if on := markedColumn(a); on != "" {
+				return on
 			}
 		}
 	}
@@ -50,6 +51,16 @@ func PickedBy(statement string, assets []Asset) string {
 					return a.Name + "." + c.Name
 				}
 			}
+		}
+	}
+	return ""
+}
+
+// markedColumn is the first sensitive column of the asset, or empty.
+func markedColumn(a Asset) string {
+	for _, c := range slices.Concat(a.Columns, a.Marked) {
+		if marked(a, c) {
+			return a.Name + "." + c.Name
 		}
 	}
 	return ""
