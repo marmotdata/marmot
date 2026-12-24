@@ -32298,13 +32298,11 @@ const docTemplate = `{
                     ]
                 },
                 "setting": {
-                    "description": "Setting takes Value to go on.",
+                    "description": "Setting takes Value to go on, which is true or false for a switch and text for a choice.",
                     "type": "string",
-                    "example": "tls"
+                    "example": "ssl_mode"
                 },
-                "value": {
-                    "type": "boolean"
-                }
+                "value": {}
             }
         },
         "LimitErrorResponse": {

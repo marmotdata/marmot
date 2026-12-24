@@ -77,7 +77,7 @@ export interface ConnectionTestResult {
 export interface LessSafeSetting {
 	reason: 'plaintext' | 'certificate';
 	setting: string;
-	value: boolean;
+	value: string | boolean;
 }
 
 export interface UntrustedCertificate {

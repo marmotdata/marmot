@@ -15,7 +15,9 @@ func TestFindLessSafeSetting(t *testing.T) {
 	redis := []pluginsdk.ConfigField{{Name: "host", Type: pluginsdk.FieldTypeString}, boolean("tls", "true"), boolean("tls_insecure", nil)}
 	mssql := []pluginsdk.ConfigField{boolean("encrypt", true), boolean("trust_server_certificate", "false")}
 	web := []pluginsdk.ConfigField{boolean("verify_ssl", "true")}
+	postgres := []pluginsdk.ConfigField{{Name: "ssl_mode", Type: pluginsdk.FieldTypeSelect, Default: "disable", Options: []pluginsdk.FieldOption{{Value: "disable"}, {Value: "require"}, {Value: "verify-full"}}}}
 	const (
+		refused = "pinging database: failed to connect to `user=marmot database=postgres`: 127.0.0.1:5432 (127.0.0.1): server refused TLS connection"
 		plain   = "connecting to Redis: tls: first record does not look like a TLS handshake"
 		unknown = "connecting to Redis: tls: failed to verify certificate: x509: certificate signed by unknown authority"
 		noNames = "pinging database: TLS Handshake failed: tls: failed to verify certificate: x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs"
@@ -31,6 +33,11 @@ func TestFindLessSafeSetting(t *testing.T) {
 		"SQL Server's own certificate":        {noNames, mssql, nil, &LessSafeSetting{"certificate", "trust_server_certificate", true}},
 		"SQL Server without encryption":       {"server does not support encryption", mssql, plugin.RawPluginConfig{"encrypt": true}, &LessSafeSetting{"plaintext", "encrypt", false}},
 		"a check that is switched off":        {unknown, web, nil, &LessSafeSetting{"certificate", "verify_ssl", false}},
+		"PostgreSQL without TLS":              {refused, postgres, plugin.RawPluginConfig{"ssl_mode": "require"}, &LessSafeSetting{"plaintext", "ssl_mode", "disable"}},
+		"PostgreSQL's mode is off already":    {refused, postgres, nil, nil},
+		"PostgreSQL's mode was left empty":    {refused, postgres, plugin.RawPluginConfig{"ssl_mode": ""}, nil},
+		"PostgreSQL's unknown certificate":    {unknown, postgres, plugin.RawPluginConfig{"ssl_mode": "verify-full"}, nil},
+		"a mode that cannot be off":           {refused, []pluginsdk.ConfigField{{Name: "ssl_mode", Type: pluginsdk.FieldTypeSelect, Options: []pluginsdk.FieldOption{{Value: "require"}}}}, plugin.RawPluginConfig{"ssl_mode": "require"}, nil},
 		"TLS is off already":                  {plain, redis, plugin.RawPluginConfig{"tls": false}, nil},
 		"the certificate is accepted already": {unknown, redis, plugin.RawPluginConfig{"tls_insecure": true}, nil},
 		"no switch for the certificate":       {unknown, []pluginsdk.ConfigField{boolean("secure", "true")}, nil, nil},

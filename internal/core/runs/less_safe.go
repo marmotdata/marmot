@@ -13,14 +13,14 @@ import (
 type LessSafeSetting struct {
 	// Reason is plaintext when the server doesn't use TLS, and certificate when nobody Marmot trusts vouches for the one it shows.
 	Reason string `json:"reason" enums:"plaintext,certificate"`
-	// Setting takes Value to go on.
-	Setting string `json:"setting" example:"tls"`
-	Value   bool   `json:"value"`
+	// Setting takes Value to go on, which is true or false for a switch and text for a choice.
+	Setting string `json:"setting" example:"ssl_mode"`
+	Value   any    `json:"value"`
 } // @name LessSafeSetting
 
-// What Go's TLS client and the SQL Server driver say, which reaches Marmot as text. A closed connection or no answer is no sign of either.
+// What Go's TLS client and the drivers for SQL Server and PostgreSQL say, which reaches Marmot as text. A closed connection or no answer is no sign of either.
 var (
-	speaksPlainText = regexp.MustCompile(`first record does not look like a TLS handshake|server gave HTTP response to HTTPS client|server does not support encryption`)
+	speaksPlainText = regexp.MustCompile(`first record does not look like a TLS handshake|server gave HTTP response to HTTPS client|server does not support encryption|server refused TLS connection`)
 	// A certificate for another name or out of date is left out: that is a server to look at and not one to trust.
 	unknownIssuer = regexp.MustCompile(`x509: (certificate signed by unknown authority|cannot validate certificate for \S+ because it doesn't contain any IP SANs|certificate relies on legacy Common Name field)`)
 )
@@ -34,6 +34,9 @@ var (
 	}
 )
 
+// The choice that PostgreSQL and what speaks its protocol have in place of a switch.
+const sslMode, noTLS = "ssl_mode", "disable"
+
 // FindLessSafeSetting returns the setting for what a failed test says, or nil when the test says neither thing clearly, the plugin has no such switch or it is set already.
 func FindLessSafeSetting(message string, spec []pluginsdk.ConfigField, config plugin.RawPluginConfig) *LessSafeSetting {
 	reason := ""
@@ -46,7 +49,13 @@ func FindLessSafeSetting(message string, spec []pluginsdk.ConfigField, config pl
 		return nil
 	}
 	for _, f := range spec {
-		if f.Type != pluginsdk.FieldTypeBool || f.Hidden {
+		if f.Hidden {
+			continue
+		}
+		if reason == "plaintext" && f.Name == sslMode && offers(f, noTLS) && valueOf(f, config) != noTLS {
+			return &LessSafeSetting{Reason: reason, Setting: f.Name, Value: noTLS}
+		}
+		if f.Type != pluginsdk.FieldTypeBool {
 			continue
 		}
 		weak, known := trusts[f.Name]
@@ -60,12 +69,20 @@ func FindLessSafeSetting(message string, spec []pluginsdk.ConfigField, config pl
 	return nil
 }
 
-func isOn(f pluginsdk.ConfigField, config plugin.RawPluginConfig) bool {
-	value, set := config[f.Name]
-	if !set {
-		value = f.Default
+func offers(f pluginsdk.ConfigField, value string) bool {
+	return slices.ContainsFunc(f.Options, func(o pluginsdk.FieldOption) bool { return o.Value == value })
+}
+
+// valueOf is what a setting has now. An empty one gets the plugin's default.
+func valueOf(f pluginsdk.ConfigField, config plugin.RawPluginConfig) any {
+	if value, set := config[f.Name]; set && value != "" {
+		return value
 	}
-	switch v := value.(type) {
+	return f.Default
+}
+
+func isOn(f pluginsdk.ConfigField, config plugin.RawPluginConfig) bool {
+	switch v := valueOf(f, config).(type) {
 	case bool:
 		return v
 	case string:

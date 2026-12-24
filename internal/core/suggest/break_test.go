@@ -3,8 +3,11 @@ package suggest
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"fmt"
+	"io"
 	"net"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +20,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/recognise"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
 func (e *env) dockerAt(name, endpoint string) *runs.Schedule {
@@ -309,4 +313,64 @@ func TestAnOfferedRedisIsSpokenToAsItSpeaks(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	assert.NotContains(t, heard.String(), "canary-value")
+}
+
+// A real PostgreSQL that speaks no TLS, asked for it, names the choice that lets the test go on, and with it the plugin connects.
+func TestAPostgresWithoutTLSIsConnectedToOnceTLSIsOff(t *testing.T) {
+	to := pgtest.TempDB(t).Config().ConnConfig
+	if to.TLSConfig != nil {
+		t.Skip("the test server speaks TLS")
+	}
+	source := builtPlugin(t, "postgresql")
+	entry, err := plugin.GetRegistry().Get("postgresql")
+	require.NoError(t, err)
+	try := func(mode string) (*runs.ConnectionTestResult, *runs.LessSafeSetting) {
+		config, err := source.Validate(plugin.RawPluginConfig{"host": to.Host, "port": int(to.Port), "user": to.User, "password": to.Password, "ssl_mode": mode})
+		require.NoError(t, err)
+		result := runs.TestConnection(t.Context(), source, config, 0)
+		return result, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config)
+	}
+	for _, mode := range []string{"require", "verify-full"} {
+		result, change := try(mode)
+		require.False(t, result.Succeeded)
+		require.Equal(t, &runs.LessSafeSetting{Reason: "plaintext", Setting: "ssl_mode", Value: "disable"}, change, result.Error)
+	}
+	result, change := try("disable")
+	assert.True(t, result.Succeeded, result.Error)
+	assert.Nil(t, change)
+}
+
+// A PostgreSQL whose certificate nobody vouches for does speak TLS, so nothing offers to turn it off.
+func TestAPostgresWithAnUnknownCertificateKeepsTLS(t *testing.T) {
+	shown := httptest.NewUnstartedServer(nil)
+	shown.StartTLS()
+	t.Cleanup(shown.Close)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = conn.Close() }()
+				// The eight bytes with which a client asks for TLS, and the S that says yes.
+				if _, err := io.ReadFull(conn, make([]byte, 8)); err == nil {
+					_, _ = conn.Write([]byte("S"))
+					_ = tls.Server(conn, &tls.Config{Certificates: shown.TLS.Certificates}).Handshake()
+				}
+			}()
+		}
+	}()
+	source := builtPlugin(t, "postgresql")
+	entry, err := plugin.GetRegistry().Get("postgresql")
+	require.NoError(t, err)
+	config, err := source.Validate(plugin.RawPluginConfig{"host": "127.0.0.1", "port": listener.Addr().(*net.TCPAddr).Port, "user": "marmot", "ssl_mode": "verify-full"})
+	require.NoError(t, err)
+	result := runs.TestConnection(t.Context(), source, config, 0)
+	require.False(t, result.Succeeded)
+	assert.Contains(t, result.Error, "x509: certificate signed by unknown authority")
+	assert.Nil(t, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config))
 }

@@ -4723,11 +4723,11 @@ definitions:
         - certificate
         type: string
       setting:
-        description: Setting takes Value to go on.
-        example: tls
+        description: Setting takes Value to go on, which is true or false for a switch
+          and text for a choice.
+        example: ssl_mode
         type: string
-      value:
-        type: boolean
+      value: {}
     type: object
   LimitErrorResponse:
     properties:
