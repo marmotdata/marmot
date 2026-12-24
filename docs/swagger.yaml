@@ -2577,8 +2577,9 @@ definitions:
     properties:
       code:
         description: Code is own_sign_in_required, no_key, not_found, no_data_access,
-          unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many,
-          too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone
+          lost_data_access, cannot_show_data, no_such_person, too_many_shares, unreadable,
+          invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much,
+          full, row_too_big, no_results, query_too_long, not_allowed, source_gone
           or source_failed.
         type: string
       error:
@@ -2597,6 +2598,12 @@ definitions:
         description: Pages are those opened last first, and archived ones at the end.
         items:
           $ref: '#/definitions/DataPageSummary'
+        type: array
+      shared:
+        description: Shared are the pages of others that they may open, those opened
+          last first.
+        items:
+          $ref: '#/definitions/DataPageShared'
         type: array
     type: object
   DataPageMade:
@@ -2663,6 +2670,59 @@ definitions:
         description: Text is the words, for new ones or to change those of a part.
           A result takes none.
         type: string
+    type: object
+  DataPageShare:
+    properties:
+      beyond:
+        description: Beyond is whether they see the page also when they may not query
+          its data themselves.
+        type: boolean
+      id:
+        type: string
+      kind:
+        enum:
+        - user
+        - team
+        type: string
+      name:
+        type: string
+      picture:
+        description: Picture is a person's profile picture.
+        type: string
+    type: object
+  DataPageShareRequest:
+    properties:
+      id:
+        type: string
+      kind:
+        enum:
+        - user
+        - team
+        type: string
+    type: object
+  DataPageShared:
+    properties:
+      id:
+        type: string
+      owner:
+        description: Owner is the name of whoever shares it.
+        type: string
+      taken_at:
+        description: TakenAt is when the figures on it were read.
+        type: string
+      title:
+        type: string
+    type: object
+  DataPageSharing:
+    properties:
+      found:
+        description: Found is what Marmot found of the page's data that may be sensitive,
+          in a sentence. Empty when it found nothing.
+        type: string
+      shares:
+        items:
+          $ref: '#/definitions/DataPageShare'
+        type: array
     type: object
   DataPageSummary:
     properties:
@@ -19738,8 +19798,9 @@ paths:
       - owners
   /api/v1/pages:
     get:
-      description: The pages the signed-in person made. One that nobody opened for
-        90 days is archived, and deleted 30 days later unless it is opened.
+      description: The pages the signed-in person made, and those shared with them.
+        One that nobody opened for 90 days is archived, and deleted 30 days later
+        unless it is opened.
       operationId: listPages
       produces:
       - application/json
@@ -19758,7 +19819,7 @@ paths:
             $ref: '#/definitions/DataPageError'
       security:
       - BearerAuth: []
-      summary: List your pages
+      summary: List pages
       tags:
       - pages
     post:
@@ -19990,6 +20051,139 @@ paths:
       security:
       - BearerAuth: []
       summary: Refresh one of your pages
+      tags:
+      - pages
+  /api/v1/pages/{id}/sharing:
+    get:
+      description: The people and teams a page is shared with, and what Marmot found
+        of its data that may be sensitive.
+      operationId: getPageSharing
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageSharing'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: See who may open one of your pages
+      tags:
+      - pages
+    post:
+      consumes:
+      - application/json
+      description: Lets a person or a team open a page, always as it stands. They
+        can change nothing. Someone who may not query the data on it sees the page
+        only when whoever shares it has pages:share.
+      operationId: sharePage
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The person or team
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageShareRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageSharing'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Share one of your pages
+      tags:
+      - pages
+  /api/v1/pages/{id}/sharing/{kind}/{with}:
+    delete:
+      description: Takes a person or a team off a page. It no longer opens for them.
+      operationId: unsharePage
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: What it is shared with
+        enum:
+        - user
+        - team
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: The person's or team's ID
+        in: path
+        name: with
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageSharing'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Stop sharing one of your pages
       tags:
       - pages
   /api/v1/pages/{id}/undo:

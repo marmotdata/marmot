@@ -1,14 +1,19 @@
 package pages
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/datapage"
+	"github.com/marmotdata/marmot/internal/core/user"
 )
 
-// @Summary List your pages
-// @Description The pages the signed-in person made. One that nobody opened for 90 days is archived, and deleted 30 days later unless it is opened.
+// @Summary List pages
+// @Description The pages the signed-in person made, and those shared with them. One that nobody opened for 90 days is archived, and deleted 30 days later unless it is opened.
 // @Tags pages
 // @Produce json
 // @Security BearerAuth
@@ -23,7 +28,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	common.RespondJSON(w, http.StatusOK, List{Pages: pages, Available: h.service.Available()})
+	shared, err := h.service.Shared(r.Context(), person(r))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, List{Pages: pages, Shared: shared, Available: h.service.Available()})
 }
 
 // @Summary Make a page from an answer
@@ -184,4 +194,108 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// @Summary See who may open one of your pages
+// @Description The people and teams a page is shared with, and what Marmot found of its data that may be sensitive.
+// @Tags pages
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Page ID"
+// @Success 200 {object} datapage.Sharing
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @ID getPageSharing
+// @Router /api/v1/pages/{id}/sharing [get]
+func (h *Handler) sharing(w http.ResponseWriter, r *http.Request) {
+	h.tellSharing(w, r, nil)
+}
+
+// tellSharing answers with who may open the page now, once a change to that went well.
+func (h *Handler) tellSharing(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	s, err := h.service.Sharing(r.Context(), person(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, s)
+}
+
+// @Summary Share one of your pages
+// @Description Lets a person or a team open a page, always as it stands. They can change nothing. Someone who may not query the data on it sees the page only when whoever shares it has pages:share.
+// @Tags pages
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Page ID"
+// @Param request body ShareRequest true "The person or team"
+// @Success 200 {object} datapage.Sharing
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @ID sharePage
+// @Router /api/v1/pages/{id}/sharing [post]
+func (h *Handler) share(w http.ResponseWriter, r *http.Request) {
+	var in ShareRequest
+	if !common.DecodeStrict(w, r, maxBody, &in, false) {
+		return
+	}
+	var with datapage.ShareWith
+	switch in.Kind {
+	case datapage.SharedWithTeam:
+		with.TeamID = in.ID
+	case datapage.SharedWithPerson:
+		if uuid.Validate(in.ID) != nil {
+			fail(w, r, datapage.ErrNoSuchPerson)
+			return
+		}
+		u, err := h.userService.Get(r.Context(), in.ID)
+		if errors.Is(err, user.ErrUserNotFound) {
+			err = datapage.ErrNoSuchPerson
+		}
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		with.Person = auth.NewUserPrincipal(u)
+	default:
+		respond(w, http.StatusBadRequest, "invalid", "kind is user or team", "")
+		return
+	}
+	beyond, err := h.maySharePast(r)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	h.tellSharing(w, r, h.service.Share(r.Context(), person(r), r.PathValue("id"), with, beyond))
+}
+
+// maySharePast reports whether the person may show data to people who cannot query it.
+func (h *Handler) maySharePast(r *http.Request) (bool, error) {
+	return h.userService.HasPermission(r.Context(), person(r).ID(), "pages", "share")
+}
+
+// @Summary Stop sharing one of your pages
+// @Description Takes a person or a team off a page. It no longer opens for them.
+// @Tags pages
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Page ID"
+// @Param kind path string true "What it is shared with" Enums(user, team)
+// @Param with path string true "The person's or team's ID"
+// @Success 200 {object} datapage.Sharing
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @ID unsharePage
+// @Router /api/v1/pages/{id}/sharing/{kind}/{with} [delete]
+func (h *Handler) unshare(w http.ResponseWriter, r *http.Request) {
+	h.tellSharing(w, r, h.service.Unshare(r.Context(), person(r).ID(), r.PathValue("id"), r.PathValue("kind"), r.PathValue("with")))
 }

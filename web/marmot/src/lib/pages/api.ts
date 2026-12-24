@@ -32,6 +32,9 @@ export interface Page {
 	version: number;
 	taken_at: string;
 	can_undo: boolean;
+	mine: boolean;
+	/** Who shares it, when it is not their own. */
+	owner?: string;
 	parts: PagePart[];
 }
 
@@ -45,6 +48,28 @@ export interface PageSummary {
 	deleted_on?: string;
 	/** The message that asked the question it was made from. */
 	made_from?: number;
+}
+
+/** A page of someone else that the person may open. */
+export interface SharedPage {
+	id: string;
+	title: string;
+	owner: string;
+	taken_at: string;
+}
+
+/** A person or team that may open a page. */
+export interface Share {
+	kind: 'user' | 'team';
+	id: string;
+	name: string;
+	picture?: string;
+}
+
+export interface Sharing {
+	shares: Share[];
+	/** What Marmot found of the page's data that may be sensitive. */
+	found?: string;
 }
 
 export interface PartEdit {
@@ -73,6 +98,16 @@ function words(code: string, source: string): string {
 			return m.pages_no_key_body();
 		case 'not_found':
 			return m.pages_not_found_body();
+		case 'no_data_access':
+			return m.pages_error_no_data();
+		case 'lost_data_access':
+			return m.pages_error_lost_data();
+		case 'cannot_show_data':
+			return m.pages_error_cannot_show();
+		case 'no_such_person':
+			return m.pages_error_no_person();
+		case 'too_many_shares':
+			return m.pages_error_too_many_shares();
 		case 'unreadable':
 			return m.pages_error_unreadable();
 		case 'changed':
@@ -121,7 +156,8 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 
 const at = (id: string) => `/${encodeURIComponent(id)}`;
 
-export const listPages = () => call<{ pages: PageSummary[]; available: boolean }>('');
+export const listPages = () =>
+	call<{ pages: PageSummary[]; shared: SharedPage[]; available: boolean }>('');
 export const getPage = (id: string) => call<Page>(at(id));
 /** Makes a page of the answer a message belongs to, or gives the one it has. */
 export const makePage = (conversationId: string, messageId: number) =>
@@ -133,3 +169,8 @@ export const refreshPage = (page: Page) =>
 export const undoPage = (page: Page) =>
 	call<Page>(`${at(page.id)}/undo`, 'POST', { version: page.version });
 export const deletePage = (id: string) => call<void>(at(id), 'DELETE');
+export const getSharing = (id: string) => call<Sharing>(`${at(id)}/sharing`);
+export const sharePage = (id: string, kind: string, withId: string) =>
+	call<Sharing>(`${at(id)}/sharing`, 'POST', { kind, id: withId });
+export const unsharePage = (id: string, share: Share) =>
+	call<Sharing>(`${at(id)}/sharing/${share.kind}/${encodeURIComponent(share.id)}`, 'DELETE');

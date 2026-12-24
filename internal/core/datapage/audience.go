@@ -18,8 +18,10 @@ import (
 // Who may see a page is worked out at every view and never kept: its owner and the people and teams it is shared with, each for as long as they may query the data on it themselves, or whatever they may query when someone who may show data to others shared it.
 
 var (
-	// ErrNoData refuses a page to its owner, or to someone it is shared with, who may not query the data on it.
+	// ErrNoData refuses a page to someone it is shared with who may not query the data on it.
 	ErrNoData = errors.New("the person may not query the data on the page")
+	// ErrLostData refuses a page to its owner, who could query the data when it was made. They may still delete it.
+	ErrLostData = fmt.Errorf("%w any longer", ErrNoData)
 	// ErrCannotShare refuses a share with someone who may not query the data, from someone who may not show it to them.
 	ErrCannotShare = errors.New("only someone who may share pages with people who cannot query can do this")
 	// ErrNoSuchPerson is a person or team to share with that is not there, or was switched off.
@@ -108,7 +110,7 @@ func (s *Service) own(ctx context.Context, owner auth.Principal, id string) (*Pa
 		return nil, err
 	}
 	if !may {
-		return nil, ErrNoData
+		return nil, ErrLostData
 	}
 	return p, nil
 }
@@ -342,9 +344,14 @@ func (s *store) share(ctx context.Context, ownerID, id string, personID, teamID 
 }
 
 func (s *store) unshare(ctx context.Context, ownerID, id, kind, withID string) error {
-	column := "user_id"
-	if kind == SharedWithTeam {
+	var column string
+	switch kind {
+	case SharedWithPerson:
+		column = "user_id"
+	case SharedWithTeam:
 		column = "team_id"
+	default:
+		return ErrNotFound
 	}
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := lockPage(ctx, tx, ownerID, id); err != nil {

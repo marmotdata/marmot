@@ -56,6 +56,9 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/pages/{id}", Method: http.MethodDelete, Handler: h.remove, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/refresh", Method: http.MethodPost, Handler: h.refresh, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/undo", Method: http.MethodPost, Handler: h.undo, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodGet, Handler: h.sharing, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodPost, Handler: h.share, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/sharing/{kind}/{with}", Method: http.MethodDelete, Handler: h.unshare, Middleware: manage},
 	}
 }
 
@@ -118,6 +121,8 @@ type Part struct {
 type List struct {
 	// Pages are those opened last first, and archived ones at the end.
 	Pages []datapage.Summary `json:"pages"`
+	// Shared are the pages of others that they may open, those opened last first.
+	Shared []datapage.SharedPage `json:"shared"`
 	// Available is false on a server without an encryption key, which keeps no pages.
 	Available bool `json:"available"`
 } // @name DataPageList
@@ -134,6 +139,12 @@ type Made struct {
 	ID string `json:"id"`
 } // @name DataPageMade
 
+// ShareRequest names who shall be able to open a page.
+type ShareRequest struct {
+	Kind string `json:"kind" enums:"user,team"`
+	ID   string `json:"id"`
+} // @name DataPageShareRequest
+
 // ChangeRequest names the page as the person sees it.
 type ChangeRequest struct {
 	Version int `json:"version"`
@@ -142,7 +153,7 @@ type ChangeRequest struct {
 // ErrorResponse is a refusal the page acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is own_sign_in_required, no_key, not_found, no_data_access, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code"`
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
@@ -175,8 +186,16 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		respond(w, http.StatusConflict, "no_key", "Pages need an encryption key, which an administrator sets as server.encryption_key", "")
 	case is(datapage.ErrNotFound, assistant.ErrNotFound):
 		respond(w, http.StatusNotFound, "not_found", "There is no such page", "")
+	case is(datapage.ErrLostData):
+		respond(w, http.StatusForbidden, "lost_data_access", "You no longer have access to the data on this page", "")
 	case is(datapage.ErrNoData):
 		respond(w, http.StatusForbidden, "no_data_access", "You don't have access to the data on this page", "")
+	case is(datapage.ErrCannotShare):
+		respond(w, http.StatusForbidden, "cannot_show_data", "They don't have access to the data on this page, and showing it to them takes the permission pages:share", "")
+	case is(datapage.ErrNoSuchPerson):
+		respond(w, http.StatusNotFound, "no_such_person", "There is no such person or team", "")
+	case is(datapage.ErrTooManyShares):
+		respond(w, http.StatusConflict, "too_many_shares", "A page can be shared with 100 people and teams. Share it with a team instead", "")
 	case is(datapage.ErrUnreadable):
 		log.Error().Err(err).Str("path", r.URL.Path).Msg("A page cannot be read")
 		respond(w, http.StatusConflict, "unreadable", "This page was kept with an encryption key the server no longer has", "")

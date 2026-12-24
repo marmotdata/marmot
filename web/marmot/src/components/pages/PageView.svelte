@@ -24,10 +24,10 @@
 	import PageEditor from '#components/pages/PageEditor.svelte';
 	import PageResults from '#components/pages/PageResults.svelte';
 	import PageSources from '#components/pages/PageSources.svelte';
+	import ShareDialog from '#components/pages/ShareDialog.svelte';
 
 	// A page made from an answer, as its owner reads it. It shows what was read last and never asks a source by itself: only Refresh does.
 	let { id }: { id: string } = $props();
-	const canManage = auth.hasPermission('pages', 'manage');
 
 	let shown = $state<Page | null>(null);
 	let failed = $state<PageError | null>(null);
@@ -37,6 +37,8 @@
 	let editing = $state(false);
 	let unsaved = $state<PageError | null>(null);
 
+	let sharing = $state(false);
+	const canManage = $derived(!!shown?.mine && auth.hasPermission('pages', 'manage'));
 	const blocks = $derived(shown ? blocksOf(shown.parts) : []);
 	const cards = $derived(shown ? shown.parts.flatMap((p) => (p.result ? [p.result] : [])) : []);
 	const sources = $derived(shown ? sourcesOf(shown.parts) : []);
@@ -48,9 +50,10 @@
 		const when = old
 			? m.pages_read_ago({ when: read, age: formatWaitedFor(shown.taken_at) })
 			: read;
-		return sources.length
+		const taken = sources.length
 			? m.pages_read_from({ sources: formatList(sources), when })
 			: m.pages_read({ when });
+		return shown.owner ? `${m.pages_shared_by({ name: shown.owner })} · ${taken}` : taken;
 	});
 
 	$effect(() => {
@@ -143,7 +146,7 @@
 				description={failed.message}
 				seed={9}
 			>
-				{#if failed.code === 'unreadable'}
+				{#if failed.code === 'unreadable' || failed.code === 'lost_data_access'}
 					<mm-button slot="action" onclick={remove}>{m.pages_delete()}</mm-button>
 				{:else}
 					<mm-button slot="action" href={resolve('/pages')}>{m.pages_all()}</mm-button>
@@ -207,6 +210,14 @@
 				>
 					{m.pages_refresh()}
 				</mm-button>
+				<mm-button
+					slot="actions"
+					icon="person-add"
+					disabled={busy !== ''}
+					onclick={() => (sharing = true)}
+				>
+					{m.pages_share()}
+				</mm-button>
 			{/if}
 		</mm-page-header>
 
@@ -252,7 +263,11 @@
 			{/if}
 		{/each}
 
-		{#if cards.length}
+		{#if sharing}
+			<ShareDialog {id} onclose={() => (sharing = false)} />
+		{/if}
+
+		{#if cards.some((c) => c.statement)}
 			<footer><PageSources {cards} /></footer>
 		{/if}
 	</article>
