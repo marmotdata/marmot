@@ -178,3 +178,13 @@ func TestACountOfAStringIsNoCountOfAColumn(t *testing.T) {
 		assert.True(t, onlyCounts(`SELECT count(CASE WHEN status = "open" THEN 1 END) FROM jobs WHERE status = "open"`, result(1), []Asset{a}), provider)
 	}
 }
+
+// Two quotes inside a name are one of its characters, so what stands before them is no name of its own.
+func TestANameWithAQuoteInsideIsNotTwoNames(t *testing.T) {
+	a := Asset{MRN: jobs, Name: "jobs", Columns: []Column{{Name: "état"}, {Name: "note"}, {Name: `état"note`, Labels: []string{"pii"}}}}
+	for _, s := range []string{`SELECT count(*) FROM jobs WHERE "état""note" = 'Ana Ruiz'`, "SELECT count(*) FROM jobs WHERE `état``note` = 'Ana Ruiz'"} {
+		_, _, ok := tokensOf(s, true)
+		assert.False(t, ok, s)
+		assert.Equal(t, `jobs.état"note`, PickedBy(s, []Asset{a}), s)
+	}
+}
