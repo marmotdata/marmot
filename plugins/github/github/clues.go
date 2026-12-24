@@ -144,12 +144,13 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 				continue
 			}
 			// The earlier entry keeps its date, so the next run reads the files.
-			if e, ok = known[r.Name]; ok {
-				keep[r.Name] = e
-			}
+			e, ok = known[r.Name]
 			// One that refused before and was not asked again is still known to refuse.
 			if !ok || (e.Refused && run.failed[r.Name]) {
 				metadata[r.Name][cluesUnreadKey] = true
+			}
+			if !ok {
+				continue
 			}
 		}
 		keep[r.Name] = e
@@ -223,7 +224,7 @@ func (cr *clueRun) isStopped() bool {
 
 var (
 	errStopped = errors.New("no more files are read in this run")
-	errNoList  = errors.New("the answer holds no list of files")
+	errNoList  = errors.New("the answer holds no files")
 )
 
 // call sends one request, once. A rate limit is not waited out here, as the clues can wait for the next run, and a fifth of the hour's requests is left to the plugin's other work and to whoever shares the token.
@@ -290,6 +291,7 @@ func (cr *clueRun) readBatch(ctx context.Context, batch []*repository) {
 		}
 		entries, err := cr.list(ctx, r)
 		if err != nil {
+			cr.noteFailure(r, err)
 			continue
 		}
 		rf := &repoFiles{repo: r, texts: map[string]string{}}
@@ -320,12 +322,10 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 	path := repoPath(cr.config.Owner, r.Name) + "/git/trees/" + url.PathEscape(ref)
 	var t tree
 	err := cr.call(ctx, http.MethodGet, cr.client.url(path, url.Values{"recursive": {"1"}}), path, nil, &t)
-	switch statusOf(err) {
-	case http.StatusConflict:
+	if statusOf(err) == http.StatusConflict {
 		// An empty repository has no tree, which is an answer.
 		return nil, nil
 	}
-	cr.noteFailure(r, err)
 	if err == nil && t.Tree == nil {
 		err = errNoList
 	}
@@ -338,7 +338,6 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 	if t.Truncated {
 		var root tree
 		if err := cr.call(ctx, http.MethodGet, cr.client.url(path, nil), path, nil, &root); err != nil {
-			cr.noteFailure(r, err)
 			return nil, err
 		}
 		if root.Tree == nil {
@@ -440,6 +439,7 @@ func (cr *clueRun) fetchMissing(ctx context.Context, rf *repoFiles) bool {
 		}
 		data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(b.Content, "\n", ""))
 		if b.Encoding != "base64" || err != nil {
+			cr.noteFailure(rf.repo, errNoList)
 			return false
 		}
 		rf.texts[file.SHA] = string(data)

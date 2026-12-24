@@ -416,6 +416,28 @@ func TestFilesThatCannotBeReadChangeNothingElse(t *testing.T) {
 	assert.Equal(t, []string{"image mysql compose.yaml"}, cluesOf(discovered(t, config)["r7"]))
 }
 
+func TestARefusalFollowedByAnErrorIsNoAnswer(t *testing.T) {
+	h, config := newClueHub(t)
+	h.add("shop", map[string]string{"compose.yaml": "services: {db: {image: postgres}}"})
+	h.refuse = true
+	assert.NotContains(t, discovered(t, config)["shop"], cluesUnreadKey)
+	h.refused = func(path string) bool { return strings.Contains(path, "/shop/git/") }
+	assert.Equal(t, true, discovered(t, config)["shop"][cluesUnreadKey])
+}
+
+func TestARepositoryNeverReadStaysMarkedUntilItIs(t *testing.T) {
+	h, config := newClueHub(t)
+	h.add("shop", map[string]string{"compose.yaml": "services: {db: {image: postgres}}"})
+	h.refused = func(path string) bool { return strings.Contains(path, "/shop/git/") }
+	for range 3 {
+		assert.Equal(t, true, discovered(t, config)["shop"][cluesUnreadKey])
+	}
+	h.refused = nil
+	got := discovered(t, config)["shop"]
+	assert.NotContains(t, got, cluesUnreadKey)
+	assert.NotEmpty(t, cluesOf(got))
+}
+
 func TestReadingStopsBeforeTheRateLimitAndGoesOnNextTime(t *testing.T) {
 	h, config := newClueHub(t)
 	for i := range 100 {
