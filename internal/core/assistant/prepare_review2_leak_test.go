@@ -92,7 +92,7 @@ const pwLetters, pwSigns = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz2345
 
 // somePasswords are random, half of letters and digits and half with signs among them. Blanks and quotes are left out, as they end a value for people too.
 func somePasswords(n int) []string {
-	r := rand.New(rand.NewPCG(24, 12))
+	r := rand.New(rand.NewPCG(24, 12)) //nolint:gosec // the same ones each time
 	var out []string
 	for i := range n {
 		b := make([]byte, 8+r.IntN(14))

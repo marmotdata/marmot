@@ -29,9 +29,9 @@ var (
 	colonLogin = regexp.MustCompile(`([^\s:"'` + "`" + `]+:(?:\d+|\*):[^\s:]+:[^\s:]+:)\S+`)
 	onlyHex    = regexp.MustCompile(`(?i)^[0-9a-f:.\[\]]+$`)
 	// flagLogin is a password given to a client by a letter. Only these mean one by it, as -p is a port elsewhere
-	flagLogin = regexp.MustCompile(`(?i)(\b(?:(?:mysql|mariadb)\w*\b` + goesOn + `\s(?-i:-p)|redis-cli\b` + goesOn + `\s-a\s*|mongo\w*\b` + goesOn + `\s(?-i:-p)\s*|sqlcmd\b` + goesOn + `\s(?-i:-P)\s*|sshpass\s+-p\s*|curl\b` + goesOn + `\s(?:-[a-z]*u|--(?:proxy-)?user)[\s=]*[^\s:]+:|https?\b` + goesOn + `\s(?:-a|--auth)[\s=]*[^\s:]+:))` + aSecret)
+	flagLogin = regexp.MustCompile(`(?i)(\b(?:(?:mysql|mariadb)\w*\b` + goesOn + `\s(?-i:-p)|redis-cli\b` + goesOn + `\s-a\s*|mongo\w*\b` + goesOn + `\s(?-i:-p)\s*|sqlcmd\b` + goesOn + `\s(?-i:-P)\s*|sshpass\s+-p\s*|curl\b` + goesOn + `\s(?:-[a-z]*u|--(?:proxy-)?user)[\s=]*[^\s:]+:|https?\b` + goesOn + `\s(?:-a|--auth)[\s=]*[^\s:]+:))` + oneValue)
 	// longFlag is one given by a name, whichever the client
-	longFlag = regexp.MustCompile(`(?i)(\s--[\w-]*` + secretEnd + `(?:\s+|=))` + aSecret)
+	longFlag = regexp.MustCompile(`(?i)(\s--[\w-]*` + secretEnd + `(?:\s+|=))` + oneValue)
 	// headerLogin is one in a header of a request
 	headerLogin = regexp.MustCompile(`(?i)(\b(?:authorization["']?\s*[:=]\s*["']?(?:\w+\s+)?|bearer\s+))[^\s"']+`)
 	// slashLogin is a login with its password behind a slash
@@ -41,7 +41,7 @@ var (
 	// beforePassword is one named after it, "... is the password"
 	beforePassword = regexp.MustCompile(`(?i)\S+(\s+(?:is|ist|es|est)\s+(?:the|my|our|its|das|la|le)\s+` + secretWord + `)`)
 	// assigned is a value given to a name that ends in a word for a secret, such as DB_PASSWORD, also on the next line as in YAML
-	assigned = regexp.MustCompile(`(?i)([\w-]*` + secretEnd + `["']?(?:\s*=\s*|[ \t]*:[ \t]*(?:[>|][+-]?[ \t]*\n[ \t]*)?|["']?[ \t]*\n[ \t]*-?[ \t]*["']?value["']?[ \t]*[:=][ \t]*))` + aSecret)
+	assigned = regexp.MustCompile(`(?i)([\w-]*` + secretEnd + `["']?(?:\s*=\s*|[ \t]*:[ \t]*(?:[>|][+-]?[ \t]*\n[ \t]*)?|["']?[ \t]*\n[ \t]*-?[ \t]*["']?value["']?[ \t]*[:=][ \t]*))` + oneValue)
 	// inQuery is one among the parameters of an address, which go on to the next blank as a password may have their signs in it
 	inQuery = regexp.MustCompile(`(?i)([?&;][\w-]*` + secretEnd + `=)\S+`)
 	// inElement is one between the tags of XML
@@ -54,7 +54,7 @@ const (
 	secretWord = `(?:pass(?:word|wort|phrase|wd|code)?|pwd|pw|secret|token|kennwort|contraseña|mot de passe|key)\b["'` + "`" + `*]*`
 	// secretEnd is how the name of a setting for a secret ends
 	secretEnd = `(?:password|passwd|pass|pwd|pw|secret|token|key)`
-	aSecret   = `(?:"[^"\n]*"|'[^'\n]*'|\S+)`
+	oneValue  = `(?:"[^"\n]*"|'[^'\n]*'|\S+)`
 	// goesOn is the rest of a command, which a backslash carries on to the next line
 	goesOn = `(?:\\\n|[^\n])*?`
 )
