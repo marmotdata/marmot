@@ -95,9 +95,9 @@ func cleanValue(v any) any {
 	return v
 }
 
-// shownJSON is cleanJSON within maxShownJSON. What does not fit is left out and warned about, so nobody takes a missing side for an empty one.
 const tooLargeToShow = "The state %s is too large to show."
 
+// shownJSON is cleanJSON within maxShownJSON. What does not fit is left out and warned about, so nobody takes a missing side for an empty one.
 func shownJSON(raw json.RawMessage, what string, warnings *[]string) json.RawMessage {
 	out := cleanJSON(raw)
 	if len(out) > maxShownJSON {

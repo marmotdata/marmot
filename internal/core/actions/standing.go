@@ -171,6 +171,10 @@ func takenAway(before, after any, at []string) [][]string {
 	for _, name := range slices.Sorted(maps.Keys(was)) {
 		way := append(slices.Clone(at), name)
 		now, kept := is[name]
+		if _, whole := now.([]any); whole {
+			// A plugin gives a list that changed as a whole
+			continue
+		}
 		if inner := fields(was[name]); len(inner) > 0 {
 			gone = append(gone, takenAway(was[name], now, way)...)
 		} else if !kept {
