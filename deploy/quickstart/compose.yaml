@@ -70,7 +70,7 @@ services:
 
   # Runs only after a yes to letting Marmot see what runs in Docker. It holds the Docker socket so that Marmot does not, and leaves out logs and the values of environment variables.
   # To take the yes back, run this in this folder. What is cataloged already stays until you delete it:
-  # echo MARMOT_SEES_DOCKER= >> .env && docker compose up -d
+  # printf '\nMARMOT_SEES_DOCKER=\n' >> .env && docker compose up -d
   docker-proxy:
     image: ghcr.io/marmotdata/marmot:latest
     # Compose removes it when this is 0.

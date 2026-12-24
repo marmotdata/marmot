@@ -182,6 +182,19 @@ ask_docker() {
     done
 }
 
+# only_yes makes every stored answer other than 1 an empty one, before Compose reads it, and empties what went with a yes that was taken back.
+only_yes() {
+    stored() { sed -n "s/^$1=//p" "$dir/.env" 2>/dev/null | tail -n 1 | tr -d "\"' \r"; }
+    was=$(stored MARMOT_SEES_DOCKER)
+    [ "$was" != 1 ] && [ -n "$was$(stored MARMOT_DOCKER_GID)" ] || return 0
+    # Without a line for the answer it is asked again, so none is written.
+    answer=''
+    [ -z "$was" ] || answer='MARMOT_SEES_DOCKER=
+'
+    [ -z "$was" ] || say "MARMOT_SEES_DOCKER in $dir/.env is 1 for yes and empty for no, so $was counts as no."
+    { printf '\n%sMARMOT_DOCKER_GID=\n' "$answer" >>"$dir/.env"; } 2>/dev/null || [ -z "$was" ] || stop "$cannot_write"
+}
+
 # use_docker keeps the answer in .env, where Compose finds it at every start.
 use_docker() {
     share='' group=''
@@ -433,6 +446,7 @@ main() {
     check_docker
     make_folder
     hold
+    only_yes
     look
     choose_port
     unpick

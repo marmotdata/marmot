@@ -185,6 +185,38 @@ func TestUpTakesTheFilterAwayWithoutAYes(t *testing.T) {
 	}
 }
 
+func TestUpCountsOnlyAOneAsAYes(t *testing.T) {
+	for stored, says := range map[string]bool{"0": true, "no": true, "\"0\"": true, "\nMARMOT_DOCKER_GID=998": false} {
+		r := newRun(t, "FAKE_GROUP=998")
+		_, err := r.play(t)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte("MARMOT_SEES_DOCKER="+stored), 0o600))
+		r.env = append(r.env, "FAKE_STATE=running healthy 0", "FAKE_PROXY=a-proxy", "FAKE_STUCK=yes")
+		out, err := r.typing(t, "")
+		require.NoError(t, err, out)
+		assert.True(t, strings.HasSuffix(r.saved(t), "\nMARMOT_DOCKER_GID=\n"), stored)
+		assert.Equal(t, says, strings.Contains(r.saved(t), "\nMARMOT_SEES_DOCKER=\n"), stored)
+		assert.Contains(t, r.asked(t), " rm -sf docker-proxy\n", stored)
+		assert.Contains(t, out, "Marmot can still see what runs in Docker", stored)
+		assert.Equal(t, says, strings.Contains(out, "counts as no"), stored)
+	}
+	r := newRun(t, "FAKE_GROUP=998")
+	_, err := r.play(t)
+	require.NoError(t, err)
+	// The answer's line is gone and the group is still there.
+	require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte("MARMOT_DOCKER_GID=998\n"), 0o600))
+	out, err := r.typing(t, "\n")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, question)
+	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=1\n")
+
+	yes := "MARMOT_SEES_DOCKER=\"1\"\nMARMOT_DOCKER_GID=998\n"
+	require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte(yes), 0o600))
+	out, err = r.typing(t, "")
+	require.NoError(t, err, out)
+	assert.Equal(t, yes, r.saved(t))
+}
+
 func TestUpWritesDownOnlyAPlainSocketPath(t *testing.T) {
 	for _, path := range []string{"/run/$HOME/docker.sock", "/run/a b/docker.sock", "/run/\"x\"", "/run/x#y", "/run/ü", "/run/docker.sock\nMARMOT_PORT=1", "/run/docker.sock\n\n."} {
 		r := newRun(t, "FAKE_GROUP=0", "FAKE_ROOTLESS= name=rootless", "FAKE_SOCKET="+path)
