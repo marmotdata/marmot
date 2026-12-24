@@ -133,7 +133,6 @@ func (b *builder) confluence(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing Confluence spaces: %w", err)
 	}
-	b.noSpaces = len(spaces) == 0 && len(b.config.Spaces) == 0
 	for _, k := range b.config.Spaces {
 		if !slices.ContainsFunc(spaces, func(s confluenceSpace) bool { return s.Key == k }) {
 			log.Warn().Str("space", k).Msg("Configured Confluence space is not on the site, or the credential cannot view it")
@@ -172,6 +171,8 @@ func (b *builder) confluence(ctx context.Context) error {
 			accounts[firstNonEmpty(p.OwnerID, p.AuthorID)] = true
 		}
 	}
+	// A login that lost the team's spaces still sees its own personal one, which the pipeline may leave out.
+	b.noSpaces = len(kept) == 0 && len(b.config.Spaces) == 0
 	delete(accounts, "")
 	names := b.userNames(ctx, accounts)
 

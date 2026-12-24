@@ -244,9 +244,9 @@ type builder struct {
 	// sites never share an asset.
 	host   string
 	result *pluginsdk.DiscoveryResult
-	// noProjects and noSpaces say that the site answered with an empty list for a pipeline that reads them all.
+	// noProjects and noSpaces say that the site had none to read for a pipeline that reads them all.
 	noProjects, noSpaces bool
-	seen   map[string]bool
+	seen                 map[string]bool
 }
 
 func (b *builder) add(provider, assetType, name, mrn, description, link string, metadata map[string]any, labels []string) bool {

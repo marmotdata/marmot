@@ -18,9 +18,9 @@ func (b *builder) nameEmptyProduct() {
 		}
 	}
 	if b.noProjects {
-		name("Jira listed no projects. The login may have lost its access to them.", projectType, issueType)
+		name("Jira listed no projects. The login may have lost its access to them. If Jira is no longer used, turn off Jira projects and issues in the pipeline.", projectType, issueType)
 	}
 	if b.noSpaces {
-		name("Confluence listed no spaces. The login may have lost its access to them.", spaceType, pageType)
+		name("Confluence listed no spaces to read. The login may have lost its access to them. If Confluence is no longer used, turn off Confluence spaces and pages in the pipeline.", spaceType, pageType)
 	}
 }
