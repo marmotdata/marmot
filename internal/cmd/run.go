@@ -436,7 +436,7 @@ func waitForDatabase(ctx context.Context, pool *pgxpool.Pool, passwordFile strin
 		}
 		var pgErr *pgconn.PgError
 		if passwordFile != "" && errors.As(err, &pgErr) && pgErr.Code == pgInvalidPassword {
-			return fmt.Errorf("the database refused the password in %s: put back the file it was set up with, or put the password it uses now in that file: %w", passwordFile, err)
+			return fmt.Errorf("the database refused the password in %s: put the password it was set up with in that file, or change the database's own password to the one in it: %w", passwordFile, err)
 		}
 		if errors.As(err, &pgErr) && pgErr.Code != pgCannotConnectNow {
 			return fmt.Errorf("pinging database: %w", err)

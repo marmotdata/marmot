@@ -78,6 +78,10 @@ func TestEnsureSecretFileLeavesAnEmptyFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, nil, 0o600))
 	_, err := EnsureSecretFile(path)
 	require.ErrorContains(t, err, "is empty")
+	link := filepath.Join(filepath.Dir(path), "link")
+	require.NoError(t, os.Symlink("gone", link))
+	_, err = EnsureSecretFile(link)
+	require.ErrorContains(t, err, "a link to a file that does not exist")
 	left, err := os.ReadFile(path) //nolint:gosec // G304: this test's own file
 	require.NoError(t, err)
 	assert.Empty(t, left)

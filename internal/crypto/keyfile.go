@@ -19,7 +19,7 @@ func ReadKeyFile(path string) (string, error) {
 		return "", fmt.Errorf("%w at %s", ErrNoKeyFile, path)
 	}
 	if err != nil {
-		return "", fmt.Errorf("reading the encryption key: %w", err)
+		return "", fmt.Errorf("the encryption key: %w. Check that Marmot's user can read the file, or put the key back from your backup", err)
 	}
 	encoded := strings.TrimSpace(held)
 	if encoded == "" {

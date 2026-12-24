@@ -84,14 +84,18 @@ func EnsureSecretFile(path string) (created bool, err error) {
 			return true, nil
 		}
 		// Another process may have made it meanwhile, and cleared this one's unfinished file away.
-		if held, err = ReadSecretFile(path); err != nil || errors.Is(createErr, errNotSaved) {
+		held, err = ReadSecretFile(path)
+		if errors.Is(err, fs.ErrNotExist) && errors.Is(createErr, fs.ErrExist) {
+			return false, fmt.Errorf("%s is a link to a file that does not exist", path)
+		}
+		if err != nil || errors.Is(createErr, errNotSaved) {
 			return false, createErr
 		}
 	}
 	if err != nil {
 		return false, err
 	}
-	if held == "" {
+	if strings.TrimSpace(held) == "" {
 		return false, fmt.Errorf("the file %s is empty: put back what it held, or remove it if it was never used", path)
 	}
 	RemoveUnfinishedKeyFiles(path)
