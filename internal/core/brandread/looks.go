@@ -16,35 +16,83 @@ const maxValue = 400
 
 var (
 	// color is a colour as hex digits or by its parts.
-	color   = regexp.MustCompile(`(?i)#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|(?:rgba?|hsla?|oklch)\([^()]{1,60}\)`)
+	color   = regexp.MustCompile(`(?i)#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|(?:rgba?|hsla?|oklch)\([^()]{1,60}(?:\([^()]{1,60}\)[^()]{0,20})?\)`)
 	parts   = regexp.MustCompile(`-?\d*\.?\d+%?`)
-	bareHSL = regexp.MustCompile(`^\d{1,3}(?:\.\d+)?(?:deg)? \d{1,3}(?:\.\d+)?% \d{1,3}(?:\.\d+)?%$`)
+	bareHSL = regexp.MustCompile(`^\d{1,3}(?:\.\d+)?(?:deg)?[, ]\s*\d{1,3}(?:\.\d+)?%[, ]\s*\d{1,3}(?:\.\d+)?%$`)
+	bareRGB = regexp.MustCompile(`^\d{1,3}[, ]\s*\d{1,3}[, ]\s*\d{1,3}$`)
 	// main is a custom property for the colour that stands for a company.
 	main = regexp.MustCompile(`(?i)brand|primary|accent`)
 	// aside is one for a state, a ground or a shade of it.
 	aside = regexp.MustCompile(`(?i)hover|active|light|dark|foreground|contrast|text|disabled|border|muted|subtle`)
-	// stock are the colours Bootstrap puts on every site that uses it, whoever's it is
-	stock = []string{"#007bff", "#0d6efd", "#0056b3", "#28a745", "#198754", "#dc3545", "#ffc107", "#17a2b8", "#0dcaf0", "#6610f2", "#6f42c1", "#e83e8c", "#d63384", "#fd7e14", "#20c997"}
+	// state is a rule or a property for what a page says of itself, for a notice someone else put on it or for the site of another, whose colours stand for no company.
+	state = regexp.MustCompile(`(?i)error|danger|warning|success|invalid|fail|alert|destructive|notif|toast|(?:^|[^a-z])info(?:[^a-z]|$)|cookie|consent|onetrust|\bot-|\bcky|chart|facebook|twitter|linkedin|youtube|instagram|whatsapp|pinterest|--color--(?:vivid|luminous|pale|light|cyan)`)
+	// shade is one of a palette that a page may define whole and use little of.
+	shade = regexp.MustCompile(`-\d{2,3}$`)
+	// button and band are rules for what a company paints in its own colour.
+	button = regexp.MustCompile(`(?i)primary|brand|cta|btn|button`)
+	band   = regexp.MustCompile(`(?i)header|masthead|navbar|footer|hero`)
+	// all is a rule for the whole text of a page.
+	all = regexp.MustCompile(`(?i)(?:^|[\s,}/])(?:body|html|:root)\s*(?:,|$)`)
+	// stock are the colours Bootstrap and a few site builders put on every site that uses them, whoever's it is
+	stock = []string{"#007bff", "#0d6efd", "#0056b3", "#28a745", "#198754", "#dc3545", "#ffc107", "#17a2b8", "#0dcaf0", "#6610f2", "#6f42c1", "#e83e8c", "#d63384", "#fd7e14", "#20c997", "#3898ec", "#6ec1e4", "#61ce70"}
 	// plainName is the name of a font.
 	plainName = regexp.MustCompile(`^[\p{L}\d][\p{L}\d .+-]{0,39}$`)
 	iconFont  = regexp.MustCompile(`(?i)icon|awesome|glyph|symbol|emoji`)
 )
 
-// declarations calls do with each property of a style sheet and its value. It goes through the sheet once, whatever is in it, and leaves out what is too long to be a colour or a font. It stops when ctx is over.
-func declarations(ctx context.Context, sheet string, do func(property, value string)) {
+// rule is what its selector says of a rule, read once for all that stands in it.
+type rule struct {
+	state, aside, button, band, all bool
+	// night is whether it only holds on a dark page, where the same colour is another shade
+	night bool
+}
+
+var (
+	night     = regexp.MustCompile(`(?i)[^a-z]dark\b|\bdark-(?:mode|theme)`)
+	nightOnly = regexp.MustCompile(`(?i)@media[^{]*prefers-color-scheme:\s*dark`)
+)
+
+func ruleOf(selector string) rule {
+	return rule{state: state.MatchString(selector), aside: aside.MatchString(selector), button: button.MatchString(selector), band: band.MatchString(selector), all: all.MatchString(selector), night: night.MatchString(selector)}
+}
+
+// declarations calls do with each property of a style sheet, its value and the rule it stands in. It goes through the sheet once, whatever is in it, and leaves out what is too long to be a colour or a font. It stops when ctx is over.
+func declarations(ctx context.Context, sheet string, do func(in rule, property, value string)) {
+	var now rule
+	// depth is how deep in braces it is, and dark how deep the part for dark screens began, or 0 outside one
+	depth, dark := 0, 0
 	for len(sheet) > 0 && ctx.Err() == nil {
 		end := strings.IndexAny(sheet, ";{}")
 		if end < 0 {
 			end = len(sheet) - 1
 		}
-		property, value, ok := strings.Cut(sheet[:end+1], ":")
+		text, last := sheet[:end+1], sheet[end]
 		sheet = sheet[end+1:]
+		if last == '{' {
+			selector := text[max(0, len(text)-1-maxValue) : len(text)-1]
+			depth++
+			if dark == 0 && nightOnly.MatchString(selector) {
+				dark = depth
+			}
+			now = ruleOf(selector)
+			now.night = now.night || dark > 0
+			continue
+		}
+		in := now
+		if last == '}' {
+			now = rule{}
+			if depth == dark {
+				dark = 0
+			}
+			depth = max(0, depth-1)
+		}
+		property, value, ok := strings.Cut(text, ":")
 		if !ok || len(value) > maxValue || len(property) > maxValue {
 			continue
 		}
 		// What is before it, such as a comment, is no part of its name
 		if f := strings.Fields(property); len(f) > 0 {
-			do(strings.ToLower(f[len(f)-1]), strings.TrimSpace(strings.TrimRight(value, ";{}")))
+			do(in, strings.ToLower(f[len(f)-1]), strings.TrimSpace(strings.TrimRight(value, ";{}")))
 		}
 	}
 }
@@ -61,22 +109,41 @@ func colors(ctx context.Context, theme string, css []string) []string {
 	}
 	add(theme, 15)
 	for _, sheet := range css {
-		declarations(ctx, sheet, func(property, value string) {
-			switch {
-			case strings.HasPrefix(property, "--") && main.MatchString(property):
-				// Some give only the parts, for hsl() to be written around them where they are used
+		declarations(ctx, sheet, func(in rule, property, value string) {
+			if in.state || state.MatchString(property) {
+				return
+			}
+			if in.night {
+				return
+			}
+			less := 1.0
+			if in.aside {
+				less = 0.5
+			}
+			// Some give only the parts, for hsl() or rgb() to be written around them where they are used
+			if strings.HasPrefix(property, "--") {
 				if bareHSL.MatchString(value) {
 					value = "hsl(" + value + ")"
+				} else if bareRGB.MatchString(value) {
+					value = "rgb(" + value + ")"
 				}
+			}
+			switch {
+			case strings.HasPrefix(property, "--") && main.MatchString(property):
 				if aside.MatchString(property) {
 					add(value, 3)
 				} else {
 					add(value, 20)
 				}
+			case strings.HasPrefix(property, "--") && shade.MatchString(property):
+			case strings.HasPrefix(property, "background") && in.button:
+				add(value, 6*less)
+			case strings.HasPrefix(property, "background") && in.band:
+				add(value, 4*less)
 			case strings.HasPrefix(property, "background"):
-				add(value, 2)
+				add(value, 2*less)
 			case property == "color", property == "fill", strings.HasPrefix(property, "border"), strings.HasPrefix(property, "--"):
-				add(value, 1)
+				add(value, less)
 			}
 		})
 	}
@@ -131,6 +198,8 @@ func hexOf(s string) (string, bool) {
 		}
 		r, g, b = float64(n>>16), float64(n>>8&255), float64(n&255)
 	} else {
+		// How much it lets through may stand in a variable, whose name can hold a number
+		s, _, _ = strings.Cut(s, "var(")
 		p := parts.FindAllString(s, 5)
 		if len(p) < 3 {
 			return "", false
@@ -186,7 +255,7 @@ func fromOKLCH(l, c, h float64) (r, g, b float64) {
 	return part(4.0767416621*x - 3.3077115913*y + 0.2309699292*z), part(-1.2684380046*x + 2.6097574011*y - 0.3413193965*z), part(-0.0041960863*x - 0.7034186147*y + 1.7076147010*z)
 }
 
-// font is the font most of a page's rules name, and which of sans and serif comes nearest to it. One for code is left out, since most pages have it beside that of their text.
+// font is the font of a page's text, or else the one most of its rules name, and which of sans and serif comes nearest to it. One for code is left out, since most pages have it beside that of their text.
 func font(ctx context.Context, css []string) (name, kind string) {
 	type use struct {
 		name, kind string
@@ -194,7 +263,7 @@ func font(ctx context.Context, css []string) (name, kind string) {
 	}
 	uses := map[string]*use{}
 	for _, sheet := range css {
-		declarations(ctx, sheet, func(property, value string) {
+		declarations(ctx, sheet, func(in rule, property, value string) {
 			if property != "font-family" && (!strings.HasPrefix(property, "--") || !strings.Contains(property, "font") || !strings.Contains(value, ",")) {
 				return
 			}
@@ -215,6 +284,9 @@ func font(ctx context.Context, css []string) (name, kind string) {
 				uses[first] = &use{name: first, kind: k}
 			}
 			uses[first].count++
+			if property == "font-family" && in.all {
+				uses[first].count += 100
+			}
 		})
 	}
 	var most *use

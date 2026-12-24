@@ -87,3 +87,25 @@ func TestALogoOfWhiteAndBlackNeedsAGroundEverywhere(t *testing.T) {
 	_, _, seen = lost(image.NewNRGBA(image.Rect(0, 0, 100, 40)))
 	assert.False(t, seen)
 }
+
+func TestTheColourOfALogo(t *testing.T) {
+	red, blue, black := color.NRGBA{200, 30, 40, 255}, color.NRGBA{20, 60, 200, 255}, color.NRGBA{10, 10, 10, 255}
+	for name, c := range map[string]struct {
+		paint []color.NRGBA
+		want  string
+	}{
+		"one colour":             {[]color.NRGBA{red}, "#c81e28"},
+		"one beside black":       {[]color.NRGBA{red, black, black}, "#c81e28"},
+		"two as much":            {[]color.NRGBA{red, blue}, ""},
+		"black alone":            {[]color.NRGBA{black}, ""},
+		"hardly any of a colour": {[]color.NRGBA{red, black, black, black, black, black, black, black, black, black, black, black}, ""},
+	} {
+		img := image.NewNRGBA(image.Rect(0, 0, 120, 40))
+		for x := range 120 {
+			for y := range 40 {
+				img.SetNRGBA(x, y, c.paint[x*len(c.paint)/120])
+			}
+		}
+		assert.Equal(t, c.want, mostly(img), name)
+	}
+}

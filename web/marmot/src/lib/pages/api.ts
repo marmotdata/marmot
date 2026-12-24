@@ -327,8 +327,10 @@ export const openPages = () => call<OpenPages>('/page-sharing');
 export const allowLinks = (allowed: boolean) =>
 	call<OpenPages>('/page-sharing', 'PUT', { links_allowed: allowed });
 export const closePage = (id: string) => call<OpenPages>(`/page-sharing${at(id)}`, 'DELETE');
-export const getBrand = () => call<Brand>('/page-brand');
-export const setBrand = (brand: Brand) => call<Brand>('/page-brand', 'PUT', brand);
+/** How pages look, with the domain that is likely the company's. */
+export type BrandSet = Brand & { website?: string };
+export const getBrand = () => call<BrandSet>('/page-brand');
+export const setBrand = (brand: Brand) => call<BrandSet>('/page-brand', 'PUT', brand);
 /** Reads the logo, colours and font of a public web page, and changes nothing. */
 export const readBrand = (address: string) =>
 	call<BrandFound>('/page-brand/read', 'POST', { address });

@@ -12287,7 +12287,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The logo, main colour and font every page has. Empty when nobody chose any.",
+                "description": "The logo, main colour and font every page has, none of them when nobody chose any, and the company's likely website.",
                 "produces": [
                     "application/json"
                 ],
@@ -12300,7 +12300,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataPageBrand"
+                            "$ref": "#/definitions/DataPageBrandSet"
                         }
                     },
                     "401": {
@@ -12350,7 +12350,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataPageBrand"
+                            "$ref": "#/definitions/DataPageBrandSet"
                         }
                     },
                     "400": {
@@ -29124,6 +29124,30 @@ const docTemplate = `{
             "properties": {
                 "address": {
                     "description": "Address is a public web page, with or without its https.",
+                    "type": "string"
+                }
+            }
+        },
+        "DataPageBrandSet": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "description": "Color is the main colour as six hex digits after a #.",
+                    "type": "string"
+                },
+                "font": {
+                    "type": "string",
+                    "enum": [
+                        "sans",
+                        "serif",
+                        "mono"
+                    ]
+                },
+                "logo": {
+                    "$ref": "#/definitions/DataPageLogo"
+                },
+                "website": {
+                    "description": "Website is the domain that Marmot's own address or the person's email address says is the company's, absent when neither does. Nothing was asked of it.",
                     "type": "string"
                 }
             }

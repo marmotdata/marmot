@@ -68,14 +68,15 @@ A page has one link at a time. If you lose it, open **Share** and select **New l
 
 ## Give pages your look
 
-An administrator with `users:manage` sets one logo, main colour and font for every page, also for pages opened by a link:
+An administrator with `users:manage` sets one look for every page, also for pages opened by a link:
 
-1. Open **Settings → Pages**.
-2. Enter your company's web address under **Take it from a web page** and select **Read**, or choose a logo, a colour and a font yourself.
-3. Compare **Now** with **New**, on a light and a dark page.
-4. Select **Save**. Every page has the new look the next time it is opened.
+1. Open **Settings → Pages**. Marmot fills in your website when it can tell it from its own address or from your email address.
+2. Select **Show preview**. Marmot reads your logo, main colour and font from the website and shows a page with them.
+3. Select **Save**. Every page has the new look the next time it is opened.
 
-Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it. A logo can be a PNG, JPEG, WebP, GIF or SVG file.
+If something isn't right, or you have no website, select **Adjust** to choose the logo, colour and font yourself. **Change** takes the look from a website again and **Remove** goes back to Marmot's own.
+
+Marmot doesn't take an SVG from a website and uses the site's icon instead. Under **Adjust** you can choose the SVG as a file. A logo can also be a PNG, JPEG, WebP or GIF file. Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it.
 
 **Sans** and **Mono** come with Marmot. **Serif** is one the reader's device has.
 

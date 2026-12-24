@@ -47,6 +47,8 @@ type Logo struct {
 	// LostOnLight and LostOnDark are whether some of it cannot be seen on a light or a dark page, so it needs a ground of its own there.
 	LostOnLight bool `json:"lost_on_light,omitempty"`
 	LostOnDark  bool `json:"lost_on_dark,omitempty"`
+	// Color is the one colour most of it has, when it has one, for telling what a company's colour is.
+	Color string `json:"-"`
 } // @name DataPageLogo
 
 var hexColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -60,7 +62,7 @@ func NewLogo(ctx context.Context, file []byte) (*Logo, error) {
 	if len(img.PNG) > maxLogo {
 		return nil, fmt.Errorf("%w: it takes %d bytes", ErrLogo, len(img.PNG))
 	}
-	return &Logo{Image: "data:image/png;base64," + base64.StdEncoding.EncodeToString(img.PNG), LostOnLight: img.LostOnLight, LostOnDark: img.LostOnDark}, nil
+	return &Logo{Image: "data:image/png;base64," + base64.StdEncoding.EncodeToString(img.PNG), LostOnLight: img.LostOnLight, LostOnDark: img.LostOnDark, Color: img.Color}, nil
 }
 
 // Brand is the instance's brand, empty when nobody set one.

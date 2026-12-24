@@ -111,8 +111,8 @@
 	{#if refused}
 		<mm-callout tone="danger" urgent>{refused}</mm-callout>
 	{/if}
-	<mm-section heading={m.settings_pages_open()}>
-		{#if open.pages.length}
+	{#if open.pages.length}
+		<mm-section heading={m.settings_pages_open()}>
 			<mm-list aria-label={m.settings_pages_open()}>
 				{#each open.pages as page (page.id)}
 					<mm-list-item secondary={said(page)}>
@@ -129,8 +129,6 @@
 					</mm-list-item>
 				{/each}
 			</mm-list>
-		{:else}
-			<mm-text tone="secondary" block>{m.settings_pages_none()}</mm-text>
-		{/if}
-	</mm-section>
+		</mm-section>
+	{/if}
 {/if}

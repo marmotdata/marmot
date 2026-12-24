@@ -26,12 +26,19 @@ func (h *Handler) brand(ctx context.Context) *datapage.Brand {
 	return b
 }
 
+// BrandSet is how pages look, with where a look can be read from.
+type BrandSet struct {
+	datapage.Brand
+	// Website is the domain that Marmot's own address or the person's email address says is the company's, absent when neither does. Nothing was asked of it.
+	Website string `json:"website,omitempty"`
+} // @name DataPageBrandSet
+
 // @Summary Get how pages look
-// @Description The logo, main colour and font every page has. Empty when nobody chose any.
+// @Description The logo, main colour and font every page has, none of them when nobody chose any, and the company's likely website.
 // @Tags pages
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} datapage.Brand
+// @Success 200 {object} BrandSet
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @ID getPageBrand
@@ -42,7 +49,7 @@ func (h *Handler) getBrand(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	common.RespondJSON(w, http.StatusOK, b)
+	common.RespondJSON(w, http.StatusOK, BrandSet{Brand: *b, Website: website(h.config.Server.RootURL, person(r).AsUser())})
 }
 
 // @Summary Set how pages look
@@ -52,7 +59,7 @@ func (h *Handler) getBrand(w http.ResponseWriter, r *http.Request) {
 // @Produce json
 // @Security BearerAuth
 // @Param request body datapage.Brand true "How pages look"
-// @Success 200 {object} datapage.Brand
+// @Success 200 {object} BrandSet
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
@@ -131,11 +138,15 @@ func (h *Handler) readBrand(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusBadGateway, "page_not_read", "The page could not be read. It has to be one that anyone on the internet can open", "")
 		return
 	}
-	out := BrandFound{Host: found.Host, SVGLogo: found.SVGLogo, Logos: []datapage.Logo{}, Colors: append([]string{}, found.Colors...), FontName: found.Font, Font: found.Kind}
+	out := BrandFound{Host: found.Host, SVGLogo: found.SVGLogo, Logos: []datapage.Logo{}, FontName: found.Font, Font: found.Kind}
 	for _, file := range found.Logos {
 		if l, err := datapage.NewLogo(ctx, file); err == nil && !slices.Contains(out.Logos, *l) {
 			out.Logos = append(out.Logos, *l)
 		}
 	}
+	if len(out.Logos) > 0 {
+		found.Prefer(out.Logos[0].Color)
+	}
+	out.Colors = append([]string{}, found.Colors...)
 	common.RespondJSON(w, http.StatusOK, out)
 }

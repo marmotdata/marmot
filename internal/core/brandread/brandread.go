@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,10 +28,12 @@ const (
 	maxFetch = 8 * time.Second
 	// maxBytes is the most that is read in all, once unpacked.
 	maxBytes  = 2 << 20
-	maxSheets = 2
+	maxSheets = 3
 	maxLogos  = 2
 	maxColors = 5
 	maxURL    = 2048
+	// maxInline is the most that is kept of the styles a page writes on its elements.
+	maxInline = 64 << 10
 	// maxWait is the longest one style sheet or logo is waited for, so that a slow one costs no other
 	maxWait = 3 * time.Second
 )
@@ -56,6 +59,20 @@ type Found struct {
 	Colors []string
 	// Font is the name of the page's font and Kind which of sans and serif comes nearest. Both are empty when it names none.
 	Font, Kind string
+}
+
+// Prefer puts the colour of a page's own logo first, or whichever of the page's comes near to it. One that the page has nowhere stands behind those it has.
+func (f *Found) Prefer(logo string) {
+	if logo == "" {
+		return
+	}
+	at := slices.IndexFunc(f.Colors, func(c string) bool { return near(c, logo) })
+	if at >= 0 {
+		logo = f.Colors[at]
+		f.Colors = append([]string{logo}, slices.Delete(slices.Clone(f.Colors), at, at+1)...)
+	} else if len(f.Colors) < maxColors {
+		f.Colors = append(f.Colors, logo)
+	}
 }
 
 // Reader reads web pages.
@@ -172,6 +189,9 @@ func (r *Reader) get(ctx context.Context, u *url.URL, left *int64, accept string
 // isLogo is a name that holds the word logo, and neither logout nor the logos of others.
 var isLogo = regexp.MustCompile(`(?i:logo)(?:[^a-z]|(?i:type|mark|im)|$)`)
 
+// isCommon is the file of a style sheet that comes with a library.
+var isCommon = regexp.MustCompile(`(?i)bootstrap|vendor|normalize|reset|slick|swiper|carousel|awesome|icon|jquery|plugin|animate|lightbox|cookie|consent`)
+
 type logo struct {
 	at   *url.URL
 	data []byte
@@ -182,6 +202,8 @@ type page struct {
 	theme  string
 	css    []string
 	sheets []*url.URL
+	// common are style sheets that others wrote for many sites, which say less of this one
+	common []*url.URL
 	logos  []logo
 	svg    bool
 }
@@ -213,15 +235,28 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 		}
 		*to = append(*to, logo{at: u})
 	}
+	var inline strings.Builder
+	paint := func(property, value string) {
+		if value != "" && inline.Len()+len(value) < maxInline {
+			inline.WriteString("{" + property + value + "}")
+		}
+	}
+	// home is whether the link around what is read leads to the front page, as the one around a logo does
+	home := false
 	// within is how many more tags may stand in what is called a logo, such as the link around its image
 	inStyle, based, budget, within := false, false, 4096, 0
 	for z := html.NewTokenizer(strings.NewReader(string(markup))); ctx.Err() == nil; {
 		switch z.Next() {
 		case html.ErrorToken:
 			p.logos = append(append(named, touch...), icons...)
+			p.sheets = append(p.sheets, p.common...)
+			p.css = append(p.css, inline.String())
 			return p
 		case html.EndTagToken:
 			inStyle = false
+			if tag, _ := z.TagName(); string(tag) == "a" {
+				home = false
+			}
 		case html.TextToken:
 			if inStyle {
 				p.css = append(p.css, string(z.Text()))
@@ -232,6 +267,15 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 			attr := map[string]string{}
 			for _, a := range t.Attr[:min(len(t.Attr), 40)] {
 				attr[a.Key] = strings.TrimSpace(a.Val)
+			}
+			paint("", attr["style"])
+			paint("background:", attr["bgcolor"])
+			if t.Data == "font" || t.Data == "body" {
+				paint("color:", attr["color"])
+				paint("color:", attr["link"])
+			}
+			if t.Data == "a" {
+				home = isHome(attr["href"], at)
 			}
 			rel := strings.Fields(strings.ToLower(attr["rel"]))
 			has := func(want string) bool {
@@ -260,9 +304,16 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 				}
 			case t.Data == "meta" && strings.EqualFold(attr["name"], "theme-color") && p.theme == "":
 				p.theme = attr["content"]
-			case t.Data == "link" && has("stylesheet") && len(p.sheets) < maxSheets:
+			case t.Data == "link" && has("stylesheet"):
+				to := &p.sheets
+				if isCommon.MatchString(name(attr["href"])) {
+					to = &p.common
+				}
+				if len(*to) >= maxSheets {
+					continue
+				}
 				if u, err := at.Parse(attr["href"]); err == nil {
-					p.sheets = append(p.sheets, u)
+					*to = append(*to, u)
 				}
 			case t.Data == "link" && has("apple-touch-icon"):
 				add(&touch, attr["href"])
@@ -270,7 +321,7 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 				add(&icons, attr["href"])
 			case (t.Data == "img" || t.Data == "svg") && budget > 0 && !p.svg && len(named) == 0:
 				budget--
-				if within < 0 {
+				if within < 0 && !home {
 					continue
 				}
 				if t.Data == "svg" {
@@ -282,6 +333,15 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 		}
 	}
 	return p
+}
+
+// isHome reports whether a link leads to the front page of the site it stands on.
+func isHome(href string, at *url.URL) bool {
+	if href == "" || len(href) > maxURL || strings.HasPrefix(href, "#") {
+		return false
+	}
+	u, err := at.Parse(href)
+	return err == nil && strings.TrimPrefix(u.Hostname(), "www.") == strings.TrimPrefix(at.Hostname(), "www.") && (u.Path == "" || u.Path == "/" || strings.HasPrefix(u.Path, "/index.") || u.Path == "/home")
 }
 
 // name is the end of an address, without what a data address holds.

@@ -31,6 +31,8 @@ type LogoImage struct {
 	PNG []byte
 	// LostOnLight and LostOnDark are whether some of it cannot be seen on a light or on a dark ground, since it has no ground of its own.
 	LostOnLight, LostOnDark bool
+	// Color is the one colour most of it has, as six hex digits after a #, or empty for a logo in greys or in several colours.
+	Color string
 }
 
 // Logo decodes an image, scales it to the size of a logo and writes it anew as a PNG, so nothing of the file it came in is left. SVG is refused like every other text.
@@ -83,7 +85,7 @@ func LogoWithin(ctx context.Context, data []byte) (*LogoImage, error) {
 	}
 	to := image.NewNRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(to, to.Bounds(), img, from, draw.Src, nil)
-	out := &LogoImage{}
+	out := &LogoImage{Color: mostly(to)}
 	var seen bool
 	if out.LostOnLight, out.LostOnDark, seen = lost(to); !seen {
 		return nil, fmt.Errorf("%w: there is nothing on it", ErrDecodeFailed)
@@ -118,6 +120,47 @@ func decodeLogo(data []byte, decodeConfig func(io.Reader) (image.Config, error),
 		return nil, fmt.Errorf("%w: %dx%d is over %d pixels", ErrDimensionsTooLarge, cfg.Width, cfg.Height, maxLogoPixels)
 	}
 	return decodeWithinLimits(data, decodeConfig, decode)
+}
+
+// mostly is the colour of an image that has one, whatever white, black and grey is around it.
+func mostly(img *image.NRGBA) string {
+	type hue struct{ n, r, g, b int }
+	var hues [12]hue
+	shown, colored := 0, 0
+	for i := 0; i < len(img.Pix); i += 4 {
+		if img.Pix[i+3] < 128 {
+			continue
+		}
+		shown++
+		r, g, b := int(img.Pix[i]), int(img.Pix[i+1]), int(img.Pix[i+2])
+		top, low := max(r, g, b), min(r, g, b)
+		if top-low < 60 {
+			continue
+		}
+		colored++
+		at := 0
+		switch top {
+		case r:
+			at = 60*(g-b)/(top-low) + 360
+		case g:
+			at = 60*(b-r)/(top-low) + 120
+		default:
+			at = 60*(r-g)/(top-low) + 240
+		}
+		// Twelve parts of the circle, red in the middle of the first
+		h := &hues[(at+15)%360/30]
+		h.n, h.r, h.g, h.b = h.n+1, h.r+r, h.g+g, h.b+b
+	}
+	most := hues[0]
+	for _, h := range hues[1:] {
+		if h.n > most.n {
+			most = h
+		}
+	}
+	if most.n == 0 || colored*10 < shown || most.n*10 < colored*7 {
+		return ""
+	}
+	return fmt.Sprintf("#%02x%02x%02x", most.r/most.n, most.g/most.n, most.b/most.n)
 }
 
 // lost reports whether a tenth of what an image shows, or more, is too near to a light or a dark page to be seen on it. One that covers its whole area stands on its own ground. seen is false for an image with nothing on it.
