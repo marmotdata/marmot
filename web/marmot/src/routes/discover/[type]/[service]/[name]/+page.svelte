@@ -603,6 +603,18 @@
 						{/if}
 					</div>
 				</div>
+			{:else if canManageAssets && !asset.user_description && !asset.description}
+				<!-- Stands where the description would, as quiet as the rows for owners, tags and links below it. -->
+				<mm-button
+					slot="description"
+					variant="ghost"
+					size="sm"
+					icon="add"
+					style="margin-inline-start: calc(-1 * var(--space-3))"
+					onclick={startEditingNotes}
+				>
+					{m.asset_page_add_description()}
+				</mm-button>
 			{/if}
 
 			{#each shownTags(asset.tags) as tag (tag)}
