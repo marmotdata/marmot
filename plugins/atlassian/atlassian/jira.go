@@ -82,6 +82,7 @@ func (b *builder) jira(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing Jira projects: %w", err)
 	}
+	b.noProjects = len(projects) == 0 && len(b.config.Projects) == 0
 	for _, k := range b.config.Projects {
 		if !slices.ContainsFunc(projects, func(p jiraProject) bool { return p.Key == k }) {
 			log.Warn().Str("project", k).Msg("Configured Jira project is not on the site, or the credential cannot browse it")

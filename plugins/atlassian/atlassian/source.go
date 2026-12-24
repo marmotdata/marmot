@@ -221,6 +221,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	b.nameEmptyProduct()
+
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -242,6 +244,8 @@ type builder struct {
 	// sites never share an asset.
 	host   string
 	result *pluginsdk.DiscoveryResult
+	// noProjects and noSpaces say that the site answered with an empty list for a pipeline that reads them all.
+	noProjects, noSpaces bool
 	seen   map[string]bool
 }
 

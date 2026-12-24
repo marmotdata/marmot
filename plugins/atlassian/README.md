@@ -38,7 +38,7 @@ Tools act only on issues in the Jira projects listed in `tools.jira_projects` an
 
 ## Limits
 
-- Only open issues (not in a done status) are read unless you include closed ones. Issues are read most recently updated first, up to the per-project limit, and pages up to the per-space limit.
+- Only open issues (not in a done status) are read unless you include closed ones. Issues are read most recently updated first, up to the per-project limit, and pages up to the per-space limit. Issues past the limit leave the catalog.
 - Personal spaces are left out unless you include them or name the space.
 - Every MRN starts with the site's host, so two sites never share an asset.
 - A rate-limited request (429, or a 503 with `Retry-After`) is retried after Atlassian's `Retry-After`, up to a minute; a quota that resets later fails the run.

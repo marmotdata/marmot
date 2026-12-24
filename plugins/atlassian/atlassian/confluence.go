@@ -133,6 +133,7 @@ func (b *builder) confluence(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing Confluence spaces: %w", err)
 	}
+	b.noSpaces = len(spaces) == 0 && len(b.config.Spaces) == 0
 	for _, k := range b.config.Spaces {
 		if !slices.ContainsFunc(spaces, func(s confluenceSpace) bool { return s.Key == k }) {
 			log.Warn().Str("space", k).Msg("Configured Confluence space is not on the site, or the credential cannot view it")

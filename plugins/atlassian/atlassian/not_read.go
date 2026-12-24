@@ -6,3 +6,21 @@ import pluginsdk "github.com/marmotdata/plugin-sdk"
 func notListed(under, assetType, what string) pluginsdk.NotRead {
 	return pluginsdk.NotRead{Under: under, Type: assetType, Reason: "The " + what + " could not be listed. The login may lack the right to list them."}
 }
+
+// nameEmptyProduct names what one product holds when it answered with an empty list while the other still had something. Jira and Confluence say the same to a login that lost its access as for a site with nothing in it. A run in which both are empty sends nothing, and Marmot keeps everything then.
+func (b *builder) nameEmptyProduct() {
+	if len(b.result.Assets) == 0 {
+		return
+	}
+	name := func(reason string, types ...string) {
+		for _, t := range types {
+			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Type: t, Reason: reason})
+		}
+	}
+	if b.noProjects {
+		name("Jira listed no projects. The login may have lost its access to them.", projectType, issueType)
+	}
+	if b.noSpaces {
+		name("Confluence listed no spaces. The login may have lost its access to them.", spaceType, pageType)
+	}
+}
