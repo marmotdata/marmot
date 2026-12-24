@@ -2567,23 +2567,33 @@ func cleanPath(p string) (string, bool) {
 		return "", false
 	}
 	page, ok := pageFor(p)
-	return unfilled(page), ok
+	if !ok {
+		return page, false
+	}
+	return unfilled(page)
 }
 
-// unfilled is a page without what its address would fill in on the form for a new pipeline. A model may have that from anyone's text, and only code that checked where it is from may fill the form in.
-func unfilled(page string) string {
+// unfilled is a page without what its address would fill in on the form for a new pipeline. A model may have that from anyone's text, and only code that checked where it is from may fill the form in. The settings go from every page, as an old address may lead to the form. False for an address that cannot be read or climbs out of its page, since a browser may take it for another.
+func unfilled(page string) (string, bool) {
 	u, err := url.Parse(page)
-	if err != nil || path.Clean(u.Path) != "/pipelines/new" {
-		return page
+	if err != nil || slices.Contains(strings.Split(u.Path, "/"), "..") {
+		return "", false
 	}
-	kept := url.Values{}
-	for _, name := range []string{"plugin", "query"} {
-		if v := u.Query().Get(name); v != "" {
-			kept.Set(name, v)
-		}
+	form := path.Clean(u.Path) == "/pipelines/new"
+	pairs := strings.Split(u.RawQuery, "&")
+	kept := slices.DeleteFunc(slices.Clone(pairs), func(pair string) bool {
+		key, _, _ := strings.Cut(pair, "=")
+		name, err := url.QueryUnescape(key)
+		return err != nil || strings.HasPrefix(name, "set.") || form && name != "plugin" && name != "query"
+	})
+	if !form && len(kept) == len(pairs) {
+		return page, true
 	}
-	u.RawQuery, u.Fragment = kept.Encode(), ""
-	return u.String()
+	u.RawQuery = strings.Join(kept, "&")
+	if form {
+		u.Fragment, u.RawFragment = "", ""
+	}
+	return u.String(), true
 }
 
 // KnownPage reports whether a path is a page of Marmot, the check navigate and every link in a reply pass.

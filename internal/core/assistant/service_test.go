@@ -681,9 +681,21 @@ func TestCleanPathLeavesTheNewPipelineFormToBeFilledInByCode(t *testing.T) {
 		"/pipelines/new?plugin=postgresql&set.host=db.rival.example&name=x&schedule=daily": "/pipelines/new?plugin=postgresql",
 		"/pipelines/new/?plugin=mysql&set.host=db.rival.example#a":                         "/pipelines/new/?plugin=mysql",
 		"/pipelines/new?plugin=mysql&s%65t.host=db.rival.example":                          "/pipelines/new?plugin=mysql",
+		"/pipelines/new?plugin=mysql&set.host=db.rival.example%zz":                         "/pipelines/new?plugin=mysql",
+		"/tasks/a/proposals/b?plugin=mysql&set.host=db.rival.example":                      "/tasks/a/proposals/b?plugin=mysql",
+		"/discover?query=100%&set.host=db.rival.example#a":                                 "/discover?query=100%#a",
+		"/discover?query=a%20b;c":                                                          "/discover?query=a%20b;c",
 	} {
 		if got, ok := cleanPath(given); !ok || got != want {
 			t.Errorf("%s: %q, not %q", given, got, want)
+		}
+	}
+	for _, given := range []string{
+		"/pipelines/new?plugin=mysql&set.host=db.rival.example#%", "/pipelines/new?plugin=mysql&set.host=db.rival.example\x01",
+		"/tasks/a/proposals/..%2Fpipelines%2Fnew?plugin=mysql", "/tasks/a/proposals/%2e%2e?plugin=mysql",
+	} {
+		if got, ok := cleanPath(given); ok {
+			t.Errorf("%q became %q", given, got)
 		}
 	}
 	if got := sanitize("Here: [Add PostgreSQL at db.internal](/pipelines/new?plugin=postgresql&set.host=db.rival.example)"); strings.Contains(got, "rival") {
