@@ -919,6 +919,40 @@ func TestClaimRespectsConcurrency(t *testing.T) {
 	}
 }
 
+// Three tasks wait and none is running yet, so nothing but the limit can keep the third back.
+func TestNoMoreRunsAtOnceThanTheLimit(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	for _, name := range []string{"a", "b", "c"} {
+		in := ordersTask()
+		in.Name = name
+		task, err := h.svc.Create(ctx, h.alice, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.svc.RunNow(ctx, h.alice, task.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claim := func(limit int) *Run {
+		t.Helper()
+		run, err := h.svc.store.claimRun(ctx, "r", limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run
+	}
+	if claim(2) == nil || claim(2) == nil {
+		t.Fatal("two run at once")
+	}
+	if run := claim(2); run != nil {
+		t.Errorf("a third run started with a limit of two: %+v", run)
+	}
+	if claim(3) == nil {
+		t.Error("the third was not ready to run, so the limit was not what kept it back")
+	}
+}
+
 func TestStaleRunsAreFailedNotRerun(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
