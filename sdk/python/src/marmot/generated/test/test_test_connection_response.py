@@ -46,6 +46,7 @@ class TestTestConnectionResponse(unittest.TestCase):
                     certificate = null,
                     duration_ms = 56,
                     error = '',
+                    less_safe = null,
                     lineage = 56,
                     succeeded = True,
                     tables = 56,

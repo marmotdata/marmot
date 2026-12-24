@@ -361,6 +361,7 @@ __all__ = [
     "KnowledgeSummary",
     "KnowledgeTeamCount",
     "KnowledgeTransitionInput",
+    "LessSafeSetting",
     "LimitErrorResponse",
     "LineageEdge",
     "LineageNode",
@@ -1361,6 +1362,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_transition_input import (
         KnowledgeTransitionInput as KnowledgeTransitionInput,
     )
+    from marmot.generated.models.less_safe_setting import LessSafeSetting as LessSafeSetting
     from marmot.generated.models.limit_error_response import (
         LimitErrorResponse as LimitErrorResponse,
     )
@@ -2340,6 +2342,7 @@ else:
         "KnowledgeSummary": ".models.knowledge_summary",
         "KnowledgeTeamCount": ".models.knowledge_team_count",
         "KnowledgeTransitionInput": ".models.knowledge_transition_input",
+        "LessSafeSetting": ".models.less_safe_setting",
         "LimitErrorResponse": ".models.limit_error_response",
         "LineageEdge": ".models.lineage_edge",
         "LineageNode": ".models.lineage_node",

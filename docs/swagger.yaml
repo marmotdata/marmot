@@ -2093,6 +2093,12 @@ definitions:
         type: integer
       error:
         type: string
+      less_safe:
+        allOf:
+        - $ref: '#/definitions/LessSafeSetting'
+        description: LessSafe is set when a new pipeline's test clearly stopped at
+          how the connection is protected and one setting would let it go on with
+          less.
       lineage:
         type: integer
       succeeded:
@@ -4706,6 +4712,22 @@ definitions:
         type: string
       to:
         type: string
+    type: object
+  LessSafeSetting:
+    properties:
+      reason:
+        description: Reason is plaintext when the server doesn't use TLS, and certificate
+          when nobody Marmot trusts vouches for the one it shows.
+        enum:
+        - plaintext
+        - certificate
+        type: string
+      setting:
+        description: Setting takes Value to go on.
+        example: tls
+        type: string
+      value:
+        type: boolean
     type: object
   LimitErrorResponse:
     properties:

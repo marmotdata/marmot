@@ -48,6 +48,10 @@ class TestConnectionTestResult(unittest.TestCase):
                     where = '', ),
                 duration_ms = 56,
                 error = '',
+                less_safe = marmot.generated.models.less_safe_setting.LessSafeSetting(
+                    reason = 'plaintext',
+                    setting = 'tls',
+                    value = True, ),
                 lineage = 56,
                 succeeded = True,
                 tables = 56,

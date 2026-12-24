@@ -33,6 +33,11 @@ type ConnectionTestResult struct {
 	// error
 	Error string `json:"error,omitempty"`
 
+	// LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.
+	LessSafe struct {
+		LessSafeSetting
+	} `json:"less_safe,omitempty"`
+
 	// lineage
 	Lineage int64 `json:"lineage,omitempty"`
 
@@ -57,6 +62,10 @@ func (m *ConnectionTestResult) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateLessSafe(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
@@ -71,11 +80,23 @@ func (m *ConnectionTestResult) validateCertificate(formats strfmt.Registry) erro
 	return nil
 }
 
+func (m *ConnectionTestResult) validateLessSafe(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.LessSafe) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 // ContextValidate validate this connection test result based on the context it is used
 func (m *ConnectionTestResult) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateCertificate(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateLessSafe(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -86,6 +107,11 @@ func (m *ConnectionTestResult) ContextValidate(ctx context.Context, formats strf
 }
 
 func (m *ConnectionTestResult) contextValidateCertificate(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *ConnectionTestResult) contextValidateLessSafe(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

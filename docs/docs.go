@@ -28552,6 +28552,14 @@ const docTemplate = `{
                 "error": {
                     "type": "string"
                 },
+                "less_safe": {
+                    "description": "LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/LessSafeSetting"
+                        }
+                    ]
+                },
                 "lineage": {
                     "type": "integer"
                 },
@@ -32219,6 +32227,27 @@ const docTemplate = `{
                 },
                 "to": {
                     "type": "string"
+                }
+            }
+        },
+        "LessSafeSetting": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "Reason is plaintext when the server doesn't use TLS, and certificate when nobody Marmot trusts vouches for the one it shows.",
+                    "type": "string",
+                    "enum": [
+                        "plaintext",
+                        "certificate"
+                    ]
+                },
+                "setting": {
+                    "description": "Setting takes Value to go on.",
+                    "type": "string",
+                    "example": "tls"
+                },
+                "value": {
+                    "type": "boolean"
                 }
             }
         },

@@ -279,6 +279,7 @@ export type KnowledgeStatusChange = S["KnowledgeStatusChange"];
 export type KnowledgeSummary = S["KnowledgeSummary"];
 export type KnowledgeTeamCount = S["KnowledgeTeamCount"];
 export type KnowledgeTransitionInput = S["KnowledgeTransitionInput"];
+export type LessSafeSetting = S["LessSafeSetting"];
 export type LimitErrorResponse = S["LimitErrorResponse"];
 export type LineageEdge = S["LineageEdge"];
 export type LineageNode = S["LineageNode"];

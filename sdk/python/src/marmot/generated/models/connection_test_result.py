@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.less_safe_setting import LessSafeSetting
 from marmot.generated.models.untrusted_certificate import UntrustedCertificate
 
 
@@ -36,6 +37,10 @@ class ConnectionTestResult(BaseModel):
     )
     duration_ms: StrictInt | None = None
     error: StrictStr | None = None
+    less_safe: LessSafeSetting | None = Field(
+        default=None,
+        description="LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.",
+    )
     lineage: StrictInt | None = None
     succeeded: StrictBool | None = None
     tables: StrictInt | None = None
@@ -50,6 +55,7 @@ class ConnectionTestResult(BaseModel):
         "certificate",
         "duration_ms",
         "error",
+        "less_safe",
         "lineage",
         "succeeded",
         "tables",
@@ -97,6 +103,9 @@ class ConnectionTestResult(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of certificate
         if self.certificate:
             _dict["certificate"] = self.certificate.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of less_safe
+        if self.less_safe:
+            _dict["less_safe"] = self.less_safe.to_dict()
         return _dict
 
     @classmethod
@@ -117,6 +126,9 @@ class ConnectionTestResult(BaseModel):
                 else None,
                 "duration_ms": obj.get("duration_ms"),
                 "error": obj.get("error"),
+                "less_safe": LessSafeSetting.from_dict(obj["less_safe"])
+                if obj.get("less_safe") is not None
+                else None,
                 "lineage": obj.get("lineage"),
                 "succeeded": obj.get("succeeded"),
                 "tables": obj.get("tables"),
