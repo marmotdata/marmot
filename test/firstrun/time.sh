@@ -14,6 +14,7 @@ cache="${1:-}"
 [[ "$cache" == cold || "$cache" == warm ]] || { echo "usage: $0 cold|warm [results.json]" >&2; exit 2; }
 for tool in curl jq; do command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }; done
 out="${2:-/dev/null}"
+if [[ "$cache" == cold && -n "$(docker image ls -q ghcr.io/marmotdata/marmot 2>/dev/null)" ]]; then echo 'not cold: the Marmot image is on this machine' >&2; exit 2; fi
 line="${FIRSTRUN_LINE:-curl -fsSL https://marmotdata.io/up | sh}"
 url="${FIRSTRUN_URL:-http://localhost:8080}"
 bar="$(dirname "$0")/bar.json"
@@ -48,7 +49,7 @@ step() {
 }
 
 start() {
-  timeout "$give_up" sh -c "$line" >"$work/said" 2>&1 </dev/null || { echo "the line failed: $(tail -n 1 "$work/said")"; return 1; }
+  timeout "$give_up" sh -c "$line" >"$work/said" 2>&1 </dev/null || { echo "the line failed: $(tail -n 1 "$work/said" | sed 's/#.*//')"; return 1; }
 }
 
 ready() {
@@ -59,10 +60,13 @@ ready() {
 }
 
 known_password() {
-  if api POST /api/v1/users/login '{"username":"admin","password":"admin"}' >/dev/null; then
-    echo 'admin still signs in with the password printed in the docs'
-    return 1
-  fi
+  local status
+  status="$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$url/api/v1/users/login" -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}')"
+  case "$status" in
+    401) ;;
+    200) echo 'admin still signs in with the password printed in the docs'; return 1 ;;
+    *) echo "signing in as admin answered $status, not 401"; return 1 ;;
+  esac
 }
 
 setup_link() {
@@ -70,7 +74,7 @@ setup_link() {
   code="$(grep -oE 'https?://[^ ]+/setup#[^ ]+' "$work/said" | head -n 1 | cut -d '#' -f 2-)"
   [[ -n "$code" ]] || { echo 'the line printed no setup link'; return 1; }
   password="$(head -c 18 /dev/urandom | base64)"
-  api POST /api/v1/users/setup "$(jq -n --arg code "$code" --arg password "$password" '{code: $code, new_password: $password}')" | jq -er .access_token >"$work/token" || { echo 'the setup link did not sign the person in'; return 1; }
+  api POST /api/v1/users/setup "$(printf '%s\n%s' "$code" "$password" | jq -Rn '{code: input, new_password: input}')" | jq -er .access_token >"$work/token" || { echo 'the setup link did not sign the person in'; return 1; }
 }
 
 sample() {
@@ -80,7 +84,7 @@ sample() {
     sleep 0.2
   done
   local id
-  id="$(api GET '/api/v1/search?q=pickups&types=asset&limit=1' | jq -er '.results[0].id')" || { echo 'search did not find pickups'; return 1; }
+  id="$(api GET '/api/v1/search?q=pickups&types=asset&limit=20' | jq -er '[.results[] | select(.name | test("(^|[.])pickups$"))][0].id')" || { echo 'search did not find pickups'; return 1; }
   api GET "/api/v1/lineage/assets/$id?limit=1&direction=both" | jq -e '.edges | length > 0' >/dev/null || { echo 'pickups has no lineage'; return 1; }
 }
 
