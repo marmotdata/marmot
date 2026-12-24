@@ -92,7 +92,9 @@ type BatchCreateRequest struct {
 	// ZoneBindings are the hosts the plugin connected to and the zone each belongs to.
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
 	// NotRead are the parts of the source the plugin could not read, which the server keeps.
-	NotRead      []plugin.NotRead       `json:"not_read,omitempty"`
+	NotRead []plugin.NotRead `json:"not_read,omitempty"`
+	// ReadInFull says that whatever is missing, apart from NotRead, is really gone from the source.
+	ReadInFull   bool                   `json:"read_in_full,omitempty"`
 	Config       plugin.RawPluginConfig `json:"config"`
 	PipelineName string                 `json:"pipeline_name"`
 	SourceName   string                 `json:"source_name"`
@@ -591,7 +593,7 @@ func runDestroyZone(ctx context.Context, config plugin.Config, client *apiClient
 			printError(fmt.Sprintf("Failed to start run: %v", err))
 			return err
 		}
-		result, err := client.batchCreateAssets(ctx, BatchCreateRequest{Config: zoneConfig, PipelineName: config.Name, SourceName: sourceName, RunID: run.RunID})
+		result, err := client.batchCreateAssets(ctx, BatchCreateRequest{ReadInFull: true, Config: zoneConfig, PipelineName: config.Name, SourceName: sourceName, RunID: run.RunID})
 		if err != nil {
 			printError(fmt.Sprintf("Failed to delete: %v", err))
 			_ = client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusFailed, Error: err.Error()})
@@ -720,7 +722,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 
 	plugin.FilterDiscoveryResult(result, rawConfig)
 
-	// The batch is sent after every successful discovery, as a scheduled run does, even with no assets: a glossary-only plugin sends terms alone, and a run that finds nothing at all withdraws what the pipeline described before.
+	// The batch is sent after every successful discovery, as a scheduled run does, even with no assets: a glossary-only plugin sends terms alone, and the server says what it kept when a run finds nothing at all.
 	if len(result.Assets) == 0 {
 		printWarning("No assets discovered")
 	} else {
@@ -841,6 +843,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		GlossaryTerms: glossaryTerms,
 		ZoneBindings:  result.ZoneBindings,
 		NotRead:       result.NotRead,
+		ReadInFull:    plugin.SaysNotRead(meta),
 		Config:        maskedConfig,
 		PipelineName:  pipeline,
 		SourceName:    sourceName,

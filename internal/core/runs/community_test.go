@@ -70,7 +70,7 @@ func (f communityFixture) run(t *testing.T, pipeline, source string, b batch) (*
 	ctx := context.Background()
 	run, err := f.svc.StartRunAs(ctx, pipeline, source, "tester", "schedule:"+pipeline, plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	response, err := f.svc.ProcessEntities(ctx, run.RunID, b.assets, b.edges, b.docs, b.stats, b.terms, pipeline, source)
+	response, err := f.svc.ProcessEntities(ReadInFull(ctx), run.RunID, b.assets, b.edges, b.docs, b.stats, b.terms, pipeline, source)
 	status := plugin.StatusCompleted
 	if err != nil {
 		status = plugin.StatusFailed

@@ -42,7 +42,7 @@ func (e *trial) as(t *testing.T, pipeline, owner string, s sent, status plugin.R
 	ctx := context.Background()
 	run, err := e.service.StartRunAs(ctx, pipeline, "proxmox", "tester", owner, plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	r, err := e.service.ProcessEntities(ctx, run.RunID, s.assets, s.edges, s.docs, nil, nil, pipeline, "proxmox", parts...)
+	r, err := e.service.ProcessEntities(ReadInFull(ctx), run.RunID, s.assets, s.edges, s.docs, nil, nil, pipeline, "proxmox", parts...)
 	require.NoError(t, err)
 	require.NoError(t, e.service.CompleteRun(ctx, run.RunID, status, &plugin.RunSummary{}, ""))
 	return r

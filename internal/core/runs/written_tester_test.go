@@ -89,7 +89,7 @@ func (e *wordsEnv) run(r wordsRun, assets ...CreateAssetInput) *ProcessAssetsRes
 	}
 	run, err := e.svc.StartRunAs(e.t.Context(), r.pipeline, r.source, "tester", r.owner, plugin.RawPluginConfig{})
 	require.NoError(e.t, err)
-	out, err := e.svc.ProcessEntities(e.t.Context(), run.RunID, assets, nil, nil, nil, nil, r.pipeline, r.source, r.notRead...)
+	out, err := e.svc.ProcessEntities(ReadInFull(e.t.Context()), run.RunID, assets, nil, nil, nil, nil, r.pipeline, r.source, r.notRead...)
 	require.NoError(e.t, err)
 	require.NoError(e.t, e.svc.CompleteRun(e.t.Context(), run.RunID, r.status, &plugin.RunSummary{Warnings: out.Warnings}, ""))
 	return out

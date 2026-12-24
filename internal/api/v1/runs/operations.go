@@ -46,7 +46,7 @@ type CreateRunHistoryRequest struct {
 } // @name CreateRunHistoryRequest
 
 type BatchCreateRequest struct {
-	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.
+	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with read_in_full.
 	Assets        []CreateAssetRequest        `json:"assets"`
 	Lineage       []CreateLineageRequest      `json:"lineage"`
 	Documentation []CreateDocRequest          `json:"documentation"`
@@ -56,7 +56,9 @@ type BatchCreateRequest struct {
 	// ZoneBindings are the hosts the plugin connected to and the zone each belongs to.
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
 	// NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.
-	NotRead      []plugin.NotRead       `json:"not_read,omitempty"`
+	NotRead []plugin.NotRead `json:"not_read,omitempty"`
+	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, and a batch with no assets removes none, since the source may not have been readable.
+	ReadInFull   bool                   `json:"read_in_full,omitempty"`
 	Config       plugin.RawPluginConfig `json:"config"`
 	PipelineName string                 `json:"pipeline_name" validate:"required"`
 	SourceName   string                 `json:"source_name" validate:"required"`
@@ -277,7 +279,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Batch create assets
-// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
+// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, and except when the batch holds no assets at all, unless read_in_full is set.
 // @Tags runs
 // @Accept json
 // @Produce json
@@ -360,7 +362,11 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	if err := h.runService.RecordZoneBindings(r.Context(), req.RunID, req.ZoneBindings); err != nil {
 		log.Warn().Err(err).Msg("Failed to record zone bindings")
 	}
-	response, err := h.runService.ProcessEntities(r.Context(), req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName, notRead...)
+	ctx := r.Context()
+	if req.ReadInFull {
+		ctx = runs.ReadInFull(ctx)
+	}
+	response, err := h.runService.ProcessEntities(ctx, req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName, notRead...)
 	if err != nil {
 		respondRunError(w, r, "Failed to process entities", err)
 		return

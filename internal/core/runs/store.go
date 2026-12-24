@@ -558,7 +558,7 @@ func (r *PostgresRepository) scanRun(ctx context.Context, row pgx.Row) (*plugin.
 			run.Config = make(plugin.RawPluginConfig)
 		}
 		// Runs started before secrets were masked on write still hold them in plaintext.
-		run.Config = plugin.MaskConfigForPlugin(run.SourceName, run.Config)
+		run.Config = maskedConfig(run.SourceName, run.Config)
 	}
 
 	if len(summaryJSON) > 0 {

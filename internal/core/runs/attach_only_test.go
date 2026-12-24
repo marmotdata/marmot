@@ -43,7 +43,7 @@ func (e *attachEnv) run(t *testing.T, pipeline string, assets []CreateAssetInput
 	ctx := context.Background()
 	run, err := e.service.StartRun(ctx, pipeline, "postgresql", "tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	response, err := e.service.ProcessEntities(ctx, run.RunID, assets, edges, nil, nil, nil, pipeline, "postgresql")
+	response, err := e.service.ProcessEntities(ReadInFull(ctx), run.RunID, assets, edges, nil, nil, nil, pipeline, "postgresql")
 	require.NoError(t, err)
 	require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
 	return response, run.ID

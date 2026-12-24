@@ -51,7 +51,7 @@ func (e *docsTestEnv) run(t *testing.T, pipeline, owner string, assets []CreateA
 	ctx := context.Background()
 	run, err := e.service.StartRunAs(ctx, pipeline, "postgresql", "tester", owner, plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	response, err := e.service.ProcessEntities(ctx, run.RunID, assets, edges, docs, nil, nil, pipeline, "postgresql")
+	response, err := e.service.ProcessEntities(ReadInFull(ctx), run.RunID, assets, edges, docs, nil, nil, pipeline, "postgresql")
 	require.NoError(t, err)
 	require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
 	return response, run.ID

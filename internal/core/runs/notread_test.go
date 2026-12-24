@@ -59,7 +59,7 @@ func (e *notReadEnv) harvest(t *testing.T, h harvest, notRead ...NotReadInput) *
 	ctx := context.Background()
 	run, err := e.service.StartRunAs(ctx, e.pipeline, "proxmox", "tester", e.owner, plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	response, err := e.service.ProcessEntities(ctx, run.RunID, h.assets, h.edges, nil, nil, h.terms, e.pipeline, "proxmox", notRead...)
+	response, err := e.service.ProcessEntities(ReadInFull(ctx), run.RunID, h.assets, h.edges, nil, nil, h.terms, e.pipeline, "proxmox", notRead...)
 	require.NoError(t, err)
 	require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{Warnings: response.Warnings}, ""))
 	return response

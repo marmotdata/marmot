@@ -19,7 +19,7 @@ func processDocs(t *testing.T, service Service, pipeline string, assets []Create
 	run, err := service.StartRun(ctx, pipeline, "postgresql", "tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
 
-	response, err := service.ProcessEntities(ctx, run.RunID, assets, nil, docs, nil, nil, pipeline, "postgresql")
+	response, err := service.ProcessEntities(ReadInFull(ctx), run.RunID, assets, nil, docs, nil, nil, pipeline, "postgresql")
 	require.NoError(t, err)
 
 	require.NoError(t, service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))

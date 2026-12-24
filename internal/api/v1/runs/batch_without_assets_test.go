@@ -107,14 +107,29 @@ func TestBatchCreate_AcceptsLineageWithoutAssets(t *testing.T) {
 	}
 }
 
-// A batch that carries nothing at all is the report of a discovery that found nothing, so it is processed like any other: the source no longer has what it sent before, and that is removed.
-func TestBatchCreate_AcceptsAnEmptyBatchAndRemovesWhatTheSourceStoppedSending(t *testing.T) {
+// A batch that carries nothing at all may come from a source that could not be read, so it removes nothing unless its sender says that everything was.
+func TestBatchCreate_AcceptsAnEmptyBatchAndKeepsWhatTheSourceSentBefore(t *testing.T) {
+	e := newBatchEnv(t)
+	code, _ := e.post(t, "warehouse", twoTables)
+	require.Equal(t, http.StatusOK, code)
+
+	code, got := e.post(t, "warehouse", `{}`)
+
+	require.Equal(t, http.StatusOK, code)
+	assert.Empty(t, got.StaleEntitiesRemoved)
+	require.Len(t, got.Warnings, 1)
+	assert.Contains(t, got.Warnings[0], "Marmot kept the 2 assets it had")
+	assert.True(t, e.exists(t, ordersMRN))
+	assert.True(t, e.exists(t, customersMRN))
+}
+
+func TestBatchCreate_AnEmptyBatchReadInFullRemovesWhatTheSourceStoppedSending(t *testing.T) {
 	e := newBatchEnv(t)
 	code, _ := e.post(t, "warehouse", twoTables)
 	require.Equal(t, http.StatusOK, code)
 	require.True(t, e.exists(t, ordersMRN))
 
-	code, got := e.post(t, "warehouse", `{}`)
+	code, got := e.post(t, "warehouse", `{"read_in_full":true}`)
 
 	require.Equal(t, http.StatusOK, code)
 	assert.ElementsMatch(t, []string{ordersMRN, customersMRN}, got.StaleEntitiesRemoved)

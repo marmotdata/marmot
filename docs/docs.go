@@ -18597,7 +18597,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.",
+                "description": "Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, and except when the batch holds no assets at all, unless read_in_full is set.",
                 "consumes": [
                     "application/json"
                 ],
@@ -27203,7 +27203,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "assets": {
-                    "description": "Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.",
+                    "description": "Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with read_in_full.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/RunCreateAssetRequest"
@@ -27239,6 +27239,10 @@ const docTemplate = `{
                 },
                 "pipeline_name": {
                     "type": "string"
+                },
+                "read_in_full": {
+                    "description": "ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, and a batch with no assets removes none, since the source may not have been readable.",
+                    "type": "boolean"
                 },
                 "run_history": {
                     "type": "array",

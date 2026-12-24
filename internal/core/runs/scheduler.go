@@ -816,8 +816,12 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if err := w.runsService.RecordZoneBindings(ctx, pluginRun.RunID, result.ZoneBindings); err != nil {
 		log.Warn().Err(err).Str("schedule", schedule.Name).Msg("Failed to record zone bindings")
 	}
+	processCtx := ctx
+	if entry, err := w.registry.Get(schedule.PluginID); err == nil && plugin.SaysNotRead(entry.Meta) {
+		processCtx = ReadInFull(ctx)
+	}
 	response, err := w.runsService.ProcessEntities(
-		ctx,
+		processCtx,
 		pluginRun.RunID,
 		assetsInput,
 		lineageInput,

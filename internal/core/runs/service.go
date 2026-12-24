@@ -287,6 +287,17 @@ func (s *service) StartRun(ctx context.Context, pipelineName, sourceName, create
 	return s.StartRunAs(ctx, pipelineName, sourceName, createdBy, "", config)
 }
 
+// maskedConfig is the config a run is stored and shown with. For a plugin that is not loaded there is no telling which of its settings are secret, so only the ones every plugin shares are left, the filter among them, which says what the run left out itself.
+func maskedConfig(sourceName string, config plugin.RawPluginConfig) plugin.RawPluginConfig {
+	if masked := plugin.MaskConfigForPlugin(sourceName, config); masked != nil {
+		return masked
+	}
+	if shared := plugin.SharedConfigFields(config); len(shared) > 0 {
+		return shared
+	}
+	return nil
+}
+
 func (s *service) StartRunAs(ctx context.Context, pipelineName, sourceName, createdBy, owner string, config plugin.RawPluginConfig) (*plugin.Run, error) {
 	if pipelineName == "" || sourceName == "" || createdBy == "" {
 		return nil, fmt.Errorf("%w: pipeline_name, source_name, and created_by are required", ErrInvalidInput)
@@ -302,7 +313,7 @@ func (s *service) StartRunAs(ctx context.Context, pipelineName, sourceName, crea
 		RunID:        runID,
 		Status:       plugin.StatusRunning,
 		StartedAt:    now,
-		Config:       plugin.MaskConfigForPlugin(sourceName, config),
+		Config:       maskedConfig(sourceName, config),
 		CreatedBy:    createdBy,
 		Owner:        owner,
 	}
@@ -572,6 +583,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if assetMRN == "" {
 			continue
 		}
+		// One that is already in the catalog and could not be updated was found all the same, so it stays and the next run tries again.
+		if cp := assetCheckpoints[assetMRN]; status == StatusFailed && community == nil && cp != nil && cp.Operation != StatusDeleted {
+			unresolved[assetMRN] = true
+		}
 		// A skipped asset is left out of the current set, so a contribution an earlier run attached is withdrawn like any other the run stopped sending.
 		if status != StatusFailed && status != StatusSkipped {
 			currentMRNs = append(currentMRNs, assetMRN)
@@ -605,9 +620,13 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if err != nil {
 		return nil, err
 	}
+	emptied := 0
 	if inheritedBaseline {
 		s.takeOver(ctx, run, kept, assetCheckpoints, baselineOwner)
 	} else {
+		if kept, emptied, err = s.keepEmptied(ctx, run, kept, lastCheckpoints, assetCheckpoints, lineage, response); err != nil {
+			return nil, err
+		}
 		if kept != nil {
 			maps.Copy(unresolved, kept.assets)
 		}
@@ -618,7 +637,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			// A term has no zone, so nothing tells that the same person's other runs no longer send it.
 			legacyWriter = writer
 		}
-		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, len(notRead) > 0, sentTermIDs, response)
+		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, len(notRead)+emptied > 0, sentTermIDs, response)
 	}
 
 	owned := map[string]bool{}

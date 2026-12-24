@@ -3,6 +3,8 @@ package plugin
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -62,6 +64,14 @@ type DiscoveryResult struct {
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
 	// NotRead are the parts of the source this run could not read; what earlier runs sent of them is kept.
 	NotRead []NotRead `json:"not_read,omitempty"`
+}
+
+// FeatureNotRead is the feature a plugin lists when it names in DiscoveryResult.NotRead every part of the source it could not read, so what is missing from its result is really gone.
+const FeatureNotRead = "Unread Parts"
+
+// SaysNotRead reports whether a plugin names what it could not read, instead of leaving it out.
+func SaysNotRead(meta pluginsdk.Meta) bool {
+	return slices.ContainsFunc(meta.Features, func(f string) bool { return strings.EqualFold(strings.TrimSpace(f), FeatureNotRead) })
 }
 
 // NotRead mirrors pluginsdk.NotRead: a part of the source named by the asset it sits under, by asset type or by both, and the reason a person reads.

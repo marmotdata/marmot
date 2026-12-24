@@ -87,7 +87,7 @@ func TestZone_ASecondSystemLeavesTheTermsOfTheFirst(t *testing.T) {
 	run := func(owner string, names ...string) {
 		r, err := f.svc.StartRunAs(ctx, "glossary", "glossaryfile", "tester", owner, plugin.RawPluginConfig{})
 		require.NoError(t, err)
-		_, err = f.svc.ProcessEntities(ctx, r.RunID, []CreateAssetInput{pgTable("orders")}, nil, nil, nil, terms(names...), "glossary", "glossaryfile")
+		_, err = f.svc.ProcessEntities(ReadInFull(ctx), r.RunID, []CreateAssetInput{pgTable("orders")}, nil, nil, nil, terms(names...), "glossary", "glossaryfile")
 		require.NoError(t, err)
 		require.NoError(t, f.svc.CompleteRun(ctx, r.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
 	}
@@ -199,7 +199,7 @@ func TestZone_TermsOfAnEarlierZoneAreNamedAndEnded(t *testing.T) {
 	run := func(owner string, assets []CreateAssetInput, names ...string) []string {
 		r, err := f.svc.StartRunAs(ctx, "glossary", "glossaryfile", "tester", owner, plugin.RawPluginConfig{})
 		require.NoError(t, err)
-		resp, err := f.svc.ProcessEntities(ctx, r.RunID, assets, nil, nil, nil, terms(names...), "glossary", "glossaryfile")
+		resp, err := f.svc.ProcessEntities(ReadInFull(ctx), r.RunID, assets, nil, nil, nil, terms(names...), "glossary", "glossaryfile")
 		require.NoError(t, err)
 		require.NoError(t, f.svc.CompleteRun(ctx, r.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
 		return resp.Warnings

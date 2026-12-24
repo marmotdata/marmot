@@ -64,6 +64,15 @@ What Marmot kept stays until a run can read that part again. That run updates th
 
 A run that can read nothing at all fails, and so does one of a plugin that doesn't tell its parts apart. A failed run removes nothing.
 
+### When a run finds nothing where there was something
+
+Some plugins can't tell a list they weren't allowed to read from an empty one. So a run may find a container, such as a database, but none of what it held before. Marmot then keeps those assets, and the run reads **Succeeded with a warning**. The warning names the container and how many assets Marmot kept. A run that finds nothing at all keeps everything the pipeline found before.
+
+- **If the assets are still in the source**, check that the login may still list them. The next run that can read them carries on with the same assets.
+- **If they are gone from the source**, delete the container in Marmot. The next run removes what was in it, and adds the container again if it is still in the source. Descriptions and owners of the container itself go with it.
+
+Assets that you leave out with the pipeline's filter are removed as usual.
+
 ## Find runs from the terminal
 
 The CLI lists runs with the same filters:

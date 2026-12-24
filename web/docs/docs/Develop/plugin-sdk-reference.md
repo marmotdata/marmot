@@ -357,6 +357,8 @@ Four rules keep the catalog right:
 - **Name everything the source still lists there, not only what holds it.** A guest may have moved to a server after the last run and before that server went off. Marmot still knows it under its old server, so name the guest as well as the server.
 - **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
 
+Once your plugin names every part it can't read, add `"Unread Parts"` to `Features` in its `Meta`. Without it, Marmot can't tell an empty container from an unread one, so a container that a run sends with nothing in it keeps what it held before.
+
 A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.
 
 ### Add to assets other plugins own
