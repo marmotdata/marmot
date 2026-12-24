@@ -43,6 +43,10 @@ class Result(BaseModel):
         default=None,
         description="LinkedAssetCount is how many assets a glossary term is linked to.",
     )
+    matched_column: StrictStr | None = Field(
+        default=None,
+        description="MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.",
+    )
     member_count: StrictInt | None = Field(
         default=None, description="MemberCount is how many people are in a team."
     )
@@ -73,6 +77,7 @@ class Result(BaseModel):
         "description",
         "id",
         "linked_asset_count",
+        "matched_column",
         "member_count",
         "metadata",
         "name",
@@ -147,6 +152,7 @@ class Result(BaseModel):
                 "description": obj.get("description"),
                 "id": obj.get("id"),
                 "linked_asset_count": obj.get("linked_asset_count"),
+                "matched_column": obj.get("matched_column"),
                 "member_count": obj.get("member_count"),
                 "metadata": obj.get("metadata"),
                 "name": obj.get("name"),

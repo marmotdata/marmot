@@ -34,6 +34,9 @@ type Result struct {
 	// LinkedAssetCount is how many assets a glossary term is linked to.
 	LinkedAssetCount int64 `json:"linked_asset_count,omitempty"`
 
+	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
+	MatchedColumn string `json:"matched_column,omitempty"`
+
 	// MemberCount is how many people are in a team.
 	MemberCount int64 `json:"member_count,omitempty"`
 
