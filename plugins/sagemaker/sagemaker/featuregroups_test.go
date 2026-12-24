@@ -180,4 +180,5 @@ func TestDiscoverFeatureGroups_FailureKeepsTheRestOfTheRun(t *testing.T) {
 
 	assetNamed(t, result, "Model", "churn-xgb")
 	assetNamed(t, result, "Endpoint", "churn-prod")
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Dataset", Reason: "The feature groups could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }

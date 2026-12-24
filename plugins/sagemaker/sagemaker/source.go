@@ -21,7 +21,7 @@ const provider = "SageMaker"
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "sagemaker",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "AWS SageMaker",
 		Description:   "Discover models, endpoints, feature groups and training jobs from Amazon SageMaker",
@@ -158,6 +158,7 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 		groupAssets, err := s.discoverModelPackageGroups(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover model package groups")
+			result.NotRead = append(result.NotRead, notListed("", "Model", "model package groups"))
 		} else {
 			result.Assets = append(result.Assets, groupAssets...)
 			result.Lineage = append(result.Lineage, artifactEdges(groupAssets)...)
@@ -168,6 +169,7 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 		endpointAssets, edges, err := s.discoverEndpoints(ctx, index)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover endpoints")
+			result.NotRead = append(result.NotRead, notListed("", "Endpoint", "endpoints"))
 		} else {
 			result.Assets = append(result.Assets, endpointAssets...)
 			result.Lineage = append(result.Lineage, edges...)
@@ -178,6 +180,7 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 		groupAssets, edges, err := s.discoverFeatureGroups(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover feature groups")
+			result.NotRead = append(result.NotRead, notListed("", "Dataset", "feature groups"))
 		} else {
 			result.Assets = append(result.Assets, groupAssets...)
 			result.Lineage = append(result.Lineage, edges...)
@@ -188,6 +191,7 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 		jobAssets, edges, runs, err := s.discoverTrainingJobs(ctx, index)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover training jobs")
+			result.NotRead = append(result.NotRead, notListed("", "Job", "training jobs"))
 		} else {
 			result.Assets = append(result.Assets, jobAssets...)
 			result.Lineage = append(result.Lineage, edges...)

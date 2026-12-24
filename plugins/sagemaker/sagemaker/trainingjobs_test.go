@@ -207,6 +207,7 @@ func TestDiscoverTrainingJobs_FailureKeepsTheRestOfTheRun(t *testing.T) {
 	result := discoverWith(t, fake, withTrainingJobs)
 
 	assetNamed(t, result, "Model", "churn-xgb")
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Job", Reason: "The training jobs could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }
 
 func TestTrainingEventType_ClosesACompletedJob(t *testing.T) {

@@ -277,6 +277,7 @@ func TestDiscoverModelPackageGroups_FailureKeepsTheRestOfTheRun(t *testing.T) {
 	result := discoverWith(t, fake, nil)
 
 	assetNamed(t, result, "Model", "churn-xgb")
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Model", Reason: "The model package groups could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }
 
 func TestDiscoverModelPackageGroups_KeepsTheGroupWhenVersionsCannotBeListed(t *testing.T) {

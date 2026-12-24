@@ -131,6 +131,7 @@ func TestDiscoverEndpoints_FailureKeepsTheRestOfTheRun(t *testing.T) {
 	result := discoverWith(t, fake, nil)
 
 	assetNamed(t, result, "Model", "churn-xgb")
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Endpoint", Reason: "The endpoints could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }
 
 func TestVariantList_MarksAServerlessVariant(t *testing.T) {
