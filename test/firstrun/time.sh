@@ -7,7 +7,7 @@
 #
 # Env (optional):
 #   FIRSTRUN_LINE  the line a person pastes (curl -fsSL https://marmotdata.io/up | sh)
-#   FIRSTRUN_URL   where Marmot answers (http://localhost:8080)
+#   FIRSTRUN_URL   where Marmot answers (http://127.0.0.1:8080)
 set -uo pipefail
 
 cache="${1:-}"
@@ -16,7 +16,7 @@ for tool in curl jq; do command -v "$tool" >/dev/null || { echo "$tool is needed
 out="${2:-/dev/null}"
 if [[ "$cache" == cold && -n "$(docker image ls -q ghcr.io/marmotdata/marmot 2>/dev/null)$(docker image ls -q postgres 2>/dev/null)" ]]; then echo 'not cold: an image of Marmot or Postgres is on this machine' >&2; exit 2; fi
 line="${FIRSTRUN_LINE:-curl -fsSL https://marmotdata.io/up | sh}"
-url="${FIRSTRUN_URL:-http://localhost:8080}"
+url="${FIRSTRUN_URL:-http://127.0.0.1:8080}"
 bar="$(dirname "$0")/bar.json"
 # Twice the bar, so a miss is measured and not only cut off.
 give_up=$(($(jq ".${cache}_seconds_max" "$bar") * 2))

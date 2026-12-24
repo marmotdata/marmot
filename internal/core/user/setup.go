@@ -47,10 +47,10 @@ func NewSetup(db *pgxpool.Pool) *Setup {
 	return &Setup{db: db}
 }
 
-// Prepare takes the seeded password away, if it was never changed, so nobody can sign in before the link is used. Call it before the server listens.
+// Prepare takes the seeded password away, whatever else the account says as nobody chose it, so nobody can sign in before the link is used. Call it before the server listens.
 func (s *Setup) Prepare(ctx context.Context) error {
-	_, err := s.db.Exec(ctx, `UPDATE users SET password_hash = NULL, sessions_invalidated_at = NOW(), updated_at = NOW()
-		WHERE username = $1 AND must_change_password AND password_hash = $2`, setupUsername, seededPasswordHash)
+	_, err := s.db.Exec(ctx, `UPDATE users SET password_hash = NULL, must_change_password = true, sessions_invalidated_at = NOW(), updated_at = NOW()
+		WHERE username = $1 AND password_hash = $2`, setupUsername, seededPasswordHash)
 	if err != nil {
 		return fmt.Errorf("removing the first password: %w", err)
 	}

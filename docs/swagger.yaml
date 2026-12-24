@@ -27045,10 +27045,6 @@ paths:
           description: Gone
           schema:
             $ref: '#/definitions/ErrorResponse'
-        "429":
-          description: Too Many Requests
-          schema:
-            $ref: '#/definitions/ErrorResponse'
       summary: Set the first password
       tags:
       - users

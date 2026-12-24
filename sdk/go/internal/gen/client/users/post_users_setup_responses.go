@@ -46,12 +46,6 @@ func (o *PostUsersSetupReader) ReadResponse(response runtime.ClientResponse, con
 			return nil, err
 		}
 		return nil, result
-	case 429:
-		result := NewPostUsersSetupTooManyRequests()
-		if err := result.readResponse(response, consumer, o.formats); err != nil {
-			return nil, err
-		}
-		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[POST /api/v1/users/setup] postUsersSetup", response, response.Code())
 	}
@@ -318,74 +312,6 @@ func (o *PostUsersSetupGone) GetPayload() *models.ErrorResponse {
 }
 
 func (o *PostUsersSetupGone) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
-
-	o.Payload = new(models.ErrorResponse)
-
-	// response payload
-	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
-		return err
-	}
-
-	return nil
-}
-
-// NewPostUsersSetupTooManyRequests creates a PostUsersSetupTooManyRequests with default headers values
-func NewPostUsersSetupTooManyRequests() *PostUsersSetupTooManyRequests {
-	return &PostUsersSetupTooManyRequests{}
-}
-
-// PostUsersSetupTooManyRequests describes a response with status code 429, with default header values.
-//
-// Too Many Requests
-type PostUsersSetupTooManyRequests struct {
-	Payload *models.ErrorResponse
-}
-
-// IsSuccess returns true when this post users setup too many requests response has a 2xx status code
-func (o *PostUsersSetupTooManyRequests) IsSuccess() bool {
-	return false
-}
-
-// IsRedirect returns true when this post users setup too many requests response has a 3xx status code
-func (o *PostUsersSetupTooManyRequests) IsRedirect() bool {
-	return false
-}
-
-// IsClientError returns true when this post users setup too many requests response has a 4xx status code
-func (o *PostUsersSetupTooManyRequests) IsClientError() bool {
-	return true
-}
-
-// IsServerError returns true when this post users setup too many requests response has a 5xx status code
-func (o *PostUsersSetupTooManyRequests) IsServerError() bool {
-	return false
-}
-
-// IsCode returns true when this post users setup too many requests response a status code equal to that given
-func (o *PostUsersSetupTooManyRequests) IsCode(code int) bool {
-	return code == 429
-}
-
-// Code gets the status code for the post users setup too many requests response
-func (o *PostUsersSetupTooManyRequests) Code() int {
-	return 429
-}
-
-func (o *PostUsersSetupTooManyRequests) Error() string {
-	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/setup][%d] postUsersSetupTooManyRequests %s", 429, payload)
-}
-
-func (o *PostUsersSetupTooManyRequests) String() string {
-	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/setup][%d] postUsersSetupTooManyRequests %s", 429, payload)
-}
-
-func (o *PostUsersSetupTooManyRequests) GetPayload() *models.ErrorResponse {
-	return o.Payload
-}
-
-func (o *PostUsersSetupTooManyRequests) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

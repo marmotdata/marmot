@@ -5620,7 +5620,6 @@
 	"setup_link_heading": "Get your setup link",
 	"setup_password_long": "That password is too long. Choose a shorter one.",
 	"setup_password_short": "Use at least 8 characters.",
-	"setup_rate_limited": "Too many tries. Wait a minute and try again.",
 	"setup_taken_body": "If you chose it, sign in with it. If not, someone else used this setup link first.",
 	"setup_taken_heading": "The password is already set",
 	"setup_title": "Set up Marmot",

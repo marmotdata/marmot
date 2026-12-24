@@ -71,10 +71,6 @@
 				endedCode = used;
 				return;
 			}
-			if (response.status === 429) {
-				error = m.setup_rate_limited();
-				return;
-			}
 			if (!response.ok) throw new Error(`setup answered ${response.status}`);
 			const answer = await response.json();
 			if (answer.mfa_token) {

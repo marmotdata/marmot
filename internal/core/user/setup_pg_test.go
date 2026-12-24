@@ -130,3 +130,54 @@ func TestSetupKnowsOtherAccounts(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, alone, "a Marmot in use sends nobody to the setup page")
 }
+
+// Nobody chose the seeded password, whatever else the account says.
+func TestSetupTakesTheSeededPasswordAwayWithoutAForcedChange(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `UPDATE users SET must_change_password = false WHERE username = 'admin'`)
+	require.NoError(t, err)
+	setup := user.NewSetup(db)
+	require.NoError(t, setup.Prepare(t.Context()))
+	require.ErrorIs(t, signIn(t, db, "admin"), user.ErrInvalidPassword)
+	pending, err := setup.Pending(t.Context())
+	require.NoError(t, err)
+	assert.True(t, pending, "a link has to be the way in")
+}
+
+func TestNothingDoneToTheAccountLaterOpensSetupAgain(t *testing.T) {
+	db := pgtest.TempDB(t)
+	svc := user.NewService(user.NewPostgresRepository(db))
+	setup := user.NewSetup(db)
+	require.NoError(t, setup.Prepare(t.Context()))
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+	id, err := setup.Claim(t.Context(), code, chosen)
+	require.NoError(t, err)
+
+	no, yes, reset, empty := false, true, "set by someone else", ""
+	for name, do := range map[string]func() error{
+		"a change is required": func() error { return svc.RequirePasswordChange(t.Context(), id) },
+		"a reset": func() error {
+			_, err := svc.Update(t.Context(), id, user.UpdateUserInput{Password: &reset})
+			return err
+		},
+		"an empty reset": func() error {
+			_, err := svc.Update(t.Context(), id, user.UpdateUserInput{Password: &empty})
+			assert.Error(t, err)
+			return nil
+		},
+		"off and on": func() error {
+			if _, err := svc.Update(t.Context(), id, user.UpdateUserInput{Active: &no}); err != nil {
+				return err
+			}
+			_, err := svc.Update(t.Context(), id, user.UpdateUserInput{Active: &yes})
+			return err
+		},
+		"signed out everywhere": func() error { return svc.InvalidateSessions(t.Context(), id) },
+		"a restart":             func() error { return setup.Prepare(t.Context()) },
+	} {
+		require.NoError(t, do(), name)
+		_, err := setup.NewCode(t.Context())
+		require.ErrorIs(t, err, user.ErrSetupDone, name)
+	}
+}

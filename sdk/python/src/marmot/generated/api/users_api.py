@@ -8447,7 +8447,6 @@ class UsersApi:
             "400": "ValidationErrorResponse",
             "404": "ErrorResponse",
             "410": "ErrorResponse",
-            "429": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -8509,7 +8508,6 @@ class UsersApi:
             "400": "ValidationErrorResponse",
             "404": "ErrorResponse",
             "410": "ErrorResponse",
-            "429": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -8571,7 +8569,6 @@ class UsersApi:
             "400": "ValidationErrorResponse",
             "404": "ErrorResponse",
             "410": "ErrorResponse",
-            "429": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response

@@ -64,7 +64,8 @@ func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (strin
 		}
 		return "", errors.New("this Marmot does not use setup links (auth.setup_link is off): sign in as admin instead")
 	}
-	address := strings.TrimRight(cmp.Or(cfg.Server.RootURL, fmt.Sprintf("http://localhost:%d", cfg.Server.Port)), "/")
+	// Not localhost, which browsers may take for ::1, where another account on the machine can listen and read the code.
+	address := strings.TrimRight(cmp.Or(cfg.Server.RootURL, fmt.Sprintf("http://127.0.0.1:%d", cfg.Server.Port)), "/")
 	code, err := newSetupCode(ctx, setup)
 	if errors.Is(err, user.ErrSetupDone) {
 		return "Marmot is set up. Sign in at " + address, nil

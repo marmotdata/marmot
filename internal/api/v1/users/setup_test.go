@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/pkg/config"
 )
@@ -60,11 +62,43 @@ func TestSetupRoute(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, setupCall(t, h, "198.51.100.12", `{"code":"`+code+`","new_password":"a password of my own"}`).Code)
 }
 
-func TestSetupGuessesAreLimited(t *testing.T) {
-	h := NewHandler(nil, nil, &config.Config{})
-	last := 0
-	for range 11 {
-		last = setupCall(t, h, "198.51.100.13", `{}`).Code
+// Behind Docker every caller has the same address.
+func TestWrongCodesDoNotKeepTheRightOneOut(t *testing.T) {
+	db := pgtest.TempDB(t)
+	users := user.NewService(user.NewPostgresRepository(db))
+	setup := user.NewSetup(db)
+	require.NoError(t, setup.Prepare(t.Context()))
+	h := NewHandler(users, auth.NewService(auth.NewPostgresRepository(db), users), &config.Config{}).WithSetup(setup)
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+
+	const shared = "198.51.100.40"
+	for range 12 {
+		assert.NotEqual(t, http.StatusOK, setupCall(t, h, shared, `{"code":"another","new_password":"a password of my own"}`).Code)
 	}
-	assert.Equal(t, http.StatusTooManyRequests, last)
+	claimed := setupCall(t, h, shared, `{"code":"`+code+`","new_password":"a password of my own"}`)
+	assert.Equal(t, http.StatusOK, claimed.Code, claimed.Body.String())
+}
+
+func TestSetupGivesNoSessionBeforeARequiredSecondFactor(t *testing.T) {
+	db := pgtest.TempDB(t)
+	users := user.NewService(user.NewPostgresRepository(db))
+	setup := user.NewSetup(db)
+	require.NoError(t, setup.Prepare(t.Context()))
+	key, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	encryptor, err := crypto.NewEncryptor(key)
+	require.NoError(t, err)
+	cfg := &config.Config{}
+	cfg.Auth.TOTP.Enabled, cfg.Auth.TOTP.Required = true, true
+	h := NewHandler(users, auth.NewService(auth.NewPostgresRepository(db), users), cfg).WithMFA(mfa.NewService(db, encryptor, "Marmot")).WithSetup(setup)
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+
+	claimed := setupCall(t, h, "198.51.100.41", `{"code":"`+code+`","new_password":"a password of my own"}`)
+	require.Equal(t, http.StatusOK, claimed.Code, claimed.Body.String())
+	var answer TokenResponse
+	require.NoError(t, json.Unmarshal(claimed.Body.Bytes(), &answer))
+	assert.Empty(t, answer.AccessToken)
+	assert.True(t, answer.RequiresTOTPEnrollment)
 }

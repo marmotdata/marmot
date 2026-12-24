@@ -35,7 +35,7 @@ func TestSetupLinkIsForTheAddressPeopleUse(t *testing.T) {
 	assert.Contains(t, logged.String(), user.SetupLinkCommand)
 	line, err := setupLink(t.Context(), cfg, db)
 	require.NoError(t, err)
-	assert.Regexp(t, `^Open this link to choose your password: http://localhost:8090/setup#[\w-]{43}$`, line)
+	assert.Regexp(t, `^Open this link to choose your password: http://127.0.0.1:8090/setup#[\w-]{43}$`, line)
 	cfg.Server.RootURL = "https://marmot.example.com/"
 	line, err = setupLink(t.Context(), cfg, db)
 	require.NoError(t, err)
@@ -76,4 +76,14 @@ func TestSetupTurnedOffBeforeTheClaimSaysHowToGoOn(t *testing.T) {
 	assert.Contains(t, logged.String(), setupTurnedOff)
 	_, err := setupLink(t.Context(), cfg, db)
 	require.EqualError(t, err, setupTurnedOff)
+}
+
+// The quick start listens on 127.0.0.1 only, which is not all that localhost can mean.
+func TestSetupLinkNamesTheAddressMarmotListensOn(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Server.Port = 8090
+	cfg.Auth.SetupLink = true
+	line, err := setupLink(t.Context(), cfg, pgtest.TempDB(t))
+	require.NoError(t, err)
+	assert.Contains(t, line, "http://127.0.0.1:8090/setup#")
 }

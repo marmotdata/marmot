@@ -28,8 +28,7 @@ func (h *Handler) setupRoute() common.Route {
 		Path:    "/api/v1/users/setup",
 		Method:  http.MethodPost,
 		Handler: h.claimSetup,
-		// Public, because nobody can sign in before it is used: the code is the credential.
-		Middleware: []func(http.HandlerFunc) http.HandlerFunc{common.WithPasswordRateLimit(10, 60)},
+		// Public, because nobody can sign in before it is used: the code is the credential. Tries have no limit, as 256 bits cannot be guessed and behind Docker every caller has one address, so a limit would let any page or program keep the owner out.
 	}
 }
 
@@ -43,7 +42,6 @@ func (h *Handler) setupRoute() common.Route {
 // @Failure 400 {object} common.ValidationErrorResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 410 {object} common.ErrorResponse
-// @Failure 429 {object} common.ErrorResponse
 // @ID postUsersSetup
 // @Router /api/v1/users/setup [post]
 func (h *Handler) claimSetup(w http.ResponseWriter, r *http.Request) {
