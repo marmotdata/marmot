@@ -69,7 +69,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "oracle",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Oracle Database",
 		Description:   "Discover schemas, tables, views, materialized views and stored procedures from Oracle databases",
 		Icon:          "oracle",
@@ -172,6 +172,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	for _, schema := range schemas {
 		if err := d.discoverSchema(ctx, schema); err != nil {
 			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to discover schema")
+			d.notRead = append(d.notRead, notListed(d.schemaMRN(schema.Name), "Database", "tables of some schemas"))
 		}
 	}
 
@@ -194,6 +195,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     d.assets,
 		Lineage:    d.lineage,
 		Statistics: d.statistics,
+		NotRead:    d.notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(port))),
@@ -212,6 +214,7 @@ type discovery struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 
 	// objects maps every table, view and materialized view emitted in this
 	// run to its MRN, so an edge is only ever built to an asset that exists.
@@ -226,6 +229,11 @@ type discovery struct {
 	constraints []constraintRow
 	// edges deduplicates lineage by source, target and type.
 	edges map[string]struct{}
+}
+
+// schemaMRN names the Database asset of a schema.
+func (d *discovery) schemaMRN(schema string) string {
+	return assetMRN(d.source.config, "Database", d.source.config.serviceID(), schema)
 }
 
 type viewText struct {
@@ -247,7 +255,7 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 	// materialized views themselves are not wanted.
 	mviews, err := s.listMaterializedViews(ctx, schema.Name)
 	if err != nil {
-		log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list materialized views")
+		return fmt.Errorf("listing materialized views: %w", err)
 	}
 	mviewNames := make(map[string]struct{}, len(mviews))
 	for _, mv := range mviews {
@@ -272,11 +280,14 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 		views, err = s.listViews(ctx, schema.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list views")
+			d.notRead = append(d.notRead, notListed(d.schemaMRN(schema.Name), "View", "views of some schemas"))
 		}
 	}
 
 	if len(tables)+len(views)+len(mviews) == 0 {
 		log.Debug().Str("schema", schema.Name).Msg("Schema owns no tables or views, skipping")
+		// Oracle leaves out what the login may not see, so a schema that had tables may have lost them or only the right to them.
+		d.notRead = append(d.notRead, pluginsdk.NotRead{Under: d.schemaMRN(schema.Name), Type: "Database", Reason: "Some schemas show no tables or views any more: the login may have lost the right to see them."})
 		return nil
 	}
 
@@ -384,6 +395,7 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 		procedures, err := s.listProcedures(ctx, schema.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list procedures")
+			d.notRead = append(d.notRead, notListed(d.schemaMRN(schema.Name), "Function", "procedures of some schemas"))
 		}
 		for _, p := range procedures {
 			asset := d.procedureAsset(p)
@@ -441,7 +453,7 @@ func (d *discovery) databaseAsset(schema schemaRow, tableCount, viewCount, mview
 		metadata["created"] = schema.Created.Time.Format(time.RFC3339)
 	}
 
-	mrnValue := assetMRN(s.config, "Database", s.config.serviceID(), name)
+	mrnValue := d.schemaMRN(name)
 	return pluginsdk.Asset{
 		Name:         &name,
 		MRN:          &mrnValue,
