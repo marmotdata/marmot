@@ -70,8 +70,11 @@ type joinLook struct {
 	Changed time.Time `json:"changed"`
 	// Tried is when the joins of some columns were last tried, by joinRow.key.
 	Tried map[string]joinTry `json:"tried"`
-	// Broken means that the source stopped answering, so that the next run goes on at once.
+	// Broken means that the source stopped answering or the server ended, so that the next run goes on at once.
 	Broken bool `json:"broken,omitempty"`
+	// Asked is how many statements the source was asked since Day, which begins anew after minAge.
+	Day   time.Time `json:"day"`
+	Asked int       `json:"asked"`
 }
 
 // joinTry is when and how the joins of some columns were tried.
@@ -115,6 +118,12 @@ const (
 	lapsingAge = toldAge / 2
 	// triedAge is how long such a count waits after a try that gave nothing, so that those that never do don't take every run.
 	triedAge = 7 * 24 * time.Hour
+	// maxAsked is how many statements for joins a source is asked in a day, however many runs it has.
+	maxAsked = 400
+	// maxColumns is how many columns of a source are looked at, those of the tables used most.
+	maxColumns = 500_000
+	// maxSaveTime is how long what was counted may take to be checked again and kept, and maxStopTime how long of that a server that stops waits for it.
+	maxSaveTime, maxStopTime = time.Minute, 5 * time.Second
 )
 
 // maxJoinPath is what fits the index of what is kept.
@@ -471,13 +480,24 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		}
 	}
 	now := c.now()
-	if now.Sub(last.settled) < minAge && !last.Broken {
+	if now.Sub(last.Day) >= minAge {
+		last.Day, last.Asked = now, 0
+	}
+	if now.Sub(last.settled) < minAge && !last.Broken || last.Asked >= maxAsked {
 		return nil
 	}
-	for _, t := range list {
-		ids = append(ids, t.AssetID)
+	if list, err = ts.knowMost(ctx, run.source, list, maxColumns); err != nil || len(list) == 0 {
+		return err
 	}
-	if err := ts.know(ctx, ids); err != nil {
+	// Kept before anything is asked and as if all were, so that a run whose counts cannot be kept is not made again at once
+	begun := last
+	begun.settled, begun.Broken, begun.Asked = now, false, maxAsked
+	look := func(l joinLook) error {
+		save, cancel := saving(ctx)
+		defer cancel()
+		return c.store.saveLook(save, run.source, list[0].AssetID, l)
+	}
+	if err := look(begun); err != nil {
 		return err
 	}
 
@@ -504,6 +524,10 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	// First, so that nothing is counted for a result that could not be kept
 	seen, err := c.seen(ctx, named)
 	if err != nil {
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// Nothing was asked yet, so the next run may
+			err = errors.Join(err, look(last))
+		}
 		return err
 	}
 	for _, r := range kept {
@@ -513,13 +537,14 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		last.Tables, last.Changed = print, now
 	}
 	j.changed = last.Changed
-	verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{Line: j})
+	verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{Statements: maxAsked - last.Asked, Line: j})
 	if j.off {
 		return nil
 	}
 	kept = merged(kept, j.rows(verdicts, now), j.stays)
 	settle(kept, found, ts.declared(found), seen)
-	last.settled, last.Tried, last.Broken = now, j.tried, j.broken
+	last.settled, last.Tried, last.Asked = now, j.tried, last.Asked+j.count
+	last.Broken = j.broken || errors.Is(ctx.Err(), context.Canceled)
 	// What was marked or changed since the run began is not kept
 	fresh := JoinReader{c.reader}.tables()
 	ids = nil
@@ -529,7 +554,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 			ids = append(ids, j.To)
 		}
 	}
-	save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	save, cancel := saving(ctx)
 	defer cancel()
 	if err := fresh.know(save, ids); err != nil {
 		return err
@@ -543,6 +568,42 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		}
 	}
 	return errors.Join(j.err, c.store.saveJoins(save, run.source, list[0].AssetID, last, still))
+}
+
+// saving is a context to keep what was counted in, also when the time of the run is over. A server that stops does not wait for all of it.
+func saving(ctx context.Context) (context.Context, context.CancelFunc) {
+	save, cancel := context.WithTimeout(context.WithoutCancel(ctx), maxSaveTime)
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			time.AfterFunc(maxStopTime, cancel)
+		}
+	})
+	return save, func() { stop(); cancel() }
+}
+
+// knowMost reads the tables of a source, those used most first, until they have most columns, and gives those it read.
+func (ts tables) knowMost(ctx context.Context, source string, list []dataquery.CheckTable, most int) ([]dataquery.CheckTable, error) {
+	columns, n := 0, 0
+	for some := range slices.Chunk(list, asset.MaxBatchIDs) {
+		var ids []string
+		for _, t := range some {
+			ids = append(ids, t.AssetID)
+		}
+		if err := ts.know(ctx, ids); err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if t := ts.read[id]; t != nil {
+				columns += len(t.columns)
+			}
+			if columns > most {
+				log.Info().Str("source", source).Int("tables", n).Int("of", len(list)).Msg("Marmot looks for joins only between the tables of a source that are used most, as all have too many columns")
+				return list[:n], nil
+			}
+			n++
+		}
+	}
+	return list, nil
 }
 
 // joinTable is a table as the finder takes it.
@@ -596,11 +657,17 @@ func (ts tables) print(tables []*joinfinder.Table) string {
 // declared are the keys the source declares, as far as they name one of the tables. They are told as such already, and here they say which tables refer to the same one.
 func (ts tables) declared(list []*joinfinder.Table) []joinfinder.Verdict {
 	var out []joinfinder.Verdict
+	// By the last part of their name, which is that of any reference to them
+	last := func(name string) string { return strings.ToLower(name[strings.LastIndex(name, ".")+1:]) }
+	called := map[string][]*joinfinder.Table{}
+	for _, t := range list {
+		called[last(t.Name)] = append(called[last(t.Name)], t)
+	}
 	for _, from := range list {
 		for _, k := range ts.read[from.ID].keys {
 			name := "." + strings.ToLower(k.ReferencedTable)
 			var to []*joinfinder.Table
-			for _, t := range list {
+			for _, t := range called[last(k.ReferencedTable)] {
 				if t.Schema == from.Schema && strings.EqualFold(t.Name, k.ReferencedTable) {
 					to = []*joinfinder.Table{t}
 					break
@@ -700,6 +767,8 @@ type joinCounter struct {
 	counted      map[string]time.Time
 	now, changed time.Time
 	again        time.Duration
+	// count is how many statements were asked.
+	count int
 	// late is how many counts in a row took too long.
 	late int
 	// stopped means that the source is to be asked nothing more, broken that this is for want of an answer and off that it was switched off. err is what went wrong in Marmot.
@@ -766,7 +835,7 @@ func (c *joinCounter) may(ctx context.Context, sides ...joinfinder.Side) error {
 		if ctx.Err() == nil {
 			c.err = err
 		}
-		c.stopped, c.broken = true, true
+		c.stopped, c.broken = true, !errors.Is(ctx.Err(), context.DeadlineExceeded)
 		return err
 	}
 	if refused(fresh) {
@@ -777,10 +846,14 @@ func (c *joinCounter) may(ctx context.Context, sides ...joinfinder.Side) error {
 
 // ask runs one statement, which gives a row of n numbers.
 func (c *joinCounter) ask(ctx context.Context, statement string, n int, tables ...dataquery.CheckTable) ([]int64, string, error) {
+	c.count++
 	res, err := c.run.checks.RunCheck(ctx, c.run.source, statement, 1, &c.run.budget, tables...)
 	switch {
 	case err == nil:
 		c.late = 0
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		// The time of the run is over, which another run at once would only use up again
+		c.stopped = true
 	case ctx.Err() != nil, errors.Is(err, dataquery.ErrCheckUnplanned):
 		c.stopped, c.broken = true, true
 	case errors.Is(err, dataquery.ErrCheckOff):
@@ -929,6 +1002,25 @@ func (s store) joinLook(ctx context.Context, source string) (joinLook, error) {
 func (s store) forgetJoins(ctx context.Context, source string) error {
 	if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1 AND kind = '`+kindJoin+`'`, source); err != nil {
 		return fmt.Errorf("deleting the joins of a source: %w", err)
+	}
+	return nil
+}
+
+// saveLook puts a look in the place of the one of a source, and leaves its joins alone.
+func (s store) saveLook(ctx context.Context, source, beside string, look joinLook) error {
+	raw, err := json.Marshal(look)
+	if err != nil {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1 AND kind = '`+kindJoin+`' AND field_path = ''`, source); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source, measured_at) SELECT id, '', '`+kindJoin+`', $2, $3, $4 FROM assets WHERE id = $1`, beside, raw, source, look.settled)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("keeping when a source was looked through for joins: %w", err)
 	}
 	return nil
 }

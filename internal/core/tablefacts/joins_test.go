@@ -442,6 +442,125 @@ func TestARunThatBrokeOffGoesOnAtTheNext(t *testing.T) {
 	assert.Zero(t, b.counts())
 }
 
+// look is what is kept of the last look for joins.
+func (b *joinBench) look() joinLook {
+	b.Helper()
+	l, err := b.checker.store.joinLook(context.Background(), "shop")
+	require.NoError(b, err)
+	return l
+}
+
+// often is a shop with many tables that each refer to the customers.
+func often(t *testing.T, tables int) *joinBench {
+	t.Helper()
+	b := newJoinBench(t)
+	for i := range tables {
+		b.joinTable(fmt.Sprintf("log_%c%c", 'a'+i/26, 'a'+i%26), "id integer!", "customer_id integer")
+	}
+	return b
+}
+
+func TestARunWhoseTimeIsOverIsNotMadeAgainAtOnce(t *testing.T) {
+	b := newJoinBench(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	b.source.answer = func(statement string) error {
+		if isJoinCount(statement) {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	require.NoError(t, b.checker.Check(ctx, "shop"))
+	assert.Equal(t, 1, b.counts())
+	assert.False(t, b.look().Broken)
+	b.source.answer = nil
+	b.next(time.Hour)
+	assert.Zero(t, b.counts(), "a slow source got a run each time")
+	b.next(24 * time.Hour)
+	assert.Contains(t, b.told(), "customer_id")
+}
+
+func TestAServerThatStopsGoesOnAtTheNextRun(t *testing.T) {
+	b := newJoinBench(t)
+	ctx, stop := context.WithCancel(context.Background())
+	b.source.answer = func(statement string) error {
+		if isJoinCount(statement) {
+			stop()
+			return ctx.Err()
+		}
+		return nil
+	}
+	_ = b.checker.Check(ctx, "shop")
+	assert.True(t, b.look().Broken)
+	b.source.answer = nil
+	b.next(time.Minute)
+	assert.Contains(t, b.told(), "customer_id")
+
+	b = newJoinBench(t)
+	ctx, stop = context.WithCancel(context.Background())
+	b.unseen = context.Canceled
+	see := b.checker.seen
+	b.checker.seen = func(ctx context.Context, named []sqlwitness.Table) ([]joinfinder.Seen, error) {
+		stop()
+		return see(ctx, named)
+	}
+	_ = b.checker.Check(ctx, "shop")
+	b.unseen, b.checker.seen = nil, see
+	b.next(time.Minute)
+	assert.Contains(t, b.told(), "customer_id", "nothing had been asked")
+}
+
+func TestASourceIsAskedSoMuchADayHoweverManyRunsItHas(t *testing.T) {
+	b := often(t, 1)
+	broken := func(statement string) error {
+		if isJoinCount(statement) {
+			return dataquery.ErrCheckUnplanned
+		}
+		return nil
+	}
+	b.source.answer = broken
+	b.check()
+	l := b.look()
+	require.True(t, l.Broken)
+	require.Positive(t, l.Asked)
+	require.Less(t, l.Asked, 5)
+	l.Asked = maxAsked - 1
+	require.NoError(t, b.checker.store.saveLook(context.Background(), "shop", b.orders.ID, l))
+	b.next(time.Minute)
+	assert.Equal(t, maxAsked, b.look().Asked)
+	for range 3 {
+		b.next(time.Minute)
+		assert.Zero(t, b.counts(), "it goes on at once, but not past the total of a day")
+	}
+	b.source.answer = nil
+	b.next(24 * time.Hour)
+	assert.Contains(t, b.told(), "customer_id")
+}
+
+func TestCountsThatCannotBeKeptAreNotMadeAgainAtOnce(t *testing.T) {
+	b := newJoinBench(t)
+	b.exec(`CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'the disk is full'; END $$`)
+	b.exec(`CREATE TRIGGER no BEFORE INSERT ON asset_facts FOR EACH ROW WHEN (NEW.kind = 'join' AND NEW.field_path <> '') EXECUTE FUNCTION no()`)
+	require.Error(t, b.checker.Check(context.Background(), "shop"))
+	assert.Equal(t, 2, b.counts())
+	b.exec(`DROP TRIGGER no ON asset_facts`)
+	b.next(time.Hour)
+	assert.Zero(t, b.counts())
+	b.next(24 * time.Hour)
+	assert.Contains(t, b.told(), "customer_id")
+}
+
+func TestTheTablesUsedMostAreLookedAtUntilThereAreTooManyColumns(t *testing.T) {
+	b := newJoinBench(t)
+	ts := JoinReader{b.reader}.tables()
+	for most, want := range map[int]int{1: 0, 2: 1, 3: 2, 5: 2, 6: 3} {
+		got, err := ts.knowMost(context.Background(), "shop", b.source.tables, most)
+		require.NoError(t, err)
+		assert.Len(t, got, want, "%d columns", most)
+	}
+}
+
 // newTreeBench is a shop whose categories are in one another.
 func newTreeBench(t *testing.T) (*joinBench, func() (told, kept bool)) {
 	t.Helper()

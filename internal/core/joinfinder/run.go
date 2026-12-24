@@ -18,8 +18,9 @@ type finder struct {
 	statements, left, perTable int
 	stopped                    bool
 	try
-	// named are the tables that each stem looked for names.
+	// named are the tables that each stem looked for names, and hits about how many they are in all.
 	named map[string][]hit
+	hits  int
 	names index
 	// twins are the pairs of schemas that are copies of one another, each by the number its names have in sameNames.
 	twins     map[[2]int]bool
@@ -154,11 +155,14 @@ func (f *finder) spend(ctx context.Context, t *table) error {
 	return nil
 }
 
-// setUp learns from all the names together what one table's do not say.
-func (f *finder) setUp() {
+// setUp learns from all the names together what one table's do not say. Like inLine it may take long for thousands of wide tables, so it ends with the context and leaves it to run to count nothing then.
+func (f *finder) setUp(ctx context.Context) {
 	f.names = indexed(f.tables)
-	f.findTwins()
+	f.findTwins(ctx)
 	for _, t := range f.tables {
+		if ctx.Err() != nil {
+			return
+		}
 		t.original = f.original(t)
 		for i := range t.columns {
 			t.columns[i].own = f.own(t, t.columns[i].stem)
@@ -170,10 +174,10 @@ func (f *finder) setUp() {
 func (f *finder) over(ctx context.Context) bool { return ctx.Err() != nil || f.stopped || f.left == 0 }
 
 func (f *finder) run(ctx context.Context) []Verdict {
-	f.setUp()
+	f.setUp(ctx)
 	var out []Verdict
 	left := f.statements / aside
-	line := f.inLine()
+	line := f.inLine(ctx)
 	// It grows by those that are put off
 	for i := 0; i < len(line); i++ {
 		c := line[i]
@@ -216,7 +220,7 @@ type candidate struct {
 }
 
 // inLine lists what is due, what lapses before the rest, the longest ago first and otherwise in the order of the tables, with the columns whose names tell no table at the end.
-func (f *finder) inLine() []candidate {
+func (f *finder) inLine(ctx context.Context) []candidate {
 	var out []candidate
 	add := func(from *table, columns []string, nameless bool, test func(context.Context, []Verdict) []*rival) {
 		c := candidate{from: from, columns: columns, nameless: nameless, test: test}
@@ -228,6 +232,9 @@ func (f *finder) inLine() []candidate {
 		out = append(out, c)
 	}
 	for _, t := range f.tables {
+		if ctx.Err() != nil {
+			return nil
+		}
 		for _, c := range t.columns {
 			if len(f.propose(t, c, true)) > 0 {
 				// They are named again when it comes to it, as all of them together may be millions
@@ -245,6 +252,9 @@ func (f *finder) inLine() []candidate {
 	}
 	nameless := &nameless{finder: f, shared: map[idKey][]idKey{}}
 	for _, t := range f.tables {
+		if ctx.Err() != nil {
+			return nil
+		}
 		for _, c := range t.columns {
 			if c.kind == id && !c.own && len(f.naming(c.stem)) == 0 {
 				add(t, []string{c.Name}, true, func(ctx context.Context, before []Verdict) []*rival { return nameless.tested(ctx, t, c, before) })
@@ -271,7 +281,7 @@ type idKey struct {
 	column string
 }
 
-func (n *nameless) keysNow(before []Verdict) []idKey {
+func (n *nameless) keysNow(ctx context.Context, before []Verdict) []idKey {
 	if n.keys != nil {
 		return n.keys
 	}
@@ -282,6 +292,9 @@ func (n *nameless) keysNow(before []Verdict) []idKey {
 		}
 	}
 	for _, t := range n.tables {
+		if ctx.Err() != nil {
+			return nil
+		}
 		for _, c := range t.columns {
 			if c.kind == id && !c.own {
 				for _, to := range n.naming(c.stem) {
@@ -333,7 +346,7 @@ func (n *nameless) sharing(ctx context.Context, k idKey) (out []idKey, known boo
 func (n *nameless) tested(ctx context.Context, t *table, c column, before []Verdict) []*rival {
 	// unknown are the rivals not checked, which are told of also when none of the others holds the values
 	var found, unknown []*rival
-	for _, k := range n.keysNow(before) {
+	for _, k := range n.keysNow(ctx, before) {
 		if k.Schema != t.Schema {
 			continue
 		}
@@ -413,6 +426,9 @@ func indexed(tables []*table) index {
 	return x
 }
 
+// maxHits is about how many hits are kept so as not to look them up again.
+const maxHits = 1 << 20
+
 // naming lists the tables that a stem names.
 func (f *finder) naming(stem []string) []hit {
 	if len(stem) == 0 {
@@ -434,13 +450,18 @@ func (f *finder) naming(stem []string) []hit {
 				out = append(out, hit{f.tables[i], fit})
 			}
 		}
+		// Thousands of tables of one name have as many hits for each stem that ends in it
+		if f.hits += len(out) + 1; f.hits > maxHits {
+			clear(f.named)
+			f.hits = len(out) + 1
+		}
 		f.named[key] = out
 	}
 	return out
 }
 
 // findTwins finds the pairs of schemas that are copies of one another: at least two tables and half of the smaller have the same names.
-func (f *finder) findTwins() {
+func (f *finder) findTwins(ctx context.Context) {
 	names := map[string]map[string]bool{}
 	for _, t := range f.tables {
 		if names[t.Schema] == nil {
@@ -461,6 +482,9 @@ func (f *finder) findTwins() {
 		f.sameNames[schema] = numbers[all]
 	}
 	for a, as := range sets {
+		if ctx.Err() != nil {
+			return
+		}
 		for b, bs := range sets {
 			if len(as) < 2 || len(bs) < 2 {
 				continue
