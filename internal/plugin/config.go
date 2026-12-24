@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -353,6 +354,7 @@ func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 					return err
 				}
 				if pruneEmpty(filled, nil); len(filled) == 0 {
+					maps.DeleteFunc(nested, func(_ string, v interface{}) bool { return v == nil })
 					continue
 				}
 				pruneEmpty(nested, field.Fields)
@@ -368,7 +370,8 @@ func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 			}
 			continue
 		}
-		if value == nil && field.Default != nil {
+		// Null is not the default: a plugin reads it as false where the default is true
+		if field.Default != nil && len(SettingKeys(settings, field.Name)) == 0 {
 			var def interface{}
 			if err := jsonCopy(field.Default, &def); err != nil {
 				return err
@@ -377,6 +380,12 @@ func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 		}
 	}
 	return nil
+}
+
+// hasSingleDefault reports whether a setting that is neither a group nor a list has a default.
+func hasSingleDefault(field pluginsdk.ConfigField) bool {
+	_, isList := listDefault(field)
+	return field.Default != nil && !isList && !isGroup(field)
 }
 
 // listDefault is the default of a list setting as a JSON list, whether the spec holds it as a list or as the JSON string the SDK reads from a default tag
@@ -399,12 +408,14 @@ func listDefault(field pluginsdk.ConfigField) ([]interface{}, bool) {
 	return list, true
 }
 
-// pruneEmpty removes nulls, empty strings, empty lists and maps left empty, which, once defaults are filled in, a plugin reads the same as a setting that is not there. A group in fields stays when it is left empty, since to a plugin that differs from no group
+// pruneEmpty removes nulls, empty strings, empty lists and maps left empty, which, once defaults are filled in, a plugin reads the same as a setting that is not there. A group in fields stays when it is left empty, since to a plugin that differs from no group, and so does a null where a single setting has a default
 func pruneEmpty(m map[string]interface{}, fields []pluginsdk.ConfigField) {
 	for key, value := range m {
 		switch v := value.(type) {
 		case nil:
-			delete(m, key)
+			if !slices.ContainsFunc(fields, func(f pluginsdk.ConfigField) bool { return hasSingleDefault(f) && SameSetting(key, f.Name) }) {
+				delete(m, key)
+			}
 		case string:
 			if v == "" {
 				delete(m, key)
