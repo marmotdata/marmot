@@ -3,6 +3,7 @@ package actions
 import (
 	"encoding/json"
 	"math/rand/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +91,64 @@ func TestUsefulWhoAskedLastIsNotAnotherEnd(t *testing.T) {
 			h.clock = h.clock.Add(24 * time.Hour)
 			p := h.propose(readBefore(h.request("bob", "rollout_undo")))
 			assert.Equal(t, StatusSucceeded, p.Status, "from v2 to v1 again for the same person, and it asks: %s", p.ApprovalReason)
+		})
+	}
+}
+
+// undoTo serves a rollback that may leave out its version, whose plan goes from the first state to the second. ACTOR and ORIGIN in them are who asks and from where.
+func (h *harness) undoTo(before, after *string) {
+	h.hub.respecify("label", func(s *pluginsdk.ToolSpec) {
+		s.Name, s.Title, s.Inverse = "rollout_undo", "Roll back a Deployment", "rollout_undo"
+	})
+	h.hub.policy("label", func(s *pluginserve.ToolSummary) { s.Name = "rollout_undo" })
+	h.hub.plan = func(p *pluginsdk.ToolPlan) {
+		req := h.hub.plans[len(h.hub.plans)-1].Request
+		fill := strings.NewReplacer("ACTOR", req.Identity, "ORIGIN", req.Origin)
+		p.Before, p.After = json.RawMessage(fill.Replace(*before)), json.RawMessage(fill.Replace(*after))
+	}
+}
+
+// The Kubernetes plugin's plan holds what differs, so what a rollback takes away is in the state before and nowhere in the one after. Taking back a restart is approved, and the next rollback would take away that no container runs as root.
+func TestUsefulWhatARollbackTakesAwayIsPartOfItsEnd(t *testing.T) {
+	const restarted = `{"template":{"annotations":{"restartedAt":"2026-12-01"}}}`
+	for name, tc := range map[string]struct{ before, want string }{
+		"control: the same is taken away": {restarted, StatusSucceeded},
+		"another field is taken away":     {`{"template":{"securityContext":{"runAsNonRoot":true}}}`, StatusPending},
+		"more is taken away":              {`{"template":{"annotations":{"restartedAt":"2026-12-01"},"nodeSelector":{"zone":"eu"}}}`, StatusPending},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			before, after := restarted, `{"metadata":{"marmot.io/actor":"ACTOR","marmot.io/origin":"ORIGIN"}}`
+			h.undoTo(&before, &after)
+			h.exactly(readBefore(h.request("bob", "rollout_undo")))
+			before = tc.before
+			h.clock = h.clock.Add(24 * time.Hour)
+			assert.Equal(t, tc.want, h.propose(readBefore(h.request("bob", "rollout_undo"))).Status)
+		})
+	}
+}
+
+// Leaving out who asked hides no other difference between two ends.
+func TestUsefulLeavingOutWhoAskedHidesNoOtherChange(t *testing.T) {
+	const approved = `{"image":"app:v1","by":"ACTOR","from":"ORIGIN","owners":["ACTOR"],"note":"for ACTOR"}`
+	for name, tc := range map[string]struct{ after, want string }{
+		"control: the same":                {approved, StatusSucceeded},
+		"control: who asked is not noted":  {`{"image":"app:v1","owners":["ACTOR"],"note":"for ACTOR"}`, StatusSucceeded},
+		"another image":                    {`{"image":"app:v2","by":"ACTOR","from":"ORIGIN","owners":["ACTOR"],"note":"for ACTOR"}`, StatusPending},
+		"somebody else than who asked":     {`{"image":"app:v1","by":"user:mallory","from":"ORIGIN","owners":["ACTOR"],"note":"for ACTOR"}`, StatusPending},
+		"who asked where the image was":    {`{"image":"ACTOR","by":"ACTOR","from":"ORIGIN","owners":["ACTOR"],"note":"for ACTOR"}`, StatusPending},
+		"who asked is no longer in a list": {`{"image":"app:v1","by":"ACTOR","from":"ORIGIN","owners":[],"note":"for ACTOR"}`, StatusPending},
+		"who asked is not in a text":       {`{"image":"app:v1","by":"ACTOR","from":"ORIGIN","owners":["ACTOR"],"note":"for "}`, StatusPending},
+		"who asked with a space after":     {`{"image":"app:v1","by":"ACTOR ","from":"ORIGIN","owners":["ACTOR"],"note":"for ACTOR"}`, StatusPending},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			before, after := `{"image":"app:v3"}`, approved
+			h.undoTo(&before, &after)
+			h.exactly(readBefore(h.request("bob", "rollout_undo")))
+			after = tc.after
+			h.clock = h.clock.Add(24 * time.Hour)
+			assert.Equal(t, tc.want, h.propose(readBefore(h.request("bob", "rollout_undo"))).Status)
 		})
 	}
 }
