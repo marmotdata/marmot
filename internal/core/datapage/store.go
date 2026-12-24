@@ -80,7 +80,7 @@ type Summary struct {
 	DeletedOn *time.Time `json:"deleted_on,omitempty"`
 	// MadeFrom is the chat message that asked the question it answers.
 	MadeFrom *int64 `json:"made_from,omitempty"`
-} // @name PageSummary
+} // @name DataPageSummary
 
 // create keeps a new page with its first version, or returns the id of the one the owner already made from the same answer.
 func (s *store) create(ctx context.Context, id, ownerID string, madeFrom int64, v versionRow, t takeRow) (string, error) {

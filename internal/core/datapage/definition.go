@@ -107,7 +107,7 @@ type Edit struct {
 	Version int        `json:"version"`
 	Title   string     `json:"title"`
 	Parts   []PartEdit `json:"parts"`
-} // @name PageEdit
+} // @name DataPageEdit
 
 // PartEdit is one part of an edited page: one the page has, or new words.
 type PartEdit struct {
@@ -115,7 +115,7 @@ type PartEdit struct {
 	Part *int `json:"part,omitempty"`
 	// Text is the words, for new ones or to change those of a part. A result takes none.
 	Text *string `json:"text,omitempty"`
-} // @name PagePartEdit
+} // @name DataPagePartEdit
 
 // apply is the title and parts of a page after an edit. unheld gives the figures in a text that the page's results do not hold, and takenAt is when they were read.
 func (e Edit) apply(parts []Part, takenAt time.Time, unheld func(text string) []string) (string, []Part, error) {

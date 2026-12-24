@@ -45,6 +45,7 @@ import (
 	modelsAPI "github.com/marmotdata/marmot/internal/api/v1/models"
 	notificationsAPI "github.com/marmotdata/marmot/internal/api/v1/notifications"
 	oauthconnectAPI "github.com/marmotdata/marmot/internal/api/v1/oauthconnect"
+	pagesAPI "github.com/marmotdata/marmot/internal/api/v1/pages"
 	pipelinetoolsAPI "github.com/marmotdata/marmot/internal/api/v1/pipelinetools"
 	"github.com/marmotdata/marmot/internal/api/v1/plugins"
 	serveAPI "github.com/marmotdata/marmot/internal/api/v1/pluginserve"
@@ -70,6 +71,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	authService "github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/datapage"
 	dataproductService "github.com/marmotdata/marmot/internal/core/dataproduct"
 	queryService "github.com/marmotdata/marmot/internal/core/dataquery"
 	docsService "github.com/marmotdata/marmot/internal/core/docs"
@@ -880,6 +882,16 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		server.pluginInstances = pluginInstances
 		server.handlers = append(server.handlers, queryAPI.NewHandler(querySvc, userSvc, authSvc, config))
 		server.handlers = append(server.handlers, queryAPI.NewWorkspaceHandler(querySvc, queryService.NewSavedQueryStore(db), queryService.NewPostgresRepository(db), userSvc, authSvc, config))
+	}
+	if querySvc != nil {
+		pages, err := datapage.New(datapage.Deps{
+			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{},
+			Classifier: sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))),
+		})
+		if err != nil {
+			log.Fatal().Err(err).Msg("Failed to set up pages")
+		}
+		server.handlers = append(server.handlers, pagesAPI.NewHandler(pages, server.assistant, userSvc, authSvc, config))
 	}
 	if serveHub != nil {
 		server.serveHub = serveHub

@@ -1,0 +1,201 @@
+// Package pages serves the pages people make from what Ask Marmot answered. Looking at one never runs a query: only making and refreshing do.
+package pages
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/rs/zerolog/log"
+
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
+	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/datapage"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/pkg/config"
+)
+
+const maxBody = 1 << 20
+
+// Answers gives an answer of a person's chat to make a page from. assistant.Service is one.
+type Answers interface {
+	PageAnswer(ctx context.Context, userID, conversationID string, messageID int64) (*assistant.PageAnswer, error)
+}
+
+// Handler serves pages to the person who made them.
+type Handler struct {
+	service     *datapage.Service
+	answers     Answers
+	userService user.Service
+	authService auth.Service
+	config      *config.Config
+}
+
+// NewHandler returns a Handler.
+func NewHandler(service *datapage.Service, answers Answers, userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
+	return &Handler{service: service, answers: answers, userService: userService, authService: authService, config: cfg}
+}
+
+type mw = func(http.HandlerFunc) http.HandlerFunc
+
+// Routes returns the routes of pages. Each takes the person's own sign-in: a page belongs to a person, and no assistant, API key or connected app makes, changes or refreshes one.
+func (h *Handler) Routes() []common.Route {
+	withAuth := common.WithAuth(h.userService, h.authService, h.config)
+	view := []mw{withAuth, common.RequirePermission(h.userService, "pages", "view"), h.inPerson}
+	manage := []mw{withAuth, common.RequirePermission(h.userService, "pages", "manage"), h.inPerson}
+	return []common.Route{
+		{Path: "/api/v1/pages", Method: http.MethodGet, Handler: h.list, Middleware: view},
+		{Path: "/api/v1/pages", Method: http.MethodPost, Handler: h.make, Middleware: manage},
+		{Path: "/api/v1/pages/{id}", Method: http.MethodGet, Handler: h.get, Middleware: view},
+		{Path: "/api/v1/pages/{id}", Method: http.MethodPut, Handler: h.edit, Middleware: manage},
+		{Path: "/api/v1/pages/{id}", Method: http.MethodDelete, Handler: h.remove, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/refresh", Method: http.MethodPost, Handler: h.refresh, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/undo", Method: http.MethodPost, Handler: h.undo, Middleware: manage},
+	}
+}
+
+// inPerson admits only the person's own sign-in to Marmot, which the anonymous user of an open instance does not have.
+func (h *Handler) inPerson(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cred, ok := common.CredentialFromContext(r.Context())
+		if !ok || cred.Type != auth.CredentialSession || common.CreatedBy(r.Context()) == nil || person(r).Type() != auth.PrincipalTypeUser ||
+			origin.IsAssistant(r.Context()) || apiauth.IssuedToApp(r, h.authService) {
+			respond(w, http.StatusForbidden, "own_sign_in_required", "Pages are only for people signed in to Marmot themselves", "")
+			return
+		}
+		next(w, r)
+	}
+}
+
+// person is who asks. Every route is behind common.WithAuth, which sets it.
+func person(r *http.Request) auth.Principal {
+	p, _ := common.PrincipalFromContext(r.Context())
+	return p
+}
+
+// Page is a page as its owner sees it.
+type Page struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Version is sent back with a change, which is refused when the page has changed since.
+	Version int `json:"version"`
+	// TakenAt is when its figures were read.
+	TakenAt time.Time `json:"taken_at"`
+	// CanUndo is whether its last change can be taken back.
+	CanUndo bool   `json:"can_undo"`
+	Parts   []Part `json:"parts"`
+} // @name DataPage
+
+// Part is one block of a page: words or a result.
+type Part struct {
+	Kind string `json:"kind" enums:"words,result"`
+	// Text is the words, in Markdown.
+	Text string `json:"text,omitempty"`
+	// WrittenFor is when the figures the words were written for were read, when the page's are others.
+	WrittenFor *time.Time `json:"written_for,omitempty"`
+	// Stale are figures in the words that the page's results no longer hold. Words with any are not shown until they are edited.
+	Stale []string `json:"stale,omitempty"`
+	// Result is a query with every row the page holds, and how it is drawn.
+	Result *assistant.QueryCard `json:"result,omitempty"`
+} // @name DataPagePart
+
+// List is the person's pages.
+type List struct {
+	// Pages are those opened last first, and archived ones at the end.
+	Pages []datapage.Summary `json:"pages"`
+	// Available is false on a server without an encryption key, which keeps no pages.
+	Available bool `json:"available"`
+} // @name DataPageList
+
+// MakeRequest names the answer to make a page from.
+type MakeRequest struct {
+	ConversationID string `json:"conversation_id"`
+	// MessageID is any message of the answer.
+	MessageID int64 `json:"message_id"`
+} // @name DataPageMakeRequest
+
+// Made is the page an answer has.
+type Made struct {
+	ID string `json:"id"`
+} // @name DataPageMade
+
+// ChangeRequest names the page as the person sees it.
+type ChangeRequest struct {
+	Version int `json:"version"`
+} // @name DataPageChangeRequest
+
+// ErrorResponse is a refusal the page acts on by its code.
+type ErrorResponse struct {
+	Error string `json:"error"`
+	// Code is own_sign_in_required, no_key, not_found, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	Code string `json:"code"`
+	// Source is the data source that could not be read.
+	Source string `json:"source,omitempty"`
+} // @name DataPageError
+
+func respond(w http.ResponseWriter, status int, code, message, source string) {
+	common.RespondJSON(w, status, ErrorResponse{Error: message, Code: code, Source: source})
+}
+
+// fail answers with what went wrong in plain words. What a source said of a failed query stays in the query log.
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	source := ""
+	var failed *datapage.QueryError
+	if errors.As(err, &failed) {
+		source = failed.Source
+		log.Info().Err(err).Str("path", r.URL.Path).Msg("A page's query did not run")
+	}
+	is := func(targets ...error) bool {
+		for _, t := range targets {
+			if errors.Is(err, t) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case is(datapage.ErrNoKey):
+		respond(w, http.StatusConflict, "no_key", "Pages need an encryption key, which an administrator sets as server.encryption_key", "")
+	case is(datapage.ErrNotFound, assistant.ErrNotFound):
+		respond(w, http.StatusNotFound, "not_found", "There is no such page", "")
+	case is(datapage.ErrUnreadable):
+		log.Error().Err(err).Str("path", r.URL.Path).Msg("A page cannot be read")
+		respond(w, http.StatusConflict, "unreadable", "This page was kept with an encryption key the server no longer has", "")
+	case is(datapage.ErrInvalid):
+		respond(w, http.StatusBadRequest, "invalid", common.Sentence(err.Error()), "")
+	case is(datapage.ErrChanged):
+		respond(w, http.StatusConflict, "changed", "The page changed since it was opened. Load it again", "")
+	case is(datapage.ErrBusy):
+		respond(w, http.StatusConflict, "busy", "The page is being refreshed already", "")
+	case is(datapage.ErrNothingToUndo):
+		respond(w, http.StatusConflict, "nothing_to_undo", "There is nothing to undo", "")
+	case is(datapage.ErrTooOften):
+		respond(w, http.StatusTooManyRequests, "too_often", "Pages can be refreshed 10 times an hour. Try again in a few minutes", "")
+	case is(datapage.ErrTooManyPages):
+		respond(w, http.StatusConflict, "too_many", "You have 50 pages, which is the most one person can keep. Delete one first", "")
+	case is(datapage.ErrTooMuchStored):
+		respond(w, http.StatusConflict, "too_much", "Your pages hold as much data as one person can keep. Delete one first", "")
+	case is(datapage.ErrInstanceFull):
+		respond(w, http.StatusConflict, "full", "There is no room for more pages on this server", "")
+	case is(datapage.ErrTooBig):
+		respond(w, http.StatusConflict, "row_too_big", "One row of the result is too large for a page", "")
+	case is(assistant.ErrNoResults):
+		respond(w, http.StatusConflict, "no_results", "This answer has no figures or rows to make a page from", "")
+	case is(assistant.ErrStatementCut):
+		respond(w, http.StatusConflict, "query_too_long", "One of the queries behind this answer is too long to run again", "")
+	case is(dataquery.ErrDenied):
+		respond(w, http.StatusForbidden, "not_allowed", "You may no longer read "+source, source)
+	case is(dataquery.ErrSourceNotFound):
+		respond(w, http.StatusConflict, "source_gone", source+" is no longer connected to Marmot", source)
+	case failed != nil:
+		respond(w, http.StatusBadGateway, "source_failed", source+" did not answer. Try again in a while", source)
+	default:
+		log.Error().Err(err).Str("path", r.URL.Path).Msg("A request for a page failed")
+		respond(w, http.StatusInternalServerError, "failed", "Something went wrong with the page", "")
+	}
+}

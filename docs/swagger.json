@@ -12011,6 +12011,463 @@
                 }
             }
         },
+        "/api/v1/pages": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The pages the signed-in person made. One that nobody opened for 90 days is archived, and deleted 30 days later unless it is opened.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "List your pages",
+                "operationId": "listPages",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Make a page from an answer",
+                "operationId": "makePage",
+                "parameters": [
+                    {
+                        "description": "The answer",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageMakeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageMade"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pages/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A page with the stored results it shows. No query runs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Get one of your pages",
+                "operationId": "getPage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPage"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes a page's title, its words and the order of its parts, and takes off the parts it does not name. Results cannot be changed. No query runs.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Edit one of your pages",
+                "operationId": "editPage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The page as it shall be",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageEdit"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes a page with everything it kept. It cannot be brought back.",
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Delete one of your pages",
+                "operationId": "deletePage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pages/{id}/refresh": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Refresh one of your pages",
+                "operationId": "refreshPage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The page as it was seen",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageChangeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pages/{id}/undo": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes back the last edit or refresh, with the figures the page had before it. It can be called again to go further back, while can_undo is true. No query runs.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Undo the last change to one of your pages",
+                "operationId": "undoPage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The page as it was seen",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageChangeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/permissions": {
             "get": {
                 "security": [
@@ -24918,6 +25375,62 @@
                 }
             }
         },
+        "AssistantChart": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "line",
+                        "bar",
+                        "stacked",
+                        "multiples",
+                        "heatmap"
+                    ]
+                },
+                "other": {
+                    "description": "Other is the smallest bars of a long ranking, folded into one, or the smallest series of small multiples, folded into one panel whose rows name no series",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssistantChartOther"
+                        }
+                    ]
+                },
+                "partial": {
+                    "description": "Partial is the period left off the end of a line because it is not over yet, such as today",
+                    "type": "string"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "series": {
+                    "type": "string"
+                },
+                "x": {
+                    "type": "string"
+                },
+                "y": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantChartOther": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
         "AssistantClearResult": {
             "type": "object",
             "properties": {
@@ -25075,6 +25588,73 @@
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "AssistantQueryCard": {
+            "type": "object",
+            "properties": {
+                "basis": {
+                    "description": "Basis is what the query covers, in a sentence or two read from its statement, such as \"Covers only rows where status is returned.\", or empty when that is not certain (querybasis.go).",
+                    "type": "string"
+                },
+                "chart": {
+                    "description": "Chart is how the card draws every row the query returned, or nil when it shows them only as a table (chart.go).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssistantChart"
+                        }
+                    ]
+                },
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "format": {
+                    "description": "Format and Unit are how the model asked for a single value to be shown, such as currency in USD. They only change how the card looks, and are empty when the model gave none or gave one outside cardFormats.",
+                    "type": "string",
+                    "enum": [
+                        "currency",
+                        "percent",
+                        "count",
+                        "number",
+                        "duration",
+                        "date"
+                    ]
+                },
+                "row_count": {
+                    "type": "integer"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "source": {
+                    "type": "string"
+                },
+                "statement": {
+                    "type": "string"
+                },
+                "superseded": {
+                    "description": "Superseded is an earlier query of the turn that the answer does not rest on, which the panel folds to one line without its chart (shownCards).",
+                    "type": "boolean"
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "unit": {
+                    "type": "string"
+                },
+                "withheld": {
+                    "description": "Withheld is set when the result was shown to the person but not sent to the model, which may not have it.",
+                    "type": "boolean"
                 }
             }
         },
@@ -27289,6 +27869,187 @@
                     "type": "string"
                 },
                 "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "DataPage": {
+            "type": "object",
+            "properties": {
+                "can_undo": {
+                    "description": "CanUndo is whether its last change can be taken back.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "parts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DataPagePart"
+                    }
+                },
+                "taken_at": {
+                    "description": "TakenAt is when its figures were read.",
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is sent back with a change, which is refused when the page has changed since.",
+                    "type": "integer"
+                }
+            }
+        },
+        "DataPageChangeRequest": {
+            "type": "object",
+            "properties": {
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "DataPageEdit": {
+            "type": "object",
+            "properties": {
+                "parts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DataPagePartEdit"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is the one they were looking at.",
+                    "type": "integer"
+                }
+            }
+        },
+        "DataPageError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is own_sign_in_required, no_key, not_found, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source is the data source that could not be read.",
+                    "type": "string"
+                }
+            }
+        },
+        "DataPageList": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available is false on a server without an encryption key, which keeps no pages.",
+                    "type": "boolean"
+                },
+                "pages": {
+                    "description": "Pages are those opened last first, and archived ones at the end.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DataPageSummary"
+                    }
+                }
+            }
+        },
+        "DataPageMade": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "DataPageMakeRequest": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string"
+                },
+                "message_id": {
+                    "description": "MessageID is any message of the answer.",
+                    "type": "integer"
+                }
+            }
+        },
+        "DataPagePart": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "words",
+                        "result"
+                    ]
+                },
+                "result": {
+                    "description": "Result is a query with every row the page holds, and how it is drawn.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssistantQueryCard"
+                        }
+                    ]
+                },
+                "stale": {
+                    "description": "Stale are figures in the words that the page's results no longer hold. Words with any are not shown until they are edited.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "text": {
+                    "description": "Text is the words, in Markdown.",
+                    "type": "string"
+                },
+                "written_for": {
+                    "description": "WrittenFor is when the figures the words were written for were read, when the page's are others.",
+                    "type": "string"
+                }
+            }
+        },
+        "DataPagePartEdit": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "description": "Part is the part's place on the page they were looking at, from 0. Left out for new words.",
+                    "type": "integer"
+                },
+                "text": {
+                    "description": "Text is the words, for new ones or to change those of a part. A result takes none.",
+                    "type": "string"
+                }
+            }
+        },
+        "DataPageSummary": {
+            "type": "object",
+            "properties": {
+                "deleted_on": {
+                    "description": "DeletedOn is when an archived page is deleted unless it is opened, and absent for one in use.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_viewed_at": {
+                    "type": "string"
+                },
+                "made_from": {
+                    "description": "MadeFrom is the chat message that asked the question it answers.",
+                    "type": "integer"
+                },
+                "taken_at": {
+                    "description": "TakenAt is when the figures on it were read.",
+                    "type": "string"
+                },
+                "title": {
                     "type": "string"
                 }
             }

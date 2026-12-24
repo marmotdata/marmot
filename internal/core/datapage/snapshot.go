@@ -121,6 +121,9 @@ func New(deps Deps) (*Service, error) {
 	}, nil
 }
 
+// Available reports whether pages can be kept, which takes an encryption key.
+func (s *Service) Available() bool { return s.seal != nil }
+
 // Make runs a draft's queries as its owner and keeps the page they give, or returns the id of the one already made from the same answer. When any query does not run there is no page.
 func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (string, error) {
 	if s.seal == nil {

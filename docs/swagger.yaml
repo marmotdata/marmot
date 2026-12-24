@@ -756,6 +756,46 @@ definitions:
           so they can be shown in place of the request.
         type: boolean
     type: object
+  AssistantChart:
+    properties:
+      kind:
+        enum:
+        - line
+        - bar
+        - stacked
+        - multiples
+        - heatmap
+        type: string
+      other:
+        allOf:
+        - $ref: '#/definitions/AssistantChartOther'
+        description: Other is the smallest bars of a long ranking, folded into one,
+          or the smallest series of small multiples, folded into one panel whose rows
+          name no series
+      partial:
+        description: Partial is the period left off the end of a line because it is
+          not over yet, such as today
+        type: string
+      rows:
+        items:
+          items:
+            type: string
+          type: array
+        type: array
+      series:
+        type: string
+      x:
+        type: string
+      "y":
+        type: string
+    type: object
+  AssistantChartOther:
+    properties:
+      count:
+        type: integer
+      value:
+        type: string
+    type: object
   AssistantClearResult:
     properties:
       deleted:
@@ -872,6 +912,59 @@ definitions:
         type: string
       title:
         type: string
+    type: object
+  AssistantQueryCard:
+    properties:
+      basis:
+        description: Basis is what the query covers, in a sentence or two read from
+          its statement, such as "Covers only rows where status is returned.", or
+          empty when that is not certain (querybasis.go).
+        type: string
+      chart:
+        allOf:
+        - $ref: '#/definitions/AssistantChart'
+        description: Chart is how the card draws every row the query returned, or
+          nil when it shows them only as a table (chart.go).
+      columns:
+        items:
+          type: string
+        type: array
+      format:
+        description: Format and Unit are how the model asked for a single value to
+          be shown, such as currency in USD. They only change how the card looks,
+          and are empty when the model gave none or gave one outside cardFormats.
+        enum:
+        - currency
+        - percent
+        - count
+        - number
+        - duration
+        - date
+        type: string
+      row_count:
+        type: integer
+      rows:
+        items:
+          items:
+            type: string
+          type: array
+        type: array
+      source:
+        type: string
+      statement:
+        type: string
+      superseded:
+        description: Superseded is an earlier query of the turn that the answer does
+          not rest on, which the panel folds to one line without its chart (shownCards).
+        type: boolean
+      truncated:
+        type: boolean
+      unit:
+        type: string
+      withheld:
+        description: Withheld is set when the result was shown to the person but not
+          sent to the model, which may not have it.
+        type: boolean
     type: object
   AssistantRenameRequest:
     properties:
@@ -2432,6 +2525,139 @@ definitions:
       updated_at:
         type: string
       username:
+        type: string
+    type: object
+  DataPage:
+    properties:
+      can_undo:
+        description: CanUndo is whether its last change can be taken back.
+        type: boolean
+      id:
+        type: string
+      parts:
+        items:
+          $ref: '#/definitions/DataPagePart'
+        type: array
+      taken_at:
+        description: TakenAt is when its figures were read.
+        type: string
+      title:
+        type: string
+      version:
+        description: Version is sent back with a change, which is refused when the
+          page has changed since.
+        type: integer
+    type: object
+  DataPageChangeRequest:
+    properties:
+      version:
+        type: integer
+    type: object
+  DataPageEdit:
+    properties:
+      parts:
+        items:
+          $ref: '#/definitions/DataPagePartEdit'
+        type: array
+      title:
+        type: string
+      version:
+        description: Version is the one they were looking at.
+        type: integer
+    type: object
+  DataPageError:
+    properties:
+      code:
+        description: Code is own_sign_in_required, no_key, not_found, unreadable,
+          invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much,
+          full, row_too_big, no_results, query_too_long, not_allowed, source_gone
+          or source_failed.
+        type: string
+      error:
+        type: string
+      source:
+        description: Source is the data source that could not be read.
+        type: string
+    type: object
+  DataPageList:
+    properties:
+      available:
+        description: Available is false on a server without an encryption key, which
+          keeps no pages.
+        type: boolean
+      pages:
+        description: Pages are those opened last first, and archived ones at the end.
+        items:
+          $ref: '#/definitions/DataPageSummary'
+        type: array
+    type: object
+  DataPageMade:
+    properties:
+      id:
+        type: string
+    type: object
+  DataPageMakeRequest:
+    properties:
+      conversation_id:
+        type: string
+      message_id:
+        description: MessageID is any message of the answer.
+        type: integer
+    type: object
+  DataPagePart:
+    properties:
+      kind:
+        enum:
+        - words
+        - result
+        type: string
+      result:
+        allOf:
+        - $ref: '#/definitions/AssistantQueryCard'
+        description: Result is a query with every row the page holds, and how it is
+          drawn.
+      stale:
+        description: Stale are figures in the words that the page's results no longer
+          hold. Words with any are not shown until they are edited.
+        items:
+          type: string
+        type: array
+      text:
+        description: Text is the words, in Markdown.
+        type: string
+      written_for:
+        description: WrittenFor is when the figures the words were written for were
+          read, when the page's are others.
+        type: string
+    type: object
+  DataPagePartEdit:
+    properties:
+      part:
+        description: Part is the part's place on the page they were looking at, from
+          0. Left out for new words.
+        type: integer
+      text:
+        description: Text is the words, for new ones or to change those of a part.
+          A result takes none.
+        type: string
+    type: object
+  DataPageSummary:
+    properties:
+      deleted_on:
+        description: DeletedOn is when an archived page is deleted unless it is opened,
+          and absent for one in use.
+        type: string
+      id:
+        type: string
+      last_viewed_at:
+        type: string
+      made_from:
+        description: MadeFrom is the chat message that asked the question it answers.
+        type: integer
+      taken_at:
+        description: TakenAt is when the figures on it were read.
+        type: string
+      title:
         type: string
     type: object
   DataProduct:
@@ -19068,6 +19294,312 @@ paths:
       summary: Search owners
       tags:
       - owners
+  /api/v1/pages:
+    get:
+      description: The pages the signed-in person made. One that nobody opened for
+        90 days is archived, and deleted 30 days later unless it is opened.
+      operationId: listPages
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageList'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: List your pages
+      tags:
+      - pages
+    post:
+      consumes:
+      - application/json
+      description: Runs the queries behind an answer of Ask Marmot once more, as the
+        signed-in person, and keeps what they return as a page. An answer that has
+        a page already answers with that one and runs nothing. When a query does not
+        run, no page is made.
+      operationId: makePage
+      parameters:
+      - description: The answer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageMakeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageMade'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Make a page from an answer
+      tags:
+      - pages
+  /api/v1/pages/{id}:
+    delete:
+      description: Deletes a page with everything it kept. It cannot be brought back.
+      operationId: deletePage
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Delete one of your pages
+      tags:
+      - pages
+    get:
+      description: A page with the stored results it shows. No query runs.
+      operationId: getPage
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPage'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Get one of your pages
+      tags:
+      - pages
+    put:
+      consumes:
+      - application/json
+      description: Changes a page's title, its words and the order of its parts, and
+        takes off the parts it does not name. Results cannot be changed. No query
+        runs.
+      operationId: editPage
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The page as it shall be
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageEdit'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Edit one of your pages
+      tags:
+      - pages
+  /api/v1/pages/{id}/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Runs the page's queries once more, as the signed-in person. When
+        one does not run, the page stays as it was. Words that give a figure the new
+        results no longer hold are not shown until they are edited.
+      operationId: refreshPage
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The page as it was seen
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageChangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Refresh one of your pages
+      tags:
+      - pages
+  /api/v1/pages/{id}/undo:
+    post:
+      consumes:
+      - application/json
+      description: Takes back the last edit or refresh, with the figures the page
+        had before it. It can be called again to go further back, while can_undo is
+        true. No query runs.
+      operationId: undoPage
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The page as it was seen
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageChangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Undo the last change to one of your pages
+      tags:
+      - pages
   /api/v1/permissions:
     get:
       description: List all defined permissions grouped by resource type
