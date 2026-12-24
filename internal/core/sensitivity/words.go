@@ -179,6 +179,9 @@ type Column struct {
 	Labels []string
 }
 
+// SchemaColumns are the columns an asset's schema lists, by name.
+func SchemaColumns(schema map[string]string) []Column { return schemaColumns(schema) }
+
 // schemaColumns reads the columns from an asset's schema: SQL column lists (column_name, comment), dbt-style lists (name, description, tags), Avro-style records (fields) and JSON Schema properties, each with the fields nested in them. What does not parse is skipped.
 func schemaColumns(schema map[string]string) []Column {
 	var out []Column

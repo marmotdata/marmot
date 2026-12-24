@@ -98,6 +98,12 @@ type ClientService interface {
 	// GetAPIV1QueryAssetStatsContext query stats for one asset.
 	GetAPIV1QueryAssetStatsContext(ctx context.Context, params *GetAPIV1QueryAssetStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QueryAssetStatsOK, error)
 
+	// GetAPIV1QueryFirstQuestions first questions to ask.
+	GetAPIV1QueryFirstQuestions(params *GetAPIV1QueryFirstQuestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QueryFirstQuestionsOK, error)
+
+	// GetAPIV1QueryFirstQuestionsContext first questions to ask.
+	GetAPIV1QueryFirstQuestionsContext(ctx context.Context, params *GetAPIV1QueryFirstQuestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QueryFirstQuestionsOK, error)
+
 	// GetAPIV1QueryHistory list queries.
 	GetAPIV1QueryHistory(params *GetAPIV1QueryHistoryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QueryHistoryOK, error)
 
@@ -419,6 +425,73 @@ func (a *Client) GetAPIV1QueryAssetStatsContext(ctx context.Context, params *Get
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetAPIV1QueryAssetStats: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetAPIV1QueryFirstQuestions firsts questions to ask.
+//
+// Up to three questions about the tables of a source that you may query, in words, for a person to ask, each with its source and the tables it is about. They are made from the catalog alone, and no query is run. The list is empty when no question reads well or when what it would return may be sensitive..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAPIV1QueryFirstQuestionsContext] instead.
+func (a *Client) GetAPIV1QueryFirstQuestions(params *GetAPIV1QueryFirstQuestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QueryFirstQuestionsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAPIV1QueryFirstQuestionsContext(ctx, params, authInfo, opts...)
+}
+
+// GetAPIV1QueryFirstQuestionsContext firsts questions to ask.
+//
+// Up to three questions about the tables of a source that you may query, in words, for a person to ask, each with its source and the tables it is about. They are made from the catalog alone, and no query is run. The list is empty when no question reads well or when what it would return may be sensitive..
+//
+// Do not use the deprecated [GetAPIV1QueryFirstQuestionsParams.Context] with this method: it would be ignored.
+func (a *Client) GetAPIV1QueryFirstQuestionsContext(ctx context.Context, params *GetAPIV1QueryFirstQuestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QueryFirstQuestionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAPIV1QueryFirstQuestionsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "GetAPIV1QueryFirstQuestions",
+		Method:             "GET",
+		PathPattern:        "/api/v1/query/first-questions",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAPIV1QueryFirstQuestionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAPIV1QueryFirstQuestionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAPIV1QueryFirstQuestions: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -16869,6 +16869,48 @@
                 }
             }
         },
+        "/api/v1/query/first-questions": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Up to three questions about the tables of a source that you may query, in words, for a person to ask, each with its source and the tables it is about. They are made from the catalog alone, and no query is run. The list is empty when no question reads well or when what it would return may be sensitive.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "query"
+                ],
+                "summary": "First questions to ask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Source name. Without it, the source with the most to ask",
+                        "name": "source",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/FirstQuestionsResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/query/history": {
             "get": {
                 "security": [
@@ -30505,6 +30547,38 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/FieldAnnotation"
+                    }
+                }
+            }
+        },
+        "FirstQuestion": {
+            "type": "object",
+            "properties": {
+                "ask": {
+                    "type": "string"
+                },
+                "plugin_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source is the queryable source that has the answer, and Tables are the MRNs of what to count and what it is counted by.",
+                    "type": "string"
+                },
+                "tables": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "FirstQuestionsResponse": {
+            "type": "object",
+            "properties": {
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/FirstQuestion"
                     }
                 }
             }

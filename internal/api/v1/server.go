@@ -76,6 +76,7 @@ import (
 	queryService "github.com/marmotdata/marmot/internal/core/dataquery"
 	docsService "github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/enrichment"
+	"github.com/marmotdata/marmot/internal/core/firstquestions"
 	glossaryService "github.com/marmotdata/marmot/internal/core/glossary"
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
@@ -905,10 +906,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	if querySvc != nil {
 		server.pluginInstances = pluginInstances
 		server.handlers = append(server.handlers, queryAPI.NewHandler(querySvc, userSvc, authSvc, config))
-		server.handlers = append(server.handlers, queryAPI.NewWorkspaceHandler(querySvc, queryService.NewSavedQueryStore(db), queryService.NewPostgresRepository(db), userSvc, authSvc, config))
-	}
-	if querySvc != nil {
 		catalog := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
+		first := firstquestions.NewService(querySvc, assetSvc, sensitivity.NewClassifier(catalog))
+		server.handlers = append(server.handlers, queryAPI.NewWorkspaceHandler(querySvc, queryService.NewSavedQueryStore(db), queryService.NewPostgresRepository(db), first, userSvc, authSvc, config))
 		pages, err := datapage.New(datapage.Deps{
 			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{}, Notifier: notificationSvc,
 			Classifier: sensitivity.NewClassifier(catalog), Catalog: pagesAPI.Catalog{Assets: catalog},

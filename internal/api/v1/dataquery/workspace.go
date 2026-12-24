@@ -12,22 +12,25 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/firstquestions"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
-// WorkspaceHandler serves what sits around running queries: each person's saved queries and the per-agent summaries Home lists. It is apart from Handler so the query service interface does not grow for features that only read and write their own tables.
+// WorkspaceHandler serves what sits around running queries: each person's saved queries, the first questions to ask of a source and the per-agent summaries Home lists. It is apart from Handler so the query service interface does not grow for features that only read and write their own tables.
 type WorkspaceHandler struct {
 	*Handler
 	saved *dataquery.SavedQueryStore
 	repo  *dataquery.PostgresRepository
+	first *firstquestions.Service
 }
 
-func NewWorkspaceHandler(queryService dataquery.Service, saved *dataquery.SavedQueryStore, repo *dataquery.PostgresRepository, userService user.Service, authService auth.Service, cfg *config.Config) *WorkspaceHandler {
+func NewWorkspaceHandler(queryService dataquery.Service, saved *dataquery.SavedQueryStore, repo *dataquery.PostgresRepository, first *firstquestions.Service, userService user.Service, authService auth.Service, cfg *config.Config) *WorkspaceHandler {
 	return &WorkspaceHandler{
 		Handler: NewHandler(queryService, userService, authService, cfg),
 		saved:   saved,
 		repo:    repo,
+		first:   first,
 	}
 }
 
@@ -45,6 +48,8 @@ func (h *WorkspaceHandler) Routes() []common.Route {
 		{Path: "/api/v1/query/saved/{id}", Method: http.MethodDelete, Handler: h.deleteSaved, Middleware: mw(withAuth, query)},
 		{Path: "/api/v1/query/saved/{id}/run", Method: http.MethodPost, Handler: h.markSavedRun, Middleware: mw(withAuth, query)},
 
+		{Path: "/api/v1/query/first-questions", Method: http.MethodGet, Handler: h.firstQuestions, Middleware: mw(withAuth, query)},
+
 		{Path: "/api/v1/query/agents", Method: http.MethodGet, Handler: h.agentSummaries, Middleware: mw(withAuth, queryOrLog)},
 	}
 }
@@ -57,6 +62,33 @@ type ListSavedQueriesResponse struct {
 type AgentSummariesResponse struct {
 	Agents []dataquery.AgentSummary `json:"agents"`
 } // @name QueryAgentSummariesResponse
+
+type FirstQuestionsResponse struct {
+	Questions []firstquestions.Question `json:"questions"`
+} // @name FirstQuestionsResponse
+
+// @Summary  First questions to ask
+// @Description Up to three questions about the tables of a source that you may query, in words, for a person to ask, each with its source and the tables it is about. They are made from the catalog alone, and no query is run. The list is empty when no question reads well or when what it would return may be sensitive.
+// @Tags     query
+// @Produce  json
+// @Param    source query string false "Source name. Without it, the source with the most to ask"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success  200 {object} FirstQuestionsResponse
+// @Failure  403 {object} common.ErrorResponse
+// @Router   /api/v1/query/first-questions [get]
+func (h *WorkspaceHandler) firstQuestions(w http.ResponseWriter, r *http.Request) {
+	principal, _ := common.PrincipalFromContext(r.Context())
+	questions, err := h.first.For(r.Context(), principal, r.URL.Query().Get("source"))
+	if err != nil {
+		respondServiceError(w, err)
+		return
+	}
+	if questions == nil {
+		questions = []firstquestions.Question{}
+	}
+	common.RespondJSON(w, http.StatusOK, FirstQuestionsResponse{Questions: questions})
+}
 
 // owner returns the user a saved query belongs to. Saved queries are personal, so callers without a users row (service accounts, anonymous and operator access) cannot keep them.
 func owner(w http.ResponseWriter, r *http.Request) (string, bool) {
