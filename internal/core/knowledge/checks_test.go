@@ -1,8 +1,10 @@
 package knowledge
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,8 +57,8 @@ func TestAChecksStateFollowsTheCatalog(t *testing.T) {
 
 			exec(t, db, `UPDATE assets a SET type = k.type, providers = k.providers, tags = k.tags, metadata = k.metadata, is_stub = k.is_stub FROM kept k WHERE k.id = a.id`)
 			exec(t, db, `DROP TABLE kept`)
-			require.NoError(t, svc.RemoveCheck(ctx, "f1", c.ID))
-			assert.ErrorIs(t, svc.RemoveCheck(ctx, "f1", c.ID), ErrNoCheck)
+			require.NoError(t, svc.RemoveCheck(ctx, "f1", c.ID, key))
+			assert.ErrorIs(t, svc.RemoveCheck(ctx, "f1", c.ID, key), ErrNoCheck)
 		})
 	}
 }
@@ -109,12 +111,92 @@ func TestAddingACheckRefusesWhatCannotBeChecked(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNotFound)
 	_, err = svc.AddCheck(origin.WithAssistant(ctx), "f1", good, person)
 	assert.ErrorIs(t, err, ErrNeedsPerson)
-	assert.ErrorIs(t, svc.RemoveCheck(origin.WithAssistant(ctx), "f1", "x"), ErrNeedsPerson)
-	assert.ErrorIs(t, svc.RemoveCheck(ctx, "f1", "x"), ErrNoCheck)
+	assert.ErrorIs(t, svc.RemoveCheck(origin.WithAssistant(ctx), "f1", "x", key), ErrNeedsPerson)
+	assert.ErrorIs(t, svc.RemoveCheck(ctx, "f1", "x", key), ErrNoCheck)
 	for range maxChecks {
 		_, err := svc.AddCheck(ctx, "f1", good, key)
 		require.NoError(t, err)
 	}
 	_, err = svc.AddCheck(ctx, "f1", good, key)
 	assert.ErrorIs(t, err, ErrInvalid)
+}
+
+func TestARemovedCheckLeavesALineAndNothingElse(t *testing.T) {
+	svc, ctx, db := seed(t)
+	suggest(t, svc, db, "f1", "total is in pence")
+	_, err := svc.Transition(ctx, "f1", TransitionInput{To: "active", Note: "sure"}, person)
+	require.NoError(t, err)
+	c, err := svc.AddCheck(ctx, "f1", NewCheck{Statement: "Something is tagged gone", Condition: "matches_some", SelectorType: "tag", SelectorValue: "gone"}, key)
+	require.NoError(t, err)
+	require.NoError(t, svc.RemoveCheck(ctx, "f1", c.ID, Actor{Name: "Bob", Subject: "user:bob", Person: true}))
+	assert.Equal(t, `Removed the check "Something is tagged gone", which was false. by user:bob`,
+		text(t, db, `SELECT note || ' by ' || changed_by_subject FROM knowledge_status_events ORDER BY id DESC LIMIT 1`))
+	e, err := svc.Get(ctx, "f1")
+	require.NoError(t, err)
+	assert.Equal(t, "sure", e.LastStatusChange.Note)
+	assert.Equal(t, "Alice", e.Confirmed.By, "whoever removes a check confirms nothing")
+}
+
+type counted struct {
+	Service
+	looks int
+}
+
+func (c *counted) EvaluateChecks(ctx context.Context, id string) error {
+	c.looks++
+	return c.Service.EvaluateChecks(ctx, id)
+}
+
+func TestOneOfManyServersLooksAtTheChecks(t *testing.T) {
+	svc, ctx, db := seed(t)
+	fact(t, svc, db, "f1", "orders holds personal data", LinkInput{TargetID: "t1"})
+	_, err := svc.AddCheck(ctx, "f1", NewCheck{Statement: "x", Condition: "matches_some", SelectorType: "tag", SelectorValue: "pii"}, key)
+	require.NoError(t, err)
+	exec(t, db, `UPDATE knowledge_checks SET last_checked_at = NOW() - INTERVAL '6 minutes'`)
+	c := &counted{Service: svc}
+	for range 3 {
+		require.NoError(t, NewUpkeep(c, db).checks(ctx))
+	}
+	assert.Equal(t, 1, c.looks)
+	assert.WithinDuration(t, time.Now(), *mustCheck(t, svc).LastCheckedAt, time.Minute)
+}
+
+func mustCheck(t *testing.T, svc Service) Check {
+	t.Helper()
+	e, err := svc.Get(t.Context(), "f1")
+	require.NoError(t, err)
+	require.Len(t, e.Checks, 1)
+	return e.Checks[0]
+}
+
+func TestWhatIsHeldBackSaysWhy(t *testing.T) {
+	svc, ctx, db := seed(t)
+	for _, id := range []string{"fine", "flagged", "failing"} {
+		fact(t, svc, db, id, id+" fact", LinkInput{TargetID: "t1"})
+	}
+	addFact(t, db, "draft", "a draft", false)
+	_, err := svc.Save(ctx, "draft", SaveInput{Status: "in_review", Links: &[]LinkInput{{TargetID: "t1"}}}, "Alice")
+	require.NoError(t, err)
+	suggest(t, svc, db, "waits", "total is in pence")
+	require.NoError(t, svc.Flag(ctx, "flagged", "The table changed."))
+	_, err = svc.AddCheck(ctx, "failing", NewCheck{Statement: "Something is tagged gone", Condition: "matches_some", SelectorType: "tag", SelectorValue: "gone"}, key)
+	require.NoError(t, err)
+
+	held, err := svc.Held(ctx, []string{"fine", "flagged", "failing", "draft", "waits", "t1"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"flagged": "The table changed.", "failing": "It rests on something that is no longer so: Something is tagged gone", "waits": "Nobody has confirmed it."}, held)
+
+	list, _, err := svc.List(ctx, ListFilter{Kinds: []string{"fact"}, NotHeld: true, Sort: "name"})
+	require.NoError(t, err)
+	about, err := svc.About(ctx, "t1", AboutFilter{Kinds: []string{"fact"}, NotHeld: true})
+	require.NoError(t, err)
+	var listed, linked []string
+	for _, e := range list {
+		listed = append(listed, e.AssetID)
+	}
+	for _, e := range about.Entries {
+		linked = append(linked, e.AssetID)
+	}
+	assert.Equal(t, []string{"draft", "fine"}, listed)
+	assert.ElementsMatch(t, []string{"draft", "fine"}, linked)
 }

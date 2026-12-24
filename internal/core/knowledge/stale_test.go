@@ -57,16 +57,16 @@ func TestAFactIsFlaggedOnlyForWhatItNames(t *testing.T) {
 		"out of its source":                {text: "Loaded by hand", after: before, stub: true, want: "orders is no longer in its source."},
 	} {
 		t.Run(name, func(t *testing.T) {
-			was, why := look(tc.text, seen{}, target{id: "t1", name: "orders", field: tc.field, schema: before})
+			was, why := look(wordsOf(tc.text), seen{}, target{id: "t1", name: "orders", field: tc.field, schema: before})
 			require.Empty(t, why, "the first look flags nothing")
 			now := target{id: "t1", name: "orders", field: tc.field, schema: tc.after, stub: tc.stub}
 			if tc.rename != "" {
 				now.name = tc.rename
 			}
-			is, why := look(tc.text, was, now)
+			is, why := look(wordsOf(tc.text), was, now)
 			assert.Equal(t, tc.want, why)
 			if tc.want == "" {
-				_, why = look(tc.text, is, target{id: "t1", name: now.name, field: tc.field, schema: columns("other integer")})
+				_, why = look(wordsOf(tc.text), is, target{id: "t1", name: now.name, field: tc.field, schema: columns("other integer")})
 				assert.Equal(t, len(was.Columns) > 0, why != "", "what it names is still watched")
 			}
 		})
@@ -201,8 +201,7 @@ func TestFlagKeepsTheFirstReason(t *testing.T) {
 
 type flagger struct {
 	Service
-	looked  chan string
-	checked chan string
+	looked chan string
 }
 
 func (f *flagger) FlagStale(_ context.Context, id string) (int, error) {
@@ -212,16 +211,11 @@ func (f *flagger) FlagStale(_ context.Context, id string) (int, error) {
 
 func (f *flagger) ExpireUnconfirmed(context.Context, time.Time) (int, error) { return 0, nil }
 
-func (f *flagger) EvaluateChecks(_ context.Context, id string) error {
-	f.checked <- id
-	return nil
-}
-
 func TestUpkeepLooksOnceForManyChanges(t *testing.T) {
 	_, _, db := seed(t)
-	f := &flagger{looked: make(chan string, 100), checked: make(chan string, 1000)}
+	f := &flagger{looked: make(chan string, 100)}
 	u := NewUpkeep(f, db)
-	u.settle, u.checkEvery = 50*time.Millisecond, 50*time.Millisecond
+	u.settle = 50 * time.Millisecond
 	u.Start(t.Context())
 	a := &asset.Asset{ID: "t1"}
 	for range 20 {
@@ -236,13 +230,6 @@ func TestUpkeepLooksOnceForManyChanges(t *testing.T) {
 	}
 	u.AssetDeleted(t.Context(), &asset.Asset{ID: "t3"})
 	assert.Equal(t, "t3", <-f.looked)
-	for len(f.checked) > 0 {
-		<-f.checked
-	}
-	u.AssetUpdated(t.Context(), &asset.Asset{ID: "t4"}, []string{asset.FieldTags})
-	assert.Empty(t, <-f.checked, "a tag may make a check true or false")
-	time.Sleep(3 * u.checkEvery)
-	assert.Empty(t, f.checked, "and then nothing changes")
 	u.Stop()
 	assert.Empty(t, f.looked, "a change of tags is no reason to look")
 	require.NoError(t, u.run(context.Background()))
@@ -264,7 +251,7 @@ func TestAKeyThatReviewsDoesNotHideAChange(t *testing.T) {
 
 func TestAFactThatNoLongerNamesAColumnDoesNotRestOnIt(t *testing.T) {
 	before := columns("order_id integer", "total integer")
-	was, _ := look("order_id is unique", seen{}, target{id: "t1", name: "orders", schema: before})
-	_, why := look("Loaded by hand", was, target{id: "t1", name: "orders", schema: columns("total integer")})
+	was, _ := look(wordsOf("order_id is unique"), seen{}, target{id: "t1", name: "orders", schema: before})
+	_, why := look(wordsOf("Loaded by hand"), was, target{id: "t1", name: "orders", schema: columns("total integer")})
 	assert.Empty(t, why)
 }

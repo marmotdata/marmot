@@ -2,6 +2,8 @@ package notes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -53,7 +55,7 @@ const (
 	DeclinedBefore  Reason = "declined_before"
 	ReplacesNothing Reason = "replaces_nothing"
 	SwitchedOff     Reason = "switched_off"
-	MayNotEdit      Reason = "may_not_edit"
+	NotAPerson      Reason = "not_a_person"
 )
 
 // Refusal is a suggestion that is not made. It never holds what another note says.
@@ -74,16 +76,13 @@ var sentenceEnd = regexp.MustCompile(`[.!?]["')\]]*\s+|[。！？]`)
 
 // Suggest notes a fact for a person to confirm, made of what that person wrote. messages are what they themselves wrote in this conversation, and nothing that anybody else, a tool or Marmot said. Nothing but the person who confirms it reads it until then. An error is a *Refusal when the suggestion is not one to make, which is the usual outcome.
 func (s *Service) Suggest(ctx context.Context, who auth.Principal, in Suggestion, messages []string, from knowledge.Origin) (*knowledge.Entry, error) {
-	// One at a time, so that a call made twice finds what the first one noted
-	s.suggesting.Lock()
-	defer s.suggesting.Unlock()
 	if !s.suggests {
 		return nil, refuse(SwitchedOff, "Marmot does not suggest facts here")
 	}
-	if who == nil || who.Type() != auth.PrincipalTypeUser || !who.HasPermission("assets", "manage") {
-		return nil, refuse(MayNotEdit, "only someone who may edit the catalog can be asked to confirm a fact")
+	if who == nil || who.Type() != auth.PrincipalTypeUser || !who.HasPermission("assets", "view") {
+		return nil, refuse(NotAPerson, "only a person who may read the catalog can be asked about a fact")
 	}
-	in.Statement, in.Question = strings.TrimSpace(llm.Scrub(in.Statement)), strings.TrimSpace(llm.Scrub(in.Question))
+	in.Statement, in.Question = strings.TrimSpace(visible(in.Statement)), strings.TrimSpace(visible(in.Question))
 	switch {
 	case in.Statement == "":
 		return nil, refuse(NotInTheirWords, "the statement is empty")
@@ -105,7 +104,7 @@ func (s *Service) Suggest(ctx context.Context, who auth.Principal, in Suggestion
 		targets[i] = l.TargetID
 	}
 	now := time.Now()
-	noted, err := s.entries.Noted(ctx, targets, now.Add(-declinedFor))
+	noted, err := s.entries.Noted(ctx, targets, now.Add(-declinedFor), who.ID())
 	if err != nil {
 		return nil, err
 	}
@@ -125,9 +124,15 @@ func (s *Service) Suggest(ctx context.Context, who auth.Principal, in Suggestion
 	own := vocabularyOf(messages...)
 	source := sourceOf(in.Statement, messages)
 	said := evidence(source)
-	if words, theirs := notTheirs(in.Statement, own, old, names); len(words) > 0 {
+	words, theirs := notTheirs(in.Statement, own, old, names)
+	signs := slices.DeleteFunc(slices.Clone(words), hasLetter)
+	words = slices.DeleteFunc(words, func(w string) bool { return !hasLetter(w) })
+	switch {
+	case len(words) > 0:
 		return nil, refuse(NotInTheirWords, "the person did not write %s. Use their own words and language: %q", strings.Join(words, ", "), said)
-	} else if theirs == 0 {
+	case len(signs) > 0:
+		return nil, refuse(NotInTheirWords, "it uses the sign %s, which can say something the person did not. Write it as they did: %q", strings.Join(signs, " "), said)
+	case theirs == 0:
 		return nil, refuse(NotInTheirWords, "nothing of it is what the person wrote")
 	}
 	if denies(in.Statement, own, old) != denies(source, own, old) {
@@ -146,6 +151,7 @@ func (s *Service) Suggest(ctx context.Context, who auth.Principal, in Suggestion
 
 	from.SaidBy, from.SaidByName, from.Evidence = who.ID(), who.DisplayName(), said
 	from.Statement = in.Statement
+	from.WordsKey = wordsKey(who.ID(), targets, same)
 	day := now.Format(time.DateOnly)
 	fields := map[string]any{"as_of": day, "sources": []any{map[string]any{"label": from.SaidByName + ", " + now.Format("2 January 2006")}}}
 	if askedInTheirWords(in.Question, own, old, names) {
@@ -158,7 +164,18 @@ func (s *Service) Suggest(ctx context.Context, who auth.Principal, in Suggestion
 	if in.Replaces != "" {
 		create.Supersedes = &in.Replaces
 	}
-	return s.create(ctx, who, create, &suggested{from: from, confirmBy: now.AddDate(0, 0, s.confirmDays)})
+	e, err := s.create(ctx, who, create, &suggested{from: from, confirmBy: now.AddDate(0, 0, s.confirmDays)})
+	if errors.Is(err, knowledge.ErrAlreadyWaits) {
+		return nil, refuse(AlreadyKnown, "this is noted already")
+	}
+	return e, err
+}
+
+// wordsKey is the same for the same words of a person about the same things.
+func wordsKey(personID string, targets []string, words string) string {
+	targets = slices.Sorted(slices.Values(targets))
+	sum := sha256.Sum256([]byte(strings.Join(append([]string{personID, words}, targets...), "\x00")))
+	return hex.EncodeToString(sum[:])
 }
 
 // resolve finds what a suggestion is about, and the names it may use for them.

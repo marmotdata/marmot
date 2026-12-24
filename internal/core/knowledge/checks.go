@@ -58,8 +58,6 @@ const (
 	selectorAsset = "asset"
 
 	maxChecks = 10
-	// recheck is how old a look may be before one that finds the same is recorded again.
-	recheck = "50 minutes"
 )
 
 func (s *service) AddCheck(ctx context.Context, assetID string, in NewCheck, by Actor) (*Check, error) {
@@ -115,14 +113,14 @@ func (s *service) AddCheck(ctx context.Context, assetID string, in NewCheck, by 
 	return s.repo.Check(ctx, assetID, c)
 }
 
-func (s *service) RemoveCheck(ctx context.Context, assetID, checkID string) error {
+func (s *service) RemoveCheck(ctx context.Context, assetID, checkID string, by Actor) error {
 	if origin.IsAssistant(ctx) {
 		return ErrNeedsPerson
 	}
 	if uuid.Validate(checkID) != nil {
 		return ErrNoCheck
 	}
-	return s.repo.RemoveCheck(ctx, assetID, checkID)
+	return s.repo.RemoveCheck(ctx, assetID, checkID, by)
 }
 
 func (s *service) EvaluateChecks(ctx context.Context, entryID string) error {
@@ -141,8 +139,8 @@ func (r *PostgresRepository) AddCheck(ctx context.Context, assetID string, in Ne
 			return invalid("an entry can have at most %d checks", maxChecks)
 		}
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO knowledge_checks (entry_id, statement, condition, selector_type, selector_value, field, value, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text`,
+			INSERT INTO knowledge_checks (entry_id, statement, condition, selector_type, selector_value, field, value, created_by, asset_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $4 = 'asset' THEN $5 END) RETURNING id::text`,
 			assetID, in.Statement, in.Condition, in.SelectorType, in.SelectorValue, in.Field, in.Value, by).Scan(&id); err != nil {
 			return fmt.Errorf("adding a check: %w", err)
 		}
@@ -151,8 +149,13 @@ func (r *PostgresRepository) AddCheck(ctx context.Context, assetID string, in Ne
 	return id, err
 }
 
-func (r *PostgresRepository) RemoveCheck(ctx context.Context, assetID, checkID string) error {
-	tag, err := r.db.Exec(ctx, `DELETE FROM knowledge_checks WHERE entry_id = $1 AND id = $2`, assetID, checkID)
+func (r *PostgresRepository) RemoveCheck(ctx context.Context, assetID, checkID string, by Actor) error {
+	// A line of the history that goes from a status to the same one is no change of it
+	tag, err := r.db.Exec(ctx, `
+		WITH gone AS (DELETE FROM knowledge_checks WHERE entry_id = $1 AND id = $2 RETURNING entry_id, statement, state)
+		INSERT INTO knowledge_status_events (asset_id, from_status, to_status, note, changed_by, changed_by_subject, by_person)
+		SELECT g.entry_id, COALESCE(k.status, ''), COALESCE(k.status, ''), 'Removed the check "' || g.statement || '", which was ' || g.state || '.', $3, $4, $5
+		FROM gone g LEFT JOIN knowledge_entries k ON k.asset_id = g.entry_id`, assetID, checkID, by.Name, by.Subject, by.isPerson(ctx))
 	if err != nil {
 		return fmt.Errorf("removing a check: %w", err)
 	}
@@ -163,7 +166,7 @@ func (r *PostgresRepository) RemoveCheck(ctx context.Context, assetID, checkID s
 }
 
 // checkSQL is a check c as JSON.
-const checkSQL = `json_build_object('id', c.id, 'statement', c.statement, 'condition', c.condition, 'selector_type', c.selector_type, 'selector_value', c.selector_value,
+const checkSQL = `json_build_object('id', c.id, 'statement', c.statement, 'condition', c.condition, 'selector_type', c.selector_type, 'selector_value', COALESCE(c.asset_id, c.selector_value),
 	'field', c.field, 'value', c.value, 'state', c.state, 'found', c.found, 'since', c.since, 'last_checked_at', c.last_checked_at, 'created_by', c.created_by)`
 
 func (r *PostgresRepository) Check(ctx context.Context, assetID, checkID string) (*Check, error) {
@@ -174,25 +177,39 @@ func (r *PostgresRepository) Check(ctx context.Context, assetID, checkID string)
 	return c, nil
 }
 
-// EvaluateChecks looks at the checks of an entry, or at all when entryID is empty. One statement does it, so that two servers at once come to the same.
+// EvaluateChecks looks at the checks of an entry, or at all when entryID is empty. Each kind of selector has a query of its own that its index answers, and each selector is looked for once: two assets are enough, since an entry does not count itself. Locking the checks in order has two looks at once wait for each other.
 func (r *PostgresRepository) EvaluateChecks(ctx context.Context, entryID string) error {
+	// Without a LIMIT, for which Postgres would read the assets from the start in the hope of an early match
+	const two = `(SELECT (array_agg(m.id))[1:2] FROM assets m WHERE NOT m.is_stub AND `
 	if _, err := r.db.Exec(ctx, `
+		WITH r AS MATERIALIZED (SELECT * FROM knowledge_checks WHERE $1 = '' OR entry_id = $1 ORDER BY id FOR UPDATE),
+		s AS MATERIALIZED (SELECT DISTINCT selector_type, selector_value FROM r WHERE selector_type <> 'asset'),
+		m AS MATERIALIZED (
+			SELECT s.*, `+two+`m.tags @> ARRAY[s.selector_value]) AS ids FROM s WHERE s.selector_type = 'tag'
+			UNION ALL
+			SELECT s.*, `+two+`lower(m.type) = s.selector_value) FROM s WHERE s.selector_type = 'type'
+			UNION ALL
+			SELECT s.*, `+two+`m.providers && known.spellings) FROM s JOIN (
+				SELECT lower(spelled) AS p, array_agg(spelled) AS spellings FROM (SELECT DISTINCT unnest(providers) AS spelled FROM assets) x GROUP BY 1
+			) known ON known.p = s.selector_value WHERE s.selector_type = 'provider'
+		),
+		f AS (
+			SELECT r.id, (SELECT COALESCE(a.name, a.mrn) FROM assets a WHERE a.id = ANY(m.ids) AND a.id <> r.entry_id LIMIT 1) AS found
+			FROM r LEFT JOIN m USING (selector_type, selector_value) WHERE r.selector_type <> 'asset'
+			UNION ALL
+			SELECT r.id, CASE WHEN r.condition = 'field_equals' THEN COALESCE(m.metadata->>r.field, m.metadata #>> string_to_array(r.field, '.')) ELSE COALESCE(m.name, m.mrn) END
+			FROM r LEFT JOIN assets m ON m.id = r.asset_id AND NOT m.is_stub AND m.id <> r.entry_id WHERE r.selector_type = 'asset'
+		)
 		UPDATE knowledge_checks c
 		SET state = n.state, found = n.found, last_checked_at = NOW(), since = CASE WHEN c.state = n.state THEN COALESCE(c.since, NOW()) ELSE NOW() END
 		FROM (
-			SELECT r.id, left(COALESCE(m.found, ''), 200) AS found,
-			       CASE r.condition WHEN 'matches_some' THEN CASE WHEN m.found IS NULL THEN 'false' ELSE 'true' END
-			                        WHEN 'matches_none' THEN CASE WHEN m.found IS NULL THEN 'true' ELSE 'false' END
-			                        ELSE CASE WHEN m.found IS NULL THEN 'unknown' WHEN m.found = r.value THEN 'true' ELSE 'false' END END AS state
-			FROM knowledge_checks r
-			LEFT JOIN LATERAL (
-				SELECT CASE WHEN r.condition = 'field_equals' THEN COALESCE(m.metadata->>r.field, m.metadata #>> string_to_array(r.field, '.')) ELSE COALESCE(m.name, m.mrn) END AS found
-				FROM assets m WHERE NOT m.is_stub AND m.id <> r.entry_id AND `+selectorMatchesSQL+`
-				LIMIT 1
-			) m ON TRUE
-			WHERE $1 = '' OR r.entry_id = $1
+			SELECT r.id, left(COALESCE(f.found, ''), 200) AS found,
+			       CASE r.condition WHEN 'matches_some' THEN CASE WHEN f.found IS NULL THEN 'false' ELSE 'true' END
+			                        WHEN 'matches_none' THEN CASE WHEN f.found IS NULL THEN 'true' ELSE 'false' END
+			                        ELSE CASE WHEN f.found IS NULL THEN 'unknown' WHEN f.found = r.value THEN 'true' ELSE 'false' END END AS state
+			FROM r JOIN f ON f.id = r.id
 		) n
-		WHERE n.id = c.id AND (c.state <> n.state OR c.condition = 'field_equals' AND c.found <> n.found OR c.last_checked_at IS NULL OR c.last_checked_at < NOW() - INTERVAL '`+recheck+`')`, entryID); err != nil {
+		WHERE n.id = c.id`, entryID); err != nil {
 		return fmt.Errorf("evaluating checks: %w", err)
 	}
 	return nil

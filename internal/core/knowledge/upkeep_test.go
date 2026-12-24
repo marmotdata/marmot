@@ -26,7 +26,7 @@ func TestASuggestionNobodyConfirmsIsRetired(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 
-	e, err := svc.GetSuggested(ctx, "waits")
+	e, err := svc.GetSuggested(ctx, "waits", person)
 	require.NoError(t, err)
 	assert.Equal(t, "retired", e.Status)
 	assert.Equal(t, "Marmot", e.LastStatusChange.By)
@@ -40,7 +40,7 @@ func TestASuggestionNobodyConfirmsIsRetired(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, n)
 
-	noted, err := svc.Noted(ctx, []string{"t1"}, time.Now().AddDate(0, 0, -90))
+	noted, err := svc.Noted(ctx, []string{"t1"}, time.Now().AddDate(0, 0, -90), "u1")
 	require.NoError(t, err)
 	require.Len(t, noted, 1, "what nobody looked at may be suggested again")
 	assert.Equal(t, "kept", noted[0].AssetID)

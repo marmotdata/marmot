@@ -56,6 +56,7 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/knowledge/entries/{asset_id}", Method: http.MethodPut, Handler: h.saveEntry, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/reviewed", Method: http.MethodPost, Handler: h.markReviewed, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/status", Method: http.MethodPost, Handler: h.changeStatus, Middleware: manage},
+		{Path: "/api/v1/knowledge/entries/{asset_id}/answer", Method: http.MethodPost, Handler: h.answer, Middleware: view},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/checks", Method: http.MethodPost, Handler: h.addCheck, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/checks/{id}", Method: http.MethodDelete, Handler: h.removeCheck, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/links", Method: http.MethodGet, Handler: h.listLinks, Middleware: view},
@@ -77,19 +78,20 @@ func (h *Handler) actor(r *http.Request) knowledge.Actor {
 	if !ok {
 		return knowledge.Actor{}
 	}
-	return knowledge.Actor{Name: p.DisplayName(), Subject: p.AuditSubject(), Person: h.isPerson(r)}
+	return knowledge.Actor{ID: p.ID(), Name: p.DisplayName(), Subject: p.AuditSubject(), Person: h.isPerson(r), MayEdit: p.HasPermission("assets", "manage")}
 }
 
-// asksForSuggested reads the suggested parameter, and answers the request when the caller may not see suggestions.
-func (h *Handler) asksForSuggested(w http.ResponseWriter, r *http.Request) (suggested, refused bool) {
+// asksForSuggested reads the suggested parameter and returns who asks for them, or nil. It answers the request when no person does.
+func (h *Handler) asksForSuggested(w http.ResponseWriter, r *http.Request) (reader *knowledge.Actor, refused bool) {
 	if r.URL.Query().Get("suggested") != "true" {
-		return false, false
+		return nil, false
 	}
 	if !h.isPerson(r) {
 		common.RespondError(w, http.StatusForbidden, "Only a person signed in to Marmot can see what nobody has confirmed yet")
-		return true, true
+		return nil, true
 	}
-	return true, false
+	a := h.actor(r)
+	return &a, false
 }
 
 type KindsResponse struct {
@@ -138,7 +140,7 @@ func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {
 // listEntries lists knowledge entries, most recently changed first.
 //
 // @Summary  List knowledge entries
-// @Description Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested.
+// @Description Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog.
 // @Tags     knowledge
 // @Produce  json
 // @Param    kind       query string false "Comma-separated kind keys, such as policy,decision"
@@ -159,7 +161,7 @@ func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {
 // @ID getKnowledgeEntries
 // @Router   /api/v1/knowledge/entries [get]
 func (h *Handler) listEntries(w http.ResponseWriter, r *http.Request) {
-	suggested, refused := h.asksForSuggested(w, r)
+	reader, refused := h.asksForSuggested(w, r)
 	if refused {
 		return
 	}
@@ -169,7 +171,8 @@ func (h *Handler) listEntries(w http.ResponseWriter, r *http.Request) {
 		Statuses:  splitList(q.Get("status")),
 		Query:     q.Get("q"),
 		ReviewDue: q.Get("review_due") == "true",
-		Suggested: suggested,
+		Suggested: reader != nil,
+		Reader:    reader,
 		Readable:  q.Get("readable") == "true",
 		Sort:      q.Get("sort"),
 		TeamIDs:   splitList(q.Get("team")),
@@ -252,7 +255,7 @@ func (h *Handler) createEntry(w http.ResponseWriter, r *http.Request) {
 // @Tags     knowledge
 // @Produce  json
 // @Param    asset_id  path  string true  "Asset ID of the entry"
-// @Param    suggested query bool   false "Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found"
+// @Param    suggested query bool   false "Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success  200 {object} knowledge.Entry
@@ -261,15 +264,17 @@ func (h *Handler) createEntry(w http.ResponseWriter, r *http.Request) {
 // @ID getKnowledgeEntry
 // @Router   /api/v1/knowledge/entries/{asset_id} [get]
 func (h *Handler) getEntry(w http.ResponseWriter, r *http.Request) {
-	suggested, refused := h.asksForSuggested(w, r)
+	reader, refused := h.asksForSuggested(w, r)
 	if refused {
 		return
 	}
-	get := h.service.Get
-	if suggested {
-		get = h.service.GetSuggested
+	var e *knowledge.Entry
+	var err error
+	if reader != nil {
+		e, err = h.service.GetSuggested(r.Context(), r.PathValue("asset_id"), *reader)
+	} else {
+		e, err = h.service.Get(r.Context(), r.PathValue("asset_id"))
 	}
-	e, err := get(r.Context(), r.PathValue("asset_id"))
 	if errors.Is(err, knowledge.ErrNotFound) {
 		common.RespondError(w, http.StatusNotFound, "No knowledge entry has that asset ID")
 		return
@@ -385,7 +390,46 @@ func (h *Handler) changeStatus(w http.ResponseWriter, r *http.Request) {
 	h.respondEntry(w, r, e, err)
 }
 
-// addCheck adds a check to an entry: something about the catalog that has to be so for the entry to hold. It is looked at at once, soon after an asset changes and every hour, and an entry with one that is false is due for review and not among the readable ones.
+type AnswerRequest struct {
+	// Keep is true to keep the fact and false to turn it down.
+	Keep bool `json:"keep"`
+	// Note says why, for the person's own record and whoever decides.
+	Note string `json:"note,omitempty"`
+} // @name KnowledgeAnswerRequest
+
+// answer keeps or turns down a fact Marmot suggested, for the person whose words it was made of.
+//
+// @Summary  Answer a suggested fact
+// @Description Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found.
+// @Tags     knowledge
+// @Accept   json
+// @Produce  json
+// @Param    asset_id path string        true "Asset ID of the entry"
+// @Param    request  body AnswerRequest true "The answer"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success  200 {object} knowledge.Entry
+// @Failure  400 {object} common.ErrorResponse
+// @Failure  403 {object} common.ErrorResponse
+// @Failure  404 {object} common.ErrorResponse
+// @Failure  409 {object} common.ErrorResponse
+// @ID postKnowledgeEntryAnswer
+// @Router   /api/v1/knowledge/entries/{asset_id}/answer [post]
+func (h *Handler) answer(w http.ResponseWriter, r *http.Request) {
+	var in AnswerRequest
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	e, err := h.service.Answer(r.Context(), r.PathValue("asset_id"), in.Keep, in.Note, h.actor(r))
+	if errors.Is(err, knowledge.ErrStale) {
+		common.RespondError(w, http.StatusConflict, "This was answered already. Reload it to see how.")
+		return
+	}
+	h.respondEntry(w, r, e, err)
+}
+
+// addCheck adds a check to an entry: something about the catalog that has to be so for the entry to hold. It is looked at at once and then every five minutes, and an entry with one that is false is due for review and not among the readable ones.
 //
 // @Summary  Add a check to a knowledge entry
 // @Tags     knowledge
@@ -415,7 +459,7 @@ func (h *Handler) addCheck(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusCreated, c)
 }
 
-// removeCheck removes a check from an entry.
+// removeCheck removes a check from an entry, and leaves a line in the entry's history.
 //
 // @Summary  Remove a check from a knowledge entry
 // @Tags     knowledge
@@ -430,7 +474,7 @@ func (h *Handler) addCheck(w http.ResponseWriter, r *http.Request) {
 // @ID deleteKnowledgeEntryCheck
 // @Router   /api/v1/knowledge/entries/{asset_id}/checks/{id} [delete]
 func (h *Handler) removeCheck(w http.ResponseWriter, r *http.Request) {
-	switch err := h.service.RemoveCheck(r.Context(), r.PathValue("asset_id"), r.PathValue("id")); {
+	switch err := h.service.RemoveCheck(r.Context(), r.PathValue("asset_id"), r.PathValue("id"), h.actor(r)); {
 	case errors.Is(err, knowledge.ErrNoCheck):
 		common.RespondError(w, http.StatusNotFound, "The entry has no such check")
 	case err != nil:
@@ -506,13 +550,14 @@ func (h *Handler) listLinks(w http.ResponseWriter, r *http.Request) {
 // @ID getKnowledgeAbout
 // @Router   /api/v1/knowledge/about/{asset_id} [get]
 func (h *Handler) about(w http.ResponseWriter, r *http.Request) {
-	suggested, refused := h.asksForSuggested(w, r)
+	reader, refused := h.asksForSuggested(w, r)
 	if refused {
 		return
 	}
 	q := r.URL.Query()
 	f := knowledge.AboutFilter{
-		Suggested: suggested,
+		Suggested: reader != nil,
+		Reader:    reader,
 		Readable:  q.Get("readable") == "true",
 		Kinds:     splitList(q.Get("kind")),
 		Sources:   splitList(q.Get("source")),

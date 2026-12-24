@@ -73,7 +73,7 @@
     "path": "/api/v1/knowledge/entries",
     "tag": "knowledge",
     "summary": "List knowledge entries",
-    "description": "Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested.",
+    "description": "Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog.",
     "effect": "read",
     "group": "My work and attention",
     "use_when": "knowledge entries by status, owner or review date: review_due=true for reviews that are due, mine=true for mine (search_knowledge finds them by meaning)",
@@ -3376,7 +3376,7 @@
         "name": "suggested",
         "in": "query",
         "type": "boolean",
-        "description": "Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found"
+        "description": "Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
       }
     ]
   },

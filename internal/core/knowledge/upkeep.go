@@ -20,38 +20,39 @@ const marmot = "Marmot"
 
 const upkeepInterval = time.Hour
 
-// checkEvery is how often the checks are looked at while assets change, since each may read all of them.
-const checkEvery = time.Minute
+// checkEvery is how often the checks are looked at.
+const checkEvery = 5 * time.Minute
 
 // settle is how long upkeep waits for more changes, since a run of a pipeline makes many.
 const settle = 5 * time.Second
 
-// Upkeep keeps entries true to what they are about: hourly on one replica at a time, and soon after an asset changes on the one that hears of it.
+// Upkeep keeps entries true to what they are about: hourly, and their checks every few minutes, on one replica at a time, and soon after an asset changes on the one that hears of it.
 type Upkeep struct {
-	entries    Service
-	db         *pgxpool.Pool
-	task       *background.SingletonTask
-	settle     time.Duration
-	checkEvery time.Duration
+	entries Service
+	db      *pgxpool.Pool
+	tasks   []*background.SingletonTask
+	settle  time.Duration
 
 	mu      sync.Mutex
 	changed map[string]bool
-	// recheck is set when a change may have made a check true or false.
-	recheck bool
 	wake    chan struct{}
 	cancel  context.CancelFunc
 	done    chan struct{}
 }
 
 func NewUpkeep(entries Service, db *pgxpool.Pool) *Upkeep {
-	return &Upkeep{entries: entries, db: db, settle: settle, checkEvery: checkEvery, changed: map[string]bool{}, wake: make(chan struct{}, 1)}
+	return &Upkeep{entries: entries, db: db, settle: settle, changed: map[string]bool{}, wake: make(chan struct{}, 1)}
 }
 
 func (u *Upkeep) Start(ctx context.Context) {
-	u.task = background.NewSingletonTask(background.SingletonConfig{
-		Name: "knowledge-upkeep", DB: u.db, Interval: upkeepInterval, InitialDelay: 2 * time.Minute, TaskFn: u.run,
-	})
-	u.task.Start(ctx)
+	for _, task := range []background.SingletonConfig{
+		{Name: "knowledge-upkeep", DB: u.db, Interval: upkeepInterval, InitialDelay: 2 * time.Minute, TaskFn: u.run},
+		{Name: "knowledge-checks", DB: u.db, Interval: checkEvery, TaskFn: u.checks},
+	} {
+		t := background.NewSingletonTask(task)
+		t.Start(ctx)
+		u.tasks = append(u.tasks, t)
+	}
 	ctx, u.cancel = context.WithCancel(ctx)
 	u.done = make(chan struct{})
 	go u.follow(ctx)
@@ -59,8 +60,10 @@ func (u *Upkeep) Start(ctx context.Context) {
 
 // Stop ends what Start began. A change that was not looked at yet is found by the next hourly run.
 func (u *Upkeep) Stop() {
-	if u != nil && u.task != nil {
-		u.task.Stop()
+	if u != nil && u.done != nil {
+		for _, t := range u.tasks {
+			t.Stop()
+		}
 		u.cancel()
 		<-u.done
 	}
@@ -72,7 +75,19 @@ func (u *Upkeep) run(ctx context.Context) error {
 		log.Info().Int("facts", n).Msg("Retired suggested facts nobody confirmed")
 	}
 	// The hourly run finds what no server heard of, such as a change the release before this one made
-	return errors.Join(err, u.flag(ctx, ""), u.entries.EvaluateChecks(ctx, ""))
+	return errors.Join(err, u.flag(ctx, ""))
+}
+
+// checks looks at the checks again, unless another replica did a moment ago.
+func (u *Upkeep) checks(ctx context.Context) error {
+	var due bool
+	if err := u.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM knowledge_checks WHERE last_checked_at IS NULL OR last_checked_at < $1)`, time.Now().Add(-checkEvery*9/10)).Scan(&due); err != nil {
+		return fmt.Errorf("reading when checks were looked at: %w", err)
+	}
+	if !due {
+		return nil
+	}
+	return u.entries.EvaluateChecks(ctx, "")
 }
 
 func (u *Upkeep) flag(ctx context.Context, assetID string) error {
@@ -84,23 +99,21 @@ func (u *Upkeep) flag(ctx context.Context, assetID string) error {
 }
 
 // AssetCreated also hears of an asset that is back in its source.
-func (u *Upkeep) AssetCreated(_ context.Context, a *asset.Asset) { u.note(a.ID, true) }
+func (u *Upkeep) AssetCreated(_ context.Context, a *asset.Asset) { u.note(a.ID) }
 
 func (u *Upkeep) AssetUpdated(_ context.Context, a *asset.Asset, changed []string) {
-	u.note(a.ID, slices.Contains(changed, asset.FieldSchema) || slices.Contains(changed, asset.FieldName))
+	if slices.Contains(changed, asset.FieldSchema) || slices.Contains(changed, asset.FieldName) {
+		u.note(a.ID)
+	}
 }
 
 // AssetDeleted hears of an asset that left its source. The facts about one that is removed are flagged by the database.
-func (u *Upkeep) AssetDeleted(_ context.Context, a *asset.Asset) { u.note(a.ID, true) }
+func (u *Upkeep) AssetDeleted(_ context.Context, a *asset.Asset) { u.note(a.ID) }
 
-// note returns at once, since it is called from inside a write. rests says that the facts about the asset may not hold any more; any change may make a check true or false.
-func (u *Upkeep) note(assetID string, rests bool) {
+// note returns at once, since it is called from inside a write.
+func (u *Upkeep) note(assetID string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.recheck = true
-	if !rests {
-		return
-	}
 	u.changed[assetID] = true
 	select {
 	case u.wake <- struct{}{}:
@@ -110,23 +123,10 @@ func (u *Upkeep) note(assetID string, rests bool) {
 
 func (u *Upkeep) follow(ctx context.Context) {
 	defer close(u.done)
-	checks := time.NewTicker(u.checkEvery)
-	defer checks.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-checks.C:
-			u.mu.Lock()
-			recheck := u.recheck
-			u.recheck = false
-			u.mu.Unlock()
-			if recheck {
-				if err := u.entries.EvaluateChecks(ctx, ""); err != nil && ctx.Err() == nil {
-					log.Warn().Err(err).Msg("Could not look at the checks of knowledge entries")
-				}
-			}
-			continue
 		case <-u.wake:
 		}
 		select {

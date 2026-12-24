@@ -97,7 +97,7 @@ func TestChangingStatusNeedsManageAndANamedCaller(t *testing.T) {
 			}
 			require.Len(t, svc.calls, 1)
 			assert.Equal(t, knowledge.TransitionInput{To: "accepted", From: "proposed"}, svc.calls[0])
-			assert.Equal(t, knowledge.Actor{Name: "release-bot", Subject: bob.AuditSubject()}, svc.by[0], "the change is recorded against the caller")
+			assert.Equal(t, knowledge.Actor{ID: "sa1", Name: "release-bot", Subject: bob.AuditSubject(), MayEdit: true}, svc.by[0], "the change is recorded against the caller")
 		})
 	}
 }
@@ -213,7 +213,7 @@ func (r *readers) Get(context.Context, string) (*knowledge.Entry, error) {
 	return nil, knowledge.ErrNotFound
 }
 
-func (r *readers) GetSuggested(context.Context, string) (*knowledge.Entry, error) {
+func (r *readers) GetSuggested(context.Context, string, knowledge.Actor) (*knowledge.Entry, error) {
 	r.all++
 	return &knowledge.Entry{}, nil
 }
@@ -309,7 +309,7 @@ func TestSuggestionsAndReadableAreAskedFor(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, serveAs(h, http.MethodGet, "/api/v1/knowledge/entries/f1", "", alice, session).Code)
 }
 
-func (f *fakeService) GetSuggested(context.Context, string) (*knowledge.Entry, error) {
+func (f *fakeService) GetSuggested(context.Context, string, knowledge.Actor) (*knowledge.Entry, error) {
 	return &knowledge.Entry{Origin: &knowledge.Origin{SaidBy: f.saidBy, Statement: "in pence", Evidence: "no, in pence", ConversationID: "c1", TurnID: "2"}}, nil
 }
 
@@ -361,7 +361,7 @@ func (f *fakeService) AddCheck(_ context.Context, _ string, in knowledge.NewChec
 	return &knowledge.Check{ID: "c1", Statement: in.Statement}, nil
 }
 
-func (f *fakeService) RemoveCheck(context.Context, string, string) error { return f.err }
+func (f *fakeService) RemoveCheck(context.Context, string, string, knowledge.Actor) error { return f.err }
 
 func TestChecksAreAddedAndRemovedByThoseWhoMayEdit(t *testing.T) {
 	const path = "/api/v1/knowledge/entries/f1/checks"

@@ -61,8 +61,8 @@ func wordSet(s string) map[string]bool {
 
 // wordsOf splits a text into its words, without the small ones.
 func wordsOf(text string) []word {
-	text = llm.Scrub(text)
-	text = strings.NewReplacer("’", "'", "‘", "'", "\u200c", "", "\u200d", "", "≠", " not = ", "!=", " not = ").Replace(text)
+	text = visible(text)
+	text = strings.NewReplacer("’", "'", "‘", "'", "\u200c", "", "\u200d", "", "⁄", "/", "∕", "/", "≠", " not = ", "!=", " not = ").Replace(text)
 	text = strings.Map(plainDigit, text)
 	text = kilo.ReplaceAllString(clockTime.ReplaceAllStringFunc(text, asClock), "${1}000")
 	inQuotes := quoted.FindAllStringIndex(text, -1)
@@ -73,6 +73,21 @@ func wordsOf(text string) []word {
 		out = append(out, wordsIn(chunk, isQuoted || isCode(chunk, text[:at[0]]))...)
 	}
 	return out
+}
+
+// visible is a text without the characters nobody sees, which a model may add and which say nothing.
+func visible(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Variation_Selector, r) || strings.ContainsRune("\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0", r) {
+			return -1
+		}
+		return r
+	}, llm.Scrub(text))
+}
+
+// hasLetter reports whether a piece of a text is a word or a number, and not a sign.
+func hasLetter(piece string) bool {
+	return strings.ContainsFunc(piece, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) })
 }
 
 // plainDigit turns a digit of any script into the one it stands for.

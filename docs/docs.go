@@ -9567,7 +9567,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested.",
+                "description": "Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog.",
                 "produces": [
                     "application/json"
                 ],
@@ -9754,7 +9754,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found",
+                        "description": "Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog",
                         "name": "suggested",
                         "in": "query"
                     }
@@ -9839,6 +9839,80 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/knowledge/entries/{asset_id}/answer": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "Answer a suggested fact",
+                "operationId": "postKnowledgeEntryAnswer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID of the entry",
+                        "name": "asset_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The answer",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeAnswerRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeEntry"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -29583,7 +29657,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "confirmed": {
-                    "description": "Confirmed is who last set the entry in force with a status change, and when.",
+                    "description": "Confirmed is the person who last set the entry in force with a status change, and when.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/KnowledgeConfirmation"
@@ -29611,6 +29685,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/KnowledgeOwner"
                     }
+                },
+                "passed_on": {
+                    "description": "PassedOn is set on a suggested entry that waits for someone who may edit knowledge, after the person it came from has kept it.",
+                    "type": "boolean"
                 },
                 "relation": {
                     "type": "string"
@@ -29678,6 +29756,19 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "KnowledgeAnswerRequest": {
+            "type": "object",
+            "properties": {
+                "keep": {
+                    "description": "Keep is true to keep the fact and false to turn it down.",
+                    "type": "boolean"
+                },
+                "note": {
+                    "description": "Note says why, for the person's own record and whoever decides.",
+                    "type": "string"
                 }
             }
         },
@@ -29965,7 +30056,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "confirmed": {
-                    "description": "Confirmed is who last set the entry in force with a status change, and when.",
+                    "description": "Confirmed is the person who last set the entry in force with a status change, and when. It is empty when a key or an app did.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/KnowledgeConfirmation"
@@ -30014,6 +30105,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/KnowledgeOrigin"
                         }
                     ]
+                },
+                "passed_on": {
+                    "description": "PassedOn is set on an entry Marmot suggested that the person it came from has kept, and that waits for someone who may edit knowledge. Until then only that person sees it.",
+                    "type": "boolean"
                 },
                 "review_by": {
                     "type": "string"
@@ -30454,7 +30549,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "confirmed": {
-                    "description": "Confirmed is who last set the entry in force with a status change, and when.",
+                    "description": "Confirmed is the person who last set the entry in force with a status change, and when.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/KnowledgeConfirmation"
@@ -30478,6 +30573,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/KnowledgeOwner"
                     }
+                },
+                "passed_on": {
+                    "description": "PassedOn is set on a suggested entry that waits for someone who may edit knowledge, after the person it came from has kept it.",
+                    "type": "boolean"
                 },
                 "review_by": {
                     "type": "string"

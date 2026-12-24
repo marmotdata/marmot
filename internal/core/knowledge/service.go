@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 )
 
@@ -16,6 +18,9 @@ var ErrStale = errors.New("knowledge entry has changed")
 
 // ErrNeedsPerson is returned when something else than a person decides on what Marmot suggested, or says that a flagged entry still holds.
 var ErrNeedsPerson = errors.New("only a person can decide this")
+
+// ErrAlreadyWaits is returned when the same person's same words about the same things wait to be confirmed already.
+var ErrAlreadyWaits = errors.New("this waits to be confirmed already")
 
 // ErrUnsaved is returned when marking an entry reviewed that has never been saved, since there is nothing yet to vouch for.
 var ErrUnsaved = errors.New("knowledge entry has not been saved")
@@ -63,12 +68,15 @@ type TransitionInput struct {
 	TimeZone string `json:"time_zone,omitempty"`
 } // @name KnowledgeTransitionInput
 
-// Actor is who changed an entry: a name to show and a subject for the audit trail.
+// Actor is who changes or reads an entry: a name to show and a subject for the audit trail.
 type Actor struct {
+	ID      string
 	Name    string
 	Subject string
 	// Person is set by a caller that has made sure someone signed in as themselves decides, and not a key, an app or a model that acts for them.
 	Person bool
+	// MayEdit is set when they may edit knowledge, which it takes to put in force what someone else said.
+	MayEdit bool
 }
 
 func (a Actor) isPerson(ctx context.Context) bool { return a.Person && !origin.IsAssistant(ctx) }
@@ -83,14 +91,18 @@ const (
 type Service interface {
 	// Get returns an entry without what is private to the person it was suggested from, and ErrNotFound for one Marmot suggested that nobody has confirmed, so that nothing reads one by mistake.
 	Get(ctx context.Context, assetID string) (*Entry, error)
-	// GetSuggested is Get for a person who decides on it, and returns an unconfirmed entry too. What it returns must not reach a model.
-	GetSuggested(ctx context.Context, assetID string) (*Entry, error)
+	// GetSuggested is Get for a person, and returns an unconfirmed entry too if they may see it: the one it came from always, and those who may edit knowledge once it was passed on to them. What it returns must not reach a model.
+	GetSuggested(ctx context.Context, assetID string, reader Actor) (*Entry, error)
+	// Answer is what the person a suggestion came from says to it. Kept, it is in force when they may edit knowledge, and otherwise passed on to those who may.
+	Answer(ctx context.Context, assetID string, keep bool, note string, by Actor) (*Entry, error)
+	// Held returns why each of the assets that is an entry held back from models is, for a caller that found them in another way than List and About.
+	Held(ctx context.Context, assetIDs []string) (map[string]string, error)
 	// Suggest saves a fact, whose asset was made for it as a stub, as one Marmot suggests and nobody has confirmed. in's status must be one that waits.
 	Suggest(ctx context.Context, assetID string, in SaveInput, from Origin, confirmBy time.Time) (*Entry, error)
 	Save(ctx context.Context, assetID string, in SaveInput, updatedBy string) (*Entry, error)
 	Check(ctx context.Context, kindID string, in SaveInput) error
 	MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by Actor) (*Entry, error)
-	// Transition changes the status of an entry. One Marmot suggested is set in force or retired by a person and nobody else.
+	// Transition changes the status of an entry. One Marmot suggested is set in force or retired by a person and nobody else, and only by one who may see it.
 	Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error)
 	// ExpireUnconfirmed retires what Marmot suggested and nobody confirmed in time, and returns how many that were.
 	ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error)
@@ -100,11 +112,12 @@ type Service interface {
 	FlagStale(ctx context.Context, assetID string) (int, error)
 	// AddCheck adds something that has to be so for an entry to hold, and looks at once whether it is. The assistant adds none.
 	AddCheck(ctx context.Context, assetID string, in NewCheck, by Actor) (*Check, error)
-	RemoveCheck(ctx context.Context, assetID, checkID string) error
+	// RemoveCheck leaves a line in the entry's history.
+	RemoveCheck(ctx context.Context, assetID, checkID string, by Actor) error
 	// EvaluateChecks looks at the checks of an entry again, or at all when entryID is empty.
 	EvaluateChecks(ctx context.Context, entryID string) error
-	// Noted returns the facts that already say something about the assets, or about none, with those a person retired since a day.
-	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
+	// Noted returns the facts that already say something about the assets, or about none, with those a person retired since a day. One nobody confirmed is among them only when it came from saidBy.
+	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time, saidBy string) ([]Noted, error)
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
 	Links(ctx context.Context, assetID, relation, cursor string, limit int) (*LinkPage, error)
 	About(ctx context.Context, assetID string, f AboutFilter) (*AboutPage, error)
@@ -155,7 +168,7 @@ func (s *service) kindOf(ctx context.Context, assetID string, unconfirmedToo boo
 }
 
 func (s *service) Get(ctx context.Context, assetID string) (*Entry, error) {
-	e, err := s.GetSuggested(ctx, assetID)
+	e, err := s.read(ctx, assetID)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +186,30 @@ func (e *Entry) HidePrivate(readerID string) {
 	}
 }
 
-func (s *service) GetSuggested(ctx context.Context, assetID string) (*Entry, error) {
+func (s *service) GetSuggested(ctx context.Context, assetID string, reader Actor) (*Entry, error) {
+	e, err := s.read(ctx, assetID)
+	if err != nil {
+		return nil, err
+	}
+	if e.ConfirmBy != nil {
+		sees, err := s.repo.MaySee(ctx, assetID, reader)
+		if err != nil {
+			return nil, err
+		}
+		if !sees || !reader.isPerson(ctx) {
+			return nil, ErrNotFound
+		}
+	}
+	e.HidePrivate(reader.ID)
+	return e, nil
+}
+
+func (s *service) Held(ctx context.Context, assetIDs []string) (map[string]string, error) {
+	return s.repo.Held(ctx, assetIDs)
+}
+
+// read returns an entry whether it is confirmed or not, for the service's own use.
+func (s *service) read(ctx context.Context, assetID string) (*Entry, error) {
 	k, err := s.kindOf(ctx, assetID, true)
 	if err != nil {
 		return nil, err
@@ -228,9 +264,13 @@ func (s *service) Suggest(ctx context.Context, assetID string, in SaveInput, fro
 	day := confirmBy.Format(dateLayout)
 	rec.origin, rec.confirmBy, rec.updatedBy = &from, &day, from.SaidByName
 	if err := s.repo.Save(ctx, assetID, *rec); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.ConstraintName == "knowledge_entries_words_idx" {
+			return nil, ErrAlreadyWaits
+		}
 		return nil, err
 	}
-	return s.GetSuggested(ctx, assetID)
+	return s.read(ctx, assetID)
 }
 
 // Check says what Save would refuse about an entry of a kind that has no asset yet, so nothing is made for one that cannot be saved.
@@ -381,6 +421,24 @@ func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy
 	return s.Get(ctx, assetID)
 }
 
+func (s *service) Answer(ctx context.Context, assetID string, keep bool, note string, by Actor) (*Entry, error) {
+	if !by.isPerson(ctx) {
+		return nil, ErrNeedsPerson
+	}
+	e, err := s.read(ctx, assetID)
+	if err != nil {
+		return nil, err
+	}
+	if e.ConfirmBy == nil || by.ID == "" || e.Origin.SaidBy != by.ID {
+		return nil, ErrNotFound
+	}
+	to := "retired"
+	if keep {
+		to = "active"
+	}
+	return s.Transition(ctx, assetID, TransitionInput{To: to, From: "in_review", Note: note}, by)
+}
+
 func (s *service) Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error) {
 	k, err := s.kindOf(ctx, assetID, true)
 	if err != nil {
@@ -409,11 +467,29 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 	if (suggested || e.Origin != nil && to.State == StateCurrent) && !by.isPerson(ctx) {
 		return nil, ErrNeedsPerson
 	}
+	if suggested {
+		sees, err := s.repo.MaySee(ctx, assetID, by)
+		if err != nil {
+			return nil, err
+		}
+		if !sees {
+			return nil, ErrNotFound
+		}
+	}
 	if suggested && (to.State == StatePending || to.Value == "superseded") {
 		return nil, invalid("a suggestion is either kept or turned down")
 	}
 	if e.Status == to.Value {
 		return nil, invalid("it is already %s", strings.ToLower(to.Label))
+	}
+	if suggested && !by.MayEdit && to.State == StateCurrent {
+		if k.StateOf(e.Status) != StatePending {
+			return nil, invalid("it was turned down")
+		}
+		if err := s.repo.PassOn(ctx, assetID); err != nil {
+			return nil, err
+		}
+		return s.read(ctx, assetID)
 	}
 
 	fields := make(map[string]any, len(e.Fields)+len(in.Fields))
@@ -468,6 +544,7 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 			defaulted: defaulted,
 			byName:    by.Name,
 			bySubject: by.Subject,
+			byPerson:  by.isPerson(ctx),
 		},
 	}
 	if supersedes != nil && stateOn(k, to.Value, e.EffectiveFrom, s.now()) == StateCurrent {
@@ -479,7 +556,7 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 	if rec.confirmed && s.confirmed != nil {
 		s.confirmed(ctx, assetID)
 	}
-	return s.GetSuggested(ctx, assetID)
+	return s.read(ctx, assetID)
 }
 
 func (s *service) FlagStale(ctx context.Context, assetID string) (int, error) {
@@ -494,8 +571,8 @@ func (s *service) Flag(ctx context.Context, assetID, reason string) error {
 	return s.repo.Flag(ctx, assetID, reason)
 }
 
-func (s *service) Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error) {
-	return s.repo.Noted(ctx, assetIDs, declinedSince)
+func (s *service) Noted(ctx context.Context, assetIDs []string, declinedSince time.Time, saidBy string) ([]Noted, error) {
+	return s.repo.Noted(ctx, assetIDs, declinedSince, saidBy)
 }
 
 // zone is the named time zone, or UTC for one that is empty or unknown, since a wrong guess at the caller's day is better than refusing the change.

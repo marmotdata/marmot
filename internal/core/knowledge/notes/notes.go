@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -78,7 +77,6 @@ type Service struct {
 	// suggests is off where Marmot may not suggest facts, and confirmDays is how long a suggestion waits for a person.
 	suggests    bool
 	confirmDays int
-	suggesting  sync.Mutex
 }
 
 func New(assets asset.Service, entries knowledge.Service, pages *docs.Service, teams *team.Service) *Service {

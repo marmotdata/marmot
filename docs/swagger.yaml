@@ -3591,8 +3591,8 @@ definitions:
       confirmed:
         allOf:
         - $ref: '#/definitions/KnowledgeConfirmation'
-        description: Confirmed is who last set the entry in force with a status change,
-          and when.
+        description: Confirmed is the person who last set the entry in force with
+          a status change, and when.
       effective_from:
         type: string
       field:
@@ -3609,6 +3609,10 @@ definitions:
         items:
           $ref: '#/definitions/KnowledgeOwner'
         type: array
+      passed_on:
+        description: PassedOn is set on a suggested entry that waits for someone who
+          may edit knowledge, after the person it came from has kept it.
+        type: boolean
       relation:
         type: string
       review_by:
@@ -3656,6 +3660,15 @@ definitions:
         type: string
       total:
         type: integer
+    type: object
+  KnowledgeAnswerRequest:
+    properties:
+      keep:
+        description: Keep is true to keep the fact and false to turn it down.
+        type: boolean
+      note:
+        description: Note says why, for the person's own record and whoever decides.
+        type: string
     type: object
   KnowledgeAssetRef:
     properties:
@@ -3876,8 +3889,8 @@ definitions:
       confirmed:
         allOf:
         - $ref: '#/definitions/KnowledgeConfirmation'
-        description: Confirmed is who last set the entry in force with a status change,
-          and when.
+        description: Confirmed is the person who last set the entry in force with
+          a status change, and when. It is empty when a key or an app did.
       effective_from:
         description: EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD.
         type: string
@@ -3908,6 +3921,11 @@ definitions:
         - $ref: '#/definitions/KnowledgeOrigin'
         description: Origin says where an entry Marmot suggested came from. It is
           empty for one a person wrote.
+      passed_on:
+        description: PassedOn is set on an entry Marmot suggested that the person
+          it came from has kept, and that waits for someone who may edit knowledge.
+          Until then only that person sees it.
+        type: boolean
       review_by:
         type: string
       review_due:
@@ -4223,8 +4241,8 @@ definitions:
       confirmed:
         allOf:
         - $ref: '#/definitions/KnowledgeConfirmation'
-        description: Confirmed is who last set the entry in force with a status change,
-          and when.
+        description: Confirmed is the person who last set the entry in force with
+          a status change, and when.
       effective_from:
         type: string
       kind:
@@ -4237,6 +4255,10 @@ definitions:
         items:
           $ref: '#/definitions/KnowledgeOwner'
         type: array
+      passed_on:
+        description: PassedOn is set on a suggested entry that waits for someone who
+          may edit knowledge, after the person it came from has kept it.
+        type: boolean
       review_by:
         type: string
       review_due:
@@ -17884,6 +17906,8 @@ paths:
     get:
       description: Lists knowledge entries. What Marmot suggested and nobody has confirmed
         is left out, unless a person signed in to Marmot asks for it with suggested.
+        They get what came from themselves, and what others kept if they may edit
+        the catalog.
       operationId: getKnowledgeEntries
       parameters:
       - description: Comma-separated kind keys, such as policy,decision
@@ -18005,7 +18029,8 @@ paths:
         required: true
         type: string
       - description: Also return an entry Marmot suggested that nobody has confirmed,
-          which otherwise is not found
+          to the person it came from or, once they kept it, to those who may edit
+          the catalog
         in: query
         name: suggested
         type: boolean
@@ -18069,6 +18094,56 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Save a knowledge entry
+      tags:
+      - knowledge
+  /api/v1/knowledge/entries/{asset_id}/answer:
+    post:
+      consumes:
+      - application/json
+      description: Keeps or turns down a fact Marmot suggested from what the caller
+        said. Kept, it is in force when they may edit the catalog. Otherwise it waits,
+        with passed_on set, for someone who may, and until then nobody else sees it.
+        Anyone else's suggestion is not found.
+      operationId: postKnowledgeEntryAnswer
+      parameters:
+      - description: Asset ID of the entry
+        in: path
+        name: asset_id
+        required: true
+        type: string
+      - description: The answer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/KnowledgeAnswerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/KnowledgeEntry'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Answer a suggested fact
       tags:
       - knowledge
   /api/v1/knowledge/entries/{asset_id}/checks:

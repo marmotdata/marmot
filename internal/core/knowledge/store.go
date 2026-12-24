@@ -86,7 +86,9 @@ type Entry struct {
 	Origin *Origin `json:"origin,omitempty"`
 	// ConfirmBy is the last day to confirm an entry Marmot suggested, as YYYY-MM-DD. An entry that has one was never confirmed, and nothing Marmot hands to a model holds it.
 	ConfirmBy *string `json:"confirm_by,omitempty"`
-	// Confirmed is who last set the entry in force with a status change, and when.
+	// PassedOn is set on an entry Marmot suggested that the person it came from has kept, and that waits for someone who may edit knowledge. Until then only that person sees it.
+	PassedOn bool `json:"passed_on,omitempty"`
+	// Confirmed is the person who last set the entry in force with a status change, and when. It is empty when a key or an app did.
 	Confirmed *Confirmation `json:"confirmed,omitempty"`
 	// ReviewReason says why the entry has to be looked at now, such as a column it names that is gone. Models are not given a fact that has one.
 	ReviewReason string `json:"review_reason,omitempty"`
@@ -108,6 +110,8 @@ type Origin struct {
 	TurnID         string `json:"turn_id,omitempty"`
 	// Evidence is the person's own words it rests on. Only they are shown it and the conversation it comes from.
 	Evidence string `json:"evidence,omitempty"`
+	// WordsKey is the same for the same words of one person about the same things, of which only one waits at a time.
+	WordsKey string `json:"-"`
 } // @name KnowledgeOrigin
 
 // Confirmation is who set an entry in force, and when.
@@ -146,7 +150,9 @@ type Summary struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 	// Suggested is set on an entry Marmot suggested that nobody has confirmed. Only a list that asks for them holds any.
 	Suggested bool `json:"suggested,omitempty"`
-	// Confirmed is who last set the entry in force with a status change, and when.
+	// PassedOn is set on a suggested entry that waits for someone who may edit knowledge, after the person it came from has kept it.
+	PassedOn bool `json:"passed_on,omitempty"`
+	// Confirmed is the person who last set the entry in force with a status change, and when.
 	Confirmed *Confirmation `json:"confirmed,omitempty"`
 	// ReviewReason says why the entry has to be looked at now. Models are not given a fact that has one.
 	ReviewReason string `json:"review_reason,omitempty"`
@@ -182,10 +188,14 @@ type AboutFilter struct {
 	Relation string
 	// Suggested lists the entries Marmot suggested that wait to be confirmed, and nothing else. Without it none is listed.
 	Suggested bool
+	// Reader narrows the suggested ones to those this person may see. A caller that shows them to someone sets it.
+	Reader *Actor
 	// Readable keeps what may be handed to a model: in force today, with no reason to look at it again and no check that fails.
 	Readable bool
-	Limit    int
-	Cursor   string
+	// NotHeld leaves out what is held back from models, whatever its state: what has to be looked at again or has a check that fails.
+	NotHeld bool
+	Limit   int
+	Cursor  string
 }
 
 // LinkPage is a page of an entry's links.
@@ -223,13 +233,17 @@ type ListFilter struct {
 	ReviewDue bool
 	// Suggested lists the entries Marmot suggested that nobody has confirmed, and nothing else: those that wait, or those in Statuses. Without it none is listed.
 	Suggested bool
+	// Reader narrows the suggested ones to those this person may see. A caller that shows them to someone sets it.
+	Reader *Actor
 	// Readable keeps what may be handed to a model: in force today, with no reason to look at it again and no check that fails.
 	Readable bool
-	OwnerID  string
-	TeamIDs  []string
-	Sort     string
-	Limit    int
-	Offset   int
+	// NotHeld leaves out what is held back from models, whatever its state: what has to be looked at again or has a check that fails.
+	NotHeld bool
+	OwnerID string
+	TeamIDs []string
+	Sort    string
+	Limit   int
+	Offset  int
 }
 
 type linkKey struct {
@@ -268,6 +282,7 @@ type statusEvent struct {
 	from, to, note    string
 	defaulted         []string
 	byName, bySubject string
+	byPerson          bool
 }
 
 type Repository interface {
@@ -276,12 +291,15 @@ type Repository interface {
 	Schema(ctx context.Context, assetID string) (map[string]string, error)
 	Get(ctx context.Context, assetID string) (*Entry, error)
 	Save(ctx context.Context, assetID string, r record) error
-	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
+	MaySee(ctx context.Context, assetID string, reader Actor) (bool, error)
+	PassOn(ctx context.Context, assetID string) error
+	Held(ctx context.Context, assetIDs []string) (map[string]string, error)
+	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time, saidBy string) ([]Noted, error)
 	ExpireUnconfirmed(ctx context.Context, now time.Time) (int, error)
 	FlagStale(ctx context.Context, assetID string, now time.Time) (int, error)
 	Flag(ctx context.Context, assetID, reason string) error
 	AddCheck(ctx context.Context, assetID string, in NewCheck, by string) (string, error)
-	RemoveCheck(ctx context.Context, assetID, checkID string) error
+	RemoveCheck(ctx context.Context, assetID, checkID string, by Actor) error
 	Check(ctx context.Context, assetID, checkID string) (*Check, error)
 	EvaluateChecks(ctx context.Context, entryID string) error
 	MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string, vouched bool) error
@@ -342,8 +360,58 @@ type Noted struct {
 	Declined bool
 }
 
-// Noted returns the newest facts linked to any of the assets, or those that are about no asset when none is given: the ones in force or waiting, and the ones a person retired since a day.
-func (r *PostgresRepository) Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error) {
+// maySeeSQL is whether a person sees an entry k nobody has confirmed: the one it came from always, those who may edit once it was passed on to them, and whoever turned it down. first is the number of the first of the arguments seeing gives.
+func maySeeSQL(first int) string {
+	return fmt.Sprintf(`(k.origin->>'said_by' = $%d OR k.passed_on AND (k.state_rank = %d AND $%d OR EXISTS (
+		SELECT 1 FROM knowledge_status_events ev WHERE k.state_rank = %d AND ev.asset_id = k.asset_id AND ev.to_status = 'retired' AND ev.changed_by_subject = $%d AND ev.changed_by_subject <> '')))`,
+		first, waitingRank, first+1, declinedRank, first+2)
+}
+
+func seeing(reader Actor) []any { return []any{reader.ID, reader.MayEdit, reader.Subject} }
+
+// MaySee reports whether a person is shown an entry nobody has confirmed.
+func (r *PostgresRepository) MaySee(ctx context.Context, assetID string, reader Actor) (bool, error) {
+	var sees bool
+	err := r.db.QueryRow(ctx, `SELECT COALESCE((SELECT `+maySeeSQL(2)+` FROM knowledge_entries k WHERE k.asset_id = $1), false)`, append([]any{assetID}, seeing(reader)...)...).Scan(&sees)
+	if err != nil {
+		return false, fmt.Errorf("reading who may see a suggested fact: %w", err)
+	}
+	return sees, nil
+}
+
+// PassOn shows a suggestion that waits to those who may edit knowledge, who get as long to answer as the person it came from had.
+func (r *PostgresRepository) PassOn(ctx context.Context, assetID string) error {
+	if _, err := r.db.Exec(ctx, `
+		UPDATE knowledge_entries SET passed_on = TRUE, confirm_by = CURRENT_DATE + (confirm_by - created_at::date)
+		WHERE asset_id = $1 AND state_rank = $2 AND NOT passed_on`, assetID, waitingRank); err != nil {
+		return fmt.Errorf("passing a suggested fact on: %w", err)
+	}
+	return nil
+}
+
+// Held returns why each of the assets that is an entry held back from models is.
+func (r *PostgresRepository) Held(ctx context.Context, assetIDs []string) (map[string]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT k.asset_id, CASE WHEN k.confirm_by IS NOT NULL THEN 'Nobody has confirmed it.' WHEN k.review_reason <> '' THEN k.review_reason
+			ELSE 'It rests on something that is no longer so: ' || (SELECT kc.statement FROM knowledge_checks kc WHERE kc.entry_id = k.asset_id AND kc.state = 'false' ORDER BY kc.created_at LIMIT 1) END
+		FROM knowledge_entries k WHERE k.asset_id = ANY($1) AND (k.confirm_by IS NOT NULL OR NOT `+notHeldSQL+`)`, assetIDs)
+	if err != nil {
+		return nil, fmt.Errorf("reading what is held back: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, why string
+		if err := rows.Scan(&id, &why); err != nil {
+			return nil, fmt.Errorf("reading what is held back: %w", err)
+		}
+		out[id] = why
+	}
+	return out, rows.Err()
+}
+
+// Noted returns the newest facts linked to any of the assets, or those that are about no asset when none is given: the ones in force or waiting, and the ones a person retired since a day. Of those nobody confirmed it returns what came from saidBy, since nobody else is told that they are there.
+func (r *PostgresRepository) Noted(ctx context.Context, assetIDs []string, declinedSince time.Time, saidBy string) ([]Noted, error) {
 	about := `EXISTS (SELECT 1 FROM knowledge_links l WHERE l.entry_id = k.asset_id AND l.target_id = ANY($1))`
 	if len(assetIDs) == 0 {
 		about = `cardinality($1::text[]) = 0 AND NOT EXISTS (SELECT 1 FROM knowledge_links l WHERE l.entry_id = k.asset_id) AND NOT EXISTS (SELECT 1 FROM knowledge_rules ru WHERE ru.entry_id = k.asset_id)`
@@ -353,9 +421,9 @@ func (r *PostgresRepository) Noted(ctx context.Context, assetIDs []string, decli
 		SELECT k.asset_id, `+titleSQL+`, k.state_rank, d.declined
 		FROM knowledge_entries k JOIN assets a ON a.id = k.asset_id
 		CROSS JOIN LATERAL (SELECT k.status = 'retired' AND EXISTS (SELECT 1 FROM knowledge_status_events ev
-			WHERE ev.asset_id = k.asset_id AND ev.to_status = 'retired' AND ev.changed_by_subject <> '' AND ev.created_at >= $2) AS declined) d
-		WHERE k.kind = 'fact' AND (k.state_rank IN (0, 1, 4) OR d.declined) AND `+about+`
-		ORDER BY k.updated_at DESC, k.asset_id LIMIT 500`, assetIDs, declinedSince)
+			WHERE ev.asset_id = k.asset_id AND ev.from_status <> 'retired' AND ev.to_status = 'retired' AND ev.changed_by_subject <> '' AND ev.created_at >= $2) AS declined) d
+		WHERE k.kind = 'fact' AND (k.state_rank IN (0, 1, 4) OR d.declined) AND (k.confirm_by IS NULL OR k.origin->>'said_by' = $3) AND `+about+`
+		ORDER BY k.updated_at DESC, k.asset_id LIMIT 500`, assetIDs, declinedSince, saidBy)
 	if err != nil {
 		return nil, fmt.Errorf("reading what is noted: %w", err)
 	}
@@ -408,29 +476,28 @@ const (
 )
 
 const (
-	// These are of an entry k with the asset a. Who confirmed a suggestion is not said of one that says something else since.
+	// These are of an entry k with the asset a. Who confirmed a suggestion is not said of one that says something else since. A line of the history that changes no status, such as for a check that was removed, is no confirmation.
 	titleSQL        = `(CASE WHEN k.confirm_by IS NOT NULL THEN COALESCE(k.origin->>'statement', '') ELSE COALESCE(a.name, '') END)`
 	reviewDueSQL    = `COALESCE(k.review_by <= CURRENT_DATE OR k.review_reason <> '' OR ` + checkFailingSQL + `, false)`
 	checkFailingSQL = `EXISTS (SELECT 1 FROM knowledge_checks kc WHERE kc.entry_id = k.asset_id AND kc.state = 'false')`
+	notHeldSQL      = `(k.review_reason = '' AND NOT ` + checkFailingSQL + `)`
 	asConfirmedSQL  = `(a.name = k.origin->>'statement' AND COALESCE(a.user_description, a.description, '') = '' AND k.updated_at = cv.created_at
-		AND NOT EXISTS (SELECT 1 FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn AND dp.content IS DISTINCT FROM a.name))`
-	confirmedSQL = `(SELECT json_build_object('by', cv.changed_by, 'at', cv.created_at) FROM knowledge_status_events cv
-		WHERE cv.asset_id = k.asset_id AND (k.origin IS NULL OR ` + asConfirmedSQL + `) AND knowledge_state_rank(cv.to_status) = 0 AND k.state_rank = 0 ORDER BY cv.id DESC LIMIT 1)`
+		AND NOT EXISTS (SELECT 1 FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn AND (dp.content IS DISTINCT FROM a.name OR dp.title IS DISTINCT FROM a.name)))`
+	confirmedSQL = `(SELECT CASE WHEN cv.by_person AND (k.origin IS NULL OR ` + asConfirmedSQL + `) THEN json_build_object('by', cv.changed_by, 'at', cv.created_at) END FROM knowledge_status_events cv
+		WHERE cv.asset_id = k.asset_id AND cv.from_status <> cv.to_status AND knowledge_state_rank(cv.to_status) = 0 AND k.state_rank = 0 ORDER BY cv.id DESC LIMIT 1)`
 )
 
 // readableSQL is whether the entry named by an alias may be handed to a model.
 func readableSQL(k string) string {
-	return strings.ReplaceAll(`(k.state_rank = 0 AND (k.effective_from IS NULL OR k.effective_from <= CURRENT_DATE) AND k.review_reason = ''
-		AND NOT `+checkFailingSQL+`)`, "k.", k+".")
+	return strings.ReplaceAll(`(k.state_rank = 0 AND (k.effective_from IS NULL OR k.effective_from <= CURRENT_DATE) AND `+notHeldSQL+`)`, "k.", k+".")
 }
 
 const refSQL = `json_build_object('id', x.id, 'name', COALESCE(x.name, ''), 'type', x.type, 'mrn', COALESCE(x.mrn, ''), 'provider', COALESCE(x.providers[1], ''), 'status', COALESCE(xk.status, ''))`
 
-// selectorMatchesSQL is whether an asset m is one the selector of r chooses, for a rule or a check.
+// selectorMatchesSQL is whether an asset m is one the selector of a rule r chooses.
 const selectorMatchesSQL = `CASE r.selector_type
 	WHEN 'tag' THEN m.tags @> ARRAY[r.selector_value]
 	WHEN 'type' THEN lower(m.type) = r.selector_value
-	WHEN 'asset' THEN m.id = r.selector_value
 	ELSE EXISTS (SELECT 1 FROM unnest(m.providers) p WHERE lower(p) = r.selector_value) END`
 
 // ruleMatchesSQL counts the assets a rule r covers, stopping at MatchLimit.
@@ -459,14 +526,14 @@ func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, e
 		       k.updated_by, k.updated_at,
 		       (SELECT json_build_object('from', ev.from_status, 'to', ev.to_status, 'note', ev.note, 'defaulted', ev.defaulted,
 		                                 'by', ev.changed_by, 'at', ev.created_at)
-		        FROM knowledge_status_events ev WHERE ev.asset_id = a.id ORDER BY ev.id DESC LIMIT 1),
-		       k.origin, k.confirm_by::text, COALESCE(k.review_reason, ''), `+confirmedSQL+`,
+		        FROM knowledge_status_events ev WHERE ev.asset_id = a.id AND ev.from_status <> ev.to_status ORDER BY ev.id DESC LIMIT 1),
+		       k.origin, k.confirm_by::text, COALESCE(k.passed_on, false), COALESCE(k.review_reason, ''), `+confirmedSQL+`,
 		       (SELECT json_agg(`+checkSQL+` ORDER BY c.created_at, c.id) FROM knowledge_checks c WHERE c.entry_id = a.id)
 		FROM assets a
 		LEFT JOIN knowledge_entries k ON k.asset_id = a.id
 		WHERE a.id = $1`, assetID).Scan(&status, &fields, &e.EffectiveFrom, &e.ReviewBy, &e.ReviewDue,
 		&e.LastReviewedAt, &lastReviewedBy, &supersedes, &supersededBy, &links, &e.LinkCount, &rules, &updatedBy, &e.UpdatedAt, &lastChange,
-		&origin, &e.ConfirmBy, &e.ReviewReason, &confirmed, &checks)
+		&origin, &e.ConfirmBy, &e.PassedOn, &e.ReviewReason, &confirmed, &checks)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -534,12 +601,16 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 		return fmt.Errorf("encoding fields: %w", err)
 	}
 	var origin []byte
+	var wordsKey *string
 	if rec.origin != nil {
+		if rec.origin.WordsKey != "" {
+			wordsKey = &rec.origin.WordsKey
+		}
 		if origin, err = json.Marshal(rec.origin); err != nil {
 			return fmt.Errorf("encoding the entry's origin: %w", err)
 		}
 	}
-	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if ev := rec.event; ev != nil {
 			// Two people may decide at once, and the second has not seen what the first made of it
 			var now string
@@ -551,13 +622,13 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 			}
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO knowledge_entries (asset_id, kind, status, fields, effective_from, review_by, supersedes, updated_by, origin, confirm_by)
-			VALUES ($1, $2, $3, $4, $5::date, $6::date, $7, $8, $9, $10::date)
+			INSERT INTO knowledge_entries (asset_id, kind, status, fields, effective_from, review_by, supersedes, updated_by, origin, confirm_by, words_key)
+			VALUES ($1, $2, $3, $4, $5::date, $6::date, $7, $8, $9, $10::date, $11)
 			ON CONFLICT (asset_id) DO UPDATE SET
 				kind = EXCLUDED.kind, status = EXCLUDED.status, fields = EXCLUDED.fields,
 				effective_from = EXCLUDED.effective_from, review_by = EXCLUDED.review_by,
 				supersedes = EXCLUDED.supersedes, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-			assetID, rec.kind, rec.status, fields, rec.effectiveFrom, rec.reviewBy, rec.supersedes, rec.updatedBy, origin, rec.confirmBy); err != nil {
+			assetID, rec.kind, rec.status, fields, rec.effectiveFrom, rec.reviewBy, rec.supersedes, rec.updatedBy, origin, rec.confirmBy, wordsKey); err != nil {
 			return fmt.Errorf("saving knowledge entry: %w", err)
 		}
 		if rec.confirmed {
@@ -578,8 +649,8 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 				return err
 			}
 		}
-		if rec.kind == "fact" {
-			if err := r.rest(ctx, tx, assetID, rec.event != nil); err != nil {
+		if rec.kind == "fact" && rec.event != nil {
+			if err := forgetRest(ctx, tx, assetID); err != nil {
 				return err
 			}
 		}
@@ -604,14 +675,18 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 				defaulted = []string{}
 			}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO knowledge_status_events (asset_id, from_status, to_status, note, defaulted, changed_by, changed_by_subject)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				assetID, ev.from, ev.to, ev.note, defaulted, ev.byName, ev.bySubject); err != nil {
+				INSERT INTO knowledge_status_events (asset_id, from_status, to_status, note, defaulted, changed_by, changed_by_subject, by_person)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				assetID, ev.from, ev.to, ev.note, defaulted, ev.byName, ev.bySubject, ev.byPerson); err != nil {
 				return fmt.Errorf("recording the status change: %w", err)
 			}
 		}
 		return nil
 	})
+	if err == nil && rec.kind == "fact" {
+		r.rest(ctx, assetID)
+	}
+	return err
 }
 
 // bringIntoSight gives the asset of a confirmed suggestion the name and the text the person was shown, in place of anything written to it while it waited.
@@ -690,7 +765,7 @@ func saveRules(ctx context.Context, tx pgx.Tx, assetID string, rules []RuleInput
 
 // MarkReviewed leaves updated_at of what Marmot suggested alone, since that tells whether it still says what a person confirmed.
 func (r *PostgresRepository) MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string, vouched bool) error {
-	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 		UPDATE knowledge_entries
 		SET last_reviewed_at = NOW(), last_reviewed_by = $2, review_by = COALESCE($3::date, review_by), review_reason = '',
@@ -702,15 +777,22 @@ func (r *PostgresRepository) MarkReviewed(ctx context.Context, assetID string, r
 		if tag.RowsAffected() == 0 {
 			return ErrUnsaved
 		}
-		return r.rest(ctx, tx, assetID, vouched)
+		if vouched {
+			return forgetRest(ctx, tx, assetID)
+		}
+		return nil
 	})
+	if err == nil {
+		r.rest(ctx, assetID)
+	}
+	return err
 }
 
 // summaryColumns selects one list row from assets a left-joined to knowledge_entries k.
 const summaryColumns = `
 	a.id, ` + titleSQL + `, COALESCE(NULLIF(a.user_description, ''), a.description, ''), COALESCE(a.mrn, ''), a.type,
 	COALESCE(k.status, ''), k.effective_from::text, k.review_by::text, ` + reviewDueSQL + `,
-	k.confirm_by IS NOT NULL, COALESCE(k.review_reason, ''), ` + checkFailingSQL + `, ` + confirmedSQL + `,
+	k.confirm_by IS NOT NULL, COALESCE(k.passed_on, false), COALESCE(k.review_reason, ''), ` + checkFailingSQL + `, ` + confirmedSQL + `,
 	COALESCE((SELECT json_agg(json_build_object(
 	             'id', COALESCE(u.id::text, t.id::text),
 	             'name', COALESCE(u.name, t.name, ''),
@@ -731,7 +813,7 @@ type summaryScanner struct {
 
 func (sc *summaryScanner) targets(extra ...any) []any {
 	return append([]any{&sc.s.AssetID, &sc.s.Name, &sc.s.Summary, &sc.s.MRN, &sc.typ, &sc.s.Status, &sc.s.EffectiveFrom,
-		&sc.s.ReviewBy, &sc.s.ReviewDue, &sc.s.Suggested, &sc.s.ReviewReason, &sc.s.CheckFailing, &sc.conf, &sc.owners, &sc.s.UpdatedAt}, extra...)
+		&sc.s.ReviewBy, &sc.s.ReviewDue, &sc.s.Suggested, &sc.s.PassedOn, &sc.s.ReviewReason, &sc.s.CheckFailing, &sc.conf, &sc.owners, &sc.s.UpdatedAt}, extra...)
 }
 
 func (sc *summaryScanner) summary(now time.Time) (Summary, error) {
@@ -780,8 +862,13 @@ func (r *PostgresRepository) List(ctx context.Context, f ListFilter) ([]Summary,
 			}
 		}
 	}
+	args := []any{types}
 	where := []string{"lower(a.type) = ANY($1)"}
 	if f.Suggested {
+		if f.Reader != nil {
+			where = append(where, maySeeSQL(len(args)+1))
+			args = append(args, seeing(*f.Reader)...)
+		}
 		where = append(where, "k.confirm_by IS NOT NULL")
 		if len(f.Statuses) == 0 {
 			where = append(where, fmt.Sprintf("k.state_rank = %d", waitingRank))
@@ -792,7 +879,9 @@ func (r *PostgresRepository) List(ctx context.Context, f ListFilter) ([]Summary,
 	if f.Readable {
 		where = append(where, readableSQL("k"))
 	}
-	args := []any{types}
+	if f.NotHeld {
+		where = append(where, "(k.asset_id IS NULL OR "+notHeldSQL+")")
+	}
 	queryExpr := "NULL::tsquery"
 	if len(f.Statuses) > 0 {
 		args = append(args, f.Statuses)
@@ -1008,11 +1097,18 @@ func (r *PostgresRepository) About(ctx context.Context, assetID string, f AboutF
 	}
 	if f.Suggested {
 		filters = append(filters, fmt.Sprintf("l.state_rank = %d", waitingRank))
+		if f.Reader != nil {
+			filters = append(filters, "EXISTS (SELECT 1 FROM knowledge_entries k WHERE k.asset_id = l.entry_id AND "+maySeeSQL(len(args)+1)+")")
+			args = append(args, seeing(*f.Reader)...)
+		}
 	} else {
 		filters = append(filters, fmt.Sprintf("l.state_rank < %d", waitingRank))
 	}
 	if f.Readable {
 		filters = append(filters, "EXISTS (SELECT 1 FROM knowledge_entries rk WHERE rk.asset_id = l.entry_id AND "+readableSQL("rk")+")")
+	}
+	if f.NotHeld {
+		filters = append(filters, "EXISTS (SELECT 1 FROM knowledge_entries k WHERE k.asset_id = l.entry_id AND "+notHeldSQL+")")
 	}
 	filterSQL := "AND " + strings.Join(filters, " AND ") + " "
 	sourceSQL := "true"

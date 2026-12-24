@@ -25,7 +25,7 @@ func withColumns(t *testing.T) *world {
 	w := newWorld(t)
 	w.exec(`UPDATE assets SET schema = '{"columns": "[{\"column_name\":\"total\",\"data_type\":\"integer\"}]"}' WHERE id = 'orders'`)
 	alice := *w.alice.AsUser()
-	alice.Roles = []user.Role{{Name: "editor", Permissions: []user.Permission{{ResourceType: "assets", Action: "manage"}}}}
+	alice.Roles = []user.Role{{Name: "editor", Permissions: []user.Permission{{ResourceType: "assets", Action: "view"}, {ResourceType: "assets", Action: "manage"}}}}
 	w.alice = auth.NewUserPrincipal(&alice)
 	return w
 }
@@ -38,7 +38,7 @@ func refused(t *testing.T, err error) notes.Reason {
 }
 
 func (w *world) decide(id, to string, person bool) (*knowledge.Entry, error) {
-	return w.entries.Transition(w.t.Context(), id, knowledge.TransitionInput{To: to, From: "in_review"}, knowledge.Actor{Name: "Alice", Subject: "user:alice", Person: person})
+	return w.entries.Transition(w.t.Context(), id, knowledge.TransitionInput{To: to, From: "in_review"}, knowledge.Actor{ID: w.alice.ID(), Name: "Alice", Subject: "user:alice", Person: person, MayEdit: true})
 }
 
 func TestASuggestionIsAFactThatWaitsForItsPerson(t *testing.T) {
@@ -169,9 +169,9 @@ func TestSuggestSaysWhyItRefuses(t *testing.T) {
 		who    auth.Principal
 		want   notes.Reason
 	}{
-		"a service account": {who: bot, want: notes.MayNotEdit},
-		"a reader":          {who: reader, want: notes.MayNotEdit},
-		"nobody":            {want: notes.MayNotEdit},
+		"a service account": {who: bot, want: notes.NotAPerson},
+		"no rights at all":  {who: reader, want: notes.NotAPerson},
+		"nobody":            {want: notes.NotAPerson},
 		"only read": {change: func(_ *notes.Suggestion, s *[]string) {
 			*s = (*s)[:1]
 		}, want: notes.NotInTheirWords},
@@ -275,4 +275,20 @@ func TestASuggestionReplacesAFactOnceItIsKept(t *testing.T) {
 	still, err = w.entries.Get(t.Context(), old.AssetID)
 	require.NoError(t, err)
 	assert.Equal(t, "superseded", still.Status)
+}
+
+func TestASignIsNotCalledAWordTheyDidNotWrite(t *testing.T) {
+	w := withColumns(t)
+	said := []string{"no, total is in pence / cents and never pounds"}
+	for _, statement := range []string{"total\ufe0f is in pence / cents and never pounds", "total \u3164is in pence ⁄ cents and never pounds"} {
+		e, err := w.notes.Suggest(t.Context(), w.alice, notes.Suggestion{Statement: statement, About: []notes.About{{Asset: "orders"}}}, said, chat)
+		require.NoError(t, err, statement)
+		assert.NotContains(t, e.Origin.Statement, "\ufe0f")
+		assert.NotContains(t, e.Origin.Statement, "\u3164")
+		w.exec(`DELETE FROM assets WHERE id = $1`, e.AssetID)
+	}
+	_, err := w.notes.Suggest(t.Context(), w.alice, notes.Suggestion{Statement: "total → pence / cents and never pounds", About: []notes.About{{Asset: "orders"}}}, said, chat)
+	assert.Equal(t, notes.NotInTheirWords, refused(t, err))
+	assert.Contains(t, err.Error(), "the sign →")
+	assert.NotContains(t, err.Error(), "did not write →")
 }

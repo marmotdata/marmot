@@ -11,8 +11,8 @@ import (
 )
 
 var (
-	person = Actor{Name: "Alice", Subject: "user:alice", Person: true}
-	key    = Actor{Name: "Alice", Subject: "user:alice"}
+	person = Actor{ID: "u1", MayEdit: true, Name: "Alice", Subject: "user:alice", Person: true}
+	key    = Actor{ID: "u1", MayEdit: true, Name: "Alice", Subject: "user:alice"}
 )
 
 func TestOnlyAPersonDecidesOnASuggestion(t *testing.T) {

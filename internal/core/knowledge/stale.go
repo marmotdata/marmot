@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 )
@@ -32,11 +33,11 @@ type target struct {
 }
 
 // look compares what a fact rested on with what is there now. It returns what the fact rests on from here, and why someone has to look at the fact or nothing. A new column is no reason, and nor is anything that happens to a column the fact does not name.
-func look(text string, was seen, now target) (seen, string) {
+func look(text *words, was seen, now target) (seen, string) {
 	columns, whole := assetdetail.Columns(now.schema)
 	is := seen{AssetID: now.id, Name: now.name, Stub: now.stub, Columns: map[string]string{}}
 	for _, c := range columns {
-		if now.field != "" && assetdetail.IsAt(strings.ToLower(now.field), strings.ToLower(c.Name)) || now.field == "" && namesColumn(text, now.name, c.Name) {
+		if now.field != "" && assetdetail.IsAt(strings.ToLower(now.field), strings.ToLower(c.Name)) || now.field == "" && text.column(now.name, c.Name) {
 			is.Columns[c.Name] = c.Type
 		}
 	}
@@ -51,7 +52,7 @@ func look(text string, was seen, now target) (seen, string) {
 		return is, fmt.Sprintf("%s is now called %s.", was.Name, now.name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(was.Columns)) {
-		if now.field == "" && !namesColumn(text, was.Name, name) {
+		if now.field == "" && !text.column(was.Name, name) {
 			continue
 		}
 		c, there := columnAt(columns, name)
@@ -74,23 +75,6 @@ func look(text string, was seen, now target) (seen, string) {
 func sameName(a, b string) bool {
 	last := func(s string) string { return strings.ToLower(s[strings.LastIndexAny(s, "./")+1:]) }
 	return last(a) == last(b)
-}
-
-var identifier = regexp.MustCompile(`[_.0-9]|\p{Ll}\p{Lu}`)
-
-// namesColumn reports whether a text names a column. The name of many a column is an ordinary word, such as status or total, and counts only where it is written as a name: in quotes, after the table's name and a dot, or beside the word column.
-func namesColumn(text, table, column string) bool {
-	if column == "" {
-		return false
-	}
-	q := regexp.QuoteMeta(column)
-	const before, after = `(?i)(?:^|[^\p{L}\p{N}_])`, `(?:$|[^\p{L}\p{N}_])`
-	pattern := before + q + after
-	if !identifier.MatchString(column) {
-		pattern = before + `(?:["'` + "`" + `“‘]` + q + `["'` + "`" + `”’]|(?:column|field)\s+` + q + `|` + q + `\s+(?:column|field)|` + regexp.QuoteMeta(table[strings.LastIndexAny(table, "./")+1:]) + `\.` + q + `)` + after
-	}
-	found, err := regexp.MatchString(pattern, text)
-	return err == nil && found
 }
 
 // families are the names databases give one sort of value. A column that goes from one name to another of its family holds what it held.
@@ -169,18 +153,37 @@ const (
 
 type factLink struct {
 	entryID, relation, targetID string
-	text                        string
 	was                         seen
 	raw                         []byte
 	now                         target
 }
 
-func factLinks(ctx context.Context, q interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}, where string, args ...any) ([]factLink, error) {
-	rows, err := q.Query(ctx, `
-		SELECT l.entry_id, l.relation, l.target_id, `+factText+`, l.seen, COALESCE(x.name, x.mrn, ''), x.is_stub, l.field_path, x.schema
-		FROM knowledge_links l JOIN knowledge_entries k ON k.asset_id = l.entry_id JOIN assets a ON a.id = l.entry_id JOIN assets x ON x.id = l.target_id
+// factWords returns the words of what each of the facts says.
+func (r *PostgresRepository) factWords(ctx context.Context, links []factLink) (map[string]*words, error) {
+	ids := make([]string, len(links))
+	for i, l := range links {
+		ids[i] = l.entryID
+	}
+	rows, err := r.db.Query(ctx, `SELECT k.asset_id, `+factText+` FROM knowledge_entries k JOIN assets a ON a.id = k.asset_id WHERE k.asset_id = ANY($1)`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading what facts say: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]*words{}
+	for rows.Next() {
+		var id, text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return nil, fmt.Errorf("reading what facts say: %w", err)
+		}
+		out[id] = wordsOf(text)
+	}
+	return out, rows.Err()
+}
+
+func (r *PostgresRepository) factLinks(ctx context.Context, where string, args ...any) ([]factLink, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT l.entry_id, l.relation, l.target_id, l.seen, COALESCE(x.name, x.mrn, ''), x.is_stub, l.field_path, x.schema
+		FROM knowledge_links l JOIN knowledge_entries k ON k.asset_id = l.entry_id JOIN assets x ON x.id = l.target_id
 		WHERE k.kind = 'fact' AND `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("reading what facts are about: %w", err)
@@ -190,7 +193,7 @@ func factLinks(ctx context.Context, q interface {
 	for rows.Next() {
 		var l factLink
 		var schema []byte
-		if err := rows.Scan(&l.entryID, &l.relation, &l.targetID, &l.text, &l.raw, &l.now.name, &l.now.stub, &l.now.field, &schema); err != nil {
+		if err := rows.Scan(&l.entryID, &l.relation, &l.targetID, &l.raw, &l.now.name, &l.now.stub, &l.now.field, &schema); err != nil {
 			return nil, fmt.Errorf("reading what facts are about: %w", err)
 		}
 		l.now.id = l.targetID
@@ -204,24 +207,34 @@ func factLinks(ctx context.Context, q interface {
 	return out, rows.Err()
 }
 
-// rest records what a fact rests on: for the links it has not looked at, or for all of them when someone vouches for it anew.
-func (r *PostgresRepository) rest(ctx context.Context, tx pgx.Tx, entryID string, anew bool) error {
-	if anew {
-		if _, err := tx.Exec(ctx, `UPDATE knowledge_links SET seen = '{}' WHERE entry_id = $1 AND kind = 'fact'`, entryID); err != nil {
-			return fmt.Errorf("forgetting what a fact rested on: %w", err)
-		}
-	}
-	links, err := factLinks(ctx, tx, `l.entry_id = $1 AND l.seen = '{}' LIMIT $2`, entryID, maxSeen)
-	if err != nil {
-		return err
-	}
-	for _, l := range links {
-		is, _ := look(l.text, seen{}, l.now)
-		if _, err := tx.Exec(ctx, `UPDATE knowledge_links SET seen = $4 WHERE entry_id = $1 AND relation = $2 AND target_id = $3`, l.entryID, l.relation, l.targetID, is); err != nil {
-			return fmt.Errorf("recording what a fact rests on: %w", err)
-		}
+// forgetRest has what a fact rests on recorded anew, for when someone vouches for it.
+func forgetRest(ctx context.Context, tx pgx.Tx, entryID string) error {
+	if _, err := tx.Exec(ctx, `UPDATE knowledge_links SET seen = '{}' WHERE entry_id = $1 AND kind = 'fact'`, entryID); err != nil {
+		return fmt.Errorf("forgetting what a fact rested on: %w", err)
 	}
 	return nil
+}
+
+// rest records what a fact rests on, for the links it has not looked at. It comes after the save and holds nothing up: what it does not get to, because the caller is gone or something failed, upkeep records.
+func (r *PostgresRepository) rest(ctx context.Context, entryID string) {
+	links, err := r.factLinks(ctx, `l.entry_id = $1 AND l.seen = '{}' LIMIT $2`, entryID, maxSeen)
+	var says map[string]*words
+	if err == nil && len(links) > 0 {
+		says, err = r.factWords(ctx, links)
+	}
+	for _, l := range links {
+		if err != nil || ctx.Err() != nil {
+			break
+		}
+		if says[l.entryID] == nil {
+			return
+		}
+		is, _ := look(says[l.entryID], seen{}, l.now)
+		_, err = r.db.Exec(ctx, `UPDATE knowledge_links SET seen = $4 WHERE entry_id = $1 AND relation = $2 AND target_id = $3 AND seen = '{}' AND field_path = $5`, l.entryID, l.relation, l.targetID, is, l.now.field)
+	}
+	if err != nil && ctx.Err() == nil {
+		log.Warn().Err(err).Str("asset_id", entryID).Msg("Could not record what a fact rests on")
+	}
 }
 
 // FlagStale flags the facts about an asset, or about any when assetID is empty, that rest on something that is no longer so, and returns how many those are.
@@ -229,15 +242,22 @@ func (r *PostgresRepository) FlagStale(ctx context.Context, assetID string, now 
 	flagged := 0
 	var entry, relation, target string
 	for {
-		links, err := factLinks(ctx, r.db, `k.state_rank IN (0, 4) AND k.review_reason = '' AND ($1 = '' OR l.target_id = $1)
+		links, err := r.factLinks(ctx, `k.state_rank IN (0, 4) AND k.review_reason = '' AND ($1 = '' OR l.target_id = $1)
 			AND (l.entry_id, l.relation, l.target_id) > ($2, $3, $4)
 			ORDER BY l.entry_id, l.relation, l.target_id LIMIT $5`, assetID, entry, relation, target, stalePage)
 		if err != nil {
 			return flagged, err
 		}
+		says, err := r.factWords(ctx, links)
+		if err != nil {
+			return flagged, err
+		}
 		for _, l := range links {
 			entry, relation, target = l.entryID, l.relation, l.targetID
-			is, why := look(l.text, l.was, l.now)
+			if says[l.entryID] == nil {
+				continue
+			}
+			is, why := look(says[l.entryID], l.was, l.now)
 			if why == "" {
 				if raw, err := json.Marshal(is); err == nil && sameJSON(raw, l.raw) {
 					continue
