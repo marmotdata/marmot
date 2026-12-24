@@ -1,0 +1,291 @@
+{
+ "apache/airflow:2.10.5": {
+  "env": [
+   "ADDITIONAL_RUNTIME_APT_COMMAND",
+   "ADDITIONAL_RUNTIME_APT_DEPS",
+   "AIRFLOW_HOME",
+   "AIRFLOW_INSTALLATION_METHOD",
+   "AIRFLOW_PIP_VERSION",
+   "AIRFLOW_UID",
+   "AIRFLOW_USER_HOME_DIR",
+   "AIRFLOW_USE_UV",
+   "AIRFLOW_UV_VERSION",
+   "AIRFLOW_VERSION",
+   "AIRFLOW__CORE__LOAD_EXAMPLES",
+   "BUILD_ID",
+   "COMMIT_SHA",
+   "DEBIAN_FRONTEND",
+   "DUMB_INIT_SETSID",
+   "GPG_KEY",
+   "GUNICORN_CMD_ARGS",
+   "INSTALL_MSSQL_CLIENT",
+   "INSTALL_MYSQL_CLIENT",
+   "INSTALL_MYSQL_CLIENT_TYPE",
+   "INSTALL_POSTGRES_CLIENT",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "LC_CTYPE",
+   "LC_MESSAGES",
+   "LD_LIBRARY_PATH",
+   "PATH",
+   "PIP_CACHE_DIR",
+   "PS1",
+   "PYTHON_BASE_IMAGE",
+   "PYTHON_SHA256",
+   "PYTHON_VERSION",
+   "RUNTIME_APT_COMMAND",
+   "RUNTIME_APT_DEPS",
+   "UV_CACHE_DIR",
+   "VIRTUAL_ENV"
+  ],
+  "exposed": [
+   "8080/tcp"
+  ]
+ },
+ "gitea/gitea:latest": {
+  "env": [
+   "GITEA_CUSTOM",
+   "PATH",
+   "USER"
+  ],
+  "exposed": [
+   "22/tcp",
+   "3000/tcp"
+  ]
+ },
+ "homeassistant/home-assistant:stable": {
+  "env": [
+   "LANG",
+   "PATH",
+   "PIP_EXTRA_INDEX_URL",
+   "S6_BEHAVIOUR_IF_STAGE2_FAILS",
+   "S6_CMD_WAIT_FOR_SERVICES",
+   "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+   "S6_SERVICES_GRACETIME",
+   "S6_SERVICES_READYTIME",
+   "UV_EXTRA_INDEX_URL",
+   "UV_NO_CACHE",
+   "UV_SYSTEM_PYTHON"
+  ],
+  "exposed": []
+ },
+ "influxdb:2": {
+  "env": [
+   "DOCKER_INFLUXDB_INIT_CLI_CONFIG_NAME",
+   "INFLUXDB_VERSION",
+   "INFLUXD_INIT_PING_ATTEMPTS",
+   "INFLUXD_INIT_PORT",
+   "INFLUX_CLI_VERSION",
+   "INFLUX_CONFIGS_PATH",
+   "PATH"
+  ],
+  "exposed": [
+   "8086/tcp"
+  ]
+ },
+ "n8nio/n8n:latest": {
+  "env": [
+   "MAGICK_CODER_STABILITY",
+   "N8N_RELEASE_TYPE",
+   "NODE_ENV",
+   "NODE_PATH",
+   "NODE_VERSION",
+   "NPM_CONFIG_UPDATE_NOTIFIER",
+   "PATH",
+   "SHELL"
+  ],
+  "exposed": [
+   "5678/tcp"
+  ]
+ },
+ "nextcloud/aio-apache:latest": {
+  "env": [
+   "HTTPD_PATCHES",
+   "HTTPD_PREFIX",
+   "HTTPD_SHA256",
+   "HTTPD_VERSION",
+   "PATH"
+  ],
+  "exposed": [
+   "80/tcp"
+  ]
+ },
+ "nextcloud/aio-nextcloud:latest": {
+  "env": [
+   "AIO_TOKEN",
+   "AIO_URL",
+   "GPG_KEYS",
+   "NEXTCLOUD_VERSION",
+   "PATH",
+   "PHPIZE_DEPS",
+   "PHP_ASC_URL",
+   "PHP_CFLAGS",
+   "PHP_CPPFLAGS",
+   "PHP_INI_DIR",
+   "PHP_LDFLAGS",
+   "PHP_MAX_TIME",
+   "PHP_MEMORY_LIMIT",
+   "PHP_SHA256",
+   "PHP_UPLOAD_LIMIT",
+   "PHP_URL",
+   "PHP_VERSION",
+   "REDIS_DB_INDEX",
+   "SOURCE_LOCATION"
+  ],
+  "exposed": [
+   "9000/tcp"
+  ]
+ },
+ "nextcloud/aio-redis:latest": {
+  "env": [
+   "GOSU_VERSION",
+   "PATH",
+   "REDIS_DOWNLOAD_SHA",
+   "REDIS_DOWNLOAD_URL",
+   "REDIS_VERSION"
+  ],
+  "exposed": [
+   "6379/tcp"
+  ]
+ },
+ "offen/docker-volume-backup:v2": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "outlinewiki/outline:latest": {
+  "env": [
+   "FILE_STORAGE_LOCAL_ROOT_DIR",
+   "MALLOC_ARENA_MAX",
+   "NODE_ENV",
+   "NODE_VERSION",
+   "PATH"
+  ],
+  "exposed": [
+   "3000/tcp"
+  ]
+ },
+ "postgres:13": {
+  "env": [
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "postgres:18": {
+  "env": [
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "rabbitmq:4-management": {
+  "env": [
+   "ERLANG_INSTALL_PATH_PREFIX",
+   "HOME",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "OPENSSL_INSTALL_PATH_PREFIX",
+   "PATH",
+   "RABBITMQ_DATA_DIR",
+   "RABBITMQ_HOME",
+   "RABBITMQ_PGP_KEY_ID",
+   "RABBITMQ_VERSION",
+   "RUNNING_UNDER_SYSTEMD"
+  ],
+  "exposed": [
+   "15671/tcp",
+   "15672/tcp",
+   "15691/tcp",
+   "15692/tcp",
+   "25672/tcp",
+   "4369/tcp",
+   "5671/tcp",
+   "5672/tcp"
+  ]
+ },
+ "supabase/gotrue:v2.177.0": {
+  "env": [
+   "GOTRUE_DB_MIGRATIONS_PATH",
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "supabase/postgres:15.8.1.085": {
+  "env": [
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "LC_COLLATE",
+   "LC_CTYPE",
+   "LOCALE_ARCHIVE",
+   "PATH",
+   "PGDATA",
+   "POSTGRES_DB",
+   "POSTGRES_HOST",
+   "POSTGRES_USER"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "supabase/supavisor:2.5.7": {
+  "env": [
+   "ECTO_IPV6",
+   "ERL_AFLAGS",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "MIX_ENV",
+   "PATH",
+   "RLIMIT_NOFILE"
+  ],
+  "exposed": []
+ },
+ "teslamate/teslamate:latest": {
+  "env": [
+   "HOME",
+   "LANG",
+   "PATH",
+   "SRTM_CACHE"
+  ],
+  "exposed": [
+   "4000/tcp"
+  ]
+ },
+ "wordpress:latest": {
+  "env": [
+   "APACHE_CONFDIR",
+   "APACHE_ENVVARS",
+   "GPG_KEYS",
+   "PATH",
+   "PHPIZE_DEPS",
+   "PHP_ASC_URL",
+   "PHP_CFLAGS",
+   "PHP_CPPFLAGS",
+   "PHP_INI_DIR",
+   "PHP_LDFLAGS",
+   "PHP_SHA256",
+   "PHP_URL",
+   "PHP_VERSION"
+  ],
+  "exposed": [
+   "80/tcp"
+  ]
+ }
+}
