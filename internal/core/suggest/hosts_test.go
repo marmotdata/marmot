@@ -226,7 +226,8 @@ func runOnce(t *testing.T, e *env, s *runs.Schedule, assets []runs.CreateAssetIn
 // onlyItsAddress checks that the settings of an offer are its address and nothing else.
 func onlyItsAddress(t *testing.T, manifest *install.Manifest, s Suggestion) {
 	t.Helper()
-	want := settingsFor(manifest.Plugins[s.PluginID].Recognises.Settings, mustAddress(t, s.Address))
+	at := mustAddress(t, s.Address)
+	want := manifest.Plugins[s.PluginID].Recognises.Settings.For(at.host, at.port)
 	require.Equal(t, want, s.Config)
 }
 

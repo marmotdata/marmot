@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -43,6 +45,18 @@ type Settings struct {
 // Names returns the settings named.
 func (s Settings) Names() []string {
 	return slices.DeleteFunc([]string{s.Host, s.Port, s.Address, s.URL}, func(n string) bool { return n == "" })
+}
+
+// For returns the plugin's settings for an address and nothing else.
+func (s Settings) For(host string, port int) map[string]any {
+	at := net.JoinHostPort(host, strconv.Itoa(port))
+	switch {
+	case s.Address != "":
+		return map[string]any{s.Address: at}
+	case s.URL != "":
+		return map[string]any{s.URL: "http://" + at}
+	}
+	return map[string]any{s.Host: host, s.Port: port}
 }
 
 const (

@@ -370,16 +370,6 @@ func (r recogniser) rank(id string) int {
 	return 2
 }
 
-func settingsFor(s recognise.Settings, at address) map[string]any {
-	switch {
-	case s.Address != "":
-		return map[string]any{s.Address: at.String()}
-	case s.URL != "":
-		return map[string]any{s.URL: "http://" + at.String()}
-	}
-	return map[string]any{s.Host: at.host, s.Port: at.port}
-}
-
 // input is all that suggestions are worked out from.
 type input struct {
 	seen      []sighting
@@ -474,7 +464,7 @@ func (r recogniser) suggestions(in input) []Suggestion {
 				continue
 			}
 			settled[k.one] = true
-			s := Suggestion{ID: idOf(k.thing()), PluginID: k.plugin, Name: k.plugin, Address: k.at.String(), Config: settingsFor(r.declarations[k.plugin].Settings, k.at), Seen: Seen{Kind: "container", Name: k.Name, Host: k.Host}}
+			s := Suggestion{ID: idOf(k.thing()), PluginID: k.plugin, Name: k.plugin, Address: k.at.String(), Config: r.declarations[k.plugin].Settings.For(k.at.host, k.at.port), Seen: Seen{Kind: "container", Name: k.Name, Host: k.Host}}
 			if summary := r.manifest.Plugins[k.plugin].Summary; summary != nil {
 				s.Name, s.Icon = summary.Name, summary.Icon
 			}
