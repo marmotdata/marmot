@@ -20,6 +20,14 @@ export async function listSuggestions(
 	return { suggestions: data.suggestions ?? [], total: data.total ?? 0 };
 }
 
+/** Suggests an ignored source again, for everyone. */
+export async function restoreSuggestion(id: string): Promise<void> {
+	const res = await fetchApi(`/ingestion/suggestions/${encodeURIComponent(id)}/restore`, {
+		method: 'POST'
+	});
+	if (!res.ok && res.status !== 404) throw new Error(res.statusText);
+}
+
 /** Stops suggesting a source for everyone. One that is no longer suggested counts as done. */
 export async function ignoreSuggestion(id: string): Promise<void> {
 	const res = await fetchApi(`/ingestion/suggestions/${encodeURIComponent(id)}`, {

@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { auth } from '#lib/stores/auth.ts';
+	import { toast } from '@marmotdata/elements/toast.js';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		ignoreSuggestion,
 		listSuggestions,
+		restoreSuggestion,
 		type SourceSuggestion
 	} from '#lib/connect/suggestions.ts';
 
@@ -52,8 +54,24 @@
 		try {
 			await ignoreSuggestion(s.id);
 			await load();
+			toast({
+				tone: 'success',
+				message: m.found_sources_ignored({ name: s.seen.name }),
+				action: m.found_sources_undo(),
+				duration: 8000,
+				onAction: () => restore(s)
+			});
 		} catch {
 			toasts.error(m.found_sources_ignore_error());
+		}
+	}
+
+	async function restore(s: SourceSuggestion) {
+		try {
+			await restoreSuggestion(s.id);
+			await load();
+		} catch {
+			toasts.error(m.found_sources_undo_error());
 		}
 	}
 

@@ -820,6 +820,9 @@
 									description={m.plugins_gallery_no_match_body()}
 								></mm-empty-state>
 							{:else}
+								{#if foundCount > 0}
+									<mm-text variant="label" block>{m.pipelines_all_plugins()}</mm-text>
+								{/if}
 								<mm-list aria-label={m.pipelines_available_plugins_aria()}>
 									{#each shownPlugins as p (p.id)}
 										<mm-list-item
