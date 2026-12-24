@@ -2,6 +2,7 @@ teams:
   - {name: Box Office, description: Sells the tickets and gives money back when something goes wrong.}
   - {name: Film Programming, description: 'Chooses which films are shown, where and at what time.'}
 terms:
+  - {name: Customer, owner: Box Office, definition: 'Anyone who buys a ticket. The ones who joined to collect points are members.'}
   - {name: Ticket sold, owner: Box Office, definition: A ticket that was paid for and not refunded. One booking can hold several tickets.}
   - {name: Screening, owner: Film Programming, definition: One showing of one film on one screen. A film shown three times in a day has three screenings.}
   - {name: Takings, owner: Box Office, definition: 'What people paid for tickets, in pounds, without the bookings that were refunded.'}
@@ -9,7 +10,7 @@ tables:
   - name: bookings
     owners: [Box Office]
     tags: [core]
-    terms: [Ticket sold]
+    terms: [Ticket sold, Customer]
     columns:
       - {name: tickets, terms: [Ticket sold]}
       - {name: paid, terms: [Takings]}
@@ -23,6 +24,7 @@ tables:
   - name: members
     owners: [Box Office]
     tags: [personal-data]
+    terms: [Customer]
     columns:
       - {name: name, pii: true}
       - {name: email, pii: true}

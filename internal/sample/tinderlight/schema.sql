@@ -32,7 +32,7 @@ create table members (
 	joined_on date not null,
 	cinema_id int not null references cinemas
 );
-comment on table members is 'People who joined to collect points on their bookings';
+comment on table members is 'Customers who joined to collect points on their bookings, with their name and email address';
 comment on column members.cinema_id is 'The cinema they picked as their own';
 
 create table screenings (
@@ -53,7 +53,7 @@ create table bookings (
 	refunded_on date
 );
 create index on bookings (screening_id);
-comment on table bookings is 'One row each time someone bought tickets, for one screening';
+comment on table bookings is 'One row each time a customer bought tickets, for one screening';
 comment on column bookings.member_id is 'Empty when the person is not a member';
 comment on column bookings.paid is 'What all the tickets of the booking cost, in pounds';
 comment on column bookings.booked_by is 'Where it was bought: website, app or counter';
