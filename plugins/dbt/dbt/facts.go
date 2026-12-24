@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math/big"
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -53,6 +55,8 @@ const factSource = "dbt"
 type tableFacts struct {
 	// unique and filled hold the day each column's unique and not_null test last passed.
 	unique, filled map[string]string
+	// broken are the tests of a key that failed, by what they test: a column can carry one test twice.
+	broken map[string]bool
 	// meant are the columns written down as unique in all rows, by how well that stands, and pointing the joins written down, whether or not a test shows them to be so. A contract's foreign key is declared as well, which leaves no doubt of its direction.
 	meant      map[string]int
 	declared   map[join]bool
@@ -81,7 +85,7 @@ func (s *Source) facts() map[string]map[string]any {
 	tables := map[string]*tableFacts{}
 	at := func(mrn string) *tableFacts {
 		if tables[mrn] == nil {
-			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]int{}, pointing: map[join]bool{}, declared: map[join]bool{}}
+			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, broken: map[string]bool{}, meant: map[string]int{}, pointing: map[join]bool{}, declared: map[join]bool{}}
 		}
 		return tables[mrn]
 	}
@@ -374,22 +378,21 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replac
 	}) {
 		return
 	}
+	columns := s.combination(own, args)
+	if s.failed(test) {
+		switch {
+		case kind == "unique_combination_of_columns":
+			at(mrn).broken[testOf("unique", columns...)] = true
+		case known:
+			at(mrn).broken[testOf(kind, column)] = true
+		}
+	}
 	if !believed || !wholeTable(test, column) {
 		return
 	}
 
 	switch kind {
 	case "unique_combination_of_columns":
-		names, _ := args["combination_of_columns"].([]any)
-		var columns []string
-		for _, n := range names {
-			name, _ := n.(string)
-			c, ok := s.column(own, name)
-			if !ok {
-				return
-			}
-			columns = append(columns, c)
-		}
 		if len(columns) > 0 {
 			at(mrn).keys = append(at(mrn).keys, uniqueKey{Columns: columns, Source: factSource, Tested: tested})
 		}
@@ -415,6 +418,32 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replac
 	}
 }
 
+// combination is the columns a unique_combination_of_columns test names, or none when one of them isn't known.
+func (s *Source) combination(own string, args map[string]any) []string {
+	names, _ := args["combination_of_columns"].([]any)
+	var columns []string
+	for _, n := range names {
+		name, _ := n.(string)
+		c, ok := s.column(own, name)
+		if !ok {
+			return nil
+		}
+		columns = append(columns, c)
+	}
+	return columns
+}
+
+// testOf names a test of columns, in whichever order it lists them.
+func testOf(kind string, columns ...string) string {
+	return kind + "\x00" + strings.Join(slices.Sorted(slices.Values(columns)), "\x00")
+}
+
+// failed reports whether a test ran and found rows that break it.
+func (s *Source) failed(test ManifestNode) bool {
+	result, ran := s.testResults[test.UniqueID]
+	return ran && (result.Failures > 0 || slices.Contains([]string{"fail", "warn"}, strings.ToLower(result.Status)))
+}
+
 // metadata is the facts in the form an asset carries them.
 func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[string]any {
 	out := map[string]any{}
@@ -422,13 +451,12 @@ func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[str
 	keys := t.keys
 	for _, c := range slices.Sorted(maps.Keys(t.unique)) {
 		// A unique test passes over empty values, so only a column that is never empty has one row for each.
-		if filled, ok := t.filled[c]; ok {
+		if filled, ok := t.filled[c]; ok && !t.broken[testOf("not_null", c)] {
 			keys = append(keys, uniqueKey{Columns: []string{c}, Source: factSource, Tested: earlier(t.unique[c], filled)})
 		}
 	}
-	keys = distinct(keys, func(k uniqueKey) string {
-		return strings.Join(slices.Sorted(slices.Values(k.Columns)), "\x00")
-	})
+	keys = slices.DeleteFunc(keys, func(k uniqueKey) bool { return t.broken[testOf("unique", k.Columns...)] })
+	keys = distinct(keys, func(k uniqueKey) string { return testOf("unique", k.Columns...) })
 	slices.SortStableFunc(keys, func(a, b uniqueKey) int { return cmp.Compare(len(a.Columns), len(b.Columns)) })
 	if len(keys) > 0 {
 		// Never primary_key, which the warehouse alone can declare: readers would say the warehouse enforces it, or doubt its own key where the two differ.
@@ -576,12 +604,31 @@ func shortValues(v any, sql bool) ([]any, bool) {
 			if utf8.RuneCountInString(x) > maxValueLength || strings.Contains(x, "{{") {
 				return nil, false
 			}
-		case float64, bool:
+		case json.Number:
+			values[i] = exactly(x)
+		case bool:
 		default:
 			return nil, false
 		}
 	}
 	return values, true
+}
+
+// exactly is a number as such when it stays the same read as floating point, and its own text when it doesn't, such as an account number past 2^53.
+func exactly(n json.Number) any {
+	number, err := n.Float64()
+	if err != nil {
+		return n.String()
+	}
+	if strings.ContainsAny(n.String(), "eE") {
+		return number
+	}
+	said, _ := new(big.Rat).SetString(n.String())
+	read, _ := new(big.Rat).SetString(strconv.FormatFloat(number, 'g', -1, 64))
+	if said == nil || read == nil || said.Cmp(read) != 0 {
+		return n.String()
+	}
+	return number
 }
 
 var (

@@ -3,6 +3,7 @@
 package dbt
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -176,9 +178,18 @@ func (l *loose[T]) UnmarshalJSON(raw []byte) error {
 
 // TestMetadata names a generic test and its arguments.
 type TestMetadata struct {
-	Name      string                 `json:"name"`
-	Namespace string                 `json:"namespace"`
-	Kwargs    map[string]interface{} `json:"kwargs"`
+	Name      string    `json:"name"`
+	Namespace string    `json:"namespace"`
+	Kwargs    arguments `json:"kwargs"`
+}
+
+// arguments are a test's arguments, with numbers as they are written.
+type arguments map[string]interface{}
+
+func (a *arguments) UnmarshalJSON(raw []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	return decoder.Decode((*map[string]interface{})(a))
 }
 
 type NodeColumn struct {
@@ -460,7 +471,22 @@ func (s *Source) readArtifact(ctx context.Context, filename string) ([]byte, err
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
-	return data, nil
+	return withoutNUL(data), nil
+}
+
+var jsonEscape = regexp.MustCompile(`\\(?:u0000|.)`)
+
+// withoutNUL takes the NUL character out of a JSON document's texts, as a catalog can't store a text with one.
+func withoutNUL(document []byte) []byte {
+	if !bytes.Contains(document, []byte(`\u0000`)) {
+		return document
+	}
+	return jsonEscape.ReplaceAllFunc(document, func(escape []byte) []byte {
+		if string(escape) == `\u0000` {
+			return nil
+		}
+		return escape
+	})
 }
 
 // getAdapter returns the appropriate adapter for the current manifest
