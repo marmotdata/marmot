@@ -86,5 +86,9 @@ func NewScheduleIngestTrigger(schedules *runs.ScheduleService) dataquery.IngestT
 
 func (t *scheduleIngestTrigger) TriggerIngest(ctx context.Context, sourceID string) error {
 	_, err := t.schedules.CreateJobRun(ctx, &sourceID, "query")
+	// The one that is going refreshes the source already.
+	if errors.Is(err, runs.ErrJobRunGoing) {
+		return nil
+	}
 	return err
 }

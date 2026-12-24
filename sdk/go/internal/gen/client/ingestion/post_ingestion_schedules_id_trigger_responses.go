@@ -40,6 +40,12 @@ func (o *PostIngestionSchedulesIDTriggerReader) ReadResponse(response runtime.Cl
 			return nil, err
 		}
 		return nil, result
+	case 409:
+		result := NewPostIngestionSchedulesIDTriggerConflict()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewPostIngestionSchedulesIDTriggerInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -244,6 +250,74 @@ func (o *PostIngestionSchedulesIDTriggerNotFound) GetPayload() *models.ErrorResp
 }
 
 func (o *PostIngestionSchedulesIDTriggerNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostIngestionSchedulesIDTriggerConflict creates a PostIngestionSchedulesIDTriggerConflict with default headers values
+func NewPostIngestionSchedulesIDTriggerConflict() *PostIngestionSchedulesIDTriggerConflict {
+	return &PostIngestionSchedulesIDTriggerConflict{}
+}
+
+// PostIngestionSchedulesIDTriggerConflict describes a response with status code 409, with default header values.
+//
+// Conflict
+type PostIngestionSchedulesIDTriggerConflict struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post ingestion schedules ID trigger conflict response has a 2xx status code
+func (o *PostIngestionSchedulesIDTriggerConflict) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post ingestion schedules ID trigger conflict response has a 3xx status code
+func (o *PostIngestionSchedulesIDTriggerConflict) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post ingestion schedules ID trigger conflict response has a 4xx status code
+func (o *PostIngestionSchedulesIDTriggerConflict) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post ingestion schedules ID trigger conflict response has a 5xx status code
+func (o *PostIngestionSchedulesIDTriggerConflict) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post ingestion schedules ID trigger conflict response a status code equal to that given
+func (o *PostIngestionSchedulesIDTriggerConflict) IsCode(code int) bool {
+	return code == 409
+}
+
+// Code gets the status code for the post ingestion schedules ID trigger conflict response
+func (o *PostIngestionSchedulesIDTriggerConflict) Code() int {
+	return 409
+}
+
+func (o *PostIngestionSchedulesIDTriggerConflict) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerConflict %s", 409, payload)
+}
+
+func (o *PostIngestionSchedulesIDTriggerConflict) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerConflict %s", 409, payload)
+}
+
+func (o *PostIngestionSchedulesIDTriggerConflict) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostIngestionSchedulesIDTriggerConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

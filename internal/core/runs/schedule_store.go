@@ -37,7 +37,9 @@ var (
 	// ErrInvalidScheduleID is returned when a filter names a schedule by an id that is not a UUID.
 	ErrInvalidScheduleID = errors.New("invalid schedule id")
 	// ErrJobRunNotActive is returned when a job run cannot move on because it was cancelled or has already finished.
-	ErrJobRunNotActive       = errors.New("job run is no longer active")
+	ErrJobRunNotActive = errors.New("job run is no longer active")
+	// ErrJobRunGoing is returned when a pipeline is to run while a run of it is still going.
+	ErrJobRunGoing           = errors.New("a run of this pipeline is still going")
 	ErrInvalidJobStatus      = errors.New("invalid job status")
 	ErrInvalidCronExpression = errors.New("invalid cron expression")
 	// ErrSourceOwned is returned when a source name is already taken by a pipeline Marmot runs or by another principal's served plugin.
@@ -201,6 +203,12 @@ type ScheduleRepository interface {
 	CountJobRunsWriting(ctx context.Context, scheduleID string) (int, error)
 	CompleteJobRun(ctx context.Context, id string, status string, errorMessage *string, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded int) error
 	ReleaseExpiredClaims(ctx context.Context, expiry time.Duration) (int, error)
+	// RenewJobRun says that the server running a job run is still there. It returns ErrJobRunNotActive when the run has ended.
+	RenewJobRun(ctx context.Context, id string) error
+	// AbandonedJobRuns lists the runs whose server has not said for as long as expiry that it is still there.
+	AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error)
+	// EndOldJobRun ends a run without a sign of life for a day, with its plugin run, as of the last one, and reports whether it was one. It tells nobody, as nobody waits for it any more.
+	EndOldJobRun(ctx context.Context, id, reason string) (bool, error)
 	CancelJobRun(ctx context.Context, id string) error
 	MarkJobRunPhase(ctx context.Context, id, phase string) error
 	MarkJobRunCertificate(ctx context.Context, id string) error
@@ -872,9 +880,40 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
 // Job run operations
 
+// goingJobRun holds for a run that may still write to the catalog: one that has not ended, or was cancelled while it wrote and finishes that. jr is the job run and pr its plugin run.
+const goingJobRun = `(jr.status IN ('pending', 'claimed', 'running') OR (jr.status = 'cancelled' AND jr.writing_at IS NOT NULL AND pr.status = 'running'))`
+
+// CreateJobRun returns ErrJobRunGoing when another run of the same pipeline is still going. Of two at once, the older view of the source would remove what the newer one has just added.
 func (r *SchedulePostgresRepository) CreateJobRun(ctx context.Context, run *JobRun) error {
 	if !ValidJobStatus(run.Status) {
 		return ErrInvalidJobStatus
+	}
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("creating job run: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if run.ScheduleID != nil {
+		// Two servers asking at the same moment take turns.
+		var id string
+		err := tx.QueryRow(ctx, `SELECT id FROM ingestion_schedules WHERE id = $1 FOR NO KEY UPDATE`, *run.ScheduleID).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrScheduleNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("locking schedule: %w", err)
+		}
+		var going bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM ingestion_job_runs jr LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
+				WHERE jr.schedule_id = $1 AND `+goingJobRun+`)`, *run.ScheduleID).Scan(&going); err != nil {
+			return fmt.Errorf("looking for a run that is still going: %w", err)
+		}
+		if going {
+			return ErrJobRunGoing
+		}
 	}
 
 	query := `
@@ -882,13 +921,16 @@ func (r *SchedulePostgresRepository) CreateJobRun(ctx context.Context, run *JobR
 		VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6, $7)
 		RETURNING id, created_at, updated_at`
 
-	err := r.db.QueryRow(ctx, query, run.ScheduleID, run.Status, run.CreatedBy, run.PipelineName, run.SourceName, run.PluginRunID, run.StartedAt).Scan(
+	err = tx.QueryRow(ctx, query, run.ScheduleID, run.Status, run.CreatedBy, run.PipelineName, run.SourceName, run.PluginRunID, run.StartedAt).Scan(
 		&run.ID,
 		&run.CreatedAt,
 		&run.UpdatedAt,
 	)
 
 	if err != nil {
+		return fmt.Errorf("failed to create job run: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("failed to create job run: %w", err)
 	}
 
@@ -1425,6 +1467,56 @@ func (r *SchedulePostgresRepository) ReleaseExpiredClaims(ctx context.Context, e
 	}
 
 	return int(result.RowsAffected()), nil
+}
+
+func (r *SchedulePostgresRepository) RenewJobRun(ctx context.Context, id string) error {
+	// One that is cancelled may still be writing.
+	tag, err := r.db.Exec(ctx, `UPDATE ingestion_job_runs SET updated_at = NOW() WHERE id = $1 AND status IN ('running', 'cancelled')`, id)
+	if err != nil {
+		return fmt.Errorf("renewing job run: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return r.inactiveOrMissing(ctx, id)
+	}
+	return nil
+}
+
+// AbandonedJobRuns leaves out the runs of the CLI, which have no schedule and hold up no other.
+func (r *SchedulePostgresRepository) AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT jr.id::text FROM ingestion_job_runs jr LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
+		WHERE jr.schedule_id IS NOT NULL AND jr.status IN ('running', 'cancelled') AND `+goingJobRun+`
+		  AND jr.updated_at < NOW() - make_interval(secs => $1)`, expiry.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("listing abandoned job runs: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing abandoned job runs: %w", err)
+	}
+	return ids, nil
+}
+
+func (r *SchedulePostgresRepository) EndOldJobRun(ctx context.Context, id, reason string) (bool, error) {
+	var old bool
+	// One that was cancelled stays so, and only its plugin run is left to end.
+	err := r.db.QueryRow(ctx, `
+		WITH old AS (
+			UPDATE ingestion_job_runs
+			SET status = CASE status WHEN 'cancelled' THEN status ELSE 'failed' END,
+				error_message = CASE status WHEN 'cancelled' THEN error_message ELSE $2 END,
+				finished_at = COALESCE(finished_at, updated_at), updated_at = NOW()
+			WHERE id = $1 AND status IN ('running', 'cancelled') AND updated_at < NOW() - INTERVAL '1 day'
+			RETURNING plugin_run_id, status, finished_at, error_message
+		), ended AS (
+			UPDATE runs SET status = old.status, completed_at = old.finished_at, error_message = old.error_message
+			FROM old WHERE runs.id = old.plugin_run_id AND runs.status = 'running'
+		)
+		SELECT EXISTS (SELECT 1 FROM old)`, id, reason).Scan(&old)
+	if err != nil {
+		return false, fmt.Errorf("ending an old job run: %w", err)
+	}
+	return old, nil
 }
 
 func (r *SchedulePostgresRepository) CancelJobRun(ctx context.Context, id string) error {

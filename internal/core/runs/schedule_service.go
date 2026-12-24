@@ -459,6 +459,18 @@ func (s *ScheduleService) ReleaseExpiredClaims(ctx context.Context, expiry time.
 	return s.repo.ReleaseExpiredClaims(ctx, expiry)
 }
 
+func (s *ScheduleService) RenewJobRun(ctx context.Context, id string) error {
+	return s.repo.RenewJobRun(ctx, id)
+}
+
+func (s *ScheduleService) AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error) {
+	return s.repo.AbandonedJobRuns(ctx, expiry)
+}
+
+func (s *ScheduleService) EndOldJobRun(ctx context.Context, id, reason string) (bool, error) {
+	return s.repo.EndOldJobRun(ctx, id, reason)
+}
+
 // GetJobRunPluginRunID gets the plugin run ID for a job run
 func (s *ScheduleService) GetJobRunPluginRunID(ctx context.Context, jobRunID string) (*string, error) {
 	run, err := s.repo.GetJobRun(ctx, jobRunID)

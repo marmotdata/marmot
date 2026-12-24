@@ -79,6 +79,8 @@ func TestDockerNoLongerSharedIsSwitchedOff(t *testing.T) {
 	assert.False(t, start("").Enabled, "it would fail every night")
 	assert.False(t, start("").Enabled)
 	assert.Equal(t, 1, started(p.ID))
+	_, err := db.Exec(t.Context(), `UPDATE ingestion_job_runs SET status = 'succeeded'`)
+	require.NoError(t, err)
 	assert.True(t, start(endpoint).Enabled, "shared again")
 	assert.Equal(t, 2, started(p.ID))
 	assert.True(t, start(endpoint).Enabled)
@@ -136,4 +138,23 @@ func TestDockerWhoseFirstRunFailedToStartIsStillSwitchedOff(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, there, 1)
 	assert.False(t, there[0].Enabled)
+}
+
+func TestDockerSharedAgainDuringARunIsStillPlanned(t *testing.T) {
+	db := pgtest.TempDB(t)
+	schedules, store := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db)), settings.NewPostgresStore(db)
+	for _, endpoint := range []string{"unix:///run/docker.sock", "", "unix:///run/docker.sock"} {
+		_, err := db.Exec(t.Context(), `UPDATE ingestion_schedules SET next_run_at = NULL`)
+		require.NoError(t, err)
+		require.NoError(t, connectDocker(t.Context(), endpoint, schedules, store))
+	}
+	there, _, err := schedules.ListSchedules(t.Context(), nil, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, there, 1)
+	assert.True(t, there[0].Enabled)
+	require.NotNil(t, there[0].NextRunAt)
+	assert.WithinDuration(t, time.Now().Add(dockerAgain), *there[0].NextRunAt, time.Minute)
+	_, total, err := schedules.ListJobRuns(t.Context(), &there[0].ID, nil, 10, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
 }

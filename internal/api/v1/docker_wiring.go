@@ -107,7 +107,8 @@ func switchDocker(ctx context.Context, endpoint string, made dockerMade, schedul
 }
 
 func runDocker(ctx context.Context, id string, schedules *runs.ScheduleService) error {
-	if _, err := schedules.CreateJobRun(ctx, &id, "system"); err != nil {
+	// One that is going does as well.
+	if _, err := schedules.CreateJobRun(ctx, &id, "system"); err != nil && !errors.Is(err, runs.ErrJobRunGoing) {
 		return fmt.Errorf("starting its first run: %w", err)
 	}
 	if err := schedules.UpdateScheduleNextRun(ctx, id, time.Now().Add(dockerAgain)); err != nil {

@@ -29,6 +29,8 @@ The figures at the top cover the last 30 days. **Next run** appears only while t
 
 **Run now** starts a run straight away, and **Edit pipeline** changes its settings or schedule. To stop it running for a while, pause the schedule rather than deleting the pipeline, so its run history stays.
 
+A pipeline runs once at a time. While a run is going, **Run now** tells you so, and a scheduled run is skipped until its next time. If Marmot stops or restarts during a run, the pipeline still counts as running for up to six minutes, and then that run is marked as failed and the pipeline can run again. Cancel a run that hangs, as it holds up the ones after it.
+
 ## Open a run
 
 Select a run in the **Runs** table to open it:

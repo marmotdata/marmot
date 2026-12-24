@@ -152,14 +152,15 @@ func TestDeleteScheduleCancelsItsActiveRuns(t *testing.T) {
 
 	schedule, err := svc.CreateSchedule(ctx, "doomed-"+uuid.NewString()[:8], "postgresql", map[string]interface{}{}, "", true, false, false, nil)
 	require.NoError(t, err)
-	pending, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
-	require.NoError(t, err)
-	running, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
-	require.NoError(t, err)
-	require.NoError(t, svc.StartJobRun(ctx, running.ID))
 	finished, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
 	require.NoError(t, err)
 	require.NoError(t, svc.CompleteJobRun(ctx, finished.ID, true, nil, 0, 0, 0, 0, 0))
+	running, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
+	require.NoError(t, err)
+	require.NoError(t, svc.StartJobRun(ctx, running.ID))
+	// A second one that has not ended is left only from before a pipeline ran once at a time.
+	pending := &JobRun{}
+	require.NoError(t, repo.db.QueryRow(ctx, `INSERT INTO ingestion_job_runs (schedule_id, status) VALUES ($1, 'pending') RETURNING id`, schedule.ID).Scan(&pending.ID))
 
 	require.NoError(t, svc.DeleteSchedule(ctx, schedule.ID))
 

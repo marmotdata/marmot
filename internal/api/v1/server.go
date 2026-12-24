@@ -1044,11 +1044,12 @@ func (s *Server) Stop() {
 	if s.webhookDispatcher != nil {
 		s.webhookDispatcher.Stop()
 	}
-	if s.notificationService != nil {
-		s.notificationService.Stop()
-	}
+	// Before the notifications, as it tells people of the runs it ends
 	if s.scheduler != nil {
 		s.scheduler.Stop()
+	}
+	if s.notificationService != nil {
+		s.notificationService.Stop()
 	}
 	if s.wsHub != nil {
 		s.wsHub.Stop()

@@ -1011,6 +1011,7 @@ func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 // @Success 201 {object} runs.JobRun
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postIngestionSchedulesIDTrigger
 // @Router /api/v1/ingestion/schedules/{id}/trigger [post]
@@ -1064,6 +1065,10 @@ func (h *Handler) triggerSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	run, err := h.service.CreateJobRun(r.Context(), &id, usr.Username)
+	if errors.Is(err, runs.ErrJobRunGoing) {
+		common.RespondError(w, http.StatusConflict, "This pipeline is already running. Wait for that run to end, then run it again")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to create job run")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to create job run")
