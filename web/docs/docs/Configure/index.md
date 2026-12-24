@@ -200,6 +200,7 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | `pipelines.scheduler_interval` | Seconds between scheduler checks for due pipeline runs      | `60`    |
 | `pipelines.lease_expiry`       | Seconds before an abandoned run lease is reclaimed          | `300`   |
 | `pipelines.claim_expiry`       | Seconds before an unstarted run claim expires               | `30`    |
+| `docker.endpoint`              | Address of a [Docker filter](../Populating/docker.md), such as `tcp://docker-proxy:2375`. Marmot makes a daily pipeline for it and runs it at once. This happens once: a pipeline you delete doesn't come back | - |
 
 ## Kubernetes operator
 

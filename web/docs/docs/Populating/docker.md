@@ -76,7 +76,7 @@ What runs on my Docker host, and what shares a network with jellyfin?
 
 Through the filter Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names, ports and mount paths pass as they are, including any secret in them.
 
-The filter has no sign-in, so don't publish its port or add other containers to the `docker` network.
+The filter has no sign-in, so don't publish its port or add other containers to the `docker` network. On Linux, every user of the machine can also reach a container's port. If others sign in there, have the filter listen on a socket in a volume only it and Marmot share, with `--listen unix:///var/lib/marmot/docker.sock`.
 
 ## Rootless Docker
 

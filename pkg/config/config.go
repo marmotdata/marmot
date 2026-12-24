@@ -187,6 +187,11 @@ type Config struct {
 		} `mapstructure:"dcr"`
 	} `mapstructure:"auth"`
 
+	Docker struct {
+		// Endpoint is a Docker that Marmot catalogs by itself, normally `marmot docker-proxy` beside it, which holds the socket so that Marmot does not.
+		Endpoint string `mapstructure:"endpoint"`
+	} `mapstructure:"docker"`
+
 	OpenLineage struct {
 		Auth struct {
 			Enabled bool `mapstructure:"enabled"`
@@ -529,6 +534,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.setup_link_command")
 	v.BindEnv("auth.admin_password_file")
 	v.BindEnv("auth.dcr.allowed_redirect_hosts")
+
+	v.BindEnv("docker.endpoint")
 
 	v.BindEnv("openlineage.auth.enabled")
 

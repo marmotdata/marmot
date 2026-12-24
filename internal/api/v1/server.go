@@ -814,6 +814,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	if err := scheduler.Start(context.Background()); err != nil {
 		log.Error().Err(err).Msg("Failed to start scheduler")
 	}
+	if err := connectDocker(context.Background(), config.Docker.Endpoint, scheduleSvc, settingsStore); err != nil {
+		log.Error().Err(err).Msg("Failed to add the pipeline that catalogs docker.endpoint")
+	}
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
 	if workloadIssuer != nil {

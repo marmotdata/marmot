@@ -50,12 +50,14 @@ services:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_USER: marmot
       MARMOT_DATABASE_PASSWORD_FILE: /run/marmot/database-password
+      MARMOT_DOCKER_ENDPOINT: ${DOCKER_GID:+unix:///run/docker-proxy/docker.sock}
     # Lets Marmot catalog what runs on this machine.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - files:/var/lib/marmot
       - secrets:/run/marmot:ro
+      - docker:/run/docker-proxy:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,10 +68,33 @@ services:
       # Gives up before Marmot does, at two minutes, as the restart after that would begin the count again.
       retries: 45
 
+  # Runs only after a yes to letting Marmot see what runs in Docker. It holds the Docker socket so that Marmot does not, and passes on no value of an environment variable.
+  # To be asked again, delete the line COMPOSE_PROFILES from .env and start Marmot the way you did the first time.
+  docker-proxy:
+    image: ghcr.io/marmotdata/marmot:latest
+    profiles: [docker]
+    command: ["docker-proxy", "--listen", "unix:///var/lib/marmot/docker.sock", "--level", "read"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    group_add: ["${DOCKER_GID:-0}"]
+    # Marmot reaches it through the volume, and nobody else does.
+    network_mode: none
+    volumes:
+      - docker:/var/lib/marmot
+      - type: bind
+        source: ${DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+
 volumes:
   database:
   # Holds the encryption key. Back it up with the database.
   files:
+  # Holds only the socket through which Marmot asks docker-proxy.
+  docker:
   # Holds only the database password. If this volume is lost, start again and then give the database the new password:
   # docker compose exec postgres sh -c "echo \"ALTER ROLE marmot PASSWORD '\$(cat /run/marmot/database-password)'\" | psql -U marmot" && docker compose up -d --wait
   secrets:

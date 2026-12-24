@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -32,11 +35,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	if cfg.Level != LevelRead && cfg.Level != LevelLifecycle {
 		return fmt.Errorf("the level is %q, and it can be %q or %q", cfg.Level, LevelRead, LevelLifecycle)
 	}
-	addr, err := listenAddress(cfg.Listen, cfg.AllAddresses)
-	if err != nil {
-		return err
-	}
-	listener, err := net.ListenTCP("tcp", addr)
+	listener, err := listen(cfg)
 	if err != nil {
 		return err
 	}
@@ -60,6 +59,44 @@ func newServer(cfg Config) *http.Server {
 		// Without this the server answers "OPTIONS *" itself.
 		DisableGeneralOptionsHandler: true,
 	}
+}
+
+func listen(cfg Config) (net.Listener, error) {
+	path, ok := strings.CutPrefix(cfg.Listen, "unix://")
+	if !ok {
+		addr, err := listenAddress(cfg.Listen, cfg.AllAddresses)
+		if err != nil {
+			return nil, err
+		}
+		return net.ListenTCP("tcp", addr)
+	}
+	// The same file can have two paths, as /run and /var/run are often one folder.
+	there, err := os.Stat(path)
+	docker, dockerErr := os.Stat(cfg.Socket)
+	if path == cfg.Socket || err == nil && dockerErr == nil && os.SameFile(there, docker) {
+		return nil, fmt.Errorf("%s is Docker's own socket: listen on another path", path)
+	}
+	if err == nil && there.Mode()&os.ModeSocket != 0 {
+		conn, err := net.DialTimeout("unix", path, time.Second)
+		if err == nil {
+			_ = conn.Close()
+		}
+		// Only a refusal means that nobody listens any more, as on the socket that a killed filter leaves behind.
+		if !errors.Is(err, syscall.ECONNREFUSED) {
+			return nil, fmt.Errorf("something already listens on %s", path)
+		}
+		_ = os.Remove(path)
+	}
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	// Only the user the filter runs as, which is Marmot's in its image.
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = listener.Close()
+		return nil, err
+	}
+	return listener, nil
 }
 
 // listenAddress looks the name up once, so that the address checked is the address used.

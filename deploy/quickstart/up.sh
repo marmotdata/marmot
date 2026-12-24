@@ -144,11 +144,64 @@ choose_port() {
     export MARMOT_PORT
 }
 
-# look sets known when we have containers, running when one is up or trying to be, and failed when one has been failing.
+# What Enter means when Marmot asks whether it may see Docker: Y or N.
+enter=Y
+
+# ask_docker sets sees to yes or no. It asks once, and nobody who has no terminal, which counts as no until there is one.
+ask_docker() {
+    sees=''
+    grep -q '^  docker-proxy:' "$file" || return 0
+    ! grep -q '^COMPOSE_PROFILES=' "$dir/.env" 2>/dev/null || return 0
+    { [ -t 1 ] && (: </dev/tty); } 2>/dev/null || return 0
+    # Without a place to keep the answer it would be asked for ever.
+    [ -w "$dir/.env" ] || { [ ! -e "$dir/.env" ] && [ -w "$dir" ]; } || return 0
+    choice=Y/n
+    [ "$enter" = Y ] || choice=y/N
+    while [ -z "$sees" ]; do
+        printf 'Let Marmot see what runs in Docker here? It reads names, images and ports, never passwords. [%s] ' "$choice"
+        read -r answer </dev/tty || { say '' && return 0; }
+        case "${answer:-$enter}" in
+            [Yy] | [Yy][Ee][Ss]) sees=yes ;;
+            [Nn] | [Nn][Oo]) sees=no ;;
+        esac
+    done
+}
+
+# use_docker keeps the answer in .env, where Compose finds it at every start.
+use_docker() {
+    group='' profile=''
+    socket=/var/run/docker.sock
+    if [ "$sees" = yes ]; then
+        # Without root Docker has its socket where the command line looks for it. Everywhere else, Docker Desktop too, containers find it at the usual path.
+        if docker info --format '{{.SecurityOptions}}' 2>/dev/null </dev/null | grep -q rootless; then
+            at=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null </dev/null || true)
+            case "$at" in unix://*) socket=${at#unix://} ;; esac
+        fi
+        # Asked from inside a container, as the group may have another number there.
+        group=$(export DOCKER_SOCKET="$socket" && compose run --rm --no-deps -T --entrypoint stat docker-proxy -c %g /var/run/docker.sock) || group=''
+        case "$group" in
+            '' | *[!0-9]*)
+                say "Docker's socket could not be opened, so Marmot starts without seeing what runs here."
+                return
+                ;;
+        esac
+        profile=docker
+    fi
+    { printf '\nCOMPOSE_PROFILES=%s\nDOCKER_GID=%s\nDOCKER_SOCKET=%s\n' "$profile" "$group" "$socket" >>"$dir/.env"; } 2>/dev/null || stop "$cannot_write"
+    # A Marmot that changes is made anew, never replaced.
+    if [ -n "$known" ] && [ -n "$profile$aside" ]; then stopped=yes; fi
+}
+
+# start waits until Marmot is ready. When what reads Docker does not start, that is no reason for Marmot not to.
+start() { compose up -d --wait || healthy marmot || { grep -q '^COMPOSE_PROFILES=docker' "$dir/.env" 2>/dev/null && compose up -d --wait marmot; }; }
+
+# look sets known when we have containers, running when one is up or trying to be, failed when one has been failing, and aside to the one that reads Docker, which may fail without Marmot being any worse for it.
 look() {
-    known='' running='' failed=''
+    known='' running='' failed='' aside=''
+    if grep -q '^  docker-proxy:' "$file"; then aside=$(compose --profile docker ps -aq docker-proxy 2>/dev/null || true); fi
     for id in $(compose ps -aq 2>/dev/null); do
         known=yes
+        [ "$id" != "$aside" ] || continue
         state=$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} {{.RestartCount}}' "$id" 2>/dev/null </dev/null || true)
         case "$state" in running* | restarting*) running=yes ;; esac
         case "$state" in
@@ -345,7 +398,7 @@ main() {
     word=${1:-}
     case "$word" in '' | upgrade | back) ;; *) stop "This line can end in -s upgrade, in -s back or in neither, and not in $word." ;; esac
     # Settings meant for another project would send Compose to the wrong place.
-    unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES CDPATH
+    unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES CDPATH DOCKER_GID DOCKER_SOCKET
     trap 'say "Stopped. Marmot may still go on starting by itself. Run the same line again to open it." >&2; exit 130' INT TERM
     # A closed window, which not every shell counts as an end that finish is for.
     trap 'exit 129' HUP
@@ -357,6 +410,8 @@ main() {
     look
     choose_port
     unpick
+    sees=''
+    [ -n "$word" ] || ask_docker
     offered=$(compose_file | version)
     have=$(version <"$file")
     # By Docker's own clock, which may not be this machine's.
@@ -386,11 +441,15 @@ main() {
         back) go_back ;;
     esac
     if [ -n "$known" ]; then say "Starting Marmot."; else say "Starting Marmot. The first time takes a minute or two."; fi
+    if [ -n "$sees" ]; then use_docker; fi
     # Saving the database made init from the version before.
-    if [ -n "$stopped" ]; then clear_marmot || true; fi
+    if [ -n "$stopped" ]; then
+        clear_marmot || true
+        if [ -n "$aside" ]; then compose --profile docker rm -sf docker-proxy >/dev/null 2>&1 || true; fi
+    fi
     # Compose leaves a container that waits to be restarted as it is, so one that has been failing is made anew. The data is in volumes and stays.
     if [ -n "$failed" ]; then compose rm -sf >/dev/null 2>&1 || true; fi
-    if ! compose up -d --wait && ! healthy marmot; then
+    if ! start; then
         stopped=''
         said=$(why)
         [ ! -e "$dir/backup/trying" ] || [ ! -e "$dir/backup/last" ] || said="$said To go back to $(head -n 1 "$dir/backup/last") as it was before the upgrade, end the line with -s back instead."

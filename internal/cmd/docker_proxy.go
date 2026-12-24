@@ -28,7 +28,8 @@ command in one or read a file through it, at either level:
   read       see containers, images, networks, volumes, events, logs and statistics
   lifecycle  the same, and restart, stop and start containers
 
-It has no sign-in, so let only Marmot reach the address it listens on.`,
+It has no sign-in, so let only Marmot reach the address it listens on. Every user of a Linux
+machine can reach a container's port, so on a shared one listen on a socket.`,
 	Example: `  marmot docker-proxy
   marmot docker-proxy --listen docker-proxy:2375 --level lifecycle`,
 	Args: cobra.NoArgs,
@@ -43,7 +44,7 @@ It has no sign-in, so let only Marmot reach the address it listens on.`,
 
 func init() {
 	flags := dockerProxyCmd.Flags()
-	flags.StringVar(&dockerProxyConfig.Listen, "listen", "127.0.0.1:2375", "Address to listen on")
+	flags.StringVar(&dockerProxyConfig.Listen, "listen", "127.0.0.1:2375", "Address to listen on, or unix:// and a path for a socket")
 	flags.BoolVar(&dockerProxyConfig.AllAddresses, "all-addresses", false, "Allow --listen to name every address of this machine")
 	flags.StringVar(&dockerProxyConfig.Socket, "socket", "/var/run/docker.sock", "Path of the Docker socket")
 	flags.StringVar(&dockerProxyLevel, "level", string(dockerproxy.LevelRead), "Calls to allow: read or lifecycle")

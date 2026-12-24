@@ -436,3 +436,68 @@ func TestServeStartsWithNothingAndStops(t *testing.T) {
 	cancel()
 	assert.NoError(t, <-ended)
 }
+
+func TestServeOnASocket(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "docker.sock")
+	serve := func() (func(), chan error) {
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			done <- Serve(ctx, Config{Listen: "unix://" + path, Socket: "/nowhere.sock", Level: LevelRead, Log: zerolog.Nop()})
+		}()
+		return stop, done
+	}
+	answers := func() bool {
+		conn, err := net.Dial("unix", path)
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err == nil
+	}
+
+	// What a filter that was killed leaves.
+	left, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	require.NoError(t, err)
+	left.SetUnlinkOnClose(false)
+	require.NoError(t, left.Close())
+
+	stop, done := serve()
+	require.Eventually(t, answers, 5*time.Second, 10*time.Millisecond)
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	_, second := serve()
+	require.ErrorContains(t, <-second, "something already listens")
+	assert.True(t, answers(), "the first goes on")
+	stop()
+	require.NoError(t, <-done)
+
+	require.ErrorContains(t, Serve(t.Context(), Config{Listen: "unix:///run/docker.sock", Socket: "/run/docker.sock", Level: LevelRead}), "Docker's own socket")
+
+	// Docker is down, its socket is still there and has another path as well.
+	dir := t.TempDir()
+	docker, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "docker.sock"), Net: "unix"})
+	require.NoError(t, err)
+	docker.SetUnlinkOnClose(false)
+	require.NoError(t, docker.Close())
+	require.NoError(t, os.Symlink(dir, filepath.Join(dir, "run")))
+	for _, other := range []string{"/run/docker.sock", "//docker.sock", "/./docker.sock"} {
+		require.ErrorContains(t, Serve(t.Context(), Config{Listen: "unix://" + dir + other, Socket: filepath.Join(dir, "docker.sock"), Level: LevelRead}), "Docker's own socket")
+	}
+	assert.FileExists(t, filepath.Join(dir, "docker.sock"))
+
+	if os.Getuid() != 0 {
+		// Somebody listens who does not let us in.
+		closed, err := net.Listen("unix", filepath.Join(dir, "closed.sock"))
+		require.NoError(t, err)
+		defer func() { _ = closed.Close() }()
+		require.NoError(t, os.Chmod(filepath.Join(dir, "closed.sock"), 0))
+		require.ErrorContains(t, Serve(t.Context(), Config{Listen: "unix://" + dir + "/closed.sock", Socket: "/nowhere.sock", Level: LevelRead}), "something already listens")
+	}
+
+	file := filepath.Join(t.TempDir(), "a file")
+	require.NoError(t, os.WriteFile(file, []byte("mine"), 0o600))
+	require.Error(t, Serve(t.Context(), Config{Listen: "unix://" + file, Socket: "/run/docker.sock", Level: LevelRead}))
+	assert.FileExists(t, file)
+}

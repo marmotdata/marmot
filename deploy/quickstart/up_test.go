@@ -32,9 +32,15 @@ case "$*" in
 "inspect -f {{.State.Health.Status}} marmot-id") echo starting ;;
 "inspect -f {{.State.Status}} {{.State.Health.Status}} {{.RestartCount}} "*) echo "${FAKE_POSTGRES:-running healthy 0}" ;;
 "inspect "*) echo "$FAKE_STATE" ;;
+"info "*Security*) echo "[name=seccomp$FAKE_ROOTLESS]" ;;
+"context inspect "*) echo "unix:///run/user/1000/docker.sock" ;;
+*" --entrypoint stat docker-proxy "*) echo "socket $DOCKER_SOCKET" >>"$FAKE_CALLS"; echo "$FAKE_GROUP" ;;
 *" run "*) echo "$FAKE_KEY" ;;
 *" logs "*" init") printf '%s\n' "$FAKE_INIT" ;;
 *" ps -q marmot") echo marmot-id ;;
+*" ps -aq docker-proxy") echo "$FAKE_PROXY" ;;
+*" ps -aq") [ -z "$FAKE_STATE" ] || echo an-id; [ -z "$FAKE_PROXY" ] || echo "$FAKE_PROXY" ;;
+"inspect "*" a-proxy") echo "restarting  7" ;;
 *" ps "*) [ -z "$FAKE_STATE" ] || echo an-id ;;
 *" config") p=${MARMOT_PORT:-$(sed -n 's/^MARMOT_PORT=//p' "$HOME/marmot/.env" 2>/dev/null | tail -n 1)}; printf '      MARMOT_DATABASE_HOST: %s\n      MARMOT_SERVER_PORT: "%s"\n' "${FAKE_DATABASE:-postgres}" "${p:-8080}" ;;
 "ps -a --filter "*"{{.Names}}") echo "marmot-up-postgres-1"; echo "${FAKE_HALF}marmot-up-init-1" ;;
