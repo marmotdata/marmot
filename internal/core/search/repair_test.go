@@ -118,3 +118,34 @@ func TestAnIndexIsMendedByItselfOnce(t *testing.T) {
 	assert.Equal(t, 1, run(one))
 	assert.Zero(t, run(one), "an index that keeps no mark is filled once")
 }
+
+func TestAServerThatStartsWithoutTheIndexUsesItOnceItIsFilled(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := t.Context()
+	repo := NewPostgresRepository(db, quietRecorder{})
+	require.NoError(t, repo.MarkMissed(ctx))
+	index := &mockIndexer{searchFunc: func(context.Context, Filter) ([]*Result, int, *Facets, error) {
+		return []*Result{{Name: "index"}}, 1, nil, nil
+	}}
+	postgres := &mockPGService{searchFunc: func(context.Context, Filter) (*Response, error) {
+		return &Response{Results: []*Result{{Name: "postgres"}}}, nil
+	}}
+	svc := NewExternalSearchServiceOnceFilled(index, postgres, time.Second, repo)
+	answeredBy := func() string {
+		found, err := svc.Search(ctx, Filter{Query: "orders"})
+		require.NoError(t, err)
+		return found.Results[0].Name
+	}
+
+	assert.Equal(t, "postgres", answeredBy())
+	mark, err := repo.Missed(ctx)
+	require.NoError(t, err)
+	require.NoError(t, repo.MarkMissed(ctx))
+	require.NoError(t, repo.ClearMissed(ctx, mark))
+	assert.Equal(t, "postgres", answeredBy(), "a change was missed after that reindex began")
+
+	require.NoError(t, NewRepairer(index, repo, NewReindexer(index, repo, 10)).Run(ctx))
+	assert.Equal(t, "index", answeredBy())
+	require.NoError(t, repo.MarkMissed(ctx))
+	assert.Equal(t, "index", answeredBy(), "it stays with the index, as a server that started with it does")
+}

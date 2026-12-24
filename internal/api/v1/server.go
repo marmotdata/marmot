@@ -665,26 +665,30 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		if len(esConfig.Addresses) > 0 {
 			var err error
 			esClient, err = elasticsearch.NewClient(esConfig)
-			switch {
-			case err != nil:
+			answers := err == nil && esClient.Healthy(context.Background())
+			if err == nil && !answers {
+				// It may miss changes that no server could send it. A reindex, once it answers, fills it and clears the mark.
+				err = searchRepo.MarkMissed(context.Background())
+			}
+			if err != nil {
 				log.Error().Err(err).Msg("Failed to init Elasticsearch - using PostgreSQL only")
-			case !esClient.Healthy(context.Background()):
-				log.Error().Msg("Elasticsearch unreachable at startup - using PostgreSQL only")
-				// Until the next start nothing is sent to it, so it will need a reindex.
-				if err := searchRepo.MarkMissed(context.Background()); err != nil {
-					log.Error().Err(err).Msg("Failed to remember that the search index misses changes")
+				if esClient != nil {
+					esClient.Close()
+					esClient = nil
 				}
-				esClient.Close()
-				esClient = nil
-			default:
+			} else {
 				timeout := time.Duration(config.Search.Timeout) * time.Second
 				if timeout <= 0 {
 					timeout = 10 * time.Second
 				}
-				finalSearchSvc = searchService.NewExternalSearchService(esClient, searchSvc, timeout)
-
-				if err := esClient.CreateIndex(context.Background()); err != nil {
-					log.Error().Err(err).Msg("Failed to create Elasticsearch index")
+				if answers {
+					finalSearchSvc = searchService.NewExternalSearchService(esClient, searchSvc, timeout)
+					if err := esClient.CreateIndex(context.Background()); err != nil {
+						log.Error().Err(err).Msg("Failed to create Elasticsearch index")
+					}
+				} else {
+					log.Warn().Msg("Elasticsearch unreachable at startup - using PostgreSQL until it answers and is filled")
+					finalSearchSvc = searchService.NewExternalSearchServiceOnceFilled(esClient, searchSvc, timeout, searchRepo)
 				}
 
 				syncSvc = searchService.NewIndexSyncService(esClient, searchRepo)
@@ -700,7 +704,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				reindexBroadcaster := websocket.NewSearchReindexBroadcaster(wsHub)
 				reindexer.SetBroadcaster(adminAPI.RecordReindexCompletion(reindexBroadcaster, settingsStore))
 
-				if esConfig.ReindexOnStart {
+				if esConfig.ReindexOnStart && answers {
 					go func() {
 						if err := reindexer.RunOnce(context.Background()); err != nil {
 							log.Error().Err(err).Msg("Failed to run startup reindex")
@@ -714,7 +718,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				})
 				searchRepair.Start(context.Background())
 
-				log.Info().Strs("addresses", esConfig.Addresses).Msg("Elasticsearch search enabled")
+				if answers {
+					log.Info().Strs("addresses", esConfig.Addresses).Msg("Elasticsearch search enabled")
+				}
 			}
 		}
 	}

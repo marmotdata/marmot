@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/query"
 )
@@ -15,6 +18,9 @@ type ExternalSearchService struct {
 	indexer SearchIndexer
 	pgSvc   Service
 	timeout time.Duration
+	// missed gives the mark that the index misses changes, for a server that started while the index did not answer. nil means the index is used from the start.
+	missed func(context.Context) (string, error)
+	filled atomic.Bool
 }
 
 // NewExternalSearchService creates a new service that routes queries between
@@ -25,6 +31,25 @@ func NewExternalSearchService(indexer SearchIndexer, pgSvc Service, timeout time
 		pgSvc:   pgSvc,
 		timeout: timeout,
 	}
+}
+
+// NewExternalSearchServiceOnceFilled is for a server that starts while the index does not answer: PG answers every query until a reindex has cleared the mark that the index misses changes.
+func NewExternalSearchServiceOnceFilled(indexer SearchIndexer, pgSvc Service, timeout time.Duration, repo IndexRepository) Service {
+	return &ExternalSearchService{indexer: indexer, pgSvc: pgSvc, timeout: timeout, missed: repo.Missed}
+}
+
+// usable reports whether the index has been filled since this server started. Once it has, it is not asked again.
+func (s *ExternalSearchService) usable(ctx context.Context) bool {
+	if s.missed == nil || s.filled.Load() {
+		return true
+	}
+	if mark, err := s.missed(ctx); err != nil || mark != "" {
+		return false
+	}
+	if !s.filled.Swap(true) {
+		log.Info().Msg("The search index is filled, searching with it from now on")
+	}
+	return true
 }
 
 // Search routes the query based on whether there is text to search for.
@@ -42,6 +67,10 @@ func (s *ExternalSearchService) Search(ctx context.Context, filter Filter) (*Res
 	// Empty/browse queries stay on PG, as do queries the external index cannot answer: it holds no owners or views, and it matches text only, so @field conditions would be searched as words.
 	// Postgres also refuses a text that is too long.
 	if filter.Query == "" || len([]rune(filter.Query)) > maxQueryLength || filter.Sort == SortPopular || len(filter.Owners) > 0 || hasFieldConditions(filter.Query) {
+		return s.pgSvc.Search(ctx, filter)
+	}
+
+	if !s.usable(ctx) {
 		return s.pgSvc.Search(ctx, filter)
 	}
 

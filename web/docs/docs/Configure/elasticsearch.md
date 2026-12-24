@@ -71,7 +71,7 @@ search:
 
 Marmot remembers that Elasticsearch missed changes and runs one reindex by itself, usually within a minute of Elasticsearch answering again. Text search returns an error until then. If a reindex fails, Marmot waits longer before each new attempt, up to an hour.
 
-Marmot decides whether to use Elasticsearch once, when it starts. If the cluster isn't reachable then, it logs an error and searches with PostgreSQL only until you restart it.
+If Elasticsearch isn't reachable when Marmot starts, Marmot searches with PostgreSQL. It switches to Elasticsearch by itself once Elasticsearch answers and the reindex is done.
 
 ## Shards and replicas
 
