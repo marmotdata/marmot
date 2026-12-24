@@ -97,7 +97,7 @@ func TestWhichTablesAboutPeopleAreCounted(t *testing.T) {
 	} {
 		a := &asset.Asset{Name: &name, Schema: schemaOf("status text", "note text", "grade text")}
 		var got []string
-		for _, c := range measurable(a, sensitivity.Describe(a, nil, nil)) {
+		for _, c := range measurable(a, &table{Asset: sensitivity.Describe(a, nil, nil)}) {
 			got = append(got, c.Name)
 		}
 		assert.ElementsMatch(t, want, got, name)
@@ -105,8 +105,8 @@ func TestWhichTablesAboutPeopleAreCounted(t *testing.T) {
 	name := "customer_orders"
 	for _, schema := range []string{"hr", "payroll", "clinic"} {
 		a := &asset.Asset{Name: &name, Schema: schemaOf("status text"), Metadata: map[string]any{"schema": schema}}
-		assert.Empty(t, measurable(a, sensitivity.Describe(a, nil, nil)), schema)
+		assert.Empty(t, measurable(a, &table{Asset: sensitivity.Describe(a, nil, nil)}), schema)
 	}
 	a := &asset.Asset{Name: &name, Schema: schemaOf("status text"), Tags: []string{"pii"}}
-	assert.Empty(t, measurable(a, sensitivity.Describe(a, nil, nil)))
+	assert.Empty(t, measurable(a, &table{Asset: sensitivity.Describe(a, nil, nil)}))
 }

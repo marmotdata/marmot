@@ -179,7 +179,7 @@ func TestAPipelineRunMeasuresATable(t *testing.T) {
 	assert.Equal(t, []Value{{Value: "open", Rows: 100}}, b.facts(orders)["status"].Values, "the old values are gone with the old measurement")
 
 	// What was measured is not told for ever
-	b.now = b.now.Add(maxAge + time.Hour)
+	b.now = b.now.Add(toldAge + time.Hour)
 	assert.Empty(t, b.facts(orders))
 	assert.Zero(t, b.stored(orders))
 }
@@ -263,7 +263,7 @@ func TestATableNobodyQueriesIsMeasuredOnceAMonthAndNeverExpires(t *testing.T) {
 		assert.NotEmpty(t, b.facts(busy))
 		b.now = b.now.Add(24 * time.Hour)
 	}
-	assert.Equal(t, 3, looks)
+	assert.Equal(t, 2, looks)
 }
 
 func TestNoMoreThanTwoHundredTables(t *testing.T) {

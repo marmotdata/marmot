@@ -27,8 +27,11 @@ const (
 // plainName is a column a statement can name in every engine. A field nested in another, which is written with a dot, is no column of its own.
 var plainName = regexp.MustCompile(`^[\pL_][\pL\pN_ $#-]*$`)
 
+// plainest is one the sensitivity check can read too, which it has to before it lets a table about people through.
+var plainest = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
 // measurable are the columns of a table that Marmot may count: those of its own whose name says which is meant and that could be read without anything sensitive. Of a table about customers or users those that name a kind are counted, and no other.
-func measurable(a *asset.Asset, about *sensitivity.Asset) []asset.SchemaColumn {
+func measurable(a *asset.Asset, about *table) []asset.SchemaColumn {
 	columns := asset.Columns(a.Schema)
 	times := map[string]int{}
 	for _, c := range columns {
@@ -41,32 +44,16 @@ func measurable(a *asset.Asset, about *sensitivity.Asset) []asset.SchemaColumn {
 	return slices.DeleteFunc(columns, func(c asset.SchemaColumn) bool {
 		held := about.ReadHeld
 		if people {
-			held = func(name string) bool { return !kindOfPeople(c) || about.ColumnHeld(name) }
+			held = func(name string) bool {
+				return !plainest.MatchString(name) || !kindOfPeople(c) || about.ColumnHeld(name)
+			}
 		}
 		return times[strings.ToLower(c.Name)] > 1 || !plainName.MatchString(c.Name) || held(c.Name)
 	})
 }
 
-// closedTables are further words that keep a table about people from being read at all, in its name or that of its schema or database, one or several.
-var closedTables = strings.Fields(`clinic clinical hospital therapy therapie therapist counselling counseling diagnosis diagnose prescription symptom allergy allergie illnesse disease`)
-
-func aboutPeople(about *sensitivity.Asset) (people, closed bool) {
-	if people, closed = about.AboutPeople(); !people || closed {
-		return people, closed
-	}
-	for _, name := range []string{about.Name, about.Schema, about.Database} {
-		if slices.ContainsFunc(sensitivity.Words(name), func(w string) bool {
-			one := strings.TrimSuffix(w, "s")
-			return slices.ContainsFunc([][]string{closedTables, ofPerson}, func(list []string) bool { return slices.Contains(list, w) || slices.Contains(list, one) })
-		}) {
-			return true, true
-		}
-	}
-	return true, false
-}
-
 // floorOf is how many rows of a table must share a value.
-func floorOf(about *sensitivity.Asset) int64 {
+func floorOf(about *table) int64 {
 	if people, _ := aboutPeople(about); people {
 		return minSharedPeople
 	}
@@ -78,17 +65,6 @@ var kinds = strings.Fields(`status state stage phase type kind category priority
 	environment env platform os browser carrier department role
 	st sts stat typ cat ccy curr sev prio lvl flg flag
 	estado tipo categoria divisa pais moneda prioridad statut etat categorie devise pays priorite zustand kategorie waehrung prioritaet situacao moeda prioridade`)
-
-// peopleKinds are those of kinds that say nothing of a person's worth, home or work, which the rest may in a table about people: a grade, a size, a unit, a department, st for a street.
-var peopleKinds = strings.Fields(`status state stage type kind category priority currency country region tier plan method mode language locale platform environment env role
-	sts typ cat ccy curr
-	estado tipo categoria divisa pais moneda statut etat categorie devise pays zustand kategorie waehrung situacao moeda`)
-
-// kindOfPeople reports whether a column of a table about people names a kind that may be counted.
-func kindOfPeople(c asset.SchemaColumn) bool {
-	rank, ok := categoryRank(c)
-	return ok && rank < len(kinds) && slices.Contains(peopleKinds, kinds[rank])
-}
 
 // listedEnum is an enum whose type has its values, as MySQL and ClickHouse write it.
 var listedEnum = regexp.MustCompile(`\benum\d*\(`)

@@ -1,6 +1,7 @@
 package tablefacts
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -34,8 +35,8 @@ const (
 	maxTableRows = 5_000_000
 	// minAge is how long a measurement stands before another run replaces it, since a pipeline may run every few minutes. It is less than a day, so that a daily run that ends a little sooner is not passed over.
 	minAge = 20 * time.Hour
-	// unusedAge is the same for a table nobody queries, a few days short of maxAge so that it is measured again before what is known of it expires.
-	unusedAge = maxAge - 3*24*time.Hour
+	// unusedAge is the same for a table nobody queries.
+	unusedAge = 30 * 24 * time.Hour
 	// maxFailures is how many tables in a row may fail before the source is left alone until its next run.
 	maxFailures = 3
 )
@@ -135,7 +136,7 @@ func (c *Checker) next() string {
 func (c *Checker) Check(ctx context.Context, source string) error {
 	// Asked first and without a lock, as most sources are not switched on
 	tables, quote, err := c.checks.TablesToCheck(ctx, source)
-	if err := c.store.expire(ctx, c.now().Add(-maxAge)); err != nil {
+	if err := c.store.expire(ctx, c.now().Add(-toldAge)); err != nil {
 		return err
 	}
 	if errors.Is(err, dataquery.ErrCheckOff) {
@@ -206,6 +207,9 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 	tables = slices.DeleteFunc(tables, func(t dataquery.CheckTable) bool {
 		return t.RowCount != nil && *t.RowCount > maxTableRows
 	})
+	slices.SortStableFunc(tables, func(a, b dataquery.CheckTable) int {
+		return cmp.Compare(btoi(looks[a.AssetID].counted.Why == notRead), btoi(looks[b.AssetID].counted.Why == notRead))
+	})
 	tables = tables[:min(len(tables), maxTables)]
 	// The one looked at longest ago goes first and among those never looked at the most used, so that each has its turn and none that fails is in the way of the rest
 	slices.SortStableFunc(tables, func(a, b dataquery.CheckTable) int { return looks[a.AssetID].at.Compare(looks[b.AssetID].at) })
@@ -224,6 +228,14 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		l, err := c.look(ctx, run, t, before, seen)
 		if err != nil {
 			return err
+		}
+		if l.closed {
+			// Nothing was asked, so it takes no other's turn, and what was measured before it was closed goes
+			l.counted.Why = notRead
+			if err := c.keep(ctx, run.source, t.AssetID, true, l.fact(c.now())); err != nil {
+				return fmt.Errorf("keeping that a table is not read: %w", err)
+			}
+			continue
 		}
 		if l.stop && l.untouched {
 			return nil
@@ -263,6 +275,16 @@ func (c *Checker) keep(ctx context.Context, source, assetID string, all bool, fa
 	return c.store.save(ctx, source, assetID, all, facts...)
 }
 
+// notRead is why a table has no measurements when none of it may be read. Only the first maxTables that may be have a place.
+const notRead = "not read"
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // looked is what came of looking at one table.
 type looked struct {
 	table   string
@@ -270,6 +292,8 @@ type looked struct {
 	counted counted
 	// untouched means nothing was asked of the source, answered that it gave a result, refused that it reported an error, later that it has to wait for another run and stop that the source is to be left alone.
 	untouched, answered, refused, later, stop bool
+	// closed means nothing of it may be read.
+	closed bool
 	// notRun means the last statement was not one that may be run.
 	notRun bool
 }
@@ -293,7 +317,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 		return l, fmt.Errorf("reading a table to check: %w", err)
 	}
 	if engine, _ := a.Metadata["engine"].(string); severalVersions.MatchString(engine) {
-		l.untouched = true
+		l.closed = true
 		return l, nil
 	}
 	about, err := c.reader.describe(ctx, a)
@@ -303,7 +327,11 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 	columns, floor := measurable(a, about), floorOf(about)
 	l.counted.Schema = fingerprint(columns)
 	same := seen && before.counted.Schema == l.counted.Schema && c.now().Sub(before.at) < maxAge
-	if len(columns) == 0 || same && before.counted.Settled {
+	if len(columns) == 0 {
+		l.closed = true
+		return l, nil
+	}
+	if same && before.counted.Settled {
 		l.untouched = true
 		return l, nil
 	}
@@ -511,6 +539,13 @@ func valuesOf(res *dataquery.QueryResult, c asset.SchemaColumn, floor int64) (fa
 		groups = append(groups, v)
 	}
 	kept, others, why := keepable(groups, floor)
+	if floor == minSharedPeople {
+		plain := commonValues(c, kept)
+		kept, others = plain, others+len(kept)-len(plain)
+		if len(kept) == 0 {
+			return f, false
+		}
+	}
 	if floor == minSharedPeople && f.counted.Rows < floor {
 		return f, false
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
@@ -490,7 +491,7 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		order = queries + ` DESC,
 			(SELECT count(*) FROM lineage_edges e WHERE e.target_mrn = a.mrn AND e.type = 'FOREIGN_KEY') DESC,
 			(SELECT count(*) FROM lineage_edges e WHERE e.source_mrn = a.mrn AND COALESCE(e.type, '') NOT IN ('FOREIGN_KEY', 'CONTAINS')) DESC,
-			COALESCE(` + strings.Join(size, ", ") + `, 0) DESC, a.name`
+			COALESCE(` + strings.Join(size, ", ") + `, 0) DESC, a.name, a.mrn`
 	}
 
 	rows, err := r.db.Query(ctx, `
@@ -536,19 +537,18 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 
 // Partition is a table that holds a part of another's rows.
 type Partition struct {
-	AssetID string
-	MRN     string
-	Tags    []string
+	// Asset has its ID, name and MRN, with its tags, descriptions and schema when they are asked for.
+	Asset asset.Asset
 	// Marked is set when it has glossary terms or something written on its columns.
 	Marked bool
 }
 
 func (r *PostgresRepository) PartitionsOf(ctx context.Context, assetIDs []string) (map[string][]Partition, error) {
-	return PartitionsOf(ctx, r.db, assetIDs)
+	return PartitionsOf(ctx, r.db, assetIDs, false)
 }
 
-// PartitionsOf lists the catalogued partitions of those of some tables that are partitioned, however many levels down.
-func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string) (map[string][]Partition, error) {
+// PartitionsOf lists the catalogued partitions of those of some tables that are partitioned, however many levels down. described also gives what is said of them.
+func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string, described bool) (map[string][]Partition, error) {
 	rows, err := db.Query(ctx, `
 		WITH RECURSIVE part AS (
 			SELECT a.id AS of, e.target_mrn AS mrn
@@ -557,9 +557,10 @@ func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string) (map
 			UNION
 			SELECT part.of, e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
 		)
-		SELECT part.of, a.id, a.mrn, COALESCE(a.tags, '{}'),
-		       EXISTS (SELECT 1 FROM asset_terms t WHERE t.asset_id = a.id) OR EXISTS (SELECT 1 FROM asset_field_annotations f WHERE f.asset_id = a.id)
-		FROM part JOIN assets a ON a.mrn = part.mrn`, assetIDs)
+		SELECT part.of, a.id, a.name, a.mrn, COALESCE(a.tags, '{}'),
+		       CASE WHEN $2 THEN a.description END, CASE WHEN $2 THEN a.user_description END, CASE WHEN $2 THEN a.schema END,
+		       $2 AND (EXISTS (SELECT 1 FROM asset_terms t WHERE t.asset_id = a.id) OR EXISTS (SELECT 1 FROM asset_field_annotations f WHERE f.asset_id = a.id))
+		FROM part JOIN assets a ON a.mrn = part.mrn`, assetIDs, described)
 	if err != nil {
 		return nil, fmt.Errorf("listing partitions: %w", err)
 	}
@@ -568,7 +569,7 @@ func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string) (map
 	for rows.Next() {
 		var of string
 		var p Partition
-		if err := rows.Scan(&of, &p.AssetID, &p.MRN, &p.Tags, &p.Marked); err != nil {
+		if err := rows.Scan(&of, &p.Asset.ID, &p.Asset.Name, &p.Asset.MRN, &p.Asset.Tags, &p.Asset.Description, &p.Asset.UserDescription, &p.Asset.Schema, &p.Marked); err != nil {
 			return nil, fmt.Errorf("reading a partition: %w", err)
 		}
 		out[of] = append(out[of], p)

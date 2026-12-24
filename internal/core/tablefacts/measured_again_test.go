@@ -73,9 +73,9 @@ func TestWhatADeletedPipelineLeftIsDeleted(t *testing.T) {
 	b.check()
 	require.NotZero(t, b.stored(a))
 	b.source.off = true
-	b.now = b.now.Add(maxAge + minAge)
+	b.now = b.now.Add(toldAge + minAge)
 	require.NoError(t, b.checker.Check(context.Background(), "another pipeline, not switched on"))
-	assert.Zero(t, b.stored(a), "past its 30 days, and its own pipeline never runs again")
+	assert.Zero(t, b.stored(a), "past its 60 days, and its own pipeline never runs again")
 }
 
 func TestPersonalCircumstancesAreNotListed(t *testing.T) {

@@ -16,8 +16,12 @@ import (
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
-// maxAge is how long a measurement is told: an older one is held back, since a warning beside it does little for a small model.
-const maxAge = 30 * 24 * time.Hour
+const (
+	// toldAge is how long a measurement is told: an older one is held back, since a warning beside it does little for a small model. It leaves a table that is due time for its turn.
+	toldAge = 60 * 24 * time.Hour
+	// maxAge is how long what could not be measured is left alone.
+	maxAge = 30 * 24 * time.Hour
+)
 
 // Kinds of a stored fact.
 const (
@@ -212,7 +216,7 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 		filled := c.Nullable != nil && !*c.Nullable && f.counted.Empty > 0
 		// A table may be called after customers only since it was measured
 		few := floor == minSharedPeople && (f.counted.Rows < floor || slices.ContainsFunc(f.counted.Values, func(v Value) bool { return v.Rows < floor }))
-		if !ok || c.Type != f.columnType || filled || few || r.now().Sub(f.at) > maxAge {
+		if !ok || c.Type != f.columnType || filled || few || r.now().Sub(f.at) > toldAge {
 			gone = append(gone, f)
 			continue
 		}
@@ -238,8 +242,15 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	return out, nil
 }
 
-// describe is what the catalogue says of a table that bears on how sensitive it is. What is marked on a partition counts for the table it is of, whose rows it holds.
-func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*sensitivity.Asset, error) {
+// table is what the catalogue says of a table that bears on how sensitive it is.
+type table struct {
+	*sensitivity.Asset
+	// parts are the names of its partitions.
+	parts []string
+}
+
+// describe reads that of a table. What is said of a partition counts for the table it is of, whose rows it holds.
+func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*table, error) {
 	terms, err := r.terms.GetTerms(ctx, a.ID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
@@ -248,28 +259,30 @@ func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*sensitivity.Ass
 	if err != nil {
 		return nil, fmt.Errorf("reading what is marked on the asset's columns: %w", err)
 	}
-	about := sensitivity.Describe(a, terms, marks)
+	about := &table{Asset: sensitivity.Describe(a, terms, marks)}
 	if a.Metadata["partition_key"] == nil {
 		return about, nil
 	}
-	parts, err := dataquery.PartitionsOf(ctx, r.store.db, []string{a.ID})
+	parts, err := dataquery.PartitionsOf(ctx, r.store.db, []string{a.ID}, true)
 	if err != nil {
 		return nil, err
 	}
 	about.Tags = slices.Clone(about.Tags)
 	for _, p := range parts[a.ID] {
-		about.Tags = append(about.Tags, p.Tags...)
-		if !p.Marked {
-			continue
+		terms, marks = nil, nil
+		if p.Marked {
+			if terms, err = r.terms.GetTerms(ctx, p.Asset.ID); err != nil {
+				return nil, fmt.Errorf("reading a partition's glossary terms: %w", err)
+			}
+			if marks, err = r.marks.ListFieldAnnotations(ctx, p.Asset.ID); err != nil {
+				return nil, fmt.Errorf("reading what is marked on a partition's columns: %w", err)
+			}
 		}
-		if terms, err = r.terms.GetTerms(ctx, p.AssetID); err != nil {
-			return nil, fmt.Errorf("reading a partition's glossary terms: %w", err)
-		}
-		if marks, err = r.marks.ListFieldAnnotations(ctx, p.AssetID); err != nil {
-			return nil, fmt.Errorf("reading what is marked on a partition's columns: %w", err)
-		}
-		part := sensitivity.Describe(&asset.Asset{}, terms, marks)
-		about.Terms, about.Marked = append(about.Terms, part.Terms...), append(about.Marked, part.Marked...)
+		part := sensitivity.Describe(&p.Asset, terms, marks)
+		about.parts = append(about.parts, part.Name)
+		about.Description += part.Description
+		about.Tags, about.Terms = append(about.Tags, part.Tags...), append(about.Terms, part.Terms...)
+		about.Marked = append(append(about.Marked, part.Marked...), part.Columns...)
 	}
 	return about, nil
 }

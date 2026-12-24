@@ -138,7 +138,7 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 		}
 		table := CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount, Queries: t.Queries}
 		for _, p := range partitions[t.AssetID] {
-			table.Partitions = append(table.Partitions, p.MRN)
+			table.Partitions = append(table.Partitions, *p.Asset.MRN)
 		}
 		out = append(out, table)
 	}
