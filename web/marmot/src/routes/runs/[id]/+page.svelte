@@ -454,6 +454,10 @@
 				</mm-button>
 			</mm-callout>
 		{/if}
+		<!-- A first run with a warning, or a pipeline that has found nothing yet, says why here and not only in the run -->
+		{#if latest?.status === 'succeeded' && latest.warnings?.length && (!pipeline.asset_count || recent.length === 1)}
+			<mm-callout tone="warning">{latest.warnings[0]}</mm-callout>
+		{/if}
 		<CommunityRunNotice
 			{pipeline}
 			failed={latest?.status === 'failed'}

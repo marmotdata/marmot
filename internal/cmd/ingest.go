@@ -722,7 +722,8 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
-	plugin.FilterDiscoveryResult(result, rawConfig)
+	leftOut := plugin.FilterDiscoveryResult(result, rawConfig)
+	nothing := plugin.FoundNothing(meta, rawConfig, result, leftOut)
 
 	// The batch is sent after every successful discovery, as a scheduled run does, even with no assets: a glossary-only plugin sends terms alone, and the server says what it kept when a run finds nothing at all.
 	if len(result.Assets) == 0 {
@@ -865,6 +866,10 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
+	// What the server kept because the run found nothing says so already
+	if nothing != "" && len(assetResponse.Warnings) == 0 {
+		assetResponse.Warnings = []string{redactSecrets(nothing)}
+	}
 	runSummary.Warnings = assetResponse.Warnings
 	processAssetResults(assetResponse.Assets, runSummary, overallSummary)
 	processLineageResults(assetResponse.Lineage, runSummary, overallSummary)

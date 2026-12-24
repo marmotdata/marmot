@@ -441,7 +441,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	started, allowed := time.Now(), runs.ConnectionTestTimeout(entry.Meta)
-	result := runs.TestConnection(testCtx, entry.Source, validated, allowed)
+	result := runs.TestConnection(testCtx, entry.Meta, entry.Source, validated, allowed)
 	if result != nil {
 		// A pipeline that exists worked with these settings or was saved with them, and a server that now offers less may be another one, so there it stays with the form.
 		if stored == nil && result.Certificate == nil {

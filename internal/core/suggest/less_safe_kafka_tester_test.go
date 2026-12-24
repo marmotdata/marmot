@@ -22,6 +22,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -172,7 +173,7 @@ func TestTesterKafkaIsOfferedToGoOnWithoutTLSOnlyWhereTheBrokerHasNone(t *testin
 				}
 				validated, err := source.Validate(config)
 				require.NoError(t, err)
-				result := runs.TestConnection(t.Context(), source, validated, 0)
+				result := runs.TestConnection(t.Context(), pluginsdk.Meta{}, source, validated, 0)
 				require.False(t, result.Succeeded)
 				want := tc.want
 				if id == "confluent" {
@@ -188,7 +189,7 @@ func TestTesterKafkaIsOfferedToGoOnWithoutTLSOnlyWhereTheBrokerHasNone(t *testin
 				config := plugin.RawPluginConfig{"bootstrap_servers": plain.addr, "tls": group{"enabled": false}, "authentication": group{"username": "marmot", "password": testerPassword}}
 				validated, err := source.Validate(config)
 				require.NoError(t, err)
-				result := runs.TestConnection(t.Context(), source, validated, 0)
+				result := runs.TestConnection(t.Context(), pluginsdk.Meta{}, source, validated, 0)
 				assert.Nil(t, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config), result.Error)
 			})
 		}

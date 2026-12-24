@@ -56,7 +56,7 @@ func TestConnectionStopsAtACertificate(t *testing.T) {
 	source, ctx := homeServer(t), context.Background()
 	config := plugin.RawPluginConfig{}
 
-	first := TestConnection(ctx, source, config, time.Minute)
+	first := TestConnection(ctx, pluginsdk.Meta{}, source, config, time.Minute)
 	require.NotNil(t, first.Certificate)
 	assert.False(t, first.Succeeded)
 	assert.False(t, first.Certificate.Changed)
@@ -64,12 +64,12 @@ func TestConnectionStopsAtACertificate(t *testing.T) {
 	assert.Equal(t, "the one it shows under Settings", first.Certificate.Where)
 
 	config[pluginsdk.CertificateFingerprintField] = first.Certificate.Fingerprint
-	trusted := TestConnection(ctx, source, config, time.Minute)
+	trusted := TestConnection(ctx, pluginsdk.Meta{}, source, config, time.Minute)
 	assert.True(t, trusted.Succeeded, trusted.Error)
 	assert.Nil(t, trusted.Certificate)
 
 	config[pluginsdk.CertificateFingerprintField] = oneFingerprint
-	changed := TestConnection(ctx, source, config, time.Minute)
+	changed := TestConnection(ctx, pluginsdk.Meta{}, source, config, time.Minute)
 	require.NotNil(t, changed.Certificate)
 	assert.True(t, changed.Certificate.Changed)
 	assert.Equal(t, first.Certificate.Fingerprint, changed.Certificate.Fingerprint)

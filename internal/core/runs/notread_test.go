@@ -399,6 +399,33 @@ func TestAScheduledRunShowsWhatItCouldNotRead(t *testing.T) {
 	assert.NotContains(t, listed[0].Warnings[0], "192.0.2.7", "a viewer sees it as they see an error")
 }
 
+func TestAScheduledRunThatFindsNothingSaysWhy(t *testing.T) {
+	e := newNotReadEnv(t)
+	ctx := context.Background()
+	schedules := NewScheduleService(NewSchedulePostgresRepository(e.pool))
+	name, m := "pve1", pve1
+	node := asset.Asset{Name: &name, MRN: &m, Type: "node", Providers: []string{"Proxmox"}}
+	plugin.GetRegistry().Replace(pluginsdk.Meta{ID: "test-nothing"}, &labSource{results: []*plugin.DiscoveryResult{{}, {Assets: []asset.Asset{node}}, {}, {Assets: []asset.Asset{node}}}})
+	schedule, err := schedules.CreateSchedule(ctx, "empty lab", "test-nothing", map[string]interface{}{}, "", true, false, false, nil)
+	require.NoError(t, err)
+	run := func() []string {
+		run, err := schedules.CreateJobRun(ctx, &schedule.ID, "scheduler")
+		require.NoError(t, err)
+		require.NoError(t, newWorker(schedules, e.service, nil, plugin.GetRegistry(), false).executeJob(ctx, run))
+		run, err = schedules.GetJobRun(ctx, run.ID)
+		require.NoError(t, err)
+		assert.Equal(t, JobStatusSucceeded, run.Status, "an empty source is allowed")
+		return run.Warnings
+	}
+
+	assert.Equal(t, []string{"Marmot found nothing to catalog: check that the pipeline points at the right place and that its login may list what is there, unless the source is empty."}, run())
+	assert.Empty(t, run())
+	kept := run()
+	require.Len(t, kept, 1, "one warning, not two")
+	assert.Contains(t, kept[0], "Marmot kept the 1 asset it had")
+	assert.Empty(t, run())
+}
+
 // A pipeline that sent no namespaces before has no link that says what is in one. A type it can't read there is kept all the same.
 func TestAnUnreadTypeUnderAHolderNoEarlierRunNamed(t *testing.T) {
 	e := newNotReadEnv(t)

@@ -21,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/recognise"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
 func (e *env) dockerAt(name, endpoint string) *runs.Schedule {
@@ -307,7 +308,7 @@ func TestAnOfferedRedisIsSpokenToAsItSpeaks(t *testing.T) {
 	}
 	config, err = source.Validate(config)
 	require.NoError(t, err)
-	result := runs.TestConnection(t.Context(), source, config, 0)
+	result := runs.TestConnection(t.Context(), pluginsdk.Meta{}, source, config, 0)
 	require.False(t, result.Succeeded)
 	assert.Equal(t, &runs.LessSafeSetting{Reason: "plaintext", Setting: "tls", Value: false}, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config), result.Error)
 	mu.Lock()
@@ -327,7 +328,7 @@ func TestAPostgresWithoutTLSIsConnectedToOnceTLSIsOff(t *testing.T) {
 	try := func(mode string) (*runs.ConnectionTestResult, *runs.LessSafeSetting) {
 		config, err := source.Validate(plugin.RawPluginConfig{"host": to.Host, "port": int(to.Port), "user": to.User, "password": to.Password, "ssl_mode": mode})
 		require.NoError(t, err)
-		result := runs.TestConnection(t.Context(), source, config, 0)
+		result := runs.TestConnection(t.Context(), pluginsdk.Meta{}, source, config, 0)
 		return result, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config)
 	}
 	for _, mode := range []string{"require", "verify-full"} {
@@ -369,7 +370,7 @@ func TestAPostgresWithAnUnknownCertificateKeepsTLS(t *testing.T) {
 	require.NoError(t, err)
 	config, err := source.Validate(plugin.RawPluginConfig{"host": "127.0.0.1", "port": listener.Addr().(*net.TCPAddr).Port, "user": "marmot", "ssl_mode": "verify-full"})
 	require.NoError(t, err)
-	result := runs.TestConnection(t.Context(), source, config, 0)
+	result := runs.TestConnection(t.Context(), pluginsdk.Meta{}, source, config, 0)
 	require.False(t, result.Succeeded)
 	assert.Contains(t, result.Error, "x509: certificate signed by unknown authority")
 	assert.Nil(t, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config))

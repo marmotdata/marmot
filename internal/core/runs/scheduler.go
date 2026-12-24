@@ -712,7 +712,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		return fmt.Errorf("executing plugin: %s", errorMsg)
 	}
 
-	plugin.FilterDiscoveryResult(result, validatedConfig)
+	leftOut := plugin.FilterDiscoveryResult(result, validatedConfig)
 
 	assetsInput := make([]CreateAssetInput, 0, len(result.Assets))
 	for _, a := range result.Assets {
@@ -816,9 +816,12 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if err := w.runsService.RecordZoneBindings(ctx, pluginRun.RunID, result.ZoneBindings); err != nil {
 		log.Warn().Err(err).Str("schedule", schedule.Name).Msg("Failed to record zone bindings")
 	}
-	processCtx := ctx
-	if entry, err := w.registry.Get(schedule.PluginID); err == nil && plugin.SaysNotRead(entry.Meta) {
-		processCtx = ReadInFull(ctx)
+	processCtx, nothing := ctx, ""
+	if entry, err := w.registry.Get(schedule.PluginID); err == nil {
+		if plugin.SaysNotRead(entry.Meta) {
+			processCtx = ReadInFull(ctx)
+		}
+		nothing = redact(plugin.FoundNothing(entry.Meta, validatedConfig, result, leftOut))
 	}
 	response, err := w.runsService.ProcessEntities(
 		processCtx,
@@ -893,6 +896,10 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		log.Debug().Int("run_history_stored", runHistoryStored).Msg("Processed run history")
 	}
 
+	// What the run kept because it found nothing says so already
+	if nothing != "" && len(response.Warnings) == 0 {
+		response.Warnings = []string{nothing}
+	}
 	summary := &plugin.RunSummary{
 		AssetsCreated:      assetsCreated,
 		AssetsUpdated:      assetsUpdated,

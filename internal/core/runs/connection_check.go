@@ -48,7 +48,7 @@ type ConnectionTestResult struct {
 } // @name ConnectionTestResult
 
 // TestConnection runs a plugin's discovery against a validated config and reports what it could see, writing nothing to the catalog. The plugin process is stopped when the timeout passes, so a test never outlives its request.
-func TestConnection(ctx context.Context, source plugin.Source, config plugin.RawPluginConfig, timeout time.Duration) *ConnectionTestResult {
+func TestConnection(ctx context.Context, meta pluginsdk.Meta, source plugin.Source, config plugin.RawPluginConfig, timeout time.Duration) *ConnectionTestResult {
 	if timeout <= 0 {
 		timeout = DefaultConnectionTestTimeout
 	}
@@ -72,13 +72,16 @@ func TestConnection(ctx context.Context, source plugin.Source, config plugin.Raw
 	}
 
 	// The same filters a run applies, so the counts match what the pipeline would catalog.
-	plugin.FilterDiscoveryResult(result, config)
+	leftOut := plugin.FilterDiscoveryResult(result, config)
 
 	out.Succeeded = true
 	for _, part := range result.NotRead {
 		if !slices.Contains(out.Warnings, part.Reason) {
 			out.Warnings = append(out.Warnings, part.Reason)
 		}
+	}
+	if nothing := plugin.FoundNothing(meta, config, result, leftOut); nothing != "" {
+		out.Warnings = append(out.Warnings, nothing)
 	}
 	out.Assets = len(result.Assets)
 	out.Lineage = len(result.Lineage)
