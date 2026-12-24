@@ -25,7 +25,7 @@ var checkedOrders = CheckTable{AssetID: "asset-1", MRN: ordersMRN, From: "orders
 
 func TestACheckIsLoggedAsMarmots(t *testing.T) {
 	f, checks := checking(t)
-	res, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", checkedOrders, 5, new(int64))
+	res, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders)
 	require.NoError(t, err)
 	assert.Len(t, res.Rows, 3)
 	q := f.repo.only(t)
@@ -60,7 +60,7 @@ func TestWhatACheckMayNotRun(t *testing.T) {
 			if c.run == "" {
 				c.run = "SELECT count(*) FROM orders"
 			}
-			_, err := checks.RunCheck(context.Background(), "warehouse", c.run, checkedOrders, 5, new(int64))
+			_, err := checks.RunCheck(context.Background(), "warehouse", c.run, 5, new(int64), checkedOrders)
 			require.ErrorIs(t, err, c.want)
 			assert.Empty(t, f.repo.queries, "nothing ran")
 		})
@@ -73,7 +73,7 @@ func TestACheckOfAPartitionedTable(t *testing.T) {
 	f.assets.byMRN[part] = &asset.Asset{ID: "asset-9", MRN: strp(part), Name: strp("orders_1"), Type: "Table"}
 	table := checkedOrders
 	run := func() error {
-		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", table, 5, new(int64))
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), table)
 		return err
 	}
 	f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{part}}
@@ -82,6 +82,25 @@ func TestACheckOfAPartitionedTable(t *testing.T) {
 	require.NoError(t, run())
 	f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{part, "mrn://table/postgresql/people"}}
 	require.ErrorIs(t, run(), ErrCheckRefused)
+}
+
+func TestACheckOfTwoTables(t *testing.T) {
+	const people, part = "mrn://table/postgresql/people", "mrn://table/postgresql/people_1"
+	f, checks := checking(t)
+	f.assets.byMRN[people] = &asset.Asset{ID: "asset-8", MRN: strp(people), Name: strp("people"), Type: "Table"}
+	f.assets.byMRN[part] = &asset.Asset{ID: "asset-9", MRN: strp(part), Name: strp("people_1"), Type: "Table"}
+	both := []CheckTable{checkedOrders, {AssetID: "asset-8", MRN: people, From: "people", Partitions: []string{part}}}
+	run := func(tables []CheckTable, reads ...string) error {
+		f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: reads}
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders, people", 5, new(int64), tables...)
+		return err
+	}
+	require.NoError(t, run(both, ordersMRN, people))
+	require.NoError(t, run(both, part, ordersMRN))
+	require.NoError(t, run([]CheckTable{checkedOrders, checkedOrders}, ordersMRN), "one that is joined to itself")
+	require.ErrorIs(t, run(both, ordersMRN), ErrCheckRefused, "one is not read")
+	require.ErrorIs(t, run(both[:1], ordersMRN, people), ErrCheckRefused, "one was not given")
+	require.ErrorIs(t, run(nil, ordersMRN), ErrCheckRefused)
 }
 
 func TestTheOrderInWhichTablesAreChecked(t *testing.T) {
@@ -138,7 +157,7 @@ func TestACheckKeepsToItsBudget(t *testing.T) {
 	f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{ordersMRN}, EstimatedBytes: 700 << 20}
 	budget := int64(CheckBudget)
 	run := func() error {
-		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", checkedOrders, 5, &budget)
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, &budget, checkedOrders)
 		return err
 	}
 	require.NoError(t, run())

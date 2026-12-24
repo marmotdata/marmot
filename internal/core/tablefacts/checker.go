@@ -362,7 +362,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			return nil, false, nil
 		}
 		asked = true
-		res, err := c.checks.RunCheck(ctx, run.source, statement, t.CheckTable, most, &run.budget)
+		res, err := c.checks.RunCheck(ctx, run.source, statement, most, &run.budget, t.CheckTable)
 		switch {
 		case err == nil:
 			l.answered = true

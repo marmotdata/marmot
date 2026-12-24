@@ -17,7 +17,7 @@ import (
 // billed is a source that bills by what is read: counting a table takes all but a little of a run's budget, and listing one column a tenth of it.
 type billed struct{ *database }
 
-func (s *billed) RunCheck(ctx context.Context, source, statement string, t dataquery.CheckTable, most int64, budget *int64) (*dataquery.QueryResult, error) {
+func (s *billed) RunCheck(ctx context.Context, source, statement string, most int64, budget *int64, tables ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
 	cost := int64(dataquery.CheckBudget / 10)
 	if strings.HasPrefix(statement, "SELECT count(*)") {
 		cost = dataquery.CheckBudget/10*9 + 100
@@ -26,7 +26,7 @@ func (s *billed) RunCheck(ctx context.Context, source, statement string, t dataq
 		return nil, dataquery.ErrCheckBudget
 	}
 	*budget -= cost
-	return s.database.RunCheck(ctx, source, statement, t, most, budget)
+	return s.database.RunCheck(ctx, source, statement, most, budget, tables...)
 }
 
 func TestACountDoesNotTakeWhatTheListsNeedEveryNight(t *testing.T) {

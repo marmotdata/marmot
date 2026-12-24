@@ -70,7 +70,7 @@ func (s *spending) TablesToCheck(ctx context.Context, source string) ([]dataquer
 	return append([]dataquery.CheckTable{tables[1], tables[0]}, tables[2:]...), quote, err
 }
 
-func (s *spending) RunCheck(ctx context.Context, source, statement string, t dataquery.CheckTable, most int64, budget *int64) (*dataquery.QueryResult, error) {
+func (s *spending) RunCheck(ctx context.Context, source, statement string, most int64, budget *int64, tables ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
 	cost := int64(10 << 20)
 	if strings.Contains(statement, "shop.a") {
 		cost = 2 * dataquery.CheckBudget
@@ -80,7 +80,7 @@ func (s *spending) RunCheck(ctx context.Context, source, statement string, t dat
 	}
 	*budget -= cost
 	s.database.answer = nil
-	return s.database.RunCheck(ctx, source, statement, t, most, budget)
+	return s.database.RunCheck(ctx, source, statement, most, budget, tables...)
 }
 
 func TestATableAboutPeopleIsNotCounted(t *testing.T) {

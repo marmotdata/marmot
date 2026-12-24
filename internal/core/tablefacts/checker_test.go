@@ -39,7 +39,7 @@ func (d *database) TablesToCheck(context.Context, string) ([]dataquery.CheckTabl
 	return d.tables, func(s string) string { return `"` + s + `"` }, nil
 }
 
-func (d *database) RunCheck(ctx context.Context, _, statement string, _ dataquery.CheckTable, most int64, _ *int64) (*dataquery.QueryResult, error) {
+func (d *database) RunCheck(ctx context.Context, _, statement string, most int64, _ *int64, _ ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
 	d.asked = append(d.asked, statement)
 	if d.answer != nil {
 		if err := d.answer(statement); err != nil {
