@@ -154,7 +154,7 @@ func sqlCode(statement string) (string, bool) {
 		case lineComment.MatchString(statement[i:]):
 			end := strings.IndexByte(statement[i:], '\n')
 			if end < 0 {
-				return code.String(), false
+				return code.String(), true
 			}
 			i += end
 			code.WriteByte(' ')
@@ -193,10 +193,15 @@ func sqlCode(statement string) (string, bool) {
 			if !closed {
 				return code.String(), false
 			}
-			if quote == '\'' {
+			name := statement[start:i]
+			switch {
+			case quote == '\'':
 				code.WriteString("''")
-			} else {
-				code.WriteString(quotedName(statement[start:i]))
+			case strings.Contains(name, `\`):
+				// An escape can spell a function's name
+				return code.String(), false
+			default:
+				code.WriteString(quotedName(name))
 			}
 		case strings.HasPrefix(statement[i:], "‘"), strings.HasPrefix(statement[i:], "“"):
 			// Typographic quotes, three bytes each, that a word processor makes of plain ones
@@ -209,7 +214,11 @@ func sqlCode(statement string) (string, bool) {
 				return code.String(), false
 			}
 			if closing == "”" {
-				text = quotedName(statement[i+3 : i+end])
+				name := statement[i+3 : i+end]
+				if strings.Contains(name, `\`) {
+					return code.String(), false
+				}
+				text = quotedName(name)
 			}
 			code.WriteString(text)
 			i += end + 2
