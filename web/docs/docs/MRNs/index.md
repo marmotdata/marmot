@@ -159,7 +159,7 @@ A PostgreSQL pipeline, a Trino pipeline, a dbt project and an OpenLineage produc
 
 The asset's fields come from the contributions like this:
 
-- **Single-valued fields**, such as the description, type and schema, come from the best-ranked writer that set them. Of two sources with the same rank, such as two dbt projects, the one that described the asset first is shown. Once it hasn't seen the asset for 30 days longer than the other, the other's fields take over. Of two people, the latest edit is shown.
+- **Single-valued fields**, such as the description, type and schema, come from the best-ranked writer that set them. Of two sources with the same rank, such as two dbt projects, the one whose fields changed last is shown, so an unchanged run takes nothing over. Once that source hasn't seen the asset for 30 days, the other takes over at its next run. A pipeline you delete stops counting as soon as another one finds the asset, and a renamed pipeline stays the same writer. Of two people, the latest edit is shown.
 - **A description a plugin made up**, such as "PostgreSQL table marts.orders in database shop", is only shown when nobody wrote one. dbt's description or a comment in the database is shown instead.
 - **Metadata** combines every writer's keys. Where two writers set the same key, the best-ranked one wins.
 - **Tags** are every tag any writer set.

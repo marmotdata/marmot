@@ -1,12 +1,10 @@
 package asset
 
 import (
-	"maps"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/marmotdata/plugin-sdk/mrn"
 )
@@ -79,48 +77,94 @@ func isNowOfType(a *Asset, said string) bool {
 	return named(said) && !named(a.Type)
 }
 
-// plainWords are the words a source puts around an asset's name when it has no description of it, with the products some name instead of the asset's provider.
-var plainWords = wordSet("a the in of for and amqp anypoint firebase firestore google http ibm jms mq mqtt pub solace sns sqs sub timescaledb websocket " + kindWords)
-
-const kindWords = "alias aggregate bucket channel cluster collection continuous data database endpoint exchange external function hypertable index instance materialized project queue realtime service stream subject table topic view"
-
-// place is the end of such a sentence, which names what the asset is in.
-var place = regexp.MustCompile(`(?i)\s(?:in|for|of)\s+(?:channel|cluster|collection|database|project)\s+\S+$`)
-
-func wordSet(s string) map[string]bool {
-	out := map[string]bool{}
-	for _, w := range words(s) {
-		out[w] = true
-	}
-	return out
+// madeUpSentences are what plugins write as the description of what has none. {name} is the asset's name and the others are keys of its metadata.
+var madeUpSentences = []string{
+	"PostgreSQL table {schema}.{table_name} in database {database}",
+	"PostgreSQL view {schema}.{table_name} in database {database}",
+	"PostgreSQL materialized view {schema}.{table_name} in database {database}",
+	"TimescaleDB hypertable {schema}.{table_name} in database {database}",
+	"TimescaleDB continuous aggregate {schema}.{table_name} in database {database}",
+	"MySQL table {schema}.{table_name} in database {database}",
+	"MySQL view {schema}.{table_name} in database {database}",
+	"RisingWave table {schema}.{table_name} in database {database}",
+	"RisingWave materialized view {schema}.{table_name} in database {database}",
+	"RisingWave view {schema}.{table_name} in database {database}",
+	"RisingWave source {schema}.{table_name} in database {database}",
+	"RisingWave sink {schema}.{table_name} in database {database}",
+	"RisingWave index {schema}.{table_name} in database {database}",
+	"RisingWave function {schema}.{name} in database {database}",
+	"BigQuery table {dataset_id}.{table_id} in project {project_id}",
+	"BigQuery view {dataset_id}.{table_id} in project {project_id}",
+	"BigQuery external table {dataset_id}.{table_id} in project {project_id}",
+	"MongoDB collection {database}.{collection}",
+	"MongoDB view {database}.{collection}",
+	"Couchbase bucket {name}",
+	"Couchbase collection {bucket}.{scope}.{collection}",
+	"Elasticsearch index {index_name} in cluster {cluster}",
+	"Elasticsearch data stream {data_stream_name} in cluster {cluster}",
+	"Elasticsearch alias {alias_name} in cluster {cluster}",
+	"OpenSearch index {index_name} in cluster {cluster}",
+	"OpenSearch data stream {data_stream_name} in cluster {cluster}",
+	"OpenSearch alias {alias_name} in cluster {cluster}",
+	"Firestore database {database_id}",
+	"Firestore collection {collection_path} in database {database_id}",
+	"Firebase Realtime Database instance {instance_id}",
+	"Weaviate alias of collection {collection_name}",
+	"OpenAPI service: {name}",
+	"AsyncAPI service: {name}",
+	"Channel: {channel_name}",
+	"WebSocket channel: {channel_name}",
+	"AMQP exchange for channel {channel_name}",
+	"AMQP queue for channel {channel_name}",
+	"Anypoint MQ Exchange for channel {channel_name}",
+	"Anypoint MQ FIFOQueue for channel {channel_name}",
+	"Anypoint MQ Queue for channel {channel_name}",
+	"Google Pub/Sub topic for channel {channel_name}",
+	"HTTP endpoint for channel {channel_name}",
+	"IBM MQ queue for channel {channel_name}",
+	"IBM MQ topic for channel {channel_name}",
+	"JMS Queue for channel {channel_name}",
+	"JMS Topic for channel {channel_name}",
+	"Kafka topic for channel {channel_name}",
+	"MQTT topic for channel {channel_name}",
+	"NATS subject for channel {channel_name}",
+	"Pulsar topic for channel {channel_name}",
+	"SNS topic for channel {channel_name}",
+	"SQS queue for channel {channel_name}",
+	"Solace queue for channel {channel_name}",
+	"Solace topic for channel {channel_name}",
 }
 
-func words(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-}
+var blank = regexp.MustCompile(`\{(\w+)\}`)
 
-// isMadeUp reports whether a description says nothing the asset's name, type, source and place don't, such as "PostgreSQL table marts.orders in database shop". Many plugins send one when the source has none, and old versions of them will go on to.
+// ownName are the keys that hold an asset's own name.
+var ownName = []string{"name", "table_name", "table_id", "collection", "index_name", "data_stream_name", "alias_name"}
+
+// isMadeUp reports whether a description is the sentence a plugin writes for this very asset when the source has no description, as old versions of them will go on to. Anything else is somebody's word.
 func isMadeUp(f ContributionFields) bool {
-	known := wordSet(strings.Join(append([]string{f.Type}, f.Providers...), " "))
-	if f.Name != nil {
-		maps.Copy(known, wordSet(*f.Name))
-	}
-	isKnown := func(w string) bool { return known[w] || plainWords[w] }
-	said := strings.TrimSpace(*f.Description)
-	kinds := wordSet(kindWords)
-	if !slices.ContainsFunc(words(said), func(w string) bool { return kinds[w] }) {
-		return false
-	}
-	for _, part := range strings.Fields(place.ReplaceAllString(said, "")) {
-		if name := strings.LastIndex(part, "."); name >= 0 && len(words(part[name:])) > 0 {
-			// What comes before an asset's own name is where it is.
-			part = part[name:]
-		}
-		if slices.ContainsFunc(words(part), func(w string) bool { return !isKnown(w) }) {
+	said := *f.Description
+	return slices.ContainsFunc(madeUpSentences, func(sentence string) bool {
+		if start, _, _ := strings.Cut(sentence, "{"); !strings.HasPrefix(said, start) {
 			return false
 		}
-	}
-	return true
+		pattern, last := "", 0
+		for _, at := range blank.FindAllStringSubmatchIndex(sentence, -1) {
+			key := sentence[at[2]:at[3]]
+			value, known := f.Metadata[key].(string)
+			if !known && f.Name != nil && slices.Contains(ownName, key) {
+				value, known = *f.Name, true
+			}
+			// A plugin that doesn't tell the place in the metadata still names it in the sentence.
+			fill := `[^,;:\n]+`
+			if known {
+				fill = regexp.QuoteMeta(value)
+			}
+			pattern += regexp.QuoteMeta(sentence[last:at[0]]) + fill
+			last = at[1]
+		}
+		is, err := regexp.MatchString("^"+pattern+regexp.QuoteMeta(sentence[last:])+"$", said)
+		return err == nil && is
+	})
 }
 
 // describes is the description a writer gives, and the one it made up when there is no other.
@@ -131,20 +175,15 @@ func describes(role string, f ContributionFields) (said, madeUp *string) {
 	case role == RoleManual || !isMadeUp(f):
 		return f.Description, nil
 	}
-	if comment := commentIn(f.Metadata); comment != nil {
-		// MySQL gives every view the comment "VIEW".
-		withComment := f
-		withComment.Description = comment
-		if !isMadeUp(withComment) {
-			return comment, nil
-		}
+	if comment := commentIn(f); comment != nil {
+		return comment, nil
 	}
 	return nil, f.Description
 }
 
 // SaysMore reports whether an asset shows a description made up by a source while a source with these fields has a real one, as on assets last written before the two were told apart.
 func SaysMore(a *Asset, role string, f ContributionFields) bool {
-	if a == nil || a.Description == nil || *a.Description == "" || !isMadeUp(ContributionFields{Name: a.Name, Type: a.Type, Providers: a.Providers, Description: a.Description}) {
+	if a == nil || a.Description == nil || *a.Description == "" || !isMadeUp(ContributionFields{Name: a.Name, Type: a.Type, Providers: a.Providers, Description: a.Description, Metadata: a.Metadata}) {
 		return false
 	}
 	said, _ := describes(role, f)
@@ -152,9 +191,11 @@ func SaysMore(a *Asset, role string, f ContributionFields) bool {
 }
 
 // commentIn is what someone wrote on the asset in the source itself, which some plugins send among the metadata beside a description they made up.
-func commentIn(metadata map[string]interface{}) *string {
+func commentIn(f ContributionFields) *string {
 	for _, key := range []string{"comment", "description"} {
-		if said, _ := metadata[key].(string); strings.TrimSpace(said) != "" {
+		said, _ := f.Metadata[key].(string)
+		// MySQL gives every view the comment "VIEW".
+		if strings.TrimSpace(said) != "" && !(said == "VIEW" && slices.Contains(f.Providers, "MySQL")) {
 			return &said
 		}
 	}
