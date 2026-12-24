@@ -3,6 +3,7 @@ package kinesis
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -134,7 +135,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 }
 
 // discoverStreams lists every stream and builds an asset per stream. A
-// stream that cannot be described is skipped with a warning; a listing
+// stream that cannot be described is sent by its name; a listing
 // that fails outright ends discovery, since nothing can be trusted.
 func (s *Source) discoverStreams(ctx context.Context) ([]pluginsdk.Asset, error) {
 	names, err := listStreamNames(ctx, s.client)
@@ -143,13 +144,25 @@ func (s *Source) discoverStreams(ctx context.Context) ([]pluginsdk.Asset, error)
 	}
 
 	var assets []pluginsdk.Asset
+	unread := 0
+	var lastErr error
 	for _, name := range names {
 		asset, err := s.discoverStream(ctx, name)
-		if err != nil {
-			log.Warn().Err(err).Str("stream", name).Msg("Failed to create asset for stream")
+		var gone *types.ResourceNotFoundException
+		if errors.As(err, &gone) {
 			continue
 		}
+		if err != nil {
+			log.Warn().Err(err).Str("stream", name).Msg("Failed to read stream, cataloguing its name only")
+			unread++
+			lastErr = err
+			asset = s.listedStream(name)
+		}
 		assets = append(assets, asset)
+	}
+	// With no stream read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no stream could be read: %w", lastErr)
 	}
 
 	return assets, nil
@@ -415,4 +428,16 @@ func stringValue(s *string) string {
 // same shape the OpenMetadata projection uses for Kinesis. The account and region are the zone.
 func (s *Source) assetMRN(assetType, name string) string {
 	return s.config.AssetMRN(assetType, provider, name)
+}
+
+// listedStream is a stream the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedStream(name string) pluginsdk.Asset {
+	mrnValue := s.assetMRN("Stream", name)
+	return pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Stream",
+		Providers: []string{provider},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }
