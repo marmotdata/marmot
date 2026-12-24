@@ -12,6 +12,10 @@ import (
 func PickedBy(statement string, assets []Asset) string {
 	plain, whole := withoutComments(divided(statement, assets))
 	toks, written, ok := strictTokens(plain)
+	// What is marked on a table that such a function reads is not among assets
+	if by := readsByText(statement); by != "" {
+		return by
+	}
 	if !whole || !ok {
 		for _, a := range assets {
 			if markedWhole(a) {
@@ -417,12 +421,9 @@ type picking struct {
 	paths [][]string
 	// alone are the names without a table before them, and those of every column of a table, such as p.*.
 	alone []string
-	// strangeCall is whether a condition calls a function that is not known and names no column, or one that finds its columns or tables by itself.
+	// strangeCall is whether a condition calls a function that is not known and names no column, or one that finds its columns by itself.
 	strangeCall bool
 }
-
-// findsColumns are the functions that take a pattern or the text of a query and read what fits it.
-var findsColumns = regexp.MustCompile(`^columns$|_to_xml`)
 
 // inCall reports whether i stands between the brackets of a function, as FROM does in trim(FROM town), and not in those of a query.
 func (r nameFinder) inCall(i int) bool {
@@ -465,7 +466,7 @@ func (r nameFinder) pickers() (picks picking, joins []string) {
 		if (where == conditions || where == join || counting > 0) && toks[i].kind == wordToken && word(i+1, "(") && !word(i-1, "::", "as") {
 			known := slices.Contains(clauseWords, toks[i].text) || slices.Contains(expressionWords, toks[i].text) || slices.Contains(dayFunctions, toks[i].text)
 			called = called || !known
-			picks.strangeCall = picks.strangeCall || findsColumns.MatchString(toks[i].text)
+			picks.strangeCall = picks.strangeCall || toks[i].text == "columns"
 		}
 		if counting == 0 && word(i, "(") {
 			depth++

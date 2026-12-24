@@ -120,7 +120,7 @@ func readsWhole(statement string, table Asset) bool {
 	case "bigquery", "spanner":
 		unlike = unlike || threeQuotes.MatchString(statement)
 	}
-	if unclosed || unlike || oddTokens(statement) || hard.MatchString(statement) || !slices.Contains(toks, "select") {
+	if unclosed || unlike || oddTokens(statement) || hard.MatchString(statement) || readsByText(statement) != "" || !slices.Contains(toks, "select") {
 		return true
 	}
 	at := func(i int) string {

@@ -39,7 +39,6 @@ func TestOrdinaryStatementsPickNobody(t *testing.T) {
 
 func TestStatementsThatMayPickSomebody(t *testing.T) {
 	for _, s := range []string{
-		"SELECT count(*) FROM parcels WHERE town = 'Leeds' AND table_to_xml('parcels', true, true, '')::text LIKE '%Ana%'",
 		"SELECT count(*) FROM parcels WHERE town = COLUMNS('^receiver$')",
 		"SELECT count(*) FROM parcels town WHERE town.row_to_json::text LIKE '%Ana%'",
 		"SELECT count(*) FROM parcels WHERE town = 'Leeds' OR pick('Ana') OR state = 'sent'",
