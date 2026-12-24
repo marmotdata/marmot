@@ -17,7 +17,7 @@ GRANT SELECT, SHOW VIEW ON your_database.* TO 'marmot_reader'@'%';
 
 Marmot can run read-only queries against the server. Only a plain `SELECT`, `WITH` or `VALUES` is accepted; `FOR UPDATE`, `LOCK IN SHARE MODE`, `INTO OUTFILE`/`DUMPFILE` and user variables are refused. Each query runs on a fresh connection inside a read-only transaction that is always rolled back, with multiple statements off.
 
-Queries run as the same account discovery uses, so its privileges are the real boundary. If people should not query everything that account can see, give Marmot a narrower account. Where Marmot cannot tell which tables a statement reads, such as one that calls a stored function, the query needs access to the whole source.
+Queries run as the same account discovery uses, so its privileges are the real boundary. If people should not query everything that account can see, give Marmot a narrower account. Before a statement runs, MariaDB prepares it, which runs no part of it, and Marmot reads the tables from the optimizer trace. Where that does not show every table, the query needs access to the whole source. This is so for a statement that calls a stored function, reads another database, or reads a view without the account having `SHOW VIEW` on it and `SELECT` on the tables under it.
 
 ## Sign in with Marmot's identity
 

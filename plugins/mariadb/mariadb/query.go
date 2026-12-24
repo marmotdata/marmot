@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -41,13 +42,8 @@ import (
 // having thought of every way into it.
 //
 // PlanQuery does not parse the statement itself to find the tables it
-// reads: the statement's own text promises nothing about where an alias
-// sits relative to an index hint, a PARTITION clause or a comment, and an
-// alias that happens to name a different real table would then resolve to
-// that table instead of the one actually read. It instead asks MariaDB to
-// plan the statement and reads back the optimiser's own rewritten form of
-// it from SHOW WARNINGS, which is fully qualified, consistently quoted and
-// has already replaced anything the statement's own text could get wrong.
+// reads. It has MariaDB prepare the statement, which runs no part of it, and
+// reads the optimizer trace of that; see reads.go.
 
 const executeChunkRows = 500
 
@@ -364,31 +360,10 @@ func hasExtraStatements(code string) bool {
 	return strings.TrimSpace(code[i+1:]) != ""
 }
 
-// loadObjects lists every table, view and sequence of the query database, so
-// a canonical table reference can be checked against what is actually
-// catalogued rather than guessed at.
-func loadObjects(ctx context.Context, tx *sql.Tx, database string) (map[string]string, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?", database)
-	if err != nil {
-		return nil, fmt.Errorf("listing tables: %w", err)
-	}
-	defer rows.Close()
-
-	objects := make(map[string]string)
-	for rows.Next() {
-		var name, tableType string
-		if err := rows.Scan(&name, &tableType); err != nil {
-			return nil, fmt.Errorf("scanning table row: %w", err)
-		}
-		objects[strings.ToLower(name)] = tableType
-	}
-	return objects, rows.Err()
-}
-
-// loadFunctionNames lists the query database's stored functions, the only
-// routines MariaDB allows inside a SELECT's expression list.
-func loadFunctionNames(ctx context.Context, tx *sql.Tx, database string) (map[string]bool, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'", database)
+// loadFunctionNames lists the stored functions of every database the account can see, the only
+// routines MariaDB allows inside a SELECT's expression list, and the packages that can hold more.
+func loadFunctionNames(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_TYPE <> 'PROCEDURE'")
 	if err != nil {
 		return nil, fmt.Errorf("listing functions: %w", err)
 	}
@@ -405,11 +380,9 @@ func loadFunctionNames(ctx context.Context, tx *sql.Tx, database string) (map[st
 	return names, rows.Err()
 }
 
-// callsKnownFunction reports whether code calls any of the query database's
-// stored functions. MariaDB's EXPLAIN never mentions a statement's
-// expressions, so a call to a function that runs its own query never shows
-// up in the plan at all; the statement text is the only place left to look
-// for one.
+// callsKnownFunction reports whether code calls any of the stored functions.
+// The optimizer trace shows the calls of every query, a view's too, but not
+// what stands in VALUES, so the statement's own text is looked at as well.
 func callsKnownFunction(code string, functions map[string]bool) bool {
 	if len(functions) == 0 {
 		return false
@@ -422,117 +395,14 @@ func callsKnownFunction(code string, functions map[string]bool) bool {
 	return pattern.MatchString(code)
 }
 
-// relation is a table, view or sequence a statement reads, named exactly as
-// MariaDB's optimiser names it once every identifier is fully qualified.
-type relation struct {
-	database string
-	table    string
-}
+// quotedCallInValues finds what may be a call by a name in quotes, blanked in code, in a statement with VALUES, of which the optimizer trace shows nothing.
+var quotedCallInValues = regexp.MustCompile("(?is)\\bvalues\\b.*``\\s*\\(")
 
-// canonicalRelationPattern finds a table reference in the optimiser's
-// rewritten statement: always `db`.`table`, immediately after FROM, JOIN or
-// STRAIGHT_JOIN. The rewrite is machine-generated, so every table is
-// consistently double-backtick-quoted and fully qualified, with nothing of
-// the original statement's aliases, index hints, PARTITION clauses or
-// comments surviving into it. A column reference is always three parts
-// (db.table.column), never two, so it can never be mistaken for one of
-// these.
-var canonicalRelationPattern = regexp.MustCompile(
-	"(?i)\\b(?:from|join|straight_join)\\s+`((?:[^`]|``)+)`\\.`((?:[^`]|``)+)`",
-)
-
-// canonicalRelations asks MariaDB to plan the statement, then reads back
-// the optimiser's own rewritten form of it from SHOW WARNINGS (Note 1003).
-// That text is the one place a statement's real table references can be
-// read with certainty: a view the optimiser can merge is already replaced
-// by the base tables it reads, a comma join is already rewritten as an
-// explicit join, and every table is fully qualified and quoted the same
-// way, which the statement's own text, written and formatted however its
-// author liked, cannot promise. EXPLAIN alone does not populate SHOW
-// WARNINGS; EXTENDED is required.
-func canonicalRelations(ctx context.Context, tx *sql.Tx, statement string) ([]relation, error) {
-	if _, err := tx.ExecContext(ctx, "EXPLAIN EXTENDED "+statement); err != nil {
-		return nil, fmt.Errorf("planning statement: %w", err)
-	}
-
-	rows, err := tx.QueryContext(ctx, "SHOW WARNINGS")
-	if err != nil {
-		return nil, fmt.Errorf("reading the optimiser's rewritten statement: %w", err)
-	}
-	defer rows.Close()
-
-	var rewritten strings.Builder
-	for rows.Next() {
-		var level, message string
-		var code int
-		if err := rows.Scan(&level, &code, &message); err != nil {
-			return nil, fmt.Errorf("scanning planner output: %w", err)
-		}
-		// 1003 is the rewritten statement; anything else is a genuine
-		// warning about the statement, not SQL to parse.
-		if code == 1003 {
-			rewritten.WriteByte(' ')
-			rewritten.WriteString(message)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating planner output: %w", err)
-	}
-
-	var relations []relation
-	seen := map[relation]bool{}
-	for _, m := range canonicalRelationPattern.FindAllStringSubmatch(rewritten.String(), -1) {
-		r := relation{
-			database: strings.ReplaceAll(m[1], "``", "`"),
-			table:    strings.ReplaceAll(m[2], "``", "`"),
-		}
-		if !seen[r] {
-			seen[r] = true
-			relations = append(relations, r)
-		}
-	}
-	return relations, nil
-}
-
-// resolveRelations maps a statement's canonical table references onto asset
-// MRNs, the way discovery itself names them. A reference to a database
-// other than the one being queried is not something this source's
-// catalogue can vouch for, and a reference to a name the catalogue does not
-// currently list cannot be guessed at either; either marks the plan
-// incomplete, since naming the wrong table in a grant check would be worse
-// than asking for a grant on the whole source.
-func resolveRelations(cfg *Config, relations []relation, database string, objects map[string]string) (mrns []string, incomplete bool) {
-	seen := map[string]bool{}
-	for _, r := range relations {
-		if !strings.EqualFold(r.database, database) {
-			incomplete = true
-			continue
-		}
-
-		tableType, found := objects[strings.ToLower(r.table)]
-		if !found {
-			incomplete = true
-			continue
-		}
-		assetType, _, _, found := objectKind(tableType)
-		if !found {
-			incomplete = true
-			continue
-		}
-
-		m := assetMRN(cfg, assetType, database, r.table)
-		if !seen[m] {
-			seen[m] = true
-			mrns = append(mrns, m)
-		}
-	}
-	return mrns, incomplete
-}
-
-// PlanQuery asks MariaDB what a statement would read by planning it and
-// reading back the optimiser's own rewritten form of it, and maps each
-// table that names back to the MRN discovery gives it so grants written
-// against catalogued assets bind here too.
+// PlanQuery says which tables a statement reads, by the MRNs discovery gives
+// them, so grants written against catalogued assets bind here too. MariaDB
+// prepares the statement and runs no part of it, because this comes before
+// anyone has decided whether it may run; see preparedReads. A view stands for
+// the tables under it.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
 	code, err := classifyRead(req.Statement)
 	if err != nil {
@@ -547,32 +417,30 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	var plan *pluginsdk.QueryPlan
 	err = readOnlyTx(ctx, db, func(tx *sql.Tx) error {
-		objects, err := loadObjects(ctx, tx, config.QueryDatabase)
+		functions, err := loadFunctionNames(ctx, tx)
 		if err != nil {
 			return err
 		}
-		functions, err := loadFunctionNames(ctx, tx, config.QueryDatabase)
-		if err != nil {
-			return err
-		}
-
-		relations, err := canonicalRelations(ctx, tx, req.Statement)
+		read, err := preparedReads(ctx, tx, req.Statement)
 		if err != nil {
 			return err
 		}
 
-		mrns, incomplete := resolveRelations(config, relations, config.QueryDatabase, objects)
-
-		// A table grant only means something if the statement's referenced
-		// tables cover everything it reads; a function that runs its own
-		// query reads tables this plan never sees, so access to the whole
-		// source is needed instead.
-		if callsKnownFunction(code, functions) {
-			incomplete = true
-			log.Info().Str("database", config.QueryDatabase).Msg("Statement calls a stored function that may read unlisted tables; it needs access to the whole source")
+		places := map[string][]place{}
+		for _, name := range read.names {
+			if places[name], err = placesOf(ctx, tx, name); err != nil {
+				return err
+			}
 		}
-
-		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: incomplete}
+		mrns, sure := read.resolve(config, req.Statement, places)
+		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: read.unsure || !sure}
+		// A stored function can run a query of its own that reads tables this plan never sees
+		if callsKnownFunction(code, functions) || quotedCallInValues.MatchString(code) || slices.ContainsFunc(read.calls, func(name string) bool { return functions[name] }) {
+			plan.Incomplete = true
+		}
+		if plan.Incomplete {
+			log.Info().Str("database", config.QueryDatabase).Msg("MariaDB does not show every table the statement reads; it needs access to the whole source")
+		}
 		return nil
 	})
 	if err != nil {
