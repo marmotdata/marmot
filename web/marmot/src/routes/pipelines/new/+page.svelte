@@ -48,6 +48,7 @@
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
 	import { addressIn, freeName, readLink, settingsIn } from '#components/runs/link.ts';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
 	const canManage = auth.hasPermission('ingestion', 'manage');
@@ -132,6 +133,8 @@
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 	// What the link to this page filled in, for the person to check
 	let filledIn = $state<string[]>([]);
+	// What was filled in was pasted to Marmot on this page's own chat, and not in the link
+	let fromPaste = $state(false);
 	// A link chose the address, so where each secret goes is said beside it
 	let addressFromLink = $state(false);
 	// A link not used yet, as its plugin still has to be installed
@@ -294,8 +297,17 @@
 	/** Lays what the link says over the plugin's defaults and goes to the first step it leaves open; false when there is no link. */
 	function useLink(): boolean {
 		if (!link) return false;
-		const said = readLink(link, selectedPlugin?.config_spec ?? []);
+		const spec = selectedPlugin?.config_spec ?? [];
+		const said = readLink(link, spec);
 		link = null;
+		// What was pasted to Marmot goes in whole, as its password belongs to its address
+		const pasted = assistant.pastedFor(selectedPluginId, said.config.host as string | undefined);
+		fromPaste = pasted !== null;
+		if (pasted) {
+			const taken = spec.filter((f) => pasted[f.name] !== undefined);
+			said.config = Object.fromEntries(taken.map((f) => [f.name, pasted[f.name]]));
+			said.filled = taken.map((f) => f.label);
+		}
 		if (said.name)
 			givenName = freeName(
 				said.name,
@@ -658,6 +670,7 @@
 				const data = await res.json().catch(() => ({}));
 				throw new Error(data.error || m.pipelines_error_create());
 			}
+			if (fromPaste) assistant.pasted = null;
 			const created: { id?: string } = await res.json().catch(() => ({}));
 
 			// A source is only useful once it is cataloged, so its first run starts straight away
@@ -718,7 +731,9 @@
 		<mm-callout
 			tone="info"
 			compact
-			heading={m.pipelines_link_filled({ settings: formatList(filledIn) })}
+			heading={(fromPaste ? m.pipelines_paste_filled : m.pipelines_link_filled)({
+				settings: formatList(filledIn)
+			})}
 		></mm-callout>
 	{/if}
 {/snippet}

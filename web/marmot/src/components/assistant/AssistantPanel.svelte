@@ -605,6 +605,14 @@
 							<mm-link href={resolve('/pipelines/new')}>{m.assistant_credential_connect()}</mm-link>
 						</mm-text>
 					{/if}
+					{#if assistant.pasted && msg.body.text === assistant.pasted.text}
+						<mm-text variant="caption" tone="secondary" block>
+							{m.assistant_pasted_kept()}
+							<mm-link href="{resolve('/pipelines/new')}?plugin={assistant.pasted.plugin}">
+								{m.assistant_pasted_connect({ place: assistant.pasted.place })}
+							</mm-link>
+						</mm-text>
+					{/if}
 					{#if threadLine(msg.body.thread)}
 						<mm-text variant="caption" tone="secondary" block>
 							{threadLine(msg.body.thread)}

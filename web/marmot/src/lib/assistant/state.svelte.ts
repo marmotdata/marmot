@@ -1,3 +1,5 @@
+import type { ConfigObject } from '#components/runs/pipeline.ts';
+import { parse, type Pasted } from '#lib/connect/parse.ts';
 import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
 import {
 	AssistantError,
@@ -109,8 +111,21 @@ class AssistantState {
 		else this.show();
 	}
 
+	/** The last connection pasted, whose password is kept here and nowhere else until it is connected. */
+	pasted = $state.raw<Pasted | null>(null);
+
+	/** The settings pasted for a plugin, unless a link to its form names another host than they do. */
+	pastedFor(plugin: string, host?: string): ConfigObject | null {
+		const { pasted } = this;
+		if (pasted?.plugin !== plugin) return null;
+		const there =
+			!host || pasted.place.split(', ').some((p) => p === host || p.startsWith(host + ':'));
+		return there ? pasted.config : null;
+	}
+
 	/** Starts a new conversation; the next message opens it. */
 	reset(): void {
+		this.pasted = null;
 		this.controller?.abort();
 		this.controller = null;
 		this.conversationId = null;
@@ -226,6 +241,10 @@ class AssistantState {
 			this.show();
 			return;
 		}
+		// A password that is pasted with where it goes stays here, for the form it is needed in
+		const pasted = parse(message);
+		if (pasted) this.pasted = pasted;
+		const sent = pasted?.text ?? message;
 		this.open = true;
 		this.view = 'chat';
 		this.stored = false;
@@ -235,12 +254,12 @@ class AssistantState {
 			{
 				id: -Date.now(),
 				role: 'user',
-				body: { text: message },
+				body: { text: sent },
 				created_at: new Date().toISOString()
 			}
 		];
 		const current = await this.run((onEvent, signal) =>
-			send(this.conversationId, message, page, onEvent, signal)
+			send(this.conversationId, sent, page, onEvent, signal)
 		);
 		if (current && !this.stored && !this.draft.trim()) this.draft = text;
 	}
