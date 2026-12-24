@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/notification"
@@ -131,22 +132,8 @@ func (h *Handler) updatePreferences(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusBadRequest, "notifications must be an object of notification types to true or false")
 			return
 		}
-		validTypes := map[string]bool{
-			notification.TypeSystem:                 true,
-			notification.TypeSchemaChange:           true,
-			notification.TypeAssetChange:            true,
-			notification.TypeTeamInvite:             true,
-			notification.TypeMention:                true,
-			notification.TypeJobComplete:            true,
-			notification.TypeUpstreamSchemaChange:   true,
-			notification.TypeDownstreamSchemaChange: true,
-			notification.TypeLineageChange:          true,
-			notification.TypeAssetDeleted:           true,
-			notification.TypeAccessExpiry:           true,
-			notification.TypeAccessRequest:          true,
-		}
 		for key, val := range notifPrefs {
-			if !validTypes[key] {
+			if !slices.Contains(notification.Kinds, key) {
 				common.RespondError(w, http.StatusBadRequest, fmt.Sprintf("Invalid notification type: %s", key))
 				return
 			}

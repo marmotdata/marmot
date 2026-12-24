@@ -15,19 +15,7 @@ export type NotificationType =
 	| 'access_expiry'
 	| 'agent_result';
 
-export interface NotificationPreferences {
-	system: boolean;
-	schema_change: boolean;
-	asset_change: boolean;
-	mention: boolean;
-	job_complete: boolean;
-	upstream_schema_change: boolean;
-	downstream_schema_change: boolean;
-	lineage_change: boolean;
-	asset_deleted: boolean;
-	access_expiry: boolean;
-	agent_result: boolean;
-}
+export type NotificationPreferences = Record<NotificationType, boolean>;
 
 const defaultPreferences: NotificationPreferences = {
 	system: true,
@@ -69,11 +57,11 @@ function createNotificationPreferencesStore() {
 		update((prefs) => ({ ...prefs, [type]: enabled }));
 
 		try {
-			const currentPrefs = get({ subscribe });
 			const response = await fetchApi('/users/preferences', {
 				method: 'PUT',
 				body: JSON.stringify({
-					preferences: { notifications: currentPrefs }
+					// Only the switch that changed, since the server keeps the others as they are
+					preferences: { notifications: { [type]: enabled } }
 				})
 			});
 

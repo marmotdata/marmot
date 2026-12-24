@@ -34,6 +34,12 @@ const (
 	TypeAgentResult = "agent_result"
 )
 
+// Kinds are the kinds of notification a person may turn on or off, which is every kind there is.
+var Kinds = []string{
+	TypeSystem, TypeSchemaChange, TypeAssetChange, TypeTeamInvite, TypeMention, TypeJobComplete, TypeUpstreamSchemaChange,
+	TypeDownstreamSchemaChange, TypeLineageChange, TypeAssetDeleted, TypeAccessExpiry, TypeAccessRequest, TypeAgentResult,
+}
+
 const (
 	MaxBatchSize     = 500
 	DefaultBatchSize = 100
