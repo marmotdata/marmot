@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -342,6 +343,10 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 		return fmt.Errorf("merging assets: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Both are locked first, as every other change of several writers does.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id IN ($1, $2) ORDER BY id FOR UPDATE`, loserID, winnerID); err != nil {
+		return fmt.Errorf("locking assets: %w", err)
+	}
 	for _, move := range moveWritten {
 		if _, err := tx.Exec(ctx, move, loserID, winnerID); err != nil {
 			return fmt.Errorf("moving what people wrote: %w", err)
@@ -446,13 +451,24 @@ func (r *PostgresRepository) ContributeTag(ctx context.Context, assetID, tag str
 
 // WithdrawTag takes a tag out of what every writer says about an asset, in one step so that tags changed at once all count.
 func (r *PostgresRepository) WithdrawTag(ctx context.Context, assetID, tag string) error {
-	_, err := r.db.Exec(ctx, `
+	err := r.changeWriters(ctx, assetID, `
 		UPDATE asset_contributions SET last_seen_at = NOW(), fields = jsonb_set(fields, '{tags}', (fields->'tags') - $2::text)
 		WHERE asset_id = $1 AND fields->'tags' @> jsonb_build_array($2::text)`, assetID, tag)
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
 	}
 	return nil
+}
+
+// changeWriters runs a statement that changes what several writers say about an asset, one such change at a time: two at once could lock the writers in different orders and wait for each other.
+func (r *PostgresRepository) changeWriters(ctx context.Context, assetID, statement string, args ...any) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, assetID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, statement, args...)
+		return err
+	})
 }
 
 // UnownedWriters lists the asset's writers nobody can write as any more: what was there before contributions were kept, and people and service accounts deleted since.
@@ -476,7 +492,7 @@ func (r *PostgresRepository) UnownedWriters(ctx context.Context, assetID string)
 
 // DropContributedFields takes fields out of what the writers say about an asset. It leaves when they last saw it alone, because the latest of several people wins and nobody wrote anything here.
 func (r *PostgresRepository) DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error {
-	if _, err := r.db.Exec(ctx, `UPDATE asset_contributions SET fields = fields - $3::text[] WHERE asset_id = $1 AND writer = ANY($2)`, assetID, writers, fields); err != nil {
+	if err := r.changeWriters(ctx, assetID, `UPDATE asset_contributions SET fields = fields - $3::text[] WHERE asset_id = $1 AND writer = ANY($2)`, assetID, writers, fields); err != nil {
 		return fmt.Errorf("dropping contributed fields: %w", err)
 	}
 	return nil
@@ -955,10 +971,8 @@ func (s *service) recompute(ctx context.Context, assetID string, skipNotificatio
 		if err != nil {
 			return nil, err
 		}
-		same := slices.EqualFunc(contribs, now, func(was, is Contribution) bool {
-			return was.Writer == is.Writer && was.LastSeenAt.Equal(is.LastSeenAt)
-		})
-		if same || try == maxRewrites {
+		// What they say is compared too, as two writes can carry the same time.
+		if try == maxRewrites || reflect.DeepEqual(contribs, now) {
 			return a, nil
 		}
 		// Someone else wrote meanwhile and may have been written over.
