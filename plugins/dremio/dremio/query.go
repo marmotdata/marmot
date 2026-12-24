@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,99 +20,38 @@ const previewRows = 10
 
 var errReadOnly = errors.New("only a single SELECT or WITH query can run through Marmot")
 
-var (
-	leadingKeyword = regexp.MustCompile(`(?i)^[\s(]*(SELECT|WITH)\b`)
-	// changeKeyword finds a statement keyword that changes something, outside literals and quoted names. Dremio reserves these words, so an unquoted name never trips it.
-	changeKeyword = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|CREATE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|COPY|OPTIMIZE|VACUUM|ROLLBACK|REFRESH|CALL|EXECUTE)\b`)
-	// passThrough finds the table function that sends its text to the source to run as it is.
-	passThrough = regexp.MustCompile(`(?i)\bEXTERNAL_QUERY\b`)
-)
+// changeKeywords change something. No query may use one outside literals and quoted names. Dremio reserves these words, so an unquoted name never trips it.
+var changeKeywords = map[string]bool{
+	"insert": true, "update": true, "delete": true, "merge": true, "upsert": true, "create": true, "drop": true, "alter": true, "truncate": true,
+	"grant": true, "revoke": true, "copy": true, "optimize": true, "vacuum": true, "rollback": true, "refresh": true, "call": true, "execute": true,
+}
+
+// syntax is Dremio's. Its documentation does not say whether // begins a comment, so that is refused outside a string.
+var syntax = sqlSyntax{lineComments: []string{"--"}, names: `"`, texts: `'`, refused: []string{"//"}}
 
 // readOnlyStatement checks that a statement is a single query and returns it without a trailing semicolon.
 func readOnlyStatement(sql string) (string, error) {
-	code, err := codeOf(sql)
+	words, err := syntax.read(sql)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	trimmed := strings.TrimRight(code, " \t\r\n")
-	if strings.HasSuffix(trimmed, ";") {
-		trimmed = strings.TrimRight(strings.TrimSuffix(trimmed, ";"), " \t\r\n")
-	}
-	cut := len(trimmed)
-	if strings.Contains(trimmed, ";") {
+	end, single := words.single()
+	if !single {
 		return "", fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
 	}
-	if !leadingKeyword.MatchString(trimmed) {
+	if !words.first().is("select", "with") {
 		return "", errReadOnly
 	}
-	if m := changeKeyword.FindString(trimmed); m != "" {
-		return "", fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(m))
+	if w := words.uses(changeKeywords); w != "" {
+		return "", fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(w))
 	}
-	if passThrough.MatchString(trimmed) {
+	// EXTERNAL_QUERY sends its text to the source to run as it is
+	if slices.ContainsFunc(words, func(w sqlWord) bool {
+		return w.kind != kindText && w.can(func(name string) bool { return name == "external_query" })
+	}) {
 		return "", fmt.Errorf("%w: EXTERNAL_QUERY is not allowed", errReadOnly)
 	}
-	// code is the same length as sql, so the cut point carries over.
-	return strings.TrimSpace(sql[:cut]), nil
-}
-
-// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
-var loneReturn = regexp.MustCompile(`\r[^\n]`)
-
-// codeOf returns a statement with its comments, string literals and quoted identifiers overwritten, byte for byte the same length, so what is left is only SQL keywords, names and punctuation. It recognises only what Dremio's parser does: -- and /* */ comments, ” inside a string and "" inside a quoted name. Anything it does not recognise stays as code and is checked, so it can refuse a statement Dremio would accept but never accept one whose hidden part Dremio would run.
-func codeOf(sql string) (string, error) {
-	out := []byte(sql)
-	fill := func(from, to int, with byte) {
-		for i := from; i < to && i < len(out); i++ {
-			if out[i] != '\n' {
-				out[i] = with
-			}
-		}
-	}
-	for i := 0; i < len(sql); {
-		switch {
-		case strings.HasPrefix(sql[i:], "--"):
-			end := strings.IndexByte(sql[i:], '\n')
-			if end < 0 {
-				end = len(sql) - i
-			}
-			if loneReturn.MatchString(sql[i:min(i+end+1, len(sql))]) {
-				return "", fmt.Errorf("%w: a comment holds a carriage return", errReadOnly)
-			}
-			fill(i, i+end, ' ')
-			i += end
-		case strings.HasPrefix(sql[i:], "/*"):
-			end := strings.Index(sql[i+2:], "*/")
-			if end < 0 {
-				return "", fmt.Errorf("%w: a comment is not closed", errReadOnly)
-			}
-			fill(i, i+end+4, ' ')
-			i += end + 4
-		case sql[i] == '\'' || sql[i] == '"':
-			q := sql[i]
-			j := i + 1
-			for ; j < len(sql); j++ {
-				if sql[j] == q {
-					if j+1 < len(sql) && sql[j+1] == q {
-						j++
-						continue
-					}
-					break
-				}
-			}
-			if j >= len(sql) {
-				return "", fmt.Errorf("%w: a string or quoted name is not closed", errReadOnly)
-			}
-			with := byte('0')
-			if q == '"' {
-				with = 'x'
-			}
-			fill(i, j+1, with)
-			i = j + 1
-		default:
-			i++
-		}
-	}
-	return string(out), nil
+	return strings.TrimSpace(sql[:end]), nil
 }
 
 // stampPattern keeps only characters that cannot end or break out of a SQL comment.
