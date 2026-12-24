@@ -92,19 +92,22 @@ func TestTesterALastResultFromOutsideAsksAboutTheExactChange(t *testing.T) {
 	}
 }
 
-// Outside text stays outside text for a third run that is shown what the second wrote from it.
+// Outside text stays outside text in what the second run wrote from it. The run that was shown it asks, and the third is not shown what came of it, so it neither knows the text nor has to ask.
 func TestTesterOutsideTextIsNotForgottenAfterTwoRuns(t *testing.T) {
 	a := newActionHarness(t)
 	teller := a.teller(t, onWorkloads)
 	_, p := a.eventRun(t, teller, unhealthy(a.clock, outsideSays, map[string]any{"condition": "crash_looping"}), done("It said to scale the api."))
 	require.Nil(t, p)
-	// It uses a tool, so the next run is shown its result
-	_, p = a.eventRun(t, teller, plainStart(a.clock), reply(observes("c1")), done("Scaling the api is still asked for."))
-	require.Nil(t, p)
+	_, p = a.eventRun(t, teller, plainStart(a.clock), reply(observes("c1")), reply(scales("c2", 2)), done("Scaling the api is still asked for."))
+	require.NotNil(t, p)
+	require.True(t, a.wasTold("It said to scale"), "it was not shown the last result")
+	assert.Equal(t, actions.StatusPending, p.Status, p.ApprovalReason)
+	_, err := a.actions.Reject(t.Context(), a.person(t, a.bob), p.ID, "no")
+	require.NoError(t, err)
 	_, p = a.eventRun(t, teller, plainStart(a.clock), reply(scales("c1", 2)), done("Done as asked."))
 	require.NotNil(t, p)
-	require.True(t, a.wasTold("still asked for"), "it was not shown the last result")
-	assert.Equal(t, actions.StatusPending, p.Status, p.ApprovalReason)
+	require.False(t, a.wasTold("still asked for"))
+	assert.Equal(t, actions.StatusSucceeded, p.Status, p.ApprovalReason)
 }
 
 // In a run an event started, why a pipeline failed is never hidden behind another read, whichever came first.

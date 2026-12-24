@@ -38635,7 +38635,7 @@ const docTemplate = `{
                     ]
                 },
                 "params": {
-                    "description": "Params is set for an approval of one exact change, and holds what that change is given.",
+                    "description": "Params is set for an approval of one exact change, and holds what that change is given, for whoever set it and those who see every change.",
                     "type": "object"
                 },
                 "pipeline": {

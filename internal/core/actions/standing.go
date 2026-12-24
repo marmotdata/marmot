@@ -59,7 +59,7 @@ type StandingRule struct {
 	Pipeline   string      `json:"pipeline"`
 	// Tool is empty in a deny for every tool, and Target in one for every target.
 	Tool string `json:"tool"`
-	// Params is set for an approval of one exact change, and holds what that change is given.
+	// Params is set for an approval of one exact change, and holds what that change is given, for whoever set it and those who see every change.
 	Params    map[string]any `json:"params,omitempty" swaggertype:"object"`
 	Target    string         `json:"target"`
 	TargetMRN string         `json:"target_mrn,omitempty"`
@@ -579,6 +579,10 @@ func (s *Service) StandingRules(ctx context.Context, by auth.Principal) ([]*Stan
 		}
 		if !by.HasPermission("assets", "view") {
 			r.TargetMRN = ""
+		}
+		if !s.deps.People.SeesAll(by) && (by.Type() != auth.PrincipalTypeUser || r.SetBy.ID != by.ID()) {
+			// The change may have been shown only to the people it named
+			r.Params = nil
 		}
 		if seen && len(out) < maxRules {
 			out = append(out, r)

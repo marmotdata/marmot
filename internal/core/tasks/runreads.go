@@ -118,6 +118,8 @@ type readMark struct {
 	PostsTo  string `json:"posts_to,omitempty"`
 	// Failed is set when the run read why a pipeline failed, itself or in the last result it was shown. It counts once an event starts a run that is shown the result.
 	Failed bool `json:"read_failure,omitempty"`
+	// OutsideByLast is set when text from outside counted for the run and only the last result it was shown held any.
+	OutsideByLast bool `json:"outside_by_last_result,omitempty"`
 }
 
 // outside reports whether the result of the run m is of may hold text from outside Marmot, for a run that is shown it and that an event started or not.
@@ -140,7 +142,9 @@ func (g *governed) markRead(ctx context.Context, t *Task, told *triggerDetail, l
 		m.Used = true
 	}
 	m.UsedByLast = !m.Used && last != nil && lastRead.untraced(g.byEvent)
-	m.Failed = (lastRead != nil && lastRead.Failed) || slices.ContainsFunc(g.readSoFar(), func(r runRead) bool { return len(r.Failures) > 0 })
+	failed := slices.ContainsFunc(g.readSoFar(), func(r runRead) bool { return len(r.Failures) > 0 })
+	m.Failed = failed || (lastRead != nil && lastRead.Failed)
+	m.OutsideByLast = lastRead.outside(g.byEvent) && !told.outside() && (!g.byEvent || !failed)
 	if last != nil {
 		m.LastRunID = last.RunID
 	}

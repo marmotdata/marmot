@@ -384,14 +384,14 @@ const msgToolsUnread = "Marmot could not read which tools this agent may use, or
 // maxLastResult is how much of its last result an agent is shown, in characters.
 const maxLastResult = 3000
 
-// lastTold is t's last result with something to tell, or nil, and what its run recorded of what it read. This is the one place where an earlier run's words reach a later one: they were written from what that run read, so the later run counts as having read it too. A result found with someone else's access is left out. So is one whose run did not record what it read, and one that is sensitive only for the result before it, or one sensitive run would keep every later result from the channel, and one that holds text from outside which this channel may not have.
+// lastTold is t's last result with something to tell, or nil, and what its run recorded of what it read. This is the one place where an earlier run's words reach a later one: they were written from what that run read, so the later run counts as having read it too. A result found with someone else's access is left out. So is one whose run did not record what it read, and one that is sensitive only for the result before it, or one sensitive run would keep every later result from the channel, and for an agent that may change things one that holds text from outside only for that, or it would ask for good, and one that holds text from outside which this channel may not have.
 func (s *Service) lastTold(ctx context.Context, t *Task) (last *agent.LastResult, read *readMark, err error) {
 	r, err := s.store.latestNews(ctx, t)
 	if err != nil || r == nil || r.Result == nil || r.FinishedAt == nil {
 		return nil, nil, err
 	}
 	m, err := s.store.readMark(ctx, r.ID)
-	if err != nil || m == nil || m.ByLast || (m.UsedByLast && t.changes()) || (m.Received && !m.mayPost(t)) {
+	if err != nil || m == nil || m.ByLast || ((m.UsedByLast || m.OutsideByLast) && t.changes()) || (m.Received && !m.mayPost(t)) {
 		return nil, nil, err
 	}
 	return &agent.LastResult{RunID: r.ID, At: *r.FinishedAt, Text: agent.ChatText(r.Result, maxLastResult), Held: r.Held}, m, nil
