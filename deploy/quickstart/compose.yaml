@@ -2,7 +2,8 @@
 # docker compose up -d --wait && docker compose exec marmot marmot setup-link
 # Open the link it prints and choose your password. After that Marmot is at http://localhost:8080
 # If port 8080 is taken, put MARMOT_PORT=8090 in a file called .env beside this one.
-# If Marmot does not start, this says why: docker compose logs marmot
+# If Marmot does not start, this says why: docker compose logs
+# Once that is put right: docker compose up -d --wait --force-recreate
 name: marmot-up
 
 services:
@@ -59,7 +60,8 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${MARMOT_PORT:-8080}/readyz"]
       interval: 2s
-      retries: 60
+      # Gives up before Marmot does, at two minutes, as the restart after that would begin the count again.
+      retries: 45
 
 volumes:
   database:

@@ -22,7 +22,13 @@ test('a setup link takes one field to a signed-in Home', async ({ page }) => {
 	await password.fill('a password of my own');
 	await password.press('Enter');
 	await expect(page.getByText('That link has been used or is too old.')).toBeVisible();
+	// Each document starts with the token of the earlier Marmot again.
+	await page.evaluate(() => {
+		sessionStorage.clear();
+	});
+	await page.goto('about:blank');
 	await page.goto(link);
+	await page.waitForTimeout(2_000);
 
 	await expect(page.getByRole('heading', { name: 'Choose your password', level: 1 })).toBeVisible();
 	await expect(page.getByRole('textbox')).toHaveCount(1);
@@ -30,7 +36,7 @@ test('a setup link takes one field to a signed-in Home', async ({ page }) => {
 	await checkA11y(page, '/setup');
 	await password.fill('short');
 	await password.press('Enter');
-	await expect(page.getByText('Use between 8 and 72 characters.')).toBeVisible();
+	await expect(page.getByText('Use at least 8 characters.')).toBeVisible();
 	await password.fill('a password of my own');
 	await password.press('Enter');
 	await expect(page.getByRole('button', { name: /^Account menu for / })).toBeVisible();
