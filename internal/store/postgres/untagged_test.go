@@ -60,11 +60,11 @@ func TestWhatHasNoTagsIsFoundByItsText(t *testing.T) {
 	requireFound(t, pool, map[string]string{"walrus": "Churn", "okapi": "Growth", "pangolin": "Sales", "narwhal": "Retention"})
 }
 
-// Postgres refuses to work out a search text from an empty tag, so it is left out where there is one. Assets and data products keep it.
-func TestAnEmptyTagDoesNotStopASave(t *testing.T) {
+// Postgres refuses to work out a search text from an empty tag, so it is left out, and so is a tag that is there twice, everywhere alike.
+func TestAnEmptyOrRepeatedTagIsLeftOut(t *testing.T) {
 	pool := pgtest.TempDB(t)
 	ctx := t.Context()
-	tags := []string{"finance", ""}
+	tags := []string{"finance", "", "finance"}
 	terms := glossary.NewService(glossary.NewPostgresRepository(pool, untaggedMetrics{}))
 	run := []glossary.TermInput{{Name: "Churn", Definition: "Walruses that left", Tags: tags}}
 	synced, err := terms.SyncTerms(ctx, "run", run)
@@ -86,13 +86,26 @@ func TestAnEmptyTagDoesNotStopASave(t *testing.T) {
 	assert.Equal(t, []string{"finance"}, growth.Tags)
 
 	about := "Every pangolin sold"
-	_, err = dataproduct.NewService(dataproduct.NewPostgresRepository(pool, untaggedMetrics{})).
-		Create(ctx, dataproduct.CreateInput{Name: "Sales", Description: &about, Tags: tags, Owners: []dataproduct.OwnerInput{{ID: growth.ID, Type: "team"}}})
+	products := dataproduct.NewService(dataproduct.NewPostgresRepository(pool, untaggedMetrics{}))
+	sales, err := products.Create(ctx, dataproduct.CreateInput{Name: "Sales", Description: &about, Tags: tags, Owners: []dataproduct.OwnerInput{{ID: growth.ID, Type: "team"}}})
 	require.NoError(t, err)
+	assert.Equal(t, []string{"finance"}, sales.Tags)
+	sales, err = products.Update(ctx, sales.ID, dataproduct.UpdateInput{Tags: append(tags, "daily")})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"finance", "daily"}, sales.Tags)
 	name, mrn, summary := "Retention", "mrn://asset/policy/marmot/retention", "Keep narwhals for seven years"
-	_, err = asset.NewService(asset.NewPostgresRepository(pool, untaggedMetrics{})).
-		Create(ctx, asset.CreateInput{Name: &name, MRN: &mrn, Type: "Policy", Providers: []string{"Marmot"}, CreatedBy: "test", Description: &summary, Tags: tags})
+	assets := asset.NewService(asset.NewPostgresRepository(pool, untaggedMetrics{}))
+	retention, err := assets.Create(ctx, asset.CreateInput{Name: &name, MRN: &mrn, Type: "Policy", Providers: []string{"Marmot"}, CreatedBy: "test", Description: &summary, Tags: tags})
 	require.NoError(t, err)
+	assert.Equal(t, []string{"finance"}, retention.Tags)
+	for _, tag := range []string{"", "finance", "daily", "daily"} {
+		retention, err = assets.AddTag(ctx, retention.ID, tag)
+		require.NoError(t, err)
+	}
+	assert.ElementsMatch(t, []string{"finance", "daily"}, retention.Tags)
+	retention, err = assets.Update(ctx, retention.ID, asset.UpdateInput{Tags: append(tags, "daily")})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"finance", "daily"}, retention.Tags)
 
 	requireFound(t, pool, map[string]string{"walrus": "Churn", "okapi": "Growth", "pangolin": "Sales", "narwhal": "Retention"})
 }

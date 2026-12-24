@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/taglist"
 	"github.com/rs/zerolog/log"
 )
 
@@ -95,8 +96,8 @@ func (s *service) syncTerms(ctx context.Context, source string, inputs []TermInp
 		if _, seen := result.IDsByName[name]; seen {
 			continue
 		}
-		// The database leaves an empty tag out, so with one the term would look changed in every run
-		in.Tags = slices.DeleteFunc(slices.Clone(in.Tags), func(tag string) bool { return tag == "" })
+		// Before the comparison with what is stored, or a term with an empty tag would look changed in every run
+		in.Tags = taglist.Clean(in.Tags)
 
 		existing, err := s.repo.GetByName(ctx, name)
 		switch {

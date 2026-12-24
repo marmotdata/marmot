@@ -14,6 +14,7 @@ import (
 	validator "github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/taglist"
 	"github.com/rs/zerolog/log"
 )
 
@@ -578,6 +579,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		return nil, &ExistsError{Asset: existing[0]}
 	}
 	input.MRN = &canonical
+	input.Tags = taglist.Clean(input.Tags)
 	writer, role := input.Writer, input.Role
 	if writer == "" {
 		writer, role = "marmot", RoleManual
@@ -729,6 +731,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 	if err := s.validator.Struct(input); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
+	input.Tags = taglist.Clean(input.Tags)
 
 	asset, err := s.repo.Get(ctx, id)
 	if err != nil {
@@ -1076,7 +1079,7 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		}
 		return nil, fmt.Errorf("getting asset: %w", err)
 	}
-	if slices.Contains(asset.Tags, tag) {
+	if tag == "" || slices.Contains(asset.Tags, tag) {
 		return asset, nil
 	}
 

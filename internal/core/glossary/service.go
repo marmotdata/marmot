@@ -9,6 +9,7 @@ import (
 
 	validator "github.com/go-playground/validator/v10"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/taglist"
 )
 
 type Owner struct {
@@ -227,7 +228,7 @@ func (s *service) Create(ctx context.Context, input CreateTermInput) (*GlossaryT
 		Description:  input.Description,
 		ParentTermID: input.ParentTermID,
 		Metadata:     input.Metadata,
-		Tags:         input.Tags,
+		Tags:         taglist.Clean(input.Tags),
 		CreatedBy:    input.CreatedBy,
 		CreatedAt:    time.Now().UTC(),
 		UpdatedAt:    time.Now().UTC(),
@@ -341,7 +342,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateTermInput) 
 		existing.Metadata = input.Metadata
 	}
 	if input.Tags != nil {
-		existing.Tags = input.Tags
+		existing.Tags = taglist.Clean(input.Tags)
 	}
 
 	if input.ParentTermID != nil {

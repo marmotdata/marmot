@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/taglist"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -207,7 +208,7 @@ func (s *Service) UpdateTeam(ctx context.Context, id, name, description string) 
 }
 
 func (s *Service) UpdateTeamFields(ctx context.Context, id string, name, description *string, metadata map[string]interface{}, tags []string) error {
-	if err := s.repo.UpdateTeamFields(ctx, id, name, description, metadata, tags); err != nil {
+	if err := s.repo.UpdateTeamFields(ctx, id, name, description, metadata, taglist.Clean(tags)); err != nil {
 		return err
 	}
 	if s.searchObserver != nil {

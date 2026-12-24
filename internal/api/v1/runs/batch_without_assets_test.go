@@ -208,3 +208,16 @@ func TestBatchCreate_OnlyWhoeverStartedARunRemovesEverythingWithIt(t *testing.T)
 	assert.Equal(t, http.StatusOK, code, "her own run in a zone")
 	assert.False(t, e.exists(t, ordersMRN))
 }
+
+func TestBatchCreate_StoresATagOnceAndNoEmptyOne(t *testing.T) {
+	e := newBatchEnv(t)
+	for _, pipeline := range []string{"warehouse", "warehouse", "dbt"} {
+		code, _ := e.post(t, pipeline, `{"assets":[{"name":"orders","type":"Table","providers":["PostgreSQL"],"tags":["daily","","daily","finance"]}]}`)
+		require.Equal(t, http.StatusOK, code)
+
+		found, err := e.assets.GetByMRNs(t.Context(), []string{ordersMRN})
+		require.NoError(t, err)
+		require.NotNil(t, found[ordersMRN])
+		assert.ElementsMatch(t, []string{"daily", "finance"}, found[ordersMRN].Tags)
+	}
+}

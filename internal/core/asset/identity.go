@@ -14,6 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/marmotdata/plugin-sdk/mrn"
+
+	"github.com/marmotdata/marmot/internal/taglist"
 )
 
 // Roles rank what a writer says about an asset. A lower rank wins a field both set: a person or Terraform first, then the system that owns the asset, then a system that only federates it, then a community plugin, then one that merely mentions the asset in lineage.
@@ -226,7 +228,7 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 	out.Tags = []string{}
 	for _, c := range sorted {
 		for _, t := range c.Fields.Tags {
-			if !seen[t] {
+			if t != "" && !seen[t] {
 				seen[t] = true
 				out.Tags = append(out.Tags, t)
 			}
@@ -846,6 +848,7 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 	}
 	// A writer's stored fields are sent back with each change, such as a tag added on the asset page, so links saved before they were checked are left out here rather than refusing the change; the API refuses the links a request itself carries.
 	fields.ExternalLinks = dropNonWebLinks(fields.ExternalLinks, writer, assetID)
+	fields.Tags = taglist.Clean(fields.Tags)
 	var gone []string
 	if isEdit(writer, fields) {
 		var err error
