@@ -161,12 +161,11 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	if s.config.IncludeDatabases {
 		databaseAssets, sizes, err := s.discoverDatabases(ctx)
 		if err != nil {
-			log.Warn().Err(err).Msg("Failed to discover databases")
-		} else {
-			assets = append(assets, databaseAssets...)
-			statistics = append(statistics, sizes...)
-			log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
+			return nil, err
 		}
+		assets = append(assets, databaseAssets...)
+		statistics = append(statistics, sizes...)
+		log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 
 		for _, dbAsset := range databaseAssets {
 			if dbAsset.Type != "Database" {
