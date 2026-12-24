@@ -144,3 +144,11 @@ func TestFetchSampleDataQuotesForDialect(t *testing.T) {
 	}})
 	assert.ErrorContains(t, err, "outside")
 }
+
+func TestCodeOfRefusesACommentThatMayEndEarlier(t *testing.T) {
+	_, err := codeOf("SELECT 1 --'\r, 2 AS b --'")
+	assert.ErrorIs(t, err, errReadOnly)
+	code, err := codeOf("SELECT 1 -- it's\r\nFROM t")
+	assert.NoError(t, err)
+	assert.Contains(t, code, "FROM t")
+}

@@ -57,6 +57,9 @@ func readOnlyStatement(sql string) (string, error) {
 	return strings.TrimSpace(sql[:cut]), nil
 }
 
+// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
+var loneReturn = regexp.MustCompile(`\r[^\n]`)
+
 // codeOf returns a statement with its comments, string literals and quoted identifiers overwritten, byte for byte the same length, so what is left is only SQL keywords, names and punctuation.
 func codeOf(sql string) (string, error) {
 	out := []byte(sql)
@@ -75,6 +78,9 @@ func codeOf(sql string) (string, error) {
 			end := strings.IndexByte(sql[i:], '\n')
 			if end < 0 {
 				end = len(sql) - i
+			}
+			if loneReturn.MatchString(sql[i:min(i+end+1, len(sql))]) {
+				return "", fmt.Errorf("%w: a comment holds a carriage return", errReadOnly)
 			}
 			blank(i, i+end)
 			i += end

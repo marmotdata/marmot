@@ -133,3 +133,11 @@ func TestFetchSampleData(t *testing.T) {
 	_, _, err = testSource().FetchSampleData(context.Background(), f.config(nil), &pluginsdk.Asset{Type: "Source"})
 	assert.Error(t, err)
 }
+
+func TestCodeOfRefusesACommentThatMayEndEarlier(t *testing.T) {
+	_, err := codeOf("SELECT 1 --'\r, 2 AS b --'")
+	assert.ErrorIs(t, err, errReadOnly)
+	code, err := codeOf("SELECT 1 -- it's\r\nFROM t")
+	assert.NoError(t, err)
+	assert.Contains(t, code, "FROM t")
+}
