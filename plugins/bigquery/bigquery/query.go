@@ -181,13 +181,8 @@ func withinCap(stats *bigquery.QueryStatistics, maxBytesBilled int64) error {
 	return nil
 }
 
-// externalQueryCall matches BigQuery's federated query function, the
-// standard way a statement reads from an external database at execution
-// time without that database's tables ever showing up as referenced tables.
-var externalQueryCall = regexp.MustCompile(`(?i)\bEXTERNAL_QUERY\s*\(`)
-
-// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
-var loneReturn = regexp.MustCompile(`\r[^\n]`)
+// syntax is GoogleSQL's.
+var syntax = sqlSyntax{lineComments: []string{"--", "#"}, flat: true, names: "`", texts: `'"`, escapes: "'\"`", triple: true}
 
 // callsExternalQuery reports whether a statement invokes EXTERNAL_QUERY,
 // ignoring comments and string literals, so a mention inside a literal or a
@@ -195,53 +190,8 @@ var loneReturn = regexp.MustCompile(`\r[^\n]`)
 // an unterminated literal or comment, counts as calling it, so the check
 // fails closed.
 func callsExternalQuery(statement string) bool {
-	var code strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"), strings.HasPrefix(statement[i:], "#"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 || loneReturn.MatchString(statement[i:min(i+end+1, len(statement))]) {
-				return true
-			}
-			i += end
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return true
-			}
-			i += end + 3
-			code.WriteByte(' ')
-		case strings.HasPrefix(statement[i:], "'''"), strings.HasPrefix(statement[i:], `"""`):
-			quote := statement[i : i+3]
-			end := strings.Index(statement[i+3:], quote)
-			if end < 0 || strings.Contains(statement[i+3:i+3+end], `\`+quote[:1]) || strings.HasSuffix(statement[i+3:i+3+end], `\`) {
-				// An escaped quote moves the end of the string
-				return true
-			}
-			i += 3 + end + 2
-			code.WriteString("''")
-		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
-			quote := statement[i]
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\\' {
-					i++
-					continue
-				}
-				if statement[i] == quote {
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return true
-			}
-			code.WriteString("''")
-		default:
-			code.WriteByte(statement[i])
-		}
-	}
-	return externalQueryCall.MatchString(code.String())
+	words, err := syntax.read(statement)
+	return err != nil || words.called(func(name string) bool { return name == "external_query" })
 }
 
 // classifyMetadata maps a table's metadata to the asset type discovery gives

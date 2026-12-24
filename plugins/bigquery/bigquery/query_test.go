@@ -237,10 +237,16 @@ func TestWithinCap(t *testing.T) {
 func TestCallsExternalQueryReadsQuotesAsTheServerDoes(t *testing.T) {
 	for _, s := range []string{
 		"SELECT 1 AS `it's`, * FROM EXTERNAL_QUERY('c', 'SELECT 1')", "SELECT '''a\\''''', * FROM EXTERNAL_QUERY('c', 'SELECT 1')", "SELECT 1 --'\rFROM EXTERNAL_QUERY('c', 'SELECT 1')\n",
+		"SELECT * FROM--\nEXTERNAL_QUERY('c', 'SELECT 1')", "SELECT * FROM `external_query` ('c', 'SELECT 1')", "SELECT * FROM `EXTERNAL\\x5fQUERY`('c', 'SELECT 1')",
 	} {
 		assert.True(t, callsExternalQuery(s), s)
 	}
 	for _, s := range []string{"SELECT `EXTERNAL_QUERY(it's)` FROM t", "SELECT 1 -- EXTERNAL_QUERY(\r\nFROM t", "SELECT '''it's \\n EXTERNAL_QUERY(''' FROM t"} {
 		assert.False(t, callsExternalQuery(s), s)
 	}
+}
+
+func TestCallsExternalQueryHoweverItIsWritten(t *testing.T) {
+	refusesEveryVariation(t, syntax, callsExternalQuery, "select * from {external_query} ( 'c' , 'select 1' )", "select 'it\\'s' , \"x'y\" , '''a'b''' , * from {external_query} ( 'c' , 'select 1' )", "select * from t join {external_query} ( 'c' , 'x' ) on a = #")
+	refusesNothingEveryday(t, callsExternalQuery, "SELECT `p.d.fn`(a), net.host(b), ARRAY<INT64>[1], r'\\d+' FROM `acme-eu.sales.orders`, UNNEST(tags) # it's one", `SELECT '''it's''', "a'b", 'it\'s'`)
 }
