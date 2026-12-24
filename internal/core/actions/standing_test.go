@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -513,4 +514,23 @@ func TestTheSameParametersForAnotherChangeAskWithoutAStateToo(t *testing.T) {
 	require.Equal(t, "app:v1", running())
 	assert.Equal(t, StatusPending, h.propose(readBefore(h.request("bob", "rollout_undo"))).Status)
 	assert.Equal(t, "app:v1", running())
+}
+
+func TestTheEndOfAChangeNamesWhatItTakesAway(t *testing.T) {
+	end := func(before, after string, warnings ...string) string {
+		out, err := endOf(&Proposal{Plan: &Plan{Before: json.RawMessage(before), After: json.RawMessage(after), Warnings: warnings}})
+		require.NoError(t, err)
+		return string(out)
+	}
+	changed := end(`{"image":"v2"}`, `{"image":"v1"}`)
+	assert.JSONEq(t, `{"image":"v1"}`, changed)
+	assert.Equal(t, changed, end(`{"image":"v3"}`, `{"image":"v1"}`), "from another state to the same one")
+	seen := map[string]string{}
+	for _, before := range []string{`{}`, `{"a":{"b":1}}`, `{"a":{"c":1}}`, `{"a.b":1}`, `{"a":{"b":{"c":1}}}`, `{"a":[1]}`, `{"a":[1,2]}`, `{"a":null}`} {
+		got := end(before, `{}`)
+		assert.Empty(t, seen[got], "%s and %s look the same", before, seen[got])
+		seen[got] = before
+	}
+	assert.Equal(t, end(`{"a":1}`, `{}`), end(`{"a":2}`, `{}`), "gone is gone, whatever it was")
+	assert.Empty(t, end(`{}`, `{}`, "The state before the change is too large to show."))
 }

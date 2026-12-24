@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -115,9 +117,11 @@ func leavesOpen(p *Proposal, sa *servedTool) bool {
 	return sa.spec.Reversibility == pluginsdk.ReversibilityReversible && len(p.Params) < len(sa.spec.Params)
 }
 
-// endOf is the state p's plan ends in, or what the plan says it does when the plugin gives no such state. Who asked and in which run is left out: plugins stamp that on what they change, and an approval in advance is for whoever asks.
+// endOf is the state p's plan ends in, or what the plan says it does when the plugin gives no such state. Who asked and in which run is left out: plugins stamp that on what they change, and an approval in advance is for whoever asks. What the change takes away is named, since a plugin that gives only what differs does not have it in the state after. nil means that nobody can tell, because a state was too large to keep.
 func endOf(p *Proposal) (json.RawMessage, error) {
-	if p.Plan == nil {
+	if p.Plan == nil || slices.ContainsFunc([]string{"before the change", "after the change"}, func(what string) bool {
+		return slices.Contains(p.Plan.Warnings, fmt.Sprintf(tooLargeToShow, what))
+	}) {
 		return nil, nil
 	}
 	var end any = p.Plan.Summary
@@ -127,6 +131,15 @@ func endOf(p *Proposal) (json.RawMessage, error) {
 			return nil, err
 		}
 		end = withoutStamps(after, p.actor, p.Origin)
+		if len(p.Plan.Before) > 0 {
+			before, err := decodeJSON(p.Plan.Before)
+			if err != nil {
+				return nil, err
+			}
+			if gone := takenAway(before, after, nil); len(gone) > 0 {
+				end = map[string]any{"after": end, "taken_away": gone}
+			}
+		}
 	}
 	out, err := json.Marshal(end)
 	if err != nil {
@@ -136,6 +149,35 @@ func endOf(p *Proposal) (json.RawMessage, error) {
 		out = bytes.ReplaceAll(out, []byte(id), nil)
 	}
 	return out, nil
+}
+
+// takenAway lists the fields of before, each by the way to it from the top, that after does not have.
+func takenAway(before, after any, at []string) [][]string {
+	fields := func(v any) map[string]any {
+		switch v := v.(type) {
+		case map[string]any:
+			return v
+		case []any:
+			out := make(map[string]any, len(v))
+			for i, item := range v {
+				out[strconv.Itoa(i)] = item
+			}
+			return out
+		}
+		return nil
+	}
+	var gone [][]string
+	was, is := fields(before), fields(after)
+	for _, name := range slices.Sorted(maps.Keys(was)) {
+		way := append(slices.Clone(at), name)
+		now, kept := is[name]
+		if inner := fields(was[name]); len(inner) > 0 {
+			gone = append(gone, takenAway(was[name], now, way)...)
+		} else if !kept {
+			gone = append(gone, way)
+		}
+	}
+	return gone
 }
 
 // withoutStamps is v without the fields that hold just one of stamps.
@@ -157,6 +199,11 @@ func withoutStamps(v any, stamps ...string) any {
 		return out
 	}
 	return v
+}
+
+func tellsEnd(p *Proposal) bool {
+	end, err := endOf(p)
+	return err == nil && end != nil
 }
 
 // sameEnd reports whether p leads to what the change led to that r was made from.
@@ -203,6 +250,8 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 		return no("it was asked for in a way that somebody has to look at")
 	case p.Target == "" || p.TargetKind == "" || p.Plan == nil || p.Plan.TargetCleaned || sa.spec.Version < 1:
 		return no("its plugin does not say enough about it")
+	case p.ApprovalReasonRead && leavesOpen(p, sa) && !tellsEnd(p):
+		return no("what it leads to is too large to compare the next time")
 	case stops(p, sa) != "":
 		return no("it sets " + stops(p, sa) + " to 0, which can stop something")
 	case !sa.standing:
