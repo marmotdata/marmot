@@ -47,6 +47,7 @@ var clueTime = time.Minute
 
 // clueEntry is what the last run found in a repository, good for as long as nobody pushes to it.
 type clueEntry struct {
+	// PushedAt is when somebody last pushed, or for a repository that refused, when it was last asked.
 	PushedAt time.Time `json:"pushed_at"`
 	Branch   string    `json:"branch"`
 	Clues    []clue    `json:"clues,omitempty"`
@@ -93,7 +94,7 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 	store := clueStoreFor(config)
 	known := store.load()
 	run := &clueRun{client: c, config: config, details: details, fresh: map[string]clueEntry{}, denied: map[string]bool{}}
-	var wanted, eligible []*repository
+	var wanted, again, eligible []*repository
 	for _, r := range repos {
 		// An archived repository is no longer used, and a fork is someone else's.
 		if r.Archived || r.Fork {
@@ -104,19 +105,19 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 			run.fresh[r.Name] = e
 			continue
 		}
-		wanted = append(wanted, r)
-	}
-	slices.SortStableFunc(wanted, func(a, b *repository) int {
-		if x, y := known[a.Name].Refused, known[b.Name].Refused; x != y {
-			if x {
-				return 1
-			}
-			return -1
+		if known[r.Name].Refused {
+			again = append(again, r)
+		} else {
+			wanted = append(wanted, r)
 		}
-		return pushed(b).Compare(pushed(a))
-	})
+	}
+	slices.SortStableFunc(wanted, func(a, b *repository) int { return pushed(b).Compare(pushed(a)) })
+	slices.SortStableFunc(again, func(a, b *repository) int { return known[a.Name].PushedAt.Compare(known[b.Name].PushedAt) })
 	unchanged := len(run.fresh)
 	run.readAll(ctx, wanted)
+	// Those that refused before are asked after all others, the longest unasked first, so that none of them holds up the rest.
+	run.refused = 0
+	run.readAll(ctx, again)
 
 	missed, keep := 0, map[string]clueEntry{}
 	for _, r := range eligible {
@@ -125,12 +126,14 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 			missed++
 			// The earlier entry keeps its date, so the next run reads the files.
 			if e, ok = known[r.Name]; !ok || e.Refused {
-				if run.denied[r.Name] || e.Refused {
-					keep[r.Name] = clueEntry{Refused: true}
+				if run.denied[r.Name] {
+					keep[r.Name] = clueEntry{Refused: true, PushedAt: started}
+					continue
 				}
-				if !run.denied[r.Name] && !run.allRefused() {
-					metadata[r.Name][cluesUnreadKey] = true
+				if e.Refused {
+					keep[r.Name] = e
 				}
+				metadata[r.Name][cluesUnreadKey] = true
 				continue
 			}
 		}
@@ -146,6 +149,8 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 		event = log.Warn().Int("not_read", missed)
 		if run.stopped != "" {
 			event = event.Str("reason", run.stopped)
+		} else if len(run.denied) > 0 {
+			event = event.Str("reason", "the token may not read the files of some repositories")
 		}
 	}
 	event.Int("repositories", run.read).Int("unchanged", unchanged).Int("calls", run.calls).Dur("took", time.Since(started)).
@@ -217,7 +222,8 @@ func (cr *clueRun) call(ctx context.Context, method, target, label string, data 
 		cr.stop("enough was asked of GitHub at once")
 	}
 	header, wait, err := cr.client.send(ctx, method, target, label, data, out)
-	if wait > 0 || statusOf(err) == http.StatusTooManyRequests || (err != nil && strings.Contains(err.Error(), "rate limit")) {
+	var answer *apiError
+	if wait > 0 || (errors.As(err, &answer) && answer.Limited) || (err != nil && strings.Contains(err.Error(), "rate limit")) {
 		// GitHub answers a limit with 403 as well, which is no refusal.
 		cr.stop("GitHub's rate limit is reached")
 		return errStopped
@@ -242,6 +248,10 @@ type repoFiles struct {
 func (cr *clueRun) readBatch(ctx context.Context, batch []*repository) {
 	var pending []*repoFiles
 	for _, r := range batch {
+		// The files of those already listed are read all the same.
+		if cr.allRefused() {
+			break
+		}
 		entries, err := cr.list(ctx, r)
 		if err != nil {
 			continue
@@ -282,11 +292,7 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 		cr.mu.Lock()
 		cr.denied[r.Name] = true
 		cr.refused++
-		refused := cr.refused
 		cr.mu.Unlock()
-		if refused == maxRefused {
-			cr.stop("the token may not read the repositories' files")
-		}
 		return nil, err
 	}
 	if err == nil && t.Tree == nil {
@@ -296,15 +302,15 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 		return nil, err
 	}
 	cr.mu.Lock()
-	// Once stopped for being refused the run stays so; before that, one answer shows that the token may read.
-	if cr.refused < maxRefused {
-		cr.refused = 0
-	}
+	cr.refused = 0
 	cr.mu.Unlock()
 	if t.Truncated {
 		var root tree
 		if err := cr.call(ctx, http.MethodGet, cr.client.url(path, nil), path, nil, &root); err != nil {
 			return nil, err
+		}
+		if root.Tree == nil {
+			return nil, errNoList
 		}
 		have := make(map[string]bool, len(t.Tree))
 		for _, e := range t.Tree {
@@ -368,7 +374,7 @@ func (cr *clueRun) query(ctx context.Context, pending []*repoFiles) {
 	}
 	for i, rf := range pending {
 		for j, file := range rf.files {
-			if b := resp.Data[fmt.Sprintf("r%d", i)][fmt.Sprintf("f%d", j)]; b != nil {
+			if b := resp.Data[fmt.Sprintf("r%d", i)][fmt.Sprintf("f%d", j)]; b != nil && (b.Text != nil || b.IsBinary) {
 				rf.texts[file.SHA] = b.content()
 			}
 		}

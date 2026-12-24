@@ -368,7 +368,8 @@ func TestFilesThatCannotBeReadChangeNothingElse(t *testing.T) {
 	h.refuse = true
 	got := discovered(t, config)
 	require.Len(t, got, 40)
-	assert.NotContains(t, got["r0"], cluesUnreadKey)
+	assert.Equal(t, true, got["r0"][cluesUnreadKey], "not asked yet")
+	assert.NotContains(t, got["r39"], cluesUnreadKey, "it was asked, and there is nothing to wait for")
 	trees, _, _ := h.fileCalls()
 	assert.LessOrEqual(t, trees, maxRefused+clueWorkers, "a token that may not read is not asked 40 times")
 

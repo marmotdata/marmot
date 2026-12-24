@@ -1412,6 +1412,14 @@ var testerHand = map[string]bool{
 	"32-secrets-in-the-wrong-places: terraform_resource aws_sqs_queue main.tf": true, "32-secrets-in-the-wrong-places: driver pg package.json": true,
 }
 
+func init() {
+	// Judged by hand after the run of the fifteen: the files exist, and an address whose host was left out is no false statement.
+	for _, k := range []string{"s09-env-comments: url mongodb:// .env.example", "s09-env-comments: url postgresql:// .env.example", "s11-dbt-long-names: file dbt_project.yml dbt_project.yml",
+		"s13-secrets-anew: file Chart.yaml Chart.yaml", "s13-secrets-anew: file dbt_project.yml dbt_project.yml"} {
+		testerHand[k] = true
+	}
+}
+
 // testerMistaken are clues my own truth forbids by mistake. The truth stays as written, and the wrong clues are counted both ways: for 19, "never" meant plain SQLAlchemy, but its pattern also matches the Snowflake driver that the truth asks for.
 var testerMistaken = map[string]bool{"19-python-poetry: driver snowflake-sqlalchemy pyproject.toml": true}
 
@@ -1772,4 +1780,593 @@ func TestTesterNoPartOfAPasswordInAURLIsKept(t *testing.T) {
 			}
 		})
 	}
+}
+
+// testerRepos2 are 15 more repositories, written after the defects above were mended and before the change was read. They lean on what it touches.
+var testerRepos2 = []testerRepo{
+	{
+		name: "s01-uv-sections",
+		files: map[string]string{"pyproject.toml": `# not only redis
+[build-system]
+requires = ["setuptools", "wheel"]
+
+[project]
+name = "loader"
+description = "Copies Trino tables, replaces pymongo"
+keywords = ["duckdb", "etl"]
+classifiers = ["Framework :: Dagster"]
+dependencies = [
+  # the warehouse
+  "snowflake-connector-python[pandas]>=3.7",
+  'psycopg[binary,pool]>=3.1; python_version >= "3.9"',
+  "httpx", "confluent-kafka>=2",
+]
+
+[project.optional-dependencies]
+bq = ["google-cloud-bigquery>=3"]
+
+[dependency-groups]
+dev = [
+  "pytest",
+  "clickhouse-connect",
+]
+
+[tool.uv]
+dev-dependencies = ["neo4j"]
+
+[tool.pytest.ini_options]
+markers = ["elasticsearch: needs a cluster"]
+
+[[tool.mypy.overrides]]
+module = ["pymysql", "cassandra-driver"]
+`},
+		truth: []testerFact{{"Snowflake driver", "pyproject.toml", `(?i)snowflake`}, {"PostgreSQL driver", "pyproject.toml", `(?i)^psycopg`}, {"Kafka client", "pyproject.toml", `(?i)kafka`}},
+		also:  []testerFact{{"an optional driver", "pyproject.toml", `(?i)bigquery`}},
+		never: []string{`(?i)redis|trino|pymongo|duckdb|dagster|clickhouse|neo4j|elastic|pymysql|cassandra|httpx`},
+	},
+	{
+		name: "s02-poetry-groups",
+		files: map[string]string{"pyproject.toml": `[tool.poetry]
+name = "neo4j"
+version = "1.0.0"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+oracledb = "^2.0"  # was cx-Oracle
+"redis" = "^5.0"
+
+[tool.poetry.dependencies.snowflake-connector-python]
+version = "^3.0"
+extras = ["pandas"]
+
+[tool.poetry.group.warehouse.dependencies]
+redshift-connector = "^2.0"
+
+[tool.poetry.group.test.dependencies]
+pymongo = "^4"
+
+[tool.poetry.dev-dependencies]
+mysqlclient = "^2"
+
+[tool.poetry.extras]
+search = ["elasticsearch"]
+`},
+		truth: []testerFact{{"Oracle driver", "pyproject.toml", `(?i)oracledb`}, {"Redis client, its key in quotes", "pyproject.toml", `(?i)^redis$`}, {"Snowflake driver in a table of its own", "pyproject.toml", `(?i)snowflake`}, {"Redshift driver in a group that is not for development", "pyproject.toml", `(?i)redshift`}},
+		never: []string{`(?i)neo4j|cx|mongo|mysql|elastic`},
+	},
+	{
+		name: "s03-python-tools-only",
+		files: map[string]string{
+			"pyproject.toml":   "[tool.ruff]\nline-length = 100\n\n[tool.hatch.envs.test]\ndependencies = [\"pymongo\"]\n\n[tool.ruff.lint.isort]\nknown-third-party = [\"trino\"]\n",
+			"requirements.txt": "-c constraints.txt\n-e .\nPyMySQL==1.1.0 ; sys_platform != 'win32'\t# not mariadb\nboto3>=1.28,<2\ngoogle_cloud_storage\n#pika\n",
+			"setup.cfg":        "[options]\ninstall_requires =\n  pymssql\n",
+		},
+		capped:  []testerFact{{"MySQL driver, beside a pyproject.toml of tools", "requirements.txt", `(?i)pymysql`}, {"AWS client", "requirements.txt", `(?i)boto3`}, {"Google storage client", "requirements.txt", `(?i)google-cloud-storage`}},
+		offList: []testerFact{{"SQL Server in setup.cfg", "setup.cfg", `(?i)mssql`}},
+		never:   []string{`(?i)mongo|trino|mariadb|pika`},
+	},
+	{
+		name: "s04-gemfile-groups",
+		files: map[string]string{"Gemfile": `# frozen_string_literal: true
+source "https://rubygems.org"
+git_source(:github) { |repo| "https://github.com/#{repo}.git" }
+
+ruby "3.2.2"
+
+gem "rails", "~> 7.1"
+gem "pg", "~> 1.1" # not mysql2
+gem 'bunny', '>= 2', require: 'bunny'
+
+group :development, :test do
+  gem "debug"
+  platforms :mri do
+    gem "mysql2"
+  end
+  gem "mongo"
+end
+
+group :production do
+  gem "redis"
+end
+
+gem "elasticsearch", group: :test
+gem "tiny_tds", groups: [:development, :test]
+
+if ENV["KAFKA"]
+  gem "rdkafka"
+end
+
+source "https://@@src@@@gems.acme.com" do
+  gem "google-cloud-bigquery"
+end
+`},
+		truth: []testerFact{{"PostgreSQL driver", "Gemfile", `^pg$`}, {"RabbitMQ client", "Gemfile", `^bunny$`}, {"Redis client for production", "Gemfile", `^redis$`}, {"BigQuery client in a source block", "Gemfile", `bigquery`}, {"Kafka client behind a condition", "Gemfile", `kafka`}},
+		never: []string{`(?i)mysql|mongo|elastic|tiny_tds|debug|rails`},
+	},
+	{
+		name: "s05-composer-order",
+		files: map[string]string{"composer.json": `{
+    "name": "acme/mongodb-tools",
+    "description": "Tools for \"elasticsearch/elasticsearch\"",
+    "require-dev": {
+        "mongodb/mongodb": "^1.15",
+        "phpunit/phpunit": "^10"
+    },
+    "suggest": {"google/cloud-bigquery": "for reports"},
+    "conflict": {"elasticsearch/elasticsearch": "<8"},
+    "replace": {"php-amqplib/php-amqplib": "*"},
+    "require": {
+        "php": "^8.1",
+        "predis/predis": "^2.0", "aws/aws-sdk-php": "^3"
+    },
+    "repositories": [{"type": "composer", "url": "https://token:@@repo@@@repo.acme.com"}]
+}
+`},
+		truth: []testerFact{{"Redis client", "composer.json", `predis`}, {"AWS client", "composer.json", `aws`}},
+		never: []string{`(?i)mongo|elastic|bigquery|amqp|phpunit`},
+	},
+	{
+		name: "s06-dotnet",
+		files: map[string]string{
+			"src/Orders/Orders.csproj": `<Project Sdk="Microsoft.NET.Sdk">
+  <!-- was:
+    <PackageReference Include="MongoDB.Driver" Version="2.0" />
+    password @@note@@
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Version="8.0.0" Include="Npgsql" />
+    <PackageReference
+        Include="Confluent.Kafka"
+        Version="2.3.0" />
+    <PackageReference Remove="MySqlConnector" />
+  </ItemGroup> <!-- end --><ItemGroup><PackageReference Include="StackExchange.Redis" /></ItemGroup>
+</Project>
+`,
+			"Directory.Packages.props": "<Project><ItemGroup><PackageVersion Include=\"Snowflake.Data\" Version=\"2\" /></ItemGroup></Project>\n",
+		},
+		truth:   []testerFact{{"PostgreSQL driver, version first", "Orders.csproj", `(?i)npgsql`}, {"Kafka client over several lines", "Orders.csproj", `(?i)kafka`}, {"Redis client after a comment on its line", "Orders.csproj", `(?i)redis`}},
+		offList: []testerFact{{"Snowflake in central versions", "Directory.Packages.props", `(?i)snowflake`}},
+		never:   []string{`(?i)mongo|mysql`},
+	},
+	{
+		name: "s07-gradle-kotlin",
+		files: map[string]string{"build.gradle.kts": `plugins {
+    id("org.springframework.boot") version "3.2.0"
+}
+
+/* implementation("com.oracle.database.jdbc:ojdbc11:23.2") */
+/*
+ implementation("com.datastax.oss:java-driver-core:4.17.0")
+*/
+dependencies {
+    api("org.apache.kafka:kafka-clients:3.6.0")
+    implementation(platform("com.google.cloud:libraries-bom:26.0.0"))
+    implementation("com.google.cloud:google-cloud-bigquery")
+    runtimeOnly("org.postgresql:postgresql") { because("not mysql:mysql-connector-j") }
+    testImplementation("redis.clients:jedis:5.0.0")
+    testRuntimeOnly("com.mysql:mysql-connector-j:8.2.0")
+    testFixturesImplementation("org.mongodb:mongodb-driver-sync:4.11.0")
+    // compileOnly("net.snowflake:snowflake-jdbc:3.14.0")
+}
+`},
+		truth: []testerFact{{"Kafka client", "build.gradle.kts", `kafka-clients`}, {"BigQuery client without a version", "build.gradle.kts", `bigquery`}, {"PostgreSQL driver", "build.gradle.kts", `^postgresql$`}},
+		never: []string{`(?i)ojdbc|oracle|java-driver|jedis|mysql|mongo|snowflake|libraries-bom`},
+	},
+	{
+		name: "s08-gradle-groovy",
+		files: map[string]string{"service/build.gradle": `ext { kafkaVersion = '3.6.0' }
+repositories { maven { url "https://ci:@@nexus@@@nexus.acme.com" } }
+dependencies {
+    implementation "org.apache.kafka:kafka-clients:${kafkaVersion}"
+    implementation('org.springframework.boot:spring-boot-starter-data-redis') {
+        exclude group: 'io.lettuce', module: 'lettuce-core'
+    }
+    implementation group: 'net.snowflake', name: 'snowflake-jdbc', version: '3.14.0'
+    runtimeOnly 'com.microsoft.sqlserver:mssql-jdbc:12.4.2.jre11', 'org.postgresql:postgresql:42.7.0'
+    testImplementation group: 'org.mongodb', name: 'mongodb-driver-sync', version: '4.11.0'
+    integrationTestRuntimeOnly 'com.clickhouse:clickhouse-jdbc:0.5.0'
+}
+`},
+		truth: []testerFact{{"Kafka client", "service/build.gradle", `kafka`}, {"Redis starter", "service/build.gradle", `redis`}, {"Snowflake driver in map notation", "service/build.gradle", `snowflake`}, {"SQL Server driver", "service/build.gradle", `mssql`}, {"PostgreSQL driver, second on its line", "service/build.gradle", `^postgresql$`}},
+		never: []string{`(?i)lettuce|mongo|clickhouse|nexus`},
+	},
+	{
+		name: "s09-env-comments",
+		files: map[string]string{".env.example": `DATABASE_URL=postgresql://app:@@a@@@orders.c9akciq32rgz.eu-west-1.rds.amazonaws.com:5432/orders # old one was mysql://root:@@b@@@legacy.acme.com
+REDIS_URL="redis://:pa#ss@@c@@@cache.acme.com:6379/0" # rotated by Jane
+MONGO_URL='mongodb://app:@@d@@@mongo.acme.com:27017'	# tab before this
+CLICKHOUSE_URL=http://ch.acme.com:8123#note
+AMQP_URL=amqp://rabbit.acme.com # user guest, password Monsoon2021!
+KAFKA_BROKERS=k1.acme.com:9092 # @@e@@
+ES_URL=https://search.acme.com:9200 # ask search@acme.com
+# SNOWFLAKE_ACCOUNT=ab12345
+REPORT_DB_URL=postgres://reports.acme.com:5432/x? # why
+`},
+		truth: []testerFact{
+			{"PostgreSQL on RDS, before a comment with a second URL", ".env.example", `^postgres(ql)?://orders\.c9akciq32rgz\.eu-west-1\.rds\.amazonaws\.com:5432$`},
+			{"Redis, by address or name", ".env.example", `(?i)redis`},
+			{"MongoDB's address before a tab and a comment", ".env.example", `^mongodb://mongo\.acme\.com:27017$`},
+			{"ClickHouse", ".env.example", `ch\.acme\.com:8123|CLICKHOUSE_URL`},
+			{"RabbitMQ's address", ".env.example", `^amqp://rabbit\.acme\.com$`},
+			{"Kafka", ".env.example", `KAFKA_BROKERS`},
+			{"Elasticsearch's address before a comment with an e-mail address", ".env.example", `search\.acme\.com:9200`},
+			{"a second PostgreSQL", ".env.example", `reports\.acme\.com:5432`},
+		},
+		also:    []testerFact{{"names", ".env.example", `^(DATABASE_URL|MONGO_URL|AMQP_URL|ES_URL|REPORT_DB_URL)$`}},
+		never:   []string{`(?i)mysql|legacy|jane|SNOWFLAKE|guest|^https?://acme`},
+		secrets: []string{"Monsoon2021!"},
+	},
+	{
+		name: "s10-terraform-comments",
+		files: map[string]string{"infra/main.tf": `terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws" } # was { version = "4.0" and <<EOF
+    # google = { source = "hashicorp/google" }
+    snowflake = {
+      source = "Snowflake-Labs/snowflake" // <<EOT
+    }
+  }
+}
+
+provider "aws" { region = "eu-west-1" } // eu only
+
+locals {
+  url  = "https://docs.acme.com/#/a" # see <<DOC
+  glob = "arn:aws:s3:::lake/*"
+}
+
+resource "aws_kinesis_stream" "clicks" { # the clicks, <<EOF
+  name = "clicks # not a comment"
+}
+
+/* resource "aws_redshift_cluster" "old" {} */ resource "aws_glue_job" "etl" {
+  command = "x"
+}
+
+resource "aws_sfn_state_machine" "s" {
+  definition = <<-JSON
+    { "Comment": "resource below is text", "x": "/*" }
+    resource "aws_docdb_cluster" "text" {}
+    # JSON
+    JSON
+}
+
+resource "aws_elasticache_cluster" "cache" {
+  tags = { note = "a << b", token = "@@tag@@" }
+}
+
+/**
+ * resource "aws_neptune_cluster" "n" {
+ */
+resource "aws_dynamodb_table" "t" {}
+`},
+		truth: []testerFact{
+			{"AWS", "infra/main.tf", `^aws$`}, {"Snowflake", "infra/main.tf", `^snowflake$`}, {"Kinesis", "infra/main.tf", `aws_kinesis_stream`}, {"Glue, after a comment on its line", "infra/main.tf", `aws_glue_job`},
+			{"Step Functions", "infra/main.tf", `aws_sfn_state_machine`}, {"ElastiCache, after a heredoc", "infra/main.tf", `aws_elasticache_cluster`}, {"DynamoDB, after a comment of several lines", "infra/main.tf", `aws_dynamodb_table`},
+		},
+		never: []string{`google|redshift|docdb|neptune`},
+	},
+	{
+		name: "s11-dbt-long-names",
+		files: map[string]string{
+			"dbt_project.yml": "name: acme_marketing_attribution_and_customer_lifetime_value_v2\nprofile: marketing\n",
+			"profiles.yml": `marketing:
+  target: prod
+  outputs:
+    prod:
+      type: snowflake
+      account: acmeorg-analyticsaccount01
+      database: ANALYTICS_PRODUCTION_EU_WEST_2024
+      password: "Harvest Moon 77"
+    serverless:
+      type: redshift
+      host: default-workgroup.123456789012.eu-central-1.redshift-serverless.amazonaws.com
+      port: 5439
+      dbname: dev
+    synapse:
+      type: synapse
+      server: acmedataplatformproduction.sql.azuresynapse.net
+      database: warehouse
+    bq:
+      type: bigquery
+      project: acme-dataplatform-prod-384712
+`,
+		},
+		truth: []testerFact{
+			{"dbt project with a long name", "dbt_project.yml", `^acme_marketing_attribution_and_customer_lifetime_value_v2$`},
+			{"Snowflake", "profiles.yml", `^snowflake$`}, {"its account", "profiles.yml", `acmeorg-analyticsaccount01`}, {"its database", "profiles.yml", `ANALYTICS_PRODUCTION_EU_WEST_2024`},
+			{"Redshift Serverless host", "profiles.yml", `default-workgroup\.123456789012\.eu-central-1\.redshift-serverless`},
+			{"Synapse host", "profiles.yml", `acmedataplatformproduction\.sql\.azuresynapse\.net`},
+			{"Google project", "profiles.yml", `acme-dataplatform-prod-384712`},
+		},
+		also:    []testerFact{{"adapters", "profiles.yml", `^(redshift|synapse|bigquery)$`}},
+		secrets: []string{"Harvest Moon 77"},
+	},
+	{
+		name: "s12-images-and-folders",
+		files: map[string]string{
+			"services/customer-notification-preferences/docker-compose.yml": "services:\n  db:\n    image: mcr.microsoft.com/azure-sql-edge:latest\n    ports: ['1433:1433']\n  registry:\n    image: confluentinc/cp-schema-registry:7.5.0\n  ours:\n    image: 210987654321.dkr.ecr.ap-southeast-2.amazonaws.com/customernotificationpreferences/api:9f3c2ab\n",
+			"infrastructure/environments/production-eu-west-1/kafka.tf":     "resource \"aws_msk_serverless_cluster\" \"main\" {}\nresource \"google_bigquery_data_transfer_config\" \"q\" {}\n",
+			"platform/observability2024/elasticsearch/compose.yaml":         "services:\n  es:\n    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0\n",
+		},
+		truth: []testerFact{
+			{"SQL Server, in a long folder name", "services/customer-notification-preferences/docker-compose.yml", `azure-sql-edge`},
+			{"Schema registry", "services/customer-notification-preferences/docker-compose.yml", `cp-schema-registry`},
+			{"AWS account via ECR", "services/customer-notification-preferences/docker-compose.yml", `^210987654321\.dkr\.ecr\.ap-southeast-2`},
+			{"MSK Serverless", "infrastructure/environments/production-eu-west-1/kafka.tf", `aws_msk_serverless_cluster`},
+			{"BigQuery transfers", "infrastructure/environments/production-eu-west-1/kafka.tf", `google_bigquery_data_transfer_config`},
+			{"Elasticsearch", "platform/observability2024/elasticsearch/compose.yaml", `elasticsearch`},
+		},
+		also:  []testerFact{{"port", "docker-compose.yml", `1433`}},
+		never: []string{`9f3c2ab|latest`},
+	},
+	{
+		name: "s13-secrets-anew",
+		files: map[string]string{
+			"dbt_project.yml":    "name: \"GOCSPX-@@dbt@@\"\n",
+			"profiles.yml":       "a:\n  outputs:\n    x:\n      type: postgres\n      host: \"app:@@host@@@pg.acme.com\"\n      dbname: \"@@db@@\"\n    y:\n      type: postgres\n      host: pg2.acme.com\n      dbname: sales\n",
+			"requirements.txt":   "redis @ https://@@py@@@pypi.acme.com/redis.whl # @@py2@@\n",
+			"composer.json":      "{\"require\": {\"@@php@@/x\": \"1\", \"predis/predis\": \"dev-@@php2@@\"}}\n",
+			"Gemfile":            "gem \"pg\", git: \"https://@@rb@@@github.com/acme/pg\" # @@rb2@@\n",
+			"build.gradle":       "dependencies {\n  implementation 'org.postgresql:postgresql:@@gr@@'\n  implementation group: 'x', name: '@@gr2@@'\n}\n",
+			"App.csproj":         "<Project><ItemGroup><PackageReference Include=\"Npgsql\" Version=\"@@net@@\" /><PackageReference Include=\"@@net2@@\" /></ItemGroup></Project>\n",
+			"main.tf":            "resource \"aws_sqs_queue\" \"q\" { # <<@@tf@@\n  x = \"y\" # @@tf2@@\n}\n",
+			".env.example":       "REDIS_URL=redis://:@@e1@@ # @@e2@@\nQUEUE_URL=amqp://mq.acme.com#@@e3@@\nPG_URL=postgres://app:@@e4@@ @pg.acme.com\nX_@@E5@@_URL=1\nDB_URL=\"postgres://pg.acme.com\"@@e6@@\n",
+			"@@dir@@/Chart.yaml": "dependencies:\n  - name: kafka\n    repository: https://@@chart@@@charts.acme.com # @@c2@@\n",
+		},
+		truth: []testerFact{
+			{"PostgreSQL's second host", "profiles.yml", `pg2\.acme\.com`}, {"Redis client", "requirements.txt", `^redis$`}, {"Redis client", "composer.json", `predis`}, {"PostgreSQL driver", "Gemfile", `^pg$`},
+			{"PostgreSQL driver", "build.gradle", `^postgresql$`}, {"SQS", "main.tf", `aws_sqs_queue`}, {"RabbitMQ", ".env.example", `amqp|QUEUE_URL`},
+		},
+		capped: []testerFact{{"PostgreSQL driver", "App.csproj", `(?i)npgsql`}, {"Kafka chart in a folder named like a token", "Chart.yaml", `^kafka$`}},
+		also:   []testerFact{{"adapter", "profiles.yml", `^postgres$`}, {"names and schemes", ".env.example", `^(REDIS_URL|PG_URL|DB_URL|redis://|postgres://|postgres://pg\.acme\.com)$`}},
+	},
+	{
+		name: "s14-rust-go-npm",
+		files: map[string]string{
+			"Cargo.toml":   "[package]\nname = \"redis\"\n\n[dependencies]\nsqlx = { version = \"0.7\", default-features = false, features = [\n  \"mysql\",\n  \"runtime-tokio\",\n] }\nlapin = \"2\"\n\n[dependencies.mongodb]\nversion = \"2\"\n\n[features]\npostgres = [\"sqlx/postgres\"]\n\n[dev-dependencies]\nclickhouse = \"0.11\"\n",
+			"go.mod":       "module github.com/acme/x\n\ngo 1.22\n\nrequire github.com/snowflakedb/gosnowflake v1.7.0 // the warehouse\n\nrequire (\n\tcloud.google.com/go/pubsub v1.33.0\n\tgithub.com/lib/pq v1.10.9 // indirect\n)\n\nexclude github.com/go-sql-driver/mysql v1.5.0\n",
+			"package.json": "{\"name\":\"mysql\",\"keywords\":[\"redis\"],\"dependencies\":{\"@google-cloud/bigquery\":\"^7\",\"kafkajs\":\"^2\"},\"peerDependencies\":{\"mongodb\":\"*\"},\"devDependencies\":{\"pg\":\"^8\"}}\n",
+		},
+		truth: []testerFact{
+			{"MySQL through sqlx's feature, over several lines", "Cargo.toml", `(?i)sqlx|mysql`}, {"RabbitMQ client", "Cargo.toml", `lapin`}, {"MongoDB client in a table of its own", "Cargo.toml", `mongodb`},
+			{"Snowflake driver", "go.mod", `snowflake`}, {"Pub/Sub client", "go.mod", `pubsub`}, {"BigQuery client", "package.json", `bigquery`}, {"Kafka client", "package.json", `kafkajs`},
+		},
+		also:  []testerFact{{"a peer is used too", "package.json", `^mongodb$`}},
+		never: []string{`^redis$|clickhouse|lib/pq|go-sql-driver|^pg$`},
+	},
+	{
+		name: "s15-airflow-and-maven",
+		files: map[string]string{
+			"requirements.txt":   "# apache-airflow-providers-mysql\napache-airflow[postgres,celery]==2.8.0\napache-airflow-providers-google==10.0\napache-airflow-providers-databricks\npyarrow\n",
+			"pom.xml":            "<project>\n <name>kafka-clients</name>\n <dependencies>\n  <!-- <dependency><artifactId>jedis</artifactId></dependency>\n  -->\n  <dependency><groupId>com.amazon.redshift</groupId><artifactId>redshift-jdbc42</artifactId><exclusions><exclusion><artifactId>postgresql</artifactId></exclusion></exclusions></dependency>\n  <dependency>\n   <scope>test</scope>\n   <artifactId>mongodb-driver-sync</artifactId>\n  </dependency>\n </dependencies>\n</project>\n",
+			"docker-compose.yml": "services:\n  airflow:\n    image: apache/airflow:2.8.0\n    ports: ['8080:8080']\n  db:\n    image: 'postgres:15' # not mariadb\n",
+		},
+		truth: []testerFact{
+			{"Databricks through Airflow's provider", "requirements.txt", `(?i)databricks`}, {"Google through Airflow's provider", "requirements.txt", `(?i)google`}, {"Redshift driver", "pom.xml", `redshift`},
+			{"Airflow via Compose", "docker-compose.yml", `apache/airflow`}, {"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`},
+		},
+		also:  []testerFact{{"Airflow", "requirements.txt", `^apache-airflow$`}, {"port", "docker-compose.yml", `8080`}},
+		never: []string{`(?i)mysql|jedis|kafka|mongo|^postgresql$|mariadb|pyarrow`},
+	},
+}
+
+// TestTesterFifteenMoreRepositories counts as the forty are counted, with the same bars in proportion.
+func TestTesterFifteenMoreRepositories(t *testing.T) {
+	for _, way := range []string{"GraphQL", "REST"} {
+		t.Run(way, func(t *testing.T) {
+			h, config := newTesterHub(t)
+			h.noQL = way == "REST"
+			secrets := map[string][]string{}
+			for _, r := range testerRepos2 {
+				files, s := r.fill()
+				if len(files) == 0 {
+					files = nil
+				}
+				h.add(r.name, files)
+				secrets[r.name] = s
+			}
+			got, out := testerOutput(t, config)
+			var right, wrong, mistaken, missed, capped, cappedAll, offFound, offAll, leaks, clues, unjudged int
+			for _, r := range testerRepos2 {
+				list, _ := got[r.name][cluesKey].([]clue)
+				clues += len(list)
+				has := func(f testerFact) bool {
+					re := regexp.MustCompile(f.value)
+					return slices.ContainsFunc(list, func(c clue) bool { return strings.Contains(c.SeenIn, f.file) && re.MatchString(c.Value) })
+				}
+				for _, f := range r.truth {
+					if has(f) {
+						right++
+					} else {
+						missed++
+						t.Logf("MISSED %s: %s, in %s", r.name, f.what, f.file)
+					}
+				}
+				for _, f := range r.capped {
+					cappedAll++
+					if has(f) {
+						capped++
+					} else {
+						t.Logf("limit  %s: %s, in %s", r.name, f.what, f.file)
+					}
+				}
+				for _, f := range r.offList {
+					offAll++
+					if has(f) {
+						offFound++
+					}
+				}
+				for _, c := range list {
+					said := c.Kind + " " + c.Value + " " + c.SeenIn
+					if slices.ContainsFunc(r.never, func(n string) bool { return regexp.MustCompile(n).MatchString(c.Value) }) {
+						wrong++
+						if testerMistaken[r.name+": "+said] {
+							mistaken++
+						}
+						t.Logf("WRONG  %s: %s", r.name, said)
+						continue
+					}
+					known := false
+					for _, set := range [][]testerFact{r.truth, r.capped, r.offList, r.also} {
+						known = known || slices.ContainsFunc(set, func(f testerFact) bool {
+							return strings.Contains(c.SeenIn, f.file) && regexp.MustCompile(f.value).MatchString(c.Value)
+						})
+					}
+					if known {
+						continue
+					}
+					if ok, judged := testerHand[r.name+": "+said]; !judged {
+						unjudged++
+						t.Logf("JUDGE  %s: %s", r.name, said)
+					} else if !ok {
+						wrong++
+						t.Logf("WRONG  %s: %s (by hand)", r.name, said)
+					}
+				}
+				for _, l := range testerLeaks(out, secrets[r.name]) {
+					leaks++
+					t.Logf("LEAK   %s: %s", r.name, l)
+				}
+			}
+			t.Logf("%s: %d clues; true facts plainly in a listed file: %d right, %d missed (%.1f%%); lost to the brief's limits: %d of %d; not on the list: %d (%d found all the same); wrong: %d, or %d without my own mistakes; leaks: %d",
+				way, clues, right, missed, 100*float64(missed)/float64(right+missed), cappedAll-capped, cappedAll, offAll, offFound, wrong, wrong-mistaken, leaks)
+			assert.Zero(t, unjudged, "clues to judge by hand")
+			assert.LessOrEqual(t, leaks, testerMaxLeaks)
+			assert.LessOrEqual(t, wrong-mistaken, testerMaxWrong, "wrong clues")
+			assert.Less(t, float64(missed)/float64(right+missed), testerMaxMissShare)
+		})
+	}
+}
+
+// The second round, with the change open. Each test named TestTesterSecond fails on the code as it was read.
+
+func TestTesterSecondARepositoryListedBesideRefusingOnesIsNeverRead(t *testing.T) {
+	h, config := newTesterHub(t)
+	shop := h.add("shop", map[string]string{"compose.yaml": testerCompose})
+	for i := range 20 {
+		h.add(fmt.Sprintf("closed%d", i), map[string]string{"compose.yaml": testerCompose})
+	}
+	h.hook = func(w http.ResponseWriter, req *http.Request) bool {
+		if strings.Contains(req.URL.Path, "/acme/closed") {
+			fail(w, http.StatusForbidden, "Resource not accessible by personal access token")
+			return true
+		}
+		return false
+	}
+	for range 4 {
+		discovered(t, config)
+	}
+	shop.pushed = shop.pushed.Add(1000 * time.Hour)
+	shop.files = map[string]string{"compose.yaml": "services: {db: {image: mysql}}"}
+	var got []string
+	for range 5 {
+		got = cluesOf(discovered(t, config)["shop"])
+	}
+	assert.Equal(t, []string{"image mysql compose.yaml"}, got, "five runs after a push, with twenty other repositories that refuse")
+}
+
+func TestTesterSecondARepositoryNotAskedBecauseOthersRefusedIsMarkedUnread(t *testing.T) {
+	h, config := newTesterHub(t)
+	for i := range 100 {
+		h.add(fmt.Sprintf("open%d", i), map[string]string{"compose.yaml": testerCompose})
+	}
+	for i := range 60 {
+		h.add(fmt.Sprintf("closed%d", i), map[string]string{"compose.yaml": testerCompose})
+	}
+	h.hook = func(w http.ResponseWriter, req *http.Request) bool {
+		if strings.Contains(req.URL.Path, "/acme/closed") {
+			fail(w, http.StatusForbidden, "Resource not accessible by personal access token")
+			return true
+		}
+		return false
+	}
+	silent := 0
+	for name, m := range discovered(t, config) {
+		if strings.HasPrefix(name, "open") && m[cluesKey] == nil && m[cluesUnreadKey] == nil {
+			silent++
+		}
+	}
+	assert.Zero(t, silent, "repositories that were never asked and do not say so")
+}
+
+func TestTesterSecondARateLimitWithALongWaitIsTakenForARefusal(t *testing.T) {
+	h, config := newTesterHub(t)
+	h.add("shop", map[string]string{"compose.yaml": testerCompose})
+	h.hook = func(w http.ResponseWriter, req *http.Request) bool {
+		if strings.Contains(req.URL.Path, "/git/trees/") {
+			w.Header().Set("Retry-After", "120")
+			fail(w, http.StatusForbidden, "You have triggered an abuse detection mechanism.")
+			return true
+		}
+		return false
+	}
+	assert.Equal(t, true, discovered(t, config)["shop"][cluesUnreadKey])
+}
+
+func TestTesterSecondAnEmptyAnswerForTheFolderAtTheTopWipesWhatWasKnown(t *testing.T) {
+	h, config := newTesterHub(t)
+	h.cut = true
+	shop := h.add("shop", map[string]string{"compose.yaml": testerCompose})
+	want := []string{"image postgres compose.yaml"}
+	require.Equal(t, want, cluesOf(discovered(t, config)["shop"]))
+	shop.pushed = shop.pushed.Add(time.Hour)
+	h.hook = func(w http.ResponseWriter, req *http.Request) bool {
+		if strings.Contains(req.URL.Path, "/git/trees/") && !req.URL.Query().Has("recursive") {
+			writeJSON(w, 200, map[string]any{})
+			return true
+		}
+		return false
+	}
+	assert.Equal(t, want, cluesOf(discovered(t, config)["shop"]), "while GitHub answers {}")
+	h.hook = nil
+	assert.Equal(t, want, cluesOf(discovered(t, config)["shop"]), "once GitHub answers properly again")
+}
+
+func TestTesterSecondOrdinaryNamesAreDropped(t *testing.T) {
+	for _, host := range []string{"orders.cluster-cmyd1nk4gt7n.eu-west-1.rds.amazonaws.com", "dbc-d1e32c20-f01c.cloud.databricks.com", "acmedataplatformproduction.sql.azuresynapse.net"} {
+		assert.Equal(t, "databricks://"+host, addressOf("databricks://"+host), host)
+	}
+	image := "210987654321.dkr.ecr.ap-southeast-2.amazonaws.com/customernotificationpreferences/api"
+	assert.True(t, clue{Kind: clueImage, Value: image, SeenIn: "compose.yaml"}.allowed(), image)
+	assert.True(t, clue{Kind: clueResource, Value: "aws_servicecatalogappregistry_application", SeenIn: "main.tf"}.allowed(), "a Terraform resource")
+}
+
+func TestTesterSecondACommentInAPythonListIsReadAsPartOfIt(t *testing.T) {
+	got := testerRead(t, "python", "pyproject.toml", "[project]\ndependencies = [\n  \"httpx\", # not \"pymongo\"\n  \"redis\", # see [1]\n  \"trino\",\n]\n")
+	assert.Equal(t, []string{"driver redis pyproject.toml", "driver trino pyproject.toml"}, got)
+}
+
+func TestTesterSecondFilePatternsInGradleHideTheDependenciesBetweenThem(t *testing.T) {
+	got := testerRead(t, "java", "build.gradle", "sourceSets { main { resources { include '**/*.sql' } } }\ndependencies {\n  implementation 'org.postgresql:postgresql:42.7.0'\n}\ntest { include '**/*Test.class' }\n")
+	assert.Equal(t, []string{"driver postgresql build.gradle"}, got)
+}
+
+func TestTesterSecondAFilePatternInATerraformCommentHidesTheRestOfTheFile(t *testing.T) {
+	got := testerRead(t, "terraform", "main.tf", "module \"m\" { source = \"./m\" } // like ../modules/*\nresource \"aws_db_instance\" \"a\" {}\n")
+	assert.Equal(t, []string{"terraform_resource aws_db_instance main.tf"}, got)
+}
+
+func TestTesterSecondAnInnerEndClosesATestGroupInAGemfile(t *testing.T) {
+	assert.Empty(t, testerRead(t, "ruby", "Gemfile", "group :development, :test do\n  platforms :mri do\n    gem \"debug\"\n  end\n  gem \"mongo\"\nend\n"))
 }

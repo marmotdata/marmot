@@ -243,36 +243,23 @@ var (
 	// terraformSource is a provider's address, read only in required_providers.
 	terraformSource = regexp.MustCompile(`\bsource\s*=\s*"(?:registry\.(?:terraform\.io|opentofu\.org)/)?[A-Za-z0-9_-]+/([a-z0-9-]+)"`)
 	heredoc         = regexp.MustCompile(`<<[-~]?\s*([A-Za-z_][A-Za-z0-9_]*)\s*$`)
-	tfComment       = regexp.MustCompile(`(?:#|//).*$`)
-	quotedText      = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+	quotedText = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 )
 
 // readTerraform keeps the names of providers and the types of resources, never an argument. It reads line by line, stepping over comments and heredocs.
 func readTerraform(text string, add func(kind, value string)) {
 	until, comment, required, depth := "", false, false, 0
 	for line := range lines(text) {
-		switch {
-		case until != "":
+		if until != "" {
 			if strings.TrimSpace(line) == until {
 				until = ""
 			}
 			continue
-		case comment:
-			_, after, closed := strings.Cut(line, "*/")
-			if !closed {
-				continue
-			}
-			line, comment = after, false
 		}
-		if t := strings.TrimSpace(line); strings.HasPrefix(t, "#") || strings.HasPrefix(t, "//") {
-			continue
-		}
-		// A comment opens only outside quotes: "arn:aws:s3:::x/*" opens none.
+		line, comment = code(line, comment, "/*", "//", "#")
 		bare := quotedText.ReplaceAllString(line, `""`)
-		if at := strings.LastIndex(bare, "/*"); at >= 0 && !strings.Contains(bare[at:], "*/") && !strings.ContainsAny(bare[:at], "#") {
-			comment = true
-			line, _, _ = strings.Cut(line, "/*")
-		} else if m := heredoc.FindStringSubmatch(tfComment.ReplaceAllString(bare, "")); m != nil {
+		if m := heredoc.FindStringSubmatch(bare); m != nil {
 			until = m[1]
 		}
 		if m := terraformBlock.FindStringSubmatch(line); m != nil {
@@ -305,13 +292,12 @@ var (
 	envSecret = regexp.MustCompile(`SECRET|PASSW|TOKEN|KEY|CREDENTIAL|WEBHOOK|SALT|PRIVATE`)
 )
 
-// envValue is a value without its quotes and the comment after it. A hash that may belong to a password is left in, as the address then loses its host.
+// envComment is a comment after a value. A hash that may belong to a password is left in, as the address then loses its host.
+var envComment = regexp.MustCompile(`\s+#(?:\s.*|[^@]*)$`)
+
+// envValue is a value without its quotes and the comment after it.
 func envValue(v string) string {
-	v = strings.TrimSpace(v)
-	if at := strings.Index(v, " #"); at >= 0 && !strings.Contains(v[at:], "@") {
-		v = strings.TrimSpace(v[:at])
-	}
-	return strings.Trim(v, `"'`)
+	return strings.Trim(strings.TrimSpace(envComment.ReplaceAllString(v, "")), `"'`)
 }
 
 // readEnvExample keeps the names of telling variables, and of a URL its scheme and host. No other value is kept, since people paste real ones into example files.
@@ -331,6 +317,45 @@ func readEnvExample(text string, add func(kind, value string)) {
 			}
 		}
 	}
+}
+
+// code is a line without its comments: what follows a marker outside quotes, or for the marker /* what stands before the closing one. inside says that a comment of several lines is open.
+func code(line string, inside bool, markers ...string) (string, bool) {
+	var out strings.Builder
+	quote := byte(0)
+	for i := 0; i < len(line); i++ {
+		if inside {
+			end := strings.Index(line[i:], "*/")
+			if end < 0 {
+				return out.String(), true
+			}
+			i, inside = i+end+1, false
+			continue
+		}
+		c := line[i]
+		switch {
+		case quote != 0 && c == '\\' && i+1 < len(line):
+			out.WriteByte(c)
+			i++
+			c = line[i]
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote == 0 && (c == '"' || c == '\''):
+			quote = c
+		case quote == 0:
+			at := slices.IndexFunc(markers, func(m string) bool { return strings.HasPrefix(line[i:], m) })
+			if at >= 0 && markers[at] != "/*" {
+				return out.String(), false
+			}
+			if at >= 0 {
+				inside = true
+				i++
+				continue
+			}
+		}
+		out.WriteByte(c)
+	}
+	return out.String(), inside
 }
 
 // lines are the lines of a text, without those too long for anyone to have written.
@@ -402,7 +427,10 @@ func readPackageJSON(text string, add func(kind, value string)) {
 
 var (
 	// pythonLine is a line of requirements.txt or a key of Poetry's table, and pythonQuoted an entry of a list in pyproject.toml.
-	pythonLine   = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:$|[\[=<>!~;# ])`)
+	pythonLine  = regexp.MustCompile(`^\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:$|[\[=<>!~;# ])`)
+	poetryTable = regexp.MustCompile(`^tool\.poetry\.(?:group\.["']?([A-Za-z0-9_-]+)["']?\.)?dependencies(?:\.["']?([A-Za-z0-9._-]+)["']?)?$`)
+	// workGroup is a group of packages that only those who work on the project need.
+	workGroup    = regexp.MustCompile(`(?i)^(?:dev|develop|development|tests?|testing|lint|linting|typing|types|docs?|ci|tools|build|release|format)(?:$|[_-])`)
 	pythonQuoted = regexp.MustCompile(`["']([A-Za-z0-9][A-Za-z0-9._-]*)\s*[^"']*["']`)
 	tomlTable    = regexp.MustCompile(`^\s*\[+([^\]]+)\]+\s*(?:#.*)?$`)
 	projectList  = regexp.MustCompile(`^\s*dependencies\s*=\s*\[`)
@@ -412,14 +440,15 @@ var (
 	mavenName    = regexp.MustCompile(`<artifactId>\s*([a-z0-9.-]+)\s*</artifactId>`)
 	mavenTest    = regexp.MustCompile(`<scope>\s*test\s*</scope>`)
 	xmlComment   = regexp.MustCompile(`(?s)<!--.*?-->`)
-	gradleName   = regexp.MustCompile(`^\s*(?:implementation|api|compile|compileOnly|runtime|runtimeOnly)\b[^"']*["'](?:[A-Za-z0-9.-]+:([a-z0-9.-]+)(?::[^"']*)?["']|[A-Za-z0-9.-]+["']\s*,\s*name\s*[:=]\s*["']([a-z0-9.-]+)["'])`)
-	slashStar    = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	gemLine      = regexp.MustCompile(`^\s*gem[\s(]+["']([A-Za-z0-9_-]+)["']`)
-	gemGroup     = regexp.MustCompile(`^\s*group\b.*\bdo\b`)
-	gemTest      = regexp.MustCompile(`:(?:test|development)\b|["'](?:test|development)["']`)
-	nugetName    = regexp.MustCompile(`<PackageReference\s+(?:Include|Update)\s*=\s*["']([A-Za-z0-9._-]+)["']`)
-	cargoName    = regexp.MustCompile(`^\s*([a-z0-9_-]+)\s*(?:=|\.)`)
-	cargoTable   = regexp.MustCompile(`^\s*\[(.*)\]\s*$`)
+	gradleName   = regexp.MustCompile(`(?:^|[\s;{(])(?:implementation|api|compile|compileOnly|runtime|runtimeOnly)\b[^"';}]*["'](?:[A-Za-z0-9.-]+:([a-z0-9.-]+)(?::[^"']*)?["']|[A-Za-z0-9.-]+["']\s*,\s*name\s*[:=]\s*["']([a-z0-9.-]+)["'])`)
+
+	gemLine    = regexp.MustCompile(`^\s*gem[\s(]+["']([A-Za-z0-9_-]+)["']`)
+	gemGroup   = regexp.MustCompile(`^\s*group\b`)
+	gemBlock   = regexp.MustCompile(`\bdo(?:\s*\|[^|]*\|)?\s*$|^\s*(?:if|unless|case|begin)\b`)
+	gemTest    = regexp.MustCompile(`:(?:test|development)\b|["'](?:test|development)["']`)
+	nugetName  = regexp.MustCompile(`<PackageReference\s(?:[^>]*\s)?Include\s*=\s*["']([A-Za-z0-9._-]+)["']`)
+	cargoName  = regexp.MustCompile(`^\s*([a-z0-9_-]+)\s*(?:=|\.)`)
+	cargoTable = regexp.MustCompile(`^\s*\[(.*)\]\s*$`)
 )
 
 // readPython reads a requirements.txt, or of a pyproject.toml the lists and tables of what the project itself needs.
@@ -429,16 +458,21 @@ func readPython(text string, add func(kind, value string)) {
 			add(clueDriver, name)
 		}
 	}
-	toml, table, listed := false, "", false
+	toml, poetry, table, listed := false, false, "", false
 	for line := range lines(text) {
-		if strings.HasPrefix(strings.TrimSpace(line), "#") {
-			continue
-		}
+		line, _ = code(line, false, "#")
 		if m := tomlTable.FindStringSubmatch(line); m != nil && !listed {
 			toml, table = true, strings.TrimSpace(m[1])
+			p := poetryTable.FindStringSubmatch(table)
+			needed := p != nil && !workGroup.MatchString(p[1])
+			poetry = needed && p[2] == ""
+			if needed {
+				// A table of its own names its package in the heading.
+				keep(p[2])
+			}
 			continue
 		}
-		if !toml || table == "tool.poetry.dependencies" {
+		if !toml || poetry {
 			if m := pythonLine.FindStringSubmatch(line); m != nil {
 				keep(m[1])
 			}
@@ -480,9 +514,13 @@ func readJava(text string, add func(kind, value string)) {
 			add(clueDriver, m[1])
 		}
 	}
-	for line := range lines(slashStar.ReplaceAllString(text, "")) {
-		if m := gradleName.FindStringSubmatch(line); m != nil && javaDrivers[m[1]+m[2]] {
-			add(clueDriver, m[1]+m[2])
+	comment := false
+	for line := range lines(text) {
+		line, comment = code(line, comment, "/*", "//")
+		for _, m := range gradleName.FindAllStringSubmatch(line, 50) {
+			if javaDrivers[m[1]+m[2]] {
+				add(clueDriver, m[1]+m[2])
+			}
 		}
 	}
 }
@@ -505,14 +543,22 @@ func readCargo(text string, add func(kind, value string)) {
 }
 
 func readGemfile(text string, add func(kind, value string)) {
-	skipping := false
+	// open counts the blocks a line stands in, and skipped is the first of them that is for tests only.
+	open, skipped := 0, 0
 	for line := range lines(text) {
-		if gemGroup.MatchString(line) {
-			skipping = gemTest.MatchString(line)
-		} else if strings.TrimSpace(line) == "end" {
-			skipping = false
-		} else if m := gemLine.FindStringSubmatch(line); m != nil && !skipping && !gemTest.MatchString(line) && rubyDrivers[m[1]] {
+		line, _ = code(line, false, "#")
+		if m := gemLine.FindStringSubmatch(line); m != nil && skipped == 0 && !gemTest.MatchString(line) && rubyDrivers[m[1]] {
 			add(clueDriver, m[1])
+		}
+		if gemBlock.MatchString(line) {
+			if open++; skipped == 0 && gemGroup.MatchString(line) && gemTest.MatchString(line) {
+				skipped = open
+			}
+		} else if strings.TrimSpace(line) == "end" {
+			if open == skipped {
+				skipped = 0
+			}
+			open = max(0, open-1)
 		}
 	}
 }

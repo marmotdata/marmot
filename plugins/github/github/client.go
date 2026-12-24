@@ -42,6 +42,8 @@ type apiError struct {
 	Method  string
 	Path    string
 	Message string
+	// Limited says that the answer is a rate limit, also one too long to wait for.
+	Limited bool
 }
 
 func (e *apiError) Error() string {
@@ -278,7 +280,8 @@ func (c *client) sendAuth(ctx context.Context, auth, method, target, label strin
 		if msg.Message == "" {
 			msg.Message = http.StatusText(resp.StatusCode)
 		}
-		return nil, rateLimitWait(resp), &apiError{Status: resp.StatusCode, Method: method, Path: label, Message: capText(stripControl(msg.Message), maxErrorMessage)}
+		return nil, rateLimitWait(resp), &apiError{Status: resp.StatusCode, Method: method, Path: label, Message: capText(stripControl(msg.Message), maxErrorMessage),
+			Limited: resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode == http.StatusForbidden && (resp.Header.Get("Retry-After") != "" || resp.Header.Get("X-RateLimit-Remaining") == "0"))}
 	}
 	if out == nil {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))

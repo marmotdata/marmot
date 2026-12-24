@@ -52,8 +52,27 @@ var cleanPath = regexp.MustCompile(`^[A-Za-z0-9._@+-]+(?:/[A-Za-z0-9._@+-]+)*$`)
 // allowed reports whether a clue may leave the plugin. It is asked of every clue, also of those read back from the cache.
 func (c clue) allowed() bool {
 	p := cluePatterns[c.Kind]
-	return p != nil && len(c.Value) <= maxClueLength && p.MatchString(c.Value) && !mayBeSecret(c.Value) &&
+	return p != nil && len(c.Value) <= maxClueLength && p.MatchString(c.Value) && !c.mayHoldSecret() &&
 		len(c.SeenIn) <= maxClueLength && cleanPath.MatchString(c.SeenIn) && !mayBeSecret(c.SeenIn)
+}
+
+// providerHost ends in the domain of a service that gives its customers random names, such as shop.cluster-c9akciq32rgz.eu-west-1.rds.amazonaws.com. Such a name is no secret, however much it looks like one.
+var providerHost = regexp.MustCompile(`^(?:[a-z0-9_-]+\.)+(?:amazonaws\.com(?:\.cn)?|redshift-serverless\.amazonaws\.com|databricks\.com|azuredatabricks\.net|snowflakecomputing\.com|azure\.com|windows\.net|azuresynapse\.net|azurecr\.io|run\.app|pkg\.dev|aivencloud\.com|neon\.tech|mongodb\.net|elastic-cloud\.com|found\.io|elastic\.cloud|confluent\.cloud|clickhouse\.cloud|supabase\.(?:co|com)|upstash\.io|redislabs\.com|redis-cloud\.com|cloudamqp\.com|rlwy\.net|render\.com|ondigitalocean\.com|planetscale\.com|psdb\.cloud|cockroachlabs\.cloud|timescale\.com|trino\.galaxy\.starburst\.io|sentry\.io)$`)
+
+// mayHoldSecret is mayBeSecret for a clue's value, of which a host named by its provider is checked for known credentials only.
+func (c clue) mayHoldSecret() bool {
+	value := c.Value
+	if c.Kind == clueURL {
+		_, value, _ = strings.Cut(value, "://")
+	}
+	if c.Kind == clueURL || c.Kind == clueImage {
+		host, rest, _ := strings.Cut(value, "/")
+		name, _, _ := strings.Cut(host, ":")
+		if providerHost.MatchString(name) {
+			return secretPrefix.MatchString(name) || mayBeSecret(rest)
+		}
+	}
+	return mayBeSecret(value)
 }
 
 var (
@@ -62,32 +81,49 @@ var (
 	uuidPattern  = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	hexRun       = regexp.MustCompile(`(?i)[0-9a-f]{20,}`)
 	letterRun    = regexp.MustCompile(`[a-z]{24,}|[A-Z]{24,}`)
+	vowels       = regexp.MustCompile(`(?i)[aeiouy]`)
+	alnumRun     = regexp.MustCompile(`[A-Za-z0-9]{16,}`)
 	// tokenRun is as long a piece as a token may be, dashes and underscores included, since many hold them.
 	tokenRun = regexp.MustCompile(`[A-Za-z0-9_-]{12,}`)
 )
 
-// mayBeSecret reports whether a value has the look of a credential: a known prefix, a UUID, a long hexadecimal number, a long word without a break, or characters that change between capitals, small letters and digits more often than in any name. It errs towards dropping a clue. A password that is a plain word cannot be told from a name.
+// mayBeSecret reports whether a value has the look of a credential: a known prefix, a UUID, a long hexadecimal number, a long run of letters with too few vowels for words, or characters that change between capitals, small letters and digits more often than in any name. It errs towards dropping a clue. A password that is a plain word cannot be told from a name.
 func mayBeSecret(s string) bool {
-	if secretPrefix.MatchString(s) || uuidPattern.MatchString(s) || hexRun.MatchString(s) || letterRun.MatchString(s) {
+	if secretPrefix.MatchString(s) || uuidPattern.MatchString(s) || hexRun.MatchString(s) {
 		return true
 	}
-	for _, run := range tokenRun.FindAllString(s, -1) {
-		upper, changes := false, 0
-		for i := range len(run) {
-			upper = upper || isUpper(run[i])
-			if i == 0 || isBreak(run[i]) || isBreak(run[i-1]) {
-				continue
-			}
-			// A capital followed by a small letter begins a word, which is no change.
-			if isDigit(run[i]) != isDigit(run[i-1]) || (isUpper(run[i]) && !isUpper(run[i-1])) {
-				changes++
-			}
+	for _, run := range letterRun.FindAllString(s, -1) {
+		if len(vowels.FindAllString(run, -1))*10 < len(run)*3 {
+			return true
 		}
-		if (upper && changes >= 4) || (changes >= 6 && len(run) >= 16) {
+	}
+	for _, run := range alnumRun.FindAllString(s, -1) {
+		if _, changes := mixture(run); changes >= 3 {
+			return true
+		}
+	}
+	for _, run := range tokenRun.FindAllString(s, -1) {
+		if bothCases, changes := mixture(run); (bothCases && changes >= 4) || (changes >= 6 && len(run) >= 20) {
 			return true
 		}
 	}
 	return false
+}
+
+// mixture says whether a run has capitals and small letters, and counts how often its characters change kind within a piece. A capital followed by a small letter begins a word, which is no change.
+func mixture(run string) (bothCases bool, changes int) {
+	upper, lower := false, false
+	for i := range len(run) {
+		upper = upper || isUpper(run[i])
+		lower = lower || run[i] >= 'a' && run[i] <= 'z'
+		if i == 0 || isBreak(run[i]) || isBreak(run[i-1]) {
+			continue
+		}
+		if isDigit(run[i]) != isDigit(run[i-1]) || (isUpper(run[i]) && !isUpper(run[i-1])) {
+			changes++
+		}
+	}
+	return upper && lower, changes
 }
 
 func isUpper(b byte) bool { return b >= 'A' && b <= 'Z' }
@@ -99,7 +135,7 @@ var placeholders = regexp.MustCompile(`(?:^|[._-])(?:example|your|changeme|place
 
 // cleanHost returns host as an address worth keeping, or "" when it is a placeholder, a bare word that could as well be part of a password, or no host at all.
 func cleanHost(host string) string {
-	if mayBeSecret(host) {
+	if (clue{Kind: clueImage, Value: host}).mayHoldSecret() {
 		return ""
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
@@ -154,7 +190,7 @@ func addressOf(raw string) string {
 	if at := strings.LastIndex(authority, "@"); at >= 0 {
 		authority = authority[at+1:]
 		// With neither a port nor a path after it this may be the end of a password with an @ in it, whose host was left out.
-		if strings.Trim(after, "/") == "" && !strings.Contains(authority, ":") {
+		if strings.Trim(after, "/") == "" && !strings.Contains(authority, ":") && !providerHost.MatchString(authority) {
 			return scheme
 		}
 	}
