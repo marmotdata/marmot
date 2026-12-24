@@ -34,8 +34,8 @@ class TestLessSafeSetting(unittest.TestCase):
         if include_optional:
             return LessSafeSetting(
                 reason = 'plaintext',
-                setting = 'tls',
-                value = True
+                setting = 'ssl_mode',
+                value = None
             )
         else:
             return LessSafeSetting(

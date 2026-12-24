@@ -50,8 +50,8 @@ class TestConnectionTestResult(unittest.TestCase):
                 error = '',
                 less_safe = marmot.generated.models.less_safe_setting.LessSafeSetting(
                     reason = 'plaintext',
-                    setting = 'tls',
-                    value = True, ),
+                    setting = 'ssl_mode',
+                    value = null, ),
                 lineage = 56,
                 succeeded = True,
                 tables = 56,

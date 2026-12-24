@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -32,10 +32,10 @@ class LessSafeSetting(BaseModel):
     )
     setting: StrictStr | None = Field(
         default=None,
-        description="Setting takes Value to go on.",
-        json_schema_extra={"examples": ["tls"]},
+        description="Setting takes Value to go on, which is true or false for a switch and text for a choice.",
+        json_schema_extra={"examples": ["ssl_mode"]},
     )
-    value: StrictBool | None = None
+    value: Any | None = None
     __properties: ClassVar[list[str]] = ["reason", "setting", "value"]
 
     @field_validator("reason")
@@ -80,11 +80,17 @@ class LessSafeSetting(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # set to None if value (nullable) is None
+        # and model_fields_set contains the field
+        if self.value is None and "value" in self.model_fields_set:
+            _dict["value"] = None
+
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:

@@ -22,12 +22,12 @@ type LessSafeSetting struct {
 	// Enum: ["plaintext","certificate"]
 	Reason string `json:"reason,omitempty"`
 
-	// Setting takes Value to go on.
-	// Example: tls
+	// Setting takes Value to go on, which is true or false for a switch and text for a choice.
+	// Example: ssl_mode
 	Setting string `json:"setting,omitempty"`
 
 	// value
-	Value bool `json:"value,omitempty"`
+	Value any `json:"value,omitempty"`
 }
 
 // Validate validates this less safe setting
