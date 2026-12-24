@@ -53,7 +53,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "eks",
-		MarmotVersion: ">=0.16.4",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "AWS EKS",
 		Description:   "Discover namespaces, services, workloads, and cron jobs from Amazon EKS clusters",

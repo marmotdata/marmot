@@ -578,7 +578,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "kubernetes",
-		MarmotVersion: ">=0.16.4",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Kubernetes",
 		Description:   "Discover namespaces, services, workloads, cron jobs and custom resources, such as Flux's, from Kubernetes clusters",
 		Icon:          "kubernetes",

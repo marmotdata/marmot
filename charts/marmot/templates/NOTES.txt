@@ -20,9 +20,9 @@ To access Marmot:
   echo http://127.0.0.1:{{ .Values.config.server.port }}
 {{- end }}
 
-{{- /* Marmot up to 0.16.3 has no setup links. A tag that is no version, such as latest, is taken for a newer one. */}}
+{{- /* Marmot up to 0.16 has no setup links. A tag that is no version, such as latest, is taken for a newer one. */}}
 {{- $version := toString (.Values.image.tag | default .Chart.AppVersion) }}
-{{- $early := regexMatch "^v?0\\.(([0-9]|1[0-5])([^0-9]|$)|16(\\.[0-3])?([^.0-9]|$))" $version }}
+{{- $early := regexMatch "^v?0\\.(([0-9]|1[0-6])([^0-9]|$))" $version }}
 {{- $secret := .Values.config.auth.adminPasswordSecretRef }}
 {{- if or $early (and (not $secret) (eq (toString .Values.config.auth.setup_link) "false")) }}
 

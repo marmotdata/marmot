@@ -129,21 +129,21 @@ tests:
       - matchRegexRaw:
           pattern: "the password admin"
 
-  - it: should know 0.16.4 for a Marmot with setup links
+  - it: should know 0.16.4 for a Marmot without setup links
     template: NOTES.txt
     set:
       image.tag: 0.16.4
     asserts:
       - matchRegexRaw:
-          pattern: "marmot setup-link"
+          pattern: "the password admin"
 
-  - it: should know 0.16.10 for a Marmot with setup links
+  - it: should know 0.16.10 for a Marmot without setup links
     template: NOTES.txt
     set:
       image.tag: 0.16.10
     asserts:
       - matchRegexRaw:
-          pattern: "marmot setup-link"
+          pattern: "the password admin"
 
   - it: should know 0.17.0@sha256:aa11 for a Marmot with setup links
     template: NOTES.txt

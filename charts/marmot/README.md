@@ -42,7 +42,7 @@ In a second terminal, ask Marmot for your sign-in link, then open it and choose 
 kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
 ```
 
-> Marmot 0.16.3 and earlier have no such link: open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`, then change it.
+> Marmot 0.16 and earlier have no such link: open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`, then change it.
 
 ## Database Configuration
 
@@ -204,7 +204,7 @@ config:
 
 ## Plugins
 
-Marmot 0.16.3 and earlier download every core plugin when a pod starts, about 2 GB, and the pod takes no traffic until they are there. `plugins.preinstall` has no effect on them.
+Marmot 0.16 and earlier download every core plugin when a pod starts, about 2 GB, and the pod takes no traffic until they are there. `plugins.preinstall` has no effect on them.
 
 Later releases download a plugin the first time a pipeline, a run or an install needs it, and each pod downloads the installed set again when it starts. Set `plugins.preinstall` to a list of plugin ids, or `[all]`, to download them at startup instead.
 

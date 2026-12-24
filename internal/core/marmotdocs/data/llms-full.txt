@@ -22082,7 +22082,7 @@ Read the password that Terraform made for `admin`:
 gcloud secrets versions access latest --secret=marmot-admin-password
 ```
 
-Open the address and sign in as `admin` with it. Marmot 0.16.3 and earlier don't read that file: there the password is `admin`, so sign in and change it straight away.
+Open the address and sign in as `admin` with it. Marmot 0.16 and earlier don't read that file: there the password is `admin`, so sign in and change it straight away.
 
 The first request may be a little slow. With `min_instance_count = 0` the service scales to zero, so Cloud Run cold-starts the container and runs migrations against the fresh database. Set the minimum to `1` if you'd rather keep one instance warm.
 
