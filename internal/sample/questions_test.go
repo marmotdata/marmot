@@ -19,14 +19,6 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
-type booking struct {
-	film, cinema string
-	screening    int
-	tickets      int
-	pence        int
-	refunded     bool
-}
-
 // truth works the answers out in Go from the rows themselves, sharing nothing with the questions' SQL.
 type truth struct {
 	tickets, ticketsWithRefunds, seats, sold, soldWithRefunds, back, refunds map[string]int
