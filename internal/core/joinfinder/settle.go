@@ -7,7 +7,7 @@ import (
 
 // Settle holds the verdicts against what something else names, without another count, and leaves those given as they are.
 //
-// A guess that is named as well becomes a fact. One whose values are missing stays a guess, and so does a column that is seen joined to two of the tables its name may mean, whatever the count said of them.
+// A guess that is named as well becomes a fact, one that rests on very few values only where two places name it, since a single one may be a mistake that the count could not show. One whose values are missing stays a guess, and so does a column that is seen joined to two of the tables its name may mean, whatever the count said of them.
 //
 // A fact becomes a guess when its column is seen joined elsewhere and nowhere to its own table.
 func Settle(verdicts []Verdict, seen []Seen) []Verdict {
@@ -28,7 +28,7 @@ func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 				named = append(named, i)
 			}
 		}
-		if len(named) != 1 || !out[named[0]].AwaitsWitness() {
+		if len(named) != 1 || !out[named[0]].AwaitsWitness() || out[named[0]].Match.ValuesFound < few && !out[named[0]].isInTwo(seen) {
 			continue
 		}
 		for _, i := range group {
@@ -71,6 +71,12 @@ func (s Side) same(o Side) bool {
 // isIn reports whether a seen join is the one of a verdict.
 func (v Verdict) isIn(s Seen) bool {
 	return (v.Compare == AsIs || s.Converted) && (v.is(s.A, s.B) || !s.Directed && v.is(s.B, s.A))
+}
+
+// isInTwo reports whether more than one place has the join of a verdict.
+func (v Verdict) isInTwo(seen []Seen) bool {
+	first := slices.IndexFunc(seen, v.isIn)
+	return first >= 0 && slices.ContainsFunc(seen, func(s Seen) bool { return (s.Asset != seen[first].Asset || s.Where != seen[first].Where) && v.isIn(s) })
 }
 
 // is reports whether two sides are those of a join, with the same pairs of columns in any order.

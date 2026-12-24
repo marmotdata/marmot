@@ -9,10 +9,10 @@ import (
 func TestSettle(t *testing.T) {
 	orders, customers, clients := &Table{ID: "o", Name: "orders"}, &Table{ID: "c", Name: "customers"}, &Table{ID: "k", Name: "clients"}
 	guess := func(to *Table, standing Standing, doubts ...Doubt) Verdict {
-		return Verdict{Join: Join{From: orders, To: to, FromColumns: []string{"customer_id"}, ToColumns: []string{"id"}}, Standing: standing, Doubts: doubts}
+		return Verdict{Join: Join{From: orders, To: to, FromColumns: []string{"customer_id"}, ToColumns: []string{"id"}}, Standing: standing, Doubts: doubts, Match: Match{ValuesFound: few}}
 	}
 	join := func(from, to *Table, standing Standing, doubts ...Doubt) Verdict {
-		return Verdict{Join: Join{From: from, To: to, FromColumns: []string{"id"}, ToColumns: []string{"id"}}, Standing: standing, Doubts: doubts}
+		return Verdict{Join: Join{From: from, To: to, FromColumns: []string{"id"}, ToColumns: []string{"id"}}, Standing: standing, Doubts: doubts, Match: Match{ValuesFound: few}}
 	}
 	seen := func(to string) Seen {
 		return Seen{A: Side{to, []string{"id"}}, B: Side{"o", []string{"customer_id"}}, Where: "the dbt model sales"}
@@ -23,12 +23,17 @@ func TestSettle(t *testing.T) {
 	two := guess(customers, Guess, ByChance)
 	two.FromColumns, two.ToColumns = []string{"shop_id", "customer_no"}, []string{"shop", "no"}
 
+	short := guess(customers, Guess, ByChance)
+	short.Match.ValuesFound = few - 1
+
 	for name, c := range map[string]struct {
 		given []Verdict
 		seen  []Seen
 		want  []Standing
 	}{
 		"named once":                           {[]Verdict{guess(customers, Guess, ByChance)}, []Seen{seen("c")}, []Standing{Fact}},
+		"very few values in one place":         {[]Verdict{short}, []Seen{seen("c"), with(seen("c"), func(s *Seen) { s.Converted = true })}, []Standing{Guess}},
+		"very few values in two places":        {[]Verdict{short}, []Seen{seen("c"), with(seen("c"), func(s *Seen) { s.Where = "the view sales" })}, []Standing{Fact}},
 		"named by nobody":                      {[]Verdict{guess(customers, Guess, ByChance)}, []Seen{seen("k")}, []Standing{Guess}},
 		"values missing":                       {[]Verdict{guess(customers, Guess, ByChance, SomeMissing)}, []Seen{seen("c")}, []Standing{Guess}},
 		"the rival is named":                   {[]Verdict{guess(customers, Guess, SeveralFit), guess(clients, Dropped, SeveralFit)}, []Seen{seen("k"), seen("k")}, []Standing{Dropped, Fact}},

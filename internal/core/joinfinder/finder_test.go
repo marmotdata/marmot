@@ -33,7 +33,7 @@ func (m *memory) add(name, key string, columns ...any) *Table {
 	for i := 0; i < len(columns); i += 2 {
 		n, typ, _ := strings.Cut(columns[i].(string), " ")
 		t.Columns = append(t.Columns, Column{Name: n, Type: typ})
-		for r, v := range columns[i+1].([]string) {
+		for r, v := range columns[i+1].([]string) { //nolint:gosec // columns come in pairs
 			if r == len(rows) {
 				rows = append(rows, nil)
 			}
