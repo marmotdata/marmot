@@ -203,6 +203,25 @@ test('no text takes long to read', () => {
 
 test('nothing when a host, a password or another secret could be read wrongly', () => {
 	for (const text of [
+		'Server=h.io;Database=x;User Id=me;Password=Blu3moon;',
+		'Host=h.io;Port=8443;Username=me;Password=Blu3moon;Database=d',
+		'"postgres://a:Blu3moon@pg" + region + ".h.io/db"',
+		'"postgres://a:Blu3moon@pg1" ".h.io/db"',
+		'url = "jdbc:mysql://h.io/db?user=a&password=Blu" + "3moon"',
+		'url = "jdbc:postgresql://h.io/db?user=a&password=Blu"3moon"',
+		'url = "jdbc:postgresql://h.io/db?user=a&password=Blu\\"3moon"',
+		'{"url":"jdbc:postgresql://h.io/db?password=Blu3moon\\u0026user=a"}',
+		'here: jdbc:mysql://h.io/db?user=a&password=Blu3moon!',
+		'PGHOST=h.io\n# PGPASSWORD=Falcon42z\nPGPASSWORD=Blu3moon',
+		'postgres://a:Blu3moon@h.io/db OPENAI_API_KEY: Falcon42z',
+		'postgres://a:Blu3moon@h.io/db Kennwort Falcon42z',
+		'mysql -h h.io -u a -port=3307 shop',
+		'mysql -h h.io -u a -pword Blu3moon',
+		'postgres://a:Blu%40moon%@h.io/db',
+		'postgres://a:Blu3moon\u200b@h.io/db',
+		'postgres://a:your_database_password@h.io/db',
+		'postgres://a:DATABASE_PASSWORD@h.io/db',
+		'postgres://a:Blu3moon@yourserver.database.windows.net/db',
 		'here sqlserver://db.corp.io;user=sa;password=P@ssw9rd;database=x',
 		'postgres://a:Blu3moon@pg-main corp.io/db',
 		'postgres://a:Blu3moon@pg-main\n\ncorp.io',
@@ -236,7 +255,18 @@ test('nothing when a host, a password or another secret could be read wrongly', 
 test("the sources' own examples", () => {
 	for (const [text, plugin, place] of [
 		['postgres://a:Blu3moon@h.io:26257/db', 'cockroachdb', 'h.io:26257'],
-		['Server=h.io;Database=x;User Id=me;Password=Blu3moon;', 'mssql', 'h.io'],
+		[
+			'Driver={ODBC Driver 18 for SQL Server};Server=tcp:x.database.windows.net,1433;Database=d;Uid=me;Pwd=Blu3moon;Encrypt=yes;',
+			'mssql',
+			'x.database.windows.net:1433'
+		],
+		[
+			'sqlserver://h.io:1433;database=d;user=me;password=Blu3moon;encrypt=true',
+			'mssql',
+			'h.io:1433'
+		],
+		['mariadb+mariadbconnector://me:Blu3moon@h.io:3306/d', 'mariadb', 'h.io:3306'],
+		['REDISCLI_AUTH=Blu3moon redis-cli -h h.io', 'redis', 'h.io'],
 		[
 			'jdbc:sqlserver://x.database.windows.net:1433;database=d;user=me@x;password=Blu3moon;encrypt=true;hostNameInCertificate=*.database.windows.net;loginTimeout=30;',
 			'mssql',

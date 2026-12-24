@@ -61,7 +61,7 @@ const SERVICES: [RegExp, string | null][] = [
 
 /** The driver that Python's addresses name behind the kind. */
 const DRIVER =
-	/\+(pyodbc|pymssql|psycopg2?|asyncpg|pg8000|pymysql|mysqldb|mysqlconnector|aiomysql)$/;
+	/\+(pyodbc|pymssql|psycopg2?|asyncpg|pg8000|pymysql|mysqldb|mysqlconnector|aiomysql|mariadbconnector)$/;
 const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
 const HOST = new RegExp(`^${LABEL}(?:\\.${LABEL}){0,10}$`, 'i');
 const NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_$.-]{0,127}$/u;
@@ -86,28 +86,35 @@ function portOf(text: string | undefined): number | undefined | null {
 	return /^\d{1,5}$/.test(text) && port > 0 && port < 65536 ? port : null;
 }
 
-function decoded(text: string): string {
+/** A text without its escapes, or null when only some of its percent signs are part of one. */
+function decoded(text: string): string | null {
 	try {
 		return decodeURIComponent(text);
 	} catch {
-		return text;
+		return /%[0-9a-f]{2}/i.test(text) ? null : text;
 	}
 }
 
 /** Whether a password only marks where one goes, or is one that pages of documentation use. */
 const isExample = (password: string) =>
-	/^\$[A-Z_]+$/.test(password) ||
-	/^[<[{(].*[>\]})]$|\$\{|^\$[a-z_]*(pass|pwd|_pw|secret|token)[a-z_]*$|^%[a-z_]*%?[a-z]?$|^[*•.…x_-]+$|^(null|none|undefined|redacted|hidden|masked|removed|todo|foo|bar)$/i.test(
+	/^\$?[A-Z_]*(PASSWORD|PASS|PWD|SECRET)[A-Z_]*$|^\$[A-Z_]+$/.test(password) ||
+	/^[<[{(].*[>\]})]$|\$\{|^\$[a-z_]*(pass|pwd|_pw|secret|token)[a-z_]*$|^%[a-z_]*%?[a-z]?$|^[*•.…x_-]+$|^process\.env\.|^(your|enter|insert|replace)([_ -]|strong|pass)|[_-]here$|^(null|none|undefined|redacted|hidden|masked|removed|todo|foo|bar)$/i.test(
 		password
 	) ||
-	/^((my|your|the|a|db|some|user|super|new|strong|mysql|postgres|redis|root|admin)[ _-]?){0,3}(secret[ _-]?)?(password|passwd|pass|pwd|pw|secret|changeme|change[ _-]me|example)([ _-]?(here|123|1234|1))?$/i.test(
+	/^((my|your|the|a|db|some|user|super|new|strong|mysql|postgres|redis|root|admin)[ _-]?){0,3}(secret[ _-]?)?(passw[o0]rd|passwd|pass|pwd|pw|secret|changeme|change[ _-]me|example)([ _-]?(here|123|1234|1))?$/i.test(
 		password
 	);
 
 /** Whether a host only marks where one goes. */
 const isExampleHost = (host: string) =>
-	/^(my|your|the|db|some)?[ _-]?(host|hostname|server|servername|endpoint|address)$|^your[_-]|(^|\.)example\.(com|org|net)$/i.test(
+	/^((my|your|the|db|some)?[ _-]?(host|hostname|server|servername|endpoint|address)|(host|server)_name)$|^your|(^|\.)x{3,}(\.|$)|(^|\.)example(\.(com|org|net))?$/i.test(
 		host
+	);
+
+/** Whether words beside a connection hold nothing that may be another setting or secret, or the rest of a password. They stay in the conversation. */
+const isProse = (words: string) =>
+	!/:\/\/|[@=+\\"'`]|\p{N}|pass|pwd|\bpw\b|secret|token|key|auth|cred|\bpin\b/iu.test(
+		words.replace(/\b([a-z]+n|let|it|that|don)['’][a-z]{1,2}\b/gi, '')
 	);
 
 function readAddress(text: string): Pasted | null {
@@ -116,14 +123,22 @@ function readAddress(text: string): Pasted | null {
 	if (!from || !plugin) return null;
 	const before = text.slice(0, from.index);
 	const after = text.slice(from.index + from[0].length);
-	if (!/(^|[\s"'`=(:])$/.test(before)) return null;
+	if (!/(^|[\s"'`=(:])$/.test(before) || from[0].includes('\\')) return null;
 	const quote = /["'`]$/.exec(before)?.[0];
-	if (quote ? after[0] !== quote : !/^(\s+\p{L}|$)/u.test(after)) return null;
-	// What stands around it stays in the conversation, so it may hold no other setting or secret, nor the rest of a password
-	const around = before.replace(/[\w.]{1,60}[ \t]?[=:][ \t]?(\w{1,60}\()?["'`]?$/, '') + after;
-	if (/:\/\/|[@=]|pass|pwd|secret|token|\bkey|credential/i.test(around)) return null;
+	if (
+		quote
+			? !/^["'`]([\s,;.!?)]|$)/.test(after) || after[0] !== quote
+			: !/^(\s+\p{L}|$)/u.test(after)
+	)
+		return null;
+	const naming = /[\w.]{1,60}[ \t]?[=:][ \t]?(\w{1,60}\()?["'`]?$/;
+	if (
+		!isProse(before.replace(naming, '').replace(/["'`]$/, '')) ||
+		!isProse(quote ? after.slice(1) : after)
+	)
+		return null;
 
-	const address = quote ? from[0] : from[0].replace(/[.,)]$/, '');
+	const address = quote ? from[0] : from[0].replace(/[.,;!?)]$/, '');
 	const parts =
 		/^(?:jdbc:)?([a-z0-9+]+):\/\/(?:([^:@/?#;]*):([^@/?#;]*)@)?([^@/?#;]+)(?:\/([^@/?#;]*))?(?:\?([^@?#;]*))?$/i.exec(
 			address
@@ -165,14 +180,17 @@ function readAddress(text: string): Pasted | null {
 	const several = hosts.length > 1 || scheme === 'mongodb+srv';
 	if (several && (plugin !== 'mongodb' || inQuery)) return null;
 	const database = decoded(path || (params.get('database') ?? ''));
+	const who = decoded(user ?? '');
+	const password = decoded(secret);
+	if (database === null || who === null || password === null) return null;
 	if (database && !NAME.test(database)) return null;
 
 	return paste(
 		{
 			plugin,
 			scheme,
-			user: decoded(user ?? '') || undefined,
-			password: decoded(secret),
+			user: who || undefined,
+			password,
 			database: database || undefined,
 			tls: params.get('encrypt') ?? TLS.map((key) => params.get(key)).find(Boolean),
 			authSource: params.get('authsource'),
@@ -251,6 +269,7 @@ const CLIENTS = new Map<string, Client>([
 		'redis-cli',
 		{
 			plugin: 'redis',
+			variable: 'REDISCLI_AUTH',
 			flags: {
 				'-h': 'host',
 				'-p': 'port',
@@ -307,7 +326,7 @@ function readCommand(line: string): Pasted | null {
 		// The MySQL client takes a password only from the same word, and a word like -password is seldom meant as one
 		const secret =
 			client.variable === MYSQL.variable
-				? /^(?:--password=|-p(?!ass|wd))(.{4,})$/.exec(word)?.[1]
+				? /^(?:--password=|-p(?!ass|wd|ort|word|rotocol))(.{4,})$/.exec(word)?.[1]
 				: undefined;
 		if (secret) {
 			if (!take('password', secret)) return null;
@@ -363,7 +382,11 @@ function readEnv(text: string): Pasted | null {
 	let prefix: string | undefined;
 	let kind: string | undefined;
 	for (const line of text.split(/\r?\n/)) {
-		if (!line.trim() || line.startsWith('#')) continue;
+		if (!line.trim()) continue;
+		if (line.startsWith('#')) {
+			if (!isProse(line)) return null;
+			continue;
+		}
 		const [, name, double, single, plain] =
 			/^(?:export )?([A-Z][A-Z_]*)(?:=|: )(?:"([^"\\$]*)"|'([^']*)'|([^\s"'`#\\]+))[ \t]*$/.exec(
 				line
@@ -431,48 +454,51 @@ const ADO = new Map<string, Part | undefined>([
 ]);
 
 /** Whose driver writes these names. The names two of them share say nothing. */
-function driverOf(names: Set<string>): string | null {
+function driverOf(names: Set<string>, port?: string): string | null {
 	const has = (...any: string[]) => any.some((name) => names.has(name));
-	const microsoft = has(
-		'initial catalog',
-		'databasename',
-		'encrypt',
-		'trustservercertificate',
-		'multipleactiveresultsets'
-	);
-	const npgsql = has('host') && has('username');
-	const mysql = has('server') && has('port') && has('uid') && has('pwd');
-	if (microsoft) return has('host', 'port', 'username', 'ssl mode', 'sslmode') ? null : 'mssql';
-	if (npgsql) return has('server', 'data source', 'uid', 'pwd') ? null : 'postgresql';
-	if (mysql) return 'mysql';
-	const plain = has('server') && has('database') && has('user id') && has('password');
-	return plain && !has('port', 'host', 'ssl mode', 'sslmode') ? 'mssql' : null;
+	if (
+		has(
+			'initial catalog',
+			'databasename',
+			'encrypt',
+			'trustservercertificate',
+			'multipleactiveresultsets'
+		)
+	)
+		return has('host', 'port', 'username', 'ssl mode', 'sslmode') ? null : 'mssql';
+	if (has('host') && has('username'))
+		return has('server', 'data source', 'uid', 'pwd') || (port ?? '5432') !== '5432'
+			? null
+			: 'postgresql';
+	return has('server') && has('port') && has('uid') && has('pwd') ? 'mysql' : null;
 }
 
 /** Reads Server=…;User ID=…;Password=… */
 function readADO(line: string, text = line, java = false): Pasted | null {
 	const given: Parts = {};
 	const names = new Set<string>();
-	for (const pair of line.replace(/;$/, '').split(';')) {
+	const own = line.replace(/^Driver=\{ODBC Driver \d+ for SQL Server\};/i, '');
+	if (own !== line) java = true;
+	for (const pair of own.replace(/;$/, '').split(';')) {
 		const [, name, value] = /^ ?([A-Za-z][A-Za-z ]*)=([^"'{}\r\n]+)$/.exec(pair) ?? [];
 		const key = name?.toLowerCase() ?? '';
 		if (!ADO.has(key) || names.has(key)) return null;
 		names.add(key);
 		const part = ADO.get(key);
 		// A value with a blank may hold the words after it
-		if (/\s/.test(value) && key !== 'application name') return null;
+		if (key === 'application name' ? !isProse(value) : /\s/.test(value)) return null;
 		if (!part) continue;
 		if (given[part] !== undefined) return null;
 		given[part] = value;
 	}
-	const plugin = java ? 'mssql' : driverOf(names);
+	const plugin = java ? 'mssql' : driverOf(names, given.port);
 	return plugin ? settle(plugin, given, text) : null;
 }
 
 /** Reads the address of Go's MySQL driver, user:password@tcp(host:port)/database. */
 function readGo(line: string): Pasted | null {
 	const [, user, password, host, port, database] =
-		/^([^\s:@/]+):([^\s@/]+)@tcp\(([^\s:()]+)(?::(\d+))?\)\/([\w-]*)(?:\?[\w=&%]*)?$/.exec(line) ??
+		/^([^\s:@/]+):([^\s@/]+)@tcp\(([^\s:()]+)(?::(\d+))?\)\/([\w-]*)(?:\?[\w=&%-]*)?$/.exec(line) ??
 		[];
 	return password
 		? settle('mysql', { user, password, host, port, database: database || undefined }, line)
@@ -525,7 +551,7 @@ function paste(
 	}
 	for (const { host, port } of hosts)
 		if (port === null || !HOST.test(host) || isExampleHost(host)) return null;
-	if (isExample(password) || /\p{Cc}/u.test(password) || (user && !USER.test(user))) return null;
+	if (isExample(password) || /\p{C}/u.test(password) || (user && !USER.test(user))) return null;
 	const [before, after, ...more] = text.split(written);
 	// A password that also stands elsewhere, such as in the user's name, cannot be taken out for certain
 	if (after === undefined || more.length || (before + after).includes(password)) return null;
@@ -608,7 +634,7 @@ export function parse(pasted: string): Pasted | null {
 	if (pasted.length > MAX_LENGTH) return null;
 	const text = pasted.trim();
 	// SQL Server's driver for Java has its address first and then the same settings as elsewhere
-	const java = /^jdbc:sqlserver:\/\/([^;:,/?@\s]+)(?::(\d+))?;([^\r\n]*)$/i.exec(text);
+	const java = /^(?:jdbc:)?sqlserver:\/\/([^;:,/?@\s]+)(?::(\d+))?;([^\r\n]*)$/i.exec(text);
 	if (java)
 		return readADO(`Data Source=${java[1]}${java[2] ? `,${java[2]}` : ''};${java[3]}`, text, true);
 	if (text.includes('://')) return readAddress(text);
@@ -624,11 +650,6 @@ export function parse(pasted: string): Pasted | null {
 			readGo(body) ??
 			readAzureRedis(body) ??
 			readADO(body));
-	if (
-		!read ||
-		/pass|pwd|secret|token|\bkey|credential/i.test(lead) ||
-		lead.includes(String(read.config.password))
-	)
-		return null;
+	if (!read || !isProse(lead) || lead.includes(String(read.config.password))) return null;
 	return { ...read, text: lead + (conninfo ? `psql "${read.text}"` : read.text) };
 }
