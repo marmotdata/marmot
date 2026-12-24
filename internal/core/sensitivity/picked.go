@@ -20,8 +20,9 @@ func PickedBy(statement string, assets []Asset) string {
 		}
 		return ""
 	}
-	picks, joins := pickers(toks)
-	byDays := onlyDays(picks.paths, toks, written, assets)
+	r := nameFinder{toks: toks, assets: assets}
+	picks, joins := r.pickers()
+	byDays := r.onlyDays(picks.paths, written)
 	for _, a := range assets {
 		if on := pickedOf(a, picks.names, picks.columns && !byDays); on != "" {
 			return on
@@ -76,22 +77,30 @@ var (
 	nowNames = []string{"current_date", "current_timestamp", "localtimestamp", "sysdate", "systimestamp", "today"}
 	// dayFunctions are the functions that turn days into days or parts of the calendar, or count what fits.
 	dayFunctions = strings.Fields("count sum avg min max coalesce round cast now getdate getutcdate curdate today current_date current_timestamp date timestamp date_trunc datetrunc timestamp_trunc datetime_trunc last_day date_add date_sub timestamp_add timestamp_sub dateadd date_diff datediff extract date_part datepart year quarter month week day")
+	// bareNumber is one in a string, which an interval reads as seconds unless a unit follows.
+	bareNumber = regexp.MustCompile(`^\d+$`)
+	units      = strings.Fields("day week month quarter year")
+	// unitFunctions take a unit as their first or last argument.
+	unitFunctions = strings.Fields("date_trunc datetrunc timestamp_trunc datetime_trunc last_day dateadd date_add date_sub date_diff datediff timestamp_diff timestampadd timestampdiff timestamp_add timestamp_sub date_part datepart datename")
+	// sorting are the words of ORDER BY and FETCH that no clause begins with.
+	sorting = strings.Fields("asc desc nulls first last next row rows only")
 	// hours are the units shorter than a day.
 	hours = strings.Fields("hour minute second time")
 )
 
-// onlyDays reports whether a statement picks its rows by whole days of one column and by nothing else. It knows what such a statement is made of, so that whatever could tell one moment, or one person's set of dates, from another is refused for not being known: other functions and units, longer numbers, fractions, joined strings and a query within the query.
-func onlyDays(paths [][]string, toks []token, written []string, assets []Asset) bool {
-	selects := 0
+// onlyDays reports whether a statement picks its rows by whole days of one column and looks at nothing else. It knows what such a statement is made of, so that whatever could tell one moment, or one person's set of dates, from another is refused for not being known: other functions and units, longer numbers, fractions, joined strings and a query within the query.
+func (r nameFinder) onlyDays(paths [][]string, written []string) bool {
+	toks, assets, selects := r.toks, r.assets, 0
 	for i, t := range toks {
 		called := i+1 < len(toks) && toks[i+1].kind == symbolToken && toks[i+1].text == "("
 		switch t.kind {
 		case stringToken:
-			if !dayText.MatchString(strings.Trim(written[i], "'")) {
+			text := strings.Trim(written[i], "'")
+			if !dayText.MatchString(text) || bareNumber.MatchString(text) && !r.word(i+1, units...) && !r.compared(i) {
 				return false
 			}
 		case numberToken:
-			if len(t.text) > 4 || strings.Contains(t.text, ".") {
+			if len(t.text) > 4 || strings.Contains(t.text, ".") || !r.countsDays(i) {
 				return false
 			}
 		case symbolToken:
@@ -135,7 +144,190 @@ func onlyDays(paths [][]string, toks []token, written []string, assets []Asset) 
 		}
 		of = name
 	}
-	return of != ""
+	return of != "" && r.namesOnly(of)
+}
+
+// namesOnly reports whether a statement that reads one table and joins none names no column of it but of. On a day that one row has, a count of the rows with a diagnosis says whether that person has one, and so does count(diagnosis) or how many different ones there are, which is 0 or 1.
+func (r nameFinder) namesOnly(of string) bool {
+	from, depth := -1, 0
+	for i := range r.toks {
+		switch {
+		case r.word(i, "("):
+			depth++
+		case r.word(i, ")"):
+			depth--
+		case depth == 0 && r.word(i, "from"):
+			if from >= 0 {
+				return false
+			}
+			from = i
+		}
+	}
+	end := r.path(from + 1)
+	if from < 0 || end == from+1 {
+		return false
+	}
+	table := []string{}
+	for j := from + 1; j < end; j += 2 {
+		table = append(table, r.toks[j].text)
+	}
+	if r.word(end, "as") {
+		end++
+	}
+	if r.isName(end) {
+		table = append(table, r.toks[end].text)
+		end++
+	}
+	if end < len(r.toks) && !r.word(end, "where", "group", "having", "order", "limit", "offset", "fetch", ";") {
+		return false
+	}
+	var given []string
+	for i := 0; i < len(r.toks); {
+		if i == from {
+			i = end
+			continue
+		}
+		if !r.isName(i) {
+			i++
+			continue
+		}
+		next := r.path(i)
+		last, before := r.toks[next-1].text, []string{}
+		for j := i; j < next-1; j += 2 {
+			before = append(before, r.toks[j].text)
+		}
+		switch {
+		case r.word(i-1, "::"):
+			// A type
+		case r.word(i-1, "as", ")", "end"):
+			given = append(given, last)
+		case strings.EqualFold(last, of) && !slices.ContainsFunc(before, func(n string) bool { return !slices.Contains(table, n) }):
+		case len(before) == 0 && !r.isColumn(last) && (slices.Contains(given, last) || slices.Contains(nowNames, last) || slices.Contains(sorting, last)):
+		default:
+			return false
+		}
+		i = next
+	}
+	return true
+}
+
+// compared reports whether the token at i is on its own one side of a comparison, so that nothing is added to it.
+func (r nameFinder) compared(i int) bool {
+	return r.word(i-1, "=", "<", ">", "<=", ">=", "<>", "!=") && !r.word(i+1, "+", "-", "*", "::")
+}
+
+// countsDays reports whether the number at i, when it is added or taken away, is so from a day, where it stands for days. From a moment it can be seconds.
+func (r nameFinder) countsDays(i int) bool {
+	if r.word(i+1, "+", "-", "*") {
+		return false
+	}
+	if !r.word(i-1, "+", "-") {
+		return !r.word(i-1, "*")
+	}
+	if r.word(i-2, "(", ",", "=", "<", ">", "<=", ">=", "<>", "!=", "interval") {
+		return true
+	}
+	if r.word(i-2, ")") && r.word(i-3, "(") {
+		return r.word(i-4, "current_date", "curdate", "today")
+	}
+	return r.word(i-2, "current_date", "sysdate") || r.at(i-2).kind == stringToken && r.word(i-3, "date")
+}
+
+// nameFinder finds the names in a statement.
+type nameFinder struct {
+	toks   []token
+	assets []Asset
+}
+
+func (r nameFinder) at(i int) token {
+	if i < 0 || i >= len(r.toks) {
+		return token{}
+	}
+	return r.toks[i]
+}
+
+func (r nameFinder) word(i int, texts ...string) bool {
+	t := r.at(i)
+	return (t.kind == wordToken || t.kind == symbolToken) && slices.Contains(texts, t.text)
+}
+
+func (r nameFinder) isName(i int) bool {
+	t := r.at(i)
+	if t.text == "" {
+		return false
+	}
+	if t.kind != wordToken {
+		return t.kind == quotedToken
+	}
+	return !r.word(i+1, "(") && !slices.Contains(clauseWords, t.text) && (!slices.Contains(expressionWords, t.text) || r.namesColumn(i))
+}
+
+// path is where the name that starts at i ends, such as p.receiver, or i when none does.
+func (r nameFinder) path(i int) int {
+	if !r.isName(i) {
+		return i
+	}
+	for i++; r.word(i, ".") && i+1 < len(r.toks); {
+		i += 2
+	}
+	return i
+}
+
+// isColumn reports whether one of the tables has a column of that name.
+func (r nameFinder) isColumn(name string) bool {
+	return slices.ContainsFunc(r.assets, func(a Asset) bool {
+		return slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool { return isNamed(name, c) })
+	})
+}
+
+// namesColumn reports whether a word that means something to SQL, but only where it belongs, stands at i as a name: year does in year = 1980, and neither in extract(year from at) nor in interval '1' year.
+func (r nameFinder) namesColumn(i int) bool {
+	before, after := r.at(i-1), r.at(i+1)
+	if r.word(i-1, ".") {
+		return true
+	}
+	switch text := r.toks[i].text; text {
+	case "zone":
+		return !r.word(i-1, "time")
+	case "at":
+		return !r.word(i+1, "time", "local")
+	case "time":
+		return after.kind != stringToken && !r.word(i+1, "zone") && !r.word(i-1, "::", "as")
+	case "date", "timestamp":
+		return after.kind != stringToken && after.kind != quotedToken && !r.word(i+1, "with", "without") && !r.word(i-1, "::", "as")
+	case "interval":
+		return after.kind != stringToken && after.kind != numberToken && !r.word(i+1, "-") && !r.word(i-1, "::", "as")
+	default:
+		if !slices.Contains(units, text) && !slices.Contains(hours, text) {
+			return false
+		}
+		// After a number it says of what, and behind a bracket or as it is what an expression is called
+		if before.kind == numberToken || before.kind == stringToken || r.word(i-1, ")", "as") || r.word(i-1, "(") && r.word(i+1, "from") {
+			return false
+		}
+		return !r.unitOf(i) || r.isColumn(text)
+	}
+}
+
+// unitOf reports whether the word at i is the first or the last argument of a function that takes a unit there.
+func (r nameFinder) unitOf(i int) bool {
+	if r.word(i-1, "(") && r.word(i+1, ",") {
+		return r.word(i-2, unitFunctions...)
+	}
+	if !r.word(i-1, ",") || !r.word(i+1, ")") {
+		return false
+	}
+	for j, depth := i-1, 0; j > 0; j-- {
+		switch {
+		case r.word(j, ")"):
+			depth++
+		case r.word(j, "(") && depth == 0:
+			return r.word(j-1, unitFunctions...)
+		case r.word(j, "("):
+			depth--
+		}
+	}
+	return false
 }
 
 // picking is what a statement picks its rows by.
@@ -151,31 +343,9 @@ type picking struct {
 }
 
 // pickers finds what a statement picks its rows by, and the names of the columns it only joins tables on. A column that is only counted or looked at for being there picks nobody.
-func pickers(toks []token) (picks picking, joins []string) {
-	at := func(i int) token {
-		if i < 0 || i >= len(toks) {
-			return token{}
-		}
-		return toks[i]
-	}
-	word := func(i int, texts ...string) bool {
-		t := at(i)
-		return (t.kind == wordToken || t.kind == symbolToken) && slices.Contains(texts, t.text)
-	}
-	isName := func(i int) bool {
-		t := at(i)
-		return t.kind == quotedToken || t.kind == wordToken && !slices.Contains(clauseWords, t.text) && !slices.Contains(expressionWords, t.text) && !word(i+1, "(")
-	}
-	// path is where the name that starts at i ends, such as p.receiver
-	path := func(i int) int {
-		if !isName(i) {
-			return i
-		}
-		for i++; word(i, ".") && i+1 < len(toks); {
-			i += 2
-		}
-		return i
-	}
+func (r nameFinder) pickers() (picks picking, joins []string) {
+	toks := r.toks
+	word, isName, path := r.word, r.isName, r.path
 	const (
 		elsewhere = iota
 		conditions

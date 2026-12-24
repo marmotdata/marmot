@@ -76,6 +76,28 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 		{"SELECT count(*) FROM parcels WHERE sent_on = (SELECT max(sent_on) FROM parcels)", tagged, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE left_on >= '2026-12-01'", tagged, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE sent_on::text LIKE '2026%' AND parcels::text LIKE '%Ana%'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels p WHERE p.sent_on >= '2026-12-01' AND p.sent_on IS NOT NULL ORDER BY 1 DESC", tagged, ""},
+		{"SELECT count(*) AS n, count(sent_on) FROM parcels AS p WHERE sent_on >= '2026-12-01' HAVING count(*) > 10 ORDER BY n DESC LIMIT 1", tagged, ""},
+		{"SELECT count(*) AS town FROM parcels WHERE sent_on >= '2026-12-01'", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= CURRENT_DATE - 30", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= CURRENT_DATE - INTERVAL '1' MONTH", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE date_part('year', sent_on) = '2026'", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE sent_on < timestamp '2026-12-01' AT TIME ZONE 'UTC'", tagged, "parcels"},
+		{"SELECT count(DISTINCT receiver) FROM parcels WHERE sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(town) FROM parcels WHERE sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*), count(CASE WHEN vip IS NULL THEN 1 END) FROM parcels WHERE sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= '2026-12-01' AND unknown IS NULL", tagged, "parcels"},
+		{"SELECT count(p) FROM parcels p WHERE sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels p, insulin i WHERE p.sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels STRAIGHT_JOIN insulin WHERE sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels CROSS JOIN insulin WHERE sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels p WHERE insulin.sent_on >= '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on >= '2026-12-01' ORDER BY max(town)", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = timestamp '2026-12-01' + '4951'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = timestamp '2026-12-01' + '4951'::interval", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = timestamp '2026-12-01' + 4951", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on = 4951 + timestamp '2026-12-01'", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE sent_on - 4951 = '2026-12-01'", tagged, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE hired_on = '2020-05-01' AND sent_on = '2026-12-01'", hired, "parcels"},
 		{"SELECT count(*) FROM parcels WHERE born_on = '1980-02-03'", born, "parcels"},
 		{"SELECT count(*) FROM parcels p WHERE p::text LIKE '%Ana Ruiz%'", parcels, "parcels.receiver"},
@@ -105,6 +127,30 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 		{"SELECT count(*) FROM customers WHERE country = 'ES'", customers, ""},
 	} {
 		assert.Equal(t, c.want, PickedBy(c.statement, []Asset{c.asset}), c.statement)
+	}
+}
+
+// A column can be called what SQL calls a unit or a type, and still picks rows.
+func TestAColumnNamedLikeAWordOfSQLPicks(t *testing.T) {
+	visits := Asset{Name: "visits", Tags: []string{"pii"}, Columns: []Column{{Name: "seen", Type: "date"}}}
+	for _, name := range []string{"zone", "at", "date", "time", "timestamp", "interval", "year", "quarter", "month", "week", "day", "hour", "minute", "second"} {
+		own := visits
+		own.Columns = append(slices.Clone(own.Columns), Column{Name: name, Type: "text", Labels: []string{"pii"}})
+		plain := own
+		plain.Tags = nil
+		for _, s := range []string{"SELECT count(*) FROM visits WHERE " + name + " = 'x'", "SELECT count(*) FROM visits v WHERE seen >= '2026-12-01' AND v." + name + " > 3"} {
+			assert.Equal(t, "visits", PickedBy(s, []Asset{own}), s)
+			assert.Equal(t, "visits."+name, PickedBy(s, []Asset{plain}), s)
+		}
+	}
+	for _, s := range []string{
+		"SELECT count(*) FROM visits WHERE extract(year FROM seen) = 2026",
+		"SELECT count(*) FROM visits WHERE seen >= DATE_TRUNC(CURRENT_DATE(), MONTH)",
+		"SELECT count(*) FROM visits WHERE seen >= DATEADD(day, -7, CURRENT_DATE)",
+		"SELECT count(*) FROM visits WHERE seen >= CURRENT_DATE - INTERVAL 7 DAY",
+		"SELECT count(*) AS day FROM visits WHERE CAST(seen AS date) = date '2026-12-01'",
+	} {
+		assert.Empty(t, PickedBy(s, []Asset{visits}), s)
 	}
 }
 
