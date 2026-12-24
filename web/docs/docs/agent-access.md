@@ -37,7 +37,9 @@ An agent can't edit the catalog, change its own instructions or create other age
 
 ### Changes that run without asking
 
-By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). It asks all the same when the agent used another tool in that run or read data that looks sensitive, and the card says why.
+By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). When the agent used another tool in that run or read data that looks sensitive, it asks again unless the change is exactly the one that was approved, with the same values, and the approval wasn't used in the last 30 minutes. Restarting the same container is the same change. Scaling to another number isn't.
+
+An agent that was told text from outside Marmot, such as the message in an event, always asks. The card says why. See [when an agent read something first](approve-changes.md#when-an-agent-read-something-first).
 
 Whoever runs Marmot can also let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
 
