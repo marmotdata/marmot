@@ -2,6 +2,7 @@ package oracle
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,4 +147,13 @@ func TestConfigHashIsStableAndDistinguishesConfigs(t *testing.T) {
 
 	assert.Equal(t, configHash(a), configHash(a))
 	assert.NotEqual(t, configHash(a), configHash(b))
+}
+
+func TestIsReadStatementHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool { return !isReadStatement(statement) }
+	refusesEveryVariation(t, syntax, refused, "select # from t for update", "select q'[']' , nq'!'!' , \"x'y\" from t for update of a", "with function f return number is begin return # ; end ; select f from dual", "with procedure p is begin null", "select # from t ; delete from t", "begin p ( # ) ; end", "delete from t", "lock table t in share mode", "alter session set a = #")
+	refusesNothingEveryday(t, func(s string) bool { return refused(strings.TrimRight(s, "; \n")) }, "SELECT q'[it's; for update]', Nq'!it's!' FROM orders", "SELECT q.name, 'a\\' FROM quotes q", "SELECT \"UPDATE\", last_update FROM orders WHERE a = :id", "SELECT /*+ PARALLEL(o 4) */ * FROM orders o FETCH FIRST 5 ROWS ONLY", "SELECT 1.5E3, 2.5d FROM dual")
+	for _, s := range []string{"SELECT 1 -- a\r' \nFROM orders FOR UPDATE -- '", "SELECT id FROM orders WHERE id = 1.5FOR UPDATE", "SELECT id FROM orders FOR\vUPDATE", "SELECT id FROM orders FOR\u00a0UPDATE", "SELECT 1q'[']' FROM orders WHERE a = ']'"} {
+		assert.True(t, refused(s), s)
+	}
 }
