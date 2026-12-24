@@ -83,7 +83,8 @@ func maskTSQL(statement string) (string, bool) {
 	for i := 0; i < len(statement); {
 		switch {
 		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
+			// A carriage return ends the comment too
+			end := strings.IndexAny(statement[i:], "\r\n")
 			if end < 0 {
 				return out.String(), true
 			}

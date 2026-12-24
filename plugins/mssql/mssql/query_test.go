@@ -130,3 +130,8 @@ func TestQueryDatabaseFallsBack(t *testing.T) {
 	assert.Equal(t, "d", (&Config{Database: "d"}).queryDatabase())
 	assert.Equal(t, "master", (&Config{}).queryDatabase())
 }
+
+func TestCheckReadStatementEndsACommentAtACarriageReturn(t *testing.T) {
+	assert.Error(t, checkReadStatement("SELECT 1 --x\rDROP TABLE t"))
+	assert.NoError(t, checkReadStatement("SELECT 1 -- drop it\r\nFROM t"))
+}
