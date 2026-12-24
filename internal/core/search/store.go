@@ -160,22 +160,12 @@ func classifyQuery(q string) queryType {
 	return queryTypeFuzzy
 }
 
-// buildOptimizedSearchQuery routes to the appropriate query builder based on query type
+// buildOptimizedSearchQuery lists what a search without text covers, or what its text matches.
 func (r *PostgresRepository) buildOptimizedSearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
-	qType := classifyQuery(searchQuery)
-
-	switch qType {
-	case queryTypeEmpty:
+	if classifyQuery(searchQuery) == queryTypeEmpty {
 		return r.buildListingQuery(filter, parsedQuery)
-	case queryTypePrefix:
-		return r.buildPrefixSearchQuery(searchQuery, filter, parsedQuery)
-	case queryTypeFuzzy:
-		return r.buildFuzzySearchQuery(searchQuery, filter, parsedQuery)
-	case queryTypeFullText:
-		return r.buildFullTextSearchQuery(searchQuery, filter, parsedQuery)
-	default:
-		return r.buildFullTextSearchQuery(searchQuery, filter, parsedQuery)
 	}
+	return r.buildTextSearchQuery(searchQuery, filter, parsedQuery)
 }
 
 // buildListingQuery handles empty queries with filters and sorts by recency.
@@ -280,145 +270,102 @@ func (r *PostgresRepository) canUseIndexedSort(parsedQuery *query.Query, filter 
 	return false
 }
 
-// buildPrefixSearchQuery handles short queries with exact/prefix matching.
-func (r *PostgresRepository) buildPrefixSearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
-	var params []interface{}
-	paramCount := 0
+// nearName is how much like the word a name must be to go before every match in the text. Below it a name shares only part of the word, as pages does with wages.
+const nearName = 0.75
 
-	// Add search query parameter
-	match, arg := textMatch(searchQuery)
-	paramCount++
-	queryParam := paramCount
-	params = append(params, arg)
-
-	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, paramCount)
-
-	whereSQL := ""
-	if len(whereClauses) > 0 {
-		whereSQL = "AND " + strings.Join(whereClauses, " AND ")
-	}
-
-	paramCount++
-	limitParam := paramCount
-	paramCount++
-	offsetParam := paramCount
-	params = append(params, filter.Limit, filter.Offset)
-
-	// Rank: exact match = 1000, prefix match = 500
-	sqlQuery := fmt.Sprintf(`
-		SELECT
-			type, entity_id, name, description, url_path,
-			CASE
-				WHEN lower(name) = $%d THEN 1000.0
-				ELSE 500.0
-			END::real as rank,
-			updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
-		FROM search_index%s
-		WHERE %s
-		%s
-		ORDER BY %s
-		LIMIT $%d OFFSET $%d
-	`, queryParam, popularJoin(filter.Sort), match, whereSQL, orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
-
-	return sqlQuery, params
+// textArm is one way a row can match a search's text.
+type textArm struct {
+	where string
+	// rank orders what matched, where a row of an earlier arm goes before those of a later one.
+	rank string
+	// below is the rank that every row of the arm stays under, or 0 when all its rows are looked at. The others look at a window of rows before ranking, as a common word can match most of a catalog.
+	below int
 }
 
-// buildFuzzySearchQuery handles single-word queries with trigram similarity.
-func (r *PostgresRepository) buildFuzzySearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
-	var params []interface{}
-	paramCount := 0
-
-	// Add search query parameter
-	match, arg := textMatch(searchQuery)
-	paramCount++
-	queryParam := paramCount
-	params = append(params, arg)
-
-	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, paramCount)
-
-	whereSQL := ""
-	if len(whereClauses) > 0 {
-		whereSQL = "AND " + strings.Join(whereClauses, " AND ")
-	}
-
-	paramCount++
-	limitParam := paramCount
-	paramCount++
-	offsetParam := paramCount
-	params = append(params, filter.Limit, filter.Offset)
-
-	sqlQuery := fmt.Sprintf(`
-		SELECT type, entity_id, name, description, url_path,
-		       (word_similarity($%d, name) * 100.0)::real as rank,
-		       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
-		FROM search_index%s
-		WHERE %s
-		%s
-		ORDER BY %s
-		LIMIT $%d OFFSET $%d
-	`, queryParam, popularJoin(filter.Sort), match, whereSQL, orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
-
-	return sqlQuery, params
-}
-
-// buildFullTextSearchQuery handles multi-word and complex queries.
-func (r *PostgresRepository) buildFullTextSearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
-	var params []interface{}
-	paramCount := 0
-
-	match, tsArg := textMatch(searchQuery)
-	tsFunc, _ := fullTextQuery(searchQuery)
-	paramCount++
-	queryParam := paramCount
-	params = append(params, tsArg)
-
-	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, paramCount)
-
-	whereSQL := ""
-	if len(whereClauses) > 0 {
-		whereSQL = "AND " + strings.Join(whereClauses, " AND ")
-	}
-
-	paramCount++
-	limitParam := paramCount
-	paramCount++
-	offsetParam := paramCount
-	params = append(params, filter.Limit, filter.Offset)
-
-	// Full-text search with candidate limiting to avoid expensive scans on large result sets
-	// The CTE grabs first 1000 index matches (fast), then we rank within that set
-	// This trades "most recent" for speed - acceptable for high-cardinality matches
-	sqlQuery := fmt.Sprintf(`
-		WITH candidates AS (
-			SELECT entity_id, type, name, description, url_path, search_text,
-			       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
-			FROM search_index
-			WHERE %s
-			%s
-			LIMIT %d
-		)
-		SELECT
-			type, entity_id, name, description, url_path,
-			ts_rank_cd(search_text, %s('english', $%d), 32)::real as rank,
-			updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
-		FROM candidates%s
-		ORDER BY %s
-		LIMIT $%d OFFSET $%d
-	`, match, whereSQL, structuredResultWindow, tsFunc, queryParam, popularJoin(filter.Sort), orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam)
-
-	return sqlQuery, params
-}
-
-// textMatch is the condition a row meets to match a search's text, with the text as its $1, and what to pass for it. The list of results and its counts both use it, so they never disagree about what matched.
-func textMatch(searchQuery string) (condition string, arg any) {
+// textArms are the ways a row can match a search's text, best first, and the parameters they use. No row is in two of them. The list of results and its counts both use them, so they never disagree about what matched.
+func textArms(searchQuery string) ([]textArm, []any) {
+	const likeness = "word_similarity($1, name)"
+	var name, nameRank, tsquery string
+	var params []any
 	switch classifyQuery(searchQuery) {
 	case queryTypePrefix:
-		return "(lower(name) = $1 OR lower(name) LIKE $1 || '%')", strings.ToLower(searchQuery)
+		name = "(lower(name) = $1 OR lower(name) LIKE $1 || '%')"
+		nameRank = "CASE WHEN lower(name) = $1 THEN 1000.0 ELSE 500.0 END"
+		tsquery, params = "websearch_to_tsquery('english', $2)", []any{strings.ToLower(searchQuery), searchQuery}
 	case queryTypeFuzzy:
-		return "name %> $1", searchQuery
+		name = "name %> $1"
+		tsquery, params = "to_tsquery('english', $2)", []any{searchQuery, prefixQuery(searchQuery)}
+		nameRank = fmt.Sprintf(`CASE
+			WHEN %[1]s >= %[2]g THEN %[1]s * 100 + similarity(name, $1)
+			WHEN search_text @@ %[3]s THEN 1 + ts_rank_cd(search_text, %[3]s, 32)
+			ELSE %[1]s / 100 END`, likeness, nearName, tsquery)
+	default:
+		fn, text := fullTextQuery(searchQuery)
+		tsquery, params = fn+"('english', $1)", []any{text}
 	}
-	fn, text := fullTextQuery(searchQuery)
-	return "search_text @@ " + fn + "('english', $1)", text
+	text := textArm{where: "search_text @@ " + tsquery, rank: "1 + ts_rank_cd(search_text, " + tsquery + ", 32)", below: 2}
+	if name == "" {
+		return []textArm{text}, params
+	}
+	text.where += " AND NOT " + name
+	return []textArm{{where: name, rank: nameRank}, text}, params
+}
+
+// buildTextSearchQuery lists what a search's text matches: names like it first, then what the full text holds.
+func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
+	arms, params := textArms(searchQuery)
+	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, len(params))
+	filters := strings.Join(whereClauses, " AND ")
+	limitParam, offsetParam := paramCount+1, paramCount+2
+	params = append(params, filter.Limit, filter.Offset)
+
+	var ctes, all []string
+	for i, arm := range arms {
+		limit := ""
+		if arm.below > 0 {
+			limit = fmt.Sprintf("LIMIT %d", structuredResultWindow)
+			if i > 0 && (filter.Sort == "" || filter.Sort == SortRelevance) {
+				// The page is full of better matches, so there is no need to look for more.
+				limit = fmt.Sprintf("LIMIT CASE WHEN (SELECT COUNT(*) FROM (%s) better WHERE rank >= %d) >= $%d::int + $%d::int THEN 0 ELSE %d END", strings.Join(all, " UNION ALL "), arm.below, limitParam, offsetParam, structuredResultWindow)
+			}
+		}
+		ctes = append(ctes, fmt.Sprintf(`arm%d AS (
+			SELECT type, entity_id, name, description, url_path, %s AS rank,
+			       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
+			FROM search_index
+			WHERE %s AND %s
+			%s
+		)`, i, arm.rank, arm.where, filters, limit))
+		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
+	}
+	return fmt.Sprintf(`
+		WITH %s
+		SELECT type, entity_id, name, description, url_path, rank::real,
+		       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
+		FROM (%s) matches%s
+		ORDER BY %s
+		LIMIT $%d OFFSET $%d
+	`, strings.Join(ctes, ", "), strings.Join(all, " UNION ALL "), popularJoin(filter.Sort), orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam), params
+}
+
+// windowSQL selects columns of the first structuredResultWindow rows that match a search's text and filters.
+func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
+	arms, params := []textArm{{where: "TRUE"}}, []any(nil)
+	if strings.TrimSpace(searchQuery) != "" {
+		arms, params = textArms(searchQuery)
+	}
+	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
+	filters := strings.Join(whereClauses, " AND ")
+	var ctes, all []string
+	for i, arm := range arms {
+		left := fmt.Sprint(structuredResultWindow)
+		if i > 0 {
+			left = fmt.Sprintf("%d - (SELECT COUNT(*) FROM (%s) better)", structuredResultWindow, strings.Join(all, " UNION ALL "))
+		}
+		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s FROM search_index WHERE %s AND %s LIMIT %s)", i, columns, arm.where, filters, left))
+		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
+	}
+	return fmt.Sprintf("WITH %s %s", strings.Join(ctes, ", "), strings.Join(all, " UNION ALL ")), params
 }
 
 // fullTextQuery picks the tsquery function for a full-text search. A plain
@@ -427,16 +374,19 @@ func textMatch(searchQuery string) (condition string, arg any) {
 // "data st" would find nothing until "steward" is complete. Queries with
 // operators keep websearch_to_tsquery.
 func fullTextQuery(q string) (fn, arg string) {
-	words := strings.Fields(q)
-	if len(words) < 2 || strings.ContainsAny(q, searchOperatorChars) {
+	if len(strings.Fields(q)) < 2 || strings.ContainsAny(q, searchOperatorChars) {
 		return "websearch_to_tsquery", q
 	}
-	terms := make([]string, len(words))
-	for i, w := range words {
+	return "to_tsquery", prefixQuery(q)
+}
+
+// prefixQuery is a tsquery for rows that hold every word of q, the last one as the start of a word.
+func prefixQuery(q string) string {
+	terms := strings.Fields(q)
+	for i, w := range terms {
 		terms[i] = "'" + strings.ReplaceAll(strings.ReplaceAll(w, `\`, `\\`), "'", "''") + "'"
 	}
-	terms[len(terms)-1] += ":*"
-	return "to_tsquery", strings.Join(terms, " & ")
+	return strings.Join(terms, " & ") + ":*"
 }
 
 // buildFilterClauses constructs WHERE clause conditions for filters
@@ -600,7 +550,7 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		}
 		// The cache counts every type the viewer may see, so it answers only when the search is for all of them; otherwise the counts are computed
 		if namesEveryType(filter.Types, facets.Types) {
-			r.addOwnerFacets(ctx, facets, baseWhere, baseParams, 0)
+			r.addOwnerFacets(ctx, facets, baseWhere, baseParams)
 			return facets, total, nil
 		}
 	}
@@ -649,7 +599,7 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		facets.AssetTypes = facets.AssetTypes[:maxFacetResults]
 	}
 
-	r.addOwnerFacets(ctx, facets, baseWhere, baseParams, 0)
+	r.addOwnerFacets(ctx, facets, baseWhere, baseParams)
 
 	// Provider and tag facets (with unnest, but no search filter so faster)
 	if err := r.computeArrayFacets(ctx, baseWhere, baseParams, facets); err != nil {
@@ -660,33 +610,24 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 	return facets, total, nil
 }
 
-// buildWindowFacets counts the first structuredResultWindow rows that match a search's text and filters. The owner facet is best effort, as it is for a listing.
+// buildWindowFacets counts the first structuredResultWindow rows that match a search's text and filters, all in one query so that the rows are found once.
 func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query) (*Facets, int, error) {
 	facets := emptyFacets()
-	var conditions []string
-	var params []interface{}
-	if strings.TrimSpace(searchQuery) != "" {
-		match, arg := textMatch(searchQuery)
-		conditions, params = append(conditions, match), append(params, arg)
-	}
-	filters, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
-	conditions = append(conditions, filters...)
-	whereSQL := ""
-	if len(conditions) > 0 {
-		whereSQL = "WHERE " + strings.Join(conditions, " AND ")
-	}
+	matches, params := r.windowSQL("type, entity_id, asset_type, providers, tags", searchQuery, filter, parsedQuery)
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
-		WITH matches AS (
-			SELECT type, asset_type, providers, tags FROM search_index %s LIMIT %d
-		)
-		SELECT 'kind', type, COUNT(*) FROM matches GROUP BY type
+		WITH matches AS (%s)
+		SELECT 'kind', type, COUNT(*), '', '' FROM matches GROUP BY type
 		UNION ALL
-		SELECT 'type', asset_type, COUNT(*) FROM matches WHERE type = 'asset' AND asset_type IS NOT NULL GROUP BY asset_type
+		SELECT 'type', asset_type, COUNT(*), '', '' FROM matches WHERE type = 'asset' AND asset_type IS NOT NULL GROUP BY asset_type
 		UNION ALL
-		SELECT 'provider', p, COUNT(*) FROM matches, unnest(providers) p WHERE type = 'asset' GROUP BY p
+		SELECT 'provider', p, COUNT(*), '', '' FROM matches, unnest(providers) p WHERE type = 'asset' GROUP BY p
 		UNION ALL
-		SELECT 'tag', t, COUNT(*) FROM matches, unnest(tags) t GROUP BY t
-		ORDER BY 3 DESC, 2 ASC`, whereSQL, structuredResultWindow), params...)
+		SELECT 'tag', t, COUNT(*), '', '' FROM matches, unnest(tags) t GROUP BY t
+		UNION ALL
+		SELECT 'owner', o.owner_id, COUNT(*), o.owner_kind, MAX(o.owner_name)
+		FROM matches JOIN (%s) o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id
+		GROUP BY o.owner_id, o.owner_kind
+		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL), params...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("counting matches: %w", err)
 	}
@@ -695,7 +636,8 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 	for rows.Next() {
 		var dimension string
 		var v FacetValue
-		if err := rows.Scan(&dimension, &v.Value, &v.Count); err != nil {
+		var ownerKind, ownerName string
+		if err := rows.Scan(&dimension, &v.Value, &v.Count, &ownerKind, &ownerName); err != nil {
 			return nil, 0, fmt.Errorf("scanning a count of matches: %w", err)
 		}
 		switch dimension {
@@ -708,6 +650,8 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 			facets.Providers = append(facets.Providers, v)
 		case "tag":
 			facets.Tags = append(facets.Tags, v)
+		case "owner":
+			facets.Owners = append(facets.Owners, OwnerFacetValue{Value: v.Value, Label: ownerName, Kind: ownerKind, Count: v.Count})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -716,23 +660,19 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 	facets.AssetTypes = facets.AssetTypes[:min(len(facets.AssetTypes), maxFacetResults)]
 	facets.Providers = facets.Providers[:min(len(facets.Providers), maxFacetResults)]
 	facets.Tags = facets.Tags[:min(len(facets.Tags), maxFacetResults)]
-	r.addOwnerFacets(ctx, facets, whereSQL, params, structuredResultWindow)
+	facets.Owners = facets.Owners[:min(len(facets.Owners), maxFacetResults)]
 	return facets, total, nil
 }
 
-// addOwnerFacets counts results per owner for the owner facet. A window above zero bounds the rows considered, as filter-only listings are bounded. It is best effort: on failure the facet is left empty.
-func (r *PostgresRepository) addOwnerFacets(ctx context.Context, facets *Facets, whereSQL string, params []interface{}, window int) {
-	limit := ""
-	if window > 0 {
-		limit = fmt.Sprintf("LIMIT %d", window)
-	}
+// addOwnerFacets counts results per owner for the owner facet of a listing. It is best effort: on failure the facet is left empty.
+func (r *PostgresRepository) addOwnerFacets(ctx context.Context, facets *Facets, whereSQL string, params []interface{}) {
 	q := fmt.Sprintf(`
 		SELECT o.owner_id, o.owner_kind, MAX(o.owner_name), COUNT(*) AS cnt
-		FROM (SELECT type, entity_id FROM search_index %s %s) si
+		FROM (SELECT type, entity_id FROM search_index %s) si
 		JOIN (%s) o ON o.entity_type = si.type AND o.entity_id = si.entity_id
 		GROUP BY o.owner_id, o.owner_kind
 		ORDER BY cnt DESC, 3 ASC
-		LIMIT %d`, whereSQL, limit, entityOwnersSQL, maxFacetResults)
+		LIMIT %d`, whereSQL, entityOwnersSQL, maxFacetResults)
 	rows, err := r.db.Query(ctx, q, params...)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to compute owner facets")

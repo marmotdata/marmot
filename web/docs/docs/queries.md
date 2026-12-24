@@ -9,6 +9,10 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 Free text finds most things on **Discover**. The query language narrows a search precisely, such as every Kafka topic a team owns or every table with more than a million rows, and the same queries define [data product rules](data-products.md) and [asset rules](asset-rules.md).
 
+## What free text matches
+
+One word is compared with names first, where a small misspelling still matches, and then with the words of descriptions, types and providers. The last word matches from its first letters, so results appear as you type. Several words find what holds all of them.
+
 ## Build a query
 
 On **Discover**, select **Build query** to pick a field, an operator and values without writing the syntax. **All**, **Any** and **None** set how conditions combine, and the builder counts the matches before you select **Apply**. The query then appears in the search bar as tokens, and **Show as text** shows it as text you can copy or bookmark:
