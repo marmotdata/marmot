@@ -113,6 +113,8 @@ func (s *Source) initClient() error {
 		DiscoverNodesOnStart:  new(false),
 		DiscoverNodesInterval: -1,
 		DNSCacheRefresh:       -1,
+		// The same node is not asked again once it has let the time run out, while another one may still answer.
+		EnableRetryOnTimeout: len(s.config.Addresses) > 1,
 	}
 
 	transport := http.DefaultTransport.(*http.Transport).Clone()
