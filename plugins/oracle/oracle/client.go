@@ -61,10 +61,15 @@ func newConnector(c *Config) connector {
 func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
-	opened := &sockets{}
+	opened := &sockets{ctx: ctx}
 	stop := context.AfterFunc(ctx, opened.close)
-	conn, err := c.Connector.Connect(context.WithValue(ctx, socketsKey{}, opened))
+	// The driver watches a context by taking the socket away from under a TLS handshake that is starting, which is a panic, so it gets one that never ends.
+	conn, err := c.Connector.Connect(context.WithValue(context.WithoutCancel(ctx), socketsKey{}, opened))
 	if stop() {
+		// The driver leaves its socket open when a sign-in fails.
+		if err != nil {
+			opened.close()
+		}
 		return conn, err
 	}
 	if err == nil {
@@ -75,6 +80,7 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 
 // sockets are what one attempt dialled, more than one when a listener sends it on.
 type sockets struct {
+	ctx    context.Context
 	mu     sync.Mutex
 	closed bool
 	open   []net.Conn
@@ -103,11 +109,15 @@ func (s *sockets) close() {
 type dialer struct{}
 
 func (dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	opened, ok := ctx.Value(socketsKey{}).(*sockets)
+	if ok {
+		ctx = opened.ctx
+	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
 	if err != nil {
 		return nil, err
 	}
-	if opened, ok := ctx.Value(socketsKey{}).(*sockets); ok {
+	if ok {
 		opened.add(conn)
 	}
 	return conn, nil
