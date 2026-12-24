@@ -1,0 +1,15 @@
+[
+ "mrn://asset/database/postgresql/dbt_witness",
+ "mrn://asset/table/postgresql/dbt_witness.marts.country_codes",
+ "mrn://asset/table/postgresql/dbt_witness.marts.customers",
+ "mrn://asset/table/postgresql/dbt_witness.marts.metricflow_time_spine",
+ "mrn://asset/table/postgresql/dbt_witness.marts.order_lines",
+ "mrn://asset/table/postgresql/dbt_witness.marts.orders",
+ "mrn://asset/table/postgresql/dbt_witness.raw.app_customers",
+ "mrn://asset/table/postgresql/dbt_witness.raw.countries",
+ "mrn://asset/table/postgresql/dbt_witness.raw.orders",
+ "mrn://asset/table/postgresql/dbt_witness.snap.customers_snap",
+ "mrn://asset/view/postgresql/dbt_witness.marts.mv_status",
+ "mrn://asset/view/postgresql/dbt_witness.marts.stg_orders",
+ "mrn://asset/view/postgresql/dbt_witness.raw.v_countries"
+]

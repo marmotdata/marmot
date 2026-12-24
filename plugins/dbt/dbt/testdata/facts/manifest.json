@@ -1,0 +1,1549 @@
+{
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+  "dbt_version": "1.12.8",
+  "generated_at": "2026-12-24T11:03:33.261557Z",
+  "project_name": "shop",
+  "adapter_type": "postgres"
+ },
+ "nodes": {
+  "model.shop.fct_orders": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "fct_orders",
+   "resource_type": "model",
+   "package_name": "shop",
+   "path": "fct_orders.sql",
+   "unique_id": "model.shop.fct_orders",
+   "alias": "orders",
+   "config": {
+    "enabled": true,
+    "alias": "orders",
+    "group": "finance",
+    "materialized": "incremental",
+    "lookback": 1,
+    "unique_key": "order_id",
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "latest_version_pointer": {}
+   },
+   "description": "One order",
+   "columns": {
+    "order_id": {
+     "name": "order_id",
+     "description": "",
+     "config": {}
+    },
+    "customer_id": {
+     "name": "customer_id",
+     "description": "",
+     "config": {}
+    },
+    "country": {
+     "name": "country",
+     "description": "",
+     "config": {}
+    },
+    "status": {
+     "name": "status",
+     "description": "",
+     "config": {}
+    },
+    "amount": {
+     "name": "amount",
+     "description": "",
+     "config": {}
+    }
+   },
+   "group": "finance",
+   "depends_on": {
+    "nodes": [
+     "model.shop.stg_orders"
+    ]
+   }
+  },
+  "model.shop.order_lines": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "order_lines",
+   "resource_type": "model",
+   "package_name": "shop",
+   "path": "order_lines.sql",
+   "unique_id": "model.shop.order_lines",
+   "alias": "order_lines",
+   "config": {
+    "enabled": true,
+    "materialized": "table",
+    "lookback": 1,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "latest_version_pointer": {}
+   },
+   "description": "",
+   "depends_on": {}
+  },
+  "model.shop.stg_orders": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "stg_orders",
+   "resource_type": "model",
+   "package_name": "shop",
+   "path": "stg_orders.sql",
+   "unique_id": "model.shop.stg_orders",
+   "alias": "stg_orders",
+   "config": {
+    "enabled": true,
+    "materialized": "view",
+    "lookback": 1,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "latest_version_pointer": {}
+   },
+   "description": "",
+   "columns": {
+    "order_id": {
+     "name": "order_id",
+     "description": "",
+     "config": {}
+    },
+    "customer_id": {
+     "name": "customer_id",
+     "description": "",
+     "config": {}
+    }
+   },
+   "sources": [
+    [
+     "app",
+     "orders"
+    ]
+   ],
+   "depends_on": {
+    "nodes": [
+     "source.shop.app.orders"
+    ]
+   }
+  },
+  "model.shop.customers": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "customers",
+   "resource_type": "model",
+   "package_name": "shop",
+   "path": "customers.sql",
+   "unique_id": "model.shop.customers",
+   "alias": "customers",
+   "config": {
+    "enabled": true,
+    "meta": {
+     "owner": "crm-team"
+    },
+    "materialized": "table",
+    "lookback": 1,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "latest_version_pointer": {}
+   },
+   "description": "",
+   "columns": {
+    "customer_id": {
+     "name": "customer_id",
+     "description": "",
+     "config": {}
+    }
+   },
+   "meta": {
+    "owner": "crm-team"
+   },
+   "sources": [
+    [
+     "app",
+     "customers"
+    ]
+   ],
+   "depends_on": {
+    "nodes": [
+     "source.shop.app.customers"
+    ]
+   }
+  },
+  "model.shop.eph": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "eph",
+   "resource_type": "model",
+   "package_name": "shop",
+   "path": "eph.sql",
+   "unique_id": "model.shop.eph",
+   "alias": "eph",
+   "config": {
+    "enabled": true,
+    "materialized": "ephemeral",
+    "lookback": 1,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "latest_version_pointer": {}
+   },
+   "description": "",
+   "depends_on": {}
+  },
+  "model.shop.metricflow_time_spine": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "metricflow_time_spine",
+   "resource_type": "model",
+   "package_name": "shop",
+   "path": "metricflow_time_spine.sql",
+   "unique_id": "model.shop.metricflow_time_spine",
+   "alias": "metricflow_time_spine",
+   "config": {
+    "enabled": true,
+    "materialized": "table",
+    "lookback": 1,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "latest_version_pointer": {}
+   },
+   "description": "",
+   "columns": {
+    "date_day": {
+     "name": "date_day",
+     "description": "",
+     "config": {},
+     "granularity": "day"
+    }
+   },
+   "depends_on": {}
+  },
+  "snapshot.shop.customers_snap": {
+   "database": "dbt_witness",
+   "schema": "snap",
+   "name": "customers_snap",
+   "resource_type": "snapshot",
+   "package_name": "shop",
+   "path": "customers_snap.sql",
+   "unique_id": "snapshot.shop.customers_snap",
+   "alias": "customers_snap",
+   "config": {
+    "enabled": true,
+    "materialized": "snapshot",
+    "lookback": 1,
+    "unique_key": "id",
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "strategy": "check",
+    "target_schema": "snap",
+    "check_cols": "all",
+    "snapshot_meta_column_names": {}
+   },
+   "description": "",
+   "sources": [
+    [
+     "app",
+     "customers"
+    ]
+   ],
+   "depends_on": {
+    "nodes": [
+     "source.shop.app.customers"
+    ]
+   }
+  },
+  "seed.shop.country_codes": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "country_codes",
+   "resource_type": "seed",
+   "package_name": "shop",
+   "path": "country_codes.csv",
+   "unique_id": "seed.shop.country_codes",
+   "alias": "country_codes",
+   "config": {
+    "enabled": true,
+    "materialized": "seed",
+    "lookback": 1,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "delimiter": ","
+   },
+   "description": "",
+   "columns": {
+    "code": {
+     "name": "code",
+     "description": "",
+     "config": {}
+    }
+   },
+   "depends_on": {}
+  },
+  "test.shop.unique_stg_orders_order_id.e3b841c71a": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "unique_stg_orders_order_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "unique_stg_orders_order_id.sql",
+   "unique_id": "test.shop.unique_stg_orders_order_id.e3b841c71a",
+   "alias": "unique_stg_orders_order_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_unique",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.stg_orders"
+    ]
+   },
+   "column_name": "order_id",
+   "attached_node": "model.shop.stg_orders",
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "order_id",
+     "model": "{{ get_where_subquery(ref('stg_orders')) }}"
+    }
+   }
+  },
+  "test.shop.not_null_stg_orders_order_id.81cfe2fe64": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "not_null_stg_orders_order_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "not_null_stg_orders_order_id.sql",
+   "unique_id": "test.shop.not_null_stg_orders_order_id.81cfe2fe64",
+   "alias": "not_null_stg_orders_order_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_not_null",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.stg_orders"
+    ]
+   },
+   "column_name": "order_id",
+   "attached_node": "model.shop.stg_orders",
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "order_id",
+     "model": "{{ get_where_subquery(ref('stg_orders')) }}"
+    }
+   }
+  },
+  "test.shop.relationships_stg_orders_customer_id__customer_id__ref_customers_.ce85de0fbf": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "relationships_stg_orders_customer_id__customer_id__ref_customers_",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "relationships_stg_orders_ea624a80826c8a7f9bd15b85fd5d6316.sql",
+   "unique_id": "test.shop.relationships_stg_orders_customer_id__customer_id__ref_customers_.ce85de0fbf",
+   "alias": "relationships_stg_orders_ea624a80826c8a7f9bd15b85fd5d6316",
+   "config": {
+    "enabled": true,
+    "alias": "relationships_stg_orders_ea624a80826c8a7f9bd15b85fd5d6316",
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_relationships",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.customers",
+     "model.shop.stg_orders"
+    ]
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.stg_orders",
+   "test_metadata": {
+    "name": "relationships",
+    "kwargs": {
+     "to": "ref('customers')",
+     "field": "customer_id",
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('stg_orders')) }}"
+    }
+   }
+  },
+  "test.shop.unique_customers_customer_id.c5af1ff4b1": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "unique_customers_customer_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "unique_customers_customer_id.sql",
+   "unique_id": "test.shop.unique_customers_customer_id.c5af1ff4b1",
+   "alias": "unique_customers_customer_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_unique",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.customers"
+    ]
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.customers",
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('customers')) }}"
+    }
+   }
+  },
+  "test.shop.not_null_customers_customer_id.5c9bf9911d": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "not_null_customers_customer_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "not_null_customers_customer_id.sql",
+   "unique_id": "test.shop.not_null_customers_customer_id.5c9bf9911d",
+   "alias": "not_null_customers_customer_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_not_null",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.customers"
+    ]
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.customers",
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('customers')) }}"
+    }
+   }
+  },
+  "test.shop.unique_fct_orders_order_id.523ddb6ce5": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "unique_fct_orders_order_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "unique_fct_orders_order_id.sql",
+   "unique_id": "test.shop.unique_fct_orders_order_id.523ddb6ce5",
+   "alias": "unique_fct_orders_order_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "group": "finance",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_unique",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "column_name": "order_id",
+   "attached_node": "model.shop.fct_orders",
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "order_id",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    }
+   }
+  },
+  "test.shop.not_null_fct_orders_order_id.4e687af8d0": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "not_null_fct_orders_order_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "not_null_fct_orders_order_id.sql",
+   "unique_id": "test.shop.not_null_fct_orders_order_id.4e687af8d0",
+   "alias": "not_null_fct_orders_order_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "group": "finance",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_not_null",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "column_name": "order_id",
+   "attached_node": "model.shop.fct_orders",
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "order_id",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    }
+   }
+  },
+  "test.shop.not_null_fct_orders_customer_id.16fe324f7b": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "not_null_fct_orders_customer_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "not_null_fct_orders_customer_id.sql",
+   "unique_id": "test.shop.not_null_fct_orders_customer_id.16fe324f7b",
+   "alias": "not_null_fct_orders_customer_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "group": "finance",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_not_null",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.fct_orders",
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    }
+   }
+  },
+  "test.shop.relationships_fct_orders_customer_id__customer_id__ref_customers_.00a9e332cf": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "relationships_fct_orders_customer_id__customer_id__ref_customers_",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "relationships_fct_orders_6a9e7841318b6aa227933919789fab8c.sql",
+   "unique_id": "test.shop.relationships_fct_orders_customer_id__customer_id__ref_customers_.00a9e332cf",
+   "alias": "relationships_fct_orders_6a9e7841318b6aa227933919789fab8c",
+   "config": {
+    "enabled": true,
+    "alias": "relationships_fct_orders_6a9e7841318b6aa227933919789fab8c",
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "group": "finance",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_relationships",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.customers",
+     "model.shop.fct_orders"
+    ]
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.fct_orders",
+   "test_metadata": {
+    "name": "relationships",
+    "kwargs": {
+     "to": "ref('customers')",
+     "field": "customer_id",
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    }
+   }
+  },
+  "test.shop.relationships_fct_orders_country__code__ref_country_codes_.faeb64bae8": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "relationships_fct_orders_country__code__ref_country_codes_",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "relationships_fct_orders_country__code__ref_country_codes_.sql",
+   "unique_id": "test.shop.relationships_fct_orders_country__code__ref_country_codes_.faeb64bae8",
+   "alias": "relationships_fct_orders_country__code__ref_country_codes_",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "where": "country is not null",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "group": "finance",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_relationships",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "seed.shop.country_codes",
+     "model.shop.fct_orders"
+    ]
+   },
+   "column_name": "country",
+   "attached_node": "model.shop.fct_orders",
+   "test_metadata": {
+    "name": "relationships",
+    "kwargs": {
+     "to": "ref('country_codes')",
+     "field": "code",
+     "column_name": "country",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    }
+   }
+  },
+  "test.shop.accepted_values_fct_orders_status__new__paid.72d6ed708f": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "accepted_values_fct_orders_status__new__paid",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "accepted_values_fct_orders_status__new__paid.sql",
+   "unique_id": "test.shop.accepted_values_fct_orders_status__new__paid.72d6ed708f",
+   "alias": "accepted_values_fct_orders_status__new__paid",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "group": "finance",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_accepted_values",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "column_name": "status",
+   "attached_node": "model.shop.fct_orders",
+   "test_metadata": {
+    "name": "accepted_values",
+    "kwargs": {
+     "values": [
+      "new",
+      "paid"
+     ],
+     "column_name": "status",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    }
+   }
+  },
+  "test.shop.unique_fct_orders_amount.922b2b76bb": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "unique_fct_orders_amount",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "unique_fct_orders_amount.sql",
+   "unique_id": "test.shop.unique_fct_orders_amount.922b2b76bb",
+   "alias": "unique_fct_orders_amount",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "group": "finance",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_unique",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "column_name": "amount",
+   "attached_node": "model.shop.fct_orders",
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "amount",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    }
+   }
+  },
+  "test.shop.dbt_utils_unique_combination_of_columns_order_lines_order_id__line_no.4b2b2cc1c5": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "dbt_utils_unique_combination_of_columns_order_lines_order_id__line_no",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "dbt_utils_unique_combination_o_cf2e83d459e76173bd0ba71dce8e94bd.sql",
+   "unique_id": "test.shop.dbt_utils_unique_combination_of_columns_order_lines_order_id__line_no.4b2b2cc1c5",
+   "alias": "dbt_utils_unique_combination_o_cf2e83d459e76173bd0ba71dce8e94bd",
+   "config": {
+    "enabled": true,
+    "alias": "dbt_utils_unique_combination_o_cf2e83d459e76173bd0ba71dce8e94bd",
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt_utils.test_unique_combination_of_columns",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "model.shop.order_lines"
+    ]
+   },
+   "attached_node": "model.shop.order_lines",
+   "test_metadata": {
+    "name": "unique_combination_of_columns",
+    "kwargs": {
+     "combination_of_columns": [
+      "order_id",
+      "line_no"
+     ],
+     "model": "{{ get_where_subquery(ref('order_lines')) }}"
+    },
+    "namespace": "dbt_utils"
+   }
+  },
+  "test.shop.unique_country_codes_code.45889df87d": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "unique_country_codes_code",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "unique_country_codes_code.sql",
+   "unique_id": "test.shop.unique_country_codes_code.45889df87d",
+   "alias": "unique_country_codes_code",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_unique",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "seed.shop.country_codes"
+    ]
+   },
+   "column_name": "code",
+   "attached_node": "seed.shop.country_codes",
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "code",
+     "model": "{{ get_where_subquery(ref('country_codes')) }}"
+    }
+   }
+  },
+  "test.shop.not_null_country_codes_code.43055761e8": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "not_null_country_codes_code",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "not_null_country_codes_code.sql",
+   "unique_id": "test.shop.not_null_country_codes_code.43055761e8",
+   "alias": "not_null_country_codes_code",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_not_null",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "seed.shop.country_codes"
+    ]
+   },
+   "column_name": "code",
+   "attached_node": "seed.shop.country_codes",
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "code",
+     "model": "{{ get_where_subquery(ref('country_codes')) }}"
+    }
+   }
+  },
+  "test.shop.source_unique_app_customers_id.104a8b3283": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "source_unique_app_customers_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "source_unique_app_customers_id.sql",
+   "unique_id": "test.shop.source_unique_app_customers_id.104a8b3283",
+   "alias": "source_unique_app_customers_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "sources": [
+    [
+     "app",
+     "customers"
+    ]
+   ],
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_unique",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "source.shop.app.customers"
+    ]
+   },
+   "column_name": "id",
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "id",
+     "model": "{{ get_where_subquery(source('app', 'customers')) }}"
+    }
+   }
+  },
+  "test.shop.source_not_null_app_customers_id.9f276fcc92": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "source_not_null_app_customers_id",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "source_not_null_app_customers_id.sql",
+   "unique_id": "test.shop.source_not_null_app_customers_id.9f276fcc92",
+   "alias": "source_not_null_app_customers_id",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "sources": [
+    [
+     "app",
+     "customers"
+    ]
+   ],
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_not_null",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "source.shop.app.customers"
+    ]
+   },
+   "column_name": "id",
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "id",
+     "model": "{{ get_where_subquery(source('app', 'customers')) }}"
+    }
+   }
+  },
+  "test.shop.source_relationships_app_orders_customer_id__id__source_app_customers_.71b4c16fee": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "source_relationships_app_orders_customer_id__id__source_app_customers_",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "source_relationships_app_order_88b7910018516a4d3fe579c33c5cbe74.sql",
+   "unique_id": "test.shop.source_relationships_app_orders_customer_id__id__source_app_customers_.71b4c16fee",
+   "alias": "source_relationships_app_order_88b7910018516a4d3fe579c33c5cbe74",
+   "config": {
+    "enabled": true,
+    "alias": "source_relationships_app_order_88b7910018516a4d3fe579c33c5cbe74",
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "sources": [
+    [
+     "app",
+     "customers"
+    ],
+    [
+     "app",
+     "orders"
+    ]
+   ],
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_relationships",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "source.shop.app.customers",
+     "source.shop.app.orders"
+    ]
+   },
+   "column_name": "customer_id",
+   "test_metadata": {
+    "name": "relationships",
+    "kwargs": {
+     "to": "source('app','customers')",
+     "field": "id",
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(source('app', 'orders')) }}"
+    }
+   }
+  },
+  "test.shop.source_accepted_values_app_orders_status__new__paid__sent.35f579cd29": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "source_accepted_values_app_orders_status__new__paid__sent",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "source_accepted_values_app_orders_status__new__paid__sent.sql",
+   "unique_id": "test.shop.source_accepted_values_app_orders_status__new__paid__sent.35f579cd29",
+   "alias": "source_accepted_values_app_orders_status__new__paid__sent",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "sources": [
+    [
+     "app",
+     "orders"
+    ]
+   ],
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_accepted_values",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "source.shop.app.orders"
+    ]
+   },
+   "column_name": "status",
+   "test_metadata": {
+    "name": "accepted_values",
+    "kwargs": {
+     "values": [
+      "new",
+      "paid",
+      "sent"
+     ],
+     "column_name": "status",
+     "model": "{{ get_where_subquery(source('app', 'orders')) }}"
+    }
+   }
+  },
+  "test.shop.source_unique_app_v_countries_code.35be31a30b": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "source_unique_app_v_countries_code",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "source_unique_app_v_countries_code.sql",
+   "unique_id": "test.shop.source_unique_app_v_countries_code.35be31a30b",
+   "alias": "source_unique_app_v_countries_code",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "sources": [
+    [
+     "app",
+     "v_countries"
+    ]
+   ],
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_unique",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "source.shop.app.v_countries"
+    ]
+   },
+   "column_name": "code",
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "code",
+     "model": "{{ get_where_subquery(source('app', 'v_countries')) }}"
+    }
+   }
+  },
+  "test.shop.source_not_null_app_v_countries_code.ca17727d85": {
+   "database": "dbt_witness",
+   "schema": "marts_dbt_test__audit",
+   "name": "source_not_null_app_v_countries_code",
+   "resource_type": "test",
+   "package_name": "shop",
+   "path": "source_not_null_app_v_countries_code.sql",
+   "unique_id": "test.shop.source_not_null_app_v_countries_code.ca17727d85",
+   "alias": "source_not_null_app_v_countries_code",
+   "config": {
+    "enabled": true,
+    "schema": "dbt_test__audit",
+    "materialized": "test",
+    "severity": "ERROR",
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0"
+   },
+   "description": "",
+   "sources": [
+    [
+     "app",
+     "v_countries"
+    ]
+   ],
+   "depends_on": {
+    "macros": [
+     "macro.dbt.test_not_null",
+     "macro.dbt.get_where_subquery"
+    ],
+    "nodes": [
+     "source.shop.app.v_countries"
+    ]
+   },
+   "column_name": "code",
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "code",
+     "model": "{{ get_where_subquery(source('app', 'v_countries')) }}"
+    }
+   }
+  },
+  "model.shop.mv_status": {
+   "database": "dbt_witness",
+   "schema": "marts",
+   "name": "mv_status",
+   "resource_type": "model",
+   "package_name": "shop",
+   "path": "mv_status.sql",
+   "unique_id": "model.shop.mv_status",
+   "alias": "mv_status",
+   "config": {
+    "enabled": true,
+    "materialized": "materialized_view",
+    "lookback": 1,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "latest_version_pointer": {}
+   },
+   "description": "",
+   "depends_on": {
+    "nodes": [
+     "model.shop.stg_orders"
+    ]
+   }
+  }
+ },
+ "sources": {
+  "source.shop.app.customers": {
+   "database": "dbt_witness",
+   "schema": "raw",
+   "name": "customers",
+   "resource_type": "source",
+   "package_name": "shop",
+   "path": "models/schema.yml",
+   "unique_id": "source.shop.app.customers",
+   "source_name": "app",
+   "source_description": "",
+   "identifier": "app_customers",
+   "description": "",
+   "columns": {
+    "id": {
+     "name": "id",
+     "description": "",
+     "config": {}
+    }
+   },
+   "meta": {
+    "owner": "@platform"
+   },
+   "source_meta": {
+    "owner": "@platform"
+   },
+   "config": {
+    "enabled": true,
+    "meta": {
+     "owner": "@platform"
+    }
+   },
+   "unrendered_schema": "raw"
+  },
+  "source.shop.app.orders": {
+   "database": "dbt_witness",
+   "schema": "raw",
+   "name": "orders",
+   "resource_type": "source",
+   "package_name": "shop",
+   "path": "models/schema.yml",
+   "unique_id": "source.shop.app.orders",
+   "source_name": "app",
+   "source_description": "",
+   "identifier": "orders",
+   "description": "",
+   "columns": {
+    "customer_id": {
+     "name": "customer_id",
+     "description": "",
+     "config": {}
+    },
+    "status": {
+     "name": "status",
+     "description": "",
+     "config": {}
+    }
+   },
+   "meta": {
+    "owner": "@platform"
+   },
+   "source_meta": {
+    "owner": "@platform"
+   },
+   "config": {
+    "enabled": true,
+    "meta": {
+     "owner": "@platform"
+    }
+   },
+   "unrendered_schema": "raw"
+  },
+  "source.shop.app.v_countries": {
+   "database": "dbt_witness",
+   "schema": "raw",
+   "name": "v_countries",
+   "resource_type": "source",
+   "package_name": "shop",
+   "path": "models/schema.yml",
+   "unique_id": "source.shop.app.v_countries",
+   "source_name": "app",
+   "source_description": "",
+   "identifier": "v_countries",
+   "description": "",
+   "columns": {
+    "code": {
+     "name": "code",
+     "description": "",
+     "config": {}
+    }
+   },
+   "meta": {
+    "owner": "@platform"
+   },
+   "source_meta": {
+    "owner": "@platform"
+   },
+   "config": {
+    "enabled": true,
+    "meta": {
+     "owner": "@platform"
+    }
+   },
+   "unrendered_schema": "raw"
+  }
+ },
+ "exposures": {
+  "exposure.shop.weekly_sales": {
+   "name": "weekly_sales",
+   "resource_type": "exposure",
+   "package_name": "shop",
+   "path": "schema.yml",
+   "unique_id": "exposure.shop.weekly_sales",
+   "type": "dashboard",
+   "owner": {
+    "email": "ana@example.com",
+    "name": "Ana Pop"
+   },
+   "description": "",
+   "label": "Weekly sales",
+   "maturity": "high",
+   "config": {
+    "enabled": true
+   },
+   "url": "https://bi.example.com/1",
+   "depends_on": {
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   }
+  }
+ },
+ "metrics": {
+  "metric.shop.revenue": {
+   "name": "revenue",
+   "resource_type": "metric",
+   "package_name": "shop",
+   "path": "sem.yml",
+   "unique_id": "metric.shop.revenue",
+   "description": "Money from paid orders",
+   "label": "Revenue",
+   "type": "simple",
+   "type_params": {
+    "measure": {
+     "name": "revenue",
+     "join_to_timespine": false
+    },
+    "input_measures": [
+     {
+      "name": "revenue",
+      "join_to_timespine": false
+     }
+    ],
+    "join_to_timespine": false
+   },
+   "filter": {
+    "where_filters": [
+     {
+      "where_sql_template": "{{ Dimension('order__status') }} = 'paid'"
+     }
+    ]
+   },
+   "config": {
+    "enabled": true
+   },
+   "depends_on": {
+    "nodes": [
+     "semantic_model.shop.orders"
+    ]
+   }
+  },
+  "metric.shop.order_count": {
+   "name": "order_count",
+   "resource_type": "metric",
+   "package_name": "shop",
+   "path": "sem.yml",
+   "unique_id": "metric.shop.order_count",
+   "description": "",
+   "label": "Orders",
+   "type": "simple",
+   "type_params": {
+    "measure": {
+     "name": "order_count",
+     "join_to_timespine": false
+    },
+    "input_measures": [
+     {
+      "name": "order_count",
+      "join_to_timespine": false
+     }
+    ],
+    "join_to_timespine": false
+   },
+   "config": {
+    "enabled": true
+   },
+   "depends_on": {
+    "nodes": [
+     "semantic_model.shop.orders"
+    ]
+   }
+  },
+  "metric.shop.aov": {
+   "name": "aov",
+   "resource_type": "metric",
+   "package_name": "shop",
+   "path": "sem.yml",
+   "unique_id": "metric.shop.aov",
+   "description": "",
+   "label": "Average order value",
+   "type": "ratio",
+   "type_params": {
+    "input_measures": [
+     {
+      "name": "revenue",
+      "join_to_timespine": false
+     },
+     {
+      "name": "order_count",
+      "join_to_timespine": false
+     }
+    ],
+    "numerator": {
+     "name": "revenue"
+    },
+    "denominator": {
+     "name": "order_count"
+    },
+    "join_to_timespine": false
+   },
+   "config": {
+    "enabled": true
+   },
+   "depends_on": {
+    "nodes": [
+     "metric.shop.revenue",
+     "metric.shop.order_count"
+    ]
+   }
+  }
+ },
+ "groups": {
+  "group.shop.finance": {
+   "name": "finance",
+   "resource_type": "group",
+   "package_name": "shop",
+   "path": "schema.yml",
+   "unique_id": "group.shop.finance",
+   "owner": {
+    "email": "finance@example.com",
+    "name": "Finance data"
+   },
+   "config": {
+    "materialized": "table"
+   }
+  }
+ },
+ "semantic_models": {
+  "semantic_model.shop.orders": {
+   "name": "orders",
+   "resource_type": "semantic_model",
+   "package_name": "shop",
+   "path": "sem.yml",
+   "unique_id": "semantic_model.shop.orders",
+   "model": "ref('fct_orders')",
+   "node_relation": {
+    "alias": "orders",
+    "schema_name": "marts",
+    "database": "dbt_witness"
+   },
+   "defaults": {
+    "agg_time_dimension": "ordered"
+   },
+   "entities": [
+    {
+     "name": "order",
+     "type": "primary",
+     "expr": "order_id",
+     "config": {}
+    },
+    {
+     "name": "customer",
+     "type": "foreign",
+     "expr": "customer_id",
+     "config": {}
+    }
+   ],
+   "measures": [
+    {
+     "name": "revenue",
+     "agg": "sum",
+     "description": "Paid amount",
+     "create_metric": false,
+     "expr": "amount",
+     "config": {}
+    },
+    {
+     "name": "order_count",
+     "agg": "count",
+     "create_metric": false,
+     "expr": "order_id",
+     "config": {}
+    }
+   ],
+   "dimensions": [
+    {
+     "name": "ordered",
+     "type": "time",
+     "is_partition": false,
+     "type_params": {
+      "time_granularity": "day"
+     },
+     "expr": "current_date",
+     "config": {}
+    },
+    {
+     "name": "status",
+     "type": "categorical",
+     "is_partition": false,
+     "config": {}
+    }
+   ],
+   "depends_on": {
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "config": {
+    "enabled": true
+   }
+  }
+ },
+ "disabled": {
+  "test.shop.accepted_values_fct_orders_amount__False__10__20.9ffdd9fb35": [
+   {
+    "database": "dbt_witness",
+    "schema": "marts_dbt_test__audit",
+    "name": "accepted_values_fct_orders_amount__False__10__20",
+    "resource_type": "test",
+    "package_name": "shop",
+    "path": "accepted_values_fct_orders_amount__False__10__20.sql",
+    "unique_id": "test.shop.accepted_values_fct_orders_amount__False__10__20.9ffdd9fb35",
+    "alias": "accepted_values_fct_orders_amount__False__10__20",
+    "config": {
+     "enabled": false,
+     "schema": "dbt_test__audit",
+     "materialized": "test",
+     "severity": "ERROR",
+     "fail_calc": "count(*)",
+     "warn_if": "!= 0",
+     "error_if": "!= 0"
+    },
+    "description": "",
+    "group": "finance",
+    "depends_on": {
+     "macros": [
+      "macro.dbt.test_accepted_values",
+      "macro.dbt.get_where_subquery"
+     ]
+    },
+    "column_name": "amount",
+    "attached_node": "model.shop.fct_orders",
+    "test_metadata": {
+     "name": "accepted_values",
+     "kwargs": {
+      "values": [
+       10,
+       20
+      ],
+      "quote": false,
+      "column_name": "amount",
+      "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+     }
+    }
+   }
+  ]
+ }
+}

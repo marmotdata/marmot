@@ -46,7 +46,7 @@ func byToColumn(e *pluginsdk.LineageEdge) map[string]pluginsdk.ColumnEdge {
 
 const (
 	rawOrdersMRN      = "mrn://asset/table/postgresql/analytics.raw.orders"
-	rawCustomersMRN   = "mrn://asset/table/postgresql/analytics.raw.customers"
+	rawCustomersMRN   = "mrn://asset/table/postgresql/analytics.raw.customers_v2"
 	countryCodesMRN   = "mrn://asset/table/postgresql/analytics.seeds.country_codes"
 	stgOrdersViewMRN  = "mrn://asset/view/postgresql/analytics.staging.stg_orders"
 	stgOrdersModelMRN = "mrn://asset/model/dbt/analytics.staging.stg_orders"
