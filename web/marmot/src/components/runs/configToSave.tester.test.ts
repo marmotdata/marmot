@@ -665,6 +665,39 @@ test('a path decides where files are read from', () => {
 	});
 });
 
+/** What the form showed for a setting before anything was edited. */
+const opensWith = (page: Page, path: string): ConfigValue =>
+	path
+		.split('.')
+		.reduce<ConfigValue>((v, k) => (v as ConfigObject | undefined)?.[k], page.opened.shown);
+
+test('a group that was not saved is sent once something in it is chosen, and not before', () => {
+	for (const tools of [undefined, null]) {
+		const saved: ConfigObject = tools === undefined ? { owner: 'acme' } : { owner: 'acme', tools };
+		const page = () => edit('github', saved);
+		assert.deepEqual(page().set('tools.max_edits', 3).sent().tools, { max_edits: 3 });
+		// Emptying a default is a choice, unlike emptying what was typed
+		assert.deepEqual(page().set('tools.branch_prefix', '').sent().tools, { branch_prefix: '' });
+		assert.deepEqual(
+			page().set('tools.allow_merge', true).set('tools.allow_merge', false).sent().tools,
+			{ allow_merge: false }
+		);
+	}
+	for (const aws of [undefined, null]) {
+		const saved: ConfigObject = aws === undefined ? { host: 'h' } : { aws, host: 'h' };
+		const page = edit('postgresql', saved).set('aws.role_arn', 'x').set('aws.role_arn', '');
+		assert.equal(page.text(), JSON.stringify(saved));
+		assert.deepEqual(page.set('aws.region', 'eu').sent().aws, { role_arn: '', region: 'eu' });
+	}
+	const list = edit('github', { owner: 'acme' }).set('tools.repos', ['a']).set('tools.repos', []);
+	assert.deepEqual(list.sent(), { owner: 'acme' });
+	// A group in a group, and one that was saved empty, which stays
+	const s3 = edit('s3', {}).set('credentials.then_assume.role_arn', 'x');
+	assert.deepEqual(s3.set('credentials.then_assume.role_arn', '').sent(), {});
+	const empty = edit('postgresql', { host: 'h', aws: {} }).set('aws.role_arn', '');
+	assert.ok(empty.sent().aws);
+});
+
 // Each result is held against the contract, setting by setting, after a few random edits of what the form shows
 test('random edits of real plugins send what was edited and nothing else', () => {
 	let seed = 7;
@@ -735,10 +768,11 @@ test('random edits of real plugins send what was edited and nothing else', () =>
 			if (value === undefined || !visible(path.split('.')[0])) continue;
 			const group = path.split('.')[0];
 			for (const [at, v] of leaves(value, path)) {
-				// Left empty in a group that was not saved, it chose nothing, and the group is not sent when nothing else in it was chosen
+				// Left empty in a group that was not saved, as the form opened, it chose nothing, and the group is not sent when nothing else in it was chosen
 				if (
-					v === '""' &&
+					(v === '""' || v === '[]') &&
 					path !== group &&
+					!String(opensWith(page, path) ?? '') &&
 					!saved[group] &&
 					![...sent.keys()].some((k) => k.startsWith(`${group}.`))
 				)

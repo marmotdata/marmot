@@ -348,12 +348,12 @@ func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 				if !ok {
 					continue
 				}
-				// An empty group is left empty, since plugins differ in what it means: Kafka reads an empty tls as off, though without one TLS is on, and a stored password must not follow such a change
+				// A group with nothing in it, or only switches that are off, is left as it is, since plugins differ in what it means: Kafka reads such a tls as off, though without one TLS is on, and a stored password must not follow such a change
 				var filled map[string]interface{}
 				if err := jsonCopy(nested, &filled); err != nil {
 					return err
 				}
-				if pruneEmpty(filled, nil); len(filled) == 0 {
+				if pruneEmpty(filled, nil); isAllZero(filled) {
 					maps.DeleteFunc(nested, func(_ string, v interface{}) bool { return v == nil })
 					continue
 				}
@@ -380,6 +380,23 @@ func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 		}
 	}
 	return nil
+}
+
+// isAllZero reports whether a JSON value reads the same as one that was never given.
+func isAllZero(value interface{}) bool {
+	switch v := value.(type) {
+	case map[string]interface{}:
+		for _, nested := range v {
+			if !isAllZero(nested) {
+				return false
+			}
+		}
+		return true
+	case []interface{}:
+		return len(v) == 0
+	default:
+		return value == nil || value == false || value == "" || value == float64(0)
+	}
 }
 
 // hasSingleDefault reports whether a setting that is neither a group nor a list has a default.

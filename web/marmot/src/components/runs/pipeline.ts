@@ -478,7 +478,11 @@ const isGroup = (value: ConfigValue): value is ConfigObject =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 const isSame = (a: ConfigValue, b: ConfigValue) => JSON.stringify(a) === JSON.stringify(b);
 
-const isEmpty = (value: ConfigValue) => value === undefined || value === null || value === '';
+const isEmpty = (value: ConfigValue) =>
+	value === undefined ||
+	value === null ||
+	value === '' ||
+	(Array.isArray(value) && value.length === 0);
 
 /** Whether nothing was chosen in a group: its settings are those the form opened with, and one typed and emptied again counts as never filled in. */
 const nothingChosen = (

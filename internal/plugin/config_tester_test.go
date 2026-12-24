@@ -24,7 +24,7 @@ func testerSpec() []pluginsdk.ConfigField {
 	return []pluginsdk.ConfigField{
 		text("host"), secret("password"),
 		{Name: "secure", Type: pluginsdk.FieldTypeBool, Default: true},
-		object("tls", pluginsdk.ConfigField{Name: "enabled", Type: pluginsdk.FieldTypeBool, Default: true}, text("ca_cert_path")),
+		object("tls", pluginsdk.ConfigField{Name: "enabled", Type: pluginsdk.FieldTypeBool, Default: true}, text("ca_cert_path"), pluginsdk.ConfigField{Name: "skip_verify", Type: pluginsdk.FieldTypeBool}),
 		object("sign_in", text("user"), secret("token"), object("proxy", text("host"), secret("key"))),
 		brokers,
 		{Name: "properties", Type: pluginsdk.FieldTypeObject},
@@ -67,6 +67,36 @@ func TestTesterNullIsNotTheDefault(t *testing.T) {
 	assert.Error(t, testerSave(t, `{"password":"s"}`, `{"password":"********","secure":null}`), "from nothing said")
 	assert.Error(t, testerSave(t, `{"password":"s","secure":true}`, `{"password":"********","secure":null}`), "from true")
 	assert.Error(t, testerSave(t, `{"password":"s","tls":{"ca_cert_path":"/a"}}`, `{"password":"********","tls":{"enabled":null,"ca_cert_path":"/a"}}`), "in a group")
+}
+
+// Kafka takes a tls that holds only a switch turned off for an empty one, and connects without TLS.
+func TestTesterAGroupOfSwitchesTurnedOffIsNotItsDefaults(t *testing.T) {
+	assert.Error(t, testerSave(t, `{"password":"s","tls":{"enabled":true,"skip_verify":false}}`, `{"password":"********","tls":{"skip_verify":false}}`), "the switch left out")
+	assert.Error(t, testerSave(t, `{"password":"s","tls":{"enabled":true,"skip_verify":false}}`, `{"password":"********","tls":{"ca_cert_path":"","skip_verify":false}}`), "beside a blank")
+}
+
+// Null, blank and missing, in any spelling, against each other.
+func TestTesterNullInEveryPlace(t *testing.T) {
+	for name, c := range map[string]struct {
+		from, to string
+		asked    bool
+	}{
+		"null to true":                      {`"secure":null`, `"secure":true`, true},
+		"null to missing":                   {`"secure":null`, `"host":""`, true},
+		"null to false":                     {`"secure":null`, `"secure":false`, true},
+		"false to null":                     {`"secure":false`, `"secure":null`, true},
+		"null in another spelling":          {`"secure":true`, `"Secure":null`, true},
+		"null where nothing is the default": {`"host":""`, `"host":null`, false},
+		"a null group for a missing one":    {`"host":"a"`, `"host":"a","tls":null`, false},
+		"a null group for a full one":       {`"tls":{"enabled":true}`, `"tls":null`, true},
+		"only nulls for an empty group":     {`"tls":{}`, `"tls":{"enabled":null,"ca_cert_path":null}`, false},
+		"only nulls for no group":           {`"host":"a"`, `"host":"a","tls":{"enabled":null}`, true},
+		"null for on, in a group":           {`"tls":{"enabled":true}`, `"tls":{"enabled":null}`, true},
+		"null for on, beside a certificate": {`"tls":{"enabled":true,"ca_cert_path":"/a"}`, `"tls":{"Enabled":null,"ca_cert_path":"/a"}`, true},
+	} {
+		err := testerSave(t, `{"password":"s",`+c.from+`}`, `{"password":"********",`+c.to+`}`)
+		assert.Equal(t, c.asked, err != nil, "%s: %v", name, err)
+	}
 }
 
 func TestTesterSavingUnchangedIsNotAsked(t *testing.T) {
