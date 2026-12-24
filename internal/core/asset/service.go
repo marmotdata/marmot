@@ -430,7 +430,7 @@ func (s *service) searchDeleted(ctx context.Context, assetID string) {
 
 // isSearched reports whether a search looks at a field. Sources say when a pipeline last looked, which changes on every run.
 func isSearched(field string) bool {
-	return slices.Contains([]string{FieldName, FieldDescription, FieldUserDescription, FieldTags, FieldSchema, FieldMetadata}, field)
+	return slices.Contains([]string{FieldName, FieldType, FieldDescription, FieldUserDescription, FieldTags, FieldSchema, FieldMetadata}, field)
 }
 
 func (s *service) GetRunHistoryHistogram(ctx context.Context, assetID string, days int) ([]HistogramBucket, error) {
@@ -596,6 +596,14 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		input.Schema = make(map[string]string)
 	}
 
+	fields := ContributionFields{
+		Name: input.Name, Type: input.Type, Providers: input.Providers, Description: input.Description, Metadata: input.Metadata,
+		Schema: input.Schema, Tags: input.Tags, ExternalLinks: input.ExternalLinks, Query: input.Query, QueryLanguage: input.QueryLanguage,
+	}
+	description := input.Description
+	if said, _ := describes(role, fields); said != nil {
+		description = said
+	}
 	now := time.Now()
 	asset := &Asset{
 		ID:            uuid.New().String(),
@@ -603,7 +611,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		MRN:           input.MRN,
 		Type:          input.Type,
 		Providers:     input.Providers,
-		Description:   input.Description,
+		Description:   description,
 		Metadata:      input.Metadata,
 		Schema:        input.Schema,
 		Sources:       input.Sources,
@@ -637,10 +645,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 	}
 	asset.MRNParts = PartsOf(canonical)
 
-	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: asset.ID, Writer: writer, Role: role, Fields: ContributionFields{
-		Name: input.Name, Type: input.Type, Providers: input.Providers, Description: input.Description, Metadata: input.Metadata,
-		Schema: input.Schema, Tags: input.Tags, ExternalLinks: input.ExternalLinks, Query: input.Query, QueryLanguage: input.QueryLanguage,
-	}}); err != nil {
+	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: asset.ID, Writer: writer, Role: role, Fields: fields}); err != nil {
 		log.Warn().Err(err).Str("asset_id", asset.ID).Msg("Failed to record the creating writer's contribution")
 	}
 
@@ -753,6 +758,10 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		asset.Name = input.Name
 		updated = true
 	}
+	if input.contributed && input.Type != "" {
+		asset.Type = input.Type
+		updated = true
+	}
 	if input.Description != nil {
 		asset.Description = input.Description
 		if *input.Description == "" {
@@ -816,7 +825,10 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		return asset, nil
 	}
 
-	asset.UpdatedAt = time.Now()
+	// The day a test last passed is stored, but an asset that only gets a new one hasn't changed.
+	if !input.contributed || len(changedFields) > 0 || oldAsset.IsStub != asset.IsStub || !onlyNewDays(oldAsset.Metadata, input.Metadata) {
+		asset.UpdatedAt = time.Now()
+	}
 
 	write := s.repo.Update
 	switch {
@@ -925,6 +937,9 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	if input.Name != nil && (old.Name == nil || *old.Name != *input.Name) {
 		changedFields = append(changedFields, FieldName)
 	}
+	if input.contributed && input.Type != "" && old.Type != input.Type {
+		changedFields = append(changedFields, FieldType)
+	}
 	if input.Description != nil && (old.Description == nil || *old.Description != *input.Description) {
 		changedFields = append(changedFields, FieldDescription)
 	}
@@ -949,7 +964,7 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 		changedFields = append(changedFields, FieldExternalLinks)
 	}
 	// Fields with non-comparable types (contain maps/interfaces) require reflect.DeepEqual
-	if input.Metadata != nil && !reflect.DeepEqual(old.Metadata, input.Metadata) {
+	if input.Metadata != nil && !reflect.DeepEqual(old.Metadata, input.Metadata) && !(input.contributed && onlyNewDays(old.Metadata, input.Metadata)) {
 		changedFields = append(changedFields, FieldMetadata)
 	}
 	if input.Sources != nil && !reflect.DeepEqual(old.Sources, UpdateSources(old.Sources, input.Sources)) {

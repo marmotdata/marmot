@@ -1,6 +1,7 @@
 package asset
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -181,18 +182,40 @@ type ZoneBinding struct {
 	UpdatedAt time.Time `json:"updated_at"`
 } // @name ZoneBinding
 
-// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key, and tags are the union.
-func MergeContributions(contribs []Contribution) ContributionFields {
-	sorted := slices.Clone(contribs)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		ri, rj := roleRank[sorted[i].Role], roleRank[sorted[j].Role]
-		if ri != rj {
-			return ri < rj
+// silentAfter is how long after the others of its rank last saw an asset a writer comes after them, as a pipeline that was renamed or removed never does again.
+const silentAfter = 30 * 24 * time.Hour
+
+// inOrder ranks what writers say. Of people the latest to write comes first. Of sources with the same rank it is the first, so that two that describe one asset don't take its words from each other at every run.
+func inOrder(contribs []Contribution) []Contribution {
+	latest := map[string]time.Time{}
+	for _, c := range contribs {
+		if c.LastSeenAt.After(latest[c.Role]) {
+			latest[c.Role] = c.LastSeenAt
 		}
-		return sorted[i].LastSeenAt.After(sorted[j].LastSeenAt)
+	}
+	silent := func(c Contribution) int {
+		if latest[c.Role].Sub(c.LastSeenAt) > silentAfter {
+			return 1
+		}
+		return 0
+	}
+	return slices.SortedStableFunc(slices.Values(contribs), func(a, b Contribution) int {
+		if a.Role != b.Role {
+			return cmp.Compare(roleRank[a.Role], roleRank[b.Role])
+		}
+		if a.Role == RoleManual {
+			return b.LastSeenAt.Compare(a.LastSeenAt)
+		}
+		return cmp.Or(cmp.Compare(silent(a), silent(b)), a.FirstSeen.Compare(b.FirstSeen), cmp.Compare(a.Writer, b.Writer))
 	})
+}
+
+// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key, and tags are the union. A description a source made up itself only counts where nobody wrote one.
+func MergeContributions(contribs []Contribution) ContributionFields {
+	sorted := inOrder(contribs)
 
 	var out ContributionFields
+	var madeUp *string
 	for _, c := range sorted {
 		f := c.Fields
 		if out.Name == nil && f.Name != nil && *f.Name != "" {
@@ -204,8 +227,10 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 		if len(out.Providers) == 0 && len(f.Providers) > 0 {
 			out.Providers = f.Providers
 		}
-		if out.Description == nil && f.Description != nil && *f.Description != "" {
-			out.Description = f.Description
+		if out.Description == nil {
+			var filler *string
+			out.Description, filler = describes(c.Role, f)
+			madeUp = cmp.Or(madeUp, filler)
 		}
 		if out.Schema == nil && len(f.Schema) > 0 {
 			out.Schema = f.Schema
@@ -217,6 +242,10 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 			out.Query = f.Query
 			out.QueryLanguage = f.QueryLanguage
 		}
+	}
+
+	if out.Description == nil {
+		out.Description = madeUp
 	}
 
 	out.Metadata = map[string]interface{}{}
@@ -623,6 +652,19 @@ func (r *PostgresRepository) WrittenByPeople(ctx context.Context, assetID string
 	return written, nil
 }
 
+// KeptByPeople reports whether people wrote on an asset, follow it or put it in a data product themselves.
+func (r *PostgresRepository) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
+	kept, err := r.WrittenByPeople(ctx, assetID)
+	if err != nil || kept {
+		return kept, err
+	}
+	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_subscriptions WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM data_product_memberships WHERE asset_id = $1 AND source = 'manual')`, assetID).Scan(&kept)
+	if err != nil {
+		return false, fmt.Errorf("looking for who follows the asset: %w", err)
+	}
+	return kept, nil
+}
+
 // AssetIDsByWriter lists the assets a writer contributes to. A writer ending in * matches every writer with that prefix.
 func (r *PostgresRepository) AssetIDsByWriter(ctx context.Context, writer string) ([]string, error) {
 	q := `SELECT DISTINCT asset_id FROM asset_contributions WHERE writer = $1`
@@ -650,19 +692,6 @@ func (r *PostgresRepository) WritersFor(ctx context.Context, assetID string) ([]
 		out = append(out, c.Writer)
 	}
 	return out, nil
-}
-
-// KeptByPeople reports whether people wrote on an asset, follow it or put it in a data product themselves.
-func (r *PostgresRepository) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
-	kept, err := r.WrittenByPeople(ctx, assetID)
-	if err != nil || kept {
-		return kept, err
-	}
-	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_subscriptions WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM data_product_memberships WHERE asset_id = $1 AND source = 'manual')`, assetID).Scan(&kept)
-	if err != nil {
-		return false, fmt.Errorf("looking for who follows the asset: %w", err)
-	}
-	return kept, nil
 }
 
 // UpsertZoneBindings records which zone each host belongs to. A discovered binding never overrides one an admin pinned.
@@ -959,6 +988,11 @@ func (s *service) WrittenByPeople(ctx context.Context, assetID string) (bool, er
 	return s.repo.WrittenByPeople(ctx, assetID)
 }
 
+// KeptByPeople reports whether people wrote on an asset, follow it or put it in a data product themselves.
+func (s *service) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
+	return s.repo.KeptByPeople(ctx, assetID)
+}
+
 // AssetIDsByWriter lists the assets a writer contributes to; a trailing * matches a writer prefix.
 func (s *service) AssetIDsByWriter(ctx context.Context, writer string) ([]string, error) {
 	return s.repo.AssetIDsByWriter(ctx, writer)
@@ -988,11 +1022,6 @@ func (s *service) ListZoneBindings(ctx context.Context) ([]ZoneBinding, error) {
 // DeleteZoneBinding removes a host binding.
 func (s *service) DeleteZoneBinding(ctx context.Context, provider, host string) error {
 	if err := s.repo.DeleteZoneBinding(ctx, provider, host); err != nil {
-// KeptByPeople reports whether people wrote on an asset, follow it or put it in a data product themselves.
-func (s *service) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
-	return s.repo.KeptByPeople(ctx, assetID)
-}
-
 		if errors.Is(err, ErrNotFound) {
 			return ErrAssetNotFound
 		}

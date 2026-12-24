@@ -452,16 +452,19 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		assetMRN := id.mrn
 		assetHash := s.hashAsset(ast)
 		assetError := id.err
-		status := StatusCreated
+		status, newDays := StatusCreated, false
 		existingAsset := id.existing
 
 		if assetError != "" {
 			status = StatusFailed
 		} else if checkpoint, exists := assetCheckpoints[assetMRN]; exists && checkpoint.Operation != StatusDeleted && existingAsset != nil {
-			if len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == assetHash {
-				status = StatusUnchanged
-			} else {
-				status = StatusUpdated
+			status = StatusUpdated
+			if len(checkpoint.SourceFields) > 0 {
+				before, _, _ := strings.Cut(checkpoint.SourceFields[0], daysAfter)
+				now, _, _ := strings.Cut(assetHash, daysAfter)
+				if before == now {
+					status, newDays = StatusUnchanged, checkpoint.SourceFields[0] != assetHash
+				}
 			}
 		} else if existingAsset != nil {
 			status = StatusUpdated
@@ -498,7 +501,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		case StatusUnchanged:
 			// Nothing new to say, but a writer that has never contributed to this asset, such as an owner inheriting the baseline from before owners existed, still has to be recorded as one.
 			touched, err := s.assetService.TouchContribution(ctx, assetID, writer)
-			if err == nil && !touched {
+			if err == nil && (!touched || newDays || asset.SaysMore(existingAsset, role, fields)) {
 				assetID, err = s.contribute(ctx, community, assetID, assetMRN, writer, role, fields)
 			}
 			if err != nil {
@@ -1470,7 +1473,20 @@ func (s *service) ListRunEntities(ctx context.Context, runID, entityType, status
 	return s.repo.ListRunEntities(ctx, run.ID, entityType, status, limit, offset)
 }
 
-func (s *service) hashAsset(asset CreateAssetInput) string {
+// daysAfter parts an asset's hash from that of the days its tests last passed, which are stored but say of no change to it.
+const daysAfter = ":"
+
+func (s *service) hashAsset(ast CreateAssetInput) string {
+	metadata, dated := asset.WithoutTestDays(ast.Metadata)
+	if !dated {
+		return hashWords(ast)
+	}
+	days, _ := json.Marshal(ast.Metadata)
+	ast.Metadata = metadata
+	return hashWords(ast) + daysAfter + fmt.Sprintf("%x", sha256.Sum256(days))[:16]
+}
+
+func hashWords(asset CreateAssetInput) string {
 	// Only the names take part in the hash. Widening it to the whole source
 	// would change every existing asset's hash and mark the entire catalog
 	// as modified on the next run.

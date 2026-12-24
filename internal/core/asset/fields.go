@@ -3,6 +3,7 @@ package asset
 // Field name constants for change tracking and notifications
 const (
 	FieldName            = "name"
+	FieldType            = "type"
 	FieldDescription     = "description"
 	FieldUserDescription = "user_description"
 	FieldTags            = "tags"
