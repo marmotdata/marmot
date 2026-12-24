@@ -88,3 +88,53 @@ func TestAFiguresConditionOnANameTheListGivesAwayIsNotSaid(t *testing.T) {
 		t.Errorf("says %q", got)
 	}
 }
+
+func TestAFilterReadHasItsWords(t *testing.T) {
+	for where, want := range map[string]string{
+		// Days
+		"lent_on > '2026-12-24'":                                                                    "lent_on is 25 December 2026 or later",
+		"lent_on > DATE '2026-12-24' AND lent_on < '2027-01-01'":                                    "lent_on is from 25 December 2026 to 31 December 2026",
+		"seen_at > '2026-12-24'":                                                                    "",
+		"date(seen_at) > '2026-12-24'":                                                              "seen_at is 25 December 2026 or later",
+		"seen_at >= '2026-11-01' AND seen_at <= '2026-11-15 23:59:59'":                              "seen_at is from 1 November 2026 to 15 November 2026 at 23:59:59",
+		"seen_at BETWEEN '2026-11-01 00:00:00' AND '2026-11-15T23:59:59'":                           "seen_at is from 1 November 2026 to 15 November 2026 at 23:59:59",
+		"seen_at <= '2026-11-15 23:59:58'":                                                          "",
+		"seen_at < '2026-11-15 23:59:59'":                                                           "",
+		"seen_at >= '2026-11-15 23:59:59'":                                                          "",
+		"seen_at >= TIMESTAMPTZ '2026-11-01 00:00:00+00' AND seen_at < '2026-12-01 00:00:00+00:00'": "seen_at is from 1 November 2026 to 30 November 2026",
+		"seen_at >= '2026-11-01 00:00:00+02'":                                                       "",
+		"seen_at <= '2026-11-15'":                                                                   "",
+		// Either of two
+		"insurer IS NULL OR insurer = ''":                       "insurer is empty or has no value",
+		"insurer = '' OR insurer IS NULL":                       "insurer is empty or has no value",
+		"lent_on IS NULL OR lent_on > '2026-12-24'":             "lent_on is 25 December 2026 or later or has no value",
+		"(insurer IS NULL OR insurer <> 'Ark') AND deposit > 5": "insurer is not Ark or has no value and deposit is over 5",
+		"condition = 'worn' OR deposit > 5":                     "condition is worn or deposit is over 5",
+		"(condition = 'worn' OR deposit > 5) AND damaged":       "damaged is true and either condition is worn or deposit is over 5",
+		"lent_on >= '2025-11-01' AND lent_on < '2025-12-01' OR lent_on >= '2026-11-01' AND lent_on < '2026-12-01'": "lent_on is from 1 November 2025 to 30 November 2025 or lent_on is from 1 November 2026 to 30 November 2026",
+		"condition = 'worn' AND damaged OR deposit > 5":                                                            "",
+		"condition = 'worn' OR insurer <> 'Ark'":                                                                   "",
+		"condition = 'worn' OR NOT insurer = 'Ark'":                                                                "",
+		"insurer IS NULL OR grade = ''":                                                                            "insurer has no value or grade is empty",
+		"NOT (condition = 'worn' OR deposit > 5)":                                                                  "",
+		// Text
+		"insurer ILIKE 'ark'":            "insurer is ark",
+		"insurer LIKE 'Fen Mutual'":      `insurer is "Fen Mutual"`,
+		"insurer LIKE '%Fen%Mutual%'":    "insurer contains Fen then Mutual",
+		"insurer LIKE 'Fen%Mutual'":      "",
+		"insurer LIKE '%Mutual'":         "insurer ends with Mutual",
+		"insurer LIKE 'called_off'":      "",
+		"lower(insurer) LIKE '%mutual%'": "insurer contains mutual",
+		"lower(insurer) LIKE '%Mutual%'": "",
+		"upper(insurer) = 'Ark'":         "",
+		"insurer LIKE '%Fen %'":          "",
+	} {
+		_, card := readTurn("", ranQuery{"SELECT count(*) AS n FROM loans WHERE " + where, one("n", "78")})
+		if want != "" {
+			want = "Covers only rows where " + want + "."
+		}
+		if got := card.basis(); got != want {
+			t.Errorf("%s\nsays %q\nnot  %q", where, got, want)
+		}
+	}
+}

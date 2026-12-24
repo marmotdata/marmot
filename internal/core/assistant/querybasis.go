@@ -152,7 +152,7 @@ func andList(parts []string, word string) string {
 // phrases are a filter's conditions in words, or false when one of them cannot be put so.
 func (r *reading) phrases(s *sqlSelect, c *condition) ([]string, bool) {
 	var tests []columnTest
-	var out []string
+	var out, either []string
 	var walk func(c *condition) bool
 	walk = func(c *condition) bool {
 		switch c.op {
@@ -164,16 +164,12 @@ func (r *reading) phrases(s *sqlSelect, c *condition) ([]string, bool) {
 			}
 			return true
 		case "or":
-			// A condition that keeps the rows with no value as well
-			if len(c.kids) != 2 || c.kids[0].op != "test" && c.kids[0].op != "not" || c.kids[1].op != "test" || c.kids[1].test.op != "null" {
-				return false
+			p, whole, ok := r.either(s, c)
+			if whole {
+				either = append(either, p)
+			} else {
+				out = append(out, p)
 			}
-			main := c.kids[0].always()
-			if len(main) != 1 || !strings.EqualFold(main[0].column.name, c.kids[1].test.column.name) {
-				return false
-			}
-			p, ok := phrase(main[0])
-			out = append(out, p+" or has no value")
 			return ok
 		}
 		found := c.always()
@@ -188,6 +184,16 @@ func (r *reading) phrases(s *sqlSelect, c *condition) ([]string, bool) {
 	}
 	for i := 0; i < len(tests); i++ {
 		t := tests[i]
+		_, info, _ := r.column(s, t.column)
+		if t.op == ">" && len(t.values) == 1 {
+			// After a day is from the next one on, where the column has no time of day
+			if d, _, ok := dayIn(t.values[0]); ok {
+				if t.through != "day" && !strings.EqualFold(info.Type, "date") {
+					return nil, false
+				}
+				t.op, t.values = ">=", []sqlValue{{d.AddDate(0, 0, 1).Format(time.DateOnly), tokString}}
+			}
+		}
 		if from, to, ok := span(t); ok {
 			// The other end of the period, when another condition gives it
 			for j := i + 1; j < len(tests) && (from.IsZero() || to.IsZero()); j++ {
@@ -203,8 +209,7 @@ func (r *reading) phrases(s *sqlSelect, c *condition) ([]string, bool) {
 				tests = slices.Delete(tests, j, j+1)
 				break
 			}
-			_, info, _ := r.column(s, t.column)
-			if to.Hour() != 0 && momentType.MatchString(info.Type) {
+			if to.Hour() == 12 && momentType.MatchString(info.Type) {
 				// Up to a day, on a column with a time of day, is only up to its start
 				return nil, false
 			}
@@ -217,41 +222,91 @@ func (r *reading) phrases(s *sqlSelect, c *condition) ([]string, bool) {
 		}
 		out = append(out, p)
 	}
+	for _, p := range either {
+		// Last, so that what follows cannot be read as part of it
+		if len(out)+len(either) > 1 {
+			p = "either " + p
+		}
+		out = append(out, p)
+	}
 	return out, true
 }
 
-// span is the days a test on a date keeps, the last at noon when the statement names it as the last and at midnight when it stops before the day after. An end the test does not give is zero.
+// either is an OR in words. whole is set when it stands as an either ... or, rather than as one condition that keeps the rows with no value too.
+func (r *reading) either(s *sqlSelect, c *condition) (text string, whole, ok bool) {
+	if len(c.kids) == 2 {
+		for i, k := range c.kids {
+			main := c.kids[1-i].always()
+			if k.op != "test" || k.test.op != "null" || len(main) != 1 || c.kids[1-i].op == "and" || main[0].column != k.test.column {
+				continue
+			}
+			p, ok := r.phrases(s, c.kids[1-i])
+			return strings.Join(p, "") + " or has no value", false, ok && len(p) == 1 && main[0].op != "null"
+		}
+	}
+	var parts []string
+	for _, k := range c.kids {
+		// A row with no value in what one part leaves out is lost to that part alone, which has no short words
+		p, ok := r.phrases(s, k)
+		if !ok || len(p) != 1 || k.op == "or" || slices.ContainsFunc(k.all(), func(t columnTest) bool { return t.leavesOut() && t.op != "false" }) || slices.ContainsFunc(k.always(), func(t columnTest) bool { return t.leavesOut() && t.op != "false" }) {
+			return "", true, false
+		}
+		parts = append(parts, p[0])
+	}
+	return strings.Join(parts, " or "), true, true
+}
+
+// dayIn is dayOf for a value that may say it is in UTC, or that is the last second of a day, which it then gives with its time.
+func dayIn(v sqlValue) (day time.Time, last, ok bool) {
+	v.text = strings.TrimSuffix(strings.TrimSuffix(v.text, "+00:00"), "+00")
+	if day, _, ok = dayOf(v); ok || v.kind != tokString {
+		return day, false, ok
+	}
+	d, err := time.Parse("2006-01-02 15:04:05", strings.Replace(v.text, "T", " ", 1))
+	return d, true, err == nil && d.Format(time.TimeOnly) == "23:59:59"
+}
+
+// span is the days a test on a date keeps, the last at noon when the statement names it as the last, at its last second when it names that and at midnight when it stops before the day after. An end the test does not give is zero.
 func span(t columnTest) (from, to time.Time, ok bool) {
 	if len(t.values) == 0 {
 		return from, to, false
 	}
-	first, _, ok := dayOf(t.values[0])
-	if !ok {
+	first, last, ok := dayIn(t.values[0])
+	if !ok || last && t.op != "<=" {
 		return from, to, false
 	}
-	const noon = 12 * time.Hour
+	upTo := func(d time.Time, last bool) time.Time {
+		if last {
+			return d
+		}
+		return d.Add(12 * time.Hour)
+	}
 	switch t.op {
 	case ">=":
 		return first, to, true
 	case "<":
 		return from, first.AddDate(0, 0, -1), true
 	case "<=":
-		return from, first.Add(noon), true
+		return from, upTo(first, last), true
 	case "between":
-		last, _, ok := dayOf(t.values[1])
-		return first, last.Add(noon), ok
+		second, last, ok := dayIn(t.values[1])
+		return first, upTo(second, last), ok
 	}
 	return from, to, false
 }
 
 func periodPhrase(column string, from, to time.Time) string {
+	end := to.Format(dayWords)
+	if to.Second() == 59 {
+		end += " at 23:59:59"
+	}
 	switch {
 	case to.IsZero():
 		return column + " is " + from.Format(dayWords) + " or later"
 	case from.IsZero():
-		return column + " is " + to.Format(dayWords) + " or earlier"
+		return column + " is " + end + " or earlier"
 	}
-	return column + " is from " + from.Format(dayWords) + " to " + to.Format(dayWords)
+	return column + " is from " + from.Format(dayWords) + " to " + end
 }
 
 // phrase is a test in words.
@@ -259,6 +314,10 @@ func phrase(t columnTest) (string, bool) {
 	values := make([]string, 0, len(t.values))
 	for _, v := range t.values {
 		text := v.text
+		if t.through == "lower" && text != strings.ToLower(text) || t.through == "upper" && text != strings.ToUpper(text) {
+			// It holds for no row, whatever the words would say
+			return "", false
+		}
 		if d, _, ok := dayOf(v); ok {
 			text = d.Format(dayWords)
 		} else if !plainValue.MatchString(text) && v.kind == tokString {
@@ -271,6 +330,9 @@ func phrase(t columnTest) (string, bool) {
 	case "=", "in":
 		if t.through == "day" {
 			return "", false
+		}
+		if len(values) == 1 && t.values[0] == (sqlValue{"", tokString}) {
+			return column + " is empty", true
 		}
 		return column + " is " + andList(values, "or"), true
 	case "<>", "not in":
@@ -291,17 +353,22 @@ func phrase(t columnTest) (string, bool) {
 	case "like", "not like":
 		text := t.values[0].text
 		inner := strings.Trim(text, "%")
-		if strings.ContainsAny(inner, "%_") || inner == "" || t.through != "" {
+		if strings.Contains(inner, "_") || inner != strings.TrimSpace(inner) || inner == "" || t.through == "day" {
 			return "", false
 		}
-		does := map[string][2]string{"like": {" contains ", " starts with "}, "not like": {" does not contain ", " does not start with "}}[t.op]
+		does := map[string][4]string{"like": {" contains ", " starts with ", " ends with ", " is "}, "not like": {" does not contain ", " does not start with ", " does not end with ", " is not "}}[t.op]
+		before, after := strings.HasPrefix(text, "%"), strings.HasSuffix(text, "%")
 		switch {
-		case strings.HasPrefix(text, "%") && strings.HasSuffix(text, "%"):
-			return column + does[0] + inner, true
-		case strings.HasSuffix(text, "%"):
+		case before && after:
+			return column + does[0] + strings.Join(strings.FieldsFunc(inner, func(r rune) bool { return r == '%' }), " then "), true
+		case strings.Contains(inner, "%"):
+			return "", false
+		case after:
 			return column + does[1] + inner, true
+		case before:
+			return column + does[2] + inner, true
 		}
-		return "", false
+		return column + does[3] + values[0], true
 	}
 	if t.values[0].kind != tokNumber {
 		return "", false

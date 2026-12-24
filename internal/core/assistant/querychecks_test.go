@@ -314,7 +314,7 @@ func TestACardSaysWhatItsQueryCovers(t *testing.T) {
 		"SELECT count(*) AS n FROM loans WHERE insurer LIKE '%Mutual%'":                                                                                                                        "Covers only rows where insurer contains Mutual.",
 		"SELECT count(*) AS n FROM loans WHERE seen_at <= '2026-06-30' AND seen_at >= '2026-06-01'":                                                                                            "",
 		"SELECT count(*) AS n FROM loans WHERE deposit > (SELECT avg(deposit) FROM loans)":                                                                                                     "",
-		"SELECT count(*) AS n FROM loans WHERE condition = 'worn' OR deposit > 5":                                                                                                              "",
+		"SELECT count(*) AS n FROM loans WHERE condition = 'worn' OR deposit > 5":                                                                                                              "Covers only rows where condition is worn or deposit is over 5.",
 		"SELECT sum(CASE WHEN damaged THEN 1 END) AS n FROM loans":                                                                                                                             "Covers only rows where damaged is true.",
 		"SELECT condition, count(*) AS n FROM loans GROUP BY condition HAVING count(*) > 5":                                                                                                    "",
 		"SELECT count(*) AS n FROM loans l JOIN members m ON m.member_id = l.member_id AND m.town = 'Clun'":                                                                                    "",
