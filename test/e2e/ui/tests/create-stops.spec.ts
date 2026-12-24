@@ -109,9 +109,11 @@ test('going back while the connection is looked at creates nothing', async ({ pa
 	await page.route('**/api/v1/ingestion/test-connection', () => void asked++);
 	await create(page, 'require');
 	await expect.poll(() => asked).toBe(1);
+	await expect(page.getByText('Checking the connection…')).toBeVisible();
 	await page.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(page.getByText('Checking the connection…')).toHaveCount(0);
 	await page.getByRole('textbox', { name: 'Address' }).fill('other.example.test');
-	await page.waitForTimeout(11_000);
+	await page.waitForTimeout(6000);
 	expect(source.created).toHaveLength(0);
 	await expect(page.getByRole('textbox', { name: 'Address' })).toHaveValue('other.example.test');
 	await expect(page.getByRole('button', { name: 'Check and continue' })).toBeEnabled();
@@ -158,4 +160,20 @@ test('someone who starts to leave and stays can still create the pipeline', asyn
 	expect(source.created).toHaveLength(0);
 	await again.click();
 	await expect.poll(() => source.created).toHaveLength(1);
+});
+
+test('the look leaves out the details of what the source holds, and the pipeline keeps them', async ({ page }) => {
+	await fakeSource(page);
+	await page.route('**/api/v1/plugins', async (route) => {
+		const res = await route.fetch();
+		const data = (await res.json()) as { plugins?: unknown[] };
+		const columns = { name: 'include_columns', type: 'bool', label: 'Include columns', description: 'Whether to read columns.', required: false, sensitive: false, default: true };
+		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []), { id: PLUGIN, name: 'Kelp', description: 'Catalogs a Kelp server.', config_spec: [...configSpec, columns] }] } });
+	});
+	const sent: unknown[] = [];
+	page.on('request', (r) => {
+		if (r.method() === 'POST' && /ingestion\/(test-connection|schedules)$/.test(r.url())) sent.push((r.postDataJSON() as { config: { include_columns: boolean } }).config.include_columns);
+	});
+	await create(page, 'disable');
+	await expect.poll(() => sent).toEqual([false, true]);
 });

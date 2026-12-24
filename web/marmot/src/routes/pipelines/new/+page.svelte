@@ -36,6 +36,7 @@
 		TrustedHere,
 		cleanConfigForSubmit,
 		refusedLogin,
+		withoutDetails,
 		unshownErrors,
 		detectSourceType,
 		formatList,
@@ -538,6 +539,7 @@
 	let onStep = new AbortController();
 	function endVisit() {
 		onStep.abort();
+		checking = false;
 		onStep = new AbortController();
 	}
 	$effect(() => {
@@ -547,19 +549,21 @@
 	beforeNavigate(endVisit);
 
 	// How long creating a pipeline waits for a look at the connection. A server says at once what is certain
-	const LOOK_WAIT = 10_000;
+	const LOOK_WAIT = 5_000;
 	// The plugin and settings looked at last, so that creating again does not wait again
 	let lookedAt = '';
+	let checking = $state(false);
 
 	// Shows a certificate nobody vouches for, a server without the encryption asked for or a login turned down before the pipeline is saved, since a saved password would have to be entered again to change that later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
 	async function stopsAtTest(cleaned: ConfigObject): Promise<boolean> {
 		const here = onStep.signal;
 		const looking = JSON.stringify([selectedPluginId, cleaned]);
 		if (connectionTest || testError || looking === lookedAt) return false;
+		checking = true;
 		try {
 			const res = await testConnection(
 				selectedPluginId,
-				cleaned,
+				withoutDetails(selectedPlugin?.config_spec, cleaned),
 				undefined,
 				AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), here])
 			);
@@ -570,7 +574,10 @@
 		} catch {
 			return false;
 		} finally {
-			if (!here.aborted) lookedAt = looking;
+			if (!here.aborted) {
+				checking = false;
+				lookedAt = looking;
+			}
 		}
 	}
 
@@ -1072,6 +1079,9 @@
 				<div class="mm-cluster">
 					<mm-button variant="ghost" href={resolve('/runs')}>{m.common_cancel()}</mm-button>
 					<span class="mm-push"></span>
+					<span class="mm-caption" role="status">
+						{checking ? m.pipelines_checking_connection() : ''}
+					</span>
 					{#if index > 0}
 						<mm-button variant="secondary" icon="arrow-back" onclick={back}>
 							{m.common_back()}

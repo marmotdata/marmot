@@ -30,7 +30,8 @@ const {
 	holderOf,
 	openConfig,
 	refusedLogin,
-	shouldHideField
+	shouldHideField,
+	withoutDetails
 } = await import('./pipeline.ts');
 
 const field = (name: string, type = 'string', group?: string) =>
@@ -288,4 +289,27 @@ test('only a login that was certainly turned down counts as refused', () => {
 	assert.ok(performance.now() - start < 1000);
 	assert.ok(!refusedLogin({ ...failed('authentication failed'), timed_out: true }));
 	assert.ok(!refusedLogin(undefined));
+});
+
+test('a look at the connection leaves out details and nothing that is listed', () => {
+	const field = (name: string, type = 'bool') => ({ name, type, label: name }) as ConfigField;
+	const spec = [
+		'include_columns',
+		'discover_foreign_keys',
+		'enable_metrics',
+		'include_column_lineage',
+		'include_databases',
+		'include_pages',
+		'verify_ssl'
+	].map((name) => field(name));
+	const config = { host: 'db.internal', include_columns: true, include_pages: true };
+	assert.deepEqual(withoutDetails([...spec, field('include_content', 'string')], config), {
+		host: 'db.internal',
+		include_columns: false,
+		discover_foreign_keys: false,
+		enable_metrics: false,
+		include_column_lineage: false,
+		include_pages: true
+	});
+	assert.equal(config.include_columns, true);
 });

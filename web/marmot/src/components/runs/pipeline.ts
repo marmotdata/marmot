@@ -107,6 +107,19 @@ export function certificateField(
 	);
 }
 
+// What plugins call the details of the things they list. Whatever a list itself is stays, as a plugin may sign in for nothing else
+const DETAILS =
+	/^(include|discover|enable)_(.+_)?(columns|foreign_keys|lineage|metrics|statistics|row_counts|run_history|content|indexes|index_stats|partitions|partition_info)$/;
+
+/** A config for a look at the connection alone, without the details of what the source holds, which take long to read from a large one. */
+export function withoutDetails(
+	spec: ConfigField[] | null | undefined,
+	config: ConfigObject
+): ConfigObject {
+	const details = (spec ?? []).filter((f) => f.type === 'bool' && DETAILS.test(f.name));
+	return { ...config, ...Object.fromEntries(details.map((f) => [f.name, false])) };
+}
+
 // What the drivers of databases say, and services over HTTP. No answer and a refused connection are no sign of it.
 const LOGIN_REFUSED =
 	/authentication ?failed|access denied for user .*using password|login failed for user|\berror 1698\b|\bORA-01017\b|authorization violation|\b(?:WRONGPASS|NOAUTH)\b|\b401 unauthorized\b|\bstatus(?: code)?:? 401\b/i;

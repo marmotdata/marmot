@@ -44,7 +44,7 @@ The **Configure** step for a PostgreSQL source:
 
 Options differ by plugin. Each plugin's page in the [plugin registry](https://plugins.marmotdata.io) lists them.
 
-If you select **Create pipeline** without testing first, Marmot looks at the connection for up to 10 seconds. It stops once when the source refuses the login, has no TLS or shows a certificate that Marmot can't check. Anything else shows in the first run.
+If you select **Create pipeline** without testing first, Marmot looks at the connection for up to 5 seconds. It stops once when the source refuses the login, has no TLS or shows a certificate that Marmot can't check. Anything else shows in the first run.
 
 ### Trust a self-made certificate
 

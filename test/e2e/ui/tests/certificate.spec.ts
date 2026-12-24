@@ -187,13 +187,13 @@ test('a fingerprint typed by hand counts as trusted once its test connects', asy
 	await expect(trust(page)).toHaveCount(0);
 });
 
-test('a source that never answers holds a new pipeline up for ten seconds at most', async ({ page }) => {
+test('a source that never answers holds a new pipeline up for five seconds at most', async ({ page }) => {
 	const source = await fakeSource(page);
 	await page.route('**/api/v1/ingestion/test-connection', () => {});
 	await fillForm(page);
 	await page.getByRole('button', { name: 'Check and continue' }).click();
 	await page.getByRole('button', { name: 'Create pipeline' }).click();
-	await expect.poll(() => source.created.length, { timeout: 15_000 }).toBe(1);
+	await expect.poll(() => source.created.length, { timeout: 9000 }).toBe(1);
 });
 
 test('a run that stopped at a certificate leads to where it is trusted', async ({ page }) => {
