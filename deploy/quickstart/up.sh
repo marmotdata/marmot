@@ -147,6 +147,16 @@ choose_port() {
 # What Enter means when Marmot asks whether it may see Docker: Y or N.
 enter=Y
 
+# forget_keys throws away what was typed before a question, as an Enter meant for something else is no yes. It fails where that cannot be done.
+forget_keys() {
+    keys=$(stty -g 2>/dev/null </dev/tty) && [ -n "$keys" ] || return 1
+    gone=yes
+    { stty -icanon min 0 time 0 && cat >/dev/null; } 2>/dev/null </dev/tty || gone=''
+    stty "$keys" 2>/dev/null </dev/tty || true
+    keys=''
+    [ -n "$gone" ]
+}
+
 # ask_docker sets sees to yes or no. It asks once, and nobody who has no terminal, which counts as no until there is one.
 ask_docker() {
     sees=''
@@ -157,10 +167,15 @@ ask_docker() {
     [ -w "$dir/.env" ] || { [ ! -e "$dir/.env" ] && [ -w "$dir" ]; } || return 0
     choice=Y/n
     [ "$enter" = Y ] || choice=y/N
+    # Where an early Enter cannot be thrown away, the first one does not count.
+    doubt=''
+    forget_keys || doubt=yes
     while [ -z "$sees" ]; do
-        printf 'Let Marmot see what runs in Docker here? It reads names, images and ports, never passwords. [%s] ' "$choice"
+        printf 'Let Marmot see what runs in Docker here? It keeps names, images, ports and folder paths, never passwords or the values of variables. [%s] ' "$choice"
         read -r answer </dev/tty || { say '' && return 0; }
-        case "${answer:-$enter}" in
+        if [ -z "$answer$doubt" ]; then answer=$enter; fi
+        doubt=''
+        case "$answer" in
             [Yy] | [Yy][Ee][Ss]) sees=yes ;;
             [Nn] | [Nn][Oo]) sees=no ;;
         esac
@@ -287,6 +302,7 @@ finish() {
     code=$?
     trap - EXIT
     trap '' HUP
+    if [ -n "$keys" ]; then stty "$keys" 2>/dev/null </dev/tty || true; fi
     # Never the newer version on the older data, which is what a way back stopped in the middle can leave.
     if [ -n "$stopped" ] && [ -z "$lost" ] && [ ! -e "$dir/backup/going-back" ]; then
         # Docker may still be busy with what was stopped.
@@ -402,7 +418,7 @@ main() {
     trap 'say "Stopped. Marmot may still go on starting by itself. Run the same line again to open it." >&2; exit 130' INT TERM
     # A closed window, which not every shell counts as an end that finish is for.
     trap 'exit 129' HUP
-    held='' stopped='' lost=''
+    held='' stopped='' lost='' keys=''
     trap finish EXIT
     check_docker
     make_folder

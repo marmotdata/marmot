@@ -1,7 +1,6 @@
 package quickstart
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,10 +13,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const question = "Let Marmot see what runs in Docker here? It reads names, images and ports, never passwords. [Y/n] "
+const question = "Let Marmot see what runs in Docker here? It keeps names, images, ports and folder paths, never passwords or the values of variables. [Y/n] "
 
-// typing plays the script at a terminal of its own, on which somebody types.
+// typing plays the script at a terminal of its own, on which somebody answers a line each time they are asked.
 func (r *run) typing(t *testing.T, typed string) (string, error) {
+	t.Helper()
+	return r.typingEarly(t, "", typed)
+}
+
+// typingEarly also has something typed before the question.
+func (r *run) typingEarly(t *testing.T, early, typed string) (string, error) {
 	t.Helper()
 	person, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
 	require.NoError(t, err)
@@ -28,7 +33,7 @@ func (r *run) typing(t *testing.T, typed string) (string, error) {
 	require.NoError(t, err)
 	terminal, err := os.OpenFile("/dev/pts/"+strconv.Itoa(n), os.O_RDWR|syscall.O_NOCTTY, 0)
 	require.NoError(t, err)
-	_, err = person.WriteString(typed)
+	_, err = person.WriteString(early)
 	require.NoError(t, err)
 
 	cmd := r.command(t.Context())
@@ -38,9 +43,21 @@ func (r *run) typing(t *testing.T, typed string) (string, error) {
 	require.NoError(t, terminal.Close())
 	said := make(chan string, 1)
 	go func() {
-		// Reading ends with an error once nobody holds the terminal any more.
-		b, _ := io.ReadAll(person)
-		said <- strings.ReplaceAll(string(b), "\r\n", "\n")
+		var out []byte
+		answers, b := strings.SplitAfter(typed, "\n"), make([]byte, 4096)
+		for asked := 0; ; {
+			n, err := person.Read(b)
+			out = append(out, b[:n]...)
+			if asked < len(answers) && strings.Count(string(out), question) > asked {
+				_, _ = person.WriteString(answers[asked])
+				asked++
+			}
+			// Reading ends with an error once nobody holds the terminal any more.
+			if err != nil {
+				break
+			}
+		}
+		said <- strings.ReplaceAll(string(out), "\r\n", "\n")
 	}()
 	err = cmd.Wait()
 	return <-said, err
@@ -74,6 +91,29 @@ func TestUpAsksOnceWhetherMarmotMaySeeDocker(t *testing.T) {
 		assert.NotContains(t, out, question)
 		assert.Equal(t, want, r.saved(t))
 	}
+}
+
+func TestUpForgetsWhatWasTypedBeforeTheQuestion(t *testing.T) {
+	for _, early := range []string{"\n", "\n\n", "y\n", "y", "make test\n\n"} {
+		r := newRun(t, "FAKE_GROUP=998")
+		out, err := r.typingEarly(t, early, "n\n")
+		require.NoError(t, err, out)
+		assert.Equal(t, 1, strings.Count(out, question), "%q", early)
+		assert.Contains(t, r.saved(t), "COMPOSE_PROFILES=\n", "%q", early)
+	}
+
+	// Where it cannot be thrown away, the first Enter does not count and the second does.
+	r := newRun(t, "FAKE_GROUP=998")
+	r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
+	out, err := r.typingEarly(t, "\n", "n\n")
+	require.NoError(t, err, out)
+	assert.Contains(t, r.saved(t), "COMPOSE_PROFILES=\n")
+	r = newRun(t, "FAKE_GROUP=998")
+	r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
+	out, err = r.typing(t, "\n\n")
+	require.NoError(t, err, out)
+	assert.Equal(t, 2, strings.Count(out, question))
+	assert.Contains(t, r.saved(t), "COMPOSE_PROFILES=docker\n")
 }
 
 func TestUpWithoutATerminalCountsAsNo(t *testing.T) {
