@@ -16814,7 +16814,7 @@ To see what one team owns, filter **Discover** by that team under **Owner**.
 
 ## Pages
 
-A page keeps an answer from [Ask Marmot](ask-marmot.md): its text, its figures, charts and tables, and the queries behind them. Only you can see your pages. Opening one shows what was read last and never runs a query.
+A page keeps an answer from [Ask Marmot](ask-marmot.md): its text, its figures, charts and tables, and the queries behind them. Only you can see a page until you share it. Opening one shows what was read last and never runs a query.
 
 Pages need `pages:view` and `pages:manage`, which every built-in role has, and an [encryption key](Configure/index.md) on the server.
 
@@ -16826,7 +16826,9 @@ If a query can't run, Marmot says why and makes no page.
 
 ### Refresh and undo
 
-The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, the page stays as it was.
+The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, the page stays as it was. When a single figure or a chart's total changed, the page says what it was: **320**, was 295 on 17 Dec.
+
+Figures carry a unit when the catalog states one, in the column's name (`total_eur`) or its description ("Order total in EUR"). When the name or the description leaves a doubt, the page shows the plain number.
 
 **Undo** takes back the last change, whether that was an edit or a refresh. Select it again to go further back. It goes back as far as the results that were read before the last ones.
 
@@ -16840,11 +16842,48 @@ Text doesn't change with a refresh. When it gives a figure that the new results 
 
 The check covers figures. It doesn't notice a name or a date in the text that is out of date, or a small figure that also stands elsewhere in the results.
 
+### Share with colleagues
+
+Select **Share** and pick a person or a team. The page is shared at once and its link is copied. They find it on **Pages** under **Shared with you**, always see the latest figures and can't change anything. Remove them in the same place to end it.
+
+What someone sees depends on whether they may [query the data](Configure/access-control.md) on the page themselves:
+
+| They | They see |
+| --- | --- |
+| May query the data | The page and the queries behind it |
+| May not query the data | The page without its queries, but with what they cover, if whoever shared it had `pages:share`. Otherwise nothing |
+
+Only administrators have `pages:share` at first. Marmot checks access every time someone opens a page. A page whose data you may no longer query is closed to you, but you can still delete it. Colleagues you shared it with keep seeing it until you delete it or an administrator stops the sharing.
+
+When Marmot finds that a page may show sensitive data, the dialog says so and names the reason. It also says when nobody sees some of the text, because it [gives figures the page no longer holds](#when-the-figures-change).
+
+### Share with people outside Marmot
+
+A link opens one page for anyone who has it, without signing in. Links are off until an administrator with `users:manage` switches on **Links for people outside Marmot** in **Settings → Pages**. Then anyone who may query the data on their page can make one:
+
+1. Select **Share** on the page.
+2. Under **People outside Marmot**, choose 7 or 30 days.
+3. Select **Make link**. The link is copied. Marmot can't show it again.
+
+Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot. The cells of a table are shown as they are, so look through them before you make a link.
+
+A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
+
+A count can be about one person. A page gets no link when one of its queries picks rows by a sensitive column, such as `receiver = 'Ana Ruiz'`, or by any column of a table marked as sensitive. A total of all rows can have one.
+
+A tag or glossary term such as `internal` or `Internal use only` on a table, or on a column the page uses, also stops the link. So does a term that has such a tag itself. Sharing with colleagues stays possible.
+
+A page has one link at a time. If you lose it, open **Share** and select **New link**: the new one lasts as long as the old one did, and the old one stops opening the page. **End link** ends it without a new one.
+
+### See and stop what is shared
+
+**Settings → Pages** lists every page that is shared, with whom and when its link ends. Pages nobody shared are not listed. **Stop sharing** ends the page's shares and its link. Switching off links for people outside Marmot ends all of them, also after you switch them on again.
+
 ### Pages nobody opens
 
 | After | What happens |
 | --- | --- |
-| 90 days without being opened | The page is archived and you get a notification. Open it to bring it back |
+| 90 days without being opened | The page is archived and you get a notification. It comes back when you or a colleague opens it |
 | 23 more days | You get a second notification, a week before it is deleted |
 | 30 days in the archive | The page is deleted |
 
