@@ -126,7 +126,7 @@ func newFixture(t *testing.T, withKey bool) *fixture {
 	card := assistant.PageCard(assistant.QueryCard{Source: "depots", Statement: byDepot, Basis: "Covers every row of parcels."}, []string{"depot", "parcels"}, [][]string{{"Leeds", "40"}, {"Hull", "2"}}, false, at)
 	f.chats = &chats{owner: ana.ID, answer: assistant.PageAnswer{QuestionID: 7, Question: "Where are parcels late?", Words: "**40** are late at Leeds.", At: at, Cards: []*assistant.QueryCard{card}, Holds: sensitivity.Held{Class: sensitivity.Clean}}}
 
-	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: f.data, Classifier: clean{}, Reader: Reader{}})
+	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: f.data, Classifier: clean{}, Reader: Reader{}, Person: PersonFrom(users)})
 	require.NoError(t, err)
 	for _, rt := range NewHandler(svc, f.chats, users, f.auth, &config.Config{}).Routes() {
 		handler := rt.Handler
@@ -139,7 +139,10 @@ func newFixture(t *testing.T, withKey bool) *fixture {
 }
 
 func (f *fixture) call(as, method, path, body string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, "/api/v1/pages"+path, strings.NewReader(body))
+	if !strings.HasPrefix(path, "/api/") {
+		path = "/api/v1/pages" + path
+	}
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	if as == f.key {
 		r.Header.Set("X-API-Key", as)
 	} else if as != "" {

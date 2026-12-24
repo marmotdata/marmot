@@ -41,13 +41,25 @@ func NewHandler(service *datapage.Service, answers Answers, userService user.Ser
 	return &Handler{service: service, answers: answers, userService: userService, authService: authService, config: cfg}
 }
 
+// PersonFrom reads accounts for pages, with the roles they have at that moment.
+func PersonFrom(users user.Service) func(ctx context.Context, id string) (auth.Principal, error) {
+	return func(ctx context.Context, id string) (auth.Principal, error) {
+		u, err := users.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return auth.NewUserPrincipal(u), nil
+	}
+}
+
 type mw = func(http.HandlerFunc) http.HandlerFunc
 
-// Routes returns the routes of pages. Each takes the person's own sign-in: a page belongs to a person, and no assistant, API key or connected app makes, changes or refreshes one.
+// Routes returns the routes of pages. Each but that of a page's link takes the person's own sign-in: a page belongs to a person, and no assistant, API key or connected app makes, changes or refreshes one.
 func (h *Handler) Routes() []common.Route {
 	withAuth := common.WithAuth(h.userService, h.authService, h.config)
 	view := []mw{withAuth, common.RequirePermission(h.userService, "pages", "view"), h.inPerson}
 	manage := []mw{withAuth, common.RequirePermission(h.userService, "pages", "manage"), h.inPerson}
+	admin := []mw{withAuth, common.RequirePermission(h.userService, "users", "manage"), h.inPerson}
 	return []common.Route{
 		{Path: "/api/v1/pages", Method: http.MethodGet, Handler: h.list, Middleware: view},
 		{Path: "/api/v1/pages", Method: http.MethodPost, Handler: h.make, Middleware: manage},
@@ -59,6 +71,13 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodGet, Handler: h.sharing, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodPost, Handler: h.share, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/sharing/{kind}/{with}", Method: http.MethodDelete, Handler: h.unshare, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/link", Method: http.MethodPost, Handler: h.makeLink, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/link", Method: http.MethodDelete, Handler: h.endLink, Middleware: manage},
+		{Path: "/api/v1/page-sharing", Method: http.MethodGet, Handler: h.openPages, Middleware: admin},
+		{Path: "/api/v1/page-sharing", Method: http.MethodPut, Handler: h.allowLinks, Middleware: admin},
+		{Path: "/api/v1/page-sharing/{id}", Method: http.MethodDelete, Handler: h.closePage, Middleware: admin},
+		// Public: whoever opens a link has no account. What the link holds is all it takes, and it opens one page and nothing else.
+		{Path: "/api/v1/page-link", Method: http.MethodGet, Handler: h.openLink},
 	}
 }
 
@@ -153,10 +172,12 @@ type ChangeRequest struct {
 // ErrorResponse is a refusal the page acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, not_clean, links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code"`
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
+	// Why is what Marmot found that may be sensitive, with not_clean.
+	Why string `json:"why,omitempty"`
 } // @name DataPageError
 
 func respond(w http.ResponseWriter, status int, code, message, source string) {
@@ -167,6 +188,7 @@ func respond(w http.ResponseWriter, status int, code, message, source string) {
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	source := ""
 	var failed *datapage.QueryError
+	var notClean *datapage.NotClean
 	if errors.As(err, &failed) {
 		source = failed.Source
 		log.Info().Err(err).Str("path", r.URL.Path).Msg("A page's query did not run")
@@ -196,6 +218,12 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		respond(w, http.StatusNotFound, "no_such_person", "There is no such person or team", "")
 	case is(datapage.ErrTooManyShares):
 		respond(w, http.StatusConflict, "too_many_shares", "A page can be shared with 100 people and teams. Share it with a team instead", "")
+	case errors.As(err, &notClean):
+		common.RespondJSON(w, http.StatusConflict, ErrorResponse{Error: "This page may show sensitive data", Code: "not_clean", Why: notClean.Why})
+	case is(datapage.ErrLinksOff):
+		respond(w, http.StatusForbidden, "links_off", "Links for people outside Marmot are off. An administrator can allow them", "")
+	case is(datapage.ErrLinkDays):
+		respond(w, http.StatusBadRequest, "invalid", "A link lasts 7 or 30 days", "")
 	case is(datapage.ErrUnreadable):
 		log.Error().Err(err).Str("path", r.URL.Path).Msg("A page cannot be read")
 		respond(w, http.StatusConflict, "unreadable", "This page was kept with an encryption key the server no longer has", "")

@@ -55,6 +55,8 @@ type Sharing struct {
 	Shares []Share `json:"shares"`
 	// Found is what Marmot found of the page's data that may be sensitive, in a sentence. Empty when it found nothing.
 	Found string `json:"found,omitempty"`
+	// Link is its link for people outside Marmot.
+	Link *SharingLink `json:"link"`
 } // @name DataPageSharing
 
 // SharedPage is a page in the list of someone it is shared with.
@@ -184,7 +186,8 @@ func (s *Service) Sharing(ctx context.Context, owner auth.Principal, id string) 
 	if held := heldBy(p); held.Class != sensitivity.Clean {
 		out.Found = held.Why
 	}
-	return out, nil
+	out.Link, err = s.linkFor(ctx, p)
+	return out, err
 }
 
 // heldBy is what Marmot found of everything a page shows: its results when they were read, and what the model had read when it wrote its words.

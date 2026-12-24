@@ -124,14 +124,17 @@ type Deps struct {
 	// Units may be nil, which leaves figures without one the answer did not give.
 	Units    Units
 	Notifier Notifier
+	// Person is an account as it signs in, for asking what the owner of a page may query when someone else looks at it.
+	Person func(ctx context.Context, userID string) (auth.Principal, error)
 }
 
-// Service makes, keeps and refreshes pages. Every method but those of the audience (audience.go) is scoped to the owner.
+// Service makes, keeps and refreshes pages. Every method but those of the audience (audience.go) and of links (link.go) is scoped to the owner.
 type Service struct {
 	store     *store
 	seal      *sealer
 	deps      Deps
 	refreshes *ratelimit.Limiter
+	openings  *ratelimit.Limiter
 	sweeper   *background.SingletonTask
 	now       func() time.Time
 }
@@ -145,6 +148,7 @@ func New(deps Deps) (*Service, error) {
 	return &Service{
 		store: &store{db: deps.DB}, seal: seal, deps: deps,
 		refreshes: ratelimit.New(refreshesPerHour, refreshesPerHour/60.0),
+		openings:  ratelimit.New(viewsPerMinute, viewsPerMinute),
 		// The database keeps microseconds
 		now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
 	}, nil

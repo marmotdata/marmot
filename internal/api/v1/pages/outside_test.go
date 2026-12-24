@@ -1,0 +1,135 @@
+package pages
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/datapage"
+)
+
+func (f *fixture) outside(token string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/page-link", nil)
+	r.Header.Set(LinkHeader, token)
+	w := httptest.NewRecorder()
+	f.mux.ServeHTTP(w, r)
+	return w
+}
+
+func TestSomeoneOutsideSeesThePageAndNothingAroundIt(t *testing.T) {
+	f := newFixture(t, true)
+	f.chats.answer.Words = "**40** are late at [Leeds](/discover/postgresql/table/parcels), see mrn://asset/postgresql/table/parcels or [the board][1].\n\n[1]: https://intranet.example/board"
+	p := f.made()
+	var e ErrorResponse
+	f.want(403, f.ana, "POST", "/"+p.ID+"/link", `{"days":7}`, &e)
+	assert.Equal(t, "links_off", e.Code)
+	f.want(403, f.ana, "PUT", "/api/v1/page-sharing", `{"links_allowed":true}`, nil)
+	f.asAdmin("ben")
+	f.want(200, f.ben, "PUT", "/api/v1/page-sharing", `{"links_allowed":true}`, nil)
+	f.want(400, f.ana, "POST", "/"+p.ID+"/link", `{"days":90}`, nil)
+	var made MadeLink
+	f.want(200, f.ana, "POST", "/"+p.ID+"/link", `{"days":7}`, &made)
+	require.NotNil(t, made.Sharing.Link.Current)
+
+	w := f.outside(made.Token)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+	assert.Contains(t, w.Header().Get("X-Robots-Tag"), "noindex")
+	body := w.Body.String()
+	for _, inside := range []string{"SELECT", "depots", "mrn:", "://", "/discover", p.ID, f.anaID, "query_id", "version", "resources", made.Token} {
+		assert.NotContains(t, body, inside)
+	}
+	var out OutsidePage
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.Equal(t, "Where are parcels late?", out.Title)
+	assert.Equal(t, "ana", out.Owner)
+	assert.Equal(t, "**40** are late at Leeds, see … or the board.", strings.TrimSpace(out.Parts[0].Text))
+	assert.Equal(t, [][]string{{"Leeds", "40"}, {"Hull", "2"}}, out.Parts[1].Result.Rows)
+	assert.Equal(t, "Covers every row of parcels.", out.Parts[1].Result.Basis)
+
+	var open OpenPages
+	f.want(200, f.ben, "GET", "/api/v1/page-sharing", "", &open)
+	require.Len(t, open.Pages, 1)
+	assert.Equal(t, int64(1), open.Pages[0].Link.Openings)
+	f.want(403, f.ana, "GET", "/api/v1/page-sharing", "", nil)
+	f.want(403, f.ana, "DELETE", "/api/v1/page-sharing/"+p.ID, "", nil)
+
+	// Every refusal reads the same
+	wrong := f.outside(strings.Repeat("A", 43))
+	f.want(200, f.ana, "DELETE", "/"+p.ID+"/link", "", nil)
+	ended := f.outside(made.Token)
+	for _, no := range []*httptest.ResponseRecorder{wrong, ended, f.outside("")} {
+		assert.Equal(t, http.StatusNotFound, no.Code)
+		assert.Equal(t, wrong.Body.String(), no.Body.String())
+		assert.Equal(t, wrong.Header(), no.Header())
+	}
+	assert.Len(t, f.data.ran, 1, "looking runs nothing")
+}
+
+func TestALinkIsMadeInPersonOnly(t *testing.T) {
+	f := newFixture(t, true)
+	p := f.made()
+	for _, as := range []string{f.key, f.app} {
+		f.want(403, as, "POST", "/"+p.ID+"/link", `{"days":7}`, nil)
+		f.want(403, as, "DELETE", "/"+p.ID+"/link", "", nil)
+	}
+	f.want(404, f.ben, "POST", "/"+p.ID+"/link", `{"days":7}`, nil)
+	f.want(404, f.ben, "DELETE", "/"+p.ID+"/link", "", nil)
+	f.asAdmin("ana")
+	for _, as := range []string{f.key, f.app} {
+		f.want(403, as, "GET", "/api/v1/page-sharing", "", nil)
+		f.want(403, as, "PUT", "/api/v1/page-sharing", `{"links_allowed":true}`, nil)
+	}
+}
+
+// Every field an outsider gets is named here, so adding one is a decision.
+func TestWhatLeavesIsNamed(t *testing.T) {
+	r := datapage.Result{
+		Query:   datapage.Query{Source: "depots", Statement: "SELECT secret", Format: "count", Unit: "GBP", Basis: "Covers every row."},
+		Columns: []datapage.Column{{Name: "depot"}, {Name: "parcels"}}, Rows: [][]string{{"Leeds", "40"}}, Resources: []string{"mrn://x"}, QueryID: "q", Units: []string{"", "GBP"},
+		Was: &datapage.Was{Value: "39"},
+	}
+	page := &datapage.Page{ID: "id", Title: "t", Parts: []datapage.Part{{Kind: datapage.KindWords, Text: "gone", Hidden: true}, {Kind: datapage.KindResult}}, Results: []datapage.Result{r}}
+	raw, err := json.Marshal(drawnOutside(&datapage.OutsideView{Page: page, Owner: "Ana"}))
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(raw, &got))
+	keys := func(m map[string]any) []string {
+		var out []string
+		for k := range m {
+			out = append(out, k)
+		}
+		slices.Sort(out)
+		return out
+	}
+	assert.Equal(t, []string{"owner", "parts", "taken_at", "title"}, keys(got))
+	parts := got["parts"].([]any)
+	require.Len(t, parts, 1, "hidden words stay with the owner")
+	part := parts[0].(map[string]any)
+	assert.Equal(t, []string{"kind", "result", "units", "was"}, keys(part))
+	result := part["result"].(map[string]any)
+	assert.Empty(t, result["source"])
+	assert.Empty(t, result["statement"])
+}
+
+func TestTextsLoseTheirLinks(t *testing.T) {
+	for in, want := range map[string]string{
+		"40 of 1,200 [sic] at Leeds":                          "40 of 1,200 [sic] at Leeds",
+		"see [a [b] c](http://x/(y)) now":                     "see a [b] c now",
+		"![chart](https://x/y.png)":                           "chart",
+		"<https://x.example/y>, www.x.example and http://a/b": "…, … and …",
+		`<a href="https://x">here</a>`:                        "here",
+		"postgres://app@db.internal/x":                        "…",
+		"3 < 4 and 5 > 2":                                     "3 < 4 and 5 > 2",
+		"[[x](http://a)](http://b)":                           "x",
+		"[x]\n(http://a)":                                     "[x]\n(…)",
+	} {
+		assert.Equal(t, want, unlinked(in), in)
+	}
+}

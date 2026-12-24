@@ -905,6 +905,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		pages, err := datapage.New(datapage.Deps{
 			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{}, Notifier: notificationSvc,
 			Classifier: sensitivity.NewClassifier(catalog), Units: pagesAPI.Units{Catalog: catalog},
+			Person: pagesAPI.PersonFrom(userSvc),
 		})
 		if err != nil {
 			log.Fatal().Err(err).Msg("Failed to set up pages")

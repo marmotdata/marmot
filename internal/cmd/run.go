@@ -373,6 +373,12 @@ func securityHeaders(next http.Handler, custom map[string]string) http.Handler {
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 
+		// The page of a link for people outside Marmot is for whoever has the link, not for search engines
+		if strings.TrimSuffix(r.URL.Path, "/") == "/p" {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+		}
+
 		for key, value := range custom {
 			w.Header().Set(key, value)
 		}

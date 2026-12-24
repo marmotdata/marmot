@@ -51,9 +51,10 @@ func (s *Service) Stop() {
 
 // Sweep archives, warns about and deletes the pages whose time for it has come at now. A step that fails is taken up by the next sweep.
 func (s *Service) Sweep(ctx context.Context, now time.Time) error {
+	links := s.store.endLinks(ctx, now)
 	// Without its key the server can open no page, which is not to be held against one
 	if s.seal == nil {
-		return nil
+		return links
 	}
 	archived := s.notify(ctx, false, `
 		UPDATE pages SET archived_at = $2, warned_at = NULL
@@ -82,7 +83,7 @@ func (s *Service) Sweep(ctx context.Context, now time.Time) error {
 	} else if n := tag.RowsAffected(); n > 0 {
 		log.Info().Int64("pages", n).Msg("Deleted unused pages")
 	}
-	return errors.Join(archived, warned, err)
+	return errors.Join(links, archived, warned, err)
 }
 
 func them(many bool) string {

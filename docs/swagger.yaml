@@ -2577,16 +2577,40 @@ definitions:
     properties:
       code:
         description: Code is own_sign_in_required, no_key, not_found, no_data_access,
-          lost_data_access, cannot_show_data, no_such_person, too_many_shares, unreadable,
-          invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much,
-          full, row_too_big, no_results, query_too_long, not_allowed, source_gone
-          or source_failed.
+          lost_data_access, cannot_show_data, no_such_person, too_many_shares, not_clean,
+          links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often,
+          too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed,
+          source_gone or source_failed.
         type: string
       error:
         type: string
       source:
         description: Source is the data source that could not be read.
         type: string
+      why:
+        description: Why is what Marmot found that may be sensitive, with not_clean.
+        type: string
+    type: object
+  DataPageLink:
+    properties:
+      ends_at:
+        type: string
+      openings:
+        description: Openings is how often the page was opened with it.
+        type: integer
+    type: object
+  DataPageLinkRequest:
+    properties:
+      days:
+        enum:
+        - 7
+        - 30
+        type: integer
+    type: object
+  DataPageLinksRequest:
+    properties:
+      links_allowed:
+        type: boolean
     type: object
   DataPageList:
     properties:
@@ -2611,6 +2635,15 @@ definitions:
       id:
         type: string
     type: object
+  DataPageMadeLink:
+    properties:
+      sharing:
+        $ref: '#/definitions/DataPageSharing'
+      token:
+        description: 'Token goes behind the # of the page''s address for people outside,
+          /p.'
+        type: string
+    type: object
   DataPageMakeRequest:
     properties:
       conversation_id:
@@ -2618,6 +2651,50 @@ definitions:
       message_id:
         description: MessageID is any message of the answer.
         type: integer
+    type: object
+  DataPageOpen:
+    properties:
+      id:
+        type: string
+      link:
+        allOf:
+        - $ref: '#/definitions/DataPageLink'
+        description: Link is its link for people outside Marmot.
+      owner:
+        type: string
+      people:
+        description: People and Teams are how many of them it is shared with.
+        type: integer
+      teams:
+        type: integer
+      title:
+        type: string
+    type: object
+  DataPageOpenPages:
+    properties:
+      links_allowed:
+        description: LinksAllowed is whether pages may have links for people outside
+          Marmot.
+        type: boolean
+      pages:
+        items:
+          $ref: '#/definitions/DataPageOpen'
+        type: array
+    type: object
+  DataPageOutside:
+    properties:
+      owner:
+        description: Owner is the name of whoever shares it.
+        type: string
+      parts:
+        items:
+          $ref: '#/definitions/DataPagePart'
+        type: array
+      taken_at:
+        description: TakenAt is when its figures were read.
+        type: string
+      title:
+        type: string
     type: object
   DataPagePart:
     properties:
@@ -2719,10 +2796,29 @@ definitions:
         description: Found is what Marmot found of the page's data that may be sensitive,
           in a sentence. Empty when it found nothing.
         type: string
+      link:
+        allOf:
+        - $ref: '#/definitions/DataPageSharingLink'
+        description: Link is its link for people outside Marmot.
       shares:
         items:
           $ref: '#/definitions/DataPageShare'
         type: array
+    type: object
+  DataPageSharingLink:
+    properties:
+      allowed:
+        description: Allowed is whether an administrator allows links for people outside
+          Marmot.
+        type: boolean
+      current:
+        allOf:
+        - $ref: '#/definitions/DataPageLink'
+        description: Current is the link the page has.
+      refused:
+        description: Refused is why this page can have none, or why the one it has
+          opens nothing at present. Empty when it can.
+        type: string
     type: object
   DataPageSummary:
     properties:
@@ -19796,6 +19892,133 @@ paths:
       summary: Search owners
       tags:
       - owners
+  /api/v1/page-link:
+    get:
+      description: The page a link for people outside Marmot opens. It takes no sign-in,
+        only what the link holds. A link that is wrong, has ended or was ended and
+        one whose page may not be shown are answered alike. No query runs.
+      operationId: openPageLink
+      parameters:
+      - description: 'What the link holds after its #'
+        in: header
+        name: X-Marmot-Page-Link
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageOutside'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/DataPageError'
+      summary: Open a page by its link
+      tags:
+      - pages
+  /api/v1/page-sharing:
+    get:
+      description: Every page of the instance that someone besides its owner may open,
+        and whether pages may have links for people outside Marmot. Pages nobody shared
+        are not listed.
+      operationId: listOpenPages
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageOpenPages'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: List the pages that are shared
+      tags:
+      - pages
+    put:
+      consumes:
+      - application/json
+      description: Switched off, every link there is ends for good.
+      operationId: allowPageLinks
+      parameters:
+      - description: Whether links are allowed
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageLinksRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageOpenPages'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Allow links for people outside Marmot
+      tags:
+      - pages
+  /api/v1/page-sharing/{id}:
+    delete:
+      description: Takes everyone off anyone's page and ends its link. The page stays
+        with its owner, who can share it again.
+      operationId: stopPageSharing
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageOpenPages'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Stop the sharing of a page
+      tags:
+      - pages
   /api/v1/pages:
     get:
       description: The pages the signed-in person made, and those shared with them.
@@ -19991,6 +20214,90 @@ paths:
       security:
       - BearerAuth: []
       summary: Edit one of your pages
+      tags:
+      - pages
+  /api/v1/pages/{id}/link:
+    delete:
+      operationId: endPageLink
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageSharing'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: End the link for people outside Marmot
+      tags:
+      - pages
+    post:
+      consumes:
+      - application/json
+      description: A link that opens one of your pages without signing in, for 7 or
+        30 days. It takes the place of the one the page has. An administrator has
+        to allow such links, and a page that may show sensitive data gets none.
+      operationId: makePageLink
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: How long it lasts
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageMadeLink'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Make a link for people outside Marmot
       tags:
       - pages
   /api/v1/pages/{id}/refresh:

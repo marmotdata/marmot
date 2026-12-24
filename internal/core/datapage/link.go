@@ -1,0 +1,360 @@
+package datapage
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/settings"
+)
+
+// A page's link opens it for anyone who has it, without signing in, while an administrator allows such links at all. Whether it still may is worked out at every view: nothing on the page is sensitive, its owner is there and may query its data.
+
+var (
+	// ErrLinksOff refuses a link while no administrator allows them.
+	ErrLinksOff = errors.New("links for people outside Marmot are off")
+	// ErrNoLink is all anyone learns of a link that does not open a page, whatever the reason.
+	ErrNoLink = errors.New("the link opens no page")
+	// ErrLinkBusy is a link opened more often than it may be.
+	ErrLinkBusy = errors.New("the link was opened too often")
+	// ErrLinkDays refuses a link that would last for another time than LinkDays.
+	ErrLinkDays = errors.New("a link lasts 7 or 30 days")
+)
+
+// NotClean refuses a link for a page that may show sensitive data.
+type NotClean struct{ Why string }
+
+func (e *NotClean) Error() string { return "the page may show sensitive data: " + e.Why }
+
+// LinkDays are how many days a link may last, the usual first.
+var LinkDays = []int{7, 30}
+
+const (
+	// linkSetting is the instance setting that holds linkSettings.
+	linkSetting = "pages.links"
+	// linkBytes is how much of a link is random.
+	linkBytes = 32
+	// viewsPerMinute is how often one link is opened.
+	viewsPerMinute = 60
+)
+
+// linkSettings is what an administrator decides about links. Without a stored one they are off.
+type linkSettings struct {
+	Allowed bool `json:"allowed"`
+}
+
+// Link is a page's link as its owner and administrators see it. What it holds is shown once, when it is made.
+type Link struct {
+	EndsAt time.Time `json:"ends_at"`
+	// Openings is how often the page was opened with it.
+	Openings int64 `json:"openings"`
+} // @name DataPageLink
+
+// SharingLink is what there is to know of a page's link before and after making one.
+type SharingLink struct {
+	// Allowed is whether an administrator allows links for people outside Marmot.
+	Allowed bool `json:"allowed"`
+	// Refused is why this page can have none, or why the one it has opens nothing at present. Empty when it can.
+	Refused string `json:"refused,omitempty"`
+	// Current is the link the page has.
+	Current *Link `json:"current,omitempty"`
+} // @name DataPageSharingLink
+
+// OutsideView is a page as someone with its link sees it.
+type OutsideView struct {
+	*Page
+	// Owner is the name of whoever shares it.
+	Owner string
+}
+
+func hashOf(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+// heldNow is what Marmot finds of everything a page shows, by what it found when the results were read and by what the catalogue says of them today.
+func (s *Service) heldNow(ctx context.Context, p *Page) sensitivity.Held {
+	held := heldBy(p)
+	for _, r := range p.Results {
+		names := make([]string, 0, len(r.Columns))
+		for _, c := range r.Columns {
+			names = append(names, c.Name)
+		}
+		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
+			Kind: sensitivity.Rows, Source: r.Source, Statement: r.Statement, MRNs: r.Resources, Columns: names, Address: sensitivity.HoldsAddress(r.Rows),
+		}))
+	}
+	if held.Class.Known() != sensitivity.Clean && held.Why == "" {
+		held.Why = "Marmot could not check everything on it"
+	}
+	return held
+}
+
+// MakeLink makes the link of the owner's page and returns what it holds, which is kept nowhere. One the page has already ends.
+func (s *Service) MakeLink(ctx context.Context, owner auth.Principal, id string, days int) (string, error) {
+	if !slices.Contains(LinkDays, days) {
+		return "", ErrLinkDays
+	}
+	p, err := s.own(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	if held := s.heldNow(ctx, p); held.Class != sensitivity.Clean {
+		return "", &NotClean{Why: held.Why}
+	}
+	raw := make([]byte, linkBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("making a page's link: %w", err)
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	now := s.now()
+	if err := s.store.link(ctx, owner.ID(), id, hashOf(token), now, now.AddDate(0, 0, days)); err != nil {
+		return "", err
+	}
+	log.Info().Str("page", id).Str("user", owner.ID()).Int("days", days).Msg("A page got a link for people outside Marmot")
+	return token, nil
+}
+
+// EndLink ends the link of the owner's page. It works also for an owner who may no longer query the data.
+func (s *Service) EndLink(ctx context.Context, ownerID, id string) error {
+	if !validID(id) {
+		return ErrNotFound
+	}
+	return s.store.endLink(ctx, ownerID, id)
+}
+
+// OpenLink returns the page a link opens. Whoever is refused learns only that it opens none, and no query runs.
+func (s *Service) OpenLink(ctx context.Context, token string) (*OutsideView, error) {
+	if s.seal == nil || len(token) != base64.RawURLEncoding.EncodedLen(linkBytes) {
+		return nil, ErrNoLink
+	}
+	now := s.now()
+	hash := hashOf(token)
+	id, ownerID, name, err := s.store.linked(ctx, hash, now)
+	if err != nil {
+		return nil, err
+	}
+	// Counted by page and only for a link that is right, so a guess never takes anything from it
+	if !s.openings.Allow(id, now) {
+		return nil, ErrLinkBusy
+	}
+	refuse := func(why string, err error) (*OutsideView, error) {
+		log.Info().Err(err).Str("page", id).Str("reason", why).Msg("A page's link opened nothing")
+		return nil, ErrNoLink
+	}
+	owner, err := s.deps.Person(ctx, ownerID)
+	if err != nil {
+		return refuse("its owner could not be read", err)
+	}
+	p, err := s.own(ctx, owner, id)
+	if err != nil {
+		return refuse("its owner may not see it", err)
+	}
+	if held := s.heldNow(ctx, p); held.Class != sensitivity.Clean {
+		return refuse("it may show sensitive data", nil)
+	}
+	if err := s.store.opened(ctx, hash); err != nil {
+		log.Warn().Err(err).Str("page", id).Msg("Could not count the opening of a page's link")
+	}
+	return &OutsideView{Page: p, Owner: name}, nil
+}
+
+// linkFor is what the owner is told of the page's link.
+func (s *Service) linkFor(ctx context.Context, p *Page) (*SharingLink, error) {
+	allowed, err := s.LinksAllowed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &SharingLink{Allowed: allowed}
+	if !allowed {
+		return out, nil
+	}
+	if held := s.heldNow(ctx, p); held.Class != sensitivity.Clean {
+		out.Refused = held.Why
+	}
+	out.Current, err = s.store.linkOf(ctx, p.ID, s.now())
+	return out, err
+}
+
+// LinksAllowed reports whether an administrator allows links for people outside Marmot.
+func (s *Service) LinksAllowed(ctx context.Context) (bool, error) {
+	var set linkSettings
+	_, err := settings.NewPostgresStore(s.store.db).Get(ctx, linkSetting, &set)
+	return set.Allowed, err
+}
+
+// AllowLinks sets whether pages may have links for people outside Marmot. Switched off, every link ends for good.
+func (s *Service) AllowLinks(ctx context.Context, allowed bool, by string) error {
+	err := pgx.BeginFunc(ctx, s.store.db, func(tx pgx.Tx) error {
+		// Waits for links being made, which hold the setting while they are
+		if err := settings.NewStore(tx).Set(ctx, linkSetting, linkSettings{Allowed: allowed}, by); err != nil || allowed {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM page_links`)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("setting whether pages may have links: %w", err)
+	}
+	log.Info().Bool("allowed", allowed).Str("user", by).Msg("Links for people outside Marmot were switched")
+	return nil
+}
+
+// OpenPage is a page that others may open, as an administrator sees it.
+type OpenPage struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Owner string `json:"owner"`
+	// People and Teams are how many of them it is shared with.
+	People int `json:"people"`
+	Teams  int `json:"teams"`
+	// Link is its link for people outside Marmot.
+	Link *Link `json:"link,omitempty"`
+} // @name DataPageOpen
+
+// OpenPages are the pages someone beside their owner may open, those with a link first.
+func (s *Service) OpenPages(ctx context.Context) ([]OpenPage, error) {
+	return s.store.openPages(ctx, s.now())
+}
+
+// Close ends every share and the link of anyone's page, for an administrator.
+func (s *Service) Close(ctx context.Context, id, by string) error {
+	if !validID(id) {
+		return ErrNotFound
+	}
+	if err := s.store.close(ctx, id); err != nil {
+		return err
+	}
+	log.Info().Str("page", id).Str("user", by).Msg("An administrator stopped the sharing of a page")
+	return nil
+}
+
+// link keeps a page's link in place of the one it had. The setting is held meanwhile, so none is made that switching links off would miss.
+func (s *store) link(ctx context.Context, ownerID, id string, hash []byte, now, endsAt time.Time) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var allowed bool
+		err := tx.QueryRow(ctx, `SELECT COALESCE((value->>'allowed')::boolean, false) FROM instance_settings WHERE key = $1 FOR SHARE`, linkSetting).Scan(&allowed)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !allowed) {
+			return ErrLinksOff
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := lockPage(ctx, tx, ownerID, id); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO page_links (page_id, token_hash, created_at, ends_at) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (page_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = EXCLUDED.created_at, ends_at = EXCLUDED.ends_at, openings = 0`, id, hash, now, endsAt)
+		return err
+	})
+	return named(err, "making a page's link")
+}
+
+func (s *store) endLink(ctx context.Context, ownerID, id string) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := lockPage(ctx, tx, ownerID, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM page_links WHERE page_id = $1`, id)
+		return err
+	})
+	return named(err, "ending a page's link")
+}
+
+// linked is the page a link opens now and who owns it, or ErrNoLink when it was never made, has ended or was ended, when links are off and when its owner is gone or switched off.
+func (s *store) linked(ctx context.Context, hash []byte, now time.Time) (id, ownerID, owner string, err error) {
+	err = s.db.QueryRow(ctx, `
+		SELECT p.id::text, p.owner_id::text, COALESCE(NULLIF(o.name, ''), o.username)
+		FROM page_links l JOIN pages p ON p.id = l.page_id JOIN users o ON o.id = p.owner_id AND o.active
+		WHERE l.token_hash = $1 AND l.ends_at > $2
+			AND EXISTS (SELECT 1 FROM instance_settings WHERE key = $3 AND (value->>'allowed')::boolean)`, hash, now, linkSetting).Scan(&id, &ownerID, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", "", ErrNoLink
+	}
+	if err != nil {
+		return "", "", "", fmt.Errorf("reading a page's link: %w", err)
+	}
+	return id, ownerID, owner, nil
+}
+
+func (s *store) opened(ctx context.Context, hash []byte) error {
+	_, err := s.db.Exec(ctx, `UPDATE page_links SET openings = openings + 1 WHERE token_hash = $1`, hash)
+	return err
+}
+
+func (s *store) linkOf(ctx context.Context, id string, now time.Time) (*Link, error) {
+	var l Link
+	err := s.db.QueryRow(ctx, `SELECT ends_at, openings FROM page_links WHERE page_id = $1 AND ends_at > $2`, id, now).Scan(&l.EndsAt, &l.Openings)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // a page without a link is the usual one
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading a page's link: %w", err)
+	}
+	l.EndsAt = l.EndsAt.UTC()
+	return &l, nil
+}
+
+func (s *store) openPages(ctx context.Context, now time.Time) ([]OpenPage, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT p.id::text, v.title, COALESCE(NULLIF(o.name, ''), o.username), h.people, h.teams, l.ends_at, l.openings
+		FROM pages p
+		JOIN users o ON o.id = p.owner_id AND o.active
+		JOIN page_versions v ON v.page_id = p.id AND v.version = p.current_version
+		CROSS JOIN LATERAL (SELECT count(user_id) AS people, count(team_id) AS teams FROM page_shares WHERE page_id = p.id) h
+		LEFT JOIN page_links l ON l.page_id = p.id AND l.ends_at > $1
+		WHERE h.people + h.teams > 0 OR l.page_id IS NOT NULL
+		ORDER BY l.ends_at IS NULL, v.title, p.id`, now)
+	if err != nil {
+		return nil, fmt.Errorf("listing the pages that are shared: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (OpenPage, error) {
+		var p OpenPage
+		var endsAt *time.Time
+		var openings *int64
+		err := row.Scan(&p.ID, &p.Title, &p.Owner, &p.People, &p.Teams, &endsAt, &openings)
+		if endsAt != nil {
+			p.Link = &Link{EndsAt: endsAt.UTC(), Openings: *openings}
+		}
+		return p, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing the pages that are shared: %w", err)
+	}
+	return out, nil
+}
+
+func (s *store) close(ctx context.Context, id string) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if tag, err := tx.Exec(ctx, `SELECT 1 FROM pages WHERE id = $1 FOR UPDATE`, id); err != nil {
+			return err
+		} else if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM page_links WHERE page_id = $1`, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM page_shares WHERE page_id = $1`, id)
+		return err
+	})
+	return named(err, "ending a page's sharing")
+}
+
+// endLinks forgets the links that are over, and those of owners who are gone or switched off, so that none of these opens again when they come back.
+func (s *store) endLinks(ctx context.Context, now time.Time) error {
+	_, err := s.db.Exec(ctx, `
+		DELETE FROM page_links l USING pages p
+		WHERE p.id = l.page_id AND (l.ends_at <= $1 OR NOT EXISTS (SELECT 1 FROM users o WHERE o.id = p.owner_id AND o.active))`, now)
+	return named(err, "ending links of pages")
+}

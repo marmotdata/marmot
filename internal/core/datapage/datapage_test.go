@@ -150,6 +150,12 @@ func newWorld(t *testing.T) *world {
 	w.Service, err = New(Deps{DB: w.db, Encryptor: enc, Queries: w.q, Classifier: fixedClass(sensitivity.Clean), Reader: digitReader{}, Notifier: w.in})
 	require.NoError(t, err)
 	w.now = func() time.Time { return w.at }
+	w.deps.Person = func(_ context.Context, id string) (auth.Principal, error) {
+		if id != w.ana.ID() {
+			return w.ben, nil
+		}
+		return w.ana, nil
+	}
 	w.ana, w.ben = person(t, w.db, "ana"), person(t, w.db, "ben")
 	return w
 }

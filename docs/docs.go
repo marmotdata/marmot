@@ -12274,6 +12274,195 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/page-link": {
+            "get": {
+                "description": "The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered alike. No query runs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Open a page by its link",
+                "operationId": "openPageLink",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "What the link holds after its #",
+                        "name": "X-Marmot-Page-Link",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageOutside"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/page-sharing": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every page of the instance that someone besides its owner may open, and whether pages may have links for people outside Marmot. Pages nobody shared are not listed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "List the pages that are shared",
+                "operationId": "listOpenPages",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageOpenPages"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Switched off, every link there is ends for good.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Allow links for people outside Marmot",
+                "operationId": "allowPageLinks",
+                "parameters": [
+                    {
+                        "description": "Whether links are allowed",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageLinksRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageOpenPages"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/page-sharing/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes everyone off anyone's page and ends its link. The page stays with its owner, who can share it again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Stop the sharing of a page",
+                "operationId": "stopPageSharing",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageOpenPages"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/pages": {
             "get": {
                 "security": [
@@ -12543,6 +12732,133 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pages/{id}/link": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A link that opens one of your pages without signing in, for 7 or 30 days. It takes the place of the one the page has. An administrator has to allow such links, and a page that may show sensitive data gets none.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Make a link for people outside Marmot",
+                "operationId": "makePageLink",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "How long it lasts",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageLinkRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageMadeLink"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "End the link for people outside Marmot",
+                "operationId": "endPageLink",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageSharing"
+                        }
                     },
                     "401": {
                         "description": "Unauthorized",
@@ -28455,7 +28771,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, not_clean, links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
                     "type": "string"
                 },
                 "error": {
@@ -28464,6 +28780,42 @@ const docTemplate = `{
                 "source": {
                     "description": "Source is the data source that could not be read.",
                     "type": "string"
+                },
+                "why": {
+                    "description": "Why is what Marmot found that may be sensitive, with not_clean.",
+                    "type": "string"
+                }
+            }
+        },
+        "DataPageLink": {
+            "type": "object",
+            "properties": {
+                "ends_at": {
+                    "type": "string"
+                },
+                "openings": {
+                    "description": "Openings is how often the page was opened with it.",
+                    "type": "integer"
+                }
+            }
+        },
+        "DataPageLinkRequest": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "enum": [
+                        7,
+                        30
+                    ]
+                }
+            }
+        },
+        "DataPageLinksRequest": {
+            "type": "object",
+            "properties": {
+                "links_allowed": {
+                    "type": "boolean"
                 }
             }
         },
@@ -28498,6 +28850,18 @@ const docTemplate = `{
                 }
             }
         },
+        "DataPageMadeLink": {
+            "type": "object",
+            "properties": {
+                "sharing": {
+                    "$ref": "#/definitions/DataPageSharing"
+                },
+                "token": {
+                    "description": "Token goes behind the # of the page's address for people outside, /p.",
+                    "type": "string"
+                }
+            }
+        },
         "DataPageMakeRequest": {
             "type": "object",
             "properties": {
@@ -28507,6 +28871,72 @@ const docTemplate = `{
                 "message_id": {
                     "description": "MessageID is any message of the answer.",
                     "type": "integer"
+                }
+            }
+        },
+        "DataPageOpen": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "link": {
+                    "description": "Link is its link for people outside Marmot.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DataPageLink"
+                        }
+                    ]
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "people": {
+                    "description": "People and Teams are how many of them it is shared with.",
+                    "type": "integer"
+                },
+                "teams": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "DataPageOpenPages": {
+            "type": "object",
+            "properties": {
+                "links_allowed": {
+                    "description": "LinksAllowed is whether pages may have links for people outside Marmot.",
+                    "type": "boolean"
+                },
+                "pages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DataPageOpen"
+                    }
+                }
+            }
+        },
+        "DataPageOutside": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "description": "Owner is the name of whoever shares it.",
+                    "type": "string"
+                },
+                "parts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DataPagePart"
+                    }
+                },
+                "taken_at": {
+                    "description": "TakenAt is when its figures were read.",
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },
@@ -28644,11 +29074,40 @@ const docTemplate = `{
                     "description": "Found is what Marmot found of the page's data that may be sensitive, in a sentence. Empty when it found nothing.",
                     "type": "string"
                 },
+                "link": {
+                    "description": "Link is its link for people outside Marmot.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DataPageSharingLink"
+                        }
+                    ]
+                },
                 "shares": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/DataPageShare"
                     }
+                }
+            }
+        },
+        "DataPageSharingLink": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "description": "Allowed is whether an administrator allows links for people outside Marmot.",
+                    "type": "boolean"
+                },
+                "current": {
+                    "description": "Current is the link the page has.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DataPageLink"
+                        }
+                    ]
+                },
+                "refused": {
+                    "description": "Refused is why this page can have none, or why the one it has opens nothing at present. Empty when it can.",
+                    "type": "string"
                 }
             }
         },
