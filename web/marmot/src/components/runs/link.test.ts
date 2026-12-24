@@ -345,8 +345,28 @@ test('an address with a secret inside is never shown, nor one beside a key that 
 		connection_string: 'Endpoint=sb://x;SharedAccessKey=s3cret',
 		host: 'db.internal'
 	};
-	assert.equal(sentFrom('password', [inside, field('host')], config).address, 'db.internal');
-	assert.equal(sentFrom('password', [inside, field('host')], config, true).address, 'db.internal');
+	assert.equal(sentFrom('password', [inside, field('host')], config).address, '');
+	assert.equal(sentFrom('password', [inside, field('host')], config, true).address, '');
 	for (const name of ['private_key', 'consumer_config'])
 		assert.equal(sentFrom(name, [field('host')], config).address, '', name);
+});
+
+test('nothing is said of the host once a secret address is filled in, as the plugin follows that alone', () => {
+	const secret = (name: string) => field(name, { type: 'password', sensitive: true });
+	for (const [address, password, beside] of [
+		['connection_uri', 'password', { host: 'db.internal', port: 27017, tls: true }],
+		[
+			'connection_string',
+			'account_key',
+			{ account_name: 'shop', endpoint: 'https://blob.internal' }
+		]
+	] as const) {
+		const spec = [secret(address), secret(password), ...Object.keys(beside).map((n) => field(n))];
+		for (const fromLink of [false, true]) {
+			const said = (value: string) =>
+				sentFrom(password, spec, { ...beside, [address]: value }, fromLink);
+			assert.deepEqual(said('filled in'), { address: '' }, address);
+			assert.notEqual(said('').address, '', address);
+		}
+	}
 });

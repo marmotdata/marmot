@@ -163,6 +163,8 @@ export interface Destination {
 	encrypted?: boolean;
 }
 
+const isSecret = (f: ConfigField) => f.sensitive || f.type === 'password';
+
 /** Where a secret at a path goes: the address in the part of the config it stands in, or the one of the whole. A link may have chosen it, and then every address counts. hides says what the form does not show. */
 export function sentFrom(
 	path: string,
@@ -180,11 +182,13 @@ export function sentFrom(
 		values = (values[name] ?? {}) as ConfigObject;
 		if (fields.some((f) => ADDRESS.test(f.name))) [near, found] = [fields, values];
 	}
+	// An address with a login inside is a secret itself. A plugin follows it alone, so the host beside it would be the wrong one to name
+	if (near.some((f) => isSecret(f) && ADDRESS.test(f.name) && found[f.name]))
+		return { address: '' };
 	const shown = Object.fromEntries(
 		Object.entries(found).filter(([name]) => {
 			const field = near.find((f) => f.name === name);
-			// An address that is a secret itself has one inside
-			if (field?.sensitive || field?.type === 'password') return false;
+			if (field && isSecret(field)) return false;
 			if (fromLink) return true;
 			// An account is no address, nor is a region such as eu where a service has them for one
 			if (!ADDRESS.test(name) || (/^(us|eu)$/.test(String(found[name])) && !found.port))
