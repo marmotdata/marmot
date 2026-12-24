@@ -758,7 +758,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		asset.Name = input.Name
 		updated = true
 	}
-	if input.contributed && input.Type != "" {
+	if input.contributed && isNowOfType(asset, input.Type) {
 		asset.Type = input.Type
 		updated = true
 	}
@@ -937,7 +937,7 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	if input.Name != nil && (old.Name == nil || *old.Name != *input.Name) {
 		changedFields = append(changedFields, FieldName)
 	}
-	if input.contributed && input.Type != "" && old.Type != input.Type {
+	if input.contributed && isNowOfType(old, input.Type) {
 		changedFields = append(changedFields, FieldType)
 	}
 	if input.Description != nil && (old.Description == nil || *old.Description != *input.Description) {

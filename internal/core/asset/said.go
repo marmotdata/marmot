@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
 // testDay is the key under which a source's fact, such as a unique key or a list of accepted values, holds the day a test last showed it to be so.
@@ -59,6 +61,22 @@ func onlyNewDays(old, now map[string]interface{}) bool {
 	a, _ := WithoutTestDays(old)
 	b, _ := WithoutTestDays(now)
 	return reflect.DeepEqual(a, b)
+}
+
+// isNowOfType reports whether an asset is of another type than it says: its MRN names the type its sources give, as after a move, and not the one it has. An asset that another was merged into keeps its own.
+func isNowOfType(a *Asset, said string) bool {
+	if said == "" || said == a.Type || a.MRN == nil {
+		return false
+	}
+	is, err := mrn.ParseMRN(*a.MRN)
+	if err != nil {
+		return false
+	}
+	named := func(t string) bool {
+		m, err := mrn.ParseMRN(mrn.New(t, "provider", "name"))
+		return err == nil && m.Type == is.Type
+	}
+	return named(said) && !named(a.Type)
 }
 
 // plainWords are the words a source puts around an asset's name when it has no description of it, with the products some name instead of the asset's provider.
@@ -114,7 +132,12 @@ func describes(role string, f ContributionFields) (said, madeUp *string) {
 		return f.Description, nil
 	}
 	if comment := commentIn(f.Metadata); comment != nil {
-		return comment, nil
+		// MySQL gives every view the comment "VIEW".
+		withComment := f
+		withComment.Description = comment
+		if !isMadeUp(withComment) {
+			return comment, nil
+		}
 	}
 	return nil, f.Description
 }

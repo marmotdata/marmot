@@ -74,3 +74,25 @@ func TestOnlyTheDayOfATestIsLeftOut(t *testing.T) {
 	assert.True(t, onlyNewDays(said, facts("2026-12-21", "id")))
 	assert.False(t, onlyNewDays(said, facts("2026-12-20", "key")))
 }
+
+func TestAnAssetTakesTheTypeItsMRNNames(t *testing.T) {
+	view, loose := "mrn://asset/materialized-view/postgresql/wh.raw.v", "not an mrn"
+	assert.True(t, isNowOfType(&Asset{MRN: &view, Type: "Table"}, "Materialized View"))
+	assert.False(t, isNowOfType(&Asset{MRN: &view, Type: "Materialized View"}, "Table"))
+	assert.False(t, isNowOfType(&Asset{MRN: &view, Type: "Table"}, "View"))
+	assert.False(t, isNowOfType(&Asset{MRN: &view, Type: "Table"}, ""))
+	assert.False(t, isNowOfType(&Asset{MRN: &loose, Type: "Table"}, "View"))
+}
+
+func TestACommentThatOnlyNamesTheKindIsNoDescription(t *testing.T) {
+	name, madeUp := "active_customers", "MySQL view shop.active_customers in database shop"
+	f := ContributionFields{Name: &name, Type: "View", Providers: []string{"MySQL"}, Description: &madeUp, Metadata: map[string]interface{}{"comment": "VIEW"}}
+	said, sentence := describes(RoleNative, f)
+	assert.Nil(t, said)
+	assert.Equal(t, &madeUp, sentence)
+
+	f.Metadata["comment"] = "Customers with an order this year"
+	said, _ = describes(RoleNative, f)
+	require.NotNil(t, said)
+	assert.Equal(t, "Customers with an order this year", *said)
+}
