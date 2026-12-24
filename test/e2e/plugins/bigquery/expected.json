@@ -2,7 +2,7 @@
   "plugin": "bigquery",
   "trace": [
     "foreignkeys.go: staging.tmp lists the key fixture/seed.json declares in tableConstraints, id to sales.customers.email in the same project, read from the tables.get answer the plugin already asks for",
-    "schema (P2-12): every table and view carries schema.json_schema, a draft-07 JSON schema built from the table fields (title = table name, one property per field, STRING -> string, REPEATED -> array of the type, description from the field, required = the REQUIRED fields, null when there are none). orders and big_orders are checked exactly by assertSchemas against expected_schemas.json, so they are declared as objects here; customers (email REQUIRED 'Login email', aliases REPEATED 'Other emails') and staging.tmp (id STRING) are declared exactly from fixture/seed.json",
+    "schema (P2-12): every table and view carries schema.json_schema, a draft-07 JSON schema built from the table fields (title = table name, one property per field, STRING -> string, REPEATED -> array of the type, description from the field, required = the REQUIRED fields, null when there are none). orders and big_orders are checked exactly by assertSchemas against expected_schemas.json, so they are declared as objects here; customers (email REQUIRED 'Login email', aliases REPEATED 'Other emails') and staging.tmp (id STRING) are declared exactly from fixture/seed.json; each property, or its items when REPEATED, names the field's own type in bigQueryType",
     "run counters (P2-13): a first run into an empty zone creates every expected asset (6) and every expected edge (5); every edge joins two expected assets, so none is dropped for a missing endpoint",
     "volatile_metadata kinds from the plugin source: creation_time timestamp (bigquery/source.go:366,457 CreationTime.Format(RFC3339)); last_modified timestamp (bigquery/source.go:367,458 LastModifiedTime.Format(RFC3339))",
     "plugins/bigquery/bigquery/source.go newClient: BIGQUERY_EMULATOR_HOST in Marmot's environment (stack.env) sends every call to the emulator unauthenticated; Validate still needs one auth method, so the test passes credentials_json for a throwaway key whose token_uri is 127.0.0.1:1, which can never reach Google",
@@ -117,13 +117,15 @@
             "aliases": {
               "description": "Other emails",
               "items": {
-                "type": "string"
+                "type": "string",
+                "bigQueryType": "STRING"
               },
               "type": "array"
             },
             "email": {
               "description": "Login email",
-              "type": "string"
+              "type": "string",
+              "bigQueryType": "STRING"
             }
           },
           "required": [
@@ -194,7 +196,8 @@
           "$$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "id": {
-              "type": "string"
+              "type": "string",
+              "bigQueryType": "STRING"
             }
           },
           "required": null,

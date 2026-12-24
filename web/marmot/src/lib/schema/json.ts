@@ -5,6 +5,8 @@ export interface JsonSchemaObject {
 	$ref?: string;
 	$schema?: string;
 	type?: string | string[];
+	/** The type BigQuery itself has for a column, which JSON has no name for. */
+	bigQueryType?: string;
 	format?: string;
 	description?: string;
 	title?: string;
@@ -63,8 +65,12 @@ export function getFieldType(fieldSchema: JsonSchemaObject | null | undefined): 
 		if (fieldSchema.items?.$ref) {
 			return `array<${getSchemaNameFromRef(fieldSchema.items.$ref)}>`;
 		}
-		const itemType = fieldSchema.items?.type || 'any';
+		const itemType = fieldSchema.items?.bigQueryType || fieldSchema.items?.type || 'any';
 		return `array<${itemType}>`;
+	}
+
+	if (fieldSchema.bigQueryType) {
+		return fieldSchema.bigQueryType;
 	}
 
 	if (fieldSchema.enum) {

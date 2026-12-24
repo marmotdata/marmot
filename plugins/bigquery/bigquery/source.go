@@ -695,14 +695,14 @@ func (s *Source) convertFieldsToProperties(fields bigquery.Schema) map[string]in
 }
 
 func (s *Source) convertFieldToProperty(field *bigquery.FieldSchema) map[string]interface{} {
-	var property map[string]interface{}
+	property := s.convertBigQueryTypeToJSONType(field.Type, field.Schema)
+	// JSON has one type for NUMERIC, TIMESTAMP, DATETIME and STRING, and a column's own description replaces the note that would tell them apart.
+	property["bigQueryType"] = string(field.Type)
 	if field.Repeated {
 		property = map[string]interface{}{
 			"type":  "array",
-			"items": s.convertBigQueryTypeToJSONType(field.Type, field.Schema),
+			"items": property,
 		}
-	} else {
-		property = s.convertBigQueryTypeToJSONType(field.Type, field.Schema)
 	}
 
 	if field.Description != "" {
