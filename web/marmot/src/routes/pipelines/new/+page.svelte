@@ -32,6 +32,7 @@
 	import {
 		AWS_PLUGINS,
 		CERTIFICATE_FIELD,
+		asksForEncryption,
 		certificateField,
 		TrustedHere,
 		cleanConfigForSubmit,
@@ -518,23 +519,25 @@
 		if (connectionTest?.succeeded === false && connectionTest.error === shown?.error) {
 			takeBackLessSafe();
 		}
+		if (step === 'schedule' && (connectionTest?.succeeded || connectionTest?.timed_out)) create();
 	}
 
-	// How long creating a pipeline waits for a look at the certificate, which a server shows as soon as it answers
-	const CERTIFICATE_WAIT = 10_000;
+	// How long creating a pipeline waits for a look at how the connection is protected, which a server shows as soon as it answers
+	const PROTECTION_WAIT = 10_000;
 
-	// Shows a certificate nobody vouches for before the pipeline is saved, since a saved password would have to be entered again to trust it later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
-	async function stopsAtCertificate(cleaned: ConfigObject): Promise<boolean> {
+	// Shows a certificate nobody vouches for, or a server without the encryption asked for, before the pipeline is saved, since a saved password would have to be entered again to change that later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
+	async function stopsAtProtection(cleaned: ConfigObject): Promise<boolean> {
 		if (connectionTest || testError || cleaned[CERTIFICATE_FIELD]) return false;
-		if (!certificateField(selectedPlugin?.config_spec, config)) return false;
+		const spec = selectedPlugin?.config_spec;
+		if (!certificateField(spec, config) && !asksForEncryption(spec, config)) return false;
 		try {
 			const res = await testConnection(
 				selectedPluginId,
 				cleaned,
 				undefined,
-				AbortSignal.timeout(CERTIFICATE_WAIT)
+				AbortSignal.timeout(PROTECTION_WAIT)
 			);
-			if (!res.result?.certificate) return false;
+			if (!res.result?.certificate && !res.result?.less_safe) return false;
 			connectionTest = trustedHere.show(res.result, cleaned, selectedPluginId);
 			return true;
 		} catch {
@@ -669,7 +672,7 @@
 			const cleaned = selectedPlugin?.config_spec
 				? cleanConfigForSubmit(config, selectedPlugin.config_spec)
 				: config;
-			if (await stopsAtCertificate(cleaned)) return;
+			if (await stopsAtProtection(cleaned)) return;
 			if (!(await gate.check(name.trim(), selectedPluginId, cleaned))) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',

@@ -107,6 +107,21 @@ export function certificateField(
 	);
 }
 
+/** Whether the form asks for an encrypted connection, which a server may not offer. */
+export function asksForEncryption(
+	spec: ConfigField[] | null | undefined,
+	config: ConfigObject
+): boolean {
+	return !!spec?.some(
+		(f) =>
+			!f.hidden &&
+			!shouldHideField(f, config) &&
+			(f.name === 'ssl_mode'
+				? !!config[f.name] && config[f.name] !== 'disable'
+				: /^(tls|ssl|secure|encrypt)$/.test(f.name) && config[f.name] === true)
+	);
+}
+
 /** Remembers which certificate was trusted during a visit to the form, so that neither emptying the setting nor editing another makes a changed one a first one before anything is saved. */
 export class TrustedHere {
 	#byPlugin = new Map<string, string>();
