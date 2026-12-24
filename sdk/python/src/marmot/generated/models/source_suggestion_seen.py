@@ -31,13 +31,18 @@ class SourceSuggestionSeen(BaseModel):
         description="Host is the name of the machine it runs on.",
         json_schema_extra={"examples": ["nas"]},
     )
+    image: StrictStr | None = Field(
+        default=None,
+        description="Image is what it was started from, when that is not the image the makers of the source publish.",
+        json_schema_extra={"examples": ["registry.example.com/data/postgres:17"]},
+    )
     kind: StrictStr | None = Field(
         default=None,
         description="Kind is always container for now.",
         json_schema_extra={"examples": ["container"]},
     )
     name: StrictStr | None = Field(default=None, json_schema_extra={"examples": ["shop-db"]})
-    __properties: ClassVar[list[str]] = ["host", "kind", "name"]
+    __properties: ClassVar[list[str]] = ["host", "image", "kind", "name"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -87,5 +92,10 @@ class SourceSuggestionSeen(BaseModel):
             return cls.model_validate(obj)
 
         return cls.model_validate(
-            {"host": obj.get("host"), "kind": obj.get("kind"), "name": obj.get("name")}
+            {
+                "host": obj.get("host"),
+                "image": obj.get("image"),
+                "kind": obj.get("kind"),
+                "name": obj.get("name"),
+            }
         )

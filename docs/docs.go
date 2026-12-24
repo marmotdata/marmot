@@ -36429,6 +36429,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "nas"
                 },
+                "image": {
+                    "description": "Image is what it was started from, when that is not the image the makers of the source publish.",
+                    "type": "string",
+                    "example": "registry.example.com/data/postgres:17"
+                },
                 "kind": {
                     "description": "Kind is always container for now.",
                     "type": "string",

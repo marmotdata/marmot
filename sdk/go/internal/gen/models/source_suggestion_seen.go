@@ -18,6 +18,10 @@ type SourceSuggestionSeen struct {
 	// Example: nas
 	Host string `json:"host,omitempty"`
 
+	// Image is what it was started from, when that is not the image the makers of the source publish.
+	// Example: registry.example.com/data/postgres:17
+	Image string `json:"image,omitempty"`
+
 	// Kind is always container for now.
 	// Example: container
 	Kind string `json:"kind,omitempty"`

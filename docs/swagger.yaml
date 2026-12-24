@@ -7730,6 +7730,11 @@ definitions:
         description: Host is the name of the machine it runs on.
         example: nas
         type: string
+      image:
+        description: Image is what it was started from, when that is not the image
+          the makers of the source publish.
+        example: registry.example.com/data/postgres:17
+        type: string
       kind:
         description: Kind is always container for now.
         example: container

@@ -43,6 +43,7 @@ class TestSourceSuggestion(unittest.TestCase):
                 plugin_id = 'postgresql',
                 seen = marmot.generated.models.source_suggestion_seen.SourceSuggestionSeen(
                     host = 'nas',
+                    image = 'registry.example.com/data/postgres:17',
                     kind = 'container',
                     name = 'shop-db', )
             )

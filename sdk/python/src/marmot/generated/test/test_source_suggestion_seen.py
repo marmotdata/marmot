@@ -34,6 +34,7 @@ class TestSourceSuggestionSeen(unittest.TestCase):
         if include_optional:
             return SourceSuggestionSeen(
                 host = 'nas',
+                image = 'registry.example.com/data/postgres:17',
                 kind = 'container',
                 name = 'shop-db'
             )
