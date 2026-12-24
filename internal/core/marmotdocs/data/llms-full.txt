@@ -6037,6 +6037,7 @@ Nothing can read the stored secrets without the key. To start again with a new o
 4. Start Marmot. Everyone signs in again, and API keys keep working.
 5. Enter every stored secret again: pipeline credentials, model API keys, chat bot tokens, webhook URLs, alert source secrets, the GitHub App and the sign-in apps of community plugins.
 6. Reset [two-factor sign-in](Authentication/totp.md) for everyone who uses it, enrol again any [plugin that serves queries](../Populating/serve-queries.md) from outside Marmot and have the systems that trust [workload identity](workload-identity.md) read its new keys.
+7. [Pages](../pages.md) can't be read with another key. Their owners delete them and make them again.
 
 A Marmot that ran without an encryption key can also be told that its secrets look encrypted, when a stored password or token is a long base64 string. Nothing is lost then: write a key from `marmot generate-encryption-key` to the file yourself, start Marmot and enter that one credential again.
 
@@ -12671,7 +12672,7 @@ When a container on my Docker host is in trouble, read its status and logs and t
 | Crash loop | It restarted at least 3 times and still does |
 | Unhealthy | Its own health check fails |
 
-Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. A container that was removed counts as down for an hour. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
+Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. A container that was removed counts as down for an hour. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker or shortly before or after that. A crash loop that outlasts a long restart of Docker can be reported again.
 
 ### Check that it worked
 
@@ -12684,6 +12685,7 @@ Open **Changes**. The change says **Done**, and its **History** shows who asked 
 | `the filter in front of Docker allows only reading` | Add `--level lifecycle` to the filter's command and run `docker compose up -d`. |
 | `tools.containers does not let tools change` a container | Add it under **Containers tools may change**. |
 | `is never changed by Marmot, because` | Marmot relies on this container. Change it on the Docker host. |
+| **Not watching** beside **Container in trouble** | The line under it says why, such as a filter that has stopped. Marmot keeps trying and goes on from what it knew. |
 | `The Docker filter serves 8 watchers at a time` | Eight pipelines already watch through this filter. Switch **Container in trouble** off on one of them. |
 | `Marmot did not send this to` a model | [Say where the model runs](../Configure/models.md#choose-where-sensitive-data-may-go), or use one that may receive sensitive data. |
 | `the container has changed since this was planned` | Ask again. Someone or something changed it in the meantime. |
@@ -12775,7 +12777,7 @@ docker run --rm -v /run/user/1000/docker.sock:/s alpine stat -c '%g' /s
 
 | What you see | What to do |
 | --- | --- |
-| `cannot reach Docker at tcp://docker-proxy:2375` | Check that the filter runs with `docker compose ps`, and that `marmot` is on the `docker` network. |
+| `Docker does not answer at tcp://docker-proxy:2375` | Check that the filter runs with `docker compose ps`, and that `marmot` is on the `docker` network. |
 | `the filter in front of Docker got no usable answer from it` | The filter may not use the socket. Check `DOCKER_GID` in `.env`. |
 | `the endpoint does not allow` a call | You use another proxy. Allow the calls that [the plugin's page](https://plugins.marmotdata.io) lists. |
 | `what answers there is not Docker` | Check the port. |
@@ -14948,6 +14950,8 @@ When Ask Marmot runs a query, a card under the answer shows the result as a sing
 
 A query that the answer doesn't rest on is folded under the others.
 
+To keep an answer with its results at an address of its own, select **Make a page** under it. See [Pages](pages.md).
+
 The card for "How many orders did each country place?", with its SQL open:
 
 A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with Ask Marmot as the client.
@@ -16774,6 +16778,53 @@ To see what one team owns, filter **Discover** by that team under **Owner**.
 - [Notifications](Notifications/index.md): what owners hear about, and team webhooks for Slack or Discord.
 - [Users, roles and access](Configure/access-control.md): teams, roles and permissions.
 - [Insights](insights.md): watch the share of owned assets over time.
+
+---
+
+## Pages
+
+A page keeps an answer from [Ask Marmot](ask-marmot.md): its text, its figures, charts and tables, and the queries behind them. Only you can see your pages. Opening one shows what was read last and never runs a query.
+
+Pages need `pages:view` and `pages:manage`, which every built-in role has, and an [encryption key](Configure/index.md) on the server.
+
+### Make a page
+
+Select **Make a page** under an answer that rests on a query. Marmot runs the answer's queries again as you, keeps up to 1,000 rows of each and opens the page. One answer makes one page: once it exists, the button reads **Open the page**.
+
+If a query can't run, Marmot says why and makes no page.
+
+### Refresh and undo
+
+The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, the page stays as it was.
+
+**Undo** takes back the last change, whether that was an edit or a refresh. Select it again to go further back. It goes back as far as the results that were read before the last ones.
+
+### Edit
+
+Select **Edit** to change the title or the text, add text, or move and remove parts. What a query covers, when it was read and the query itself always stay with its result. A result can't be changed.
+
+### When the figures change
+
+Text doesn't change with a refresh. When it gives a figure that the new results don't hold, the page hides it and says so. Select **Edit text** to put it right, and it shows again. Text you added yourself is never hidden: the figures that no longer hold are named under it. Text whose figures still match says which date it was written for.
+
+The check covers figures. It doesn't notice a name or a date in the text that is out of date, or a small figure that also stands elsewhere in the results.
+
+### Pages nobody opens
+
+| After | What happens |
+| --- | --- |
+| 90 days without being opened | The page is archived and you get a notification. Open it to bring it back |
+| 23 more days | You get a second notification, a week before it is deleted |
+| 30 days in the archive | The page is deleted |
+
+A page is only deleted when you were told a week before. If you switched off system notifications, it stays in the archive.
+
+One person can keep 50 pages.
+
+### Next steps
+
+- [Ask Marmot](ask-marmot.md): what it can answer and how it checks its figures.
+- [Query audit](query-audit.md): every query a page ran, with Marmot page as the client.
 
 ---
 
