@@ -79,7 +79,7 @@ type UpdateAssetInput struct {
 	Environments    map[string]AssetEnvironment
 }
 
-// AssetPatch is the input for AssetsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list. Clearing removes only what you wrote, so what a pipeline says about the asset shows again. The server ignores Type and Providers, keeps the last Name, Description, Schema and ExternalLinks when nobody else wrote any, and only ever adds to Environments and Sources.
+// AssetPatch is the input for AssetsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list. Clearing removes only what you wrote, so what a pipeline says about the asset shows again; clearing a Description, Schema or ExternalLinks that only a pipeline or another existing account wrote is refused. The server ignores Type and Providers, keeps the last Name when nobody else wrote one, and only ever adds to Environments and Sources.
 type AssetPatch = models.UpdateAssetRequest
 
 // AssetsService covers asset CRUD, search, summary, and tag management.

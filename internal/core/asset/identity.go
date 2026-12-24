@@ -396,6 +396,33 @@ func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribut
 	return nil
 }
 
+// UnownedWriters lists the asset's writers nobody can write as any more: what was there before contributions were kept, and people and service accounts deleted since.
+func (r *PostgresRepository) UnownedWriters(ctx context.Context, assetID string) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT c.writer FROM asset_contributions c
+		WHERE c.asset_id = $1 AND (c.writer = 'legacy'
+			OR (starts_with(c.writer, 'api:user:') AND NOT EXISTS (
+				SELECT 1 FROM users u WHERE c.writer = 'api:user:' || u.id))
+			OR (starts_with(c.writer, 'api:service_account:') AND NOT EXISTS (
+				SELECT 1 FROM service_accounts s WHERE c.writer = 'api:service_account:' || s.id AND s.deleted_at IS NULL)))`, assetID)
+	if err != nil {
+		return nil, fmt.Errorf("listing unowned writers: %w", err)
+	}
+	writers, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing unowned writers: %w", err)
+	}
+	return writers, nil
+}
+
+// DropContributedFields takes fields out of what the writers say about an asset. It leaves when they last saw it alone, because the latest of several people wins and nobody wrote anything here.
+func (r *PostgresRepository) DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error {
+	if _, err := r.db.Exec(ctx, `UPDATE asset_contributions SET fields = fields - $3::text[] WHERE asset_id = $1 AND writer = ANY($2)`, assetID, writers, fields); err != nil {
+		return fmt.Errorf("dropping contributed fields: %w", err)
+	}
+	return nil
+}
+
 // TouchContribution marks a writer as having seen an asset again without changing what it said, so a run that found nothing new still shows when it last saw the asset.
 func (r *PostgresRepository) TouchContribution(ctx context.Context, assetID, writer string) (bool, error) {
 	tag, err := r.db.Exec(ctx, `UPDATE asset_contributions SET last_seen_at = NOW() WHERE asset_id = $1 AND writer = $2`, assetID, writer)
@@ -623,6 +650,16 @@ func (s *service) Aliases(ctx context.Context, assetID string) ([]string, error)
 // Contributions lists who says what about an asset.
 func (s *service) Contributions(ctx context.Context, assetID string) ([]Contribution, error) {
 	return s.repo.ListContributions(ctx, assetID)
+}
+
+// UnownedWriters lists the asset's writers nobody can write as any more.
+func (s *service) UnownedWriters(ctx context.Context, assetID string) ([]string, error) {
+	return s.repo.UnownedWriters(ctx, assetID)
+}
+
+// DropContributedFields takes fields out of what the writers say about an asset; the asset itself follows at the next Contribute.
+func (s *service) DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error {
+	return s.repo.DropContributedFields(ctx, assetID, writers, fields)
 }
 
 // Contribute records a writer's word on an asset and rewrites the asset from every contribution it has.

@@ -247,6 +247,8 @@ type Service interface {
 	Merge(ctx context.Context, loserID, winnerID string) (*Asset, error)
 	Aliases(ctx context.Context, assetID string) ([]string, error)
 	Contributions(ctx context.Context, assetID string) ([]Contribution, error)
+	UnownedWriters(ctx context.Context, assetID string) ([]string, error)
+	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
 	Contribute(ctx context.Context, assetID, writer, role string, fields ContributionFields, skipNotification bool) (*Asset, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	Withdraw(ctx context.Context, assetID, writer string) (bool, error)
@@ -714,6 +716,9 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 	}
 	if input.Description != nil {
 		asset.Description = input.Description
+		if *input.Description == "" {
+			asset.Description = nil
+		}
 		updated = true
 	}
 	if input.UserDescription != nil {

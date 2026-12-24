@@ -13126,7 +13126,7 @@ class AssetsApi:
     ) -> Asset:
         """Create or update an asset by MRN
 
-        Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one.
+        Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote.
 
         :param upsert_asset_request: Asset (required)
         :type upsert_asset_request: UpsertAssetRequest
@@ -13186,7 +13186,7 @@ class AssetsApi:
     ) -> ApiResponse[Asset]:
         """Create or update an asset by MRN
 
-        Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one.
+        Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote.
 
         :param upsert_asset_request: Asset (required)
         :type upsert_asset_request: UpsertAssetRequest
@@ -13246,7 +13246,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """Create or update an asset by MRN
 
-        Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one.
+        Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote.
 
         :param upsert_asset_request: Asset (required)
         :type upsert_asset_request: UpsertAssetRequest
@@ -13789,7 +13789,7 @@ class AssetsApi:
     ) -> Asset:
         """Update an asset
 
-        Update an existing asset's information
+        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
 
         :param id: Asset ID (required)
         :type id: str
@@ -13830,6 +13830,7 @@ class AssetsApi:
             "200": "Asset",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -13856,7 +13857,7 @@ class AssetsApi:
     ) -> ApiResponse[Asset]:
         """Update an asset
 
-        Update an existing asset's information
+        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
 
         :param id: Asset ID (required)
         :type id: str
@@ -13897,6 +13898,7 @@ class AssetsApi:
             "200": "Asset",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -13923,7 +13925,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """Update an asset
 
-        Update an existing asset's information
+        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
 
         :param id: Asset ID (required)
         :type id: str
@@ -13964,6 +13966,7 @@ class AssetsApi:
             "200": "Asset",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)

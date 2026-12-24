@@ -324,7 +324,7 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Update an asset
-// @Description Update an existing asset's information
+// @Description Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -335,6 +335,7 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} asset.Asset
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID putAssetsID
 // @Router /api/v1/assets/{id} [put]
@@ -351,13 +352,16 @@ func (h *Handler) updateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.applyManualUpdate(r, id, req)
+	updated, err := h.applyManualUpdate(r, id, req, refuseHeld)
 	if err != nil {
+		var held heldByOthersError
 		switch {
 		case errors.Is(err, asset.ErrAssetNotFound):
 			common.RespondError(w, http.StatusNotFound, "Asset not found")
 		case errors.Is(err, asset.ErrInvalidInput):
 			common.RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.As(err, &held):
+			common.RespondError(w, http.StatusConflict, held.Error())
 		default:
 			log.Error().Err(err).Str("id", id).Msg("Failed to update asset")
 			common.RespondError(w, http.StatusInternalServerError, "Internal server error")

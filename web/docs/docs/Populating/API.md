@@ -29,7 +29,7 @@ curl -X PUT https://marmot.example.com/api/v1/assets/by-mrn \
   }'
 ```
 
-What you send is kept as your own contribution, so the next pipeline run doesn't overwrite it. Leave out `name`, `type` and `providers` and Marmot takes them from the MRN.
+What you send is kept as your own contribution, so the next pipeline run doesn't overwrite it. An empty `description`, `schema` or `external_links` removes your contribution and leaves what a pipeline or someone else wrote. `PUT /api/v1/assets/{id}` also removes values whose writer no longer exists. Leave out `name`, `type` and `providers` and Marmot takes them from the MRN.
 
 `POST /api/v1/assets/` creates an asset and fails if one already has its MRN. Set `mrn` to choose the MRN, or `zone` to have Marmot build it from the type, first provider and name. A taken MRN returns `409 Conflict` with the asset that holds it:
 

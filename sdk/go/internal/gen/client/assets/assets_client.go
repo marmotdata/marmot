@@ -2928,7 +2928,7 @@ func (a *Client) PostAssetsTermsIDContext(ctx context.Context, params *PostAsset
 
 // PutAssetsByMRN creates or update an asset by mrn.
 //
-// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
+// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2947,7 +2947,7 @@ func (a *Client) PutAssetsByMRN(params *PutAssetsByMRNParams, authInfo runtime.C
 
 // PutAssetsByMRNContext creates or update an asset by mrn.
 //
-// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
+// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote..
 //
 // Do not use the deprecated [PutAssetsByMRNParams.Context] with this method: it would be ignored.
 func (a *Client) PutAssetsByMRNContext(ctx context.Context, params *PutAssetsByMRNParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsByMRNOK, *PutAssetsByMRNCreated, error) {
@@ -3062,7 +3062,7 @@ func (a *Client) PutAssetsFieldAnnotationsIDContext(ctx context.Context, params 
 
 // PutAssetsID updates an asset.
 //
-// Update an existing asset's information.
+// Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -3081,7 +3081,7 @@ func (a *Client) PutAssetsID(params *PutAssetsIDParams, authInfo runtime.ClientA
 
 // PutAssetsIDContext updates an asset.
 //
-// Update an existing asset's information.
+// Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not..
 //
 // Do not use the deprecated [PutAssetsIDParams.Context] with this method: it would be ignored.
 func (a *Client) PutAssetsIDContext(ctx context.Context, params *PutAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsIDOK, error) {

@@ -74,6 +74,8 @@ type Repository interface {
 	MergeAssets(ctx context.Context, loserID, winnerID string) error
 	Aliases(ctx context.Context, assetID string) ([]string, error)
 	ListContributions(ctx context.Context, assetID string) ([]Contribution, error)
+	UnownedWriters(ctx context.Context, assetID string) ([]string, error)
+	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
 	UpsertContribution(ctx context.Context, c Contribution) error
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	DeleteContribution(ctx context.Context, assetID, writer string) (int, error)
