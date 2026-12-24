@@ -32,38 +32,29 @@ func d2end(t *testing.T, s *Sample) {
 	s.sweepAgain(gone, true)
 }
 
-// They delete the sample's pipeline themselves first, then remove the sample. Its runs, queries and notices are the sample's still.
-func TestTheyDeleteThePipelineFirst(t *testing.T) {
+// A removal that failed once has taken the pipeline already. Its runs, queries and notices are the sample's still.
+func TestThePipelineIsGoneAlready(t *testing.T) {
 	ctx := context.Background()
-	for _, renamed := range []bool{false, true} {
-		s, _ := marmot(t)
-		require.NoError(t, s.Load(ctx, "someone"))
-		r, err := s.read(ctx)
-		require.NoError(t, err)
-		if renamed {
-			rename(t, s, "Shop")
-		}
-		run(t, s)
-		name := Source
-		if renamed {
-			name = "Shop"
-		}
-		_, err = s.DB.Exec(ctx, "INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_name, source_id, statement, decision, status) VALUES ('user', 'x', 'admin', 'ui', $2, $1, 'SELECT oops', 'denied', 'denied')", r.Pipeline, name)
-		require.NoError(t, err)
-		d2later(t, s, "postgres", "run:"+name+"/postgresql#schedule:"+r.Pipeline)
-		require.NoError(t, s.Pipelines.DeleteSchedule(ctx, r.Pipeline))
-		st, err := s.Status(ctx)
-		require.NoError(t, err)
-		t.Log("ties", st.Ties)
-		require.NoError(t, s.Remove(ctx, "someone"))
-		d2end(t, s)
-		for _, m := range mentions(t, s.DB, []string{"%tinderlight%", "%cinema%"}) {
-			t.Errorf("renamed %v: %s", renamed, m)
-		}
-		for _, q := range []string{"runs", "assets", "data_queries", "run_entities", "run_checkpoints", "lineage_events", "lineage_edges"} {
-			if n := count(t, s.DB, q); n != 0 {
-				t.Errorf("renamed %v: %s left %d", renamed, q, n)
-			}
+	s, _ := marmot(t)
+	require.NoError(t, s.Load(ctx, "someone"))
+	r, err := s.read(ctx)
+	require.NoError(t, err)
+	run(t, s)
+	_, err = s.DB.Exec(ctx, "INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_name, source_id, statement, decision, status) VALUES ('user', 'x', 'admin', 'ui', $1, $2, 'SELECT oops', 'denied', 'denied')", Source, r.Pipeline)
+	require.NoError(t, err)
+	d2later(t, s, "postgres", "run:"+Source+"/postgresql#schedule:"+r.Pipeline)
+	require.NoError(t, s.Pipelines.DeleteSchedule(ctx, r.Pipeline))
+	st, err := s.Status(ctx)
+	require.NoError(t, err)
+	t.Log("ties", st.Ties)
+	require.NoError(t, s.Remove(ctx, "someone"))
+	d2end(t, s)
+	for _, m := range mentions(t, s.DB, []string{"%tinderlight%", "%cinema%"}) {
+		t.Error(m)
+	}
+	for _, q := range []string{"runs", "assets", "data_queries", "run_entities", "run_checkpoints", "lineage_events", "lineage_edges"} {
+		if n := count(t, s.DB, q); n != 0 {
+			t.Errorf("%s left %d", q, n)
 		}
 	}
 }
@@ -148,7 +139,7 @@ func TestFailingWithASharedAsset(t *testing.T) {
 	}
 }
 
-// Someone takes the sample apart by hand before they remove it: the pipeline together with what it found, and a policy. What names them still goes.
+// Someone takes the sample apart by hand before they remove it: what the pipeline found, and a policy. What names them still goes.
 func TestTheyTakeItApartFirst(t *testing.T) {
 	ctx := context.Background()
 	s, _ := marmot(t)
@@ -170,18 +161,4 @@ func TestTheyTakeItApartFirst(t *testing.T) {
 	require.NoError(t, s.Pipelines.DeleteSchedule(ctx, r.Pipeline))
 	require.NoError(t, s.Remove(ctx, "admin"))
 	require.Equal(t, empty, tables(t, s.DB))
-}
-
-// They had a pipeline under a name the sample's once had, asked it something, and deleted it before it ever ran. What they asked is theirs.
-func TestAskedButNeverRan(t *testing.T) {
-	ctx := context.Background()
-	s, _ := marmot(t)
-	require.NoError(t, s.Load(ctx, "someone"))
-	rename(t, s, "Shop")
-	run(t, s)
-	rename(t, s, "Cinemas")
-	_, err := s.DB.Exec(ctx, "INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_name, source_id, statement, decision, status) VALUES ('user', 'x', 'admin', 'ui', 'Shop', gen_random_uuid(), 'SELECT 1 FROM orders', 'allowed', 'completed')")
-	require.NoError(t, err)
-	require.NoError(t, s.Remove(ctx, "someone"))
-	require.Equal(t, 1, count(t, s.DB, "data_queries"))
 }

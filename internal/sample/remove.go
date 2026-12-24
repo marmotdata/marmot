@@ -48,7 +48,7 @@ func (s *Sample) Remove(ctx context.Context, by string) error {
 			return errors.Join(err, s.write(keep, r))
 		}
 		now := time.Now().UTC()
-		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Host: r.Host, Assets: r.Assets, Found: r.Found, Terms: r.Terms, Teams: r.Teams, Names: r.Names, MRNs: r.MRNs, Runs: r.Runs, Pipeline: r.Pipeline, Gone: r.Gone}
+		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Assets: r.Assets, Found: r.Found, Terms: r.Terms, Teams: r.Teams, MRNs: r.MRNs, Runs: r.Runs, Pipeline: r.Pipeline, Gone: r.Gone}
 		if err := s.write(ctx, gone); err != nil {
 			return err
 		}
@@ -86,18 +86,9 @@ func (s *Sample) sweepAgain(gone *record, last bool) {
 
 // ties lists what people made that leans on the sample.
 func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
-	// A pipeline that was pointed at a server of one's own goes on working, and so does what asks it.
-	var names []string
-	if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(n), '{}') FROM (SELECT $1::text AS n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE name = $1::text AND config ->> 'host' IS DISTINCT FROM $3) UNION SELECT name FROM ingestion_schedules WHERE id::text = $2 AND config ->> 'host' = $3) names", Source, r.Pipeline, r.Host).Scan(&names); err != nil {
+	found, _, err := s.found(ctx, r)
+	if err != nil {
 		return nil, err
-	}
-	assets := r.Assets
-	if len(names) > 0 {
-		found, _, err := s.found(ctx, r)
-		if err != nil {
-			return nil, err
-		}
-		assets = slices.Concat(assets, found)
 	}
 	rows, err := s.DB.Query(ctx, `
 		WITH ours AS (SELECT id, mrn, coalesce(name, mrn) AS name, user_description FROM assets WHERE id::text = ANY($1))
@@ -121,12 +112,12 @@ func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
 			UNION SELECT 'pipeline', p.name, true FROM ingestion_schedules p WHERE p.id::text <> $4 AND p.owner_team_id::text = ANY($3)
 			UNION SELECT 'data_product', d.name, true FROM data_products d WHERE EXISTS (SELECT 1 FROM data_product_memberships x WHERE x.data_product_id = d.id AND x.asset_id IN (SELECT id FROM ours)) OR EXISTS (SELECT 1 FROM data_product_owners x WHERE x.data_product_id = d.id AND x.team_id::text = ANY($3))
 			UNION SELECT 'asset_rule', a.name, true FROM asset_rules a WHERE EXISTS (SELECT 1 FROM asset_rule_terms x WHERE x.asset_rule_id = a.id AND x.glossary_term_id::text = ANY($2))
-			UNION SELECT 'saved_query', q.name, true FROM saved_queries q WHERE q.source_name = ANY($7)
-			UNION SELECT 'agent', t.name, true FROM tasks t WHERE t.sources && $7
+			UNION SELECT 'saved_query', q.name, true FROM saved_queries q WHERE q.source_name = $7
+			UNION SELECT 'agent', t.name, true FROM tasks t WHERE $7 = ANY(t.sources)
 			UNION SELECT 'note', n.title, false FROM doc_pages n WHERE n.updated_at > $6 AND n.entity_type = 'asset' AND n.entity_id IN (SELECT mrn FROM ours)
-			UNION SELECT 'team', t.name, false FROM teams t WHERE t.id::text = ANY($3) AND t.updated_at > $6 AND NOT EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = t.id) AND NOT EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = t.id) AND NOT EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = t.id)
-			UNION SELECT 'team', t.name, true FROM teams t WHERE t.id::text = ANY($3) AND (EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = t.id))
-		) ties ORDER BY stays, kind, name LIMIT $5`, assets, r.Terms, r.Teams, r.Pipeline, maxTies, r.Finished, names)
+			UNION SELECT 'team', t.name, false FROM teams t WHERE t.id::text = ANY($3) AND t.updated_at > $6 AND NOT (`+theirTeam+`)
+			UNION SELECT 'team', t.name, true FROM teams t WHERE t.id::text = ANY($3) AND (`+theirTeam+`)
+		) ties ORDER BY stays, kind, name LIMIT $5`, slices.Concat(r.Assets, found), r.Terms, r.Teams, r.Pipeline, maxTies, r.Finished, Source)
 	if err != nil {
 		return nil, fmt.Errorf("listing what leans on the sample: %w", err)
 	}

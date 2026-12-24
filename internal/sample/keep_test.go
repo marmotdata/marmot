@@ -33,17 +33,15 @@ func TestTheLastLookKeepsWhatTheyWroteSince(t *testing.T) {
 	require.Equal(t, 1, count(t, s.DB, "doc_pages"), "the text of their policy")
 }
 
-// The same for a pipeline of their own under a name the sample's had.
+// The same for a pipeline of their own under the name the sample's had.
 func TestTheLastLookKeepsRunsOfTheirPipeline(t *testing.T) {
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
-	_, err := s.DB.Exec(ctx, "UPDATE ingestion_schedules SET name = 'Shop'")
-	require.NoError(t, err)
 	require.NoError(t, s.Remove(ctx, "someone"))
 	gone, err := s.read(ctx)
 	require.NoError(t, err)
-	_, err = s.DB.Exec(ctx, "INSERT INTO runs (id, pipeline_name, source_name, run_id, status, started_at, created_by) VALUES (gen_random_uuid(), 'Shop', 'postgresql', 'theirs', 'completed', now(), 'admin')")
+	_, err = s.DB.Exec(ctx, "INSERT INTO runs (id, pipeline_name, source_name, run_id, status, started_at, created_by) VALUES (gen_random_uuid(), $1, 'postgresql', 'theirs', 'completed', now(), 'admin')", Source)
 	require.NoError(t, err)
 	s.sweepAgain(gone, true)
 	require.Equal(t, 1, count(t, s.DB, "runs WHERE run_id = 'theirs'"))
@@ -123,35 +121,4 @@ func TestDocumentationOnTheSampleIsNamed(t *testing.T) {
 	st, err := s.Status(ctx)
 	require.NoError(t, err)
 	require.NotEmpty(t, st.Ties)
-}
-
-// Someone gives a pipeline of their own a name that the sample's once had. What it found is theirs.
-func TestRemovalKeepsWhatAPipelineOfAFormerNameFound(t *testing.T) {
-	ctx := context.Background()
-	s, _ := marmot(t)
-	require.NoError(t, s.Load(ctx, "someone"))
-	_, err := s.DB.Exec(ctx, "UPDATE ingestion_schedules SET name = 'Shop'")
-	require.NoError(t, err)
-	run(t, s)
-	_, err = s.DB.Exec(ctx, "UPDATE ingestion_schedules SET name = 'Cinemas'")
-	require.NoError(t, err)
-	name, at := "orders", "mrn://asset/table/mysql/shop.orders"
-	theirs, err := s.Assets.Create(ctx, asset.CreateInput{Name: &name, MRN: &at, Type: "Table", Providers: []string{"MySQL"}, CreatedBy: "admin"})
-	require.NoError(t, err)
-	_, err = s.Assets.Contribute(ctx, theirs.ID, "run:Shop/mysql", asset.RoleNative, asset.ContributionFields{}, true)
-	require.NoError(t, err)
-	for _, q := range []string{
-		"INSERT INTO ingestion_schedules (id, name, plugin_id, config, cron_expression) VALUES (gen_random_uuid(), 'Shop', 'mysql', '{}', '')",
-		"INSERT INTO runs (id, pipeline_name, source_name, run_id, status, started_at, created_by) VALUES (gen_random_uuid(), 'Shop', 'mysql', 'theirs', 'completed', now(), 'admin')",
-	} {
-		_, err = s.DB.Exec(ctx, q)
-		require.NoError(t, err)
-	}
-	require.NoError(t, s.Remove(ctx, "someone"))
-	gone, err := s.read(ctx)
-	require.NoError(t, err)
-	s.sweepAgain(gone, true)
-	require.Equal(t, 1, count(t, s.DB, "assets"))
-	require.Equal(t, 1, count(t, s.DB, "runs"))
-	require.Equal(t, 1, count(t, s.DB, "ingestion_schedules"))
 }

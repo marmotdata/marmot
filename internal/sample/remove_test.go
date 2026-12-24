@@ -76,7 +76,7 @@ func ours(t *testing.T, s *Sample, tied bool) {
 		"INSERT INTO data_product_memberships (data_product_id, asset_id, source) VALUES ('" + product + "', '" + films + "', 'manual')",
 		"INSERT INTO recent_views (user_id, kind, item_id) VALUES ('" + me + "', 'asset', '" + bookings + "'), ('" + me + "', 'glossary_term', '" + sold + "')",
 		"INSERT INTO metrics_timeseries (metric_name, metric_type, labels, hour, day) VALUES ('asset.row_count', 'gauge', '{\"asset_mrn\": \"" + from + "\"}', now(), CURRENT_DATE)",
-		"INSERT INTO notifications (user_id, recipient_id, type, title, message, data) VALUES ('" + me + "', '" + me + "', 'asset_change', 'x', 'x', '{\"asset_mrn\": \"" + from + "\"}'), ('" + me + "', '" + me + "', 'pipeline_run', 'x', 'x', '{\"pipeline_name\": \"My cinemas\"}')",
+		"INSERT INTO notifications (user_id, recipient_id, type, title, message, data) VALUES ('" + me + "', '" + me + "', 'asset_change', 'x', 'x', '{\"asset_mrn\": \"" + from + "\"}'), ('" + me + "', '" + me + "', 'pipeline_run', 'x', 'x', '{\"pipeline_name\": \"" + Source + "\"}')",
 		"INSERT INTO metrics_timeseries (metric_name, metric_type, labels, hour, day) VALUES ('asset_views_total', 'counter', '{\"asset_id\": \"" + bookings + "\"}', now(), CURRENT_DATE)",
 		"INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_name, statement, referenced_mrns, decision, status) VALUES ('user', '" + me + "', 'admin', 'ui', '" + Source + "', 'SELECT 1', ARRAY['" + from + "'], 'allowed', 'succeeded')",
 		"INSERT INTO data_query_stats_hourly (bucket, principal_type, principal_id, audit_subject, source_name, decision, status) VALUES (now(), 'user', '" + me + "', 'admin', '" + Source + "', 'allowed', 'succeeded')",
@@ -127,10 +127,6 @@ func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
 	before, err := s.read(ctx)
 	require.NoError(t, err)
 	run(t, s)
-	// It may be renamed, and run under the new name.
-	_, err = s.DB.Exec(ctx, "UPDATE ingestion_schedules SET name = 'My cinemas' WHERE id = $1", before.Pipeline)
-	require.NoError(t, err)
-	run(t, s)
 	ours(t, s, true)
 
 	st, err := s.Status(ctx)
@@ -140,7 +136,7 @@ func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
 		{Kind: "asset", Name: "our_table", Stays: true}, {Kind: "data_product", Name: "Our product", Stays: true}, {Kind: "saved_query", Name: "Our query", Stays: true}, {Kind: "term", Name: "Our term", Stays: true},
 	}, st.Ties)
 
-	words := []string{"%my cinemas%", "%ticket sold%", "%monday takings%", "%ambercombe%", "%" + s.Server.database() + "%"}
+	words := []string{"%ticket sold%", "%monday takings%", "%ambercombe%", "%" + s.Server.database() + "%"}
 	for _, id := range append(append(append([]string{before.Pipeline}, before.Assets...), before.Terms...), before.Teams...) {
 		words = append(words, "%"+strings.ToLower(id)+"%")
 	}
@@ -205,17 +201,6 @@ func TestTheSampleCanBeLoadedAgainOnceRemoved(t *testing.T) {
 		require.NoError(t, s.Remove(ctx, "admin"))
 		require.Equal(t, empty, tables(t, s.DB))
 	}
-}
-
-func TestAPipelinePointedAtTheirOwnServerStays(t *testing.T) {
-	ctx := context.Background()
-	s, _ := marmot(t)
-	require.NoError(t, s.Load(ctx, "admin"))
-	_, err := s.DB.Exec(ctx, `UPDATE ingestion_schedules SET config = jsonb_set(config, '{host}', '"db.example.org"')`)
-	require.NoError(t, err)
-	require.NoError(t, s.Remove(ctx, "admin"))
-	require.Equal(t, 1, count(t, s.DB, "ingestion_schedules"))
-	require.Zero(t, count(t, s.DB, "assets"))
 }
 
 func TestARemovalThatWasCutShortIsFinished(t *testing.T) {

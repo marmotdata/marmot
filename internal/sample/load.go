@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
@@ -67,9 +68,9 @@ func (s *Sample) catalogue(ctx context.Context, r *record, password string) erro
 	if err := runs.EncryptScheduleConfig(&runs.Schedule{PluginID: pluginID, Config: config}, s.Encryptor); err != nil {
 		return err
 	}
-	about := "An invented chain of cinemas to try Marmot on."
+	about, manager := "An invented chain of cinemas to try Marmot on.", runs.ManagedBySample
 	id, err := s.make(ctx, r, kindPipeline, Source, func() (string, error) {
-		p, err := s.Pipelines.CreateScheduleWithDetails(ctx, Source, pluginID, config, "", true, true, false, nil, runs.ScheduleDetails{Description: &about})
+		p, err := s.Pipelines.CreateScheduleWithDetails(ctx, Source, pluginID, config, "", true, true, false, nil, runs.ScheduleDetails{Description: &about, ManagedBy: &manager})
 		if err != nil {
 			return "", err
 		}
@@ -80,10 +81,6 @@ func (s *Sample) catalogue(ctx context.Context, r *record, password string) erro
 	}
 	job, err := s.Pipelines.CreateJobRun(ctx, &id, "system")
 	if err != nil {
-		return err
-	}
-	r.Job = job.ID
-	if err := s.write(ctx, r); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, runWait)
@@ -127,6 +124,10 @@ func (s *Sample) make(ctx context.Context, r *record, kind, name string, create 
 	}
 	id, err := create()
 	if err != nil {
+		// What has the name is someone else's.
+		if errors.Is(err, team.ErrTeamNameExists) || errors.Is(err, glossary.ErrTermExists) || errors.Is(err, glossary.ErrConflict) || errors.Is(err, asset.ErrAlreadyExists) || errors.Is(err, runs.ErrScheduleNameExists) {
+			r.Making = nil
+		}
 		return "", fmt.Errorf("making the %s %s: %w", kind, name, err)
 	}
 	r.keep(kind, id)

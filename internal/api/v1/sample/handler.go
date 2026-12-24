@@ -109,6 +109,8 @@ func (h *Handler) change(w http.ResponseWriter, r *http.Request, do func(ctx con
 	by := ""
 	if u, ok := common.GetAuthenticatedUser(r.Context()); ok {
 		by = u.Username
+	} else if p, ok := common.PrincipalFromContext(r.Context()); ok {
+		by = p.DisplayName()
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), atMost)
 	defer cancel()

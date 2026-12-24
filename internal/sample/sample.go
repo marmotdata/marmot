@@ -90,15 +90,15 @@ type record struct {
 	LoadedAt *time.Time `json:"loaded_at,omitempty"`
 	// Finished is when the database's clock said the load was done, so what was written on the sample since is someone else's.
 	Finished *time.Time `json:"finished,omitempty"`
-	// Host is the sample's server as the pipeline knows it. A pipeline that names another is no longer the sample's.
+	// Host and Port are the sample's server as its pipeline knows it.
 	Host string `json:"host,omitempty"`
+	Port int    `json:"port,omitempty"`
 	// Failed is set when the last load or removal failed. The state then says how far it came.
 	Failed    bool       `json:"failed,omitempty"`
 	RemovedBy string     `json:"removed_by,omitempty"`
 	RemovedAt *time.Time `json:"removed_at,omitempty"`
 
 	Pipeline string   `json:"pipeline,omitempty"`
-	Job      string   `json:"job,omitempty"`
 	Teams    []string `json:"teams,omitempty"`
 	Terms    []string `json:"terms,omitempty"`
 	// Assets are also what telemetry leaves out of its counts.
@@ -107,9 +107,8 @@ type record struct {
 	// Found are the assets its pipeline found after the load, noted when a removal begins.
 	Found []string `json:"found,omitempty"`
 
-	// Names and MRNs are what the pipeline ran under and what the assets were called, kept until the last look after a removal, because the history left behind is only found by them.
-	Names []string `json:"names,omitempty"`
-	MRNs  []string `json:"mrns,omitempty"`
+	// MRNs are what the assets were called, kept until the last look after a removal, because the history left behind is only found by them.
+	MRNs []string `json:"mrns,omitempty"`
 	// Runs are the pipeline's own runs, by which the notices about them are found.
 	Runs []string `json:"runs,omitempty"`
 	// Gone are the ids of a sample that was removed so shortly before this one was loaded that something may still name them.
@@ -238,7 +237,7 @@ func (s *Sample) Load(ctx context.Context, by string) error {
 			return err
 		}
 		now := time.Now().UTC()
-		r := &record{State: Loading, LoadedBy: by, LoadedAt: &now, Host: s.Server.Host}
+		r := &record{State: Loading, LoadedBy: by, LoadedAt: &now, Host: s.Server.Host, Port: s.Server.Port}
 		if old.State == Absent {
 			r.Gone, r.MRNs = old.things(), old.MRNs
 		}

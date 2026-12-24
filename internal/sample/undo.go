@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -83,31 +84,11 @@ func (s *Sample) findLast(ctx context.Context, r *record) error {
 	return nil
 }
 
-// gather notes what the pipeline has run under and what it has written since the load, before any of it goes. All of that carries the pipeline's id, which a name does not replace: someone else's pipeline may have taken one that this one had. Of a pipeline that someone has since pointed at a server of their own it only takes the run that loaded the sample: the rest is theirs, and stays with what it found there. It returns the assets that the pipeline found since the load and that are to go as well, which each try decides anew.
+// gather notes what the pipeline has run and what it has written since the load, before any of it goes. All of that carries the pipeline's id. It returns the assets that the pipeline found since the load and that are to go as well, which each try decides anew.
 func (s *Sample) gather(ctx context.Context, r *record) ([]string, error) {
-	if r.Pipeline != "" {
-		p, err := s.Pipelines.GetSchedule(ctx, r.Pipeline)
-		switch {
-		case errors.Is(err, runs.ErrScheduleNotFound):
-			// An earlier try or a person took it away, but not its runs.
-		case err != nil:
-			return nil, err
-		case p.Config["host"] != r.Host:
-			r.Pipeline = ""
-			if err := s.dropFirstRun(ctx, r.Job); err != nil {
-				return nil, err
-			}
-		default:
-			if err := s.stopRuns(ctx, p.ID); err != nil {
-				return nil, err
-			}
-			r.Names = append(r.Names, p.Name)
-		}
-	}
 	var found []string
 	if r.Pipeline != "" {
-		r.Names = append(r.Names, Source)
-		if err := s.DB.QueryRow(ctx, `SELECT array_agg(DISTINCT n) FROM (SELECT pipeline_name AS n FROM runs WHERE owner = 'schedule:' || $1 UNION SELECT source_name FROM data_queries WHERE source_id::text = $1 UNION SELECT unnest($2::text[])) names WHERE n <> ''`, r.Pipeline, r.Names).Scan(&r.Names); err != nil {
+		if err := s.stopRuns(ctx, r.Pipeline); err != nil {
 			return nil, err
 		}
 		if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(id), '{}') FROM (SELECT id::text FROM runs WHERE owner = 'schedule:' || $1 UNION SELECT unnest($2::text[])) ids", r.Pipeline, r.Runs).Scan(&r.Runs); err != nil {
@@ -143,11 +124,13 @@ func (s *Sample) gather(ctx context.Context, r *record) ([]string, error) {
 
 type written struct{ asset, writer string }
 
-// found lists the assets that the sample's pipeline has written since the load. Shared are those that someone else wrote down first or that another tool finds too: they stay, without what this pipeline said of them.
+// found lists the assets that the sample's pipeline has written since the load. Shared are those that someone else wrote down first, that another tool finds too or that one of the sample's was merged into: they stay, without what this pipeline said of them.
 func (s *Sample) found(ctx context.Context, r *record) (only []string, shared []written, err error) {
 	rows, err := s.DB.Query(ctx, `SELECT c.asset_id, c.writer, EXISTS (SELECT 1 FROM asset_contributions o WHERE o.asset_id = c.asset_id AND right(o.writer, length(w)) <> w
 			AND (o.writer LIKE 'run:%' OR o.writer LIKE 'api:%' OR o.writer = 'openlineage' OR o.first_seen_at < c.first_seen_at))
-		FROM asset_contributions c, (SELECT '#schedule:' || $1 AS w) ours WHERE right(c.writer, length(w)) = w AND c.asset_id <> ALL($2)`, r.Pipeline, append([]string{}, r.Assets...))
+			OR EXISTS (SELECT 1 FROM mrn_aliases m WHERE m.kind = 'asset' AND m.entity_id = c.asset_id AND m.reason = 'merged')
+		FROM asset_contributions c, (SELECT '#schedule:' || $1 AS w) ours WHERE right(c.writer, length(w)) = w AND c.asset_id <> ALL($2)
+			AND coalesce(c.fields #>> '{metadata,host}', $3) = $3 AND coalesce(c.fields #>> '{metadata,port}', $4) = $4`, r.Pipeline, append([]string{}, r.Assets...), r.Host, strconv.Itoa(r.Port))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -164,11 +147,11 @@ func (s *Sample) found(ctx context.Context, r *record) (only []string, shared []
 	return only, shared, err
 }
 
-// free leaves out of names what a pipeline of someone else's has or ran under. A run that destroyed a pipeline does not say whose it was, so it goes by the others of its name.
+// free returns the sample's name for its pipeline, unless a pipeline of someone else's has it or ran under it. A run that destroyed a pipeline does not say whose it was, so it goes by the others of its name.
 func free(ctx context.Context, db rower, r *record) (names []string, err error) {
-	err = db.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM unnest($1::text[]) n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE name = n AND id::text <> $2)
+	err = db.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM (SELECT $1::text AS n) name WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE name = n AND id::text <> $2)
 		AND NOT EXISTS (SELECT 1 FROM runs WHERE pipeline_name = n AND source_name <> 'destroy' AND owner <> 'schedule:' || $2)
-		AND NOT EXISTS (SELECT 1 FROM data_queries WHERE source_name = n AND source_id::text <> $2)`, r.Names, r.Pipeline).Scan(&names)
+		AND NOT EXISTS (SELECT 1 FROM data_queries WHERE source_name = n AND source_id::text <> $2)`, Source, r.Pipeline).Scan(&names)
 	return names, err
 }
 
@@ -182,14 +165,6 @@ func (s *Sample) stopRuns(ctx context.Context, pipeline string) error {
 	return err
 }
 
-func (s *Sample) dropFirstRun(ctx context.Context, job string) error {
-	if _, err := s.DB.Exec(ctx, "DELETE FROM runs WHERE id = (SELECT plugin_run_id FROM ingestion_job_runs WHERE id::text = $1)", job); err != nil {
-		return err
-	}
-	_, err := s.DB.Exec(ctx, "DELETE FROM ingestion_job_runs WHERE id::text = $1", job)
-	return err
-}
-
 func (s *Sample) dropPipeline(ctx context.Context, r *record) error {
 	if r.Pipeline == "" {
 		return nil
@@ -200,10 +175,13 @@ func (s *Sample) dropPipeline(ctx context.Context, r *record) error {
 	return nil
 }
 
-// dropTeam removes one of the sample's teams, unless someone has set it up as their own: its webhooks, chat channels and sign-in groups would go with it.
+// theirTeam holds for a team t that people have joined, or given a webhook, a chat channel or a sign-in group.
+const theirTeam = `EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = t.id)`
+
+// dropTeam removes one of the sample's teams, unless someone has set it up as their own.
 func (s *Sample) dropTeam(ctx context.Context, id string) error {
 	var theirs bool
-	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = $1) OR EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = $1) OR EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = $1)`, id).Scan(&theirs); err != nil {
+	if err := s.DB.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM teams t WHERE t.id = $1 AND ("+theirTeam+"))", id).Scan(&theirs); err != nil {
 		return err
 	}
 	if theirs {

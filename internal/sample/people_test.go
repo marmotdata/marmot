@@ -74,33 +74,6 @@ func TestATableOfTheirOwnAtTheSamplesAddressStays(t *testing.T) {
 	require.Equal(t, 1, count(t, s.DB, "assets"))
 }
 
-// A pipeline renamed twice ran under a name that is neither the first nor the last.
-func TestANameInBetweenLeavesNothing(t *testing.T) {
-	ctx := context.Background()
-	s, _ := marmot(t)
-	require.NoError(t, s.Load(ctx, "someone"))
-	_, err := s.DB.Exec(ctx, "UPDATE ingestion_schedules SET name = 'Middling'")
-	require.NoError(t, err)
-	run(t, s)
-	_, err = s.DB.Exec(ctx, "UPDATE ingestion_schedules SET name = 'Lastly'")
-	require.NoError(t, err)
-	require.NoError(t, s.Remove(ctx, "someone"))
-	require.Empty(t, mentions(t, s.DB, []string{"%middling%"}))
-}
-
-// A pipeline they pointed at a server of their own stays, so what it ran and answered there does too.
-func TestTheHistoryOfAPipelineThatStaysStays(t *testing.T) {
-	ctx := context.Background()
-	s, _ := marmot(t)
-	require.NoError(t, s.Load(ctx, "someone"))
-	_, err := s.DB.Exec(ctx, `UPDATE ingestion_schedules SET config = jsonb_set(config, '{host}', '"db.example.org"')`)
-	require.NoError(t, err)
-	_, err = s.DB.Exec(ctx, "INSERT INTO runs (id, pipeline_name, source_name, run_id, status, started_at, created_by) VALUES (gen_random_uuid(), $1, 'postgresql', 'theirs', 'completed', now(), 'admin')", Source)
-	require.NoError(t, err)
-	require.NoError(t, s.Remove(ctx, "someone"))
-	require.Equal(t, 1, count(t, s.DB, "runs WHERE run_id = 'theirs'"))
-}
-
 // What a person wrote on the sample's own things goes with it, so the confirmation has to say so.
 func TestWhatPeopleWroteOnTheSampleIsNamed(t *testing.T) {
 	ctx := context.Background()
