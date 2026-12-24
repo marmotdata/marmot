@@ -851,7 +851,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 
 	var setup *userService.Setup
-	if config.Auth.SetupLink {
+	if config.SetupLinks() {
 		setup = userService.NewSetup(db)
 	}
 

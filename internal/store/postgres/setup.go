@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"strconv"
@@ -21,12 +22,22 @@ var migrationsFS embed.FS
 
 const versionTable = "public.schema_version"
 
+// firstPassword is the hash of the password that migration 2 gives the first administrator, which the docs have named since the first release.
+const firstPassword = `'$2a$10$x1SOwsT4cwN5NFOnZMri3Ox2RKpdPa/zA8UHUzsFw0X5BHjHVZK22'` //nolint:gosec // G101: public since the first release
+
 type Setup struct {
-	db *pgxpool.Pool
+	db              *pgxpool.Pool
+	noFirstPassword bool
 }
 
 func NewSetup(db *pgxpool.Pool) *Setup {
 	return &Setup{db: db}
+}
+
+// WithoutFirstPassword has a database that is still empty made without a password for its first administrator. One with a schema is left as it is.
+func (s *Setup) WithoutFirstPassword() *Setup {
+	s.noFirstPassword = true
+	return s
 }
 
 // Initialize brings the schema up to date. Any number of servers may call it at once, also next to one of an earlier release: one migrates and the others find the work done.
@@ -112,6 +123,15 @@ func (s *Setup) migrate(ctx context.Context, migrations fs.FS) (err error) {
 
 	if err := migrator.LoadMigrations(migrations); err != nil {
 		return fmt.Errorf("loading migrations: %w", err)
+	}
+
+	if s.noFirstPassword {
+		// In the migration itself, so that there is no moment with a known password. A database past it never runs it again.
+		create := migrator.Migrations[1]
+		if !strings.Contains(create.UpSQL, firstPassword) {
+			return errors.New("migration 2 does not set the first password")
+		}
+		create.UpSQL = strings.Replace(create.UpSQL, firstPassword, "NULL", 1)
 	}
 
 	if err := s.seedVersionFromLegacy(ctx, conn.Conn(), migrator); err != nil {

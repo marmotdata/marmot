@@ -576,7 +576,7 @@ Print a new 32-byte key for `server.encryption_key`, which Marmot uses to encryp
 marmot setup-link
 ```
 
-Print a link that sets the first administrator's password. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, on a Marmot that has `auth.setup_link` turned on.
+Print a link that sets the first administrator's password. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, with the same configuration: `docker compose exec marmot marmot setup-link` for Docker Compose, for example.
 
 ### marmot skills
 

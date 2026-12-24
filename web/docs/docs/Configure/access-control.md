@@ -17,7 +17,7 @@ Everything on this page is under **Settings**, in the **Access** group: **Member
 
 ## Members
 
-Marmot starts with one account, `admin` with password `admin`, which must change its password at first sign-in. Change it, then add a named admin for yourself and stop using the shared one.
+Marmot starts with one account, `admin`, whose password you choose through the link from [`marmot setup-link`](../cli.md#marmot-setup-link). Once you're in, add a named admin for yourself and stop using the shared one.
 
 Under **Settings → Members**, select **Add member** and choose how to add people:
 

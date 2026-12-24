@@ -33,7 +33,7 @@ func (h *Handler) setupRoute() common.Route {
 }
 
 // @Summary Set the first password
-// @Description Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set.
+// @Description Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
 // @Tags users
 // @Accept json
 // @Produce json

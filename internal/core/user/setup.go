@@ -35,7 +35,7 @@ var (
 	ErrSetupCode = errors.New("the setup link does not work")
 )
 
-// Setup lets whoever holds a one-time link set the first administrator's password, in place of the password every Marmot starts with. It is used only with auth.setup_link.
+// Setup lets whoever holds a one-time link set the first administrator's password, which a new Marmot starts without unless auth.setup_link is false.
 type Setup struct {
 	db *pgxpool.Pool
 }

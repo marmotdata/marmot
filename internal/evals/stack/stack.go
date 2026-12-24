@@ -368,7 +368,7 @@ func (s *stack) start(ctx context.Context, out string) error {
 		"MARMOT_SERVER_ALLOW_UNENCRYPTED=true", "MARMOT_SERVER_ENCRYPTION_KEY="+base64.StdEncoding.EncodeToString(key),
 		"MARMOT_DATABASE_HOST="+db.Host, "MARMOT_DATABASE_PORT="+strconv.Itoa(int(db.Port)), "MARMOT_DATABASE_USER="+db.User, "MARMOT_DATABASE_PASSWORD="+db.Password, "MARMOT_DATABASE_NAME=marmot", "MARMOT_DATABASE_SSLMODE=disable",
 		"MARMOT_PLUGINS_DIR="+filepath.Join(out, "plugins"), "MARMOT_PLUGIN_CACHE_DIR="+filepath.Join(out, "plugin-cache"), "MARMOT_PLUGINS_AUTOINSTALL=false", "MARMOT_PLUGINS_UPDATES_ENABLED=false",
-		"MARMOT_TELEMETRY_ENABLED=false", "MARMOT_QUERY_ENABLED=true")
+		"MARMOT_AUTH_SETUP_LINK=false", "MARMOT_TELEMETRY_ENABLED=false", "MARMOT_QUERY_ENABLED=true")
 	cmd.Env = append(cmd.Env, modelEnv(os.Getenv)...)
 	if err := cmd.Start(); err != nil {
 		return err

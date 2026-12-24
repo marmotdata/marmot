@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +23,25 @@ type AnonymousAuthConfig struct {
 
 type RateLimitConfig struct {
 	Enabled bool `mapstructure:"enabled"`
+}
+
+// dockerName is the host name Docker gives a container that has none of its own: the start of its id, by which it can be called.
+var dockerName = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+// setupLinkCommand is what to run for a setup link on a host of this name. Docker puts dockerFile into every container.
+func setupLinkCommand(dockerFile, host string) string {
+	if _, err := os.Stat(dockerFile); err != nil {
+		return "marmot setup-link"
+	}
+	if !dockerName.MatchString(host) {
+		host = "<container>"
+	}
+	return "docker exec " + host + " marmot setup-link"
+}
+
+// SetupLinks reports whether a first administrator without a password gets one through a setup link, as is so unless auth.setup_link is false.
+func (c *Config) SetupLinks() bool {
+	return c.Auth.SetupLink == nil || *c.Auth.SetupLink
 }
 
 type OAuthProviderConfig struct {
@@ -154,8 +175,8 @@ type Config struct {
 		Slack       *OAuthProviderConfig `mapstructure:"slack"`
 		Auth0       *OAuthProviderConfig `mapstructure:"auth0"`
 		Anonymous   AnonymousAuthConfig  `mapstructure:"anonymous"`
-		// SetupLink has the first administrator's password set through a one-time link from `marmot setup-link`, and the seeded password refused. The quick start turns it on.
-		SetupLink bool `mapstructure:"setup_link"`
+		// SetupLink has the first administrator's password set through a one-time link from `marmot setup-link`. Unset does so for a new database and leaves an older one as it is, true also takes the known password of an older one away, and false gives a new one the known password.
+		SetupLink *bool `mapstructure:"setup_link"`
 		// SetupLinkCommand is what people are told to run for a link, as only whoever starts Marmot knows how to reach its command.
 		SetupLinkCommand string `mapstructure:"setup_link_command"`
 		DCR              struct {
@@ -609,7 +630,12 @@ func loadConfig(configPath string) error {
 		return fmt.Errorf("failed to unmarshal config: %w", err)
 	}
 	// An empty one would leave people without the way in.
-	config.Auth.SetupLinkCommand = cmp.Or(config.Auth.SetupLinkCommand, "marmot setup-link")
+	host, _ := os.Hostname()
+	config.Auth.SetupLinkCommand = cmp.Or(config.Auth.SetupLinkCommand, setupLinkCommand("/.dockerenv", host))
+	// An empty value reads as false, and nobody should get a known password for having left it empty.
+	if v.GetString("auth.setup_link") == "" {
+		config.Auth.SetupLink = nil
+	}
 
 	if err := validate(config); err != nil {
 		return err
@@ -770,7 +796,6 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.totp.required", false)
 	v.SetDefault("auth.totp.issuer", "Marmot")
 	v.SetDefault("auth.anonymous.role", "user")
-	v.SetDefault("auth.setup_link", false)
 
 	// OpenLineage defaults
 	v.SetDefault("openlineage.auth.enabled", true)

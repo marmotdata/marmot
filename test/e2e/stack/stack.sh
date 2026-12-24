@@ -127,6 +127,7 @@ up() {
     fi
     export MARMOT_DATABASE_HOST=127.0.0.1 MARMOT_DATABASE_PORT="$db_port" MARMOT_DATABASE_USER=marmot MARMOT_DATABASE_PASSWORD=marmot MARMOT_DATABASE_NAME=marmot
     export MARMOT_SERVER_PORT="$port" MARMOT_SERVER_ROOT_URL="http://127.0.0.1:$port" MARMOT_SERVER_ALLOW_UNENCRYPTED=true MARMOT_SERVER_ENCRYPTION_KEY="$key"
+    export MARMOT_AUTH_SETUP_LINK=false
     export MARMOT_METRICS_ENABLED=true MARMOT_METRICS_PORT="$metrics_port"
     export MARMOT_TELEMETRY_ENABLED=false MARMOT_LOGGING_FORMAT=json MARMOT_LOGGING_LEVEL="${E2E_LOG_LEVEL:-info}"
     # File-based plugins (sqlite, duckdb, markdown, openapi, asyncapi) may only read paths Marmot allows; tests put their fixtures under this one.
@@ -146,7 +147,7 @@ up() {
   done
   [[ -n "$ready" ]] || { log "marmot did not answer on $url"; return 1; }
 
-  # The first admin is created by a migration with the password admin and must change it; the stack sets a random one.
+  # Without setup links the first admin has the password admin and must change it; the stack sets a random one.
   local password token apikey
   password="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
   token="$(curl -sf -X POST "$url/api/v1/users/login" -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' | jq -r .access_token)"

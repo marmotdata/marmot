@@ -8408,7 +8408,7 @@ class UsersApi:
     ) -> TokenResponse:
         """Set the first password
 
-        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set.
+        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
 
         :param setup_request: The code and the new password (required)
         :type setup_request: SetupRequest
@@ -8469,7 +8469,7 @@ class UsersApi:
     ) -> ApiResponse[TokenResponse]:
         """Set the first password
 
-        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set.
+        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
 
         :param setup_request: The code and the new password (required)
         :type setup_request: SetupRequest
@@ -8530,7 +8530,7 @@ class UsersApi:
     ) -> RESTResponseType:
         """Set the first password
 
-        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set.
+        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
 
         :param setup_request: The code and the new password (required)
         :type setup_request: SetupRequest

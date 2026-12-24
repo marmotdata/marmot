@@ -74,7 +74,13 @@ docker compose up -d
   </Step>
   <Step title="Sign in">
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+Ask Marmot for your sign-in link:
+
+```bash
+docker compose exec marmot marmot setup-link
+```
+
+Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
   </Step>
   <Step title="Catalog your first source">

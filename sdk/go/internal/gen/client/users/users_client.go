@@ -2018,7 +2018,7 @@ func (a *Client) PostUsersOauthLinkContext(ctx context.Context, params *PostUser
 
 // PostUsersSetup sets the first password.
 //
-// Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set..
+// Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2037,7 +2037,7 @@ func (a *Client) PostUsersSetup(params *PostUsersSetupParams, opts ...ClientOpti
 
 // PostUsersSetupContext sets the first password.
 //
-// Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set..
+// Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set..
 //
 // Do not use the deprecated [PostUsersSetupParams.Context] with this method: it would be ignored.
 func (a *Client) PostUsersSetupContext(ctx context.Context, params *PostUsersSetupParams, opts ...ClientOption) (*PostUsersSetupOK, error) {

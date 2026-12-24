@@ -89,7 +89,13 @@ Start it:
 docker compose up -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password, then you can open **Plugins** and pick a system under **Add a source** to catalog it. The [quick start](https://marmotdata.io/docs/quick-start) walks through the first pipeline.
+Ask Marmot for your sign-in link:
+
+```bash
+docker compose exec marmot marmot setup-link
+```
+
+Open the link it prints and choose your password. Then you can open **Plugins** and pick a system under **Add a source** to catalog it. The [quick start](https://marmotdata.io/docs/quick-start) walks through the first pipeline.
 
 To skip running it yourself, [Marmot Cloud](https://marmotdata.io/docs/Cloud/getting-started) launches a managed instance. The free plan needs no card.
 

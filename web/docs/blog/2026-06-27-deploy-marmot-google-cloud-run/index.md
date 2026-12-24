@@ -367,6 +367,10 @@ resource "google_cloud_run_v2_service" "marmot" {
       }
 
       env {
+        name  = "MARMOT_AUTH_SETUP_LINK"
+        value = "false"
+      }
+      env {
         name  = "MARMOT_DATABASE_HOST"
         value = google_sql_database_instance.marmot.private_ip_address
       }
@@ -445,7 +449,7 @@ Terraform prints the service URL when it finishes:
 marmot_url = "https://marmot-abc123-ew.a.run.app"
 ```
 
-Open it, and log in with the default **admin / admin** credentials.
+Open it straight away, as the address is public, and log in with **admin / admin**. Marmot asks you to choose a new password. `MARMOT_AUTH_SETUP_LINK` is `false` above because Cloud Run gives you no shell to run `marmot setup-link` in, which is how other new installs choose the first password.
 
 The first request may be a little slow. With `min_instance_count = 0` the service scales to zero, so Cloud Run cold-starts the container and runs migrations against the fresh database. Set the minimum to `1` if you'd rather keep one instance warm.
 

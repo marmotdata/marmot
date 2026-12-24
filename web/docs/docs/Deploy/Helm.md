@@ -36,7 +36,13 @@ Forward the port to your machine:
 kubectl port-forward svc/marmot 8080:8080
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+Then ask Marmot for your sign-in link in a second terminal:
+
+```bash
+kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
+```
+
+Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one. `helm status marmot` shows both commands with the names of your own release.
 
   </Step>
 </Steps>

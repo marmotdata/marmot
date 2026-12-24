@@ -122,7 +122,7 @@ Terminate TLS at your load balancer or ingress, or let Marmot serve it with a ce
 
 ## Lock down sign-in
 
-The first sign-in is `admin` with the password `admin`, and Marmot asks for a new password straight away. Sign in and change it before the server is reachable by anyone else.
+A new Marmot has one account, `admin`, without a password. Only someone who can run [`marmot setup-link`](../cli.md#marmot-setup-link) where the server runs can choose it. A Marmot set up by an earlier release starts with the password `admin`, so change it if nobody has.
 
 Then:
 

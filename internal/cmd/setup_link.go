@@ -52,7 +52,7 @@ func init() {
 // setupLink is the one line to print: the link, or where to sign in once the password is set.
 func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (string, error) {
 	setup := user.NewSetup(db)
-	if !cfg.Auth.SetupLink {
+	if !cfg.SetupLinks() {
 		pending, err := setup.Pending(ctx)
 		if pending {
 			return "", errors.New(setupTurnedOff)
@@ -63,8 +63,12 @@ func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (strin
 		return "", errors.New("this Marmot does not use setup links (auth.setup_link is off): sign in as admin instead")
 	}
 	// Not localhost, which browsers may take for ::1, where another account on the machine can listen and read the code.
-	address := strings.TrimRight(cmp.Or(cfg.Server.RootURL, fmt.Sprintf("http://127.0.0.1:%d", cfg.Server.Port)), "/")
-	code, err := newSetupCode(ctx, setup)
+	scheme := "http"
+	if cfg.Server.TLS != nil {
+		scheme = "https"
+	}
+	address := strings.TrimRight(cmp.Or(cfg.Server.RootURL, fmt.Sprintf("%s://127.0.0.1:%d", scheme, cfg.Server.Port)), "/")
+	code, err := newSetupCode(ctx, setup, cfg.Auth.SetupLink != nil)
 	if errors.Is(err, user.ErrSetupDone) {
 		return "Marmot is set up. Sign in at " + address, nil
 	}
@@ -82,13 +86,16 @@ const (
 	pgUndefinedColumn = "42703"
 )
 
-// newSetupCode makes a code, and first readies the account as the server does when it starts, because someone may ask for a link sooner.
-func newSetupCode(ctx context.Context, setup *user.Setup) (string, error) {
+// newSetupCode makes a code. With prepare it first readies the account as the server does when it starts, because someone may ask for a link sooner.
+func newSetupCode(ctx context.Context, setup *user.Setup, prepare bool) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	for {
 		var code string
-		err := setup.Prepare(ctx)
+		var err error
+		if prepare {
+			err = setup.Prepare(ctx)
+		}
 		if err == nil {
 			code, err = setup.NewCode(ctx)
 		}
@@ -105,18 +112,20 @@ func newSetupCode(ctx context.Context, setup *user.Setup) (string, error) {
 	}
 }
 
-// prepareSetup readies a server that is set up with a link. Without the setting it changes nothing.
+// prepareSetup readies a server for its first administrator. Only auth.setup_link set to true takes a password away, as nobody asked for that otherwise.
 func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) error {
 	setup := user.NewSetup(db)
-	if !cfg.Auth.SetupLink {
+	if !cfg.SetupLinks() {
 		pending, err := setup.Pending(ctx)
 		if pending {
 			log.Warn().Msg(setupTurnedOff)
 		}
 		return err
 	}
-	if err := setup.Prepare(ctx); err != nil {
-		return err
+	if cfg.Auth.SetupLink != nil {
+		if err := setup.Prepare(ctx); err != nil {
+			return err
+		}
 	}
 	pending, err := setup.Pending(ctx)
 	if pending {

@@ -24111,7 +24111,7 @@ const docTemplate = `{
         },
         "/api/v1/users/setup": {
             "post": {
-                "description": "Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. Only a Marmot started with auth.setup_link has this, until the password is set.",
+                "description": "Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.",
                 "consumes": [
                     "application/json"
                 ],

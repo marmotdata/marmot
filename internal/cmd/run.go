@@ -409,6 +409,9 @@ func initializeDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool,
 	}
 
 	setup := postgres.NewSetup(pool)
+	if cfg.SetupLinks() {
+		setup.WithoutFirstPassword()
+	}
 	if err := setup.Initialize(ctx); err != nil {
 		return nil, fmt.Errorf("initializing database: %w", err)
 	}

@@ -61,7 +61,7 @@ func settings(dbHost, dbPort, database, key string) []string {
 	return []string{
 		"MARMOT_DATABASE_HOST=" + dbHost, "MARMOT_DATABASE_PORT=" + dbPort, "MARMOT_DATABASE_USER=marmot", "MARMOT_DATABASE_PASSWORD=marmot",
 		"MARMOT_DATABASE_NAME=" + database, "MARMOT_DATABASE_SSLMODE=disable", "MARMOT_SERVER_ENCRYPTION_KEY=" + key,
-		"MARMOT_TELEMETRY_ENABLED=false", "MARMOT_PLUGINS_AUTOINSTALL=false", "MARMOT_PLUGINS_UPDATES_ENABLED=false",
+		"MARMOT_AUTH_SETUP_LINK=false", "MARMOT_TELEMETRY_ENABLED=false", "MARMOT_PLUGINS_AUTOINSTALL=false", "MARMOT_PLUGINS_UPDATES_ENABLED=false",
 	}
 }
 
@@ -155,7 +155,7 @@ func ready(url string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-// signInFirstAdmin signs in as the admin every new Marmot has and gives them a password of their own.
+// signInFirstAdmin signs in as the admin of a new Marmot without setup links and gives them a password of their own.
 func signInFirstAdmin(t *testing.T, url string) *harness.Client {
 	t.Helper()
 	token, err := harness.Login(url, "admin", "admin")

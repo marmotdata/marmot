@@ -157,8 +157,8 @@ Single sign-on providers are configured under `auth.<provider>`, where `<provide
 
 | Key                              | Description                                        | Default            |
 | -------------------------------- | -------------------------------------------------- | ------------------ |
-| `auth.setup_link`                | For a new Marmot: `admin` has no password until one is chosen through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link) | `false`            |
-| `auth.setup_link_command`        | The command the setup page and the log give people for a link. Set it when `marmot` runs in a container | `marmot setup-link` |
+| `auth.setup_link`                | In a new Marmot, `admin` has no password until one is chosen through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link). `false` gives a new Marmot the password `admin` instead, which has to be changed at the first sign-in, for scripts that rely on it. A Marmot that already has a database keeps its passwords; `true` also replaces the password `admin` there if it was never changed | On for a new database |
+| `auth.setup_link_command`        | The command the setup page and the log give people for a link. Set it when that takes more than the default | `marmot setup-link`, or `docker exec <container> marmot setup-link` in Docker |
 | `auth.<provider>.enabled`        | Enable this provider                               | `false`            |
 | `auth.<provider>.client_id`      | OAuth client ID                                    | -                  |
 | `auth.<provider>.client_secret`  | OAuth client secret                                | -                  |

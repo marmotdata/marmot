@@ -34,7 +34,7 @@ func startMarmot(t *testing.T, bin string, env ...string) *harness.Client {
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, log, log
 	cmd.Env = append(append(os.Environ(), "MARMOT_DATABASE_HOST=127.0.0.1", "MARMOT_DATABASE_PORT="+fx.Port(t, "db", 5432), "MARMOT_DATABASE_USER=marmot", "MARMOT_DATABASE_PASSWORD=marmot",
 		"MARMOT_DATABASE_NAME=marmot", "MARMOT_DATABASE_SSLMODE=disable", "MARMOT_SERVER_ENCRYPTION_KEY="+base64.StdEncoding.EncodeToString(key),
-		"MARMOT_TELEMETRY_ENABLED=false", "MARMOT_PLUGINS_AUTOINSTALL=false", "MARMOT_PLUGINS_UPDATES_ENABLED=false",
+		"MARMOT_AUTH_SETUP_LINK=false", "MARMOT_TELEMETRY_ENABLED=false", "MARMOT_PLUGINS_AUTOINSTALL=false", "MARMOT_PLUGINS_UPDATES_ENABLED=false",
 		"MARMOT_SERVER_HOST=127.0.0.1", "MARMOT_SERVER_PORT="+port, "MARMOT_SERVER_ROOT_URL="+url,
 		"MARMOT_QUERY_SERVE_LISTEN_ADDRESS="+replicas, "MARMOT_QUERY_SERVE_REPLICA_ADDRESS="+replicas), env...)
 	if err := cmd.Start(); err != nil {
