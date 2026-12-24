@@ -157,10 +157,7 @@ func configHash(c *Config) string {
 // query's own round trip and cheap next to what a leftover session could
 // leak between two callers of the same source with different grants.
 func openQueryDB(ctx context.Context, config *Config) (*sql.DB, error) {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?tls=%s&parseTime=true&timeout=15s",
-		config.User, config.Password, config.Host, config.Port, config.Database, config.TLS)
-
-	db, err := config.open(ctx, dsn)
+	db, err := config.open(ctx, config.Database)
 	if err != nil {
 		return nil, fmt.Errorf("opening connection: %w", err)
 	}

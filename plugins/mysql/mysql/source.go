@@ -235,16 +235,7 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?tls=%s&parseTime=true&timeout=15s",
-		s.config.User,
-		s.config.Password,
-		s.config.Host,
-		s.config.Port,
-		database,
-		s.config.TLS,
-	)
-
-	db, err := s.config.open(ctx, dsn)
+	db, err := s.config.open(ctx, database)
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
