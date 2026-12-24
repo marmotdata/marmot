@@ -29,6 +29,9 @@ type UIConfigResponse struct {
 	// encryption configured
 	EncryptionConfigured bool `json:"encryption_configured,omitempty"`
 
+	// Sample is true where Marmot was set up with a sample company, which administrators read about at /api/v1/sample.
+	Sample bool `json:"sample,omitempty"`
+
 	// SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.
 	SetupCommand string `json:"setup_command,omitempty"`
 

@@ -18628,6 +18628,173 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/sample": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Says whether the sample company is loaded, the questions it can answer and what people made that leans on it. Only administrators may ask, and only where Marmot was set up with a sample.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sample"
+                ],
+                "summary": "Get the sample company",
+                "operationId": "getSample",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SampleStatus"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Marmot was not set up with a sample",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Loads the sample company into a catalog that holds nothing else, and answers when it is there.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sample"
+                ],
+                "summary": "Load the sample company",
+                "operationId": "loadSample",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SampleStatus"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Marmot was not set up with a sample",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "It is loaded, being loaded or removed, or the catalog holds something else",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the sample company with everything that using it left behind, and keeps what people made themselves. It answers when all of it is gone, also when it was not there.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sample"
+                ],
+                "summary": "Remove the sample company",
+                "operationId": "removeSample",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SampleStatus"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Marmot was not set up with a sample",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "It is being loaded or removed",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/search": {
             "get": {
                 "security": [
@@ -35673,6 +35840,86 @@ const docTemplate = `{
                 }
             }
         },
+        "SampleQuestion": {
+            "type": "object",
+            "properties": {
+                "ask": {
+                    "type": "string"
+                },
+                "sql": {
+                    "type": "string"
+                }
+            }
+        },
+        "SampleState": {
+            "type": "string",
+            "enum": [
+                "absent",
+                "loading",
+                "loaded",
+                "removing"
+            ],
+            "x-enum-varnames": [
+                "Absent",
+                "Loading",
+                "Loaded",
+                "Removing"
+            ]
+        },
+        "SampleStatus": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "description": "Failed is true when the last load or removal did not work or was cut short, whatever the state is, and nothing is under way. It can be asked for again, and the reason is in Marmot's log.",
+                    "type": "boolean"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SampleQuestion"
+                    }
+                },
+                "source": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/SampleState"
+                },
+                "ties": {
+                    "description": "Ties are things people made that lean on the sample, twenty at most, for whoever is about to remove it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SampleTie"
+                    }
+                }
+            }
+        },
+        "SampleTie": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "asset",
+                        "term",
+                        "pipeline",
+                        "data_product",
+                        "note",
+                        "team",
+                        "asset_rule",
+                        "saved_query",
+                        "agent"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "stays": {
+                    "description": "Stays is false for one of the sample's own things that people have written on, or a note there, which goes with the sample. What stays only loses its link to it.",
+                    "type": "boolean"
+                }
+            }
+        },
         "SavedQuery": {
             "type": "object",
             "properties": {
@@ -39314,6 +39561,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "encryption_configured": {
+                    "type": "boolean"
+                },
+                "sample": {
+                    "description": "Sample is true where Marmot was set up with a sample company, which administrators read about at /api/v1/sample.",
                     "type": "boolean"
                 },
                 "setup_command": {
