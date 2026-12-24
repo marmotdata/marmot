@@ -98,7 +98,15 @@ func TestMayHoldSecret(t *testing.T) {
 		"postgres://me:Kestrel77@db/shop":     "postgres://me:[redacted]@db/shop",
 	} {
 		assert.Equal(t, want, RedactMessage(text))
-		assert.Equal(t, []string{"Kestrel77"}, SecretsIn(text))
+		assert.True(t, MayHoldSecret(text), text)
+	}
+	for text, want := range map[string][]string{
+		"redis://:Kestrel77@cache and postgres://me:Heron-88x@db/shop": {"Heron-88x", "Kestrel77"},
+		"password: varchar(255), hashed":                               nil,
+		"DB_PASSWORD=Kestrel77":                                        nil,
+		"postgres://shop2:shop2@db/x":                                  nil,
+	} {
+		assert.Equal(t, want, SureSecrets(text), text)
 	}
 	assert.Equal(t, "existing_secret: orders-db-1", RedactSecrets("existing_secret: orders-db-1"), "only a message is judged this loosely")
 }

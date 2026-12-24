@@ -154,7 +154,7 @@ func TestAMessageWithACredentialIsSentAndMarked(t *testing.T) {
 }
 
 func TestAChangeNeverWritesDownACredentialFromAMessage(t *testing.T) {
-	for _, secret := range []string{"Kestrel77blue", `Kes"trel77<b`} {
+	for _, secret := range []string{"Kestrel77blue", `Kes"trel77<b`, "Kestr\u00e9l77"} {
 		change := calls(call("1", toolCallAPI, map[string]any{"operation": "postGlossary", "body": map[string]any{"name": "Shop login", "definition": "Sign in with " + secret}}))
 		h := newHarness(t, PlanLimits{}, change, answer("I left it out."), answer("I left it out."))
 		e := &events{}
@@ -166,6 +166,25 @@ func TestAChangeNeverWritesDownACredentialFromAMessage(t *testing.T) {
 		}
 		if heard := h.model.Turns[1].Results[0].Content; !strings.Contains(heard, "from their message") || strings.Contains(heard, secret) {
 			t.Errorf("%s: the model heard %q", secret, heard)
+		}
+	}
+}
+
+// A word such as password beside a value may be about a column or say where the password is kept, so such a change is shown on its card for the person to judge.
+func TestAChangeThatOnlySoundsLikeACredentialIsOffered(t *testing.T) {
+	for asked, definition := range map[string]string{
+		"Describe orders: password: varchar(255), hashed":             "password is a varchar(255), hashed",
+		"Note that the login is at secret: kv/data/warehouse/prod":    "The login is kept at kv/data/warehouse/prod",
+		"existing_secret: orders-db-1 is what it uses, write it down": "Uses the Kubernetes secret orders-db-1",
+	} {
+		change := calls(call("1", toolCallAPI, map[string]any{"operation": "postGlossary", "body": map[string]any{"name": "Orders", "definition": definition}}))
+		h := newHarness(t, PlanLimits{}, change, answer("It waits for you."), answer("It waits for you."))
+		e := &events{}
+		if err := h.svc.Send(t.Context(), h.alice, "", asked, nil, e); err != nil {
+			t.Fatal(err)
+		}
+		if e.last("action") == nil {
+			t.Errorf("%s: no card, the model heard %q", asked, h.model.Turns[1].Results[0].Content)
 		}
 	}
 }

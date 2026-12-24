@@ -1742,8 +1742,12 @@ func narrates(calls []llm.ToolCall, ops map[string]*Operation) bool {
 	return lookup
 }
 
-// repeatsSecret reports whether a change would write down what looked like a credential in a message of the person's in this conversation.
+// repeatsSecret reports whether a change would write down a credential from a message of the person's in this conversation. It goes only by what is surely one: anything else is on the card, for the person to see before they approve it.
 func (s *Service) repeatsSecret(ctx context.Context, convID string, body json.RawMessage) bool {
+	var change any
+	if len(body) == 0 || json.Unmarshal(body, &change) != nil {
+		return false
+	}
 	messages, err := s.store.messages(ctx, convID)
 	if err != nil {
 		return false
@@ -1756,9 +1760,25 @@ func (s *Service) repeatsSecret(ctx context.Context, convID string, body json.Ra
 		if m.Role != "user" || json.Unmarshal(m.Body, &wrote) != nil || !wrote.Credential {
 			continue
 		}
-		for _, secret := range llm.SecretsIn(wrote.Text) {
-			quoted, err := json.Marshal(secret)
-			if err == nil && (bytes.Contains(body, []byte(secret)) || bytes.Contains(body, quoted[1:len(quoted)-1])) {
+		for _, secret := range llm.SureSecrets(wrote.Text) {
+			if holdsText(change, secret) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// holdsText reports whether a string or a name anywhere in decoded JSON holds text.
+func holdsText(v any, text string) bool {
+	switch v := v.(type) {
+	case string:
+		return strings.Contains(v, text)
+	case []any:
+		return slices.ContainsFunc(v, func(e any) bool { return holdsText(e, text) })
+	case map[string]any:
+		for name, e := range v {
+			if strings.Contains(name, text) || holdsText(e, text) {
 				return true
 			}
 		}
