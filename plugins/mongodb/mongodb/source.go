@@ -121,7 +121,7 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
-	if config.ConnectionURI == "" && config.Host == "" {
+	if config.ConnectionURI == "" && len(config.hosts()) == 0 {
 		return nil, fmt.Errorf("either host or connection_uri is required")
 	}
 

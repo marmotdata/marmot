@@ -2,55 +2,91 @@ package mongodb
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"go.mongodb.org/mongo-driver/mongo/readpref"
+	"go.mongodb.org/mongo-driver/x/mongo/driver"
 )
 
-func (s *Source) connect(ctx context.Context) error {
-	var uri string
-
-	if s.config.ConnectionURI != "" {
-		uri = s.config.ConnectionURI
-	} else {
-		authPart := ""
-		if s.config.User != "" {
-			authPart = fmt.Sprintf("%s:%s@", s.config.User, s.config.Password)
-		}
-
-		authSource := ""
-		if s.config.AuthSource != "" {
-			authSource = fmt.Sprintf("authSource=%s", s.config.AuthSource)
-		}
-
-		tlsParam := ""
-		if s.config.TLS {
-			tlsParam = "tls=true"
-			if s.config.TLSInsecure {
-				tlsParam += "&tlsInsecure=true"
-			}
-		}
-
-		params := []string{}
-		for _, param := range []string{authSource, tlsParam} {
-			if param != "" {
-				params = append(params, param)
-			}
-		}
-
-		paramStr := ""
-		if len(params) > 0 {
-			paramStr = "?" + strings.Join(params, "&")
-		}
-
-		uri = fmt.Sprintf("mongodb://%s%s:%d/%s", authPart, s.config.Host, s.config.Port, paramStr)
+// clientOptions holds the connection settings. Apart from a connection URI they go to the driver as they are, so nothing in a user name or password reads as part of an address.
+func (c *Config) clientOptions() *options.ClientOptions {
+	if c.ConnectionURI != "" {
+		return options.Client().ApplyURI(c.ConnectionURI)
 	}
+	opts := options.Client().SetHosts(c.hosts())
+	if c.User != "" {
+		opts.SetAuth(options.Credential{
+			AuthSource:  c.AuthSource,
+			Username:    c.User,
+			Password:    c.Password,
+			PasswordSet: true,
+		})
+	}
+	if c.TLS {
+		opts.SetTLSConfig(&tls.Config{
+			MinVersion:         tls.VersionTLS12,
+			InsecureSkipVerify: c.TLSInsecure, //nolint:gosec // G402: the user chose to skip verification
+		})
+	}
+	return opts
+}
 
-	clientOptions := options.Client().ApplyURI(uri)
+// hosts lists the servers named by host, which may be the members of a replica set parted by commas. The port goes to those that state none.
+func (c *Config) hosts() []string {
+	var hosts []string
+	for _, host := range strings.Split(c.Host, ",") {
+		host = strings.TrimSpace(host)
+		if host == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(host); err != nil {
+			host = net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(c.Port))
+		}
+		hosts = append(hosts, host)
+	}
+	return hosts
+}
+
+func (s *Source) connect(ctx context.Context) error {
+	return login(s.config, func(config *Config) error { return s.open(ctx, config) })
+}
+
+// login opens a connection as configured. A login used to go into an address as typed, so some names and passwords were entered already escaped, such as p%40ss for p@ss. Where the server refuses a login holding an escape, it is tried once more without.
+func login(config *Config, open func(*Config) error) error {
+	err := open(config)
+	if config.ConnectionURI != "" || !isAuthError(err) {
+		return err
+	}
+	unescaped := *config
+	if user, err := url.PathUnescape(config.User); err == nil {
+		unescaped.User = user
+	}
+	if password, err := url.PathUnescape(config.Password); err == nil {
+		unescaped.Password = password
+	}
+	if unescaped.User == config.User && unescaped.Password == config.Password {
+		return err
+	}
+	return open(&unescaped)
+}
+
+// isAuthError reports whether the server refused the login. Atlas says so under the code it uses for all its own errors.
+func isAuthError(err error) bool {
+	var auth driver.Error
+	return errors.As(err, &auth) && (auth.Code == 18 || auth.Code == 8000 && strings.HasPrefix(auth.Message, "bad auth"))
+}
+
+func (s *Source) open(ctx context.Context, config *Config) error {
+	clientOptions := config.clientOptions()
 	clientOptions.SetConnectTimeout(15 * time.Second)
 	clientOptions.SetServerSelectionTimeout(15 * time.Second)
 
