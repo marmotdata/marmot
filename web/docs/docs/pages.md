@@ -13,11 +13,11 @@ Pages need `pages:view` and `pages:manage`, which every built-in role has, and a
 
 Select **Make a page** under an answer that rests on a query. Marmot runs the answer's queries again as you, keeps up to 1,000 rows of each and opens the page. One answer makes one page: once it exists, the button reads **Open the page**.
 
-If a query can't run, Marmot says why and makes no page.
+If a query can't run, Marmot says why and makes no page. When it is one the chat shows as **Earlier query**, the page is made without it and says which result is missing. **Refresh** tries it again.
 
 ## Refresh and undo
 
-The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, the page stays as it was. When a single figure or a chart's total changed, the page says what it was: **320**, was 295 on 17 Dec.
+The line under the title says when the figures were read. **Refresh** runs the page's queries again as you, up to 10 times an hour. When a query fails, its last result stays, with when it was read and why it isn't newer. When all of them fail, the page stays as it was. When a single figure or a chart's total changed, the page says what it was: **320**, was 295 on 17 Dec.
 
 Figures carry a unit when the catalog states one, in the column's name (`total_eur`) or its description ("Order total in EUR"). When the name or the description leaves a doubt, the page shows the plain number.
 
@@ -58,7 +58,7 @@ A link opens one page for anyone who has it, without signing in. Links are off u
 
 Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot. The cells of a table are shown as they are, so look through them before you make a link.
 
-A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
+A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. A page with a missing result gets no link. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
 
 A count can be about one person. A page gets no link when one of its queries picks rows by a sensitive column, such as `receiver = 'Ana Ruiz'`, or by any column of a table marked as sensitive. A total of all rows can have one, and so can a count by whole days alone, such as this month's, unless the date itself is marked. A count by days that also looks at another column of such a table, such as how many different customers came this month, gets none.
 

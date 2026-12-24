@@ -167,7 +167,7 @@ func draftOf(a *assistant.PageAnswer) datapage.Draft {
 		d.Title = string(short[:maxTitle-1]) + "…"
 	}
 	for _, c := range a.Cards {
-		q := datapage.Query{Source: c.Source, Statement: c.Statement, Format: c.Format, Unit: c.Unit, Basis: c.Basis}
+		q := datapage.Query{Source: c.Source, Statement: c.Statement, Format: c.Format, Unit: c.Unit, Basis: c.Basis, Extra: c.Superseded, Named: c.Columns}
 		if c.Chart != nil {
 			q.Chart = &datapage.Chart{Kind: c.Chart.Kind, X: c.Chart.X, Y: c.Chart.Y, Series: c.Chart.Series}
 		}
@@ -178,6 +178,10 @@ func draftOf(a *assistant.PageAnswer) datapage.Draft {
 		for i, r := range results {
 			if !same {
 				break
+			}
+			if r.Unread() {
+				whole = false
+				continue
 			}
 			s, all := assistant.SameAsCard(a.Cards[i], cardOf(r, a.At))
 			same, whole = s, whole && all
@@ -198,7 +202,26 @@ func drawn(p *datapage.View) Page {
 		d := Part{Kind: part.Kind, Text: part.Text, Stale: part.Stale, Hidden: part.Hidden}
 		if part.Kind == datapage.KindResult {
 			r := p.Results[part.Result]
-			d.Result, d.Units = assistant.WithUnits(cardOf(r, p.TakenAt), r.Units)
+			if p.Mine {
+				d.Failed = r.Failed
+			}
+			if r.Unread() {
+				// That it is missing is for the owner to put right too
+				if !p.Mine {
+					continue
+				}
+				d.Missing = &Missing{Source: r.Source, Columns: make([]string, 0, len(r.Columns))}
+				for _, c := range r.Columns {
+					d.Missing.Columns = append(d.Missing.Columns, c.Name)
+				}
+				out.Parts = append(out.Parts, d)
+				continue
+			}
+			at := p.ReadAt(r)
+			if at.Before(p.TakenAt) {
+				d.ReadAt = &at
+			}
+			d.Result, d.Units = assistant.WithUnits(cardOf(r, at), r.Units)
 			if part.Unit != nil {
 				if p.Mine {
 					d.Format = &d.Result.Format
@@ -210,8 +233,8 @@ func drawn(p *datapage.View) Page {
 			if !p.MayQuery {
 				d.Result.Statement = ""
 			}
-		} else if part.WrittenFor.Before(p.TakenAt) {
-			d.WrittenFor = &part.WrittenFor
+		} else if at := p.WrittenFor(part); at.Before(p.TakenAt) {
+			d.WrittenFor = &at
 		}
 		out.Parts = append(out.Parts, d)
 	}

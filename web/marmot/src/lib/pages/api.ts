@@ -20,6 +20,12 @@ export interface PagePart {
 	units?: string[];
 	/** The single value or the chart's total before the last refresh, when that changed it. */
 	was?: Was;
+	/** When the result was read, when it could not be read with the page's others. */
+	read_at?: string;
+	/** Why it could not, told only to the page's owner. */
+	failed?: 'not_allowed' | 'source_gone' | 'source_failed';
+	/** Stands in place of a result that was never read, by the columns the answer's own had. */
+	missing?: { source: string; columns: string[] };
 }
 
 /** A figure as it was, and when that was read. */
@@ -155,6 +161,20 @@ export class PageError extends Error {
 	constructor(code: string, source = '') {
 		super(words(code, source));
 		this.code = code;
+	}
+}
+
+/** Why a result could not be read, and what to do about it where the page can. */
+export function failedText(failed: PagePart['failed'], source: string): string {
+	switch (failed) {
+		case 'not_allowed':
+			return m.pages_error_not_allowed({ source });
+		case 'source_gone':
+			return m.pages_error_source_gone({ source });
+		case 'source_failed':
+			return m.pages_source_failed({ source });
+		default:
+			return '';
 	}
 }
 

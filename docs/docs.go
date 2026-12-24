@@ -12676,7 +12676,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made.",
+                "description": "Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made. Only one that the chat folds and the answer takes a figure from may fail: the page is made without it and says that it is missing.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13157,7 +13157,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited.",
+                "description": "Runs the page's queries once more, as the signed-in person. A result whose query does not run stays as it was, with when it was read. When none of them runs, so does the page. Words that give a figure the new results no longer hold are not shown until they are edited.",
                 "consumes": [
                     "application/json"
                 ],
@@ -29300,6 +29300,21 @@ const docTemplate = `{
                 }
             }
         },
+        "DataPageMissing": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "description": "Columns are what the answer's own result had.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
         "DataPageOpen": {
             "type": "object",
             "properties": {
@@ -29377,6 +29392,15 @@ const docTemplate = `{
         "DataPagePart": {
             "type": "object",
             "properties": {
+                "failed": {
+                    "description": "Failed is why the result's query did not run at the last refresh, or when the page was made. Told only to its owner.",
+                    "type": "string",
+                    "enum": [
+                        "not_allowed",
+                        "source_gone",
+                        "source_failed"
+                    ]
+                },
                 "format": {
                     "description": "Format is how the answer had its result shown, given to its owner once the result has a unit of their own, which can stand in its way.",
                     "type": "string"
@@ -29391,6 +29415,18 @@ const docTemplate = `{
                         "words",
                         "result"
                     ]
+                },
+                "missing": {
+                    "description": "Missing stands in place of a result that could not be read yet. Only its owner sees such a part.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DataPageMissing"
+                        }
+                    ]
+                },
+                "read_at": {
+                    "description": "ReadAt is when the result was read, when its query did not run at the last refresh and it is older than the page's others.",
+                    "type": "string"
                 },
                 "result": {
                     "description": "Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.",

@@ -71,7 +71,7 @@ func (f *fixture) serve(data datapage.Queries, cfg *config.Config) {
 	require.NoError(f.t, err)
 	enc, err := crypto.NewEncryptor(key)
 	require.NoError(f.t, err)
-	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: data, Classifier: clean{}, Catalog: Catalog{Assets: catalog{}}, Reader: Reader{}})
+	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: data, Classifier: clean{}, Catalog: Catalog{Assets: catalog{}}, Reader: Reader{}, Person: PersonFrom(user.NewService(user.NewPostgresRepository(f.db)))})
 	require.NoError(f.t, err)
 	f.mux = http.NewServeMux()
 	for _, rt := range NewHandler(svc, f.chats, user.NewService(user.NewPostgresRepository(f.db)), f.auth, cfg).Routes() {
@@ -342,17 +342,26 @@ func TestTesterNoRefusalRepeatsWhatTheSourceSaid(t *testing.T) {
 	require.NoError(t, f.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM pages) + (SELECT count(*) FROM page_takes) + (SELECT count(*) FROM page_versions)`).Scan(&left))
 	assert.Zero(t, left)
 
-	// A refresh that fails leaves the page as it was
+	// A refresh where nothing can be read leaves the page as it was
 	delete(data.errs, other)
 	data.rows[other] = [][]any{{5}}
 	p := f.made()
-	data.errs[other] = &dataquery.FailedError{Message: said}
+	data.errs[other], data.errs[testerQuery] = &dataquery.FailedError{Message: said}, &dataquery.FailedError{Message: said}
 	_, data.rows[testerQuery] = testerTable(99, 98)
 	w := f.call(f.ana, "POST", "/"+p.ID+"/refresh", fmt.Sprintf(`{"version":%d}`, p.Version))
 	assert.Equal(t, 502, w.Code)
 	var after Page
 	f.want(200, f.ana, "GET", "/"+p.ID, "", &after)
 	assert.Equal(t, p, after)
+
+	// One that reads some of it says which part is old, in none of the source's words
+	delete(data.errs, testerQuery)
+	w = f.call(f.ana, "POST", "/"+p.ID+"/refresh", fmt.Sprintf(`{"version":%d}`, p.Version))
+	assert.Equal(t, 200, w.Code)
+	assert.Contains(t, w.Body.String(), "source_failed")
+	for _, secret := range []string{"SQLSTATE", "10.0.0.7", "hunter2"} {
+		assert.NotContains(t, w.Body.String(), secret)
+	}
 }
 
 // Nobody but the owner, in their own web sign-in, reaches anything, and the refusal is the same for a page that is there and one that is not.

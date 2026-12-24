@@ -64,6 +64,10 @@ type Query struct {
 	Chart     *Chart `json:"chart,omitempty"`
 	// Basis is what the statement covers, in words.
 	Basis string `json:"basis,omitempty"`
+	// Extra is set on a draft for a query the chat only folds, which a page is made without when it does not run.
+	Extra bool `json:"-"`
+	// Named are the columns the answer's own result had, which tell what is missing when an extra query does not run.
+	Named []string `json:"-"`
 }
 
 // Chart is how the answer drew a result, which a page draws again when the rows still fit it.
@@ -222,8 +226,8 @@ func among(figures []string, f string) bool {
 	return slices.ContainsFunc(figures, func(other string) bool { return bare(other) == bare(f) })
 }
 
-// refreshed is the parts of a page over new results, read at takenAt where the old ones were read at before. same reports whether they are the old ones again; unheldBefore and unheldNow give the figures in a text that the old and the new results do not hold.
-func refreshed(parts []Part, before, takenAt time.Time, same bool, unheldBefore, unheldNow func(text string) []string) []Part {
+// refreshed is the parts of a page over new results, read at takenAt where the old ones were read at before. same reports whether they are the old ones again; unheldBefore and unheldNow give the figures in a text that the old and the new results do not hold. found reports whether one that was missing is there now.
+func refreshed(parts []Part, before, takenAt time.Time, same, found bool, unheldBefore, unheldNow func(text string) []string) []Part {
 	out := slices.Clone(parts)
 	for i, p := range out {
 		if p.Kind != KindWords {
@@ -243,7 +247,8 @@ func refreshed(parts []Part, before, takenAt time.Time, same bool, unheldBefore,
 		})
 		// A figure the owner chose to leave in is no reason to hide the words again
 		// Nor are words of the owner's own, which nobody else can put right: what is stale is named beside them
-		out[i].Hidden = p.Class != "" && len(out[i].Stale) > 0 && (p.Hidden || slices.ContainsFunc(out[i].Stale, func(f string) bool { return !among(p.Stale, f) }))
+		// But one that was only named while a result was missing is wrong once that is there without it
+		out[i].Hidden = p.Class != "" && len(out[i].Stale) > 0 && (p.Hidden || found || slices.ContainsFunc(out[i].Stale, func(f string) bool { return !among(p.Stale, f) }))
 	}
 	return out
 }

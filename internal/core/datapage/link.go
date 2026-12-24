@@ -100,10 +100,17 @@ func (s *Service) heldNow(ctx context.Context, p *Page) sensitivity.Held {
 	return held
 }
 
+// neverRead is what stands for a result whose query never ran: the words may give its figures, and nothing tells what they were read from.
+var neverRead = sensitivity.Held{Class: sensitivity.UntracedText, Why: "One of its results could not be read"}
+
 // said is what the catalogue says today of the results a page shows, with the labels on what they read and what sensitive value one of them picks its rows by.
 func (s *Service) said(ctx context.Context, p *Page) (held sensitivity.Held, labels []Label, pickedBy string) {
 	held = sensitivity.Held{Class: sensitivity.Clean}
 	for _, r := range p.Results {
+		if r.Unread() {
+			held = held.With(neverRead)
+			continue
+		}
 		names := make([]string, 0, len(r.Columns))
 		for _, c := range r.Columns {
 			names = append(names, c.Name)
@@ -172,6 +179,9 @@ func (s *Service) internal(ctx context.Context, labels []Label) (string, error) 
 
 // refusal is what stands against a link of a page, or nil when nothing does.
 func (s *Service) refusal(ctx context.Context, owner auth.Principal, p *Page) (*Refusal, error) {
+	if slices.ContainsFunc(p.Results, Result.Unread) {
+		return &Refusal{For: "data", Why: neverRead.Why}, nil
+	}
 	// Stricter than for the owner, who keeps what they read from a source that was closed since
 	may, err := s.mayQuery(ctx, owner, p.Results, false)
 	if err != nil {

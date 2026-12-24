@@ -164,7 +164,20 @@ type Part struct {
 	Units []string `json:"units,omitempty"`
 	// Was is the single value or the chart's total before the last refresh, when that changed it.
 	Was *datapage.Was `json:"was,omitempty"`
+	// ReadAt is when the result was read, when its query did not run at the last refresh and it is older than the page's others.
+	ReadAt *time.Time `json:"read_at,omitempty"`
+	// Failed is why the result's query did not run at the last refresh, or when the page was made. Told only to its owner.
+	Failed string `json:"failed,omitempty" enums:"not_allowed,source_gone,source_failed"`
+	// Missing stands in place of a result that could not be read yet. Only its owner sees such a part.
+	Missing *Missing `json:"missing,omitempty"`
 } // @name DataPagePart
+
+// Missing tells which result a page is missing.
+type Missing struct {
+	Source string `json:"source"`
+	// Columns are what the answer's own result had.
+	Columns []string `json:"columns"`
+} // @name DataPageMissing
 
 // List is the person's pages.
 type List struct {

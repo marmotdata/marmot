@@ -507,7 +507,7 @@ func TestARefreshThatFailsLeavesThePage(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	p := w.make(t)
-	w.q.fail[byDepot] = errors.New("connection refused")
+	w.q.fail[byDepot], w.q.fail[overall] = errors.New("connection refused"), errors.New("connection refused")
 	w.at = w.at.Add(time.Hour)
 	require.Error(t, w.Refresh(t.Context(), w.ana, p.ID, 1))
 	assert.Equal(t, p, w.get(t, p.ID))

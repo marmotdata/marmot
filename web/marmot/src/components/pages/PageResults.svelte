@@ -20,12 +20,14 @@
 			<mm-kpi-tile
 				label={tile.label}
 				value={tile.value}
-				context={[tile.was, resultNotes(tile.card, named ? tile.card.source : '')]
+				context={[tile.was, resultNotes(tile.part, named ? tile.part.result.source : '')]
 					.filter(Boolean)
 					.join(' · ')}
 			></mm-kpi-tile>
 		{/each}
 	</mm-kpi-row>
+{:else if block.kind === 'missing'}
+	<mm-text variant="dense" tone="secondary" block>{block.text}</mm-text>
 {:else}
 	<PageResult part={block.part} source={named ? block.part.result.source : ''} />
 {/if}

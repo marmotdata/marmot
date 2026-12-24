@@ -10,8 +10,8 @@ import {
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
-import { formatDate, formatDateTime, formatWaitedFor } from '#lib/utils/format.ts';
-import type { PageLink, PagePart, Was } from './api.ts';
+import { formatDate, formatDateTime, formatList, formatWaitedFor } from '#lib/utils/format.ts';
+import { failedText, type PageLink, type PagePart, type Was } from './api.ts';
 
 /** A result that is one value short enough to read at a glance, as a tile shows it. Undefined for any other. */
 export function figureOf(
@@ -105,14 +105,36 @@ export type Block =
 	| {
 			kind: 'figures';
 			at: number;
-			tiles: { label: string; value: string; was: string; card: QueryCard }[];
+			tiles: {
+				label: string;
+				value: string;
+				was: string;
+				part: PagePart & { result: QueryCard };
+			}[];
 	  }
-	| { kind: 'result'; at: number; part: PagePart & { result: QueryCard } };
+	| { kind: 'result'; at: number; part: PagePart & { result: QueryCard } }
+	| { kind: 'missing'; at: number; text: string };
+
+/** The most columns that tell which result is missing. */
+const NAMED = 3;
+
+/** Which result a page is missing and why, on one line. */
+function missingText(part: PagePart, missing: NonNullable<PagePart['missing']>): string {
+	const why = failedText(part.failed, missing.source);
+	const columns = missing.columns.map((c) => figureLabel(unitless(c)) || figureLabel(c));
+	return columns.length && columns.length <= NAMED && columns.every(Boolean)
+		? m.pages_missing({ columns: formatList(columns), why })
+		: m.pages_missing_one({ why });
+}
 
 /** A page's parts as they are laid out: single values that follow each other share a row. */
 export function blocksOf(parts: PagePart[]): Block[] {
 	const out: Block[] = [];
 	parts.forEach((part, at) => {
+		if (part.missing) {
+			out.push({ kind: 'missing', at, text: missingText(part, part.missing) });
+			return;
+		}
 		if (part.kind === 'words' || !part.result) {
 			out.push({ kind: 'words', at, part });
 			return;
@@ -122,8 +144,9 @@ export function blocksOf(parts: PagePart[]): Block[] {
 			out.push({ kind: 'result', at, part: { ...part, result: part.result } });
 			return;
 		}
-		const tile = { ...figure, card: part.result };
-		const last = out.at(-1);
+		const tile = { ...figure, part: { ...part, result: part.result } };
+		// A line about a missing result stands under the row it would part
+		const last = out.findLast((block) => block.kind !== 'missing');
 		if (last?.kind === 'figures') last.tiles.push(tile);
 		else out.push({ kind: 'figures', at, tiles: [tile] });
 	});
@@ -135,8 +158,13 @@ export function sourcesOf(parts: PagePart[]): string[] {
 	return [...new Set(parts.flatMap((p) => (p.result ? [p.result.source] : [])))];
 }
 
-/** The line under a result: how much it holds, a last period left off its line, what it covers and, when source is given, where it is from. */
-export function resultNotes(card: QueryCard, source: string, count = ''): string {
+/** The line under a result: how much it holds, a last period left off its line, what it covers, where it is from when source is given and, for one older than the page's others, when it was read and why. */
+export function resultNotes(
+	part: PagePart & { result: QueryCard },
+	source: string,
+	count = ''
+): string {
+	const card = part.result;
 	const notes = [count];
 	const partial = card.chart?.partial;
 	if (partial) {
@@ -155,6 +183,15 @@ export function resultNotes(card: QueryCard, source: string, count = ''): string
 	}
 	notes.push(card.basis ?? '');
 	if (source) notes.push(m.pages_from({ source }));
+	if (part.read_at)
+		notes.push(
+			m
+				.pages_read_before({
+					when: readOn(part.read_at),
+					why: failedText(part.failed, card.source)
+				})
+				.trim()
+		);
 	return notes
 		.filter(Boolean)
 		.map((n) => (/[.!?]$/.test(n) ? n : `${n}.`))

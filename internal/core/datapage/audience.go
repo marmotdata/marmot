@@ -90,9 +90,13 @@ type View struct {
 	Shared bool
 }
 
-// mayQuery reports whether a person may query everything a page read, asked with the very resources the query service named when it did.
+// mayQuery reports whether a person may query everything a page read, asked with the very resources the query service named when it did. For a query that never ran, that is all of its source.
 func (s *Service) mayQuery(ctx context.Context, p auth.Principal, results []Result, owner bool) (bool, error) {
 	for _, r := range results {
+		// Its owner sees nothing of it but that it is missing
+		if owner && r.Unread() {
+			continue
+		}
 		may, err := s.deps.Queries.MayRead(ctx, p, r.Source, r.Resources)
 		if errors.Is(err, dataquery.ErrSourceNotFound) && owner {
 			// The source was taken out of Marmot, which takes nothing from whoever read it

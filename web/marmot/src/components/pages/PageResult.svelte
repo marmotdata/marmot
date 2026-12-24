@@ -25,7 +25,7 @@
 		});
 		return card.truncated ? m.pages_rows_cut({ rows }) : shown && card.rows.length > 1 ? rows : '';
 	});
-	const notes = $derived(resultNotes(card, source, count));
+	const notes = $derived(resultNotes(part, source, count));
 </script>
 
 <section class="result" aria-label={m.assistant_query_label()}>

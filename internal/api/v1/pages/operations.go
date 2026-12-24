@@ -38,7 +38,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Make a page from an answer
-// @Description Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made.
+// @Description Runs the queries behind an answer of Ask Marmot once more, as the signed-in person, and keeps what they return as a page. An answer that has a page already answers with that one and runs nothing. When a query does not run, no page is made. Only one that the chat folds and the answer takes a figure from may fail: the page is made without it and says that it is missing.
 // @Tags pages
 // @Accept json
 // @Produce json
@@ -158,7 +158,7 @@ func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Refresh one of your pages
-// @Description Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited.
+// @Description Runs the page's queries once more, as the signed-in person. A result whose query does not run stays as it was, with when it was read. When none of them runs, so does the page. Words that give a figure the new results no longer hold are not shown until they are edited.
 // @Tags pages
 // @Accept json
 // @Produce json

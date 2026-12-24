@@ -34,7 +34,7 @@ func drawnOutside(v *datapage.OutsideView) OutsidePage {
 	in := drawn(&datapage.View{Page: v.Page, Owner: v.Owner})
 	out := OutsidePage{Title: unlinked(in.Title), Owner: unlinked(in.Owner), TakenAt: in.TakenAt, Parts: make([]Part, 0, len(in.Parts))}
 	for _, p := range in.Parts {
-		part := Part{Kind: p.Kind, Text: unlinked(p.Text), WrittenFor: p.WrittenFor, Stale: p.Stale, Units: p.Units, Was: p.Was}
+		part := Part{Kind: p.Kind, Text: unlinked(p.Text), WrittenFor: p.WrittenFor, Stale: p.Stale, Units: p.Units, Was: p.Was, ReadAt: p.ReadAt}
 		if r := p.Result; r != nil {
 			part.Result = &assistant.QueryCard{
 				Columns: r.Columns, Rows: r.Rows, RowCount: r.RowCount, Truncated: r.Truncated, Format: r.Format, Unit: r.Unit, Chart: r.Chart, Basis: unlinked(r.Basis),
