@@ -186,6 +186,9 @@ func withinCap(stats *bigquery.QueryStatistics, maxBytesBilled int64) error {
 // time without that database's tables ever showing up as referenced tables.
 var externalQueryCall = regexp.MustCompile(`(?i)\bEXTERNAL_QUERY\s*\(`)
 
+// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
+var loneReturn = regexp.MustCompile(`\r[^\n]`)
+
 // callsExternalQuery reports whether a statement invokes EXTERNAL_QUERY,
 // ignoring comments and string literals, so a mention inside a literal or a
 // comment does not trigger it. A statement it cannot read, such as one with
@@ -197,7 +200,7 @@ func callsExternalQuery(statement string) bool {
 		switch {
 		case strings.HasPrefix(statement[i:], "--"), strings.HasPrefix(statement[i:], "#"):
 			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
+			if end < 0 || loneReturn.MatchString(statement[i:min(i+end+1, len(statement))]) {
 				return true
 			}
 			i += end
@@ -211,12 +214,13 @@ func callsExternalQuery(statement string) bool {
 		case strings.HasPrefix(statement[i:], "'''"), strings.HasPrefix(statement[i:], `"""`):
 			quote := statement[i : i+3]
 			end := strings.Index(statement[i+3:], quote)
-			if end < 0 {
+			if end < 0 || strings.Contains(statement[i+3:i+3+end], `\`+quote[:1]) || strings.HasSuffix(statement[i+3:i+3+end], `\`) {
+				// An escaped quote moves the end of the string
 				return true
 			}
 			i += 3 + end + 2
 			code.WriteString("''")
-		case statement[i] == '\'' || statement[i] == '"':
+		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
 			quote := statement[i]
 			closed := false
 			for i++; i < len(statement); i++ {

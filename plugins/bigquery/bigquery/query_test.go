@@ -233,3 +233,14 @@ func TestWithinCap(t *testing.T) {
 	require.NoError(t, withinCap(&bigquery.QueryStatistics{TotalBytesProcessed: 100}, 100))
 	require.ErrorContains(t, withinCap(&bigquery.QueryStatistics{TotalBytesProcessed: 101}, 100), "more than max_bytes_billed")
 }
+
+func TestCallsExternalQueryReadsQuotesAsTheServerDoes(t *testing.T) {
+	for _, s := range []string{
+		"SELECT 1 AS `it's`, * FROM EXTERNAL_QUERY('c', 'SELECT 1')", "SELECT '''a\\''''', * FROM EXTERNAL_QUERY('c', 'SELECT 1')", "SELECT 1 --'\rFROM EXTERNAL_QUERY('c', 'SELECT 1')\n",
+	} {
+		assert.True(t, callsExternalQuery(s), s)
+	}
+	for _, s := range []string{"SELECT `EXTERNAL_QUERY(it's)` FROM t", "SELECT 1 -- EXTERNAL_QUERY(\r\nFROM t", "SELECT '''it's \\n EXTERNAL_QUERY(''' FROM t"} {
+		assert.False(t, callsExternalQuery(s), s)
+	}
+}
