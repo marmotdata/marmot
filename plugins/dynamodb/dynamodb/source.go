@@ -3,11 +3,13 @@ package dynamodb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
@@ -97,13 +99,25 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}
 
 	var assets []pluginsdk.Asset
+	unread := 0
+	var lastErr error
 	for _, tableName := range tableNames {
 		a, err := s.createTableAsset(ctx, tableName)
-		if err != nil {
-			log.Warn().Err(err).Str("table", tableName).Msg("Failed to create asset for table")
+		var gone *types.ResourceNotFoundException
+		if errors.As(err, &gone) {
 			continue
 		}
+		if err != nil {
+			log.Warn().Err(err).Str("table", tableName).Msg("Failed to read table, cataloguing its name only")
+			unread++
+			lastErr = err
+			a = s.listedTable(tableName)
+		}
 		assets = append(assets, a)
+	}
+	// With no table read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no table could be read: %w", lastErr)
 	}
 
 	return &pluginsdk.DiscoveryResult{
@@ -284,4 +298,16 @@ func boolToString(b *bool) string {
 // tableMRN names a table by its own name alone, because account and region are not part of it and the zone is what tells two accounts apart.
 func tableMRN(cfg *Config, tableName string) string {
 	return cfg.AssetMRN("Table", "DynamoDB", tableName)
+}
+
+// listedTable is a table the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedTable(tableName string) pluginsdk.Asset {
+	mrnValue := tableMRN(s.config, tableName)
+	return pluginsdk.Asset{
+		Name:      &tableName,
+		MRN:       &mrnValue,
+		Type:      "Table",
+		Providers: []string{"DynamoDB"},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }
