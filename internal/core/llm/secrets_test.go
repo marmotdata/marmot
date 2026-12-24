@@ -97,6 +97,7 @@ func TestRedactSecretsRemovesTheWholeCredential(t *testing.T) {
 	assert.Equal(t, "key: [redacted credential]\nowner: sales", RedactSecrets("key: "+key+"\nowner: sales"))
 	assert.NotContains(t, RedactSecrets(strings.ReplaceAll(key, "\n", `\n`)), "MIIEp", "with its line breaks escaped")
 	assert.Equal(t, "[redacted credential]", RedactSecrets(key[:60]), "cut before its end")
+	assert.Equal(t, "postgres://app:[redacted]@db.internal/x?a=b@c", RedactSecrets("postgres://app:P@ss@w0rd77@db.internal/x?a=b@c"), "a password with an @ in it goes to the last one before the host")
 	assert.Equal(t, "postgres://admin77:[redacted]@db/x", RedactSecrets("postgres://admin77:admin77@db/x"), "a password that is also the user name")
 }
 

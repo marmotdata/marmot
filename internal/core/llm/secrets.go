@@ -46,7 +46,7 @@ var secretPatterns = []secretPattern{
 	{kind: "a Stripe key", re: regexp.MustCompile(`\b(?:sk|rk)_live_[0-9A-Za-z]{20,}`)},
 	{kind: "a Marmot API key", re: regexp.MustCompile(`\bmrmt_[a-z]_[A-Za-z0-9_-]{16,}`)},
 	{kind: "a signed token (JWT)", re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
-	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:([^/\s@]+)@`), value: 1},
+	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:([^/\s@]+(?:@[^/\s@?]+)*)@`), value: 1},
 	{kind: "a password or secret", re: regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret|token)\\*["']?\s*[:=]\s*\\*["']?((?:\\*[^\s"',;\\]){8,})`), value: 1, guess: true},
 }
 
@@ -89,7 +89,7 @@ func CheckNoSecrets(text string) error {
 // likelyPatterns are looked for in a person's own message besides secretPatterns: a name that ends in a word for a password, such as DB_PASSWORD, PGPASSWORD or AWS_SECRET_ACCESS_KEY, and an address with a password and no user. The message is sent all the same, so a wrong guess costs a line of text and no more.
 var likelyPatterns = []secretPattern{
 	{re: regexp.MustCompile(`(?i)\b\w+(?:password|passwd|pwd|secret|secret_access_key)["']?\s*[:=]\s*["']?([^\s"',;\\]{8,})`), value: 1, guess: true},
-	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+)@`), value: 1},
+	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+(?:@[^/\s@?]+)*)@`), value: 1},
 }
 
 // messagePatterns are all that a person's own message is looked through for.
