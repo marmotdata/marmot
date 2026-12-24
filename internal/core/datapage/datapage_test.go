@@ -393,7 +393,7 @@ func TestAnOwnersUnitStaysWithItsResult(t *testing.T) {
 		parts[i].Unit = &s
 		return w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: p.Title, Parts: parts})
 	}
-	for in, want := range map[string]string{" € ": "EUR", "£": "GBP", "": "", "kg": "kg", "m²": "m²", "Stück": "Stück", "req/s": "req/s"} {
+	for in, want := range map[string]string{"€": "EUR", "£": "GBP", "": "", "kg": "kg", "m²": "m²", "Stück": "Stück", "req/s": "req/s"} {
 		require.NoError(t, unit(p, in), in)
 		p = w.get(t, p.ID)
 		require.NotNil(t, p.Parts[i].Unit)

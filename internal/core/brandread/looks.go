@@ -105,7 +105,8 @@ func near(a, b string) bool {
 // hexOf is a colour as six hex digits. ok is false for one that cannot be read, that lets much through and for a grey, which stands for nobody.
 func hexOf(s string) (string, bool) {
 	s = strings.ToLower(s)
-	var r, g, b, alpha float64 = 0, 0, 0, 1
+	var r, g, b float64
+	alpha := 1.0
 	if digits, ok := strings.CutPrefix(s, "#"); ok {
 		if len(digits) < 6 {
 			var long strings.Builder
