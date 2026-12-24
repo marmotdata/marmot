@@ -63,7 +63,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "cassandra",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Apache Cassandra",
 		Description:   "Discover keyspaces, tables and materialized views from Apache Cassandra clusters",
 		Icon:          "cassandra",
@@ -151,16 +151,19 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
+	var notRead []pluginsdk.NotRead
 
 	for _, ks := range keyspaces {
 		result, err := s.discoverKeyspace(ctx, ks, cluster)
 		if err != nil {
 			log.Warn().Err(err).Str("keyspace", ks.Name).Msg("Failed to discover keyspace")
+			notRead = append(notRead, notListed(assetMRN(s.config, "Keyspace", ks.Name), "Keyspace", "tables of some keyspaces"))
 			continue
 		}
 		assets = append(assets, result.Assets...)
 		lineages = append(lineages, result.Lineage...)
 		statistics = append(statistics, result.Statistics...)
+		notRead = append(notRead, result.NotRead...)
 	}
 
 	log.Info().
@@ -179,6 +182,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       assets,
 		Lineage:      lineages,
 		Statistics:   statistics,
+		NotRead:      notRead,
 		ZoneBindings: bindings,
 	}, nil
 }
@@ -246,11 +250,14 @@ func (s *Source) discoverKeyspace(ctx context.Context, ks keyspaceInfo, cluster 
 		columns = nil
 	}
 
+	result := &pluginsdk.DiscoveryResult{}
+
 	var views []viewInfo
 	if s.config.IncludeViews {
 		views, err = s.listViews(ctx, ks.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("keyspace", ks.Name).Msg("Failed to list materialized views")
+			result.NotRead = append(result.NotRead, notListed(assetMRN(s.config, "Keyspace", ks.Name), "View", "materialized views of some keyspaces"))
 		}
 	}
 
@@ -266,8 +273,6 @@ func (s *Source) discoverKeyspace(ctx context.Context, ks keyspaceInfo, cluster 
 	if err != nil {
 		log.Warn().Err(err).Str("keyspace", ks.Name).Msg("Failed to list user-defined types")
 	}
-
-	result := &pluginsdk.DiscoveryResult{}
 
 	keyspaceAsset := s.keyspaceAsset(ks, cluster, len(tables), len(views), userTypes)
 	result.Assets = append(result.Assets, keyspaceAsset)
