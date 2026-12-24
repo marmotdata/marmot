@@ -605,6 +605,7 @@ func TestDiscover_ACatalogWhoseSchemasFailStillAppears(t *testing.T) {
 	catalog := findAsset(result, "Catalog", "unity")
 	require.NotNil(t, catalog)
 	assert.Equal(t, 0, catalog.Metadata["schema_count"])
+	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Under: *catalog.MRN, Type: "Table", Reason: "The schemas of some catalogs could not be listed. The login may lack the right to list them."})
 }
 
 func TestDiscover_InterpolatesTags(t *testing.T) {
