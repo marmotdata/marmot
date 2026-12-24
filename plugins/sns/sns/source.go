@@ -3,6 +3,7 @@ package sns
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -146,11 +147,19 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	var assets []pluginsdk.Asset
 	var lineage []pluginsdk.LineageEdge
+	unread := 0
+	var lastErr error
 	for _, topic := range topics {
 		asset, err := s.createTopicAsset(ctx, topic)
-		if err != nil {
-			log.Warn().Err(err).Str("topic", *topic.TopicArn).Msg("Failed to create asset for topic")
+		var gone *types.NotFoundException
+		if errors.As(err, &gone) {
 			continue
+		}
+		if err != nil {
+			log.Warn().Err(err).Str("topic", *topic.TopicArn).Msg("Failed to read topic, cataloguing its name only")
+			unread++
+			lastErr = err
+			asset = s.listedTopic(extractTopicName(*topic.TopicArn))
 		}
 		assets = append(assets, asset)
 
@@ -162,6 +171,10 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			}
 			lineage = append(lineage, edges...)
 		}
+	}
+	// With no topic read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no topic could be read: %w", lastErr)
 	}
 
 	return &pluginsdk.DiscoveryResult{
@@ -284,4 +297,16 @@ func (s *Source) createTopicAsset(ctx context.Context, topic types.Topic) (plugi
 func extractTopicName(arn string) string {
 	parts := strings.Split(arn, ":")
 	return parts[len(parts)-1]
+}
+
+// listedTopic is a topic the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedTopic(name string) pluginsdk.Asset {
+	mrnValue := s.config.AssetMRN("Topic", "SNS", name)
+	return pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Topic",
+		Providers: []string{"SNS"},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }

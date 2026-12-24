@@ -70,6 +70,9 @@ func (f *fake) ListTopics(context.Context, *sns.ListTopicsInput, ...func(*sns.Op
 }
 
 func (f *fake) GetTopicAttributes(_ context.Context, in *sns.GetTopicAttributesInput, _ ...func(*sns.Options)) (*sns.GetTopicAttributesOutput, error) {
+	if err := f.failOn[aws.ToString(in.TopicArn)]; err != nil {
+		return nil, err
+	}
 	return &sns.GetTopicAttributesOutput{Attributes: map[string]string{"TopicArn": aws.ToString(in.TopicArn)}}, nil
 }
 
@@ -120,6 +123,35 @@ func TestDiscoverFailsWhenSubscriptionsCannotBeRead(t *testing.T) {
 	f.failOn["ListSubscriptionsByTopic"] = &smithy.GenericAPIError{Code: "AuthorizationError"}
 	_, err := f.source().Discover(context.Background(), pluginsdk.RawConfig{})
 	assert.Error(t, err)
+}
+
+// A topic the login may list but not read is still there, so it is sent by its name with its subscriptions.
+func TestDiscoverSendsTheNameOfATopicThatCannotBeRead(t *testing.T) {
+	const billing = "arn:aws:sns:us-east-1:123456789012:billing"
+	f := newSNSFake()
+	f.subs[billing] = nil
+	f.failOn[ordersTopic] = &smithy.GenericAPIError{Code: "AuthorizationError"}
+	res, err := f.source().Discover(context.Background(), pluginsdk.RawConfig{"zone": "prod"})
+	require.NoError(t, err)
+	require.Len(t, res.Assets, 2)
+	assert.Len(t, res.Lineage, 2)
+	for _, a := range res.Assets {
+		assert.Equal(t, "Topic", a.Type)
+		if *a.Name == "e2e-order-events" {
+			assert.Equal(t, "mrn://asset/topic/sns@prod/e2e-order-events", *a.MRN)
+			assert.Empty(t, a.Metadata)
+		}
+	}
+
+	f.failOn[billing] = f.failOn[ordersTopic]
+	_, err = f.source().Discover(context.Background(), pluginsdk.RawConfig{})
+	require.Error(t, err, "a run that read no topic at all has read nothing")
+
+	f.failOn[billing] = nil
+	f.failOn[ordersTopic] = &types.NotFoundException{}
+	res, err = f.source().Discover(context.Background(), pluginsdk.RawConfig{})
+	require.NoError(t, err)
+	assert.Len(t, res.Assets, 1, "one deleted during the run is gone")
 }
 
 func TestToolManifest(t *testing.T) {
