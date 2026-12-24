@@ -118,11 +118,10 @@
 							slot="end"
 							size="sm"
 							variant="ghost"
-							label={m.settings_pages_stop_one({ title: page.title })}
 							disabled={saving}
 							onclick={() => stop(page)}
 						>
-							{m.settings_pages_stop()}
+							{m.settings_pages_stop()}<span class="mm-visually-hidden">: {page.title}</span>
 						</mm-button>
 					</mm-list-item>
 				{/each}

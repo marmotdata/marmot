@@ -4138,7 +4138,6 @@
 	"pages_error_no_person": "They are no longer in Marmot, or this is you.",
 	"pages_error_no_results": "This answer has no figures to make a page from.",
 	"pages_error_not_allowed": "You no longer have access to the data in {source}.",
-	"pages_error_not_clean": "This page can't have a link, because it may show sensitive data.",
 	"pages_error_nothing_to_undo": "There is nothing left to undo.",
 	"pages_error_own_sign_in": "Sign in to Marmot yourself to use pages.",
 	"pages_error_query_too_long": "A query behind this answer is too long to run again.",
@@ -4153,7 +4152,7 @@
 	"pages_from": "From {source}",
 	"pages_link_allow": "Allow them in Settings",
 	"pages_link_anyone": "Anyone with the link can see this page without signing in.",
-	"pages_link_blocked": "The link doesn't open at the moment, because this page may show sensitive data. {why}.",
+	"pages_link_blocked": "The link doesn't open at the moment.",
 	"pages_link_days": "{days} days",
 	"pages_link_end": "End link",
 	"pages_link_ended": "The link no longer opens this page.",
@@ -4166,7 +4165,10 @@
 	"pages_link_none_body": "It may have ended. Ask whoever sent it for a new one.",
 	"pages_link_off": "Links for people outside Marmot are off.",
 	"pages_link_off_ask": "Links for people outside Marmot are off. An administrator can allow them.",
-	"pages_link_refused": "This page can't have a link, because it may show sensitive data. {why}.",
+	"pages_link_refused": "This page can't have a link for people outside Marmot.",
+	"pages_link_refused_read": "Its figures were read when their data was marked as sensitive. {why}. Refresh the page to check them again.",
+	"pages_link_refused_source": "One of its data sources is closed to queries, or you may no longer query it.",
+	"pages_link_refused_text": "Its text may hold sensitive data. {why}. Remove the text, or ask again and make a new page.",
 	"pages_link_state": [
 		{
 			"declarations": ["input count", "input when", "local countPlural = count: plural"],
@@ -5647,10 +5649,11 @@
 	"settings_pages": "Pages",
 	"settings_pages_allow": "Links for people outside Marmot",
 	"settings_pages_allow_description": "Lets people make a link that opens one of their pages without signing in, for 7 or 30 days. Pages that may show sensitive data never get one.",
-	"settings_pages_description": "Who may show pages to people outside Marmot, and which pages are shared.",
+	"settings_pages_description": "Which pages are shared, and whether links may open pages to people outside Marmot.",
 	"settings_pages_error": "The shared pages could not be loaded",
 	"settings_pages_keywords": "share sharing link public outside external report dashboard",
 	"settings_pages_none": "Nobody shares a page.",
+	"settings_pages_noun": "page sharing",
 	"settings_pages_off": "Switch off",
 	"settings_pages_off_body": "Nobody can open these pages with a link any more, also after you allow links again.",
 	"settings_pages_off_heading": [
@@ -5677,7 +5680,6 @@
 	"settings_pages_stop": "Stop sharing",
 	"settings_pages_stop_body": "Only {owner} can open it then. {owner} can share it again.",
 	"settings_pages_stop_heading": "Stop sharing \"{title}\"?",
-	"settings_pages_stop_one": "Stop sharing {title}",
 	"settings_pages_summary": "Shared pages and links for people outside Marmot",
 	"settings_pages_teams": [
 		{

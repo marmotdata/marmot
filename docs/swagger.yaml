@@ -2580,18 +2580,19 @@ definitions:
     properties:
       code:
         description: Code is own_sign_in_required, no_key, not_found, no_data_access,
-          lost_data_access, cannot_show_data, no_such_person, too_many_shares, not_clean,
+          lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link,
           links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often,
           too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed,
           source_gone or source_failed.
         type: string
       error:
         type: string
+      refused:
+        allOf:
+        - $ref: '#/definitions/DataPageLinkRefusal'
+        description: Refused is what stands against a link, with no_link.
       source:
         description: Source is the data source that could not be read.
-        type: string
-      why:
-        description: Why is what Marmot found that may be sensitive, with not_clean.
         type: string
     type: object
   DataPageLink:
@@ -2601,6 +2602,23 @@ definitions:
       openings:
         description: Openings is how often the page was opened with it.
         type: integer
+    type: object
+  DataPageLinkRefusal:
+    properties:
+      for:
+        description: 'For is what stands against it: data or text that may be sensitive,
+          figures read when their data was (read), or a source that is closed to queries
+          (source).'
+        enum:
+        - data
+        - read
+        - text
+        - source
+        type: string
+      why:
+        description: Why is what Marmot found, in a sentence without its subject.
+          Empty for a source.
+        type: string
     type: object
   DataPageLinkRequest:
     properties:
@@ -2826,9 +2844,10 @@ definitions:
         - $ref: '#/definitions/DataPageLink'
         description: Current is the link the page has.
       refused:
+        allOf:
+        - $ref: '#/definitions/DataPageLinkRefusal'
         description: Refused is why this page can have none, or why the one it has
-          opens nothing at present. Empty when it can.
-        type: string
+          opens nothing at present. Absent when it can.
     type: object
   DataPageSomeone:
     properties:

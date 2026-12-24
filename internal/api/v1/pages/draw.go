@@ -2,6 +2,8 @@ package pages
 
 import (
 	"context"
+	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -44,14 +46,41 @@ func (Reader) Changed(before, now datapage.Result) (string, bool) {
 	return was, had && has && (a.Chart == nil) == (b.Chart == nil) && slices.Equal(a.Columns, b.Columns) && wasShown != shown
 }
 
-// Units reads units from the catalogue.
-type Units struct{ Catalog sensitivity.Lookup }
+// Catalog reads what the catalogue says of the tables a page's statements read.
+type Catalog struct{ Assets sensitivity.Lookup }
+
+// identifiers are the names in a statement, quoted or not.
+var identifiers = regexp.MustCompile("[\\p{L}_][\\p{L}\\p{N}_$]*|\"[^\"]+\"|`[^`]+`")
+
+// Listed is the columns of the tables that the statement or its result names, each behind its table and in lower case.
+func (u Catalog) Listed(ctx context.Context, statement string, columns, tables []string) ([]string, error) {
+	named := map[string]bool{}
+	for _, name := range append(identifiers.FindAllString(statement, -1), columns...) {
+		named[strings.ToLower(strings.Trim(name, "\"`"))] = true
+	}
+	found := map[string]bool{}
+	for _, mrn := range tables {
+		a, err := u.Assets.Asset(ctx, mrn)
+		if err != nil {
+			return nil, err
+		}
+		if a == nil {
+			continue
+		}
+		for _, c := range a.Columns {
+			if name := strings.ToLower(c.Name); named[name] {
+				found[mrn+" "+name] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(found)), nil
+}
 
 // Units is the unit of each column of a statement's result, or nil when the catalogue states none.
-func (u Units) Units(ctx context.Context, statement string, columns, tables []string) []string {
+func (u Catalog) Units(ctx context.Context, statement string, columns, tables []string) []string {
 	read := make([][]assistant.StatedColumn, 0, len(tables))
 	for _, mrn := range tables {
-		a, err := u.Catalog.Asset(ctx, mrn)
+		a, err := u.Assets.Asset(ctx, mrn)
 		if err != nil {
 			log.Warn().Err(err).Str("asset", mrn).Msg("Could not read the units of a page's figures")
 			return nil

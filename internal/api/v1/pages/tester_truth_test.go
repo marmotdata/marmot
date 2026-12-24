@@ -71,7 +71,7 @@ func (f *fixture) serve(data datapage.Queries, cfg *config.Config) {
 	require.NoError(f.t, err)
 	enc, err := crypto.NewEncryptor(key)
 	require.NoError(f.t, err)
-	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: data, Classifier: clean{}, Reader: Reader{}})
+	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: data, Classifier: clean{}, Catalog: Catalog{Assets: catalog{}}, Reader: Reader{}})
 	require.NoError(f.t, err)
 	f.mux = http.NewServeMux()
 	for _, rt := range NewHandler(svc, f.chats, user.NewService(user.NewPostgresRepository(f.db)), f.auth, cfg).Routes() {

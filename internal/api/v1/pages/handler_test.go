@@ -126,7 +126,7 @@ func newFixture(t *testing.T, withKey bool) *fixture {
 	card := assistant.PageCard(assistant.QueryCard{Source: "depots", Statement: byDepot, Basis: "Covers every row of parcels."}, []string{"depot", "parcels"}, [][]string{{"Leeds", "40"}, {"Hull", "2"}}, false, at)
 	f.chats = &chats{owner: ana.ID, answer: assistant.PageAnswer{QuestionID: 7, Question: "Where are parcels late?", Words: "**40** are late at Leeds.", At: at, Cards: []*assistant.QueryCard{card}, Holds: sensitivity.Held{Class: sensitivity.Clean}}}
 
-	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: f.data, Classifier: clean{}, Reader: Reader{}, Person: PersonFrom(users)})
+	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: f.data, Classifier: clean{}, Catalog: Catalog{Assets: catalog{}}, Reader: Reader{}, Person: PersonFrom(users)})
 	require.NoError(t, err)
 	for _, rt := range NewHandler(svc, f.chats, users, f.auth, &config.Config{}).Routes() {
 		handler := rt.Handler
@@ -362,7 +362,7 @@ type catalog map[string]*sensitivity.Asset
 func (c catalog) Asset(_ context.Context, mrn string) (*sensitivity.Asset, error) { return c[mrn], nil }
 
 func TestUnitsComeFromTheCatalogue(t *testing.T) {
-	u := Units{Catalog: catalog{
+	u := Catalog{Assets: catalog{
 		"orders": {Columns: []sensitivity.Column{{Name: "total", Description: "Order total"}}, Marked: []sensitivity.Column{{Name: "TOTAL", Description: "In EUR"}}},
 		"other":  {Columns: []sensitivity.Column{{Name: "id"}}},
 	}}

@@ -181,12 +181,12 @@ type ChangeRequest struct {
 // ErrorResponse is a refusal the page acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, not_clean, links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code"`
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
-	// Why is what Marmot found that may be sensitive, with not_clean.
-	Why string `json:"why,omitempty"`
+	// Refused is what stands against a link, with no_link.
+	Refused *datapage.Refusal `json:"refused,omitempty"`
 } // @name DataPageError
 
 func respond(w http.ResponseWriter, status int, code, message, source string) {
@@ -197,7 +197,7 @@ func respond(w http.ResponseWriter, status int, code, message, source string) {
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	source := ""
 	var failed *datapage.QueryError
-	var notClean *datapage.NotClean
+	var refused *datapage.Refusal
 	if errors.As(err, &failed) {
 		source = failed.Source
 		log.Info().Err(err).Str("path", r.URL.Path).Msg("A page's query did not run")
@@ -227,8 +227,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		respond(w, http.StatusNotFound, "no_such_person", "There is no such person or team", "")
 	case is(datapage.ErrTooManyShares):
 		respond(w, http.StatusConflict, "too_many_shares", "A page can be shared with 100 people and teams. Share it with a team instead", "")
-	case errors.As(err, &notClean):
-		common.RespondJSON(w, http.StatusConflict, ErrorResponse{Error: "This page may show sensitive data", Code: "not_clean", Why: notClean.Why})
+	case errors.As(err, &refused):
+		common.RespondJSON(w, http.StatusConflict, ErrorResponse{Error: "This page can have no link for people outside Marmot", Code: "no_link", Refused: refused})
 	case is(datapage.ErrLinksOff):
 		respond(w, http.StatusForbidden, "links_off", "Links for people outside Marmot are off. An administrator can allow them", "")
 	case is(datapage.ErrLinkDays):

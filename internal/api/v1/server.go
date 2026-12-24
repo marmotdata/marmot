@@ -904,7 +904,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		catalog := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
 		pages, err := datapage.New(datapage.Deps{
 			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{}, Notifier: notificationSvc,
-			Classifier: sensitivity.NewClassifier(catalog), Units: pagesAPI.Units{Catalog: catalog},
+			Classifier: sensitivity.NewClassifier(catalog), Catalog: pagesAPI.Catalog{Assets: catalog},
 			Person: pagesAPI.PersonFrom(userSvc),
 		})
 		if err != nil {

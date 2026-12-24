@@ -57,6 +57,8 @@ type Result struct {
 	Resources []string `json:"resources,omitempty"`
 	// Units is the unit of each column where the catalogue stated one when the query ran.
 	Units []string `json:"units,omitempty"`
+	// Listed are the columns of the catalogue that the statement or its result named when it ran, which tells when one of them was renamed or taken out since.
+	Listed []string `json:"listed,omitempty"`
 	// Was is the figure the result led with before the last refresh, when that changed it.
 	Was *Was `json:"was,omitempty"`
 	// QueryID is the query's id in the query log.
@@ -109,9 +111,12 @@ type Reader interface {
 	Changed(before, now Result) (was string, changed bool)
 }
 
-// Units reads the unit of each of a result's columns from what the catalogue says of the tables the statement read.
-type Units interface {
+// Catalog reads what the catalogue says of the tables a statement read.
+type Catalog interface {
+	// Units is the unit of each of the result's columns.
 	Units(ctx context.Context, statement string, columns, tables []string) []string
+	// Listed is the columns of the tables that the statement or its result names.
+	Listed(ctx context.Context, statement string, columns, tables []string) ([]string, error)
 }
 
 // Deps is what pages are made with.
@@ -121,9 +126,8 @@ type Deps struct {
 	Queries    Queries
 	Classifier sensitivity.Classifier
 	Reader     Reader
-	// Units may be nil, which leaves figures without one the answer did not give.
-	Units    Units
-	Notifier Notifier
+	Catalog    Catalog
+	Notifier   Notifier
 	// Person is an account as it signs in, for asking what the owner of a page may query when someone else looks at it.
 	Person func(ctx context.Context, userID string) (auth.Principal, error)
 }
@@ -264,8 +268,9 @@ func (s *Service) take(ctx context.Context, owner auth.Principal, pageID string,
 			}
 			r.Rows = append(r.Rows, cells)
 		}
-		if s.deps.Units != nil {
-			r.Units = s.deps.Units.Units(ctx, q.Statement, names, out.ReferencedMRNs)
+		r.Units = s.deps.Catalog.Units(ctx, q.Statement, names, out.ReferencedMRNs)
+		if r.Listed, err = s.deps.Catalog.Listed(ctx, q.Statement, names, out.ReferencedMRNs); err != nil {
+			return nil, takenAt, held, fmt.Errorf("reading the catalog for a page: %w", err)
 		}
 		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
 			Kind: sensitivity.Rows, Source: q.Source, Statement: q.Statement, MRNs: out.ReferencedMRNs, Columns: names,

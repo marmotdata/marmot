@@ -11,6 +11,7 @@
 		getSharing,
 		makeLink,
 		PageError,
+		refusalText,
 		sharePage,
 		unsharePage,
 		type Share,
@@ -35,8 +36,11 @@
 	let made = $state('');
 	let madeCopied = $state(false);
 	let picker = $state<(HTMLElement & { value: string }) | null>(null);
+	/** Takes the focus when the button that had it is gone. */
+	let linkSection = $state<HTMLElement | null>(null);
 	const found: Record<string, Someone> = {};
 	const key = (kind: string, id: string) => `${kind}:${id}`;
+	const uid = $props.id();
 	const address = $derived(new URL(resolve('/pages/[id]', { id }), location.href).href);
 
 	onMount(load);
@@ -119,8 +123,15 @@
 			madeCopied = await copyText(made);
 		} catch (err) {
 			refused = message(err);
+			// What stands against it is said where the button was
+			if (err instanceof PageError && ['no_link', 'links_off'].includes(err.code)) {
+				refused = '';
+				await load();
+			}
 		} finally {
 			busy = '';
+			await tick();
+			linkSection?.focus();
 		}
 	}
 
@@ -136,6 +147,8 @@
 			refused = message(err);
 		} finally {
 			busy = '';
+			await tick();
+			linkSection?.focus();
 		}
 	}
 
@@ -146,8 +159,14 @@
 </script>
 
 {#snippet outside(link: SharingLink)}
-	<section class="mm-stack outside" style="--mm-gap: var(--space-2)">
-		<mm-text variant="label" block>{m.pages_link_heading()}</mm-text>
+	<section
+		bind:this={linkSection}
+		class="mm-stack outside"
+		style="--mm-gap: var(--space-2)"
+		tabindex="-1"
+		aria-labelledby="{uid}-outside"
+	>
+		<mm-text id="{uid}-outside" variant="label" block>{m.pages_link_heading()}</mm-text>
 		{#if !link.allowed}
 			<mm-text variant="dense" tone="secondary" block>
 				{#if auth.hasPermission('users', 'manage')}
@@ -168,7 +187,7 @@
 			<div class="row">
 				<mm-text variant="dense" tone="secondary">
 					{link.refused
-						? m.pages_link_blocked({ why: because(link.refused) })
+						? `${m.pages_link_blocked()} ${refusalText(link.refused)}`
 						: linkState(link.current)}
 				</mm-text>
 				<mm-button size="sm" variant="ghost" loading={busy === 'link'} onclick={stopLink}>
@@ -177,7 +196,8 @@
 			</div>
 		{:else if link.refused}
 			<mm-text variant="dense" tone="secondary" block>
-				{m.pages_link_refused({ why: because(link.refused) })}
+				{m.pages_link_refused()}
+				{refusalText(link.refused)}
 			</mm-text>
 		{:else}
 			<mm-text variant="dense" tone="secondary" block>{m.pages_link_anyone()}</mm-text>
@@ -253,7 +273,7 @@
 					{/each}
 				</mm-list>
 			{/if}
-			{#if sharing.found && !(sharing.link.allowed && sharing.link.refused)}
+			{#if sharing.found && !(sharing.link.allowed && sharing.link.refused?.for === 'data')}
 				<mm-text variant="caption" tone="secondary" block>
 					{m.pages_share_found({ why: because(sharing.found) })}
 				</mm-text>
@@ -267,6 +287,7 @@
 
 <style>
 	.outside {
+		outline: none;
 		border-block-start: 1px solid var(--mm-rule);
 		padding-block-start: var(--space-4);
 	}

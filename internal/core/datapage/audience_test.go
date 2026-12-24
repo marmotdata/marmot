@@ -218,6 +218,8 @@ func TestFindingSomeoneToShareWith(t *testing.T) {
 	w.share(t, p, ShareWith{Person: w.ben}, false)
 	assert.Contains(t, names("ben"), "user Ben ", "whoever has it already is not offered")
 	assert.NotContains(t, names("ben"), "user ben ")
+	_, err = w.Find(t.Context(), w.ana, p.ID, "be\x00n")
+	require.NoError(t, err, "a character Postgres cannot hold finds what it does without it")
 	_, err = w.Find(t.Context(), w.ben, p.ID, "ben")
 	require.ErrorIs(t, err, ErrNotFound)
 	for i := range 12 {

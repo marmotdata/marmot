@@ -3,7 +3,6 @@ package pages
 import (
 	"errors"
 	"net/http"
-	"regexp"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -11,6 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/datapage"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // LinkHeader carries what a page's link holds. It is behind the # of the link, which no browser sends, so it is in no log of addresses.
@@ -29,7 +29,7 @@ type OutsidePage struct {
 // drawnOutside names every field that leaves, so that one added to a page or a result later does not leave with them.
 func drawnOutside(v *datapage.OutsideView) OutsidePage {
 	in := drawn(&datapage.View{Page: v.Page, Owner: v.Owner})
-	out := OutsidePage{Title: unlinked(in.Title), Owner: in.Owner, TakenAt: in.TakenAt, Parts: make([]Part, 0, len(in.Parts))}
+	out := OutsidePage{Title: unlinked(in.Title), Owner: sensitivity.NoAddress(in.Owner), TakenAt: in.TakenAt, Parts: make([]Part, 0, len(in.Parts))}
 	for _, p := range in.Parts {
 		part := Part{Kind: p.Kind, Text: unlinked(p.Text), WrittenFor: p.WrittenFor, Stale: p.Stale, Units: p.Units, Was: p.Was}
 		if r := p.Result; r != nil {
@@ -40,28 +40,6 @@ func drawnOutside(v *datapage.OutsideView) OutsidePage {
 		out.Parts = append(out.Parts, part)
 	}
 	return out
-}
-
-var (
-	// markdownLink is a link or picture of Markdown, whose text may hold brackets and whose address may hold parentheses, each once.
-	markdownLink = regexp.MustCompile(`!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\[\]]*\])`)
-	// linkTarget is a line that says where a link further up leads.
-	linkTarget = regexp.MustCompile(`(?m)^[ \t]*\[[^\]\n]+\]:[ \t]*\S.*$`)
-	htmlTag    = regexp.MustCompile(`</?[A-Za-z][^<>]*>`)
-	bareLink   = regexp.MustCompile(`<?(?i:\b[a-z][a-z0-9+.-]*://|\bwww\.)[^\s<>)\]"'` + "`" + `]+>?`)
-)
-
-// unlinked is a text without its links and the addresses in it, which may name what is inside: a link keeps its words, and a bare address becomes a dash of dots.
-func unlinked(s string) string {
-	s = linkTarget.ReplaceAllString(s, "")
-	for {
-		out := markdownLink.ReplaceAllString(s, "$1")
-		if out == s {
-			break
-		}
-		s = out
-	}
-	return htmlTag.ReplaceAllString(bareLink.ReplaceAllString(s, "…"), "")
 }
 
 // @Summary Open a page by its link

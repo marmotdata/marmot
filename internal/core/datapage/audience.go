@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/safetext"
 )
 
 // Who may see a page is worked out at every view and never kept: its owner and the people and teams it is shared with, each for as long as they may query the data on it themselves, or whatever they may query when someone who may show data to others shared it.
@@ -193,17 +194,17 @@ func (s *Service) Sharing(ctx context.Context, owner auth.Principal, id string) 
 	}
 	out := &Sharing{Shares: shares}
 	// What the catalogue says today counts too, since a table may have been marked after the page was read
-	held := s.heldNow(ctx, p)
+	held := s.heldNow(ctx, p).With(heldByText(p)).With(p.held)
 	if held.Class != sensitivity.Clean {
 		out.Found = held.Why
 	}
-	out.Link, err = s.linkFor(ctx, id, held)
+	out.Link, err = s.linkFor(ctx, owner, p)
 	return out, err
 }
 
-// heldBy is what Marmot found of everything a page shows: its results when they were read, and what the model had read when it wrote its words.
-func heldBy(p *Page) sensitivity.Held {
-	held := p.held
+// heldByText is what the model had read when it wrote the words a page shows.
+func heldByText(p *Page) sensitivity.Held {
+	held := sensitivity.Held{Class: sensitivity.Clean}
 	for _, part := range p.Parts {
 		if part.Kind == KindWords && part.Class != "" && !part.Hidden {
 			held = held.With(sensitivity.Held{Class: part.Class.Known(), Why: part.Why})
@@ -276,7 +277,7 @@ func (s *Service) Find(ctx context.Context, owner auth.Principal, id, name strin
 	if _, err := s.own(ctx, owner, id); err != nil {
 		return nil, err
 	}
-	if name = strings.TrimSpace(name); utf8.RuneCountInString(name) < minSought {
+	if name = strings.TrimSpace(safetext.Clean(name)); utf8.RuneCountInString(name) < minSought {
 		return []Someone{}, nil
 	}
 	return s.store.find(ctx, owner.ID(), id, name)
@@ -303,6 +304,7 @@ func (s *store) find(ctx context.Context, ownerID, id, name string) ([]Someone, 
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Someone, error) {
 		var p Someone
 		err := row.Scan(&p.Kind, &p.ID, &p.Name, &p.Username, &p.Picture)
+		p.Name, p.Username = sensitivity.NoAddress(p.Name), sensitivity.NoAddress(p.Username)
 		return p, err
 	})
 	if err != nil {
@@ -338,7 +340,7 @@ const theirs = `(s.user_id = $1 OR s.team_id IN (SELECT team_id FROM team_member
 // sharedWith is the owner's name and whether any of the shares that reach a person shows them data they may not query, or ErrNotFound when none does. A page whose owner is gone or switched off is shared with nobody.
 func (s *store) sharedWith(ctx context.Context, personID, id string) (owner string, beyond bool, err error) {
 	err = s.db.QueryRow(ctx, `
-		SELECT COALESCE(NULLIF(o.name, ''), o.username), bool_or(s.beyond)
+		SELECT COALESCE(NULLIF(o.name, ''), split_part(o.username, '@', 1)), bool_or(s.beyond)
 		FROM page_shares s JOIN pages p ON p.id = s.page_id JOIN users o ON o.id = p.owner_id AND o.active
 		WHERE s.page_id = $2 AND `+theirs+` GROUP BY o.id`, personID, id).Scan(&owner, &beyond)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -352,7 +354,7 @@ func (s *store) sharedWith(ctx context.Context, personID, id string) (owner stri
 
 func (s *store) shared(ctx context.Context, personID string, mayQuery bool) ([]SharedPage, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, v.title, COALESCE(NULLIF(o.name, ''), o.username), t.taken_at
+		SELECT p.id::text, v.title, COALESCE(NULLIF(o.name, ''), split_part(o.username, '@', 1)), t.taken_at
 		FROM pages p
 		JOIN users o ON o.id = p.owner_id AND o.active
 		JOIN page_versions v ON v.page_id = p.id AND v.version = p.current_version
@@ -375,7 +377,7 @@ func (s *store) shared(ctx context.Context, personID string, mayQuery bool) ([]S
 
 func (s *store) shares(ctx context.Context, id string) ([]Share, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT CASE WHEN u.id IS NULL THEN 'team' ELSE 'user' END, COALESCE(u.id, t.id)::text, COALESCE(NULLIF(u.name, ''), u.username, t.name), COALESCE(u.profile_picture, ''), s.beyond
+		SELECT CASE WHEN u.id IS NULL THEN 'team' ELSE 'user' END, COALESCE(u.id, t.id)::text, COALESCE(NULLIF(u.name, ''), split_part(u.username, '@', 1), t.name), COALESCE(u.profile_picture, ''), s.beyond
 		FROM page_shares s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN teams t ON t.id = s.team_id
 		WHERE s.page_id = $1 ORDER BY s.created_at, 3`, id)
 	if err != nil {

@@ -94,11 +94,17 @@ export interface PageLink {
 	openings: number;
 }
 
+/** What stands against a page's link: its data, its text, figures read while their data was sensitive, or a source closed to queries. */
+export interface Refusal {
+	for: 'data' | 'read' | 'text' | 'source';
+	why?: string;
+}
+
 export interface SharingLink {
 	/** Whether an administrator allows such links. */
 	allowed: boolean;
 	/** Why the page can have none, or why the one it has opens nothing at present. */
-	refused?: string;
+	refused?: Refusal;
 	current?: PageLink;
 }
 
@@ -145,6 +151,21 @@ export class PageError extends Error {
 export const because = (why: string) =>
 	why.replace(/^(Read|Ran|Used) /, (verb) => `Marmot ${verb.toLowerCase()}`);
 
+/** Why a page can have no link, and what to do about it. */
+export function refusalText(refusal: Refusal): string {
+	const why = because(refusal.why ?? '');
+	switch (refusal.for) {
+		case 'text':
+			return m.pages_link_refused_text({ why });
+		case 'read':
+			return m.pages_link_refused_read({ why });
+		case 'source':
+			return m.pages_link_refused_source();
+		default:
+			return m.pages_share_found({ why });
+	}
+}
+
 function words(code: string, source: string): string {
 	switch (code) {
 		case 'no_permission':
@@ -167,8 +188,8 @@ function words(code: string, source: string): string {
 			return m.pages_error_too_many_shares();
 		case 'links_off':
 			return m.pages_error_links_off();
-		case 'not_clean':
-			return m.pages_error_not_clean();
+		case 'no_link':
+			return m.pages_link_refused();
 		case 'unreadable':
 			return m.pages_error_unreadable();
 		case 'changed':

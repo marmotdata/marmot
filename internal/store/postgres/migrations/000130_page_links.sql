@@ -9,6 +9,22 @@ CREATE TABLE IF NOT EXISTS page_links (
 
 CREATE INDEX IF NOT EXISTS page_links_ends_at_idx ON page_links (ends_at);
 
+-- A link ends when its page's owner is switched off, and does not open again when they come back.
+CREATE OR REPLACE FUNCTION end_page_links_of_owner() RETURNS TRIGGER AS $$
+BEGIN
+    DELETE FROM page_links USING pages WHERE pages.id = page_links.page_id AND pages.owner_id = NEW.id;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS page_links_end_with_owner ON users;
+CREATE TRIGGER page_links_end_with_owner
+    AFTER UPDATE OF active ON users
+    FOR EACH ROW WHEN (OLD.active AND NOT NEW.active)
+    EXECUTE FUNCTION end_page_links_of_owner();
+
 ---- create above / drop below ----
 
+DROP TRIGGER IF EXISTS page_links_end_with_owner ON users;
+DROP FUNCTION IF EXISTS end_page_links_of_owner();
 DROP TABLE IF EXISTS page_links;

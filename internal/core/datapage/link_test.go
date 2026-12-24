@@ -3,6 +3,7 @@ package datapage
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -112,7 +113,6 @@ func TestWhatEndsALink(t *testing.T) {
 				require.NoError(t, err)
 			},
 			back: func(t *testing.T, w *world, _ *Page) {
-				require.NoError(t, w.Sweep(t.Context(), w.at))
 				_, err := w.db.Exec(t.Context(), `UPDATE users SET active = true WHERE username = 'ana'`)
 				require.NoError(t, err)
 			},
@@ -126,6 +126,18 @@ func TestWhatEndsALink(t *testing.T) {
 			back: func(_ *testing.T, w *world, _ *Page) {
 				w.deps.Classifier = fixedClass(sensitivity.Clean)
 			}, again: true,
+		},
+		"a column is renamed in the catalogue": {
+			end:  func(_ *testing.T, w *world, _ *Page) { w.cat.listed = []string{"parcels.depot"} },
+			back: func(_ *testing.T, w *world, _ *Page) { w.cat.listed = usual }, again: true,
+		},
+		"the catalogue cannot be read": {
+			end:  func(_ *testing.T, w *world, _ *Page) { w.cat.err = errors.New("down") },
+			back: func(_ *testing.T, w *world, _ *Page) { w.cat.err = nil }, again: true,
+		},
+		"the source is closed to queries": {
+			end:  func(_ *testing.T, w *world, _ *Page) { w.q.gone = true },
+			back: func(_ *testing.T, w *world, _ *Page) { w.q.gone = false }, again: true,
 		},
 		"an email address is read": {end: func(t *testing.T, w *world, p *Page) {
 			w.deps.Classifier = addressClass{}
@@ -158,12 +170,12 @@ func TestAPageThatMayShowSensitiveDataGetsNoLink(t *testing.T) {
 		require.NoError(t, w.AllowLinks(t.Context(), true, w.ana.ID()))
 		w.deps.Classifier = &changingClass{held: sensitivity.Held{Class: class, Why: "why"}}
 		_, err := w.MakeLink(t.Context(), w.ana, p.ID, 7)
-		var refused *NotClean
+		var refused *Refusal
 		require.ErrorAs(t, err, &refused, class)
-		assert.Equal(t, "why", refused.Why)
+		assert.Equal(t, &Refusal{For: "data", Why: "why"}, refused)
 		s, err := w.Sharing(t.Context(), w.ana, p.ID)
 		require.NoError(t, err)
-		assert.Equal(t, "why", s.Link.Refused)
+		assert.Equal(t, refused, s.Link.Refused)
 		assert.Nil(t, s.Link.Current)
 	}
 	// Words of a model that had read something else
@@ -174,7 +186,23 @@ func TestAPageThatMayShowSensitiveDataGetsNoLink(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, w.AllowLinks(t.Context(), true, w.ana.ID()))
 	_, err = w.MakeLink(t.Context(), w.ana, id, 7)
-	require.ErrorContains(t, err, "Read payroll")
+	require.Equal(t, &Refusal{For: "text", Why: "Read payroll"}, err)
+
+	// Figures read while their table was marked are checked again when they are read again
+	w = newWorld(t)
+	w.deps.Classifier = &changingClass{held: sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read parcels, tagged pii"}}
+	p := w.make(t)
+	w.deps.Classifier = fixedClass(sensitivity.Clean)
+	require.NoError(t, w.AllowLinks(t.Context(), true, w.ana.ID()))
+	_, err = w.MakeLink(t.Context(), w.ana, p.ID, 7)
+	require.Equal(t, &Refusal{For: "read", Why: "Read parcels, tagged pii"}, err)
+	require.NoError(t, w.Refresh(t.Context(), w.ana, p.ID, 1))
+	_, err = w.MakeLink(t.Context(), w.ana, p.ID, 7)
+	require.NoError(t, err)
+
+	w.q.gone = true
+	_, err = w.MakeLink(t.Context(), w.ana, p.ID, 7)
+	require.Equal(t, &Refusal{For: "source"}, err)
 }
 
 func TestWrongLinksTakeNothingFromARightOne(t *testing.T) {

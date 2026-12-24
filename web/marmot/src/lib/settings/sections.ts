@@ -26,6 +26,8 @@ export interface SettingsItem {
 	description: () => string;
 	/** One short line for the Overview list. */
 	summary: () => string;
+	/** What the line for someone who may not use it calls it, when the label would mislead there. */
+	noun?: () => string;
 	/** Words people search for that the label does not say, such as SSO for Sign-in. */
 	keywords: () => string;
 	icon: string;
@@ -106,6 +108,7 @@ export const settingsGroups: SettingsGroup[] = [
 				label: m.settings_pages,
 				description: m.settings_pages_description,
 				summary: m.settings_pages_summary,
+				noun: m.settings_pages_noun,
 				keywords: m.settings_pages_keywords,
 				icon: 'material-symbols:dashboard-outline',
 				anyOf: ['users:manage']
@@ -200,6 +203,7 @@ export function canSee(access: MyAccess, item: SettingsItem): boolean {
 
 /** A section's name as it reads mid-sentence, for the line that says the caller may not use it. */
 export function sectionNoun(item: SettingsItem): string {
+	if (item.noun) return item.noun();
 	const label = item.label();
 	return label.charAt(0).toLocaleLowerCase() + label.slice(1);
 }

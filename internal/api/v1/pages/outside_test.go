@@ -7,11 +7,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/datapage"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 func (f *fixture) outside(token string) *httptest.ResponseRecorder {
@@ -120,16 +122,47 @@ func TestWhatLeavesIsNamed(t *testing.T) {
 
 func TestTextsLoseTheirLinks(t *testing.T) {
 	for in, want := range map[string]string{
-		"40 of 1,200 [sic] at Leeds":                          "40 of 1,200 [sic] at Leeds",
-		"see [a [b] c](http://x/(y)) now":                     "see a [b] c now",
-		"![chart](https://x/y.png)":                           "chart",
-		"<https://x.example/y>, www.x.example and http://a/b": "…, … and …",
-		`<a href="https://x">here</a>`:                        "here",
-		"postgres://app@db.internal/x":                        "…",
-		"3 < 4 and 5 > 2":                                     "3 < 4 and 5 > 2",
-		"[[x](http://a)](http://b)":                           "x",
-		"[x]\n(http://a)":                                     "[x]\n(…)",
+		"40 of 1,200 [sic] at Leeds":                             "40 of 1,200 [sic] at Leeds",
+		"see [a [b] c](http://x/(y)) now":                        "see a [b] c now",
+		"[a [b [c]]](/discover/x)":                               "a [b [c]]",
+		"[a](/x(1(2)))":                                          "a",
+		`[a\]](/discover/x)`:                                     `a\]`,
+		"![chart](https://x/y.png)":                              "chart",
+		"[![x](/a)](/b)":                                         "x",
+		"<https://x.example/y>, www.x.example and http://a/b":    "…, … and …",
+		`<a href="/discover/x">here</a>`:                         "here</a>",
+		"postgres://app@db.internal/x":                           "…",
+		"3 < 4 and 5 > 2, n<b and c>d":                           "3 < 4 and 5 > 2, n<b and c>d",
+		"[ref]\n\n[ref]:\n  /discover/x":                         "ref\n\n",
+		"[here][ref]\n\n> [REF]: /discover/x \"title\"":          "here\n\n",
+		"[Q1]: 45 parcels were late":                             "[Q1]: 45 parcels were late",
+		"array[1] and km/h, and/or, 1/2, /week":                  "array[1] and km/h, and/or, 1/2, /week",
+		"/pages/077d9def-5177-4c3f and localhost:18902/pages/1":  "… and …",
+		"`mrn://asset/table/x`":                                  "`…`",
+		"http&#58;//x/y and [a]&#40;/x&#x29;":                    "… and a",
+		"Ask olive@example.test or [her](mailto:o@example.test)": "Ask olive or her",
+		"At 12:30/13:30":                                         "At …",
 	} {
 		assert.Equal(t, want, unlinked(in), in)
 	}
+}
+
+func TestLongTextsOfBracketsAreReadQuickly(t *testing.T) {
+	for _, s := range []string{"[", "[a](", "[]", "!["} {
+		start := time.Now()
+		unlinked(strings.Repeat(s, 60_000/len(s)))
+		assert.Less(t, time.Since(start), time.Second, s)
+	}
+	nested := strings.Repeat("[", 10_000) + strings.Repeat("](x)", 10_000)
+	start := time.Now()
+	unlinked(nested)
+	assert.Less(t, time.Since(start), time.Second)
+}
+
+// A column that was renamed or taken out of the catalogue is no longer listed, and one the statement does not name never was.
+func TestListedColumns(t *testing.T) {
+	c := Catalog{Assets: catalog{"mrn://asset/table/parcels": &sensitivity.Asset{Columns: []sensitivity.Column{{Name: "Depot"}, {Name: "late"}, {Name: "weight"}}}}}
+	got, err := c.Listed(t.Context(), `SELECT "Depot", count(*) AS n FROM parcels WHERE late`, []string{"depot", "n"}, []string{"mrn://asset/table/parcels", "mrn://asset/table/gone"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mrn://asset/table/parcels depot", "mrn://asset/table/parcels late"}, got)
 }

@@ -1,6 +1,7 @@
 package datapage
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -31,10 +32,17 @@ var (
 	ErrLinkDays = errors.New("a link lasts 7 or 30 days")
 )
 
-// NotClean refuses a link for a page that may show sensitive data.
-type NotClean struct{ Why string }
+// Refusal is why a page can have no link, or why the one it has opens nothing at present.
+type Refusal struct {
+	// For is what stands against it: data or text that may be sensitive, figures read when their data was (read), or a source that is closed to queries (source).
+	For string `json:"for" enums:"data,read,text,source"`
+	// Why is what Marmot found, in a sentence without its subject. Empty for a source.
+	Why string `json:"why,omitempty"`
+} // @name DataPageLinkRefusal
 
-func (e *NotClean) Error() string { return "the page may show sensitive data: " + e.Why }
+func (r *Refusal) Error() string {
+	return "the page can have no link because of its " + r.For + ": " + r.Why
+}
 
 // LinkDays are how many days a link may last, the usual first.
 var LinkDays = []int{7, 30}
@@ -64,8 +72,8 @@ type Link struct {
 type SharingLink struct {
 	// Allowed is whether an administrator allows links for people outside Marmot.
 	Allowed bool `json:"allowed"`
-	// Refused is why this page can have none, or why the one it has opens nothing at present. Empty when it can.
-	Refused string `json:"refused,omitempty"`
+	// Refused is why this page can have none, or why the one it has opens nothing at present. Absent when it can.
+	Refused *Refusal `json:"refused,omitempty"`
 	// Current is the link the page has.
 	Current *Link `json:"current,omitempty"`
 } // @name DataPageSharingLink
@@ -82,9 +90,9 @@ func hashOf(token string) []byte {
 	return h[:]
 }
 
-// heldNow is what Marmot finds of everything a page shows, by what it found when the results were read and by what the catalogue says of them today.
+// heldNow is what the catalogue says today of the results a page shows.
 func (s *Service) heldNow(ctx context.Context, p *Page) sensitivity.Held {
-	held := heldBy(p)
+	held := sensitivity.Held{Class: sensitivity.Clean}
 	for _, r := range p.Results {
 		names := make([]string, 0, len(r.Columns))
 		for _, c := range r.Columns {
@@ -93,11 +101,42 @@ func (s *Service) heldNow(ctx context.Context, p *Page) sensitivity.Held {
 		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
 			Kind: sensitivity.Rows, Source: r.Source, Statement: r.Statement, MRNs: r.Resources, Columns: names, Address: sensitivity.HoldsAddress(r.Rows),
 		}))
-	}
-	if held.Class.Known() != sensitivity.Clean && held.Why == "" {
-		held.Why = "Marmot could not check everything on it"
+		now, err := s.deps.Catalog.Listed(ctx, r.Statement, names, r.Resources)
+		if err != nil {
+			log.Warn().Err(err).Str("page", p.ID).Msg("Could not read the catalog to check a page")
+			held = held.With(sensitivity.Held{Class: sensitivity.Sensitive, Why: "Marmot could not read its catalog"})
+		}
+		// The page still shows a column by its old name, and what is said of it under the new one would go unseen
+		if slices.ContainsFunc(r.Listed, func(c string) bool { return !slices.Contains(now, c) }) {
+			held = held.With(sensitivity.Held{Class: sensitivity.UntracedText, Why: "Read a column that was renamed or is no longer in the catalog"})
+		}
 	}
 	return held
+}
+
+// refusal is what stands against a link of a page, or nil when nothing does.
+func (s *Service) refusal(ctx context.Context, owner auth.Principal, p *Page) (*Refusal, error) {
+	// Stricter than for the owner, who keeps what they read from a source that was closed since
+	may, err := s.mayQuery(ctx, owner, p.Results, false)
+	if err != nil {
+		return nil, err
+	}
+	if !may {
+		return &Refusal{For: "source"}, nil
+	}
+	because := func(what string, held sensitivity.Held) *Refusal {
+		return &Refusal{For: what, Why: cmp.Or(held.Why, "Marmot could not check everything on it")}
+	}
+	if held := s.heldNow(ctx, p); held.Class.Known() != sensitivity.Clean {
+		return because("data", held), nil
+	}
+	if held := heldByText(p); held.Class.Known() != sensitivity.Clean {
+		return because("text", held), nil
+	}
+	if p.held.Class.Known() != sensitivity.Clean {
+		return because("read", p.held), nil
+	}
+	return nil, nil //nolint:nilnil // nothing stands against it
 }
 
 // MakeLink makes the link of the owner's page and returns what it holds, which is kept nowhere. One the page has already ends.
@@ -109,8 +148,10 @@ func (s *Service) MakeLink(ctx context.Context, owner auth.Principal, id string,
 	if err != nil {
 		return "", err
 	}
-	if held := s.heldNow(ctx, p); held.Class != sensitivity.Clean {
-		return "", &NotClean{Why: held.Why}
+	if refused, err := s.refusal(ctx, owner, p); err != nil {
+		return "", err
+	} else if refused != nil {
+		return "", refused
 	}
 	raw := make([]byte, linkBytes)
 	if _, err := rand.Read(raw); err != nil {
@@ -144,8 +185,8 @@ func (s *Service) OpenLink(ctx context.Context, token string) (*OutsideView, err
 	if err != nil {
 		return nil, err
 	}
-	// Counted by page and only for a link that is right, so a guess never takes anything from it
-	if !s.openings.Allow(id, now) {
+	// Counted only for a link that is right, so a guess never takes anything from it
+	if !s.openings.Allow(string(hash), now) {
 		return nil, ErrLinkBusy
 	}
 	refuse := func(why string, err error) (*OutsideView, error) {
@@ -160,8 +201,12 @@ func (s *Service) OpenLink(ctx context.Context, token string) (*OutsideView, err
 	if err != nil {
 		return refuse("its owner may not see it", err)
 	}
-	if held := s.heldNow(ctx, p); held.Class != sensitivity.Clean {
-		return refuse("it may show sensitive data", nil)
+	refused, err := s.refusal(ctx, owner, p)
+	if err != nil {
+		return refuse("it could not be checked", err)
+	}
+	if refused != nil {
+		return refuse(refused.Error(), nil)
 	}
 	if err := s.store.opened(ctx, hash); err != nil {
 		log.Warn().Err(err).Str("page", id).Msg("Could not count the opening of a page's link")
@@ -170,7 +215,7 @@ func (s *Service) OpenLink(ctx context.Context, token string) (*OutsideView, err
 }
 
 // linkFor is what the owner is told of the page's link.
-func (s *Service) linkFor(ctx context.Context, id string, held sensitivity.Held) (*SharingLink, error) {
+func (s *Service) linkFor(ctx context.Context, owner auth.Principal, p *Page) (*SharingLink, error) {
 	allowed, err := s.LinksAllowed(ctx)
 	if err != nil {
 		return nil, err
@@ -179,10 +224,10 @@ func (s *Service) linkFor(ctx context.Context, id string, held sensitivity.Held)
 	if !allowed {
 		return out, nil
 	}
-	if held.Class != sensitivity.Clean {
-		out.Refused = held.Why
+	if out.Refused, err = s.refusal(ctx, owner, p); err != nil {
+		return nil, err
 	}
-	out.Current, err = s.store.linkOf(ctx, id, s.now())
+	out.Current, err = s.store.linkOf(ctx, p.ID, s.now())
 	return out, err
 }
 
@@ -308,7 +353,7 @@ func (s *store) linkOf(ctx context.Context, id string, now time.Time) (*Link, er
 
 func (s *store) openPages(ctx context.Context, now time.Time) ([]OpenPage, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, v.title, COALESCE(NULLIF(o.name, ''), o.username), h.people, h.teams, l.ends_at, l.openings
+		SELECT p.id::text, v.title, COALESCE(NULLIF(o.name, ''), split_part(o.username, '@', 1)), h.people, h.teams, l.ends_at, l.openings
 		FROM pages p
 		JOIN users o ON o.id = p.owner_id AND o.active
 		JOIN page_versions v ON v.page_id = p.id AND v.version = p.current_version
@@ -351,10 +396,10 @@ func (s *store) close(ctx context.Context, id string) error {
 	return named(err, "ending a page's sharing")
 }
 
-// endLinks forgets the links that are over, and those of owners who are gone or switched off, so that none of these opens again when they come back.
+// endLinks forgets the links that are over, and those of owners who are gone. Those of an owner who is switched off end at that moment (page_links_end_with_owner).
 func (s *store) endLinks(ctx context.Context, now time.Time) error {
 	_, err := s.db.Exec(ctx, `
 		DELETE FROM page_links l USING pages p
-		WHERE p.id = l.page_id AND (l.ends_at <= $1 OR NOT EXISTS (SELECT 1 FROM users o WHERE o.id = p.owner_id AND o.active))`, now)
+		WHERE p.id = l.page_id AND (l.ends_at <= $1 OR NOT EXISTS (SELECT 1 FROM users o WHERE o.id = p.owner_id))`, now)
 	return named(err, "ending links of pages")
 }

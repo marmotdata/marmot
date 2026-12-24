@@ -126,6 +126,7 @@ func (digitReader) Unheld(text, _ string, results []Result) []string {
 }
 
 type world struct {
+	cat *fakeCatalog
 	*Service
 	db  *pgxpool.Pool
 	q   *fakeQueries
@@ -135,19 +136,32 @@ type world struct {
 	ben auth.Principal
 }
 
+// fakeCatalog names the columns of every statement the same.
+type fakeCatalog struct {
+	listed []string
+	err    error
+}
+
+var usual = []string{"parcels.depot", "parcels.late"}
+
+func (*fakeCatalog) Units(context.Context, string, []string, []string) []string { return nil }
+func (c *fakeCatalog) Listed(context.Context, string, []string, []string) ([]string, error) {
+	return c.listed, c.err
+}
+
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	key, err := crypto.GenerateKey()
 	require.NoError(t, err)
 	enc, err := crypto.NewEncryptor(key)
 	require.NoError(t, err)
-	w := &world{db: pgtest.TempDB(t), at: time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC), in: &inbox{}}
+	w := &world{db: pgtest.TempDB(t), at: time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC), in: &inbox{}, cat: &fakeCatalog{listed: usual}}
 	w.q = &fakeQueries{
 		rows:    map[string][][]any{byDepot: {{"Leeds", int64(40)}, {"Hull", int64(2)}}, overall: {{int64(42)}}},
 		columns: map[string][]string{byDepot: {"depot", "parcels"}, overall: {"parcels"}},
 		fail:    map[string]error{},
 	}
-	w.Service, err = New(Deps{DB: w.db, Encryptor: enc, Queries: w.q, Classifier: fixedClass(sensitivity.Clean), Reader: digitReader{}, Notifier: w.in})
+	w.Service, err = New(Deps{DB: w.db, Encryptor: enc, Queries: w.q, Classifier: fixedClass(sensitivity.Clean), Reader: digitReader{}, Notifier: w.in, Catalog: w.cat})
 	require.NoError(t, err)
 	w.now = func() time.Time { return w.at }
 	w.deps.Person = func(_ context.Context, id string) (auth.Principal, error) {
