@@ -314,8 +314,12 @@ func judgeHosts(t *testing.T, file string, count int) (wrong, missed []string) {
 	for i, h := range hosts {
 		e := newEnv(t)
 		db := mustAddress(t, h.Marmot.DB)
-		// The hosts were written when the quick start came with a sample database of Marmot's own.
-		e.suggest = NewService(e.db, manifest, Here{Databases: []string{db.String(), "sample:5432"}, Contained: h.Marmot.Contained, Database: h.Marmot.Name})
+		own := []string{db.String()}
+		// The first three rounds were written when the quick start came with a sample database of Marmot's own.
+		if h.Marmot.Answers == "" {
+			own = append(own, "sample:5432")
+		}
+		e.suggest = NewService(e.db, manifest, Here{Databases: own, Contained: h.Marmot.Contained, Database: h.Marmot.Name})
 		e.suggest.answers = func(context.Context) (ownDatabase, error) {
 			if h.Marmot.Answers == "" {
 				return ownDatabase{}, nil
