@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -159,4 +160,41 @@ func TestAnAccountThatMayNotRefreshStillLists(t *testing.T) {
 	held, err := client.Entities(t.Context(), nil, 10)
 	require.NoError(t, err)
 	assert.Equal(t, []search.EntityRef{{Type: "asset", ID: "1"}}, held)
+}
+
+// Elasticsearch answers for a moment as if it had no index before it has loaded those it holds.
+func TestAnIndexThatAppearsWhileItIsMadeIsUsed(t *testing.T) {
+	var calls []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch len(calls) {
+		case 1:
+			w.WriteHeader(http.StatusNotFound)
+		case 2:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"type":"resource_already_exists_exception","reason":"index [catalog] already exists"},"status":400}`))
+		case 4:
+			_, _ = w.Write([]byte(`{"catalog":{"mappings":{"properties":{"entity_id":{"type":"keyword"}}}}}`))
+		default:
+			_, _ = w.Write([]byte(`{"acknowledged":true}`))
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(&config.ElasticsearchConfig{Addresses: []string{server.URL}, Index: "catalog"})
+	require.NoError(t, err)
+	require.NoError(t, client.CreateIndex(t.Context()))
+	assert.Equal(t, []string{"HEAD /catalog", "PUT /catalog", "HEAD /catalog", "GET /catalog/_mapping", "PUT /catalog/_mapping"}, calls)
+}
+
+func TestAServerThatNeverAnswersIsNotHealthy(t *testing.T) {
+	stop := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-stop }))
+	defer server.Close()
+	defer close(stop)
+	client, err := NewClient(&config.ElasticsearchConfig{Addresses: []string{server.URL}})
+	require.NoError(t, err)
+	started := time.Now()
+	assert.False(t, client.Healthy(t.Context()))
+	assert.Less(t, time.Since(started), 2*healthTimeout)
 }

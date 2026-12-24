@@ -2,8 +2,12 @@ package search
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type scanningRepo struct {
@@ -148,4 +152,24 @@ func TestReindexer_EmptyIndex(t *testing.T) {
 	if len(indexer.indexed) != 0 {
 		t.Errorf("expected 0 indexed docs, got %d", len(indexer.indexed))
 	}
+}
+
+type noIndex struct{ mockIndexer }
+
+func (noIndex) CreateIndex(context.Context) error { return errors.New("connection refused") }
+
+type failureBroadcast struct {
+	NoopReindexBroadcaster
+	failed error
+}
+
+func (b *failureBroadcast) BroadcastFailed(err error, _, _, _ int) { b.failed = err }
+
+func TestAReindexThatCannotBeginSaysSo(t *testing.T) {
+	r, told := NewReindexer(&noIndex{}, &scanningRepo{}, 10), &failureBroadcast{}
+	r.SetBroadcaster(told)
+	err := r.RunOnce(t.Context())
+	require.Error(t, err)
+	assert.Equal(t, err, told.failed, "the page that waits for it hears of it")
+	assert.False(t, r.Running())
 }

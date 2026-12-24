@@ -237,6 +237,15 @@ func (c *Client) isSelfMade(ctx context.Context) (bool, error) {
 // CreateIndex creates the search index with mappings and settings, or adds
 // the fields that an index of an earlier release lacks.
 func (c *Client) CreateIndex(ctx context.Context) error {
+	err := c.createIndex(ctx)
+	if err != nil && strings.Contains(err.Error(), "resource_already_exists_exception") {
+		// Another server made it in between, or Elasticsearch had just started and not loaded it yet
+		return c.createIndex(ctx)
+	}
+	return err
+}
+
+func (c *Client) createIndex(ctx context.Context) error {
 	existsResp, err := c.es.Indices.Exists(ctx, opensearchapi.IndicesExistsReq{
 		Indices: []string{c.index},
 	})
