@@ -9,8 +9,10 @@ REST mappings match `Authorization`, `Accept: application/vnd.github+json` and `
 | Endpoint | Fixture |
 |---|---|
 | `GET /users/e2e-org` | an Organization |
-| `GET /orgs/e2e-org/repos?type=all&per_page=100`, then the `rel="next"` Link `GET /organizations/9000001/repos?...&page=2` | catalog (public, topics, licence), legacy (archived, out of scope), secret (private, out of scope); then tools (a fork) |
-| `POST /graphql`, the plugin's repository details query for both node ids | README and CODEOWNERS blobs by alias, branches, one open pull request, two closed ones (one from a `marmot/` branch, kept; one not, dropped) and one open issue |
+| `GET /orgs/e2e-org/repos?type=all&per_page=100`, then the `rel="next"` Link `GET /organizations/9000001/repos?...&page=2` | catalog (public, topics, licence), legacy (archived, out of scope), secret (private, out of scope); then tools (a fork) and shop |
+| `POST /graphql`, the plugin's repository details query for the three node ids | README and CODEOWNERS blobs by alias, branches, one open pull request, two closed ones (one from a `marmot/` branch, kept; one not, dropped) and one open issue |
+| `GET /repos/e2e-org/{catalog,shop}/git/trees/main?recursive=1` | the file names of both; shop has a `docker-compose.yml`, and a `.env` that no mapping serves |
+| `POST /graphql` for shop's `docker-compose.yml` by its blob id | a Compose file with PostgreSQL, Redis, a service built from the repository and a planted password |
 
 GraphQL reports `hasNextPage: true` for tools' branches, so the plugin reads them through REST:
 `GET /repos/e2e-org/tools/branches?per_page=100` returns main with a `Link` `rel="next"` to

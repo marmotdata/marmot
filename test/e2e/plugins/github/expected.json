@@ -8,7 +8,8 @@
     "graphql.go fetchDetails/detailsQuery: one query for the batch of node ids with readme0..9 and codeowners0..2 blob aliases (include_codeowners set by the test), refs first:100 without dates because branches is all, open pullRequests, decided (closed and merged) and open issues; lists are taken from GraphQL when hasNextPage is false",
     "assets.go describeRepository: Repository named owner/name, MRN AssetMRN(Repository, GitHub, owner, name); metadata owner, repository, full_name, default_branch, visibility, archived, fork, url, stars, forks, open_issues, language/topics/license (spdx_id)/created_at/pushed_at when set, owners from the last catch-all CODEOWNERS rule; tags = config tags + topics; description when set",
     "children.go: Branch named owner/repo:branch with metadata repository, branch, default, commit_sha, url <html_url>/tree/<branch>; Pull Request named owner/repo#n with repository, number, title, author, draft, head_branch, base_branch, url, state (open/closed/merged), opened_by_marmot (head is a marmot/ branch in this repository), created_at, updated_at, head_repository, closed_at/merged_at, assignees, reviewers, labels; closed pull requests only when opened by Marmot (#4 is dropped); Issue named owner/repo#n with repository, number, title, author, comments, url, created_at, updated_at, assignees, labels de-duplicated; tags add labels; MRN AssetMRN(type, GitHub, owner, repo, key) with the branch name's '/' turned into '-'; CONTAINS from the repository",
-    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them",
+    "clues.go addClues with find_sources at its default: GET /repos/{owner}/{repo}/git/trees/main?recursive=1 for catalog and shop, none for tools (a fork); catalog's listing names no file that is read, so it gets no clue key; shop's docker-compose.yml is fetched by its blob id in one GraphQL query, and gives image without tag and published port per service, ordered by kind then value, nothing for app (built from the repository) and never the password; shop's .env has no mapping, so reading it would fail RequireAllMatched"
   ],
   "assets": [
     {
@@ -75,6 +76,53 @@
         "open_issues": 0,
         "created_at": "2024-05-01T10:00:00Z",
         "pushed_at": "2026-03-01T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/github@${ZONE}/e2e-org.shop",
+      "type": "Repository",
+      "name": "e2e-org/shop",
+      "providers": [
+        "GitHub"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "owner": "e2e-org",
+        "repository": "shop",
+        "full_name": "e2e-org/shop",
+        "default_branch": "main",
+        "visibility": "public",
+        "archived": false,
+        "fork": false,
+        "url": "https://github.com/e2e-org/shop",
+        "stars": 0,
+        "forks": 0,
+        "open_issues": 0,
+        "created_at": "2024-05-01T10:00:00Z",
+        "pushed_at": "2026-03-01T09:00:00Z",
+        "source_clues": [
+          {
+            "kind": "image",
+            "value": "postgres",
+            "seen_in": "docker-compose.yml",
+            "service": "db"
+          },
+          {
+            "kind": "image",
+            "value": "redis",
+            "seen_in": "docker-compose.yml",
+            "service": "cache"
+          },
+          {
+            "kind": "port",
+            "value": "5433:5432/tcp",
+            "seen_in": "docker-compose.yml",
+            "service": "db"
+          }
+        ]
       }
     },
     {
@@ -244,6 +292,25 @@
           "bug"
         ]
       }
+    },
+    {
+      "mrn": "mrn://asset/branch/github@${ZONE}/e2e-org.shop.main",
+      "type": "Branch",
+      "name": "e2e-org/shop:main",
+      "providers": [
+        "GitHub"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "repository": "e2e-org/shop",
+        "branch": "main",
+        "default": true,
+        "commit_sha": "5555555555555555555555555555555555555555",
+        "url": "https://github.com/e2e-org/shop/tree/main"
+      }
     }
   ],
   "lineage": [
@@ -281,10 +348,15 @@
       "source": "mrn://asset/repository/github@${ZONE}/e2e-org.tools",
       "target": "mrn://asset/branch/github@${ZONE}/e2e-org.tools.next",
       "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/github@${ZONE}/e2e-org.shop",
+      "target": "mrn://asset/branch/github@${ZONE}/e2e-org.shop.main",
+      "type": "CONTAINS"
     }
   ],
   "run": {
-    "assets_created": 9,
-    "lineage_created": 7
+    "assets_created": 11,
+    "lineage_created": 8
   }
 }

@@ -187,7 +187,41 @@
         "headers": {
           "Content-Type": "application/json; charset=utf-8"
         },
-        "jsonBody": []
+        "jsonBody": [
+          {
+            "id": 61203847,
+            "node_id": "R_kgDOE2Esho",
+            "name": "shop",
+            "full_name": "e2e-org/shop",
+            "private": false,
+            "owner": {
+              "login": "e2e-org",
+              "id": 9000001,
+              "node_id": "O_kgE2EOrg",
+              "type": "Organization",
+              "site_admin": false,
+              "html_url": "https://github.com/e2e-org"
+            },
+            "html_url": "https://github.com/e2e-org/shop",
+            "description": null,
+            "fork": false,
+            "url": "https://api.github.com/repos/e2e-org/shop",
+            "created_at": "2024-05-01T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z",
+            "pushed_at": "2026-03-01T09:00:00Z",
+            "stargazers_count": 0,
+            "watchers_count": 0,
+            "language": null,
+            "forks_count": 0,
+            "archived": false,
+            "disabled": false,
+            "open_issues_count": 0,
+            "license": null,
+            "topics": [],
+            "visibility": "public",
+            "default_branch": "main"
+          }
+        ]
       }
     }
   ]
