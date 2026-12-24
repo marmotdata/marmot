@@ -29,8 +29,8 @@ const (
 	maxRunTime    = 5 * time.Minute
 	// maxTableRows is the most rows a table may be catalogued with to be read.
 	maxTableRows = 5_000_000
-	// minAge is how long a measurement stands before another run replaces it, since a pipeline may run every few minutes.
-	minAge = 24 * time.Hour
+	// minAge is how long a measurement stands before another run replaces it, since a pipeline may run every few minutes. It is less than a day, so that a daily run that ends a little sooner is not passed over.
+	minAge = 20 * time.Hour
 	// maxFailures is how many tables in a row may fail before the source is left alone until its next run.
 	maxFailures = 3
 )
@@ -45,6 +45,7 @@ type Catalog interface {
 type Checker struct {
 	db      *pgxpool.Pool
 	store   store
+	reader  *Reader
 	checks  dataquery.Checks
 	catalog Catalog
 	marks   sensitivity.FieldMarks
@@ -59,7 +60,9 @@ type Checker struct {
 }
 
 func NewChecker(db *pgxpool.Pool, checks dataquery.Checks, catalog Catalog, marks sensitivity.FieldMarks, judge sensitivity.Classifier) *Checker {
-	return &Checker{db: db, store: store{db}, checks: checks, catalog: catalog, marks: marks, judge: judge, now: time.Now, wake: make(chan struct{}, 1)}
+	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, now: time.Now, wake: make(chan struct{}, 1)}
+	c.reader.now = func() time.Time { return c.now() }
+	return c
 }
 
 // IngestionFinished has the source of a run that ended well measured. It implements runs.FinishObserver.
@@ -127,8 +130,8 @@ func (c *Checker) next() string {
 func (c *Checker) Check(ctx context.Context, source string) error {
 	// Asked first and without a lock, as most sources are not switched on
 	tables, quote, err := c.checks.TablesToCheck(ctx, source)
-	if errors.Is(err, dataquery.ErrCheckOff) || err == nil && len(tables) == 0 {
-		return nil
+	if errors.Is(err, dataquery.ErrCheckOff) {
+		return c.store.forgetSource(ctx, source)
 	}
 	if err != nil {
 		return err
@@ -152,7 +155,34 @@ func (c *Checker) Check(ctx context.Context, source string) error {
 	}()
 	ctx, cancel := context.WithTimeout(ctx, maxRunTime)
 	defer cancel()
+	if err := c.tidy(ctx, source); err != nil {
+		return err
+	}
 	return c.checkAll(ctx, &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}, tables)
+}
+
+// tidy deletes what may no longer be told, also of tables nobody opens.
+func (c *Checker) tidy(ctx context.Context, source string) error {
+	if err := c.store.expire(ctx, c.now().Add(-maxAge)); err != nil {
+		return err
+	}
+	ids, err := c.store.measured(ctx, source)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		a, err := c.catalog.Get(ctx, id)
+		if errors.Is(err, asset.ErrAssetNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("reading a measured table: %w", err)
+		}
+		if _, err := c.reader.Of(ctx, a); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataquery.CheckTable) error {
@@ -164,6 +194,12 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 	if err != nil {
 		return err
 	}
+	partitions, err := c.store.partitions(ctx, ids)
+	if err != nil {
+		return err
+	}
+	// The one looked at longest ago goes first and among those never looked at the most queried, so that each has its turn and none that fails is in the way of the rest
+	slices.SortStableFunc(tables, func(a, b dataquery.CheckTable) int { return looks[a.AssetID].at.Compare(looks[b.AssetID].at) })
 	// failed are the tables whose statements the source refused, which says nothing of them until it answers for another
 	var failed []looked
 	done := 0
@@ -171,7 +207,7 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		if done == maxTablesARun || len(failed) == maxFailures || ctx.Err() != nil {
 			break
 		}
-		if t.RowCount != nil && *t.RowCount > maxTableRows {
+		if partitions[t.AssetID] || t.RowCount != nil && *t.RowCount > maxTableRows {
 			continue
 		}
 		before, seen := looks[t.AssetID]
@@ -182,13 +218,16 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		if err != nil {
 			return err
 		}
-		if l.untouched {
-			if l.stop {
-				return nil
-			}
+		if l.stop && l.untouched {
+			return nil
+		}
+		if l.untouched && !l.later {
 			continue
 		}
 		done++
+		if l.later {
+			continue
+		}
 		// What was measured is kept also when the time of the run is over
 		if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
 			return fmt.Errorf("keeping what was measured of a table: %w", err)
@@ -222,8 +261,10 @@ type looked struct {
 	table   string
 	facts   []fact
 	counted counted
-	// untouched means nothing was asked of the source, answered that it gave a result, refused that it reported an error and stop that it is to be left alone.
-	untouched, answered, refused, stop bool
+	// untouched means nothing was asked of the source, answered that it gave a result, refused that it reported an error, later that it has to wait for another run and stop that the source is to be left alone.
+	untouched, answered, refused, later, stop bool
+	// notRun means the last statement was not one that may be run.
+	notRun bool
 }
 
 func (l looked) fact(at time.Time) fact {
@@ -267,17 +308,21 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 		case err == nil:
 			l.answered = true
 			return res, true, nil
-		case errors.Is(err, dataquery.ErrCheckOff), errors.Is(err, dataquery.ErrCheckUnplanned), ctx.Err() != nil:
-			l.counted.Why, l.untouched, l.stop = "the source could not be asked", true, true
+		case errors.Is(err, dataquery.ErrCheckOff), ctx.Err() != nil:
+			// Nothing of this table is kept, so what was there stays and it has its turn first the next time
+			l.untouched, l.stop = true, true
+			return nil, false, nil
+		case errors.Is(err, dataquery.ErrCheckUnplanned):
+			l.counted.Why, l.stop = "the source did not answer in time", true
 		case errors.Is(err, dataquery.ErrCheckTimeout):
 			// One slow table is enough for one run
 			l.counted.Why, l.counted.Settled, l.stop = "too slow", true, true
 		case errors.Is(err, dataquery.ErrCheckRefused):
-			l.counted.Why, l.counted.Settled = "not run", true
+			l.counted.Why, l.counted.Settled, l.notRun = "not run", true, true
 		case errors.Is(err, dataquery.ErrCheckBudget):
-			// Too much for what is left is for the next run, and too much for a whole one is for none
-			whole := run.budget == dataquery.CheckBudget
-			l.counted.Why, l.counted.Settled, l.untouched, l.stop = "too large", whole, !whole, !whole
+			l.counted.Why, l.later = "too large for what was left of this run", true
+		case errors.Is(err, dataquery.ErrCheckTooLarge):
+			l.counted.Why, l.counted.Settled = "too large", true
 		case errors.Is(err, dataquery.ErrCheckFailed):
 			l.counted.Why, l.refused = "the source reported an error", true
 		default:
@@ -288,36 +333,6 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 	}
 
 	at := c.now()
-	empties := columns[:0:0]
-	for _, col := range columns {
-		if (col.Nullable == nil || *col.Nullable) && len(empties) < maxCounted {
-			empties = append(empties, col)
-		}
-	}
-	if len(empties) > 0 {
-		statement := "SELECT count(*)"
-		results := []string{"count"}
-		for _, col := range empties {
-			statement += ", count(" + run.quote(col.Name) + ")"
-			results = append(results, "count")
-		}
-		res, ok, err := ask(statement+" FROM "+t.From, results, 1)
-		if err != nil || !ok {
-			return l, err
-		}
-		facts, rows, err := countsOf(res, empties)
-		if err != nil {
-			l.counted.Why, l.counted.Settled = "the source gave no counts", true
-			return l, nil
-		}
-		for _, f := range facts {
-			f.source, f.statement, f.queryID, f.at = run.source, statement+" FROM "+t.From, &res.QueryID, at
-			l.facts = append(l.facts, f)
-		}
-		if rows == 0 || rows > maxTableRows {
-			return l, nil
-		}
-	}
 	if since := before.counted.SkipSince; same && since != nil && at.Sub(*since) < maxAge {
 		l.counted.Skip, l.counted.SkipSince = slices.Clone(before.counted.Skip), since
 	}
@@ -326,6 +341,44 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 			l.counted.SkipSince = &at
 		}
 		l.counted.Skip = append(l.counted.Skip, column)
+	}
+	empties := columns[:0:0]
+	for _, col := range columns {
+		if (col.Nullable == nil || *col.Nullable) && len(empties) < maxCounted {
+			empties = append(empties, col)
+		}
+	}
+	if len(empties) > 0 && !slices.Contains(l.counted.Skip, "") {
+		statement := "SELECT count(*)"
+		results := []string{"count"}
+		for _, col := range empties {
+			statement += ", count(" + run.quote(col.Name) + ")"
+			results = append(results, "count")
+		}
+		res, ok, err := ask(statement+" FROM "+t.From, results, 1)
+		switch {
+		case err != nil:
+			return l, err
+		case !ok && l.notRun:
+			// ClickHouse answers a count from what it keeps of a table, and its plan then names none
+			skip("")
+			l.counted.Why, l.counted.Settled, l.notRun = "", false, false
+		case !ok:
+			return l, nil
+		default:
+			facts, rows, err := countsOf(res, empties)
+			if err != nil {
+				l.counted.Why, l.counted.Settled = "the source gave no counts", true
+				return l, nil
+			}
+			for _, f := range facts {
+				f.source, f.statement, f.queryID, f.at = run.source, statement+" FROM "+t.From, &res.QueryID, at
+				l.facts = append(l.facts, f)
+			}
+			if rows == 0 || rows > maxTableRows {
+				return l, nil
+			}
+		}
 	}
 	for _, col := range categories(columns) {
 		if slices.Contains(l.counted.Skip, col.Name) {
@@ -339,13 +392,16 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 			return l, err
 		}
 		if !ok {
+			if l.stop && l.untouched {
+				return l, nil
+			}
 			// What was counted stands
-			settled, stop := l.counted.Settled, l.stop
-			l.counted, l.refused, l.untouched = counted, false, false
+			settled, end := l.counted.Settled, l.stop || l.later
+			l.counted, l.refused, l.untouched, l.later = counted, false, false, l.later && !l.answered
 			if settled {
 				skip(col.Name)
 			}
-			if stop {
+			if end {
 				break
 			}
 			continue
@@ -358,6 +414,9 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 		}
 	}
 	l.untouched = !asked
+	if !l.answered {
+		l.counted.Why = "not run"
+	}
 	return l, nil
 }
 
@@ -427,7 +486,7 @@ func valuesOf(res *dataquery.QueryResult, c asset.SchemaColumn) (fact, bool) {
 		v.Rows = n
 		groups = append(groups, v)
 	}
-	kept, others, why := keepable(c, groups)
+	kept, others, why := keepable(groups)
 	f.counted.Values, f.counted.OtherValues = kept, others
 	return f, why == ""
 }

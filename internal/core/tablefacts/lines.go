@@ -188,7 +188,7 @@ func (t Table) KeyLine() string {
 	return l
 }
 
-// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what was measured of the columns it names, then what people wrote of them. A line that does not fit is left out whole, since half a key is a wrong one.
+// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names, then what was measured of them. A line that does not fit is left out whole, since half a key is a wrong one.
 func (t Table) Lines(statement string, room int) []string {
 	words := strings.ToLower(statement)
 	var joined, named []string
@@ -209,7 +209,7 @@ func (t Table) Lines(statement string, room int) []string {
 		said = append(said, w.line())
 	}
 	var out []string
-	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, measured, said) {
+	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, measured) {
 		if n := utf8.RuneCountInString(l); n > 0 && n <= room {
 			out = append(out, l)
 			room -= n

@@ -13,7 +13,7 @@ import (
 )
 
 // maxMeasured is the characters of what was measured of one column, so that two of them find Room.
-const maxMeasured = 160
+const maxMeasured = 170
 
 // Value is one value of a column and how many rows have it.
 type Value struct {
@@ -50,6 +50,13 @@ func share(part, whole int64) string {
 	}
 }
 
+func cut(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return strings.TrimRight(string(r[:most-1]), " ") + "…"
+	}
+	return s
+}
+
 func (v Value) said() string {
 	if v.Number {
 		return v.Value
@@ -62,7 +69,7 @@ func (m Measured) Said(most int) string {
 	if m.Rows <= 0 {
 		return ""
 	}
-	day := "on " + m.CheckedAt.UTC().Format("2 January 2006")
+	day := "(counted on " + m.CheckedAt.UTC().Format("2 January 2006") + " in " + cut(line(m.Source), 40) + ")"
 	empty := ""
 	if m.Empty > 0 {
 		empty = "no value (NULL) in " + share(m.Empty, m.Rows) + " of rows"
@@ -134,6 +141,9 @@ func (t Table) measuredIn(statement string) []Measured {
 func (t Table) toldMeasured(statement, mrn string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) (Table, sensitivity.Origin) {
 	measured := t.measuredIn(statement)
 	t.Measured = nil
+	if len(measured) == 0 {
+		return t, from
+	}
 	room := Room
 	for _, l := range t.Lines(statement, Room) {
 		room -= utf8.RuneCountInString(l)

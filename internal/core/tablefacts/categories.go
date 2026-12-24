@@ -25,7 +25,7 @@ const (
 // plainName is a column a statement can name in every engine. A field nested in another, which is written with a dot, is no column of its own.
 var plainName = regexp.MustCompile(`^[\pL_][\pL\pN_ $#-]*$`)
 
-// measurable are the columns of a table that Marmot may count: those of its own whose name says which is meant and that nothing marks as sensitive.
+// measurable are the columns of a table that Marmot may count: those of its own whose name says which is meant and that could be read without anything sensitive.
 func measurable(a *asset.Asset, about *sensitivity.Asset) []asset.SchemaColumn {
 	columns := asset.Columns(a.Schema)
 	times := map[string]int{}
@@ -33,58 +33,36 @@ func measurable(a *asset.Asset, about *sensitivity.Asset) []asset.SchemaColumn {
 		times[strings.ToLower(c.Name)]++
 	}
 	return slices.DeleteFunc(columns, func(c asset.SchemaColumn) bool {
-		return times[strings.ToLower(c.Name)] > 1 || !plainName.MatchString(c.Name) || about.ColumnHeld(c.Name)
+		return times[strings.ToLower(c.Name)] > 1 || !plainName.MatchString(c.Name) || about.ReadHeld(c.Name)
 	})
 }
 
-// The words that say of a column that its values are kinds of something, and of whom, by its name alone. A column's values are read only on such a word: one that merely has few values may hold the names of the people who work somewhere.
+// kinds are the words that say of a column by its name alone that its values are kinds of something, those a filter names most first. Words for what may be called after people are left out, such as channel, source, group and class, since no pattern tells a name from a label.
+var kinds = strings.Fields(`status state stage phase type kind category priority severity currency country region method level tier plan mode outcome unit grade rating size colour color format language locale
+	st sts stat typ cat ccy curr sev prio lvl flg flag
+	estado tipo categoria divisa pais moneda prioridad statut etat categorie devise pays priorite zustand kategorie waehrung prioritaet situacao moeda prioridade`)
 
-// firmKinds are never what a person is called, so a column with one is read whatever its values look like. The first are the ones a filter names most.
-var firmKinds = strings.Fields(`status state stage phase type kind priority severity currency country region unit language locale
-	st sts stat typ ccy curr sev prio lvl flg flag
-	estado tipo divisa pais moneda prioridad statut etat devise pays priorite zustand waehrung prioritaet situacao moeda prioridade`)
+// suffixes may stand after a kind and change nothing: country_code is a country.
+var suffixes = strings.Fields(`code cd`)
 
-// looseKinds may be named after people, as a channel, a source or a class in a school is.
-var looseKinds = strings.Fields(`category class classification method channel level tier plan mode reason outcome result source origin segment grade rating size colour color format group code
-	cat chan grp cd categoria categorie kategorie klasse canal metodo motivo metode raison`)
+// ofPerson are the words that make a kind one of a person's own circumstances. The sensitivity check knows most of what holds these by other words.
+var ofPerson = strings.Fields(`hiv std pregnancy pregnant immigration immigrant visa residency residence refugee asylum ethnic race racial religious faith gender sex sexual marital family disability health medical mental care patient treatment vaccination vaccine immunization addiction smoking smoker drinking alcohol drug criminal conviction probation veteran union membership party political caste tribe body blood genetic fertility`)
 
-// people are the words that make a column about who and not what: agent_code and created_by, but not driver_status, since there the last word says what it holds.
-var people = strings.Fields(`by who agent agents rep reps salesperson salesman salesrep employee emp staff driver user usr customer cust client member patient buyer guest doctor nurse teacher tutor coach pupil student
-	seller vendor clerk author owner manager mgr boss supervisor lead leader assignee assigned operator handler reporter approver reviewer sender recipient signer courier picker packer cashier contact person people consultant officer technician engineer analyst host creator editor name initials
-	empleado cliente usuario vendedor nombre mitarbeiter kunde benutzer fahrer employe vendeur utilisateur nom funcionario`)
-
-// categoryRank is how likely a column's values are kinds that a filter names, the lowest the most, and whether they may be read at all.
-func categoryRank(c asset.SchemaColumn) (rank int, firm, ok bool) {
+// categoryRank is how likely a column's values are kinds that a filter names, the lowest the most, and whether they may be read at all. The kind must be the last word, since what comes after it says whose or what of it the column holds: a region_head is a person.
+func categoryRank(c asset.SchemaColumn) (rank int, ok bool) {
 	kind := strings.ToLower(c.Type)
-	isEnum := strings.Contains(kind, "enum")
-	if !isEnum && slices.ContainsFunc(otherTypes, func(t string) bool { return strings.Contains(kind, t) }) {
-		return 0, false, false
+	if !strings.Contains(kind, "enum") && slices.ContainsFunc(otherTypes, func(t string) bool { return strings.Contains(kind, t) }) {
+		return 0, false
 	}
 	words := sensitivity.Words(c.Name)
-	if len(words) == 0 {
-		return 0, false, false
+	for len(words) > 1 && slices.Contains(suffixes, words[len(words)-1]) {
+		words = words[:len(words)-1]
 	}
-	rank = -1
-	for _, w := range words {
-		if i := slices.Index(firmKinds, w); i >= 0 && (rank < 0 || i < rank) {
-			rank, firm = i, true
-		}
+	if len(words) == 0 || slices.ContainsFunc(words, func(w string) bool { return slices.Contains(ofPerson, w) }) {
+		return 0, false
 	}
-	if !firm {
-		for _, w := range words {
-			if i := slices.Index(looseKinds, w); i >= 0 && (rank < 0 || len(firmKinds)+i < rank) {
-				rank = len(firmKinds) + i
-			}
-		}
-	}
-	if rank < 0 && isEnum {
-		// The values are written in the table's definition
-		rank = len(firmKinds) + len(looseKinds)
-	}
-	last := slices.Contains(firmKinds, words[len(words)-1])
-	// status_name and type_name say what something is called and not who
-	of := slices.ContainsFunc(words, func(w string) bool { return slices.Contains(people, w) && !(w == "name" && firm) })
-	return rank, firm, rank >= 0 && (last || !of)
+	rank = slices.Index(kinds, words[len(words)-1])
+	return rank, rank >= 0
 }
 
 // otherTypes are parts of the names of types that hold no kinds. Everything else may, since a database's own enums are called whatever someone called them.
@@ -98,7 +76,7 @@ func categories(columns []asset.SchemaColumn) []asset.SchemaColumn {
 	ranks := map[string]int{}
 	var out []asset.SchemaColumn
 	for _, c := range columns {
-		if rank, _, ok := categoryRank(c); ok {
+		if rank, ok := categoryRank(c); ok {
 			ranks[c.Name] = rank
 			out = append(out, c)
 		}
@@ -111,31 +89,21 @@ func categories(columns []asset.SchemaColumn) []asset.SchemaColumn {
 var (
 	plainValue = regexp.MustCompile(`^[\pL\pN][\pL\pN\pM _./&+:#%()-]*$`)
 	longNumber = regexp.MustCompile(`[0-9]{7}`)
-	// calledLike is how a person's name is written: two or three words with a capital each, or initials between them.
-	calledLike = regexp.MustCompile(`^\p{Lu}[\p{Ll}'-]+(?: \p{Lu}\.?)?(?: \p{Lu}[\p{Ll}'-]+){1,2}$`)
 )
 
 // keepable sorts what a column holds into what may be kept and how many values may not, or says why it is no category.
-func keepable(c asset.SchemaColumn, groups []Value) (kept []Value, others int, why string) {
-	_, firm, _ := categoryRank(c)
+func keepable(groups []Value) (kept []Value, others int, why string) {
 	if len(groups) > maxKinds {
 		return nil, 0, "holds many values"
 	}
-	named := 0
 	for _, v := range groups {
 		if utf8.RuneCountInString(v.Value) > maxValue {
 			return nil, 0, "holds long values"
 		}
-		if !v.Number && calledLike.MatchString(v.Value) {
-			named++
-		}
-	}
-	if !firm && named > 0 && 2*named >= len(groups) {
-		return nil, 0, "may hold names"
 	}
 	for _, v := range groups {
-		tidy := v.Value == "" || plainValue.MatchString(v.Value) && line(v.Value) == v.Value && !longNumber.MatchString(v.Value)
-		if v.Rows < minShared || !tidy || !firm && calledLike.MatchString(v.Value) {
+		tidy := v.Value == "" || (v.Number || plainValue.MatchString(v.Value) && line(v.Value) == v.Value) && !longNumber.MatchString(v.Value)
+		if v.Rows < minShared || !tidy {
 			others++
 			continue
 		}

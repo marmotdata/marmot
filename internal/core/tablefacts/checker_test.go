@@ -159,8 +159,8 @@ func TestAPipelineRunMeasuresATable(t *testing.T) {
 
 	got := b.facts(orders)
 	assert.Equal(t, []Value{{Value: "paid", Rows: 70}, {Value: "open", Rows: 20}}, got["status"].Values)
-	assert.Equal(t, `had "paid" (70%), "open" (20%), 1 more value, no value (NULL) in 7% of rows on 20 December 2026`, got["status"].Said(maxMeasured))
-	assert.Equal(t, `had no value (NULL) in 35% of rows on 20 December 2026`, got["shipped_at"].Said(maxMeasured))
+	assert.Equal(t, `had "paid" (70%), "open" (20%), 1 more value, no value (NULL) in 7% of rows (counted on 20 December 2026 in shop)`, got["status"].Said(maxMeasured))
+	assert.Equal(t, `had no value (NULL) in 35% of rows (counted on 20 December 2026 in shop)`, got["shipped_at"].Said(maxMeasured))
 	assert.Empty(t, got["note"].Said(maxMeasured), "nothing is empty, so nothing is said")
 	assert.NotContains(t, got, "customer_email")
 	assert.NotContains(t, got, "id", "it cannot be empty")
@@ -182,6 +182,28 @@ func TestAPipelineRunMeasuresATable(t *testing.T) {
 	b.now = b.now.Add(maxAge + time.Hour)
 	assert.Empty(t, b.facts(orders))
 	assert.Zero(t, b.stored(orders))
+}
+
+func TestSwitchingItOffForgetsWhatWasMeasured(t *testing.T) {
+	b := newBench(t)
+	a := b.table("orders", "status text")
+	b.exec(`INSERT INTO shop.orders SELECT 'paid' FROM generate_series(1, 20)`)
+	b.check()
+	require.NotZero(t, b.stored(a))
+	b.source.off = true
+	b.check()
+	assert.Zero(t, b.stored(a))
+}
+
+func TestAPartitionIsNotMeasured(t *testing.T) {
+	b := newBench(t)
+	whole, part := b.table("events", "status text"), b.table("events_1", "status text")
+	b.exec(`UPDATE assets SET metadata = '{"partition_key": "RANGE (day)"}' WHERE id = $1`, whole.ID)
+	b.exec(`INSERT INTO lineage_events (event_id, event_type, event_time, event_data) VALUES ('00000000-0000-0000-0000-000000000001', 'COMPLETE', now(), '{}')`)
+	b.exec(`INSERT INTO lineage_edges (source_mrn, target_mrn, event_id, type) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', 'CONTAINS')`, *whole.MRN, *part.MRN)
+	b.check()
+	assert.NotContains(t, strings.Join(b.source.asked, "\n"), "events_1")
+	assert.NotEmpty(t, b.source.asked)
 }
 
 func TestNothingIsAskedWhereItIsSwitchedOff(t *testing.T) {
@@ -238,12 +260,10 @@ func TestNamesAndLongListsAreNoCategories(t *testing.T) {
 	b.exec(`INSERT INTO shop.tickets SELECT CASE n % 3 WHEN 0 THEN 'Ada Lovelace' WHEN 1 THEN 'Grace Hopper' ELSE 'web' END, 'Alan Turing', 'region ' || (n % 60), 'a sentence that somebody wrote and that goes on for long', n % 2, CASE n % 4 WHEN 0 THEN 'Ada Lovelace' WHEN 1 THEN 'web' WHEN 2 THEN 'email' ELSE 'phone' END FROM generate_series(1, 6000) n`)
 	b.check()
 	got := b.facts(a)
-	for _, column := range []string{"channel", "assigned_agent", "region", "type"} {
+	for _, column := range []string{"channel", "assigned_agent", "region", "type", "source"} {
 		assert.Empty(t, got[column].Values, column)
 	}
-	assert.Equal(t, `had 0 (50%), 1 (50%) on 20 December 2026`, got["priority"].Said(maxMeasured))
-	assert.Len(t, got["source"].Values, 3)
-	assert.Equal(t, 1, got["source"].OtherValues, "one that reads like a name is counted and not kept")
+	assert.Equal(t, `had 0 (50%), 1 (50%) (counted on 20 December 2026 in shop)`, got["priority"].Said(maxMeasured))
 	for _, s := range b.source.asked {
 		assert.False(t, strings.Contains(s, "GROUP BY") && strings.Contains(s, "agent"), s)
 	}
@@ -251,10 +271,10 @@ func TestNamesAndLongListsAreNoCategories(t *testing.T) {
 	// Columns that are none are not listed again the next day
 	b.now = b.now.Add(minAge)
 	b.check()
-	assert.Len(t, b.source.asked, 3)
+	assert.Len(t, b.source.asked, 2)
 	b.now = b.now.Add(maxAge)
 	b.check()
-	assert.Len(t, b.source.asked, 6)
+	assert.Len(t, b.source.asked, 4)
 }
 
 func TestASourceThatIsSlowOrBreaks(t *testing.T) {
@@ -390,7 +410,7 @@ func TestMeasuredValuesBesideAResult(t *testing.T) {
 	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "shop", Statement: statement, Columns: []string{"status"}, MRNs: []string{*a.MRN}}
 
 	told, with := facts.Told(statement, *a.MRN, from, judge)
-	assert.Equal(t, []string{`status had "paid" (100%) on 20 December 2026.`}, told.Lines(statement, Room))
+	assert.Equal(t, []string{`status had "paid" (100%) (counted on 20 December 2026 in shop).`}, told.Lines(statement, Room))
 	assert.Len(t, with.Beside, 1, "the values are judged with the result from now on")
 
 	told, with = facts.Told("SELECT id FROM orders", *a.MRN, from, judge)

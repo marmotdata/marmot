@@ -41,8 +41,8 @@ func TestWhatWasCountedIsOnTheCardAndBesideAResult(t *testing.T) {
 	tc.queryService = answered{read: []dataquery.AssetContext{{MRN: *a.MRN, Name: "order_lines", Type: "Table"}}}
 
 	card := must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1}))
-	assert.Contains(t, card, "had no value (NULL) in 40% of rows on ")
+	assert.Contains(t, card, "had no value (NULL) in 40% of rows (counted on ")
 	res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "shop", Statement: "SELECT avg(qty) FROM order_lines"})
 	require.NoError(t, err)
-	assert.Contains(t, resultString(res), "qty had no value (NULL) in 40% of rows on ")
+	assert.Contains(t, resultString(res), "qty had no value (NULL) in 40% of rows (counted on ")
 }

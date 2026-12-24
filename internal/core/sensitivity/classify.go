@@ -366,6 +366,12 @@ func (a Asset) ColumnHeld(name string) bool {
 	return slices.ContainsFunc(a.Columns, held) || slices.ContainsFunc(a.Marked, held)
 }
 
+// ReadHeld reports whether a plain read of one column would not be clean: what holds the column, and a table that is about people by its name.
+func (a Asset) ReadHeld(column string) bool {
+	names := tableNames(a)
+	return a.ColumnHeld(column) || len(names) == 0 || sensitiveRead(a, "SELECT "+column+" FROM "+names[0], []string{column}) != ""
+}
+
 // within reports whether two columns are one, or one is nested in the other, whatever their case.
 func within(a, b string) bool {
 	if len(a) > len(b) {

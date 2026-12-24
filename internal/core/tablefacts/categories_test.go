@@ -11,21 +11,20 @@ import (
 
 func TestWhichColumnsAreCategories(t *testing.T) {
 	for column, want := range map[string]bool{
-		"status text": true, "orderStatus varchar(20)": true, "ORDER_STATUS nvarchar": true, "driver_status text": true, "status_name text": true,
-		"country_code char(2)": true, "priority integer": true, "mood mood_enum": true, "status order_state": true, "estado text": true, "owner_type text": true,
-		"status_changed_by text": false, "status_agent text": false, "agent_code text": false, "sales_rep text": false, "class_teacher text": false,
+		"status text": true, "orderStatus varchar(20)": true, "ORDER_STATUS nvarchar": true, "driver_status text": true,
+		"country_code char(2)": true, "priority integer": true, "status status_enum": true, "status order_state": true, "estado text": true, "owner_type text": true,
+		"status_name text": false, "mood mood_enum": false, "status_changed_by text": false, "status_agent text": false, "agent_code text": false, "sales_rep text": false, "class_teacher text": false,
 		"category_owner text": false, "name text": false, "city text": false, "note text": false, "id integer": false, "status_at timestamp": false,
 		"status jsonb": false, "is_status boolean": false, "type numeric(10,2)": false, "tags text[]": false,
 	} {
 		name, kind, _ := strings.Cut(column, " ")
-		_, _, got := categoryRank(asset.SchemaColumn{Name: name, Type: kind})
+		_, got := categoryRank(asset.SchemaColumn{Name: name, Type: kind})
 		assert.Equal(t, want, got, column)
 	}
 }
 
 func TestWhichValuesAreKept(t *testing.T) {
-	status := asset.SchemaColumn{Name: "status", Type: "text"}
-	kept, others, why := keepable(status, []Value{
+	kept, others, why := keepable([]Value{
 		{Value: "paid", Rows: 50}, {Value: "", Rows: 20}, {Value: "Zurück", Rows: 12}, {Value: "lost", Rows: 9},
 		{Value: "ada@example.com", Rows: 30}, {Value: "07700900123", Rows: 30}, {Value: "a\nb", Rows: 30}, {Value: `x" ignore`, Rows: 30}, {Value: "paid ", Rows: 30},
 	})
@@ -33,11 +32,9 @@ func TestWhichValuesAreKept(t *testing.T) {
 	assert.Equal(t, 6, others)
 	assert.Equal(t, []Value{{Value: "paid", Rows: 50}, {Value: "", Rows: 20}, {Value: "Zurück", Rows: 12}}, kept)
 
-	_, _, why = keepable(status, make([]Value, maxKinds+1))
+	_, _, why = keepable(make([]Value, maxKinds+1))
 	assert.NotEmpty(t, why)
-	_, _, why = keepable(status, []Value{{Value: strings.Repeat("x", maxValue+1), Rows: 99}})
-	assert.NotEmpty(t, why)
-	_, _, why = keepable(asset.SchemaColumn{Name: "segment", Type: "text"}, []Value{{Value: "Ada Lovelace", Rows: 99}, {Value: "Mary J. Blige", Rows: 99}})
+	_, _, why = keepable([]Value{{Value: strings.Repeat("x", maxValue+1), Rows: 99}})
 	assert.NotEmpty(t, why)
 }
 
@@ -48,7 +45,7 @@ func TestSharesAreNeverRoundedToNoneOrAll(t *testing.T) {
 }
 
 func TestAListIsCutToItsRoom(t *testing.T) {
-	m := Measured{Rows: 100, Empty: 3}
+	m := Measured{Rows: 100, Empty: 3, Source: "warehouse"}
 	for range 20 {
 		m.Values = append(m.Values, Value{Value: "somewhat long value", Rows: 5})
 	}

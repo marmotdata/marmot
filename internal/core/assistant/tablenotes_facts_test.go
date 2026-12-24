@@ -176,7 +176,7 @@ func TestWhatWasCountedIsReadFromTheAsset(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"name":"orders","schema":{"columns":"[{\"column_name\":\"status\"}]"},"column_facts":[{"column":"status","rows":100,"empty":0,"values":[{"value":"paid","rows":90}],"other_values":2,"checked_at":"2026-12-20T09:00:00Z","source":"shop","statement":"x"}]}`), &a); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.facts(false).Lines("select 1 from orders where status = 'Paid'", tablefacts.Room); len(got) != 1 || got[0] != `status had "paid" (90%), 2 more values on 20 December 2026.` {
+	if got := a.facts(false).Lines("select 1 from orders where status = 'Paid'", tablefacts.Room); len(got) != 1 || got[0] != `status had "paid" (90%), 2 more values (counted on 20 December 2026 in shop).` {
 		t.Errorf("facts = %q", got)
 	}
 }

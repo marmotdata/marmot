@@ -122,6 +122,49 @@ func (s store) save(ctx context.Context, source, assetID string, all bool, facts
 	})
 }
 
+// expire deletes what is too old to be told, whichever table it is of.
+func (s store) expire(ctx context.Context, before time.Time) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE field_path <> '' AND measured_at < $1`, before)
+	if err != nil {
+		return fmt.Errorf("deleting old measurements: %w", err)
+	}
+	return nil
+}
+
+// forgetSource deletes all that one source was measured to hold.
+func (s store) forgetSource(ctx context.Context, source string) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1`, source); err != nil {
+		return fmt.Errorf("deleting what was measured of a source: %w", err)
+	}
+	return nil
+}
+
+// measured lists the tables that something is kept of from a source.
+func (s store) measured(ctx context.Context, source string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT asset_id FROM asset_facts WHERE source = $1 AND field_path <> ''`, source)
+	if err != nil {
+		return nil, fmt.Errorf("listing measured tables: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// partitions are those of some tables that are a partition of another, whose values are not those of the table people mean.
+func (s store) partitions(ctx context.Context, assetIDs []string) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT a.id FROM assets a WHERE a.id = ANY($1) AND EXISTS (
+			SELECT 1 FROM lineage_edges e JOIN assets p ON p.mrn = e.source_mrn
+			WHERE e.target_mrn = a.mrn AND e.type = 'CONTAINS' AND p.metadata ? 'partition_key')`, assetIDs)
+	if err != nil {
+		return nil, fmt.Errorf("reading which tables are partitions: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}
+
 func (s store) forget(ctx context.Context, assetID string, gone []fact) error {
 	for _, f := range gone {
 		if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND field_path = $2 AND kind = $3 AND source = $4 AND measured_at = $5`, assetID, f.column, f.kind, f.source, f.at); err != nil {
@@ -162,9 +205,16 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	if err != nil {
 		return nil, err
 	}
-	types := map[string]string{}
+	columns := map[string]asset.SchemaColumn{}
 	for _, c := range measurable(a, about) {
-		types[c.Name] = c.Type
+		columns[c.Name] = c
+	}
+	// Of two sources that hold the table, or of one before and after a new name, the last to be measured is right about all of it
+	newest := fact{}
+	for _, f := range facts {
+		if f.counted.Why == "" && f.at.After(newest.at) {
+			newest = f
+		}
 	}
 	var out []Measured
 	var gone []fact
@@ -172,11 +222,13 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 		if f.column == "" {
 			continue
 		}
-		if is, ok := types[f.column]; !ok || is != f.columnType || r.now().Sub(f.at) > maxAge {
+		c, ok := columns[f.column]
+		filled := c.Nullable != nil && !*c.Nullable && f.counted.Empty > 0
+		if !ok || c.Type != f.columnType || filled || r.now().Sub(f.at) > maxAge {
 			gone = append(gone, f)
 			continue
 		}
-		if f.counted.Why != "" || f.counted.Rows <= 0 {
+		if f.source != newest.source || f.counted.Why != "" || f.counted.Rows <= 0 {
 			continue
 		}
 		m := Measured{Column: f.column, Rows: f.counted.Rows, Empty: f.counted.Empty, Values: f.counted.Values, OtherValues: f.counted.OtherValues, CheckedAt: f.at, Source: f.source, Statement: f.statement}

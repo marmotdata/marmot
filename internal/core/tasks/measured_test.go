@@ -26,7 +26,7 @@ func TestWhatWasCountedInAColumnReachesAnAgent(t *testing.T) {
 	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
 	got, err := g.GetAsset(ctx, orderLinesMRN)
 	require.NoError(t, err)
-	assert.Contains(t, got.Columns[3].Held, `had "paid" (95%), no value (NULL) in 5% of rows on `)
+	assert.Contains(t, got.Columns[3].Held, `had "paid" (95%), no value (NULL) in 5% of rows (counted on `)
 
 	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "n"}}, ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}
 	data, err := g.Query(ctx, "warehouse", "SELECT count(*) AS n FROM order_lines WHERE status = 'Paid'", 10)
