@@ -4165,7 +4165,7 @@
 	"pages_link_none_body": "It may have ended. Ask whoever sent it for a new one.",
 	"pages_link_off": "Links for people outside Marmot are off.",
 	"pages_link_off_ask": "Links for people outside Marmot are off. An administrator can allow them.",
-	"pages_link_refused": "This page can't have a link for people outside Marmot.",
+	"pages_link_refused": "This page can't have a link.",
 	"pages_link_refused_read": "Its figures were read when their data was marked as sensitive. {why}. Refresh the page to check them again.",
 	"pages_link_refused_source": "One of its data sources is closed to queries, or you may no longer query it.",
 	"pages_link_refused_text": "Its text may hold sensitive data. {why}. Remove the text, or ask again and make a new page.",
