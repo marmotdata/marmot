@@ -114,9 +114,10 @@ func TestUpForgetsWhatWasTypedBeforeTheQuestion(t *testing.T) {
 	}
 
 	// Where it cannot be thrown away nobody is asked, or no answer counts.
-	for _, stty := range []string{"#!/bin/sh\nexit 1\n", "#!/bin/sh\n[ \"$1\" = -g ] && echo saved\n"} {
+	for _, stty := range []string{"false", "[ \"$1\" = -g ] && echo saved"} {
 		r := newRun(t, "FAKE_GROUP=998")
-		r.tool(t, "stty", stty)
+		// A function, as busybox takes its own stty over the one on the path.
+		r.script = "stty() { " + stty + "; }\n" + r.script
 		out, err := r.typingEarly(t, "y\n", "y\n")
 		require.NoError(t, err, out)
 		assert.Empty(t, r.saved(t))
