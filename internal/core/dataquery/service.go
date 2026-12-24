@@ -189,6 +189,8 @@ type QueryResult struct {
 type Service interface {
 	// Admits reports whether a principal may use data queries at all.
 	Admits(ctx context.Context, principal auth.Principal) bool
+	// MayRead reports whether a principal may query these resources of a source, decided as Query does: resources are the ReferencedMRNs of an earlier result, passed on as they are. It gives ErrSourceNotFound for a source that is gone.
+	MayRead(ctx context.Context, principal auth.Principal, sourceName string, resources []string) (bool, error)
 	ListSources(ctx context.Context, filter SourceFilter) ([]*Source, int, error)
 	ListSourceTables(ctx context.Context, principal auth.Principal, sourceName, search string, limit int) ([]SourceTable, error)
 	// PreviewAsset returns where and how to preview one catalogued table, or ErrSourceNotFound when no source the principal may query reaches it.
@@ -260,6 +262,25 @@ const maxVisibleSources = 1000
 
 func (s *service) Admits(ctx context.Context, principal auth.Principal) bool {
 	return s.authorizer.Admits(ctx, principal)
+}
+
+func (s *service) MayRead(ctx context.Context, principal auth.Principal, sourceName string, resources []string) (bool, error) {
+	if !s.authorizer.Admits(ctx, principal) {
+		return false, nil
+	}
+	source, err := s.sources.GetQueryableSource(ctx, sourceName)
+	if err != nil {
+		return false, err
+	}
+	if len(resources) == 0 {
+		// Nothing says what was read, so all of the source must be allowed
+		resources = []string{SourceMRN(source.Name)}
+	}
+	decision, err := s.authorizer.Authorize(ctx, principal, source, resources)
+	if err != nil {
+		return false, fmt.Errorf("checking access: %w", err)
+	}
+	return decision.Allowed, nil
 }
 
 func (s *service) ListSources(ctx context.Context, filter SourceFilter) ([]*Source, int, error) {

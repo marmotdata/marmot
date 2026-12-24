@@ -36,6 +36,25 @@ type fakeQueries struct {
 	fail    map[string]error
 	ran     []dataquery.QueryInput
 	wait    chan struct{}
+	// refused are the ids of people who may query nothing, and gone is set once the source is taken out
+	refused map[string]bool
+	gone    bool
+}
+
+func (f *fakeQueries) Admits(_ context.Context, p auth.Principal) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.refused[p.ID()]
+}
+
+func (f *fakeQueries) MayRead(ctx context.Context, p auth.Principal, source string, resources []string) (bool, error) {
+	if !f.Admits(ctx, p) {
+		return false, nil
+	}
+	if f.gone {
+		return false, dataquery.ErrSourceNotFound
+	}
+	return source == "depots" && slices.Equal(resources, []string{"mrn://asset/postgresql/table/parcels"}), nil
 }
 
 func (f *fakeQueries) Query(ctx context.Context, _ auth.Principal, in dataquery.QueryInput, client string) (*dataquery.QueryResult, error) {
@@ -160,9 +179,9 @@ func (w *world) make(t *testing.T) *Page {
 
 func (w *world) get(t *testing.T, id string) *Page {
 	t.Helper()
-	p, err := w.Get(t.Context(), w.ana.ID(), id)
+	v, err := w.Open(t.Context(), w.ana, id)
 	require.NoError(t, err)
-	return p
+	return v.Page
 }
 
 // refresh moves the clock on and refreshes.
@@ -204,9 +223,9 @@ func TestMakingAPageRunsItsQueriesAndLookingAtItRunsNone(t *testing.T) {
 func TestOneAnswerMakesOnePage(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "Late parcels", Parts: []PartEdit{at(0), at(1)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: "Late parcels", Parts: []PartEdit{at(0), at(1)}}))
 	edited := w.get(t, p.ID)
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: edited.Version, Title: "Late parcels", Parts: []PartEdit{says(0, edited.Parts[0].Text), at(1)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: edited.Version, Title: "Late parcels", Parts: []PartEdit{says(0, edited.Parts[0].Text), at(1)}}))
 	assert.Equal(t, edited.Version, w.get(t, p.ID).Version, "saving without a change is a step to undo")
 	again, err := w.Make(t.Context(), w.ana, w.draft())
 	require.NoError(t, err)
@@ -281,16 +300,16 @@ func TestWordsKeepTheirDateWhenOneOfTheirFiguresCannotBeChecked(t *testing.T) {
 func TestOnlyTheOwnerReachesAPage(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
-	ben, ctx := w.ben.ID(), t.Context()
-	_, err := w.Get(ctx, ben, p.ID)
+	ctx := t.Context()
+	_, err := w.Open(ctx, w.ben, p.ID)
 	require.ErrorIs(t, err, ErrNotFound)
-	require.ErrorIs(t, w.Edit(ctx, ben, p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0)}}), ErrNotFound)
+	require.ErrorIs(t, w.Edit(ctx, w.ben, p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0)}}), ErrNotFound)
 	require.ErrorIs(t, w.Refresh(ctx, w.ben, p.ID, 1), ErrNotFound)
-	require.ErrorIs(t, w.Undo(ctx, ben, p.ID, 1), ErrNotFound)
-	require.ErrorIs(t, w.Delete(ctx, ben, p.ID), ErrNotFound)
-	_, err = w.Get(ctx, w.ana.ID(), "not-an-id")
+	require.ErrorIs(t, w.Undo(ctx, w.ben, p.ID, 1), ErrNotFound)
+	require.ErrorIs(t, w.Delete(ctx, w.ben.ID(), p.ID), ErrNotFound)
+	_, err = w.Open(ctx, w.ana, "not-an-id")
 	require.ErrorIs(t, err, ErrNotFound)
-	pages, err := w.List(ctx, ben)
+	pages, err := w.List(ctx, w.ben.ID())
 	require.NoError(t, err)
 	assert.Empty(t, pages)
 	// The same answer of another person is another page
@@ -304,7 +323,7 @@ func TestEditingChangesWordsAndOrderAndNoResult(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
 	note := "Ask Hull why."
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: 1, Title: " Late \u202eparcels ", Parts: []PartEdit{at(2), {Text: &note}, says(0, "Leeds has 40.")}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: 1, Title: " Late \u202eparcels ", Parts: []PartEdit{at(2), {Text: &note}, says(0, "Leeds has 40.")}}))
 	got := w.get(t, p.ID)
 	assert.Equal(t, "Late parcels", got.Title)
 	require.Len(t, got.Parts, 3)
@@ -327,40 +346,40 @@ func TestEditingChangesWordsAndOrderAndNoResult(t *testing.T) {
 		"empty words":     {Version: 2, Title: "x", Parts: []PartEdit{says(1, "  ")}},
 		"long words":      {Version: 2, Title: "x", Parts: []PartEdit{says(1, strings.Repeat("a", maxWords+1))}},
 	} {
-		require.ErrorIs(t, w.Edit(t.Context(), w.ana.ID(), p.ID, e), ErrInvalid, name)
+		require.ErrorIs(t, w.Edit(t.Context(), w.ana, p.ID, e), ErrInvalid, name)
 	}
-	require.ErrorIs(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0)}}), ErrChanged)
+	require.ErrorIs(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0)}}), ErrChanged)
 	assert.Equal(t, 2, w.q.count())
 }
 
 func TestUndoStepsBackAsFarAsResultsAreKept(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
-	require.ErrorIs(t, w.Undo(t.Context(), w.ana.ID(), p.ID, p.Version), ErrNothingToUndo)
+	require.ErrorIs(t, w.Undo(t.Context(), w.ana, p.ID, p.Version), ErrNothingToUndo)
 	for i := range 3 {
 		w.q.set(overall, []any{int64(50 + i)})
 		p = w.refresh(t, p)
 	}
 	assert.Equal(t, "52", p.Results[0].Rows[0][0])
 	require.True(t, p.CanUndo)
-	require.ErrorIs(t, w.Undo(t.Context(), w.ana.ID(), p.ID, p.Version-1), ErrChanged)
-	require.NoError(t, w.Undo(t.Context(), w.ana.ID(), p.ID, p.Version))
+	require.ErrorIs(t, w.Undo(t.Context(), w.ana, p.ID, p.Version-1), ErrChanged)
+	require.NoError(t, w.Undo(t.Context(), w.ana, p.ID, p.Version))
 	back := w.get(t, p.ID)
 	assert.Equal(t, "51", back.Results[0].Rows[0][0])
 	assert.True(t, w.at.Add(-24*time.Hour).Equal(back.TakenAt), "the page shows the date of the figures it went back to")
 	assert.False(t, back.CanUndo)
 
 	// A number is not used twice, so what another tab still shows cannot pass for the page as it is
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: back.Version, Title: "New", Parts: []PartEdit{at(0)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: back.Version, Title: "New", Parts: []PartEdit{at(0)}}))
 	assert.Greater(t, w.get(t, p.ID).Version, p.Version)
 
 	for i := range 15 {
 		cur := w.get(t, p.ID)
-		require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: cur.Version, Title: fmt.Sprint("Title ", i), Parts: []PartEdit{at(0)}}))
+		require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: cur.Version, Title: fmt.Sprint("Title ", i), Parts: []PartEdit{at(0)}}))
 	}
 	steps := 0
 	for cur := w.get(t, p.ID); cur.CanUndo; cur = w.get(t, p.ID) {
-		require.NoError(t, w.Undo(t.Context(), w.ana.ID(), p.ID, cur.Version))
+		require.NoError(t, w.Undo(t.Context(), w.ana, p.ID, cur.Version))
 		steps++
 	}
 	assert.Equal(t, keptVersions-1, steps)
@@ -370,7 +389,7 @@ func TestARefreshTellsWhichWordsStillStand(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
 	target := "Our target is 30."
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0), {Text: &target}, at(1), at(2)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0), {Text: &target}, at(1), at(2)}}))
 
 	// The same rows again: the words are as good as new
 	p = w.refresh(t, w.get(t, p.ID))
@@ -391,7 +410,7 @@ func TestARefreshTellsWhichWordsStillStand(t *testing.T) {
 	assert.Empty(t, p.Parts[1].Stale, "a figure the owner typed is not the results' to disprove")
 
 	// Words their owner changed come back, with the figure they left in still named, also after another refresh
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "Still 42."), at(2), at(3)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "Still 42."), at(2), at(3)}}))
 	p = w.get(t, p.ID)
 	assert.Equal(t, []string{"42"}, p.Parts[0].Stale)
 	assert.False(t, p.Parts[0].Hidden)
@@ -399,7 +418,7 @@ func TestARefreshTellsWhichWordsStillStand(t *testing.T) {
 	p = w.refresh(t, p)
 	assert.Equal(t, []string{"42"}, p.Parts[0].Stale)
 	assert.False(t, p.Parts[0].Hidden)
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "Now 51."), at(1), at(2)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "Now 51."), at(1), at(2)}}))
 	assert.Empty(t, w.get(t, p.ID).Parts[0].Stale)
 }
 
@@ -407,17 +426,17 @@ func TestARefreshReadsOnlyWhatThePageNeeds(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
 	// The table by depot is taken off, but the words give its 40
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0), at(1)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0), at(1)}}))
 	p = w.refresh(t, w.get(t, p.ID))
 	assert.Equal(t, 4, w.q.count())
 	assert.Empty(t, p.Parts[0].Stale)
 
 	// Without the words, only the chart is left to read, now under another number
-	require.NoError(t, w.Undo(t.Context(), w.ana.ID(), p.ID, p.Version))
+	require.NoError(t, w.Undo(t.Context(), w.ana, p.ID, p.Version))
 	p = w.get(t, p.ID)
-	require.NoError(t, w.Undo(t.Context(), w.ana.ID(), p.ID, p.Version))
+	require.NoError(t, w.Undo(t.Context(), w.ana, p.ID, p.Version))
 	p = w.get(t, p.ID)
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{at(2)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{at(2)}}))
 	p = w.refresh(t, w.get(t, p.ID))
 	assert.Equal(t, 5, w.q.count())
 	require.Len(t, p.Results, 1)
@@ -443,7 +462,7 @@ func TestOneRefreshAtATimeAndTenAnHour(t *testing.T) {
 	go func() { done <- w.Refresh(t.Context(), w.ana, p.ID, 1) }()
 	require.Eventually(t, func() bool { return w.q.count() == 3 }, 5*time.Second, 5*time.Millisecond)
 	require.ErrorIs(t, w.Refresh(t.Context(), w.ana, p.ID, 1), ErrBusy)
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: 1, Title: "Meanwhile", Parts: []PartEdit{at(0), at(1)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: 1, Title: "Meanwhile", Parts: []PartEdit{at(0), at(1)}}))
 	close(w.q.wait)
 	require.ErrorIs(t, <-done, ErrChanged, "a refresh does not write over an edit made while it ran")
 	w.q.wait = nil
@@ -470,7 +489,7 @@ func TestNothingAPageHoldsIsReadableInTheDatabase(t *testing.T) {
 	// One page's results in the place of another's do not open
 	_, err = w.db.Exec(t.Context(), `UPDATE page_takes SET results = $2 WHERE page_id = $1`, other, results)
 	require.NoError(t, err)
-	_, err = w.Get(t.Context(), w.ana.ID(), other)
+	_, err = w.Open(t.Context(), w.ana, other)
 	require.ErrorIs(t, err, ErrUnreadable)
 }
 
@@ -525,7 +544,7 @@ func TestWhatTheOwnerWroteIsNeverHidden(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
 	note := "Ring Leeds about the 42."
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: p.Title, Parts: []PartEdit{at(0), at(1), at(2), {Text: &note}}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: p.Title, Parts: []PartEdit{at(0), at(1), at(2), {Text: &note}}}))
 	w.q.set(overall, []any{int64(43)})
 	p = w.refresh(t, w.get(t, p.ID))
 	assert.True(t, p.Parts[0].Hidden)
@@ -547,6 +566,6 @@ func TestARefreshSaysWhatAFigureWas(t *testing.T) {
 
 	p = w.refresh(t, p)
 	assert.Nil(t, p.Results[0].Was, "the last refresh changed nothing")
-	require.NoError(t, w.Undo(t.Context(), w.ana.ID(), p.ID, p.Version))
+	require.NoError(t, w.Undo(t.Context(), w.ana, p.ID, p.Version))
 	assert.NotNil(t, w.get(t, p.ID).Results[0].Was, "the page is as it was after the first one")
 }

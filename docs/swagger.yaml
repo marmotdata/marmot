@@ -2534,6 +2534,14 @@ definitions:
         type: boolean
       id:
         type: string
+      mine:
+        description: Mine is whether it is their own. Only its owner changes, refreshes
+          or deletes a page.
+        type: boolean
+      owner:
+        description: Owner is the name of whoever shares it, when it is not their
+          own.
+        type: string
       parts:
         items:
           $ref: '#/definitions/DataPagePart'
@@ -2568,9 +2576,9 @@ definitions:
   DataPageError:
     properties:
       code:
-        description: Code is own_sign_in_required, no_key, not_found, unreadable,
-          invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much,
-          full, row_too_big, no_results, query_too_long, not_allowed, source_gone
+        description: Code is own_sign_in_required, no_key, not_found, no_data_access,
+          unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many,
+          too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone
           or source_failed.
         type: string
       error:
@@ -2619,7 +2627,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/AssistantQueryCard'
         description: Result is a query with every row the page holds, and how it is
-          drawn.
+          drawn. Its statement is empty for someone who may not query the data themselves.
       stale:
         description: Stale are figures in the words that the page's results no longer
           hold.
@@ -19835,7 +19843,9 @@ paths:
       tags:
       - pages
     get:
-      description: A page with the stored results it shows. No query runs.
+      description: 'A page with the stored results it shows: your own, or one shared
+        with you. Statements are left out for someone who may not query the data themselves.
+        No query runs.'
       operationId: getPage
       parameters:
       - description: Page ID
@@ -19868,7 +19878,7 @@ paths:
             $ref: '#/definitions/DataPageError'
       security:
       - BearerAuth: []
-      summary: Get one of your pages
+      summary: Get a page
       tags:
       - pages
     put:

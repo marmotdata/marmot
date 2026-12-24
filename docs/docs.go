@@ -12393,14 +12393,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page with the stored results it shows. No query runs.",
+                "description": "A page with the stored results it shows: your own, or one shared with you. Statements are left out for someone who may not query the data themselves. No query runs.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "pages"
                 ],
-                "summary": "Get one of your pages",
+                "summary": "Get a page",
                 "operationId": "getPage",
                 "parameters": [
                     {
@@ -28199,6 +28199,14 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "mine": {
+                    "description": "Mine is whether it is their own. Only its owner changes, refreshes or deletes a page.",
+                    "type": "boolean"
+                },
+                "owner": {
+                    "description": "Owner is the name of whoever shares it, when it is not their own.",
+                    "type": "string"
+                },
                 "parts": {
                     "type": "array",
                     "items": {
@@ -28248,7 +28256,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is own_sign_in_required, no_key, not_found, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
                     "type": "string"
                 },
                 "error": {
@@ -28311,7 +28319,7 @@ const docTemplate = `{
                     ]
                 },
                 "result": {
-                    "description": "Result is a query with every row the page holds, and how it is drawn.",
+                    "description": "Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/AssistantQueryCard"

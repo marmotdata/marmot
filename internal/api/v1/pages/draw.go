@@ -122,15 +122,23 @@ func draftOf(a *assistant.PageAnswer) datapage.Draft {
 	return d
 }
 
-// drawn is a page with its results beside the parts that show them.
-func drawn(p *datapage.Page) Page {
-	out := Page{ID: p.ID, Title: p.Title, Version: p.Version, TakenAt: p.TakenAt, CanUndo: p.CanUndo, Parts: make([]Part, 0, len(p.Parts))}
+// drawn is a page with its results beside the parts that show them, as whoever looks may see it.
+func drawn(p *datapage.View) Page {
+	out := Page{Mine: p.Mine, Owner: p.Owner, ID: p.ID, Title: p.Title, Version: p.Version, TakenAt: p.TakenAt, CanUndo: p.CanUndo, Parts: make([]Part, 0, len(p.Parts))}
 	for _, part := range p.Parts {
+		// That words are hidden is for the owner to put right, and nothing to anyone else
+		if part.Hidden && !p.Mine {
+			continue
+		}
 		d := Part{Kind: part.Kind, Text: part.Text, Stale: part.Stale, Hidden: part.Hidden}
 		if part.Kind == datapage.KindResult {
 			r := p.Results[part.Result]
 			d.Result, d.Units = assistant.WithUnits(cardOf(r, p.TakenAt), r.Units)
 			d.Was = r.Was
+			// What a statement filters on is data too
+			if !p.MayQuery {
+				d.Result.Statement = ""
+			}
 		} else if part.WrittenFor.Before(p.TakenAt) {
 			d.WrittenFor = &part.WrittenFor
 		}

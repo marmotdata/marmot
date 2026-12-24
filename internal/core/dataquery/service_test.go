@@ -666,3 +666,26 @@ func TestListSourcesDefaultsAndTrims(t *testing.T) {
 	assert.Equal(t, "ware", f.sources.lastSearch)
 	assert.Equal(t, 50, f.sources.lastLimit, "an oversized page falls back to the default")
 }
+
+func TestMayReadDecidesAsAQueryDoes(t *testing.T) {
+	var asked [][]string
+	svc := NewService(newMemRepo(), &fakeSources{sources: map[string]*Source{
+		"warehouse": {ID: "src-1", Name: "warehouse", PluginID: testPluginID},
+	}}, nil, &fakeRunner{}, nil, nil, Options{Authorizer: authorizerFunc(func(_ context.Context, _ auth.Principal, _ *Source, resources []string) (Decision, error) {
+		asked = append(asked, resources)
+		return Decision{Allowed: len(resources) == 1 && resources[0] == ordersMRN}, nil
+	})})
+	may, err := svc.MayRead(t.Context(), fakePrincipal{}, "warehouse", []string{ordersMRN})
+	require.NoError(t, err)
+	assert.True(t, may)
+	may, err = svc.MayRead(t.Context(), fakePrincipal{}, "warehouse", nil)
+	require.NoError(t, err)
+	assert.False(t, may)
+	assert.Equal(t, [][]string{{ordersMRN}, {SourceMRN("warehouse")}}, asked, "without resources the whole source must be allowed")
+	_, err = svc.MayRead(t.Context(), fakePrincipal{}, "gone", []string{ordersMRN})
+	require.ErrorIs(t, err, ErrSourceNotFound)
+
+	may, err = newFixture(t).svc.MayRead(t.Context(), fakePrincipal{}, "warehouse", []string{ordersMRN})
+	require.NoError(t, err)
+	assert.False(t, may, "open source asks for assets:query")
+}

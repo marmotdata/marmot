@@ -38,6 +38,14 @@ type depots struct {
 	rows [][]any
 	err  error
 	ran  []string
+	// refused are the ids of people who may query nothing
+	refused map[string]bool
+}
+
+func (d *depots) Admits(_ context.Context, p auth.Principal) bool { return !d.refused[p.ID()] }
+
+func (d *depots) MayRead(ctx context.Context, p auth.Principal, _ string, _ []string) (bool, error) {
+	return d.Admits(ctx, p), nil
 }
 
 func (d *depots) Query(_ context.Context, p auth.Principal, in dataquery.QueryInput, client string) (*dataquery.QueryResult, error) {
@@ -361,12 +369,12 @@ func TestUnitsComeFromTheCatalogue(t *testing.T) {
 	assert.Nil(t, u.Units(t.Context(), sum, []string{"revenue"}, []string{"orders", "unknown"}), "the column may be of a table the catalogue does not know")
 	assert.Nil(t, u.Units(t.Context(), sum, []string{"revenue"}, []string{"unknown"}))
 
-	p := drawn(&datapage.Page{Parts: []datapage.Part{{Kind: datapage.KindResult}}, Results: []datapage.Result{{
+	p := drawn(&datapage.View{Mine: true, MayQuery: true, Page: &datapage.Page{Parts: []datapage.Part{{Kind: datapage.KindResult}}, Results: []datapage.Result{{
 		Query: datapage.Query{Statement: sum}, Columns: []datapage.Column{{Name: "revenue"}}, Rows: [][]string{{"13611.61"}}, Units: []string{"EUR"},
-	}}})
+	}}}})
 	assert.Equal(t, "EUR", p.Parts[0].Result.Unit)
-	p = drawn(&datapage.Page{Parts: []datapage.Part{{Kind: datapage.KindResult}}, Results: []datapage.Result{{
+	p = drawn(&datapage.View{Mine: true, MayQuery: true, Page: &datapage.Page{Parts: []datapage.Part{{Kind: datapage.KindResult}}, Results: []datapage.Result{{
 		Query: datapage.Query{Statement: sum, Format: "percent"}, Columns: []datapage.Column{{Name: "revenue"}}, Rows: [][]string{{"0.12"}}, Units: []string{"EUR"},
-	}}})
+	}}}})
 	assert.Empty(t, p.Parts[0].Result.Unit)
 }

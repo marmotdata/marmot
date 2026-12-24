@@ -130,26 +130,26 @@ func TestTesterSweepsAtOnceTellEveryOwnerOnce(t *testing.T) {
 // The owner does something with the page at the very moment a sweep is archiving, warning about or deleting it.
 func TestTesterUsingAPageDuringASweepKeepsIt(t *testing.T) {
 	use := map[string]func(w *world, p *Page) error{
-		"open": func(w *world, p *Page) error { _, err := w.Get(context.Background(), w.ana.ID(), p.ID); return err },
+		"open": func(w *world, p *Page) error { _, err := w.Open(context.Background(), w.ana, p.ID); return err },
 		"edit": func(w *world, p *Page) error {
-			if err := w.Edit(context.Background(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "Mine", Parts: []PartEdit{at(1)}}); err != nil {
+			if err := w.Edit(context.Background(), w.ana, p.ID, Edit{Version: p.Version, Title: "Mine", Parts: []PartEdit{at(1)}}); err != nil {
 				return err
 			}
-			_, err := w.Get(context.Background(), w.ana.ID(), p.ID)
+			_, err := w.Open(context.Background(), w.ana, p.ID)
 			return err
 		},
 		"refresh": func(w *world, p *Page) error {
 			if err := w.Refresh(context.Background(), w.ana, p.ID, p.Version); err != nil {
 				return err
 			}
-			_, err := w.Get(context.Background(), w.ana.ID(), p.ID)
+			_, err := w.Open(context.Background(), w.ana, p.ID)
 			return err
 		},
 		"undo": func(w *world, p *Page) error {
-			if err := w.Undo(context.Background(), w.ana.ID(), p.ID, p.Version); err != nil {
+			if err := w.Undo(context.Background(), w.ana, p.ID, p.Version); err != nil {
 				return err
 			}
-			_, err := w.Get(context.Background(), w.ana.ID(), p.ID)
+			_, err := w.Open(context.Background(), w.ana, p.ID)
 			return err
 		},
 	}
@@ -159,7 +159,7 @@ func TestTesterUsingAPageDuringASweepKeepsIt(t *testing.T) {
 				w := newWorld(t)
 				in := w.posting(&post{})
 				p := w.make(t)
-				require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: 1, Title: "Two", Parts: []PartEdit{at(0), at(1)}}))
+				require.NoError(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: 1, Title: "Two", Parts: []PartEdit{at(0), at(1)}}))
 				p = w.get(t, p.ID)
 				opened := w.at
 				if days == 113 {
@@ -288,7 +288,7 @@ func TestTesterOpeningBeforeTheDayNamedKeepsThePageWestOfGreenwich(t *testing.T)
 	ny, err := time.LoadLocation("America/New_York")
 	require.NoError(t, err)
 	w.at = time.Date(2027, 4, 22, 22, 0, 0, 0, ny)
-	_, err = w.Get(t.Context(), w.ana.ID(), p.ID)
+	_, err = w.Open(t.Context(), w.ana, p.ID)
 	assert.NoError(t, err, "opened on 22 April at 22:00 in New York, a day named as before 23 April")
 }
 
@@ -307,7 +307,7 @@ func TestTesterOpeningAPageThatCannotBeReadCountsAsOpening(t *testing.T) {
 	w.seal, err = newSealer(enc)
 	require.NoError(t, err)
 	w.at = opened.Add(100 * aDay)
-	_, err = w.Get(t.Context(), w.ana.ID(), p.ID)
+	_, err = w.Open(t.Context(), w.ana, p.ID)
 	require.ErrorIs(t, err, ErrUnreadable)
 	for _, days := range []int{113, 121} {
 		w.after(t, opened, days)

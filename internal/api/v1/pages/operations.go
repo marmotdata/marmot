@@ -61,8 +61,8 @@ func (h *Handler) make(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, Made{ID: id})
 }
 
-// @Summary Get one of your pages
-// @Description A page with the stored results it shows. No query runs.
+// @Summary Get a page
+// @Description A page with the stored results it shows: your own, or one shared with you. Statements are left out for someone who may not query the data themselves. No query runs.
 // @Tags pages
 // @Produce json
 // @Security BearerAuth
@@ -84,13 +84,13 @@ func (h *Handler) show(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, err)
 		return
 	}
-	p, err := h.service.Get(r.Context(), person(r).ID(), r.PathValue("id"))
+	v, err := h.service.Open(r.Context(), person(r), r.PathValue("id"))
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	common.RespondJSON(w, http.StatusOK, drawn(p))
+	common.RespondJSON(w, http.StatusOK, drawn(v))
 }
 
 // @Summary Edit one of your pages
@@ -114,7 +114,7 @@ func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
 	if !common.DecodeStrict(w, r, maxBody, &in, false) {
 		return
 	}
-	h.show(w, r, h.service.Edit(r.Context(), person(r).ID(), r.PathValue("id"), in))
+	h.show(w, r, h.service.Edit(r.Context(), person(r), r.PathValue("id"), in))
 }
 
 // @Summary Refresh one of your pages
@@ -164,7 +164,7 @@ func (h *Handler) undo(w http.ResponseWriter, r *http.Request) {
 	if !common.DecodeStrict(w, r, maxBody, &in, false) {
 		return
 	}
-	h.show(w, r, h.service.Undo(r.Context(), person(r).ID(), r.PathValue("id"), in.Version))
+	h.show(w, r, h.service.Undo(r.Context(), person(r), r.PathValue("id"), in.Version))
 }
 
 // @Summary Delete one of your pages

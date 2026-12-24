@@ -68,7 +68,7 @@ func TestTesterWordsKeepTheirDateWhenWhatTheySpeakOfIsNotReadAgain(t *testing.T)
 	id, err := w.Make(t.Context(), w.ana, d)
 	require.NoError(t, err)
 	written := w.at
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), id, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0), at(1)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, id, Edit{Version: 1, Title: "x", Parts: []PartEdit{at(0), at(1)}}))
 
 	w.q.set(byDepot, []any{"Leeds", int64(2)}, []any{"Hull", int64(40)})
 	p := w.refresh(t, w.get(t, id))
@@ -103,7 +103,7 @@ func TestTesterAStaleFigureWrittenAnotherWayStaysHidden(t *testing.T) {
 	p := w.refresh(t, w.get(t, id))
 	require.Equal(t, []string{"1,042"}, p.Parts[0].Stale)
 
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), id, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "1042 parcels are late."), at(1)}}))
+	require.NoError(t, w.Edit(t.Context(), w.ana, id, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "1042 parcels are late."), at(1)}}))
 	assert.NotEmpty(t, w.get(t, id).Parts[0].Stale, "1042 is shown over a result of 7, dated as read with it")
 }
 
@@ -167,7 +167,7 @@ func TestTesterWordsCountTowardsWhatAPersonMayKeep(t *testing.T) {
 			text := b.String()
 			edits = append(edits, PartEdit{Text: &text})
 		}
-		if err := w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "x", Parts: edits}); err != nil {
+		if err := w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: "x", Parts: edits}); err != nil {
 			require.ErrorIs(t, err, ErrTooMuchStored)
 			break
 		}
@@ -245,7 +245,7 @@ func TestTesterNoQueryRunsForAPageThereIsNoRoomFor(t *testing.T) {
 func TestTesterAnIdInAnotherFormIsNotAnError(t *testing.T) {
 	w := newWorld(t)
 	p := w.make(t)
-	_, err := w.Get(t.Context(), w.ana.ID(), "urn:uuid:"+p.ID)
+	_, err := w.Open(t.Context(), w.ana, "urn:uuid:"+p.ID)
 	if err != nil {
 		require.ErrorIs(t, err, ErrNotFound)
 	}
@@ -260,13 +260,13 @@ func TestTesterADatabaseWriterNeitherRedatesNorHandsOverAPage(t *testing.T) {
 	p := w.make(t)
 	_, err := w.db.Exec(t.Context(), `UPDATE page_takes SET taken_at = taken_at + interval '30 days' WHERE page_id = $1`, p.ID)
 	require.NoError(t, err)
-	_, err = w.Get(t.Context(), w.ana.ID(), p.ID)
+	_, err = w.Open(t.Context(), w.ana, p.ID)
 	assert.Error(t, err, "old figures open under a new date")
 
 	_, err = w.db.Exec(t.Context(), `UPDATE page_takes SET taken_at = $2 WHERE page_id = $1`, p.ID, p.TakenAt)
 	require.NoError(t, err)
 	_, err = w.db.Exec(t.Context(), `UPDATE pages SET owner_id = $2 WHERE id = $1`, p.ID, w.ben.ID())
 	require.NoError(t, err)
-	_, err = w.Get(t.Context(), w.ben.ID(), p.ID)
+	_, err = w.Open(t.Context(), w.ben, p.ID)
 	assert.Error(t, err, "ana's page opens for ben")
 }

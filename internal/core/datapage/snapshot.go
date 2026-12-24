@@ -40,6 +40,10 @@ const (
 // Queries runs a statement as a person: planned, authorised and logged like any other query. dataquery.Service is one.
 type Queries interface {
 	Query(ctx context.Context, principal auth.Principal, input dataquery.QueryInput, client string) (*dataquery.QueryResult, error)
+	// Admits reports whether a person may query anything at all.
+	Admits(ctx context.Context, principal auth.Principal) bool
+	// MayRead reports whether a person may query these resources of a source, or gives dataquery.ErrSourceNotFound for one that is gone.
+	MayRead(ctx context.Context, principal auth.Principal, source string, resources []string) (bool, error)
 }
 
 // Result is what one of a page's queries returned, as it is kept.
@@ -91,6 +95,8 @@ type Page struct {
 	CanUndo bool
 
 	takeID string
+	// held is what Marmot found of the results when they were read
+	held sensitivity.Held
 }
 
 // Reader is what pages need of the code that reads query results for chat answers.
@@ -120,7 +126,7 @@ type Deps struct {
 	Notifier Notifier
 }
 
-// Service makes, keeps and refreshes pages. Every method is scoped to the owner.
+// Service makes, keeps and refreshes pages. Every method but those of the audience (audience.go) is scoped to the owner.
 type Service struct {
 	store     *store
 	seal      *sealer
@@ -341,7 +347,7 @@ func (s *Service) read(ctx context.Context, ownerID, id string) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Page{ID: row.id, Version: row.version, Title: row.title, TakenAt: row.take.takenAt, CanUndo: row.canUndo, takeID: row.takeID}
+	p := &Page{ID: row.id, Version: row.version, Title: row.title, TakenAt: row.take.takenAt, CanUndo: row.canUndo, takeID: row.takeID, held: sensitivity.Held{Class: sensitivity.Class(row.take.class).Known(), Why: row.take.why}}
 	if err := s.seal.open(row.take.results, takeOf(row.id, ownerID, row.take.id, row.take.takenAt), &p.Results); err != nil {
 		return nil, err
 	}
@@ -356,27 +362,14 @@ func (s *Service) read(ctx context.Context, ownerID, id string) (*Page, error) {
 	return p, nil
 }
 
-// Get returns the owner's page and notes that it was opened. No query runs.
-func (s *Service) Get(ctx context.Context, ownerID, id string) (*Page, error) {
-	p, err := s.read(ctx, ownerID, id)
-	if err != nil && !errors.Is(err, ErrUnreadable) {
-		return nil, err
-	}
-	// One that cannot be read was opened all the same, and may be readable again with the right key
-	if err := s.store.viewed(ctx, id, s.now()); err != nil {
-		log.Warn().Err(err).Str("page", id).Msg("Could not note that a page was opened")
-	}
-	return p, err
-}
-
 // List is the owner's pages, those opened last first and archived ones at the end.
 func (s *Service) List(ctx context.Context, ownerID string) ([]Summary, error) {
 	return s.store.list(ctx, ownerID)
 }
 
 // Edit changes a page's title, words and order. It can neither name a statement nor touch a result.
-func (s *Service) Edit(ctx context.Context, ownerID, id string, e Edit) error {
-	p, err := s.read(ctx, ownerID, id)
+func (s *Service) Edit(ctx context.Context, owner auth.Principal, id string, e Edit) error {
+	p, err := s.own(ctx, owner, id)
 	if err != nil {
 		return err
 	}
@@ -395,15 +388,15 @@ func (s *Service) Edit(ctx context.Context, ownerID, id string, e Edit) error {
 	if err != nil {
 		return err
 	}
-	return s.store.next(ctx, ownerID, p.ID, p.Version, *v, nil)
+	return s.store.next(ctx, owner.ID(), p.ID, p.Version, *v, nil)
 }
 
 // Undo steps back to the page as it was before its last change.
-func (s *Service) Undo(ctx context.Context, ownerID, id string, version int) error {
-	if !validID(id) {
-		return ErrNotFound
+func (s *Service) Undo(ctx context.Context, owner auth.Principal, id string, version int) error {
+	if _, err := s.own(ctx, owner, id); err != nil {
+		return err
 	}
-	return s.store.undo(ctx, ownerID, id, version)
+	return s.store.undo(ctx, owner.ID(), id, version)
 }
 
 // Delete removes the page and everything kept for it.
@@ -431,7 +424,7 @@ func (s *Service) needed(parts []Part, results []Result) ([]Part, []Result) {
 
 // Refresh runs the queries of what the page shows once more, as its owner. When one does not run, the page stays as it was.
 func (s *Service) Refresh(ctx context.Context, owner auth.Principal, id string, version int) error {
-	p, err := s.read(ctx, owner.ID(), id)
+	p, err := s.own(ctx, owner, id)
 	if err != nil {
 		return err
 	}

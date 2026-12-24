@@ -78,9 +78,13 @@ func person(r *http.Request) auth.Principal {
 	return p
 }
 
-// Page is a page as its owner sees it.
+// Page is a page as the person asking may see it.
 type Page struct {
-	ID    string `json:"id"`
+	ID string `json:"id"`
+	// Mine is whether it is their own. Only its owner changes, refreshes or deletes a page.
+	Mine bool `json:"mine"`
+	// Owner is the name of whoever shares it, when it is not their own.
+	Owner string `json:"owner,omitempty"`
 	Title string `json:"title"`
 	// Version is sent back with a change, which is refused when the page has changed since.
 	Version int `json:"version"`
@@ -102,7 +106,7 @@ type Part struct {
 	Stale []string `json:"stale,omitempty"`
 	// Hidden words are not shown on the page until they are edited, since figures they give are gone.
 	Hidden bool `json:"hidden,omitempty"`
-	// Result is a query with every row the page holds, and how it is drawn.
+	// Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.
 	Result *assistant.QueryCard `json:"result,omitempty"`
 	// Units is the unit of each of the result's columns, where the catalogue states one.
 	Units []string `json:"units,omitempty"`
@@ -138,7 +142,7 @@ type ChangeRequest struct {
 // ErrorResponse is a refusal the page acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is own_sign_in_required, no_key, not_found, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code"`
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
@@ -171,6 +175,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		respond(w, http.StatusConflict, "no_key", "Pages need an encryption key, which an administrator sets as server.encryption_key", "")
 	case is(datapage.ErrNotFound, assistant.ErrNotFound):
 		respond(w, http.StatusNotFound, "not_found", "There is no such page", "")
+	case is(datapage.ErrNoData):
+		respond(w, http.StatusForbidden, "no_data_access", "You don't have access to the data on this page", "")
 	case is(datapage.ErrUnreadable):
 		log.Error().Err(err).Str("path", r.URL.Path).Msg("A page cannot be read")
 		respond(w, http.StatusConflict, "unreadable", "This page was kept with an encryption key the server no longer has", "")

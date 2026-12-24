@@ -38,6 +38,12 @@ type testerSource struct {
 	ran     []string
 }
 
+func (s *testerSource) Admits(context.Context, auth.Principal) bool { return true }
+
+func (s *testerSource) MayRead(context.Context, auth.Principal, string, []string) (bool, error) {
+	return true, nil
+}
+
 func (s *testerSource) Query(_ context.Context, p auth.Principal, in dataquery.QueryInput, client string) (*dataquery.QueryResult, error) {
 	s.mu.Lock()
 	s.ran = append(s.ran, client+" "+p.ID()+" "+in.Statement)
