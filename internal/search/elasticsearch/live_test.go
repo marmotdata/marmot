@@ -61,7 +61,7 @@ func jsonBody(t *testing.T, v any) io.Reader {
 
 func table(name, description, docs, columns string, tags ...string) search.SearchDocument {
 	mrn := "mrn://asset/table/pg/shop.public." + name
-	return search.SearchDocument{Type: "asset", EntityID: name, Name: name, MRN: &mrn, Description: &description, Documentation: &docs, Columns: columns, Tags: tags, UpdatedAt: time.Now()}
+	return search.SearchDocument{Type: "asset", EntityID: name, Name: name, MRN: &mrn, Description: &description, Documentation: &docs, Columns: columns, Tags: tags, UpdatedAt: time.Now(), Version: time.Now().UnixMicro()}
 }
 
 func TestWhatASearchFinds(t *testing.T) {
@@ -181,4 +181,52 @@ func TestAnIndexOfAnEarlierReleaseKeepsAnswering(t *testing.T) {
 		held = append(held, page...)
 	}
 	assert.Equal(t, []search.EntityRef{{Type: "asset", ID: "fct_windmills_repairs"}, {Type: "asset", ID: "mills"}, {Type: "asset", ID: "windmills"}}, held)
+}
+
+func TestTheNewestVersionStaysWhateverArrivesLast(t *testing.T) {
+	c := liveClient(t)
+	require.NoError(t, c.CreateIndex(t.Context()))
+	read := func(version int64, description string) search.SearchDocument {
+		doc := table("orders", description, "", "")
+		doc.Version = version
+		return doc
+	}
+	require.NoError(t, c.Index(t.Context(), read(20, "falcons")))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{read(10, "herons")}), "a batch that was read before")
+	require.NoError(t, c.Delete(t.Context(), "asset", "orders", 10))
+	c.refresh(t)
+	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "falcons"}))
+	require.NoError(t, c.Delete(t.Context(), "asset", "orders", 30))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{read(20, "falcons")}), "a batch that was read before the deletion")
+	c.refresh(t)
+	assert.Empty(t, found(t, c, search.Filter{Query: "falcons"}))
+	require.NoError(t, c.Index(t.Context(), read(40, "falcons")))
+	c.refresh(t)
+	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "falcons"}))
+}
+
+func TestAnIndexDeletedWhileMarmotRunsIsMadeAgain(t *testing.T) {
+	c := liveClient(t)
+	require.NoError(t, c.CreateIndex(t.Context()))
+	require.NoError(t, c.MarkCurrent(t.Context()))
+	_, err := c.es.Indices.Delete(t.Context(), opensearchapi.IndicesDeleteReq{Indices: []string{c.index}})
+	require.NoError(t, err)
+	current, err := c.Current(t.Context())
+	require.NoError(t, err)
+	assert.False(t, current, "it is gone")
+
+	doc := table("orders", "", "", "")
+	doc.URLPath = "/discover/table/pg/orders"
+	require.NoError(t, c.Index(t.Context(), doc), "a save makes Elasticsearch create one of its own")
+	current, err = c.Current(t.Context())
+	require.NoError(t, err)
+	assert.False(t, current)
+	require.NoError(t, c.CreateIndex(t.Context()))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{doc}))
+	_, err = c.es.Index(t.Context(), opensearchapi.IndexReq{Index: c.index, DocumentID: "note", Body: jsonBody(t, map[string]any{"note": "not Marmot's"})})
+	require.NoError(t, err)
+	held, err := c.Entities(t.Context(), nil, 20000)
+	require.NoError(t, err)
+	assert.Equal(t, []search.EntityRef{{Type: "asset", ID: "orders"}}, held)
+	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "order"}))
 }

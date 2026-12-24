@@ -87,7 +87,7 @@ search:
     replicas: 1
 ```
 
-They only apply when Marmot creates the index. To change them later, delete the index and let Marmot recreate it, or use the Elasticsearch split and shrink APIs.
+They only apply when Marmot creates the index. To change them later, delete the index, which Marmot makes and fills again within a few minutes, or use the Elasticsearch split and shrink APIs.
 
 ## Index existing data
 

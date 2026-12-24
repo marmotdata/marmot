@@ -21,7 +21,7 @@ type mockIndexer struct {
 
 func (m *mockIndexer) Index(ctx context.Context, doc SearchDocument) error       { return nil }
 func (m *mockIndexer) BulkIndex(ctx context.Context, docs []SearchDocument) error { return nil }
-func (m *mockIndexer) Delete(ctx context.Context, entityType, entityID string) error {
+func (m *mockIndexer) Delete(ctx context.Context, entityType, entityID string, version int64) error {
 	return nil
 }
 func (m *mockIndexer) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error) {
@@ -274,6 +274,8 @@ func TestExternalIndexGetsColumnsAndResultsNameThem(t *testing.T) {
 	require.Len(t, scanned, 2)
 	one, err := repo.GetSearchDocument(t.Context(), "asset", "a1")
 	require.NoError(t, err)
+	assert.Greater(t, one.Version, scanned[0].Version, "a later read is a later version")
+	one.Version = scanned[0].Version
 	assert.Equal(t, scanned[0], *one)
 	assert.Equal(t, []string{"iban", "shipTo", "iban", "ship", "To"}, strings.Fields(one.Columns))
 	require.NotNil(t, one.Documentation)

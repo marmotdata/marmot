@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -33,6 +34,17 @@ func failure(status int, err error) error {
 	return fmt.Errorf("%w: %w", search.ErrIndexUnavailable, err)
 }
 
+// statusOf is the status of an answer, 0 without one.
+func statusOf(answer opensearchapi.Inspect) int {
+	if answer.Response == nil {
+		return 0
+	}
+	return answer.Response.StatusCode
+}
+
+// newestWins has the index keep the document of the latest version, whatever the order they arrive in. A write that comes too late is answered with a conflict, which is no failure.
+const newestWins = "external_gte"
+
 // Index indexes a single document.
 func (c *Client) Index(ctx context.Context, doc search.SearchDocument) error {
 	body, err := json.Marshal(documentToMap(doc))
@@ -40,15 +52,20 @@ func (c *Client) Index(ctx context.Context, doc search.SearchDocument) error {
 		return fmt.Errorf("marshaling document %s:%s: %w", doc.Type, doc.EntityID, err)
 	}
 
+	version := int(doc.Version)
 	resp, err := c.es.Index(ctx, opensearchapi.IndexReq{
 		Index:      c.index,
 		DocumentID: docID(doc.Type, doc.EntityID),
 		Body:       bytes.NewReader(body),
+		Params:     opensearchapi.IndexParams{Version: &version, VersionType: newestWins},
 	})
 	if err != nil {
 		status := 0
-		if resp != nil && resp.Inspect().Response != nil {
-			status = resp.Inspect().Response.StatusCode
+		if resp != nil {
+			status = statusOf(resp.Inspect())
+		}
+		if status == http.StatusConflict {
+			return nil
 		}
 		return fmt.Errorf("indexing document %s:%s: %w", doc.Type, doc.EntityID, failure(status, err))
 	}
@@ -56,7 +73,7 @@ func (c *Client) Index(ctx context.Context, doc search.SearchDocument) error {
 	return nil
 }
 
-// BulkIndex indexes multiple documents using the bulk API.
+// BulkIndex indexes multiple documents using the bulk API, in smaller parts when they are too large for one request.
 func (c *Client) BulkIndex(ctx context.Context, docs []search.SearchDocument) error {
 	if len(docs) == 0 {
 		return nil
@@ -66,7 +83,7 @@ func (c *Client) BulkIndex(ctx context.Context, docs []search.SearchDocument) er
 	for _, doc := range docs {
 		id := docID(doc.Type, doc.EntityID)
 		meta, err := json.Marshal(map[string]any{
-			"index": map[string]any{"_id": id},
+			"index": map[string]any{"_id": id, "version": doc.Version, "version_type": newestWins},
 		})
 		if err != nil {
 			return fmt.Errorf("marshaling bulk meta for %s: %w", id, err)
@@ -86,7 +103,15 @@ func (c *Client) BulkIndex(ctx context.Context, docs []search.SearchDocument) er
 		Body:  &buf,
 	})
 	if err != nil {
-		return fmt.Errorf("bulk indexing: %w", failure(0, err))
+		status := 0
+		if res != nil {
+			status = statusOf(res.Inspect())
+		}
+		if status == http.StatusRequestEntityTooLarge && len(docs) > 1 {
+			half := len(docs) / 2
+			return errors.Join(c.BulkIndex(ctx, docs[:half]), c.BulkIndex(ctx, docs[half:]))
+		}
+		return fmt.Errorf("bulk indexing: %w", failure(status, err))
 	}
 
 	if res.Errors {
@@ -94,31 +119,40 @@ func (c *Client) BulkIndex(ctx context.Context, docs []search.SearchDocument) er
 		worst := http.StatusBadRequest
 		for _, item := range res.Items {
 			for _, op := range item {
-				if op.Error != nil {
-					failed = append(failed, fmt.Sprintf("%s: %s", op.ID, op.Error.Reason))
-					if !isRefusal(op.Status) {
-						worst = op.Status
-					}
+				if op.Error == nil || op.Status == http.StatusConflict {
+					continue
+				}
+				failed = append(failed, fmt.Sprintf("%s: %s", op.ID, op.Error.Reason))
+				if !isRefusal(op.Status) {
+					worst = op.Status
 				}
 			}
 		}
-		return failure(worst, fmt.Errorf("bulk indexing completed with errors: %s", strings.Join(failed, "; ")))
+		if len(failed) > 0 {
+			return failure(worst, fmt.Errorf("bulk indexing completed with errors: %s", strings.Join(failed, "; ")))
+		}
 	}
 
 	return nil
 }
 
-// Delete removes a document from the index. A 404 is treated as success.
-func (c *Client) Delete(ctx context.Context, entityType, entityID string) error {
+// Delete removes a document from the index, unless it has a later version. One that is not there is a success.
+func (c *Client) Delete(ctx context.Context, entityType, entityID string, version int64) error {
+	at := int(version)
 	resp, err := c.es.Document.Delete(ctx, opensearchapi.DocumentDeleteReq{
 		Index:      c.index,
 		DocumentID: docID(entityType, entityID),
+		Params:     opensearchapi.DocumentDeleteParams{Version: &at, VersionType: newestWins},
 	})
 	if err != nil {
-		if resp != nil && resp.Inspect().Response != nil && resp.Inspect().Response.StatusCode == http.StatusNotFound {
+		status := 0
+		if resp != nil {
+			status = statusOf(resp.Inspect())
+		}
+		if status == http.StatusNotFound || status == http.StatusConflict {
 			return nil
 		}
-		return fmt.Errorf("deleting document %s:%s: %w", entityType, entityID, failure(0, err))
+		return fmt.Errorf("deleting document %s:%s: %w", entityType, entityID, failure(status, err))
 	}
 
 	return nil
@@ -176,6 +210,30 @@ func (c *Client) addWordFields(ctx context.Context) {
 	}
 }
 
+// isSelfMade reports whether Elasticsearch made the index by itself from the first of Marmot's documents, as it does when somebody deletes the index while Marmot runs. The fields that Marmot filters and sorts by are then text, which no index of Marmot's has.
+func (c *Client) isSelfMade(ctx context.Context) (bool, error) {
+	res, err := c.es.Indices.Mapping.Get(ctx, &opensearchapi.MappingGetReq{Indices: []string{c.index}})
+	if err != nil {
+		return false, fmt.Errorf("reading the mapping of the search index: %w", err)
+	}
+	for _, index := range res.GetIndices() {
+		var mapping struct {
+			Properties map[string]struct {
+				Type string `json:"type"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(index.Mappings, &mapping); err != nil {
+			return false, fmt.Errorf("reading the mapping of the search index: %w", err)
+		}
+		for _, field := range []string{"type", "entity_id", "url_path", "exact_name"} {
+			if mapping.Properties[field].Type != "text" {
+				return false, nil
+			}
+		}
+	}
+	return len(res.GetIndices()) > 0, nil
+}
+
 // CreateIndex creates the search index with mappings and settings, or adds
 // the fields that an index of an earlier release lacks.
 func (c *Client) CreateIndex(ctx context.Context) error {
@@ -183,10 +241,19 @@ func (c *Client) CreateIndex(ctx context.Context) error {
 		Indices: []string{c.index},
 	})
 	if existsResp != nil && existsResp.StatusCode == http.StatusOK {
-		c.addWordFields(ctx)
-		return nil
-	}
-	if err != nil && (existsResp == nil || existsResp.StatusCode != http.StatusNotFound) {
+		selfMade, err := c.isSelfMade(ctx)
+		if err != nil {
+			return err
+		}
+		if !selfMade {
+			c.addWordFields(ctx)
+			return nil
+		}
+		log.Warn().Str("index", c.index).Msg("The search index was deleted and Elasticsearch made one of its own, which cannot be searched - making it again")
+		if _, err := c.es.Indices.Delete(ctx, opensearchapi.IndicesDeleteReq{Indices: []string{c.index}}); err != nil {
+			return fmt.Errorf("deleting the index that Elasticsearch made: %w", err)
+		}
+	} else if err != nil && (existsResp == nil || existsResp.StatusCode != http.StatusNotFound) {
 		return fmt.Errorf("checking index existence: %w", err)
 	}
 
@@ -209,10 +276,20 @@ func (c *Client) CreateIndex(ctx context.Context) error {
 	return nil
 }
 
+// maxListed is how many entries are listed at once, well below what an index allows.
+const maxListed = 1000
+
 // Entities lists what the index holds in order, after the given entry or from the start.
 func (c *Client) Entities(ctx context.Context, after *search.EntityRef, limit int) ([]search.EntityRef, error) {
+	if after == nil {
+		// A search only sees what was written before the last refresh
+		if _, err := c.es.Indices.Refresh(ctx, &opensearchapi.IndicesRefreshReq{Index: []string{c.index}}); err != nil {
+			return nil, fmt.Errorf("refreshing the search index: %w", err)
+		}
+	}
 	query := map[string]any{
-		"size":    limit,
+		"size":    min(limit, maxListed),
+		"query":   map[string]any{"bool": map[string]any{"filter": []any{map[string]any{"exists": map[string]any{"field": "type"}}, map[string]any{"exists": map[string]any{"field": "entity_id"}}}}},
 		"_source": []string{"type", "entity_id"},
 		"sort":    []any{map[string]any{"type": "asc"}, map[string]any{"entity_id": "asc"}},
 	}
@@ -242,6 +319,9 @@ const indexVersion = 1
 func (c *Client) Current(ctx context.Context) (bool, error) {
 	res, err := c.es.Indices.Mapping.Get(ctx, &opensearchapi.MappingGetReq{Indices: []string{c.index}})
 	if err != nil {
+		if res != nil && statusOf(res.Inspect()) == http.StatusNotFound {
+			return false, nil
+		}
 		return false, fmt.Errorf("reading the version of the search index: %w", err)
 	}
 	for _, index := range res.GetIndices() {

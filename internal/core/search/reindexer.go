@@ -173,12 +173,16 @@ func (r *Reindexer) removeLeftovers(ctx context.Context) (int, error) {
 		if err != nil || len(held) == 0 {
 			return removed, err
 		}
+		version, err := r.repo.Version(ctx)
+		if err != nil {
+			return removed, err
+		}
 		gone, err := r.repo.WithoutDocument(ctx, held)
 		if err != nil {
 			return removed, err
 		}
 		for _, ref := range gone {
-			if err := r.indexer.Delete(ctx, ref.Type, ref.ID); err != nil {
+			if err := r.indexer.Delete(ctx, ref.Type, ref.ID, version); err != nil {
 				return removed, err
 			}
 			removed++

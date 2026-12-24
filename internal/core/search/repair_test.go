@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,17 +15,18 @@ import (
 // heldIndexer is an index that can be out of reach and that remembers what it holds.
 type heldIndexer struct {
 	trackingIndexer
-	held    []EntityRef
-	down    bool
-	current bool
-	bulks   int
-	onBulk  func()
+	held     []EntityRef
+	down     bool
+	current  bool
+	readOnly bool
+	bulks    int
+	onBulk   func()
 }
 
 func (h *heldIndexer) Healthy(context.Context) bool          { return !h.down }
 func (h *heldIndexer) Current(context.Context) (bool, error) { return h.current, nil }
 func (h *heldIndexer) MarkCurrent(context.Context) error {
-	h.current = true
+	h.current = !h.readOnly
 	return nil
 }
 
@@ -52,7 +54,7 @@ func (h *heldIndexer) Entities(_ context.Context, after *EntityRef, limit int) (
 	return slices.Clone(h.held[from:min(from+limit, len(h.held))]), nil
 }
 
-func (h *heldIndexer) Delete(_ context.Context, kind, id string) error {
+func (h *heldIndexer) Delete(_ context.Context, kind, id string, _ int64) error {
 	h.deleted = append(h.deleted, kind+":"+id)
 	return nil
 }
@@ -66,7 +68,12 @@ func TestAnIndexIsMendedByItselfOnce(t *testing.T) {
 	require.NoError(t, err)
 	repo := NewPostgresRepository(db, quietRecorder{})
 	index := &heldIndexer{held: []EntityRef{{"asset", "gone1"}, {"asset", "a1"}, {"asset", "gone2"}}}
-	server := func() *Repairer { return NewRepairer(index, repo, NewReindexer(index, repo, 2)) }
+	clock := time.Now()
+	server := func() *Repairer {
+		r := NewRepairer(index, repo, NewReindexer(index, repo, 2))
+		r.now = func() time.Time { return clock }
+		return r
+	}
 	one := server()
 	run := func(r *Repairer) int {
 		before := index.bulks
@@ -100,6 +107,14 @@ func TestAnIndexIsMendedByItselfOnce(t *testing.T) {
 	index.onBulk = func() { index.down = true }
 	require.ErrorIs(t, one.Run(t.Context()), ErrIndexUnavailable, "the index goes away half way")
 	index.down, index.onBulk = false, nil
+	assert.Zero(t, run(one), "one that fails waits before the next")
+	clock = clock.Add(2 * RepairInterval)
 	assert.Equal(t, 1, run(one), "and is mended when it is back")
 	assert.Zero(t, run(one))
+
+	index.current = false
+	assert.Equal(t, 1, run(one), "somebody deleted the index")
+	index.current, index.readOnly = false, true
+	assert.Equal(t, 1, run(one))
+	assert.Zero(t, run(one), "an index that keeps no mark is filled once")
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/search"
@@ -60,6 +61,10 @@ func TestAnIndexThatIsThereTakesOnTheNewFields(t *testing.T) {
 			assert.NoError(t, json.Unmarshal(body, &put))
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"catalog":{"mappings":{"properties":{"entity_id":{"type":"keyword"}}}}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"acknowledged":true}`))
 	}))
 	defer server.Close()
@@ -67,7 +72,7 @@ func TestAnIndexThatIsThereTakesOnTheNewFields(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, client.CreateIndex(t.Context()))
-	assert.Equal(t, []string{"HEAD /catalog", "PUT /catalog/_mapping"}, calls)
+	assert.Equal(t, []string{"HEAD /catalog", "GET /catalog/_mapping", "PUT /catalog/_mapping"}, calls)
 	for field := range wordMappings() {
 		assert.Contains(t, put.Properties, field)
 		assert.Contains(t, buildTypeMappings()["properties"], field, "a new index has them from the start")
@@ -99,8 +104,40 @@ func TestAFailedWriteSaysWhetherAReindexCanMendIt(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, missed, errors.Is(err, search.ErrIndexUnavailable), "item status %s: %v", code, err)
 	}
+	status, body = 409, refused
+	require.NoError(t, client.Index(t.Context(), doc), "a later version is there already")
+	require.NoError(t, client.Delete(t.Context(), "asset", "1", 1))
 	server.Close()
 	require.ErrorIs(t, client.Index(t.Context(), doc), search.ErrIndexUnavailable)
-	require.ErrorIs(t, client.Delete(t.Context(), "asset", "1"), search.ErrIndexUnavailable)
+	require.ErrorIs(t, client.Delete(t.Context(), "asset", "1", 1), search.ErrIndexUnavailable)
 	require.ErrorIs(t, client.BulkIndex(t.Context(), []search.SearchDocument{doc}), search.ErrIndexUnavailable)
+}
+
+func TestABatchThatIsTooLargeGoesInParts(t *testing.T) {
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		ids := regexp.MustCompile(`"_id":"asset:(\w+)"`).FindAllStringSubmatch(string(body), -1)
+		if len(ids) > 2 || ids[0][1] == "huge" {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			_, _ = w.Write([]byte(`{"status":413}`))
+			return
+		}
+		for _, id := range ids {
+			sent = append(sent, id[1])
+		}
+		_, _ = w.Write([]byte(`{"errors":false,"items":[]}`))
+	}))
+	defer server.Close()
+	client, err := NewClient(&config.ElasticsearchConfig{Addresses: []string{server.URL}})
+	require.NoError(t, err)
+	var docs []search.SearchDocument
+	for _, id := range []string{"a", "b", "c", "huge", "d"} {
+		docs = append(docs, search.SearchDocument{Type: "asset", EntityID: id})
+	}
+	err = client.BulkIndex(t.Context(), docs)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, search.ErrIndexUnavailable, "the one that is too large by itself is refused")
+	assert.Equal(t, []string{"a", "b", "c", "d"}, sent)
 }

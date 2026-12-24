@@ -36,6 +36,8 @@ type IndexRepository interface {
 	GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error)
 	ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error)
 	CountSearchDocuments(ctx context.Context) (int, error)
+	// Version is the version of what is read from now on; see SearchDocument.
+	Version(ctx context.Context) (int64, error)
 	// WithoutDocument returns those of the entries that have no row in search_index.
 	WithoutDocument(ctx context.Context, refs []EntityRef) ([]EntityRef, error)
 	// MarkMissed remembers that the external index missed a change. Missed returns the mark of the last one, empty when there is none, and ClearMissed forgets it unless another came since.
@@ -103,8 +105,8 @@ func (s *IndexSyncService) OnEntityDeleted(ctx context.Context, entityType, enti
 	s.syncEntity(ctx, entityType, entityID)
 }
 
-func (s *IndexSyncService) remove(ctx context.Context, entityType, entityID string) {
-	if err := s.indexer.Delete(ctx, entityType, entityID); err != nil {
+func (s *IndexSyncService) remove(ctx context.Context, entityType, entityID string, version int64) {
+	if err := s.indexer.Delete(ctx, entityType, entityID, version); err != nil {
 		log.Warn().Err(err).
 			Str("type", entityType).
 			Str("id", entityID).
@@ -148,7 +150,12 @@ func (s *IndexSyncService) inBackground(entityType, entityID string, work func(c
 // syncEntity reads the entity from search_index and pushes it to ES.
 func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID string) {
 	s.inBackground(entityType, entityID, func(ctx context.Context) {
-		doc, err := s.repo.GetSearchDocument(ctx, entityType, entityID)
+		// Before the document is read, so that one saved in between counts as newer than a deletion
+		version, err := s.repo.Version(ctx)
+		var doc *SearchDocument
+		if err == nil {
+			doc, err = s.repo.GetSearchDocument(ctx, entityType, entityID)
+		}
 		if err != nil {
 			log.Warn().Err(err).
 				Str("type", entityType).
@@ -159,7 +166,7 @@ func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID st
 		}
 		if doc == nil {
 			// Entity not in search_index (might have been deleted), remove from ES
-			s.remove(ctx, entityType, entityID)
+			s.remove(ctx, entityType, entityID, version)
 			return
 		}
 

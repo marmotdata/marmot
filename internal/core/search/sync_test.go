@@ -31,7 +31,7 @@ func (t *trackingIndexer) BulkIndex(ctx context.Context, docs []SearchDocument) 
 	return nil
 }
 
-func (t *trackingIndexer) Delete(ctx context.Context, entityType, entityID string) error {
+func (t *trackingIndexer) Delete(ctx context.Context, entityType, entityID string, version int64) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.deleted = append(t.deleted, entityType+":"+entityID)
@@ -60,6 +60,7 @@ type missedMarks struct{ made atomic.Int32 }
 func (m *missedMarks) WithoutDocument(context.Context, []EntityRef) ([]EntityRef, error) {
 	return nil, nil
 }
+func (m *missedMarks) Version(context.Context) (int64, error) { return 1, nil }
 func (m *missedMarks) MarkMissed(context.Context) error {
 	m.made.Add(1)
 	return nil
@@ -227,10 +228,10 @@ type blockedIndexer struct {
 	letGo   chan struct{}
 }
 
-func (b *blockedIndexer) Delete(ctx context.Context, entityType, entityID string) error {
+func (b *blockedIndexer) Delete(ctx context.Context, entityType, entityID string, version int64) error {
 	b.waiting <- struct{}{}
 	<-b.letGo
-	return b.trackingIndexer.Delete(ctx, entityType, entityID)
+	return b.trackingIndexer.Delete(ctx, entityType, entityID, version)
 }
 
 func TestAnIndexThatDoesNotAnswerHoldsUpNoSave(t *testing.T) {
@@ -267,7 +268,7 @@ func (l *lateIndexer) Index(ctx context.Context, doc SearchDocument) error {
 	return l.trackingIndexer.Index(ctx, doc)
 }
 
-func (l *lateIndexer) Delete(ctx context.Context, kind, id string) error {
+func (l *lateIndexer) Delete(context.Context, string, string, int64) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.indexed = nil
@@ -297,7 +298,7 @@ type failingIndexer struct {
 }
 
 func (f *failingIndexer) Index(context.Context, SearchDocument) error  { return f.err }
-func (f *failingIndexer) Delete(context.Context, string, string) error { return f.err }
+func (f *failingIndexer) Delete(context.Context, string, string, int64) error { return f.err }
 
 func TestOnlyAChangeTheIndexMissedIsRemembered(t *testing.T) {
 	for name, tc := range map[string]struct {

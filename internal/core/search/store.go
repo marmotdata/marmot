@@ -936,6 +936,9 @@ func (r *PostgresRepository) GetMetadata(ctx context.Context, resultType ResultT
 	return result, nil
 }
 
+// versionSQL is when a statement began, in microseconds. What it reads is at least as new.
+const versionSQL = `(extract(epoch FROM statement_timestamp()) * 1000000)::bigint`
+
 // searchDocumentSQL reads what an external index holds of a row of the search_index table. In a wide table asset_column_words also gives each name joined by qzq, which only Postgres needs.
 const searchDocumentSQL = `
 	SELECT si.type, si.entity_id, si.name, si.description, si.url_path,
@@ -946,7 +949,8 @@ const searchDocumentSQL = `
 	        WHERE dp.entity_type = si.type
 	          AND dp.entity_id = CASE WHEN si.type = 'asset' THEN si.mrn ELSE si.entity_id END) AS documentation,
 	       COALESCE((SELECT regexp_replace(asset_column_words(a.schema), '\S*qzq\S*', '', 'g')
-	        FROM assets a WHERE si.type = 'asset' AND a.id = si.entity_id), '') AS columns
+	        FROM assets a WHERE si.type = 'asset' AND a.id = si.entity_id), '') AS columns,
+	       ` + versionSQL + ` AS version
 	FROM search_index si`
 
 func scanSearchDocument(row pgx.Row) (*SearchDocument, error) {
@@ -955,7 +959,7 @@ func scanSearchDocument(row pgx.Row) (*SearchDocument, error) {
 		&doc.Type, &doc.EntityID, &doc.Name, &doc.Description, &doc.URLPath,
 		&doc.AssetType, &doc.PrimaryProvider, &doc.Providers, &doc.Tags,
 		&doc.MRN, &doc.CreatedBy, &doc.CreatedAt, &doc.UpdatedAt, &doc.Metadata,
-		&doc.Documentation, &doc.Columns,
+		&doc.Documentation, &doc.Columns, &doc.Version,
 	)
 	return &doc, err
 }
@@ -990,6 +994,15 @@ func (r *PostgresRepository) ScanSearchDocuments(ctx context.Context, afterType,
 		docs = append(docs, *doc)
 	}
 	return docs, rows.Err()
+}
+
+// Version is the version of what is read from now on.
+func (r *PostgresRepository) Version(ctx context.Context) (int64, error) {
+	var version int64
+	if err := r.db.QueryRow(ctx, `SELECT `+versionSQL).Scan(&version); err != nil {
+		return 0, fmt.Errorf("reading the time: %w", err)
+	}
+	return version, nil
 }
 
 // WithoutDocument returns those of the entries that have no row in the search_index table.
