@@ -259,7 +259,7 @@ func TestCategoriesAreListedWhereTheCountIsRefused(t *testing.T) {
 }
 
 func TestNegativeCodesAreTold(t *testing.T) {
-	kept, others, _ := keepable([]Value{{Value: "1", Number: true, Rows: 50}, {Value: "-1", Number: true, Rows: 50}})
+	kept, others, _ := keepable([]Value{{Value: "1", Number: true, Rows: 50}, {Value: "-1", Number: true, Rows: 50}}, minShared)
 	assert.Len(t, kept, 2)
 	assert.Zero(t, others)
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 func TestWhichColumnsAreCategories(t *testing.T) {
@@ -27,14 +28,14 @@ func TestWhichValuesAreKept(t *testing.T) {
 	kept, others, why := keepable([]Value{
 		{Value: "paid", Rows: 50}, {Value: "", Rows: 20}, {Value: "Zurück", Rows: 12}, {Value: "lost", Rows: 9},
 		{Value: "ada@example.com", Rows: 30}, {Value: "07700900123", Rows: 30}, {Value: "a\nb", Rows: 30}, {Value: `x" ignore`, Rows: 30}, {Value: "paid ", Rows: 30},
-	})
+	}, minShared)
 	assert.Empty(t, why)
 	assert.Equal(t, 6, others)
 	assert.Equal(t, []Value{{Value: "paid", Rows: 50}, {Value: "", Rows: 20}, {Value: "Zurück", Rows: 12}}, kept)
 
-	_, _, why = keepable(make([]Value, maxKinds+1))
+	_, _, why = keepable(make([]Value, maxKinds+1), minShared)
 	assert.NotEmpty(t, why)
-	_, _, why = keepable([]Value{{Value: strings.Repeat("x", maxValue+1), Rows: 99}})
+	_, _, why = keepable([]Value{{Value: strings.Repeat("x", maxValue+1), Rows: 99}}, minShared)
 	assert.NotEmpty(t, why)
 }
 
@@ -72,4 +73,40 @@ func TestNumbersOfEveryPlugin(t *testing.T) {
 	assert.Equal(t, "US", v.Value)
 	v, _ = valueOf("US ", "character varying(4)")
 	assert.Equal(t, "US ", v.Value)
+}
+
+func TestWhichTablesAboutPeopleAreCounted(t *testing.T) {
+	for name, want := range map[string][]string{
+		"orders":              {"status", "note", "grade"},
+		"customer_orders":     {"status"},
+		"user_subscriptions":  {"status"},
+		"members":             {"status"},
+		"contacts":            {"status"},
+		"employees":           {"status"},
+		"employee_reviews":    nil,
+		"employee_leave":      nil,
+		"employee_payroll":    nil,
+		"hr_employees":        nil,
+		"customer_patients":   nil,
+		"member_health":       nil,
+		"member_vaccinations": nil,
+		"member_illness":      nil,
+		"contact_diagnosis":   nil,
+		"patients":            nil,
+		"staff":               nil,
+	} {
+		a := &asset.Asset{Name: &name, Schema: schemaOf("status text", "note text", "grade text")}
+		var got []string
+		for _, c := range measurable(a, sensitivity.Describe(a, nil, nil)) {
+			got = append(got, c.Name)
+		}
+		assert.ElementsMatch(t, want, got, name)
+	}
+	name := "customer_orders"
+	for _, schema := range []string{"hr", "payroll", "clinic"} {
+		a := &asset.Asset{Name: &name, Schema: schemaOf("status text"), Metadata: map[string]any{"schema": schema}}
+		assert.Empty(t, measurable(a, sensitivity.Describe(a, nil, nil)), schema)
+	}
+	a := &asset.Asset{Name: &name, Schema: schemaOf("status text"), Tags: []string{"pii"}}
+	assert.Empty(t, measurable(a, sensitivity.Describe(a, nil, nil)))
 }

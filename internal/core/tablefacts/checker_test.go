@@ -122,7 +122,7 @@ func (b *bench) table(name string, columns ...string) *asset.Asset {
 	mrn := "mrn://asset/table/postgresql/db.shop." + name
 	a, err := b.assets.Create(context.Background(), asset.CreateInput{Name: &name, MRN: &mrn, Type: "Table", Providers: []string{"PostgreSQL"}, Schema: schemaOf(columns...), CreatedBy: "test"})
 	require.NoError(b, err)
-	b.source.tables = append(b.source.tables, dataquery.CheckTable{AssetID: a.ID, MRN: *a.MRN, From: "shop." + name})
+	b.source.tables = append(b.source.tables, dataquery.CheckTable{AssetID: a.ID, MRN: *a.MRN, From: "shop." + name, Queries: 1})
 	return a
 }
 
@@ -195,15 +195,87 @@ func TestSwitchingItOffForgetsWhatWasMeasured(t *testing.T) {
 	assert.Zero(t, b.stored(a))
 }
 
-func TestAPartitionIsNotMeasured(t *testing.T) {
-	b := newBench(t)
-	whole, part := b.table("events", "status text"), b.table("events_1", "status text")
+func (b *bench) part(whole, part *asset.Asset) {
 	b.exec(`UPDATE assets SET metadata = '{"partition_key": "RANGE (day)"}' WHERE id = $1`, whole.ID)
-	b.exec(`INSERT INTO lineage_events (event_id, event_type, event_time, event_data) VALUES ('00000000-0000-0000-0000-000000000001', 'COMPLETE', now(), '{}')`)
+	b.exec(`INSERT INTO lineage_events (event_id, event_type, event_time, event_data) VALUES ('00000000-0000-0000-0000-000000000001', 'COMPLETE', now(), '{}') ON CONFLICT DO NOTHING`)
 	b.exec(`INSERT INTO lineage_edges (source_mrn, target_mrn, event_id, type) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', 'CONTAINS')`, *whole.MRN, *part.MRN)
+}
+
+func TestWhatIsMarkedOnAPartitionHoldsItsTable(t *testing.T) {
+	b := newBench(t)
+	whole, part := b.table("events", "status text", "stage text"), b.table("events_1", "status text", "stage text")
+	b.source.tables = b.source.tables[:1]
+	b.part(whole, part)
+	b.exec(`INSERT INTO shop.events SELECT 'open', 'late' FROM generate_series(1, 60)`)
 	b.check()
-	assert.NotContains(t, strings.Join(b.source.asked, "\n"), "events_1")
-	assert.NotEmpty(t, b.source.asked)
+	assert.Len(t, b.facts(whole), 2)
+
+	b.exec(`INSERT INTO asset_field_annotations (asset_id, field_path, pii) VALUES ($1, 'stage', true)`, part.ID)
+	assert.NotContains(t, b.facts(whole), "stage")
+	assert.Contains(t, b.facts(whole), "status")
+	b.exec(`UPDATE assets SET tags = '{pii}' WHERE id = $1`, part.ID)
+	assert.Empty(t, b.facts(whole))
+}
+
+func TestOnlyTheKindsOfATableAboutCustomersAreCounted(t *testing.T) {
+	b := newBench(t)
+	orders := b.table("customer_orders", "id integer", "status text", "city text", "note text", "ship_name text", "placed_at timestamp", "grade text")
+	b.exec(`INSERT INTO shop.customer_orders SELECT n, CASE WHEN n <= 60 THEN 'paid' WHEN n <= 109 THEN 'lost' END, 'Leeds', 'call Ada', 'Ada', now(), 'a' FROM generate_series(1, 120) n`)
+	few := b.table("user_subscriptions", "plan text")
+	b.exec(`INSERT INTO shop.user_subscriptions SELECT 'pro' FROM generate_series(1, 49)`)
+	b.check()
+
+	got := b.facts(orders)
+	assert.Len(t, got, 1)
+	assert.Equal(t, []Value{{Value: "paid", Rows: 60}}, got["status"].Values)
+	assert.Equal(t, 1, got["status"].OtherValues)
+	assert.Empty(t, b.facts(few), "it has fewer rows than must share a value")
+	assert.Zero(t, b.stored(few))
+	assert.NotRegexp(t, "city|note|name|placed_at|grade|\"id\"", strings.Join(b.source.asked, "\n"))
+}
+
+func TestATableRenamedAfterCustomersKeepsOnlyWhatItMay(t *testing.T) {
+	b := newBench(t)
+	a := b.table("orders", "status text", "size text", "state text")
+	b.exec(`INSERT INTO shop.orders SELECT CASE WHEN n <= 60 THEN 'paid' ELSE 'lost' END, 'xl', 'open' FROM generate_series(1, 90) n`)
+	b.check()
+	assert.Len(t, b.facts(a)["status"].Values, 2)
+	b.exec(`UPDATE assets SET name = 'customers' WHERE id = $1`, a.ID)
+	assert.Empty(t, b.facts(a)["status"].Values)
+	assert.NotContains(t, b.facts(a), "size")
+	assert.Len(t, b.facts(a)["state"].Values, 1)
+	b.exec(`UPDATE assets SET name = 'patients' WHERE id = $1`, a.ID)
+	assert.Empty(t, b.facts(a))
+}
+
+func TestATableNobodyQueriesIsMeasuredOnceAMonthAndNeverExpires(t *testing.T) {
+	b := newBench(t)
+	quietOne, busy := b.table("suppliers", "status text"), b.table("orders", "status text")
+	for _, name := range []string{"suppliers", "orders"} {
+		b.exec("INSERT INTO shop." + name + " SELECT 'open' FROM generate_series(1, 60)")
+	}
+	b.source.tables[0].Queries = 0
+	looks := 0
+	for range 60 {
+		b.check()
+		looks += strings.Count(strings.Join(b.source.asked, "\n"), "GROUP BY") - 1
+		assert.NotEmpty(t, b.facts(quietOne))
+		assert.NotEmpty(t, b.facts(busy))
+		b.now = b.now.Add(24 * time.Hour)
+	}
+	assert.Equal(t, 3, looks)
+}
+
+func TestNoMoreThanTwoHundredTables(t *testing.T) {
+	b := newBench(t)
+	a := b.table("orders", "note text")
+	for i := range maxTables + 5 {
+		b.source.tables = append(b.source.tables, dataquery.CheckTable{AssetID: fmt.Sprint("gone", i), From: "gone"})
+	}
+	b.source.tables = append(b.source.tables[1:], b.source.tables[0])
+	b.check()
+	assert.Empty(t, b.source.asked)
+	assert.Empty(t, b.facts(a))
 }
 
 func TestNothingIsAskedWhereItIsSwitchedOff(t *testing.T) {

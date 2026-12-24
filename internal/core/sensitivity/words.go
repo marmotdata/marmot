@@ -171,6 +171,31 @@ func personTable(name string) bool {
 	return matchList(ws, personTables) != "" || len(ws) > 0 && matchList(ws[len(ws)-1:], personTablesAtEnd) != ""
 }
 
+// customerWords are the words of personTables that the main tables of a shop or a software firm have in their names, such as customer_orders and user_subscriptions.
+var customerWords = strings.Fields(`customer customers user users member members contact contacts employee employees subscriber subscribers`)
+
+// staffMatters make a table with employees in its name one about how they do and what they are given.
+var staffMatters = strings.Fields(`leave leaves absence absences sickness review reviews performance appraisal appraisals grievance grievances disciplinary discipline warning warnings termination terminations contract contracts benefit benefits pension pensions bonus bonuses compensation pay hr`)
+
+// AboutPeople reports whether the asset's name says it is a table about people, and whether that is all it says: closed is set where the name, the schema or the database also speaks of health, pay, staff matters or people of another kind.
+func (a Asset) AboutPeople() (people, closed bool) {
+	if !personTable(a.Name) {
+		return false, false
+	}
+	ws := words(a.Name)
+	rest := slices.DeleteFunc(slices.Clone(ws), func(w string) bool { return slices.Contains(customerWords, w) })
+	if personTable(strings.Join(rest, " ")) {
+		return true, true
+	}
+	employees := slices.Contains(ws, "employee") || slices.Contains(ws, "employees")
+	for _, name := range []string{strings.Join(rest, " "), a.Schema, a.Database} {
+		if sensitiveColumnName(name) || slices.Contains(words(name), "hr") || employees && slices.ContainsFunc(words(name), func(w string) bool { return slices.Contains(staffMatters, w) }) {
+			return true, true
+		}
+	}
+	return true, false
+}
+
 // Column is one column of a catalogued table.
 type Column struct {
 	// Name is the column's name, a nested field's with the names above it, such as customer.email.

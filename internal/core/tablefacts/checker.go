@@ -27,11 +27,15 @@ import (
 // Bounds on what one pipeline run makes Marmot ask of its source. Statements run one after another, each for 10 seconds at most (see dataquery.RunCheck).
 const (
 	maxTablesARun = 20
-	maxRunTime    = 5 * time.Minute
+	// maxTables is how many tables of a source are measured in all.
+	maxTables  = 200
+	maxRunTime = 5 * time.Minute
 	// maxTableRows is the most rows a table may be catalogued with to be read.
 	maxTableRows = 5_000_000
 	// minAge is how long a measurement stands before another run replaces it, since a pipeline may run every few minutes. It is less than a day, so that a daily run that ends a little sooner is not passed over.
 	minAge = 20 * time.Hour
+	// unusedAge is the same for a table nobody queries, a few days short of maxAge so that it is measured again before what is known of it expires.
+	unusedAge = maxAge - 3*24*time.Hour
 	// maxFailures is how many tables in a row may fail before the source is left alone until its next run.
 	maxFailures = 3
 )
@@ -42,7 +46,7 @@ type Catalog interface {
 	Get(ctx context.Context, id string) (*asset.Asset, error)
 }
 
-// Checker measures the tables people query after a pipeline run that ended well, for the sources where that is switched on. One source is measured at a time on each server, and never by two servers at once.
+// Checker measures the tables of a source, those people query first, after a pipeline run that ended well, for the sources where that is switched on. One source is measured at a time on each server, and never by two servers at once.
 type Checker struct {
 	db      *pgxpool.Pool
 	store   store
@@ -195,24 +199,26 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 	if err != nil {
 		return err
 	}
-	partitions, err := c.store.partitions(ctx, ids)
-	if err != nil {
-		return err
-	}
-	// The one looked at longest ago goes first and among those never looked at the most queried, so that each has its turn and none that fails is in the way of the rest
-	slices.SortStableFunc(tables, func(a, b dataquery.CheckTable) int { return looks[a.AssetID].at.Compare(looks[b.AssetID].at) })
 	// failed are the tables whose statements the source refused, which says nothing of them until it answers for another
 	var failed []looked
 	done := 0
+	// Those that cannot be measured leave their places to others
+	tables = slices.DeleteFunc(tables, func(t dataquery.CheckTable) bool {
+		return t.RowCount != nil && *t.RowCount > maxTableRows
+	})
+	tables = tables[:min(len(tables), maxTables)]
+	// The one looked at longest ago goes first and among those never looked at the most used, so that each has its turn and none that fails is in the way of the rest
+	slices.SortStableFunc(tables, func(a, b dataquery.CheckTable) int { return looks[a.AssetID].at.Compare(looks[b.AssetID].at) })
 	for _, t := range tables {
 		if done == maxTablesARun || len(failed) == maxFailures || ctx.Err() != nil {
 			break
 		}
-		if partitions[t.AssetID] || t.RowCount != nil && *t.RowCount > maxTableRows {
-			continue
-		}
 		before, seen := looks[t.AssetID]
-		if seen && c.now().Sub(before.at) < minAge {
+		again := minAge
+		if t.Queries == 0 && before.counted.Why == "" && !before.counted.Unfinished {
+			again = unusedAge
+		}
+		if seen && c.now().Sub(before.at) < again {
 			continue
 		}
 		l, err := c.look(ctx, run, t, before, seen)
@@ -290,11 +296,11 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 		l.untouched = true
 		return l, nil
 	}
-	about, err := describe(ctx, a, c.catalog, c.marks)
+	about, err := c.reader.describe(ctx, a)
 	if err != nil {
 		return l, err
 	}
-	columns := measurable(a, about)
+	columns, floor := measurable(a, about), floorOf(about)
 	l.counted.Schema = fingerprint(columns)
 	same := seen && before.counted.Schema == l.counted.Schema && c.now().Sub(before.at) < maxAge
 	if len(columns) == 0 || same && before.counted.Settled {
@@ -326,7 +332,8 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 			// One slow table is enough for one run
 			l.counted.Why, l.counted.Settled, l.stop = "too slow", true, true
 		case errors.Is(err, dataquery.ErrCheckRefused):
-			l.counted.Why, l.counted.Settled, l.notRun = "not run", true, true
+			// A partition made since the last pipeline run is not in the catalogue yet
+			l.counted.Why, l.counted.Settled, l.notRun = "not run", len(t.Partitions) == 0, true
 		case errors.Is(err, dataquery.ErrCheckBudget):
 			l.counted.Why, l.later = "too large for what was left of this run", true
 		case errors.Is(err, dataquery.ErrCheckTooLarge):
@@ -367,7 +374,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 		switch {
 		case err != nil:
 			return l, err
-		case !ok && l.notRun:
+		case !ok && l.notRun && len(t.Partitions) == 0:
 			// ClickHouse answers a count from what it keeps of a table, and its plan then names none
 			skip("")
 			l.counted.Why, l.counted.Settled, l.notRun = "", false, false
@@ -382,6 +389,9 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 			for _, f := range facts {
 				f.source, f.statement, f.queryID, f.at = run.source, statement+" FROM "+t.From, &res.QueryID, at
 				l.facts = append(l.facts, f)
+			}
+			if floor == minSharedPeople && rows < floor {
+				l.facts, rows = nil, 0
 			}
 			if rows == 0 || rows > maxTableRows {
 				return l, nil
@@ -415,11 +425,12 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t dataquery.CheckTab
 				skip("")
 			}
 			if end {
+				l.counted.Unfinished = true
 				break
 			}
 			continue
 		}
-		if f, ok := valuesOf(res, col); ok {
+		if f, ok := valuesOf(res, col, floor); ok {
 			f.source, f.statement, f.queryID, f.at = run.source, statement, &res.QueryID, at
 			l.facts = append(l.facts, f)
 		} else {
@@ -473,7 +484,7 @@ func countsOf(res *dataquery.QueryResult, columns []asset.SchemaColumn) ([]fact,
 }
 
 // valuesOf reads what a category column holds, or reports false when it is none.
-func valuesOf(res *dataquery.QueryResult, c asset.SchemaColumn) (fact, bool) {
+func valuesOf(res *dataquery.QueryResult, c asset.SchemaColumn, floor int64) (fact, bool) {
 	f := fact{column: c.Name, kind: kindValues, columnType: c.Type}
 	if res.Truncated {
 		return f, false
@@ -499,7 +510,10 @@ func valuesOf(res *dataquery.QueryResult, c asset.SchemaColumn) (fact, bool) {
 		v.Rows = n
 		groups = append(groups, v)
 	}
-	kept, others, why := keepable(groups)
+	kept, others, why := keepable(groups, floor)
+	if floor == minSharedPeople && f.counted.Rows < floor {
+		return f, false
+	}
 	f.counted.Values, f.counted.OtherValues = kept, others
 	return f, why == ""
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
-	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
@@ -46,6 +46,8 @@ type counted struct {
 	// Settled is set when trying again before the table changes would only fail again, and Schema is the table's columns when it was looked at.
 	Settled bool   `json:"settled,omitempty"`
 	Schema  string `json:"schema,omitempty"`
+	// Unfinished is set when the run ended before every category was listed.
+	Unfinished bool `json:"unfinished,omitempty"`
 	// Skip are the columns whose values are not asked for again before the table changes, since they are no category or could not be listed.
 	Skip []string `json:"skip,omitempty"`
 	// SkipSince is when the first of them was left out. After maxAge all are asked for again.
@@ -148,23 +150,6 @@ func (s store) measured(ctx context.Context, source string) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// partitions are those of some tables that are a partition of another, whose values are not those of the table people mean.
-func (s store) partitions(ctx context.Context, assetIDs []string) (map[string]bool, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT a.id FROM assets a WHERE a.id = ANY($1) AND EXISTS (
-			SELECT 1 FROM lineage_edges e JOIN assets p ON p.mrn = e.source_mrn
-			WHERE e.target_mrn = a.mrn AND e.type = 'CONTAINS' AND p.metadata ? 'partition_key')`, assetIDs)
-	if err != nil {
-		return nil, fmt.Errorf("reading which tables are partitions: %w", err)
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	out := map[string]bool{}
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out, err
-}
-
 func (s store) forget(ctx context.Context, assetID string, gone []fact) error {
 	for _, f := range gone {
 		if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND field_path = $2 AND kind = $3 AND source = $4 AND measured_at = $5`, assetID, f.column, f.kind, f.source, f.at); err != nil {
@@ -201,7 +186,7 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	if err != nil || len(facts) == 0 {
 		return nil, err
 	}
-	about, err := describe(ctx, a, r.terms, r.marks)
+	about, err := r.describe(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +194,7 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	for _, c := range measurable(a, about) {
 		columns[c.Name] = c
 	}
+	floor := floorOf(about)
 	// Of two sources that hold the table, or of one before and after a new name, the last to be measured is right about all of it
 	newest := fact{}
 	for _, f := range facts {
@@ -224,7 +210,9 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 		}
 		c, ok := columns[f.column]
 		filled := c.Nullable != nil && !*c.Nullable && f.counted.Empty > 0
-		if !ok || c.Type != f.columnType || filled || r.now().Sub(f.at) > maxAge {
+		// A table may be called after customers only since it was measured
+		few := floor == minSharedPeople && (f.counted.Rows < floor || slices.ContainsFunc(f.counted.Values, func(v Value) bool { return v.Rows < floor }))
+		if !ok || c.Type != f.columnType || filled || few || r.now().Sub(f.at) > maxAge {
 			gone = append(gone, f)
 			continue
 		}
@@ -250,14 +238,38 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	return out, nil
 }
 
-func describe(ctx context.Context, a *asset.Asset, terms Terms, marks sensitivity.FieldMarks) (*sensitivity.Asset, error) {
-	t, err := terms.GetTerms(ctx, a.ID)
+// describe is what the catalogue says of a table that bears on how sensitive it is. What is marked on a partition counts for the table it is of, whose rows it holds.
+func (r *Reader) describe(ctx context.Context, a *asset.Asset) (*sensitivity.Asset, error) {
+	terms, err := r.terms.GetTerms(ctx, a.ID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
 	}
-	var m []assetdetail.FieldAnnotation
-	if m, err = marks.ListFieldAnnotations(ctx, a.ID); err != nil {
+	marks, err := r.marks.ListFieldAnnotations(ctx, a.ID)
+	if err != nil {
 		return nil, fmt.Errorf("reading what is marked on the asset's columns: %w", err)
 	}
-	return sensitivity.Describe(a, t, m), nil
+	about := sensitivity.Describe(a, terms, marks)
+	if a.Metadata["partition_key"] == nil {
+		return about, nil
+	}
+	parts, err := dataquery.PartitionsOf(ctx, r.store.db, []string{a.ID})
+	if err != nil {
+		return nil, err
+	}
+	about.Tags = slices.Clone(about.Tags)
+	for _, p := range parts[a.ID] {
+		about.Tags = append(about.Tags, p.Tags...)
+		if !p.Marked {
+			continue
+		}
+		if terms, err = r.terms.GetTerms(ctx, p.AssetID); err != nil {
+			return nil, fmt.Errorf("reading a partition's glossary terms: %w", err)
+		}
+		if marks, err = r.marks.ListFieldAnnotations(ctx, p.AssetID); err != nil {
+			return nil, fmt.Errorf("reading what is marked on a partition's columns: %w", err)
+		}
+		part := sensitivity.Describe(&asset.Asset{}, terms, marks)
+		about.Terms, about.Marked = append(about.Terms, part.Terms...), append(about.Marked, part.Marked...)
+	}
+	return about, nil
 }
