@@ -315,3 +315,37 @@ func TestPagesOfACommonWordAreCutFromTheSameRows(t *testing.T) {
 		assert.Equal(t, large, walk(in, 50), "%+v", in)
 	}
 }
+
+// The table a person means by a word may be named in the other number. A table named by the very word still goes first.
+func TestSingularAndPluralAreOneName(t *testing.T) {
+	db := pgtest.TempDB(t)
+	for i, name := range []string{"stg_order", "order_item", "orders", "category", "category_map", "boxes", "box_size", "cities", "city", "city_map", "news", "new_customers", "po", "raw_pos"} {
+		addAsset(t, db, fmt.Sprint(i), name, "", columnsOf("id"))
+	}
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	for query, want := range map[string][]string{
+		"order":      {"orders"},
+		"ORDER":      {"orders"},
+		"categories": {"category"},
+		"box":        {"boxes"},
+		"city":       {"city", "cities"},
+		"cities":     {"cities", "city"},
+		"news":       {"news"},
+		"pos":        {"raw_pos"},
+	} {
+		got := namesOf(t, svc, Filter{Query: query})
+		require.GreaterOrEqual(t, len(got), len(want), query)
+		assert.Equal(t, want, got[:len(want)], query)
+	}
+	assert.Subset(t, namesOf(t, svc, Filter{Query: "order"}), []string{"stg_order", "order_item"})
+}
+
+// Serial is not the singular of series, so it does not show why the table was found.
+func TestAColumnIsNamedWhenOnlyAnotherWordIsShown(t *testing.T) {
+	db := pgtest.TempDB(t)
+	addAsset(t, db, "1", "engines", "Serial numbers.", columnsOf("series"))
+	resp, err := NewService(NewPostgresRepository(db, quietRecorder{})).Search(context.Background(), Filter{Query: "series"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"engines"}, names(resp.Results))
+	assert.Equal(t, "series", resp.Results[0].MatchedColumn)
+}

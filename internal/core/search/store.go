@@ -293,6 +293,25 @@ func (r *PostgresRepository) canUseIndexedSort(parsedQuery *query.Query, filter 
 // nearName is how much like the word a name must be to go before every match in the text. Below it a name shares only part of the word, as pages does with wages.
 const nearName = 0.75
 
+// otherNumbers guesses the plural and the singular of a word by how English spells them. A guess that is no word does no harm, as it is only compared with whole names, but two letters left of a word such as gps are more often another name than its singular.
+func otherNumbers(word string) []string {
+	w := strings.ToLower(word)
+	forms := []string{w + "s", w + "es"}
+	if one, ok := strings.CutSuffix(w, "y"); ok {
+		forms = append(forms, one+"ies")
+	}
+	if one, ok := strings.CutSuffix(w, "s"); ok {
+		forms = append(forms, one)
+	}
+	if one, ok := strings.CutSuffix(w, "es"); ok {
+		forms = append(forms, one)
+	}
+	if one, ok := strings.CutSuffix(w, "ies"); ok {
+		forms = append(forms, one+"y")
+	}
+	return slices.DeleteFunc(forms, func(form string) bool { return len(form) < 3 })
+}
+
 // textArm is one way a row can match a search's text.
 type textArm struct {
 	from, where string
@@ -313,9 +332,11 @@ func textArms(searchQuery string) ([]textArm, []any) {
 		nameRank = "CASE WHEN lower(name) = $1 THEN 1000.0 ELSE 500.0 END"
 		tsquery, params = "websearch_to_tsquery('english', $2)", []any{strings.ToLower(searchQuery), searchQuery}
 	case queryTypeFuzzy:
-		name = "name %> $1"
-		tsquery, params = "to_tsquery('english', $2)", []any{searchQuery, prefixQuery(searchQuery)}
+		name = "(name %> $1 OR lower(name) = ANY($3))"
+		tsquery, params = "to_tsquery('english', $2)", []any{searchQuery, prefixQuery(searchQuery), otherNumbers(searchQuery)}
+		// The word itself ranks 101 and its plural just after it, before the names that only hold it
 		nameRank = fmt.Sprintf(`CASE
+			WHEN lower(name) = ANY($3) THEN 100.999
 			WHEN %[1]s >= %[2]g THEN %[1]s * 100 + similarity(name, $1)
 			WHEN search_text @@ %[3]s THEN 1 + ts_rank_cd(search_text, %[3]s, 32)
 			ELSE COALESCE((SELECT ts_rank_cd(words, %[3]s, 32) FROM search_words WHERE of_type = type AND of_id = entity_id AND words @@ %[3]s), %[1]s / 1000) END`, likeness, nearName, tsquery)

@@ -23,14 +23,10 @@ func spelled(s string) string {
 	return "_" + strings.Trim(notWord.ReplaceAllString(strings.ToLower(camelBreak.ReplaceAllString(s, "${1}_${2}")), "_"), "_") + "_"
 }
 
-// has reports whether a word, or the word without the s of its plural, begins a word in text.
+// has reports whether a word begins a word in text, or is one of its words in the plural or the singular.
 func has(text, word string) bool {
-	word = strings.TrimSuffix(word, "_")
-	if strings.Contains(text, word) {
-		return true
-	}
-	one := strings.TrimSuffix(word, "s")
-	return len(one) > 3 && strings.Contains(text, one)
+	word = strings.Trim(word, "_")
+	return strings.Contains(text, "_"+word) || slices.ContainsFunc(otherNumbers(word), func(form string) bool { return strings.Contains(text, "_"+form+"_") })
 }
 
 // maxColumnsTried bounds how many columns of one asset are compared with a word.

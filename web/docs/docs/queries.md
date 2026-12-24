@@ -11,7 +11,7 @@ Free text finds most things on **Discover**. The query language narrows a search
 
 ## What free text matches
 
-One word is compared with names first, where a small misspelling still matches. Then come descriptions, types and providers, and last tags, documentation pages and the names of columns. A result found by a column says which one. Several words find what holds all of them.
+One word is compared with names first, where a small misspelling still matches and `order` puts a table named `orders` first. Then come descriptions, types and providers, and last tags, documentation pages and the names of columns. A result found by a column says which one. Several words find what holds all of them.
 
 The last word matches from its first letters, so results appear as you type. A word of one or two letters matches the start of a name or a whole word elsewhere.
 
