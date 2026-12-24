@@ -49,6 +49,12 @@ func toSet(names ...string) map[string]bool {
 	return set
 }
 
+// needBracket are the built-ins that are called only with the bracket right after their name. With a blank between them a stored function of that name is. Measured on MySQL 8.4 for every name in safeFunctions.
+var needBracket = toSet(
+	"adddate", "bit_and", "bit_or", "bit_xor", "cast", "count", "curdate", "curtime", "date_add", "date_sub", "extract", "group_concat", "json_arrayagg", "json_objectagg", "max", "mid", "min", "now",
+	"position", "std", "stddev", "stddev_pop", "stddev_samp", "subdate", "substr", "substring", "sum", "sysdate", "trim", "var_pop", "var_samp", "variance",
+)
+
 // beforeBrackets are reserved words that an opening bracket can follow without a call. MySQL lets no function have such a name outside quotes.
 var beforeBrackets = toSet(
 	"select", "all", "distinct", "from", "join", "straight_join", "partition", "match", "where", "having", "by", "on", "using", "as", "over", "values", "in", "and", "or", "xor", "not", "exists",
@@ -72,6 +78,10 @@ func opaqueCalls(statement string) []string {
 		if !words[i].sign("(") || after.is("as") || after.sign(")") || name.is("any", "some") && words.at(i+1).is("select", "with", "values", "table") {
 			continue
 		}
+		if words.startsEarlier(i) {
+			calls = append(calls, "<unreadable name>")
+			continue
+		}
 		if name.kind != kindWord && name.kind != kindName && (name.kind != kindText || name.text == "") {
 			continue
 		}
@@ -82,13 +92,19 @@ func opaqueCalls(statement string) []string {
 		if words.at(i - 2).sign(".") {
 			schema = words.at(i-3).text + "."
 		}
-		// A built-in is called by its plain name with the bracket right after it. In quotes, with a blank or in a schema the name can be that of a stored function
-		safe := schema == "" && name.kind == kindWord && name.exact && (safeFunctions[name.text] && name.to == words[i].from || beforeBrackets[name.text])
+		// A built-in is called by its plain name. In quotes or in a schema the name can be that of a stored function
+		safe := schema == "" && name.kind == kindWord && name.exact && (safeFunctions[name.text] && (name.to == words[i].from || !needBracket[name.text]) || beforeBrackets[name.text])
 		if called := schema + name.text; !safe && !slices.Contains(calls, called) {
 			calls = append(calls, called)
 		}
 	}
 	return calls
+}
+
+// startsEarlier reports whether the name before the bracket at i can begin further left, with a number or a dollar sign, which makes it another name, such as 7month or $abs.
+func (words sqlWords) startsEarlier(i int) bool {
+	name, before := words.at(i-1), words.at(i-2)
+	return name.kind == kindNumber || name.sign("$") || name.glued || before.sign("$") && before.to == name.from
 }
 
 // namesQuery reports whether the brackets that open at i are the columns of a query that WITH names.
