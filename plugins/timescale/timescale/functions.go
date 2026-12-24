@@ -94,11 +94,23 @@ func isSafeFunction(name string) bool {
 	return safeFunctions[strings.ToLower(name)]
 }
 
-// stripLiterals removes the contents of single-quoted string literals, which may contain anything including text that looks like a call, and reports false if a literal is not terminated. E'...' literals honour backslash escapes.
+var quotedPart = regexp.MustCompile(`^"(?:[^"]|"")*"`)
+
+// stripLiterals removes the contents of single-quoted string literals, which may contain anything including text that looks like a call, and reports false if a literal or a quoted name is not terminated. E'...' literals honour backslash escapes.
 func stripLiterals(expr string) (string, bool) {
 	var b strings.Builder
 	for i := 0; i < len(expr); i++ {
 		c := expr[i]
+		if c == '"' {
+			// A quoted name may hold anything too, and a quote in it begins no literal
+			name := quotedPart.FindString(expr[i:])
+			if name == "" {
+				return "", false
+			}
+			b.WriteString(name)
+			i += len(name) - 1
+			continue
+		}
 		if c != '\'' {
 			b.WriteByte(c)
 			continue

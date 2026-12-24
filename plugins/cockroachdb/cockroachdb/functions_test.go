@@ -21,6 +21,11 @@ func TestOpaqueCalls(t *testing.T) {
 		`name NOT IN ('crdb_internal', 'information_schema')`: nil,
 		`'order_count(x)'::string`:                            nil,
 		`'unterminated`:                                       {"<unreadable expression>"},
+		`count("it's")`:                                       nil,
+		`(("it's" || "a ""quoted"" one") || lower("two'"))`:   nil,
+		`"it's", read_payroll(id), "it's"`:                    {"read_payroll"},
+		`"it's"(id)`:                                          {`"it's"`},
+		`count("unterminated)`:                                {"<unreadable expression>"},
 	} {
 		assert.Equal(t, want, opaqueCalls(expr), expr)
 	}

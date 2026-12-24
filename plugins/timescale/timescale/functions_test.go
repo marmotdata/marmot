@@ -17,13 +17,18 @@ func TestOpaqueCalls(t *testing.T) {
 		`COALESCE(o.total, '0'::numeric)`:                                    nil,
 		`count(*)`:                                                           nil,
 		// TimescaleDB hyperfunctions compute from the rows already scanned.
-		`time_bucket('1 day', o.time)`:      nil,
-		`first(o.value, o.time)`:            nil,
-		`'x'::character varying(10)`:        nil,
-		`(o.id = ANY ('{1,2}'::integer[]))`: nil,
-		`'query_to_xml(''x'')'::text`:       nil,
-		`E'it\'s query_to_xml(x)'::text`:    nil,
-		`'unterminated`:                     {"<unreadable expression>"},
+		`time_bucket('1 day', o.time)`:                      nil,
+		`first(o.value, o.time)`:                            nil,
+		`'x'::character varying(10)`:                        nil,
+		`(o.id = ANY ('{1,2}'::integer[]))`:                 nil,
+		`'query_to_xml(''x'')'::text`:                       nil,
+		`E'it\'s query_to_xml(x)'::text`:                    nil,
+		`'unterminated`:                                     {"<unreadable expression>"},
+		`count("it's")`:                                     nil,
+		`(("it's" || "a ""quoted"" one") || lower("two'"))`: nil,
+		`"it's", read_payroll(id), "it's"`:                  {"read_payroll"},
+		`"it's"(id)`:                                        {`"it's"`},
+		`count("unterminated)`:                              {"<unreadable expression>"},
 	} {
 		assert.Equal(t, want, opaqueCalls(expr), expr)
 	}
