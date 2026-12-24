@@ -189,6 +189,7 @@ func TestCatalogNamesOnlyWhatThereIs(t *testing.T) {
 	}
 	for _, x := range c.Terms {
 		terms = append(terms, x.Name)
+		require.Contains(t, teams, x.Owner)
 	}
 	has := func(names, among []string) {
 		t.Helper()

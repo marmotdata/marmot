@@ -2,9 +2,9 @@ teams:
   - {name: Box Office, description: Sells the tickets and gives money back when something goes wrong.}
   - {name: Film Programming, description: 'Chooses which films are shown, where and at what time.'}
 terms:
-  - {name: Ticket sold, definition: A ticket that was paid for and not refunded. One booking can hold several tickets.}
-  - {name: Screening, definition: One showing of one film on one screen. A film shown three times in a day has three screenings.}
-  - {name: Takings, definition: 'What people paid for tickets, in pounds, without the bookings that were refunded.'}
+  - {name: Ticket sold, owner: Box Office, definition: A ticket that was paid for and not refunded. One booking can hold several tickets.}
+  - {name: Screening, owner: Film Programming, definition: One showing of one film on one screen. A film shown three times in a day has three screenings.}
+  - {name: Takings, owner: Box Office, definition: 'What people paid for tickets, in pounds, without the bookings that were refunded.'}
 tables:
   - name: bookings
     owners: [Box Office]

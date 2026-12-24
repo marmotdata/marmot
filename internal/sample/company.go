@@ -40,6 +40,7 @@ type catalog struct {
 	Terms []struct {
 		Name       string `yaml:"name"`
 		Definition string `yaml:"definition"`
+		Owner      string `yaml:"owner"`
 	} `yaml:"terms"`
 	Tables []struct {
 		Name    string   `yaml:"name"`

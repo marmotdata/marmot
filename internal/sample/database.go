@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,6 +48,10 @@ func (s Server) database() string {
 }
 
 func (s Server) reader() string { return s.database() + "_reader" }
+
+func (s Server) address() string {
+	return strings.ToLower(net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
+}
 
 func (s Server) connect(ctx context.Context, database string) (*pgx.Conn, error) {
 	u := url.URL{Scheme: "postgres", User: url.UserPassword(s.User, s.Password), Host: net.JoinHostPort(s.Host, strconv.Itoa(s.Port)), Path: "/" + database, RawQuery: "sslmode=disable&connect_timeout=5"}
