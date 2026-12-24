@@ -27,4 +27,10 @@ func TestAPipelineMadeManualIsNeverDue(t *testing.T) {
 	_, err = schedules.UpdateSchedule(ctx, p.ID, p.Name, p.PluginID, p.Config, "", true, false, false)
 	require.NoError(t, err)
 	assert.NotContains(t, due(), "made-manual", "it has no next time, so it would be due for ever")
+
+	p, err = schedules.UpdateSchedule(ctx, p.ID, p.Name, p.PluginID, p.Config, "0 3 * * *", true, false, false)
+	require.NoError(t, err)
+	assert.NotContains(t, due(), "made-manual", "it waits for its new time")
+	require.NotNil(t, p.NextRunAt)
+	assert.True(t, p.NextRunAt.After(time.Now()))
 }

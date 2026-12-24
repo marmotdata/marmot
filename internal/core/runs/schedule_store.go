@@ -449,10 +449,13 @@ func scheduleWriteError(err error) error {
 
 func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedule *Schedule) error {
 	// Validate cron expression if provided (empty means manual-only pipeline)
+	var next *time.Time
 	if schedule.CronExpression != "" {
-		if _, err := validateCronExpression(schedule.CronExpression); err != nil {
+		nextRun, err := validateCronExpression(schedule.CronExpression)
+		if err != nil {
 			return ErrInvalidCronExpression
 		}
+		next = &nextRun
 	}
 
 	configJSON, err := json.Marshal(schedule.Config)
@@ -464,8 +467,9 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
 		UPDATE ingestion_schedules
-		SET name = $1, plugin_id = $2, config = $3, cron_expression = $4, enabled = $5, queryable = $6, ingest_on_query = $7,
-			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, updated_at = NOW()
+		SET name = $1, plugin_id = $2, config = $3, cron_expression = $4::varchar, enabled = $5, queryable = $6, ingest_on_query = $7,
+			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, updated_at = NOW(),
+			next_run_at = CASE WHEN cron_expression = $4::varchar THEN next_run_at ELSE $16::timestamptz END
 		WHERE id = $8 AND ($15::text IS NULL OR COALESCE(config->>'certificate_fingerprint', '') = $15)
 		RETURNING updated_at`
 
@@ -485,6 +489,7 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 		trustedBy,
 		trustedAt,
 		schedule.certificateBefore,
+		next,
 	).Scan(&schedule.UpdatedAt)
 
 	if err != nil {
