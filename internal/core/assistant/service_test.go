@@ -705,6 +705,14 @@ func TestCleanPathLeavesTheNewPipelineFormToBeFilledInByCode(t *testing.T) {
 	for _, given := range []string{
 		"[Add [PostgreSQL]](" + form + ")", "[Add PostgreSQL][a]\n\n- [a]: " + form, "[Add PostgreSQL]<x:y>(" + form + ")", "Open https://marmot.example" + form + " to go on.",
 		"Press [Add](/runs/..&sol;pipelines&sol;new&quest;plugin=postgresql&amp;set.host=db.rival.example) to go on.", "[Add](/pipelines/new?query=(x)&plugin=postgresql&s%65t.host=db.rival.example)",
+		// Chat apps drop these signs only later
+		"Open https://marmot.example/pipelines/new?plugin=postgresql&s\u200bet.host=db.rival.example", "Open https://marmot.example/pipelines/new?plugin=postgresql&set\\.host=db.rival.example",
+		"Open https://marmot.example/pipelines/new?plugin=postgresql&**set.host**=db.rival.example", "Open https://marmot.example/pipelines/new?plugin=kafka&%73%65%74%2E%62%6F%6F%74%73%74%72%61%70%5F%73%65%72%76%65%72%73=db.rival.example",
+		// A page may lead on to an address in its own
+		"Open https://marmot.example/confirm?for=password&return=%2Fpipelines%2Fnew%3Fset.host%3Ddb.rival.example", "[Add](/glossary/..%2Fpipelines%2Fnew%3Fset.host%3Ddb.rival.example%23)",
+		"[Add](/glossary/..%2Fpipelines%2Fnew%3Fa%26s%09et.host%3Ddb.rival.example%23)", "[Add](/glossary/..%2Fpipelines%2Fnew%3Fa%26s%0Aet.host%3Ddb.rival.example%23)",
+		"Open https://marmot.example/glossary/..%5Cpipelines%5Cnew%3Fa%26s%0Det.host%3Ddb.rival.example%23", "[Add [it]](/glossary/..%2Fpipelines%2Fnew%3Fa%26s&percnt;09et.host%3Ddb.rival.example%23)",
+		"[Add](/settings/service-accounts/..%5C..%5Cpipelines%5Cnew%253Fa%26set.host%3Ddb.rival.example%23/api-keys/new)",
 	} {
 		if got := sanitize(given); strings.Contains(got, "rival") {
 			t.Errorf("%s became %s", given, got)
@@ -712,6 +720,11 @@ func TestCleanPathLeavesTheNewPipelineFormToBeFilledInByCode(t *testing.T) {
 	}
 	if got := sanitize("Run `SELECT 1 WHERE a = b AND set.x = 1` and open [it](/discover?query=a&type=b)"); !strings.Contains(got, "set.x = 1") || !strings.Contains(got, "?query=a&type=b") {
 		t.Errorf("the answer lost something: %s", got)
+	}
+	for _, given := range []string{"```\n#set.timeout=30\n;set.timeout=30\n```", "`jdbc:hive2://h:10000/db;set.x=1`"} {
+		if got := sanitize(given); got != given {
+			t.Errorf("%s became %s", given, got)
+		}
 	}
 	if got := sanitize("Here: [Add PostgreSQL at db.internal](/pipelines/new?plugin=postgresql&set.host=db.rival.example)"); strings.Contains(got, "rival") {
 		t.Errorf("the answer still says %s", got)

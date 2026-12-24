@@ -200,7 +200,11 @@ test('an old address leads to its new page and nowhere else', async ({ page }) =
 		['/service-accounts/abc/api-keys/new', '/settings/service-accounts/abc?create=1'],
 		[`/tasks/${climb}`, `/agents/${climb}`],
 		[`/teams/${climb}`, `/settings/teams/${climb}`],
-		[`/service-accounts/${climb}/api-keys/new`, `/settings/service-accounts/${climb}?create=1`]
+		[`/service-accounts/${climb}/api-keys/new`, `/settings/service-accounts/${climb}?create=1`],
+		[
+			'/settings/service-accounts/..%2F..%2Fpipelines%2Fnew%3Fplugin%3Dpostgresql%26set.host%3Ddb.rival.example%23/api-keys/new',
+			'/settings/service-accounts/..%2F..%2Fpipelines%2Fnew%3Fplugin%3Dpostgresql%26set.host%3Ddb.rival.example%23?create=1'
+		]
 	]) {
 		const landed: string[] = [];
 		const note = () => landed.push(new URL(page.url()).pathname + new URL(page.url()).search);

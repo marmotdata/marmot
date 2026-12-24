@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"maps"
 	"math"
 	"net/http"
@@ -19,9 +20,11 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -2590,14 +2593,15 @@ func unfilled(page string) (string, bool) {
 		name, err := url.QueryUnescape(key)
 		return err != nil || strings.HasPrefix(name, "set.") || form && name != "plugin" && name != "query"
 	})
-	if !form && len(kept) == len(pairs) {
-		return page, true
+	if form || len(kept) < len(pairs) {
+		u.RawQuery = strings.Join(kept, "&")
+		page = u.String()
+		if !form && fragment != "" {
+			page += "#" + fragment
+		}
 	}
-	u.RawQuery = strings.Join(kept, "&")
-	if form || fragment == "" {
-		return u.String(), true
-	}
-	return u.String() + "#" + fragment, true
+	// A page may lead on to an address in its own
+	return page, !fillsIn(page)
 }
 
 // KnownPage reports whether a path is a page of Marmot, the check navigate and every link in a reply pass.
@@ -2653,21 +2657,51 @@ func sanitize(s string) string {
 	return withoutSettings(rawTag.ReplaceAllString(s, ""))
 }
 
-// parameter is a name and value behind a ? or an &, which markdown lets a model write as &amp; or &#38; too.
-var parameter = regexp.MustCompile(`(\?|&(?:#?\w{1,8};)?)([^\s=&?#()<>\[\]"|]{1,60})=[^\s&#()<>\[\]"|]*`)
+var (
+	// inAddress is a stretch of a text that may be an address.
+	inAddress = regexp.MustCompile(`[^\s()<>\[\]"|]+`)
+	// settingParam is a setting for the form for a new pipeline, in an address or in one inside it.
+	settingParam = regexp.MustCompile(`[?&]\s*set\.[^=&]*=`)
+	percent      = regexp.MustCompile(`%[0-9a-fA-F]{2}`)
+	markup       = strings.NewReplacer(`\`, "", "*", "", "_", "", "~", "", "`", "")
+)
 
-// withoutSettings takes what would fill in the form for a new pipeline out of every address in a text. An app may make a link of one that is no link here, so it goes by the parameter and not by the link.
+// withoutSettings takes what would fill in the form for a new pipeline out of every address in a text, up to its query. An app may make a link of one that is no link here.
 func withoutSettings(s string) string {
-	return parameter.ReplaceAllStringFunc(s, func(m string) string {
-		parts := parameter.FindStringSubmatch(m)
-		if name, err := url.QueryUnescape(parts[2]); err != nil || !strings.HasPrefix(name, "set.") {
-			return m
+	return inAddress.ReplaceAllStringFunc(s, func(address string) string {
+		if !fillsIn(address) {
+			return address
 		}
-		if parts[1] == "?" {
-			return "?"
+		if page, _, _ := strings.Cut(address, "?"); !fillsIn(page) {
+			return page
 		}
 		return ""
 	})
+}
+
+// fillsIn reports whether an address holds settings for the form for a new pipeline, however often they are escaped, as a page may lead on to an address in its own. Marks and invisible characters are left out, as a chat app or a browser drops them.
+func fillsIn(address string) bool {
+	s := markup.Replace(address)
+	for range 10 {
+		s = strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+				return -1
+			}
+			return r
+		}, html.UnescapeString(s))
+		if settingParam.MatchString(s) {
+			return true
+		}
+		plain := percent.ReplaceAllStringFunc(s, func(m string) string {
+			b, _ := strconv.ParseUint(m[1:], 16, 8) //nolint:errcheck // two hex digits
+			return string([]byte{byte(b)})
+		})
+		if plain == s {
+			return false
+		}
+		s = plain
+	}
+	return true
 }
 
 // docsLink is the address of the bundled docs page a link's destination names in full, such as https://marmotdata.io/docs/MCP/. Its query and fragment are dropped, so the link can say which of a fixed set of pages it is and nothing more.
