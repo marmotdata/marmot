@@ -1686,7 +1686,7 @@
 	"changes_affects_unsure": "perhaps {count} linked to it",
 	"changes_after": "After",
 	"changes_again": "Don't ask again",
-	"changes_again_set": "Marmot won't ask about this again",
+	"changes_again_set": "Approved in advance",
 	"changes_again_set_body": "End it at any time under Changes.",
 	"changes_all": "All changes",
 	"changes_all_open": "See all changes",

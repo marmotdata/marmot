@@ -62,6 +62,8 @@ pluginsdk.ToolParam{
 }
 ```
 
+When the caller leaves out an optional parameter and your tool picks the value, show what it picked in the plan's `Before` and `After`, including anything the change takes away. Marmot compares them to decide whether an approval in advance covers the change.
+
 ## Serve the plugin
 
 `main.go` embeds `marmot-plugin.yaml` and hands the source to `pluginsdk.Serve`, which blocks until Marmot disconnects:
