@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -145,19 +146,47 @@ func configHash(c *Config) string {
 // readKeywords are the statements that only read. Anything else is refused before a statement reaches ClickHouse, because PlanQuery must have no side effects.
 var readKeywords = map[string]bool{"select": true, "with": true}
 
-// syntax is ClickHouse's. A typographic minus sign is refused, because whether two of them begin a comment depends on the server's version.
-var syntax = sqlSyntax{lineComments: []string{"--", "//", "#"}, nests: true, names: "\"`", texts: `'`, escapes: "'\"`", tags: true, curly: true, refused: []string{"−"}}
+// syntax is ClickHouse's. Two minus signs of which one is typographic are refused, because whether they begin a comment depends on the server's version.
+var syntax = sqlSyntax{lineComments: []string{"--", "//", "#"}, nests: true, names: "\"`", texts: `'`, escapes: "'\"`", tags: true, curly: true, refused: []string{"−−", "-−", "−-"}}
 
 // isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
 func isReadStatement(statement string) bool {
 	words, err := syntax.read(statement)
-	return err == nil && words.first().kind == kindWord && readKeywords[words.first().text]
+	return err == nil && !words.taggedAnyhow(statement) && words.first().kind == kindWord && readKeywords[words.first().text]
+}
+
+// maxDollars is how many dollar signs outside quotes are looked at, each of which takes a search through the statement.
+const maxDollars = 1000
+
+// taggedAnyhow reports whether a dollar sign outside quotes can begin a string. Up to version 25.3 whatever stands between it and the next one is a tag, when the same comes again. Where that ends at a dollar sign outside quotes too, both ways go on with the same words and hide none.
+func (words sqlWords) taggedAnyhow(statement string) bool {
+	seen := 0
+	for _, w := range words {
+		if !w.sign("$") {
+			continue
+		}
+		if seen++; seen > maxDollars {
+			return true
+		}
+		length := strings.IndexByte(statement[w.to:], '$')
+		if length < 0 {
+			return false
+		}
+		end := w.to + length + 1
+		if again := strings.Index(statement[end:], statement[w.from:end]); again >= 0 {
+			again = end + again + end - w.from
+			if !slices.ContainsFunc(words, func(w sqlWord) bool { return w.sign("$") && w.to == again }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // externalTableFunction matches the names of ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
 var externalTableFunction = regexp.MustCompile(`(?i)^(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input)$`)
 
-// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse, or hands file, the one of them that is no table function alone, to a function such as arrayMap by its name. These are refused outright rather than merely marked incomplete.
+// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse, or hands file, the one of them that is no table function alone, to APPLY or a function such as arrayMap by its name. These are refused outright rather than merely marked incomplete.
 func callsExternalTableFunction(statement string) bool {
 	words, err := syntax.read(statement)
 	if err != nil {
@@ -168,11 +197,23 @@ func callsExternalTableFunction(statement string) bool {
 		return true
 	}
 	for i := range words {
-		if words[i].sign("(") && words.at(i-1).can(func(name string) bool { return len(name) > 5 && (strings.HasPrefix(name, "array") || strings.HasPrefix(name, "map")) }) && words.takesFile(i) {
+		if words[i].is("apply") && words.appliesFile(i) {
+			return true
+		}
+		if words[i].sign("(") && words.at(i-1).can(func(name string) bool {
+			return len(name) > 5 && (strings.HasPrefix(name, "array") || strings.HasPrefix(name, "map"))
+		}) && words.takesFile(i) {
 			return true
 		}
 	}
 	return false
+}
+
+// appliesFile reports whether the APPLY at i is given the name file, in brackets or without.
+func (words sqlWords) appliesFile(i int) bool {
+	for i++; words.at(i).sign("("); i++ {
+	}
+	return words.at(i).text == "file"
 }
 
 // takesFile reports whether the first argument in the brackets that open at i is the name file. It may have brackets of its own or be given another name. With neither it is a function only when another argument follows.

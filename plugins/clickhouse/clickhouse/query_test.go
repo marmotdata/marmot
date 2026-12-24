@@ -86,7 +86,13 @@ func TestCallsExternalTableFunction(t *testing.T) {
 		"SELECT count(file), arrayMap(x -> x, file) FROM a":                                      false,
 		"SELECT 1 −−1, file('x.csv') FROM orders":                                                true,
 		"SELECT 1 −− '\n FROM file(' || '/x' FROM orders":                                        true,
-		"SELECT 5 − id FROM orders":                                                              true,
+		"SELECT 5 − id, id−1 FROM orders":                                                        false,
+		"SELECT * APPLY(file) FROM orders":                                                       true,
+		"SELECT * APPLY file FROM orders":                                                        true,
+		"SELECT * APPLY(`file`) FROM orders":                                                     true,
+		"SELECT * APPLY((file)) FROM orders":                                                     true,
+		"SELECT COLUMNS('a') APPLY(toString) apply /* a */ ( file, 'p_') FROM orders":            true,
+		"SELECT * APPLY(toString) APPLY(x -> x || file), file FROM orders":                       false,
 		"SELECT '5 − 3' AS \"a − b\" FROM orders -- −":                                           false,
 		"SELECT * FROM file\v('/x', CSV, 'a String')":                                            true,
 		"SELECT * FROM file\u00a0('/x', CSV, 'a String')":                                        true,
@@ -143,7 +149,10 @@ func TestReadsHoweverTheyAreWritten(t *testing.T) {
 	}
 	refusesEveryVariation(t, syntax, refused,
 		"select * from {url} ( 'http://x' , CSV , 'a String' )", "select # , {file} ( 'x.csv' ) from t", `select 'it\'s' , "x'y" , * from {remote} ( 'x' , a , b )`, "select $a$'$a$ , * from {s3} ( 'x' )", "select # - {file} ( 'x' )",
-		"select {arrayMap} ( {file} , [ 'x' ] )", "select {arrayMap} ( ( {file} ) , [ 'x' ] )", "select {arrayMap} ( {file} as f , [ 'x' ] )", "select * from t join {mysql} ( 'h' , 'd' , 't' , 'u' , 'p' ) using ( id )",
+		"select {arrayMap} ( {file} , [ 'x' ] )", "select {arrayMap} ( ( {file} ) , [ 'x' ] )", "select {arrayMap} ( {file} as f , [ 'x' ] )", "select * apply ( {file} ) from t", "select * apply {file} from t", "select * from t join {mysql} ( 'h' , 'd' , 't' , 'u' , 'p' ) using ( id )",
 		"insert into t values ( # )", "drop table t", "alter table t delete where a = #", "system flush logs")
-	refusesNothingEveryday(t, refused, `SELECT 'it\'s', file, url FROM t WHERE length(file) = 1`, "SELECT arrayMap(x -> x + 1, a), arraySort(file), sumIf(b, c > 1), a.1, b::String FROM t FINAL PREWHERE a = 1 SETTINGS max_threads = 1 # it's one", "SELECT $$it's$$, ‘it’, “a b” FROM t")
+	for _, s := range []string{"SELECT $ ' $ ' $ ' $, file('x.csv') -- '", "SELECT $ x $ FROM t WHERE a = '$ x $'", "SELECT $x a$ , $x a$file('x.csv')", "SELECT $ é $, file('x') -- $ é $"} {
+		assert.True(t, refused(s), s)
+	}
+	refusesNothingEveryday(t, refused, `SELECT 'it\'s', file, url FROM t WHERE length(file) = 1`, "SELECT arrayMap(x -> x + 1, a), arraySort(file), sumIf(b, c > 1), a.1, b::String FROM t FINAL PREWHERE a = 1 SETTINGS max_threads = 1 # it's one", "SELECT $$it's$$, ‘it’, “a b” FROM t", "SELECT '$ 5', 'a$b' FROM t -- $ 5", "SELECT $session_id, $group_0, 1 AS $x FROM events WHERE $session_id = 'a' ORDER BY $group_0", "SELECT $a, $b FROM t GROUP BY $a, $b")
 }
