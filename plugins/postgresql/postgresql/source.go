@@ -216,6 +216,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		}
 		log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 	}
+	var unread []unreadDatabase
 	for _, dbAsset := range databaseAssets {
 		if dbAsset.Type != "Database" {
 			continue
@@ -227,6 +228,9 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		dbCtx, dbCancel := context.WithTimeout(ctx, 2*time.Minute)
 		if err := s.initConnection(dbCtx, dbName); err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to connect to database")
+			if !keptOut(err) {
+				unread = append(unread, unreadDatabase{dbName, whyUnread(err)})
+			}
 			dbCancel()
 			continue
 		}
@@ -234,6 +238,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		objectAssets, err := s.discoverTablesAndViews(dbCtx, dbName)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover tables and views")
+			unread = append(unread, unreadDatabase{dbName, whyUnread(err)})
 		} else {
 			assets = append(assets, objectAssets...)
 			log.Debug().Int("count", len(objectAssets)).Msg("Discovered tables and views")
@@ -284,6 +289,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    s.notReadParts(unread),
 
 		ZoneBindings: bindings,
 	}, nil

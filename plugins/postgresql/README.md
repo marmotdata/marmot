@@ -20,6 +20,8 @@ GRANT USAGE ON SCHEMA public TO marmot_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO marmot_reader;
 ```
 
+Repeat the grants in every database whose tables you want. A database that the user may not connect to is listed without tables. When a database can't be read for another reason, such as too many connections, the run names it in a warning and Marmot keeps the tables it had from there.
+
 The statistics reads and the schema watch need nothing more, since the catalog and the statistics views are open to every user. Writing comments back is different: PostgreSQL lets only a table's owner set its comments, so the user needs membership in the role that owns the tables, and the tables must be listed in the tools settings too. To keep the user that catalogues read-only, give tools a source of their own that signs in as a user like this:
 
 ```sql
