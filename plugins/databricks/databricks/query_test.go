@@ -184,3 +184,15 @@ func TestSystemTableLineage(t *testing.T) {
 		assert.Contains(t, string(s.Body), "date_sub(current_date(), 90)")
 	}
 }
+
+func TestIsReadStatementReadsQuotesAsSparkDoes(t *testing.T) {
+	for _, s := range []string{
+		`WITH a AS (SELECT r'\') INSERT INTO t SELECT * FROM a WHERE b = 'x'`, `WITH a AS (SELECT 1 /* /* */ ' */) INSERT INTO t SELECT '1'`,
+		"WITH a AS (SELECT 1 --'\r) INSERT INTO t SELECT '1'\n", "WITH a AS (SELECT 1 -- \\\n' \n) INSERT INTO t SELECT '1'",
+	} {
+		assert.False(t, isReadStatement(s), s)
+	}
+	for _, s := range []string{`SELECT * FROM t WHERE a RLIKE r'\d+\.x' AND b = 'it\'s'`, "SELECT 1 -- it's an INSERT\r\nFROM t", `SELECT /*+ BROADCAST(t) */ * FROM t`} {
+		assert.True(t, isReadStatement(s), s)
+	}
+}

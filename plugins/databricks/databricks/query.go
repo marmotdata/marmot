@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -303,6 +304,12 @@ func isReadStatement(statement string) bool {
 	return true
 }
 
+// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
+var loneReturn = regexp.MustCompile(`\r[^\n]`)
+
+// rawString is what stands before the quote of a string whose backslashes are plain characters.
+var rawString = regexp.MustCompile(`(?:^|\W)[rR]$`)
+
 // scanStatement returns the lower-cased words of a statement outside string literals, quoted identifiers and comments, and false when it holds a semicolon other than trailing ones or cannot be read, such as one with an unterminated literal.
 func scanStatement(statement string) ([]string, bool) {
 	s := strings.TrimRight(statement, " \t\r\n;")
@@ -313,19 +320,29 @@ func scanStatement(statement string) ([]string, bool) {
 		case strings.HasPrefix(s[i:], "--"):
 			end := strings.IndexByte(s[i:], '\n')
 			if end < 0 {
-				return words, true
+				end = len(s) - i
+			}
+			if comment := s[i : i+end]; loneReturn.MatchString(s[i:min(i+end+1, len(s))]) || strings.HasSuffix(strings.TrimSuffix(comment, "\r"), `\`) {
+				// A backslash at the end of a line takes the comment on to the next
+				return nil, false
 			}
 			i += end
 		case strings.HasPrefix(s[i:], "/*"):
 			end := strings.Index(s[i+2:], "*/")
-			if end < 0 {
+			if end < 0 || strings.Contains(s[i+2:i+2+end], "/*") {
+				// Comments nest
 				return nil, false
 			}
 			i += end + 3
 		case s[i] == '\'' || s[i] == '"' || s[i] == '`':
 			quote := s[i]
+			raw := rawString.MatchString(s[max(i-2, 0):i])
 			closed := false
 			for i++; i < len(s); i++ {
+				if raw && s[i] == '\\' && i+1 < len(s) && s[i+1] == quote {
+					// It is no escape there, and whether it can stand before a quote depends on the runtime
+					return nil, false
+				}
 				if s[i] == '\\' && quote != '`' {
 					i++
 					continue
