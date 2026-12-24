@@ -52,7 +52,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mlflow",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "MLflow",
 		Description:   "Discover registered models, experiments and training datasets from MLflow tracking servers",
 		Icon:          "mlflow",
@@ -138,6 +138,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	experiments, err := d.client.searchExperiments(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to list experiments")
+		if s.config.IncludeExperiments {
+			d.notRead = append(d.notRead, notListed("", "Experiment", "experiments"))
+		}
 	}
 	for _, e := range experiments {
 		if e.LifecycleStage == "deleted" {
@@ -163,6 +166,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       d.assets,
 		Lineage:      d.lineage,
 		Statistics:   d.statistics,
+		NotRead:      d.notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
@@ -171,8 +175,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 // data share one Dataset asset, so datasets and edges are deduplicated
 // here rather than emitted twice.
 type discovery struct {
-	config *Config
-	client *client
+	config  *Config
+	client  *client
+	notRead []pluginsdk.NotRead
 
 	// experiments holds every active experiment by id.
 	experiments map[string]experiment
