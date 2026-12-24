@@ -35,6 +35,22 @@ func TestStatedUnit(t *testing.T) {
 		{"total_k_eur", "", ""},
 		{"discount_pct", "Discount in percent", ""},
 		{"updated", "Updated in seconds after the scan", ""},
+		// The description says the value is not in plain units, whatever the name says
+		{"total_eur", "Order total in thousands of EUR", ""},
+		{"amount_usd", "Amount in the smallest currency unit", ""},
+		{"amount_usd", "Amount in minor units", ""},
+		{"total_eur", "Order total in euro cents", ""},
+		{"total_eur", "Total in the order's local currency", ""},
+		{"revenue_usd", "Revenue in millions", ""},
+		{"amount_usd", "USD x 100", ""},
+		// Points in time, not lengths
+		{"created_at_ms", "", ""},
+		{"timestamp_ms", "", ""},
+		{"time_ms", "", ""},
+		{"updated_seconds", "", ""},
+		{"scanned_ms", "When it was scanned, in epoch milliseconds", ""},
+		{"response_time_ms", "", "ms"},
+		{"delay_days", "Days after the date promised", "d"},
 	} {
 		assert.Equal(t, c.want, statedUnit(StatedColumn{Name: c.name, Description: c.description}, false), "%s: %s", c.name, c.description)
 	}

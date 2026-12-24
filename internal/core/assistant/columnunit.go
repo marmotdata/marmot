@@ -160,6 +160,14 @@ var (
 	stated = regexp.MustCompile(`(?im)(?:^|\bin |\(|: ?|, ?)(` + `(?:u\.?s\.?|canadian|australian) dollars|us\$|pounds sterling|british pounds|swiss francs|[€£]|[a-z]{2,12})(?:$|[.,;)]| ?\(| (incl|excl|ex|net|gross|before|after|with|without|including|excluding)\b)`)
 	// unsure is a description that names a unit without it being that of every value, or that of the value as it stands.
 	unsure = regexp.MustCompile(`(?i)\be\.?g\b|such as|example|local currency|'s currency|currency (?:column|field|code)|\bsee\b|thousand|million|billion|\bper\b|\bor\b|\bif\b|unless|^\s*(?:number|count|share|percentage|ratio|rate|whether|how many)\b`)
+	// otherwise is a description of a value that is not in plain units, or not in one unit, whatever its name ends in.
+	otherwise = regexp.MustCompile(`(?i)thousand|million|billion|\b(?:minor|smallest|sub-?|fractional)[ -]?(?:currency )?units?\b|hundredth|thousandth|local currency|'s (?:own )?currency|original currency|\b(?:x|times|multiplied by) ?1[0,]{2,}\b`)
+	// minorWords are the parts of a currency an amount can be counted in.
+	minorWords = regexp.MustCompile(`(?i)\b(?:cents?|pence|penny|pennies)\b`)
+	// moment is a description of a point in time, whose number is not a length of time.
+	moment = regexp.MustCompile(`(?i)\bepoch\b|\bunix\b|time ?stamp|point in time|since 1970`)
+	// momentName is what a name of a point in time has before its unit, such as created_at_ms.
+	momentName = regexp.MustCompile(`(?:^|_)(?:at|ts|timestamp|epoch|unix|date|datetime|on|created|updated|modified|changed|deleted|started|ended|finished|expires|expired|seen|sent|received)$|^(?:event_)?time$`)
 	// scaled is a name whose value is not in the plain unit it ends in, or not an amount of it.
 	scaled = regexp.MustCompile(`(?i)(?:^|_)(?:k|m|mn|bn|thousands?|millions?|billions?|rate|fx|per|to|ratio|pct|percent|share|count|num|id)(?:_|$)`)
 	camel  = regexp.MustCompile(`([a-z0-9])([A-Z])`)
@@ -175,11 +183,18 @@ func statedUnit(c StatedColumn, mixed bool) string {
 		if byName = currencyCode(last); byName == "" {
 			byName = measures[last]
 		}
+		if measures[last] != "" && momentName.MatchString(strings.Join(words[:len(words)-1], "_")) {
+			byName = ""
+		}
 		for _, minor := range []string{"cents", "pence"} {
 			if slices.Contains(words, minor) {
 				byName = minor
 			}
 		}
+	}
+	if otherwise.MatchString(c.Description) || moment.MatchString(c.Description) ||
+		byName != "cents" && byName != "pence" && moneyWord(byName) != "" && minorWords.MatchString(c.Description) {
+		return ""
 	}
 	var described []string
 	if !unsure.MatchString(c.Description) {
