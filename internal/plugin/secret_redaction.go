@@ -3,6 +3,7 @@ package plugin
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
@@ -85,19 +86,22 @@ func StringLeaves(value interface{}) []string {
 	return values
 }
 
+var whitespace = regexp.MustCompile(`\s+`)
+
 // SecretRedactor returns a function that replaces each of values in a message, longest first so a value that contains a shorter one is replaced whole; a value shorter than minSubstringSecretLength is replaced only where it stands as a word of its own.
 func SecretRedactor(values []string) func(string) string {
 	values = slices.Clone(values)
 	slices.SortStableFunc(values, func(a, b string) int { return len(b) - len(a) })
 	patterns := make([]*regexp.Regexp, 0, len(values))
 	for _, v := range values {
-		if v == "" || v == SensitiveMask {
+		if strings.TrimSpace(v) == "" || v == SensitiveMask {
 			continue
 		}
 		if len(v) < minSubstringSecretLength {
 			patterns = append(patterns, WholeWordPattern(v))
 		} else {
-			patterns = append(patterns, regexp.MustCompile(regexp.QuoteMeta(v)))
+			// A driver may indent the lines of what it quotes
+			patterns = append(patterns, regexp.MustCompile(whitespace.ReplaceAllString(regexp.QuoteMeta(v), `\s+`)))
 		}
 	}
 	return func(msg string) string {
