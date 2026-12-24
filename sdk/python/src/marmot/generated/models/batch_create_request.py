@@ -37,7 +37,7 @@ class BatchCreateRequest(BaseModel):
 
     assets: list[RunCreateAssetRequest] | None = Field(
         default=None,
-        description="Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with read_in_full.",
+        description="Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with remove_all.",
     )
     config: dict[str, Any] | None = None
     documentation: list[CreateDocRequest] | None = None

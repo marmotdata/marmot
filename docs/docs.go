@@ -27203,7 +27203,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "assets": {
-                    "description": "Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with read_in_full.",
+                    "description": "Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with remove_all.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/RunCreateAssetRequest"
