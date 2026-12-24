@@ -11,14 +11,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/marmotdata/marmot/internal/store/postgres"
@@ -154,10 +158,13 @@ func EmptyDB(t *testing.T) *pgxpool.Pool {
 	return newDB(t, "")
 }
 
-// poolSize is what a pool may open where there are few processors. By default it is one for each, and then a few tests beside each other use up the 100 connections a server takes. A package whose tests run one by one keeps the default, since more connections make a race between them likelier to show.
+// poolSize is what a pool may open where there are few processors. By default it is one for each, and then a few tests beside each other use up the 100 connections a server takes. A test that has the server to itself keeps the default, since more connections make a race between them likelier to show.
 const poolSize = 4
 
 var fewConnections bool
+
+// open counts the databases tests have now.
+var open atomic.Int32
 
 func newDB(t *testing.T, from string) *pgxpool.Pool {
 	t.Helper()
@@ -174,7 +181,7 @@ func newDB(t *testing.T, from string) *pgxpool.Pool {
 
 	name := "marmot_test_" + randomHex(4)
 	ident := pgx.Identifier{name}.Sanitize()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+ident+from); err != nil { //nolint:gosec // G202: the name is a quoted identifier, not input
+	if err := create(ctx, admin, "CREATE DATABASE "+ident+from); err != nil {
 		_ = admin.Close(ctx)
 		t.Fatalf("creating database %s: %v", name, err)
 	}
@@ -194,7 +201,8 @@ func newDB(t *testing.T, from string) *pgxpool.Pool {
 		t.Fatalf("parsing MARMOT_TEST_POSTGRES_DSN: %v", err)
 	}
 	cfg.ConnConfig.Database = name
-	if fewConnections {
+	t.Cleanup(func() { open.Add(-1) })
+	if open.Add(1) > 1 && fewConnections {
 		cfg.MaxConns = poolSize
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -206,6 +214,25 @@ func newDB(t *testing.T, from string) *pgxpool.Pool {
 	t.Cleanup(pool.Close)
 
 	return pool
+}
+
+// patience is how long to wait for whoever is connected to the database being copied.
+var patience = time.Minute
+
+// create waits while the database it copies is in use. Nothing here is connected to it any more, but a vacuum by the server itself can be, and on a busy machine for longer than the server waits.
+func create(ctx context.Context, admin *pgx.Conn, statement string) error {
+	for end := time.Now().Add(patience); ; time.Sleep(100 * time.Millisecond) {
+		_, err := admin.Exec(ctx, statement)
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "55006" {
+			return err
+		}
+		if time.Now().After(end) {
+			var who string
+			_ = admin.QueryRow(ctx, `SELECT COALESCE(string_agg(backend_type || ' ' || COALESCE(state, '') || ' ' || left(query, 80), '; '), 'nobody by now') FROM pg_stat_activity WHERE datname = $1`, template.name).Scan(&who)
+			return fmt.Errorf("%w, connected to it: %s", err, who)
+		}
+	}
 }
 
 // SeedAsset inserts one asset and returns its id. It sets only the columns
