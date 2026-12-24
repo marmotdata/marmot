@@ -154,11 +154,35 @@
 		| { folded: Message[]; mixed: boolean; groups: Row[] }
 		| { earlier: Message[] };
 
+	// The button to the form that a pasted connection fills in. Where it goes and what it says come from what was pasted, never from the model, whose own button to that form would be a second way to it.
+	const connect = $derived.by<{ after: number; button: Message } | null>(() => {
+		const { pasted } = assistant;
+		const question = pasted && assistant.messages.findLast((msg) => msg.body.text === pasted.text);
+		if (question?.role !== 'user' || !auth.hasPermission('ingestion', 'manage')) return null;
+		const body = {
+			path: `${resolve('/pipelines/new')}?plugin=${pasted?.plugin}`,
+			label: m.assistant_pasted_connect({ place: pasted?.place ?? '' })
+		};
+		return {
+			after: question.id,
+			button: { ...question, id: -question.id, role: 'navigate', body }
+		};
+	});
+
+	/** Whether a page is the form that the pasted connection fills in. */
+	function opensPasted(path: string): boolean {
+		const url = new URL(path, window.location.origin);
+		if (url.pathname.replace(/\/$/, '') !== resolve('/pipelines/new')) return false;
+		const host = url.searchParams.get('set.host') ?? undefined;
+		return assistant.pastedFor(url.searchParams.get('plugin') ?? '', host) !== null;
+	}
+
 	// What a reply offers sits under it, whatever order the model offered it in: each answer's query cards, then its earlier queries on one line, then its rows, then its navigate buttons, move after its last reply. A last line that only repeats a button's label is dropped, and so is a paragraph that is only a link to a page a row or button already opens. While an answer is still streaming its cards, rows and buttons wait under the stream.
 	const arranged = $derived.by<{ messages: Message[]; waiting: Message[] }>(() => {
 		const messages: Message[] = [];
 		let waiting: Message[] = [];
 		let answer: Message[] = [];
+		let asked = 0;
 		const flush = (done: boolean) => {
 			// A step that only found what a change card already names, such as resolving an MRN, says nothing the card does not
 			const targets = answer
@@ -171,7 +195,10 @@
 					!msg.body.ref ||
 					!targets.some((path) => path.includes(encodeURIComponent(msg.body.ref ?? '')))
 			);
-			const buttons = answer.filter((msg) => msg.role === 'navigate');
+			const own = connect?.after === asked ? [connect.button] : [];
+			const buttons = answer.filter(
+				(msg) => msg.role === 'navigate' && !(own.length && opensPasted(msg.body.path ?? ''))
+			);
 			const items = answer.filter((msg) => msg.role === 'items');
 			const { cards, earlier } = splitQueries(answer);
 			const rest = answer.filter(
@@ -193,7 +220,7 @@
 						}
 					: msg
 			);
-			const after = [...cards, ...earlier, ...items, ...buttons];
+			const after = [...cards, ...earlier, ...items, ...own, ...buttons];
 			const at = replies.findLastIndex((msg) => msg.role === 'assistant');
 			if (!done) {
 				messages.push(...replies);
@@ -206,6 +233,7 @@
 			if (msg.role === 'user') {
 				flush(true);
 				messages.push(msg);
+				asked = msg.id;
 			} else answer.push(msg);
 		}
 		flush(!assistant.running);
@@ -603,17 +631,16 @@
 					{#if msg.body.credential}
 						<mm-text variant="caption" tone="warning" block>
 							{m.assistant_credential_warning()}
-							<mm-link href={resolve('/pipelines/new')}>{m.assistant_credential_connect()}</mm-link>
+							{#if connect?.after !== msg.id}
+								<mm-link href={resolve('/pipelines/new')}>
+									{m.assistant_credential_connect()}
+								</mm-link>
+							{/if}
 						</mm-text>
 					{/if}
 					{#if assistant.masked.includes(msg.body.text ?? '')}
 						<mm-text variant="caption" tone="secondary" block>
 							{m.assistant_pasted_kept()}
-							{#if assistant.pasted?.text === msg.body.text && auth.hasPermission('ingestion', 'manage')}
-								<mm-link href="{resolve('/pipelines/new')}?plugin={assistant.pasted?.plugin}">
-									{m.assistant_pasted_connect({ place: assistant.pasted?.place ?? '' })}
-								</mm-link>
-							{/if}
 						</mm-text>
 					{/if}
 					{#if threadLine(msg.body.thread)}
@@ -624,7 +651,9 @@
 				{:else if msg.role === 'assistant' && msg.body.text?.trim()}
 					<mm-chat-message from="agent" author={m.assistant_name()}>
 						{#each renderReplyParts(msg.body.text ?? '') as part, i (i)}
-							{#if 'href' in part}
+							{#if 'href' in part && connect && msg.id > connect.after && opensPasted(part.href)}
+								<!-- The button under the answer goes there -->
+							{:else if 'href' in part}
 								<!-- A paragraph that is only a link to a Marmot page is offered the way navigate offers one -->
 								<div class="part">
 									{@render pageButton(part.href, part.label)}

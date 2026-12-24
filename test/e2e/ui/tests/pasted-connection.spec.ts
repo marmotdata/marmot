@@ -14,7 +14,7 @@ const configSpec = [
 ];
 
 /** Everything the browser sends or keeps, looked through for the password. */
-async function fake(page: Page, { offers, plugin, refused }: { offers?: string; plugin?: object; refused?: number } = {}) {
+async function fake(page: Page, { offers, plugin, refused, silent }: { offers?: string; plugin?: object; refused?: number; silent?: boolean } = {}) {
 	const requests: string[] = [];
 	page.on('request', (r) => requests.push(`${r.method()} ${r.url()} ${r.postData() ?? ''} ${JSON.stringify(r.headers())}`));
 	const logged: string[] = [];
@@ -27,7 +27,7 @@ async function fake(page: Page, { offers, plugin, refused }: { offers?: string; 
 		if (refused) return r.fulfill({ status: refused, json: { error: 'refused' } });
 		return r.fulfill({
 			contentType: 'text/event-stream',
-			body: event('conversation', { id: 'c1', title: 'Connect', created_at: now, updated_at: now }) + event('message', { id: 1, role: 'user', body: { text }, created_at: now }) + event('message', { id: 2, role: 'assistant', body: { text: 'Its page is ready.' }, created_at: now }) + (offers ? event('message', { id: 3, role: 'navigate', body: { path: offers, label: 'Add PostgreSQL' }, created_at: now }) : '') + event('done', {})
+			body: event('conversation', { id: 'c1', title: 'Connect', created_at: now, updated_at: now }) + event('message', { id: 1, role: 'user', body: { text }, created_at: now }) + (silent ? event('message', { id: 2, role: 'error', body: { code: 'model_failed' }, created_at: now }) : event('message', { id: 2, role: 'assistant', body: { text: 'Its page is ready.' }, created_at: now })) + (offers ? event('message', { id: 3, role: 'navigate', body: { path: offers, label: 'Add PostgreSQL' }, created_at: now }) : '') + event('done', {})
 		});
 	});
 	await page.route('**/api/v1/plugins', async (route) => {
@@ -73,6 +73,26 @@ for (const width of [1440, 390]) {
 		await expect(page.getByRole('link', { name: 'Connect db.kelp.test:5433' })).toHaveCount(0);
 	});
 }
+
+test('the filled form is the one way on, and a button for another source stays', async ({ page }) => {
+	for (const [plugin, left] of [['postgresql', 0], ['mysql', 1]] as const) {
+		await page.unrouteAll();
+		await fake(page, { offers: `/pipelines/new?plugin=${plugin}` });
+		await paste(page, PASTE);
+		await expect(page.getByRole('link', { name: 'Connect db.kelp.test:5433' })).toHaveCount(1);
+		await expect(page.getByRole('link', { name: 'Add PostgreSQL' })).toHaveCount(left);
+	}
+	// Without an answer it is there as well
+	await page.unrouteAll();
+	const { holds } = await fake(page, { silent: true });
+	await page.goto('/');
+	const box = page.getByRole('textbox', { name: /ask marmot/i }).first();
+	await box.fill(PASTE);
+	await box.press('Enter');
+	await page.getByRole('link', { name: 'Connect db.kelp.test:5433' }).click();
+	await expect(page.locator('[data-field-path="password"] input')).toHaveValue(PASSWORD);
+	expect(await holds()).toEqual([]);
+});
 
 test('a link that names another host gets nothing of what was pasted', async ({ page }) => {
 	const { holds } = await fake(page, { offers: '/pipelines/new?plugin=postgresql&set.host=other.kelp.test' });
