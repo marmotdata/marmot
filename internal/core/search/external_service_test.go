@@ -201,6 +201,7 @@ func TestExternalSearchService_DefaultLimits(t *testing.T) {
 func TestExternalSearchService_UnsupportedQueriesGoToPG(t *testing.T) {
 	cases := map[string]Filter{
 		"popular sort":     {Query: "orders", Sort: SortPopular},
+		"too long":         {Query: strings.Repeat("a", 257)},
 		"owner filter":     {Query: "orders", Owners: []string{"u1"}},
 		"field conditions": {Query: `orders AND @tag = "pii"`},
 		"kind condition":   {Query: `@kind = "glossary" revenue`},

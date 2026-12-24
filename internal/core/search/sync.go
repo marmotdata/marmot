@@ -67,7 +67,11 @@ func (s *IndexSyncService) OnEntityChanged(ctx context.Context, entityType, enti
 
 // OnEntityDeleted implements SearchObserver. It removes the entity from
 // the external index.
-func (s *IndexSyncService) OnEntityDeleted(ctx context.Context, entityType, entityID string) {
+func (s *IndexSyncService) OnEntityDeleted(_ context.Context, entityType, entityID string) {
+	s.inBackground(func(ctx context.Context) { s.remove(ctx, entityType, entityID) })
+}
+
+func (s *IndexSyncService) remove(ctx context.Context, entityType, entityID string) {
 	if err := s.indexer.Delete(ctx, entityType, entityID); err != nil {
 		log.Warn().Err(err).
 			Str("type", entityType).
@@ -81,26 +85,30 @@ func (s *IndexSyncService) SyncAsset(ctx context.Context, assetID string) {
 	s.syncEntity(ctx, string(ResultTypeAsset), assetID)
 }
 
-// DeleteAsset deletes an asset from the index. Called by the adapter in server.go.
+// DeleteAsset deletes an asset from the index.
 func (s *IndexSyncService) DeleteAsset(ctx context.Context, assetID string) {
-	if err := s.indexer.Delete(ctx, string(ResultTypeAsset), assetID); err != nil {
-		log.Warn().Err(err).Str("asset_id", assetID).Msg("Failed to delete asset from search index")
-	}
+	s.OnEntityDeleted(ctx, string(ResultTypeAsset), assetID)
 }
 
-// syncEntity reads the entity from search_index and pushes it to ES.
-// It runs in a background goroutine with a detached context so that
-// HTTP request cancellation doesn't abort the index sync.
-func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID string) {
+// inBackground runs one piece of work when it is its turn, apart from the
+// request that asked for it: neither a cancelled request nor an index that
+// does not answer holds up the other.
+func (s *IndexSyncService) inBackground(work func(ctx context.Context)) {
 	s.wg.Add(1)
-	go func() { //nolint:gosec // G118: intentionally detached from request context to avoid cancellation
+	go func() {
 		defer s.wg.Done()
 		s.turns <- struct{}{}
 		defer func() { <-s.turns }()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		work(ctx)
+	}()
+}
 
+// syncEntity reads the entity from search_index and pushes it to ES.
+func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID string) {
+	s.inBackground(func(ctx context.Context) {
 		doc, err := s.repo.GetSearchDocument(ctx, entityType, entityID)
 		if err != nil {
 			log.Warn().Err(err).
@@ -111,12 +119,7 @@ func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID st
 		}
 		if doc == nil {
 			// Entity not in search_index (might have been deleted), remove from ES
-			if err := s.indexer.Delete(ctx, entityType, entityID); err != nil {
-				log.Warn().Err(err).
-					Str("type", entityType).
-					Str("id", entityID).
-					Msg("Failed to delete entity from search index")
-			}
+			s.remove(ctx, entityType, entityID)
 			return
 		}
 
@@ -126,5 +129,5 @@ func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID st
 				Str("id", entityID).
 				Msg("Failed to index entity to search index")
 		}
-	}()
+	})
 }

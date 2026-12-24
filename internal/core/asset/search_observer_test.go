@@ -31,6 +31,7 @@ func TestASearchIndexHearsOfQuietChangesToo(t *testing.T) {
 	svc := NewService(NewPostgresRepository(pgtest.TempDB(t), quietRecorder{}))
 	heard := &searchHeard{}
 	svc.SetSearchObserver(heard)
+	stub := false
 	create := func(name string) *Asset {
 		mrn := "mrn://asset/table/postgresql/" + name
 		a, err := svc.Create(ctx, CreateInput{Name: &name, MRN: &mrn, Type: "table", Providers: []string{"PostgreSQL"}, CreatedBy: "test"})
@@ -49,9 +50,19 @@ func TestASearchIndexHearsOfQuietChangesToo(t *testing.T) {
 	_, err = svc.Contribute(ctx, a.ID, "pipeline", RoleNative, fields, true)
 	require.NoError(t, err)
 	assert.Empty(t, heard.since(), "a run that finds nothing new")
+	_, err = svc.Contribute(ctx, a.ID, "pipeline", RoleNative, ContributionFields{Description: &description, Schema: map[string]string{"columns": `[{"name":"heron_no"}]`}, Metadata: fields.Metadata}, true)
+	require.NoError(t, err)
+	assert.Equal(t, changed, heard.since(), "new columns alone")
 	_, err = svc.Update(ctx, a.ID, UpdateInput{Sources: []AssetSource{{Name: "postgresql"}}, SkipNotification: true})
 	require.NoError(t, err)
 	assert.Empty(t, heard.since(), "when a source last looked is not searched")
+	mention, mentioned := "mention", "mrn://asset/table/postgresql/mention"
+	m, err := svc.Create(ctx, CreateInput{Name: &mention, MRN: &mentioned, Type: "table", Providers: []string{"PostgreSQL"}, CreatedBy: "test", IsStub: true})
+	require.NoError(t, err)
+	assert.Empty(t, heard.since(), "a mention alone is not searched")
+	_, err = svc.Update(ctx, m.ID, UpdateInput{IsStub: &stub, SkipNotification: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"changed asset " + m.ID}, heard.since(), "a mention that becomes an asset")
 	_, err = svc.AddTag(ctx, a.ID, "falconry")
 	require.NoError(t, err)
 	assert.Equal(t, changed, heard.since(), "a tag")

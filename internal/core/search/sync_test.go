@@ -108,6 +108,7 @@ func TestIndexSyncService_OnEntityDeleted(t *testing.T) {
 	svc.Start(context.Background())
 
 	svc.OnEntityDeleted(context.Background(), "team", "team-1")
+	svc.Stop()
 
 	indexer.mu.Lock()
 	defer indexer.mu.Unlock()
@@ -184,6 +185,7 @@ func TestIndexSyncService_DeleteAsset(t *testing.T) {
 	svc.Start(context.Background())
 
 	svc.DeleteAsset(context.Background(), "asset-1")
+	svc.Stop()
 
 	indexer.mu.Lock()
 	defer indexer.mu.Unlock()
@@ -193,5 +195,39 @@ func TestIndexSyncService_DeleteAsset(t *testing.T) {
 	}
 	if indexer.deleted[0] != "asset:asset-1" {
 		t.Errorf("expected deleted asset:asset-1, got %s", indexer.deleted[0])
+	}
+}
+
+// blockedIndexer does not answer until it is let go, and counts how many calls wait.
+type blockedIndexer struct {
+	trackingIndexer
+	waiting chan struct{}
+	letGo   chan struct{}
+}
+
+func (b *blockedIndexer) Delete(ctx context.Context, entityType, entityID string) error {
+	b.waiting <- struct{}{}
+	<-b.letGo
+	return b.trackingIndexer.Delete(ctx, entityType, entityID)
+}
+
+func TestAnIndexThatDoesNotAnswerHoldsUpNoSave(t *testing.T) {
+	const deletions = 3 * syncsAtOnce
+	indexer := &blockedIndexer{waiting: make(chan struct{}, deletions), letGo: make(chan struct{})}
+	svc := NewIndexSyncService(indexer, &mockIndexRepo{})
+	for range deletions {
+		svc.OnEntityDeleted(context.Background(), "asset", "a") // would never return if it waited
+	}
+	for range syncsAtOnce {
+		<-indexer.waiting
+	}
+	time.Sleep(50 * time.Millisecond)
+	if more := len(indexer.waiting); more != 0 {
+		t.Errorf("%d more than %d at once", more, syncsAtOnce)
+	}
+	close(indexer.letGo)
+	svc.Stop()
+	if len(indexer.deleted) != deletions {
+		t.Errorf("expected %d deletions in the end, got %d", deletions, len(indexer.deleted))
 	}
 }
