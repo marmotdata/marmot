@@ -30,7 +30,7 @@ type Notifier interface {
 	CreateSync(ctx context.Context, input notification.CreateNotificationInput) (int, error)
 }
 
-// errNotReached is an owner who is gone or switched off the notices that would tell them.
+// errNotReached is an owner who switched off the notices that would tell them.
 var errNotReached = errors.New("the owner gets no notices")
 
 // Start begins archiving and deleting unused pages hourly, on one replica at a time.
@@ -75,7 +75,7 @@ func (s *Service) Sweep(ctx context.Context, now time.Time) error {
 		func(pages string, many bool) (string, string) {
 			return pages + " will be deleted in a week", fmt.Sprintf("Open %s before %s to keep %s.", them(many), now.Add(warnBefore).Format("2 January 2006"), them(many))
 		})
-	// A page is only deleted a week after its owner was told, also when Marmot was off for a while, so that of someone who is gone or gets no such notices stays in the archive
+	// A page is only deleted a week after its owner was told, also when Marmot was off for a while, so that of someone who gets no such notices stays in the archive. Nobody can open those of an account that is gone, so they go on the same day without a word
 	tag, err := s.store.db.Exec(ctx, `DELETE FROM pages WHERE archived_at <= $1 AND warned_at <= $2`, now.Add(-purgeAfter-spareDay), now.Add(-warnBefore-spareDay))
 	if err != nil {
 		err = fmt.Errorf("deleting unused pages: %w", err)
@@ -92,7 +92,7 @@ func them(many bool) string {
 	return "it"
 }
 
-// notify makes one change to the pages of each owner it is due for, and tells them once whatever number of pages that is. mark returns the pages it changed; who finds the owners. The change is taken back when telling them failed and, with mustReach, also when they get no such notices or are gone.
+// notify makes one change to the pages of each owner it is due for, and tells them once whatever number of pages that is. mark returns the pages it changed; who finds the owners. The change is taken back when telling them failed and, with mustReach, also when they get no such notices. An owner whose account is gone is nobody to tell.
 func (s *Service) notify(ctx context.Context, mustReach bool, mark, who string, now, due time.Time, say func(pages string, many bool) (title, message string)) error {
 	rows, err := s.store.db.Query(ctx, who, due)
 	if err != nil {
@@ -116,14 +116,8 @@ func (s *Service) notify(ctx context.Context, mustReach bool, mark, who string, 
 				return err
 			}
 			var there bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id::text = $1)`, owner).Scan(&there); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id::text = $1)`, owner).Scan(&there); err != nil || !there {
 				return err
-			}
-			if !there {
-				if mustReach {
-					return errNotReached
-				}
-				return nil
 			}
 			named, link := fmt.Sprintf("%d of your pages", len(pages)), "/pages"
 			if len(pages) == 1 {

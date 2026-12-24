@@ -142,7 +142,7 @@ func TestNoPageIsDeletedBeforeItsOwnerWasTold(t *testing.T) {
 	assert.Empty(t, w.listed(t))
 }
 
-func TestPagesOfSomeoneWhoIsGoneStayInTheArchive(t *testing.T) {
+func TestPagesOfSomeoneWhoIsGoneAreDeletedToo(t *testing.T) {
 	w := newWorld(t)
 	w.make(t)
 	opened := w.at
@@ -151,8 +151,6 @@ func TestPagesOfSomeoneWhoIsGoneStayInTheArchive(t *testing.T) {
 	for _, days := range []int{90, 113, 121} {
 		w.after(t, opened, days)
 	}
-	require.Len(t, w.listed(t), 1)
-	assert.True(t, w.listed(t)[0].Archived)
-	assert.Nil(t, w.listed(t)[0].DeletedOn)
+	assert.Empty(t, w.listed(t))
 	assert.Empty(t, w.in.told)
 }

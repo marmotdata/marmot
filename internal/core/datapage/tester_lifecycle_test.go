@@ -459,7 +459,7 @@ func TestTesterAnOwnerWhoIsGoneHoldsUpNobody(t *testing.T) {
 	for _, days := range []int{90, 113, 121} {
 		w.after(t, opened, days)
 	}
-	assert.Equal(t, 1, w.pages(t), "only the page of the owner who was told is deleted")
+	assert.Zero(t, w.pages(t))
 	assert.Len(t, w.in.told, 2)
 }
 
