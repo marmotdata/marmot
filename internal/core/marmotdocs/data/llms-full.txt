@@ -5447,15 +5447,15 @@ Anyone who has both can start the agents that listen to this source and choose t
 
 If the secret leaks, open the source's menu and select **Replace secret**. That also changes the address, and the old ones stop working at once. A server can have up to 50 alert sources.
 
-### Pause everything
+### Stop everything
 
-To stop every change, open **Settings → Plugins**, open the **Tools** tab and select **Pause all changes**. For agents this means:
+To stop every agent and every change at once, select **Stop everything** under **Changes** or run `marmot changes stop`. For agents this means:
 
-- no agent can use a tool, not even one that only reads;
-- an agent that has tools doesn't start on events, and the events that arrive meanwhile aren't run later;
-- other agents, and those on a schedule, still run and report without tools.
+- those under way are cancelled within seconds;
+- none starts, and events that arrive meanwhile aren't run later;
+- an agent whose time came while everything was stopped runs once after you select **Resume**.
 
-To stop agents altogether, turn them off and restart Marmot. They are kept and start working again once you turn them back on:
+To turn agents off for good, change the setting and restart Marmot. They are kept and start working again once you turn them back on:
 
 ```yaml
 agents:
@@ -7396,14 +7396,13 @@ docker exec marmot marmot ingest verify-audit-log \
 
 When nothing is wrong it says that the audit log is intact and matches what the database recorded. Otherwise it names each file that was edited, cut short or removed.
 
-To check the change log, call the API with a key that holds `tool:manage`:
+To check the change log, run this from any machine, with an account that holds `tool:manage`:
 
 ```bash
-curl -H "X-API-Key: ${MARMOT_API_KEY}" \
-  https://marmot.example.com/api/v1/actions/log/verify
+marmot verify --head-file marmot-head.json
 ```
 
-The answer says whether the log is `valid`, how many `entries` it has and its `head`, the last hash. Keep `entries` and `head` somewhere outside the database. Pass both as query parameters next time to check that the log still contains that entry.
+It says that the log is intact, or names the first entry that was altered. It also writes the log's length and last hash to the file, and the next check compares with them, which shows a log that was cut short or rebuilt since. Keep the file somewhere other than the database.
 
 #### When a file is missing or changed
 
@@ -10627,7 +10626,7 @@ The server also sends connected clients short instructions on which tool fits wh
 
 When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant can use them on the system behind it. A read answers straight away. A change doesn't run: the assistant gets the plan and a link to give you.
 
-Open the link, check the change and select **Approve change**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
+Open the link, check the change and select **Approve**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
 
 Each person or service account can make 20 reads in a burst, then 30 a minute, and ask for 5 changes in a burst, then 5 a minute. Every read and request is logged. If the assistant says a plugin runs its tools only for agents, [have an agent do it](../plugin-tools.md#ask-through-an-agent).
 
@@ -14701,9 +14700,9 @@ When someone uses a [plugin's tools](plugin-tools.md) to change a system, the ch
 1. Someone asks for a change in Ask Marmot or through an [MCP client](MCP/index.md).
 2. The plugin plans it: what it would change, the values before and after and any warnings.
 3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone. Once the change is decided, that notification says what became of it.
-4. Someone approves. If the target is still as it was when planned, the change runs.
+4. Someone selects **Approve**. If the target is still as it was when planned, the change runs.
 
-An approver sees the plan, who asked and why on the change's page:
+The card says what happens, who is affected and whether it can be undone. Everything else is under **Details**:
 
 What you approve is that exact plan. If the plan changes while you read it, your approval doesn't count and Marmot shows you the new one.
 
@@ -14716,6 +14715,25 @@ You can approve a change you asked for yourself when you're one of those people.
 Only the person who asked and the people who may approve can open a change. Whoever asked can cancel it while it waits, even without permission to approve.
 
 You can also approve from a [direct message in Slack, Discord or Telegram](Chat/approvals-in-chat.md), once your chat account is linked. A change that needs 2 people or a recent sign-in is approved in Marmot.
+
+### Approve in advance
+
+To stop being asked about the same change, select **Don't ask again** before you approve. For 30 days, Marmot then makes that kind of change to that target by itself, whichever person or agent asks. The line under the box says what may differ next time, such as the number of replicas.
+
+The box is missing when Marmot has to ask each time, such as when:
+
+- the change can destroy data or can't be undone;
+- something else manages the target, such as Argo CD;
+- the change needs 2 approvals;
+- the pipeline runs on [a server of your own](Configure/serving-reference.md) that doesn't take approvals in advance.
+
+What was approved in advance is listed under **Changes**. Select **Ask each time** beside an entry to end it.
+
+### Go round what manages a target
+
+A plugin can offer a tool that changes a target directly although something else manages it, such as Argo CD. It's for when the usual way is broken and the change can't wait. The card warns that the change may be put back, and the first person to approve it has to say why it's needed now. The next approver reads that reason on the card.
+
+Once the change ran, it stays on the Changes page under **To follow up**. Make the same change where the target is defined, so it isn't put back, then select **Close**.
 
 ### Risk
 
@@ -14734,7 +14752,7 @@ If you ask for a change that can destroy data, you count as one of the 2 people 
 
 When only one administrator could approve such a change, they can do it alone. Marmot then asks them to type the name of what it changes.
 
-Whoever runs Marmot can ask for more approvals, or let small changes that can be undone [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval). That is off until they choose it in a file on the server, and a change asked for in a chat with Marmot always waits for someone.
+Whoever runs Marmot can ask for more approvals, or let small changes that can be undone [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval). That is off until they choose it in a file on the server, and a change asked for in a chat with Marmot always waits for someone, unless they [approved it in advance](#approve-in-advance).
 
 ### What each state means
 
@@ -14743,12 +14761,13 @@ Whoever runs Marmot can ask for more approvals, or let small changes that can be
 | **Waiting for you** | You can approve it. |
 | **Waiting on others**, **Partly approved** | It needs someone else, or one more person. The first approval lapses after 15 minutes by default. |
 | **On hold** | Nobody can approve it now. The page says why, such as a tool that was switched off. |
+| **Stopped** | Someone [stopped everything](#stop-everything). It keeps waiting. |
 | **Running** | It was approved and sent. This takes up to 2 minutes. |
 | **Done**, **Undone** | It ran, or it ran and was undone later. |
 | **Failed**, **Refused** | It ran into an error, or it was turned down before anything ran. |
 | **May have run** | Marmot sent it and didn't hear how it ended. Look at the target before you ask again. |
 | **Out of date** | The target changed after the plan, so nothing ran. Select **Plan again**. |
-| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. |
+| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. Whoever declined it can select **Add a reason**, which whoever asked can read. |
 | **Expired** | Nobody approved it within a day. |
 
 Writing another message in Ask Marmot doesn't close one of these changes. It keeps waiting under **Changes**.
@@ -14764,11 +14783,15 @@ A change has no undo when:
 - **the pipeline's settings changed since**, because the undo could reach another system than the one that was changed;
 - **an undo is already waiting or done**.
 
-The change's page says before you approve whether it **Can be undone**.
+Before you approve, the card says under **Undo** whether that will be possible.
 
 ### Stop everything
 
-An administrator can stop every change at once. Open **Settings → Plugins**, open the **Tools** tab and select **Pause all changes**. Nothing can be approved until someone selects **Resume changes**. A change that has started carries on.
+An administrator can stop every agent and every change at once: select **Stop everything** under **Changes**, or run `marmot changes stop`. Agents under way are cancelled within seconds, none starts and nothing can be approved.
+
+A change that was already sent may or may not have happened, and its card says so. Look at the target before you ask for it again.
+
+To let everything go on, select **Resume** there. Changes that were waiting can then be approved.
 
 ### Limitations
 
@@ -15541,6 +15564,19 @@ marmot agent schema
 ```
 
 Print every command, flag, exit code and setting as one JSON document, with whether each command reads, writes to the server or changes local configuration. See [read-only mode and exit codes](#read-only-mode-and-exit-codes).
+
+#### marmot verify
+
+```
+marmot verify [--head-file <path>] [--file <export>]
+```
+
+Check that the record of every change has not been altered. It exits with `1` when something is wrong.
+
+| Flag | What it does |
+| --- | --- |
+| `--head-file` | Compare with what the last check wrote to this file, then write what this one found |
+| `--file` | Check an export of the log instead, with no server |
 
 #### marmot plugins
 
@@ -16685,7 +16721,7 @@ If Ask Marmot says that the plugin runs its tools only for agents, [ask through 
 
 Otherwise a card shows what will change. Nothing has happened yet:
 
-Check the target, then select **Approve change** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
 
 The change runs as soon as it has its approval, and the card says how it went.
 

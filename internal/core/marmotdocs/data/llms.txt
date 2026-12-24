@@ -61,7 +61,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [Two-factor authentication](https://marmotdata.io/docs/Configure/Authentication/totp): Ask local username and password accounts for a code from an authenticator app, optionally or for everyone.
 - [Users, roles and access](https://marmotdata.io/docs/Configure/access-control): Who can sign in to open source Marmot, what each role grants, how members, service accounts and API keys work and how to check what someone can do.
 - [Your account](https://marmotdata.io/docs/Configure/account): Change your job title, theme, language and password, see your roles, and manage your personal API keys and the apps that sign in as you.
-- [Run agents on your server](https://marmotdata.io/docs/next/Configure/agents): Choose the model agents run on, keep spend down, connect alerting systems and pause everything.
+- [Run agents on your server](https://marmotdata.io/docs/next/Configure/agents): Choose the model agents run on, keep spend down, connect alerting systems and stop everything.
 - [Anonymous access](https://marmotdata.io/docs/Configure/anonymous-access): Anonymous access lets people browse the catalog without signing in. Requests without credentials get the permissions of one role, and anyone who si...
 - [Set up Ask Marmot](https://marmotdata.io/docs/next/Configure/ask-marmot): Turn on Marmot's assistant by connecting a language model, then choose how long conversations are kept and who can use it.
 - [Banner](https://marmotdata.io/docs/Configure/banner): Show a message across the top of Marmot, such as a maintenance notice.
