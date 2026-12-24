@@ -8,7 +8,7 @@ import (
 
 func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 	parcels := Asset{MRN: "mrn://asset/table/postgresql/parcels", Name: "parcels", Columns: []Column{
-		{Name: "receiver", Labels: []string{"pii"}}, {Name: "town"}, {Name: "sent_on"}, {Name: "address.street"},
+		{Name: "receiver", Labels: []string{"pii"}}, {Name: "town"}, {Name: "sent_on"}, {Name: "address.street"}, {Name: "vip", Labels: []string{"pii"}}, {Name: "id"},
 	}}
 	tagged := parcels
 	tagged.Tags = []string{"pii"}
@@ -37,6 +37,24 @@ func TestPickedByFindsAValueOfSomethingSensitive(t *testing.T) {
 		{"SELECT count(DISTINCT receiver) FROM parcels WHERE sent_on IS NOT NULL", tagged, ""},
 		{"SELECT count(*) FROM parcels WHERE town = 'Leeds'", tagged, "parcels"},
 		{"SELECT count(nullif(town, 'Leeds')) FROM parcels", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE vip", parcels, "parcels.vip"},
+		{"SELECT count(*) FROM parcels WHERE NOT vip AND town = 'Leeds'", parcels, "parcels.vip"},
+		{"SELECT count(*) FROM parcels WHERE vip IS TRUE", parcels, "parcels.vip"},
+		{"SELECT count(*) FROM parcels WHERE receiver = current_user", parcels, "parcels.receiver"},
+		{"SELECT count(receiver = 'Ana Ruiz' OR NULL) FROM parcels", parcels, "parcels.receiver"},
+		{"SELECT count(*) FROM parcels p JOIN parcels q ON p.receiver = q.receiver WHERE q.id = 1618", parcels, "parcels.receiver"},
+		{"SELECT count(*) FROM parcels p JOIN parcels q USING (receiver) WHERE q.id = 1618", parcels, "parcels.receiver"},
+		{"SELECT count(*) FROM parcels p JOIN parcels q ON p.receiver = q.receiver AND q.id = 1618", parcels, "parcels.receiver"},
+		{"SELECT count(*) FROM parcels p JOIN parcels q ON p.id = q.id AND q.vip", parcels, "parcels.vip"},
+		{"SELECT count(*) FROM parcels p JOIN parcels q ON (p.receiver = q.receiver)", parcels, ""},
+		{"SELECT count(*) FROM parcels p JOIN parcels q ON p.id = q.id WHERE q.town = 'Leeds'", parcels, ""},
+		{"SELECT count(*) FROM parcels GROUP BY receiver ORDER BY receiver LIMIT 1", parcels, "parcels.receiver"},
+		{"SELECT count(*) FROM parcels HAVING count(DISTINCT receiver) > 10", parcels, ""},
+		{"SELECT count(*) FROM parcels WHERE vip", tagged, "parcels"},
+		{"SELECT count(*) FROM parcels WHERE town IS NULL", tagged, ""},
+		{"SELECT count(*) \"Number of parcels\" FROM parcels", tagged, ""},
+		{"SELECT count(*) AS n FROM parcels HAVING count(*) > 10 ORDER BY n", tagged, ""},
+		{"SELECT count(*) FROM parcels WHERE lower(town) = 'leeds'", tagged, "parcels"},
 		{"SELECT count(*) FROM customers WHERE id = 4711", customers, "customers.id"},
 		{"SELECT count(*) FROM customers WHERE country = 'ES'", customers, ""},
 	} {
