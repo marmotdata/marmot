@@ -22,7 +22,7 @@ const provider = "Presto"
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "presto",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Presto",
 		Description:   "Discover catalogs, schemas, tables and views from Presto clusters",
 		Icon:          "presto",

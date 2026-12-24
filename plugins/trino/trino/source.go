@@ -24,7 +24,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "trino",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Trino",
 		Description:   "Discover catalogs, schemas, and tables from Trino clusters",
 		Icon:          "trino",

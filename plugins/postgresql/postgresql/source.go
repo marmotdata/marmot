@@ -23,7 +23,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "postgresql",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "PostgreSQL",
 		Description:   "Discover databases, schemas, and tables from PostgreSQL instances",
 		Icon:          "postgresql",

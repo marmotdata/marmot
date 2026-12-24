@@ -25,7 +25,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "clickhouse",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "ClickHouse",
 		Description:   "Discover databases, tables, and views from ClickHouse instances",
 		Icon:          "clickhouse",
