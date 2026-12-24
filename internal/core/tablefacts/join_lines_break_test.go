@@ -59,8 +59,8 @@ func TestFiftyJoinsOfOneTable(t *testing.T) {
 	facts := Table{Key: []string{"id"}, Unique: true}.WithJoins(joins)
 	assert.Len(t, facts.JoinLines(), 10)
 	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "shop", MRNs: []string{*hub.MRN}}
-	told, _ := facts.Told("SELECT * FROM shop.hub h JOIN shop.kbtx b ON b.id = h.kbtx_id WHERE h.kbcx_id = 7 AND h.kabx_id = 1", *hub.MRN, from, nil)
-	got := told.Lines("SELECT * FROM shop.hub h JOIN shop.kbtx b ON b.id = h.kbtx_id WHERE h.kbcx_id = 7 AND h.kabx_id = 1", Room)
+	told, _ := facts.Told("SELECT * FROM shop.hub h JOIN shop.kbtx b ON b.id = h.id WHERE h.kbcx_id = 7 AND h.kabx_id = 1", *hub.MRN, from, nil)
+	got := told.Lines("SELECT * FROM shop.hub h JOIN shop.kbtx b ON b.id = h.id WHERE h.kbcx_id = 7 AND h.kabx_id = 1", Room)
 	t.Log(strings.Join(got, "\n"))
 	require.Len(t, got, 3)
 	assert.True(t, strings.HasPrefix(got[1], "kbtx_id points to shop.kbtx.id"), "the table it names comes first, even as the 46th")

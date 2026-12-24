@@ -711,6 +711,9 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		delete(metadata, "foreign_keys")
 	}
 	if joins := facts.JoinLines(); len(joins) > 0 {
+		if more := facts.MoreJoins(); more != "" {
+			joins = append(joins, more)
+		}
 		after.WriteString("\n\n## Joins Marmot found\n- " + strings.Join(joins, "\n- "))
 	}
 	writeMetadata(&after, metadata)
@@ -894,6 +897,9 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read the joins found from a table")
 	}
 	facts = facts.WithMeasured(measured).WithJoins(joins)
+	if a.MRN != nil {
+		facts.MRN = *a.MRN
+	}
 	if tc.marks == nil {
 		return facts, nil
 	}

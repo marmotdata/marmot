@@ -50,6 +50,8 @@ func TestACardListsTenJoins(t *testing.T) {
 		joins = append(joins, foundJoin(fmt.Sprintf("c%d", i), "shop.t"))
 	}
 	assert.Len(t, Table{}.WithJoins(joins).JoinLines(), 10)
+	assert.Equal(t, "and 2 more", Table{}.WithJoins(joins).MoreJoins())
+	assert.Empty(t, Table{}.WithJoins(joins[:10]).MoreJoins())
 }
 
 func TestJoinsBesideAResult(t *testing.T) {

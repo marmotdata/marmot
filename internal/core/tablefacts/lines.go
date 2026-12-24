@@ -28,6 +28,8 @@ const (
 
 // Table is what the catalogue knows of a table, as its source declares it.
 type Table struct {
+	// MRN is the table's own, so that one it refers to is known for itself. It may be empty.
+	MRN string
 	// Key is the columns of its primary key, or none when the source declares none or says two different things.
 	Key []string
 	// Unique is whether its source keeps the key from repeating, and does not only write it down.
@@ -194,16 +196,15 @@ func (t Table) KeyLine() string {
 	return l
 }
 
-// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names, then the values their source declares, then the joins Marmot found and last what was measured. A line that does not fit is left out whole, since half a key is a wrong one.
+// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names, then the values their source declares, then what was measured of them and last the joins Marmot found that it does not have already. A table that refers to itself counts as named when it is read twice. A line that does not fit is left out whole, since half a key is a wrong one.
 func (t Table) Lines(statement string, room int) []string {
-	words := strings.ToLower(statement)
+	sql := readStatement(statement)
 	var joined, named, foundJoined, foundNamed []string
 	bearing := func(table string, columns []string, line string, joined, named *[]string) {
-		target := table[strings.LastIndex(table, ".")+1:]
 		switch {
-		case Names(words, strings.ToLower(target)):
+		case sql.joins(table, t.itself(table)):
 			*joined = append(*joined, line)
-		case slices.ContainsFunc(columns, func(c string) bool { return Names(words, strings.ToLower(c)) }):
+		case slices.ContainsFunc(columns, func(c string) bool { return Names(sql.words, strings.ToLower(c)) }):
 			*named = append(*named, line)
 		}
 	}
@@ -211,7 +212,9 @@ func (t Table) Lines(statement string, room int) []string {
 		bearing(ref.ReferencedTable, ref.Columns, referenceLine(ref), &joined, &named)
 	}
 	for _, j := range t.Joins {
-		bearing(j.Table, j.Columns, j.line(), &foundJoined, &foundNamed)
+		if j.AsText || !sql.has(j.Table, j.Columns, j.ToColumns) {
+			bearing(j.Table, j.Columns, j.line(), &foundJoined, &foundNamed)
+		}
 	}
 	found := slices.Concat(foundJoined, foundNamed)
 	found = found[:min(len(found), maxJoinsBeside)]
@@ -226,7 +229,7 @@ func (t Table) Lines(statement string, room int) []string {
 		said = append(said, w.line())
 	}
 	var out []string
-	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, declared, found, measured) {
+	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, declared, measured, found) {
 		if n := utf8.RuneCountInString(l); n > 0 && n <= room {
 			out = append(out, l)
 			room -= n

@@ -201,6 +201,9 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	for _, l := range facts.JoinLines() {
 		detail.Joins = append(detail.Joins, sensitivity.NoAddress(l))
 	}
+	if more := facts.MoreJoins(); more != "" {
+		detail.Joins = append(detail.Joins, more)
+	}
 	pointsTo, _ := asset.ColumnReferences(a.Metadata)
 	columns := asset.Columns(a.Schema)
 	if n := len(columns) - maxAssetColumns; n > 0 {

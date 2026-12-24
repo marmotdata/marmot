@@ -421,6 +421,14 @@ func (t Table) JoinLines() []string {
 	return out
 }
 
+// MoreJoins says how many joins JoinLines leaves out, or nothing where it lists them all.
+func (t Table) MoreJoins() string {
+	if n := len(t.Joins) - len(t.JoinLines()); n > 0 {
+		return fmt.Sprintf("and %d more", n)
+	}
+	return ""
+}
+
 // joinPlugins are those whose sources take the SQL that counts a join.
 var joinPlugins = []string{"postgresql", "timescale"}
 
