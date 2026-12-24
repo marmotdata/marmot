@@ -19,10 +19,10 @@ type hit struct {
 	state state
 	// at is the relation in FROM that has it, and base the catalogued table's own under it.
 	at, base *relation
-	column   *Column
-	// e is what the column is worked out from, in the selection of, when it is no table's column as it is.
-	e  *expr
-	of *selection
+	// column is nil where it is worked out from e, in the selection of.
+	column *Column
+	e      *expr
+	of     *selection
 	// nullable is set when an outer join on the way may have left it empty.
 	nullable bool
 	// chosen is set when the rows were picked on the way, such as the last of each, so a condition on the column says nothing of the others.
@@ -40,13 +40,11 @@ type scope struct {
 
 type reader struct {
 	catalogue *Catalogue
-	dialect   Dialect
 	steps     int
 	script    *script
 
 	joins      map[string]Join
 	conditions map[string]Condition
-	days       map[string]Day
 	tables     map[string]bool
 }
 
@@ -60,41 +58,28 @@ func (r *reader) step() {
 func (r *reader) bind(q *query, names *scope, outer *selection) {
 	r.step()
 	for _, c := range q.ctes {
-		inside := names
+		own := &scope{name: c.name, query: c.query, next: names}
 		if q.recursive {
-			inside = &scope{name: strings.ToLower(c.name), query: c.query, next: names}
+			r.bind(c.query, own, outer)
+		} else {
+			r.bind(c.query, names, outer)
 		}
-		r.bind(c.query, inside, outer)
-		if len(c.columns) > 0 {
-			rename(c.query, c.columns)
-		}
-		names = &scope{name: strings.ToLower(c.name), query: c.query, next: names}
+		names = own
 	}
 	for _, s := range q.arms {
 		s.outer = outer
 		for _, rel := range s.relations {
 			switch {
+			case rel.query != nil && rel.lateral:
+				r.bind(rel.query, names, s)
 			case rel.query != nil:
-				// Many databases let a query in FROM see the tables beside it only with LATERAL
-				if rel.lateral {
-					r.bind(rel.query, names, s)
-				} else {
-					r.bind(rel.query, names, outer)
-				}
+				r.bind(rel.query, names, outer)
 			case len(rel.path) > 0:
-				if len(rel.path) == 1 && !rel.template {
-					if n := names.find(rel.path[0]); n != nil {
-						rel.query = n.query
-						if rel.alias == "" {
-							rel.alias = n.name
-						}
-						continue
-					}
-				}
-				if rel.table = r.catalogue.find(rel.path); rel.table != nil && (rel.template || r.script.means(rel.path, rel.table)) {
-					r.tables[rel.table.ID] = true
-				} else {
-					rel.table = nil
+				if n := names.find(rel.path[0]); n != nil && len(rel.path) == 1 && !rel.template {
+					rel.query = n.query
+				} else if t := r.catalogue.find(rel.path); t != nil && (rel.template || r.script.means(rel.path, t)) {
+					rel.table = t
+					r.tables[t.ID] = true
 				}
 			}
 		}
@@ -109,173 +94,76 @@ func (r *reader) bind(q *query, names *scope, outer *selection) {
 }
 
 func (s *scope) find(name string) *scope {
-	for name = strings.ToLower(name); s != nil; s = s.next {
-		if s.name == name {
+	for ; s != nil; s = s.next {
+		if strings.EqualFold(s.name, name) {
 			return s
 		}
 	}
 	return nil
 }
 
-// rename gives the first query's columns the names that WITH t(a, b) has for them.
-func rename(q *query, columns []string) {
-	items := q.arms[0].items
-	if len(items) != len(columns) || slices.ContainsFunc(items, func(it item) bool { return it.star }) {
-		panic(unreadable{})
-	}
-	for i := range items {
-		items[i].name = strings.ToLower(columns[i])
-	}
-}
-
 func (s *selection) expressions() []*expr {
-	var out []*expr
+	out := slices.Clone(s.rest)
 	for _, it := range s.items {
-		if it.e != nil {
-			out = append(out, it.e)
-		}
+		out = append(out, it.e)
 	}
 	for _, o := range s.ons {
-		if o.e != nil {
-			out = append(out, o.e)
-		}
+		out = append(out, o.e)
 	}
-	out = append(append(out, s.group...), s.order...)
-	for _, e := range []*expr{s.where, s.having, s.qualify} {
-		if e != nil {
-			out = append(out, e)
-		}
-	}
-	return out
+	return slices.DeleteFunc(append(out, s.where), func(e *expr) bool { return e == nil })
 }
 
 // each calls fn for an expression and all in it, without what stands in a query of its own.
 func (e *expr) each(fn func(*expr)) {
-	if e == nil {
-		return
-	}
 	fn(e)
 	for _, a := range e.args {
 		a.each(fn)
 	}
-	for _, a := range e.within {
-		a.each(fn)
+}
+
+// chooses reports whether a selection may leave out rows by their place among the others.
+func (s *selection) chooses() bool {
+	windowed := false
+	for _, it := range s.items {
+		if it.e != nil {
+			it.e.each(func(e *expr) { windowed = windowed || e.window })
+		}
 	}
-	e.operand.each(fn)
-	e.otherwise.each(fn)
-	e.filter.each(fn)
-}
-
-// picks reports whether a selection may leave out rows by their place among the others.
-func (s *selection) picks() bool {
-	return s.first || s.limited || s.qualify != nil || slices.ContainsFunc(s.items, func(it item) bool { return it.e != nil && windowed(it.e) })
-}
-
-var (
-	// figures are functions that make one number, or one day, of many rows.
-	figures = wordSet(`sum count avg min max mean countif count_if sumif avgif median approx_count_distinct approx_distinct uniq uniqexact count_big percentile_cont percentile_disc stddev stddev_pop stddev_samp variance var_pop var_samp`)
-	// gathered are the others that make one of many.
-	gathered = wordSet(`array_agg string_agg group_concat listagg any_value arbitrary bool_and bool_or every max_by min_by json_agg jsonb_agg json_object_agg jsonb_object_agg object_agg first last mode corr
-		approx_quantiles approx_percentile approx_top_count array_concat_agg logical_or logical_and bit_and bit_or bit_xor hll_count.init arg_max arg_min argmax argmin grouping json_arrayagg json_objectagg stdev stdevp var varp boolor_agg booland_agg array_unique_agg checksum_agg geometric_mean`)
-)
-
-func aggregated(e *expr) bool {
-	yes := false
-	e.each(func(e *expr) {
-		yes = yes || e.kind == callExpr && !e.window && (figures[e.text] || gathered[e.text] || len(e.within) > 0 || e.filter != nil)
-	})
-	return yes
-}
-
-func windowed(e *expr) bool {
-	yes := false
-	e.each(func(e *expr) { yes = yes || e.window })
-	return yes
+	return s.picks || windowed
 }
 
 // find is what a column of a relation stands for.
 func (r *reader) find(rel *relation, name string) hit {
 	r.step()
-	if len(rel.columns) > 0 {
-		i := slices.Index(rel.columns, name)
-		if i < 0 || rel.query == nil {
-			return hit{state: unknown, at: rel}
-		}
-		if first := rel.query.arms[0]; i >= len(first.items) || slices.ContainsFunc(first.items[:i+1], func(it item) bool { return it.star }) {
-			return hit{state: unknown, at: rel}
-		}
-		if name = rel.query.arms[0].items[i].name; name == "" {
-			return hit{state: unknown, at: rel}
-		}
-	}
 	h := hit{state: unknown}
-	switch {
-	case rel.table != nil && len(rel.table.columns) > 0:
-		column, listed := rel.table.columns[name]
-		switch {
-		case !listed:
+	if rel.query != nil {
+		h = r.output(rel.query, name)
+	} else if rel.table != nil && len(rel.table.columns) > 0 {
+		if column, listed := rel.table.columns[name]; !listed {
 			h.state = absent
-		case column != nil:
+		} else if column != nil {
 			h = hit{state: found, base: rel, column: column}
 		}
-	case rel.query != nil:
-		h = r.output(rel.query, name)
 	}
 	h.at = rel
 	h.nullable = h.nullable || rel.nullable
 	return h
 }
 
-// output is what a column of a query's result stands for. Each is worked out once, however often the query is used.
+// output is what a column of a query's result stands for. Each is worked out once, however often the query is used. What a UNION gives is not told.
 func (r *reader) output(q *query, name string) hit {
 	if h, ok := q.memo[name]; ok {
 		return h
 	}
-	if q.busy[name] {
+	if q.busy[name] || q.renamed || len(q.arms) > 1 {
 		return hit{state: unknown}
 	}
 	q.busy[name] = true
 	h := r.selected(q.arms[0], name)
-	if h.state == found && (len(q.arms) > 1 || q.limited) {
-		h.chosen = h.chosen || q.limited
-	}
-	if len(q.arms) > 1 && h.state != unknown {
-		h = r.united(q, name, h)
-	}
+	h.chosen = h.chosen || q.limited || q.arms[0].chooses()
 	delete(q.busy, name)
 	q.memo[name] = h
 	return h
-}
-
-// united is a column that all SELECTs of a UNION take from the same column of the same table, but for those that read the UNION itself.
-func (r *reader) united(q *query, name string, first hit) hit {
-	at := -1
-	for i, it := range q.arms[0].items {
-		if it.star {
-			return hit{state: unknown}
-		}
-		if it.name == name {
-			at = i
-		}
-	}
-	if at < 0 || first.column == nil {
-		return hit{state: unknown}
-	}
-	for _, s := range q.arms[1:] {
-		if at >= len(s.items) || slices.ContainsFunc(s.items, func(it item) bool { return it.star }) {
-			return hit{state: unknown}
-		}
-		if slices.ContainsFunc(s.relations, func(rel *relation) bool { return rel.query == q }) && s.items[at].e.kind == columnExpr {
-			if own := r.resolve(s, s.items[at].e.path); own.at != nil && own.at.query == q {
-				continue
-			}
-		}
-		h := r.meaning(s, s.items[at].e)
-		if h.state != found || h.column != first.column {
-			return hit{state: unknown}
-		}
-	}
-	return first
 }
 
 func (r *reader) selected(s *selection, name string) hit {
@@ -287,42 +175,24 @@ func (r *reader) selected(s *selection, name string) hit {
 		case !it.star:
 			if it.name == name {
 				hits = append(hits, r.meaning(s, it.e))
-			} else if it.e.kind == paramExpr && it.name == "" {
-				unsure = true
 			}
+			// A name that a template fills in may be any
+			unsure = unsure || it.name == "" && it.e.kind == otherExpr
 		case slices.Contains(it.out, name):
 		case !it.known:
 			unsure = true
 		default:
-			var from []*relation
-			for _, rel := range s.relations {
-				if len(it.of) == 0 || rel.called(it.of) {
-					from = append(from, rel)
-				}
+			from := slices.DeleteFunc(slices.Clone(s.relations), func(rel *relation) bool { return len(it.of) > 0 && !rel.called(it.of) })
+			h := r.among(s, from, name)
+			unsure = unsure || h.state == unknown || len(from) == 0
+			if h.state == found {
+				hits = append(hits, h)
 			}
-			if len(from) == 0 {
-				unsure = true
-			}
-			var starred []hit
-			for _, rel := range from {
-				h := r.find(rel, name)
-				unsure = unsure || h.state == unknown
-				if h.state == found {
-					starred = append(starred, h)
-				}
-			}
-			// USING gives one column for the two
-			if len(starred) > 1 && len(it.of) == 0 && s.merges(name) {
-				starred = starred[:1]
-			}
-			hits = append(hits, starred...)
 		}
 	}
 	switch {
 	case len(hits) == 1:
-		h := hits[0]
-		h.chosen = h.chosen || s.picks()
-		return h
+		return hits[0]
 	case len(hits) == 0 && !unsure:
 		return hit{state: absent}
 	default:
@@ -330,30 +200,41 @@ func (r *reader) selected(s *selection, name string) hit {
 	}
 }
 
-// merges reports whether USING makes one column of those with this name, from a side that always has it.
-func (s *selection) merges(name string) bool {
-	merged := false
-	for _, o := range s.ons {
-		if slices.Contains(o.using, name) {
-			if o.outer && len(o.optional) != len(o.right) {
-				return false
-			}
-			merged = true
+// among is the one column of a name that some relations of a selection have. USING gives one for its two, taken from the left unless an outer join may leave that empty.
+func (r *reader) among(s *selection, rels []*relation, name string) hit {
+	var hits []hit
+	for _, rel := range rels {
+		h := r.find(rel, name)
+		if h.state == unknown {
+			return h
+		}
+		if h.state == found {
+			hits = append(hits, h)
 		}
 	}
-	return merged
+	merged := slices.ContainsFunc(s.ons, func(o *on) bool {
+		return slices.Contains(o.using, name) && (!o.outer || len(o.optional) == len(o.right))
+	})
+	switch {
+	case len(hits) == 0:
+		return hit{state: absent}
+	case len(hits) > 1 && !merged:
+		return hit{state: unknown}
+	default:
+		return hits[0]
+	}
 }
 
 // meaning is what an expression stands for where it is a column, or itself.
 func (r *reader) meaning(s *selection, e *expr) hit {
-	if e.kind == columnExpr {
-		h := r.resolve(s, e.path)
-		if h.state == absent {
-			h.state = unknown
-		}
-		return h
+	if e.kind != columnExpr {
+		return hit{state: found, e: e, of: s}
 	}
-	return hit{state: found, e: e, of: s}
+	h := r.resolve(s, e.path)
+	if h.state == absent {
+		h.state = unknown
+	}
+	return h
 }
 
 // called reports whether a name before a column means this relation.
@@ -361,15 +242,8 @@ func (rel *relation) called(path []string) bool {
 	if rel.alias != "" {
 		return len(path) == 1 && strings.EqualFold(path[0], rel.alias)
 	}
-	if len(path) > len(rel.path) || len(path) == 0 {
-		return false
-	}
-	for i, p := range path {
-		if !strings.EqualFold(p, rel.path[len(rel.path)-len(path)+i]) {
-			return false
-		}
-	}
-	return true
+	n := len(rel.path) - len(path)
+	return n >= 0 && slices.EqualFunc(rel.path[n:], path, strings.EqualFold)
 }
 
 // owner is the relation that a column's path names, here or in a query around this one, and how many parts of the path name it.
@@ -401,26 +275,10 @@ func (r *reader) resolve(s *selection, path []string) hit {
 		h.above = above
 		return h
 	}
-	name := strings.ToLower(path[0])
 	for above := false; s != nil; s, above = s.outer, true {
-		var hits []hit
-		unsure := false
-		for _, rel := range s.relations {
-			h := r.find(rel, name)
-			unsure = unsure || h.state == unknown
-			if h.state == found {
-				hits = append(hits, h)
-			}
-		}
-		if len(hits) > 1 && s.merges(name) {
-			hits = hits[:1]
-		}
-		if unsure || len(hits) > 1 {
-			return hit{state: unknown}
-		}
-		if len(hits) == 1 {
-			hits[0].above = above
-			return hits[0]
+		if h := r.among(s, s.relations, strings.ToLower(path[0])); h.state != absent {
+			h.above = above
+			return h
 		}
 	}
 	return hit{state: absent}

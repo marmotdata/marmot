@@ -58,7 +58,7 @@ func samples(t testing.TB, file string) []sample {
 		s := sample{name: name, text: text}
 		s.dialect = strings.TrimSuffix(strings.Fields(name)[1], ",")
 		for line := range strings.Lines(truth) {
-			if line = strings.TrimSpace(line); line != "" && line[0] != '#' && !strings.HasPrefix(line, "figure ") {
+			if line = strings.TrimSpace(line); line != "" && line[0] != '#' && !strings.HasPrefix(line, "figure ") && !strings.HasPrefix(line, "day ") {
 				s.truth = append(s.truth, line)
 			}
 		}
@@ -81,15 +81,15 @@ func told2lines(r Reading) []string {
 		for _, c := range s.Conditions {
 			add("cond " + c.String())
 		}
-		for _, d := range s.Days {
-			add("day " + d.String())
-		}
 	}
 	if len(r.Said) == 0 {
 		add("skipped")
 	}
 	return out
 }
+
+// notRead are the statements of own.txt that hold something left out on purpose, as it was seldom worth its code: a recursive WITH, a = 1 OR a = 2, STRAIGHT_JOIN and two columns in one IN.
+var notRead = []string{"17", "18", "39", "56"}
 
 // otherwise are lines that are true and that a tester left out or wrote in another way. Each was looked at by hand; a line that is false never goes here.
 var otherwise = map[string]string{
@@ -120,15 +120,15 @@ func TestStatements(t *testing.T) {
 				for _, line := range s.truth {
 					if !slices.Contains(said, line) {
 						missed++
+						if file == "testdata/own.txt" && !slices.Contains(notRead, s.name[:2]) {
+							t.Errorf("%s\n  left out %s", s.name, line)
+						}
 						t.Logf("%s\n  left out %s", s.name, line)
 					}
 				}
 			}
 			t.Logf("%d right, %d left out", right, missed)
 			assert.Less(t, missed*4, right+missed, "more than a quarter is left out")
-			if file == "testdata/own.txt" {
-				assert.Zero(t, missed)
-			}
 		})
 	}
 }

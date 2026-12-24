@@ -1,4 +1,4 @@
-// Package sqlwitness reads SQL that somebody or something already wrote and says what it tells about the tables: which columns are put equal, which values and days go with a table and how a figure is worked out. It asks no model and no database. A statement it cannot read as a whole is skipped, and nothing is said of a table or a column the catalogue does not know.
+// Package sqlwitness reads SQL that somebody or something already wrote and says what it tells about the tables: which columns are put equal and which values go with a table. It asks no model and no database. A statement it cannot read as a whole is skipped, and nothing is said of a table or a column the catalogue does not know.
 package sqlwitness
 
 import (
@@ -85,13 +85,6 @@ type Condition struct {
 	text string
 }
 
-// Day says that a statement took a period or a day from a column.
-type Day struct {
-	Table, Column string
-
-	text string
-}
-
 // The String forms are one short line each, with the names the catalogue has. Two that read the same say the same.
 func (j Join) String() string {
 	s := j.text
@@ -104,7 +97,6 @@ func (j Join) String() string {
 	return s
 }
 func (c Condition) String() string { return c.text }
-func (d Day) String() string       { return d.text }
 
 // Place is where a statement stands.
 type Place struct {
@@ -126,7 +118,6 @@ type Said struct {
 	Tables     []string
 	Joins      []Join
 	Conditions []Condition
-	Days       []Day
 }
 
 // Reading is what a text says. Other counts statements that are no query, such as a migration's, and Skipped queries that could not be read.
@@ -224,14 +215,14 @@ func (c *Catalogue) Read(text string, d Dialect, at Place) Reading {
 		return out
 	}
 	at.Line = max(at.Line, 1)
-	sc := &script{}
+	sc := &script{made: map[string]bool{}}
 	for i, s := range split(lex(withoutTemplates(text), d), d) {
 		if i == maxStatements {
 			out.Skipped++
 			break
 		}
 		said, what := c.read(s, d, sc)
-		sc.after(s, what)
+		sc.after(s)
 		switch what {
 		case isOther:
 			out.Other++
@@ -263,7 +254,7 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 	if sc.steps > maxAllSteps || len(toks) > maxTokens || last.end-toks[0].start > maxStatement {
 		return said, isSkipped
 	}
-	r := &reader{catalogue: c, dialect: d, script: sc, joins: map[string]Join{}, conditions: map[string]Condition{}, days: map[string]Day{}, tables: map[string]bool{}}
+	r := &reader{catalogue: c, script: sc, joins: map[string]Join{}, conditions: map[string]Condition{}, tables: map[string]bool{}}
 	defer func() {
 		sc.steps += r.steps
 		if r := recover(); r != nil {
@@ -275,7 +266,8 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 	}()
 	p := &parser{toks: toks, i: start, dialect: d}
 	q := p.query()
-	if !p.ends(toks[0]) {
+	// INSERT, CREATE and COPY may have something of their own behind it
+	if end := p.at(); end.kind != endToken && (start == 0 || !end.is("on") && !end.is("returning") && !end.is("to") && !end.is("with")) {
 		p.fail()
 	}
 	r.bind(q, nil, nil)
@@ -285,128 +277,43 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 		Tables:     sortedKeys(r.tables),
 		Joins:      sortedValues(r.joins),
 		Conditions: sortedValues(r.conditions),
-		Days:       sortedValues(r.days),
 	}, isRead
-}
-
-// ends reports whether the query is all that is left, but for what INSERT and CREATE have behind it.
-func (p *parser) ends(first token) bool {
-	switch {
-	case first.is("insert"):
-		return p.at().kind == endToken || p.see("on", "duplicate", "key") || p.see("on", "conflict") || p.see("returning")
-	case first.is("copy"):
-		return p.see("to")
-	case first.is("create"):
-		if !p.take("with", "no", "data") && !p.take("with", "data") {
-			p.take("with", "no", "schema", "binding")
-		}
-	}
-	return p.at().kind == endToken
 }
 
 // script is what the statements of a text did before the one that is read.
 type script struct {
 	steps int
-	// made are tables and views the text itself fills, which are not those of the catalogue.
+	// made are the names of tables and views the text itself fills, which are not those of the catalogue.
 	made map[string]bool
-	// database and schema are those it said to use, or empty.
-	database, schema string
+	// used are the databases and schemas it said to use, all of which a table must be in unless its whole name is given.
+	used []string
 }
 
-// means reports whether a name can be the table's, after what the script said to use. What the name itself says goes first.
 func (s *script) means(path []string, t *table) bool {
-	if s.made[strings.ToLower(strings.Join(path, "."))] {
-		return false
-	}
-	schema := s.schema == "" || len(path) > 1 || len(t.path) > 1 && t.path[len(t.path)-2] == s.schema
-	return schema && (s.database == "" || len(path) == len(t.path) || t.path[0] == s.database)
+	return !s.made[strings.ToLower(path[len(path)-1])] && (len(path) == len(t.path) || !slices.ContainsFunc(s.used, func(name string) bool { return !slices.Contains(t.path[:len(t.path)-1], name) }))
 }
 
-// uses reads what a script says to use from here on. A search_path of several schemas is taken for the first, as a table of another may be there too.
-func (s *script) uses(toks []token) {
+func (s *script) after(toks []token) {
 	is := func(i int, words ...string) bool {
 		return i < len(toks) && slices.ContainsFunc(words, toks[i].is)
 	}
-	var names []string
-	i := 1
-	for is(i, "local", "session", "search_path", "schema", "database", "catalog", "to", "=") {
-		i++
+	if is(0, "use") && !is(1, "role", "warehouse") || is(0, "set") && (is(1, "search_path", "schema") || is(2, "search_path", "schema")) {
+		s.used = append(s.used, strings.ToLower(toks[len(toks)-1].text))
+		return
 	}
-	for ; i < len(toks) && len(names) < 2; i++ {
-		t := toks[i]
-		switch {
-		case t.kind == paramToken, t.name(), t.kind == stringToken:
-			if t.text != "$user" {
-				names = append(names, strings.ToLower(t.text))
+	for i := range toks {
+		if is(0, "create") && i < 8 && is(i, "table", "view") || is(0, "select", "with") && is(i, "into") {
+			for i++; is(i, "temp", "temporary", "unlogged", "table", "if", "not", "exists"); i++ {
 			}
-		case !t.is(".") && !t.is(","):
+			for i+2 < len(toks) && toks[i+1].is(".") {
+				i += 2
+			}
+			if i < len(toks) {
+				s.made[strings.ToLower(toks[i].text)] = true
+			}
 			return
 		}
-		if len(names) == 1 && !is(i+1, ".") {
-			if names[0] == "" && is(i+1, ",") {
-				// "$user", public
-				names = nil
-				continue
-			}
-			break
-		}
 	}
-	switch {
-	case len(names) == 2:
-		s.database, s.schema = names[0], names[1]
-	case len(names) == 0:
-	case is(0, "set") || is(1, "schema"):
-		s.schema = names[0]
-	default:
-		s.database, s.schema = names[0], ""
-	}
-}
-
-func (s *script) after(toks []token, what outcome) {
-	is := func(i int, words ...string) bool {
-		return i < len(toks) && slices.ContainsFunc(words, toks[i].is)
-	}
-	switch {
-	case is(0, "use") && !is(1, "role", "warehouse", "secondary"), is(0, "set") && (is(1, "search_path", "schema") || is(1, "local", "session") && is(2, "search_path", "schema")):
-		s.uses(toks)
-	case is(0, "create"):
-		for i := 1; i < min(len(toks), 8); i++ {
-			if !is(i, "table", "view") {
-				continue
-			}
-			if what == isOther && !slices.ContainsFunc(toks[1:i], func(t token) bool { return t.is("temp") || t.is("temporary") }) {
-				return
-			}
-			for i++; is(i, "if", "not", "exists"); i++ {
-			}
-			s.make(toks[i:])
-			return
-		}
-	default:
-		for i := range toks {
-			if is(i, "into") && !is(0, "insert") {
-				for i++; is(i, "temp", "temporary", "unlogged", "table"); i++ {
-				}
-				s.make(toks[i:])
-				return
-			}
-		}
-	}
-}
-
-// make notes the table named at the start of some tokens.
-func (s *script) make(toks []token) {
-	var path []string
-	for i := 0; i < len(toks) && toks[i].name(); i += 2 {
-		path = append(path, strings.ToLower(toks[i].text))
-		if i+1 >= len(toks) || !toks[i+1].is(".") {
-			break
-		}
-	}
-	if s.made == nil {
-		s.made = map[string]bool{}
-	}
-	s.made[strings.Join(path, ".")] = true
 }
 
 func sortedKeys[V any](m map[string]V) []string {

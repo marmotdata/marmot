@@ -20,7 +20,7 @@ const (
 type Bar struct {
 	// Statements is the fewest different statements that say it, and Writers the fewest who wrote one of them.
 	Statements, Writers int
-	// Share is the least part of the statements which read a table that must have a condition or a period of it.
+	// Share is the least part of the statements which read a table that must have a condition of it.
 	Share float64
 }
 
@@ -43,7 +43,6 @@ type Witnesses[T any] struct {
 type Agreed struct {
 	Joins      []Witnesses[Join]
 	Conditions []Witnesses[Condition]
-	Days       []Witnesses[Day]
 }
 
 type count[T any] struct {
@@ -71,7 +70,6 @@ type choice struct {
 type Tally struct {
 	joins      map[string]*count[Join]
 	conditions map[string]*count[Condition]
-	days       map[string]*count[Day]
 	reads      map[string]map[uint64]bool
 	// asked is the value that a statement asks for in one place, and varied those places where it asks for another at times, as behind a drop-down. That one was picked and says nothing of the table.
 	asked  map[choice]uint64
@@ -79,7 +77,7 @@ type Tally struct {
 }
 
 func NewTally() *Tally {
-	return &Tally{joins: map[string]*count[Join]{}, conditions: map[string]*count[Condition]{}, days: map[string]*count[Day]{}, reads: map[string]map[uint64]bool{}, asked: map[choice]uint64{}, varied: map[choice]bool{}}
+	return &Tally{joins: map[string]*count[Join]{}, conditions: map[string]*count[Condition]{}, reads: map[string]map[uint64]bool{}, asked: map[choice]uint64{}, varied: map[choice]bool{}}
 }
 
 // Add counts what a text says.
@@ -103,9 +101,6 @@ func (t *Tally) Add(r Reading) {
 			of := c.Table + " " + c.Column
 			t.choose(s.Print, of, asks[of])
 			see(t.conditions, c.Table+" "+c.String(), of, c, s)
-		}
-		for _, d := range s.Days {
-			see(t.days, d.Table+" "+d.String(), "", d, s)
 		}
 	}
 }
@@ -195,6 +190,5 @@ func (t *Tally) Agreed(b Bar) Agreed {
 	return Agreed{
 		Joins:      agreed(t, t.joins, b, false, func(j Join) int { return min(reads(j.Left.Table), reads(j.Right.Table)) }),
 		Conditions: agreed(t, t.conditions, b, true, func(c Condition) int { return reads(c.Table) }),
-		Days:       agreed(t, t.days, b, true, func(d Day) int { return reads(d.Table) }),
 	}
 }

@@ -96,9 +96,6 @@ func lex(s string, d Dialect) []token {
 	return l.out
 }
 
-// partly is the text of a name of which some is written and some filled in later, as in orders_{{ year }}.
-const partly = "\x00"
-
 func (l *lexer) add(k kind, text string, end int) {
 	t := token{kind: k, text: text, start: l.i, end: end, line: l.line}
 	if k == wordToken || k == opToken {
@@ -106,14 +103,6 @@ func (l *lexer) add(k kind, text string, end int) {
 	}
 	l.line += strings.Count(l.s[l.i:end], "\n")
 	l.i = end
-	// What is written on to something filled in is one name with it, of which only a part is known
-	if n := len(l.out); n > 0 && l.out[n-1].end == t.start && t.kind != badToken && !strings.ContainsRune("'\"`", rune(l.s[t.start])) {
-		prev := &l.out[n-1]
-		if prev.kind == paramToken && (t.kind == wordToken || t.kind == numberToken || t.kind == paramToken) || t.kind == paramToken && prev.kind == wordToken {
-			prev.kind, prev.end, prev.text = paramToken, t.end, partly
-			return
-		}
-	}
 	l.out = append(l.out, t)
 }
 
@@ -149,28 +138,11 @@ func (l *lexer) comment() bool {
 	if !l.has("/*") {
 		return false
 	}
-	// MySQL runs what stands in /*! */
-	if l.has("/*!") {
+	if end := l.upTo(2, "*/"); end >= 0 {
+		l.skipTo(end)
+	} else {
 		l.bad()
-		return true
 	}
-	nested := l.d != MySQL && l.d != BigQuery && l.d != Snowflake && l.d != Trino
-	depth, i := 1, l.i+2
-	for ; i < len(l.s) && depth > 0; i++ {
-		switch {
-		case strings.HasPrefix(l.s[i:], "*/"):
-			depth--
-			i++
-		case nested && strings.HasPrefix(l.s[i:], "/*"):
-			depth++
-			i++
-		}
-	}
-	if depth > 0 {
-		l.bad()
-		return true
-	}
-	l.skipTo(i)
 	return true
 }
 
@@ -202,18 +174,10 @@ func (l *lexer) quoted(i int, quote byte, backslash bool) (string, int) {
 // str reads a string whose quote is at i.
 func (l *lexer) str(i int, prefix string) {
 	quote := l.s[i]
-	if three := strings.Repeat(string(quote), 3); l.d == BigQuery && strings.HasPrefix(l.s[i:], three) {
-		if n := strings.Index(l.s[i+3:], three); n >= 0 && !strings.Contains(l.s[i:i+3+n], `\`) {
-			l.add(stringToken, l.s[i+3:i+3+n], i+6+n)
-		} else {
-			l.bad()
-		}
-		return
-	}
 	backslash := l.d == MySQL || l.d == Snowflake || l.d == BigQuery || prefix == "e"
 	text, end := l.quoted(i, quote, backslash)
 	switch {
-	case end < 0 || prefix == "u&":
+	case end < 0:
 		l.bad()
 	case strings.Contains(text, "{{") || strings.Contains(text, "${"):
 		l.add(paramToken, "", end)
@@ -238,8 +202,6 @@ func (l *lexer) wordEnd(i int) int {
 var (
 	numberText = regexp.MustCompile(`^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`)
 	dollarTag  = regexp.MustCompile(`^\$[A-Za-z_]*\$`)
-	percentArg = regexp.MustCompile(`^%(?:s|\(\w+\)s)`)
-	braceName  = regexp.MustCompile(`^\{\w*\}`)
 )
 
 func (l *lexer) next() {
@@ -270,9 +232,7 @@ func (l *lexer) next() {
 	case startsWord(r) || c == '#' && l.d == SQLServer:
 		end := l.wordEnd(l.i + size)
 		prefix := strings.ToLower(l.s[l.i:end])
-		if end < len(l.s) && l.s[end] == '&' && prefix == "u" && end+1 < len(l.s) && (l.s[end+1] == '\'' || l.s[end+1] == '"') {
-			l.bad()
-		} else if end < len(l.s) && (l.s[end] == '\'' || l.s[end] == '"' && l.d == BigQuery) && slices.Contains([]string{"n", "e", "b", "x", "r", "rb", "br"}, prefix) {
+		if end < len(l.s) && (l.s[end] == '\'' || l.s[end] == '"' && l.d == BigQuery) && slices.Contains([]string{"n", "e", "b", "x", "r", "rb", "br"}, prefix) {
 			l.str(end, prefix)
 		} else {
 			l.add(wordToken, l.s[l.i:end], end)
@@ -309,76 +269,48 @@ func (l *lexer) afterValue() bool {
 	}
 }
 
+// param is a value, a name or a part of one that is filled in later, as drivers, tools and templates write them.
+var (
+	param      = regexp.MustCompile(`^(?:\$\{[^}]*\}|\{\w*\}|\$\w+|@@?[A-Za-z_]\w*|%s|%\(\w+\)s|\?|:(?:\w+|'[^']*'|"[^"]*"))`)
+	macro      = regexp.MustCompile(`^\$__\w+\(`)
+	anyBracket = "+-*/%=<>(),.[];:~^&|"
+)
+
 func (l *lexer) symbol(c byte) {
 	rest := l.s[l.i:]
-	following := func(n int) byte {
-		if n < len(rest) {
-			return rest[n]
-		}
-		return 0
-	}
-	letter := func(b byte) bool { return b == '_' || b|0x20 >= 'a' && b|0x20 <= 'z' }
-	switch {
-	case l.has("{{"):
+	if l.has("{{") {
 		l.template()
-	case l.has("${"):
-		if end := l.upTo(2, "}"); end >= 0 {
-			l.add(paramToken, "", end)
+		return
+	}
+	if name := macro.FindString(rest); name != "" {
+		l.add(wordToken, name[:len(name)-1], l.i+len(name)-1)
+		return
+	}
+	if tag := dollarTag.FindString(rest); tag != "" {
+		if end := l.upTo(len(tag), tag); end >= 0 {
+			l.add(stringToken, l.s[l.i+len(tag):end-len(tag)], end)
 		} else {
 			l.bad()
 		}
-	case c == '{' && braceName.MatchString(rest):
-		l.add(paramToken, "", l.i+len(braceName.FindString(rest)))
-	case c == '$':
-		tag := dollarTag.FindString(rest)
-		end := l.wordEnd(l.i + 1)
-		switch {
-		case tag != "" && (l.d == PostgreSQL || l.d == Snowflake || l.d == ""):
-			if end := l.upTo(len(tag), tag); end >= 0 {
-				l.add(stringToken, l.s[l.i+len(tag):end-len(tag)], end)
-			} else {
-				l.bad()
-			}
-		case strings.HasPrefix(rest, "$__") && end < len(l.s) && l.s[end] == '(':
-			l.add(wordToken, l.s[l.i:end], end)
-		case end > l.i+1:
-			l.add(paramToken, "", end)
-		default:
-			l.bad()
-		}
-	case c == '%' && !l.afterValue() && percentArg.MatchString(rest):
-		l.add(paramToken, "", l.i+len(percentArg.FindString(rest)))
-	case c == '@' && (letter(following(1)) || following(1) == '@' && letter(following(2))):
-		l.add(paramToken, "", l.wordEnd(l.i+2))
-	case c == '?' && !l.afterValue():
-		l.add(paramToken, "", l.i+1)
-	case c == ':' && following(1) != ':' && following(1) != '=' && (l.d != Snowflake || !l.afterValue()):
-		switch n := following(1); {
-		case letter(n) || n >= '0' && n <= '9':
-			l.add(paramToken, "", l.wordEnd(l.i+1))
-		case n == '\'' || n == '"':
-			if _, end := l.quoted(l.i+1, n, false); end >= 0 {
-				l.add(paramToken, "", end)
-				return
-			}
-			l.bad()
-		default:
-			l.add(opToken, ":", l.i+1)
-		}
-	default:
-		for _, op := range operators {
-			if l.has(op) {
-				l.add(opToken, op, l.i+len(op))
-				return
-			}
-		}
-		if strings.IndexByte("+-*/%=<>(),.[];:~^&|", c) >= 0 {
-			l.add(opToken, string(c), l.i+1)
+		return
+	}
+	for _, op := range operators {
+		if l.has(op) && !strings.HasPrefix(op, "@@") {
+			l.add(opToken, op, l.i+len(op))
 			return
 		}
-		_, n := utf8.DecodeRuneInString(rest)
-		l.add(badToken, "", l.i+n)
 	}
+	// Behind a value % is an operator, and : and ? as well in Snowflake and PostgreSQL
+	if p := param.FindString(rest); p != "" && (strings.IndexByte("%?:", c) < 0 || c == ':' && l.d != Snowflake || !l.afterValue()) {
+		l.add(paramToken, "", l.i+len(p))
+		return
+	}
+	if strings.IndexByte(anyBracket, c) >= 0 {
+		l.add(opToken, string(c), l.i+1)
+		return
+	}
+	_, n := utf8.DecodeRuneInString(rest)
+	l.add(badToken, "", l.i+n)
 }
 
 // template reads what stands between {{ and }}. dbt's ref and source name a table, and all else is filled in later.
@@ -407,117 +339,70 @@ func (l *lexer) template() {
 	l.skipTo(end)
 }
 
-// split parts tokens into statements, at semicolons and in SQL Server at GO on a line of its own and behind the short statements people leave without a semicolon.
+// split parts tokens into statements, at semicolons and in SQL Server at GO on a line of its own.
 func split(toks []token, d Dialect) [][]token {
 	var out [][]token
 	from := 0
-	cut := func(to int) {
-		if to > from {
-			out = append(out, toks[from:to])
-		}
-	}
 	for i, t := range toks {
-		first := i == 0 || toks[i-1].line < t.line
-		if t.is(";") || d == SQLServer && t.is("go") && first && (i+1 == len(toks) || toks[i+1].line > t.line) {
-			cut(i)
+		if t.is(";") || d == SQLServer && t.is("go") && (i == 0 || toks[i-1].line < t.line) && (i+1 == len(toks) || toks[i+1].line > t.line) {
+			out = append(out, toks[from:i])
 			from = i + 1
-			continue
-		}
-		if d == SQLServer && first && i > from && (short[toks[from].low] && begins[t.low] && toks[i-1].kind != opToken && !toks[i-1].is("for") || toks[from].is("use")) {
-			cut(i)
-			from = i
 		}
 	}
-	cut(len(toks))
-	return out
+	return slices.DeleteFunc(append(out, toks[from:]), func(s []token) bool { return len(s) == 0 })
 }
-
-var (
-	short  = wordSet(`use declare set print drop truncate`)
-	begins = wordSet(`select with insert declare set use drop create truncate print if`)
-)
 
 // queryStart is where the query in a statement starts, or -1 when the statement is none. A query that fills a table or defines a view counts.
 func queryStart(toks []token) int {
 	first := 0
-	for first < len(toks) && toks[first].is("(") {
+	for first < len(toks)-1 && toks[first].is("(") {
 		first++
 	}
-	if first == len(toks) {
-		return -1
+	head := toks[first:min(first+12, len(toks))]
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(head, func(t token) bool { return slices.ContainsFunc(words, t.is) })
 	}
-	switch toks[first].low {
+	switch head[0].low {
 	case "select", "with":
 		return 0
-	case "copy":
-		// COPY (SELECT …) TO
-		if len(toks) > 2 && toks[1].is("(") {
-			return 1
+	case "create", "insert", "replace", "copy":
+		if has("procedure", "function", "trigger", "proc", "rule", "event", "task") || !has("view", "table", "into", "overwrite") && head[0].low != "copy" {
+			return -1
 		}
-		return -1
-	case "create", "insert", "replace":
 	default:
 		return -1
 	}
-	made := slices.ContainsFunc(toks[:min(len(toks), 12)], func(t token) bool {
-		return t.is("view") || t.is("table") || t.is("into") || t.is("overwrite")
-	})
-	routine := slices.ContainsFunc(toks[:min(len(toks), 6)], func(t token) bool {
-		return t.is("procedure") || t.is("function") || t.is("trigger") || t.is("proc") || t.is("rule") || t.is("event") || t.is("task")
-	})
-	if !made || routine {
-		return -1
-	}
-	depth := 0
 	for i, t := range toks {
-		switch {
-		case t.is("("):
-			depth++
-			// CREATE TABLE t AS (SELECT
-			if i+1 < len(toks) && (toks[i+1].is("select") || toks[i+1].is("with")) {
-				return i
+		at := func(n int, word string) bool { return i+n < len(toks) && toks[i+n].is(word) }
+		// WITH stands before options too, as in WITH SCHEMABINDING AS SELECT
+		if t.is("select") || t.is("with") && (at(1, "recursive") || at(2, "(") || at(2, "as") && at(3, "(")) {
+			for toks[i-1].is("(") {
+				i--
 			}
-		case t.is(")"):
-			depth--
-		case depth == 0 && t.is("select"), depth == 0 && t.is("with") && i+2 < len(toks) && (toks[i+1].is("recursive") || toks[i+1].name() && (toks[i+2].is("as") || toks[i+2].is("(")) && !toks[i+1].is("schema") && !toks[i+1].is("schemabinding")) && !toks[min(i+2, len(toks)-1)].is("no"):
 			return i
 		}
 	}
 	return -1
 }
 
+// fingerprint is the same for statements that differ only in their values, however many, blanks, capitals and comments. Commas and signs are left out, as they stand between values.
 func fingerprint(toks []token) uint64 {
 	h := fnv.New64a()
-	is := func(i int, words ...string) bool {
-		return i >= 0 && i < len(toks) && slices.ContainsFunc(words, func(w string) bool { return toks[i].is(w) })
-	}
-	isValue := func(i int) bool {
-		if i < 0 || i >= len(toks) {
-			return false
-		}
-		k := toks[i].kind
-		return k == stringToken || k == numberToken || k == paramToken || is(i, "null", "true", "false") && !is(i-1, "is", "not")
-	}
-	value := false
-	for i, t := range toks {
-		// A sign or the word DATE before a value is part of it
-		sign := is(i, "-", "+") && (i == 0 || toks[i-1].kind == opToken && !is(i-1, ")", "]") || toks[i-1].kind == wordToken && reserved[toks[i-1].low])
-		if (sign || t.kind == wordToken && typeWords[t.low]) && isValue(i+1) {
+	last := ""
+	for _, t := range toks {
+		text := t.low
+		switch {
+		case t.is(","), t.is("-"), t.is("+"), t.kind == wordToken && typeWords[t.low]:
 			continue
+		case t.kind == stringToken, t.kind == numberToken, t.kind == paramToken, t.is("null"), t.is("true"), t.is("false"):
+			text = "?"
+		case text == "":
+			text = strings.ToLower(t.text + strings.Join(t.parts, "."))
 		}
-		if isValue(i) {
-			// A longer list of values is the same statement
-			if !value {
-				h.Write([]byte("?\x00"))
-			}
-			value = true
-			continue
+		if text != "?" || last != "?" {
+			h.Write([]byte(text + "\x00"))
 		}
-		if value && t.is(",") && (isValue(i+1) || is(i+1, "-", "+") || i+1 < len(toks) && typeWords[toks[i+1].low] && isValue(i+2)) {
-			continue
-		}
-		value = false
-		h.Write([]byte(strings.ToLower(t.text) + strings.ToLower(strings.Join(t.parts, ".")) + "\x00"))
+		last = text
 	}
 	return h.Sum64()
 }
