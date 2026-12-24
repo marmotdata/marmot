@@ -31,15 +31,28 @@ func PickedBy(statement string, assets []Asset) string {
 			return on
 		}
 	}
-	// A name that is no column's can be a table's, whose rows are then compared as a whole
-	if slices.ContainsFunc(picks.alone, func(n string) bool {
-		return !slices.Contains(nowNames, n) && !slices.ContainsFunc(assets, func(a Asset) bool {
-			return slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool { return isNamed(n, c) })
-		})
-	}) {
+	// A name that is no column's can be a table's, whose rows are then compared as a whole, and one after a dot a function of them
+	whole = picks.strangeCall || r.oddAlias(written)
+	if whole || slices.ContainsFunc(picks.alone, func(n string) bool {
+		return !slices.Contains(nowNames, n) && !r.isColumn(n)
+	}) || slices.ContainsFunc(picks.paths, r.unknownPath) {
 		for _, a := range assets {
+			if whole && markedWhole(a) {
+				return a.Name
+			}
 			if on := markedColumn(a); on != "" {
 				return on
+			}
+		}
+	}
+	// Of a table without its columns only the names in the statement tell what they hold
+	for _, a := range assets {
+		if len(a.Columns) > 0 {
+			continue
+		}
+		for _, path := range picks.paths {
+			if name := path[len(path)-1]; !r.isColumn(name) && sensitiveColumnWord(name) != "" {
+				return a.Name + "." + name
 			}
 		}
 	}
@@ -54,6 +67,59 @@ func PickedBy(statement string, assets []Asset) string {
 		}
 	}
 	return ""
+}
+
+// unknownPath reports whether a name with others before it is no column's and no field's of a column.
+func (r nameFinder) unknownPath(path []string) bool {
+	last := len(path) - 1
+	if last == 0 || path[last] == "*" || r.isColumn(path[last]) {
+		return false
+	}
+	return last == 1 && slices.Contains(r.tables(), path[0]) || !slices.ContainsFunc(path[:last], r.isColumn)
+}
+
+// tables are the names the statement calls its tables by.
+func (r nameFinder) tables() []string {
+	var out []string
+	for i := range r.toks {
+		if end := r.path(i + 1); end > i+1 && r.word(i, "from", "join") {
+			out = append(out, r.at(end-1).text)
+			if r.word(end, "as") {
+				end++
+			}
+			out = append(out, r.at(end).text)
+		}
+	}
+	return out
+}
+
+// oddAlias reports whether a table is called by a word of SQL or, in quotes, by what differs from a column's name in capitals alone, so that a name in a condition could be its whole row and look like something else.
+func (r nameFinder) oddAlias(written []string) bool {
+	for i := range r.toks {
+		if !r.word(i, "from", "join") || r.word(i-1, "distinct") {
+			continue
+		}
+		end := r.path(i + 1)
+		if end == i+1 {
+			continue
+		}
+		if r.word(end, "as") {
+			end++
+		}
+		switch t := r.at(end); t.kind {
+		case wordToken:
+			if slices.Contains(expressionWords, t.text) || slices.Contains(nowNames, t.text) {
+				return true
+			}
+		case quotedToken:
+			if name := strings.Trim(written[end], "`\""); r.isColumn(t.text) && !slices.ContainsFunc(r.assets, func(a Asset) bool {
+				return slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool { return c.Name == name })
+			}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // markedColumn is the first sensitive column of the asset, or empty.
@@ -351,7 +417,12 @@ type picking struct {
 	paths [][]string
 	// alone are the names without a table before them, and those of every column of a table, such as p.*.
 	alone []string
+	// strangeCall is whether a condition calls a function that is not known and names no column, or one that finds its columns or tables by itself.
+	strangeCall bool
 }
+
+// findsColumns are the functions that take a pattern or the text of a query and read what fits it.
+var findsColumns = regexp.MustCompile(`^columns$|_to_xml`)
 
 // pickers finds what a statement picks its rows by, and the names of the columns it only joins tables on. A column that is only counted or looked at for being there picks nobody.
 func (r nameFinder) pickers() (picks picking, joins []string) {
@@ -366,7 +437,20 @@ func (r nameFinder) pickers() (picks picking, joins []string) {
 	)
 	where, counting := elsewhere, 0
 	depth := 0
+	// Of the condition at hand
+	called, named, between := false, false, false
 	for i := 0; i < len(toks); {
+		if word(i, "and") && between {
+			between = false
+		} else if word(i, "and", "or", "where", "having", "on", "from", "group", "order", "limit") && !word(i-1, "::", "as") {
+			picks.strangeCall, called, named, between = picks.strangeCall || called && !named, false, false, false
+		}
+		between = between || word(i, "between")
+		if (where == conditions || where == join || counting > 0) && toks[i].kind == wordToken && word(i+1, "(") && !word(i-1, "::", "as") {
+			known := slices.Contains(clauseWords, toks[i].text) || slices.Contains(expressionWords, toks[i].text) || slices.Contains(dayFunctions, toks[i].text)
+			called = called || !known
+			picks.strangeCall = picks.strangeCall || findsColumns.MatchString(toks[i].text)
+		}
 		if counting == 0 && word(i, "(") {
 			depth++
 		} else if counting == 0 && word(i, ")") {
@@ -412,6 +496,7 @@ func (r nameFinder) pickers() (picks picking, joins []string) {
 		for j := i; j < end; j += 2 {
 			names = append(names, toks[j].text)
 		}
+		named = named || r.isColumn(names[len(names)-1])
 		only := word(end, "is") && (word(end+1, "null") || word(end+1, "not") && word(end+2, "null"))
 		switch {
 		case only:
@@ -442,6 +527,7 @@ func (r nameFinder) pickers() (picks picking, joins []string) {
 		}
 		i = end
 	}
+	picks.strangeCall = picks.strangeCall || called && !named
 	return picks, joins
 }
 

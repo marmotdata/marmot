@@ -172,7 +172,12 @@ func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
 	if !ok || len(assets) == 0 {
 		return false
 	}
-	toks, _ = withoutTop(toks, written, assets)
+	toks, written = withoutTop(toks, written, assets)
+	if slices.ContainsFunc(assets, func(a Asset) bool {
+		return slices.Contains([]string{"mysql", "mariadb", "bigquery", "databricks", "spanner"}, providerOf(a.MRN))
+	}) && countsString(toks, written) {
+		return false
+	}
 	selects := 0
 	for _, t := range toks {
 		if t.kind != wordToken {
@@ -186,6 +191,23 @@ func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
 		}
 	}
 	return selects == 1 && (&countReader{toks: toks, assets: assets}).statement(len(resultColumns))
+}
+
+// countsString reports whether a count is of a name in double quotes, which counts every row where that is a string.
+func countsString(toks []token, written []string) bool {
+	for i := range toks {
+		if toks[i] != (token{wordToken, "count"}) || i+2 >= len(toks) || toks[i+1] != (token{symbolToken, "("}) {
+			continue
+		}
+		name := i + 2
+		if toks[name] == (token{wordToken, "distinct"}) {
+			name++
+		}
+		if name+1 < len(toks) && written[name][0] == '"' && toks[name+1] == (token{symbolToken, ")"}) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *countReader) at(i int) token {
