@@ -64,7 +64,7 @@ func TestTester2Cost(t *testing.T) {
 	r := c.Read(b.String(), PostgreSQL, Place{})
 	runtime.GC()
 	runtime.ReadMemStats(&after)
-	assert.Less(t, (int64(after.HeapAlloc)-int64(before.HeapAlloc))>>20, int64(32), "MB kept of one statement of %d KB", b.Len()>>10)
+	assert.Less(t, after.HeapAlloc, before.HeapAlloc+32<<20, "bytes in use after one statement of %d KB, of which it may keep 32 MB", b.Len()>>10)
 	runtime.KeepAlive(r)
 
 	// 540 KB. Every table is looked for in all the names behind USE

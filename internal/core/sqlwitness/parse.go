@@ -707,11 +707,12 @@ func (p *parser) in(left *expr, negated bool) *expr {
 	// BigQuery has IN UNNEST(['a', 'b'])
 	list := p.dialect == BigQuery && p.take("unnest")
 	p.need("(")
-	if p.startsQuery() {
+	switch {
+	case p.startsQuery():
 		e.query = p.query()
-	} else if list && p.see("[") {
+	case list && p.see("["):
 		e.args = append(e.args, p.primary().args...)
-	} else {
+	default:
 		e.args = append(e.args, p.list()...)
 	}
 	p.need(")")
