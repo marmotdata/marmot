@@ -161,7 +161,7 @@ forget_keys() {
 ask_docker() {
     sees=''
     grep -q '^  docker-proxy:' "$file" || return 0
-    ! grep -q '^COMPOSE_PROFILES=' "$dir/.env" 2>/dev/null || return 0
+    ! grep -q '^MARMOT_SEES_DOCKER=' "$dir/.env" 2>/dev/null || return 0
     { [ -t 1 ] && (: </dev/tty); } 2>/dev/null || return 0
     # Without a place to keep the answer it would be asked for ever.
     [ -w "$dir/.env" ] || { [ ! -e "$dir/.env" ] && [ -w "$dir" ]; } || return 0
@@ -184,7 +184,7 @@ ask_docker() {
 
 # use_docker keeps the answer in .env, where Compose finds it at every start.
 use_docker() {
-    group='' profile=''
+    share='' group=''
     socket=/var/run/docker.sock
     if [ "$sees" = yes ]; then
         # Without root Docker has its socket where the command line looks for it. Everywhere else, Docker Desktop too, containers find it at the usual path.
@@ -192,28 +192,33 @@ use_docker() {
             at=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null </dev/null || true)
             case "$at" in unix://*) socket=${at#unix://} ;; esac
         fi
+        # Compose would read a quote or a dollar in .env in its own way.
+        if [ "$(printf '%s|' "$socket" | LC_ALL=C tr -d 'A-Za-z0-9/._-')" != '|' ]; then
+            say "Marmot starts without seeing what runs in Docker, as the path of Docker's socket has characters other than letters, digits and / . _ -"
+            return
+        fi
         # Asked from inside a container, as the group may have another number there.
-        group=$(export DOCKER_SOCKET="$socket" && compose run --rm --no-deps -T --entrypoint stat docker-proxy -c %g /var/run/docker.sock) || group=''
+        group=$(export MARMOT_DOCKER_SOCKET="$socket" && compose run --rm --no-deps -T --entrypoint stat docker-proxy -c %g /var/run/docker.sock) || group=''
         case "$group" in
             '' | *[!0-9]*)
                 say "Docker's socket could not be opened, so Marmot starts without seeing what runs here."
                 return
                 ;;
         esac
-        profile=docker
+        share=1
     fi
-    { printf '\nCOMPOSE_PROFILES=%s\nDOCKER_GID=%s\nDOCKER_SOCKET=%s\n' "$profile" "$group" "$socket" >>"$dir/.env"; } 2>/dev/null || stop "$cannot_write"
+    { printf '\nMARMOT_SEES_DOCKER=%s\nMARMOT_DOCKER_GID=%s\nMARMOT_DOCKER_SOCKET=%s\n' "$share" "$group" "$socket" >>"$dir/.env"; } 2>/dev/null || stop "$cannot_write"
     # A Marmot that changes is made anew, never replaced.
-    if [ -n "$known" ] && [ -n "$profile$aside" ]; then stopped=yes; fi
+    if [ -n "$known" ] && [ -n "$share" ]; then stopped=yes; fi
 }
 
 # start waits until Marmot is ready. When what reads Docker does not start, that is no reason for Marmot not to.
-start() { compose up -d --wait || healthy marmot || { grep -q '^COMPOSE_PROFILES=docker' "$dir/.env" 2>/dev/null && compose up -d --wait marmot; }; }
+start() { compose up -d --wait || healthy marmot || { [ -n "$share" ] && compose up -d --wait marmot; }; }
 
 # look sets known when we have containers, running when one is up or trying to be, failed when one has been failing, and aside to the one that reads Docker, which may fail without Marmot being any worse for it.
 look() {
     known='' running='' failed='' aside=''
-    if grep -q '^  docker-proxy:' "$file"; then aside=$(compose --profile docker ps -aq docker-proxy 2>/dev/null || true); fi
+    if grep -q '^  docker-proxy:' "$file"; then aside=$(compose ps -aq docker-proxy 2>/dev/null || true); fi
     for id in $(compose ps -aq 2>/dev/null); do
         known=yes
         [ "$id" != "$aside" ] || continue
@@ -414,7 +419,7 @@ main() {
     word=${1:-}
     case "$word" in '' | upgrade | back) ;; *) stop "This line can end in -s upgrade, in -s back or in neither, and not in $word." ;; esac
     # Settings meant for another project would send Compose to the wrong place.
-    unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES CDPATH DOCKER_GID DOCKER_SOCKET
+    unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES CDPATH MARMOT_SEES_DOCKER MARMOT_DOCKER_GID MARMOT_DOCKER_SOCKET MARMOT_DOCKER_LEVEL
     trap 'say "Stopped. Marmot may still go on starting by itself. Run the same line again to open it." >&2; exit 130' INT TERM
     # A closed window, which not every shell counts as an end that finish is for.
     trap 'exit 129' HUP
@@ -457,11 +462,15 @@ main() {
         back) go_back ;;
     esac
     if [ -n "$known" ]; then say "Starting Marmot."; else say "Starting Marmot. The first time takes a minute or two."; fi
+    share=''
+    case "$settings" in *'MARMOT_DOCKER_ENDPOINT: unix:'*) share=1 ;; esac
     if [ -n "$sees" ]; then use_docker; fi
+    # The yes was taken back, or its line is gone from .env.
+    if [ -z "$share" ] && [ -n "$aside" ]; then stopped=yes; fi
     # Saving the database made init from the version before.
     if [ -n "$stopped" ]; then
         clear_marmot || true
-        if [ -n "$aside" ]; then compose --profile docker rm -sf docker-proxy >/dev/null 2>&1 || true; fi
+        if [ -n "$aside" ]; then compose rm -sf docker-proxy >/dev/null 2>&1 || true; fi
     fi
     # Compose leaves a container that waits to be restarted as it is, so one that has been failing is made anew. The data is in volumes and stays.
     if [ -n "$failed" ]; then compose rm -sf >/dev/null 2>&1 || true; fi
@@ -473,6 +482,9 @@ main() {
     fi
     stopped=''
     rm -f "$dir/backup/trying" 2>/dev/null || true
+    if [ -z "$share" ] && [ -n "$aside" ] && [ -n "$(compose ps -aq docker-proxy 2>/dev/null)" ]; then
+        say "Marmot can still see what runs in Docker, because what reads it could not be removed. To remove it, run this, or the same line again: docker rm -f $aside" >&2
+    fi
     said=$(compose exec -T marmot marmot setup-link) || stop "Marmot runs at http://127.0.0.1:$port, but gave no link to set it up. Run the same line again."
     say ''
     say "$said"

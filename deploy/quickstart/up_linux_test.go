@@ -73,10 +73,10 @@ func (r *run) saved(t *testing.T) string {
 }
 
 func TestUpAsksOnceWhetherMarmotMaySeeDocker(t *testing.T) {
-	yes := "\nCOMPOSE_PROFILES=docker\nDOCKER_GID=998\nDOCKER_SOCKET=/var/run/docker.sock\n"
-	no := "\nCOMPOSE_PROFILES=\nDOCKER_GID=\nDOCKER_SOCKET=/var/run/docker.sock\n"
+	yes := "\nMARMOT_SEES_DOCKER=1\nMARMOT_DOCKER_GID=998\nMARMOT_DOCKER_SOCKET=/var/run/docker.sock\n"
+	no := "\nMARMOT_SEES_DOCKER=\nMARMOT_DOCKER_GID=\nMARMOT_DOCKER_SOCKET=/var/run/docker.sock\n"
 	for typed, want := range map[string]string{"\n": yes, "y\n": yes, "YES\n": yes, "n\n": no, "No\n": no, "what?\nn\n": no, "\x04": ""} {
-		r := newRun(t, "FAKE_GROUP=998", "DOCKER_GID=0", "DOCKER_SOCKET=/another")
+		r := newRun(t, "FAKE_GROUP=998", "MARMOT_SEES_DOCKER=1", "MARMOT_DOCKER_GID=0", "MARMOT_DOCKER_SOCKET=/another")
 		out, err := r.typing(t, typed)
 		require.NoError(t, err, out)
 		assert.Contains(t, out, link)
@@ -99,7 +99,7 @@ func TestUpForgetsWhatWasTypedBeforeTheQuestion(t *testing.T) {
 		out, err := r.typingEarly(t, early, "n\n")
 		require.NoError(t, err, out)
 		assert.Equal(t, 1, strings.Count(out, question), "%q", early)
-		assert.Contains(t, r.saved(t), "COMPOSE_PROFILES=\n", "%q", early)
+		assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n", "%q", early)
 	}
 
 	// Where it cannot be thrown away, the first Enter does not count and the second does.
@@ -107,13 +107,13 @@ func TestUpForgetsWhatWasTypedBeforeTheQuestion(t *testing.T) {
 	r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
 	out, err := r.typingEarly(t, "\n", "n\n")
 	require.NoError(t, err, out)
-	assert.Contains(t, r.saved(t), "COMPOSE_PROFILES=\n")
+	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n")
 	r = newRun(t, "FAKE_GROUP=998")
 	r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
 	out, err = r.typing(t, "\n\n")
 	require.NoError(t, err, out)
 	assert.Equal(t, 2, strings.Count(out, question))
-	assert.Contains(t, r.saved(t), "COMPOSE_PROFILES=docker\n")
+	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=1\n")
 }
 
 func TestUpWithoutATerminalCountsAsNo(t *testing.T) {
@@ -128,7 +128,7 @@ func TestUpWithoutATerminalCountsAsNo(t *testing.T) {
 	r.env = append(r.env, "FAKE_STATE=running healthy 0")
 	out, err = r.typing(t, "\n")
 	require.NoError(t, err, out)
-	assert.Contains(t, r.saved(t), "COMPOSE_PROFILES=docker\n")
+	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=1\n")
 	assert.Regexp(t, `(?s) rm -sf init marmot\n[^\n]* up -d --wait\n`, r.asked(t))
 }
 
@@ -143,17 +143,53 @@ func TestUpTakesNothingDownThatRuns(t *testing.T) {
 	assert.NotContains(t, r.asked(t), " rm -sf")
 
 	// Whatever reads Docker fails all the time, and Marmot is well.
-	require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte("COMPOSE_PROFILES=docker\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte("MARMOT_SEES_DOCKER=1\n"), 0o600))
 	r.env = append(r.env, "FAKE_PROXY=a-proxy")
 	out, err = r.typing(t, "")
 	require.NoError(t, err, out)
 	assert.NotContains(t, r.asked(t), " rm -sf")
+}
 
-	// A later no takes away what an earlier yes started.
-	require.NoError(t, os.Remove(filepath.Join(r.home, "marmot", ".env")))
-	out, err = r.typing(t, "n\n")
-	require.NoError(t, err, out)
-	assert.Regexp(t, `(?s) rm -sf init marmot\n[^\n]* rm -sf docker-proxy\n[^\n]* up -d --wait\n`, r.asked(t))
+func TestUpTakesTheFilterAwayWithoutAYes(t *testing.T) {
+	// Answered with no, and not answered at all: the line gone from .env, Ctrl-D and no terminal.
+	for name, play := range map[string]func(r *run) (string, error){
+		"no":          func(r *run) (string, error) { return r.typing(t, "n\n") },
+		"Ctrl-D":      func(r *run) (string, error) { return r.typing(t, "\x04") },
+		"no terminal": func(r *run) (string, error) { return r.play(t) },
+		"taken back": func(r *run) (string, error) {
+			require.NoError(t, os.WriteFile(filepath.Join(r.home, "marmot", ".env"), []byte("MARMOT_SEES_DOCKER=1\nMARMOT_SEES_DOCKER=\n"), 0o600))
+			return r.typing(t, "")
+		},
+	} {
+		r := newRun(t, "FAKE_GROUP=998")
+		_, err := r.play(t)
+		require.NoError(t, err)
+		r.env = append(r.env, "FAKE_STATE=running healthy 0", "FAKE_PROXY=a-proxy")
+		out, err := play(r)
+		require.NoError(t, err, out)
+		assert.Regexp(t, `(?s) rm -sf init marmot\n[^\n]* rm -sf docker-proxy\n[^\n]* up -d --wait\n`, r.asked(t), name)
+		assert.NotContains(t, out, "can still see", name)
+
+		require.NoError(t, os.Remove(r.calls+".gone"))
+		r.env = append(r.env, "FAKE_STUCK=yes")
+		out, err = play(r)
+		require.NoError(t, err, out)
+		assert.Contains(t, out, "Marmot can still see what runs in Docker", name)
+		assert.Contains(t, out, "docker rm -f a-proxy", name)
+		assert.Contains(t, out, link, name)
+	}
+}
+
+func TestUpWritesDownOnlyAPlainSocketPath(t *testing.T) {
+	for _, path := range []string{"/run/$HOME/docker.sock", "/run/a b/docker.sock", "/run/\"x\"", "/run/x#y", "/run/ü", "/run/docker.sock\nMARMOT_PORT=1", "/run/docker.sock\n\n."} {
+		r := newRun(t, "FAKE_GROUP=0", "FAKE_ROOTLESS= name=rootless", "FAKE_SOCKET="+path)
+		out, err := r.typing(t, "\n")
+		require.NoError(t, err, out)
+		assert.Empty(t, r.saved(t), path)
+		assert.Contains(t, out, "the path of Docker's socket has characters other than", path)
+		assert.NotContains(t, r.asked(t), " run ", path)
+		assert.Contains(t, out, link)
+	}
 }
 
 func TestUpDoesNotAskWhereItCannotKeepTheAnswer(t *testing.T) {
@@ -191,7 +227,7 @@ func TestUpFindsTheSocketOfADockerWithoutRoot(t *testing.T) {
 	r := newRun(t, "FAKE_GROUP=0", "FAKE_ROOTLESS= name=rootless")
 	out, err := r.typing(t, "\n")
 	require.NoError(t, err, out)
-	assert.Contains(t, r.saved(t), "DOCKER_GID=0\nDOCKER_SOCKET=/run/user/1000/docker.sock\n")
+	assert.Contains(t, r.saved(t), "MARMOT_DOCKER_GID=0\nMARMOT_DOCKER_SOCKET=/run/user/1000/docker.sock\n")
 	assert.Contains(t, r.asked(t), "socket /run/user/1000/docker.sock\n")
 }
 

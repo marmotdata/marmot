@@ -78,6 +78,18 @@ Through the filter Marmot can see containers, images, networks, volumes, events,
 
 The filter has no sign-in, so don't publish its port or add other containers to the `docker` network. On Linux, every user of the machine can also reach a container's port. If others sign in there, have the filter listen on a socket in a volume only it and Marmot share, with `--listen unix:///var/lib/marmot/docker.sock`.
 
+To leave the logs out as well, add `"--level", "catalog"` to the filter's command. Of labels it then passes only the names, and the values of a few well-known ones, so **Labels to show** has no effect.
+
+## Stop sharing Docker
+
+If you said yes when Marmot asked whether it may see what runs in Docker, take it back with this in Marmot's folder, normally `~/marmot`:
+
+```bash
+echo MARMOT_SEES_DOCKER= >> .env && docker compose up -d
+```
+
+This removes the filter and switches the pipeline off. If you set up the filter by hand, take it out of `docker-compose.override.yaml`, run `docker compose up -d --remove-orphans` and delete the pipeline. What Marmot cataloged stays until you delete it.
+
 ## Rootless Docker
 
 Mount your own socket into the filter in place of the machine's:

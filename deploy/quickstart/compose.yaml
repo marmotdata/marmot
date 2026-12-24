@@ -50,7 +50,7 @@ services:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_USER: marmot
       MARMOT_DATABASE_PASSWORD_FILE: /run/marmot/database-password
-      MARMOT_DOCKER_ENDPOINT: ${DOCKER_GID:+unix:///run/docker-proxy/docker.sock}
+      MARMOT_DOCKER_ENDPOINT: ${MARMOT_SEES_DOCKER:+unix:///run/docker-proxy/docker.sock}
     # Lets Marmot catalog what runs on this machine.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -68,23 +68,25 @@ services:
       # Gives up before Marmot does, at two minutes, as the restart after that would begin the count again.
       retries: 45
 
-  # Runs only after a yes to letting Marmot see what runs in Docker. It holds the Docker socket so that Marmot does not, and passes on no value of an environment variable.
-  # To be asked again, delete the line COMPOSE_PROFILES from .env and start Marmot the way you did the first time.
+  # Runs only after a yes to letting Marmot see what runs in Docker. It holds the Docker socket so that Marmot does not, and leaves out logs and the values of environment variables.
+  # To take the yes back, run this in this folder. What is cataloged already stays until you delete it:
+  # echo MARMOT_SEES_DOCKER= >> .env && docker compose up -d
   docker-proxy:
     image: ghcr.io/marmotdata/marmot:latest
-    profiles: [docker]
-    command: ["docker-proxy", "--listen", "unix:///var/lib/marmot/docker.sock", "--level", "read"]
+    # Compose removes it when this is 0.
+    scale: ${MARMOT_SEES_DOCKER:-0}
+    command: ["docker-proxy", "--listen", "unix:///var/lib/marmot/docker.sock", "--level", "${MARMOT_DOCKER_LEVEL:-catalog}"]
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    group_add: ["${DOCKER_GID:-0}"]
+    group_add: ["${MARMOT_DOCKER_GID:-0}"]
     # Marmot reaches it through the volume, and nobody else does.
     network_mode: none
     volumes:
       - docker:/var/lib/marmot
       - type: bind
-        source: ${DOCKER_SOCKET:-/var/run/docker.sock}
+        source: ${MARMOT_DOCKER_SOCKET:-/var/run/docker.sock}
         target: /var/run/docker.sock
         bind:
           create_host_path: false
