@@ -283,10 +283,9 @@ func unlistedColumn(statement string, tables []Asset) string {
 	statement, _ = withoutComments(divided(statement, tables))
 	toks, written, _ := strictTokens(statement)
 	var given []string
-	stringsInDouble := false
+	inDouble := slices.ContainsFunc(tables, stringsInDouble)
 	for _, a := range tables {
 		given = append(slices.Concat(given, tableNames(a)), pathOf(strings.ToLower(a.MRN))...)
-		stringsInDouble = stringsInDouble || slices.Contains([]string{"mysql", "mariadb", "bigquery"}, providerOf(a.MRN))
 	}
 	is := func(i int, text string) bool {
 		return i >= 0 && i < len(toks) && toks[i].text == text && toks[i].kind != quotedToken
@@ -314,7 +313,7 @@ func unlistedColumn(statement string, tables []Asset) string {
 		}
 	}
 	for i, t := range toks {
-		if t.kind != wordToken && t.kind != quotedToken || slices.Contains(given, t.text) || stringsInDouble && written[i][0] == '"' {
+		if t.kind != wordToken && t.kind != quotedToken || slices.Contains(given, t.text) || inDouble && written[i][0] == '"' {
 			continue
 		}
 		if word := sensitiveColumnWord(strings.Trim(written[i], "`\"")); word != "" {
@@ -322,6 +321,11 @@ func unlistedColumn(statement string, tables []Asset) string {
 		}
 	}
 	return ""
+}
+
+// stringsInDouble reports whether the source of an asset reads what is in double quotes as a string.
+func stringsInDouble(a Asset) bool {
+	return slices.Contains([]string{"mysql", "mariadb", "bigquery"}, providerOf(a.MRN))
 }
 
 // tableNames is what a statement may call a table: the last part of its name and of its MRN, in lower case.

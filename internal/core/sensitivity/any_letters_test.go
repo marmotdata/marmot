@@ -163,3 +163,18 @@ func FuzzOnlyCountsHaveOtherLetters(f *testing.F) {
 		}
 	})
 }
+
+// Where double quotes make a string, a count of one is the number of rows and not of the column's values.
+func TestACountOfAStringIsNoCountOfAColumn(t *testing.T) {
+	a := lettersCatalog("état").assets[jobs]
+	for provider, inDouble := range map[string]bool{"postgresql": false, "clickhouse": false, "mysql": true, "mariadb": true, "bigquery": true} {
+		a.MRN = "mrn://asset/table/" + provider + "/shop.jobs"
+		for _, n := range []string{"état", "status"} {
+			for _, s := range []string{`SELECT count("` + n + `") FROM jobs`, `SELECT count(*), count( DISTINCT "` + n + `" ) AS n FROM jobs`} {
+				assert.Equal(t, !inDouble, onlyCounts(s, result(strings.Count(s, "count(")), []Asset{a}), "%s: %s", provider, s)
+			}
+			assert.True(t, onlyCounts("SELECT count(`"+n+"`) FROM jobs", result(1), []Asset{a}), provider)
+		}
+		assert.True(t, onlyCounts(`SELECT count(CASE WHEN status = "open" THEN 1 END) FROM jobs WHERE status = "open"`, result(1), []Asset{a}), provider)
+	}
+}
