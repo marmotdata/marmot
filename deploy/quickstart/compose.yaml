@@ -35,7 +35,7 @@ services:
       interval: 2s
       retries: 60
 
-  # The sample company you can ask your first questions of. Its Postgres is not Marmot's own, and nothing but Marmot can reach it. When you remove the sample in Marmot, these two are left with nothing in them.
+  # The sample company you can ask your first questions of. Its Postgres is not Marmot's own, and it is on a network with only Marmot, without the internet. When you remove the sample in Marmot, these two are left with nothing in them.
   sample-init:
     image: ghcr.io/marmotdata/marmot:latest
     command: ["init", "/var/lib/marmot/sample-password"]
@@ -58,6 +58,8 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
     mem_limit: 256m
+    # Marmot goes first when the machine is busy.
+    cpu_shares: 256
     logging:
       driver: json-file
       options:
