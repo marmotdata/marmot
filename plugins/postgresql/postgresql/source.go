@@ -667,7 +667,10 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
             AND a.attnum = ANY(con.conkey)
             AND con.contype = 'p'
         ) THEN true ELSE false END AS is_primary_key,
-        col_description(a.attrelid, a.attnum) AS comment
+        col_description(a.attrelid, a.attnum) AS comment,
+        ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = a.atttypid ORDER BY e.enumsortorder) AS labels,
+        ARRAY(SELECT pg_catalog.pg_get_constraintdef(con.oid) FROM pg_catalog.pg_constraint con
+              WHERE con.conrelid = a.attrelid AND con.contype = 'c' AND con.convalidated AND con.conkey = ARRAY[a.attnum]) AS checks
     FROM
         pg_catalog.pg_attribute a
         JOIN pg_catalog.pg_class c ON a.attrelid = c.oid
@@ -707,11 +710,13 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 			columnDefault sql.NullString
 			isPrimaryKey  bool
 			comment       sql.NullString
+			labels        []string
+			checks        []string
 		)
 
 		if err := rows.Scan(
 			&schemaName, &tableName, &columnName, &dataType, &isNullable,
-			&columnDefault, &isPrimaryKey, &comment,
+			&columnDefault, &isPrimaryKey, &comment, &labels, &checks,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan column row")
 			continue
@@ -732,6 +737,10 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 
 		if comment.Valid {
 			column["comment"] = comment.String
+		}
+
+		if allowed := allowedValues(columnName, labels, checks); len(allowed) > 0 {
+			column["allowed_values"] = allowed
 		}
 
 		if _, exists := result[key]; !exists {
