@@ -143,6 +143,9 @@ func TestReviewAColumnInsideAColumnIsFoundInTheCatalogue(t *testing.T) {
 	got, err := c.Said(t.Context(), "SELECT address.street AS s, town FROM orders", []string{"s", "town"}, []string{"orders"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"orders address.street", "orders town"}, got.Listed, "and none beside it")
+	got, err = c.Said(t.Context(), "SELECT address AS s FROM orders", []string{"s"}, []string{"orders"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"orders address.street", "orders address.zip"}, got.Listed, "the whole of it is read")
 }
 
 // A page is up to eight results of a thousand rows, so each one that is open costs memory until it is sent.

@@ -72,8 +72,7 @@ func (u Catalog) Said(ctx context.Context, statement string, columns, tables []s
 		read = append(read, *a)
 		for _, c := range a.Columns {
 			name := strings.ToLower(c.Name)
-			// A field inside another is named by its parts, in one word or in several
-			if named[name] || !slices.ContainsFunc(strings.Split(name, "."), func(part string) bool { return !named[strings.TrimSuffix(part, "[]")] }) {
+			if named[name] || fieldNamed(name, a.Columns, named) {
 				found[mrn+" "+name] = true
 			}
 		}
@@ -91,6 +90,22 @@ func (u Catalog) Said(ctx context.Context, statement string, columns, tables []s
 		}
 	}
 	return datapage.Said{Listed: slices.Sorted(maps.Keys(found)), Labels: labels, PickedBy: sensitivity.PickedBy(statement, read)}, nil
+}
+
+// fieldNamed reports whether a statement reads a field inside another: it names the field by its parts, or names what holds it and none of the fields in there, which reads them all.
+func fieldNamed(name string, columns []sensitivity.Column, named map[string]bool) bool {
+	dot := strings.LastIndex(name, ".")
+	if dot < 0 {
+		return false
+	}
+	all := func(name string) bool {
+		return !slices.ContainsFunc(strings.Split(name, "."), func(part string) bool { return !named[strings.TrimSuffix(part, "[]")] })
+	}
+	within := name[:dot+1]
+	return all(name) || all(name[:dot]) && !slices.ContainsFunc(columns, func(c sensitivity.Column) bool {
+		other := strings.ToLower(c.Name)
+		return strings.HasPrefix(other, within) && all(other)
+	})
 }
 
 // Units is the unit of each column of a statement's result, or nil when the catalogue states none.

@@ -10,13 +10,16 @@ import (
 	"github.com/marmotdata/marmot/internal/safetext"
 )
 
+// octet is one of the four parts of a machine's number.
+const octet = `(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`
+
 var (
 	// linkTarget is where a link by name leads, which Markdown allows inside a quote or a list and over two lines. Anything after the address but a title makes it plain text.
 	linkTarget = regexp.MustCompile(`(?m)^[ \t>*+-]*\[([^\[\]\n]+)\]:[ \t]*(?:\n[ \t>]*)?(?:<[^<>\n]*>|\S+)[ \t]*(?:\n?[ \t]*(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$`)
 	// linkTag is HTML that holds an address.
 	linkTag = regexp.MustCompile(`(?is)<(?:a|area|img|image|iframe|link|form|object|embed|video|audio|source|script|base|button|input|use|track)\b[^<>]*>`)
 	// bareLink is an address in the text: with its scheme, a share of files, or a host by www, with a port or a path.
-	bareLink = regexp.MustCompile("(?i)<?(?:\\b(?:[a-z][a-z0-9+.-]*:(?://|\\\\\\\\)|mrn:|jdbc:|mailto:|www\\.|(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]+(?::\\d{2,5}\\b|/)|\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{2,5}\\b|/)|localhost(?::\\d{2,5}\\b|/)|[a-z][a-z0-9-]*:\\d{4,5}/[a-z])|\\\\\\\\[a-z0-9.-]+\\\\)[^\\s<>)\\]\"'`*”’]*>?")
+	bareLink = regexp.MustCompile("(?i)<?(?:\\b(?:[a-z][a-z0-9+.-]*:(?://|\\\\\\\\)|mrn:[/a-z]|jdbc:|arn:[a-z]|(?:s3|gs):[/a-z]|mailto:|www\\.|(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]+(?::\\d{2,5}\\b|/)|\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{2,5}\\b|/)|localhost(?::\\d{2,5}\\b|/)|[a-z][a-z0-9-]*:\\d{4,5}/[a-z])|\\\\\\\\[a-z0-9.-]+\\\\)[^\\s<>)\\]\"'`*”’]*>?")
 	// barePath is a path of two parts and more, which "and/or", "1/2", "km/h" and "/week" are not.
 	barePath = regexp.MustCompile("(^|[^\\p{L}\\p{N}\\p{Sc}/.…%)])\\.{0,2}/{1,2}\\p{L}[\\p{L}\\p{N}._~%-]*(?:/[^\\s()\"'`|*<>\\]”’]+)+")
 	// escaped is a character of an address that a backslash hides.
@@ -26,7 +29,11 @@ var (
 	// unseen are characters that take no room and that safetext leaves, since some writing needs them.
 	unseen = regexp.MustCompile("[\u034F\u115F\u1160\u17B4\u17B5\u3164\uFFA0\uFE00-\uFE0F]")
 	// innerHost is a machine by its number, or by a name of three parts and more or with an ending that only a company's own network has. A table by its full name reads the same and is no less from inside.
-	innerHost = regexp.MustCompile(`(?i)\b(?:[\p{L}\d._%+-]+(?::[^\s@/]*)?@)?(?:\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9_-]{2,}\.){2,}[a-z][a-z0-9_-]+|[a-z0-9-]+\.(?:internal|intranet|local|localdomain|corp|lan))\b(?::\d{2,5}\b)?`)
+	innerHost = regexp.MustCompile(`(?i)\b(?:` + octet + `(?:\.` + octet + `){3}|(?:[a-z0-9_-]{2,}\.){2,}[a-z][a-z0-9_-]+|[a-z0-9-]+\.(?:internal|intranet|local|localdomain|corp|lan))\b(?::\d{2,5}\b)?`)
+	// signIn is who signs in to a machine that was taken out.
+	signIn = regexp.MustCompile(`[^\s@…]+@…`)
+	// grouped is a large amount with dots between its thousands, which can read like the number of a machine.
+	grouped = regexp.MustCompile(`^\d{1,3}(?:\.\d{3}){3}$`)
 	// ofTime is an amount for each of something, such as Leeds:12000/day, which reads like a machine, a port and a path.
 	ofTime = regexp.MustCompile(`(?i)^[a-z][a-z0-9-]*:\d+/(?:s|sec|min|h|hr|hour|d|day|w|wk|week|month|quarter|y|yr|year|t|kg|g|km|m|l|unit|item|order|parcel|person|head)[.,;!?]*$`)
 	// shortAddress is an email address at a host without a dot, or one that signs in to a repository.
@@ -52,7 +59,13 @@ func unlinked(s string) string {
 		}
 		return "…"
 	})
-	s = innerHost.ReplaceAllString(s, "…")
+	s = innerHost.ReplaceAllStringFunc(s, func(found string) string {
+		if grouped.MatchString(found) && !strings.HasPrefix(found, "192.168.") {
+			return found
+		}
+		return "…"
+	})
+	s = signIn.ReplaceAllString(s, "…")
 	s = barePath.ReplaceAllString(s, "$1…")
 	s = shortAddress.ReplaceAllString(sensitivity.NoAddress(s), "$1")
 	// What is left of a link that was not read as one above, and must not be one on the screen either
