@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,22 +25,11 @@ const (
 func (s *Source) connect(ctx context.Context) error {
 	s.close()
 
-	cfg := mysql.NewConfig()
-	cfg.User = s.config.User
-	cfg.Passwd = s.config.Password
-	cfg.Net = "tcp"
-	cfg.Addr = fmt.Sprintf("%s:%d", s.config.Host, s.config.Port)
-	cfg.TLSConfig = s.config.TLS
-	cfg.Timeout = connectTimeout
-	cfg.ParseTime = true
-	// Client-side interpolation keeps discovery off the binary prepared
-	// statement path, which StarRocks only partly supports.
-	cfg.InterpolateParams = true
-
-	db, err := sql.Open("mysql", cfg.FormatDSN())
+	connector, err := mysql.NewConnector(s.driverConfig())
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
+	db := sql.OpenDB(connector)
 	db.SetMaxOpenConns(1)
 
 	connCtx, cancel := context.WithTimeout(ctx, connectTimeout)
@@ -63,6 +54,22 @@ func (s *Source) connect(ctx context.Context) error {
 	s.db = db
 	s.conn = conn
 	return nil
+}
+
+// driverConfig holds the connection settings, which go to the driver as they are and not as a string.
+func (s *Source) driverConfig() *mysql.Config {
+	cfg := mysql.NewConfig()
+	cfg.User = s.config.User
+	cfg.Passwd = s.config.Password
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(strings.Trim(s.config.Host, "[]"), strconv.Itoa(s.config.Port))
+	cfg.TLSConfig = s.config.TLS
+	cfg.Timeout = connectTimeout
+	cfg.ParseTime = true
+	// Client-side interpolation keeps discovery off the binary prepared
+	// statement path, which StarRocks only partly supports.
+	cfg.InterpolateParams = true
+	return cfg
 }
 
 func (s *Source) close() {
