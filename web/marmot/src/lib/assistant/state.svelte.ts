@@ -114,6 +114,9 @@ class AssistantState {
 	/** The last connection pasted, whose password is kept here and nowhere else until it is connected. */
 	pasted = $state.raw<Pasted | null>(null);
 
+	/** The messages that a password was taken out of. */
+	masked = $state.raw<string[]>([]);
+
 	/** The settings pasted for a plugin, unless a link to its form names another host than they do. */
 	pastedFor(plugin: string, host?: string): ConfigObject | null {
 		const { pasted } = this;
@@ -126,6 +129,7 @@ class AssistantState {
 	/** Starts a new conversation; the next message opens it. */
 	reset(): void {
 		this.pasted = null;
+		this.masked = [];
 		this.controller?.abort();
 		this.controller = null;
 		this.conversationId = null;
@@ -152,6 +156,7 @@ class AssistantState {
 		this.controller?.abort();
 		this.controller = null;
 		this.running = false;
+		if (detail.id !== this.conversationId) this.pasted = null;
 		this.conversationId = detail.id;
 		this.title = detail.title;
 		this.messages = detail.messages;
@@ -241,10 +246,13 @@ class AssistantState {
 			this.show();
 			return;
 		}
-		// A password that is pasted with where it goes stays here, for the form it is needed in
+		// A password that is pasted with where it goes stays here, for the form it is needed in, also when a later message has it again
 		const pasted = parse(message);
 		if (pasted) this.pasted = pasted;
-		const sent = pasted?.text ?? message;
+		let sent = pasted?.text ?? message;
+		for (const secret of this.pasted?.secrets ?? [])
+			if (secret.length >= 6) sent = sent.replaceAll(secret, '…');
+		if (sent !== message) this.masked = [...this.masked, sent];
 		this.open = true;
 		this.view = 'chat';
 		this.stored = false;
@@ -261,7 +269,7 @@ class AssistantState {
 		const current = await this.run((onEvent, signal) =>
 			send(this.conversationId, sent, page, onEvent, signal)
 		);
-		if (current && !this.stored && !this.draft.trim()) this.draft = text;
+		if (current && !this.stored && !this.draft.trim()) this.draft = sent;
 	}
 
 	async decide(actionId: string, approve: boolean): Promise<void> {

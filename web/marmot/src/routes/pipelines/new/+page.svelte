@@ -41,6 +41,7 @@
 		initializeConfigDefaults,
 		isInstalled,
 		testConnection,
+		type ConfigField,
 		type ConfigObject,
 		type ConnectionTestResult,
 		type LessSafeSetting,
@@ -261,6 +262,7 @@
 			if (selectedPluginId !== pluginId) return false;
 		}
 		filledIn = [];
+		fromPaste = false;
 		addressFromLink = false;
 		databaseWanted = false;
 		lessSafe = null;
@@ -304,7 +306,11 @@
 		const pasted = assistant.pastedFor(selectedPluginId, said.config.host as string | undefined);
 		fromPaste = pasted !== null;
 		if (pasted) {
-			const taken = spec.filter((f) => pasted[f.name] !== undefined);
+			const secrets = assistant.pasted?.secrets ?? [];
+			const inSight = (f: ConfigField) =>
+				!f.sensitive && secrets.some((s) => String(pasted[f.name]).includes(s));
+			// An older version of a plugin may show or keep a setting that a password is part of
+			const taken = spec.filter((f) => pasted[f.name] !== undefined && !inSight(f));
 			said.config = Object.fromEntries(taken.map((f) => [f.name, pasted[f.name]]));
 			said.filled = taken.map((f) => f.label);
 		}

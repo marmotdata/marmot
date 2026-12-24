@@ -20,6 +20,7 @@
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { auth } from '#lib/stores/auth.ts';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ensureRecentSignIn } from '#lib/auth/stepUp.ts';
@@ -605,12 +606,14 @@
 							<mm-link href={resolve('/pipelines/new')}>{m.assistant_credential_connect()}</mm-link>
 						</mm-text>
 					{/if}
-					{#if assistant.pasted && msg.body.text === assistant.pasted.text}
+					{#if assistant.masked.includes(msg.body.text ?? '')}
 						<mm-text variant="caption" tone="secondary" block>
 							{m.assistant_pasted_kept()}
-							<mm-link href="{resolve('/pipelines/new')}?plugin={assistant.pasted.plugin}">
-								{m.assistant_pasted_connect({ place: assistant.pasted.place })}
-							</mm-link>
+							{#if assistant.pasted?.text === msg.body.text && auth.hasPermission('ingestion', 'manage')}
+								<mm-link href="{resolve('/pipelines/new')}?plugin={assistant.pasted?.plugin}">
+									{m.assistant_pasted_connect({ place: assistant.pasted?.place ?? '' })}
+								</mm-link>
+							{/if}
 						</mm-text>
 					{/if}
 					{#if threadLine(msg.body.thread)}

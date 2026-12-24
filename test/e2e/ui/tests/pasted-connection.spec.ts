@@ -14,7 +14,7 @@ const configSpec = [
 ];
 
 /** Everything the browser sends or keeps, looked through for the password. */
-async function fake(page: Page, offers?: string) {
+async function fake(page: Page, { offers, plugin, refused }: { offers?: string; plugin?: object; refused?: number } = {}) {
 	const requests: string[] = [];
 	page.on('request', (r) => requests.push(`${r.method()} ${r.url()} ${r.postData() ?? ''} ${JSON.stringify(r.headers())}`));
 	const logged: string[] = [];
@@ -24,6 +24,7 @@ async function fake(page: Page, offers?: string) {
 	await page.route('**/api/v1/assistant/status', (r) => r.fulfill({ json: { available: true, model: 'Stand-in' } }));
 	await page.route('**/api/v1/assistant/messages', (r) => {
 		const { text } = r.request().postDataJSON() as { text: string };
+		if (refused) return r.fulfill({ status: refused, json: { error: 'refused' } });
 		return r.fulfill({
 			contentType: 'text/event-stream',
 			body: event('conversation', { id: 'c1', title: 'Connect', created_at: now, updated_at: now }) + event('message', { id: 1, role: 'user', body: { text }, created_at: now }) + event('message', { id: 2, role: 'assistant', body: { text: 'Its page is ready.' }, created_at: now }) + (offers ? event('message', { id: 3, role: 'navigate', body: { path: offers, label: 'Add PostgreSQL' }, created_at: now }) : '') + event('done', {})
@@ -32,8 +33,8 @@ async function fake(page: Page, offers?: string) {
 	await page.route('**/api/v1/plugins', async (route) => {
 		const res = await route.fetch();
 		const data = (await res.json()) as { plugins?: { id: string }[] };
-		const plugin = { id: 'postgresql', name: 'PostgreSQL', description: 'Catalogs PostgreSQL.', config_spec: configSpec };
-		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []).filter((p) => p.id !== plugin.id), plugin] } });
+		const given = { id: 'postgresql', name: 'PostgreSQL', description: 'Catalogs PostgreSQL.', config_spec: configSpec, ...plugin };
+		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []).filter((p) => p.id !== given.id), given] } });
 	});
 	await page.route('**/api/v1/ingestion/**', (route) => {
 		if (route.request().method() === 'GET') return route.fallback();
@@ -59,7 +60,7 @@ for (const width of [1440, 390]) {
 		await expect(page.getByText('postgres://reader:…@db.kelp.test:5433/shop')).toBeVisible();
 		await page.getByRole('link', { name: 'Connect db.kelp.test:5433' }).click();
 
-		await expect(page.getByText('Filled in from what you pasted: Host, Port, User, Password and Database.')).toBeVisible();
+		await expect(page.getByText('Filled in from what you pasted: Host, Port, User, Password and Database. Check it before you connect.')).toBeVisible();
 		await expect(page.getByRole('textbox', { name: 'Host' })).toHaveValue('db.kelp.test');
 		await expect(page.locator('[data-field-path="password"] input')).toHaveValue(PASSWORD);
 		expect(await holds()).toEqual([]);
@@ -69,12 +70,12 @@ for (const width of [1440, 390]) {
 		await expect.poll(() => requests.some((r) => r.startsWith('POST') && r.includes('/ingestion/schedules ') && r.includes(PASSWORD))).toBe(true);
 		// Once it is connected the page forgets it
 		await page.goBack();
-		await expect(page.getByText(/The password wasn't sent/)).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Connect db.kelp.test:5433' })).toHaveCount(0);
 	});
 }
 
 test('a link that names another host gets nothing of what was pasted', async ({ page }) => {
-	const { holds } = await fake(page, '/pipelines/new?plugin=postgresql&set.host=other.kelp.test');
+	const { holds } = await fake(page, { offers: '/pipelines/new?plugin=postgresql&set.host=other.kelp.test' });
 	await paste(page, PASTE);
 	await page.getByRole('link', { name: 'Add PostgreSQL' }).click();
 	await expect(page.getByRole('textbox', { name: 'Host' })).toHaveValue('other.kelp.test');
@@ -82,9 +83,45 @@ test('a link that names another host gets nothing of what was pasted', async ({ 
 	expect(await holds()).toEqual([]);
 });
 
+test('the password stays out of a later message that has it again', async ({ page }) => {
+	const { holds } = await fake(page);
+	await paste(page, PASTE);
+	const box = page.getByPlaceholder(/^Ask a question, or/);
+	await box.fill(`it says login failed, is ${PASSWORD} right for reader?`);
+	await box.press('Enter');
+	await expect(page.getByText('it says login failed, is … right for reader?')).toBeVisible();
+	expect(await holds()).toEqual([]);
+});
+
+test('a message that could not be sent comes back without the password', async ({ page }) => {
+	const { holds } = await fake(page, { refused: 500 });
+	await page.goto('/');
+	const box = page.getByRole('textbox', { name: /ask marmot/i }).first();
+	await box.fill(PASTE);
+	await box.press('Enter');
+	const again = page.getByPlaceholder(/^Ask a question, or/);
+	await expect(again).toHaveValue(PASTE.replace(PASSWORD, '…'));
+	expect(await holds()).toEqual([]);
+});
+
+test('a setting that is not kept secret never gets an address with the password in it', async ({ page }) => {
+	const uri = { name: 'connection_uri', label: 'Connection URI' };
+	for (const sensitive of [false, true]) {
+		await page.unrouteAll();
+		await fake(page, { plugin: { id: 'mongodb', name: 'MongoDB', config_spec: [text(uri.name, uri.label, { sensitive, type: sensitive ? 'password' : 'string' })] } });
+		await paste(page, `mongodb+srv://reader:${PASSWORD}@c0.kelp.test/shop`);
+		await page.getByRole('link', { name: 'Connect c0.kelp.test' }).click();
+		if (!sensitive) await page.getByRole('button', { name: 'Continue' }).click();
+		const field = page.locator('[data-field-path="connection_uri"] input');
+		await expect(field).toHaveValue(sensitive ? `mongodb+srv://reader:${PASSWORD}@c0.kelp.test/shop` : '');
+		if (sensitive) await expect(field).toHaveAttribute('type', 'password');
+		await expect(page.getByText(PASSWORD)).toHaveCount(0);
+	}
+});
+
 test('an ordinary question is sent as it was written', async ({ page }) => {
 	const { requests } = await fake(page);
 	await paste(page, 'Who owns the orders table?');
 	expect(requests.some((r) => r.includes('Who owns the orders table?'))).toBe(true);
-	await expect(page.getByText(/The password wasn't sent/)).toHaveCount(0);
+	await expect(page.getByText(/Sent without the password/)).toHaveCount(0);
 });

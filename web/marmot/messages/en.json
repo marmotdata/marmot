@@ -1599,7 +1599,7 @@
 	"assistant_page_chip": "Using this page: {title}",
 	"assistant_page_remove": "Don't use this page",
 	"assistant_pasted_connect": "Connect {place}",
-	"assistant_pasted_kept": "The password wasn't sent. It's kept in this tab until you connect.",
+	"assistant_pasted_kept": "Sent without the password.",
 	"assistant_queries_earlier": [
 		{
 			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
@@ -4438,7 +4438,7 @@
 	"pipelines_no_config_hint": "This plugin needs no settings.",
 	"pipelines_owner_help": "The person or team that is told when a run fails.",
 	"pipelines_owner_label": "Owner",
-	"pipelines_paste_filled": "Filled in from what you pasted: {settings}.",
+	"pipelines_paste_filled": "Filled in from what you pasted: {settings}. Check it before you connect.",
 	"pipelines_plugin_locked_hint": "The plugin cannot be changed. Create a new pipeline to connect a different source.",
 	"pipelines_plugins_still_loading_list": "Plugins are still loading on the server. This list will refresh automatically.",
 	"pipelines_plugins_still_loading_view": "Plugins are still loading on the server. This view will refresh automatically.",

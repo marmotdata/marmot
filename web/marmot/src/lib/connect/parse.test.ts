@@ -174,6 +174,62 @@ test('takes nothing where a text is not wholly understood', () => {
 		assert.equal(parse(text), null, text);
 });
 
+test('never less encryption than the text asks for', () => {
+	const tls = (text: string) => {
+		const config = parse(text)?.config;
+		return config && (config.ssl_mode ?? config.tls ?? config.encrypt);
+	};
+	for (const [text, want] of [
+		['me:Blu3moon@tcp(h.io:3306)/db?tls=true', 'true'],
+		['me:Blu3moon@tcp(h.io:3306)/db?tls=skip-verify', 'skip-verify'],
+		['me:Blu3moon@tcp(h.io:3306)/db', 'preferred'],
+		['me:Blu3moon@tcp(h.io:3306)/db?tls=custom', undefined],
+		['mysql://me:Blu3moon@db.internal/x?sslaccept=strict', 'true'],
+		['mysql://me:Blu3moon@db.internal/x?ssl-mode=REQUIRED', 'skip-verify'],
+		['mysql://me:Blu3moon@db.internal/x?ssl=%7B%22rejectUnauthorized%22%3Atrue%7D', undefined],
+		['postgres://me:Blu3moon@db.internal/x?sslmode=prefer', 'require'],
+		['(see postgres://me:Blu3moon@db.internal/x?sslmode=require).', 'require'],
+		['postgres://me:Blu3moon@db.internal/x?sslmode=require。', 'require'],
+		['postgres://me:Blu3moon@db.internal/x?sslmode=verify_ca', 'verify-ca'],
+		['postgres://me:Blu3moon@db.internal/x?sslmode=bogus', undefined],
+		['postgres://me:Blu3moon@db.internal/x?sslmode=require&ssl=false', undefined]
+	] as const)
+		assert.equal(tls(text), want, text);
+});
+
+test('no second secret stays in the text, in whatever language it is named', () => {
+	for (const rest of [
+		'clave: mandarina',
+		'contraseña mandarina',
+		'senha: mandarina',
+		'пароль мандарин',
+		'hasło mandarynka',
+		'Kennwort: Mandarine',
+		'密码：芝麻开门',
+		'login root:Velvet-Thunder',
+		'the old one was Velvet!Thunder'
+	])
+		for (const text of [
+			`postgres://a:Blu3moon@h.io/db ${rest}`,
+			`${rest} postgres://a:Blu3moon@h.io/db`
+		])
+			assert.equal(parse(text), null, text);
+	assert.equal(parse('Velvet99Thunder: postgresql://a:Blu3moon@h.io/db'), null);
+});
+
+test('the words around a connection are no part of it', () => {
+	for (const text of [
+		'postgres://a:Blu3moon@h.io/sales请帮我连接',
+		'mysql -h h.io -u a -pBlu3moon, thanks',
+		'mysql -h h.io -u a -phone shop',
+		'redis-cli -h h.io -a Blu3moon.',
+		'Host=h.io;Username=me;Database=d;Password=Blu3moon.',
+		'postgres://a:Blu3moon@dw.x.cn-north-1.redshift.amazonaws.com.cn/db'
+	])
+		assert.equal(parse(text), null, text);
+	assert.equal(parse('it is postgres://a:Blu3moon@h.io/sales...')?.config.query_database, 'sales');
+});
+
 test('no text takes long to read', () => {
 	const begin = performance.now();
 	for (const [before, again, after] of [

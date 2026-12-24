@@ -95,17 +95,19 @@ export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink
 
 /** Every address a config names, as the network sees it, or nothing when no setting holds one. */
 export function addressIn(config: ConfigObject): string {
-	const text = Object.entries(config)
+	const all = Object.entries(config)
 		.filter(([name]) => ADDRESS.test(name) || /^account(_name)?$/.test(name))
 		.flatMap(([name, value]) => {
-			const all = (Array.isArray(value) ? value : [value]).filter(
+			const given = (Array.isArray(value) ? value : [value]).filter(
 				(v) => typeof v === 'string' && v
 			);
 			return name === 'host' && config.port
-				? all.map((v) => (/^[^:]*:\d+$|\]:\d+$/.test(String(v)) ? v : `${v}:${config.port}`))
-				: all;
+				? given.map((v) => (/^[^:]*:\d+$|\]:\d+$/.test(String(v)) ? v : `${v}:${config.port}`))
+				: given;
 		})
 		.join(', ');
+	// This stands on the page for all to see, and an address may have a login inside
+	const text = all.replace(/:\/\/[^\s/?#]*@/g, '://');
 	// Letters of other alphabets can look like Latin ones, so such a host is shown the way it is looked up
 	return text.replace(/[^\s,/:@]*\P{ASCII}[^\s,/:@]*/gu, (host) => {
 		try {

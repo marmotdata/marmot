@@ -210,6 +210,14 @@ test('the address is the whole one, the way it is looked up', () => {
 	assert.equal(addressIn({ host: 'аpple.example' }), 'xn--pple-43d.example');
 });
 
+test('an address with a login inside is shown without it', () => {
+	assert.equal(
+		addressIn({ connection_uri: 'mongodb+srv://me:Kestrel77@c0.kelp.net/shop' }),
+		'mongodb+srv://c0.kelp.net/shop'
+	);
+	assert.equal(addressIn({ url: 'https://me:p@ss@kelp.net' }), 'https://kelp.net');
+});
+
 test('a name nobody uses yet', () => {
 	assert.equal(freeName('postgresql', []), 'postgresql');
 	assert.equal(freeName('postgresql', ['PostgreSQL', 'postgresql-2']), 'postgresql-3');

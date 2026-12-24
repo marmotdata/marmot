@@ -10,6 +10,8 @@ export interface Pasted {
 	place: string;
 	/** The text with the password taken out, for the conversation. */
 	text: string;
+	/** The password, also as it was written there, to know it again. */
+	secrets: string[];
 }
 
 /** The longest text looked at. */
@@ -56,7 +58,7 @@ const SCHEMES = new Map([
 const SERVICES: [RegExp, string | null][] = [
 	[/\.(timescale\.com|tsdb\.cloud)$/i, 'timescale'],
 	[/\.cockroachlabs\.cloud$/i, 'cockroachdb'],
-	[/\.redshift(-serverless)?\.amazonaws\.com$/i, null]
+	[/\.redshift(-serverless)?\.amazonaws\.com(\.cn)?$/i, null]
 ];
 
 /** The driver that Python's addresses name behind the kind. */
@@ -111,11 +113,18 @@ const isExampleHost = (host: string) =>
 		host
 	);
 
-/** Whether words beside a connection hold nothing that may be another setting or secret, or the rest of a password. They stay in the conversation. */
-const isProse = (words: string) =>
-	!/:\/\/|[@=+\\"'`]|\p{N}|pass|pwd|\bpw\b|secret|token|key|auth|cred|\bpin\b/iu.test(
-		words.replace(/\b([a-z]+n|let|it|that|don)['’][a-z]{1,2}\b/gi, '')
+/** Words for a password in the languages people write in. */
+const PASSWORDS =
+	/pass|pwd|\bpw\b|secret|token|key|auth|cred|\bpin\b|kennw|codewort|clave|contrase|segreto|senha|palavra|motdep|mot de|wachtw|lösen|losen|kodeord|adgang|salasana|has[lł]|hesl|jels|parol|пар|секрет|şifre|sifre|密[码碼]|口令|暗証|パス|비밀|암호|סיסמ|كلمة|सवर्ड/iu;
+
+/** Whether words beside a connection hold nothing that may be another setting or secret, or the rest of a password. They stay in the conversation, so a sign inside a word, or a colon with more behind it, is too much already. */
+const isProse = (words: string) => {
+	const plain = words.replace(/\b([a-z]+n|let|it|that|don)['’][a-z]{1,2}\b/gi, '');
+	return (
+		!/:\/\/|[@=+\\"'`]|\p{N}|[:：]\s*[^\s:：]|\p{L}[^\p{L}\s.,'’-]+\p{L}/u.test(plain) &&
+		!PASSWORDS.test(plain)
 	);
+};
 
 function readAddress(text: string): Pasted | null {
 	const from = /(?:jdbc:)?([a-z][a-z0-9+]{1,29}):\/\/[^\s"'`<>]*/i.exec(text);
@@ -131,14 +140,14 @@ function readAddress(text: string): Pasted | null {
 			: !/^(\s+\p{L}|$)/u.test(after)
 	)
 		return null;
-	const naming = /[\w.]{1,60}[ \t]?[=:][ \t]?(\w{1,60}\()?["'`]?$/;
+	const naming = /(?:^|\s)(?:[A-Za-z_.]{1,60}[ \t]?[=:][ \t]?)?(\w{1,60}\()?["'`]?$/;
 	if (
 		!isProse(before.replace(naming, '').replace(/["'`]$/, '')) ||
 		!isProse(quote ? after.slice(1) : after)
 	)
 		return null;
 
-	const address = quote ? from[0] : from[0].replace(/[.,;!?)]$/, '');
+	const address = quote ? from[0] : from[0].replace(/[.,;:!?)\]。，；！？）]+$/, '');
 	const parts =
 		/^(?:jdbc:)?([a-z0-9+]+):\/\/(?:([^:@/?#;]*):([^@/?#;]*)@)?([^@/?#;]+)(?:\/([^@/?#;]*))?(?:\?([^@?#;]*))?$/i.exec(
 			address
@@ -184,6 +193,10 @@ function readAddress(text: string): Pasted | null {
 	const password = decoded(secret);
 	if (database === null || who === null || password === null) return null;
 	if (database && !NAME.test(database)) return null;
+	// Words of a language that puts no blank between them would run on into the name
+	if (!quote && /[^!-~]/.test(path + query)) return null;
+	const stated = [...new Set(['encrypt', ...TLS])].flatMap((key) => params.get(key) ?? []);
+	if (stated.length > 1) return null;
 
 	return paste(
 		{
@@ -192,7 +205,7 @@ function readAddress(text: string): Pasted | null {
 			user: who || undefined,
 			password,
 			database: database || undefined,
-			tls: params.get('encrypt') ?? TLS.map((key) => params.get(key)).find(Boolean),
+			tls: stated[0],
 			authSource: params.get('authsource'),
 			uri: several ? address : undefined,
 			host: hosts[0].host
@@ -209,7 +222,8 @@ function wordsOf(line: string): string[] | null {
 	let rest = line;
 	while (rest) {
 		const word = /^(?:[^\s"'\\;|&<>$`()#*]|"[^"\\$`]*"|'[^']*')+(?=\s|$)/.exec(rest)?.[0];
-		if (!word) return null;
+		// A sign at the end belongs to the sentence around it, or to a value that was cut
+		if (!word || /[.,:;!?]$/.test(word)) return null;
 		words.push(word.replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b));
 		rest = rest.slice(word.length).trimStart();
 	}
@@ -326,7 +340,7 @@ function readCommand(line: string): Pasted | null {
 		// The MySQL client takes a password only from the same word, and a word like -password is seldom meant as one
 		const secret =
 			client.variable === MYSQL.variable
-				? /^(?:--password=|-p(?!ass|wd|ort|word|rotocol))(.{4,})$/.exec(word)?.[1]
+				? /^(?:--password=|-p(?![a-z]+(?:=|$)))(.{4,})$/.exec(word)?.[1]
 				: undefined;
 		if (secret) {
 			if (!take('password', secret)) return null;
@@ -497,12 +511,18 @@ function readADO(line: string, text = line, java = false): Pasted | null {
 
 /** Reads the address of Go's MySQL driver, user:password@tcp(host:port)/database. */
 function readGo(line: string): Pasted | null {
-	const [, user, password, host, port, database] =
-		/^([^\s:@/]+):([^\s@/]+)@tcp\(([^\s:()]+)(?::(\d+))?\)\/([\w-]*)(?:\?[\w=&%-]*)?$/.exec(line) ??
-		[];
-	return password
-		? settle('mysql', { user, password, host, port, database: database || undefined }, line)
-		: null;
+	const [, user, password, host, port, database, query = ''] =
+		/^([^\s:@/]+):([^\s@/]+)@tcp\(([^\s:()]+)(?::(\d+))?\)\/([\w-]*)(?:\?([\w=&%-]*))?$/.exec(
+			line
+		) ?? [];
+	const params = new URLSearchParams(query);
+	if (!password || params.getAll('tls').length > 1) return null;
+	const tls = params.get('tls') ?? undefined;
+	return settle(
+		'mysql',
+		{ user, password, host, port, database: database || undefined, tls },
+		line
+	);
 }
 
 /** Reads the string Azure gives for its Redis, host:6380,password=…,ssl=True */
@@ -525,6 +545,8 @@ function settle(plugin: string, given: Parts, text: string): Pasted | null {
 	}
 	const { user, password = '', database, tls } = given;
 	if (!password || (database && !NAME.test(database))) return null;
+	// The end of a sentence, or the password's own
+	if (/[.,]$/.test(password) && text.trimEnd().endsWith(password)) return null;
 	return paste(
 		{ plugin, scheme: '', host, user, password, database, tls },
 		[{ host, port: portOf(port) }],
@@ -551,6 +573,7 @@ function paste(
 	}
 	for (const { host, port } of hosts)
 		if (port === null || !HOST.test(host) || isExampleHost(host)) return null;
+	if (login.tls !== undefined && !encryptionOf(login)) return null;
 	if (isExample(password) || /\p{C}/u.test(password) || (user && !USER.test(user))) return null;
 	const [before, after, ...more] = text.split(written);
 	// A password that also stands elsewhere, such as in the user's name, cannot be taken out for certain
@@ -559,7 +582,8 @@ function paste(
 		plugin: login.plugin,
 		config: settingsOf({ ...login, port: hosts[0].port ?? undefined }),
 		place: hosts.map(({ host, port }) => (port ? `${host}:${port}` : host)).join(', '),
-		text: `${before}…${after}`
+		text: `${before}…${after}`,
+		secrets: [...new Set([password, written])]
 	};
 }
 
@@ -569,14 +593,27 @@ const isPrivate = (host: string) =>
 	/\.(local|localhost|internal|intranet|lan|home|corp|test|svc)$/i.test(host) ||
 	/^(127|10)(\.\d+){3}$|^192\.168(\.\d+){2}$|^172\.(1[6-9]|2\d|3[01])(\.\d+){2}$/.test(host);
 
+/** What a text says about encryption: none, some where the server has it, always, or always with the certificate checked. Undefined when it says something else, which nobody may take for less than it asks. */
+function encryptionOf(login: Login): 'off' | 'maybe' | 'on' | 'checked' | undefined {
+	const mode = login.tls?.toLowerCase().replace('_', '-') ?? '';
+	if (/^(disabled?|false|0|no|off)$/.test(mode)) return 'off';
+	if (mode === 'optional') return login.plugin === 'mssql' ? 'off' : 'maybe';
+	if (/^(preferr?(ed)?|allow)$/.test(mode)) return 'maybe';
+	if (/^(verify-(ca|full|identity)|strict)$/.test(mode)) return 'checked';
+	if (/^(required?|mandatory|skip-verify)$/.test(mode)) return 'on';
+	// Drivers for MySQL check the certificate when they are told no more than this
+	if (/^(true|1|yes)$/.test(mode)) return /^m(ysql|ariadb)$/.test(login.plugin) ? 'checked' : 'on';
+	return undefined;
+}
+
 const known = (config: Record<string, ConfigValue | undefined>) =>
 	Object.fromEntries(Object.entries(config).filter(([, v]) => v !== undefined)) as ConfigObject;
 
 function settingsOf(login: Login): ConfigObject {
 	const { plugin, scheme, host, port, user, password, database } = login;
-	const mode = login.tls?.toLowerCase().replace('_', '-') ?? '';
-	const off = /^(disabled?|false|0|no|off|optional)$/.test(mode);
-	const on = /^(true|1|yes|required?|verify-.*|mandatory|strict)$/.test(mode);
+	const asked = encryptionOf(login);
+	const off = asked === 'off';
+	const on = !off && asked !== undefined;
 	// Over the internet a password is only sent encrypted, unless the text says otherwise
 	const encrypted = on || (!off && !isPrivate(host));
 	const common = { host, port, user, password };
@@ -584,8 +621,8 @@ function settingsOf(login: Login): ConfigObject {
 	switch (plugin) {
 		case 'mysql':
 		case 'mariadb': {
-			const stated = mode.startsWith('verify-') ? 'true' : on ? 'skip-verify' : 'preferred';
-			return known({ ...common, database, tls: off ? 'false' : stated });
+			const tls = { off: 'false', maybe: 'preferred', on: 'skip-verify', checked: 'true' };
+			return known({ ...common, database, tls: tls[asked ?? 'maybe'] });
 		}
 		case 'mssql':
 			return known({ ...common, database, encrypt: !off });
@@ -622,7 +659,14 @@ function settingsOf(login: Login): ConfigObject {
 			// PostgreSQL and those that speak its language
 			return known({
 				...common,
-				ssl_mode: /^verify-(ca|full)$/.test(mode) ? mode : encrypted ? 'require' : 'disable',
+				ssl_mode:
+					asked === 'checked'
+						? /^verify.ca$/i.test(login.tls ?? '')
+							? 'verify-ca'
+							: 'verify-full'
+						: encrypted
+							? 'require'
+							: 'disable',
 				query_database: database,
 				database: plugin === 'timescale' ? database : undefined
 			});
