@@ -124,10 +124,28 @@ func New(deps Deps) (*Service, error) {
 // Available reports whether pages can be kept, which takes an encryption key.
 func (s *Service) Available() bool { return s.seal != nil }
 
+// ErrNotAPerson refuses a page to someone without a user of their own, such as everyone who has not signed in, who all share one.
+var ErrNotAPerson = errors.New("a page belongs to a person who is signed in")
+
+func isPerson(p auth.Principal) bool {
+	if p.Type() != auth.PrincipalTypeUser || p.AsUser() == nil {
+		return false
+	}
+	// Both names are reserved for users built in memory
+	name := p.AsUser().Username
+	return name != "anonymous" && name != "operator"
+}
+
+// validID reports whether id is written as Marmot writes a page's.
+func validID(id string) bool { return len(id) == 36 && uuid.Validate(id) == nil }
+
 // Make runs a draft's queries as its owner and keeps the page they give, or returns the id of the one already made from the same answer. When any query does not run there is no page.
 func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (string, error) {
 	if s.seal == nil {
 		return "", ErrNoKey
+	}
+	if !isPerson(owner) {
+		return "", ErrNotAPerson
 	}
 	if err := d.check(); err != nil {
 		return "", err
@@ -137,6 +155,9 @@ func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (stri
 		if !errors.Is(err, ErrNotFound) {
 			return id, err
 		}
+	}
+	if err := s.store.room(ctx, owner.ID()); err != nil {
+		return "", err
 	}
 	id := uuid.NewString()
 	results, takenAt, held, err := s.take(ctx, owner, id, d.Queries)
@@ -159,7 +180,7 @@ func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (stri
 	for i := range results {
 		parts = append(parts, Part{Kind: KindResult, Result: i})
 	}
-	t, err := s.sealTake(id, results, takenAt, held)
+	t, err := s.sealTake(id, owner.ID(), results, takenAt, held)
 	if err != nil {
 		return "", err
 	}
@@ -256,14 +277,17 @@ func cell(v any) string {
 	return strings.TrimSpace(strings.ReplaceAll(safetext.Clean(fmt.Sprintf("%v", v)), "\n", " "))
 }
 
-func takeOf(pageID, takeID string) string { return "take:" + pageID + ":" + takeID }
+// takeOf binds results to their page, its owner and when they were read, so none of these can be changed beside them.
+func takeOf(pageID, ownerID, takeID string, takenAt time.Time) string {
+	return fmt.Sprintf("take:%s:%s:%s:%d", pageID, ownerID, takeID, takenAt.UnixMicro())
+}
 
 func partsOf(pageID, takeID string) string { return "parts:" + pageID + ":" + takeID }
 
-func (s *Service) sealTake(pageID string, results []Result, takenAt time.Time, held sensitivity.Held) (*takeRow, error) {
+func (s *Service) sealTake(pageID, ownerID string, results []Result, takenAt time.Time, held sensitivity.Held) (*takeRow, error) {
 	t := &takeRow{id: uuid.NewString(), takenAt: takenAt, class: string(held.Class.Known()), why: held.Why}
 	var err error
-	t.results, err = s.seal.seal(results, takeOf(pageID, t.id))
+	t.results, err = s.seal.seal(results, takeOf(pageID, ownerID, t.id, takenAt))
 	return t, err
 }
 
@@ -278,7 +302,7 @@ func (s *Service) read(ctx context.Context, ownerID, id string) (*Page, error) {
 	if s.seal == nil {
 		return nil, ErrNoKey
 	}
-	if uuid.Validate(id) != nil {
+	if !validID(id) {
 		return nil, ErrNotFound
 	}
 	row, err := s.store.page(ctx, ownerID, id)
@@ -286,7 +310,7 @@ func (s *Service) read(ctx context.Context, ownerID, id string) (*Page, error) {
 		return nil, err
 	}
 	p := &Page{ID: row.id, Version: row.version, Title: row.title, TakenAt: row.take.takenAt, CanUndo: row.canUndo, takeID: row.takeID}
-	if err := s.seal.open(row.take.results, takeOf(row.id, row.take.id), &p.Results); err != nil {
+	if err := s.seal.open(row.take.results, takeOf(row.id, ownerID, row.take.id, row.take.takenAt), &p.Results); err != nil {
 		return nil, err
 	}
 	if err := s.seal.open(row.parts, partsOf(row.id, row.takeID), &p.Parts); err != nil {
@@ -339,7 +363,7 @@ func (s *Service) Edit(ctx context.Context, ownerID, id string, e Edit) error {
 
 // Undo steps back to the page as it was before its last change.
 func (s *Service) Undo(ctx context.Context, ownerID, id string, version int) error {
-	if uuid.Validate(id) != nil {
+	if !validID(id) {
 		return ErrNotFound
 	}
 	return s.store.undo(ctx, ownerID, id, version)
@@ -347,7 +371,7 @@ func (s *Service) Undo(ctx context.Context, ownerID, id string, version int) err
 
 // Delete removes the page and everything kept for it.
 func (s *Service) Delete(ctx context.Context, ownerID, id string) error {
-	if uuid.Validate(id) != nil {
+	if !validID(id) {
 		return ErrNotFound
 	}
 	return s.store.remove(ctx, ownerID, id)
@@ -402,10 +426,12 @@ func (s *Service) Refresh(ctx context.Context, owner auth.Principal, id string, 
 	if err != nil {
 		return err
 	}
-	parts = refreshed(parts, takenAt, sameResults(before, results),
+	// Words were written for a take as a whole: a result not read again says nothing of them
+	same := len(before) == len(p.Results) && sameResults(before, results)
+	parts = refreshed(parts, p.TakenAt, takenAt, same,
 		func(text string) []string { return s.deps.Reader.Unheld(text, before) },
 		func(text string) []string { return s.deps.Reader.Unheld(text, results) })
-	t, err := s.sealTake(p.ID, results, takenAt, held)
+	t, err := s.sealTake(p.ID, owner.ID(), results, takenAt, held)
 	if err != nil {
 		return err
 	}

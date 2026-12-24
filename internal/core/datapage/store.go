@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -88,10 +87,7 @@ func (s *store) create(ctx context.Context, id, ownerID string, madeFrom int64, 
 	if madeFrom > 0 {
 		from = &madeFrom
 	}
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := makeRoom(ctx, tx, ownerID, len(t.results), true); err != nil {
-			return err
-		}
+	err := within(ctx, s.db, ownerID, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO pages (id, owner_id, made_from, current_version, last_version, last_viewed_at, created_at)
 			VALUES ($1, $2, $3, $4, $4, $5, $5)`, id, ownerID, from, v.version, v.createdAt); err != nil {
@@ -102,11 +98,13 @@ func (s *store) create(ctx context.Context, id, ownerID string, madeFrom int64, 
 		}
 		return insertVersion(ctx, tx, id, v)
 	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.ConstraintName == "pages_made_from_idx" {
-		return s.madeFrom(ctx, ownerID, madeFrom)
-	}
 	if err != nil {
+		// The same answer twice at once: whichever came second gets the page of the first, also when that was the last there was room for
+		if madeFrom > 0 {
+			if id, err := s.madeFrom(ctx, ownerID, madeFrom); err == nil {
+				return id, nil
+			}
+		}
 		return "", fmt.Errorf("saving a page: %w", err)
 	}
 	return id, nil
@@ -125,28 +123,70 @@ func (s *store) madeFrom(ctx context.Context, ownerID string, messageID int64) (
 	return id, nil
 }
 
-// makeRoom refuses results that would go past what a person or the instance may keep. The lock makes one person's pages wait for each other, so two at once cannot both slip under a bound.
-func makeRoom(ctx context.Context, tx pgx.Tx, ownerID string, size int, newPage bool) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pages:' || $1, 0))`, ownerID); err != nil {
-		return err
-	}
-	var pages int
-	var own, total int64
-	if err := tx.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM pages WHERE owner_id = $1),
-			(SELECT COALESCE(sum(octet_length(t.results)), 0) FROM page_takes t JOIN pages p ON p.id = t.page_id WHERE p.owner_id = $1),
-			(SELECT COALESCE(sum(octet_length(results)), 0) FROM page_takes)`, ownerID).Scan(&pages, &own, &total); err != nil {
-		return err
+// usage is what pages hold: a person's, and in bytes those of everyone.
+type usage struct {
+	pages      int
+	own, total int64
+}
+
+func used(ctx context.Context, db interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, ownerID string) (usage, error) {
+	var u usage
+	err := db.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM pages WHERE owner_id = $1), COALESCE(sum(size) FILTER (WHERE owner_id = $1), 0), COALESCE(sum(size), 0)
+		FROM (
+			SELECT p.owner_id, octet_length(t.results) AS size FROM page_takes t JOIN pages p ON p.id = t.page_id
+			UNION ALL
+			SELECT p.owner_id, octet_length(v.parts) FROM page_versions v JOIN pages p ON p.id = v.page_id
+		) kept`, ownerID).Scan(&u.pages, &u.own, &u.total)
+	return u, err
+}
+
+// room refuses one more page for someone who has as much as they may keep.
+func (s *store) room(ctx context.Context, ownerID string) error {
+	u, err := used(ctx, s.db, ownerID)
+	if err != nil {
+		return fmt.Errorf("measuring pages: %w", err)
 	}
 	switch {
-	case newPage && pages >= maxPages:
+	case u.pages >= maxPages:
 		return ErrTooManyPages
-	case own+int64(size) > maxPersonBytes:
+	case u.own >= maxPersonBytes:
 		return ErrTooMuchStored
-	case total+int64(size) > maxTotalBytes:
+	case u.total >= maxTotalBytes:
 		return ErrInstanceFull
 	}
 	return nil
+}
+
+// within makes a change to a person's pages and takes it back when it leaves more than they or the instance may keep. A change that takes no more than it frees is never refused. Changes wait for each other, so two at once cannot both slip under a bound.
+func within(ctx context.Context, db *pgxpool.Pool, ownerID string, change func(tx pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pages', 0))`); err != nil {
+			return err
+		}
+		before, err := used(ctx, tx, ownerID)
+		if err != nil {
+			return err
+		}
+		if err := change(tx); err != nil {
+			return err
+		}
+		after, err := used(ctx, tx, ownerID)
+		if err != nil {
+			return err
+		}
+		switch {
+		case after.pages > maxPages && after.pages > before.pages:
+			return ErrTooManyPages
+		case after.own > maxPersonBytes && after.own > before.own:
+			return ErrTooMuchStored
+		case after.total > maxTotalBytes && after.total > before.total:
+			return ErrInstanceFull
+		}
+		return nil
+	})
 }
 
 func insertTake(ctx context.Context, tx pgx.Tx, pageID string, t takeRow) error {
@@ -222,12 +262,7 @@ func (s *store) list(ctx context.Context, ownerID string) ([]Summary, error) {
 
 // next saves a version after base, which must still be the current one, over a new take when t is given. Older versions and takes past what is kept go, and a version whose take went goes with it, so an undo always has its results.
 func (s *store) next(ctx context.Context, ownerID, id string, base int, v versionRow, t *takeRow) error {
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if t != nil {
-			if err := makeRoom(ctx, tx, ownerID, len(t.results), false); err != nil {
-				return err
-			}
-		}
+	err := within(ctx, s.db, ownerID, func(tx pgx.Tx) error {
 		current, err := lockPage(ctx, tx, ownerID, id)
 		if err != nil {
 			return err

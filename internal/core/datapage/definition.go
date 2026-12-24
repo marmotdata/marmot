@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -26,7 +27,7 @@ const (
 	maxParts     = 20
 	maxQueries   = 8
 	maxTitle     = 200
-	maxWords     = 8000
+	maxWords     = 20_000
 	maxStatement = 100_000
 )
 
@@ -159,7 +160,7 @@ func (e Edit) apply(parts []Part, takenAt time.Time, unheld func(text string) []
 				p.Text, p.WrittenFor, p.Hidden = text, takenAt, false
 				if len(p.Stale) > 0 {
 					open := unheld(text)
-					p.Stale = slices.DeleteFunc(slices.Clone(p.Stale), func(f string) bool { return !slices.Contains(open, f) })
+					p.Stale = slices.DeleteFunc(slices.Clone(open), func(f string) bool { return !among(p.Stale, f) })
 				}
 			}
 		}
@@ -168,26 +169,40 @@ func (e Edit) apply(parts []Part, takenAt time.Time, unheld func(text string) []
 	return title, out, nil
 }
 
-// refreshed is the parts of a page over new results. same reports whether they are the old ones again; unheldBefore and unheldNow give the figures in a text that the old and the new results do not hold.
-func refreshed(parts []Part, takenAt time.Time, same bool, unheldBefore, unheldNow func(text string) []string) []Part {
+// among reports whether f is one of figures, however either is punctuated: 1,042 and 1042 are one figure.
+func among(figures []string, f string) bool {
+	bare := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsDigit(r) || unicode.IsLetter(r) {
+				return r
+			}
+			return -1
+		}, s)
+	}
+	return slices.ContainsFunc(figures, func(other string) bool { return bare(other) == bare(f) })
+}
+
+// refreshed is the parts of a page over new results, read at takenAt where the old ones were read at before. same reports whether they are the old ones again; unheldBefore and unheldNow give the figures in a text that the old and the new results do not hold.
+func refreshed(parts []Part, before, takenAt time.Time, same bool, unheldBefore, unheldNow func(text string) []string) []Part {
 	out := slices.Clone(parts)
 	for i, p := range out {
 		if p.Kind != KindWords {
 			continue
 		}
 		if same {
-			if len(p.Stale) == 0 {
+			// Rows that match the last ones say nothing of words written for others before those
+			if len(p.Stale) == 0 && p.WrittenFor.Equal(before) {
 				out[i].WrittenFor = takenAt
 			}
 			continue
 		}
 		// A figure the old results did not hold either, such as a target the owner typed, is not theirs to disprove
-		before := unheldBefore(p.Text)
+		own := unheldBefore(p.Text)
 		out[i].Stale = slices.DeleteFunc(unheldNow(p.Text), func(f string) bool {
-			return slices.Contains(before, f) && !slices.Contains(p.Stale, f)
+			return slices.Contains(own, f) && !among(p.Stale, f)
 		})
 		// A figure the owner chose to leave in is no reason to hide the words again
-		out[i].Hidden = len(out[i].Stale) > 0 && (p.Hidden || slices.ContainsFunc(out[i].Stale, func(f string) bool { return !slices.Contains(p.Stale, f) }))
+		out[i].Hidden = len(out[i].Stale) > 0 && (p.Hidden || slices.ContainsFunc(out[i].Stale, func(f string) bool { return !among(p.Stale, f) }))
 	}
 	return out
 }
