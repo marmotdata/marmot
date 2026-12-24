@@ -167,3 +167,38 @@ func TestAStatementNamesAColumnOfAnyLetters(t *testing.T) {
 	assert.False(t, Names(`select "статусы" from jobs`, "статус"))
 	assert.False(t, Names(`select "注文状态" from jobs`, "状态"))
 }
+
+// tableNamed is a table of any name and its asset, with a row for each status that stands n times.
+func (b *bench) tableNamed(schema, name string, statuses map[string]int) *asset.Asset {
+	b.Helper()
+	path := `"` + schema + `"."` + name + `"`
+	b.exec(`CREATE SCHEMA IF NOT EXISTS "` + schema + `"`)
+	b.exec(`CREATE TABLE ` + path + ` (status text, closed_at timestamp)`)
+	for status, n := range statuses {
+		b.exec(`INSERT INTO `+path+` SELECT $1, NULL FROM generate_series(1, $2::int)`, status, n)
+	}
+	mrn := "mrn://asset/table/postgresql/db." + strings.ToLower(schema+"."+name)
+	a, err := b.assets.Create(context.Background(), asset.CreateInput{Name: &name, MRN: &mrn, Type: "Table", Providers: []string{"PostgreSQL"}, Schema: schemaOf("status text", "closed_at timestamp"), CreatedBy: "test"})
+	require.NoError(b, err)
+	b.source.tables = append(b.source.tables, dataquery.CheckTable{AssetID: a.ID, MRN: *a.MRN, From: path, Queries: 1})
+	return a
+}
+
+func TestATableOfAnyNameIsMeasured(t *testing.T) {
+	b := newBench(t)
+	statuses := map[string]int{"paid": 40, "open": 20}
+	latin := b.tableNamed("shop", "Aufträge", statuses)
+	schema := b.tableNamed("größe", "jobs", statuses)
+	other := b.tableNamed("shop", "заказы", statuses)
+	for range 3 {
+		b.check()
+	}
+	for _, a := range []*asset.Asset{latin, schema} {
+		got := b.facts(a)
+		assert.Equal(t, []Value{{Value: "paid", Rows: 40}, {Value: "open", Rows: 20}}, got["status"].Values, *a.MRN)
+		assert.Contains(t, got, "closed_at", *a.MRN)
+	}
+	got := b.facts(other)
+	assert.Contains(t, got, "closed_at")
+	assert.Empty(t, got["status"].Values, "no list of words says whether such a table is about people")
+}

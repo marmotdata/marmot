@@ -144,13 +144,14 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		named = append(named, t)
 	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
-	unsure := doubtOf(o.Statement, named, func(key string) (string, bool) { return c.setting(ctx, o.Source, key) })
+	setting := func(key string) (string, bool) { return c.setting(ctx, o.Source, key) }
+	unsure := doubtOf(o.Statement, named, setting)
 	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, counted) {
 		for i := range counted {
 			counted[i].Tags = []string{"confidential"}
 		}
 		// A count alone gives no more than a number whatever it reads. A group gives values, but to hold it back for the spelling of a name would get in the way of what people ask every day.
-		if unsure == nil || unsure.spelling || onlyCounts(o.Statement, o.Columns, counted) {
+		if inGroups := doubtOfNames(o.Statement, named, setting, true); inGroups == nil || inGroups.spelling || onlyCounts(o.Statement, o.Columns, counted) {
 			return held
 		}
 	}

@@ -20,7 +20,7 @@ const (
 	stringToken
 	numberToken
 	symbolToken
-	// anyLettersToken is a quoted name with letters outside ASCII. The lists of sensitive words do not know every language, so it may be counted and never shown, grouped by or compared.
+	// anyLettersToken is a quoted name with letters outside ASCII. The lists of sensitive words do not know every language, so a column of such a name may be counted and never shown, grouped by or compared.
 	anyLettersToken
 )
 
@@ -56,7 +56,7 @@ func strictTokens(statement string) (toks []token, written []string, ok bool) {
 	return tokensOf(statement, false)
 }
 
-// tokensOf is strictTokens, which with names set reads quoted names of any letters as well. onlyCounts sets it, which lets such a name be counted and no more, and so does PickedBy, which only holds back for the names it finds.
+// tokensOf is strictTokens, which with names set reads quoted names of any letters as well. onlyCounts sets it, which lets a column of such a name be counted and no more, and so does PickedBy, which only holds back for the names it finds.
 func tokensOf(statement string, names bool) (toks []token, written []string, ok bool) {
 	for {
 		statement = strings.TrimLeft(statement, " \t\r\n")
@@ -197,6 +197,8 @@ var expressionWords = strings.Fields("and or not in is null like ilike between t
 type tableRef struct {
 	asset *Asset
 	alias string
+	// unread is set where its path has letters the lists of words know nothing of.
+	unread bool
 }
 
 // countReader reads one statement. Each method reads what it is named for and reports false when it is not there or not certain.
@@ -207,7 +209,7 @@ type countReader struct {
 	refs   []tableRef
 }
 
-// onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
+// onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, or has a name in letters the lists of words know nothing of, only counts without a GROUP BY will do.
 func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
 	toks, written, ok := tokensOf(divided(statement, assets), true)
 	if !ok || len(assets) == 0 {
@@ -279,6 +281,16 @@ func (r *countReader) name() (string, bool) {
 	}
 	r.pos++
 	return t.text, true
+}
+
+// tableName is name for a part of a table's path, which can be of any letters because the catalogue says which table it is. unread is set for letters the lists of words know nothing of.
+func (r *countReader) tableName() (name string, unread, ok bool) {
+	if t := r.at(r.pos); t.kind == anyLettersToken {
+		r.pos++
+		return strings.ToLower(t.text), strings.ContainsFunc(t.text, func(c rune) bool { return unicode.IsLetter(c) && !unicode.Is(unicode.Latin, c) }), true
+	}
+	name, ok = r.name()
+	return name, false, ok
 }
 
 // path reads a name with those before it, such as shop.public.orders.
@@ -366,7 +378,8 @@ func (r *countReader) statement(results int) bool {
 
 // allowed judges the result's columns once the statement is known to be one the grammar covers.
 func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Column) bool {
-	marked := slices.ContainsFunc(r.assets, func(a Asset) bool { return labelled(a) != "" || sensitiveText(a.Description) })
+	marked := slices.ContainsFunc(r.assets, func(a Asset) bool { return labelled(a) != "" || sensitiveText(a.Description) }) ||
+		slices.ContainsFunc(r.refs, func(ref tableRef) bool { return ref.unread })
 	if marked && hasGroups {
 		return false
 	}
@@ -526,11 +539,23 @@ func (r *countReader) tables() bool {
 }
 
 func (r *countReader) table() bool {
-	path, ok := r.path()
-	if !ok {
-		return false
+	var (
+		path []string
+		ref  tableRef
+	)
+	written := ""
+	for {
+		written = r.at(r.pos).text
+		n, unread, ok := r.tableName()
+		if !ok {
+			return false
+		}
+		path, ref.unread = append(path, strings.Split(n, ".")...), ref.unread || unread
+		if !r.take(".") {
+			break
+		}
 	}
-	ref := tableRef{alias: path[len(path)-1]}
+	ref.alias = path[len(path)-1]
 	for i := range r.assets {
 		if !namedBy(r.assets[i], path) {
 			continue
@@ -540,7 +565,7 @@ func (r *countReader) table() bool {
 		}
 		ref.asset = &r.assets[i]
 	}
-	if ref.asset == nil {
+	if ref.asset == nil || !isWritten(*ref.asset, written) {
 		return false
 	}
 	as := r.take("as")
@@ -561,6 +586,12 @@ func namedBy(a Asset, path []string) bool {
 	name := strings.ToLower(a.MRN)
 	parts := strings.Split(name[strings.LastIndex(name, "/")+1:], ".")
 	return len(path) <= len(parts) && slices.Equal(parts[len(parts)-len(path):], path)
+}
+
+// isWritten reports whether a name of any letters is the asset's to the letter. An MRN has only small letters, and Größe and größe are two tables.
+func isWritten(a Asset, name string) bool {
+	ascii := !strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII })
+	return ascii || a.Name[strings.LastIndex(a.Name, ".")+1:] == name
 }
 
 // resolve finds the one catalogued column a path names, with its table, or nil when there is none or more than one.

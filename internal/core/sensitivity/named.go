@@ -82,6 +82,8 @@ type nameReader struct {
 	mysql   bool
 	// dotted is set where a name in backquotes can hold a dot.
 	dotted bool
+	// anyLetters is how many names of any letters stood where a table's does.
+	anyLetters int
 	// misspelt is a name written in a way that could mean another table.
 	misspelt string
 	// setting is what the source is set up with under a key, such as its database.
@@ -103,8 +105,13 @@ type doubt struct {
 
 // doubtOf is namesAll with the reason, or nil when it is certain.
 func doubtOf(statement string, tables []Asset, setting func(key string) (string, bool)) *doubt {
+	return doubtOfNames(statement, tables, setting, false)
+}
+
+// doubtOfNames is doubtOf, which with anyLetters set reads names of tables in any letters too. That is only for a result known to be of counts, since what else is judged by names cannot read them.
+func doubtOfNames(statement string, tables []Asset, setting func(key string) (string, bool), anyLetters bool) *doubt {
 	statement, plain := withoutComments(divided(statement, tables))
-	toks, raw, ok := strictTokens(statement)
+	toks, raw, ok := tokensOf(statement, anyLetters)
 	if !plain || !ok {
 		return &doubt{}
 	}
@@ -125,6 +132,16 @@ func doubtOf(statement string, tables []Asset, setting func(key string) (string,
 	}
 	if r.take(";"); !r.done() {
 		return &doubt{word: r.word(r.pos)}
+	}
+	others := -r.anyLetters
+	for _, t := range toks {
+		if t.kind == anyLettersToken {
+			others++
+		}
+	}
+	if others > 0 {
+		// One of them names something else than a table
+		return &doubt{}
 	}
 	if r.misspelt != "" {
 		return &doubt{word: r.misspelt, spelling: true}
@@ -309,14 +326,17 @@ func (r *nameReader) table() bool {
 	var path []string
 	from := r.pos
 	for {
-		t := r.at(r.pos)
-		if _, ok := r.name(); !ok {
+		name, _, ok := r.tableName()
+		if !ok {
 			return false
 		}
+		if r.at(r.pos-1).kind == anyLettersToken {
+			r.anyLetters++
+		}
 		if strings.HasPrefix(r.raw[r.pos-1], "`") && !r.dotted {
-			path = append(path, strings.Split(t.text, ".")...)
+			path = append(path, strings.Split(name, ".")...)
 		} else {
-			path = append(path, t.text)
+			path = append(path, name)
 		}
 		if !r.take(".") {
 			break
