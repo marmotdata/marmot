@@ -7,6 +7,9 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
 func checking(t *testing.T) (*fixture, Checks) {
@@ -62,6 +65,71 @@ func TestWhatACheckMayNotRun(t *testing.T) {
 			assert.Empty(t, f.repo.queries, "nothing ran")
 		})
 	}
+}
+
+func TestACheckOfAPartitionedTable(t *testing.T) {
+	const part = "mrn://table/postgresql/orders_1"
+	f, checks := checking(t)
+	f.assets.byMRN[part] = &asset.Asset{ID: "asset-9", MRN: strp(part), Name: strp("orders_1"), Type: "Table"}
+	table := checkedOrders
+	run := func() error {
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", table, 5, new(int64))
+		return err
+	}
+	f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{part}}
+	require.ErrorIs(t, run(), ErrCheckRefused)
+	table.Partitions = []string{part}
+	require.NoError(t, run())
+	f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{part, "mrn://table/postgresql/people"}}
+	require.ErrorIs(t, run(), ErrCheckRefused)
+}
+
+func TestTheOrderInWhichTablesAreChecked(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(ctx, statement, args...)
+		require.NoError(t, err)
+	}
+	var id string
+	require.NoError(t, db.QueryRow(ctx, `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable) VALUES ('shop', 'postgresql', '{}', '', true, true) RETURNING id`).Scan(&id))
+	mrn := func(name string) string { return "mrn://asset/table/postgresql/db.public." + name }
+	add := func(name, kind, metadata string) {
+		exec(`INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by, tags) VALUES ($1::text, $1::text, $2, $3, '{PostgreSQL}', $4, 'test', '{x}')`, name, mrn(name), kind, metadata)
+		exec(`INSERT INTO asset_schedules (asset_id, schedule_id) VALUES ($1, $2)`, name, id)
+	}
+	add("a_small", "Table", `{"row_count": 5}`)
+	add("b_odd", "Table", `{"row_count": "many"}`)
+	add("c_large", "Table", `{"row_count": "9000"}`)
+	add("d_read", "Table", `{}`)
+	add("e_pointed_at", "Table", `{}`)
+	add("f_asked", "Table", `{}`)
+	add("g_parts", "Table", `{"partition_key": "RANGE (day)"}`)
+	add("g_parts_1", "Table", `{"partition_key": "LIST (kind)"}`)
+	add("g_parts_1_a", "Table", `{}`)
+	add("h_view", "View", `{}`)
+	exec(`INSERT INTO lineage_events (event_id, event_type, event_time, event_data) VALUES ('00000000-0000-0000-0000-000000000001', 'COMPLETE', now(), '{}')`)
+	for _, e := range [][3]string{{"a_small", "e_pointed_at", "FOREIGN_KEY"}, {"d_read", "h_view", "DEPENDS_ON"}, {"g_parts", "g_parts_1", "CONTAINS"}, {"g_parts_1", "g_parts_1_a", "CONTAINS"}} {
+		exec(`INSERT INTO lineage_edges (source_mrn, target_mrn, event_id, type) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', $3)`, mrn(e[0]), mrn(e[1]), e[2])
+	}
+	for name, queries := range map[string]int{"f_asked": 3, "g_parts_1_a": 7} {
+		exec(`INSERT INTO data_query_table_stats_hourly (bucket, mrn, principal_type, principal_id, audit_subject, decision, queries) VALUES (now(), $1, 'user', 'u', 'u', 'allowed', $2)`, mrn(name), queries)
+	}
+	repo := NewPostgresRepository(db)
+	tables, _, err := repo.ListSourceTables(ctx, SourceTablesFilter{SourceID: id, Limit: 100, ByWorth: true})
+	require.NoError(t, err)
+	var names []string
+	for _, table := range tables {
+		names = append(names, table.Name)
+	}
+	assert.Equal(t, []string{"g_parts", "f_asked", "e_pointed_at", "d_read", "c_large", "a_small", "b_odd"}, names)
+	assert.Equal(t, int64(7), tables[0].Queries)
+
+	parts, err := repo.PartitionsOf(ctx, []string{"g_parts", "a_small"})
+	require.NoError(t, err)
+	assert.Len(t, parts, 1)
+	assert.Len(t, parts["g_parts"], 2)
 }
 
 func TestACheckKeepsToItsBudget(t *testing.T) {

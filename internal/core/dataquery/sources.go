@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
@@ -44,6 +45,8 @@ type SourceTablesFilter struct {
 	Metadata    map[string]string
 	Required    []string
 	Limit       int
+	// ByWorth lists tables alone and no partitions, and after those that were queried the ones most depends on.
+	ByWorth bool
 	// Assets, when set, narrows the list to the tables a restricted principal may query (see Visibility).
 	Assets func(idExpr string, next int) (sql string, args []any)
 }
@@ -464,11 +467,36 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		where += " AND " + cond
 	}
 	args = append(args, f.Limit)
+	queries, order := "COALESCE(u.queries, 0)", "COALESCE(u.queries, 0) DESC, a.name"
+	if f.ByWorth {
+		// A partition is left out, since its rows are those of the table people mean
+		where += ` AND a.type = 'Table' AND NOT EXISTS (
+			SELECT 1 FROM lineage_edges e JOIN assets p ON p.mrn = e.source_mrn
+			WHERE e.target_mrn = a.mrn AND e.type = 'CONTAINS' AND p.metadata ? 'partition_key')`
+		// A query of a partitioned table is logged as one of each of its partitions
+		queries = `GREATEST(COALESCE(u.queries, 0), CASE WHEN a.metadata ? 'partition_key' THEN (
+			SELECT max(q.queries) FROM (
+				WITH RECURSIVE part AS (
+					SELECT e.target_mrn AS mrn FROM lineage_edges e WHERE e.source_mrn = a.mrn AND e.type = 'CONTAINS'
+					UNION
+					SELECT e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
+				)
+				SELECT sum(t.queries) AS queries FROM part JOIN data_query_table_stats_hourly t ON t.mrn = part.mrn
+				WHERE t.bucket >= $4 GROUP BY part.mrn) q) END)`
+		size := make([]string, len(rowCountKeys))
+		for i, key := range rowCountKeys {
+			size[i] = "CASE WHEN a.metadata->>'" + key + "' ~ '^[0-9]{1,18}$' THEN (a.metadata->>'" + key + "')::bigint END"
+		}
+		order = queries + ` DESC,
+			(SELECT count(*) FROM lineage_edges e WHERE e.target_mrn = a.mrn AND e.type = 'FOREIGN_KEY') DESC,
+			(SELECT count(*) FROM lineage_edges e WHERE e.source_mrn = a.mrn AND COALESCE(e.type, '') NOT IN ('FOREIGN_KEY', 'CONTAINS')) DESC,
+			COALESCE(` + strings.Join(size, ", ") + `, 0) DESC, a.name`
+	}
 
 	rows, err := r.db.Query(ctx, `
 		SELECT a.mrn, a.id, COALESCE(a.name, ''), a.type, COALESCE(a.metadata->>'schema', ''),
 		       COALESCE(NULLIF(a.user_description, ''), a.description, ''), COALESCE(a.tags, '{}'),
-		       COALESCE(u.queries, 0), COALESCE(a.metadata, '{}'::jsonb) || COALESCE(p.props, '{}'::jsonb)
+		       `+queries+`, COALESCE(a.metadata, '{}'::jsonb) || COALESCE(p.props, '{}'::jsonb)
 		FROM asset_schedules link
 		JOIN assets a ON a.id = link.asset_id
 		LEFT JOIN LATERAL (
@@ -484,8 +512,8 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		WHERE link.schedule_id = $1
 		  AND a.type IN ('Table', 'View')
 		  AND a.name ILIKE $2
-		  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`+where+fmt.Sprintf(`
-		ORDER BY COALESCE(u.queries, 0) DESC, a.name
+		  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`+where+`
+		ORDER BY `+order+fmt.Sprintf(`
 		LIMIT $%d`, len(args)), args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing source tables: %w", err)
@@ -504,6 +532,48 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		meta[t.MRN] = m
 	}
 	return tables, meta, rows.Err()
+}
+
+// Partition is a table that holds a part of another's rows.
+type Partition struct {
+	AssetID string
+	MRN     string
+	Tags    []string
+	// Marked is set when it has glossary terms or something written on its columns.
+	Marked bool
+}
+
+func (r *PostgresRepository) PartitionsOf(ctx context.Context, assetIDs []string) (map[string][]Partition, error) {
+	return PartitionsOf(ctx, r.db, assetIDs)
+}
+
+// PartitionsOf lists the catalogued partitions of those of some tables that are partitioned, however many levels down.
+func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string) (map[string][]Partition, error) {
+	rows, err := db.Query(ctx, `
+		WITH RECURSIVE part AS (
+			SELECT a.id AS of, e.target_mrn AS mrn
+			FROM assets a JOIN lineage_edges e ON e.source_mrn = a.mrn AND e.type = 'CONTAINS'
+			WHERE a.id = ANY($1) AND a.metadata ? 'partition_key'
+			UNION
+			SELECT part.of, e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
+		)
+		SELECT part.of, a.id, a.mrn, COALESCE(a.tags, '{}'),
+		       EXISTS (SELECT 1 FROM asset_terms t WHERE t.asset_id = a.id) OR EXISTS (SELECT 1 FROM asset_field_annotations f WHERE f.asset_id = a.id)
+		FROM part JOIN assets a ON a.mrn = part.mrn`, assetIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing partitions: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]Partition{}
+	for rows.Next() {
+		var of string
+		var p Partition
+		if err := rows.Scan(&of, &p.AssetID, &p.MRN, &p.Tags, &p.Marked); err != nil {
+			return nil, fmt.Errorf("reading a partition: %w", err)
+		}
+		out[of] = append(out[of], p)
+	}
+	return out, rows.Err()
 }
 
 // SourceDatabases names the databases a source's catalogued tables are in, reading its plugin's own properties before the merged metadata as ListSourceTables does.

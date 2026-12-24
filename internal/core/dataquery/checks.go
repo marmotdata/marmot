@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,8 +27,8 @@ const (
 	CheckBudget = 1 << 30
 	// minBilled is the least BigQuery bills for a table a statement reads.
 	minBilled = 10 << 20
-	// maxTablesRead is how many of a source's most queried tables are looked through for some that are due.
-	maxTablesRead = 200
+	// maxTablesRead is how many of a source's tables are looked through for some that can be measured and are due.
+	maxTablesRead = 1000
 )
 
 // checkDialect is what a statement of Marmot's own needs to know of an engine.
@@ -79,11 +80,15 @@ type CheckTable struct {
 	From string
 	// RowCount is its size as last catalogued, when it was.
 	RowCount *int64
+	// Queries is how often it was queried in the last 30 days.
+	Queries int64
+	// Partitions are the MRNs of what a partitioned table is made of, which a plan names in its place.
+	Partitions []string
 }
 
 // Checks is what measures tables by itself, for sources that were switched on. It is not a person's way to query: nothing here asks who is calling.
 type Checks interface {
-	// TablesToCheck lists the tables of a source that were queried in the last 30 days, the most queried first, and how it writes a column's name. It gives ErrCheckOff for one that is not switched on.
+	// TablesToCheck lists tables of a source, the most queried in the last 30 days first, then those the most foreign keys point to, the most is made from and the most rows are in, and how it writes a column's name. It gives ErrCheckOff for one that is not switched on.
 	TablesToCheck(ctx context.Context, source string) ([]CheckTable, func(string) string, error)
 	// RunCheck runs a statement Marmot wrote that reads one table and nothing else. budget is what may still be read of a source that bills by use, and is taken from.
 	RunCheck(ctx context.Context, source, statement string, table CheckTable, maxRows int64, budget *int64) (*QueryResult, error)
@@ -111,7 +116,15 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 	if err != nil {
 		return nil, nil, err
 	}
-	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{Limit: maxTablesRead})
+	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{Limit: maxTablesRead, ByWorth: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	ids := make([]string, len(tables))
+	for i, t := range tables {
+		ids[i] = t.AssetID
+	}
+	partitions, err := s.repo.PartitionsOf(ctx, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -120,9 +133,14 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 		from, ok := strings.CutPrefix(t.SampleStatement, "SELECT *\nFROM ")
 		from, whole := strings.CutSuffix(from, "\nLIMIT 10")
 		// What is under a view may be marked and is not listed
-		if t.Queries > 0 && t.Type == "Table" && ok && whole {
-			out = append(out, CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount})
+		if t.Type != "Table" || !ok || !whole {
+			continue
 		}
+		table := CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount, Queries: t.Queries}
+		for _, p := range partitions[t.AssetID] {
+			table.Partitions = append(table.Partitions, p.MRN)
+		}
+		out = append(out, table)
 	}
 	return out, dialect.quote, nil
 }
@@ -151,15 +169,18 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ta
 		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, pluginMessage(err))
 	case err != nil:
 		return nil, ErrCheckUnplanned
-	case plan == nil || plan.Incomplete || len(plan.ReferencedMRNs) != 1:
-		return nil, fmt.Errorf("%w: its plan does not name one table", ErrCheckRefused)
+	case plan == nil || plan.Incomplete || len(plan.ReferencedMRNs) == 0:
+		return nil, fmt.Errorf("%w: its plan does not name its table", ErrCheckRefused)
 	}
 	read, err := s.assets.GetByMRNs(ctx, plan.ReferencedMRNs)
 	if err != nil {
 		return nil, fmt.Errorf("reading the table of a check: %w", err)
 	}
-	if a := read[plan.ReferencedMRNs[0]]; a == nil || a.ID != table.AssetID {
-		return nil, fmt.Errorf("%w: its plan names another table", ErrCheckRefused)
+	for _, id := range plan.ReferencedMRNs {
+		a := read[id]
+		if a == nil || a.ID != table.AssetID && (a.MRN == nil || !slices.Contains(table.Partitions, *a.MRN)) {
+			return nil, fmt.Errorf("%w: its plan names another table", ErrCheckRefused)
+		}
 	}
 	if dialect.bills {
 		cost := max(plan.EstimatedBytes, minBilled)

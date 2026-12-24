@@ -173,6 +173,9 @@ func (m *memRepo) Stats(_ context.Context, f StatsFilter) (*Stats, error) {
 func (m *memRepo) ListSourceTables(context.Context, SourceTablesFilter) ([]SourceTable, map[string]map[string]any, error) {
 	return nil, nil, nil
 }
+func (m *memRepo) PartitionsOf(context.Context, []string) (map[string][]Partition, error) {
+	return nil, nil
+}
 func (m *memRepo) SourceDatabases(context.Context, string, string) ([]string, error) { return nil, nil }
 func (m *memRepo) SourceActivity(context.Context, []*Source) error                   { return nil }
 func (m *memRepo) EachQuery(context.Context, QueryFilter, func(*Query) error) error  { return nil }
