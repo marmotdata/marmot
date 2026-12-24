@@ -231,24 +231,18 @@ func classifyStatement(statement string) statementKind {
 	for {
 		rest = strings.TrimLeft(rest, " \t\r\n(")
 		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return notARead
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "#"):
+		case lineComment(rest):
 			end := strings.IndexByte(rest, '\n')
 			if end < 0 {
 				return notARead
 			}
 			rest = rest[end+1:]
 		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest, "*/")
-			if end < 0 {
+			end := strings.Index(rest[2:], "*/")
+			if end < 0 || codeComment(rest) {
 				return notARead
 			}
-			rest = rest[end+2:]
+			rest = rest[end+4:]
 		default:
 			end := strings.IndexFunc(rest, func(r rune) bool {
 				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
@@ -269,12 +263,25 @@ func classifyStatement(statement string) statementKind {
 	}
 }
 
+// lineComment reports whether the rest of a statement begins with a comment that ends with its line. Two minus signs do so only before a blank, a control character or the end; anywhere else they are two minus signs.
+func lineComment(rest string) bool {
+	if strings.HasPrefix(rest, "#") {
+		return true
+	}
+	return strings.HasPrefix(rest, "--") && (len(rest) == 2 || rest[2] <= ' ' || rest[2] == 0x7f)
+}
+
+// codeComment reports whether the rest of a statement begins with a comment that MySQL or MariaDB runs as part of the statement.
+func codeComment(rest string) bool {
+	return strings.HasPrefix(rest, "/*!") || strings.HasPrefix(rest, "/*M!")
+}
+
 // refusedClausePattern matches constructs that reach outside what the READ
 // ONLY transaction stops. INTO OUTFILE and INTO DUMPFILE write a file
 // rather than a table, which a read-only transaction does not prevent, and
 // MySQL only refuses FOR UPDATE in such a transaction, not FOR SHARE or
-// LOCK IN SHARE MODE.
-var refusedClausePattern = regexp.MustCompile(`(?i)\bINTO\s+(OUTFILE|DUMPFILE)\b|\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b|\bFOR\s+SHARE\b`)
+// LOCK IN SHARE MODE. A comment that MySQL runs is refused whatever it holds.
+var refusedClausePattern = regexp.MustCompile(`(?i)/\*!|\bINTO\s+(OUTFILE|DUMPFILE)\b|\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b|\bFOR\s+SHARE\b`)
 
 func hasRefusedClause(statement string) bool {
 	return refusedClausePattern.MatchString(maskLiteralsAndComments(statement))
@@ -317,20 +324,17 @@ func maskLiteralsAndComments(statement string) string {
 	out.Grow(len(statement))
 	for i := 0; i < len(statement); {
 		switch {
-		case strings.HasPrefix(statement[i:], "--"):
+		case lineComment(statement[i:]):
 			end := strings.IndexByte(statement[i:], '\n')
 			if end < 0 {
 				return out.String()
 			}
 			out.WriteByte('\n')
 			i += end + 1
-		case statement[i] == '#':
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return out.String()
-			}
-			out.WriteByte('\n')
-			i += end + 1
+		case codeComment(statement[i:]):
+			// Left as it is, which refuses the statement
+			out.WriteString("/*!")
+			i += 3
 		case strings.HasPrefix(statement[i:], "/*"):
 			end := strings.Index(statement[i+2:], "*/")
 			if end < 0 {

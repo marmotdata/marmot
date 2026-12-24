@@ -68,6 +68,11 @@ func TestHasRefusedClause(t *testing.T) {
 		"SELECT * FROM orders LOCK IN SHARE MODE",
 		"SELECT * FROM orders FOR SHARE",
 		"select * from orders for update",
+		"SELECT 1--1 FROM orders FOR SHARE",
+		"SELECT 1--1 INTO OUTFILE '/tmp/x'",
+		"SELECT id FROM orders /*! FOR SHARE */",
+		"SELECT 1 /*!80000 INTO OUTFILE '/tmp/x' */",
+		"SELECT 1 /*! , 2 */",
 	}
 	for _, statement := range refused {
 		assert.True(t, hasRefusedClause(statement), statement)
@@ -79,6 +84,10 @@ func TestHasRefusedClause(t *testing.T) {
 		"-- FOR UPDATE\nSELECT * FROM orders",
 		"SELECT * FROM orders WHERE note = 'into outfile'",
 		"SELECT * FROM `FOR UPDATE` AS t",
+		"SELECT * FROM orders -- FOR UPDATE",
+		"SELECT * FROM orders --\tFOR UPDATE\nWHERE id = 1--1",
+		"SELECT * FROM orders --",
+		"SELECT '/*! FOR UPDATE */' FROM orders /* FOR UPDATE */",
 	}
 	for _, statement := range allowed {
 		assert.False(t, hasRefusedClause(statement), statement)
@@ -88,6 +97,7 @@ func TestHasRefusedClause(t *testing.T) {
 func TestReferencesUserVariable(t *testing.T) {
 	refused := []string{
 		"SELECT @leak := data FROM secret LIMIT 1",
+		"SELECT 1--1, @leak := data FROM secret",
 		"SELECT @leak",
 		"SELECT @leak FROM orders",
 		"SELECT @`leak`",
