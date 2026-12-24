@@ -2,10 +2,17 @@ package oracle
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -68,6 +75,10 @@ func openConnection(ctx context.Context, config *Config) (*sql.DB, error) {
 
 	if err := db.PingContext(timeoutCtx); err != nil {
 		db.Close()
+		// A listener without TLS closes the connection at the handshake, which the driver tells as a bare EOF.
+		if config.SSL && (errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET)) && config.speaksPlainText(ctx) {
+			err = tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}
+		}
 		return nil, fmt.Errorf("pinging database: %w", err)
 	}
 
@@ -683,4 +694,61 @@ func isSyntaxError(err error) bool {
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "ORA-00933") || strings.Contains(msg, "ORA-03048") || strings.Contains(msg, "ORA-03049")
+}
+
+// tnsPing asks a listener whether it is there, as tnsping does, and carries no user and no service. It is a connect packet: its length, type 1, the versions and sizes the client takes, and where its text starts and how long that is.
+var tnsPing = func() []byte {
+	const text, start = "(CONNECT_DATA=(COMMAND=ping))", 58
+	b := make([]byte, start, start+len(text))
+	for at, v := range map[int]uint16{0: uint16(start + len(text)), 4: 1 << 8, 8: 310, 10: 300, 14: 2048, 16: 32767, 18: 0x4f98, 22: 1, 24: uint16(len(text)), 26: start} {
+		binary.BigEndian.PutUint16(b[at:], v)
+	}
+	return append(b, text...)
+}()
+
+func (c *Config) dial(ctx context.Context) (net.Conn, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(c.Host, strconv.Itoa(c.Port)))
+	if err != nil {
+		return nil, err
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+	return conn, nil
+}
+
+// refusesTLS reports whether the listener hangs up on a TLS handshake or answers it with something else. One that completes it or sends an alert, as for want of a client certificate, does speak TLS, and may close the connection only then.
+func (c *Config) refusesTLS(ctx context.Context) bool {
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	// Nothing is sent over it, so whose certificate it is does not matter.
+	err = tls.Client(conn, &tls.Config{ServerName: c.Host, InsecureSkipVerify: true}).HandshakeContext(ctx) //nolint:gosec // G402: the handshake alone, to see whether there is one
+	var other tls.RecordHeaderError
+	return errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) || errors.As(err, &other)
+}
+
+// speaksPlainText reports whether the listener speaks no TLS and answers a ping sent without it. A closed connection alone does not tell, as a broken listener closes it too.
+func (c *Config) speaksPlainText(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if !c.refusesTLS(ctx) {
+		return false
+	}
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.Write(tnsPing); err != nil {
+		return false
+	}
+	head := make([]byte, 8)
+	if _, err := io.ReadFull(conn, head); err != nil {
+		return false
+	}
+	// Accept, refuse, redirect and resend are what a listener answers a connect packet with.
+	return slices.Contains([]byte{2, 4, 5, 11}, head[4]) && head[2] == 0 && head[3] == 0
 }
