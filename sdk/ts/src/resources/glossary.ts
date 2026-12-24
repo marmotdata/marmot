@@ -66,10 +66,10 @@ export class GlossaryResource {
 
   async update(termId: string, args: UpdateTermArgs): Promise<GlossaryTerm> {
     const body: UpdateTermRequest = {};
-    if (args.name) body.name = args.name;
-    if (args.definition) body.definition = args.definition;
-    if (args.description) body.description = args.description;
-    if (args.parentTermId) body.parent_term_id = args.parentTermId;
+    if (args.name !== undefined) body.name = args.name;
+    if (args.definition !== undefined) body.definition = args.definition;
+    if (args.description !== undefined) body.description = args.description;
+    if (args.parentTermId !== undefined) body.parent_term_id = args.parentTermId;
     return this.transport.put<GlossaryTerm>(`${API_PREFIX}/glossary/${termId}`, body);
   }
 

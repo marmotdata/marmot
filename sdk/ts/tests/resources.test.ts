@@ -340,6 +340,18 @@ describe("resource modules", () => {
     expect(term.id).toBe("term-1");
   });
 
+  test("glossary.update sends empty text and leaves out what was not given", async () => {
+    const sent: unknown[] = [];
+    const fetchImpl = vi.fn(async (_url: URL | string, init?: RequestInit) => {
+      sent.push(JSON.parse(init?.body as string));
+      return new Response(JSON.stringify({ id: "t1" }), { status: 200 });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await client.glossary.update("t1", { description: "", parentTermId: "" });
+    await client.glossary.update("t1", { name: "Refund", description: undefined });
+    expect(sent).toEqual([{ description: "", parent_term_id: "" }, { name: "Refund" }]);
+  });
+
   test("glossary.list passes pagination", async () => {
     const fetchImpl = vi.fn(async (url: URL | string) => {
       const u = url.toString();
