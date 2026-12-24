@@ -36,6 +36,7 @@ class TestJobRun(unittest.TestCase):
                 assets_created = 56,
                 assets_deleted = 56,
                 assets_updated = 56,
+                certificate_not_trusted = True,
                 claimed_at = '',
                 claimed_by = '',
                 config = { },

@@ -46,6 +46,12 @@ func (o *PutIngestionSchedulesIDReader) ReadResponse(response runtime.ClientResp
 			return nil, err
 		}
 		return nil, result
+	case 409:
+		result := NewPutIngestionSchedulesIDConflict()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewPutIngestionSchedulesIDInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -318,6 +324,74 @@ func (o *PutIngestionSchedulesIDNotFound) GetPayload() *models.ErrorResponse {
 }
 
 func (o *PutIngestionSchedulesIDNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPutIngestionSchedulesIDConflict creates a PutIngestionSchedulesIDConflict with default headers values
+func NewPutIngestionSchedulesIDConflict() *PutIngestionSchedulesIDConflict {
+	return &PutIngestionSchedulesIDConflict{}
+}
+
+// PutIngestionSchedulesIDConflict describes a response with status code 409, with default header values.
+//
+// Conflict
+type PutIngestionSchedulesIDConflict struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this put ingestion schedules ID conflict response has a 2xx status code
+func (o *PutIngestionSchedulesIDConflict) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this put ingestion schedules ID conflict response has a 3xx status code
+func (o *PutIngestionSchedulesIDConflict) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this put ingestion schedules ID conflict response has a 4xx status code
+func (o *PutIngestionSchedulesIDConflict) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this put ingestion schedules ID conflict response has a 5xx status code
+func (o *PutIngestionSchedulesIDConflict) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this put ingestion schedules ID conflict response a status code equal to that given
+func (o *PutIngestionSchedulesIDConflict) IsCode(code int) bool {
+	return code == 409
+}
+
+// Code gets the status code for the put ingestion schedules ID conflict response
+func (o *PutIngestionSchedulesIDConflict) Code() int {
+	return 409
+}
+
+func (o *PutIngestionSchedulesIDConflict) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDConflict %s", 409, payload)
+}
+
+func (o *PutIngestionSchedulesIDConflict) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDConflict %s", 409, payload)
+}
+
+func (o *PutIngestionSchedulesIDConflict) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PutIngestionSchedulesIDConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

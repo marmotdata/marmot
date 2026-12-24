@@ -43,6 +43,7 @@ class TestTestConnectionResponse(unittest.TestCase):
                         'key' : 56
                         },
                     assets = 56,
+                    certificate = null,
                     duration_ms = 56,
                     error = '',
                     lineage = 56,

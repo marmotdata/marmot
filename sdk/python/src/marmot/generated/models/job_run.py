@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -29,6 +29,10 @@ class JobRun(BaseModel):
     assets_created: StrictInt | None = None
     assets_deleted: StrictInt | None = None
     assets_updated: StrictInt | None = None
+    certificate_not_trusted: StrictBool | None = Field(
+        default=None,
+        description="CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.",
+    )
     claimed_at: StrictStr | None = None
     claimed_by: StrictStr | None = None
     config: dict[str, Any] | None = None
@@ -62,6 +66,7 @@ class JobRun(BaseModel):
         "assets_created",
         "assets_deleted",
         "assets_updated",
+        "certificate_not_trusted",
         "claimed_at",
         "claimed_by",
         "config",
@@ -139,6 +144,7 @@ class JobRun(BaseModel):
                 "assets_created": obj.get("assets_created"),
                 "assets_deleted": obj.get("assets_deleted"),
                 "assets_updated": obj.get("assets_updated"),
+                "certificate_not_trusted": obj.get("certificate_not_trusted"),
                 "claimed_at": obj.get("claimed_at"),
                 "claimed_by": obj.get("claimed_by"),
                 "config": obj.get("config"),

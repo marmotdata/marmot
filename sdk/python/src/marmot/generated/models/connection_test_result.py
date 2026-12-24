@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.untrusted_certificate import UntrustedCertificate
+
 
 class ConnectionTestResult(BaseModel):
     """
@@ -28,6 +30,10 @@ class ConnectionTestResult(BaseModel):
 
     asset_types: dict[str, StrictInt] | None = None
     assets: StrictInt | None = None
+    certificate: UntrustedCertificate | None = Field(
+        default=None,
+        description="Certificate is set when the test stopped at a certificate that is not trusted.",
+    )
     duration_ms: StrictInt | None = None
     error: StrictStr | None = None
     lineage: StrictInt | None = None
@@ -41,6 +47,7 @@ class ConnectionTestResult(BaseModel):
     __properties: ClassVar[list[str]] = [
         "asset_types",
         "assets",
+        "certificate",
         "duration_ms",
         "error",
         "lineage",
@@ -82,11 +89,15 @@ class ConnectionTestResult(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of certificate
+        if self.certificate:
+            _dict["certificate"] = self.certificate.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -101,6 +112,9 @@ class ConnectionTestResult(BaseModel):
             {
                 "asset_types": obj.get("asset_types"),
                 "assets": obj.get("assets"),
+                "certificate": UntrustedCertificate.from_dict(obj["certificate"])
+                if obj.get("certificate") is not None
+                else None,
                 "duration_ms": obj.get("duration_ms"),
                 "error": obj.get("error"),
                 "lineage": obj.get("lineage"),

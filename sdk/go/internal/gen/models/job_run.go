@@ -23,6 +23,9 @@ type JobRun struct {
 	// assets updated
 	AssetsUpdated int64 `json:"assets_updated,omitempty"`
 
+	// CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.
+	CertificateNotTrusted bool `json:"certificate_not_trusted,omitempty"`
+
 	// claimed at
 	ClaimedAt string `json:"claimed_at,omitempty"`
 

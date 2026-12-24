@@ -604,7 +604,9 @@ __all__ = [
     "ToolCall",
     "ToolCallPayload",
     "TotalAssetsResponse",
+    "TrustedCertificate",
     "UIConfigResponse",
+    "UntrustedCertificate",
     "UpdateAssetRequest",
     "UpdateAssetRuleRequest",
     "UpdateChatConnectionRequest",
@@ -1751,7 +1753,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.total_assets_response import (
         TotalAssetsResponse as TotalAssetsResponse,
     )
+    from marmot.generated.models.trusted_certificate import TrustedCertificate as TrustedCertificate
     from marmot.generated.models.ui_config_response import UIConfigResponse as UIConfigResponse
+    from marmot.generated.models.untrusted_certificate import (
+        UntrustedCertificate as UntrustedCertificate,
+    )
     from marmot.generated.models.update_asset_request import (
         UpdateAssetRequest as UpdateAssetRequest,
     )
@@ -2449,7 +2455,9 @@ else:
         "ToolCall": ".models.tool_call",
         "ToolCallPayload": ".models.tool_call_payload",
         "TotalAssetsResponse": ".models.total_assets_response",
+        "TrustedCertificate": ".models.trusted_certificate",
         "UIConfigResponse": ".models.ui_config_response",
+        "UntrustedCertificate": ".models.untrusted_certificate",
         "UpdateAssetRequest": ".models.update_asset_request",
         "UpdateAssetRuleRequest": ".models.update_asset_rule_request",
         "UpdateChatConnectionRequest": ".models.update_chat_connection_request",

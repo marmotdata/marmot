@@ -34,6 +34,11 @@ class TestSchedule(unittest.TestCase):
         if include_optional:
             return Schedule(
                 asset_count = 56,
+                certificate = marmot.generated.models.trusted_certificate.TrustedCertificate(
+                    fingerprint = '',
+                    in_use = True,
+                    trusted_at = '',
+                    trusted_by = '', ),
                 config = { },
                 created_at = '',
                 created_by = '',

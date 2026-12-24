@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.pipeline_identity import PipelineIdentity
+from marmot.generated.models.trusted_certificate import TrustedCertificate
 
 
 class Schedule(BaseModel):
@@ -31,6 +32,10 @@ class Schedule(BaseModel):
     asset_count: StrictInt | None = Field(
         default=None,
         description="AssetCount counts the assets the pipeline's latest successful run cataloged that are still in the catalog; it is only filled in when schedules are read one at a time or listed.",
+    )
+    certificate: TrustedCertificate | None = Field(
+        default=None,
+        description="Certificate is the source's self-made certificate the pipeline was last told to trust, and by whom; it is only filled in when schedules are read one at a time or listed.",
     )
     config: dict[str, Any] | None = None
     created_at: StrictStr | None = None
@@ -79,6 +84,7 @@ class Schedule(BaseModel):
     updated_at: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "asset_count",
+        "certificate",
         "config",
         "created_at",
         "created_by",
@@ -143,6 +149,9 @@ class Schedule(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of certificate
+        if self.certificate:
+            _dict["certificate"] = self.certificate.to_dict()
         # override the default output from pydantic by calling `to_dict()` of identity
         if self.identity:
             _dict["identity"] = self.identity.to_dict()
@@ -160,6 +169,9 @@ class Schedule(BaseModel):
         return cls.model_validate(
             {
                 "asset_count": obj.get("asset_count"),
+                "certificate": TrustedCertificate.from_dict(obj["certificate"])
+                if obj.get("certificate") is not None
+                else None,
                 "config": obj.get("config"),
                 "created_at": obj.get("created_at"),
                 "created_by": obj.get("created_by"),

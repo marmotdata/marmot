@@ -19,6 +19,11 @@ type Schedule struct {
 	// AssetCount counts the assets the pipeline's latest successful run cataloged that are still in the catalog; it is only filled in when schedules are read one at a time or listed.
 	AssetCount int64 `json:"asset_count,omitempty"`
 
+	// Certificate is the source's self-made certificate the pipeline was last told to trust, and by whom; it is only filled in when schedules are read one at a time or listed.
+	Certificate struct {
+		TrustedCertificate
+	} `json:"certificate,omitempty"`
+
 	// config
 	Config any `json:"config,omitempty"`
 
@@ -103,6 +108,10 @@ type Schedule struct {
 func (m *Schedule) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateCertificate(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateIdentity(formats); err != nil {
 		res = append(res, err)
 	}
@@ -110,6 +119,14 @@ func (m *Schedule) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *Schedule) validateCertificate(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Certificate) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -125,6 +142,10 @@ func (m *Schedule) validateIdentity(formats strfmt.Registry) error {
 func (m *Schedule) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateCertificate(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateIdentity(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -132,6 +153,11 @@ func (m *Schedule) ContextValidate(ctx context.Context, formats strfmt.Registry)
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *Schedule) contextValidateCertificate(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 
