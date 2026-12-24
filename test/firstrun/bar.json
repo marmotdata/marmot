@@ -1,0 +1,16 @@
+{
+  "note": "Set before the first run. Whoever builds the first run never edits this file, and a missed number is reported as missed. null means recorded in the first timed run and given a number after it.",
+  "actions_max": 3,
+  "fields_max": 1,
+  "cold_seconds_max": 120,
+  "warm_seconds_max": 30,
+  "first_question_seconds_max": 3,
+  "first_screen_words_max": 40,
+  "architectures": ["amd64", "arm64"],
+  "runs_per_architecture_and_cache": 10,
+  "passes_required": 10,
+  "retries": 0,
+  "download_mb_max": null,
+  "idle_memory_mb_max": null,
+  "newcomers": { "people": 5, "minutes_max": 5, "succeed_min": 4 }
+}
