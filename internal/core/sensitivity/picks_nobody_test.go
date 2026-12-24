@@ -15,6 +15,7 @@ func TestOrdinaryStatementsPickNobody(t *testing.T) {
 		"SELECT count(*) FROM parcels WHERE lower(town) = 'leeds' AND length(state) > 3",
 		"SELECT count(*) FROM parcels WHERE sent_on >= to_date('2026-01-01', 'YYYY-MM-DD')",
 		"SELECT count(*) FROM parcels WHERE sent_on BETWEEN to_date('2026-01-01', 'YYYY-MM-DD') AND to_date('2026-02-01', 'YYYY-MM-DD') AND town = 'Leeds'",
+		"SELECT count(*) FROM parcels WHERE trim(from town) = 'Leeds' OR substring(town from 1 for 2) = 'Le' OR position('e' in town) = 2",
 		"SELECT count(*) FROM parcels WHERE sent_on > now() - interval '7 days'",
 		"SELECT date_trunc('month', sent_on), count(*) FROM parcels GROUP BY 1 HAVING count(*) > 5",
 		"SELECT count(*) FROM public.parcels WHERE public.parcels.town = 'Leeds'",

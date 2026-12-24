@@ -424,6 +424,22 @@ type picking struct {
 // findsColumns are the functions that take a pattern or the text of a query and read what fits it.
 var findsColumns = regexp.MustCompile(`^columns$|_to_xml`)
 
+// inCall reports whether i stands between the brackets of a function, as FROM does in trim(FROM town), and not in those of a query.
+func (r nameFinder) inCall(i int) bool {
+	depth := 0
+	for i--; i >= 0; i-- {
+		switch r.toks[i] {
+		case token{symbolToken, ")"}:
+			depth++
+		case token{symbolToken, "("}:
+			if depth--; depth < 0 {
+				return i > 0 && r.toks[i-1].kind == wordToken && !slices.Contains(clauseWords, r.toks[i-1].text) && r.toks[i+1].text != "select" && r.toks[i+1].text != "with"
+			}
+		}
+	}
+	return false
+}
+
 // pickers finds what a statement picks its rows by, and the names of the columns it only joins tables on. A column that is only counted or looked at for being there picks nobody.
 func (r nameFinder) pickers() (picks picking, joins []string) {
 	toks := r.toks
@@ -442,7 +458,7 @@ func (r nameFinder) pickers() (picks picking, joins []string) {
 	for i := 0; i < len(toks); {
 		if word(i, "and") && between {
 			between = false
-		} else if word(i, "and", "or", "where", "having", "on", "from", "group", "order", "limit") && !word(i-1, "::", "as") {
+		} else if word(i, "and", "or", "where", "having", "on", "from", "group", "order", "limit") && !word(i-1, "::", "as") && !(word(i, "from") && r.inCall(i)) {
 			picks.strangeCall, called, named, between = picks.strangeCall || called && !named, false, false, false
 		}
 		between = between || word(i, "between")
