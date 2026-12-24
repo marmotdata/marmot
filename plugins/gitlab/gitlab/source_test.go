@@ -62,7 +62,7 @@ func (f *fakeGitLab) projects() []map[string]any {
 		return m
 	}
 	return []map[string]any{
-		p(10, 1, "acme", "website", map[string]any{"readme_url": nil}),
+		p(10, 1, "acme", "website", map[string]any{"readme_url": nil, "issues_enabled": false}),
 		p(20, 2, "acme/data", "pipelines", nil),
 		p(30, 2, "acme/data", "legacy", map[string]any{"archived": true}),
 	}

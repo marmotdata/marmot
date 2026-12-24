@@ -45,6 +45,8 @@ type project struct {
 	StarCount         int      `json:"star_count"`
 	ForksCount        int      `json:"forks_count"`
 	OpenIssuesCount   int      `json:"open_issues_count"`
+	IssuesAccessLevel string   `json:"issues_access_level"`
+	IssuesEnabled     *bool    `json:"issues_enabled"`
 	CreatedAt         string   `json:"created_at"`
 	LastActivityAt    string   `json:"last_activity_at"`
 	ForkedFrom        *struct {
@@ -268,12 +270,11 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 			b.addMergeRequest(p, parent, &mrs[i])
 		}
 	}
-	if b.config.IncludeIssues {
+	// A project with issues turned off answers 403 or 404, as one does whose issues the token may not read.
+	issuesOff := p.IssuesAccessLevel == "disabled" || (p.IssuesEnabled != nil && !*p.IssuesEnabled)
+	if b.config.IncludeIssues && !issuesOff {
 		issues, err := getPaged[issue](ctx, b.client, base+"/issues", open, maxChildren)
-		// A project with issues turned off answers 403 or 404.
-		if statusOf(err) != 403 && statusOf(err) != 404 {
-			b.warn(err, p, parent, issueType, "issues")
-		}
+		b.warn(err, p, parent, issueType, "issues")
 		for i := range issues {
 			b.addIssue(p, parent, &issues[i])
 		}

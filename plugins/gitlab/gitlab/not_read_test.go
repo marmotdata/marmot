@@ -51,3 +51,14 @@ func reasons(parts []pluginsdk.NotRead) map[string]bool {
 	}
 	return out
 }
+
+func TestAGroupThatCannotBeReadIsNamed(t *testing.T) {
+	f := newFake(t)
+	chosen := map[string]any{"projects": []any{"acme/data/pipelines"}}
+	assert.Empty(t, f.discover(t, chosen).NotRead)
+	f.refuse(func(r *http.Request) bool { return r.URL.Path == "/api/v4/groups/acme/data" })
+	parts := f.discover(t, chosen).NotRead
+	require.Len(t, parts, 1)
+	assert.Equal(t, groupType, parts[0].Type)
+	assert.Contains(t, parts[0].Under, "acme")
+}

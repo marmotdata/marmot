@@ -248,6 +248,7 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			var p project
 			if err := b.client.get(ctx, "/projects/"+escapeID(path), nil, &p); err != nil {
 				log.Warn().Err(err).Str("project", path).Msg("Cannot read the configured GitLab project")
+				b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.mrn(projectType, path), Type: projectType, Reason: "Some projects the pipeline names could not be read. If one is gone, take it out of the pipeline."})
 				continue
 			}
 			if p.Archived && !cfg.IncludeArchived {
@@ -256,7 +257,10 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			projects = append(projects, p)
 			if p.Namespace.Kind == "group" && !seenGroups[p.Namespace.ID] {
 				var g group
-				if err := b.client.get(ctx, "/groups/"+escapeID(p.Namespace.FullPath), url.Values{"with_projects": {"false"}}, &g); err == nil {
+				if err := b.client.get(ctx, "/groups/"+escapeID(p.Namespace.FullPath), url.Values{"with_projects": {"false"}}, &g); err != nil {
+					log.Warn().Err(err).Str("group", p.Namespace.FullPath).Msg("Cannot read the group of a configured GitLab project")
+					b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, p.Namespace.FullPath), groupType, "groups of some projects"))
+				} else {
 					seenGroups[g.ID] = true
 					groups = append(groups, g)
 				}
@@ -278,6 +282,7 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			if err := b.client.get(ctx, "/groups/"+escapeID(path), url.Values{"with_projects": {"false"}}, &g); err != nil {
 				if isNotFound(err) {
 					log.Warn().Str("group", path).Msg("Configured GitLab group does not exist, or the token cannot see it")
+					b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.mrn(groupType, path), Type: groupType, Reason: "Some groups the pipeline names do not exist, or the token cannot see them. If one is gone, take it out of the pipeline."})
 					continue
 				}
 				return nil, nil, fmt.Errorf("reading GitLab group %s: %w", path, err)
