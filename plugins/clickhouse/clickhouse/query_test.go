@@ -9,42 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParsePlanCollectsMergeTreeRelations(t *testing.T) {
-	summary, err := parsePlan([]byte(`[{"Plan": {
-		"Node Type": "Join",
-		"Plans": [
-			{"Node Type": "Expression", "Plans": [{"Node Type": "ReadFromMergeTree", "Description": "qtest.orders"}]},
-			{"Node Type": "Expression", "Plans": [{"Node Type": "ReadFromMergeTree", "Description": "qtest.customers"}]},
-			{"Node Type": "Expression", "Plans": [{"Node Type": "ReadFromMergeTree", "Description": "qtest.orders"}]}
-		]
-	}}]`))
-	require.NoError(t, err)
-	assert.Equal(t, []relation{{database: "qtest", table: "orders"}, {database: "qtest", table: "customers"}}, summary.relations, "a table read twice is only named once")
-	assert.Empty(t, summary.unresolvedNodeTypes)
-}
-
-func TestParsePlanRecordsUnresolvedReads(t *testing.T) {
-	// A Memory or Log engine table, or a table function the keyword and
-	// function checks did not already refuse, shows up as some other
-	// ReadFrom* node without the db.table name ReadFromMergeTree carries.
-	summary, err := parsePlan([]byte(`[{"Plan": {
-		"Node Type": "Expression",
-		"Plans": [{"Node Type": "ReadFromMemoryStorage"}]
-	}}]`))
-	require.NoError(t, err)
-	assert.Empty(t, summary.relations, "the host then falls back to a whole-source grant")
-	assert.Equal(t, []string{"ReadFromMemoryStorage"}, summary.unresolvedNodeTypes)
-}
-
-func TestParsePlanWithNoReads(t *testing.T) {
-	summary, err := parsePlan([]byte(`[{"Plan": {"Node Type": "Expression"}}]`))
-	require.NoError(t, err)
-	assert.Empty(t, summary.relations)
-	assert.Empty(t, summary.unresolvedNodeTypes)
-}
-
 func TestRelationMRNMatchesDiscovery(t *testing.T) {
 	assert.Equal(t, "mrn://asset/table/clickhouse/qtest.orders", relationMRN(&Config{}, relation{database: "qtest", table: "orders"}))
+	assert.Equal(t, "mrn://asset/view/clickhouse/qtest.totals", relationMRN(&Config{}, relation{database: "qtest", table: "totals", view: true}))
 }
 
 func TestIsReadStatement(t *testing.T) {
@@ -128,19 +95,6 @@ func TestCallsExternalTableFunction(t *testing.T) {
 	}
 }
 
-func TestCallsDictionaryFunction(t *testing.T) {
-	for statement, want := range map[string]bool{
-		`SELECT dictGet('ips', 'region', ip) FROM qtest.orders`:         true,
-		`SELECT dictGetOrDefault('ips', 'region', ip, 'x') FROM orders`: true,
-		`SELECT dictHas('ips', ip) FROM orders`:                         true,
-		`SELECT * FROM orders WHERE note = 'dictGet(x)'`:                false,
-		`SELECT * FROM orders`:                                          false,
-	} {
-		assert.Equal(t, want, callsDictionaryFunction(statement), statement)
-	}
-}
-
-// Two sources served by one process must each keep their own connection; asking for one never closes the other.
 func TestQueryConnsKeepOneConnectionPerConfig(t *testing.T) {
 	// clickhouse.Open connects lazily, so these never touch the network.
 	open := func() *cachedConn {
