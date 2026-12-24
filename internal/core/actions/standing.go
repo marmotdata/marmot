@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -36,8 +37,8 @@ const RuleStanding = "standing"
 // standingFor is how long an approval given in advance lasts. The database allows no more.
 const standingFor = 30 * 24 * time.Hour
 
-// restFor is how long an approval given in advance rests once it was used, for a change of a run that read something: what the run read may be all that asks for it again. It is as long as a repeated event on one target is held back.
-const restFor = 30 * time.Minute
+// restFor is how long an approval given in advance rests once it was used, for a change of a run that read something: what the run read may be all that asks for it again. It is a little under half an hour, since it runs from one change to the next request: at 30 minutes an agent on a half-hourly schedule is held as soon as its model answers a few seconds faster than the last time.
+const restFor = 25 * time.Minute
 
 // maxRules bounds what is listed.
 const maxRules = 500
@@ -114,15 +115,22 @@ func leavesOpen(p *Proposal, sa *servedTool) bool {
 	return sa.spec.Reversibility == pluginsdk.ReversibilityReversible && len(p.Params) < len(sa.spec.Params)
 }
 
-// endOf is the state p's plan ends in, or what the plan says it does when the plugin gives no such state.
+// endOf is the state p's plan ends in, or what the plan says it does when the plugin gives no such state. Which run asked is left out, since plugins write that into what they change.
 func endOf(p *Proposal) (json.RawMessage, error) {
 	if p.Plan == nil {
 		return nil, nil
 	}
-	if after := cleanJSON(p.Plan.After); after != nil {
-		return after, nil
+	end := cleanJSON(p.Plan.After)
+	if end == nil {
+		var err error
+		if end, err = json.Marshal(p.Plan.Summary); err != nil {
+			return nil, err
+		}
 	}
-	return json.Marshal(p.Plan.Summary)
+	if _, id, _ := strings.Cut(p.Origin, ":"); uuid.Validate(id) == nil {
+		end = bytes.ReplaceAll(end, []byte(id), nil)
+	}
+	return end, nil
 }
 
 // sameEnd reports whether p leads to what the change led to that r was made from.
@@ -393,7 +401,7 @@ func (s *Service) runInAdvance(ctx context.Context, p *Proposal, sa *servedTool)
 			}
 			if p.ApprovalReasonRead {
 				var last *time.Time
-				if err := tx.QueryRow(ctx, `SELECT max(executed_at) FROM task_action_proposals WHERE standing_rule_id::text = $1 AND executed_at > $2`, r.ID, now.Add(-restFor)).Scan(&last); err != nil {
+				if err := tx.QueryRow(ctx, `SELECT max(executed_at) FROM task_action_proposals WHERE standing_rule_id::text = $1 AND executed_at > $2 AND status NOT IN ('stale', 'refused')`, r.ID, now.Add(-restFor)).Scan(&last); err != nil {
 					return fmt.Errorf("reading when an approval was last used: %w", err)
 				}
 				if last != nil {
@@ -421,7 +429,7 @@ func (s *Service) runInAdvance(ctx context.Context, p *Proposal, sa *servedTool)
 
 // sayRests puts on p's card why it waits though somebody approved it in advance.
 func (s *Service) sayRests(ctx context.Context, tx pgx.Tx, p *Proposal, used time.Time) (err error) {
-	p.ApprovalReason = cleanLine("Marmot did this without asking at "+used.UTC().Format("15:04")+" UTC, less than 30 minutes before it was asked for again. "+p.ApprovalReason, 600)
+	p.ApprovalReason = cleanLine("It was approved in advance, and that approval was already used at "+used.UTC().Format("15:04")+" UTC, less than 25 minutes before. Check whether it helped. "+p.ApprovalReason, 600)
 	if p.Version, err = versionOf(p); err != nil {
 		return err
 	}
