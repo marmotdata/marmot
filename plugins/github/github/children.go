@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -97,7 +98,7 @@ func describeChildren(ctx context.Context, c *client, config *Config, r *reposit
 				return d.pulls
 			}
 			p, err := getPaged[openPullRequest](ctx, c, path+"/pulls", open, maxChildren)
-			ch.warn(err, "pull requests")
+			ch.warn(err, pullRequestType, "pull requests")
 			return p
 		}()
 	}
@@ -114,7 +115,7 @@ func describeChildren(ctx context.Context, c *client, config *Config, r *reposit
 				log.Warn().Err(err).Str("repository", r.Name).Msg("GraphQL query for branches failed, reading them through REST")
 			}
 			b, err := getPaged[branch](ctx, c, path+"/branches", nil, maxChildren)
-			ch.warn(err, "branches")
+			ch.warn(err, branchType, "branches")
 			return b
 		}()
 		if config.activeBranches() {
@@ -134,7 +135,7 @@ func describeChildren(ctx context.Context, c *client, config *Config, r *reposit
 			}
 			closed := url.Values{"state": {"closed"}, "sort": {"updated"}, "direction": {"desc"}}
 			p, err := getPaged[openPullRequest](ctx, c, path+"/pulls", closed, decidedFirst)
-			ch.warn(err, "closed pull requests")
+			ch.warn(err, pullRequestType, "pull requests")
 			return p
 		}()
 		for i := range decided {
@@ -151,7 +152,7 @@ func describeChildren(ctx context.Context, c *client, config *Config, r *reposit
 				return d.issues
 			}
 			is, err := getPaged[issue](ctx, c, path+"/issues", open, maxChildren)
-			ch.warn(err, "issues")
+			ch.warn(err, issueType, "issues")
 			return is
 		}()
 		for i := range issues {
@@ -223,11 +224,14 @@ func (ch *children) commitDate(ctx context.Context, c *client, sha string) *time
 	return commit.Committer.Date
 }
 
-// warn logs a failed listing and carries on: a repository with issues
-// turned off answers 410, and the repository itself is still worth having.
-func (ch *children) warn(err error, what string) {
-	if err != nil {
-		log.Warn().Err(err).Str("repository", ch.repo.Name).Msgf("Failed to list %s", what)
+// warn logs a failed listing and carries on, as the repository itself is still worth having. What earlier runs found is kept, except in a repository with issues turned off, which answers 410.
+func (ch *children) warn(err error, assetType, what string) {
+	if err == nil {
+		return
+	}
+	log.Warn().Err(err).Str("repository", ch.repo.Name).Msgf("Failed to list %s", what)
+	if statusOf(err) != http.StatusGone {
+		ch.result.NotRead = append(ch.result.NotRead, notListed(ch.parent, assetType, what+" of some repositories"))
 	}
 }
 

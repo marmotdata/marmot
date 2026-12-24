@@ -3,7 +3,7 @@ module github.com/marmotdata/marmot/plugins/github
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6

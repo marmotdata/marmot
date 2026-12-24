@@ -344,7 +344,7 @@ func (c *Config) filterAllows(name string) bool {
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "github",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "GitHub",
 		Description:   "Discover repositories, branches, pull requests and issues from a GitHub organisation or user",
 		Icon:          "github",
