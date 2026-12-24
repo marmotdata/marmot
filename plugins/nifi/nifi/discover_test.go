@@ -201,6 +201,8 @@ func TestDiscover_SkipsAChildGroupThatFailsToLoad(t *testing.T) {
 
 	assert.ElementsMatch(t, []string{"NiFi Flow", "Ingest"}, assetNames(result, "Pipeline"))
 	assert.NotNil(t, findAsset(result, "Task", "NiFi Flow/Ingest/Generate Orders"))
+	whole := discover(t, newFakeNiFi().withRoot(standardFlow()), nil)
+	assert.Equal(t, []pluginsdk.NotRead{{Under: *findAsset(whole, "Pipeline", "NiFi Flow/Deliver").MRN, Type: "Pipeline", Reason: "The contents of some process groups could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }
 
 func TestDiscover_CanStartFromAConfiguredGroup(t *testing.T) {

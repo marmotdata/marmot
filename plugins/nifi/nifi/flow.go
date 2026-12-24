@@ -44,6 +44,7 @@ type discovery struct {
 	client  *client
 	version string
 	now     time.Time
+	notRead []pluginsdk.NotRead
 
 	groups    []*group
 	groupMRNs map[string]string
@@ -130,6 +131,8 @@ func (d *discovery) walkChildren(ctx context.Context, parent *group, depth int) 
 		flow, err := d.client.processGroupFlow(ctx, child.ID)
 		if err != nil {
 			log.Warn().Err(err).Str("group", child.Component.Name).Msg("Failed to read process group, skipping it")
+			path := append(append([]string{}, parent.path...), names[child.ID])
+			d.notRead = append(d.notRead, notListed(d.assetMRN("Pipeline", path...), "Pipeline", "contents of some process groups"))
 			continue
 		}
 
