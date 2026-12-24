@@ -73,7 +73,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "dagster",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Dagster",
 		Description:   "Discover jobs, ops and software-defined assets from Dagster",
 		Icon:          "dagster",
@@ -168,6 +168,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var assets []pluginsdk.Asset
 	var lineage []pluginsdk.LineageEdge
 	var runHistory []pluginsdk.AssetRunHistory
+	var notRead []pluginsdk.NotRead
 
 	for _, repo := range repositories {
 		jobAssets, jobLineage, jobRuns := s.discoverJobs(ctx, repo, names)
@@ -182,6 +183,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		nodes, err := s.client.RepositoryAssetNodes(ctx, repo)
 		if err != nil {
 			log.Warn().Err(err).Str("code_location", repo.Location.Name).Msg("Failed to discover software-defined assets")
+			notRead = append(notRead, notListed("", "Dataset", "assets of some code locations"))
 			continue
 		}
 
@@ -200,6 +202,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       assets,
 		Lineage:      lineage,
 		RunHistory:   runHistory,
+		NotRead:      notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
