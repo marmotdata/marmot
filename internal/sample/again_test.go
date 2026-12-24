@@ -34,6 +34,7 @@ func d2end(t *testing.T, s *Sample) {
 
 // A removal that failed once has taken the pipeline already. Its runs, queries and notices are the sample's still.
 func TestThePipelineIsGoneAlready(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -61,9 +62,11 @@ func TestThePipelineIsGoneAlready(t *testing.T) {
 
 // The removal fails after it noted "postgres", their pipeline finds it too and they write on it, and it is asked for again.
 func TestSharedBetweenTwoTries(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, table := range []string{"assets", "teams", "runs"} {
 		t.Run(table, func(t *testing.T) {
+			t.Parallel()
 			s, _ := marmot(t)
 			require.NoError(t, s.Load(ctx, "someone"))
 			r, err := s.read(ctx)
@@ -93,6 +96,7 @@ func TestSharedBetweenTwoTries(t *testing.T) {
 
 // A table the load made that a pipeline of theirs finds too: it goes, so it should be named.
 func TestALoadedTableTheirsFindsIsNamed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -105,9 +109,11 @@ func TestALoadedTableTheirsFindsIsNamed(t *testing.T) {
 
 // Withdrawing from a shared asset fails half way; nothing of theirs goes and the next try is clean.
 func TestFailingWithASharedAsset(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, table := range []string{"asset_contributions", "ingestion_schedules", "assets", "teams", "glossary_terms", "runs", "data_queries", "lineage_events", "recent_views"} {
 		t.Run(table, func(t *testing.T) {
+			t.Parallel()
 			s, _ := marmot(t)
 			require.NoError(t, s.Load(ctx, "someone"))
 			r, err := s.read(ctx)
@@ -141,6 +147,7 @@ func TestFailingWithASharedAsset(t *testing.T) {
 
 // Someone takes the sample apart by hand before they remove it: what the pipeline found, and a policy. What names them still goes.
 func TestTheyTakeItApartFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	empty := tables(t, s.DB)

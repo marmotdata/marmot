@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,6 +33,45 @@ func testServer(t *testing.T) Server {
 	return s
 }
 
+// filled is one database with the sample's rows in it, which the tests copy unless they look at how it is filled. Main drops it.
+var filled struct {
+	once   sync.Once
+	server Server
+	err    error
+}
+
+func fillOnce(s Server) (string, error) {
+	filled.once.Do(func() {
+		ctx := context.Background()
+		b := make([]byte, 6)
+		_, _ = rand.Read(b)
+		s.name = "tinderlight_filled_" + hex.EncodeToString(b)
+		filled.server = s
+		if filled.err = s.in(ctx, "postgres", func(conn *pgx.Conn) error { return each(ctx, conn, "CREATE DATABASE "+s.name+" TEMPLATE template0") }); filled.err == nil {
+			filled.err = s.in(ctx, s.name, func(conn *pgx.Conn) error { return fill(ctx, conn, time.Now()) })
+		}
+	})
+	return filled.server.name, filled.err
+}
+
+func dropFilled() error {
+	s, ctx := filled.server, context.Background()
+	if s.name == "" {
+		return nil
+	}
+	return s.in(ctx, "postgres", func(conn *pgx.Conn) error { return each(ctx, conn, "DROP DATABASE IF EXISTS "+s.name+" WITH (FORCE)") })
+}
+
+// copied is a testServer whose database is a copy of the one filled for all tests.
+func copied(t *testing.T) Server {
+	t.Helper()
+	s := testServer(t)
+	var err error
+	s.filled, err = fillOnce(s)
+	require.NoError(t, err)
+	return s
+}
+
 func asReader(t *testing.T, s Server, password, database string) (*pgx.Conn, error) {
 	t.Helper()
 	cfg, err := pgx.ParseConfig(fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable", s.Host, s.Port, s.reader(), password, database))
@@ -53,6 +93,7 @@ func exists(t *testing.T, s Server) (database, role bool) {
 }
 
 func TestReaderCanOnlyRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, marmot := testServer(t), pgtest.EmptyDB(t)
 	password, err := s.make(ctx, marmot, time.Now())
@@ -87,8 +128,9 @@ func TestReaderCanOnlyRead(t *testing.T) {
 }
 
 func TestDropLeavesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	s, marmot := testServer(t), pgtest.EmptyDB(t)
+	s, marmot := copied(t), pgtest.EmptyDB(t)
 	password, err := s.make(ctx, marmot, time.Now())
 	require.NoError(t, err)
 	_, err = asReader(t, s, password, s.database())
@@ -101,8 +143,9 @@ func TestDropLeavesNothing(t *testing.T) {
 }
 
 func TestMakeReplacesWhatAnEarlierAttemptLeft(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	s, marmot := testServer(t), pgtest.EmptyDB(t)
+	s, marmot := copied(t), pgtest.EmptyDB(t)
 	old, err := s.make(ctx, marmot, time.Now())
 	require.NoError(t, err)
 	password, err := s.make(ctx, marmot, time.Now())
@@ -114,8 +157,9 @@ func TestMakeReplacesWhatAnEarlierAttemptLeft(t *testing.T) {
 }
 
 func TestTwoMakesAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	s, marmot := testServer(t), pgtest.EmptyDB(t)
+	s, marmot := copied(t), pgtest.EmptyDB(t)
 	errs := make(chan error, 2)
 	for range 2 {
 		go func() { _, err := s.make(ctx, marmot, time.Now()); errs <- err }()
@@ -129,8 +173,9 @@ func TestTwoMakesAtOnce(t *testing.T) {
 }
 
 func TestDropWhateverTheReaderOwns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	s := testServer(t)
+	s := copied(t)
 	password, err := s.make(ctx, pgtest.EmptyDB(t), time.Now())
 	require.NoError(t, err)
 	conn, err := asReader(t, s, password, "postgres")
@@ -142,8 +187,9 @@ func TestDropWhateverTheReaderOwns(t *testing.T) {
 }
 
 func TestNamesThatBelongToSomethingElse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	s, marmot := testServer(t), pgtest.EmptyDB(t)
+	s, marmot := copied(t), pgtest.EmptyDB(t)
 	admin, err := s.connect(ctx, "postgres")
 	require.NoError(t, err)
 	defer closeConn(admin)
@@ -160,6 +206,7 @@ func TestNamesThatBelongToSomethingElse(t *testing.T) {
 }
 
 func TestMarmotsOwnServerIsRefused(t *testing.T) {
+	t.Parallel()
 	s := testServer(t)
 	s.shares = false
 	_, err := s.make(context.Background(), pgtest.EmptyDB(t), time.Now())

@@ -77,10 +77,12 @@ type Sample struct {
 	settings settings.Store
 	// retrying is true while Start waits to try again.
 	retrying atomic.Bool
+	// stopWait is how long removal waits for a run of the sample's pipeline that is already writing, which takes a fraction of a second. After it the run counts as dead: a Marmot that was stopped while it wrote.
+	stopWait time.Duration
 }
 
 func New(d Deps) *Sample {
-	return &Sample{Deps: d, settings: settings.NewPostgresStore(d.DB)}
+	return &Sample{Deps: d, settings: settings.NewPostgresStore(d.DB), stopWait: 10 * time.Second}
 }
 
 // record is what SettingKey holds. Each thing is written down before it is made and again with its id, so whatever stops a load can be cleared up after.

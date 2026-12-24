@@ -118,6 +118,7 @@ func mentions(t *testing.T, db *pgxpool.Pool, words []string) []string {
 }
 
 func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	without, _ := marmot(t)
 	ours(t, without, false)
@@ -171,6 +172,7 @@ func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
 
 // What Marmot writes a little after the removal is found as well, unless the sample has been loaded again.
 func TestLateTracesAreSwept(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	empty := tables(t, s.DB)
@@ -193,6 +195,7 @@ func TestLateTracesAreSwept(t *testing.T) {
 }
 
 func TestTheSampleCanBeLoadedAgainOnceRemoved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	empty := tables(t, s.DB)
@@ -204,6 +207,7 @@ func TestTheSampleCanBeLoadedAgainOnceRemoved(t *testing.T) {
 }
 
 func TestARemovalThatWasCutShortIsFinished(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	empty := tables(t, s.DB)

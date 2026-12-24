@@ -17,7 +17,15 @@ import (
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
-func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+func TestMain(m *testing.M) {
+	pgtest.Beside(8)
+	code := pgtest.Main(m)
+	if err := dropFilled(); err != nil {
+		fmt.Fprintln(os.Stderr, "dropping the filled database:", err)
+		code = max(code, 1)
+	}
+	os.Exit(code)
+}
 
 // truth works the answers out in Go from the rows themselves, sharing nothing with the questions' SQL.
 type truth struct {
@@ -115,12 +123,14 @@ func answer(t *testing.T, conn *pgx.Conn, sql string) [][]string {
 
 // The answers follow the day the sample is loaded on, so each is checked on every day of a week, over New Year and on a leap day.
 func TestEachQuestionHasOneRightAnswer(t *testing.T) {
+	t.Parallel()
 	days := []string{"2027-01-01", "2028-02-29"}
 	for d := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC); len(days) < 9; d = d.AddDate(0, 0, 1) {
 		days = append(days, d.Format(time.DateOnly))
 	}
 	for _, on := range days {
 		t.Run(on, func(t *testing.T) {
+			t.Parallel()
 			day, err := time.Parse(time.DateOnly, on)
 			require.NoError(t, err)
 			c, err := readCatalog(day)
@@ -190,6 +200,7 @@ func TestEachQuestionHasOneRightAnswer(t *testing.T) {
 
 // Every name the catalog mentions is in it or in the database.
 func TestCatalogNamesOnlyWhatThereIs(t *testing.T) {
+	t.Parallel()
 	c, err := readCatalog(time.Now())
 	require.NoError(t, err)
 	var teams, terms, things []string

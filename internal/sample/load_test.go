@@ -33,12 +33,17 @@ import (
 type reader struct {
 	fails error
 	runs  int
+	// meanwhile is done while the pipeline runs.
+	meanwhile func()
 }
 
 func (*reader) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfig, error) { return c, nil }
 
 func (p *reader) Discover(ctx context.Context, c plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
 	p.runs++
+	if p.meanwhile != nil {
+		p.meanwhile()
+	}
 	if p.fails != nil {
 		return nil, p.fails
 	}
@@ -65,7 +70,7 @@ func (p *reader) Discover(ctx context.Context, c plugin.RawPluginConfig) (*plugi
 // marmot is a Marmot with only what the sample needs, on a database of its own, with the pipelines running.
 func marmot(t *testing.T) (*Sample, *reader) {
 	t.Helper()
-	server, db := testServer(t), pgtest.TempDB(t)
+	server, db := copied(t), pgtest.TempDB(t)
 	recorder := unmeasured{}
 	assets := asset.NewService(asset.NewPostgresRepository(db, recorder))
 	edges := lineage.NewService(lineage.NewPostgresRepository(db), assets)
@@ -77,8 +82,11 @@ func marmot(t *testing.T) (*Sample, *reader) {
 	secrets, err := crypto.NewEncryptor(key)
 	require.NoError(t, err)
 
-	postgres, registry, state := &reader{}, plugin.GetRegistry(), plugin.GetLoadState()
-	registry.Replace(pluginsdk.Meta{ID: pluginID, Name: "PostgreSQL", ConfigSpec: []pluginsdk.ConfigField{{Name: "password", Sensitive: true}}}, postgres)
+	// The registry of its own runs the pipeline. The one for all says which settings are secret.
+	postgres, registry, state := &reader{}, plugin.NewRegistry(), plugin.GetLoadState()
+	for _, r := range []*plugin.Registry{registry, plugin.GetRegistry()} {
+		r.Replace(pluginsdk.Meta{ID: pluginID, Name: "PostgreSQL", ConfigSpec: []pluginsdk.ConfigField{{Name: "password", Sensitive: true}}}, postgres)
+	}
 	state.MarkReady()
 	scheduler := runs.NewScheduler(pipelines, ran, secrets, registry, state, &runs.SchedulerConfig{DB: db, SchedulerInterval: 50 * time.Millisecond})
 	require.NoError(t, scheduler.Start(context.Background()))
@@ -104,8 +112,10 @@ func count(t *testing.T, db *pgxpool.Pool, from string, args ...any) int {
 }
 
 func TestLoad(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
+	s.Server.filled = "" // It is filled as people's is.
 	before, err := s.Status(ctx)
 	require.NoError(t, err)
 	require.Equal(t, Absent, before.State)
@@ -148,6 +158,7 @@ func TestLoad(t *testing.T) {
 }
 
 func TestLoadIsRefusedWhereThereIsSomethingElse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, postgres := marmot(t)
 	_, err := s.Teams.CreateTeam(ctx, "Ours", "", nil)
@@ -161,6 +172,7 @@ func TestLoadIsRefusedWhereThereIsSomethingElse(t *testing.T) {
 }
 
 func TestTwoLoadsAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, postgres := marmot(t)
 	errs := make(chan error, 2)
@@ -208,7 +220,9 @@ func failingWrite(n int) func(*testing.T, *Sample, *reader) {
 }
 
 func TestALoadStoppedWhileItMakesTheDatabaseLeavesNothing(t *testing.T) {
+	t.Parallel()
 	s, _ := marmot(t)
+	s.Server.filled = "" // It is filled as people's is.
 	before := tables(t, s.DB)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -225,6 +239,7 @@ func TestALoadStoppedWhileItMakesTheDatabaseLeavesNothing(t *testing.T) {
 }
 
 func TestAFailedLoadLeavesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, breaks := range map[string]func(*testing.T, *Sample, *reader){
 		"the run": func(_ *testing.T, _ *Sample, p *reader) { p.fails = errors.New("no such host") },
@@ -237,6 +252,7 @@ func TestAFailedLoadLeavesNothing(t *testing.T) {
 		"a term it writes down":          failingWrite(11),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s, postgres := marmot(t)
 			before := tables(t, s.DB)
 			breaks(t, s, postgres)
@@ -254,6 +270,7 @@ func TestAFailedLoadLeavesNothing(t *testing.T) {
 
 // A Marmot that is stopped in the middle of a load leaves its record as it was then, so the next load is tried from each of them.
 func TestALoadThatWasCutShortIsClearedUp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	_, err := s.DB.Exec(ctx, `CREATE TABLE seen (n serial, value jsonb);

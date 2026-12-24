@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,12 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/team"
-	"github.com/marmotdata/marmot/internal/plugin"
 )
-
-func plugged(p plugin.Source) {
-	plugin.GetRegistry().Replace(pluginsdk.Meta{ID: pluginID, Name: "PostgreSQL", ConfigSpec: []pluginsdk.ConfigField{{Name: "password", Sensitive: true}}}, p)
-}
 
 // point tries to save the sample's pipeline with some of its config changed, as the form for a pipeline does, and expects to be refused.
 func point(t *testing.T, s *Sample, change map[string]any) {
@@ -42,6 +36,7 @@ func point(t *testing.T, s *Sample, change map[string]any) {
 
 // The sample's pipeline never reads anything but the sample, so what it finds can all go with the sample.
 func TestThePipelineCannotBePointedElsewhere(t *testing.T) {
+	t.Parallel()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(context.Background(), "admin"))
 	point(t, s, map[string]any{"host": "db.example.org", "query_database": "shop", "filter": nil})
@@ -50,6 +45,7 @@ func TestThePipelineCannotBePointedElsewhere(t *testing.T) {
 
 // One of the sample's tables merged into a table that someone made themselves: what is left is theirs.
 func TestTheirTableStaysAfterASampleTableIsMergedIntoIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "admin"))
@@ -71,6 +67,7 @@ func TestTheirTableStaysAfterASampleTableIsMergedIntoIt(t *testing.T) {
 
 // People who joined one of the sample's teams lose it with the sample, so the confirmation has to name it.
 func TestATeamThatPeopleJoinedIsNamed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "admin"))
@@ -84,29 +81,20 @@ func TestATeamThatPeopleJoinedIsNamed(t *testing.T) {
 
 // A team made by a service account has nobody noted as its maker. One of the same name as the sample's makes the load fail, which must not take it away.
 func TestAFailedLoadKeepsATeamMadeMeanwhile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	s, was := marmot(t)
-	plugged(meanwhile{reader: was, do: func() {
+	s, postgres := marmot(t)
+	postgres.meanwhile = func() {
 		_, err := s.Teams.CreateTeam(ctx, "Box Office", "Made by Terraform.", nil)
 		assert.NoError(t, err)
-	}})
+	}
 	require.Error(t, s.Load(ctx, "admin"))
 	require.Equal(t, 1, count(t, s.DB, "teams WHERE name = 'Box Office'"))
 }
 
-// meanwhile does something else while the sample's pipeline runs.
-type meanwhile struct {
-	*reader
-	do func()
-}
-
-func (p meanwhile) Discover(ctx context.Context, c plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
-	p.do()
-	return p.reader.Discover(ctx, c)
-}
-
 // However many loads and removals are asked for at once, one at a time is done and nothing is left over. This one passes.
 func TestLoadsAndRemovalsAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	empty := tables(t, s.DB)

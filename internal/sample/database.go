@@ -40,6 +40,8 @@ type Server struct {
 	name string
 	// shares is set by tests, which have one server for everything.
 	shares bool
+	// filled is set by tests, where filling the database is nearly all that a load takes: one that is filled already, to copy.
+	filled string
 }
 
 func (s Server) database() string {
@@ -125,8 +127,12 @@ func (s Server) make(ctx context.Context, marmot rower, day time.Time) (string, 
 	if err != nil {
 		return "", err
 	}
+	from := "template0"
+	if s.filled != "" {
+		from = s.filled
+	}
 	if err := each(ctx, admin,
-		"CREATE DATABASE "+db+" TEMPLATE template0",
+		"CREATE DATABASE "+db+" TEMPLATE "+from,
 		"REVOKE ALL ON DATABASE "+db+" FROM PUBLIC",
 		"GRANT CONNECT ON DATABASE "+db+" TO "+role,
 	); err != nil {
@@ -142,8 +148,10 @@ func (s Server) make(ctx context.Context, marmot rower, day time.Time) (string, 
 		}
 	}
 	return password, s.in(ctx, s.database(), func(conn *pgx.Conn) error {
-		if err := fill(ctx, conn, day); err != nil {
-			return err
+		if s.filled == "" {
+			if err := fill(ctx, conn, day); err != nil {
+				return err
+			}
 		}
 		return each(ctx, conn, keepOffTheDisk, "REVOKE ALL ON SCHEMA public FROM PUBLIC", "GRANT USAGE ON SCHEMA public TO "+role, "GRANT SELECT ON ALL TABLES IN SCHEMA public TO "+role)
 	})

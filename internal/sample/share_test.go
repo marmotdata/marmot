@@ -27,6 +27,7 @@ func theirPipeline(t *testing.T, s *Sample, name, table string) {
 
 // A pipeline's name may hold a slash, so one that goes on from the sample's starts as it does.
 func TestAPipelineWhoseNameGoesOnPastASlashIsTheirs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -39,6 +40,7 @@ func TestAPipelineWhoseNameGoesOnPastASlashIsTheirs(t *testing.T) {
 
 // What the sample's pipeline found and a pipeline of theirs found too, such as the database "postgres" once the filter is taken off, is theirs as well.
 func TestWhatBothFoundStays(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -54,9 +56,11 @@ func TestWhatBothFoundStays(t *testing.T) {
 
 // The removal fails half way, someone takes the name, and it is asked for again.
 func TestANameTakenBetweenTwoTries(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, table := range []string{"assets", "teams", "runs", "glossary_terms"} {
 		t.Run(table, func(t *testing.T) {
+			t.Parallel()
 			s, _ := marmot(t)
 			require.NoError(t, s.Load(ctx, "someone"))
 			run(t, s)
@@ -80,6 +84,7 @@ func TestANameTakenBetweenTwoTries(t *testing.T) {
 
 // The same, found by the sample's real pipeline. A person's words on what only the sample's pipeline found are named before they go.
 func TestWhatThePipelineFindsLater(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -113,6 +118,7 @@ func TestWhatThePipelineFindsLater(t *testing.T) {
 
 // Someone's run can pass itself off as the sample's pipeline. A table it says is on another server stays.
 func TestATableOnAnotherServerStays(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))

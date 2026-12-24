@@ -17,9 +17,6 @@ import (
 	"github.com/marmotdata/marmot/internal/core/team"
 )
 
-// stopWait is how long removal waits for a run of the sample's pipeline that is already writing, which takes a fraction of a second. After it the run counts as dead: a Marmot that was stopped while it wrote.
-const stopWait = 10 * time.Second
-
 // undo takes out all that r says was made, and what using it left behind. Each step leaves alone what is no longer there, so it can be run again after it stopped half way.
 func (s *Sample) undo(ctx context.Context, r *record) error {
 	if err := s.findLast(ctx, r); err != nil {
@@ -157,7 +154,7 @@ func free(ctx context.Context, db rower, r *record) (names []string, err error) 
 
 // stopRuns stops the pipeline's runs, and ends those whose Marmot was stopped while they wrote.
 func (s *Sample) stopRuns(ctx context.Context, pipeline string) error {
-	err := s.Pipelines.StopScheduleRuns(ctx, pipeline, stopWait)
+	err := s.Pipelines.StopScheduleRuns(ctx, pipeline, s.stopWait)
 	if !errors.Is(err, runs.ErrJobRunsStillWriting) {
 		return err
 	}

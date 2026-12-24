@@ -26,17 +26,21 @@ func cutShortWhileWriting(t *testing.T, s *Sample) {
 }
 
 func TestALoadCutShortWhileThePipelineWrites(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
 	s, _ := marmot(t)
+	s.stopWait = 500 * time.Millisecond
 	require.NoError(t, s.Load(ctx, "someone"))
 	cutShortWhileWriting(t, s)
 	require.NoError(t, s.Load(ctx, "Marmot"), "the next start clears up and loads")
 }
 
 func TestAFailedRemovalOfAHalfLoadIsNotCalledLoaded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
+	s.stopWait = 500 * time.Millisecond
 	require.NoError(t, s.Load(ctx, "someone"))
 	cutShortWhileWriting(t, s)
 	if s.Remove(ctx, "someone") != nil {
@@ -48,6 +52,7 @@ func TestAFailedRemovalOfAHalfLoadIsNotCalledLoaded(t *testing.T) {
 
 // An asset is made in one statement and its writer noted in the next, so a stop between the two leaves an asset nobody is written down for.
 func TestAnAssetWhoseWriterWasNotNotedGoesToo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -63,6 +68,7 @@ func TestAnAssetWhoseWriterWasNotNotedGoesToo(t *testing.T) {
 
 // A table someone wrote down by hand is theirs, also when its address looks like one of the sample's.
 func TestATableOfTheirOwnAtTheSamplesAddressStays(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -76,6 +82,7 @@ func TestATableOfTheirOwnAtTheSamplesAddressStays(t *testing.T) {
 
 // What a person wrote on the sample's own things goes with it, so the confirmation has to say so.
 func TestWhatPeopleWroteOnTheSampleIsNamed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for what, write := range map[string]func(t *testing.T, s *Sample, me, mrn, id string){
 		"a note by a service account": func(t *testing.T, s *Sample, _, mrn, _ string) {
@@ -102,6 +109,7 @@ func TestWhatPeopleWroteOnTheSampleIsNamed(t *testing.T) {
 		},
 	} {
 		t.Run(what, func(t *testing.T) {
+			t.Parallel()
 			s, _ := marmot(t)
 			require.NoError(t, s.Load(ctx, "someone"))
 			id := named(t, s.DB, "assets", "bookings")
@@ -120,6 +128,7 @@ func TestWhatPeopleWroteOnTheSampleIsNamed(t *testing.T) {
 
 // A load whose Marmot is gone has nobody at work on it, and says so instead of waiting for ever.
 func TestALoadNobodyWorksOnShowsAsFailed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.write(ctx, &record{State: Loading}))

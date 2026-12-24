@@ -14,6 +14,7 @@ import (
 
 // Within six minutes of a removal, or of the next start, someone writes a refunds policy of their own. The last look must not take its text.
 func TestTheLastLookKeepsWhatTheyWroteSince(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -35,6 +36,7 @@ func TestTheLastLookKeepsWhatTheyWroteSince(t *testing.T) {
 
 // The same for a pipeline of their own under the name the sample's had.
 func TestTheLastLookKeepsRunsOfTheirPipeline(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -49,6 +51,7 @@ func TestTheLastLookKeepsRunsOfTheirPipeline(t *testing.T) {
 
 // Loaded again and removed again before the last look: what is late from the first time is still looked for.
 func TestASecondLoadDoesNotForgetTheFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
@@ -69,6 +72,7 @@ func TestASecondLoadDoesNotForgetTheFirst(t *testing.T) {
 
 // Every way a removal can fail half way keeps the state and says failed, and the next one ends it.
 func TestARemovalFailingAnywhere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	empty := tables(t, s.DB)
@@ -98,6 +102,7 @@ func TestARemovalFailingAnywhere(t *testing.T) {
 
 // A child term, an owner, a rule or a new run is not something written on the sample.
 func TestNoFalseTies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "admin"))
@@ -113,6 +118,7 @@ func TestNoFalseTies(t *testing.T) {
 
 // Documentation someone put on a sample table goes with it, so it is named.
 func TestDocumentationOnTheSampleIsNamed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := marmot(t)
 	require.NoError(t, s.Load(ctx, "someone"))
