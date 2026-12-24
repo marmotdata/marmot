@@ -47,7 +47,7 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
-	import { freeName, readLink, settingsIn } from '#components/runs/link.ts';
+	import { addressIn, freeName, readLink, settingsIn } from '#components/runs/link.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
 	const canManage = auth.hasPermission('ingestion', 'manage');
@@ -257,6 +257,7 @@
 		filledIn = [];
 		addressFromLink = false;
 		databaseWanted = false;
+		lessSafe = null;
 		// The plugin's own settings start from its defaults; tags, links and filters carry over
 		config = {
 			...(plugin?.config_spec ? initializeConfigDefaults(plugin.config_spec) : {}),
@@ -397,7 +398,18 @@
 		gate.reset();
 	}
 
+	// What the button in a failed test changed, for the address it was pressed for and no other
+	let lessSafe: { setting: string; before: ConfigObject[string]; at: string } | null = null;
+	const whereTo = () => JSON.stringify([addressIn(config), config.port]);
+
+	function takeBackLessSafe() {
+		if (lessSafe) config[lessSafe.setting] = lessSafe.before;
+		lessSafe = null;
+	}
+
 	function onConfigEdit(path: string) {
+		if (lessSafe?.setting === path) lessSafe = null;
+		else if (lessSafe && lessSafe.at !== whereTo()) takeBackLessSafe();
 		if (fieldErrors[path]) {
 			const next = { ...fieldErrors };
 			delete next[path];
@@ -460,10 +472,16 @@
 	async function acceptLessSafe(change: LessSafeSetting) {
 		if (testing) return;
 		const shown = connectionTest;
+		const before = config[change.setting];
 		config[change.setting] = change.value;
 		onConfigEdit(change.setting);
+		lessSafe = { setting: change.setting, before, at: whereTo() };
 		connectionTest = shown;
 		await runConnectionTest(true);
+		// It was not that setting, so giving the protection up brought nothing
+		if (connectionTest?.succeeded === false && connectionTest.error === shown?.error) {
+			takeBackLessSafe();
+		}
 	}
 
 	// How long creating a pipeline waits for a look at the certificate, which a server shows as soon as it answers

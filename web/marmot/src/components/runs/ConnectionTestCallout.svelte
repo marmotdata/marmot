@@ -162,6 +162,14 @@
 					? m.pipelines_test_plaintext()
 					: m.pipelines_test_certificate_unchecked()}
 			>
+				<div class="mm-stack" style="--mm-gap: var(--space-3)">
+					<span>
+						{change.reason === 'plaintext'
+							? m.pipelines_test_plaintext_body()
+							: m.pipelines_test_certificate_unchecked_body()}
+					</span>
+					<mm-text variant="mono-dense">{result.error}</mm-text>
+				</div>
 				<mm-button
 					slot="actions"
 					size="sm"

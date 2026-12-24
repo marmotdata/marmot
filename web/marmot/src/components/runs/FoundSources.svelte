@@ -85,7 +85,13 @@
 			{#each shown as s (s.id)}
 				<mm-list-item
 					interactive
-					secondary={m.found_sources_seen({ name: s.seen.name, host: s.seen.host })}
+					secondary={s.seen.image
+						? m.found_sources_seen_image({
+								name: s.seen.name,
+								image: s.seen.image,
+								host: s.seen.host
+							})
+						: m.found_sources_seen({ name: s.seen.name, host: s.seen.host })}
 					onmm-activate={() => onconnect(s)}
 				>
 					<mm-provider-logo

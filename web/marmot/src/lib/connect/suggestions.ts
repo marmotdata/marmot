@@ -8,7 +8,8 @@ export interface SourceSuggestion {
 	icon?: string;
 	address: string;
 	config: Record<string, string | number>;
-	seen: { kind: string; name: string; host: string };
+	/** `image` is set when it is not one the makers of the source publish. */
+	seen: { kind: string; name: string; host: string; image?: string };
 }
 
 export async function listSuggestions(
