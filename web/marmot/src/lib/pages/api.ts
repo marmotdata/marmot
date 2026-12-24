@@ -91,6 +91,8 @@ export interface Sharing {
 /** The link that opens a page for people outside Marmot. What it holds is known only when it is made. */
 export interface PageLink {
 	ends_at: string;
+	/** How long it was made for. */
+	days: number;
 	openings: number;
 }
 

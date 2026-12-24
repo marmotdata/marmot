@@ -66,6 +66,8 @@ type linkSettings struct {
 // Link is a page's link as its owner and administrators see it. What it holds is shown once, when it is made.
 type Link struct {
 	EndsAt time.Time `json:"ends_at"`
+	// Days is how long it was made for.
+	Days int `json:"days"`
 	// Openings is how often the page was opened with it.
 	Openings int64 `json:"openings"`
 } // @name DataPageLink
@@ -402,7 +404,7 @@ func (s *store) opened(ctx context.Context, hash []byte) error {
 
 func (s *store) linkOf(ctx context.Context, id string, now time.Time) (*Link, error) {
 	var l Link
-	err := s.db.QueryRow(ctx, `SELECT ends_at, openings FROM page_links WHERE page_id = $1 AND ends_at > $2`, id, now).Scan(&l.EndsAt, &l.Openings)
+	err := s.db.QueryRow(ctx, `SELECT ends_at, round(extract(epoch FROM ends_at - created_at) / 86400)::int, openings FROM page_links WHERE page_id = $1 AND ends_at > $2`, id, now).Scan(&l.EndsAt, &l.Days, &l.Openings)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil //nolint:nilnil // a page without a link is the usual one
 	}
@@ -415,7 +417,7 @@ func (s *store) linkOf(ctx context.Context, id string, now time.Time) (*Link, er
 
 func (s *store) openPages(ctx context.Context, now time.Time) ([]OpenPage, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, v.title, COALESCE(NULLIF(o.name, ''), split_part(o.username, '@', 1)), h.people, h.teams, l.ends_at, l.openings
+		SELECT p.id::text, v.title, COALESCE(NULLIF(o.name, ''), split_part(o.username, '@', 1)), h.people, h.teams, l.ends_at, round(extract(epoch FROM l.ends_at - l.created_at) / 86400)::int, l.openings
 		FROM pages p
 		JOIN users o ON o.id = p.owner_id AND o.active
 		JOIN page_versions v ON v.page_id = p.id AND v.version = p.current_version
@@ -429,11 +431,12 @@ func (s *store) openPages(ctx context.Context, now time.Time) ([]OpenPage, error
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (OpenPage, error) {
 		var p OpenPage
 		var endsAt *time.Time
+		var days *int
 		var openings *int64
-		err := row.Scan(&p.ID, &p.Title, &p.Owner, &p.People, &p.Teams, &endsAt, &openings)
+		err := row.Scan(&p.ID, &p.Title, &p.Owner, &p.People, &p.Teams, &endsAt, &days, &openings)
 		p.Owner = sensitivity.NoAddress(p.Owner)
 		if endsAt != nil {
-			p.Link = &Link{EndsAt: endsAt.UTC(), Openings: *openings}
+			p.Link = &Link{EndsAt: endsAt.UTC(), Days: *days, Openings: *openings}
 		}
 		return p, err
 	})

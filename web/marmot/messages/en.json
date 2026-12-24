@@ -4161,6 +4161,8 @@
 	"pages_link_made": "Send this link. It is not shown again.",
 	"pages_link_made_copied": "Link copied. It is not shown again.",
 	"pages_link_make": "Make link",
+	"pages_link_new": "New link",
+	"pages_link_new_ends": "A new link ends this one.",
 	"pages_link_none": "This link doesn't open a page",
 	"pages_link_none_body": "It may have ended. Ask whoever sent it for a new one.",
 	"pages_link_off": "Links for people outside Marmot are off.",
@@ -4170,6 +4172,7 @@
 	"pages_link_refused_read": "Its figures were read when their data was marked as sensitive. {why}. Refresh the page to check them again.",
 	"pages_link_refused_source": "One of its data sources is closed to queries, or you may no longer query it.",
 	"pages_link_refused_text": "Its text may hold sensitive data. {why}. Remove the text, or ask again and make a new page.",
+	"pages_link_replaced": "The old one no longer opens the page.",
 	"pages_link_state": [
 		{
 			"declarations": ["input count", "input when", "local countPlural = count: plural"],

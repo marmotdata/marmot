@@ -28870,6 +28870,10 @@ const docTemplate = `{
         "DataPageLink": {
             "type": "object",
             "properties": {
+                "days": {
+                    "description": "Days is how long it was made for.",
+                    "type": "integer"
+                },
                 "ends_at": {
                     "type": "string"
                 },

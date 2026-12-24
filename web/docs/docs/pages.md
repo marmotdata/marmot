@@ -54,7 +54,7 @@ A link opens one page for anyone who has it, without signing in. Links are off u
 
 1. Select **Share** on the page.
 2. Under **People outside Marmot**, choose 7 or 30 days.
-3. Select **Make link**. The link is copied. Marmot can't show it again, so make a new one if it gets lost.
+3. Select **Make link**. The link is copied. Marmot can't show it again.
 
 Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot.
 
@@ -62,7 +62,7 @@ A link only works for a page without sensitive data. Marmot checks the [catalog]
 
 A tag or glossary term such as `internal` or `Internal use only` on a table, or on a column the page uses, also stops the link. So does a term that has such a tag itself. Sharing with colleagues stays possible.
 
-**End link** ends it early. A page has one link at a time.
+A page has one link at a time. If you lose it, open **Share** and select **New link**: the new one lasts as long as the old one did, and the old one stops opening the page. **End link** ends it without a new one.
 
 ## See and stop what is shared
 

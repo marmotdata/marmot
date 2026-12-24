@@ -71,7 +71,7 @@ func TestALinkOpensItsPage(t *testing.T) {
 	assert.Equal(t, p.Title, v.Title)
 	s, err := w.Sharing(t.Context(), w.ana, p.ID)
 	require.NoError(t, err)
-	assert.Equal(t, &SharingLink{Allowed: true, Current: &Link{EndsAt: w.at.AddDate(0, 0, 7), Openings: 1}}, s.Link)
+	assert.Equal(t, &SharingLink{Allowed: true, Current: &Link{EndsAt: w.at.AddDate(0, 0, 7), Days: 7, Openings: 1}}, s.Link)
 
 	var stored string
 	require.NoError(t, w.db.QueryRow(t.Context(), `SELECT row_to_json(l)::text FROM page_links l`).Scan(&stored))
@@ -302,7 +302,7 @@ func TestAnAdministratorSeesWhatIsShared(t *testing.T) {
 	w.share(t, p, ShareWith{TeamID: w.team(t, "movers", w.ben)}, false)
 	open, err := w.OpenPages(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []OpenPage{{ID: p.ID, Title: p.Title, Owner: "ana", People: 1, Teams: 1, Link: &Link{EndsAt: w.at.AddDate(0, 0, 7)}}}, open)
+	assert.Equal(t, []OpenPage{{ID: p.ID, Title: p.Title, Owner: "ana", People: 1, Teams: 1, Link: &Link{EndsAt: w.at.AddDate(0, 0, 7), Days: 7}}}, open)
 	require.NoError(t, w.Close(t.Context(), p.ID, w.ben.ID()))
 	open, err = w.OpenPages(t.Context())
 	require.NoError(t, err)

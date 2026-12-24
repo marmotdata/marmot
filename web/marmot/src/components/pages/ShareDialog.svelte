@@ -35,6 +35,8 @@
 	/** The link just made, which is shown this once. */
 	let made = $state('');
 	let madeCopied = $state(false);
+	/** Whether it took the place of another. */
+	let replaced = $state(false);
 	let picker = $state<(HTMLElement & { value: string }) | null>(null);
 	/** Takes the focus when the button that had it is gone. */
 	let linkSection = $state<HTMLElement | null>(null);
@@ -112,13 +114,16 @@
 		}
 	}
 
+	/** Makes a link, in place of the one there is. */
 	async function newLink() {
 		if (busy) return;
 		busy = 'link';
 		said = refused = '';
 		try {
-			const { token, sharing: now } = await makeLink(id, Number(days));
+			const before = sharing?.link.current;
+			const { token, sharing: now } = await makeLink(id, before?.days ?? Number(days));
 			sharing = now;
+			replaced = !!before;
 			made = new URL(`${resolve('/p')}#${token}`, location.href).href;
 			madeCopied = await copyText(made);
 		} catch (err) {
@@ -137,7 +142,7 @@
 
 	async function stopLink() {
 		if (busy) return;
-		busy = 'link';
+		busy = 'end';
 		said = refused = '';
 		try {
 			sharing = await endLink(id);
@@ -182,17 +187,27 @@
 				></mm-copy-value>
 				<mm-text variant="dense" role="status" block>
 					{madeCopied ? m.pages_link_made_copied() : m.pages_link_made()}
+					{#if replaced}{m.pages_link_replaced()}{/if}
 				</mm-text>
 			{/if}
 			<div class="row">
 				<mm-text variant="dense" tone="secondary">
 					{link.refused
 						? `${m.pages_link_blocked()} ${refusalText(link.refused)}`
-						: linkState(link.current)}
+						: made
+							? linkState(link.current)
+							: `${linkState(link.current)}. ${m.pages_link_new_ends()}`}
 				</mm-text>
-				<mm-button size="sm" variant="ghost" loading={busy === 'link'} onclick={stopLink}>
-					{m.pages_link_end()}
-				</mm-button>
+				<span class="buttons">
+					{#if !made && !link.refused}
+						<mm-button size="sm" variant="ghost" loading={busy === 'link'} onclick={newLink}>
+							{m.pages_link_new()}
+						</mm-button>
+					{/if}
+					<mm-button size="sm" variant="ghost" loading={busy === 'end'} onclick={stopLink}>
+						{m.pages_link_end()}
+					</mm-button>
+				</span>
 			</div>
 		{:else if link.refused}
 			<mm-text variant="dense" tone="secondary" block>
@@ -290,6 +305,10 @@
 		outline: none;
 		border-block-start: 1px solid var(--mm-rule);
 		padding-block-start: var(--space-4);
+	}
+	.buttons {
+		display: flex;
+		margin-inline-start: auto;
 	}
 	.row {
 		display: flex;
