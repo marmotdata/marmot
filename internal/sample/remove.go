@@ -47,7 +47,7 @@ func (s *Sample) Remove(ctx context.Context, by string) error {
 			return errors.Join(err, s.write(keep, r))
 		}
 		now := time.Now().UTC()
-		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Host: r.Host, Assets: r.Assets, Terms: r.Terms, Teams: r.Teams, Names: r.Names, MRNs: r.MRNs}
+		gone := &record{State: Absent, LoadedBy: r.LoadedBy, LoadedAt: r.LoadedAt, RemovedBy: by, RemovedAt: &now, Host: r.Host, Assets: r.Assets, Terms: r.Terms, Teams: r.Teams, Names: r.Names, MRNs: r.MRNs, Runs: r.Runs, Gone: r.Gone}
 		if err := s.write(ctx, gone); err != nil {
 			return err
 		}
@@ -85,8 +85,9 @@ func (s *Sample) sweepAgain(gone *record, last bool) {
 
 // ties lists what people made that leans on the sample.
 func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
-	names := []string{Source}
-	if err := s.DB.QueryRow(ctx, "SELECT array_agg(n) FROM (SELECT $1 AS n UNION SELECT name FROM ingestion_schedules WHERE id::text = $2) names", Source, r.Pipeline).Scan(&names); err != nil {
+	// A pipeline that was pointed at a server of one's own goes on working, and so does what asks it.
+	var names []string
+	if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(n), '{}') FROM (SELECT $1::text AS n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE name = $1::text AND config ->> 'host' IS DISTINCT FROM $3) UNION SELECT name FROM ingestion_schedules WHERE id::text = $2 AND config ->> 'host' = $3) names", Source, r.Pipeline, r.Host).Scan(&names); err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.Query(ctx, `
@@ -102,9 +103,11 @@ func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
 				OR EXISTS (SELECT 1 FROM asset_contributions x WHERE x.asset_id = o.id AND x.writer NOT LIKE 'run:%' AND x.last_seen_at > $6)
 				OR EXISTS (SELECT 1 FROM asset_field_annotations x WHERE x.asset_id = o.id AND x.updated_at > $6)
 				OR EXISTS (SELECT 1 FROM knowledge_entries x WHERE x.asset_id = o.id AND x.updated_at > $6)
+				OR EXISTS (SELECT 1 FROM documentation x WHERE x.mrn = o.mrn AND x.updated_at > $6)
 				OR EXISTS (SELECT 1 FROM mrn_aliases x WHERE x.kind = 'asset' AND x.entity_id = o.id AND x.reason = 'merged')
 			UNION SELECT 'term', g.name, true FROM glossary_terms g WHERE g.deleted_at IS NULL AND g.id::text <> ALL($2) AND (g.parent_term_id::text = ANY($2) OR EXISTS (SELECT 1 FROM glossary_term_owners x WHERE x.glossary_term_id = g.id AND x.team_id::text = ANY($3))
-				OR EXISTS (SELECT 1 FROM glossary_term_relations x WHERE (x.term_id = g.id AND x.related_term_id::text = ANY($2)) OR (x.related_term_id = g.id AND x.term_id::text = ANY($2))))
+				OR EXISTS (SELECT 1 FROM glossary_term_relations x WHERE (x.term_id = g.id AND x.related_term_id::text = ANY($2)) OR (x.related_term_id = g.id AND x.term_id::text = ANY($2)))
+				OR EXISTS (SELECT 1 FROM asset_terms x WHERE x.glossary_term_id = g.id AND x.asset_id IN (SELECT id FROM ours)) OR EXISTS (SELECT 1 FROM asset_field_terms x WHERE x.glossary_term_id = g.id AND x.asset_id IN (SELECT id FROM ours)))
 			UNION SELECT 'term', g.name, false FROM glossary_terms g WHERE g.deleted_at IS NULL AND g.id::text = ANY($2) AND g.updated_at > $6
 			UNION SELECT 'pipeline', p.name, true FROM ingestion_schedules p WHERE p.id::text <> $4 AND p.owner_team_id::text = ANY($3)
 			UNION SELECT 'data_product', d.name, true FROM data_products d WHERE EXISTS (SELECT 1 FROM data_product_memberships x WHERE x.data_product_id = d.id AND x.asset_id IN (SELECT id FROM ours)) OR EXISTS (SELECT 1 FROM data_product_owners x WHERE x.data_product_id = d.id AND x.team_id::text = ANY($3))
@@ -112,6 +115,7 @@ func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
 			UNION SELECT 'saved_query', q.name, true FROM saved_queries q WHERE q.source_name = ANY($7)
 			UNION SELECT 'agent', t.name, true FROM tasks t WHERE t.sources && $7
 			UNION SELECT 'note', n.title, false FROM doc_pages n WHERE n.updated_at > $6 AND n.entity_type = 'asset' AND n.entity_id IN (SELECT mrn FROM ours)
+			UNION SELECT 'team', t.name, false FROM teams t WHERE t.id::text = ANY($3) AND t.updated_at > $6 AND NOT EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = t.id) AND NOT EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = t.id) AND NOT EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = t.id)
 			UNION SELECT 'team', t.name, true FROM teams t WHERE t.id::text = ANY($3) AND (EXISTS (SELECT 1 FROM team_webhooks WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM chat_destinations WHERE team_id = t.id) OR EXISTS (SELECT 1 FROM sso_team_mappings WHERE team_id = t.id))
 		) ties ORDER BY stays, kind, name LIMIT $5`, r.Assets, r.Terms, r.Teams, r.Pipeline, maxTies, r.Finished, names)
 	if err != nil {

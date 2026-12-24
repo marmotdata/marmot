@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -108,6 +109,10 @@ type record struct {
 	// Names and MRNs are what the pipeline ran under and what the assets were called, kept from the moment a removal begins until its last look, because the history left behind is only found by them.
 	Names []string `json:"names,omitempty"`
 	MRNs  []string `json:"mrns,omitempty"`
+	// Runs are the pipeline's own runs, which tell a name it once had from the same name on a pipeline of someone else's.
+	Runs []string `json:"runs,omitempty"`
+	// Gone are the ids of a sample that was removed so shortly before this one was loaded that something may still name them.
+	Gone []string `json:"gone,omitempty"`
 }
 
 // making is a thing about to be made, by the name it can be found by. Since is a moment of the database's clock before it.
@@ -116,6 +121,9 @@ type making struct {
 	Name  string    `json:"name"`
 	Since time.Time `json:"since"`
 }
+
+// things are the ids of all that was made, which nothing else can have.
+func (r *record) things() []string { return slices.Concat(r.Assets, r.Terms, r.Teams, r.Gone) }
 
 // Status is the sample as the console shows it.
 type Status struct {
@@ -230,6 +238,9 @@ func (s *Sample) Load(ctx context.Context, by string) error {
 		}
 		now := time.Now().UTC()
 		r := &record{State: Loading, LoadedBy: by, LoadedAt: &now, Host: s.Server.Host}
+		if old.State == Absent {
+			r.Gone, r.MRNs = old.things(), old.MRNs
+		}
 		if err := s.write(ctx, r); err != nil {
 			return err
 		}
@@ -243,7 +254,8 @@ func (s *Sample) Load(ctx context.Context, by string) error {
 			after := &record{State: Absent, Failed: true}
 			// One that was removed before stays one that a start does not bring back.
 			if old.State == Absent && old.RemovedAt != nil {
-				after.LoadedBy, after.LoadedAt, after.RemovedBy, after.RemovedAt = old.LoadedBy, old.LoadedAt, old.RemovedBy, old.RemovedAt
+				after = old
+				after.Failed = true
 			}
 			return errors.Join(err, s.write(undo, after))
 		}

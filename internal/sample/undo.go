@@ -111,6 +111,11 @@ func (s *Sample) gather(ctx context.Context, r *record) error {
 	if !theirs {
 		r.Names = append(r.Names, Source)
 		var names, ids []string
+		var ran []string
+		if err := s.DB.QueryRow(ctx, "SELECT coalesce(array_agg(plugin_run_id::text), '{}') FROM ingestion_job_runs WHERE schedule_id::text = $1 AND plugin_run_id IS NOT NULL", r.Pipeline).Scan(&ran); err != nil {
+			return err
+		}
+		r.Runs = append(r.Runs, ran...)
 		// A run that was named otherwise, and a query, still know which pipeline they were of.
 		if err := s.DB.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM (SELECT u.pipeline_name AS n FROM runs u JOIN ingestion_job_runs j ON j.plugin_run_id = u.id WHERE j.schedule_id::text = $1
 			UNION SELECT source_name FROM data_queries WHERE source_id::text = $1) names WHERE n <> ''`, r.Pipeline).Scan(&names); err != nil {
@@ -118,7 +123,10 @@ func (s *Sample) gather(ctx context.Context, r *record) error {
 		}
 		r.Names = append(r.Names, names...)
 		slices.Sort(r.Names)
-		r.Names = slices.Compact(r.Names)
+		var err error
+		if r.Names, err = s.onlyOurs(ctx, s.DB, r, slices.Compact(r.Names)); err != nil {
+			return err
+		}
 		for _, name := range r.Names {
 			ids, err := s.Assets.AssetIDsByWriter(ctx, "run:"+name+"/*")
 			if err != nil {
@@ -140,6 +148,14 @@ func (s *Sample) gather(ctx context.Context, r *record) error {
 	}
 	r.MRNs = append(r.MRNs, mrns...)
 	return s.write(ctx, r)
+}
+
+// onlyOurs leaves out of names what a pipeline of someone else's has or ran under. They may well take a name that the sample's pipeline once had.
+func (s *Sample) onlyOurs(ctx context.Context, db rower, r *record, names []string) ([]string, error) {
+	var ours []string
+	err := db.QueryRow(ctx, `SELECT coalesce(array_agg(n), '{}') FROM unnest($1::text[]) n WHERE NOT EXISTS (SELECT 1 FROM ingestion_schedules p WHERE p.name = n AND p.id::text <> $3)
+		AND (n = $2 OR NOT EXISTS (SELECT 1 FROM runs u WHERE u.pipeline_name = n AND u.source_name <> 'destroy' AND u.id::text <> ALL($4)))`, names, Source, r.Pipeline, append([]string{}, r.Runs...)).Scan(&ours)
+	return ours, err
 }
 
 // stopRuns stops the pipeline's runs, and ends those whose Marmot was stopped while they wrote.
@@ -187,28 +203,49 @@ func (s *Sample) dropTeam(ctx context.Context, id string) error {
 	return nil
 }
 
-// sweep deletes what is only kept by name, which removing the things themselves leaves behind: run and query history, what people last looked at, and terms, which are otherwise only hidden.
+// sweep deletes what is only kept by name, which removing the things themselves leaves behind: run and query history, what people last looked at, and terms, which are otherwise only hidden. Once the sample is gone it is called again for what was written late, and by then people may have made something of the same name or address, which it leaves alone.
 func (s *Sample) sweep(ctx context.Context, r *record) error {
-	things := slices.Concat(r.Assets, r.Terms, r.Teams)
+	things := r.things()
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		names, err := s.onlyOurs(ctx, tx, r, r.Names)
+		if err != nil {
+			return err
+		}
+		var mrns []string
+		if err := tx.QueryRow(ctx, "SELECT coalesce(array_agg(m), '{}') FROM unnest($1::text[]) m WHERE NOT EXISTS (SELECT 1 FROM assets WHERE mrn = m AND NOT is_stub)", r.MRNs).Scan(&mrns); err != nil {
+			return err
+		}
+		if r.RemovedAt == nil {
+			for _, q := range []struct {
+				sql string
+				arg any
+			}{
+				{"DELETE FROM runs WHERE id::text = ANY($1)", r.Runs},
+				{"DELETE FROM runs WHERE pipeline_name = ANY($1)", names},
+				{"DELETE FROM documentation WHERE mrn = ANY($1)", mrns},
+				{"DELETE FROM doc_pages WHERE entity_type = 'asset' AND entity_id = ANY($1)", mrns},
+				{"DELETE FROM lineage_events WHERE event_data ->> 'source' = ANY($1) OR event_data ->> 'target' = ANY($1)", mrns},
+			} {
+				if _, err := tx.Exec(ctx, q.sql, q.arg); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM data_queries WHERE (source_name = ANY($1) OR referenced_mrns && $2) AND ($3::timestamptz IS NULL OR started_at <= $3)", names, mrns, r.RemovedAt); err != nil {
+			return err
+		}
 		for _, q := range []struct {
 			sql string
 			arg any
 		}{
-			{"DELETE FROM runs WHERE pipeline_name = ANY($1)", r.Names},
-			{"DELETE FROM data_queries WHERE source_name = ANY($1)", r.Names},
-			{"DELETE FROM data_queries WHERE referenced_mrns && $1", r.MRNs},
-			{"DELETE FROM data_query_stats_hourly WHERE source_name = ANY($1)", r.Names},
-			{"DELETE FROM data_query_access_requests WHERE source_name = ANY($1)", r.Names},
-			{"DELETE FROM data_query_table_stats_hourly WHERE mrn = ANY($1)", r.MRNs},
-			{"DELETE FROM documentation WHERE mrn = ANY($1)", r.MRNs},
-			{"DELETE FROM doc_pages WHERE entity_type = 'asset' AND entity_id = ANY($1)", r.MRNs},
-			{"DELETE FROM lineage_events WHERE event_data ->> 'source' = ANY($1) OR event_data ->> 'target' = ANY($1)", r.MRNs},
-			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_id' = ANY($1)", r.Assets},
-			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_mrn' = ANY($1)", r.MRNs},
-			{"DELETE FROM notifications WHERE data ->> 'asset_mrn' = ANY($1)", r.MRNs},
-			{"DELETE FROM notifications WHERE data ->> 'pipeline_name' = ANY($1)", r.Names},
-			{"DELETE FROM notifications WHERE data ->> 'team_id' = ANY($1) AND NOT EXISTS (SELECT 1 FROM teams WHERE id::text = data ->> 'team_id')", r.Teams},
+			{"DELETE FROM data_query_stats_hourly WHERE source_name = ANY($1)", names},
+			{"DELETE FROM data_query_access_requests WHERE source_name = ANY($1)", names},
+			{"DELETE FROM data_query_table_stats_hourly WHERE mrn = ANY($1)", mrns},
+			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_id' = ANY($1)", things},
+			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_mrn' = ANY($1)", mrns},
+			{"DELETE FROM notifications WHERE data ->> 'asset_mrn' = ANY($1)", mrns},
+			{"DELETE FROM notifications WHERE data ->> 'pipeline_name' = ANY($1)", names},
+			{"DELETE FROM notifications WHERE data ->> 'team_id' = ANY($1) AND NOT EXISTS (SELECT 1 FROM teams WHERE id::text = data ->> 'team_id')", things},
 			{"DELETE FROM recent_views WHERE item_id = ANY($1)", things},
 			// Marmot counts a term out both when it is hidden and when its row goes, so it is counted in again first.
 			{"UPDATE summary_counts SET count = count + (SELECT count(*) FROM glossary_terms WHERE id::text = ANY($1) AND deleted_at IS NOT NULL) WHERE dimension = 'entity_type' AND key = 'glossary'", r.Terms},
