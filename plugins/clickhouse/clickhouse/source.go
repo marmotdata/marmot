@@ -187,6 +187,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	assets = append(assets, databases...)
 	log.Debug().Int("count", len(databases)).Msg("Discovered databases")
 
+	var unread []unreadDatabase
 	for _, dbAsset := range databases {
 		if dbAsset.Type != "Database" {
 			continue
@@ -196,6 +197,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		tableAssets, sizes, err := s.discoverTables(ctx, dbName)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover tables")
+			unread = append(unread, unreadDatabase{dbName, whyUnread(err)})
 			continue
 		}
 		assets = append(assets, tableAssets...)
@@ -225,6 +227,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    s.notReadParts(unread),
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: "ClickHouse",
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
@@ -287,8 +290,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	for rows.Next() {
 		var name, engine, comment string
 		if err := rows.Scan(&name, &engine, &comment); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan database row")
-			continue
+			return nil, fmt.Errorf("reading a database: %w", err)
 		}
 
 		metadata := map[string]interface{}{
@@ -363,8 +365,7 @@ func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk
 		var totalRows, totalBytes sql.NullInt64
 
 		if err := rows.Scan(&name, &engine, &totalRows, &totalBytes, &comment, &createQuery); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan table row")
-			continue
+			return nil, nil, fmt.Errorf("reading a table: %w", err)
 		}
 
 		assetType := "Table"
