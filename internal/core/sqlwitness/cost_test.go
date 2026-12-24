@@ -2,6 +2,7 @@ package sqlwitness
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func (a *asked) Err() error {
 	return nil
 }
 
-// The limits leave room for a busy machine. Reading that costs the square of a text takes seconds for 20 KB and minutes for 200 KB, so the short texts are read in every dialect and the long ones in one.
+// The limits leave room for a busy machine. Reading that costs the square of a text takes seconds for 20 KB and minutes for 200 KB, so short texts in one dialect are enough to catch it. MARMOT_TEST_SQL_SWEEP=1 reads them in every dialect, and long ones too, which takes a minute or two.
 func TestReadIsNeverSlow(t *testing.T) {
 	c := shop(t, "postgresql")
 	var slowest, longest time.Duration
@@ -86,8 +87,11 @@ func TestReadIsNeverSlow(t *testing.T) {
 			}
 		}
 	}
-	try(20_000, 2*time.Second, dialects...)
-	try(200_000, 5*time.Second, PostgreSQL)
+	try(20_000, 2*time.Second, PostgreSQL)
+	if os.Getenv("MARMOT_TEST_SQL_SWEEP") != "" {
+		try(20_000, 2*time.Second, dialects...)
+		try(200_000, 5*time.Second, dialects...)
+	}
 	t.Logf("slowest %v, longest without a look at the context %v", slowest, longest)
 }
 
