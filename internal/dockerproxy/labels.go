@@ -17,8 +17,17 @@ var storedLabels = []string{
 	"com.centurylinklabs.watchtower", "com.centurylinklabs.watchtower.enable", "net.unraid.docker.managed", "marmot.tools",
 }
 
-// address is a proper one: what comes before the host, the host with its path, and a query or a fragment after it.
-var address = regexp.MustCompile(`^([a-z][a-z0-9+.-]*://)(?:[^\s/?#;@]*@)?([^\s?#;@]*)(?:[?#;][^\s@]*)?$`)
+// lists are the stored labels that hold more than one value, with commas between them.
+var lists = []string{"com.docker.compose.project.config_files", "com.docker.compose.depends_on"}
+
+var (
+	// address is a proper one: what comes before the host, the host with its path, and a query or a fragment after it.
+	address = regexp.MustCompile(`^([a-z][a-z0-9+.-]*://)(?:[^\s/?#;@]*@)?([^\s?#;@]*)(?:[?#;][^\s@]*)?$`)
+	// clone is the address of a repository over SSH, whose user is always git.
+	clone  = regexp.MustCompile(`^git@[^\s/:@?#;]+:[^\s:@?#;]+$`)
+	folder = regexp.MustCompile(`^/[^/:,?#;][^:,?#;]*$`)
+	number = regexp.MustCompile(`^[0-9]{1,3}$`)
+)
 
 // hide leaves the names of all labels and the values of those that are stored, without the credentials in an address.
 func (l labels) hide() {
@@ -26,21 +35,28 @@ func (l labels) hide() {
 		if !slices.Contains(storedLabels, name) {
 			value = ""
 		}
-		l[name] = withoutCredentials(value)
+		l[name] = withoutCredentials(name, value)
 	}
 }
 
-// withoutCredentials takes a user, a token and a query out of the addresses in a list. What may hold them in no proper address is left out whole, as nobody can tell where a password ends.
-func withoutCredentials(value string) string {
-	if !strings.ContainsAny(value, "@?#;") || (strings.HasPrefix(value, "/") && !strings.Contains(value, "://")) {
+// withoutCredentials takes a user, a token and a query out of the addresses in the value of a label. What may hold them in no proper address is left out whole, as nobody can tell where a password ends.
+func withoutCredentials(name, value string) string {
+	if !strings.ContainsAny(value, "@?#;") {
 		return value
 	}
-	parts := strings.Split(value, ",")
+	parts := []string{value}
+	if slices.Contains(lists, name) {
+		parts = strings.Split(value, ",")
+	}
 	for i, part := range parts {
-		if user, _, _ := strings.Cut(part, "@"); !strings.ContainsAny(part, "@?#;") || (user == "git" && strings.Count(part, "@") == 1 && !strings.ContainsAny(part, "?#;")) {
+		if clone.MatchString(part) || (folder.MatchString(part) && !strings.Contains(value, "://")) {
 			continue
 		}
 		found := address.FindStringSubmatch(part)
+		// A folder without any of those characters beside an address.
+		if found == nil && folder.MatchString(part) && !strings.Contains(part, "@") {
+			continue
+		}
 		if found == nil {
 			return ""
 		}
@@ -74,7 +90,7 @@ func hideLabels(answer any) {
 
 // hideAttributes leaves what the plugin reads from an event, the signal of a kill. Docker puts the labels among the attributes, under any name.
 func (e *event) hideAttributes() {
-	maps.DeleteFunc(e.Actor.Attributes, func(name, _ string) bool {
-		return name != "signal" || e.Type != "container" || e.Action != "kill"
+	maps.DeleteFunc(e.Actor.Attributes, func(name, value string) bool {
+		return name != "signal" || e.Type != "container" || e.Action != "kill" || !number.MatchString(value)
 	})
 }

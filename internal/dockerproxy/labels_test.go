@@ -42,7 +42,7 @@ func TestTheCatalogLevelPassesOnlyLabelValuesThatAreStored(t *testing.T) {
 	assert.Contains(t, body, `"signal":"15"`)
 
 	// Labels of those names, which Docker mixes in with its own.
-	for _, of := range []string{`"container","Action":"start"`, `"network","Action":"kill"`, `"image","Action":"tag"`} {
+	for _, of := range []string{`"container","Action":"start"`, `"network","Action":"kill"`, `"container","Action":"kill"`, `"image","Action":"tag"`} {
 		event = `{"Type":` + of + `,"Actor":{"ID":"a","Attributes":{"signal":"` + canary + `","image":"` + canary + `","name":"` + canary + `"}}}` + "\n"
 		_, url, _ = start(t, LevelCatalog, says(event))
 		_, body = call(t, "GET", url+"/events")
@@ -63,6 +63,11 @@ func TestNoCredentialsInAStoredLabel(t *testing.T) {
 		"https://me:PASS x@host":                              "",
 		"https://me:PASS/a,b@host":                            "",
 		"https://me:x,/PASS@host":                             "",
+		"/srv/a,me:PASS@host/x":                               "",
+		"//me:PASS@host/a":                                    "",
+		"/x?token=PASS":                                       "",
+		"git@PASS":                                            "",
+		"https://host/a?t=x,PASS":                             "",
 		"git@PASS@host":                                       "",
 		"git@host:org/repo.git":                               "git@host:org/repo.git",
 		"ssh://git@host/org/repo":                             "ssh://host/org/repo",
@@ -70,7 +75,16 @@ func TestNoCredentialsInAStoredLabel(t *testing.T) {
 		"db:service_healthy:false,cache:service_started:true": "db:service_healthy:false,cache:service_started:true",
 		"https://host:8443/a":                                 "https://host:8443/a",
 	} {
-		assert.Equal(t, want, withoutCredentials(value), value)
+		assert.Equal(t, want, withoutCredentials("com.docker.compose.project.config_files", value), value)
+	}
+	for value, want := range map[string]string{
+		"https://host/a?t=x,PASS":   "https://host/a",
+		"https://host/a#t=x,b=PASS": "https://host/a",
+		"/srv/a,me:PASS@host/x":     "",
+		"/srv/a,PASS@host/x":        "",
+		"/srv/app@1":                "/srv/app@1",
+	} {
+		assert.Equal(t, want, withoutCredentials("org.opencontainers.image.source", value), value)
 	}
 }
 
