@@ -1,11 +1,11 @@
 ---
 title: Pages
-description: Keep an answer from Ask Marmot as a page with its own address, edit it, refresh its figures and undo changes.
+description: Keep an answer from Ask Marmot as a page with its own address, edit it, refresh its figures and share it with colleagues or with people outside Marmot.
 ---
 
 # Pages
 
-A page keeps an answer from [Ask Marmot](ask-marmot.md): its text, its figures, charts and tables, and the queries behind them. Only you can see your pages. Opening one shows what was read last and never runs a query.
+A page keeps an answer from [Ask Marmot](ask-marmot.md): its text, its figures, charts and tables, and the queries behind them. Only you can see a page until you share it. Opening one shows what was read last and never runs a query.
 
 Pages need `pages:view` and `pages:manage`, which every built-in role has, and an [encryption key](Configure/index.md) on the server.
 
@@ -33,11 +33,44 @@ Text doesn't change with a refresh. When it gives a figure that the new results 
 
 The check covers figures. It doesn't notice a name or a date in the text that is out of date, or a small figure that also stands elsewhere in the results.
 
+## Share with colleagues
+
+Select **Share** and pick a person or a team. The page is shared at once and its link is copied. They find it on **Pages** under **Shared with you**, always see the latest figures and can't change anything. Remove them in the same place to end it.
+
+What someone sees depends on whether they may [query the data](Configure/access-control.md) on the page themselves:
+
+| They | They see |
+| --- | --- |
+| May query the data | The page and the queries behind it |
+| May not query the data | The page without its queries, but with what they cover, if whoever shared it had `pages:share`. Otherwise nothing |
+
+Only administrators have `pages:share` at first. Marmot checks access every time someone opens a page. A page you may no longer query yourself is closed to you, and you can still delete it.
+
+When Marmot finds that a page may show sensitive data, the dialog says so and names the reason.
+
+## Share with people outside Marmot
+
+A link opens one page for anyone who has it, without signing in. Links are off until an administrator with `users:manage` switches on **Links for people outside Marmot** in **Settings → Pages**. Then:
+
+1. Select **Share** on the page.
+2. Under **People outside Marmot**, choose 7 or 30 days.
+3. Select **Make link**. The link is copied. Marmot can't show it again, so make a new one if it gets lost.
+
+Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot.
+
+A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables and columns it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, the link stops opening the page.
+
+**End link** ends it early. A page has one link at a time.
+
+## See and stop what is shared
+
+**Settings → Pages** lists every page that is shared, with whom and when its link ends. Pages nobody shared are not listed. **Stop sharing** ends the page's shares and its link. Switching off links for people outside Marmot ends all of them, also after you switch them on again.
+
 ## Pages nobody opens
 
 | After | What happens |
 | --- | --- |
-| 90 days without being opened | The page is archived and you get a notification. Open it to bring it back |
+| 90 days without being opened | The page is archived and you get a notification. It comes back when you or a colleague opens it |
 | 23 more days | You get a second notification, a week before it is deleted |
 | 30 days in the archive | The page is deleted |
 
