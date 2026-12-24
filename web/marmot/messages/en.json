@@ -2704,6 +2704,7 @@
 			}
 		}
 	],
+	"discover_result_matched_column": "Column {name}",
 	"discover_result_members": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

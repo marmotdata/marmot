@@ -35079,6 +35079,10 @@ const docTemplate = `{
                     "description": "LinkedAssetCount is how many assets a glossary term is linked to.",
                     "type": "integer"
                 },
+                "matched_column": {
+                    "description": "MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.",
+                    "type": "string"
+                },
                 "member_count": {
                     "description": "MemberCount is how many people are in a team.",
                     "type": "integer"

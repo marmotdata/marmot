@@ -71,6 +71,7 @@
 		popularity?: number;
 		row_count?: number;
 		column_count?: number;
+		matched_column?: string;
 		stale?: boolean;
 		linked_asset_count?: number;
 		asset_count?: number;
@@ -425,7 +426,10 @@
 			if (zone) parts.push(zone);
 			const qualified = mrnQualifiedName(r.metadata?.mrn);
 			if (qualified && qualified !== r.name.toLowerCase()) parts.push(qualified);
-			if (r.column_count) parts.push(m.discover_result_columns({ count: r.column_count }));
+			// The column a search matched says more than how many there are
+			if (r.matched_column)
+				parts.push(m.discover_result_matched_column({ name: r.matched_column }));
+			else if (r.column_count) parts.push(m.discover_result_columns({ count: r.column_count }));
 			if (r.row_count)
 				parts.push(
 					m.discover_result_rows({ count: r.row_count, rows: compactNumber(r.row_count) })

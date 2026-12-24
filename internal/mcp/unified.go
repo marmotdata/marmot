@@ -370,7 +370,7 @@ func (tc *ToolContext) searchDiscoverURL(in SearchInput, kinds, owners []string)
 	return tc.pageURL(l.Path)
 }
 
-// tagHints suggests a tag filter when a word search found nothing but a word is one of the catalog's tags, since tags aren't part of the searched text.
+// tagHints suggests a tag filter when a word search found nothing but a word is one of the catalog's tags.
 func (tc *ToolContext) tagHints(ctx context.Context, in SearchInput) []step {
 	if tc.assetService == nil {
 		return nil

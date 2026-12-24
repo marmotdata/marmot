@@ -41,6 +41,8 @@ type Result struct {
 	RowCount *int64 `json:"row_count,omitempty"`
 	// ColumnCount is how many columns or top-level fields an asset's schema has, where it can be read.
 	ColumnCount *int `json:"column_count,omitempty"`
+	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
+	MatchedColumn string `json:"matched_column,omitempty"`
 	// Stale is set on assets: true when the pipeline that refreshes it has missed more than two runs' worth of time.
 	Stale *bool `json:"stale,omitempty"`
 	// LinkedAssetCount is how many assets a glossary term is linked to.

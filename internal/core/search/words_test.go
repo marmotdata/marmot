@@ -2,6 +2,10 @@ package search
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -81,5 +85,189 @@ func TestPagesOfOneWordJoinUp(t *testing.T) {
 			paged = append(paged, resp.Results[0].Name)
 		}
 		assert.Equal(t, all, paged)
+	}
+}
+
+// columnsOf writes a schema as a table plugin does.
+func columnsOf(names ...string) string {
+	list := []map[string]string{}
+	for _, n := range names {
+		list = append(list, map[string]string{"column_name": n, "data_type": "text"})
+	}
+	columns, _ := json.Marshal(list)
+	schema, _ := json.Marshal(map[string]string{"columns": string(columns)})
+	return string(schema)
+}
+
+func addAsset(t *testing.T, db *pgxpool.Pool, id, name, description, schema string, tags ...string) {
+	t.Helper()
+	if tags == nil {
+		tags = []string{}
+	}
+	_, err := db.Exec(context.Background(), `INSERT INTO assets (id, name, mrn, type, providers, tags, description, metadata, schema, created_by, updated_at)
+		VALUES ($1, $2, 'mrn://asset/table/pg/' || $2, 'table', '{postgresql}', $5, NULLIF($3, ''), '{}', $4, 'test', now())`, id, name, description, schema, tags)
+	require.NoError(t, err)
+}
+
+func TestColumnsTagsAndPagesAreFound(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	inDocument := func(key, doc string) string {
+		b, _ := json.Marshal(map[string]string{key: doc})
+		return string(b)
+	}
+	addAsset(t, db, "c1", "people", "", columnsOf("id", "email_verified", "work_email"))
+	addAsset(t, db, "c2", "bounces", "Email we could not deliver.", columnsOf("id"))
+	addAsset(t, db, "c3", "email_log", "", columnsOf("id"))
+	addAsset(t, db, "c4", "contacts", "", columnsOf("ContactId", "MobilePhone"))
+	addAsset(t, db, "c5", "clicks", "", inDocument("value", `{"type":"record","name":"click","fields":[{"name":"geo","type":["null",{"type":"record","name":"g","fields":[{"name":"latitude","type":"double"}]}]}]}`))
+	addAsset(t, db, "c6", "payments", "", inDocument("json_schema", `{"type":"object","properties":{"card":{"type":"object","properties":{"last4":{"type":"string"}}}}}`), "psd2")
+	addAsset(t, db, "c7", "broken", "", inDocument("columns", `[{"column_name": "iban"`))
+	addAsset(t, db, "c8", "keyed", "", `{"iban":"VARCHAR(34)","indexes":"[{\"name\":\"swift\"}]"}`)
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+
+	for _, tc := range []struct {
+		word   string
+		want   []string
+		column string
+	}{
+		{"email", []string{"email_log", "bounces", "people"}, "work_email"},
+		{"emails", []string{"email_log", "bounces", "people"}, "work_email"},
+		{"email_verified", []string{"people"}, "email_verified"},
+		{"people email", []string{"people"}, "work_email"},
+		{"phone", []string{"contacts"}, "MobilePhone"},
+		{"mobilephone", []string{"contacts"}, "MobilePhone"},
+		{"latitude", []string{"clicks"}, "geo.latitude"},
+		{"last4", []string{"payments"}, "card.last4"},
+		{"psd2", []string{"payments"}, ""},
+		{"iban", []string{"keyed"}, "iban"},
+		{"swift", []string{}, ""},
+	} {
+		t.Run(tc.word, func(t *testing.T) {
+			resp, err := svc.Search(ctx, Filter{Query: tc.word})
+			require.NoError(t, err)
+			got := names(resp.Results)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, len(got), resp.Total)
+			for i, r := range resp.Results {
+				if i < len(resp.Results)-1 {
+					assert.Empty(t, r.MatchedColumn, "%s shows the word itself", r.Name)
+				} else {
+					assert.Equal(t, tc.column, r.MatchedColumn)
+				}
+			}
+		})
+	}
+}
+
+// Whatever writes to the catalog, what an asset is found by follows it.
+func TestWordsFollowTheCatalog(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	run := func(sql string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(ctx, sql, args...)
+		require.NoError(t, err)
+	}
+	found := func(word string) []string {
+		t.Helper()
+		return namesOf(t, svc, Filter{Query: word})
+	}
+	const mrn = "mrn://asset/table/pg/people"
+	addAsset(t, db, "p1", "people", "", columnsOf("iban"))
+	assert.Equal(t, []string{"people"}, found("iban"))
+
+	run(`UPDATE assets SET schema = $1 WHERE id = 'p1'`, columnsOf("postcode"))
+	assert.Empty(t, found("iban"), "a column that is gone")
+	assert.Equal(t, []string{"people"}, found("postcode"))
+
+	run(`UPDATE assets SET tags = '{payroll}' WHERE id = 'p1'`)
+	assert.Equal(t, []string{"people"}, found("payroll"))
+	assert.Equal(t, []string{"people"}, found("postcode"))
+
+	run(`INSERT INTO doc_pages (entity_type, entity_id, title, content) VALUES ('asset', $1, 'Notes', 'Beware of accruals.')`, mrn)
+	assert.Equal(t, []string{"people"}, found("accruals"))
+	run(`UPDATE assets SET mrn = mrn || '_v2' WHERE id = 'p1'`)
+	run(`UPDATE doc_pages SET entity_id = entity_id || '_v2'`)
+	assert.Equal(t, []string{"people"}, found("accruals"), "a page moves along with its asset")
+	run(`UPDATE doc_pages SET content = 'Beware of provisions.'`)
+	assert.Empty(t, found("accruals"))
+	assert.Equal(t, []string{"people"}, found("provisions"))
+	run(`DELETE FROM doc_pages`)
+	assert.Empty(t, found("provisions"))
+
+	run(`INSERT INTO data_products (name) VALUES ('Trading')`)
+	run(`INSERT INTO doc_pages (entity_type, entity_id, title, content) SELECT 'data_product', id::text, 'Notes', 'Beware of accruals.' FROM data_products`)
+	assert.Equal(t, []string{"Trading"}, found("accruals"))
+
+	run(`UPDATE assets SET is_stub = TRUE WHERE id = 'p1'`)
+	assert.Empty(t, found("postcode"), "a stub is no result")
+	run(`UPDATE assets SET is_stub = FALSE WHERE id = 'p1'`)
+	assert.Equal(t, []string{"people"}, found("postcode"))
+	run(`DELETE FROM assets`)
+	var left int
+	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM search_words WHERE of_type = 'asset'`).Scan(&left))
+	assert.Zero(t, left)
+}
+
+func TestAnAssetWithTooManyWordsIsStillSaved(t *testing.T) {
+	db := pgtest.TempDB(t)
+	many := make([]string, 1000)
+	for i := range many {
+		many[i] = fmt.Sprintf("feature_%d", i)
+	}
+	addAsset(t, db, "wide", "wide", "", columnsOf(append(many, "_feature_1001")...))
+	addAsset(t, db, "wordy", "wordy", "", columnsOf("iban"))
+	for i := range 4 {
+		page := make([]string, 40000)
+		for j := range page {
+			page[j] = fmt.Sprintf("w%dx%d", i, j)
+		}
+		_, err := db.Exec(context.Background(), `INSERT INTO doc_pages (entity_type, entity_id, title, content) VALUES ('asset', 'mrn://asset/table/pg/wordy', 'Long', $1)`, strings.Join(page, " "))
+		require.NoError(t, err)
+	}
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	for _, column := range []string{"feature_1", "feature_256", "feature_999", "_feature_1001"} {
+		assert.Equal(t, []string{"wide"}, namesOf(t, svc, Filter{Query: column}))
+	}
+	assert.Equal(t, []string{"wordy"}, namesOf(t, svc, Filter{Query: "wordy"}))
+}
+
+// Two pages of one asset saved at the same moment must both be found.
+func TestSavesAtOnceKeepTheirWords(t *testing.T) {
+	db := pgtest.TempDB(t)
+	const rounds = 50
+	for i := range rounds {
+		addAsset(t, db, fmt.Sprint(i), fmt.Sprintf("table%d", i), "", columnsOf("id"))
+		var wg sync.WaitGroup
+		for w := range 2 {
+			wg.Go(func() {
+				_, err := db.Exec(context.Background(), `INSERT INTO doc_pages (entity_type, entity_id, title, content) VALUES ('asset', $1, 'p', $2)`, fmt.Sprintf("mrn://asset/table/pg/table%d", i), fmt.Sprintf("writer%dx%03d", w, i))
+				assert.NoError(t, err)
+			})
+		}
+		wg.Wait()
+	}
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	for i := range rounds {
+		for w := range 2 {
+			assert.Equal(t, []string{fmt.Sprintf("table%d", i)}, namesOf(t, svc, Filter{Query: fmt.Sprintf("writer%dx%03d", w, i)}))
+		}
+	}
+}
+
+// A result names a column only when the search matches that column.
+func TestTheMatchedColumnIsOneTheSearchMatches(t *testing.T) {
+	db := pgtest.TempDB(t)
+	addAsset(t, db, "1", "press", "", columnsOf("new_price"), "news")
+	addAsset(t, db, "2", "trips", "Where a van went.", columnsOf("in_transit", "is_open", "for_hire"))
+	addAsset(t, db, "3", "ships", "The cat sleeps.", columnsOf("category"))
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	for query, want := range map[string]string{"news": "press", "where is a van": "trips", "trips -airport": "trips", "cat sleeps": "ships"} {
+		resp, err := svc.Search(context.Background(), Filter{Query: query})
+		require.NoError(t, err)
+		require.Equal(t, []string{want}, names(resp.Results), query)
+		assert.Empty(t, resp.Results[0].MatchedColumn, query)
 	}
 }

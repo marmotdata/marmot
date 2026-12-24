@@ -121,6 +121,8 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 		return nil, 0, nil, fmt.Errorf("building facets: %w", err)
 	}
 
+	r.nameMatchedColumns(ctx, parsedQuery.GetFreeText(), results)
+
 	r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), true)
 	return results, total, facets, nil
 }
@@ -275,7 +277,7 @@ const nearName = 0.75
 
 // textArm is one way a row can match a search's text.
 type textArm struct {
-	where string
+	from, where string
 	// rank orders what matched, where a row of an earlier arm goes before those of a later one.
 	rank string
 	// below is the rank that every row of the arm stays under, or 0 when all its rows are looked at. The others look at a window of rows before ranking, as a common word can match most of a catalog.
@@ -298,17 +300,24 @@ func textArms(searchQuery string) ([]textArm, []any) {
 		nameRank = fmt.Sprintf(`CASE
 			WHEN %[1]s >= %[2]g THEN %[1]s * 100 + similarity(name, $1)
 			WHEN search_text @@ %[3]s THEN 1 + ts_rank_cd(search_text, %[3]s, 32)
-			ELSE %[1]s / 100 END`, likeness, nearName, tsquery)
+			ELSE COALESCE((SELECT ts_rank_cd(words, %[3]s, 32) FROM search_words WHERE of_type = type AND of_id = entity_id AND words @@ %[3]s), %[1]s / 1000) END`, likeness, nearName, tsquery)
 	default:
 		fn, text := fullTextQuery(searchQuery)
 		tsquery, params = fn+"('english', $1)", []any{text}
 	}
-	text := textArm{where: "search_text @@ " + tsquery, rank: "1 + ts_rank_cd(search_text, " + tsquery + ", 32)", below: 2}
-	if name == "" {
-		return []textArm{text}, params
+	inIndex := "search_text @@ " + tsquery
+	arms := []textArm{
+		{from: "search_index", where: inIndex, rank: "1 + ts_rank_cd(search_text, " + tsquery + ", 32)", below: 2},
+		// Tags, documentation and columns, which are kept beside the index
+		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery + " AND NOT " + inIndex, rank: "ts_rank_cd(words, " + tsquery + ", 32)", below: 1},
 	}
-	text.where += " AND NOT " + name
-	return []textArm{{where: name, rank: nameRank}, text}, params
+	if name == "" {
+		return arms, params
+	}
+	for i := range arms {
+		arms[i].where += " AND NOT " + name
+	}
+	return append([]textArm{{from: "search_index", where: name, rank: nameRank}}, arms...), params
 }
 
 // buildTextSearchQuery lists what a search's text matches: names like it first, then what the full text holds.
@@ -326,16 +335,16 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 			limit = fmt.Sprintf("LIMIT %d", structuredResultWindow)
 			if i > 0 && (filter.Sort == "" || filter.Sort == SortRelevance) {
 				// The page is full of better matches, so there is no need to look for more.
-				limit = fmt.Sprintf("LIMIT CASE WHEN (SELECT COUNT(*) FROM (%s) better WHERE rank >= %d) >= $%d::int + $%d::int THEN 0 ELSE %d END", strings.Join(all, " UNION ALL "), arm.below, limitParam, offsetParam, structuredResultWindow)
+				limit = fmt.Sprintf("AND (SELECT COUNT(*) FROM (%s) better WHERE rank >= %d) < $%d::int + $%d::int ", strings.Join(all, " UNION ALL "), arm.below, limitParam, offsetParam) + limit
 			}
 		}
 		ctes = append(ctes, fmt.Sprintf(`arm%d AS (
 			SELECT type, entity_id, name, description, url_path, %s AS rank,
 			       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
-			FROM search_index
+			FROM %s
 			WHERE %s AND %s
 			%s
-		)`, i, arm.rank, arm.where, filters, limit))
+		)`, i, arm.rank, arm.from, arm.where, filters, limit))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	return fmt.Sprintf(`
@@ -350,7 +359,7 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 
 // windowSQL selects columns of the first structuredResultWindow rows that match a search's text and filters.
 func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
-	arms, params := []textArm{{where: "TRUE"}}, []any(nil)
+	arms, params := []textArm{{from: "search_index", where: "TRUE"}}, []any(nil)
 	if strings.TrimSpace(searchQuery) != "" {
 		arms, params = textArms(searchQuery)
 	}
@@ -362,7 +371,7 @@ func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filte
 		if i > 0 {
 			left = fmt.Sprintf("%d - (SELECT COUNT(*) FROM (%s) better)", structuredResultWindow, strings.Join(all, " UNION ALL "))
 		}
-		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s FROM search_index WHERE %s AND %s LIMIT %s)", i, columns, arm.where, filters, left))
+		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s FROM %s WHERE %s AND %s LIMIT %s)", i, columns, arm.from, arm.where, filters, left))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	return fmt.Sprintf("WITH %s %s", strings.Join(ctes, ", "), strings.Join(all, " UNION ALL ")), params
@@ -384,9 +393,17 @@ func fullTextQuery(q string) (fn, arg string) {
 func prefixQuery(q string) string {
 	terms := strings.Fields(q)
 	for i, w := range terms {
-		terms[i] = "'" + strings.ReplaceAll(strings.ReplaceAll(w, `\`, `\\`), "'", "''") + "'"
+		prefix := ""
+		if i == len(terms)-1 {
+			prefix = ":*"
+		}
+		terms[i] = "'" + strings.ReplaceAll(strings.ReplaceAll(w, `\`, `\\`), "'", "''") + "'" + prefix
+		// The columns of a wide table are kept as one word each as well, see asset_column_words
+		if whole := notWord.ReplaceAllString(strings.Trim(w, "_"), "qzq"); whole != "" && strings.Contains(w, "_") {
+			terms[i] = "(" + terms[i] + " | '" + whole + "'" + prefix + ")"
+		}
 	}
-	return strings.Join(terms, " & ") + ":*"
+	return strings.Join(terms, " & ")
 }
 
 // buildFilterClauses constructs WHERE clause conditions for filters
