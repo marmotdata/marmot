@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,9 +26,8 @@ var ErrNotFound = errors.New("suggestion not found")
 
 // Here is what the engine has to know of Marmot itself.
 type Here struct {
-	// DatabaseHost and DatabasePort are Marmot's own database, which is never offered.
-	DatabaseHost string
-	DatabasePort int
+	// Databases are the host:port of Marmot's own database and of its sample's, which are never offered.
+	Databases []string
 	// Contained says that Marmot runs in a container.
 	Contained bool
 }
@@ -76,8 +77,8 @@ func (s *Service) refresh(ctx context.Context, run *plugin.Run) error {
 	schedule := strings.TrimPrefix(run.Owner, ownerOfSchedule)
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Two runs that end at once take turns, and the second reads what the first left.
-		var id string
-		err := tx.QueryRow(ctx, `SELECT id::text FROM ingestion_schedules WHERE id::text = $1 FOR NO KEY UPDATE`, schedule).Scan(&id)
+		var id, endpoint string
+		err := tx.QueryRow(ctx, `SELECT id::text, COALESCE(config->>'host', '') FROM ingestion_schedules WHERE id::text = $1 AND plugin_id = $2 FOR NO KEY UPDATE`, schedule, run.SourceName).Scan(&id, &endpoint)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -93,6 +94,7 @@ func (s *Service) refresh(ctx context.Context, run *plugin.Run) error {
 		}
 		batch := &pgx.Batch{}
 		for _, c := range clues {
+			c.From = idOf(endpoint)
 			facts, err := json.Marshal(c.container)
 			if err != nil {
 				return fmt.Errorf("encoding a clue: %w", err)
@@ -108,6 +110,9 @@ func (s *Service) refresh(ctx context.Context, run *plugin.Run) error {
 
 // testLabel is on every container that Testcontainers starts for the length of a test.
 const testLabel = "org.testcontainers"
+
+// jobVariable is in every container that a GitHub Actions runner starts for the length of a job.
+const jobVariable = "GITHUB_ACTIONS"
 
 // readContainers returns the running containers a Docker pipeline has in the catalog. It reads what the pipeline itself wrote, so nobody else's edit of an asset makes a clue.
 func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, error) {
@@ -135,6 +140,7 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 			OS               string   `json:"os"`
 			Ports            []string `json:"ports"`
 			Networks         []string `json:"networks"`
+			ComposeProject   string   `json:"compose_project"`
 			ComposeService   string   `json:"compose_service"`
 			EnvironmentNames []string `json:"environment_names"`
 			LabelNames       []string `json:"label_names"`
@@ -148,10 +154,10 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 			desktops[name] = m.OS == "Docker Desktop"
 			continue
 		}
-		if m.State != "running" || slices.Contains(m.LabelNames, testLabel) {
+		if m.State != "running" || slices.Contains(m.LabelNames, testLabel) || slices.Contains(m.EnvironmentNames, jobVariable) {
 			continue
 		}
-		out = append(out, clue{asset: asset, container: container{Name: name, Host: m.Host, Image: m.Image, Service: m.ComposeService, Environment: m.EnvironmentNames, Ports: m.Ports, Networks: m.Networks}})
+		out = append(out, clue{asset: asset, container: container{Name: name, Host: m.Host, Image: m.Image, Project: m.ComposeProject, Service: m.ComposeService, Environment: m.EnvironmentNames, Ports: m.Ports, Networks: m.Networks}})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading containers: %w", err)
@@ -164,7 +170,13 @@ func readContainers(ctx context.Context, tx pgx.Tx, writer string) ([]clue, erro
 
 // List returns what to offer now, best first. It names containers, so only who may connect a source and see assets may read it.
 func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
-	in := input{ignored: map[string]bool{}, own: address{s.here.DatabaseHost, s.here.DatabasePort}, contained: s.here.Contained}
+	in := input{ignored: map[string]bool{}, contained: s.here.Contained}
+	for _, own := range s.here.Databases {
+		host, port, err := net.SplitHostPort(own)
+		if n, bad := strconv.Atoi(port); err == nil && bad == nil {
+			in.own = append(in.own, address{host, n})
+		}
+	}
 	rows, err := s.db.Query(ctx, `SELECT kind, COALESCE(schedule_id::text, ''), thing, facts FROM source_clues`)
 	if err != nil {
 		return nil, fmt.Errorf("reading clues: %w", err)

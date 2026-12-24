@@ -1,6 +1,6 @@
 {
   "plugin": "mssql",
-  "images": ["mssql/server"],
+  "images": ["mssql/server", "azure-sql-edge"],
   "environment": ["MSSQL_RPC_PORT", "MSSQL_PID"],
   "port": 1433,
   "schemes": ["sqlserver", "mssql"],

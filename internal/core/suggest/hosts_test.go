@@ -1,0 +1,323 @@
+package suggest
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
+
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/plugin/install"
+)
+
+// hostCase is one entry of testdata/docker_hosts.yaml.
+type hostCase struct {
+	Host   string
+	Who    string
+	OS     string
+	Marmot struct {
+		Endpoint  string
+		Contained bool
+		DB        string
+		Connected []struct {
+			Plugin string
+			Config map[string]any
+		}
+	}
+	Containers []hostContainer
+	Want       []struct {
+		Of, Plugin, At []string
+	}
+	May map[string]string
+}
+
+type hostContainer struct {
+	Name, Image, From, State, Project, Service string
+	Ports, Networks, Env                       []string
+	Labels                                     map[string]string
+}
+
+type imageFacts map[string]struct{ Env, Exposed []string }
+
+func (f imageFacts) of(c hostContainer) (env, exposed []string) {
+	ref := c.Image
+	if c.From != "" {
+		ref = c.From
+	}
+	ref = strings.TrimPrefix(strings.TrimPrefix(ref, "docker.io/"), "library/")
+	return f[ref].Env, f[ref].Exposed
+}
+
+// inspected is a container as Docker's API answers for it, with values that must never be kept.
+func (f imageFacts) inspected(c hostContainer) map[string]any {
+	names, exposed := f.of(c)
+	env := []string{}
+	for _, n := range slices.Concat(names, c.Env) {
+		env = append(env, n+"=canary-value")
+	}
+	ports := map[string]any{}
+	for _, p := range exposed {
+		ports[p] = nil
+	}
+	for _, p := range c.Ports {
+		p, proto, ok := strings.Cut(p, "/")
+		if !ok {
+			proto = "tcp"
+		}
+		parts := strings.Split(p, ":")
+		inside, outer := parts[len(parts)-1]+"/"+proto, parts[len(parts)-2]
+		if len(parts) == 3 {
+			ports[inside] = []any{map[string]any{"HostIp": parts[0], "HostPort": outer}}
+			continue
+		}
+		ports[inside] = []any{map[string]any{"HostIp": "0.0.0.0", "HostPort": outer}, map[string]any{"HostIp": "::", "HostPort": outer}}
+	}
+	labels := map[string]string{}
+	maps.Copy(labels, c.Labels)
+	if c.Project != "" {
+		labels["com.docker.compose.project"], labels["com.docker.compose.service"] = c.Project, c.Service
+	}
+	networks, mode := map[string]any{}, "bridge"
+	for _, n := range c.Networks {
+		networks[n], mode = map[string]any{"IPAddress": "172.30.0.9"}, n
+	}
+	if len(networks) == 0 {
+		networks["bridge"] = map[string]any{"IPAddress": "172.17.0.9"}
+	}
+	state := c.State
+	if state == "" {
+		state = "running"
+	}
+	return map[string]any{
+		"Id": fmt.Sprintf("%x", sha256.Sum256([]byte(c.Name))), "Name": "/" + c.Name, "Image": fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(c.Image))),
+		"State":           map[string]any{"Status": state, "StartedAt": "2026-12-01T10:00:00Z", "FinishedAt": "0001-01-01T00:00:00Z"},
+		"Config":          map[string]any{"Image": c.Image, "Labels": labels, "Env": env},
+		"HostConfig":      map[string]any{"NetworkMode": mode, "RestartPolicy": map[string]any{"Name": "unless-stopped"}},
+		"NetworkSettings": map[string]any{"Networks": networks, "Ports": ports},
+		"Mounts":          []any{},
+	}
+}
+
+// fakeDocker answers the Engine API's read calls for one host.
+func fakeDocker(t *testing.T, h hostCase, facts imageFacts) string {
+	t.Helper()
+	var list, images []any
+	byID, listed := map[string]any{}, map[string]bool{}
+	networks := map[string]bool{"bridge": true, "host": true, "none": true}
+	for _, c := range h.Containers {
+		full := facts.inspected(c)
+		for _, n := range c.Networks {
+			networks[n] = true
+		}
+		byID[full["Id"].(string)] = full
+		config := full["Config"].(map[string]any)
+		list = append(list, map[string]any{"Id": full["Id"], "Names": []string{"/" + c.Name}, "Image": c.Image, "ImageID": full["Image"], "Labels": config["Labels"], "State": full["State"].(map[string]any)["Status"]})
+		if listed[c.Image] {
+			continue
+		}
+		listed[c.Image] = true
+		images = append(images, map[string]any{"Id": full["Image"], "RepoTags": []string{c.Image}, "Created": 1, "Size": 1})
+	}
+	var nets []any
+	for n := range networks {
+		nets = append(nets, map[string]any{"Name": n, "Driver": "bridge", "Scope": "local"})
+	}
+	system := h.OS
+	if system == "" {
+		system = "Debian GNU/Linux 13 (trixie)"
+	}
+	version := regexp.MustCompile(`^/v1\.\d+`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var out any
+		switch path := version.ReplaceAllString(r.URL.Path, ""); path {
+		case "/version":
+			out = map[string]any{"Version": "29.4.0", "ApiVersion": "1.52", "MinAPIVersion": "1.40"}
+		case "/info":
+			out = map[string]any{"Name": h.Host, "OperatingSystem": system, "Architecture": "x86_64"}
+		case "/containers/json":
+			out = list
+		case "/images/json":
+			out = images
+		case "/networks":
+			out = nets
+		case "/volumes":
+			out = map[string]any{"Volumes": []any{}}
+		default:
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/json")
+			if out = byID[id]; out == nil {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	t.Cleanup(srv.Close)
+	return "tcp://" + srv.Listener.Addr().String()
+}
+
+// dockerPlugin is the Docker plugin of this tree, built and started the way Marmot does.
+func dockerPlugin(t *testing.T) plugin.Source {
+	t.Helper()
+	return builtPlugin(t, "docker")
+}
+
+func builtPlugin(t *testing.T, id string) plugin.Source {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "marmot-plugin-"+id)
+	cmd := exec.Command("go", "build", "-p", "2", "-o", path, ".")
+	cmd.Dir = filepath.Join("..", "..", "..", "plugins", id)
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	plugin.LoadBinary(path)
+	source, err := plugin.GetRegistry().GetSource(id)
+	require.NoError(t, err)
+	return source
+}
+
+// discovered is what a run of the plugin would send for the endpoint.
+func discovered(t *testing.T, source plugin.Source, endpoint string) []runs.CreateAssetInput {
+	t.Helper()
+	config, err := source.Validate(plugin.RawPluginConfig{"host": endpoint})
+	require.NoError(t, err)
+	result, err := source.Discover(t.Context(), config)
+	require.NoError(t, err)
+	var out []runs.CreateAssetInput
+	for _, a := range result.Assets {
+		out = append(out, runs.CreateAssetInput{Name: *a.Name, MRN: a.MRN, Type: a.Type, Providers: a.Providers, Metadata: a.Metadata, Tags: a.Tags})
+	}
+	return out
+}
+
+// runOnce sends assets through a run of a pipeline that Marmot runs itself and waits until its clues are in.
+func runOnce(t *testing.T, e *env, s *runs.Schedule, assets []runs.CreateAssetInput) {
+	t.Helper()
+	ctx, owner := context.Background(), "schedule:"+s.ID
+	run, err := e.runs.StartRunAs(ctx, s.Name, "docker", "tester", owner, plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	response, err := e.runs.ProcessEntities(ctx, run.RunID, assets, nil, nil, nil, nil, s.Name, "docker")
+	require.NoError(t, err)
+	for _, a := range response.Assets {
+		require.Empty(t, a.Error, a.Name)
+	}
+	run.Status, run.Owner, run.PipelineName, run.SourceName = plugin.StatusCompleted, owner, s.Name, "docker"
+	require.NoError(t, e.runs.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
+	// The observer works beside the run; the same work once more, waited for, leaves the same clues.
+	require.NoError(t, e.suggest.refresh(ctx, run))
+}
+
+// onlyItsAddress checks that the settings of an offer are its address and nothing else.
+func onlyItsAddress(t *testing.T, manifest *install.Manifest, s Suggestion) {
+	t.Helper()
+	want := settingsFor(manifest.Plugins[s.PluginID].Recognises.Settings, mustAddress(t, s.Address))
+	require.Equal(t, want, s.Config)
+}
+
+func mustAddress(t *testing.T, s string) address {
+	t.Helper()
+	host, port, err := net.SplitHostPort(s)
+	require.NoError(t, err)
+	n, err := strconv.Atoi(port)
+	require.NoError(t, err)
+	return address{host, n}
+}
+
+// What the engine gets wrong against the truth in docker_hosts.yaml, and why. The truth stays as it was written before the first run.
+var (
+	knownWrong = []string{
+		// Connected under a public name, which nothing on the Docker host shows.
+		"19 srv-bi: metabase as metabase at host.docker.internal:3000: nobody wants it",
+		"19 srv-bi: warehouse as postgresql at host.docker.internal:5432: nobody wants it",
+		// A replica looks like any second database of a project.
+		"27 db-ha-lab: ha-postgresql-slave-1 as postgresql at localhost:5433: the same thing twice",
+	}
+	knownMissed = []string{
+		// A nightly dump runs from the same image on the same network, and which of the two is the server is a doubt.
+		"15 app03: crm-db-1 at crm-db-1:5432",
+		// On the host's own network Docker lists no ports.
+		"25 mediabox: mariadb at localhost:3306",
+		// It listens on another port than its image does.
+		"28 workbench: second-pg at localhost:5433",
+	}
+)
+
+// TestThirtyDockerHosts runs hosts as people have them through the real Docker plugin, a real run and the real engine, against what was written down beforehand.
+func TestThirtyDockerHosts(t *testing.T) {
+	var hosts []hostCase
+	data, err := os.ReadFile("testdata/docker_hosts.yaml")
+	require.NoError(t, err)
+	require.NoError(t, yaml.Unmarshal(data, &hosts))
+	require.Len(t, hosts, 30)
+	facts := imageFacts{}
+	data, err = os.ReadFile("testdata/image_facts.json")
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, &facts))
+	source := dockerPlugin(t)
+	manifest, err := install.CoreManifest()
+	require.NoError(t, err)
+
+	right, wrong, missed, open := 0, []string{}, []string{}, []string{}
+	for i, h := range hosts {
+		e := newEnv(t)
+		db := mustAddress(t, h.Marmot.DB)
+		e.suggest = NewService(e.db, manifest, Here{Databases: []string{db.String(), "sample:5432"}, Contained: h.Marmot.Contained})
+		docker := e.connect("containers", "docker", map[string]any{"host": h.Marmot.Endpoint})
+		for n, c := range h.Marmot.Connected {
+			e.connect(fmt.Sprintf("connected-%d", n), c.Plugin, c.Config)
+		}
+		runOnce(t, e, docker, discovered(t, source, fakeDocker(t, h, facts)))
+		got, err := e.suggest.List(t.Context())
+		require.NoError(t, err)
+
+		at := fmt.Sprintf("%d %s", i+1, h.Host)
+		met := make([]bool, len(h.Want))
+		for _, s := range got {
+			what := fmt.Sprintf("%s: %s as %s at %s", at, s.Seen.Name, s.PluginID, s.Address)
+			onlyItsAddress(t, manifest, s)
+			if why, ok := h.May[s.Seen.Name]; ok {
+				open = append(open, what+" ("+why+")")
+				continue
+			}
+			n := slices.IndexFunc(h.Want, func(w struct{ Of, Plugin, At []string }) bool { return slices.Contains(w.Of, s.Seen.Name) })
+			switch {
+			case n < 0:
+				wrong = append(wrong, what+": nobody wants it")
+			case met[n]:
+				wrong = append(wrong, what+": the same thing twice")
+			case !slices.Contains(h.Want[n].Plugin, s.PluginID):
+				wrong = append(wrong, what+": another plugin")
+			case !slices.Contains(h.Want[n].At, s.Address):
+				wrong = append(wrong, what+fmt.Sprintf(": not where it answers, %v", h.Want[n].At))
+				met[n] = true
+			default:
+				right++
+				met[n] = true
+			}
+		}
+		for n, w := range h.Want {
+			if !met[n] {
+				missed = append(missed, fmt.Sprintf("%s: %s at %s", at, w.Of[0], w.At[0]))
+			}
+		}
+	}
+	t.Logf("right %d, wrong %d, missed %d, open %d\nwrong:\n  %s\nmissed:\n  %s\nopen:\n  %s", right, len(wrong), len(missed), len(open), strings.Join(wrong, "\n  "), strings.Join(missed, "\n  "), strings.Join(open, "\n  "))
+	assert.ElementsMatch(t, knownWrong, wrong)
+	assert.ElementsMatch(t, knownMissed, missed)
+}

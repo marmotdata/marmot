@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"net"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,14 +48,26 @@ type container struct {
 	Host        string   `json:"host"`
 	Image       string   `json:"image"`
 	Service     string   `json:"service,omitempty"`
+	Project     string   `json:"project,omitempty"`
 	Environment []string `json:"environment,omitempty"`
 	Ports       []string `json:"ports,omitempty"`
 	Networks    []string `json:"networks,omitempty"`
 	// Desktop says that Docker runs in Docker Desktop, where a container also reaches what the machine keeps to itself.
 	Desktop bool `json:"desktop,omitempty"`
+	// From stands for the endpoint it was seen at, so that a pipeline moved to another host does not offer it there.
+	From string `json:"from,omitempty"`
 }
 
-func (c container) thing() string { return "container:" + c.Host + "/" + c.Name }
+// swarmTask is the name Swarm gives a container, whose last part is new each time the service is started.
+var swarmTask = regexp.MustCompile(`^(.+\.\d+)\.[a-z0-9]{25}$`)
+
+func (c container) thing() string {
+	name := c.Name
+	if m := swarmTask.FindStringSubmatch(name); m != nil {
+		name = m[1]
+	}
+	return "container:" + c.Host + "/" + name
+}
 
 // sighting is a container as one pipeline saw it.
 type sighting struct {
@@ -107,7 +121,7 @@ func parsePort(s string) (published, bool) {
 	var err1, err2 error
 	p.outer, err1 = strconv.Atoi(outer)
 	p.inside, err2 = strconv.Atoi(inside)
-	return p, err1 == nil && err2 == nil
+	return p, err1 == nil && err2 == nil && p.outer > 0 && p.outer <= math.MaxUint16
 }
 
 func cutLast(s string) (before, after string, ok bool) {
@@ -126,6 +140,8 @@ type site struct {
 	here, contained bool
 	// networks are the ones Marmot's container is on, where other containers answer to their names.
 	networks map[string]bool
+	// project is the Compose project Marmot's container belongs to.
+	project string
 }
 
 // builtIn are the networks of every Docker host, on which containers have no names for each other.
@@ -151,15 +167,17 @@ func newSite(endpoint string, containers []sighting, contained bool) site {
 		s.machine = host
 		return s
 	}
-	s.machine, s.contained = "localhost", contained
-	if !contained {
+	own := slices.DeleteFunc(slices.Clone(containers), func(c sighting) bool {
+		return marmotImage.MatchesImage(c.Image) == 0 || host != "" && (c.Name == host || c.Service == host)
+	})
+	// On the host's own network a container reaches what the machine itself reaches.
+	s.machine, s.contained = "localhost", contained && !slices.ContainsFunc(own, func(c sighting) bool { return slices.Contains(c.Networks, "host") })
+	if !s.contained {
 		return s
 	}
 	s.machine = dockerHost
-	for _, c := range containers {
-		if marmotImage.MatchesImage(c.Image) == 0 {
-			continue
-		}
+	for _, c := range own {
+		s.project = cmp.Or(s.project, c.Project)
 		for _, n := range c.Networks {
 			if !slices.Contains(builtIn, n) {
 				s.networks[n] = true
@@ -215,10 +233,31 @@ func (s site) covers(at address, c container, inside int) bool {
 	return false
 }
 
-// mayBe reports whether a private address could be that port of that container, on a machine Marmot knows by name only. A container cannot tell the address of the machine it is on.
+// isOwn reports whether an address Marmot itself uses is that container. A service name counts in Marmot's own Compose project only, since every other one may have a service called postgres as well.
+func (s site) isOwn(at address, c container, inside int) bool {
+	if s.project != "" && c.Project != s.project && c.Name != at.host && c.Service == at.host {
+		return false
+	}
+	return s.covers(at, c, inside) || s.here && s.mayBe(at, c, inside)
+}
+
+var (
+	// shared are the addresses that networks such as Tailscale give to machines.
+	shared = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
+	// bridges are those Docker gives to containers unless told otherwise.
+	bridges = net.IPNet{IP: net.IPv4(172, 16, 0, 0).To4(), Mask: net.CIDRMask(12, 32)}
+)
+
+// mayBe reports whether a private address could be that port of that container. A container cannot tell the address of the machine it is on, and its own is not in the catalog.
 func (s site) mayBe(at address, c container, inside int) bool {
 	ip := net.ParseIP(at.host)
-	if ip == nil || !ip.IsPrivate() || net.ParseIP(s.machine) != nil {
+	if ip == nil || !ip.IsPrivate() && !shared.Contains(ip) {
+		return false
+	}
+	if s.here && at.port == inside && bridges.Contains(ip) {
+		return true
+	}
+	if net.ParseIP(s.machine) != nil {
 		return false
 	}
 	return slices.ContainsFunc(c.Ports, func(text string) bool {
@@ -284,8 +323,8 @@ type recogniser struct {
 	declarations map[string]*recognise.Declaration
 }
 
-// plugin returns the plugin that reads what runs in a container, or "". An image's own name is better evidence than what it was built from: a TimescaleDB is also a PostgreSQL. Two plugins with equal evidence are a doubt, and a doubt is no suggestion.
-func (r recogniser) plugin(c container) string {
+// plugin returns the plugin that reads what runs in a container, or "". An image's own name is better evidence than what it was built from: a TimescaleDB is also a PostgreSQL. Two plugins with equal evidence are a doubt, and a doubt is no suggestion. named says that the image's name told.
+func (r recogniser) plugin(c container) (id string, named bool) {
 	best, most, tied := "", 0, false
 	for id, d := range r.declarations {
 		score := d.MatchesImage(c.Image) * 2
@@ -300,9 +339,21 @@ func (r recogniser) plugin(c container) string {
 		}
 	}
 	if tied {
-		return ""
+		return "", false
 	}
-	return best
+	return best, most > 1
+}
+
+func (r recogniser) isDatabase(id string) bool {
+	summary := r.manifest.Plugins[id].Summary
+	return summary != nil && summary.Category == "database"
+}
+
+// serves reports whether a container that publishes nothing is likely to answer on its port. What starts from an image may be a worker, a backup or a dump beside the server, so only a database counts, under its image's own name and with no second one of that image next to it.
+func (r recogniser) serves(c container, id string, named bool, all []sighting) bool {
+	return named && r.isDatabase(id) && !slices.ContainsFunc(all, func(o sighting) bool {
+		return o.Name != c.Name && o.Image == c.Image && slices.ContainsFunc(o.Networks, func(n string) bool { return slices.Contains(c.Networks, n) })
+	})
 }
 
 // rank orders offers by what connecting them brings: answers to queries, then other databases, then the rest, and caches last.
@@ -313,7 +364,7 @@ func (r recogniser) rank(id string) int {
 		return 3
 	case summary != nil && summary.SupportsQuery:
 		return 0
-	case summary != nil && summary.Category == "database":
+	case r.isDatabase(id):
 		return 1
 	}
 	return 2
@@ -334,10 +385,25 @@ type input struct {
 	seen      []sighting
 	pipelines []pipeline
 	ignored   map[string]bool
-	// own is Marmot's own database.
-	own address
+	// own are the databases Marmot itself runs on, its sample's included.
+	own []address
 	// contained says that Marmot runs in a container.
 	contained bool
+}
+
+// candidate is a container that may be offered. Of those with the same one, a single one is.
+type candidate struct {
+	container
+	plugin, one string
+	at          address
+}
+
+// publishes reports whether the machine passes a port of the container on.
+func (c container) publishes(inside int) bool {
+	return slices.ContainsFunc(c.Ports, func(text string) bool {
+		p, ok := parsePort(text)
+		return ok && p.inside == inside
+	})
 }
 
 // suggestions works out what to offer: one for each real thing, best first.
@@ -347,12 +413,14 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		bySchedule[s.schedule] = append(bySchedule[s.schedule], s)
 	}
 	endpoints := map[string]string{}
-	connected := []address{in.own}
+	var connected []address
 	byPlugin := map[string][]address{}
 	hidden := map[string]bool{}
 	for _, p := range in.pipelines {
-		if _, ok := bySchedule[p.schedule]; ok && p.schedule != "" {
-			endpoints[p.schedule], _ = p.config["host"].(string)
+		if readers[p.plugin] != nil {
+			if p.schedule != "" {
+				endpoints[p.schedule], _ = p.config["host"].(string)
+			}
 			continue
 		}
 		d := r.declarations[p.plugin]
@@ -371,23 +439,46 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		if !ok {
 			continue
 		}
+		containers = slices.DeleteFunc(containers, func(c sighting) bool { return c.From != "" && c.From != idOf(endpoint) })
 		site := newSite(endpoint, containers, in.contained)
+		var found []candidate
+		settled := map[string]bool{}
 		for _, c := range containers {
-			id := r.plugin(c.container)
-			if id == "" || hidden[id] || in.ignored[c.thing()] {
+			id, named := r.plugin(c.container)
+			if id == "" || hidden[id] {
 				continue
 			}
-			d := r.declarations[id]
-			at := site.reach(c.container, d.Port)
-			if len(at) == 0 || slices.ContainsFunc(connected, func(a address) bool { return site.covers(a, c.container, d.Port) }) ||
-				slices.ContainsFunc(byPlugin[id], func(a address) bool { return site.mayBe(a, c.container, d.Port) }) {
+			port := r.declarations[id].Port
+			k := candidate{container: c.container, plugin: id, one: c.thing()}
+			// Several containers of one image in one project are the brokers or the workers of one source. Databases are not: a project may well have two.
+			if !r.isDatabase(id) && c.Project != "" {
+				k.one = strings.Join([]string{c.Host, c.Project, c.Image}, "\n")
+			}
+			if in.ignored[c.thing()] ||
+				slices.ContainsFunc(in.own, func(a address) bool { return site.isOwn(a, c.container, port) }) ||
+				slices.ContainsFunc(connected, func(a address) bool { return site.covers(a, c.container, port) }) ||
+				slices.ContainsFunc(byPlugin[id], func(a address) bool { return site.mayBe(a, c.container, port) }) {
+				settled[k.one] = true
 				continue
 			}
-			s := Suggestion{ID: idOf(c.thing()), PluginID: id, Name: id, Address: at[0].String(), Config: settingsFor(d.Settings, at[0]), Seen: Seen{Kind: "container", Name: c.Name, Host: c.Host}}
-			if summary := r.manifest.Plugins[id].Summary; summary != nil {
+			at := site.reach(c.container, port)
+			if len(at) == 0 || !c.publishes(port) && !r.serves(c.container, id, named, containers) {
+				continue
+			}
+			k.at = at[0]
+			found = append(found, k)
+		}
+		slices.SortFunc(found, func(a, b candidate) int { return cmp.Compare(a.Name, b.Name) })
+		for _, k := range found {
+			if settled[k.one] {
+				continue
+			}
+			settled[k.one] = true
+			s := Suggestion{ID: idOf(k.thing()), PluginID: k.plugin, Name: k.plugin, Address: k.at.String(), Config: settingsFor(r.declarations[k.plugin].Settings, k.at), Seen: Seen{Kind: "container", Name: k.Name, Host: k.Host}}
+			if summary := r.manifest.Plugins[k.plugin].Summary; summary != nil {
 				s.Name, s.Icon = summary.Name, summary.Icon
 			}
-			s.rank = r.rank(id)
+			s.rank = r.rank(k.plugin)
 			// Two pipelines may read one Docker host, and then the address that sorts first stands, so that the list does not flicker.
 			if other, seen := offers[s.ID]; !seen || s.Address < other.Address {
 				offers[s.ID] = s

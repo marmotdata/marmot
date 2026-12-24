@@ -2359,7 +2359,8 @@
       "recognises": {
         "plugin": "mssql",
         "images": [
-          "mssql/server"
+          "mssql/server",
+          "azure-sql-edge"
         ],
         "environment": [
           "MSSQL_RPC_PORT",

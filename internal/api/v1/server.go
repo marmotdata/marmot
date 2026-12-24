@@ -810,7 +810,10 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to read the core plugins")
 	}
-	suggestSvc := suggest.NewService(db, coreManifest, suggest.Here{DatabaseHost: config.Database.Host, DatabasePort: config.Database.Port, Contained: sysinfo.InContainer()})
+	suggestSvc := suggest.NewService(db, coreManifest, suggest.Here{Databases: []string{
+		net.JoinHostPort(config.Database.Host, strconv.Itoa(config.Database.Port)),
+		net.JoinHostPort(config.Sample.Host, strconv.Itoa(config.Sample.Port)),
+	}, Contained: sysinfo.InContainer()})
 	finished := runEnds{suggestSvc}
 	if server.agents != nil {
 		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc)
