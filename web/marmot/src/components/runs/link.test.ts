@@ -347,5 +347,6 @@ test('an address with a secret inside is never shown, nor one beside a key that 
 	};
 	assert.equal(sentFrom('password', [inside, field('host')], config).address, 'db.internal');
 	assert.equal(sentFrom('password', [inside, field('host')], config, true).address, 'db.internal');
-	assert.equal(sentFrom('private_key', [field('host')], config).address, '');
+	for (const name of ['private_key', 'consumer_config'])
+		assert.equal(sentFrom(name, [field('host')], config).address, '', name);
 });

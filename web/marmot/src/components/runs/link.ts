@@ -124,8 +124,8 @@ export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink
 
 // Addresses that no secret goes to: where people open the source or Marmot, and the services a page's links are recognised by
 const ASIDE = /^(marmot_url|ui_url|ui_host|link_base_url|(github|gitlab|repository)_hosts)$/;
-// Secrets that stay here, as they only sign or open something
-const STAYS = /(private_key|client_key|ssl_key|client_certificate|passphrase)$/;
+// Secrets that stay here, as they only sign or open something, and a bag of further settings
+const STAYS = /((^|_)config|private_key|client_key|ssl_key|client_certificate|passphrase)$/;
 
 /** Every address a config names, or nothing when no setting holds one. */
 function addressesIn(config: ConfigObject): string[] {
