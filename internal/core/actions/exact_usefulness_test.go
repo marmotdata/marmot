@@ -192,5 +192,5 @@ func TestUsefulWhatPeopleReadOfACardThatWaits(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(t, err)
 	t.Log(can[p.ID].Says)
-	assert.Contains(t, toDecide(p), "Marmot did this without asking at ")
+	assert.Contains(t, toDecide(p), "that approval was already used at ")
 }
