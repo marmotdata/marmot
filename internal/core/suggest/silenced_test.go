@@ -59,14 +59,14 @@ func TestMarmotsOwnDatabaseDoesNotSilenceTheOnlyOther(t *testing.T) {
 	assert.Equal(t, []string{"postgresql shop-db-1:5432"}, e.list())
 }
 
-// A database on another machine, connected or Marmot's own, silences none of this one.
-func TestADatabaseElsewhereSilencesNoneHere(t *testing.T) {
+// A database at a private address may be this machine's under another name, which leaves the one container on that port in doubt and no other.
+func TestAPrivateAddressSilencesOneContainerAtMost(t *testing.T) {
 	here := []runs.CreateAssetInput{
 		ran("one", "postgres:17", port("5432:5432/tcp")),
 		ran("two", "postgres:17", port("5433:5432/tcp")),
 		ran("three", "postgres:17", port("5434:5432/tcp")),
 	}
-	all := []string{"postgresql localhost:5432", "postgresql localhost:5433", "postgresql localhost:5434"}
+	others := []string{"postgresql localhost:5433", "postgresql localhost:5434"}
 	for _, tc := range []struct{ what, host string }{
 		{"in AWS's default network, 172.31.0.0/16", "172.31.5.10"},
 		{"in a company's 10.0.0.0/8", "10.20.0.7"},
@@ -76,13 +76,13 @@ func TestADatabaseElsewhereSilencesNoneHere(t *testing.T) {
 			e := newEnv(t)
 			runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), here)
 			e.connect("warehouse", "postgresql", map[string]any{"host": tc.host, "port": 5432})
-			assert.ElementsMatch(t, all, e.list())
+			assert.ElementsMatch(t, others, e.list())
 		})
 		t.Run("Marmot's own "+tc.what, func(t *testing.T) {
 			e := newEnv(t)
 			e.suggest.here = Here{Databases: []string{tc.host + ":5432"}}
 			runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), here)
-			assert.ElementsMatch(t, all, e.list())
+			assert.ElementsMatch(t, others, e.list())
 		})
 	}
 }
@@ -135,6 +135,9 @@ func TestAPipelineMovedDuringARun(t *testing.T) {
 	docker := e.dockerAt("containers", "tcp://nas.example.com:2376")
 	ctx, owner := context.Background(), "schedule:"+docker.ID
 	run, err := e.runs.StartRunAs(ctx, docker.Name, "docker", "tester", owner, plugin.RawPluginConfig{"host": "tcp://nas.example.com:2376"})
+	require.NoError(t, err)
+	// The settings of a plugin that is not loaded are not kept with its runs, and here none is.
+	_, err = e.db.Exec(ctx, `UPDATE runs SET config = '{"host": "tcp://nas.example.com:2376"}' WHERE run_id = $1`, run.RunID)
 	require.NoError(t, err)
 	_, err = e.schedules.UpdateSchedule(ctx, docker.ID, docker.Name, "docker", map[string]any{"host": "tcp://vps.example.com:2376"}, "", true, false, false)
 	require.NoError(t, err)

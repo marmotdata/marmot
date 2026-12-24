@@ -85,6 +85,14 @@ func (s *Service) refresh(ctx context.Context, run *plugin.Run) error {
 		if err != nil {
 			return fmt.Errorf("locking the pipeline: %w", err)
 		}
+		// Pointed elsewhere while it ran, it saw nothing of where it points now, and older clues say themselves where they are from.
+		var moved bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE run_id = $1 AND config->>'host' <> $2)`, run.RunID, endpoint).Scan(&moved); err != nil {
+			return fmt.Errorf("reading what the run read: %w", err)
+		}
+		if moved {
+			return nil
+		}
 		clues, err := readers[run.SourceName](ctx, tx, runs.WriterKey(run.PipelineName, run.SourceName, run.Owner))
 		if err != nil {
 			return err

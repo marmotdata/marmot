@@ -145,7 +145,7 @@ func TestMarmotsOwnDatabaseIsNotOffered(t *testing.T) {
 	marmot := container{Name: "marmot-marmot-1", Service: "marmot", Image: "ghcr.io/marmotdata/marmot", Networks: []string{"marmot_default"}}
 	own := container{Name: "marmot-postgres-1", Service: "postgres", Image: "postgres:19", Networks: []string{"marmot_default"}, Ports: []string{"5432:5432/tcp"}}
 	other := container{Name: "shop-postgres-1", Service: "postgres", Image: "postgres:17", Networks: []string{"shop_default"}, Ports: []string{"5433:5432/tcp"}}
-	in := input{seen: on("nas", marmot, own, other), pipelines: []pipeline{dockerAt("tcp://localhost:2375")}, own: []address{{"postgres", 5432}}, contained: true}
+	in := input{seen: on("nas", marmot, own, other), pipelines: []pipeline{dockerAt("/var/run/docker.sock")}, own: []address{{"postgres", 5432}}, contained: true}
 	assert.Equal(t, []string{"postgresql host.docker.internal:5433"}, offered(in, t))
 
 	in = input{seen: on("nas", own, other), pipelines: []pipeline{dockerAt("/var/run/docker.sock")}, own: []address{{"localhost", 5432}}}

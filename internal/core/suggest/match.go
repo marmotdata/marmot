@@ -58,15 +58,36 @@ type container struct {
 	From string `json:"from,omitempty"`
 }
 
-// swarmTask is the name Swarm gives a container, whose last part is new each time the service is started.
-var swarmTask = regexp.MustCompile(`^(.+\.\d+)\.[a-z0-9]{25}$`)
+// swarmTask is the name Swarm gives a container: its service, a number or a node, and a last part that is new each time the service is started.
+var swarmTask = regexp.MustCompile(`^(.+)\.(\d+|[a-z0-9]{25})\.[a-z0-9]{25}$`)
 
 func (c container) thing() string {
 	name := c.Name
 	if m := swarmTask.FindStringSubmatch(name); m != nil {
-		name = m[1]
+		name = m[1] + "." + m[2]
 	}
 	return "container:" + c.Host + "/" + name
+}
+
+// networkName is what other containers on its networks reach it by for as long as it is there.
+func (c container) networkName() string {
+	if m := swarmTask.FindStringSubmatch(c.Name); m != nil {
+		return m[1]
+	}
+	return c.Name
+}
+
+// answersTo reports whether a name is one that Docker gives the container on its networks. A stack's service goes by its name in the file as well.
+func (c container) answersTo(host string) bool {
+	if strings.EqualFold(host, c.Name) || strings.EqualFold(host, c.Service) && host != "" {
+		return true
+	}
+	service := c.networkName()
+	if service == c.Name {
+		return false
+	}
+	_, short, _ := strings.Cut(service, "_")
+	return strings.EqualFold(host, service) || short != "" && strings.EqualFold(host, short)
 }
 
 // sighting is a container as one pipeline saw it.
@@ -162,16 +183,19 @@ func newSite(endpoint string, containers []sighting, contained bool) site {
 		}
 	}
 	// A filter in front of Docker is most often a container on the same host, named by itself or by its service.
-	s.here = host == "" || thisMachine(host) || slices.ContainsFunc(containers, func(c sighting) bool { return c.Name == host || c.Service == host })
+	s.here = host == "" || thisMachine(host) || slices.ContainsFunc(containers, func(c sighting) bool { return c.answersTo(host) })
 	if !s.here {
 		s.machine = host
 		return s
 	}
 	own := slices.DeleteFunc(slices.Clone(containers), func(c sighting) bool {
-		return marmotImage.MatchesImage(c.Image) == 0 || host != "" && (c.Name == host || c.Service == host)
+		return marmotImage.MatchesImage(c.Image) == 0 || c.answersTo(host)
 	})
-	// On the host's own network a container reaches what the machine itself reaches.
-	s.machine, s.contained = "localhost", contained && !slices.ContainsFunc(own, func(c sighting) bool { return slices.Contains(c.Networks, "host") })
+	// On the host's own network a container reaches what the machine itself reaches. Marmot is there when it finds Docker at its own loopback address, or when every container of its image is.
+	ip := net.ParseIP(host)
+	onHost := host == "localhost" || ip != nil && ip.IsLoopback() ||
+		len(own) > 0 && !slices.ContainsFunc(own, func(c sighting) bool { return !slices.Contains(c.Networks, "host") })
+	s.machine, s.contained = "localhost", contained && !onHost
 	if !s.contained {
 		return s
 	}
@@ -212,14 +236,14 @@ func (s site) reach(c container, inside int) []address {
 	}
 	var out []address
 	if s.neighbour(c) {
-		out = append(out, address{c.Name, inside})
+		out = append(out, address{c.networkName(), inside})
 	}
 	return slices.Concat(out, open, own, loopback)
 }
 
 // covers reports whether a pipeline's address is that port of that container.
 func (s site) covers(at address, c container, inside int) bool {
-	if at.port == inside && s.neighbour(c) && (strings.EqualFold(at.host, c.Name) || strings.EqualFold(at.host, c.Service)) {
+	if at.port == inside && s.neighbour(c) && c.answersTo(at.host) {
 		return true
 	}
 	short, _, _ := strings.Cut(at.host, ".")
@@ -334,16 +358,23 @@ func (r recogniser) plugin(c container) (id string, named bool) {
 	return best, most > 1
 }
 
-func (r recogniser) isDatabase(id string) bool {
-	summary := r.manifest.Plugins[id].Summary
-	return summary != nil && summary.Category == "database"
+func (r recogniser) isDatabase(id string) bool { return r.category(id) == "database" }
+
+func (r recogniser) isBroker(id string) bool { return r.category(id) == "streaming" }
+
+func (r recogniser) category(id string) string {
+	if summary := r.manifest.Plugins[id].Summary; summary != nil {
+		return summary.Category
+	}
+	return ""
 }
 
-// serves reports whether a container that publishes nothing is likely to answer on its port. What starts from an image may be a worker, a backup or a dump beside the server, so only a database counts, under its image's own name and with no second one of that image next to it.
-func (r recogniser) serves(c container, id string, named bool, all []sighting) bool {
-	return named && r.isDatabase(id) && !slices.ContainsFunc(all, func(o sighting) bool {
-		return o.Name != c.Name && o.Image == c.Image && slices.ContainsFunc(o.Networks, func(n string) bool { return slices.Contains(c.Networks, n) })
-	})
+// helper is a part of a service's or container's name that says it works beside a server, whatever image it was started from.
+var helper = regexp.MustCompile(`(^|[-_.])(backup|cron|dump|exporter|init|job|migrat(e|ion|ions|or)|restore|seed)s?([-_.0-9]|$)`)
+
+// serves reports whether a container that publishes nothing is likely to answer on its port. Nothing that Docker shows says so, and what starts from an image may be a worker or a dump, so only a database counts, under its image's own name and not called a helper.
+func (r recogniser) serves(c container, id string, named bool) bool {
+	return named && r.isDatabase(id) && !helper.MatchString(strings.ToLower(cmp.Or(c.Service, c.networkName())))
 }
 
 // rank orders offers by what connecting them brings: answers to queries, then other databases, then the rest, and caches last.
@@ -430,8 +461,8 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			}
 			port := r.declarations[id].Port
 			k := candidate{container: c.container, plugin: id, one: c.thing()}
-			// Several containers of one image in one project are the brokers or the workers of one source. Databases are not: a project may well have two.
-			if !r.isDatabase(id) && c.Project != "" {
+			// Several brokers of one image in one project are one cluster. Nothing else is: a project may well have two databases, or a Metabase for each customer.
+			if c.Project != "" && r.isBroker(id) {
 				k.one = strings.Join([]string{c.Host, c.Project, c.Image}, "\n")
 			}
 			if in.ignored[c.thing()] ||
@@ -442,7 +473,7 @@ func (r recogniser) suggestions(in input) []Suggestion {
 				continue
 			}
 			at := site.reach(c.container, port)
-			if len(at) == 0 || !c.publishes(port) && !r.serves(c.container, id, named, containers) {
+			if len(at) == 0 || !c.publishes(port) && !r.serves(c.container, id, named) {
 				continue
 			}
 			k.at = at[0]
