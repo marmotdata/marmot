@@ -160,7 +160,7 @@
 		const question = pasted && assistant.messages.findLast((msg) => msg.body.text === pasted.text);
 		if (question?.role !== 'user' || !auth.hasPermission('ingestion', 'manage')) return null;
 		const body = {
-			path: `${resolve('/pipelines/new')}?plugin=${pasted?.plugin}`,
+			path: `${resolve('/pipelines/new')}?plugin=${pasted?.plugin}&schedule=daily`,
 			label: m.assistant_pasted_connect({ place: pasted?.place ?? '' })
 		};
 		const next = assistant.messages.find((msg) => msg.role === 'user' && msg.id > question.id);

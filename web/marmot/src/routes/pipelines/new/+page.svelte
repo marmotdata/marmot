@@ -338,7 +338,8 @@
 		filledIn = [
 			...(said.name ? [m.pipelines_name_label()] : []),
 			...said.filled,
-			...(said.cron ? [m.pipelines_schedule_label()] : [])
+			// The paste said nothing of a schedule
+			...(said.cron && !fromPaste ? [m.pipelines_schedule_label()] : [])
 		];
 		addressFromLink = said.filled.length > 0;
 		if (!addressFromLink) {

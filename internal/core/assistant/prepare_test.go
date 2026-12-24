@@ -485,3 +485,35 @@ func TestPreparePasswordsThatLookLikeNames(t *testing.T) {
 		}
 	}
 }
+
+// The browser takes the password out of a connection that is pasted and fills it in itself, so nobody is told to enter it.
+func TestPrepareSaysWhatIsLeftToDo(t *testing.T) {
+	for text, done := range map[string]bool{"connect postgres://reader:…@db.internal:5433/shop": true, "connect postgres on db.internal:5433": false} {
+		h := newHarness(t, PlanLimits{}, calls(call("1", toolPrepare, map[string]any{"source": "postgres", "host": "db.internal"})), answer("Its page is ready."), answer("Its page is ready."))
+		h.svc.WithSources(coreSources(t))
+		h.api.get = map[string]string{"/api/v1/ingestion/suggestions": `{"suggestions":[]}`}
+		h.alice.Principal = addsSources{}
+		if err := h.svc.Send(t.Context(), h.alice, "", text, nil, &events{}); err != nil {
+			t.Fatal(err)
+		}
+		heard := h.model.Turns[1].Results[0].Content
+		if strings.Contains(heard, "is on the page already") != done || strings.Contains(heard, "they enter the rest") == done {
+			t.Errorf("%s: %s", text, heard)
+		}
+	}
+}
+
+func TestPasswordKept(t *testing.T) {
+	for text, want := range map[string]bool{
+		"postgres://reader:…@db.internal/shop":                 true,
+		"mysql -h db.internal -u marmot -p… shop":              true,
+		"Server=db.internal;User ID=marmot;Password=…":         true,
+		`PGPASSWORD="…"`:                                       true,
+		"connect postgres on db.internal … and then the other": false,
+		"well… postgres on db.internal":                        false,
+	} {
+		if passwordKept.MatchString(text) != want {
+			t.Errorf("%s: %v", text, !want)
+		}
+	}
+}

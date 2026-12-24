@@ -79,6 +79,8 @@ for (const width of [1440, 390]) {
 		expect(await holds()).toEqual([]);
 
 		await page.getByRole('button', { name: 'Check and continue' }).click();
+		// The same schedule as a connection that Marmot prepared
+		await expect(page.getByRole('switch', { name: 'Run on a schedule' })).toBeChecked();
 		await page.getByRole('button', { name: 'Create pipeline' }).click();
 		await expect.poll(() => requests.some((r) => r.startsWith('POST') && r.includes('/ingestion/schedules ') && r.includes(PASSWORD))).toBe(true);
 		// Once it is connected the page forgets it

@@ -374,12 +374,12 @@ func filledIn(path string) string {
 	return firstOf(strings.Join(all, ", "), "nothing")
 }
 
-// personWrote is every word the person wrote in a conversation. What a chat thread, a page or a tool brought in is not theirs.
-func (s *Service) personWrote(ctx context.Context, convID string) string {
+// personWrote is every word the person wrote in a conversation, and their last message by itself. What a chat thread, a page or a tool brought in is not theirs.
+func (s *Service) personWrote(ctx context.Context, convID string) (words, last string) {
 	var b strings.Builder
 	messages, err := s.store.messages(ctx, convID)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	for _, m := range messages {
 		if m.Role == "user" {
@@ -388,15 +388,20 @@ func (s *Service) personWrote(ctx context.Context, convID string) string {
 			}
 			if json.Unmarshal(m.Body, &body) == nil {
 				b.WriteString(body.Text + "\n")
+				last = body.Text
 			}
 		}
 	}
-	return b.String()
+	return b.String(), last
 }
+
+// passwordKept is where the browser took a password out of a pasted connection, which the page then has already.
+var passwordKept = regexp.MustCompile(`(?:[:=]["']?|\s(?:-[pPa]|--password)[ =]?)…`)
 
 // offerSources runs a call of prepare_connection: the buttons are shown, and the model hears what they are.
 func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce string, tr *transport, in prepareInput, rows *turnRows, sink Sink) string {
-	pages, note := s.prepare(ctx, tr, in, s.personWrote(ctx, convID))
+	words, last := s.personWrote(ctx, convID)
+	pages, note := s.prepare(ctx, tr, in, words)
 	if len(pages) == 0 {
 		return note
 	}
@@ -423,8 +428,12 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce strin
 	if note != "" {
 		note = " " + note
 	}
+	theyDo := "they enter the rest and the password or key there"
+	if passwordKept.MatchString(last) {
+		theyDo = "the password they pasted stayed in their browser and is on the page already, so they only check it"
+	}
 	// The name of a container is whatever its owner called it
-	return "Shown to the person:\n" + llm.WrapData(nonce, strings.Join(labels, "\n")) + "\nNothing else of what you gave is on the page, as the person did not write it so or the page has no place for it: if something is missing or different, tell them. Nothing is connected yet. Say in one or two short sentences what the page has filled in, that they enter the rest and the password or key there, and that it then runs at once and every day unless they change that. Do not repeat the address of the page." + note + left
+	return "Shown to the person:\n" + llm.WrapData(nonce, strings.Join(labels, "\n")) + "\nNothing else of what you gave is on the page, as the person did not write it so or the page has no place for it: if something is missing or different, tell them. Nothing is connected yet. Say in one or two short sentences what the page has filled in, that " + theyDo + ", and that it then runs at once and every day unless they change that. Do not repeat the address of the page." + note + left
 }
 
 // foundSources are the sources Marmot has seen that nobody connected, as far as the person may see them.
