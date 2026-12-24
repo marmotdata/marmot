@@ -21,7 +21,9 @@ type pairs struct {
 
 type told struct {
 	Condition
-	at *relation
+	at     *relation
+	period bool
+	day    Day
 	// inJoin is set in an outer join, which keeps the rows without a match.
 	inJoin bool
 }
@@ -35,17 +37,15 @@ type selectionReader struct {
 	order []*tie
 	// held are the conditions told, with the relation each is of.
 	held []told
-	days map[string]Day
 	// gone are relations that the statement wants no row of, as in LEFT JOIN … WHERE id IS NULL.
 	gone map[*relation]bool
 	// more is set when the rows are narrowed in a way that is not told.
 	more bool
-	// apart is set in a query that rows must not be in, whose conditions say what the table's rows are not.
-	apart bool
 	// rows is what its figures are made of, once one asked.
 	rows *basis
 }
 
+// readQuery reads a query and those in it. apart is set for one that rows must not be in, whose conditions say what the table's rows are not.
 func (r *reader) readQuery(q *query, apart bool) {
 	for _, c := range q.ctes {
 		r.readQuery(c.query, apart)
@@ -57,25 +57,26 @@ func (r *reader) readQuery(q *query, apart bool) {
 
 func (r *reader) readSelection(s *selection, apart bool, name string) {
 	r.step()
+	apart = apart || s.unwanted
 	for _, rel := range s.relations {
 		// One that WITH gave was read there
 		if rel.query != nil && len(rel.path) == 0 {
 			r.readQuery(rel.query, apart)
 		}
 	}
-	sr := r.look(s, apart)
+	sr := r.look(s)
 	for _, t := range sr.order {
+		// What a column must be in is narrowed for each row around it, so its own columns are not all that tie the two
+		t.more = t.more || s.within && slices.ContainsFunc([]*relation{t.a, t.b}, func(rel *relation) bool { return s.outer != nil && slices.Contains(s.outer.relations, rel) })
 		sr.say(t)
 	}
-	if !apart {
-		for _, c := range sr.held {
-			if !sr.gone[c.at] {
-				r.conditions[c.text] = c.Condition
-			}
+	for _, c := range sr.held {
+		switch {
+		case c.period:
+			r.days[c.day.text] = c.day
+		case !apart && !sr.gone[c.at] && !sr.contradicted(c):
+			r.conditions[c.text] = c.Condition
 		}
-	}
-	for k, d := range sr.days {
-		r.days[k] = d
 	}
 	for _, d := range sr.grouped() {
 		r.days[d.text] = d
@@ -107,6 +108,13 @@ func (r *reader) readSelection(s *selection, apart bool, name string) {
 	for _, e := range s.expressions()[len(s.items)-stars(s):] {
 		r.readInside(e, apart)
 	}
+}
+
+// contradicted reports whether a statement that reads a table twice wants something else of the same column in the other role.
+func (r *selectionReader) contradicted(c told) bool {
+	return slices.ContainsFunc(r.held, func(o told) bool {
+		return !o.period && o.at != c.at && o.Table == c.Table && o.Column == c.Column && o.text != c.text
+	})
 }
 
 func stars(s *selection) int {
@@ -147,8 +155,12 @@ func (r *reader) readInside(e *expr, apart bool) {
 }
 
 // look goes through all that the rows of a SELECT must meet.
-func (r *reader) look(s *selection, apart bool) *selectionReader {
-	sr := &selectionReader{reader: r, s: s, ties: map[[2]*relation]*tie{}, days: map[string]Day{}, gone: map[*relation]bool{}, apart: apart}
+func (r *reader) look(s *selection) *selectionReader {
+	if s.looked != nil {
+		return s.looked
+	}
+	sr := &selectionReader{reader: r, s: s, ties: map[[2]*relation]*tie{}, gone: map[*relation]bool{}}
+	s.looked = sr
 	for _, o := range s.ons {
 		sr.more = sr.more || o.natural
 		for _, name := range o.using {
@@ -171,6 +183,11 @@ func conjuncts(e *expr) []*expr {
 	if e == nil {
 		return nil
 	}
+	if e.kind == notExpr {
+		if turned := turned(e.args[0]); turned != nil {
+			return conjuncts(turned)
+		}
+	}
 	if e.kind != andExpr {
 		return []*expr{e}
 	}
@@ -179,6 +196,29 @@ func conjuncts(e *expr) []*expr {
 		out = append(out, conjuncts(a)...)
 	}
 	return out
+}
+
+var opposite = map[string]string{"=": "<>", "<>": "=", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
+
+// turned is the opposite of a condition without a NOT around it, or nil. Both let a row through only when the condition can be answered, so they are the same.
+func turned(e *expr) *expr {
+	out := *e
+	switch {
+	case e.kind == notExpr:
+		return e.args[0]
+	case e.kind == orExpr:
+		out.kind, out.args = andExpr, nil
+		for _, a := range e.args {
+			out.args = append(out.args, &expr{kind: notExpr, args: []*expr{a}})
+		}
+	case e.kind == binaryExpr && opposite[e.text] != "":
+		out.text = opposite[e.text]
+	case e.kind == inExpr || e.kind == betweenExpr || e.kind == isExpr:
+		out.negated = !e.negated
+	default:
+		return nil
+	}
+	return &out
 }
 
 func (r *selectionReader) tie(a, b *relation) (t *tie, turned bool) {
@@ -333,9 +373,17 @@ func (r *selectionReader) mentioned(e *expr) []*relation {
 }
 
 // untold notes a condition that is not told, which may tie relations all the same.
-func (r *selectionReader) untold(e *expr) {
+func (r *selectionReader) untold(e *expr, o *on) {
 	r.more = true
 	rels := r.mentioned(e)
+	if o != nil && o.outer && len(rels) > 1 {
+		// It decides which row of the joined side is taken, whichever tables it speaks of
+		for _, rel := range o.right {
+			if !slices.Contains(rels, rel) {
+				rels = append(rels, rel)
+			}
+		}
+	}
 	for i, a := range rels {
 		for _, b := range rels[i+1:] {
 			t, _ := r.tie(a, b)
@@ -348,7 +396,9 @@ func (r *selectionReader) untold(e *expr) {
 func (r *selectionReader) meet(e *expr, o *on) {
 	r.step()
 	switch {
-	case constant(e) && e.kind != paramExpr && !hasParam(e):
+	case constant(e):
+		// WHERE 1 = 1 is written to add to, and any other may leave no row
+		r.more = r.more || !always(e)
 		return
 	case e.kind == binaryExpr && (e.text == "=" || e.text == "<=>"):
 		if e.args[0].kind == tupleExpr && e.args[1].kind == tupleExpr && len(e.args[0].args) == len(e.args[1].args) {
@@ -359,7 +409,7 @@ func (r *selectionReader) meet(e *expr, o *on) {
 		}
 		a, turned := r.side(e.args[0])
 		b, also := r.side(e.args[1])
-		if a.column != nil && b.column != nil && a.at != b.at {
+		if a.column != nil && b.column != nil && a.at != b.at && (o == nil || !o.outer || slices.Contains(o.right, a.at) != slices.Contains(o.right, b.at)) {
 			r.pair(a, b, turned || also)
 			return
 		}
@@ -371,13 +421,13 @@ func (r *selectionReader) meet(e *expr, o *on) {
 		r.more = true
 		return
 	}
-	if r.day(e) {
+	if r.day(e, o) {
 		return
 	}
 	if c, h, ok := r.condition(e); ok && !h.above && r.keeps(c, h, o) {
 		return
 	}
-	r.untold(e)
+	r.untold(e, o)
 }
 
 // among reads a column that must be, or must not be, in what a query gives.
@@ -390,6 +440,7 @@ func (r *selectionReader) among(e *expr) {
 		return
 	}
 	inside := &relation{query: e.query}
+	e.query.arms[0].within = true
 	arm := &selectionReader{reader: r.reader, s: e.query.arms[0]}
 	whole := true
 	for i, it := range e.query.arms[0].items {
@@ -407,6 +458,9 @@ func (r *selectionReader) among(e *expr) {
 	}
 	if t := r.ties[[2]*relation{r.first(left), inside}]; t != nil {
 		t.more = t.more || !whole
+		for _, of := range r.look(e.query.arms[0]).order {
+			t.more = t.more || of.a == r.first(left) || of.b == r.first(left)
+		}
 	}
 }
 
@@ -421,10 +475,9 @@ func (r *selectionReader) first(es []*expr) *relation {
 
 // keeps notes a condition and reports whether that tells all the condition does to the rows.
 func (r *selectionReader) keeps(c Condition, h hit, o *on) bool {
-	if o != nil && o.outer {
-		// The other side of an outer join keeps its rows whatever the condition says
-		if slices.Contains(o.optional, h.at) && !o.both {
-			r.held = append(r.held, told{c, h.at, true})
+	if o != nil && (o.outer || h.at.nullable) {
+		if r.binds(h, o) {
+			r.held = append(r.held, told{Condition: c, at: h.at, inJoin: true})
 		}
 		return false
 	}
@@ -442,8 +495,21 @@ func (r *selectionReader) keeps(c Condition, h hit, o *on) bool {
 			return false
 		}
 	}
-	r.held = append(r.held, told{c, h.at, false})
+	r.held = append(r.held, told{Condition: c, at: h.at})
 	return true
+}
+
+// binds reports whether a condition in ON holds for all rows read of its table: an outer join keeps those of the other side whatever the condition says.
+func (r *selectionReader) binds(h hit, o *on) bool {
+	return !o.outer || slices.Contains(o.optional, h.at) && !o.both
+}
+
+// always reports whether a condition is TRUE or compares a value with itself.
+func always(e *expr) bool {
+	if e.kind == binaryExpr && e.text == "=" {
+		return isLiteral(e.args[0]) && e.args[0].kind == e.args[1].kind && e.args[0].text == e.args[1].text && e.args[0].text != "NULL"
+	}
+	return e.kind == wordExpr && e.text == "TRUE"
 }
 
 // removal reports whether a column by its name says that a row was taken away, so that no value in it means the row is there.
@@ -452,15 +518,17 @@ func removal(column string) bool {
 	return strings.Contains(column, "deleted") || strings.Contains(column, "removed") || strings.Contains(column, "archived")
 }
 
-// constant reports whether an expression reads no column and no query.
+// constant reports whether an expression reads no column and no table.
 func constant(e *expr) bool {
 	yes := true
-	e.each(func(e *expr) { yes = yes && e.kind != columnExpr && e.kind != starExpr && e.query == nil })
-	return yes
-}
-
-func hasParam(e *expr) bool {
-	yes := false
-	e.each(func(e *expr) { yes = yes || e.kind == paramExpr })
+	e.each(func(e *expr) {
+		yes = yes && e.kind != columnExpr && e.kind != starExpr
+		if e.query == nil || !yes {
+			return
+		}
+		// Looker writes a day as (SELECT CURRENT_DATE)
+		s := e.query.arms[0]
+		yes = len(e.query.ctes) == 0 && len(e.query.arms) == 1 && len(s.relations) == 0 && s.where == nil && !slices.ContainsFunc(s.items, func(it item) bool { return it.star || !constant(it.e) })
+	})
 	return yes
 }

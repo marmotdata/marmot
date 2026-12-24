@@ -91,6 +91,9 @@ func lex(s string, d Dialect) []token {
 	return l.out
 }
 
+// partly is the text of a name of which some is written and some filled in later, as in orders_{{ year }}.
+const partly = "\x00"
+
 func (l *lexer) add(k kind, text string, end int) {
 	t := token{kind: k, text: text, start: l.i, end: end, line: l.line}
 	if k == wordToken || k == opToken {
@@ -102,7 +105,7 @@ func (l *lexer) add(k kind, text string, end int) {
 	if n := len(l.out); n > 0 && l.out[n-1].end == t.start && t.kind != badToken && !strings.ContainsRune("'\"`", rune(l.s[t.start])) {
 		prev := &l.out[n-1]
 		if prev.kind == paramToken && (t.kind == wordToken || t.kind == numberToken || t.kind == paramToken) || t.kind == paramToken && prev.kind == wordToken {
-			prev.kind, prev.end = paramToken, t.end
+			prev.kind, prev.end, prev.text = paramToken, t.end, partly
 			return
 		}
 	}
@@ -344,7 +347,7 @@ func (l *lexer) symbol(c byte) {
 		l.add(paramToken, "", l.wordEnd(l.i+2))
 	case c == '?' && !l.afterValue():
 		l.add(paramToken, "", l.i+1)
-	case c == ':' && following(1) != ':' && following(1) != '=' && !(l.d == Snowflake && l.afterValue()):
+	case c == ':' && following(1) != ':' && following(1) != '=' && (l.d != Snowflake || !l.afterValue()):
 		switch n := following(1); {
 		case letter(n) || n >= '0' && n <= '9':
 			l.add(paramToken, "", l.wordEnd(l.i+1))
@@ -464,17 +467,32 @@ func queryStart(toks []token) int {
 
 func fingerprint(toks []token) uint64 {
 	h := fnv.New64a()
+	is := func(i int, words ...string) bool {
+		return i >= 0 && i < len(toks) && slices.ContainsFunc(words, func(w string) bool { return toks[i].is(w) })
+	}
+	isValue := func(i int) bool {
+		if i < 0 || i >= len(toks) {
+			return false
+		}
+		k := toks[i].kind
+		return k == stringToken || k == numberToken || k == paramToken || is(i, "null", "true", "false") && !is(i-1, "is", "not")
+	}
 	value := false
 	for i, t := range toks {
-		switch {
-		case t.kind == stringToken || t.kind == numberToken || t.kind == paramToken:
+		// A sign or the word DATE before a value is part of it
+		sign := is(i, "-", "+") && (i == 0 || toks[i-1].kind == opToken && !is(i-1, ")", "]") || toks[i-1].kind == wordToken && reserved[toks[i-1].low])
+		if (sign || t.kind == wordToken && typeWords[t.low]) && isValue(i+1) {
+			continue
+		}
+		if isValue(i) {
 			// A longer list of values is the same statement
 			if !value {
 				h.Write([]byte("?\x00"))
 			}
 			value = true
 			continue
-		case value && t.is(",") && i+1 < len(toks) && (toks[i+1].kind == stringToken || toks[i+1].kind == numberToken || toks[i+1].kind == paramToken):
+		}
+		if value && t.is(",") && (isValue(i+1) || is(i+1, "-", "+") || i+1 < len(toks) && typeWords[toks[i+1].low] && isValue(i+2)) {
 			continue
 		}
 		value = false

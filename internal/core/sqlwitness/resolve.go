@@ -40,6 +40,7 @@ type reader struct {
 	catalogue *Catalogue
 	dialect   Dialect
 	steps     int
+	script    *script
 
 	joins      map[string]Join
 	conditions map[string]Condition
@@ -89,8 +90,10 @@ func (r *reader) bind(q *query, names *scope, outer *selection) {
 						continue
 					}
 				}
-				if rel.table = r.catalogue.find(rel.path); rel.table != nil {
+				if rel.table = r.catalogue.find(rel.path); rel.table != nil && (rel.template || r.script.means(rel.path, rel.table)) {
 					r.tables[rel.table.ID] = true
+				} else {
+					rel.table = nil
 				}
 			}
 		}
@@ -287,6 +290,8 @@ func (r *reader) selected(s *selection, name string) hit {
 				unsure = true
 			}
 		case slices.Contains(it.out, name):
+		case !it.known:
+			unsure = true
 		default:
 			var from []*relation
 			for _, rel := range s.relations {
@@ -294,7 +299,7 @@ func (r *reader) selected(s *selection, name string) hit {
 					from = append(from, rel)
 				}
 			}
-			if len(from) == 0 || !it.known {
+			if len(from) == 0 {
 				unsure = true
 			}
 			var starred []hit

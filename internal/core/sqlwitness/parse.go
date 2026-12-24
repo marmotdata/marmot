@@ -32,6 +32,10 @@ var (
 	unitFunctions = wordSet(`dateadd datediff datepart datename datetrunc date_trunc date_part date_add date_sub date_diff timestampadd timestampdiff timestamp_trunc timestamp_diff timestamp_add timestamp_sub
 		datetime_trunc datetime_diff datetime_add datetime_sub extract last_day trunc time_slice datediff_big eomonth next_day add_months`)
 	typeWords = wordSet(`date timestamp timestamptz datetime time numeric decimal bignumeric json jsonb bytea uuid`)
+	// knownTypes are the types an expression is told with. Any other could be a name with something in it.
+	knownTypes = wordSet(`date timestamp timestamptz datetime datetime2 time timetz interval numeric decimal bignumeric number int integer int2 int4 int8 int64 bigint smallint tinyint float float4 float8 float64 real double money
+		text string varchar nvarchar char nchar bpchar character boolean bool bit signed unsigned timestamp_ntz timestamp_ltz timestamp_tz`)
+	plainText = wordSet(`text string varchar nvarchar bpchar`)
 )
 
 type exprKind int
@@ -73,13 +77,15 @@ type expr struct {
 	// text is a function, an operator, a literal or a type.
 	text string
 	// path is a column's name with what stands before it. An empty part is one filled in later.
-	path     []string
-	args     []*expr
-	query    *query
-	negated  bool
-	distinct bool
-	filter   *expr
-	window   bool
+	path    []string
+	args    []*expr
+	query   *query
+	negated bool
+	// descending is set in the order of an ordered-set function.
+	descending bool
+	distinct   bool
+	filter     *expr
+	window     bool
 	// within is the order of an ordered-set function, such as percentile_cont.
 	within []*expr
 	// operand and otherwise are those of a CASE, whose args are its WHENs and THENs in turns.
@@ -126,6 +132,9 @@ type selection struct {
 	order             []*expr
 
 	outer *selection
+	// unwanted is set for what EXCEPT takes away, and within for a query that a column must be in.
+	unwanted, within bool
+	looked           *selectionReader
 }
 
 // relation is a table or a query in FROM.
@@ -142,6 +151,8 @@ type relation struct {
 	table *table
 	// nullable is set on a side of an outer join that may have no row.
 	nullable bool
+	// part is set when only some of the table's rows are read, such as a sample.
+	part bool
 }
 
 type on struct {
@@ -266,7 +277,9 @@ func (p *parser) query() *query {
 			}
 		}
 	}
+	unwanted := false
 	for {
+		from := len(q.arms)
 		if p.take("(") {
 			inner := p.query()
 			p.need(")")
@@ -282,9 +295,14 @@ func (p *parser) query() *query {
 		} else {
 			q.arms = append(q.arms, p.selection())
 		}
-		if p.takeOne("union", "intersect", "except", "minus") == "" {
+		for _, s := range q.arms[from:] {
+			s.unwanted = s.unwanted || unwanted
+		}
+		op := p.takeOne("union", "intersect", "except", "minus")
+		if op == "" {
 			break
 		}
+		unwanted = op == "except" || op == "minus"
 		if !p.take("all") {
 			p.take("distinct")
 		}
@@ -365,8 +383,9 @@ func (p *parser) brackets() {
 func (p *parser) orderList() []*expr {
 	var out []*expr
 	for {
-		out = append(out, p.expression())
-		p.takeOne("asc", "desc")
+		e := p.expression()
+		e.descending = p.takeOne("asc", "desc") == "desc"
+		out = append(out, e)
 		if p.take("nulls") && p.takeOne("first", "last") == "" {
 			p.fail()
 		}
@@ -488,10 +507,10 @@ func (p *parser) item() item {
 	if of, ok := p.star(); ok {
 		it := item{star: true, of: of, known: true}
 		for {
-			switch word := p.takeOne("except", "exclude", "replace", "rename"); {
-			case word == "":
+			switch p.takeOne("except", "exclude", "replace", "rename") {
+			case "":
 				return it
-			case word == "except" || word == "exclude":
+			case "except", "exclude":
 				if p.see("(") {
 					for _, n := range p.names() {
 						it.out = append(it.out, strings.ToLower(n))
@@ -556,7 +575,8 @@ func (p *parser) path() []string {
 	for {
 		switch t := p.at(); {
 		case t.kind == paramToken:
-			out = append(out, "")
+			// An empty part may be any name, and one that is partly known is none the catalogue has
+			out = append(out, t.text)
 			p.i++
 		case t.kind == quotedToken && p.dialect == BigQuery:
 			out = append(out, strings.Split(p.name(), ".")...)
@@ -600,7 +620,7 @@ func (p *parser) joined(s *selection) []*relation {
 		if side == "left" || side == "right" || side == "full" {
 			p.take("outer")
 		}
-		half := (side == "left" || side == "right" || side == "") && p.takeOne("semi", "anti") != ""
+		half := (side == "left" || side == "right" || side == "") && p.take("semi")
 		apply := (side == "cross" || side == "outer") && p.take("apply")
 		if !apply && !p.take("join") && (side != "" || !p.take("straight_join")) {
 			if p.i != start {
@@ -648,11 +668,32 @@ func (p *parser) joined(s *selection) []*relation {
 	}
 }
 
+// queryInBrackets reports whether ((SELECT … starts a query, as before UNION, and not a table joined to others.
+func (p *parser) queryInBrackets() bool {
+	if !p.peek(1).is("(") {
+		return false
+	}
+	depth := 0
+	for n := 1; ; n++ {
+		switch t := p.peek(n); {
+		case t.kind == endToken:
+			return false
+		case t.is("("):
+			depth++
+		case t.is(")"):
+			if depth--; depth == 0 {
+				next := p.peek(n + 1)
+				return slices.ContainsFunc([]string{"union", "intersect", "except", "minus", "order", "limit", ")"}, next.is)
+			}
+		}
+	}
+}
+
 func (p *parser) relation(s *selection) []*relation {
 	defer p.deeper()()
 	r := &relation{lateral: p.take("lateral")}
 	switch t := p.at(); {
-	case t.is("(") && !p.peek(1).is("select") && !p.peek(1).is("with") && !p.peek(1).is("(") && !p.peek(1).is("values"):
+	case t.is("(") && !p.peek(1).is("select") && !p.peek(1).is("with") && !p.peek(1).is("values") && !p.queryInBrackets():
 		p.i++
 		inner := p.joined(s)
 		p.need(")")
@@ -690,6 +731,11 @@ func (p *parser) relation(s *selection) []*relation {
 				p.need("ordinality")
 			}
 		}
+	}
+	if p.dialect == MySQL && p.see("partition", "(") {
+		p.i++
+		p.brackets()
+		r.part = true
 	}
 	if len(s.relations) >= maxRelations {
 		p.fail()
@@ -729,6 +775,7 @@ func (p *parser) relation(s *selection) []*relation {
 		p.brackets()
 	}
 	if p.takeOne("tablesample", "sample") != "" {
+		r.part = true
 		if p.at().kind == wordToken {
 			p.i++
 		}
@@ -753,11 +800,12 @@ func (p *parser) expression() *expr {
 
 func (p *parser) and() *expr {
 	out := p.not()
-	if !p.see("and") {
+	also := func() bool { return p.take("and") || p.dialect == MySQL && p.take("&&") }
+	if !p.see("and") && (p.dialect != MySQL || !p.see("&&")) {
 		return out
 	}
 	out = &expr{kind: andExpr, args: []*expr{out}}
-	for p.take("and") {
+	for also() {
 		out.args = append(out.args, p.not())
 	}
 	return out
@@ -798,7 +846,13 @@ func (p *parser) comparison() *expr {
 			p.need("in")
 			if p.dialect == BigQuery && p.take("unnest") {
 				p.need("(")
-				e.args = append(e.args, &expr{kind: otherExpr, args: p.list()})
+				of := p.list()
+				if len(of) == 1 && of[0].kind == otherExpr && of[0].text == "array" {
+					of = of[0].args
+				} else {
+					of = []*expr{{kind: otherExpr, args: of}}
+				}
+				e.args = append(e.args, of...)
 				p.need(")")
 			} else if p.at().kind == paramToken {
 				p.i++
@@ -851,8 +905,29 @@ func (p *parser) comparison() *expr {
 			// a = b = c means something else in each dialect
 			p.fail()
 		}
-		left = &expr{kind: binaryExpr, text: op, args: []*expr{left, p.other()}}
+		right := p.other()
+		// a = ANY (ARRAY[1, 2]) is a list, and PostgreSQL writes one so in its views
+		if list := listed(right, map[string]string{"=": "any", "<>": "all"}[op]); list != nil {
+			left = &expr{kind: inExpr, negated: op == "<>", args: append([]*expr{left}, list...)}
+			continue
+		}
+		left = &expr{kind: binaryExpr, text: op, args: []*expr{left, right}}
 	}
+}
+
+// listed is what an array under a function holds, or nil.
+func listed(e *expr, function string) []*expr {
+	if e.kind != callExpr || function == "" || e.text != function || len(e.args) != 1 {
+		return nil
+	}
+	of := e.args[0]
+	for of.kind == castExpr {
+		of = of.args[0]
+	}
+	if of.kind != otherExpr || of.text != "array" {
+		return nil
+	}
+	return of.args
 }
 
 var compares = map[string]bool{"=": true, "<>": true, "<": true, "<=": true, ">": true, ">=": true, "<=>": true, "is distinct from": true}
@@ -861,11 +936,14 @@ var compares = map[string]bool{"=": true, "<>": true, "<": true, "<=": true, ">"
 func (p *parser) other() *expr {
 	left := p.sum()
 	for {
-		op := p.takeOne("||", "->", "->>", "#>", "#>>", "@>", "<@", "~", "~*", "!~", "!~*", "~~", "!~~", "~~*", "!~~*", "&&", "&", "|", "^", "<<", ">>", "@@", "?|", "?&")
+		op := p.takeOne("||", "->", "->>", "#>", "#>>", "@>", "<@", "~", "~*", "!~", "!~*", "~~", "!~~", "~~*", "!~~*", "&", "|", "^", "<<", ">>", "@@", "?|", "?&")
+		if op == "" && p.dialect != MySQL {
+			op = p.takeOne("&&")
+		}
 		if op == "" {
 			return left
 		}
-		if p.dialect == MySQL && (op == "||" || op == "&&") {
+		if p.dialect == MySQL && op == "||" {
 			p.fail()
 		}
 		left = &expr{kind: binaryExpr, text: op, args: []*expr{left, p.sum()}}
@@ -976,10 +1054,21 @@ func (p *parser) typeName() string {
 		}
 	}
 	if p.see("(") {
+		from := p.i + 1
 		p.brackets()
+		var size []string
+		for _, t := range p.toks[from : p.i-1] {
+			size = append(size, t.text)
+		}
+		out += "(" + strings.Join(size, "") + ")"
 	}
-	if p.take("with", "time", "zone") || p.take("without", "time", "zone") || p.take("with", "local", "time", "zone") {
+	switch {
+	case p.take("with", "time", "zone"):
 		out += " with time zone"
+	case p.take("without", "time", "zone"):
+		out += " without time zone"
+	case p.take("with", "local", "time", "zone"):
+		out += " with local time zone"
 	}
 	for p.see("[", "]") {
 		p.i += 2
@@ -1038,7 +1127,7 @@ func (p *parser) primary() *expr {
 }
 
 func (p *parser) array() *expr {
-	e := &expr{kind: otherExpr}
+	e := &expr{kind: otherExpr, text: "array"}
 	if !p.see("]") {
 		e.args = p.list()
 	}
@@ -1098,7 +1187,7 @@ func (p *parser) word(t token) *expr {
 			return e
 		}
 	case "interval":
-		if next := p.peek(1); !next.is(",") && !next.is(")") && !next.is(".") && next.kind != endToken && !(next.kind == opToken && !next.is("(") && !next.is("-")) {
+		if next := p.peek(1); !next.is(",") && !next.is(")") && !next.is(".") && next.kind != endToken && (next.kind != opToken || next.is("(") || next.is("-")) {
 			p.i++
 			return p.interval()
 		}

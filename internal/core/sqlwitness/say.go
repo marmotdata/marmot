@@ -10,12 +10,13 @@ import (
 
 // plainValue is text that reads as a label, and longNumber digits enough for a phone or an account, as tablefacts has them.
 var (
-	plainValue = regexp.MustCompile(`^[\pL\pN][\pL\pN\pM _./&+:#%()-]*$`)
-	longNumber = regexp.MustCompile(`[0-9]{7}`)
-	plainName  = regexp.MustCompile(`^[\pL_][\pL\pN\pM_ %()-]*$`)
-	plainSpan  = regexp.MustCompile(`^\d{1,4}(?: [a-z]+)*$`)
-	isSwitch   = regexp.MustCompile(`(?i)^(?:is|has)_|^(?:is|has)[A-Z]`)
-	yesNoType  = regexp.MustCompile(`(?i)^(?:bool|boolean|bit|bit\(1\)|tinyint\(1\))$`)
+	plainValue  = regexp.MustCompile(`^[\pL\pN][\pL\pN\pM _./&+:#%()-]*$`)
+	longNumber  = regexp.MustCompile(`(?:[0-9][^0-9]*){7}`)
+	plainNumber = regexp.MustCompile(`^-?\d{1,6}(?:\.\d{0,6})?$`)
+	plainName   = regexp.MustCompile(`^[\pL_][\pL\pN\pM_ %().:/$&+#-]*$`)
+	plainSpan   = regexp.MustCompile(`^\d{1,4}(?: [a-z]+)*$`)
+	isSwitch    = regexp.MustCompile(`(?i)^(?:is|has)_|^(?:is|has)[A-Z]`)
+	yesNoType   = regexp.MustCompile(`(?i)^(?:bool|boolean|bit|bit\(1\)|tinyint\(1\))$`)
 )
 
 const (
@@ -32,16 +33,19 @@ func (c *Column) kept(e *expr) (string, bool) {
 	}
 	switch e.kind {
 	case wordExpr:
-		return strings.ToLower(e.text), e.text != "NULL"
+		return strings.ToLower(e.text), e.text != "NULL" && (c.yesNo() || c.Type == "")
 	case numberExpr:
-		small := !longNumber.MatchString(e.text) && len(e.text) <= maxValue
-		return e.text, e.text == "0" || e.text == "1" && c.yesNo() || c.Values && small
+		return e.text, e.text == "0" || e.text == "1" && c.yesNo() || c.Values && plainNumber.MatchString(e.text)
 	case stringExpr:
 		if !c.Values || utf8.RuneCountInString(e.text) > maxValue || !plainValue.MatchString(e.text) || longNumber.MatchString(e.text) {
 			return "", false
 		}
 		return "'" + e.text + "'", true
 	case castExpr:
+		// A cast to a size may cut the value short
+		if strings.Contains(e.text, "(") {
+			return "", false
+		}
 		return c.kept(e.args[0])
 	default:
 		return "", false
@@ -95,7 +99,8 @@ func (r *selectionReader) condition(e *expr) (Condition, hit, bool) {
 	default:
 		return Condition{}, hit{}, false
 	}
-	for on.kind == castExpr && on.text != "time zone" && len(values) > 0 {
+	// Text of any length is what it was, and any other type may change the value
+	if on.kind == castExpr && plainText[on.text] && !slices.ContainsFunc(values, func(v *expr) bool { return v.kind != stringExpr }) {
 		on = on.args[0]
 	}
 	if on.kind != columnExpr {
@@ -179,16 +184,13 @@ func (r *selectionReader) dated(e *expr) (h hit, changed, ok bool) {
 	return hit{}, false, false
 }
 
-func (r *selectionReader) note(h hit) {
+func (h hit) day() Day {
 	t := h.base.table
-	d := Day{Table: t.ID, Column: h.column.Name, text: t.said + "." + h.column.Name}
-	if !h.above && !r.apart {
-		r.days[d.text] = d
-	}
+	return Day{Table: t.ID, Column: h.column.Name, text: t.said + "." + h.column.Name}
 }
 
 // day reads a condition that keeps a column of days to some period.
-func (r *selectionReader) day(e *expr) bool {
+func (r *selectionReader) day(e *expr, o *on) bool {
 	var on *expr
 	var against []*expr
 	switch {
@@ -212,7 +214,12 @@ func (r *selectionReader) day(e *expr) bool {
 	if !ok || slices.ContainsFunc(against, func(a *expr) bool { return !constant(a) }) || h.above {
 		return false
 	}
-	r.note(h)
+	inJoin := o != nil && (o.outer || h.at.nullable)
+	if inJoin && !r.binds(h, o) {
+		return false
+	}
+	r.held = append(r.held, told{at: h.at, period: true, day: h.day(), inJoin: inJoin})
+	r.more = r.more || inJoin
 	return true
 }
 
@@ -226,9 +233,6 @@ func looksDated(e *expr) bool {
 
 // grouped are the columns of days that a SELECT puts its rows together by.
 func (r *selectionReader) grouped() []Day {
-	if r.apart {
-		return nil
-	}
 	by := r.s.group
 	if r.s.groupAll {
 		for _, it := range r.s.items {
@@ -261,8 +265,7 @@ func (r *selectionReader) grouped() []Day {
 		}
 		h, changed, ok := r.dated(e)
 		if ok && !h.above && (changed || strings.EqualFold(h.column.Type, "date")) {
-			t := h.base.table
-			out = append(out, Day{Table: t.ID, Column: h.column.Name, text: t.said + "." + h.column.Name})
+			out = append(out, h.day())
 		}
 	}
 	return out
@@ -278,19 +281,16 @@ func (r *selectionReader) figure(e *expr, name string) (Figure, bool) {
 		counts = counts || figures[e.text]
 		others = others || gathered[e.text]
 		if e.text == "count" || e.text == "count_big" {
-			rows = rows || len(e.args) == 0 || len(e.args) == 1 && constantOrStar(e.args[0])
+			rows = rows || len(e.args) == 0 || len(e.args) == 1 && constant(e.args[0]) || e.args[0].kind == starExpr
 		}
 	})
 	if !counts || others || windowed(e) || name == "" || utf8.RuneCountInString(name) > maxName || !plainName.MatchString(name) || longNumber.MatchString(name) {
 		return Figure{}, false
 	}
 	f := Figure{Name: name}
-	if r.rows == nil {
-		b := r.basis()
-		r.rows = &b
-	}
-	basis := *r.rows
-	if rows && (basis.cut || basis.strange || len(basis.tables) == 0) {
+	basis := r.basis()
+	// Of a table read twice the two roles would go by one name
+	if basis.twice || rows && (basis.cut || basis.strange || len(basis.tables) == 0) {
 		return f, false
 	}
 	w := &writer{r: r}
@@ -301,9 +301,7 @@ func (r *selectionReader) figure(e *expr, name string) (Figure, bool) {
 	f.Expression = w.b.String()
 	f.Tables = basis.tables
 	f.More = basis.more || basis.cut || basis.strange
-	said := slices.Clone(basis.said)
-	slices.Sort(said)
-	f.text = name + " = " + f.Expression + " over " + strings.Join(slices.Compact(said), ", ")
+	f.text = name + " = " + f.Expression + " over " + strings.Join(basis.said, ", ")
 	var where, periods []string
 	for _, k := range sortedKeys(basis.where) {
 		f.Where = append(f.Where, basis.where[k])
@@ -325,8 +323,6 @@ func (r *selectionReader) figure(e *expr, name string) (Figure, bool) {
 	return f, true
 }
 
-func constantOrStar(e *expr) bool { return e.kind == starExpr || constant(e) }
-
 // basis is the rows a figure is made of.
 type basis struct {
 	tables, said []string
@@ -334,27 +330,43 @@ type basis struct {
 	days         map[string]Day
 	// more is set for a condition that is not told, cut for a query in FROM that gives other rows than its tables have and strange for a relation the catalogue does not know.
 	more, cut, strange bool
+	// twice is set when a table is read in two roles.
+	twice bool
 }
 
 func (r *selectionReader) basis() basis {
+	if r.rows == nil {
+		// What a query that reads itself finds of itself
+		r.rows = &basis{cut: true}
+		b := r.gather()
+		r.rows = &b
+	}
+	return *r.rows
+}
+
+func (r *selectionReader) gather() basis {
 	b := basis{where: map[string]Condition{}, days: map[string]Day{}, more: r.more}
 	for _, c := range r.held {
 		// One of an outer join is in more already, and leaves the rows
-		if !r.gone[c.at] && !c.inJoin {
+		switch {
+		case r.gone[c.at] || c.inJoin:
+			b.more = true
+		case c.period:
+			b.days[c.day.text] = c.day
+		default:
 			b.where[c.text] = c.Condition
 		}
-	}
-	for k, d := range r.days {
-		b.days[k] = d
 	}
 	for _, rel := range r.s.relations {
 		r.step()
 		switch {
 		case rel.table != nil:
+			b.more = b.more || rel.part
 			b.tables, b.said = append(b.tables, rel.table.ID), append(b.said, rel.table.said)
-		case rel.query != nil && len(rel.query.arms) == 1 && !rel.query.limited && rel.query.arms[0].plain() && !r.busyWith(rel.query):
-			inner := r.look(rel.query.arms[0], false).basis()
+		case rel.query != nil && len(rel.query.arms) == 1 && !rel.query.limited && rel.query.arms[0].plain():
+			inner := r.look(rel.query.arms[0]).basis()
 			b.tables, b.said = append(b.tables, inner.tables...), append(b.said, inner.said...)
+			b.twice = b.twice || inner.twice
 			b.more, b.cut, b.strange = b.more || inner.more, b.cut || inner.cut, b.strange || inner.strange
 			if rel.nullable && len(inner.where)+len(inner.days) > 0 {
 				b.more = true
@@ -373,12 +385,12 @@ func (r *selectionReader) basis() basis {
 		}
 	}
 	slices.Sort(b.tables)
+	all := len(b.tables)
 	b.tables = slices.Compact(b.tables)
+	b.twice = b.twice || len(b.tables) < all
+	slices.Sort(b.said)
+	b.said = slices.Compact(b.said)
 	return b
-}
-
-func (r *selectionReader) busyWith(q *query) bool {
-	return slices.ContainsFunc(q.arms[0].relations, func(rel *relation) bool { return rel.query == q })
 }
 
 // writer writes an expression with the tables' own names. It fails on what cannot be said, on a value that may not be kept and past maxSaid.
@@ -390,6 +402,36 @@ type writer struct {
 	depth  int
 }
 
+// numbers says which numbers may stand in a place. One beside a column can be a value of it, whatever stands between them.
+type numbers int
+
+const (
+	noughtOnly numbers = iota
+	unitsOnly
+	// anyFactor lets through what something is multiplied or divided by, or rounded to.
+	anyFactor
+)
+
+// part writes one part of an expression, which may be a number.
+func (w *writer) part(e *expr, above int, which numbers) {
+	if e.kind != numberExpr {
+		w.expr(e, above)
+		return
+	}
+	ok := e.text == "0"
+	switch which {
+	case unitsOnly:
+		ok = ok || e.text == "1" || e.text == "-1"
+	case anyFactor:
+		ok = plainNumber.MatchString(e.text)
+	}
+	w.failed = w.failed || !ok
+	w.write(e.text)
+}
+
+// roundings are functions whose numbers say how a figure is worked out.
+var roundings = wordSet(`round trunc truncate power pow percentile_cont percentile_disc`)
+
 func (w *writer) write(s string) {
 	w.b.WriteString(s)
 	if w.b.Len() > maxSaid {
@@ -397,14 +439,7 @@ func (w *writer) write(s string) {
 	}
 }
 
-func (w *writer) list(es []*expr) {
-	for i, e := range es {
-		if i > 0 {
-			w.write(", ")
-		}
-		w.expr(e, 0)
-	}
-}
+var plainType = regexp.MustCompile(`^[a-z0-9_]+(?: varying| precision| unsigned| signed| integer)?(?:\(\d{1,4}(?:,\d{1,4})?\))?(?: with(?:out)? time zone| with local time zone)?$`)
 
 var functionName = regexp.MustCompile(`^[a-z_][a-z0-9_.]{0,40}$`)
 
@@ -454,8 +489,7 @@ func (w *writer) expr(e *expr, above int) {
 	case starExpr:
 		w.write("*")
 	case numberExpr:
-		w.failed = w.failed || longNumber.MatchString(e.text)
-		w.write(e.text)
+		w.part(e, above, unitsOnly)
 	case wordExpr:
 		w.write(e.text)
 	case unitExpr:
@@ -467,7 +501,9 @@ func (w *writer) expr(e *expr, above int) {
 		w.write("CAST(")
 		w.expr(e.args[0], 0)
 		w.write(" AS " + e.text + ")")
-		w.failed = w.failed || !plainName.MatchString(e.text)
+		base, _, _ := strings.Cut(e.text, "(")
+		base, _, _ = strings.Cut(base, " with")
+		w.failed = w.failed || !knownTypes[strings.TrimSuffix(strings.Fields(base + " x")[0], "[]")] || !plainType.MatchString(e.text)
 	case unaryExpr:
 		w.write(e.text)
 		w.expr(e.args[0], 8)
@@ -489,9 +525,13 @@ func (w *writer) expr(e *expr, above int) {
 		case compares[e.text]:
 			w.compared(e.args[0], strings.ToUpper(e.text), e.args[1:])
 		case strings.Contains("+-*/%", e.text):
-			w.expr(e.args[0], own)
+			which := unitsOnly
+			if own == 7 {
+				which = anyFactor
+			}
+			w.part(e.args[0], own, which)
 			w.write(" " + e.text + " ")
-			w.expr(e.args[1], own+1)
+			w.part(e.args[1], own+1, which)
 		default:
 			w.failed = true
 		}
@@ -551,19 +591,41 @@ func (w *writer) call(e *expr) {
 		w.write("DISTINCT ")
 	}
 	for i, a := range e.args {
-		if i > 0 {
+		switch {
+		case i > 0 && e.text == "extract":
+			w.write(" FROM ")
+		case i > 0:
 			w.write(", ")
+		}
+		if a.kind == starExpr && len(a.path) > 0 {
+			// It leaves out the rows an outer join left empty, which * does not say
+			w.failed = true
 		}
 		if a.kind == stringExpr && unitFunctions[e.text] && units[strings.ToLower(a.text)] {
 			w.write("'" + strings.ToLower(a.text) + "'")
 			continue
 		}
-		w.expr(a, 0)
+		which := noughtOnly
+		switch {
+		case roundings[e.text], constant(e) && unitFunctions[e.text]:
+			which = anyFactor
+		case constant(e), i > 0 && (e.text == "if" || e.text == "iff" || e.text == "iif"):
+			which = unitsOnly
+		}
+		w.part(a, 0, which)
 	}
 	w.write(")")
 	if len(e.within) > 0 {
 		w.write(" WITHIN GROUP (ORDER BY ")
-		w.list(e.within)
+		for i, by := range e.within {
+			if i > 0 {
+				w.write(", ")
+			}
+			w.expr(by, 0)
+			if by.descending {
+				w.write(" DESC")
+			}
+		}
 		w.write(")")
 	}
 	if e.filter != nil {

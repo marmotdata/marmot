@@ -30,7 +30,9 @@ const (
 	maxDepth      = 100
 	maxRelations  = 100
 	// maxSteps is how many look-ups one statement may cost, which ends one made to be slow.
-	maxSteps = 300_000
+	maxSteps = 50_000
+	// maxAllSteps is how many one text may cost.
+	maxAllSteps = 1_000_000
 	// maxSaid is the most bytes of a figure's expression. A longer one is left out.
 	maxSaid = 240
 	// maxValues is the most values one condition may list.
@@ -63,7 +65,7 @@ type Side struct {
 	Columns []string
 }
 
-// Join says that the columns of two tables, or of a table and itself, were put equal, pair by pair. The sides are in the order of their names and say nothing of which holds the key.
+// Join says that the columns of two tables, or of a table and itself, were put equal, pair by pair. One column of a table put equal to itself in another row is left out, since no key follows from it. The sides are in the order of their names and say nothing of which holds the key.
 type Join struct {
 	Left, Right Side
 	// Converted is set when a value was cast or changed before it was compared, so the columns do not hold the same as they are.
@@ -74,7 +76,7 @@ type Join struct {
 	text string
 }
 
-// Condition is one that all the rows read of a table had to meet.
+// Condition is one that all the rows read of a table had to meet, or all in one role where a statement reads the table in two, such as employees and their managers.
 type Condition struct {
 	Table, Column string
 	// Op is =, <>, <, <=, >, >=, IN, NOT IN, IS NULL, IS NOT NULL, IS TRUE, IS NOT TRUE, IS FALSE or IS NOT FALSE.
@@ -242,12 +244,14 @@ func (c *Catalogue) Read(text string, d Dialect, at Place) Reading {
 		return out
 	}
 	at.Line = max(at.Line, 1)
+	sc := &script{}
 	for i, s := range split(lex(withoutTemplates(text), d), d) {
 		if i == maxStatements {
 			out.Skipped++
 			break
 		}
-		said, what := c.read(s, d)
+		said, what := c.read(s, d, sc)
+		sc.after(s, what)
 		switch what {
 		case isOther:
 			out.Other++
@@ -270,16 +274,18 @@ const (
 	isOther
 )
 
-func (c *Catalogue) read(toks []token, d Dialect) (said Said, what outcome) {
+func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what outcome) {
 	start := queryStart(toks)
 	if start < 0 {
 		return said, isOther
 	}
 	last := toks[len(toks)-1]
-	if len(toks) > maxTokens || last.end-toks[0].start > maxStatement {
+	if sc.steps > maxAllSteps || len(toks) > maxTokens || last.end-toks[0].start > maxStatement {
 		return said, isSkipped
 	}
+	r := &reader{catalogue: c, dialect: d, script: sc, joins: map[string]Join{}, conditions: map[string]Condition{}, days: map[string]Day{}, figures: map[string]Figure{}, tables: map[string]bool{}}
 	defer func() {
+		sc.steps += r.steps
 		if r := recover(); r != nil {
 			if _, ours := r.(unreadable); !ours {
 				panic(r)
@@ -289,10 +295,9 @@ func (c *Catalogue) read(toks []token, d Dialect) (said Said, what outcome) {
 	}()
 	p := &parser{toks: toks, i: start, dialect: d}
 	q := p.query()
-	if p.at().kind != endToken {
+	if !p.ends(toks[0]) {
 		p.fail()
 	}
-	r := &reader{catalogue: c, dialect: d, joins: map[string]Join{}, conditions: map[string]Condition{}, days: map[string]Day{}, figures: map[string]Figure{}, tables: map[string]bool{}}
 	r.bind(q, nil, nil)
 	r.readQuery(q, false)
 	return Said{
@@ -303,6 +308,93 @@ func (c *Catalogue) read(toks []token, d Dialect) (said Said, what outcome) {
 		Days:       sortedValues(r.days),
 		Figures:    sortedValues(r.figures),
 	}, isRead
+}
+
+// ends reports whether the query is all that is left, but for what INSERT and CREATE have behind it.
+func (p *parser) ends(first token) bool {
+	switch {
+	case first.is("insert"):
+		return p.at().kind == endToken || p.see("on", "duplicate", "key") || p.see("on", "conflict") || p.see("returning")
+	case first.is("create"):
+		if !p.take("with", "no", "data") && !p.take("with", "data") {
+			p.take("with", "no", "schema", "binding")
+		}
+	}
+	return p.at().kind == endToken
+}
+
+// script is what the statements of a text did before the one that is read.
+type script struct {
+	steps int
+	// made are tables and views the text itself fills, which are not those of the catalogue.
+	made map[string]bool
+	// home are the databases or schemas it said to use.
+	home []string
+}
+
+func (s *script) means(path []string, t *table) bool {
+	if s.made[strings.ToLower(strings.Join(path, "."))] {
+		return false
+	}
+	return len(s.home) == 0 || len(path) == len(t.path) || slices.ContainsFunc(s.home, func(h string) bool { return slices.Contains(t.path, h) }) ||
+		slices.ContainsFunc(path[:len(path)-1], func(p string) bool { return slices.Contains(s.home, strings.ToLower(p)) })
+}
+
+func (s *script) after(toks []token, what outcome) {
+	is := func(i int, words ...string) bool {
+		return i < len(toks) && slices.ContainsFunc(words, toks[i].is)
+	}
+	switch {
+	case is(0, "use"), is(0, "set") && is(1, "search_path", "schema"):
+		s.home = nil
+		for _, t := range toks[1:] {
+			if t.kind == paramToken {
+				s.home = nil
+				return
+			}
+			if (t.name() || t.kind == stringToken) && !t.is("search_path") && !t.is("schema") && !t.is("database") && !t.is("catalog") && !t.is("to") && !t.is("role") && !t.is("warehouse") {
+				s.home = append(s.home, strings.ToLower(t.text))
+			}
+		}
+		if is(0, "use") && is(1, "role", "warehouse") {
+			s.home = nil
+		}
+	case is(0, "create"):
+		for i := 1; i < min(len(toks), 8); i++ {
+			if !is(i, "table", "view") {
+				continue
+			}
+			if what == isOther && !is(1, "temp", "temporary") {
+				return
+			}
+			for i++; is(i, "if", "not", "exists"); i++ {
+			}
+			s.make(toks[i:])
+			return
+		}
+	default:
+		for i := range toks {
+			if is(i, "into") && !is(0, "insert") {
+				s.make(toks[i+1:])
+				return
+			}
+		}
+	}
+}
+
+// make notes the table named at the start of some tokens.
+func (s *script) make(toks []token) {
+	var path []string
+	for i := 0; i < len(toks) && toks[i].name(); i += 2 {
+		path = append(path, strings.ToLower(toks[i].text))
+		if i+1 >= len(toks) || !toks[i+1].is(".") {
+			break
+		}
+	}
+	if s.made == nil {
+		s.made = map[string]bool{}
+	}
+	s.made[strings.Join(path, ".")] = true
 }
 
 func sortedKeys[V any](m map[string]V) []string {

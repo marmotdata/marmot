@@ -70,6 +70,18 @@ func TestTally(t *testing.T) {
 	all := tally.Agreed(Bar{})
 	assert.Len(t, all.Joins, 2)
 	assert.Equal(t, 4, all.Conditions[0].Of)
+
+	// A drop-down that asks for each status in turn says nothing of any
+	tally = NewTally()
+	for _, status := range []string{"paid", "open", "lost"} {
+		for i, writer := range []string{"ann", "bob", "eve"} {
+			add(writer, fmt.Sprintf("SELECT count(*) AS n%c FROM orders WHERE deleted_at IS NULL AND status = '%s'", 'a'+i, status), 0)
+		}
+	}
+	got = tally.Agreed(DefaultBar)
+	require.Len(t, got.Conditions, 1)
+	assert.Equal(t, "orders.deleted_at IS NULL", got.Conditions[0].Said.String())
+	assert.Empty(t, got.Figures)
 }
 
 // Each of these is made to cost time, memory or depth.
