@@ -44,7 +44,7 @@ case "$*" in
 "inspect "*" a-proxy") echo "restarting  7" ;;
 *" ps "*) [ -z "$FAKE_STATE" ] || echo an-id ;;
 *" config") p=${MARMOT_PORT:-$(sed -n 's/^MARMOT_PORT=//p' "$HOME/marmot/.env" 2>/dev/null | tail -n 1)}; printf '      MARMOT_DATABASE_HOST: %s\n      MARMOT_SERVER_PORT: "%s"\n' "${FAKE_DATABASE:-postgres}" "${p:-8080}"
-	[ -z "$(sed -n 's/^MARMOT_SEES_DOCKER=//p' "$HOME/marmot/.env" 2>/dev/null | tail -n 1)" ] || echo '      MARMOT_DOCKER_ENDPOINT: unix:///run/docker-proxy/docker.sock' ;;
+	[ -z "$MARMOT_SEES_DOCKER$(sed -n 's/^MARMOT_SEES_DOCKER=//p' "$HOME/marmot/.env" 2>/dev/null | tail -n 1)" ] || echo '      MARMOT_DOCKER_ENDPOINT: unix:///run/docker-proxy/docker.sock' ;;
 "ps -a --filter "*"{{.Names}}") echo "marmot-up-postgres-1"; echo "${FAKE_HALF}marmot-up-init-1" ;;
 "ps -a --filter "*) echo "$FAKE_THERE" ;;
 "volume inspect "*) [ -n "$FAKE_VOLUME" ] ;;

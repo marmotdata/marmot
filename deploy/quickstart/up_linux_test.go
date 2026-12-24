@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,6 +50,8 @@ func (r *run) typingEarly(t *testing.T, early, typed string) (string, error) {
 			n, err := person.Read(b)
 			out = append(out, b[:n]...)
 			if asked < len(answers) && strings.Count(string(out), question) > asked {
+				// Nobody answers faster, and what comes earlier is thrown away.
+				time.Sleep(300 * time.Millisecond)
 				_, _ = person.WriteString(answers[asked])
 				asked++
 			}
@@ -102,15 +105,17 @@ func TestUpForgetsWhatWasTypedBeforeTheQuestion(t *testing.T) {
 		assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n", "%q", early)
 	}
 
-	// Where it cannot be thrown away, the first Enter does not count and the second does.
+	// Where it cannot be thrown away, the first yes does not count and the second does.
+	for _, early := range []string{"\n", "y\n"} {
+		r := newRun(t, "FAKE_GROUP=998")
+		r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
+		out, err := r.typingEarly(t, early, "n\n")
+		require.NoError(t, err, out)
+		assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n")
+	}
 	r := newRun(t, "FAKE_GROUP=998")
 	r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
-	out, err := r.typingEarly(t, "\n", "n\n")
-	require.NoError(t, err, out)
-	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n")
-	r = newRun(t, "FAKE_GROUP=998")
-	r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
-	out, err = r.typing(t, "\n\n")
+	out, err := r.typing(t, "\n\n")
 	require.NoError(t, err, out)
 	assert.Equal(t, 2, strings.Count(out, question))
 	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=1\n")
@@ -164,7 +169,7 @@ func TestUpTakesTheFilterAwayWithoutAYes(t *testing.T) {
 		r := newRun(t, "FAKE_GROUP=998")
 		_, err := r.play(t)
 		require.NoError(t, err)
-		r.env = append(r.env, "FAKE_STATE=running healthy 0", "FAKE_PROXY=a-proxy")
+		r.env = append(r.env, "FAKE_STATE=running healthy 0", "FAKE_PROXY=a-proxy", "MARMOT_SEES_DOCKER=1")
 		out, err := play(r)
 		require.NoError(t, err, out)
 		assert.Regexp(t, `(?s) rm -sf init marmot\n[^\n]* rm -sf docker-proxy\n[^\n]* up -d --wait\n`, r.asked(t), name)

@@ -88,7 +88,7 @@ If you said yes when Marmot asked whether it may see what runs in Docker, take i
 echo MARMOT_SEES_DOCKER= >> .env && docker compose up -d
 ```
 
-This removes the filter and switches the pipeline off. If you set up the filter by hand, take it out of `docker-compose.override.yaml`, run `docker compose up -d --remove-orphans` and delete the pipeline. What Marmot cataloged stays until you delete it.
+This removes the filter and switches the pipeline off. If you set up the filter yourself, take it out of `docker-compose.override.yaml`, run `docker compose up -d --remove-orphans` and delete the pipeline. What Marmot cataloged stays until you delete it.
 
 ## Rootless Docker
 

@@ -167,16 +167,16 @@ ask_docker() {
     [ -w "$dir/.env" ] || { [ ! -e "$dir/.env" ] && [ -w "$dir" ]; } || return 0
     choice=Y/n
     [ "$enter" = Y ] || choice=y/N
-    # Where an early Enter cannot be thrown away, the first one does not count.
-    doubt=''
-    forget_keys || doubt=yes
+    first=yes
     while [ -z "$sees" ]; do
         printf 'Let Marmot see what runs in Docker here? It keeps names, images, ports and folder paths, never passwords or the values of variables. [%s] ' "$choice"
-        read -r answer </dev/tty || { say '' && return 0; }
-        if [ -z "$answer$doubt" ]; then answer=$enter; fi
+        # After the question, so that a key held down does not slip in between. Where it cannot be done, a yes has to be given twice.
         doubt=''
-        case "$answer" in
-            [Yy] | [Yy][Ee][Ss]) sees=yes ;;
+        if [ -n "$first" ]; then forget_keys || doubt=yes; fi
+        first=''
+        read -r answer </dev/tty || { say '' && return 0; }
+        case "${answer:-$enter}" in
+            [Yy] | [Yy][Ee][Ss]) [ -n "$doubt" ] || sees=yes ;;
             [Nn] | [Nn][Oo]) sees=no ;;
         esac
     done
@@ -307,7 +307,12 @@ finish() {
     code=$?
     trap - EXIT
     trap '' HUP
-    if [ -n "$keys" ]; then stty "$keys" 2>/dev/null </dev/tty || true; fi
+    if [ -n "$keys" ]; then
+        # A second Ctrl-C would leave the terminal as it is.
+        trap '' INT
+        stty "$keys" 2>/dev/null </dev/tty || true
+        trap 'exit 130' INT
+    fi
     # Never the newer version on the older data, which is what a way back stopped in the middle can leave.
     if [ -n "$stopped" ] && [ -z "$lost" ] && [ ! -e "$dir/backup/going-back" ]; then
         # Docker may still be busy with what was stopped.
