@@ -11,6 +11,7 @@ export type SettingsHref =
 	| '/settings/service-accounts'
 	| '/settings/roles'
 	| '/settings/authentication'
+	| '/settings/pages'
 	| '/settings/plugins'
 	| '/settings/integrations'
 	| '/settings/models'
@@ -98,6 +99,16 @@ export const settingsGroups: SettingsGroup[] = [
 				keywords: m.settings_authentication_keywords,
 				icon: 'material-symbols:shield-outline',
 				anyOf: ['sso:manage']
+			},
+			{
+				id: 'pages',
+				href: '/settings/pages',
+				label: m.settings_pages,
+				description: m.settings_pages_description,
+				summary: m.settings_pages_summary,
+				keywords: m.settings_pages_keywords,
+				icon: 'material-symbols:dashboard-outline',
+				anyOf: ['users:manage']
 			}
 		]
 	},
