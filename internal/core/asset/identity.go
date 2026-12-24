@@ -359,18 +359,22 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 	return nil
 }
 
-// moveWritten carries over what marmot_merge_assets does not: the description people wrote, below the winner's own where both have one, the markers on columns with their terms, where the winner's word stands, and that a person linked a term a rule or a pipeline had linked too.
+// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, the tags and links people added to both, and that a person linked a term a rule or a pipeline had linked too.
 var moveWritten = []string{
 	`UPDATE assets w SET user_description = CASE WHEN btrim(COALESCE(w.user_description, '')) = '' THEN l.user_description ELSE w.user_description || E'\n\n' || l.user_description END
 		FROM assets l WHERE l.id = $1 AND w.id = $2 AND btrim(COALESCE(l.user_description, '')) <> '' AND l.user_description IS DISTINCT FROM l.description AND l.user_description IS DISTINCT FROM w.user_description`,
 	`INSERT INTO asset_field_annotations (asset_id, schema_name, field_path, pii, certified, description, updated_by, updated_at)
 		SELECT a.id, f.schema_name, f.field_path, f.pii, f.certified, f.description, f.updated_by, f.updated_at FROM asset_field_annotations f JOIN assets a ON a.id = $2 WHERE f.asset_id = $1
-		ON CONFLICT (asset_id, schema_name, field_path) DO UPDATE SET pii = asset_field_annotations.pii OR EXCLUDED.pii, description = COALESCE(asset_field_annotations.description, EXCLUDED.description)`,
+		ON CONFLICT (asset_id, schema_name, field_path) DO UPDATE SET pii = asset_field_annotations.pii OR EXCLUDED.pii, certified = asset_field_annotations.certified OR EXCLUDED.certified,
+			description = CASE WHEN asset_field_annotations.description = EXCLUDED.description THEN EXCLUDED.description ELSE NULLIF(concat_ws(E'\n\n', asset_field_annotations.description, EXCLUDED.description), '') END`,
 	`INSERT INTO asset_field_terms (asset_id, schema_name, field_path, glossary_term_id, source, created_by, created_at)
 		SELECT a.id, t.schema_name, t.field_path, t.glossary_term_id, t.source, t.created_by, t.created_at FROM asset_field_terms t JOIN assets a ON a.id = $2 WHERE t.asset_id = $1
 		ON CONFLICT DO NOTHING`,
 	`UPDATE asset_terms w SET source = l.source, created_by = l.created_by FROM asset_terms l
 		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.glossary_term_id = w.glossary_term_id AND l.source = 'user' AND w.source IS DISTINCT FROM 'user'`,
+	`UPDATE asset_contributions w SET fields = w.fields || jsonb_build_object('tags', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].tags[*]') v),
+			'external_links', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].external_links[*]') v))
+		FROM asset_contributions l WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND w.writer = '` + uiWriter + `'`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
 }
 
@@ -460,9 +464,11 @@ func (r *PostgresRepository) TouchContribution(ctx context.Context, assetID, wri
 	return tag.RowsAffected() > 0, nil
 }
 
-// Withdrawal is what is left of an asset once a writer has withdrawn from it.
+// Withdrawal is what a writer's withdrawal does to an asset.
 type Withdrawal struct {
-	// Alone is set when no writer describes the asset any more.
+	// Withdrawn is set when the writer had described the asset until now.
+	Withdrawn bool
+	// Alone is set when no writer describes the asset any more, apart from people in Marmot.
 	Alone bool
 	// Written is set when the asset is alone and people wrote on it in Marmot, so it is kept.
 	Written bool
@@ -471,38 +477,77 @@ type Withdrawal struct {
 // Deleted reports whether the asset went with its last writer.
 func (w Withdrawal) Deleted() bool { return w.Alone && !w.Written }
 
-// writtenByPeople is whether an asset holds what people wrote in Marmot and no writer's contribution does: a description, an owner, a glossary term, markers on its columns, pages, or a knowledge entry about it or that it is itself. Terms that a rule, a pipeline or a service account linked, facts nobody confirmed, views, stars and data products are not. A description the same as the source's own was copied from it when the two were split.
+// writtenByPeople is whether an asset holds what people wrote in Marmot: a description, an owner, a glossary term, tags and links, markers on its columns, pages, or a knowledge entry about it or that it is itself. Terms that a rule, a pipeline or a service account linked, facts nobody confirmed, views, stars and data products are not. A description the same as the source's own was copied from it when the two were split.
 const writtenByPeople = `
-	SELECT (btrim(COALESCE(a.user_description, '')) <> '' AND a.user_description IS DISTINCT FROM a.description)
+	SELECT (a.user_description ~ '\S' AND a.user_description IS DISTINCT FROM a.description) IS TRUE
 		OR EXISTS (SELECT 1 FROM asset_owners WHERE asset_id = a.id)
 		OR EXISTS (SELECT 1 FROM asset_terms t JOIN glossary_terms g ON g.id = t.glossary_term_id WHERE t.asset_id = a.id AND t.source = 'user' AND g.deleted_at IS NULL)
-		OR EXISTS (SELECT 1 FROM asset_field_annotations WHERE asset_id = a.id)
+		OR EXISTS (SELECT 1 FROM asset_contributions c, jsonb_each(c.fields) f WHERE c.asset_id = a.id AND c.writer = '` + uiWriter + `' AND f.value NOT IN ('null', '[]', '{}', '""'))
+		OR EXISTS (SELECT 1 FROM asset_field_annotations f WHERE f.asset_id = a.id AND (f.pii OR f.certified OR f.description ~ '\S'
+			OR EXISTS (SELECT 1 FROM asset_field_terms t JOIN glossary_terms g ON g.id = t.glossary_term_id
+				WHERE t.asset_id = f.asset_id AND t.schema_name = f.schema_name AND t.field_path = f.field_path AND g.deleted_at IS NULL)))
 		OR EXISTS (SELECT 1 FROM doc_pages WHERE entity_type = 'asset' AND entity_id = a.mrn)
 		OR EXISTS (SELECT 1 FROM knowledge_links l JOIN knowledge_entries k ON k.asset_id = l.entry_id WHERE l.target_id = a.id AND k.confirm_by IS NULL)
 		OR EXISTS (SELECT 1 FROM knowledge_entries WHERE asset_id = a.id AND confirm_by IS NULL)
 	FROM assets a WHERE a.id = $1`
 
+// whatIsLeft reads whether writers or people still say anything of an asset the transaction has locked.
+func whatIsLeft(ctx context.Context, tx pgx.Tx, assetID string) (Withdrawal, error) {
+	var w Withdrawal
+	if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1 AND writer <> $2)`, assetID, uiWriter).Scan(&w.Alone); err != nil {
+		return w, fmt.Errorf("looking for other contributions: %w", err)
+	}
+	if w.Alone {
+		if err := tx.QueryRow(ctx, writtenByPeople, assetID).Scan(&w.Written); err != nil {
+			return w, fmt.Errorf("looking for what people wrote: %w", err)
+		}
+	}
+	return w, nil
+}
+
+// locked runs do in a transaction that holds an asset's row, so writers that withdraw at once see each other, and a person who writes meanwhile is either seen or told that the asset is gone.
+func (r *PostgresRepository) locked(ctx context.Context, assetID string, do func(tx pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR UPDATE`, assetID)
+		if err != nil {
+			return fmt.Errorf("locking asset: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return do(tx)
+	})
+}
+
 // DeleteContribution withdraws a writer's contribution and reports what that leaves. When it can't tell whether people wrote on the asset, the contribution stays.
 func (r *PostgresRepository) DeleteContribution(ctx context.Context, assetID, writer string) (Withdrawal, error) {
 	var w Withdrawal
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return w, fmt.Errorf("withdrawing contribution: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `DELETE FROM asset_contributions WHERE asset_id = $1 AND writer = $2`, assetID, writer); err != nil {
-		return w, fmt.Errorf("withdrawing contribution: %w", err)
-	}
-	if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1)`, assetID).Scan(&w.Alone); err != nil {
-		return Withdrawal{}, fmt.Errorf("looking for other contributions: %w", err)
-	}
-	if w.Alone {
-		if err := tx.QueryRow(ctx, writtenByPeople, assetID).Scan(&w.Written); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return Withdrawal{}, fmt.Errorf("looking for what people wrote: %w", err)
+	err := r.locked(ctx, assetID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM asset_contributions WHERE asset_id = $1 AND writer = $2`, assetID, writer)
+		if err != nil {
+			return fmt.Errorf("withdrawing contribution: %w", err)
 		}
+		w, err = whatIsLeft(ctx, tx, assetID)
+		w.Withdrawn = tag.RowsAffected() > 0
+		return err
+	})
+	if err != nil {
+		return Withdrawal{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return Withdrawal{}, fmt.Errorf("withdrawing contribution: %w", err)
+	return w, nil
+}
+
+// DeleteAbandoned deletes an asset unless a writer or a person has said something of it, and reports what it found.
+func (r *PostgresRepository) DeleteAbandoned(ctx context.Context, assetID string) (Withdrawal, error) {
+	var w Withdrawal
+	err := r.locked(ctx, assetID, func(tx pgx.Tx) (err error) {
+		if w, err = whatIsLeft(ctx, tx, assetID); err != nil || !w.Deleted() {
+			return err
+		}
+		return deleteAsset(ctx, tx, assetID)
+	})
+	if err != nil {
+		return Withdrawal{}, err
 	}
 	return w, nil
 }
@@ -757,17 +802,31 @@ func (s *service) TouchContribution(ctx context.Context, assetID, writer string)
 // Withdraw removes a writer's contribution. An asset nobody contributes to any more is deleted, unless people wrote on it: then it stays as its last writer left it. Otherwise it is rewritten from what is left.
 func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error) {
 	left, err := s.repo.DeleteContribution(ctx, assetID, writer)
+	if errors.Is(err, ErrNotFound) {
+		return Withdrawal{Alone: true}, nil
+	}
 	if err != nil || left.Written {
 		return left, err
 	}
 	if left.Alone {
-		if err := s.Delete(ctx, assetID); err != nil && !errors.Is(err, ErrAssetNotFound) {
-			return Withdrawal{}, err
+		// Someone may have written on it since, so it is looked at again as it goes.
+		err := s.deleteBy(ctx, assetID, func() (bool, error) {
+			found, err := s.repo.DeleteAbandoned(ctx, assetID)
+			left.Alone, left.Written = found.Alone, found.Written
+			return found.Deleted(), err
+		})
+		if errors.Is(err, ErrAssetNotFound) {
+			return Withdrawal{Withdrawn: left.Withdrawn, Alone: true}, nil
 		}
-		return left, nil
+		return left, err
 	}
 	_, err = s.recompute(ctx, assetID, true)
 	return left, err
+}
+
+// WrittenByPeople reports whether people wrote on an asset in Marmot.
+func (s *service) WrittenByPeople(ctx context.Context, assetID string) (bool, error) {
+	return s.repo.WrittenByPeople(ctx, assetID)
 }
 
 // AssetIDsByWriter lists the assets a writer contributes to; a trailing * matches a writer prefix.
@@ -839,6 +898,10 @@ func (s *service) recompute(ctx context.Context, assetID string, skipNotificatio
 		QueryLanguage:    merged.QueryLanguage,
 		SkipNotification: skipNotification,
 		contributed:      true,
+	}
+	if peopleAlone(contribs) {
+		// Nothing replaces what the last source left but what people edit.
+		input = UpdateInput{IsStub: &stub, Tags: merged.Tags, ExternalLinks: merged.ExternalLinks, Name: merged.Name, SkipNotification: skipNotification, contributed: true}
 	}
 	// A real asset people wrote on stays in search when only a mention is left of it.
 	if stub {

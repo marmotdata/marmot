@@ -3371,6 +3371,12 @@ definitions:
         type: integer
       lineage_deleted:
         type: integer
+      warnings:
+        description: Warnings are what a person should know of it, such as assets
+          kept because people wrote on them.
+        items:
+          type: string
+        type: array
     type: object
   DocsCreatePageRequest:
     properties:

@@ -258,6 +258,8 @@ type DestroyRunResponse struct {
 	DocumentationDeleted int      `json:"documentation_deleted"`
 	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
+	// Warnings are what a person should know of it, such as assets kept because people wrote on them.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func init() {
@@ -520,8 +522,11 @@ func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) er
 
 	totalDeleted := destroyResp.AssetsDeleted + destroyResp.LineageDeleted + destroyResp.DocumentationDeleted + destroyResp.GlossaryTermsDeleted
 
+	for _, warning := range destroyResp.Warnings {
+		printWarning(warning)
+	}
 	if totalDeleted == 0 {
-		printWarning("No resources found to delete")
+		printWarning("Nothing was deleted")
 	} else {
 		printSuccess(fmt.Sprintf("Deleted %d assets, %d lineage edges, %d documentation entries",
 			destroyResp.AssetsDeleted, destroyResp.LineageDeleted, destroyResp.DocumentationDeleted))
@@ -595,9 +600,12 @@ func runDestroyZone(ctx context.Context, config plugin.Config, client *apiClient
 		for _, mrn := range result.StaleEntitiesRemoved {
 			printChange(symbolDelete, "asset", "", mrn, statusDeleted)
 		}
+		for _, warning := range result.Warnings {
+			printWarning(warning)
+		}
 		deleted += len(result.StaleEntitiesRemoved)
 		kept += len(result.StaleContributionsWithdrawn)
-		if err := client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusCompleted, Summary: &plugin.RunSummary{AssetsDeleted: len(result.StaleEntitiesRemoved)}}); err != nil {
+		if err := client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusCompleted, Summary: &plugin.RunSummary{AssetsDeleted: len(result.StaleEntitiesRemoved), Warnings: result.Warnings}}); err != nil {
 			return err
 		}
 	}
@@ -1174,6 +1182,6 @@ func printDestroySummary(response *DestroyRunResponse, totalDeleted int, pipelin
 		fmt.Printf("Deleted: %s\n", strings.Join(changes, ", "))
 		fmt.Printf("\n%s✅ All pipeline resources have been permanently deleted%s\n", colorGreen, colorReset)
 	} else {
-		fmt.Printf("\n%s⚠️  No resources were found to delete%s\n", colorYellow, colorReset)
+		fmt.Printf("\n%s⚠️  Nothing was deleted%s\n", colorYellow, colorReset)
 	}
 }

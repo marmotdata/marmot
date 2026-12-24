@@ -178,6 +178,8 @@ type DestroyRunResponse struct {
 	DocumentationDeleted int      `json:"documentation_deleted"`
 	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
+	// Warnings are what a person should know of it, such as assets kept because people wrote on them.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type Service interface {
@@ -1242,6 +1244,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		}
 	}
 
+	response.Warnings = writtenWarning(written)
 	completedAt := time.Now()
 	destroyRun.Status = plugin.StatusCompleted
 	destroyRun.CompletedAt = &completedAt
@@ -1250,7 +1253,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		LineageDeleted:  response.LineageDeleted,
 		TotalEntities:   len(response.DeletedEntityMRNs),
 		DurationSeconds: int(completedAt.Sub(now).Seconds()),
-		Warnings:        writtenWarning(written),
+		Warnings:        response.Warnings,
 	}
 	if err := s.repo.Update(ctx, destroyRun); err != nil {
 		log.Error().Err(err).Str("destroy_run_id", destroyRunID).Msg("Failed to complete destroy run")

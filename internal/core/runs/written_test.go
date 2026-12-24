@@ -137,8 +137,8 @@ func TestTheWarningNamesAFewOfMany(t *testing.T) {
 	require.NoError(t, err)
 	gone, _ := env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
 	require.Len(t, gone.Warnings, 1)
-	assert.Contains(t, gone.Warnings[0], ": 9 (")
-	assert.Contains(t, gone.Warnings[0], "t2 and 6 more)")
+	assert.Contains(t, gone.Warnings[0], "(9): ")
+	assert.Contains(t, gone.Warnings[0], "t2 and 6 more.")
 }
 
 func TestAMergeCarriesOverWhatPeopleWrote(t *testing.T) {
@@ -215,4 +215,25 @@ func TestAPersonsLinkOutlivesTheRulesOwn(t *testing.T) {
 	_, err = env.assets.Merge(t.Context(), from, into)
 	require.NoError(t, err)
 	assert.Equal(t, "user", source(into))
+}
+
+func TestAKeptAssetStaysAsItWasWhenAPersonWritesMore(t *testing.T) {
+	env, db := newWrittenEnv(t)
+	tagged := tableAt(oldTable)
+	tagged.Tags = []string{"raw"}
+	env.run(t, "p", []CreateAssetInput{tagged}, nil)
+	id := env.find(t, oldTable).ID
+	_, err := db.Exec(t.Context(), `UPDATE assets SET user_description = 'mine' WHERE id = $1`, id)
+	require.NoError(t, err)
+	env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
+	_, err = env.assets.AddTag(t.Context(), id, "month-end")
+	require.NoError(t, err)
+	kept := env.find(t, oldTable)
+	assert.Equal(t, "7", kept.Metadata["rows"])
+	assert.Equal(t, "from the source", *kept.Description)
+	assert.Equal(t, []string{"PostgreSQL"}, kept.Providers)
+	assert.Equal(t, []string{"raw", "month-end"}, kept.Tags)
+	_, err = env.assets.RemoveTag(t.Context(), id, "raw")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"month-end"}, env.find(t, oldTable).Tags)
 }

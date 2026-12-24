@@ -79,6 +79,7 @@ type Repository interface {
 	UpsertContribution(ctx context.Context, c Contribution) error
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	DeleteContribution(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	DeleteAbandoned(ctx context.Context, assetID string) (Withdrawal, error)
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
@@ -287,41 +288,28 @@ func (r *PostgresRepository) DeleteByMRN(ctx context.Context, mrn string) error 
 }
 
 func (r *PostgresRepository) Delete(ctx context.Context, id string) error {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("beginning transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error { return deleteAsset(ctx, tx, id) })
+}
 
+// deleteAsset deletes an asset and the lineage edges at it, which name it by MRN.
+func deleteAsset(ctx context.Context, tx pgx.Tx, id string) error {
 	var mrn string
-	err = tx.QueryRow(ctx, "SELECT mrn FROM assets WHERE id = $1", id).Scan(&mrn)
-	if err != nil {
+	if err := tx.QueryRow(ctx, "SELECT mrn FROM assets WHERE id = $1", id).Scan(&mrn); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return fmt.Errorf("getting asset MRN: %w", err)
 	}
-
-	_, err = tx.Exec(ctx, `
-   	DELETE FROM lineage_edges 
-   	WHERE source_mrn = $1 OR target_mrn = $1`, mrn)
-	if err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM lineage_edges WHERE source_mrn = $1 OR target_mrn = $1", mrn); err != nil {
 		return fmt.Errorf("deleting lineage edges: %w", err)
 	}
-
 	commandTag, err := tx.Exec(ctx, "DELETE FROM assets WHERE id = $1", id)
 	if err != nil {
 		return fmt.Errorf("deleting asset: %w", err)
 	}
-
 	if commandTag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing transaction: %w", err)
-	}
-
 	return nil
 }
 

@@ -209,7 +209,7 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 	return ids, unresolved, nil
 }
 
-// heldElsewhere reports whether an attach-only asset has something to attach to: an asset that another writer describes with more than a lineage mention, or one from before contributions were recorded that is not a stub. An asset only this run's own pipeline keeps alive, such as a table whose own plugin has since stopped finding it, does not count, so the run's contribution is withdrawn rather than left as a stand-in.
+// heldElsewhere reports whether an attach-only asset has something to attach to: an asset that another writer describes with more than a lineage mention, or one from before contributions were recorded that is not a stub and isn't kept for what people wrote. An asset only this run's own pipeline keeps alive, such as a table whose own plugin has since stopped finding it, does not count, so the run's contribution is withdrawn rather than left as a stand-in.
 func (s *service) heldElsewhere(ctx context.Context, existing *asset.Asset, writers ...string) (bool, error) {
 	if existing == nil {
 		return false, nil
@@ -219,7 +219,12 @@ func (s *service) heldElsewhere(ctx context.Context, existing *asset.Asset, writ
 		return false, err
 	}
 	if len(contribs) == 0 {
-		return !existing.IsStub, nil
+		if existing.IsStub {
+			return false, nil
+		}
+		// One kept only for what people wrote on it has no source either.
+		written, err := s.assetService.WrittenByPeople(ctx, existing.ID)
+		return !written, err
 	}
 	for _, c := range contribs {
 		if c.Role != asset.RoleReference && !slices.Contains(writers, c.Writer) {
@@ -341,6 +346,7 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 
 	var written []*asset.Asset
 	for _, staleMRN := range stale {
+		kept := false
 		if a := found[staleMRN]; a != nil {
 			left, err := s.assetService.Withdraw(ctx, a.ID, writer)
 			switch {
@@ -349,7 +355,11 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 				s.keepInBaseline(ctx, run, baseline[staleMRN], staleMRN)
 				continue
 			case left.Written:
-				written = append(written, a)
+				kept = true
+				// While runs fail the baseline stays, and with it what is stale, but only the first of them withdraws.
+				if left.Withdrawn {
+					written = append(written, a)
+				}
 			case left.Deleted():
 				response.StaleEntitiesRemoved = append(response.StaleEntitiesRemoved, staleMRN)
 			default:
@@ -365,8 +375,11 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 			Status:     StatusDeleted,
 			CreatedAt:  time.Now(),
 		}
-		if err := s.repo.AddRunEntity(ctx, run.ID, entity); err != nil {
-			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", staleMRN).Msg("Failed to add deleted run entity")
+		// What stays for people is not among what the run deleted.
+		if !kept {
+			if err := s.repo.AddRunEntity(ctx, run.ID, entity); err != nil {
+				log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", staleMRN).Msg("Failed to add deleted run entity")
+			}
 		}
 		if err := s.AddCheckpoint(ctx, runID, "asset", staleMRN, StatusDeleted, []string{}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", staleMRN).Msg("Failed to add deleted checkpoint")
@@ -378,7 +391,7 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 // maxNamedWritten is how many of the assets kept for what people wrote a run's warning names.
 const maxNamedWritten = 3
 
-// writtenWarning says which assets no writer describes any more were kept because people wrote on them, and what to do with them. It comes once, on the run that withdrew from them.
+// writtenWarning says which assets no source describes any more were kept because people wrote on them, and what to do with them. It comes once, on the run that withdrew from them.
 func writtenWarning(kept []*asset.Asset) []string {
 	if len(kept) == 0 {
 		return nil
@@ -391,7 +404,7 @@ func writtenWarning(kept []*asset.Asset) []string {
 	if more := len(kept) - len(names); more > 0 {
 		list += fmt.Sprintf(" and %d more", more)
 	}
-	return []string{fmt.Sprintf("Assets no source describes any more, kept because people wrote on them: %d (%s). Where another asset took the place of one, move what was written to it, as here for the first: marmot assets merge %s --into <new asset ID>. Delete those that are really gone", len(kept), list, kept[0].ID)}
+	return []string{fmt.Sprintf("No source describes these assets any more, and they were kept because people wrote on them (%d): %s. If a new asset took the place of one, merge the old one into it: marmot assets merge %s --into <new asset ID>, which is for the first; marmot mrn resolve <mrn> prints an asset's ID. If not, delete it", len(kept), list, kept[0].ID)}
 }
 
 // lineageCheckpointKey names an edge in a run's checkpoints. MRNs never hold whitespace, so " -> " cannot occur inside either end and the key splits back cleanly.

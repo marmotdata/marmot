@@ -30417,6 +30417,13 @@ const docTemplate = `{
                 },
                 "lineage_deleted": {
                     "type": "integer"
+                },
+                "warnings": {
+                    "description": "Warnings are what a person should know of it, such as assets kept because people wrote on them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

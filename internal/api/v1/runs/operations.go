@@ -88,6 +88,8 @@ type DestroyRunResponse struct {
 	DocumentationDeleted int      `json:"documentation_deleted"`
 	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
+	// Warnings are what a person should know of it, such as assets kept because people wrote on them.
+	Warnings []string `json:"warnings,omitempty"`
 } // @name DestroyRunResponse
 
 type CreateStatRequest struct {

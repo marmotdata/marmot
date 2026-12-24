@@ -252,6 +252,7 @@ type Service interface {
 	Contribute(ctx context.Context, assetID, writer, role string, fields ContributionFields, skipNotification bool) (*Asset, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
 	UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error)
@@ -953,6 +954,11 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 }
 
 func (s *service) Delete(ctx context.Context, id string) error {
+	return s.deleteBy(ctx, id, func() (bool, error) { return true, s.repo.Delete(ctx, id) })
+}
+
+// deleteBy deletes an asset with remove, which reports whether it did, and tells the observers.
+func (s *service) deleteBy(ctx context.Context, id string, remove func() (bool, error)) error {
 	asset, err := s.repo.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -977,11 +983,15 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		}
 	}
 
-	if err := s.repo.Delete(ctx, id); err != nil {
+	removed, err := remove()
+	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return ErrAssetNotFound
 		}
 		return fmt.Errorf("failed to delete asset: %w", err)
+	}
+	if !removed {
+		return nil
 	}
 	if !asset.IsStub {
 		s.changeObservers.AssetDeleted(ctx, asset)
@@ -1051,6 +1061,11 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 // uiWriter is the contribution people make through Marmot itself, such as tags added on the asset page.
 const uiWriter = "ui"
 
+// peopleAlone reports whether no source describes an asset any more. What its last source left, tags included, is then the word of whoever edits it.
+func peopleAlone(contribs []Contribution) bool {
+	return !slices.ContainsFunc(contribs, func(c Contribution) bool { return c.Writer != uiWriter })
+}
+
 func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, error) {
 	asset, err := s.repo.Get(ctx, id)
 	if err != nil {
@@ -1072,6 +1087,9 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		if c.Writer == uiWriter {
 			fields = c.Fields
 		}
+	}
+	if peopleAlone(contribs) {
+		fields.Tags = slices.Clone(asset.Tags)
 	}
 	fields.Tags = append(fields.Tags, tag)
 	updated, err := s.Contribute(ctx, id, uiWriter, RoleManual, fields, true)
@@ -1102,6 +1120,14 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 	contribs, err := s.repo.ListContributions(ctx, assetId)
 	if err != nil {
 		return nil, err
+	}
+	if peopleAlone(contribs) {
+		kept := Contribution{AssetID: assetId, Writer: uiWriter, Role: RoleManual}
+		if len(contribs) > 0 {
+			kept = contribs[0]
+		}
+		kept.Fields.Tags = asset.Tags
+		contribs = []Contribution{kept}
 	}
 	for _, c := range contribs {
 		if !slices.Contains(c.Fields.Tags, tag) {
