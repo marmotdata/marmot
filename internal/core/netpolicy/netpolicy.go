@@ -19,6 +19,8 @@ var (
 		netip.MustParsePrefix("240.0.0.0/4"),
 		netip.MustParsePrefix("64:ff9b::/96"),
 		netip.MustParsePrefix("64:ff9b:1::/48"),
+		netip.MustParsePrefix("fec0::/10"),        // private IPv6 before fc00::/7
+		netip.MustParsePrefix("168.63.129.16/32"), // Azure host agent, which looks public
 	}
 	// metadataPrefixes are the cloud metadata addresses that are not link-local.
 	metadataPrefixes = []netip.Prefix{
