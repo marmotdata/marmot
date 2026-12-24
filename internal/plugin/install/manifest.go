@@ -40,6 +40,8 @@ type ManifestPlugin struct {
 	Digest string `json:"digest"`
 	// Summary is what the gallery shows of the plugin before it is installed, written from the pinned binary's own metadata by tools/plugin-pin.
 	Summary *Summary `json:"summary,omitempty"`
+	// Connects names the settings that say where the plugin's source is and who signs in, written with the summary.
+	Connects *Connects `json:"connects,omitempty"`
 	// Recognises is what the plugin's source is recognised by, copied from plugins/<name>/recognises.json by tools/plugin-pin.
 	Recognises *recognise.Declaration `json:"recognises,omitempty"`
 }

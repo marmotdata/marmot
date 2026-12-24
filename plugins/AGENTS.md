@@ -26,6 +26,7 @@ What differs under `plugins/`. The `add-plugin` skill walks through a new plugin
 - Every plugin has an E2E test in `test/e2e/plugins/<name>` with an entry in `test/e2e/manifest.json`.
 - Releases are tagged `plugins/<name>/v<version>` by `scripts/release-plugins.sh --push`. Nothing pins them
   automatically: once the release workflow has published, a `plugin: pin` commit made with
-  `go run ./tools/plugin-pin <name>@<version>` updates the version, digest and gallery summary in
-  `internal/plugin/install/core_plugins.json` (D-5). A test fails on a pin without a summary. Index advisories match released versions
-  only, so a security fix needs a tag before `auto_update` can offer it.
+  `go run ./tools/plugin-pin <name>@<version>` updates the version, digest, gallery summary and names of the
+  connection settings in `internal/plugin/install/core_plugins.json` (D-5). A test fails on a pin without a
+  summary. Index advisories match released versions only, so a security fix needs a tag before `auto_update`
+  can offer it.

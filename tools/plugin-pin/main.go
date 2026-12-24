@@ -1,4 +1,4 @@
-// Command plugin-pin pins core plugins in internal/plugin/install/core_plugins.json, writing each pin's version, digest and gallery summary together. The summary comes from the pinned binary itself: it is pulled by digest, asked for its metadata with --dump-metadata and deleted again.
+// Command plugin-pin pins core plugins in internal/plugin/install/core_plugins.json, writing each pin's version, digest, gallery summary and the names of its connection settings together. They come from the pinned binary itself: it is pulled by digest, asked for its metadata with --dump-metadata and deleted again.
 //
 //	go run ./tools/plugin-pin postgresql@0.6.2 kafka@0.5.0   pin these versions
 //	go run ./tools/plugin-pin postgresql                     refresh the summary of the current pin
@@ -78,11 +78,12 @@ func run(ctx context.Context, args []string, missing, all bool) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		summary, err := summarise(ctx, manifest.Registry, name, pin.Digest)
+		meta, err := metadata(ctx, manifest.Registry, name, pin.Digest)
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		pin.Summary = &summary
+		summary, connects := install.Summarise(meta), install.ConnectsBy(meta.ConfigSpec)
+		pin.Summary, pin.Connects = &summary, &connects
 		if pin.Recognises, err = declaration(name); err != nil {
 			return err
 		}
@@ -116,21 +117,21 @@ func resolve(ctx context.Context, manifest *install.Manifest, name, version stri
 	return install.ManifestPlugin{Version: version, Digest: desc.Digest.String()}, nil
 }
 
-// summarise pulls the binary for this platform by digest, asks it for its metadata and deletes it again.
-func summarise(ctx context.Context, registry, name, digest string) (install.Summary, error) {
+// metadata pulls the binary for this platform by digest, asks it for its metadata and deletes it again.
+func metadata(ctx context.Context, registry, name, digest string) (pluginsdk.Meta, error) {
 	dir, err := os.MkdirTemp("", "plugin-pin-")
 	if err != nil {
-		return install.Summary{}, err
+		return pluginsdk.Meta{}, err
 	}
 	defer os.RemoveAll(dir)
 
 	repo, err := install.Repository(registry+"/"+name, false)
 	if err != nil {
-		return install.Summary{}, err
+		return pluginsdk.Meta{}, err
 	}
 	binary := filepath.Join(dir, "marmot-plugin-"+name)
 	if err := install.PullBinary(ctx, repo, digest, binary); err != nil {
-		return install.Summary{}, err
+		return pluginsdk.Meta{}, err
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -140,16 +141,16 @@ func summarise(ctx context.Context, registry, name, digest string) (install.Summ
 	cmd.Stdout = &out
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return install.Summary{}, fmt.Errorf("dumping metadata: %w", err)
+		return pluginsdk.Meta{}, fmt.Errorf("dumping metadata: %w", err)
 	}
 	var meta pluginsdk.Meta
 	if err := json.Unmarshal(out.Bytes(), &meta); err != nil {
-		return install.Summary{}, fmt.Errorf("reading metadata: %w", err)
+		return pluginsdk.Meta{}, fmt.Errorf("reading metadata: %w", err)
 	}
 	if meta.ID != name {
-		return install.Summary{}, fmt.Errorf("the binary reports id %q", meta.ID)
+		return pluginsdk.Meta{}, fmt.Errorf("the binary reports id %q", meta.ID)
 	}
-	return install.Summarise(meta), nil
+	return meta, nil
 }
 
 // declaration reads what a plugin is recognised by from the tree, or nil where it says nothing.
