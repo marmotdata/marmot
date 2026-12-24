@@ -57,7 +57,7 @@ var assetsIdentityCmd = &cobra.Command{
 var assetsMergeCmd = &cobra.Command{
 	Use:   "merge <id> --into <id>",
 	Short: "Merge an asset into another that turns out to be the same thing",
-	Long:  "Folds the asset into the one named by --into. Owners, glossary terms, data products, subscriptions, lineage and documentation move across, and the merged asset's MRN keeps working as an alias.",
+	Long:  "Folds the asset into the one named by --into. What people wrote on it, owners, glossary terms, data products, subscriptions, lineage and documentation move across, and the merged asset's MRN keeps working as an alias.",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		into, _ := cmd.Flags().GetString("into")

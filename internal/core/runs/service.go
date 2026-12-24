@@ -1199,6 +1199,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 	if err != nil {
 		return nil, fmt.Errorf("listing the pipeline's assets: %w", err)
 	}
+	var written []*asset.Asset
 	for _, assetID := range assetIDs {
 		a, err := s.assetService.Get(ctx, assetID)
 		if err != nil {
@@ -1208,21 +1209,23 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		if err != nil {
 			continue
 		}
-		deleted := false
+		var left asset.Withdrawal
 		for _, c := range contribs {
 			// The prefix also matches a pipeline whose name continues past a slash, such as "p/alice" for "p", so the pipeline is compared whole.
 			if !strings.HasPrefix(c.Writer, writerPrefix(pipelineName)) || asset.ParseWriter(c.Writer).Pipeline != pipelineName {
 				continue
 			}
-			gone, err := s.assetService.Withdraw(ctx, assetID, c.Writer)
+			left, err = s.assetService.Withdraw(ctx, assetID, c.Writer)
 			if err != nil {
 				log.Error().Err(err).Str("asset_id", assetID).Msg("Failed to withdraw the pipeline's contribution")
 				track("asset", *a.MRN, StatusFailed, err.Error())
 				break
 			}
-			deleted = deleted || gone
 		}
-		if deleted {
+		if left.Written {
+			written = append(written, a)
+		}
+		if left.Deleted() {
 			response.AssetsDeleted++
 			response.DeletedEntityMRNs = append(response.DeletedEntityMRNs, *a.MRN)
 			track("asset", *a.MRN, StatusDeleted, "")
@@ -1247,6 +1250,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		LineageDeleted:  response.LineageDeleted,
 		TotalEntities:   len(response.DeletedEntityMRNs),
 		DurationSeconds: int(completedAt.Sub(now).Seconds()),
+		Warnings:        writtenWarning(written),
 	}
 	if err := s.repo.Update(ctx, destroyRun); err != nil {
 		log.Error().Err(err).Str("destroy_run_id", destroyRunID).Msg("Failed to complete destroy run")

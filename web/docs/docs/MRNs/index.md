@@ -225,7 +225,7 @@ Two assets in one pipeline run with the same MRN are never merged. The run fails
 
 ## Assets that disappear from a source
 
-A pipeline that stops seeing an asset withdraws its own contribution. Marmot deletes the asset only when no other pipeline, person or integration still describes it, so a table that Trino stops listing stays in the catalog while the PostgreSQL pipeline still finds it.
+A pipeline that stops seeing an asset withdraws its own contribution. Marmot deletes the asset only when no other pipeline, person or integration still describes it, so a table that Trino stops listing stays in the catalog while the PostgreSQL pipeline still finds it. An asset also stays when people added a description, an owner, a glossary term, notes on its columns, pages or knowledge to it in Marmot, and the run warns you once so you can [merge](#merge-two-assets) it into the asset that took its place or delete it.
 
 Some plugins, such as the Data contract plugin, send their assets attach-only: they add to an asset another source already holds and never create one. A run skips an attach-only asset that Marmot doesn't hold, and withdraws from one that only its own pipeline still describes, so such a plugin never leaves a stand-in for a table its own plugin hasn't cataloged or has stopped finding.
 
@@ -269,7 +269,7 @@ curl -X POST https://marmot.example.com/api/v1/assets/merge/<old-asset-id> \
   </TabItem>
 </Tabs>
 
-Owners, glossary terms, data products, subscriptions, lineage and documentation move to the asset you keep, and the merged asset's MRN becomes its alias, so links to it still work.
+The description people wrote, owners, glossary terms, notes on columns, data products, subscriptions, lineage and documentation move to the asset you keep, and the merged asset's MRN becomes its alias, so links to it still work.
 
 ## Limitations
 

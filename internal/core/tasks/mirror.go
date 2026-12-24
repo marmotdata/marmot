@@ -23,7 +23,7 @@ type MirrorAssets interface {
 	Delete(ctx context.Context, id string) error
 	Contributions(ctx context.Context, assetID string) ([]asset.Contribution, error)
 	Contribute(ctx context.Context, assetID, writer, role string, fields asset.ContributionFields, skipNotification bool) (*asset.Asset, error)
-	Withdraw(ctx context.Context, assetID, writer string) (bool, error)
+	Withdraw(ctx context.Context, assetID, writer string) (asset.Withdrawal, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 }
 

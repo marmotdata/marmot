@@ -251,7 +251,7 @@ type Service interface {
 	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
 	Contribute(ctx context.Context, assetID, writer, role string, fields ContributionFields, skipNotification bool) (*Asset, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
-	Withdraw(ctx context.Context, assetID, writer string) (bool, error)
+	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
 	UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error)

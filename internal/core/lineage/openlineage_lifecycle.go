@@ -43,11 +43,14 @@ func (s *service) dropDataset(ctx context.Context, ds *Dataset, producer string,
 		return err
 	}
 	if existing.IsStub && s.ownedByOpenLineage(ctx, existing) {
-		if err := s.assetSvc.Delete(ctx, existing.ID); err != nil {
+		left, err := s.assetSvc.Withdraw(ctx, existing.ID, openLineageWriter)
+		if err != nil {
 			return fmt.Errorf("deleting dropped dataset %s: %w", target, err)
 		}
-		log.Info().Str("mrn", target).Msg("Deleted a dataset an OpenLineage event reported dropped")
-		return nil
+		if left.Deleted() {
+			log.Info().Str("mrn", target).Msg("Deleted a dataset an OpenLineage event reported dropped")
+			return nil
+		}
 	}
 	id := identifyDataset(ds, producer)
 	s.contribute(ctx, existing, asset.RoleReference, datasetFields(ds, id), datasetSource(ds, id))

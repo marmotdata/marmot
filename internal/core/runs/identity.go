@@ -332,18 +332,25 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 	sort.Strings(stale)
 	found, err := s.assetService.GetByMRNs(ctx, stale)
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to read stale assets")
+		log.Error().Err(err).Msg("Failed to read stale assets, keeping them for the next run")
+		for _, m := range stale {
+			s.keepInBaseline(ctx, run, baseline[m], m)
+		}
 		return
 	}
 
+	var written []*asset.Asset
 	for _, staleMRN := range stale {
 		if a := found[staleMRN]; a != nil {
-			deleted, err := s.assetService.Withdraw(ctx, a.ID, writer)
+			left, err := s.assetService.Withdraw(ctx, a.ID, writer)
 			switch {
 			case err != nil:
-				log.Error().Err(err).Str("asset_mrn", staleMRN).Msg("Failed to withdraw stale asset")
+				log.Error().Err(err).Str("asset_mrn", staleMRN).Msg("Failed to withdraw stale asset, keeping it for the next run")
+				s.keepInBaseline(ctx, run, baseline[staleMRN], staleMRN)
 				continue
-			case deleted:
+			case left.Written:
+				written = append(written, a)
+			case left.Deleted():
 				response.StaleEntitiesRemoved = append(response.StaleEntitiesRemoved, staleMRN)
 			default:
 				response.StaleContributionsWithdrawn = append(response.StaleContributionsWithdrawn, staleMRN)
@@ -365,6 +372,26 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", staleMRN).Msg("Failed to add deleted checkpoint")
 		}
 	}
+	response.Warnings = append(response.Warnings, writtenWarning(written)...)
+}
+
+// maxNamedWritten is how many of the assets kept for what people wrote a run's warning names.
+const maxNamedWritten = 3
+
+// writtenWarning says which assets no writer describes any more were kept because people wrote on them, and what to do with them. It comes once, on the run that withdrew from them.
+func writtenWarning(kept []*asset.Asset) []string {
+	if len(kept) == 0 {
+		return nil
+	}
+	var names []string
+	for _, a := range kept[:min(len(kept), maxNamedWritten)] {
+		names = append(names, *a.MRN)
+	}
+	list := strings.Join(names, ", ")
+	if more := len(kept) - len(names); more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	return []string{fmt.Sprintf("Assets no source describes any more, kept because people wrote on them: %d (%s). Where another asset took the place of one, move what was written to it, as here for the first: marmot assets merge %s --into <new asset ID>. Delete those that are really gone", len(kept), list, kept[0].ID)}
 }
 
 // lineageCheckpointKey names an edge in a run's checkpoints. MRNs never hold whitespace, so " -> " cannot occur inside either end and the key splits back cleanly.

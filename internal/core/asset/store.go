@@ -78,7 +78,8 @@ type Repository interface {
 	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
 	UpsertContribution(ctx context.Context, c Contribution) error
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
-	DeleteContribution(ctx context.Context, assetID, writer string) (int, error)
+	DeleteContribution(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
 	UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error)
@@ -1400,11 +1401,13 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 		return ErrTermNotFound
 	}
 
+	// A person's link takes over a rule's or a pipeline's, so it stays when that one goes.
 	for _, termID := range termIDs {
 		query := `
 			INSERT INTO asset_terms (asset_id, glossary_term_id, source, created_by, created_at)
 			VALUES ($1, $2, $3, $4, NOW())
-			ON CONFLICT (asset_id, glossary_term_id) DO NOTHING`
+			ON CONFLICT (asset_id, glossary_term_id) DO UPDATE SET source = EXCLUDED.source, created_by = EXCLUDED.created_by
+			WHERE EXCLUDED.source = 'user' AND asset_terms.source IS DISTINCT FROM 'user'`
 
 		_, err := tx.Exec(ctx, query, assetID, termID, source, author)
 		if err != nil {
