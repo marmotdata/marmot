@@ -154,9 +154,18 @@ func TestReindexer_EmptyIndex(t *testing.T) {
 	}
 }
 
-type noIndex struct{ mockIndexer }
+type noIndex struct {
+	mockIndexer
+	hangs bool
+}
 
-func (noIndex) CreateIndex(context.Context) error { return errors.New("connection refused") }
+func (n *noIndex) Healthy(context.Context) bool { return !n.hangs }
+func (n *noIndex) CreateIndex(ctx context.Context) error {
+	if n.hangs {
+		<-ctx.Done()
+	}
+	return errors.New("connection refused")
+}
 
 type failureBroadcast struct {
 	NoopReindexBroadcaster
@@ -166,10 +175,15 @@ type failureBroadcast struct {
 func (b *failureBroadcast) BroadcastFailed(err error, _, _, _ int) { b.failed = err }
 
 func TestAReindexThatCannotBeginSaysSo(t *testing.T) {
-	r, told := NewReindexer(&noIndex{}, &scanningRepo{}, 10), &failureBroadcast{}
-	r.SetBroadcaster(told)
-	err := r.RunOnce(t.Context())
-	require.Error(t, err)
-	assert.Equal(t, err, told.failed, "the page that waits for it hears of it")
-	assert.False(t, r.Running())
+	for _, hangs := range []bool{false, true} {
+		r, told := NewReindexer(&noIndex{hangs: hangs}, &scanningRepo{}, 10), &failureBroadcast{}
+		r.SetBroadcaster(told)
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		err := r.RunOnce(ctx)
+		require.NoError(t, ctx.Err(), "it does not wait for one that hangs")
+		cancel()
+		require.Error(t, err)
+		assert.Equal(t, err, told.failed, "the page that waits for it hears of it")
+		assert.False(t, r.Running())
+	}
 }

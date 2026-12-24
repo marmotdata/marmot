@@ -69,8 +69,12 @@ func (r *Reindexer) RunOnce(ctx context.Context) error {
 	}
 	defer r.running.Store(false)
 
-	// Ensure the index exists
-	if err := r.indexer.CreateIndex(ctx); err != nil {
+	// Ensure the index exists. Healthy goes first as it does not wait long for an index that hangs
+	err := ErrIndexUnavailable
+	if r.indexer.Healthy(ctx) {
+		err = r.indexer.CreateIndex(ctx)
+	}
+	if err != nil {
 		log.Error().Err(err).Msg("Failed to prepare the search index for a reindex")
 		r.broadcaster.BroadcastFailed(err, 0, 0, 0)
 		return err
