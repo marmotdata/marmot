@@ -10377,7 +10377,7 @@ Add Marmot to an AI client so it can search your catalog, trace lineage and look
 ### Before you start
 
 - Marmot is served over HTTPS at the address people use, such as `https://marmot.example.com`.
-- `server.root_url` is set to that address in the [configuration](../Configure/index.md). Clients find Marmot's sign-in from it, so without it a client gets `401` and never opens a sign-in.
+- `server.root_url` is set to that address in the [configuration](../Configure/index.md). Clients find Marmot's sign-in from it, so without it a client gets `401` and never opens a sign-in. A client on the machine Marmot runs on needs neither: connect it to `http://127.0.0.1:8080/api/v1/mcp`.
 - Your role has `assets:view`, `glossary:view` and `teams:view`. The built-in `user` role has all three.
 
 The MCP endpoint is your Marmot address followed by `/api/v1/mcp`. On **Home**, select **Connect to Marmot** and open the **Agent** tab to copy it, with the command for Claude Code:
@@ -11126,6 +11126,7 @@ Each binding shows its provider, host, zone and origin, which is `discovered` fo
 | Trino logs `Catalog is unmapped because it is not in catalog_map, so its tables are Trino assets and won't merge with the native plugin's` | Add the catalog to `catalog_map` with its `zone` and, for PostgreSQL, SQL Server, Oracle, Redshift, Snowflake or BigQuery, its `database` |
 | The CLI prints `Using zone "<zone>" for local files; set zone in the config to share one` | Expected for DuckDB and SQLite. Set `zone` if the file should be one shared asset |
 | A run warns `<old-mrn> could be any of <new-mrns>` after you set zones on two pipelines | Both systems used to share one asset and Marmot couldn't tell which inherits it. [Merge](index.md#merge-two-assets) the old asset into the right one |
+| A run warns that earlier runs of the pipeline `still keep assets` after you set or change the zone in a pipeline file | If the new zone replaces the old one, run the `marmot ingest --destroy --zone` command from the warning once. If the earlier runs read another system, leave them |
 
 ### Next steps
 
@@ -15766,6 +15767,7 @@ Run plugins on this machine and push what they find to Marmot, rather than havin
 | `--config`, `-c` | Path to the ingestion config file. Required. |
 | `--quiet`, `-q` | Hide info logs and show errors only. On by default. |
 | `--destroy`, `-d` | Delete every asset this pipeline created. Prompts for confirmation. |
+| `--zone` | With `--destroy`, delete only what your runs of this pipeline under this zone keep, such as after you rename a zone. `""` means the runs without a zone |
 | `--allow-host` | Allow a community plugin in this pipeline to reach this private or local `host:port`, or `unix:<path>`. Repeatable. See [Allow local hosts and files](Configure/install-community-plugins.md#allow-local-hosts-and-files). |
 | `--allow-path` | Allow a community plugin in this pipeline to open this local path. Repeatable. |
 | `--yes` | Allow every host and path the pipeline's settings name, without asking. |
