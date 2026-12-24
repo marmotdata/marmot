@@ -145,9 +145,6 @@ func moneyWord(word string) string {
 	return ""
 }
 
-// moneyWords are the words of a description that can name a currency.
-var moneyWords = regexp.MustCompile(`(?i:(?:u\.?s\.?|canadian|australian) dollars|us\$|pounds sterling|british pounds|swiss francs)|[€£]|[A-Za-z]+`)
-
 func currencyCode(word string) string {
 	if code := strings.ToUpper(word); isCurrency(code) && !slices.Contains(alsoWords, code) {
 		return code
@@ -161,12 +158,8 @@ const unitWords = `(?:u\.?s\.?|canadian|australian) dollars|us\$|pounds sterling
 var (
 	// stated is a description that gives the unit of the whole at its end: "Order total in EUR", "Order total (EUR)", "In EUR, including VAT."
 	stated = regexp.MustCompile(`(?i)^(?:(.*?)(?:\bin |: ?|\())?(` + unitWords + `)\)?(?:,? (?:incl|excl|net|gross|before|after|with|without|including|excluding)\b[\p{L} ]*)?\.?$`)
-	// otherUnit is a description of a value that is not in plain units, not in one unit or not an amount, whatever its name ends in. Any digit counts, since "x100", "(000)" and "2 decimals" cannot be told from harmless ones.
-	otherUnit = regexp.MustCompile(`(?i)[\d*%/]|\be\.?g\b|such as|example|currency|\bsee\b|hundred|thousand|million|billion|\b(?:lakhs?|crores?|paise|tsd|k|m|mm|mn|mln|mio|mil|bn|tn|p|ct|micros?|nanos?|minor|smallest|sub-?units?|fractional|scaled?|implied|implicit|decimals?|integer|multipl\w+|divided?|times|basis|per|or|if|unless|originally|converted|numbers?|counts?|share|percent|percentages?|ratio|rate|whether|how many)\b|micro-?units?`)
-	// inCents is a description of an amount in cents or pence, which are no other unit's scale once the column is said to be in them.
+	// inCents is a description of an amount in cents or pence, the one place where they are the unit and no scale of another.
 	inCents = regexp.MustCompile(`(?i)^(?:[\p{L} ]+ )?in (cents|pence)\.?$`)
-	// goesOn is where a description may go on to a unit this does not know, such as "in T€" or ", lakh".
-	goesOn = regexp.MustCompile(`(?i)\b(?:in|en|em|as)\b|[,;:(\[]`)
 	// scaled is a name whose value is not in the plain unit it ends in, or not an amount of it.
 	scaled = regexp.MustCompile(`(?i)\d|(?:^|_)(?:k|m|mm|mn|mln|mio|mil|bn|tn|t|keur|teur|thousands?|millions?|billions?|micros?|nanos?|minor|units|scaled|x|p|ct|rate|fx|per|to|ratio|pct|percent|share|count|num|qty|quantity|id|is|has)(?:_|$)`)
 	camel  = regexp.MustCompile(`([a-z0-9])([A-Z])`)
@@ -174,24 +167,57 @@ var (
 	moment = regexp.MustCompile(`(?:^|_)(?:at|on|ts|timestamp|epoch|unix|since|midnight|when|start|started|end|ended|begin|until|deadline|date)(?:$|_)`)
 )
 
-// measured are the words of a name that say what it holds is an amount of a unit. Without one, tests_nok is the tests that failed, created_ms a point in time, sales_gb those of Great Britain and smart_meters a count.
+// measured are the words that, at the end of a name or before the unit there, say that it holds an amount of the unit. Without one, tests_nok is the tests that failed, created_ms a point in time, sales_gb those of Great Britain and smart_meters a count.
 var measured = []struct {
 	units []string
-	words *regexp.Regexp
+	is    string
 }{
-	{[]string{"ms", "s", "min", "h", "d"}, nameWith("duration|took|time_taken|elapsed|latency|delay|late|wait|waiting|waited|lag|age|length|runtime|run_time|uptime|downtime|timeout|ttl|interval|processing|response|lead_time|cycle_time|handling_time|transit|overdue|retention|spent")},
-	{[]string{"B", "KB", "MB", "GB", "TB"}, nameWith("size|memory|ram|storage|disk|files?|volume|traffic|transferred|scanned|used|free|capacity|payload|download|downloaded|upload|uploaded")},
-	{[]string{"kg", "g", "tonnes"}, nameWith("weight|mass|load|payload|gross|net|total")},
-	{[]string{"km", "m", "miles"}, nameWith("distance|length|height|width|depth|route|travelled|driven|mileage|range")},
-	{[]string{"l"}, nameWith("volume|capacity|fuel|water|consumption|used")},
-	{[]string{"kWh", "MWh"}, nameWith("energy|consumption|consumed|usage|used|generated|produced|output|load")},
+	{[]string{"ms", "s", "min", "h", "d"}, "duration|took|time_taken|elapsed|latency|delay|late|wait|waiting|waited|lag|age|length|runtime|run_time|uptime|downtime|timeout|ttl|interval|processing|response|lead_time|cycle_time|handling_time|response_time|processing_time|execution_time|query_time|load_time|wait_time|waiting_time|delivery_time|transit_time|travel_time|queue_time|total_time|transit|overdue|retention|spent"},
+	{[]string{"B", "KB", "MB", "GB", "TB"}, "size|memory|ram|storage|disk|files?|volume|traffic|transferred|scanned|used|free|capacity|payload|download|downloaded|upload|uploaded"},
+	{[]string{"kg", "g", "tonnes"}, "weight|mass|load|payload|gross|net|total"},
+	{[]string{"km", "m", "miles"}, "distance|length|height|width|depth|route|travelled|driven|mileage|range"},
+	{[]string{"l"}, "volume|capacity|fuel|water|consumption|used"},
+	{[]string{"kWh", "MWh"}, "energy|consumption|consumed|usage|used|generated|produced|output|load"},
 }
 
-// amounts are the words of a name that say it holds money.
-var amounts = nameWith("amount|amt|total|subtotal|sum|revenue|turnover|sales|gmv|mrr|arr|income|earnings|profit|margin|loss|cost|costs|price|fee|fees|charge|charges|fare|spend|spent|expense|expenses|budget|value|worth|balance|credit|debit|payment|payments|paid|payout|refund|refunds|refunded|deposit|salary|wage|wages|bonus|commission|tip|tips|tax|vat|duty|discount|discounts|gross|net|due|owed|debt|invoiced|billed|premium|rent")
+// amountWords are those that say it holds money.
+const amountWords = "amount|amt|total|subtotal|sum|revenue|turnover|sales|gmv|mrr|arr|income|earnings|profit|margin|loss|cost|costs|price|fee|fees|charge|charges|fare|spend|spent|expense|expenses|budget|value|worth|balance|credit|debit|payment|payments|paid|payout|refund|refunds|refunded|deposit|salary|wage|wages|bonus|commission|tip|tips|tax|vat|duty|discount|discounts|gross|net|due|owed|debt|invoiced|billed|premium|rent"
 
-func nameWith(words string) *regexp.Regexp {
-	return regexp.MustCompile(`(?:^|_)(?:` + words + `)(?:$|_)`)
+// endsIn reports whether a name, without its unit, ends in one of words, since total_orders and tax_code are no amounts.
+func endsIn(name, words string) bool {
+	return regexp.MustCompile(`(?:^|_)(?:` + words + `)$`).MatchString(name)
+}
+
+// plainWords are the words a description may hold beside the unit and those that say what is measured. Any other word leaves a doubt: a list of what changes a unit ("USDm", "öre", "units sold") is never whole, while a figure without its unit says nothing wrong. None is a plural of something that is counted.
+var plainWords = func() map[string]bool {
+	known := map[string]bool{}
+	for w := range strings.FieldsSeq(`a an the this that what of in to for from by on at and is was as its it with without we you our your they their each every all
+		order item line customer client shipment shipping delivery parcel package product article invoice bill unit account company store shop supplier vendor partner carrier subscription plan contract project employee department team country region depot warehouse vehicle driver trip journey stage step query request job run session call transaction purchase booking ticket claim loan policy campaign service
+		month monthly year yearly annual annually quarter quarterly day daily week weekly period date time average avg mean median minimum maximum min max lowest highest final current initial actual estimated planned expected agreed approved outstanding remaining recurring
+		incl including excl excluding inclusive exclusive before after charged received needed promised made earned lost full overall whole combined standard list retail wholesale operating fixed variable`) {
+		known[w] = true
+	}
+	all := amountWords
+	for _, m := range measured {
+		all += "|" + m.is
+	}
+	for w := range strings.SplitSeq(strings.ReplaceAll(all, "_", "|"), "|") {
+		known[w] = true
+	}
+	return known
+}()
+
+var (
+	letters = regexp.MustCompile(`\p{L}+`)
+	// otherSign is a character a plain description has no use for, such as a digit or a percent sign.
+	otherSign = regexp.MustCompile(`[^\p{L}\s.,;:()'’"-]`)
+)
+
+// plain reports whether nothing in a description, without its unit and the one in the name, could change what the value is in.
+func plain(d, byName string) bool {
+	return !otherSign.MatchString(d) && !slices.ContainsFunc(letters.FindAllString(d, -1), func(w string) bool {
+		return !plainWords[strings.ToLower(w)] && (byName == "" || moneyWord(w) != byName && measures[strings.ToLower(w)] != byName)
+	})
 }
 
 // statedUnit is the unit a column's name and description state, or empty when neither does, they do not agree or anything in them could mean another. mixed is set where each row has a currency of its own.
@@ -212,7 +238,7 @@ func statedUnit(c StatedColumn, mixed bool) string {
 			}
 		}
 	}
-	described, ok := describedUnit(c.Description)
+	described, ok := describedUnit(c.Description, byName)
 	if !ok || codes > 1 || mixed && byName == "" {
 		return ""
 	}
@@ -225,41 +251,41 @@ func statedUnit(c StatedColumn, mixed bool) string {
 	case described != "" && described != unit:
 		return ""
 	}
+	of := name
+	for n := len(words) - 1; n > 0 && (measures[words[n]] != "" || currencyCode(words[n]) != ""); n-- {
+		of = strings.Join(words[:n], "_")
+	}
 	for _, m := range measured {
 		if slices.Contains(m.units, unit) {
-			if !m.words.MatchString(name) || m.units[0] == "ms" && moment.MatchString(name) {
+			if !endsIn(of, m.is) || m.units[0] == "ms" && moment.MatchString(name) {
 				return ""
 			}
 			return unit
 		}
 	}
-	if !amounts.MatchString(name) {
+	if !endsIn(of, amountWords) {
 		return ""
 	}
 	return unit
 }
 
-// describedUnit is the unit a description gives, if any. ok is false when it leaves a doubt about what the value is in.
-func describedUnit(d string) (unit string, ok bool) {
+// describedUnit is the unit a description gives, if any. ok is false when it leaves a doubt about what the value is in. byName is what the name says, which it may say again anywhere.
+func describedUnit(d, byName string) (unit string, ok bool) {
 	d = strings.Join(strings.Fields(d), " ")
 	if m := inCents.FindStringSubmatch(d); m != nil {
 		return strings.ToLower(m[1]), true
 	}
-	if otherUnit.MatchString(d) {
-		return "", false
-	}
-	before := d
-	if m := stated.FindStringSubmatch(d); m != nil {
-		if unit = moneyWord(m[2]); unit == "" {
-			unit = measures[strings.ToLower(m[2])]
+	beside := d
+	if m := stated.FindStringSubmatchIndex(d); m != nil {
+		word := d[m[4]:m[5]]
+		if unit = moneyWord(word); unit == "" {
+			unit = measures[strings.ToLower(word)]
 		}
 		if unit != "" {
-			before = m[1]
+			beside = d[:m[4]] + d[m[5]:]
 		}
 	}
-	// Another currency beside it, such as the one it was converted from
-	named := slices.ContainsFunc(moneyWords.FindAllString(before, -1), func(w string) bool { return moneyWord(w) != "" })
-	if named || unit == "" && goesOn.MatchString(before) || unit == "cents" || unit == "pence" {
+	if !plain(beside, byName) || unit == "cents" || unit == "pence" {
 		return "", false
 	}
 	return unit, true
