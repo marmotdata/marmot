@@ -2435,6 +2435,21 @@
         "catalogs": [
           "Stream"
         ]
+      },
+      "recognises": {
+        "plugin": "nats",
+        "images": [
+          "nats",
+          "nats-server"
+        ],
+        "port": 4222,
+        "schemes": [
+          "nats"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "neo4j": {
@@ -2637,6 +2652,22 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "oracle",
+        "images": [
+          "oracle-free",
+          "oracle-xe",
+          "database/free",
+          "database/express",
+          "database/enterprise",
+          "oracle/database"
+        ],
+        "port": 1521,
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "outline": {
@@ -2940,6 +2971,16 @@
           "Alias"
         ],
         "produces_lineage": true
+      },
+      "recognises": {
+        "plugin": "qdrant",
+        "images": [
+          "qdrant"
+        ],
+        "port": 6333,
+        "settings": {
+          "url": "url"
+        }
       }
     },
     "questdb": {
@@ -3736,6 +3777,20 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "recognises": {
+        "plugin": "trino",
+        "images": [
+          "trino"
+        ],
+        "port": 8080,
+        "schemes": [
+          "trino"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "unitycatalog": {

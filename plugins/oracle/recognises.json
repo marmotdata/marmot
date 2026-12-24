@@ -1,0 +1,6 @@
+{
+  "plugin": "oracle",
+  "images": ["oracle-free", "oracle-xe", "database/free", "database/express", "database/enterprise", "oracle/database"],
+  "port": 1521,
+  "settings": { "host": "host", "port": "port" }
+}

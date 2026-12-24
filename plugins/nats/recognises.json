@@ -1,0 +1,7 @@
+{
+  "plugin": "nats",
+  "images": ["nats", "nats-server"],
+  "port": 4222,
+  "schemes": ["nats"],
+  "settings": { "host": "host", "port": "port" }
+}

@@ -1,0 +1,6 @@
+{
+  "plugin": "qdrant",
+  "images": ["qdrant"],
+  "port": 6333,
+  "settings": { "url": "url" }
+}

@@ -11,13 +11,9 @@ func TestFortyBlindDockerHosts(t *testing.T) {
 	wrong, missed := judgeHosts(t, "testdata/blind4_truth.yaml", 40)
 	assert.Equal(t, []string{"17 dwh-airflow: airflow-airflow-webserver-1 as airflow at host.docker.internal:8080: nobody wants it"}, wrong)
 	assert.ElementsMatch(t, []string{
-		// Products without a declaration.
+		// Products without a declaration, since none can name a list of addresses, one that starts with bolt:// or a broker that sends its clients elsewhere.
 		"19 elk-01: elk-elasticsearch-1 at host.docker.internal:9200",
-		"21 erp-test: oracle-free at localhost:1521",
-		"32 iot-gw: plant-nats-1 at host.docker.internal:4222",
 		"33 ml-box: neo4j at localhost:7687",
-		"33 ml-box: rag-qdrant-1 at localhost:6333",
-		"34 lakehouse-1: lake-trino-1 at lakehouse-1.lab.example:8080",
 		"35 framework13: redpanda-0 at localhost:19092",
 		// Without a published port only a database under its image's own name counts.
 		"11 swarm-mgr-1: shop_queue.1.12kotqcfc3r784vjme0m2rlw1 at queue:15672",
