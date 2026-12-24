@@ -72,7 +72,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "linear",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Linear",
 		Description:   "Discover teams, projects, issues and cycles from a Linear workspace",
@@ -206,6 +206,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			issues, err := listIssues(ctx, c, t.ID, config.IncludeClosedIssues, config.MaxIssues)
 			if err != nil {
 				log.Warn().Err(err).Str("team", t.Key).Msg("Failed to list Linear issues")
+				b.result.NotRead = append(b.result.NotRead, notListed(b.teamMRN[t.ID], issueType, "issues of some teams"))
 			}
 			for i := range issues {
 				b.addIssue(t, &issues[i])
@@ -215,6 +216,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			cycles, err := listCycles(ctx, c, t.ID)
 			if err != nil {
 				log.Warn().Err(err).Str("team", t.Key).Msg("Failed to list Linear cycles")
+				b.result.NotRead = append(b.result.NotRead, notListed(b.teamMRN[t.ID], cycleType, "cycles of some teams"))
 			}
 			for i := range cycles {
 				b.addCycle(t, &cycles[i])
