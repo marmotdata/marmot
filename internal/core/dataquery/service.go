@@ -121,7 +121,8 @@ type Options struct {
 	Served ServedRunner
 	// Authorizer decides which tables a caller may query. When nil, anyone
 	// holding assets:query may query every queryable source; the cloud
-	// distribution supplies one backed by its IAM.
+	// distribution supplies one backed by its IAM. One that is set is taken to
+	// decide by table, so statements are read for tables their plans leave out.
 	Authorizer Authorizer
 	// Notifier and Grantors tell the people who can grant access about access requests. When either is nil, requests are recorded without notifying anyone.
 	Notifier Notifier
@@ -182,7 +183,7 @@ type QueryResult struct {
 	Truncated      bool           `json:"truncated"`
 	ReferencedMRNs []string       `json:"referenced_mrns"`
 	Context        []AssetContext `json:"context,omitempty"`
-	// WholeSource is set when the statement names a table that ReferencedMRNs does not, so that the query needed access to the whole source.
+	// WholeSource is set when the query needed access to the whole source and ReferencedMRNs does not say so: the statement names, or may name, a table the plan does not, or access was not decided by table and nobody looked.
 	WholeSource bool `json:"-"`
 } // @name QueryResult
 
@@ -225,8 +226,10 @@ type service struct {
 	opts       Options
 	validator  *validator.Validate
 	authorizer Authorizer
-	running    *runningQueries
-	loadState  pluginLoadState
+	// byTable is set when access can differ between the tables of a source.
+	byTable   bool
+	running   *runningQueries
+	loadState pluginLoadState
 }
 
 func NewService(repo Repository, sources SourceProvider, assets asset.Service, runner QueryRunner, ingest IngestTrigger, encryptor *crypto.Encryptor, opts Options) Service {
@@ -236,6 +239,7 @@ func NewService(repo Repository, sources SourceProvider, assets asset.Service, r
 	}
 	return &service{
 		authorizer: authorizer,
+		byTable:    opts.Authorizer != nil,
 		repo:       repo,
 		sources:    sources,
 		assets:     assets,
@@ -472,13 +476,18 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	defer cancel(nil)
 
 	resources, err := s.planResources(queryCtx, source, runner, input.Origin, req)
+	wholeSource := err == nil && !slices.ContainsFunc(resources, isSourceMRN) && (!s.byTable || s.leavesOut(queryCtx, input.Statement, resources))
+	if err == nil {
+		// Reading the statement stops when the query does, and access is not to be decided on what was not read
+		err = queryCtx.Err()
+	}
 	if err != nil {
 		s.recordUnplanned(ctx, principal, input, client, source, err)
 		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, pluginMessage(err))
 	}
 
 	// The query log and the result keep to what the plan says, since only access turns on a table it left out
-	needed, wholeSource := resources, !slices.ContainsFunc(resources, isSourceMRN) && s.leavesOut(ctx, input.Statement, resources)
+	needed := resources
 	if wholeSource {
 		needed = append(slices.Clone(resources), SourceMRN(source.Name))
 	}

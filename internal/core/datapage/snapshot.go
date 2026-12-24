@@ -55,7 +55,7 @@ type Result struct {
 	Truncated bool `json:"truncated,omitempty"`
 	// Resources are the tables the query read, as the query service named them.
 	Resources []string `json:"resources,omitempty"`
-	// WholeSource is set when the query needed access to all of its source, because Resources does not name every table it does.
+	// WholeSource is set when the query needed access to all of its source, which Resources does not say: a table may be missing there, or access was not decided by table.
 	WholeSource bool `json:"whole_source,omitempty"`
 	// Units is the unit of each column where the catalogue stated one when the query ran.
 	Units []string `json:"units,omitempty"`

@@ -152,7 +152,7 @@ func TestAPlanThatLeavesOutATableOnlyMattersToAccess(t *testing.T) {
 		said, err := json.Marshal(got)
 		require.NoError(t, err)
 		assert.NotContains(t, string(said), "source/", "nor does the answer say any of it")
-		assert.Equal(t, statement == incomplete, got.WholeSource)
+		assert.True(t, got.WholeSource, "access was to the whole source, so that is what it takes to see the result again")
 
 		var asked []string
 		f.svc = NewService(f.repo, f.sources, f.assets, f.runner, nil, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 10, MaxRowsCap: 10,
@@ -160,8 +160,39 @@ func TestAPlanThatLeavesOutATableOnlyMattersToAccess(t *testing.T) {
 				asked = resources
 				return Decision{Allowed: true}, nil
 			})})
-		_, err = f.svc.Query(t.Context(), fakePrincipal{canQuery: true}, QueryInput{Source: "warehouse", Statement: statement}, ClientMCP)
+		got, err = f.svc.Query(t.Context(), fakePrincipal{canQuery: true}, QueryInput{Source: "warehouse", Statement: statement}, ClientMCP)
 		require.NoError(t, err)
+		assert.Equal(t, statement == incomplete, got.WholeSource)
 		assert.Equal(t, statement == incomplete, slices.Contains(asked, SourceMRN("warehouse")), statement)
+	}
+}
+
+// lookedUp counts how often the catalogue is asked for views.
+type lookedUp struct {
+	asset.Service
+	times *int
+}
+
+func (l lookedUp) GetByMRNs(_ context.Context, ids []string) (map[string]*asset.Asset, error) {
+	if slices.ContainsFunc(ids, func(id string) bool { return strings.Contains(id, "/view/") }) {
+		*l.times++
+	}
+	return nil, nil
+}
+
+// Reading a statement costs time, so nothing is read or looked up where access does not turn on it.
+func TestAStatementIsOnlyReadForAnAuthorizerThatDecidesByTable(t *testing.T) {
+	for _, c := range []struct {
+		authorizer Authorizer
+		times      int
+	}{{nil, 0}, {authorizerFunc(func(context.Context, auth.Principal, *Source, []string) (Decision, error) {
+		return Decision{Allowed: true}, nil
+	}), 1}} {
+		f, times := newFixture(t), 0
+		svc := NewService(f.repo, f.sources, f.assets, f.runner, nil, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 10, MaxRowsCap: 10, Authorizer: c.authorizer})
+		svc.(*service).assets = lookedUp{Service: f.assets, times: &times}
+		_, err := svc.Query(t.Context(), fakePrincipal{canQuery: true}, QueryInput{Source: "warehouse", Statement: "SELECT * FROM orders, elsewhere"}, ClientMCP)
+		require.NoError(t, err)
+		assert.Equal(t, c.times, times)
 	}
 }
