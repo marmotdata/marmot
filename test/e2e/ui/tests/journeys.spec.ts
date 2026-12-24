@@ -64,6 +64,43 @@ test('the asset page shows the summary, tag and MRN, and adding a tag in the pag
 		.toEqual([`${cat.word}-added`, `${cat.word}-gold`]);
 });
 
+test('on a phone the asset page is read first and its details stand below it', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	for (const tab of ['documentation', 'schema']) {
+		await page.goto(`/discover/table/postgresql/${cat.table}?tab=${tab}`);
+		// A trial click passes only when nothing lies over the element.
+		await page.getByRole('heading', { level: 1, name: cat.table }).click({ trial: true });
+		await page.getByRole('button', { name: 'Add tag', exact: true }).click({ trial: true });
+		await page.getByRole('link', { name: 'Metadata' }).click({ trial: true });
+		await expect(page.getByRole('main')).toMatchAriaSnapshot(`- region "About this asset"`);
+		await page.getByText('No glossary terms are linked yet.').click({ trial: true });
+		await page.getByRole('list', { name: 'Nearest lineage' }).getByRole('link', { name: cat.dashboard }).click({ trial: true });
+	}
+	await checkA11y(page, '/discover/[type]/[service]/[name] on a phone');
+});
+
+test('turning a phone keeps what is being typed in the asset details', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	// The details start folded beside this tab, which must not take the field away.
+	await page.goto(`/discover/table/postgresql/${cat.table}?tab=schema`);
+	const field = page.getByRole('searchbox', { name: 'Find a glossary term' });
+	const inMain = page.getByRole('main');
+	const beside = page.getByRole('complementary', { name: 'About this asset' });
+	await page.getByRole('button', { name: 'Link a glossary term' }).click();
+	await field.click();
+	await page.keyboard.type('half a wo');
+
+	for (const [width, place] of [[844, beside], [390, inMain]] as const) {
+		await page.setViewportSize({ width, height: 1234 - width });
+		await expect(place).toMatchAriaSnapshot(`- region "About this asset"`);
+		await expect(field).toHaveValue('half a wo');
+		await expect(field).toBeFocused();
+		await expect(field).toBeInViewport();
+	}
+	await page.keyboard.type('rd');
+	await expect(field).toHaveValue('half a word');
+});
+
 test('the lineage view draws the edge to the dashboard', async ({ page }) => {
 	await page.goto(`/discover/table/postgresql/${cat.table}`);
 	await page.getByRole('button', { name: 'More', exact: true }).click();

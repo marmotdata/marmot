@@ -1,12 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	// Moves its content into the app shell's blade column, so a page can open a details blade on the end edge without the layout knowing about it. Blades opened by a person behave like the design system's overlay blade from the keyboard: focus moves into the blade, Escape closes it and focus returns to what opened it. `persistent` blades (the asset page's) are part of the page, so they leave focus alone.
+	// Moves its content into the app shell's blade column, so a page can open a details blade on the end edge without the layout knowing about it. Blades opened by a person behave like the design system's overlay blade from the keyboard: focus moves into the blade, Escape closes it and focus returns to what opened it. `persistent` blades (the asset page's) are part of the page, so they leave focus alone; where the shell has no room for a blade beside the page, they stand at the end of the page and `children` is told so with `inPage`, since the shell would lay them over it.
 	let {
 		children,
 		label = '',
 		persistent = false
-	}: { children: Snippet; label?: string; persistent?: boolean } = $props();
+	}: { children: Snippet<[inPage: boolean]>; label?: string; persistent?: boolean } = $props();
+
+	let inPage = $state(false);
 
 	/** The focused element, looking through open shadow roots. */
 	function deepActive(): HTMLElement | null {
@@ -37,7 +39,17 @@
 		const shell = document.querySelector('mm-app-shell');
 		if (!shell) return;
 		const returnTo = persistent ? null : deepActive();
-		node.setAttribute('slot', 'blade');
+		// Only the slot changes, never the node's place in the document, so what somebody is typing and its focus survive a turned phone
+		const place = () => {
+			inPage = persistent && shell.hasAttribute('narrow');
+			node.slot = inPage ? '' : 'blade';
+			const active = deepActive();
+			if (persistent && contains(node, active))
+				requestAnimationFrame(() => active?.scrollIntoView({ block: 'center' }));
+		};
+		place();
+		const narrowing = new MutationObserver(place);
+		if (persistent) narrowing.observe(shell, { attributeFilter: ['narrow'] });
 		if (label) shell.setAttribute('blade-label', label);
 		shell.appendChild(node);
 
@@ -78,6 +90,7 @@
 
 		return {
 			destroy() {
+				narrowing.disconnect();
 				window.removeEventListener('keydown', onKeydown);
 				window.removeEventListener('pointerdown', onPointerDown, true);
 				const active = deepActive();
@@ -91,5 +104,5 @@
 </script>
 
 <div use:portal>
-	{@render children()}
+	{@render children(inPage)}
 </div>

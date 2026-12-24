@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import type { Asset } from '#lib/assets/types.ts';
 	import type { LineageNode, LineageResponse } from '#lib/lineage/types.ts';
@@ -17,8 +18,21 @@
 	let {
 		asset,
 		collapsed = false,
+		inPage = false,
 		oncollapse
-	}: { asset: Asset; collapsed?: boolean; oncollapse?: (collapsed: boolean) => void } = $props();
+	}: {
+		asset: Asset;
+		collapsed?: boolean;
+		/** Stands in the page instead of beside it, so there is nothing to fold away or resize. */
+		inPage?: boolean;
+		oncollapse?: (collapsed: boolean) => void;
+	} = $props();
+
+	let blade = $state<HTMLElement>();
+	// Turning a phone puts the panel beside the page, folded on some tabs, but never over a field somebody is typing in
+	$effect.pre(() => {
+		if (!inPage && blade?.contains(document.activeElement)) untrack(() => oncollapse?.(false));
+	});
 
 	interface LatestRun {
 		status: string;
@@ -98,10 +112,13 @@
 </script>
 
 <mm-details-blade
+	bind:this={blade}
 	heading={isAgent ? m.asset_page_blade_agent_heading() : m.asset_page_blade_heading()}
-	collapsible
-	{collapsed}
-	resizable
+	collapsible={!inPage}
+	collapsed={collapsed && !inPage}
+	resizable={!inPage}
+	style:inline-size={inPage ? '100%' : undefined}
+	style:margin-block-start={inPage ? 'var(--space-8)' : undefined}
 	storage-key="marmot-asset-blade-width"
 	onmm-collapse={(e: CustomEvent<{ collapsed: boolean }>) => oncollapse?.(e.detail.collapsed)}
 >

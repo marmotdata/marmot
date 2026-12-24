@@ -741,8 +741,16 @@
 
 	<!-- The Lineage tab opens its own node blade, so the asset blade steps aside there to keep one blade on screen. -->
 	{#if activeTab !== 'lineage'}
+		{@const shown = asset}
 		<BladeSlot label={m.asset_page_blade_heading()} persistent>
-			<AssetPageBlade {asset} collapsed={bladeCollapsed} oncollapse={(c) => (bladeOverride = c)} />
+			{#snippet children(inPage)}
+				<AssetPageBlade
+					asset={shown}
+					{inPage}
+					collapsed={bladeCollapsed}
+					oncollapse={(c) => (bladeOverride = c)}
+				/>
+			{/snippet}
 		</BladeSlot>
 	{/if}
 
