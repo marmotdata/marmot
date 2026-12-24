@@ -193,7 +193,10 @@
 	{#if contained.length > 0}
 		<mm-blade-section heading={m.asset_page_contains()}>
 			<!-- Partitions are listed in the Contents tab. Search has no filter for an asset's children, so other counts lead to the lineage canvas with structure drawn. -->
-			<mm-link slot="actions" href={partitioned ? '?tab=contents' : '?tab=lineage&structure=on'}>
+			<mm-link
+				slot="actions"
+				href={partitioned ? '?tab=contents#contents' : '?tab=lineage&structure=on'}
+			>
 				{partitioned ? m.asset_page_open_contents() : m.asset_page_contains_show()}
 			</mm-link>
 			<mm-text variant="dense" block>

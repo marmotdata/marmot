@@ -72,4 +72,7 @@ test('a link of one partition or of some says so', () => {
 	assert.deepEqual(part({ partition_links: 2 }), { count: 2, of: 6 });
 	assert.equal(part({ partition_links: 6 }), undefined);
 	assert.equal(part({}), undefined);
+	const jobs = data({ partition: 'p1', partition_links: 1, job_mrn: 'a' });
+	jobs.edges.push({ ...jobs.edges[0], partition: 'p2', job_mrn: 'b' });
+	assert.deepEqual(partOfLink(jobs, 'january', 'payment'), { count: 2, of: 6 });
 });

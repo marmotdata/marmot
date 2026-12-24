@@ -114,14 +114,17 @@ func TestLineageNamesATableOnceForItsPartitions(t *testing.T) {
 	assert.Equal(t, 2, out.Nodes[0].Partitions)
 
 	one, some := inside[2], inside[2]
+	other := inside[2]
+	other.Partition, other.PartitionLinks, other.JobMRN = *february.MRN, 1, "mrn://asset/job/airflow/b"
 	one.Partition, one.PartitionLinks, some.PartitionLinks = *january.MRN, 1, 1
 	for _, c := range []struct {
-		edge lineage.LineageEdge
-		want string
-	}{{one, "payment has a foreign key to customer (only its partition " + *january.MRN + ")"}, {some, "payment has a foreign key to customer (a link of 1 of its 2 partitions)"}} {
+		edges []lineage.LineageEdge
+		split int
+		want  string
+	}{{[]lineage.LineageEdge{one}, 2, "payment has a foreign key to customer (only its partition " + *january.MRN + ")"}, {[]lineage.LineageEdge{one, other}, 6, "payment has a foreign key to customer (a link of 2 of its 6 partitions)"}, {[]lineage.LineageEdge{some}, 2, "payment has a foreign key to customer (a link of 1 of its 2 partitions)"}} {
 		tc.lineageService = edgeLineage{
-			readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: customer}, {Asset: payment, Depth: -1, Partitions: 2}}},
-			edges:       []lineage.LineageEdge{c.edge},
+			readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: customer}, {Asset: payment, Depth: -1, Partitions: c.split}}},
+			edges:       c.edges,
 		}
 		text, _ = must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: customer.ID}))
 		assert.Contains(t, text, c.want)

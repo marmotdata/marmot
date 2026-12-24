@@ -737,7 +737,10 @@
 			{:else if activeTab === 'run-history'}
 				<AssetRunHistory {asset} />
 			{:else if activeTab === 'contents'}
-				<AssetContents {children} {parents} loading={loadingChildren} />
+				<!-- The link to a table's partitions is far below this on a phone, so it leads to the id and the tabs stay in sight. -->
+				<div id="contents" style:scroll-margin-block-start="8rem">
+					<AssetContents {children} {parents} loading={loadingChildren} />
+				</div>
 			{:else if activeTab === 'tools'}
 				<AssetTools {tools} {managed} />
 			{:else if activeTab === 'lineage'}

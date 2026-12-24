@@ -102,11 +102,22 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 			return names[e.Target] + " is a partition of " + names[e.Source]
 		}
 		words := edgeSentence(e, names[e.Source], names[e.Target])
-		if e.Partition != "" {
+		// Two jobs can each link a partition of their own, which are then two edges.
+		named, links := map[string]bool{}, 0
+		for _, same := range outOf[e.Source] {
+			if same.Target != e.Target || edgeTypeOf(same) != edgeTypeOf(e) {
+				continue
+			}
+			if same.PartitionLinks == 0 {
+				return words
+			}
+			named[same.Partition], links = true, max(links, same.PartitionLinks)
+		}
+		if len(named) == 1 && e.Partition != "" {
 			return words + " (only its partition " + oneLine(e.Partition) + ")"
 		}
-		if of := max(split[e.Source], split[e.Target]); e.PartitionLinks > 0 && e.PartitionLinks < of {
-			return fmt.Sprintf("%s (a link of %d of its %d partitions)", words, e.PartitionLinks, of)
+		if n, of := max(links, len(named)), max(split[e.Source], split[e.Target]); n < of {
+			return fmt.Sprintf("%s (a link of %d of its %d partitions)", words, n, of)
 		}
 		return words
 	}
