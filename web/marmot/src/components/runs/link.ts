@@ -23,6 +23,19 @@ const ALSO: Record<string, string[]> = {
 	database: ['query_database', 'db'],
 	account: ['account_name', 'owner', 'organization']
 };
+// How the connection is encrypted is filled in only when that is stricter than what the form opens with, by the same strengths the assistant goes by
+const ENCRYPTS = /^(ssl_mode|tls|ssl|secure|encrypt|encrypted)$/;
+const STRENGTHS = new Map([
+	['', 0],
+	['disable', 0],
+	['false', 0],
+	['preferred', 1],
+	['require', 2],
+	['skip-verify', 2],
+	['verify-ca', 3],
+	['verify-full', 4],
+	['true', 4]
+]);
 const PATHS = /^(projects|groups|repositories)$/;
 const NUMBER = /^(port|db)$/;
 
@@ -66,6 +79,17 @@ function read(field: ConfigField, given: string[]): ConfigValue | undefined {
 	return field.type === 'string' ? values[0] : undefined;
 }
 
+function stricter(field: ConfigField, values: string[]): ConfigValue | undefined {
+	if (field.sensitive || field.hidden || values.length !== 1) return undefined;
+	const [value] = values;
+	const isSwitch = field.type === 'bool';
+	if (isSwitch ? value !== 'true' : !field.options?.some((o) => o.value === value))
+		return undefined;
+	const [to, from] = [value, String(field.default ?? '')].map((v) => STRENGTHS.get(v));
+	if (to === undefined || from === undefined || to <= from) return undefined;
+	return isSwitch ? true : value;
+}
+
 /** Reads the parameters of a link against the settings of the plugin it names. */
 export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink {
 	const link: FromLink = { config: {}, filled: [] };
@@ -81,8 +105,13 @@ export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink
 		if (name) given.set(name, params.getAll(PREFIX + plain));
 	}
 	for (const field of spec) {
-		if (!mayFill(field)) continue;
 		const own = params.getAll(PREFIX + field.name);
+		const encrypted = ENCRYPTS.test(field.name) ? stricter(field, own) : undefined;
+		if (encrypted !== undefined) {
+			link.config[field.name] = encrypted;
+			link.filled.push(field.label);
+		}
+		if (!mayFill(field)) continue;
 		const values = own.length > 0 ? own : (given.get(field.name) ?? []);
 		if (values.length === 0) continue;
 		const value = read(field, values);

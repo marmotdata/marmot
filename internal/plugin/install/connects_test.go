@@ -1,6 +1,7 @@
 package install
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/plugin/recognise"
@@ -36,6 +37,19 @@ func TestConnectsBy(t *testing.T) {
 			[]pluginsdk.ConfigField{{Name: "url", Description: "Such as https://git.internal", ShowWhen: &pluginsdk.ShowWhen{Field: "connection", Operator: pluginsdk.ShowWhenUnset}}, {Name: "connection"}},
 			Connects{Settings: recognise.Settings{URL: "url"}},
 		},
+		"a choice of encryption, in a section": {
+			[]pluginsdk.ConfigField{{Name: "ssl_mode", Type: pluginsdk.FieldTypeSelect, Group: "Authentication", Default: "disable", Options: []pluginsdk.FieldOption{{Value: "disable"}, {Value: "require"}}}},
+			Connects{Encrypts: &Encryption{Setting: "ssl_mode", Values: []string{"disable", "require"}, Opens: "disable"}},
+		},
+		"a switch for encryption": {
+			[]pluginsdk.ConfigField{{Name: "tls", Type: pluginsdk.FieldTypeBool, Group: "Authentication", Default: true}},
+			Connects{Encrypts: &Encryption{Setting: "tls", Opens: "true"}},
+		},
+		"a group of settings for encryption": {[]pluginsdk.ConfigField{{Name: "tls", Type: pluginsdk.FieldTypeObject}}, Connects{}},
+		"a group of settings with encryption on": {
+			[]pluginsdk.ConfigField{{Name: "tls", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "enabled", Default: true}}}},
+			Connects{Encrypts: &Encryption{Setting: "tls.enabled", Opens: "true"}},
+		},
 		"an address of another kind":                  {[]pluginsdk.ConfigField{text("uri", "Such as bolt://neo4j:7687")}, Connects{}},
 		"a host alone, which has no place for a port": {[]pluginsdk.ConfigField{text("host", "Server hostname")}, Connects{}},
 		"two web addresses, either may be meant":      {[]pluginsdk.ConfigField{text("api_url", ""), text("auth_url", "")}, Connects{}},
@@ -44,7 +58,7 @@ func TestConnectsBy(t *testing.T) {
 			Connects{},
 		},
 	} {
-		if got := ConnectsBy(tc.spec); got != tc.want {
+		if got := ConnectsBy(tc.spec); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, not %+v", name, got, tc.want)
 		}
 	}

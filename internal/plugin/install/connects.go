@@ -18,10 +18,21 @@ type Connects struct {
 	Database string `json:"database,omitempty"`
 	// Account is whose account it is at a service: an account, an organisation or an owner.
 	Account string `json:"account,omitempty"`
+	// Encrypts is the setting for encryption, which is only ever filled in with more than the page opens with.
+	Encrypts *Encryption `json:"encrypts,omitempty"`
+}
+
+// Encryption is a plugin's setting for an encrypted connection: a choice of Values, or a switch without any.
+type Encryption struct {
+	Setting string   `json:"setting"`
+	Values  []string `json:"values,omitempty"`
+	// Opens is what the page has before anything is filled in.
+	Opens string `json:"opens,omitempty"`
 }
 
 var (
 	webSetting = regexp.MustCompile(`^(host|addresses|url|uri|\w+_url|\w+_uri)$`)
+	encrypts   = regexp.MustCompile(`^(ssl_mode|tls|ssl|secure|encrypt|encrypted)$`)
 	anyScheme  = regexp.MustCompile(`([a-z][a-z0-9+.-]*)://`)
 )
 
@@ -56,8 +67,36 @@ func ConnectsBy(spec []pluginsdk.ConfigField) Connects {
 	case len(web) == 1:
 		c.URL = web[0]
 	}
+	c.Encrypts = encryptionBy(spec)
 	c.List = fields[c.Address+c.URL].Type == pluginsdk.FieldTypeMultiselect
 	return c
+}
+
+// encryptionBy finds the setting for encryption, which may stand in any section, as filling it in only makes a connection stricter.
+func encryptionBy(spec []pluginsdk.ConfigField) *Encryption {
+	for _, f := range spec {
+		if f.Sensitive || f.Hidden || !encrypts.MatchString(f.Name) || !shownAtFirst(f, spec) {
+			continue
+		}
+		for _, inner := range f.Fields {
+			// A link reaches no setting in a group, so one counts only when it is on already
+			if inner.Name == "enabled" && fmt.Sprint(inner.Default) == "true" {
+				return &Encryption{Setting: f.Name + ".enabled", Opens: "true"}
+			}
+		}
+		if f.Type != pluginsdk.FieldTypeBool && len(f.Options) == 0 {
+			continue
+		}
+		e := &Encryption{Setting: f.Name}
+		if f.Default != nil {
+			e.Opens = fmt.Sprint(f.Default)
+		}
+		for _, o := range f.Options {
+			e.Values = append(e.Values, o.Value)
+		}
+		return e
+	}
+	return nil
 }
 
 // shownAtFirst reports whether the form shows a setting as it opens, with every other at its default.

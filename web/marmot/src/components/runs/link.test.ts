@@ -244,3 +244,31 @@ test('a plain name fills in the setting that the plugin calls something else', (
 		{}
 	);
 });
+
+test('a link makes a connection stricter and never weaker', () => {
+	const options = (...values: string[]) => values.map((value) => ({ label: value, value }));
+	const pg = options('disable', 'require', 'verify-ca', 'verify-full');
+	const my = options('false', 'true', 'skip-verify', 'preferred');
+	const inGroup = { group: 'Authentication' };
+	const read = (f: ConfigField, value: string) =>
+		readLink(new URLSearchParams([[`set.${f.name}`, value]]), [f]).config[f.name];
+	for (const [name, over, value, filled] of [
+		['ssl_mode', { default: 'disable', options: pg }, 'verify-full', 'verify-full'],
+		['ssl_mode', { options: pg }, 'require', 'require'],
+		['ssl_mode', { default: 'require', options: pg }, 'verify-ca', 'verify-ca'],
+		['ssl_mode', { default: 'require', options: pg }, 'disable', undefined],
+		['ssl_mode', { default: 'verify-full', options: pg }, 'require', undefined],
+		['ssl_mode', { default: 'require', options: pg }, 'require', undefined],
+		['ssl_mode', { default: 'something', options: pg }, 'require', undefined],
+		['ssl_mode', { default: 'disable', options: pg }, 'preferred', undefined],
+		['tls', { default: 'false', options: my }, 'skip-verify', 'skip-verify'],
+		['tls', { default: 'true', options: my }, 'skip-verify', undefined],
+		['tls', { type: 'bool', default: false }, 'true', true],
+		['tls', { type: 'bool', default: true }, 'false', undefined],
+		['tls', { type: 'bool', default: 'true' }, 'true', undefined],
+		['tls', { type: 'object' }, 'true', undefined],
+		['tls_insecure', { type: 'bool' }, 'true', undefined],
+		['tls', { type: 'bool', hidden: true }, 'true', undefined]
+	] as [string, Partial<ConfigField>, string, unknown][])
+		assert.equal(read(field(name, { ...inGroup, ...over }), value), filled, `${name}=${value}`);
+});
