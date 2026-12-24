@@ -203,6 +203,9 @@ func TestQuery_Integration(t *testing.T) {
 		"CREATE TABLE " + testDB + ".public_t (id INT PRIMARY KEY, data VARCHAR(50))",
 		"CREATE VIEW " + testDB + ".view_scalar AS SELECT id, (SELECT max(id) FROM " + testDB + ".secret) AS s FROM " + testDB + ".orders",
 		"CREATE VIEW " + testDB + ".view_grouped AS SELECT data, count(*) AS n FROM " + testDB + ".secret GROUP BY data",
+		"CREATE VIEW " + testDB + ".view_hinted AS SELECT s.data FROM " + testDB + ".orders o USE INDEX FOR JOIN (PRIMARY) STRAIGHT_JOIN " + testDB + ".secret s",
+		"CREATE TABLE " + testDB + ".part (id INT) ENGINE = MyISAM",
+		"CREATE TABLE " + testDB + ".merged (id INT) ENGINE = MERGE UNION = (" + testDB + ".part)",
 		"INSERT INTO " + testDB + ".secret VALUES (1, 's1'), (2, 's2')",
 		"INSERT INTO " + testDB + ".public_t VALUES (1, 'p1')",
 	} {
@@ -242,6 +245,9 @@ func TestQuery_Integration(t *testing.T) {
 		"WITH RECURSIVE t AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT * FROM t, orders": "orders",
 		"SELECT id FROM secret PARTITION (p0) public_t USE INDEX (PRIMARY)":                                     "secret",
 		"SELECT ' from `customers` ', id AS ` from ``customers`` ` FROM orders":                                 "orders",
+		"SELECT o.id FROM orders o USE INDEX FOR ORDER BY (PRIMARY) JOIN secret ORDER BY o.id":                  "orders secret",
+		"SELECT o.id FROM orders o IGNORE INDEX FOR JOIN (PRIMARY) FORCE INDEX FOR GROUP BY (PRIMARY), secret":  "orders secret",
+		"SELECT * FROM view_hinted":                                                                             "orders secret",
 		"SELECT trim(both ' ' from data) FROM secret":                                                           "secret",
 		"(SELECT id FROM orders) UNION (SELECT id FROM secret LIMIT 1)":                                         "orders secret",
 		"TABLE secret": "secret",
@@ -285,6 +291,7 @@ func TestQuery_Integration(t *testing.T) {
 	t.Run("what reads tables out of sight is incomplete", func(t *testing.T) {
 		for _, statement := range []string{
 			"SELECT s FROM view_function",
+			"SELECT id FROM merged",
 			"SELECT id FROM orders WHERE id = (SELECT count(*) FROM information_schema.TABLES)",
 		} {
 			plan, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})

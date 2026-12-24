@@ -18,6 +18,9 @@ func TestQueryTables(t *testing.T) {
 		"/* select#1 */ select 1 AS `1` from DUAL  where false":                                                                             nil,
 		`/* select#1 */ select "a"."id" AS "id" from "a"`:                                                                                   {{table: "a"}},
 		"/* select#1 */ select `a`.`id` AS `id` from `a` semi join (`q`) where (true)":                                                      {{table: "a"}, {table: "q"}},
+		"/* select#1 */ select 1 AS `1` from (`a` USE INDEX FOR ORDER BY (`k`) join `q`)":                                                   {{table: "a"}, {table: "q"}},
+		"/* select#1 */ select 1 AS `1` from `a` `x` IGNORE INDEX FOR JOIN (`k`) USE INDEX FOR GROUP BY (`k`) join `q` on(true)":            {{table: "a"}, {table: "q"}},
+		"/* select#1 */ select 1 AS `1` from `a` group by `a`.`k` with rollup":                                                              {{table: "a"}},
 	} {
 		got, sure := queryTables(query)
 		assert.True(t, sure, query)
@@ -30,6 +33,9 @@ func TestQueryTables(t *testing.T) {
 		"/* select#1 */ select 1 AS `1` from",
 		"/* select#1 */ select 1 AS `1` from (`a`",
 		"/* select#1 */ select 'a from `a`",
+		"/* select#1 */ select 1 AS `1` from `a` for something join `q`",
+		"/* select#1 */ select 1 AS `1` from `a` tablesample bernoulli(10)",
+		"/* select#1 */ select 1 AS `1` from `a` where true join `q`",
 	} {
 		_, sure := queryTables(query)
 		assert.False(t, sure, query)

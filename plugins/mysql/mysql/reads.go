@@ -127,9 +127,33 @@ func traceTokens(query string) ([]traceToken, bool) {
 }
 
 // endOfTables are the words that follow the tables of a query.
-var endOfTables = []string{"where", "group", "having", "order", "limit", "window", "union", "intersect", "except", "qualify", "for", "into"}
+var endOfTables = []string{"where", "group", "having", "order", "limit", "window", "union", "intersect", "except", "qualify"}
 
-// queryTables reads the tables of a query out of the optimizer trace. It reports false when something else stands in a table's place, or when a stored function is called, which can read tables of its own.
+// joinWords stand before JOIN.
+var joinWords = []string{"left", "right", "outer", "inner", "cross", "semi", "anti", "natural"}
+
+// hint is how many words stand between a table and the brackets of what is said of it, as in USE INDEX FOR ORDER BY (k), or 0 when nothing is.
+func hint(is func(i int, words ...string) bool, i int) int {
+	n := 0
+	switch {
+	case is(i, "partition"):
+		n = 1
+	case is(i, "use", "ignore", "force") && is(i+1, "index", "key"):
+		n = 2
+		switch {
+		case is(i+2, "for") && is(i+3, "join"):
+			n = 4
+		case is(i+2, "for") && is(i+3, "order", "group") && is(i+4, "by"):
+			n = 5
+		}
+	}
+	if !is(i+n, "(") {
+		return 0
+	}
+	return n
+}
+
+// queryTables reads the tables of a query out of the optimizer trace. It reports false when something else stands in a table's place, when a word it does not know stands beside one, or when a stored function is called, which can read tables of its own.
 func queryTables(query string) ([]tableRef, bool) {
 	toks, ok := traceTokens(query)
 	if !ok {
@@ -141,10 +165,10 @@ func queryTables(query string) ([]tableRef, bool) {
 		}
 		return toks[i]
 	}
-	symbol := func(i int, s string) bool { return at(i) == traceToken{s, false} }
+	symbol := func(i int, words ...string) bool { return !at(i).name && slices.Contains(words, at(i).text) }
 
 	// Each pair of brackets lists tables or not, and may need one next
-	type brackets struct{ query, tables, next bool }
+	type brackets struct{ query, tables, next, ended bool }
 	var out []tableRef
 	open := []brackets{{}}
 	for i := 0; i < len(toks); i++ {
@@ -187,10 +211,17 @@ func queryTables(query string) ([]tableRef, bool) {
 			b.next = false
 		case b.next:
 			return nil, false
-		case b.tables && !t.name && (t.text == "," || t.text == "join" || t.text == "straight_join"):
+		case b.ended && symbol(i, "from", "join", "straight_join"):
+			return nil, false
+		case !b.tables, t.name, symbol(i, joinWords...), symbol(i, "on") && symbol(i+1, "("):
+		case symbol(i, ",", "join", "straight_join"):
 			b.next = true
-		case b.tables && !t.name && slices.Contains(endOfTables, t.text):
-			b.tables = false
+		case symbol(i, endOfTables...):
+			b.tables, b.ended = false, true
+		case hint(symbol, i) > 0:
+			i += hint(symbol, i) - 1
+		default:
+			return nil, false
 		}
 	}
 	return out, len(open) == 1 && !open[0].next

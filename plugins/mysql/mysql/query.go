@@ -372,22 +372,25 @@ func maskLiteralsAndComments(statement string) string {
 	return out.String()
 }
 
-// typeOf is what information_schema calls a table or a view, or empty for a name it does not hold.
-func typeOf(ctx context.Context, tx *sql.Tx, db, table string) (string, error) {
+// ownRows are the engines whose tables hold the rows that are read from them. One of any other engine, such as MRG_MyISAM or FEDERATED, can give those of another table.
+var ownRows = []string{"innodb", "myisam", "memory", "archive", "csv", "ndbcluster", "rocksdb"}
+
+// typeOf is what information_schema calls a table or a view, or empty for a name it does not hold, and whether what it gives is certain to be its own.
+func typeOf(ctx context.Context, tx *sql.Tx, db, table string) (tableType string, own bool, err error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	var tableType string
-	err := tx.QueryRowContext(queryCtx,
-		"SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
-		db, table).Scan(&tableType)
+	var engine string
+	err = tx.QueryRowContext(queryCtx,
+		"SELECT TABLE_TYPE, COALESCE(ENGINE, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
+		db, table).Scan(&tableType, &engine)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return "", false, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("looking up a table: %w", err)
+		return "", false, fmt.Errorf("looking up a table: %w", err)
 	}
-	return tableType, nil
+	return tableType, tableType == "VIEW" || slices.Contains(ownRows, strings.ToLower(engine)), nil
 }
 
 // PlanQuery says which tables a statement reads, by the MRNs discovery gives
@@ -425,7 +428,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		}
 		for ref, derived := range refs {
 			schema := cmp.Or(ref.db, config.Database)
-			tableType, err := typeOf(ctx, tx, schema, ref.table)
+			tableType, own, err := typeOf(ctx, tx, schema, ref.table)
 			if err != nil {
 				return err
 			}
@@ -433,6 +436,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 				plan.Incomplete = plan.Incomplete || !derived
 				continue
 			}
+			plan.Incomplete = plan.Incomplete || !own
 			assetType := "Table"
 			if strings.EqualFold(tableType, "VIEW") {
 				assetType = "View"
