@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -71,6 +72,7 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodGet, Handler: h.sharing, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodPost, Handler: h.share, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/sharing/{kind}/{with}", Method: http.MethodDelete, Handler: h.unshare, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/people", Method: http.MethodGet, Handler: h.people, Middleware: append(slices.Clone(manage), common.WithRateLimit(h.config, 60, 60))},
 		{Path: "/api/v1/pages/{id}/link", Method: http.MethodPost, Handler: h.makeLink, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/link", Method: http.MethodDelete, Handler: h.endLink, Middleware: manage},
 		{Path: "/api/v1/page-sharing", Method: http.MethodGet, Handler: h.openPages, Middleware: admin},
@@ -107,7 +109,9 @@ type Page struct {
 	Mine bool `json:"mine"`
 	// Owner is the name of whoever shares it, when it is not their own.
 	Owner string `json:"owner,omitempty"`
-	Title string `json:"title"`
+	// Shared is whether anyone else may open it, said only to its owner.
+	Shared bool   `json:"shared,omitempty"`
+	Title  string `json:"title"`
 	// Version is sent back with a change, which is refused when the page has changed since.
 	Version int `json:"version"`
 	// TakenAt is when its figures were read.
@@ -157,6 +161,11 @@ type MakeRequest struct {
 type Made struct {
 	ID string `json:"id"`
 } // @name DataPageMade
+
+// People are those a page can be shared with.
+type People struct {
+	People []datapage.Someone `json:"people"`
+} // @name DataPagePeople
 
 // ShareRequest names who shall be able to open a page.
 type ShareRequest struct {

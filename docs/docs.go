@@ -12860,6 +12860,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/DataPageSharing"
                         }
                     },
+                    "204": {
+                        "description": "Done, for an owner who may no longer query the data"
+                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -12876,6 +12879,72 @@ const docTemplate = `{
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pages/{id}/people": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Up to 8 people and teams whose name holds the text, for the owner of the page. No email addresses. A username is given only where two people have the same name.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Find someone to share a page with",
+                "operationId": "findPagePeople",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Part of a name, at least 2 characters",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPagePeople"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -13147,6 +13216,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/DataPageSharing"
                         }
+                    },
+                    "204": {
+                        "description": "Done, for an owner who may no longer query the data"
                     },
                     "401": {
                         "description": "Unauthorized",
@@ -28728,6 +28800,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/DataPagePart"
                     }
                 },
+                "shared": {
+                    "description": "Shared is whether anyone else may open it, said only to its owner.",
+                    "type": "boolean"
+                },
                 "taken_at": {
                     "description": "TakenAt is when its figures were read.",
                     "type": "string"
@@ -29007,6 +29083,17 @@ const docTemplate = `{
                 }
             }
         },
+        "DataPagePeople": {
+            "type": "object",
+            "properties": {
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DataPageSomeone"
+                    }
+                }
+            }
+        },
         "DataPageShare": {
             "type": "object",
             "properties": {
@@ -29111,6 +29198,32 @@ const docTemplate = `{
                 }
             }
         },
+        "DataPageSomeone": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "team"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "picture": {
+                    "description": "Picture is a person's profile picture.",
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Username is given only where two of those found have the same name.",
+                    "type": "string"
+                }
+            }
+        },
         "DataPageSummary": {
             "type": "object",
             "properties": {
@@ -29131,6 +29244,10 @@ const docTemplate = `{
                 "made_from": {
                     "description": "MadeFrom is the chat message that asked the question it answers.",
                     "type": "integer"
+                },
+                "shared": {
+                    "description": "Shared is whether anyone else may open it.",
+                    "type": "boolean"
                 },
                 "taken_at": {
                     "description": "TakenAt is when the figures on it were read.",

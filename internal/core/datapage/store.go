@@ -81,6 +81,8 @@ type Summary struct {
 	DeletedOn *time.Time `json:"deleted_on,omitempty"`
 	// MadeFrom is the chat message that asked the question it answers.
 	MadeFrom *int64 `json:"made_from,omitempty"`
+	// Shared is whether anyone else may open it.
+	Shared bool `json:"shared"`
 } // @name DataPageSummary
 
 // create keeps a new page with its first version, or returns the id of the one the owner already made from the same answer.
@@ -236,20 +238,23 @@ func (s *store) viewed(ctx context.Context, id string, now time.Time) error {
 }
 
 // list is the owner's pages, the last opened first. There are never more than maxPages of them.
-func (s *store) list(ctx context.Context, ownerID string) ([]Summary, error) {
+// sharedNow is whether anyone else may open the page p at $2.
+const sharedNow = `(EXISTS (SELECT 1 FROM page_shares WHERE page_id = p.id) OR EXISTS (SELECT 1 FROM page_links WHERE page_id = p.id AND ends_at > $2))`
+
+func (s *store) list(ctx context.Context, ownerID string, now time.Time) ([]Summary, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, v.title, t.taken_at, p.last_viewed_at, p.archived_at, p.warned_at, p.made_from
+		SELECT p.id::text, v.title, t.taken_at, p.last_viewed_at, p.archived_at, p.warned_at, p.made_from, `+sharedNow+`
 		FROM pages p
 		JOIN page_versions v ON v.page_id = p.id AND v.version = p.current_version
 		JOIN page_takes t ON t.id = v.take_id
-		WHERE p.owner_id = $1 ORDER BY p.archived_at IS NOT NULL, p.last_viewed_at DESC, p.id`, ownerID)
+		WHERE p.owner_id = $1 ORDER BY p.archived_at IS NOT NULL, p.last_viewed_at DESC, p.id`, ownerID, now)
 	if err != nil {
 		return nil, fmt.Errorf("listing pages: %w", err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
 		var p Summary
 		var archived, warned *time.Time
-		err := row.Scan(&p.ID, &p.Title, &p.TakenAt, &p.LastViewedAt, &archived, &warned, &p.MadeFrom)
+		err := row.Scan(&p.ID, &p.Title, &p.TakenAt, &p.LastViewedAt, &archived, &warned, &p.MadeFrom, &p.Shared)
 		p.Archived = archived != nil
 		// Nothing goes before its owner was told, so until then there is no day to give. It comes later when Marmot was off for a while
 		if p.Archived && warned != nil {

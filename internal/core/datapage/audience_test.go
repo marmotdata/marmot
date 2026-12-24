@@ -194,3 +194,42 @@ func TestAPageSomeoneElseOpensIsInUse(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, w.listed(t)[0].Archived)
 }
+
+func TestFindingSomeoneToShareWith(t *testing.T) {
+	w := newWorld(t)
+	p := w.make(t)
+	_, err := w.db.Exec(t.Context(), `INSERT INTO users (username, name, active) VALUES
+		('ben2@example.com', 'Ben', true), ('gone@example.com', 'Bennet', false), ('x@example.com', 'Ruben_Q', true), ('benno@example.com', '', true)`)
+	require.NoError(t, err)
+	w.team(t, "Bench")
+	names := func(q string) []string {
+		found, err := w.Find(t.Context(), w.ana, p.ID, q)
+		require.NoError(t, err)
+		out := []string{}
+		for _, f := range found {
+			out = append(out, f.Kind+" "+f.Name+" "+f.Username)
+		}
+		return out
+	}
+	assert.ElementsMatch(t, []string{"user ben ben", "user Ben ben2", "team Bench ", "user benno ", "user Ruben_Q "}, names("BEN"))
+	for _, q := range []string{"", "b", "  b ", "%%", "__", "example.com", "anonymous", "ana"} {
+		assert.Empty(t, names(q), q)
+	}
+	w.share(t, p, ShareWith{Person: w.ben}, false)
+	assert.Contains(t, names("ben"), "user Ben ", "whoever has it already is not offered")
+	assert.NotContains(t, names("ben"), "user ben ")
+	_, err = w.Find(t.Context(), w.ben, p.ID, "ben")
+	require.ErrorIs(t, err, ErrNotFound)
+	for i := range 12 {
+		person(t, w.db, "carol"+string(rune('a'+i)))
+	}
+	assert.Len(t, names("carol"), 8)
+
+	assert.True(t, w.listed(t)[0].Shared)
+	v, err := w.opens(t, w.ana, p.ID)
+	require.NoError(t, err)
+	assert.True(t, v.Shared)
+	v, err = w.opens(t, w.ben, p.ID)
+	require.NoError(t, err)
+	assert.False(t, v.Shared, "who else sees it is for its owner")
+}

@@ -12,7 +12,7 @@ import (
 	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
-// pagePatterns are the routes of Marmot's pages under web/marmot/src/routes, in SvelteKit's form: [x] is one segment and [[x]] an optional one. Confirm, invite, login and setup are left out, as no answer should send anyone there. TestPagePatternsMatchRoutes fails when this list and the routes folder differ.
+// pagePatterns are the routes of Marmot's pages under web/marmot/src/routes, in SvelteKit's form: [x] is one segment and [[x]] an optional one. Confirm, invite, login, setup and the page of a link for people outside are left out, as no answer should send anyone there. TestPagePatternsMatchRoutes fails when this list and the routes folder differ.
 var pagePatterns = []string{
 	"/",
 	"/account",
@@ -74,6 +74,7 @@ var pagePatterns = []string{
 	"/settings/integrations",
 	"/settings/members",
 	"/settings/models",
+	"/settings/pages",
 	"/settings/plugins",
 	"/settings/roles",
 	"/settings/roles/[id]",
@@ -261,6 +262,7 @@ var pageNames = map[string]string{
 	"/settings/integrations":     "Integrations",
 	"/settings/members":          "Members",
 	"/settings/models":           "Models",
+	"/settings/pages":            "Pages",
 	"/settings/plugins":          "Plugins",
 	"/settings/roles":            "Roles",
 	"/settings/service-accounts": "Service accounts",

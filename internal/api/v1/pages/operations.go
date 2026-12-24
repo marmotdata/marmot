@@ -219,11 +219,39 @@ func (h *Handler) tellSharing(w http.ResponseWriter, r *http.Request, err error)
 		return
 	}
 	s, err := h.service.Sharing(r.Context(), person(r), r.PathValue("id"))
+	if errors.Is(err, datapage.ErrLostData) && r.Method == http.MethodDelete {
+		// They took someone off a page they may no longer see themselves
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	common.RespondJSON(w, http.StatusOK, s)
+}
+
+// @Summary Find someone to share a page with
+// @Description Up to 8 people and teams whose name holds the text, for the owner of the page. No email addresses. A username is given only where two people have the same name.
+// @Tags pages
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Page ID"
+// @Param q query string true "Part of a name, at least 2 characters"
+// @Success 200 {object} People
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 429 {object} common.ErrorResponse
+// @ID findPagePeople
+// @Router /api/v1/pages/{id}/people [get]
+func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
+	found, err := h.service.Find(r.Context(), person(r), r.PathValue("id"), r.URL.Query().Get("q"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, People{People: found})
 }
 
 // @Summary Share one of your pages
@@ -291,6 +319,7 @@ func (h *Handler) maySharePast(r *http.Request) (bool, error) {
 // @Param kind path string true "What it is shared with" Enums(user, team)
 // @Param with path string true "The person's or team's ID"
 // @Success 200 {object} datapage.Sharing
+// @Success 204 "Done, for an owner who may no longer query the data"
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse

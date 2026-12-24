@@ -2546,6 +2546,9 @@ definitions:
         items:
           $ref: '#/definitions/DataPagePart'
         type: array
+      shared:
+        description: Shared is whether anyone else may open it, said only to its owner.
+        type: boolean
       taken_at:
         description: TakenAt is when its figures were read.
         type: string
@@ -2748,6 +2751,13 @@ definitions:
           A result takes none.
         type: string
     type: object
+  DataPagePeople:
+    properties:
+      people:
+        items:
+          $ref: '#/definitions/DataPageSomeone'
+        type: array
+    type: object
   DataPageShare:
     properties:
       beyond:
@@ -2820,6 +2830,25 @@ definitions:
           opens nothing at present. Empty when it can.
         type: string
     type: object
+  DataPageSomeone:
+    properties:
+      id:
+        type: string
+      kind:
+        enum:
+        - user
+        - team
+        type: string
+      name:
+        type: string
+      picture:
+        description: Picture is a person's profile picture.
+        type: string
+      username:
+        description: Username is given only where two of those found have the same
+          name.
+        type: string
+    type: object
   DataPageSummary:
     properties:
       archived:
@@ -2837,6 +2866,9 @@ definitions:
       made_from:
         description: MadeFrom is the chat message that asked the question it answers.
         type: integer
+      shared:
+        description: Shared is whether anyone else may open it.
+        type: boolean
       taken_at:
         description: TakenAt is when the figures on it were read.
         type: string
@@ -20232,6 +20264,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/DataPageSharing'
+        "204":
+          description: Done, for an owner who may no longer query the data
         "401":
           description: Unauthorized
           schema:
@@ -20298,6 +20332,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Make a link for people outside Marmot
+      tags:
+      - pages
+  /api/v1/pages/{id}/people:
+    get:
+      description: Up to 8 people and teams whose name holds the text, for the owner
+        of the page. No email addresses. A username is given only where two people
+        have the same name.
+      operationId: findPagePeople
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Part of a name, at least 2 characters
+        in: query
+        name: q
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPagePeople'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Find someone to share a page with
       tags:
       - pages
   /api/v1/pages/{id}/refresh:
@@ -20476,6 +20555,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/DataPageSharing'
+        "204":
+          description: Done, for an owner who may no longer query the data
         "401":
           description: Unauthorized
           schema:

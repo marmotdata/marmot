@@ -4,7 +4,8 @@ import { columnFormat, figureLabel, formatCell, readsAsFigure } from '#lib/assis
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
-import type { PagePart, Was } from './api.ts';
+import { formatDate, formatDateTime, formatWaitedFor } from '#lib/utils/format.ts';
+import type { PageLink, PagePart, Was } from './api.ts';
 
 /** A result that is one value short enough to read at a glance, as a tile shows it. Undefined for any other. */
 export function figureOf(
@@ -51,6 +52,22 @@ export function wasText(was: Was | undefined, shown: (raw: string) => string, no
 			year: at.getFullYear() === today.getFullYear() ? undefined : 'numeric'
 		})
 	});
+}
+
+/** When figures were read, with how long ago that is once it is a day or more: a date alone reads as today's to someone in a hurry. */
+export function readOn(at: string): string {
+	const when = formatDateTime(at);
+	return Date.now() - new Date(at).getTime() >= 24 * 60 * 60 * 1000
+		? m.pages_read_ago({ when, age: formatWaitedFor(at) })
+		: when;
+}
+
+/** When a page's link ends and how often it was opened. */
+export function linkState(link: PageLink): string {
+	const when = formatDate(link.ends_at);
+	return link.openings
+		? m.pages_link_state({ when, count: link.openings })
+		: m.pages_link_state_unopened({ when });
 }
 
 export type Block =

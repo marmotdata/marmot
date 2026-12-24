@@ -76,7 +76,7 @@
 							? m.pages_archived_until({ when: formatDate(item.deleted_on) })
 							: item.archived
 								? m.pages_archived()
-								: m.pages_read({ when: formatDateTime(item.taken_at) })}
+								: `${item.shared ? `${m.pages_shared()} · ` : ''}${m.pages_read({ when: formatDateTime(item.taken_at) })}`}
 					>
 						{item.title}
 					</mm-list-item>

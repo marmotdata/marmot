@@ -63,12 +63,13 @@
 	});
 
 	const path = $derived(page.url.pathname);
-	// Invitation links are opened by people who cannot sign in yet, so they get the bare sign-in layout too, and so does confirming it's you, which opens in a small window of its own
+	// Invitation links are opened by people who cannot sign in yet, so they get the bare sign-in layout too, and so does confirming it's you, which opens in a small window of its own, and a page someone outside was sent the link of
 	const bare = $derived(
 		path.startsWith('/login') ||
 			path.startsWith('/invite/') ||
 			path === '/confirm' ||
-			path === '/setup'
+			path === '/setup' ||
+			path === '/p'
 	);
 
 	onMount(() => {

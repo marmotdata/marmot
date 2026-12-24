@@ -14,6 +14,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS page_shares_user_idx ON page_shares (user_id, 
 CREATE UNIQUE INDEX IF NOT EXISTS page_shares_team_idx ON page_shares (team_id, page_id) WHERE team_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS page_shares_page_idx ON page_shares (page_id);
 
+UPDATE permissions SET description = 'Open the pages they made and those shared with them' WHERE name = 'view_pages';
+
 WITH added AS (
     INSERT INTO permissions (name, description, resource_type, action) VALUES
         ('share_pages', 'Share pages with people who cannot query the data on them', 'pages', 'share')

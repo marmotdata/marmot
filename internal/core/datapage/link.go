@@ -170,7 +170,7 @@ func (s *Service) OpenLink(ctx context.Context, token string) (*OutsideView, err
 }
 
 // linkFor is what the owner is told of the page's link.
-func (s *Service) linkFor(ctx context.Context, p *Page) (*SharingLink, error) {
+func (s *Service) linkFor(ctx context.Context, id string, held sensitivity.Held) (*SharingLink, error) {
 	allowed, err := s.LinksAllowed(ctx)
 	if err != nil {
 		return nil, err
@@ -179,10 +179,10 @@ func (s *Service) linkFor(ctx context.Context, p *Page) (*SharingLink, error) {
 	if !allowed {
 		return out, nil
 	}
-	if held := s.heldNow(ctx, p); held.Class != sensitivity.Clean {
+	if held.Class != sensitivity.Clean {
 		out.Refused = held.Why
 	}
-	out.Current, err = s.store.linkOf(ctx, p.ID, s.now())
+	out.Current, err = s.store.linkOf(ctx, id, s.now())
 	return out, err
 }
 
@@ -275,7 +275,7 @@ func (s *store) endLink(ctx context.Context, ownerID, id string) error {
 // linked is the page a link opens now and who owns it, or ErrNoLink when it was never made, has ended or was ended, when links are off and when its owner is gone or switched off.
 func (s *store) linked(ctx context.Context, hash []byte, now time.Time) (id, ownerID, owner string, err error) {
 	err = s.db.QueryRow(ctx, `
-		SELECT p.id::text, p.owner_id::text, COALESCE(NULLIF(o.name, ''), o.username)
+		SELECT p.id::text, p.owner_id::text, COALESCE(NULLIF(o.name, ''), split_part(o.username, '@', 1))
 		FROM page_links l JOIN pages p ON p.id = l.page_id JOIN users o ON o.id = p.owner_id AND o.active
 		WHERE l.token_hash = $1 AND l.ends_at > $2
 			AND EXISTS (SELECT 1 FROM instance_settings WHERE key = $3 AND (value->>'allowed')::boolean)`, hash, now, linkSetting).Scan(&id, &ownerID, &owner)

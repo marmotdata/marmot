@@ -1,40 +1,42 @@
 <script lang="ts">
 	import '@marmotdata/elements/combobox.js';
+	import '@marmotdata/elements/copy-value.js';
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { fetchApi } from '#lib/api.ts';
 	import { copyText } from '#lib/document/format.ts';
 	import {
+		because,
+		endLink,
+		findPeople,
 		getSharing,
+		makeLink,
 		PageError,
 		sharePage,
 		unsharePage,
 		type Share,
+		type Someone,
+		type SharingLink,
 		type Sharing
 	} from '#lib/pages/api.ts';
+	import { linkState } from '#lib/pages/figures.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { auth } from '#lib/stores/auth.ts';
 
 	// Who may open a page. Picking a name is all it takes: it is shared at once and the page's address is copied, to be sent however they talk.
-	let { id, onclose }: { id: string; onclose: () => void } = $props();
-
-	type Found = {
-		id: string;
-		name: string;
-		type: 'user' | 'team';
-		username?: string;
-		email?: string;
-	};
+	let { id, onclose }: { id: string; onclose: (shared: boolean | undefined) => void } = $props();
 
 	let sharing = $state<Sharing | null>(null);
 	let failed = $state('');
 	let refused = $state('');
 	let said = $state('');
 	let busy = $state('');
+	let days = $state('7');
+	/** The link just made, which is shown this once. */
+	let made = $state('');
+	let madeCopied = $state(false);
 	let picker = $state<(HTMLElement & { value: string }) | null>(null);
-	const found: Record<string, Found> = {};
+	const found: Record<string, Someone> = {};
 	const key = (kind: string, id: string) => `${kind}:${id}`;
-	const me = auth.getCurrentUserId();
 	const address = $derived(new URL(resolve('/pages/[id]', { id }), location.href).href);
 
 	onMount(load);
@@ -48,27 +50,21 @@
 		}
 	}
 
+	const isShared = (s: Sharing) => s.shares.length > 0 || !!s.link.current;
 	const message = (err: unknown) =>
 		(err instanceof PageError ? err : new PageError('failed')).message;
 
 	async function search(query: string, signal: AbortSignal) {
-		if (!query.trim()) return [];
-		const res = await fetchApi(`/owners/search?q=${encodeURIComponent(query)}&limit=20`, {
-			signal
+		const people = await findPeople(id, query, signal);
+		return people.map((o) => {
+			found[key(o.kind, o.id)] = o;
+			return {
+				value: key(o.kind, o.id),
+				label: o.name,
+				description: o.kind === 'team' ? m.pages_share_team() : o.username,
+				icon: o.kind === 'team' ? 'groups' : 'person'
+			};
 		});
-		if (!res.ok) throw new Error(res.statusText);
-		const has = new Set(sharing?.shares.map((s) => key(s.kind, s.id)));
-		return (((await res.json()).owners ?? []) as Found[])
-			.filter((o) => o.id !== me && !has.has(key(o.type, o.id)))
-			.map((o) => {
-				found[key(o.type, o.id)] = o;
-				return {
-					value: key(o.type, o.id),
-					label: o.name || o.username || '',
-					description: o.type === 'user' ? o.email || o.username : m.pages_share_team(),
-					icon: o.type === 'team' ? 'groups' : 'person'
-				};
-			});
 	}
 
 	async function add(e: CustomEvent<{ value: string }>) {
@@ -79,11 +75,18 @@
 		// Copied first, since a browser only allows it in the moment of the click
 		const copied = await copyText(address);
 		try {
-			sharing = await sharePage(id, who.type, who.id);
-			const name = who.name || who.username || '';
-			said = copied ? m.pages_share_done({ name }) : m.pages_share_done_only({ name });
+			sharing = await sharePage(id, who.kind, who.id);
+			const added = sharing.shares.find((s) => s.kind === who.kind && s.id === who.id);
+			const done =
+				who.kind === 'team' && !added?.beyond
+					? m.pages_share_done_team({ name: who.name })
+					: m.pages_share_done({ name: who.name });
+			said = copied ? `${done} ${m.pages_share_copied()}.` : done;
 		} catch (err) {
-			refused = message(err);
+			refused =
+				err instanceof PageError && err.code === 'cannot_show_data'
+					? m.pages_share_no_data({ name: who.name })
+					: message(err);
 		} finally {
 			busy = '';
 			await tick();
@@ -105,17 +108,104 @@
 		}
 	}
 
+	async function newLink() {
+		if (busy) return;
+		busy = 'link';
+		said = refused = '';
+		try {
+			const { token, sharing: now } = await makeLink(id, Number(days));
+			sharing = now;
+			made = new URL(`${resolve('/p')}#${token}`, location.href).href;
+			madeCopied = await copyText(made);
+		} catch (err) {
+			refused = message(err);
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function stopLink() {
+		if (busy) return;
+		busy = 'link';
+		said = refused = '';
+		try {
+			sharing = await endLink(id);
+			made = '';
+			said = m.pages_link_ended();
+		} catch (err) {
+			refused = message(err);
+		} finally {
+			busy = '';
+		}
+	}
+
 	async function copy() {
 		refused = '';
 		said = (await copyText(address)) ? m.pages_share_copied() : address;
 	}
 </script>
 
+{#snippet outside(link: SharingLink)}
+	<section class="mm-stack outside" style="--mm-gap: var(--space-2)">
+		<mm-text variant="label" block>{m.pages_link_heading()}</mm-text>
+		{#if !link.allowed}
+			<mm-text variant="dense" tone="secondary" block>
+				{#if auth.hasPermission('users', 'manage')}
+					{m.pages_link_off()}
+					<mm-link href={resolve('/settings/pages')}>{m.pages_link_allow()}</mm-link>
+				{:else}
+					{m.pages_link_off_ask()}
+				{/if}
+			</mm-text>
+		{:else if link.current}
+			{#if made}
+				<mm-copy-value label={m.pages_link_heading()} hide-label truncate value={made}
+				></mm-copy-value>
+				<mm-text variant="dense" role="status" block>
+					{madeCopied ? m.pages_link_made_copied() : m.pages_link_made()}
+				</mm-text>
+			{/if}
+			<div class="row">
+				<mm-text variant="dense" tone="secondary">
+					{link.refused
+						? m.pages_link_blocked({ why: because(link.refused) })
+						: linkState(link.current)}
+				</mm-text>
+				<mm-button size="sm" variant="ghost" loading={busy === 'link'} onclick={stopLink}>
+					{m.pages_link_end()}
+				</mm-button>
+			</div>
+		{:else if link.refused}
+			<mm-text variant="dense" tone="secondary" block>
+				{m.pages_link_refused({ why: because(link.refused) })}
+			</mm-text>
+		{:else}
+			<mm-text variant="dense" tone="secondary" block>{m.pages_link_anyone()}</mm-text>
+			<div class="row">
+				<mm-segmented-control
+					size="sm"
+					label={m.pages_link_lasts()}
+					hide-label
+					value={days}
+					onmm-change={(e: CustomEvent<{ value: string }>) => (days = e.detail.value)}
+				>
+					{#each ['7', '30'] as n (n)}
+						<mm-segment value={n}>{m.pages_link_days({ days: n })}</mm-segment>
+					{/each}
+				</mm-segmented-control>
+				<mm-button icon="link" loading={busy === 'link'} onclick={newLink}>
+					{m.pages_link_make()}
+				</mm-button>
+			</div>
+		{/if}
+	</section>
+{/snippet}
+
 <mm-dialog
 	open
 	heading={m.pages_share_heading()}
 	description={m.pages_share_body()}
-	onmm-close={onclose}
+	onmm-close={() => onclose(sharing ? isShared(sharing) : undefined)}
 >
 	<div class="mm-stack" style="--mm-gap: var(--space-4)">
 		<mm-combobox
@@ -153,23 +243,38 @@
 								slot="end"
 								size="sm"
 								variant="ghost"
+								icon="close"
+								icon-only
 								label={m.pages_share_remove({ name: share.name })}
 								loading={busy === key(share.kind, share.id)}
 								onclick={() => remove(share)}
-							>
-								{m.pages_remove()}
-							</mm-button>
+							></mm-button>
 						</mm-list-item>
 					{/each}
 				</mm-list>
 			{/if}
-			{#if sharing.found}
+			{#if sharing.found && !(sharing.link.allowed && sharing.link.refused)}
 				<mm-text variant="caption" tone="secondary" block>
-					{m.pages_share_found({ why: sharing.found })}
+					{m.pages_share_found({ why: because(sharing.found) })}
 				</mm-text>
 			{/if}
+			{@render outside(sharing.link)}
 		{/if}
 		<mm-text variant="dense" role="status" block hidden={!said}>{said}</mm-text>
 	</div>
 	<mm-button slot="footer" icon="link" onclick={copy}>{m.pages_share_copy()}</mm-button>
 </mm-dialog>
+
+<style>
+	.outside {
+		border-block-start: 1px solid var(--mm-rule);
+		padding-block-start: var(--space-4);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+	}
+</style>

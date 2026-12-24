@@ -368,7 +368,7 @@ func (s *Service) read(ctx context.Context, ownerID, id string) (*Page, error) {
 
 // List is the owner's pages, those opened last first and archived ones at the end.
 func (s *Service) List(ctx context.Context, ownerID string) ([]Summary, error) {
-	return s.store.list(ctx, ownerID)
+	return s.store.list(ctx, ownerID, s.now())
 }
 
 // Edit changes a page's title, words and order. It can neither name a statement nor touch a result.

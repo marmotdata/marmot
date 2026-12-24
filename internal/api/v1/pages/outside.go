@@ -144,6 +144,7 @@ func (h *Handler) makeLink(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Param id path string true "Page ID"
 // @Success 200 {object} datapage.Sharing
+// @Success 204 "Done, for an owner who may no longer query the data"
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse

@@ -35,6 +35,8 @@ export interface Page {
 	mine: boolean;
 	/** Who shares it, when it is not their own. */
 	owner?: string;
+	/** Whether anyone else may open it, said only to its owner. */
+	shared?: boolean;
 	parts: PagePart[];
 }
 
@@ -48,6 +50,8 @@ export interface PageSummary {
 	deleted_on?: string;
 	/** The message that asked the question it was made from. */
 	made_from?: number;
+	/** Whether anyone else may open it. */
+	shared: boolean;
 }
 
 /** A page of someone else that the person may open. */
@@ -64,12 +68,61 @@ export interface Share {
 	id: string;
 	name: string;
 	picture?: string;
+	/** Whether they see the page also when they may not query its data themselves. */
+	beyond: boolean;
+}
+
+/** Someone a page can be shared with. */
+export interface Someone {
+	kind: 'user' | 'team';
+	id: string;
+	name: string;
+	/** Given only where two people have the same name. */
+	username?: string;
 }
 
 export interface Sharing {
 	shares: Share[];
 	/** What Marmot found of the page's data that may be sensitive. */
 	found?: string;
+	link: SharingLink;
+}
+
+/** The link that opens a page for people outside Marmot. What it holds is known only when it is made. */
+export interface PageLink {
+	ends_at: string;
+	openings: number;
+}
+
+export interface SharingLink {
+	/** Whether an administrator allows such links. */
+	allowed: boolean;
+	/** Why the page can have none, or why the one it has opens nothing at present. */
+	refused?: string;
+	current?: PageLink;
+}
+
+/** A page as someone with its link sees it. */
+export interface OutsidePage {
+	title: string;
+	owner: string;
+	taken_at: string;
+	parts: PagePart[];
+}
+
+/** A page that someone besides its owner may open, as an administrator sees it. */
+export interface OpenPage {
+	id: string;
+	title: string;
+	owner: string;
+	people: number;
+	teams: number;
+	link?: PageLink;
+}
+
+export interface OpenPages {
+	links_allowed: boolean;
+	pages: OpenPage[];
 }
 
 export interface PartEdit {
@@ -87,6 +140,10 @@ export class PageError extends Error {
 		this.code = code;
 	}
 }
+
+/** What Marmot found that may be sensitive, as a sentence: the server gives it as "Read parcels, tagged confidential", without who did. */
+export const because = (why: string) =>
+	why.replace(/^(Read|Ran|Used) /, (verb) => `Marmot ${verb.toLowerCase()}`);
 
 function words(code: string, source: string): string {
 	switch (code) {
@@ -108,6 +165,10 @@ function words(code: string, source: string): string {
 			return m.pages_error_no_person();
 		case 'too_many_shares':
 			return m.pages_error_too_many_shares();
+		case 'links_off':
+			return m.pages_error_links_off();
+		case 'not_clean':
+			return m.pages_error_not_clean();
 		case 'unreadable':
 			return m.pages_error_unreadable();
 		case 'changed':
@@ -144,10 +205,15 @@ function words(code: string, source: string): string {
 }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-	const res = await fetchApi(`/pages${path}`, {
-		method,
-		body: body === undefined ? undefined : JSON.stringify(body)
-	});
+	return answer(
+		await fetchApi(path.startsWith('/page-') ? path : `/pages${path}`, {
+			method,
+			body: body === undefined ? undefined : JSON.stringify(body)
+		})
+	);
+}
+
+async function answer<T>(res: Response): Promise<T> {
 	if (res.ok) return res.status === 204 ? (undefined as T) : res.json();
 	const said = await res.json().catch(() => ({}));
 	if (said.code) throw new PageError(said.code, said.source);
@@ -170,7 +236,26 @@ export const undoPage = (page: Page) =>
 	call<Page>(`${at(page.id)}/undo`, 'POST', { version: page.version });
 export const deletePage = (id: string) => call<void>(at(id), 'DELETE');
 export const getSharing = (id: string) => call<Sharing>(`${at(id)}/sharing`);
+export const findPeople = async (id: string, name: string, signal: AbortSignal) =>
+	(
+		await answer<{ people: Someone[] }>(
+			await fetchApi(`/pages${at(id)}/people?q=${encodeURIComponent(name)}`, { signal })
+		)
+	).people;
 export const sharePage = (id: string, kind: string, withId: string) =>
 	call<Sharing>(`${at(id)}/sharing`, 'POST', { kind, id: withId });
 export const unsharePage = (id: string, share: Share) =>
 	call<Sharing>(`${at(id)}/sharing/${share.kind}/${encodeURIComponent(share.id)}`, 'DELETE');
+/** Makes the page's link for people outside Marmot, in place of the one it has. */
+export const makeLink = (id: string, days: number) =>
+	call<{ token: string; sharing: Sharing }>(`${at(id)}/link`, 'POST', { days });
+export const endLink = (id: string) => call<Sharing>(`${at(id)}/link`, 'DELETE');
+/** Opens a page with what its link holds, whoever is signed in. */
+export const openLink = async (token: string) =>
+	answer<OutsidePage>(
+		await fetchApi('/page-link', { skipAuth: true, headers: { 'X-Marmot-Page-Link': token } })
+	);
+export const openPages = () => call<OpenPages>('/page-sharing');
+export const allowLinks = (allowed: boolean) =>
+	call<OpenPages>('/page-sharing', 'PUT', { links_allowed: allowed });
+export const closePage = (id: string) => call<OpenPages>(`/page-sharing${at(id)}`, 'DELETE');

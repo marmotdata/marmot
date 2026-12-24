@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -78,6 +80,8 @@ type View struct {
 	Owner string
 	// MayQuery is whether they may query its data themselves. Without it they are not to be shown a statement.
 	MayQuery bool
+	// Shared is whether anyone else may open it, for its owner.
+	Shared bool
 }
 
 // mayQuery reports whether a person may query everything a page read, asked with the very resources the query service named when it did.
@@ -145,6 +149,11 @@ func (s *Service) Open(ctx context.Context, viewer auth.Principal, id string) (*
 	if err != nil {
 		return nil, err
 	}
+	if v.Mine {
+		if v.Shared, err = s.store.isShared(ctx, id, s.now()); err != nil {
+			return nil, err
+		}
+	}
 	return v, nil
 }
 
@@ -183,10 +192,12 @@ func (s *Service) Sharing(ctx context.Context, owner auth.Principal, id string) 
 		return nil, err
 	}
 	out := &Sharing{Shares: shares}
-	if held := heldBy(p); held.Class != sensitivity.Clean {
+	// What the catalogue says today counts too, since a table may have been marked after the page was read
+	held := s.heldNow(ctx, p)
+	if held.Class != sensitivity.Clean {
 		out.Found = held.Why
 	}
-	out.Link, err = s.linkFor(ctx, p)
+	out.Link, err = s.linkFor(ctx, id, held)
 	return out, err
 }
 
@@ -241,6 +252,71 @@ func (s *Service) Unshare(ctx context.Context, ownerID, id, kind, withID string)
 		return ErrNotFound
 	}
 	return s.store.unshare(ctx, ownerID, id, kind, withID)
+}
+
+// Someone is a person or a team a page can be shared with, by no more than it takes to tell them apart.
+type Someone struct {
+	Kind string `json:"kind" enums:"user,team"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Username is given only where two of those found have the same name.
+	Username string `json:"username,omitempty"`
+	// Picture is a person's profile picture.
+	Picture string `json:"picture,omitempty"`
+} // @name DataPageSomeone
+
+const (
+	// minSought is how much of a name it takes to find someone, so the search does not list everyone.
+	minSought = 2
+	maxFound  = 8
+)
+
+// Find gives people and teams the owner can share a page with, by part of their name. Searching members otherwise takes a permission most people do not have, so it finds no address and few at a time.
+func (s *Service) Find(ctx context.Context, owner auth.Principal, id, name string) ([]Someone, error) {
+	if _, err := s.own(ctx, owner, id); err != nil {
+		return nil, err
+	}
+	if name = strings.TrimSpace(name); utf8.RuneCountInString(name) < minSought {
+		return []Someone{}, nil
+	}
+	return s.store.find(ctx, owner.ID(), id, name)
+}
+
+func (s *store) find(ctx context.Context, ownerID, id, name string) ([]Someone, error) {
+	rows, err := s.db.Query(ctx, `
+		WITH found AS (
+			SELECT 'user' AS kind, u.id, COALESCE(NULLIF(u.name, ''), split_part(u.username, '@', 1)) AS name, u.username, COALESCE(u.profile_picture, '') AS picture
+			FROM users u
+			WHERE (u.active OR EXISTS (SELECT 1 FROM user_invites i WHERE i.user_id = u.id)) AND u.id <> $1 AND u.username NOT IN ('anonymous', 'operator')
+				AND NOT EXISTS (SELECT 1 FROM page_shares s WHERE s.page_id = $2 AND s.user_id = u.id)
+			UNION ALL
+			SELECT 'team', t.id, t.name, '', '' FROM teams t
+			WHERE NOT EXISTS (SELECT 1 FROM page_shares s WHERE s.page_id = $2 AND s.team_id = t.id)
+		), first AS (
+			SELECT *, strpos(lower(name), lower($3)) > 1 AS inside FROM found WHERE strpos(lower(name), lower($3)) > 0 ORDER BY inside, name, id LIMIT $4
+		)
+		SELECT kind, id::text, name, CASE WHEN count(*) OVER (PARTITION BY kind, lower(name)) > 1 THEN split_part(username, '@', 1) ELSE '' END, picture
+		FROM first ORDER BY inside, name, id`, ownerID, id, name, maxFound)
+	if err != nil {
+		return nil, fmt.Errorf("finding someone to share a page with: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Someone, error) {
+		var p Someone
+		err := row.Scan(&p.Kind, &p.ID, &p.Name, &p.Username, &p.Picture)
+		return p, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("finding someone to share a page with: %w", err)
+	}
+	return out, nil
+}
+
+func (s *store) isShared(ctx context.Context, id string, now time.Time) (bool, error) {
+	var shared bool
+	if err := s.db.QueryRow(ctx, `SELECT `+sharedNow+` FROM pages p WHERE p.id = $1`, id, now).Scan(&shared); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("reading who a page is shared with: %w", err)
+	}
+	return shared, nil
 }
 
 // ownerOf is the id of a page's owner.
