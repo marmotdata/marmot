@@ -47,3 +47,11 @@ A model is named by the database and schema it is built into and its own name, f
 The warehouse tables dbt reads or builds belong to the warehouse's own plugin, so they use its name: `<database>.<schema>.<table>`, or `<schema>.<table>` for MySQL, ClickHouse, SingleStore, Spark and Glue. A source is named by its `identifier` where it has one. A source that is a view needs `catalog.json` to be filed as a view. Set `target_zone` to the Marmot zone of that warehouse, for example `prod-snowflake`, so those tables merge with the ones the warehouse plugin catalogues.
 
 On Databricks, the tables are filed under Databricks and not under Unity Catalog, so they stay apart from those the Databricks and Unity Catalog plugins catalogue. On Athena, they are filed under Athena, while the Athena plugin files them under Glue. Snapshots are not catalogued, so tests on them add nothing.
+
+## Sources that moved to another name
+
+Earlier versions filed a source that has an `identifier` under its dbt name. It is now a new asset, and the old one isn't moved, as the warehouse may have another table of that name. The first run removes the old asset when no other pipeline describes it, together with the description, owners and glossary terms people added to it in Marmot. To keep them:
+
+1. Before you upgrade, add a tag to the old asset in Marmot, which keeps it.
+2. Upgrade and run the pipeline.
+3. [Merge the old asset](https://marmotdata.io/docs/MRNs#merge-two-assets) into the new one.
