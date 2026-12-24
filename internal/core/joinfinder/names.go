@@ -6,13 +6,10 @@ import (
 	"unicode"
 )
 
-// keyWords say that a column identifies something, and leadWords do so in front of a name (fk_customer, id_client, link_to_event).
-var (
-	keyWords  = []string{"id", "key", "code", "no", "nr", "num", "number", "sk", "pk", "fk", "uuid", "guid", "ref"}
-	leadWords = []string{"fk", "id", "ref", "link", "to"}
-)
+// keyWords say that a column identifies something.
+var keyWords = []string{"id", "key", "code", "no", "nr", "num", "number", "sk", "pk", "fk", "uuid", "guid", "ref"}
 
-// words splits a name at underscores, capitals and digits into lower-case words, without a number at its end.
+// words splits a name at underscores, capitals and digits into lower-case words.
 func words(name string) []string {
 	var out []string
 	var w []rune
@@ -36,9 +33,6 @@ func words(name string) []string {
 		w = append(w, r)
 	}
 	flush()
-	for len(out) > 1 && unicode.IsDigit(rune(out[len(out)-1][0])) {
-		out = out[:len(out)-1]
-	}
 	return out
 }
 
@@ -54,7 +48,7 @@ func singular(w string) string {
 	return strings.TrimSuffix(w, "s")
 }
 
-// thing is what a table's name says one row of it is: zip for zip_codes.
+// thing is what a table's name says one row of it is: zip for zip_codes. A number stays, as customers_2023 are not the customers.
 func thing(table string) []string {
 	ws := words(table)
 	for i := range ws {
@@ -66,14 +60,13 @@ func thing(table string) []string {
 	return ws
 }
 
-// meant is what a column's name says it identifies: customer for customer_id, nothing for id. keyed is whether the name has a key word at all.
-func meant(column string) (stem []string, keyed bool) {
-	ws := words(column)
+// meant is what a column's words say it identifies: customer for customer_id, nothing for id. keyed is whether there is a key word at all.
+func meant(ws []string) (stem []string, keyed bool) {
+	for len(ws) > 1 && unicode.IsDigit(rune(ws[len(ws)-1][0])) {
+		ws = ws[:len(ws)-1]
+	}
 	for len(ws) > 0 && slices.Contains(keyWords, ws[len(ws)-1]) {
 		ws, keyed = ws[:len(ws)-1], true
-	}
-	for len(ws) > 1 && slices.Contains(leadWords, ws[0]) {
-		ws, keyed = ws[1:], true
 	}
 	if len(ws) == 1 && !keyed {
 		for _, k := range []string{"id", "code", "key"} {
@@ -99,10 +92,6 @@ const (
 	partly
 	// short: cust_id and customers.
 	short
-	// loosely: order_date_id and dim_date, which share the last word only.
-	loosely
-	// sameName: sku and item_master.sku, where nothing but the column's name is shared.
-	sameName
 	noFit
 )
 
@@ -120,9 +109,6 @@ func fits(stem, table []string) fit {
 	}
 	for i := range a {
 		if a[i] != b[i] && !shortFor(a[i], b[i]) {
-			if a[n-1] == b[n-1] {
-				return loosely
-			}
 			return noFit
 		}
 	}

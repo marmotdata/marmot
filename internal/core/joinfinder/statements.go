@@ -2,6 +2,7 @@ package joinfinder
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -10,9 +11,6 @@ type Postgres struct {
 	Quote func(string) string
 	From  func(*Table) string
 }
-
-// digits matches whole numbers kept as text that fit a bigint.
-const digits = `'^[0-9]{1,18}$'`
 
 // Hold gives the rows of a table, then for each column its rows with a value and its different values. An empty text is no value.
 func (p Postgres) Hold(t *Table, columns []string) string {
@@ -26,7 +24,7 @@ func (p Postgres) Hold(t *Table, columns []string) string {
 }
 
 func (p Postgres) value(t *Table, column string) string {
-	if kindOf(typeOf(t, column)) == text {
+	if typeOf(t, column) == text {
 		return "nullif(" + p.Quote(column) + "::text, '')"
 	}
 	return p.Quote(column)
@@ -35,40 +33,35 @@ func (p Postgres) value(t *Table, column string) string {
 // Match gives the numbers of a Match in the order of its fields.
 func (p Postgres) Match(j Join, how Compare) string {
 	last := len(j.FromColumns) - 1
-	var from, to, some, on, groups []string
+	var from, to, keys, some, on []string
 	for i := range j.FromColumns {
-		a, b := p.value(j.From, j.FromColumns[i]), p.value(j.To, j.ToColumns[i])
+		a, b, k := p.value(j.From, j.FromColumns[i]), p.value(j.To, j.ToColumns[i]), fmt.Sprintf("k%d", i)
 		if how == AsText {
 			a, b = plain(a), plain(b)
 		}
-		from = append(from, fmt.Sprintf("%s AS k%d", a, i))
-		to = append(to, fmt.Sprintf("%s AS k%d", b, i))
-		some = append(some, fmt.Sprintf("k%d IS NOT NULL", i))
-		on = append(on, fmt.Sprintf("p.k%d = c.k%d", i, i))
-		if i < last {
-			groups = append(groups, fmt.Sprintf("k%d", i))
+		from, to = append(from, a+" AS "+k), append(to, b+" AS "+k)
+		keys, some, on = append(keys, k), append(some, k+" IS NOT NULL"), append(on, "p."+k+" = c."+k)
+	}
+	key, where := strings.Join(keys, ", "), strings.Join(some, " AND ")
+	// A number is told from its neighbours among the values that agree in all that is before it, as a numeric since the gap between two of bigint may not fit one
+	run, parts := "false", keys[:last]
+	n := keys[last] + "::numeric"
+	if how == AsText || typeOf(j.To, j.ToColumns[last]) == text {
+		n = "substring(" + keys[last] + " from '[0-9]{1,18}$')::numeric"
+		parts = append(slices.Clone(parts), "regexp_replace("+keys[last]+", '[0-9]{1,18}$', '')")
+	}
+	if how == AsText || typeOf(j.To, j.ToColumns[last]) != id {
+		over := "(ORDER BY " + n + ")"
+		if len(parts) > 0 {
+			over = "(PARTITION BY " + strings.Join(parts, ", ") + " ORDER BY " + n + ")"
 		}
-	}
-	key := strings.Join(append(groups, fmt.Sprintf("k%d", last)), ", ")
-	where := strings.Join(some, " AND ")
-	n := fmt.Sprintf("k%d", last)
-	if how == AsText || kindOf(typeOf(j.From, j.FromColumns[last])) == text {
-		n = fmt.Sprintf("CASE WHEN %s ~ %s THEN %s::bigint END", n, digits, n)
-	} else if kindOf(typeOf(j.From, j.FromColumns[last])) == id {
-		n = "NULL::bigint"
-	}
-	inGroups, times := "", ""
-	if len(groups) > 0 {
-		g := strings.Join(groups, ", ")
-		inGroups = fmt.Sprintf(" AND (%s) IN (SELECT %s FROM c)", g, g)
-		times = fmt.Sprintf(" * (SELECT count(*) FROM (SELECT DISTINCT %s FROM c) g)", g)
+		// The first and the last of a run have one neighbour, and a value alone has none
+		run = fmt.Sprintf("coalesce(%[1]s - lag(%[1]s) OVER %[2]s = lead(%[1]s) OVER %[2]s - %[1]s, coalesce(lag(%[1]s) OVER %[2]s, lead(%[1]s) OVER %[2]s) IS NOT NULL)", n, over)
 	}
 	return fmt.Sprintf(`WITH c AS (SELECT %[1]s, count(*) AS n FROM (SELECT %[2]s FROM %[3]s) x WHERE %[4]s GROUP BY %[1]s),
-p AS (SELECT DISTINCT %[1]s FROM (SELECT %[5]s FROM %[6]s) x WHERE %[4]s),
-r AS (SELECT min(%[7]s) AS lo, max(%[7]s) AS hi FROM c)
-SELECT coalesce(sum(c.n), 0)::bigint, coalesce(sum(c.n) FILTER (WHERE p.k0 IS NOT NULL), 0)::bigint, count(*), count(p.k0),
-coalesce((SELECT hi - lo + 1 FROM r)%[8]s, 0)::bigint, (SELECT count(*) FROM p, r WHERE %[7]s BETWEEN lo AND hi%[9]s)
-FROM c LEFT JOIN p ON %[10]s`, key, strings.Join(from, ", "), p.From(j.From), where, strings.Join(to, ", "), p.From(j.To), n, times, inGroups, strings.Join(on, " AND "))
+p AS (SELECT %[1]s, %[7]s AS run FROM (SELECT DISTINCT %[5]s FROM %[6]s) x WHERE %[4]s)
+SELECT coalesce(sum(c.n), 0)::bigint, coalesce(sum(c.n) FILTER (WHERE p.k0 IS NOT NULL), 0)::bigint, count(*), count(p.k0), count(*) FILTER (WHERE p.run)
+FROM c LEFT JOIN p ON %[8]s`, key, strings.Join(from, ", "), p.From(j.From), where, strings.Join(to, ", "), p.From(j.To), run, strings.Join(on, " AND "))
 }
 
 // plain is a value as text without blanks around it, capitals and zeros in front.

@@ -41,15 +41,24 @@ func TestPostgresCounts(t *testing.T) {
 	join := func(from, to []string) Join {
 		return Join{From: child, To: parent, FromColumns: from, ToColumns: to}
 	}
-	// 10 twice and 14: two of three rows, one of two values, and 10, 12 and 13 out of 10 to 14
-	require.Equal(t, []int64{3, 2, 2, 1, 5, 3}, ask(sql.Match(join([]string{"n"}, []string{"the \"no\""}), AsIs), 6))
+	// 10 twice and 14: two of three rows, one of two values, and 10 is at the end of a run
+	require.Equal(t, []int64{3, 2, 2, 1, 1}, ask(sql.Match(join([]string{"n"}, []string{"the \"no\""}), AsIs), 5))
 	// 7 is not 007 and AB not " ab"
-	require.Equal(t, []int64{3, 0, 3, 0, 1, 1}, ask(sql.Match(join([]string{"code"}, []string{"code"}), AsIs), 6))
-	require.Equal(t, []int64{3, 2, 3, 2, 1, 1}, ask(sql.Match(join([]string{"code"}, []string{"code"}), AsText), 6))
-	// Lines 1 to 3 of two shops, of which the parent has three
-	require.Equal(t, []int64{4, 3, 4, 3, 6, 3}, ask(sql.Match(join([]string{"shop", "line"}, []string{"shop", "line"}), AsIs), 6))
+	require.Equal(t, []int64{3, 0, 3, 0, 0}, ask(sql.Match(join([]string{"code"}, []string{"code"}), AsIs), 5))
+	require.Equal(t, []int64{3, 2, 3, 2, 0}, ask(sql.Match(join([]string{"code"}, []string{"code"}), AsText), 5))
+	// Shop 1 has the lines 1 and 2, shop 2 the lines 1 and 5
+	require.Equal(t, []int64{4, 3, 4, 3, 3}, ask(sql.Match(join([]string{"shop", "line"}, []string{"shop", "line"}), AsIs), 5))
+	// The furthest apart that two numbers can be, and codes that count up behind letters
+	_, err = db.Exec(t.Context(), `
+		UPDATE "a b"."it's" SET "the ""no""" = 9223372036854775807 WHERE code = 'x';
+		UPDATE "a b"."it's" SET "the ""no""" = -9223372036854775808 WHERE code = '007';
+		INSERT INTO "a b"."it's" (code) SELECT 'B-' || i FROM generate_series(8, 12) i;
+		INSERT INTO "a b".child (code) SELECT 'B-' || i FROM generate_series(9, 11) i;`)
+	require.NoError(t, err)
+	require.Equal(t, []int64{3, 0, 2, 0, 0}, ask(sql.Match(join([]string{"n"}, []string{"the \"no\""}), AsIs), 5))
+	require.Equal(t, []int64{6, 3, 6, 3, 3}, ask(sql.Match(join([]string{"code"}, []string{"code"}), AsIs), 5))
 	// An empty table
 	_, err = db.Exec(t.Context(), `TRUNCATE "a b".child`)
 	require.NoError(t, err)
-	require.Equal(t, []int64{0, 0, 0, 0, 0, 0}, ask(sql.Match(join([]string{"n"}, []string{"the \"no\""}), AsIs), 6))
+	require.Equal(t, []int64{0, 0, 0, 0, 0}, ask(sql.Match(join([]string{"n"}, []string{"the \"no\""}), AsIs), 5))
 }

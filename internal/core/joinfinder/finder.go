@@ -42,8 +42,8 @@ type Held struct{ Filled, Distinct int64 }
 type Match struct {
 	// Rows are the rows of From with a value and Values the different values in them. RowsFound and ValuesFound are those To holds.
 	Rows, RowsFound, Values, ValuesFound int64
-	// Room is how many values lie between the lowest and the highest of From and Taken how many of those To holds, for whole numbers also when kept as text. With several columns it is about the last one, summed over the values of the others. 0 means that the values are no numbers.
-	Room, Taken int64
+	// Run are the values found that stand in a run of numbers in To: the next lower and the next higher one there are equally far away. Numbers behind letters count as well. With several columns it is about the last one, among the rows that agree on the others.
+	Run int64
 }
 
 // Counter answers counts about tables. An error means not counted, whatever the reason.
@@ -84,16 +84,15 @@ func (m Match) Share() float64 {
 	return float64(m.RowsFound) / float64(m.Rows)
 }
 
-// chance is how likely as many values would all be found if they were drawn at random from the numbers between the lowest and the highest.
+// chance is how likely as many values would all be found if they were drawn at random from around where they stand.
 func (m Match) chance() float64 {
-	if m.Room == 0 {
-		return 0
-	}
-	density := min(1, float64(m.Taken)/float64(m.Room))
+	// Of numbers drawn at random so densely, regular have equal gaps on both sides. One more is taken to be regular, since a few values do not show how dense the rest is
+	regular := float64(m.Run+1) / float64(m.ValuesFound+1)
+	density := 2 * regular / (1 + regular)
 	if density >= dense {
 		return 1
 	}
-	return math.Pow(density, float64(m.Values))
+	return math.Pow(density, float64(m.ValuesFound))
 }
 
 const (
@@ -101,10 +100,8 @@ const (
 	holds, nearly = 0.99, 0.90
 	// dense is how full a run of whole numbers may be before finding values in it says nothing.
 	dense = 0.90
-	// unlikely is the chance at which a match of numbers may still be a fact.
-	unlikely = 0.001
-	// few is how many different values are too few to speak for a join whose names leave a doubt.
-	few = 10
+	// unlikely is the chance at which a match may still be a fact.
+	unlikely = 0.01
 )
 
 // Limits bound what a run asks of the source.
@@ -116,11 +113,11 @@ type Limits struct {
 // DefaultLimits are used where a limit is 0.
 var DefaultLimits = Limits{Statements: 400, PerTable: 12}
 
-// maxRivals is how many tables are tried for one column.
-const maxRivals = 4
-
-// Find proposes joins between tables and tests them. The tables most read come first, since the limits may leave the last ones out.
+// Find proposes joins between tables and tests them. The tables most read come first, since the limits may leave the last ones out. How large a table may be and how long a statement may run is up to the caller and the counter.
 func Find(ctx context.Context, tables []*Table, counter Counter, limits Limits) []Verdict {
-	f := &finder{tables: tables, counter: counter, left: cmp.Or(limits.Statements, DefaultLimits.Statements), perTable: cmp.Or(limits.PerTable, DefaultLimits.PerTable), asked: map[*Table]int{}, unique: map[*Table]map[string]answer{}, copyOf: map[*Table]*Table{}}
+	f := &finder{counter: counter, named: map[string][]hit{}, left: cmp.Or(limits.Statements, DefaultLimits.Statements), perTable: cmp.Or(limits.PerTable, DefaultLimits.PerTable)}
+	for _, t := range tables {
+		f.tables = append(f.tables, read(t))
+	}
 	return f.run(ctx)
 }

@@ -9,274 +9,303 @@ import (
 	"time"
 )
 
-type answer int
-
-const (
-	unknown answer = iota
-	yes
-	no
-)
-
 type finder struct {
-	tables   []*Table
+	tables   []*table
 	counter  Counter
 	left     int
 	perTable int
-	asked    map[*Table]int
-	unique   map[*Table]map[string]answer
-	copyOf   map[*Table]*Table
+	// named are the tables that each stem looked for names.
+	named map[string][]hit
+}
+
+type hit struct {
+	*table
+	fit fit
+}
+
+// table is a Table with what its names say.
+type table struct {
+	*Table
+	columns []column
+	thing   []string
+	// tag is the word all of its columns begin with, which stands for the table elsewhere: cu in cu_id and cu_name, and in or_cu_id.
+	tag string
+	// asked is how many statements were run on its behalf, and unique what is known of its columns.
+	asked  int
+	unique map[string]bool
+	failed bool
+	// original is the table it is a copy of.
+	original *table
+}
+
+type column struct {
+	Name  string
+	kind  kind
+	words []string
+	stem  []string
+	keyed bool
+	// own is whether it names the rows of its own table: id, or customer_id in customers.
+	own bool
 }
 
 // rival is one table a column may point at.
 type rival struct {
 	Verdict
-	fit fit
+	from, to *table
+	fit      fit
+}
+
+func read(t *Table) *table {
+	out := &table{Table: t, thing: thing(t.Name), unique: map[string]bool{}}
+	if len(t.Key) == 1 {
+		out.unique[t.Key[0]] = true
+	}
+	shared := len(t.Columns) > 1
+	for _, c := range t.Columns {
+		ws := words(c.Name)
+		out.columns = append(out.columns, column{Name: c.Name, kind: kindOf(c.Type), words: ws})
+		shared = shared && len(ws) > 1 && ws[0] == out.columns[0].words[0]
+	}
+	if shared {
+		out.tag = out.columns[0].words[0]
+	}
+	for i := range out.columns {
+		c := &out.columns[i]
+		if shared {
+			c.words = c.words[1:]
+		}
+		c.stem, c.keyed = meant(c.words)
+	}
+	return out
+}
+
+// fit is how well a stem names the table, by its name or its tag.
+func (t *table) fit(stem []string) fit {
+	if t.tag != "" && len(stem) == 1 && stem[0] == singular(t.tag) {
+		return exact
+	}
+	return fits(stem, t.thing)
+}
+
+func (t *table) isKey(column string) bool { return len(t.Key) == 1 && t.Key[0] == column }
+
+func (t *table) column(name string) column {
+	return t.columns[slices.IndexFunc(t.columns, func(c column) bool { return c.Name == name })]
 }
 
 var errLimit = errors.New("the limit of statements is reached")
 
 // spend takes one statement on behalf of a table.
-func (f *finder) spend(ctx context.Context, t *Table) error {
+func (f *finder) spend(ctx context.Context, t *table) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if f.left == 0 || f.asked[t] >= f.perTable {
+	if f.left == 0 || t.asked >= f.perTable {
 		return errLimit
 	}
 	f.left--
-	f.asked[t]++
+	t.asked++
 	return nil
 }
 
 func (f *finder) run(ctx context.Context) []Verdict {
+	twins := f.twins()
 	for _, t := range f.tables {
-		f.copyOf[t] = f.original(t)
-	}
-	var columns [][]*rival
-	for _, t := range f.tables {
-		for _, c := range t.Columns {
-			if rs := f.proposed(t, c); len(rs) > 0 {
-				columns = append(columns, rs)
-			}
-		}
-	}
-	for i, rs := range columns {
-		columns[i] = f.targets(ctx, rs)
-		for _, r := range columns[i] {
-			f.count(ctx, r)
+		t.original = f.original(t)
+		for i := range t.columns {
+			t.columns[i].own = f.own(t, t.columns[i].stem)
 		}
 	}
 	var out []Verdict
-	columns = append(columns, f.composites(ctx)...)
-	for _, rs := range columns {
-		f.decide(rs, columns)
-		for _, r := range rs {
-			out = append(out, r.Verdict)
+	for _, t := range f.tables {
+		if ctx.Err() != nil {
+			break
+		}
+		var all [][]*rival
+		for _, c := range t.columns {
+			all = append(all, f.tested(ctx, f.propose(t, c, twins)))
+		}
+		for _, rs := range append(all, f.composites(ctx, t)...) {
+			decide(rs)
+			for _, r := range rs {
+				out = append(out, r.Verdict)
+			}
 		}
 	}
 	return out
 }
 
-// proposed lists the tables a column may point at by its name and type, the best fit first.
-func (f *finder) proposed(t *Table, c Column) []*rival {
-	stem, _ := meant(c.Name)
-	if len(stem) == 0 || kindOf(c.Type) == other || f.own(t, c.Name) {
-		return nil
-	}
-	whole := words(c.Name)
-	var out []*rival
-	for _, to := range f.tables {
-		if f.copyOf[to] != nil || !f.reachable(t, to) {
-			continue
-		}
-		entity := fits(stem, thing(to.Name))
-		if to == t && slices.Equal(stem, []string{"parent"}) {
-			entity = exact
-		}
-		for _, k := range to.Columns {
-			if to == t && k.Name == c.Name || !comparable(c.Type, k.Type) || differ(c.Type, k.Type) && len(to.Key) == 1 && k.Name != to.Key[0] && !differ(c.Type, typeOf(to, to.Key[0])) || len(to.Key) > 1 && slices.Contains(to.Key, k.Name) {
-				continue
-			}
-			fit := entity
-			if !f.own(to, k.Name) && !isKey(to, k.Name) {
-				fit = noFit
-			}
-			// patient_nhs_number and nhs_number in patients
-			if _, keyed := meant(k.Name); keyed && slices.Equal(whole, append(thing(to.Name), words(k.Name)...)) {
-				fit = exact
-			}
-			if fit == noFit && to != t && slices.Equal(words(c.Name), words(k.Name)) {
-				fit = sameName
-			}
-			if fit != noFit {
-				out = append(out, &rival{Verdict: Verdict{Join: Join{From: t, To: to, FromColumns: []string{c.Name}, ToColumns: []string{k.Name}}}, fit: fit})
-			}
-		}
-	}
-	slices.SortStableFunc(out, func(a, b *rival) int { return cmp.Compare(a.fit, b.fit) })
-	return out
-}
-
-// own reports whether a column names the rows of its own table: id, or customer_id in customers. In ticket_label a label_id does not when there is a table label.
-func (f *finder) own(t *Table, column string) bool {
-	stem, _ := meant(column)
+// own reports whether a column that says stem names the rows of its own table. In ticket_label a label_id does not when there is a table label.
+func (f *finder) own(t *table, stem []string) bool {
 	if len(stem) == 0 {
 		return true
 	}
-	name := thing(t.Name)
-	switch fits(stem, name) {
+	switch t.fit(stem) {
 	case exact:
 		return true
 	case partly, short:
-		return len(stem) <= len(name) && !slices.ContainsFunc(f.tables, func(o *Table) bool { return o.Schema == t.Schema && fits(stem, thing(o.Name)) == exact })
+		return len(stem) <= len(t.thing) && !slices.ContainsFunc(f.naming(stem), func(o hit) bool { return o.Schema == t.Schema && o.fit == exact })
 	default:
 		return false
 	}
 }
 
-func isKey(t *Table, column string) bool { return len(t.Key) == 1 && t.Key[0] == column }
-
-// reachable keeps joins inside one copy of a schema.
-func (f *finder) reachable(from, to *Table) bool {
-	return from.Schema == to.Schema || !f.twins(from.Schema, to.Schema)
-}
-
-// twins reports whether two schemas are copies of one another: at least two tables and half of the smaller have the same names.
-func (f *finder) twins(a, b string) bool {
-	names := map[string]bool{}
-	var na, nb, both int
-	for _, t := range f.tables {
-		if t.Schema == a {
-			names[strings.ToLower(t.Name)] = true
-			na++
-		}
-	}
-	for _, t := range f.tables {
-		if t.Schema == b {
-			nb++
-			if names[strings.ToLower(t.Name)] {
-				both++
+// naming lists the tables that a stem names.
+func (f *finder) naming(stem []string) []hit {
+	key := strings.Join(stem, " ")
+	out, ok := f.named[key]
+	if !ok {
+		for _, t := range f.tables {
+			if fit := t.fit(stem); fit != noFit {
+				out = append(out, hit{t, fit})
 			}
 		}
+		f.named[key] = out
 	}
-	return both >= 2 && 2*both >= min(na, nb)
+	return out
 }
 
-// original is the table that t is a copy of: one whose name is t's without some words at an end, and that has most of its columns.
-func (f *finder) original(t *Table) *Table {
-	name := thing(t.Name)
+// twins are the pairs of schemas that are copies of one another: at least two tables and half of the smaller have the same names.
+func (f *finder) twins() map[[2]string]bool {
+	names := map[string]map[string]bool{}
+	for _, t := range f.tables {
+		if names[t.Schema] == nil {
+			names[t.Schema] = map[string]bool{}
+		}
+		names[t.Schema][strings.ToLower(t.Name)] = true
+	}
+	out := map[[2]string]bool{}
+	for a, as := range names {
+		for b, bs := range names {
+			both := 0
+			for n := range as {
+				if bs[n] {
+					both++
+				}
+			}
+			out[[2]string{a, b}] = a != b && both >= 2 && 2*both >= min(len(as), len(bs))
+		}
+	}
+	return out
+}
+
+// original is the table that t is a copy of: one whose name is t's without some words at an end, and that has the same columns.
+func (f *finder) original(t *table) *table {
 	for _, o := range f.tables {
-		if o == t || o.Schema != t.Schema {
-			continue
-		}
-		n := thing(o.Name)
-		if len(n) == 0 || len(n) >= len(name) || !slices.Equal(n, name[:len(n)]) && !slices.Equal(n, name[len(name)-len(n):]) {
-			continue
-		}
-		same := 0
-		for _, c := range t.Columns {
-			if slices.ContainsFunc(o.Columns, func(k Column) bool { return strings.EqualFold(k.Name, c.Name) }) {
-				same++
-			}
-		}
-		if same >= 2 && 5*same >= 4*min(len(t.Columns), len(o.Columns)) {
+		n := o.thing
+		if o.Schema == t.Schema && len(n) > 0 && len(n) < len(t.thing) && (slices.Equal(n, t.thing[:len(n)]) || slices.Equal(n, t.thing[len(t.thing)-len(n):])) && alike(t, o) {
 			return o
 		}
 	}
 	return nil
 }
 
-// targets keeps the rivals whose column has one row for each value, and counts that where no key says so.
-func (f *finder) targets(ctx context.Context, rs []*rival) []*rival {
-	var out []*rival
-	for _, r := range rs {
-		// A table named for the thing settles it, so tables that only share the column's name are not looked at
-		if r.fit == sameName && len(out) > 0 && out[0].fit < loosely && out[0].Standing == "" {
-			break
-		}
-		switch f.isUnique(ctx, r.From, r.To, r.ToColumns[0]) {
-		case yes:
-			out = append(out, r)
-		case unknown:
-			r.Standing, r.Reason = NotChecked, "not known whether the other column is unique"
-			out = append(out, r)
-		case no:
+// alike reports whether two tables share most of their columns.
+func alike(a, b *table) bool {
+	same := 0
+	for _, c := range a.columns {
+		if slices.ContainsFunc(b.columns, func(k column) bool { return strings.EqualFold(k.Name, c.Name) }) {
+			same++
 		}
 	}
-	for i, r := range out {
-		if i >= maxRivals && r.Standing == "" {
-			r.Standing, r.Reason = NotChecked, "too many tables fit the name"
-		}
-	}
-	return out
+	return same >= 2 && 5*same >= 4*min(len(a.columns), len(b.columns))
 }
 
-func (f *finder) isUnique(ctx context.Context, from, t *Table, column string) answer {
-	if isKey(t, column) {
-		return yes
+// propose lists the tables a column may point at by its name and type, the best fit first and those of its own schema before others.
+func (f *finder) propose(t *table, c column, twins map[[2]string]bool) []*rival {
+	if c.kind == other || c.own {
+		return nil
 	}
-	if a, ok := f.unique[t][column]; ok {
-		return a
+	var out []*rival
+	near := f.naming(c.stem)
+	if slices.Equal(c.stem, []string{"parent"}) {
+		near = append(slices.Clone(near), hit{t, exact})
+	}
+	for _, to := range near {
+		if to.original != nil || twins[[2]string{t.Schema, to.Schema}] {
+			continue
+		}
+		keyKind := other
+		if len(to.Key) == 1 {
+			keyKind = typeOf(to.Table, to.Key[0])
+		}
+		for _, k := range to.columns {
+			// Of a table's own names the one of the column's type is meant
+			if to.table == t && k.Name == c.Name || !k.own && !to.isKey(k.Name) || len(to.Key) > 1 && slices.Contains(to.Key, k.Name) || !comparable(c.kind, k.kind) || c.kind != k.kind && c.kind == keyKind {
+				continue
+			}
+			out = append(out, newRival(t, to.table, []string{c.Name}, []string{k.Name}, to.fit))
+		}
+	}
+	return sorted(out)
+}
+
+func newRival(from, to *table, a, b []string, fit fit) *rival {
+	return &rival{Verdict: Verdict{Join: Join{From: from.Table, To: to.Table, FromColumns: a, ToColumns: b}}, from: from, to: to, fit: fit}
+}
+
+// away is 1 for a table in another schema.
+func away(r *rival) int { return len(slices.Compact([]string{r.from.Schema, r.to.Schema})) - 1 }
+
+func sorted(rs []*rival) []*rival {
+	slices.SortStableFunc(rs, func(a, b *rival) int {
+		if c := cmp.Compare(a.fit, b.fit); c != 0 {
+			return c
+		}
+		return cmp.Compare(away(a), away(b))
+	})
+	return rs
+}
+
+// tested counts the rivals for one column, first whether the other column has one row for each value where no key says so.
+func (f *finder) tested(ctx context.Context, rs []*rival) []*rival {
+	for _, r := range rs {
+		switch unique, known := f.isUnique(ctx, r); {
+		case !known:
+			r.Standing, r.Reason = NotChecked, "not known whether the other column is unique"
+			continue
+		case !unique:
+			r.Standing, r.Reason = Dropped, "the other column repeats values or lacks some"
+			continue
+		}
+		how := AsIs
+		if typeOf(r.From, r.FromColumns[0]) != typeOf(r.To, r.ToColumns[0]) {
+			how = AsText
+		}
+		f.match(ctx, r, how)
+	}
+	return rs
+}
+
+func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
+	t, name := r.to, r.ToColumns[0]
+	if u, ok := t.unique[name]; ok || t.failed {
+		return u, ok
 	}
 	// All columns of the table that anything may point at are counted at once
 	var columns []string
-	for _, c := range t.Columns {
-		if kindOf(c.Type) != other && !slices.Contains(t.Key, c.Name) && f.wanted(t, c) {
+	for _, c := range t.columns {
+		if _, ok := t.unique[c.Name]; !ok && c.kind != other && (c.own || c.keyed) {
 			columns = append(columns, c.Name)
 		}
 	}
-	f.unique[t] = map[string]answer{column: unknown}
-	for _, c := range columns {
-		f.unique[t][c] = unknown
+	if f.spend(ctx, r.from) != nil {
+		return false, false
 	}
-	if f.spend(ctx, from) != nil {
-		return unknown
-	}
-	rows, held, err := f.counter.Hold(ctx, t, columns)
+	rows, held, err := f.counter.Hold(ctx, t.Table, columns)
 	if err != nil || len(held) != len(columns) {
-		return unknown
+		t.failed = true
+		return false, false
 	}
 	for i, h := range held {
-		f.unique[t][columns[i]] = no
-		if rows > 0 && h.Filled == rows && h.Distinct == rows {
-			f.unique[t][columns[i]] = yes
-		}
+		t.unique[columns[i]] = rows > 0 && h.Filled == rows && h.Distinct == rows
 	}
-	return f.unique[t][column]
-}
-
-func (f *finder) wanted(t *Table, c Column) bool {
-	if f.own(t, c.Name) {
-		return true
-	}
-	for _, o := range f.tables {
-		for _, k := range o.Columns {
-			if o != t && slices.Equal(words(k.Name), words(c.Name)) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// count tests one join.
-func (f *finder) count(ctx context.Context, r *rival) {
-	if r.Standing != "" {
-		return
-	}
-	how := AsIs
-	if differs(r.Join) {
-		how = AsText
-	}
-	f.match(ctx, r, how)
-	if r.Standing == "" && how == AsIs && r.fit < loosely && r.Match.Share() < 0.5 && r.Match.Rows > 0 && kindOf(typeOf(r.From, r.FromColumns[0])) == text {
-		f.match(ctx, r, AsText)
-	}
+	return t.unique[name], true
 }
 
 func (f *finder) match(ctx context.Context, r *rival, how Compare) {
 	r.At = time.Now()
-	if err := f.spend(ctx, r.From); err != nil {
+	if err := f.spend(ctx, r.from); err != nil {
 		r.Standing, r.Reason = NotChecked, "not run within the limits"
 		return
 	}
@@ -291,16 +320,19 @@ func (f *finder) match(ctx context.Context, r *rival, how Compare) {
 	}
 }
 
-// decide gives every rival for one column its standing. At most one is a fact or a guess.
-func (f *finder) decide(rs []*rival, all [][]*rival) {
-	var held []*rival
+// decide gives every rival for the same columns its standing. At most one is a fact or a guess.
+func decide(rs []*rival) {
+	var held, lacking []*rival
 	open := false
 	for _, r := range rs {
 		switch {
 		case r.Standing == NotChecked:
 			open = true
+		case r.Standing == Dropped:
+			lacking = append(lacking, r)
 		case r.Match.Share() < nearly:
 			r.Standing, r.Reason = Dropped, "values are missing on the other side"
+			lacking = append(lacking, r)
 		default:
 			held = append(held, r)
 		}
@@ -308,231 +340,106 @@ func (f *finder) decide(rs []*rival, all [][]*rival) {
 	if len(held) == 0 {
 		return
 	}
-	best, alone := f.best(held, all)
-	for _, r := range held {
-		if r != best {
-			r.Standing, r.Reason = Dropped, "another table fits better"
+	best, second := held[0], (*rival)(nil)
+	for _, r := range held[1:] {
+		r.Standing, r.Reason = Dropped, "another table fits as well or better"
+		if r.to.Schema == best.to.Schema || best.to.Schema != best.from.Schema {
+			second = r
 		}
 	}
-	best.Standing = Guess
 	switch {
-	case !alone:
-		best.Reason = "several tables fit the name and hold the values"
+	case second != nil:
+		best.Standing, best.Reason = Guess, "several tables fit the name and hold the values"
 	case open:
-		best.Reason = "another table that fits the name was not checked"
-	case slices.ContainsFunc(rs, func(r *rival) bool { return r.Standing == Dropped && r.fit < min(best.fit, sameName) && !slices.Contains(held, r) }):
-		best.Reason = "the table that fits the name best lacks some of the values"
+		best.Standing, best.Reason = Guess, "another table that fits the name was not checked"
+	case slices.ContainsFunc(lacking, func(r *rival) bool { return r.fit < best.fit || r.to != best.to && alike(r.to, best.to) }):
+		best.Standing, best.Reason = Guess, "a table that fits as well lacks some of the values"
 	default:
-		best.Standing, best.Reason = f.standing(best)
+		best.Standing, best.Reason = best.judged()
 	}
 }
 
-// standing judges the one join left for a column or a set of columns.
-func (f *finder) standing(r *rival) (Standing, string) {
+// judged is the standing of the one join left for its columns.
+func (r *rival) judged() (Standing, string) {
 	switch {
 	case r.Compare == AsText:
 		return Guess, "the values are written differently on the two sides"
-	case r.Match.Share() < holds:
+	case r.Match.Share() < holds || float64(r.Match.ValuesFound) < nearly*float64(r.Match.Values):
 		return Guess, "some values are missing on the other side"
 	case r.Match.chance() > unlikely:
-		return Guess, "numbers this close together match by chance"
-	case f.copyOf[r.From] != nil:
+		return Guess, "so few values, or numbers this close together, match by chance"
+	case r.from.original != nil:
 		return Guess, "the table is a copy"
-	case r.fit == sameName && f.stranger(r):
-		return Guess, "the name means a thing that the other table is not named for"
-	case r.Match.Values < few && f.elsewhere(r):
-		return Guess, "too few values for a table that is named for something else"
 	}
 	return Fact, "the name fits and the values are there"
 }
 
-// stranger reports whether columns that share only their names with the other table's name a thing which that table is not: customer_id in customer_settings. A bare code such as sku names itself.
-func (f *finder) stranger(r *rival) bool {
-	if len(r.ToColumns) > 1 {
-		return !slices.ContainsFunc(r.ToColumns, func(c string) bool { return f.own(r.To, c) })
-	}
-	_, keyed := meant(r.FromColumns[0])
-	return keyed
-}
-
-// elsewhere reports whether the other table's name says that it is about something other than what the column's table is about: ticket_statuses for the status of an order.
-func (f *finder) elsewhere(r *rival) bool {
-	if r.fit == loosely {
-		return true
-	}
-	name, from := thing(r.To.Name), thing(r.From.Name)
-	stem, _ := meant(r.FromColumns[len(r.FromColumns)-1])
-	if r.fit == exact || len(name) <= len(stem) {
-		return false
-	}
-	about := name[:len(name)-len(stem)]
-	return !contains(from, about) && slices.ContainsFunc(f.tables, func(t *Table) bool { return slices.Equal(thing(t.Name), about) })
-}
-
-func contains(all, some []string) bool {
-	return !slices.ContainsFunc(some, func(w string) bool { return !slices.Contains(all, w) })
-}
-
-// best picks among joins of one column that all hold, and reports whether something sets it apart from the rest.
-func (f *finder) best(held []*rival, all [][]*rival) (*rival, bool) {
-	if held[0].fit != sameName {
-		held = slices.DeleteFunc(slices.Clone(held), func(r *rival) bool { return r.fit == sameName })
-	}
-	if slices.ContainsFunc(held, func(r *rival) bool { return r.From.Schema == r.To.Schema }) {
-		held = slices.DeleteFunc(slices.Clone(held), func(r *rival) bool { return r.From.Schema != r.To.Schema })
-	}
-	if len(held) == 1 {
-		return held[0], true
-	}
-	// The parent is the one whose values hold those of the others and not the other way round
-	for _, r := range held {
-		if !slices.ContainsFunc(held, func(o *rival) bool { return o != r && (!within(all, o, r) || within(all, r, o)) }) {
-			return r, true
-		}
-	}
-	return held[0], false
-}
-
-// within reports whether a's target column was counted to hold only values of b's.
-func within(all [][]*rival, a, b *rival) bool {
-	for _, rs := range all {
-		for _, r := range rs {
-			if r.From == a.To && slices.Equal(r.FromColumns, a.ToColumns) && r.To == b.To && slices.Equal(r.ToColumns, b.ToColumns) {
-				return r.Match.Share() >= holds
-			}
-		}
-	}
-	return false
-}
-
-// composites tests declared keys of several columns against tables that have all of them: each under the same name, or the key's own id under the name of its table. Rivals are those for the same columns.
-func (f *finder) composites(ctx context.Context) [][]*rival {
+// composites tests declared keys of several columns against a table that has all of them: each under the same name, or the key's own id under the name of its table.
+func (f *finder) composites(ctx context.Context, from *table) [][]*rival {
 	var out [][]*rival
-	for _, from := range f.tables {
-		at := map[string]int{}
-		for _, to := range f.tables {
-			if len(to.Key) < 2 || f.copyOf[to] != nil || from.Schema != to.Schema {
-				continue
+	at := map[string]int{}
+	for _, to := range f.tables {
+		if len(to.Key) < 2 || to.original != nil || from.Schema != to.Schema {
+			continue
+		}
+		for _, r := range pairUp(from, to) {
+			f.match(ctx, r, AsIs)
+			key := strings.Join(slices.Sorted(slices.Values(r.FromColumns)), "\x00")
+			i, ok := at[key]
+			if !ok {
+				i = len(out)
+				at[key] = i
+				out = append(out, nil)
 			}
-			for _, r := range f.pairUp(from, to) {
-				f.match(ctx, r, AsIs)
-				columns := slices.Sorted(slices.Values(r.FromColumns))
-				key := strings.Join(columns, "\x00")
-				if i, ok := at[key]; ok {
-					out[i] = append(out[i], r)
-					continue
-				}
-				at[key] = len(out)
-				out = append(out, []*rival{r})
-			}
+			out[i] = append(out[i], r)
 		}
 	}
 	for _, rs := range out {
-		slices.SortStableFunc(rs, func(a, b *rival) int { return cmp.Compare(a.fit, b.fit) })
+		sorted(rs)
 	}
 	return out
 }
 
-func (f *finder) pairUp(from, to *Table) []*rival {
-	// options are the columns of from that may stand for each part of the key
-	var same []string
+func pairUp(from, to *table) []*rival {
+	same := make([]string, len(to.Key))
+	// part is the place of the key's own id
 	part := -1
-	for i, k := range to.Key {
-		stem, _ := meant(k)
-		at := slices.IndexFunc(from.Columns, func(c Column) bool { return slices.Equal(words(c.Name), words(k)) && !differ(c.Type, typeOf(to, k)) })
-		if len(stem) == 0 || from == to {
-			if len(stem) == 0 || f.own(to, k) {
-				part = i
-				at = -1
-			}
-		}
-		if at < 0 && part != i {
-			return nil
-		}
-		if at >= 0 {
-			same = append(same, from.Columns[at].Name)
-		} else {
-			same = append(same, "")
-		}
-	}
-	join := func(columns []string, fit fit) *rival {
-		return &rival{Verdict: Verdict{Join: Join{From: from, To: to, FromColumns: columns, ToColumns: to.Key}}, fit: fit}
-	}
-	if part < 0 {
-		if from == to || len(from.Key) == len(to.Key) && !slices.ContainsFunc(same, func(c string) bool { return !slices.Contains(from.Key, c) }) {
-			return nil
-		}
-		return []*rival{join(same, sameName)}
-	}
-	var out []*rival
-	for _, c := range from.Columns {
-		stem, _ := meant(c.Name)
-		if len(stem) == 0 || slices.Contains(same, c.Name) || f.own(from, c.Name) || differ(c.Type, typeOf(to, to.Key[part])) {
+	var own column
+	for i, name := range to.Key {
+		k := to.column(name)
+		if len(k.stem) == 0 || k.own && from == to {
+			part, own = i, k
 			continue
 		}
-		fit := fits(stem, thing(to.Name))
-		if from == to && slices.Equal(stem, []string{"parent"}) {
+		at := slices.IndexFunc(from.columns, func(c column) bool { return c.kind != other && c.kind == k.kind && slices.Equal(c.words, k.words) })
+		if at < 0 {
+			return nil
+		}
+		same[i] = from.columns[at].Name
+	}
+	if part < 0 {
+		// A part of the key has to name the other table's rows and not the column's own: screen_no of screens
+		for i, k := range to.Key {
+			if to.column(k).own && !from.column(same[i]).own {
+				return []*rival{newRival(from, to, same, to.Key, exact)}
+			}
+		}
+		return nil
+	}
+	var out []*rival
+	for _, c := range from.columns {
+		if c.own || c.kind != own.kind || slices.Contains(same, c.Name) {
+			continue
+		}
+		fit := to.fit(c.stem)
+		if from == to && slices.Equal(c.stem, []string{"parent"}) {
 			fit = exact
 		}
 		if fit != noFit {
 			columns := slices.Clone(same)
 			columns[part] = c.Name
-			out = append(out, join(columns, fit))
+			out = append(out, newRival(from, to, columns, to.Key, fit))
 		}
 	}
 	return out
-}
-
-type kind int
-
-const (
-	other kind = iota
-	number
-	text
-	id
-)
-
-// kindOf sorts the types keys have. Dates, fractions and flags are none, since a calendar holds every date.
-func kindOf(typ string) kind {
-	t := strings.ToLower(typ)
-	t, _, _ = strings.Cut(t, "(")
-	switch strings.TrimSpace(t) {
-	case "integer", "int", "bigint", "smallint", "int2", "int4", "int8", "int64", "int32", "serial", "bigserial", "mediumint", "tinyint", "hugeint", "ubigint", "uinteger", "uint32", "uint64":
-		return number
-	case "numeric", "decimal", "number":
-		if _, scale, ok := strings.Cut(typ, ","); !ok || strings.TrimRight(strings.TrimSpace(scale), ") ") == "0" {
-			return number
-		}
-	case "text", "varchar", "character varying", "char", "character", "bpchar", "string", "nvarchar", "nchar", "fixedstring", "citext":
-		return text
-	case "uuid":
-		return id
-	}
-	return other
-}
-
-func differ(a, b string) bool { return kindOf(a) != kindOf(b) }
-
-// comparable reports whether values of two types may be the same thing: a number or an identifier may also be kept as text.
-func comparable(a, b string) bool {
-	x, y := kindOf(a), kindOf(b)
-	return x != other && y != other && (x == y || x == text || y == text)
-}
-
-func differs(j Join) bool {
-	for i := range j.FromColumns {
-		if differ(typeOf(j.From, j.FromColumns[i]), typeOf(j.To, j.ToColumns[i])) {
-			return true
-		}
-	}
-	return false
-}
-
-func typeOf(t *Table, column string) string {
-	for _, c := range t.Columns {
-		if c.Name == column {
-			return c.Type
-		}
-	}
-	return ""
 }

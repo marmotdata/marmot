@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -99,12 +100,21 @@ func (m *memory) Match(_ context.Context, j Join, how Compare) (Match, error) {
 		return Match{}, err
 	}
 	const sep = "\x00"
-	parent, groups, child, out := map[string]bool{}, map[string]bool{}, map[string]bool{}, Match{}
-	for _, v := range m.values(j.To, j.ToColumns, how) {
-		parent[strings.Join(v, sep)] = true
+	parent, child, out := map[string]bool{}, map[string]bool{}, Match{}
+	runs := map[string][]int64{}
+	// split parts a value into what is before its last number and that number
+	split := func(k string) (string, int64, bool) {
+		head := strings.TrimRight(k, "0123456789")
+		n, err := strconv.ParseInt(k[len(head):], 10, 64)
+		return head, n, err == nil
 	}
-	var lo, hi int64
-	numbers := false
+	for _, v := range m.values(j.To, j.ToColumns, how) {
+		k := strings.Join(v, sep)
+		if head, n, ok := split(k); ok && !parent[k] {
+			runs[head] = append(runs[head], n)
+		}
+		parent[k] = true
+	}
 	for _, v := range m.values(j.From, j.FromColumns, how) {
 		k := strings.Join(v, sep)
 		out.Rows++
@@ -116,31 +126,16 @@ func (m *memory) Match(_ context.Context, j Join, how Compare) (Match, error) {
 		}
 		child[k] = true
 		out.Values++
-		if parent[k] {
-			out.ValuesFound++
+		if !parent[k] {
+			continue
 		}
-		groups[strings.Join(v[:len(v)-1], sep)] = true
-		if n, err := strconv.ParseInt(v[len(v)-1], 10, 64); err == nil {
-			if !numbers || n < lo {
-				lo = n
-			}
-			if !numbers || n > hi {
-				hi = n
-			}
-			numbers = true
-		}
-	}
-	if numbers {
-		out.Room = (hi - lo + 1) * int64(len(groups))
-		for k := range parent {
-			i := strings.LastIndex(k, sep)
-			group := ""
-			if i >= 0 {
-				group = k[:i]
-			}
-			n, err := strconv.ParseInt(k[i+1:], 10, 64)
-			if groups[group] && err == nil && n >= lo && n <= hi {
-				out.Taken++
+		out.ValuesFound++
+		if head, n, ok := split(k); ok {
+			run := runs[head]
+			slices.Sort(run)
+			i := slices.Index(run, n)
+			if len(run) > 1 && (i == 0 || i == len(run)-1 || run[i]-run[i-1] == run[i+1]-run[i]) {
+				out.Run++
 			}
 		}
 	}
@@ -152,6 +147,16 @@ func some(n, first, step int, format string) []string {
 	var out []string
 	for i := range n {
 		out = append(out, fmt.Sprintf(format, first+i*step))
+	}
+	return out
+}
+
+// apart gives n numbers with gaps of 1 to 26 between them.
+func apart(n, first int, format string) []string {
+	var out []string
+	for i := range n {
+		first += 1 + (i*i*7+i*3)%26
+		out = append(out, fmt.Sprintf(format, first))
 	}
 	return out
 }
@@ -179,7 +184,7 @@ func find(m *memory, limits Limits) map[string]Verdict {
 	return out
 }
 
-var sparse = some(200, 1000, 13, "%d")
+var sparse = apart(200, 1000, "%d")
 
 func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 	dense := some(200, 1, 1, "%d")
@@ -199,18 +204,30 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			m.add("customers", "id", "id text", dense)
 			m.add("orders", "", "customer_id text", repeat(dense, 150, 600))
 		}, map[string]Standing{"orders.customer_id>customers.id": Guess}},
-		"few numbers out of a half-full run": {func(m *memory) {
-			m.add("customers", "id", "id bigint", some(50, 2, 2, "%d"))
-			m.add("orders", "", "customer_id bigint", []string{"2", "4", "8"})
+		"a run with one value far away": {func(m *memory) {
+			m.add("customers", "id", "id bigint", dense)
+			m.add("orders", "", "customer_id bigint", append(repeat(dense, 150, 600), "999999"))
 		}, map[string]Standing{"orders.customer_id>customers.id": Guess}},
+		"a run of every tenth number": {func(m *memory) {
+			m.add("customers", "id", "id bigint", some(200, 1, 10, "%d"))
+			m.add("orders", "", "customer_id bigint", repeat(some(200, 1, 10, "%d"), 150, 600))
+		}, map[string]Standing{"orders.customer_id>customers.id": Guess}},
+		"a run behind letters": {func(m *memory) {
+			m.add("batches", "code", "code text", some(200, 1, 1, "B-%04d"))
+			m.add("fines", "", "batch_code text", repeat(some(200, 1, 1, "B-%04d"), 150, 600))
+		}, map[string]Standing{"fines.batch_code>batches.code": Guess}},
+		"few values": {func(m *memory) {
+			m.add("customers", "id", "id bigint", sparse)
+			m.add("orders", "", "customer_id bigint", repeat(sparse, 3, 600))
+		}, map[string]Standing{"orders.customer_id>customers.id": Guess}},
+		"one value in most rows and none of the others there": {func(m *memory) {
+			m.add("customers", "code", "code text", append([]string{"NONE"}, sparse...))
+			m.add("orders", "", "customer_code text", append(repeat([]string{"NONE"}, 1, 2000), some(20, 1, 1, "x%d")...))
+		}, map[string]Standing{"orders.customer_code>customers.code": Guess}},
 		"another type": {func(m *memory) {
 			m.add("customers", "id", "id bigint", sparse)
 			m.add("orders", "", "customer_id text", repeat(sparse, 150, 600))
 		}, map[string]Standing{"orders.customer_id>customers.id": Guess}},
-		"zeros in front": {func(m *memory) {
-			m.add("customers", "no", "no text", some(200, 1000, 13, "%08d"))
-			m.add("orders", "", "customer_no text", repeat(sparse, 150, 600))
-		}, map[string]Standing{"orders.customer_no>customers.no": Guess}},
 		"values missing": {func(m *memory) {
 			m.add("customers", "id", "id bigint", sparse[:50])
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 200, 600))
@@ -219,10 +236,10 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			m.add("customers", "", "id bigint", sparse)
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
 		}, map[string]Standing{"orders.customer_id>customers.id": Fact}},
-		"an id that repeats is no target": {func(m *memory) {
+		"an id that repeats": {func(m *memory) {
 			m.add("customers", "", "id bigint", append([]string{sparse[0]}, sparse...))
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
-		}, map[string]Standing{}},
+		}, map[string]Standing{"orders.customer_id>customers.id": Dropped}},
 		"a backup is never the parent": {func(m *memory) {
 			m.add("customers", "id", "id bigint", sparse, "city text", repeat(sparse, 9, 200))
 			m.add("customers_old", "", "id bigint", sparse, "city text", repeat(sparse, 9, 200))
@@ -234,24 +251,24 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
 		}, map[string]Standing{"orders.customer_id>eu_customers.id": Guess, "orders.customer_id>us_customers.id": Dropped}},
 		"two tables of that name, and one holds the values": {func(m *memory) {
-			m.add("eu_customers", "id", "id bigint", some(200, 1001, 13, "%d"))
+			m.add("eu_customers", "id", "id bigint", apart(200, 5000, "%d"))
 			m.add("us_customers", "id", "id bigint", sparse)
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
 		}, map[string]Standing{"orders.customer_id>eu_customers.id": Dropped, "orders.customer_id>us_customers.id": Fact}},
+		"the customers of last year hold what the customers lost": {func(m *memory) {
+			m.add("eu_customers", "id", "id bigint", sparse[:100], "city text", sparse[:100])
+			m.add("old_customers", "id", "id bigint", sparse, "city text", sparse)
+			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
+		}, map[string]Standing{"orders.customer_id>eu_customers.id": Dropped, "orders.customer_id>old_customers.id": Guess}},
 		"a side table in place of the parent": {func(m *memory) {
 			m.add("customer_settings", "customer_id", "customer_id bigint", sparse)
+			m.add("customers_2023", "id", "id bigint", sparse)
 			m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
-		}, map[string]Standing{"orders.customer_id>customer_settings.customer_id": Guess}},
-		"a code of its own, with a side table": {func(m *memory) {
-			m.add("items", "sku", "sku text", some(200, 1, 1, "TS-%04d"))
-			m.add("photos", "sku", "sku text", some(150, 1, 1, "TS-%04d"))
-			m.add("sales", "", "sku text", repeat(some(200, 1, 1, "TS-%04d"), 140, 600))
-		}, map[string]Standing{"sales.sku>items.sku": Fact, "sales.sku>photos.sku": Dropped, "photos.sku>items.sku": Fact, "items.sku>photos.sku": Dropped}},
-		"the status of something else": {func(m *memory) {
-			m.add("tickets", "id", "id bigint", sparse)
-			m.add("ticket_statuses", "status", "status text", []string{"open", "closed", "held"})
-			m.add("orders", "", "status text", repeat([]string{"open", "closed"}, 2, 80))
-		}, map[string]Standing{"orders.status>ticket_statuses.status": Guess}},
+		}, map[string]Standing{}},
+		"tables whose columns begin with a tag": {func(m *memory) {
+			m.add("t_kunde", "", "kd_nr bigint", sparse, "kd_name text", repeat(sparse, 9, 200))
+			m.add("t_auftrag", "", "auf_nr bigint", some(600, 1, 1, "%d"), "auf_kd_nr bigint", repeat(sparse, 150, 600))
+		}, map[string]Standing{"t_auftrag.auf_kd_nr>t_kunde.kd_nr": Fact}},
 		"copies of a schema": {func(m *memory) {
 			for _, s := range []string{"prod", "test"} {
 				m.add(s+".customers", "id", "id bigint", sparse)
@@ -259,7 +276,7 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 			}
 		}, map[string]Standing{"prod.orders.customer_id>prod.customers.id": Fact, "test.orders.customer_id>test.customers.id": Fact}},
 		"a key of two columns": {func(m *memory) {
-			tenants, ids := repeat(some(5, 10, 1, "%d"), 5, 100), some(100, 1, 3, "%d")
+			tenants, ids := append(some(100, 7, 0, "%d"), some(100, 8, 0, "%d")...), sparse
 			m.add("projects", "tenant_id+id", "tenant_id integer", tenants, "id integer", ids)
 			m.add("tasks", "", "tenant_id integer", tenants, "project_id integer", ids)
 		}, map[string]Standing{"tasks.tenant_id+project_id>projects.tenant_id+id": Fact}},
@@ -287,7 +304,7 @@ func TestFindSaysWhatAJoinIsWorth(t *testing.T) {
 func TestACountThatFailedIsNotANo(t *testing.T) {
 	given := func() *memory {
 		m := &memory{}
-		m.add("eu_customers", "id", "id bigint", some(200, 1001, 13, "%d"))
+		m.add("eu_customers", "id", "id bigint", apart(200, 5000, "%d"))
 		m.add("us_customers", "", "id bigint", sparse)
 		m.add("orders", "", "customer_id bigint", repeat(sparse, 150, 600))
 		return m
@@ -321,13 +338,13 @@ func TestFindStaysWithinItsLimits(t *testing.T) {
 
 func TestNames(t *testing.T) {
 	for column, want := range map[string]string{
-		"customer_id": "customer", "CustomerID": "customer", "customerid": "customer", "fk_customer": "customer", "link_to_event": "event", "billingAddressId": "billing address",
+		"customer_id": "customer", "CustomerID": "customer", "customerid": "customer", "billingAddressId": "billing address",
 		"id": "", "atom_id2": "atom", "sku": "sku", "HTTPServerNo": "http server",
 	} {
-		stem, _ := meant(column)
+		stem, _ := meant(words(column))
 		require.Equal(t, want, strings.Join(stem, " "), column)
 	}
-	for table, want := range map[string]string{"Companies": "company", "appointment_statuses": "appointment status", "houses": "house", "addresses": "address", "zip_codes": "zip", "boxes": "box", "bus": "bus"} {
+	for table, want := range map[string]string{"Companies": "company", "appointment_statuses": "appointment status", "houses": "house", "addresses": "address", "zip_codes": "zip", "boxes": "box", "bus": "bus", "customers_2023": "customer 2023"} {
 		require.Equal(t, want, strings.Join(thing(table), " "), table)
 	}
 	require.Equal(t, short, fits([]string{"acct"}, []string{"account"}))

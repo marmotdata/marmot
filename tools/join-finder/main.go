@@ -53,8 +53,8 @@ func (c *counter) Hold(ctx context.Context, t *joinfinder.Table, columns []strin
 }
 
 func (c *counter) Match(ctx context.Context, j joinfinder.Join, how joinfinder.Compare) (joinfinder.Match, error) {
-	n, err := c.ask(ctx, c.sql.Match(j, how), 6)
-	return joinfinder.Match{Rows: n[0], RowsFound: n[1], Values: n[2], ValuesFound: n[3], Room: n[4], Taken: n[5]}, err
+	n, err := c.ask(ctx, c.sql.Match(j, how), 5)
+	return joinfinder.Match{Rows: n[0], RowsFound: n[1], Values: n[2], ValuesFound: n[3], Run: n[4]}, err
 }
 
 func main() {
@@ -93,7 +93,7 @@ func run(ctx context.Context, dsn string, all bool) error {
 		}
 		if err := out.Encode(map[string]any{
 			"from_table": v.From.Schema + "." + v.From.Name, "from_columns": v.FromColumns, "to_table": v.To.Schema + "." + v.To.Name, "to_columns": v.ToColumns, "standing": standing,
-			"reason": v.Reason, "share": v.Match.Share(), "rows": v.Match.Rows, "values": v.Match.Values, "room": v.Match.Room, "taken": v.Match.Taken, "at": v.At.UTC().Format(time.RFC3339),
+			"reason": v.Reason, "share": v.Match.Share(), "rows": v.Match.Rows, "values": v.Match.Values, "run": v.Match.Run, "at": v.At.UTC().Format(time.RFC3339),
 		}); err != nil {
 			return err
 		}
