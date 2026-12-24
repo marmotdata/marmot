@@ -106,7 +106,7 @@ func namesInPlainLetters(statement, name string) bool {
 }
 
 func TestNamesInPlainLettersAreFoundAsBefore(t *testing.T) {
-	r := rand.New(rand.NewPCG(1, 2))
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: the same names every time
 	parts := []string{"a", "b", "ab", "aba", "_", "1", " ", ".", `"`, "`", "'", ",", "(", "-", "$", "#", "\n"}
 	made := func(n int) string {
 		var b strings.Builder
