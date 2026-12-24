@@ -28913,7 +28913,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, not_a_unit, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
                     "type": "string"
                 },
                 "error": {
@@ -29174,6 +29174,10 @@ const docTemplate = `{
                 },
                 "text": {
                     "description": "Text is the words, for new ones or to change those of a part. A result takes none.",
+                    "type": "string"
+                },
+                "unit": {
+                    "description": "Unit is a result's unit, such as EUR or kg, and empty for none. Left out to keep what it has.",
                     "type": "string"
                 }
             }

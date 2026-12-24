@@ -25,7 +25,7 @@ Figures carry a unit when the catalog states one, in the column's name (`total_e
 
 ## Edit
 
-Select **Edit** to change the title or the text, add text, or move and remove parts. What a query covers, when it was read and the query itself always stay with its result. A result can't be changed.
+Select **Edit** to change the title or the text, add text, or move and remove parts. What a query covers, when it was read and the query itself always stay with its result. A result can't be changed, but you can give its figure or chart a unit, such as `EUR` or `kg`, or take away a wrong one. Your unit stays when you refresh.
 
 ## When the figures change
 

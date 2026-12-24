@@ -237,7 +237,7 @@ export const CURRENCIES: readonly string[] =
 	);
 
 /** unit as a currency, such as USD for usd, or undefined for a measure such as min or kWh */
-function currencyCode(unit: string | undefined): string | undefined {
+export function currencyCode(unit: string | undefined): string | undefined {
 	const code = unit?.toUpperCase();
 	return code && code.length === 3 && CURRENCIES.includes(code) ? code : undefined;
 }

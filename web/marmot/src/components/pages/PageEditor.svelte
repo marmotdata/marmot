@@ -5,7 +5,7 @@
 	import { formatList } from '#lib/utils/format.ts';
 	import { useUnsavedChangesGuard } from '#lib/utils/unsavedChanges.svelte.ts';
 	import { PageError, type Page, type PagePart, type PartEdit } from '#lib/pages/api.ts';
-	import { blocksOf, sourcesOf } from '#lib/pages/figures.ts';
+	import { blocksOf, sourcesOf, takesUnit, withUnit } from '#lib/pages/figures.ts';
 	import RichTextEditor from '#components/editor/RichTextEditor.svelte';
 	import PageResults from './PageResults.svelte';
 
@@ -32,6 +32,8 @@
 		at?: number;
 		part: PagePart;
 		text: string;
+		/** The unit of its figure or chart. */
+		unit: string;
 		/** Edited as it looks. The editor would lose a table, code, an image and a few other things, so words with any are edited as they are written. */
 		rich: boolean;
 	}
@@ -55,6 +57,7 @@
 				at,
 				part,
 				text: part.text ?? '',
+				unit: part.result?.unit ?? '',
 				rich: rich(part.text ?? '')
 			}))
 		)
@@ -69,7 +72,9 @@
 	const named = $derived(sourcesOf(page.parts).length > 1);
 
 	const changed = (item: Item) =>
-		item.part.kind === 'words' && item.text !== (item.part.text ?? '');
+		item.part.kind === 'words'
+			? item.text !== (item.part.text ?? '')
+			: item.unit.trim() !== (item.part.result?.unit ?? '');
 	const dirty = $derived(
 		title !== page.title ||
 			items.length !== page.parts.length ||
@@ -111,7 +116,7 @@
 
 	function add() {
 		added = nextKey;
-		items = [...items, { key: nextKey++, part: { kind: 'words' }, text: '', rich: true }];
+		items = [...items, { key: nextKey++, part: { kind: 'words' }, text: '', unit: '', rich: true }];
 	}
 
 	function save() {
@@ -127,9 +132,11 @@
 		onsave(
 			title,
 			kept.map((item) =>
-				item.at === undefined || changed(item)
-					? { part: item.at, text: item.text }
-					: { part: item.at }
+				item.at !== undefined && !changed(item)
+					? { part: item.at }
+					: item.part.kind === 'words'
+						? { part: item.at, text: item.text }
+						: { part: item.at, unit: item.unit.trim() }
 			)
 		);
 	}
@@ -177,9 +184,18 @@
 						onmm-input={(e: CustomEvent<MmValueDetail>) => (item.text = e.detail.value)}
 					></mm-textarea>
 				{:else}
-					{#each blocksOf([item.part]) as block (block.at)}
+					{#each blocksOf( [changed(item) ? withUnit(item.part, item.unit.trim()) : item.part] ) as block (block.at)}
 						{#if block.kind !== 'words'}<PageResults {block} {named} />{/if}
 					{/each}
+					{#if takesUnit(item.part)}
+						<mm-text-field
+							class="unit"
+							label={m.pages_unit_label()}
+							help={m.pages_unit_help()}
+							value={item.unit}
+							onmm-input={(e: CustomEvent<MmValueDetail>) => (item.unit = e.detail.value)}
+						></mm-text-field>
+					{/if}
 				{/if}
 			</div>
 			<div class="tools">
@@ -271,11 +287,16 @@
 		gap: var(--space-2) var(--space-4);
 	}
 	.body {
+		display: grid;
+		gap: var(--space-3);
 		min-inline-size: 0;
 	}
 	.text {
 		display: grid;
 		gap: var(--space-2);
+	}
+	.unit {
+		max-inline-size: 20rem;
 	}
 	.tools {
 		display: flex;

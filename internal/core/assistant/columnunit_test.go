@@ -135,3 +135,22 @@ func TestNoUnitWhereTheValueMayBeInAnother(t *testing.T) {
 		assert.Equal(t, want, statedUnit(c, false), "%s: %s", c.Name, c.Description)
 	}
 }
+
+func TestAUnitGivenByHandWins(t *testing.T) {
+	card := func(format, unit string) *QueryCard {
+		return &QueryCard{Columns: []string{"total"}, Rows: [][]string{{"12.5"}}, Format: format, Unit: unit}
+	}
+	for _, c := range []struct{ format, unit, own, wantFormat string }{
+		{"currency", "USD", "EUR", "currency"},
+		{"currency", "USD", "kg", ""},
+		{"currency", "USD", "", ""},
+		{"percent", "", "EUR", ""},
+		{"percent", "", "", "percent"},
+		{"", "GBP", "", ""},
+	} {
+		got, units := WithOwnUnit(card(c.format, c.unit), []string{"SEK"}, c.own)
+		assert.Equal(t, c.own, got.Unit)
+		assert.Equal(t, c.wantFormat, got.Format)
+		assert.Equal(t, []string{c.own}, units)
+	}
+}

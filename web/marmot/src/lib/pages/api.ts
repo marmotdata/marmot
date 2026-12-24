@@ -139,6 +139,8 @@ export interface PartEdit {
 	/** The part's place on the page as it was; left out for new words. */
 	part?: number;
 	text?: string;
+	/** The unit of a result's figure or chart, empty for none; left out to keep what it has. */
+	unit?: string;
 }
 
 /** A refusal, by its code. source is the data source that could not be read. */
@@ -204,6 +206,8 @@ function words(code: string, source: string): string {
 			return m.pages_error_changed();
 		case 'invalid':
 			return m.pages_error_invalid();
+		case 'not_a_unit':
+			return m.pages_error_unit();
 		case 'busy':
 			return m.pages_error_busy();
 		case 'crowded':

@@ -330,6 +330,22 @@ func WithUnits(card *QueryCard, units []string) (*QueryCard, []string) {
 	return &out, units
 }
 
+// WithOwnUnit is a page's card and its columns' units with the unit someone gave its figure or chart by hand, which is right whatever the catalogue or the answer said. An empty one is none at all.
+func WithOwnUnit(card *QueryCard, units []string, unit string) (*QueryCard, []string) {
+	out := *card
+	out.Unit = unit
+	switch {
+	case unit != "" && (!isCurrency(unit) || out.Format != "currency"), unit == "" && out.Format == "currency":
+		// The answer's way to show it may be of another kind, such as a percentage
+		out.Format = ""
+	}
+	if i := slices.Index(card.Columns, card.display().value); i >= 0 && i < len(units) {
+		units = slices.Clone(units)
+		units[i] = unit
+	}
+	return &out, units
+}
+
 // Headline is the one figure a card leads with, as its source gave it and as the card shows it: a single value, or the total over a ranking or the parts of a whole. ok is false for any other card, and for a total of rows that are not all there.
 func (c *QueryCard) Headline() (raw, shown string, ok bool) {
 	if c.Truncated {

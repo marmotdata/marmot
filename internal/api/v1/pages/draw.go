@@ -199,6 +199,9 @@ func drawn(p *datapage.View) Page {
 		if part.Kind == datapage.KindResult {
 			r := p.Results[part.Result]
 			d.Result, d.Units = assistant.WithUnits(cardOf(r, p.TakenAt), r.Units)
+			if part.Unit != nil {
+				d.Result, d.Units = assistant.WithOwnUnit(d.Result, d.Units, *part.Unit)
+			}
 			d.Was = r.Was
 			// What it covers stays, or its figures would say more than is so
 			if !p.MayQuery {

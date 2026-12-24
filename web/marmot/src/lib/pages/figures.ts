@@ -1,6 +1,12 @@
 import type { QueryCard } from '#lib/assistant/api.ts';
 import { parseTime, unitless } from '#lib/assistant/chart.ts';
-import { columnFormat, figureLabel, formatCell, readsAsFigure } from '#lib/assistant/querycard.ts';
+import {
+	columnFormat,
+	currencyCode,
+	figureLabel,
+	formatCell,
+	readsAsFigure
+} from '#lib/assistant/querycard.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
@@ -30,6 +36,24 @@ export function figureOf(
 			m.assistant_query_result(),
 		value,
 		was: wasText(part.was, shown, value)
+	};
+}
+
+/** Whether a result shows one number or one measure, which its owner can give a unit. */
+export const takesUnit = (part: PagePart) =>
+	!!part.result?.chart ||
+	(!!figureOf(part) &&
+		/^\s*[-+]?[\d.]/.test(part.result?.rows[0][0] ?? '') &&
+		part.result?.format !== 'date');
+
+/** A part with the unit its owner is typing, as the server will show it (WithOwnUnit in columnunit.go). */
+export function withUnit(part: PagePart, unit: string): PagePart {
+	if (!part.result) return part;
+	const { format } = part.result;
+	const keeps = unit ? !!currencyCode(unit) && format === 'currency' : format !== 'currency';
+	return {
+		...part,
+		result: { ...part.result, unit: unit || undefined, format: keeps ? format : undefined }
 	};
 }
 

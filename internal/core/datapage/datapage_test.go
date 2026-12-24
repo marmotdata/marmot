@@ -380,6 +380,35 @@ func TestEditingChangesWordsAndOrderAndNoResult(t *testing.T) {
 	assert.Equal(t, 2, w.q.count())
 }
 
+func TestAnOwnersUnitStaysWithItsResult(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	p := w.make(t)
+	i := slices.IndexFunc(p.Parts, func(part Part) bool { return part.Kind == KindResult })
+	unit := func(p *Page, s string) error {
+		parts := []PartEdit{}
+		for n := range p.Parts {
+			parts = append(parts, at(n))
+		}
+		parts[i].Unit = &s
+		return w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: p.Title, Parts: parts})
+	}
+	for in, want := range map[string]string{" € ": "EUR", "£": "GBP", "": "", "kg": "kg", "m²": "m²", "Stück": "Stück", "req/s": "req/s"} {
+		require.NoError(t, unit(p, in), in)
+		p = w.get(t, p.ID)
+		require.NotNil(t, p.Parts[i].Unit)
+		assert.Equal(t, want, *p.Parts[i].Unit)
+	}
+	kept := *p.Parts[i].Unit
+	p = w.refresh(t, p)
+	assert.Equal(t, kept, *p.Parts[i].Unit)
+	for _, bad := range []string{"10", "x.example", "a unit", "<b>", "averylongunitname", "$ 5"} {
+		require.ErrorIs(t, unit(p, bad), ErrUnit, bad)
+	}
+	words := slices.IndexFunc(p.Parts, func(part Part) bool { return part.Kind == KindWords })
+	require.ErrorIs(t, w.Edit(t.Context(), w.ana, p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{{Part: &words, Unit: &kept}}}), ErrInvalid)
+}
+
 func TestUndoStepsBackAsFarAsResultsAreKept(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

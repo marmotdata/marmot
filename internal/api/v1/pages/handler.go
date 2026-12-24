@@ -196,7 +196,7 @@ type ChangeRequest struct {
 // ErrorResponse is a refusal the page acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, not_a_unit, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code"`
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
@@ -251,6 +251,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case is(datapage.ErrUnreadable):
 		log.Error().Err(err).Str("path", r.URL.Path).Msg("A page cannot be read")
 		respond(w, http.StatusConflict, "unreadable", "This page was kept with an encryption key the server no longer has", "")
+	case is(datapage.ErrUnit):
+		respond(w, http.StatusBadRequest, "not_a_unit", "A unit is a currency code such as EUR or a short measure such as kg", "")
 	case is(datapage.ErrInvalid):
 		respond(w, http.StatusBadRequest, "invalid", common.Sentence(err.Error()), "")
 	case is(datapage.ErrChanged):

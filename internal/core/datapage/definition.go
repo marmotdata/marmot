@@ -3,6 +3,7 @@ package datapage
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,9 @@ import (
 
 // ErrInvalid is a page or a change that breaks a rule of this file.
 var ErrInvalid = errors.New("invalid page")
+
+// ErrUnit refuses a unit that reads like none.
+var ErrUnit = errors.New("not a unit")
 
 // The kinds of part a page has. Whether a result is drawn as a figure, a chart or a table is worked out from its rows each time, and what it covers, when it was read and from where are drawn with it, so neither is a part someone could take away.
 const (
@@ -38,6 +42,8 @@ type Part struct {
 	Text string `json:"text,omitempty"`
 	// Result is for a result: its place in the take, from 0.
 	Result int `json:"result,omitempty"`
+	// Unit is for a result: the unit its owner gave the figure or chart, where an empty one means none. Absent while what the source states stands.
+	Unit *string `json:"unit,omitempty"`
 	// WrittenFor is for words: when the figures they were written for were read. It moves on with a refresh only when the results are the same.
 	WrittenFor time.Time `json:"written_for,omitzero"`
 	// Stale is for words: the figures in them that the results no longer hold.
@@ -120,7 +126,29 @@ type PartEdit struct {
 	Part *int `json:"part,omitempty"`
 	// Text is the words, for new ones or to change those of a part. A result takes none.
 	Text *string `json:"text,omitempty"`
+	// Unit is a result's unit, such as EUR or kg, and empty for none. Left out to keep what it has.
+	Unit *string `json:"unit,omitempty"`
 } // @name DataPagePartEdit
+
+// anyUnit is what a unit may look like: a currency code or a short measure, in any alphabet.
+var anyUnit = regexp.MustCompile(`^[\p{L}%°µ][\p{L}\p{M}\d%°µ²³/]{0,11}$`)
+
+// cleanUnit is a unit as a person writes it, with the sign of a currency that has only one written as its code.
+func cleanUnit(s string) (string, error) {
+	s = safetext.Line(s)
+	switch s {
+	case "":
+		return "", nil
+	case "€":
+		return "EUR", nil
+	case "£":
+		return "GBP", nil
+	}
+	if !anyUnit.MatchString(s) {
+		return "", ErrUnit
+	}
+	return s, nil
+}
 
 // apply is the title and parts of a page after an edit. unheld gives the figures in a text that the page's results do not hold, and takenAt is when they were read.
 func (e Edit) apply(parts []Part, takenAt time.Time, unheld func(text string) []string) (string, []Part, error) {
@@ -150,6 +178,14 @@ func (e Edit) apply(parts []Part, takenAt time.Time, unheld func(text string) []
 			return "", nil, fmt.Errorf("%w: new words have no text", ErrInvalid)
 		case pe.Text != nil && p.Kind != KindWords:
 			return "", nil, fmt.Errorf("%w: a result's text cannot be changed", ErrInvalid)
+		case pe.Unit != nil && p.Kind != KindResult:
+			return "", nil, fmt.Errorf("%w: only a result has a unit", ErrInvalid)
+		case pe.Unit != nil:
+			unit, err := cleanUnit(*pe.Unit)
+			if err != nil {
+				return "", nil, err
+			}
+			p.Unit = &unit
 		case pe.Text != nil:
 			text, err := cleanWords(*pe.Text)
 			if err != nil {
