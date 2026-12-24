@@ -477,12 +477,10 @@ type UpdateScheduleRequest struct {
 	Config         map[string]interface{} `json:"config"`
 	CronExpression string                 `json:"cron_expression"`
 	Enabled        bool                   `json:"enabled"`
-	// Queryable lets agents and users query this source through Marmot; the
-	// plugin must support queries.
-	Queryable bool `json:"queryable"`
-	// IngestOnQuery refreshes the source's catalog in the background after
-	// data queries, rate-limited per source.
-	IngestOnQuery bool `json:"ingest_on_query"`
+	// Queryable lets agents and users query this source through Marmot; the plugin must support queries. Omit it to leave it unchanged; changing it needs the access:manage permission. Moving to a plugin that does not support queries turns it off.
+	Queryable *bool `json:"queryable,omitempty"`
+	// IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.
+	IngestOnQuery *bool `json:"ingest_on_query,omitempty"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.
@@ -774,7 +772,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	if !h.ensurePlugin(w, r, req.PluginID) {
 		return
 	}
-	if req.Queryable && !pluginSupportsQuery(req.PluginID) {
+	if req.Queryable != nil && *req.Queryable && !pluginSupportsQuery(req.PluginID) {
 		common.RespondError(w, http.StatusBadRequest, "This plugin does not support queries")
 		return
 	}
@@ -795,7 +793,23 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if (req.Queryable != existing.Queryable || req.IngestOnQuery != existing.IngestOnQuery) && !canManageQueries(r) {
+	// What a source answers belongs to the plugin it reads with, so neither setting is kept when the new plugin answers no queries.
+	if req.PluginID != existing.PluginID && !pluginSupportsQuery(req.PluginID) {
+		if req.Queryable == nil {
+			req.Queryable = new(false)
+		}
+		if req.IngestOnQuery == nil {
+			req.IngestOnQuery = new(false)
+		}
+	}
+	queryable, ingestOnQuery := existing.Queryable, existing.IngestOnQuery
+	if req.Queryable != nil {
+		queryable = *req.Queryable
+	}
+	if req.IngestOnQuery != nil {
+		ingestOnQuery = *req.IngestOnQuery
+	}
+	if (queryable != existing.Queryable || ingestOnQuery != existing.IngestOnQuery) && !canManageQueries(r) {
 		common.RespondError(w, http.StatusForbidden, "Changing whether a source answers queries requires the access:manage permission")
 		return
 	}
@@ -842,9 +856,9 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		req.Config,
 		req.CronExpression,
 		req.Enabled,
-		req.Queryable,
-		req.IngestOnQuery,
-		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r), CheckedCertificate: &checked},
+		queryable,
+		ingestOnQuery,
+		runs.ScheduleDetails{KeepQueryable: req.Queryable == nil, KeepIngestOnQuery: req.IngestOnQuery == nil, Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r), CheckedCertificate: &checked},
 	)
 
 	if err != nil {

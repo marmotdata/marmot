@@ -39647,7 +39647,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "ingest_on_query": {
-                    "description": "IngestOnQuery refreshes the source's catalog in the background after\ndata queries, rate-limited per source.",
+                    "description": "IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.",
                     "type": "boolean"
                 },
                 "name": {
@@ -39664,7 +39664,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "queryable": {
-                    "description": "Queryable lets agents and users query this source through Marmot; the\nplugin must support queries.",
+                    "description": "Queryable lets agents and users query this source through Marmot; the plugin must support queries. Omit it to leave it unchanged; changing it needs the access:manage permission. Moving to a plugin that does not support queries turns it off.",
                     "type": "boolean"
                 }
             }

@@ -52,6 +52,8 @@ type ScheduleDetails struct {
 	ChangedBy string
 	// CheckedCertificate is the certificate setting an update was allowed on; an update is refused when another one is stored by then.
 	CheckedCertificate *string
+	// KeepQueryable and KeepIngestOnQuery leave a query setting as it is stored by then, whatever value the update was called with.
+	KeepQueryable, KeepIngestOnQuery bool
 }
 
 // apply copies the set fields onto a schedule, rejecting an owner that is half given or of an unknown type.
@@ -155,8 +157,12 @@ func (s *ScheduleService) UpdateScheduleWithDetails(ctx context.Context, id stri
 	existing.Config = config
 	existing.CronExpression = cronExpression
 	existing.Enabled = enabled
-	existing.Queryable = queryable
-	existing.IngestOnQuery = ingestOnQuery
+	if !details.KeepQueryable {
+		existing.Queryable = queryable
+	}
+	if !details.KeepIngestOnQuery {
+		existing.IngestOnQuery = ingestOnQuery
+	}
 
 	written := stampCertificate(existing, before, details.ChangedBy)
 	if err := s.repo.UpdateSchedule(ctx, existing); err != nil {

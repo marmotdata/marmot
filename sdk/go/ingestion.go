@@ -96,7 +96,7 @@ func (s *IngestionService) CreateSchedule(ctx context.Context, in CreateSchedule
 
 // UpdateSchedule replaces an existing ingestion schedule. The update is a full
 // replace: every field is set from the input, so pass the complete desired state.
-// The input cannot say whether the source answers queries or is refreshed after them, so the server switches both off.
+// Settings the input lacks, such as whether the source answers queries, are left as they are.
 func (s *IngestionService) UpdateSchedule(ctx context.Context, id string, in UpdateScheduleInput) (*Schedule, error) {
 	body := &models.UpdateScheduleRequest{
 		Name:           in.Name,

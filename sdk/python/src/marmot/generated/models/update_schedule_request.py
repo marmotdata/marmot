@@ -35,7 +35,7 @@ class UpdateScheduleRequest(BaseModel):
     enabled: StrictBool | None = None
     ingest_on_query: StrictBool | None = Field(
         default=None,
-        description="IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source.",
+        description="IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.",
     )
     name: StrictStr | None = None
     owner_id: StrictStr | None = None
@@ -46,7 +46,7 @@ class UpdateScheduleRequest(BaseModel):
     plugin_id: StrictStr | None = None
     queryable: StrictBool | None = Field(
         default=None,
-        description="Queryable lets agents and users query this source through Marmot; the plugin must support queries.",
+        description="Queryable lets agents and users query this source through Marmot; the plugin must support queries. Omit it to leave it unchanged; changing it needs the access:manage permission. Moving to a plugin that does not support queries turns it off.",
     )
     __properties: ClassVar[list[str]] = [
         "config",
