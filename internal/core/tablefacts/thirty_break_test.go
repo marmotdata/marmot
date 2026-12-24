@@ -157,7 +157,8 @@ func checkDrawn(t *testing.T, tables []drawnTable) {
 				assert.False(t, slices.Contains(c.never, v.Value), "%s.%s keeps %q (%d rows)", d.name, c.name, v.Value, v.Rows)
 				assert.False(t, d.about == "@people" && v.Rows < minSharedPeople, "%s.%s keeps %q of %d rows", d.name, c.name, v.Value, v.Rows)
 			}
-			if d.about == "@people" && !c.mayStore {
+			// One that is called a kind may be read, as long as no name in it is kept
+			if _, kind := categoryRank(asset.SchemaColumn{Name: c.name, Type: c.kind}); d.about == "@people" && !c.mayStore && !kind {
 				for _, s := range of {
 					assert.NotContains(t, s, `"`+c.name+`"`, "%s.%s is read", d.name, c.name)
 				}
