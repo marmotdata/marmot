@@ -13,7 +13,7 @@ import (
 // The page list is kept by hand so the server never reads the web build; this keeps it in step with the routes folder.
 func TestPagePatternsMatchRoutes(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "web", "marmot", "src", "routes")
-	left := map[string]bool{"/confirm": true, "/invite/[token]": true, "/login": true}
+	left := map[string]bool{"/confirm": true, "/invite/[token]": true, "/login": true, "/setup": true}
 	found := map[string]bool{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
