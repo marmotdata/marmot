@@ -140,6 +140,10 @@ func (f *fakeTeamService) ListAssetOwners(ctx context.Context, assetID string) (
 	return f.owners, nil
 }
 
+func (f *fakeTeamService) OwnersNamed(context.Context, []string) (map[string]Owner, error) {
+	return nil, nil
+}
+
 func (f *fakeTeamService) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {
 	f.added = append(f.added, ownerType+":"+ownerID)
 	return nil

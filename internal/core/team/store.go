@@ -63,6 +63,7 @@ type Repository interface {
 	ListAssetsByOwner(ctx context.Context, ownerType, ownerID string) ([]string, error)
 
 	SearchOwners(ctx context.Context, query string, limit int) ([]*Owner, error)
+	OwnersNamed(ctx context.Context, h handle) ([]*Owner, error)
 }
 
 type PostgresRepository struct {

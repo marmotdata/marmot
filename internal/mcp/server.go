@@ -33,6 +33,8 @@ type TeamService interface {
 	GetTeamByName(ctx context.Context, name string) (*Team, error)
 	FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error)
 	ListAssetOwners(ctx context.Context, assetID string) ([]Owner, error)
+	// OwnersNamed finds who the owners a source names stand for, by the name given, and leaves out those nobody or several could be.
+	OwnersNamed(ctx context.Context, names []string) (map[string]Owner, error)
 	ListTeams(ctx context.Context, limit, offset int) ([]*Team, int, error)
 	ListMembers(ctx context.Context, teamID string) ([]*TeamMember, error)
 	ListUserTeams(ctx context.Context, userID string) ([]*Team, error)

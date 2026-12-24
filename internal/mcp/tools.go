@@ -644,10 +644,12 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 
 	// Trust: who answers for it, when it last changed and anything that should make a reader careful.
 	owners := tc.ownerList(ctx, a.ID)
-	if owners == "" {
-		b.WriteString("\nOwners: none. Nobody is accountable for this asset; say so if an answer depends on it.")
-	} else {
+	if owners != "" {
 		b.WriteString("\nOwners: " + owners)
+	} else if by := tc.sourceOwners(ctx, a); by != "" {
+		b.WriteString("\nOwners: nobody was made one in Marmot. Named by the source: " + by + ".")
+	} else {
+		b.WriteString("\nOwners: none. Nobody is accountable for this asset; say so if an answer depends on it.")
 	}
 	if u := updatedText(a.UpdatedAt); u != "" {
 		b.WriteString("\nUpdated: " + u)
@@ -977,7 +979,11 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 	}
 	var next []step
 	if len(owners) == 0 {
-		b.WriteString("\n\nNobody owns this asset. Say so rather than guessing; the owners of what feeds it may know more.")
+		if by := tc.sourceOwners(ctx, a); by != "" {
+			b.WriteString("\n\nNobody was made its owner in Marmot. Named by the source: " + by + ".")
+		} else {
+			b.WriteString("\n\nNobody owns this asset. Say so rather than guessing; the owners of what feeds it may know more.")
+		}
 		next = append(next, step{"see what feeds it", "trace_lineage", map[string]any{"id": idFor(a), "direction": "upstream", "depth": 1}})
 	}
 	for _, o := range owners {
