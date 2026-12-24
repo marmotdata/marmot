@@ -133,11 +133,13 @@ type parser struct {
 	i       int
 	depth   int
 	dialect Dialect
+	stop    *stopper
 }
 
 func (p *parser) fail() { panic(unreadable{}) }
 
 func (p *parser) peek(n int) token {
+	p.stop.sometimes()
 	if p.i+n < len(p.toks) {
 		return p.toks[p.i+n]
 	}

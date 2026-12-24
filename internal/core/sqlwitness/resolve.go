@@ -49,6 +49,7 @@ type reader struct {
 }
 
 func (r *reader) step() {
+	r.script.stop.sometimes()
 	if r.steps++; r.steps > maxSteps {
 		panic(unreadable{})
 	}

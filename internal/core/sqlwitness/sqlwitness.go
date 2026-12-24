@@ -3,6 +3,7 @@ package sqlwitness
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"strings"
 	"time"
@@ -209,14 +210,30 @@ func (c *Catalogue) find(path []string) *table {
 
 // Read says what each statement in a text says of the tables. at is the place of the text, and each statement's line is counted from the line there.
 func (c *Catalogue) Read(text string, d Dialect, at Place) Reading {
-	var out Reading
+	out, _ := c.ReadContext(context.Background(), text, d, at)
+	return out
+}
+
+// ReadContext is Read that ends soon after its context does, in the middle of a statement too. It then says nothing but the context's error.
+func (c *Catalogue) ReadContext(ctx context.Context, text string, d Dialect, at Place) (out Reading, err error) {
 	if len(text) > maxText {
 		out.Skipped++
-		return out
+		return out, nil
 	}
+	stop := &stopper{ctx: ctx}
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ours := r.(stopped); !ours {
+				panic(r)
+			}
+			out, err = Reading{}, ctx.Err()
+		}
+	}()
+	stop.check()
 	at.Line = max(at.Line, 1)
-	sc := &script{made: map[string]bool{}}
-	for i, s := range split(lex(withoutTemplates(text), d), d) {
+	sc := &script{made: map[string]bool{}, stop: stop}
+	for i, s := range split(lex(withoutTemplates(text, stop), d, stop), d) {
+		stop.check()
 		if i == maxStatements {
 			out.Skipped++
 			break
@@ -234,7 +251,29 @@ func (c *Catalogue) Read(text string, d Dialect, at Place) Reading {
 			out.Said = append(out.Said, said)
 		}
 	}
-	return out
+	return out, nil
+}
+
+// stopper ends a reading whose context is done.
+type stopper struct {
+	ctx context.Context
+	n   int
+}
+
+// stopped is what a stopper panics with, as the parser does over what it cannot read.
+type stopped struct{}
+
+func (s *stopper) check() {
+	if s.ctx.Err() != nil {
+		panic(stopped{})
+	}
+}
+
+// sometimes looks at the context once in many calls, for what is done very often.
+func (s *stopper) sometimes() {
+	if s.n++; s.n%1024 == 0 {
+		s.check()
+	}
 }
 
 type outcome int
@@ -264,7 +303,7 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 			said, what = Said{}, isSkipped
 		}
 	}()
-	p := &parser{toks: toks, i: start, dialect: d}
+	p := &parser{toks: toks, i: start, dialect: d, stop: sc.stop}
 	q := p.query()
 	// INSERT, CREATE and COPY may have something of their own behind it
 	if end := p.at(); end.kind != endToken && (start == 0 || !end.is("on") && !end.is("returning") && !end.is("to") && !end.is("with")) {
@@ -282,6 +321,7 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 
 // script is what the statements of a text did before the one that is read.
 type script struct {
+	stop  *stopper
 	steps int
 	// made are the names of tables and views the text itself fills, which are not those of the catalogue.
 	made map[string]bool

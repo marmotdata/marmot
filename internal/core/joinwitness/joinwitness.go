@@ -99,23 +99,32 @@ func (f *Finder) JoinsSeen(ctx context.Context, tables []sqlwitness.Table) ([]jo
 		if err := rows.Scan(&t.id, &t.name, &t.kind, &t.provider, &t.schema, &t.sql, &t.at, &t.linked, &t.others); err != nil {
 			return nil, fmt.Errorf("reading the catalogue's SQL: %w", err)
 		}
-		read := func(catalogue *sqlwitness.Catalogue) {
-			for _, said := range catalogue.Read(t.sql, dialect, sqlwitness.Place{}).Said {
+		read := func(catalogue *sqlwitness.Catalogue) error {
+			reading, err := catalogue.ReadContext(ctx, t.sql, dialect, sqlwitness.Place{})
+			if err != nil {
+				return fmt.Errorf("reading the catalogue's SQL: %w", err)
+			}
+			for _, said := range reading.Said {
 				for _, j := range said.Joins {
 					if !j.More {
 						found.add(said.Print, j, t)
 					}
 				}
 			}
+			return nil
 		}
 		if t.dbt() {
 			if python.MatchString(t.sql) {
 				continue
 			}
 			// Its lineage may leave tables out, but what it compiles has whole names
-			read(whole)
+			if err := read(whole); err != nil {
+				return nil, err
+			}
 		}
-		read(t.known(byID))
+		if err := read(t.known(byID)); err != nil {
+			return nil, err
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading the catalogue's SQL: %w", err)

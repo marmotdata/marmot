@@ -57,7 +57,7 @@ var (
 )
 
 // withoutTemplates takes out what a template surely leaves out and marks every other tag, so that the statement around it is skipped. Lines stay where they were.
-func withoutTemplates(text string) string {
+func withoutTemplates(text string, stop *stopper) string {
 	blank := func(mark string) func(string) string {
 		return func(s string) string { return mark + strings.Repeat("\n", strings.Count(s, "\n")) + " " }
 	}
@@ -66,8 +66,10 @@ func withoutTemplates(text string) string {
 	}
 	if strings.Contains(text, "{") {
 		for _, r := range []*regexp.Regexp{jinjaComment, jinjaSet, incremental, jinjaConfig, optional} {
+			stop.check()
 			text = r.ReplaceAllStringFunc(text, blank(" "))
 		}
+		stop.check()
 		text = jinjaTag.ReplaceAllStringFunc(text, blank("\x00"))
 	}
 	return text
@@ -83,7 +85,7 @@ type lexer struct {
 	out     []token
 }
 
-func lex(s string, d Dialect) []token {
+func lex(s string, d Dialect, stop *stopper) []token {
 	l := &lexer{s: s, line: 1, d: d}
 	for l.i < len(l.s) {
 		if len(l.out) == maxAllTokens {
@@ -91,6 +93,7 @@ func lex(s string, d Dialect) []token {
 			l.bad()
 			break
 		}
+		stop.sometimes()
 		l.next()
 	}
 	return l.out
@@ -271,7 +274,7 @@ func (l *lexer) afterValue() bool {
 
 // param is a value, a name or a part of one that is filled in later, as drivers, tools and templates write them.
 var (
-	param      = regexp.MustCompile(`^(?:\$\{[^}]*\}|\{\w*\}|\$\w+|@@?[A-Za-z_]\w*|%s|%\(\w+\)s|\?|:(?:\w+|'[^']*'|"[^"]*"))`)
+	param      = regexp.MustCompile(`^(?:\$\{[^{}]*\}|\{\w*\}|\$\w+|@@?[A-Za-z_]\w*|%s|%\(\w+\)s|\?|:(?:\w+|'[^']*'|"[^"]*"))`)
 	macro      = regexp.MustCompile(`^\$__\w+\(`)
 	anyBracket = "+-*/%=<>(),.[];:~^&|"
 )
