@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addressIn, freeName, isPlain, readLink, sentFrom, settingsIn } from './link.ts';
+import { addressIn, freeName, readLink, sentFrom, settingsIn } from './link.ts';
 import type { ConfigField } from './pipeline.ts';
 
 const field = (name: string, over: Partial<ConfigField> = {}): ConfigField => ({
@@ -164,13 +164,6 @@ test('every setting a link names is taken out of the address bar', () => {
 	assert.deepEqual(settingsIn(params), ['set.host', 'SET.password']);
 });
 
-test('an address without encryption is known', () => {
-	for (const address of ['http://a.example', 'a:1, http://b.example', 'bolt://a.example'])
-		assert.ok(isPlain(address), address);
-	for (const address of ['https://a.example', 'bolt+s://a.example', 'http.example', 'a:1'])
-		assert.ok(!isPlain(address), address);
-});
-
 test('every address a link can fill in stands beside the secrets', () => {
 	for (const name of [
 		'host',
@@ -192,10 +185,13 @@ test('every address a link can fill in stands beside the secrets', () => {
 		schema_registry: { url: 'https://r.example', config: {} },
 		authentication: {}
 	};
-	assert.equal(sentFrom('authentication.password', spec, config), 'k:9092');
-	assert.equal(sentFrom('schema_registry.config.password', spec, config), 'https://r.example');
+	assert.equal(sentFrom('authentication.password', spec, config).address, 'k:9092');
 	assert.equal(
-		sentFrom('schema_registry.config.password', spec, { ...config, schema_registry: {} }),
+		sentFrom('schema_registry.config.password', spec, config).address,
+		'https://r.example'
+	);
+	assert.equal(
+		sentFrom('schema_registry.config.password', spec, { ...config, schema_registry: {} }).address,
 		''
 	);
 });
@@ -271,4 +267,85 @@ test('a link makes a connection stricter and never weaker', () => {
 		['tls', { type: 'bool', hidden: true }, 'true', undefined]
 	] as [string, Partial<ConfigField>, string, unknown][])
 		assert.equal(read(field(name, { ...inGroup, ...over }), value), filled, `${name}=${value}`);
+});
+
+test('beside a secret stands where it goes and whether it is encrypted, as the form has it now', () => {
+	const choice = (name: string, ...values: string[]) => ({
+		...field(name, { type: 'select' }),
+		options: values.map((value) => ({ value, label: value }))
+	});
+	const [host, url, password] = [
+		field('host'),
+		field('url'),
+		field('password', { type: 'password' })
+	];
+	const ssl = choice('ssl_mode', 'disable', 'require', 'verify-full');
+	const tls = choice('tls', 'false', 'true', 'skip-verify', 'preferred');
+	const group = {
+		...field('tls', { type: 'object' }),
+		fields: [field('enabled', { type: 'bool' })]
+	};
+	const db = { host: 'db.internal', port: 5432 };
+	const at = 'db.internal:5432';
+	for (const [fields, config, address, encrypted] of [
+		[[host, ssl], { ...db, ssl_mode: 'disable' }, at, false],
+		[[host, ssl], { ...db, ssl_mode: 'require' }, at, true],
+		[[host, tls], { ...db, tls: 'skip-verify' }, at, true],
+		[[host, tls], { ...db, tls: 'preferred' }, at, undefined],
+		[[host, field('secure', { type: 'bool' })], { ...db, secure: true }, at, true],
+		[[host, field('secure', { type: 'bool' })], { ...db, secure: false }, at, false],
+		[[host, group], { ...db, tls: { enabled: true } }, at, true],
+		[[host, group], db, at, false],
+		[[host], db, at, undefined],
+		[[host, ssl], { port: 5432, ssl_mode: 'require' }, '', undefined],
+		[[url], { url: 'https://bi.example' }, 'https://bi.example', true],
+		[[url], { url: 'http://bi.example' }, 'http://bi.example', false],
+		[
+			[url],
+			{ url: 'https://a.example,http://b.example' },
+			'https://a.example,http://b.example',
+			false
+		],
+		[[url], { url: 'bolt+s://g.example' }, 'bolt+s://g.example', true],
+		[[url], { url: 'bolt://g.example' }, 'bolt://g.example', false],
+		[
+			[url, field('encrypted', { type: 'bool' })],
+			{ url: 'bolt://g.example', encrypted: true },
+			'bolt://g.example',
+			true
+		],
+		[
+			[url, field('start_tls', { type: 'bool' })],
+			{ url: 'ldap://d.example', start_tls: true },
+			'ldap://d.example',
+			true
+		],
+		[[host], { host: 'us' }, '', undefined],
+		[
+			[url],
+			{
+				url: 'https://bi.example',
+				marmot_url: 'http://localhost:8080',
+				github_hosts: ['github.com']
+			},
+			'https://bi.example',
+			true
+		]
+	] as [ConfigField[], ConfigObject, string, boolean | undefined][])
+		assert.deepEqual(
+			sentFrom('password', [...fields, password], config),
+			{ address, encrypted },
+			JSON.stringify(config)
+		);
+});
+
+test('an address with a secret inside is never shown, nor one beside a key that stays here', () => {
+	const inside = { ...field('connection_string'), sensitive: true };
+	const config = {
+		connection_string: 'Endpoint=sb://x;SharedAccessKey=s3cret',
+		host: 'db.internal'
+	};
+	assert.equal(sentFrom('password', [inside, field('host')], config).address, 'db.internal');
+	assert.equal(sentFrom('password', [inside, field('host')], config, true).address, 'db.internal');
+	assert.equal(sentFrom('private_key', [field('host')], config).address, '');
 });

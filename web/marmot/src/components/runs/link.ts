@@ -122,21 +122,31 @@ export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink
 	return link;
 }
 
-/** Every address a config names, as the network sees it, or nothing when no setting holds one. */
-export function addressIn(config: ConfigObject): string {
-	const all = Object.entries(config)
+// Addresses that no secret goes to: where people open the source or Marmot, and the services a page's links are recognised by
+const ASIDE = /^(marmot_url|ui_url|ui_host|link_base_url|(github|gitlab|repository)_hosts)$/;
+// Secrets that stay here, as they only sign or open something
+const STAYS = /(private_key|client_key|ssl_key|client_certificate|passphrase)$/;
+
+/** Every address a config names, or nothing when no setting holds one. */
+function addressesIn(config: ConfigObject): string[] {
+	return Object.entries(config)
 		.filter(([name]) => ADDRESS.test(name) || /^account(_name)?$/.test(name))
 		.flatMap(([name, value]) => {
-			const given = (Array.isArray(value) ? value : [value]).filter(
-				(v) => typeof v === 'string' && v
-			);
+			const given = (Array.isArray(value) ? value : [value])
+				.map((v) => (typeof v === 'string' ? v.trim() : ''))
+				.filter((v) => v);
 			return name === 'host' && config.port
-				? given.map((v) => (/^[^:]*:\d+$|\]:\d+$/.test(String(v)) ? v : `${v}:${config.port}`))
+				? given.map((v) => (/^[^:]*:\d+$|\]:\d+$/.test(v) ? v : `${v}:${config.port}`))
 				: given;
-		})
-		.join(', ');
+		});
+}
+
+/** Every address a config names, as the network sees it, or nothing when no setting holds one. */
+export function addressIn(config: ConfigObject): string {
 	// This stands on the page for all to see, and an address may have a login inside
-	const text = all.replace(/:\/\/[^\s/?#]*@/g, '://');
+	const text = addressesIn(config)
+		.join(', ')
+		.replace(/:\/\/[^\s/?#]*@/g, '://');
 	// Letters of other alphabets can look like Latin ones, so such a host is shown the way it is looked up
 	return text.replace(/[^\s,/:@]*\P{ASCII}[^\s,/:@]*/gu, (host) => {
 		try {
@@ -147,24 +157,84 @@ export function addressIn(config: ConfigObject): string {
 	});
 }
 
-/** Where a secret at a path goes: the address in the part of the config it stands in, or the one of the whole. */
-export function sentFrom(path: string, spec: ConfigField[], config: ConfigObject): string {
-	let [fields, values, found] = [spec, config, config];
-	for (const name of path.split('.').slice(0, -1)) {
+export interface Destination {
+	address: string;
+	/** Whether all that is sent there is encrypted; missing when nothing in the form says so. */
+	encrypted?: boolean;
+}
+
+/** Where a secret at a path goes: the address in the part of the config it stands in, or the one of the whole. A link may have chosen it, and then every address counts. hides says what the form does not show. */
+export function sentFrom(
+	path: string,
+	spec: ConfigField[],
+	config: ConfigObject,
+	fromLink = false,
+	hides: (field: ConfigField, beside: ConfigObject, root: ConfigObject) => boolean = () => false
+): Destination {
+	const names = path.split('.');
+	if (!fromLink && STAYS.test(names.at(-1) ?? '')) return { address: '' };
+	let [fields, values] = [spec, config];
+	let [near, found] = [fields, values];
+	for (const name of names.slice(0, -1)) {
 		fields = fields.find((f) => f.name === name)?.fields ?? [];
 		values = (values[name] ?? {}) as ConfigObject;
-		if (fields.some((f) => ADDRESS.test(f.name))) found = values;
+		if (fields.some((f) => ADDRESS.test(f.name))) [near, found] = [fields, values];
 	}
-	return addressIn(found);
+	const shown = Object.fromEntries(
+		Object.entries(found).filter(([name]) => {
+			const field = near.find((f) => f.name === name);
+			// An address that is a secret itself has one inside
+			if (field?.sensitive || field?.type === 'password') return false;
+			if (fromLink) return true;
+			// An account is no address, nor is a region such as eu where a service has them for one
+			if (!ADDRESS.test(name) || (/^(us|eu)$/.test(String(found[name])) && !found.port))
+				return false;
+			return !(ASIDE.test(name) || (field && hides(field, found, config)));
+		})
+	);
+	if (shown.host) shown.port = found.port;
+	const setting = encryptionIn(
+		near.filter((f) => !hides(f, found, config)),
+		found
+	);
+	const all = addressesIn(shown).flatMap((a) =>
+		a.split(',').map((one) => encryptedAt(one, setting))
+	);
+	return {
+		address: addressIn(shown),
+		encrypted: all.includes(false)
+			? false
+			: all.every((e) => e) && all.length > 0
+				? true
+				: undefined
+	};
+}
+
+/** Whether the form's own setting has the connection encrypted, or nothing when it has none or the server chooses. */
+function encryptionIn(fields: ConfigField[], config: ConfigObject): boolean | undefined {
+	const field = fields.find((f) => ENCRYPTS.test(f.name) || f.name === 'start_tls');
+	if (!field) return undefined;
+	const value = config[field.name] ?? field.default;
+	if (field.type === 'object') {
+		if (!field.fields?.some((f) => f.name === 'enabled')) return undefined;
+		return (value as ConfigObject | undefined)?.enabled === true;
+	}
+	const strength = STRENGTHS.get(String(value ?? ''));
+	return strength === undefined || strength === 1 ? undefined : strength > 1;
+}
+
+// What a scheme says goes before a setting for the web and for those that mean TLS by themselves. Others leave it to the setting
+function encryptedAt(address: string, setting: boolean | undefined): boolean | undefined {
+	const scheme = /^\s*([a-z][a-z0-9+.-]*):\/\//i.exec(address)?.[1].toLowerCase() ?? '';
+	if (/^(https|wss|ldaps|couchbases|rediss|amqps|(neo4j|bolt)\+s(sc)?)$/.test(scheme)) return true;
+	if (/^(http|ws|couchbase)$/.test(scheme)) return false;
+	return setting ?? (/^(bolt|neo4j|ldap|redis|amqp)$/.test(scheme) ? false : undefined);
 }
 
 /** The settings a link names, to be taken out of the address bar: anyone may have put a secret among them. */
 export const settingsIn = (params: URLSearchParams): string[] => [
 	...new Set([...params.keys()].filter((k) => k.toLowerCase().startsWith(PREFIX)))
 ];
-
-/** Whether an address says that nothing on the way to it is encrypted. */
-export const isPlain = (address: string): boolean => /\b(http|bolt):\/\//i.test(address);
 
 /** A name for a pipeline that nobody uses yet: the plugin's, numbered when it is taken. */
 export function freeName(wanted: string, taken: string[]): string {

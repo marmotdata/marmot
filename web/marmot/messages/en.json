@@ -4453,6 +4453,7 @@
 	"pipelines_link_filled": "A link filled in this page: {settings}. Check it before you enter a secret.",
 	"pipelines_link_name_placeholder": "Runbook",
 	"pipelines_link_sent_to": "Goes to {address}",
+	"pipelines_link_sent_to_encrypted": "Goes to {address}, encrypted",
 	"pipelines_link_sent_to_plain": "Goes to {address}, not encrypted",
 	"pipelines_name_help": "Up to 63 characters. Lower-case letters, numbers and hyphens read best.",
 	"pipelines_name_label": "Pipeline name",

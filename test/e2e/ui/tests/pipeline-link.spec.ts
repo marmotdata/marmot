@@ -120,6 +120,23 @@ test('a value that would change where the password goes is not filled in, and an
 	await expect(page.getByText(/^Goes to/)).toHaveCount(0);
 });
 
+test('beside a password stands where it goes and whether that is encrypted, without a link too', async ({ page }) => {
+	const modes = ['disable', 'require'].map((value) => ({ value, label: value }));
+	await fake(page, {
+		config_spec: [text('host', 'Host'), { ...text('port', 'Port'), type: 'int' }, text('password', 'Password', { sensitive: true, description: 'Of the user' }), { ...text('ssl_mode', 'Encryption'), type: 'select', default: 'disable', options: modes }]
+	});
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}`);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByText('Of the user.')).toBeVisible();
+	await expect(page.getByText(/Goes to/)).toHaveCount(0);
+	await page.getByRole('textbox', { name: 'Host' }).fill('kelp.example.test');
+	await page.locator('[data-field-path="port"] input').fill('5432');
+	await expect(page.getByText('Of the user. Goes to kelp.example.test:5432, not encrypted')).toBeVisible();
+	await page.locator('[data-field-path="ssl_mode"]').click();
+	await page.getByRole('option', { name: 'require' }).click();
+	await expect(page.getByText('Of the user. Goes to kelp.example.test:5432, encrypted')).toBeVisible();
+});
+
 /** Follows a link from within the console. */
 const follow = (page: Page, href: string) =>
 	page.evaluate((to) => {

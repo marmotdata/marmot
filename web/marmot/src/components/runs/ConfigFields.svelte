@@ -25,7 +25,7 @@
 		type ConfigObject,
 		type ConfigValue
 	} from './pipeline';
-	import { isPlain, sentFrom } from './link';
+	import { sentFrom } from './link';
 
 	interface AwsStatus {
 		available: boolean;
@@ -39,7 +39,7 @@
 		config: ConfigObject;
 		fieldErrors: Record<string, string>;
 		awsStatus?: AwsStatus | null;
-		// A link chose the address, so where each secret goes is said beside it
+		// A link chose the address, so every one it could have filled in is said beside each secret
 		fromLink?: boolean;
 		// Called after any edit, with the path of the field that changed
 		onedit: (path: string) => void;
@@ -129,12 +129,22 @@
 		return 'text';
 	}
 
+	/** Where a secret goes and how, as the form has it now. */
 	function goesTo(path: string): string {
-		const address = fromLink ? sentFrom(path, spec, config) : '';
+		const { address, encrypted } = sentFrom(path, spec, config, fromLink, shouldHideField);
 		if (!address) return '';
-		return isPlain(address)
-			? m.pipelines_link_sent_to_plain({ address })
-			: m.pipelines_link_sent_to({ address });
+		if (encrypted === undefined) return m.pipelines_link_sent_to({ address });
+		return (encrypted ? m.pipelines_link_sent_to_encrypted : m.pipelines_link_sent_to_plain)({
+			address
+		});
+	}
+
+	/** What stands under a field for a secret: what it is and then where it goes. */
+	function helpFor(field: ConfigField, path: string): string {
+		const about = field.description?.trim() ?? '';
+		return [about && !/[.!?]$/.test(about) ? `${about}.` : about, goesTo(path)]
+			.filter((part) => part)
+			.join(' ');
 	}
 	const isNumber = (field: ConfigField) =>
 		field.type === 'int' || field.type === 'number' || field.type === 'integer';
@@ -303,7 +313,7 @@
 		<mm-text-field
 			{type}
 			label={field.label}
-			help={(type === 'password' && goesTo(path)) || field.description}
+			help={type === 'password' ? helpFor(field, path) : field.description}
 			required={field.required}
 			optional={!field.required}
 			mono={type !== 'password'}
