@@ -896,8 +896,8 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		log.Debug().Int("run_history_stored", runHistoryStored).Msg("Processed run history")
 	}
 
-	// What the run kept because it found nothing says so already
-	if nothing != "" && len(response.Warnings) == 0 {
+	// What the run kept because it found nothing says so already, unless it is the pipeline's filter that leaves everything out: then the login is not to blame
+	if nothing != "" && (len(response.Warnings) == 0 || leftOut > 0 && len(result.Assets) == 0) {
 		response.Warnings = []string{nothing}
 	}
 	summary := &plugin.RunSummary{

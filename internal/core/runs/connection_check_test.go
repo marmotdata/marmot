@@ -100,7 +100,7 @@ func TestConnectionTestSaysThatItFoundNothing(t *testing.T) {
 	}}
 	got := TestConnection(context.Background(), pluginsdk.Meta{}, source, plugin.RawPluginConfig{"filter": map[string]any{"include": []any{"^sales$"}}}, time.Second)
 	assert.True(t, got.Succeeded)
-	assert.Equal(t, []string{"The pipeline's filter leaves out everything Marmot found (1): check its patterns."}, got.Warnings)
+	assert.Equal(t, []string{"The pipeline's filter leaves out every asset Marmot found (1): check its patterns."}, got.Warnings)
 }
 
 func TestConnectionTestSaysWhatItCouldNotRead(t *testing.T) {

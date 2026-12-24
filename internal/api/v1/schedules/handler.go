@@ -448,6 +448,9 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			result.LessSafe = runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, req.Config)
 		}
 		result.Error = redact(result.Error)
+		for i, warning := range result.Warnings {
+			result.Warnings[i] = redact(warning)
+		}
 		if c := result.Certificate; c != nil {
 			c.Product, c.Where = redact(c.Product), redact(c.Where)
 			if err := h.service.CompareCertificate(r.Context(), c, req.Config, stored); err != nil {

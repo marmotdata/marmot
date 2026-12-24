@@ -866,8 +866,8 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
-	// What the server kept because the run found nothing says so already
-	if nothing != "" && len(assetResponse.Warnings) == 0 {
+	// What the server kept because the run found nothing says so already, unless it is the pipeline's filter that leaves everything out: then the login is not to blame
+	if nothing != "" && (len(assetResponse.Warnings) == 0 || leftOut > 0 && len(result.Assets) == 0) {
 		assetResponse.Warnings = []string{redactSecrets(nothing)}
 	}
 	runSummary.Warnings = assetResponse.Warnings

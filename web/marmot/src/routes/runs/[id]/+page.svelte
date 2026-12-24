@@ -120,6 +120,13 @@
 		durations.length === 0 ? null : durations.reduce((n, d) => n + d, 0) / durations.length
 	);
 	let durationDelta = $derived(halfChange(durations));
+	// What every run so far has warned of was never right, so it is said here and not only in the run. So is why there is nothing at all.
+	let unsettled = $derived.by(() => {
+		if (latest?.status !== 'succeeded') return undefined;
+		const warning = latest.warnings?.[0];
+		const always = recent.every((r) => r.status !== 'succeeded' || r.warnings?.[0] === warning);
+		return !pipeline?.asset_count || always ? warning : undefined;
+	});
 	let lastSuccess = $derived(recent.find((r) => r.status === 'succeeded'));
 
 	let nextRun = $derived.by(() => {
@@ -454,9 +461,8 @@
 				</mm-button>
 			</mm-callout>
 		{/if}
-		<!-- A first run with a warning, or a pipeline that has found nothing yet, says why here and not only in the run -->
-		{#if latest?.status === 'succeeded' && latest.warnings?.length && (!pipeline.asset_count || recent.length === 1)}
-			<mm-callout tone="warning">{latest.warnings[0]}</mm-callout>
+		{#if unsettled}
+			<mm-callout tone="warning">{unsettled}</mm-callout>
 		{/if}
 		<CommunityRunNotice
 			{pipeline}

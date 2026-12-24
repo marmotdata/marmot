@@ -34,7 +34,8 @@ func TestFoundNothing(t *testing.T) {
 		want    string
 	}{
 		"nothing at all":                          {meta: database, result: found(), want: nothing},
-		"the filter leaves out everything":        {meta: database, result: found(), leftOut: 12, want: "The pipeline's filter leaves out everything Marmot found (12): check its patterns."},
+		"nothing at all, with a filter":           {meta: database, config: RawPluginConfig{"filter": map[string]any{"include": []any{"^sales"}}}, result: found(), want: "Marmot found nothing to catalog: check that the pipeline points at the right place, that its filter leaves something in and that its login may list what is there, unless the source is empty."},
+		"the filter leaves out everything":        {meta: database, result: found(), leftOut: 12, want: "The pipeline's filter leaves out every asset Marmot found (12): check its patterns."},
 		"a database with nothing in it":           {meta: database, result: found([2]string{"Database", "shop"}), want: "Marmot found the database shop, but nothing inside: check that the login may list what is there, unless it is empty."},
 		"several holders":                         {meta: database, result: found([2]string{"Database", "shop"}, [2]string{"Schema", "public"}, [2]string{"Schema", "crm"}), want: "Marmot found the database shop and 2 more like it, but nothing inside: check that the login may list what is there, unless they are empty."},
 		"the filter leaves out what is inside":    {meta: database, result: found([2]string{"Database", "shop"}), leftOut: 3, want: "Marmot found the database shop, and the pipeline's filter leaves out all the rest (3): check its patterns."},
