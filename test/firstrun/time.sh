@@ -14,7 +14,7 @@ cache="${1:-}"
 [[ "$cache" == cold || "$cache" == warm ]] || { echo "usage: $0 cold|warm [results.json]" >&2; exit 2; }
 for tool in curl jq; do command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }; done
 out="${2:-/dev/null}"
-if [[ "$cache" == cold && -n "$(docker image ls -q ghcr.io/marmotdata/marmot 2>/dev/null)" ]]; then echo 'not cold: the Marmot image is on this machine' >&2; exit 2; fi
+if [[ "$cache" == cold && -n "$(docker image ls -q ghcr.io/marmotdata/marmot 2>/dev/null)$(docker image ls -q postgres 2>/dev/null)" ]]; then echo 'not cold: an image of Marmot or Postgres is on this machine' >&2; exit 2; fi
 line="${FIRSTRUN_LINE:-curl -fsSL https://marmotdata.io/up | sh}"
 url="${FIRSTRUN_URL:-http://localhost:8080}"
 bar="$(dirname "$0")/bar.json"
