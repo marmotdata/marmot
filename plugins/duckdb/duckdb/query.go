@@ -171,6 +171,19 @@ func configHash(c *Config) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// maxStatement is the longest statement in bytes. DuckDB goes through the tables of a FROM by recursion, and enough of them end the plugin's process.
+const maxStatement = 100_000
+
+func allowed(statement string) error {
+	if len(statement) > maxStatement {
+		return fmt.Errorf("the statement is %d bytes long and Marmot runs none longer than %d", len(statement), maxStatement)
+	}
+	if !singleStatement(statement) || !isReadStatement(statement) {
+		return errReadOnly
+	}
+	return nil
+}
+
 // readKeywords are the statement forms DuckDB treats as reads with no side effects of their own. Anything else is refused before DuckDB ever sees it, because the read-only attachment only stops a statement from writing; it does not stop one from running at all.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true, "from": true}
 
@@ -317,8 +330,8 @@ func commentEnd(s string) int {
 
 // PlanQuery says which tables a statement reads, by the MRNs discovery gives them, so grants written against catalogued assets bind on the query path too. DuckDB parses the statement and runs no part of it, because this comes before anyone has decided whether it may run; see tableReader. A view stands for the tables under it.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	if !singleStatement(req.Statement) || !isReadStatement(req.Statement) {
-		return nil, errReadOnly
+	if err := allowed(req.Statement); err != nil {
+		return nil, err
 	}
 
 	db, err := s.connect(ctx, raw)
@@ -344,8 +357,8 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 // ExecuteQuery runs the statement and streams rows back in chunks, the first carrying the column schema. The database/sql driver refuses to run a write against a connection opened with access_mode=read_only, so the read-only DSN is the hard boundary; the keyword and single-statement checks below only keep an obvious misuse from ever reaching the engine.
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
-	if !singleStatement(req.Statement) || !isReadStatement(req.Statement) {
-		return errReadOnly
+	if err := allowed(req.Statement); err != nil {
+		return err
 	}
 
 	db, err := s.connect(ctx, raw)

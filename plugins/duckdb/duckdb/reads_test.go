@@ -200,3 +200,25 @@ func TestFunctionsOfDuckDB(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 }
+
+func TestLongStatementsAreRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.duckdb")
+	db, err := sql.Open("duckdb", path)
+	require.NoError(t, err)
+	_, err = db.Exec("CREATE TABLE a (id INT)")
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	s, raw := &Source{}, pluginsdk.RawConfig{"path": path}
+
+	long := pluginsdk.QueryRequest{Statement: "SELECT 1 FROM a" + strings.Repeat(",a", 150_000)}
+	_, err = s.PlanQuery(t.Context(), raw, long)
+	assert.ErrorContains(t, err, "bytes long")
+	assert.ErrorContains(t, s.ExecuteQuery(t.Context(), raw, long, nil), "bytes long")
+
+	// As many tables as the length lets in, which must not end the process
+	_, _ = s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: "SELECT 1 FROM a" + strings.Repeat(",a", (maxStatement-20)/2)})
+
+	plan, err := s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: "SELECT id FROM a WHERE id IN (1" + strings.Repeat(", 123456", 10_000) + ")"})
+	require.NoError(t, err)
+	assert.False(t, plan.Incomplete)
+}
