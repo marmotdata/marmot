@@ -1,0 +1,15 @@
+CREATE DATABASE rail CHARACTER SET utf8mb4;
+USE rail;
+CREATE TABLE stations(code varchar(8), name varchar(100), country char(2), region_id int, closed_at datetime, kind varchar(20));
+CREATE TABLE regions(id int, name varchar(100), country char(2), parent_id int);
+CREATE TABLE trains(id bigint, line_id int, state enum('running','parked','scrapped'), home_station varchar(8), number varchar(10), retired_at datetime);
+CREATE TABLE `lines`(id int, label varchar(40), is_active tinyint(1), colour varchar(20));
+CREATE TABLE tickets(id bigint, train_id bigint, passenger_id bigint, from_code varchar(8), to_code varchar(8), fare varchar(12), refunded tinyint(1), sold_at datetime, ref varchar(20), extras json);
+CREATE TABLE passengers(id bigint, email varchar(200), home_code varchar(8), tier varchar(10), note text);
+CREATE TABLE legacy(id int, code varchar(8) CHARACTER SET latin1, tier varchar(10) COLLATE utf8mb4_bin);
+CREATE TABLE stops(train_id bigint, station_code varchar(8), seq int, status varchar(20));
+CREATE TABLE delays(train_id bigint, station_code varchar(8), minutes int, cause varchar(20));
+CREATE TABLE `window`(id int, `both` varchar(9), `collate` varchar(9), `overlaps` varchar(9), `distinct` varchar(9), `values` varchar(9));
+CREATE TABLE `values`(id int, `window` int, kind varchar(20), `both` varchar(9));
+CREATE TABLE `overlaps`(id int, `distinct` int, `leading` varchar(9));
+CREATE TABLE crew(id int, boss_id int, role varchar(20));

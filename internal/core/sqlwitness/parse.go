@@ -112,6 +112,9 @@ type relation struct {
 	template, lateral bool
 	query             *query
 	table             *table
+	// values are the rows of VALUES, and names those of its columns, in small letters.
+	values [][]*expr
+	names  []string
 	// nullable is set on a side of an outer join that may have no row.
 	nullable bool
 }
@@ -367,6 +370,11 @@ func (p *parser) selection() *selection {
 	if p.take("having") {
 		s.rest = append(s.rest, p.expression())
 	}
+	for more := p.take("window"); more; more = p.take(",") {
+		p.name()
+		p.need("as")
+		p.brackets()
+	}
 	if p.take("qualify") {
 		s.picks = true
 		s.rest = append(s.rest, p.expression())
@@ -430,7 +438,8 @@ func (p *parser) star() ([]string, bool) {
 	for ; (p.peek(n).name() || p.peek(n).kind == paramToken) && p.peek(n+1).is("."); n += 2 {
 		of = append(of, p.peek(n).text)
 	}
-	if !p.peek(n).is("*") {
+	// PostgreSQL writes a whole row as t.*::t
+	if !p.peek(n).is("*") || p.peek(n+1).is("::") {
 		return nil, false
 	}
 	p.i += n + 1
@@ -511,6 +520,17 @@ func (p *parser) relation(s *selection) []*relation {
 	defer p.deeper()()
 	r := &relation{lateral: p.take("lateral")}
 	switch t := p.at(); {
+	case p.see("(", "values"):
+		// Rows written out are no table of the catalogue
+		p.i += 2
+		for more := true; more; more = p.take(",") {
+			p.take("row")
+			p.need("(")
+			row := p.list()
+			r.values, s.rest = append(r.values, row), append(s.rest, row...)
+			p.need(")")
+		}
+		p.need(")")
 	case p.take("("):
 		if !p.startsQuery() {
 			inner := p.joined(s)
@@ -526,6 +546,7 @@ func (p *parser) relation(s *selection) []*relation {
 		if r.path = p.path(); p.see("(") {
 			// A function's rows are nothing the catalogue knows
 			p.call("")
+			p.take("with", "ordinality")
 			r.path = nil
 		}
 	}
@@ -536,7 +557,9 @@ func (p *parser) relation(s *selection) []*relation {
 	if p.take("as") || p.named() {
 		r.alias = strings.ToLower(p.name())
 		p.hint()
-		if p.see("(") {
+		if r.values != nil && p.see("(") {
+			r.names = p.names()
+		} else if p.see("(") {
 			// Names given to its columns
 			p.brackets()
 			if r.path = nil; r.query != nil {
@@ -583,29 +606,66 @@ func (p *parser) and() *expr {
 func (p *parser) not() *expr {
 	if p.take("not") {
 		defer p.deeper()()
-		e := p.not()
-		if e.kind == isExpr || e.kind == inExpr {
-			// NOT a IS NULL, as programs write it
-			e.negated = !e.negated
-			return e
-		}
-		return &expr{kind: notExpr, args: []*expr{e}}
+		return negate(p.not())
 	}
 	return p.comparison()
+}
+
+func negate(e *expr) *expr {
+	if e.kind == isExpr || e.kind == inExpr {
+		// NOT a IS NULL, as programs write it
+		e.negated = !e.negated
+		return e
+	}
+	return &expr{kind: notExpr, args: []*expr{e}}
+}
+
+// same is a = b that takes two NULLs as equal.
+func same(a, b *expr) *expr {
+	if uncast(a).kind == wordExpr {
+		a, b = b, a
+	}
+	if v := uncast(b); v.kind == wordExpr && (v.text == "NULL" || a.test()) {
+		return &expr{kind: isExpr, text: v.text, args: []*expr{a}}
+	}
+	return &expr{kind: compareExpr, text: "=", args: []*expr{a, b}}
+}
+
+// test reports whether an expression is true or false by its form.
+func (e *expr) test() bool {
+	return e.kind == isExpr || e.kind == inExpr || e.kind == compareExpr || e.kind == notExpr || e.kind == andExpr || e.kind == callExpr && e.text == "exists"
 }
 
 func (p *parser) comparison() *expr {
 	left := p.arithmetic()
 	for {
 		if p.take("is") {
-			left = &expr{kind: isExpr, args: []*expr{left}, negated: p.take("not")}
-			if left.text = strings.ToUpper(p.takeOne("null", "true", "false")); left.text == "" {
+			negated := p.take("not")
+			if p.take("distinct", "from") {
+				left = same(left, p.arithmetic())
+				if !negated {
+					left = negate(left)
+				}
+				continue
+			}
+			what := strings.ToUpper(p.takeOne("null", "true", "false"))
+			if what == "" {
 				p.fail()
 			}
+			left = &expr{kind: isExpr, text: what, args: []*expr{left}, negated: negated}
+			continue
+		}
+		if p.see("overlaps", "(") {
+			p.i++
+			left = &expr{args: []*expr{left, p.arithmetic()}}
+			continue
+		}
+		if p.dialect == MySQL && p.take("<=>") {
+			left = same(left, p.arithmetic())
 			continue
 		}
 		negated := p.take("not")
-		switch op := p.takeOne("in", "between", "like", "ilike", "rlike", "regexp", "=", "<>", "!=", "<=", ">=", "<", ">"); op {
+		switch op := p.takeOne("in", "between", "like", "ilike", "rlike", "regexp", "~~", "~~*", "!~~", "!~~*", "=", "<>", "!=", "<=", ">=", "<", ">"); op {
 		case "":
 			if negated {
 				p.fail()
@@ -617,14 +677,19 @@ func (p *parser) comparison() *expr {
 			low := p.arithmetic()
 			p.need("and")
 			left = &expr{args: []*expr{left, low, p.arithmetic()}}
-		case "like", "ilike", "rlike", "regexp":
+		case "like", "ilike", "rlike", "regexp", "~~", "~~*", "!~~", "!~~*":
 			left = &expr{args: []*expr{left, p.arithmetic()}}
+			if p.take("escape") {
+				p.primary()
+			}
 		default:
 			right := p.arithmetic()
-			// a = ANY (ARRAY[1, 2]) is a list, and PostgreSQL writes one so in its views
-			if op == "=" && right.kind == callExpr && right.text == "any" && len(right.args) == 1 && uncast(right.args[0]).text == "array" {
-				left = &expr{kind: inExpr, args: append([]*expr{left}, uncast(right.args[0]).args...)}
-				continue
+			// a = ANY (ARRAY[1, 2]) is a list and a <> ALL (ARRAY[1, 2]) is NOT IN, as PostgreSQL writes them in its views
+			if none := op == "<>" && right.text == "all"; (none || op == "=" && right.text == "any") && right.kind == callExpr && len(right.args) == 1 {
+				if list := listed(right.args[0]); len(list) > 0 {
+					left = &expr{kind: inExpr, negated: none, args: append([]*expr{left}, list...)}
+					continue
+				}
 			}
 			left = &expr{kind: compareExpr, text: strings.Replace(op, "!=", "<>", 1), args: []*expr{left, right}}
 		}
@@ -649,6 +714,20 @@ func (p *parser) in(left *expr, negated bool) *expr {
 	}
 	p.need(")")
 	return e
+}
+
+// listed are the values of an array, unless a cast around it may change them.
+func listed(e *expr) []*expr {
+	for e.kind == castExpr {
+		if of, array := strings.CutSuffix(e.text, "[]"); !array || !plainText[of] {
+			return nil
+		}
+		e = e.args[0]
+	}
+	if e.text != "array" {
+		return nil
+	}
+	return e.args
 }
 
 func uncast(e *expr) *expr {
@@ -689,6 +768,9 @@ func (p *parser) unary() *expr {
 		case p.dialect == Snowflake && p.take(":"):
 			p.path()
 			e = &expr{args: []*expr{e}}
+		case p.take("collate"):
+			p.path()
+			e = &expr{kind: castExpr, text: "collate", args: []*expr{e}}
 		case p.take("at", "time", "zone"):
 			e = &expr{kind: castExpr, text: "time zone", args: []*expr{e, p.primary()}}
 		default:
@@ -704,10 +786,18 @@ func (p *parser) typeName() string {
 	}
 	p.i++
 	out := strings.ToLower(t.text)
-	p.takeOne("precision", "varying", "unsigned", "signed", "integer")
+	if p.takeOne("precision", "varying", "unsigned", "signed", "integer") == "varying" && strings.HasPrefix(out, "char") {
+		out = "varchar"
+	}
 	if p.see("(") {
 		p.brackets()
 		out += "()"
+	} else if p.dialect == SQLServer && plainText[out] && out != "text" {
+		// Without a length it cuts at 30
+		out += "()"
+	}
+	if p.dialect == MySQL && p.take("charset") {
+		p.name()
 	}
 	if p.see("with", "time") || p.see("without", "time") {
 		p.i++
@@ -783,7 +873,8 @@ func (p *parser) cases() *expr {
 		e.args = append(e.args, p.expression())
 	}
 	for p.take("when") {
-		e.args = append(e.args, p.expression())
+		// What a query in it finds may be what is not wanted
+		e.args = append(e.args, &expr{negated: true, args: []*expr{p.expression()}})
 		p.need("then")
 		e.args = append(e.args, p.expression())
 	}
@@ -807,6 +898,10 @@ func (p *parser) column() *expr {
 		if !p.take(".") {
 			break
 		}
+		if p.take("*") {
+			// A whole row
+			return &expr{kind: columnExpr, path: append(path, "*")}
+		}
 	}
 	if p.see("(") {
 		return p.call(strings.ToLower(strings.Join(path, ".")))
@@ -817,6 +912,10 @@ func (p *parser) column() *expr {
 func (p *parser) call(name string) *expr {
 	e := &expr{kind: callExpr, text: name}
 	p.need("(")
+	if name == "trim" && (p.see("both") || p.see("leading") || p.see("trailing")) && !p.peek(1).is(")") && !p.peek(1).is(",") && !p.peek(1).is(".") {
+		p.i++
+		p.take("from")
+	}
 	if !p.see(")") {
 		p.arguments(e)
 	}
@@ -846,8 +945,12 @@ func (p *parser) call(name string) *expr {
 func (p *parser) arguments(e *expr) {
 	p.takeOne("distinct", "all")
 	for {
-		if _, ok := p.star(); ok {
-			e.args = append(e.args, &expr{})
+		if of, ok := p.star(); ok {
+			all := &expr{}
+			if len(of) > 0 {
+				all = &expr{kind: columnExpr, path: append(of, "*")}
+			}
+			e.args = append(e.args, all)
 		} else if p.startsQuery() {
 			e.args = append(e.args, &expr{kind: queryExpr, query: p.query()})
 		} else {

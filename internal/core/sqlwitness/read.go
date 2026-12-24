@@ -76,10 +76,13 @@ func (r *reader) readSelection(s *selection, apart bool) {
 	}
 }
 
+// none reports whether what is compared with this by op is not to be: = FALSE, or = 0 for a count.
+func (e *expr) none(op string) bool { return e.text == "FALSE" || e.text == "0" && op == "=" }
+
 // readInside reads the queries in an expression. Under a NOT their conditions are of rows that are not wanted.
 func (r *reader) readInside(e *expr, apart bool) {
 	r.step()
-	apart = apart || e.kind == notExpr || e.negated || e.kind == compareExpr && (e.text == "<>" || e.args[1].text == "FALSE")
+	apart = apart || e.kind == notExpr || e.negated || e.kind == compareExpr && (e.text == "<>" || e.args[0].none(e.text) || e.args[1].none(e.text)) || e.kind == isExpr && e.text == "FALSE"
 	if e.query != nil {
 		r.readQuery(e.query, apart)
 	}
@@ -111,10 +114,59 @@ func (r *reader) look(s *selection) *selectionReader {
 	for _, e := range conjuncts(s.where) {
 		sr.meet(e, nil)
 	}
+	for _, rel := range s.relations {
+		if rel.query == nil || !rel.lateral {
+			continue
+		}
+		// What a LATERAL query asks of two tables beside it ties them
+		for _, arm := range rel.query.arms {
+			asked := conjuncts(arm.where)
+			for _, o := range arm.ons {
+				asked = append(asked, conjuncts(o.e)...)
+			}
+			for _, e := range asked {
+				sr.untold(sr.beside(arm, []*expr{e}))
+			}
+		}
+	}
 	return sr
 }
 
+// holds is what must be true for e to be. MySQL stores NOT EXISTS (…) as EXISTS (…) IS FALSE, and so with IN. What is not true may be NULL, so that says less than NOT.
+func holds(e *expr) *expr {
+	switch {
+	case e.kind == notExpr:
+		return refuted(e.args[0])
+	case e.kind == isExpr && e.args[0].test() && e.text != "NULL":
+		of := e.args[0]
+		if sure := of.kind == isExpr || of.kind == callExpr; e.negated && !sure {
+			return e
+		}
+		if (e.text == "TRUE") != e.negated {
+			return holds(of)
+		}
+		return refuted(of)
+	}
+	return e
+}
+
+// refuted is what must be true for e to be false.
+func refuted(e *expr) *expr {
+	switch e.kind {
+	case notExpr:
+		return holds(e.args[0])
+	case isExpr, inExpr:
+		not := *e
+		not.negated = !e.negated
+		return holds(&not)
+	}
+	return &expr{kind: notExpr, args: []*expr{e}}
+}
+
 func conjuncts(e *expr) []*expr {
+	if e != nil {
+		e = holds(e)
+	}
 	switch {
 	case e == nil:
 		return nil
@@ -184,13 +236,17 @@ var sameThing = wordSet(`lower upper trim ltrim rtrim btrim date to_date to_char
 
 // side is a column that stands alone on one side of a comparison, or is changed there in a way that leaves it the same thing.
 func (r *selectionReader) side(s *selection, e *expr) (h hit, converted bool) {
+	cast := false
 	for e.kind == castExpr || e.kind == callExpr && len(e.args) == 1 && sameThing[e.text] {
-		e, converted = e.args[0], true
+		plain := e.kind == castExpr && plainText[e.text]
+		e, cast, converted = e.args[0], cast || plain, converted || !plain
 	}
 	if e.kind != columnExpr {
 		return hit{state: unknown}, false
 	}
-	return r.resolve(s, e.path), converted
+	h = r.resolve(s, e.path)
+	// PostgreSQL casts each varchar to text in its views, which leaves it as it is
+	return h, converted || cast && (h.column == nil || !textType.MatchString(h.column.Type))
 }
 
 // untold notes that relations are tied by something that is not told.
@@ -212,6 +268,10 @@ func (r *selectionReader) meet(e *expr, o *on) {
 		// Of two tables on the kept side of an outer join an equality holds for no row for sure
 		if a.column != nil && b.column != nil && a.at != b.at && (o == nil || !o.outer || slices.Contains(o.right, a.at) != slices.Contains(o.right, b.at)) {
 			r.pair(a, b, changed || also)
+			if a.at.lateral || b.at.lateral {
+				// It ties the tables that the lateral's column is made from as well
+				r.entangle(e, true)
+			}
 			return
 		}
 	}
@@ -233,20 +293,130 @@ func (r *selectionReader) meet(e *expr, o *on) {
 		}
 		return
 	}
+	r.entangle(e, false)
+}
+
+// entangle notes that all the relations a condition takes a column of are tied by it. For a column of VALUES or of a LATERAL query, those are the relations it is made from, row by row. When paired is set the relations themselves are tied already by a pair of columns.
+func (r *selectionReader) entangle(e *expr, paired bool) {
 	var rels []*relation
+	used := map[*relation][]string{}
 	e.each(func(e *expr) {
 		if e.kind != columnExpr {
 			return
 		}
-		rel, _, _ := r.s.owner(e.path)
+		rel, n, _ := r.s.owner(e.path)
 		if rel == nil {
 			rel = r.resolve(r.s, e.path).at
 		}
-		if rel != nil && !slices.Contains(rels, rel) {
+		if rel == nil {
+			return
+		}
+		if !slices.Contains(rels, rel) {
 			rels = append(rels, rel)
 		}
+		used[rel] = append(used[rel], strings.ToLower(strings.Join(e.path[n:], ".")))
 	})
-	r.untold(rels)
+	if !paired {
+		r.untold(rels)
+	}
+	for _, rel := range rels {
+		for _, row := range r.madeFrom(rel, used[rel]) {
+			all := slices.Clone(rels)
+			if paired {
+				all = slices.DeleteFunc(all, func(of *relation) bool { return of == rel })
+			}
+			for _, from := range row {
+				if !slices.Contains(all, from) {
+					all = append(all, from)
+				}
+			}
+			r.untold(all)
+		}
+	}
+}
+
+// madeFrom lists for each row of VALUES, or each SELECT of a LATERAL query, the relations beside it that some of its columns are made from.
+func (r *selectionReader) madeFrom(rel *relation, columns []string) [][]*relation {
+	var out [][]*relation
+	for _, row := range rel.values {
+		made := row
+		if len(rel.names) == len(row) {
+			made = nil
+			for i, e := range row {
+				if slices.Contains(columns, rel.names[i]) {
+					made = append(made, e)
+				}
+			}
+		}
+		out = append(out, r.beside(r.s, made))
+	}
+	if rel.query != nil && rel.lateral {
+		first := rel.query.arms[0].items
+		all := rel.query.renamed
+		for _, s := range rel.query.arms {
+			all = all || len(s.items) != len(first) || slices.ContainsFunc(s.items, func(it item) bool { return it.star })
+		}
+		for _, s := range rel.query.arms {
+			var made []*expr
+			for i, it := range s.items {
+				// A UNION has the names of its first SELECT
+				if it.e != nil && (all || slices.Contains(columns, first[i].name)) {
+					made = append(made, it.e)
+				}
+			}
+			out = append(out, r.beside(s, made))
+		}
+	}
+	return out
+}
+
+// beside lists the relations of this SELECT that expressions in s, which is it or one in it, take columns of, be it through other queries.
+func (r *selectionReader) beside(s *selection, in []*expr) []*relation {
+	var out []*relation
+	seen := map[*relation]bool{}
+	var look func(s *selection, in []*expr)
+	within := func(q *query) {
+		for _, arm := range q.arms {
+			look(arm, arm.expressions())
+		}
+	}
+	look = func(s *selection, in []*expr) {
+		for _, e := range in {
+			e.each(func(e *expr) {
+				r.step()
+				if e.query != nil {
+					within(e.query)
+				}
+				if e.kind != columnExpr {
+					return
+				}
+				at, _, _ := s.owner(e.path)
+				if at == nil {
+					at = r.resolve(s, e.path).at
+				}
+				if at == nil || seen[at] {
+					return
+				}
+				seen[at] = true
+				here := slices.Contains(r.s.relations, at)
+				if here {
+					out = append(out, at)
+				}
+				if at.query != nil && (at.lateral || !here) {
+					within(at.query)
+				}
+				of := s
+				for of != nil && !slices.Contains(of.relations, at) {
+					of = of.outer
+				}
+				for _, row := range at.values {
+					look(of, row)
+				}
+			})
+		}
+	}
+	look(s, in)
+	return out
 }
 
 // within reads a column that must be, or must not be, in what a query gives.

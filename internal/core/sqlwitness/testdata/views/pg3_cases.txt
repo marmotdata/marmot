@@ -1,0 +1,133 @@
+# f01 NOT of IS FALSE lets rows with nothing in them through, so it is no join
+SELECT k.id FROM tickets k JOIN stations s ON NOT ((k.from_code = s.code) IS FALSE)
+# f02 the same of a value
+SELECT id FROM tickets WHERE NOT ((fare = 'first') IS FALSE)
+# f03 IS DISTINCT FROM false, the same
+SELECT k.id FROM tickets k JOIN stations s ON (k.from_code = s.code) IS DISTINCT FROM false
+# f04 a list that IS DISTINCT FROM true, where fare may be NULL
+SELECT id FROM tickets WHERE (fare IN ('first', 'second')) IS DISTINCT FROM true
+# f05 NOT of a list that IS TRUE, where fare may be NULL
+SELECT id FROM tickets WHERE NOT ((fare IN ('first', 'second')) IS TRUE)
+# f06 a NOT that IS DISTINCT FROM true
+SELECT id FROM lines WHERE (NOT is_active) IS DISTINCT FROM true
+# f07 a NOT of an equality that is not true
+SELECT k.id FROM tickets k JOIN trains t ON (NOT (k.train_id = t.id)) IS DISTINCT FROM true
+# f08 an equality that IS TRUE
+SELECT k.id FROM tickets k JOIN trains t ON (k.train_id = t.id) IS TRUE WHERE (k.fare = 'first') IS NOT DISTINCT FROM true
+= join tickets(train_id) = trains(id)
+= cond tickets.fare = 'first'
+# f09 NOT of IS NOT TRUE
+SELECT k.id FROM tickets k JOIN trains t ON NOT ((k.train_id = t.id) IS NOT TRUE)
+= join tickets(train_id) = trains(id)
+# f10 a difference that IS FALSE
+SELECT k.id FROM tickets k JOIN trains t ON (k.train_id IS DISTINCT FROM t.id) IS FALSE
+= join tickets(train_id) = trains(id)
+# f11 two NOTs
+SELECT k.id FROM tickets k JOIN trains t ON NOT (NOT (k.train_id = t.id)) WHERE NOT (NOT (k.fare IN ('first', 'second')))
+= join tickets(train_id) = trains(id)
+= cond tickets.fare IN ('first', 'second')
+# f12 a list that IS FALSE
+SELECT id FROM tickets WHERE (fare IN ('first', 'second')) IS FALSE
+= cond tickets.fare NOT IN ('first', 'second')
+# f13 NOT IN with a query that is not true, so rows in it or with nothing
+SELECT id FROM tickets WHERE (from_code NOT IN (SELECT code FROM stations WHERE kind = 'halt')) IS NOT TRUE
+? join stations(code) = tickets(from_code)
+? cond stations.kind = 'halt'
+# f14 rows without a match, NULL first
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE NULL::bigint IS NOT DISTINCT FROM k.id
+= join passengers(id) = tickets(passenger_id)
+# f15 rows without a match, IS NULL that is true
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE (k.id IS NULL) IS TRUE
+= join passengers(id) = tickets(passenger_id)
+# f16 rows without a match, asked of the whole row
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE k IS NULL
+= join passengers(id) = tickets(passenger_id)
+# f17 rows with a match, asked of the whole row
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE k.id IS DISTINCT FROM NULL::bigint
+= join passengers(id) = tickets(passenger_id)
+= cond tickets.fare = 'first'
+? cond tickets.id IS NOT NULL
+# f18 what is not NULL is not so
+SELECT id FROM trains WHERE (retired_at IS NOT NULL) IS NOT TRUE
+? cond trains.retired_at IS NULL
+# f19 columns of both turned to rows, asked one by one
+SELECT t.id, v.kind FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (VALUES ('train', t.number), ('line', l.label::text)) v(kind, val) WHERE v.val IS NOT NULL
+= join lines(id) = trains(line_id)
+# f20 columns of both turned to rows, one kind only
+SELECT t.id, v.val FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (VALUES ('train', t.number), ('line', l.label::text)) v(kind, val) WHERE v.kind = 'line'
+= join lines(id) = trains(line_id)
+# f21 a query that only works out names
+SELECT t.id, v.a FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT upper(t.number) AS a, l.label || 'x' AS b) v WHERE v.a <> 'X'
+= join lines(id) = trains(line_id)
+# f22 columns of one table alone
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (VALUES (t.number), (t.home_station::text)) v(val) WHERE v.val <> 'x'
+= join lines(id) = trains(line_id)
+# f23 the last stop of a train, then the line it is of
+SELECT t.id, x.status FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT s.status FROM stops s WHERE s.train_id = t.id ORDER BY s.seq DESC LIMIT 1) x WHERE x.status = 'late'
+= join lines(id) = trains(line_id)
+= join stops(train_id) = trains(id)
+# f24 the lateral query ties the two
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT 1 AS one WHERE t.number = l.label::text) v
+= join lines(id) = trains(line_id) more
+? join lines(label) = trains(number) more?
+# f25 a count of the lateral query over a third table
+SELECT t.id, x.n FROM trains t JOIN lines l ON l.id = t.line_id LEFT JOIN LATERAL (SELECT count(*) AS n FROM tickets k WHERE k.train_id = t.id AND k.fare = 'first') x ON true WHERE x.n > 3 AND l.colour = 'red'
+= join lines(id) = trains(line_id)
+= join tickets(train_id) = trains(id)
+= cond lines.colour = 'red'
+? cond tickets.fare = 'first'
+# f26 a lateral that is used in the next ON
+SELECT t.id FROM trains t CROSS JOIN LATERAL (VALUES (t.home_station::text), (t.number)) v(c) JOIN stations s ON s.code = v.c JOIN tickets k ON k.train_id = t.id
+= join tickets(train_id) = trains(id)
+# f27 whole rows, the same in both
+SELECT a.seq FROM stops a JOIN stops b ON a.train_id = b.seq AND a IS NOT DISTINCT FROM b
+= join stops(seq) = stops(train_id) more
+# f28 a whole row counted
+SELECT t.id, count(k) AS n, count(DISTINCT k) AS m FROM trains t LEFT JOIN tickets k ON k.train_id = t.id AND k.fare = 'first' GROUP BY t.id HAVING count(k) > 0
+= join tickets(train_id) = trains(id)
+= cond tickets.fare = 'first'
+# f29 a whole row of one table asked alone
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id WHERE to_jsonb(l) ->> 'label' = 'x' AND t IS NOT NULL
+= join lines(id) = trains(line_id)
+# f30 CASE that wants EXISTS
+SELECT p.id FROM passengers p WHERE CASE WHEN EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') THEN true ELSE false END
+= join passengers(id) = tickets(passenger_id)
+? cond tickets.fare = 'first'
+# f31 CASE in the columns, not in what is asked
+SELECT p.id, CASE WHEN EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') THEN 'x' ELSE 'y' END AS c, CASE WHEN p.tier = 'gold' THEN 1 END AS g FROM passengers p JOIN stations s ON s.code = p.home_code
+= join passengers(home_code) = stations(code)
+= join passengers(id) = tickets(passenger_id)
+? cond tickets.fare = 'first'
+# f32 more than none
+SELECT p.id FROM passengers p WHERE (SELECT count(*) FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') > 0
+= join passengers(id) = tickets(passenger_id)
+= cond tickets.fare = 'first'
+# f33 NOT EXISTS twice round
+SELECT p.id FROM passengers p WHERE NOT EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND NOT EXISTS (SELECT 1 FROM trains t WHERE t.id = k.train_id AND t.number = 'x'))
+= join passengers(id) = tickets(passenger_id)
+= join tickets(train_id) = trains(id)
+# f34 NOT of EXISTS IS FALSE
+SELECT p.id FROM passengers p WHERE NOT (EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') IS FALSE)
+= join passengers(id) = tickets(passenger_id)
+= cond tickets.fare = 'first'
+# f35 both of two that IS TRUE, and either
+SELECT k.id FROM tickets k JOIN trains t ON ((k.train_id = t.id) AND (k.fare = 'first')) IS TRUE WHERE (k.refunded OR t.number = 'x') IS FALSE
+= join tickets(train_id) = trains(id) more?
+= cond tickets.fare = 'first'
+? cond tickets.refunded = false
+# f36 both of two that are not false
+SELECT k.id FROM tickets k JOIN trains t ON NOT (((k.train_id = t.id) AND (k.fare = 'first')) IS FALSE)
+# f37 behind a full join, what is the same
+SELECT s.train_id FROM stops s FULL JOIN delays d ON d.train_id = s.train_id AND NOT (d.station_code IS DISTINCT FROM s.station_code) WHERE (s.status = 'late') IS NOT TRUE
+= join delays(station_code, train_id) = stops(station_code, train_id)
+# f38 yes and no asked in four ways
+SELECT id FROM lines WHERE is_active IS NOT FALSE AND NOT (is_active IS NULL) AND (is_active IS TRUE) IS TRUE
+? cond lines.is_active IS NOT FALSE
+? cond lines.is_active IS NOT NULL
+= cond lines.is_active IS TRUE
+# f39 a value of the kept side that may be NULL
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id WHERE NOT ((k.fare = 'first') IS NOT DISTINCT FROM true)
+= join passengers(id) = tickets(passenger_id)
+# f40 an equality set equal to true
+SELECT k.id FROM tickets k JOIN trains t ON (k.train_id = t.id) = true
+? join tickets(train_id) = trains(id)

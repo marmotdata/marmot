@@ -14,6 +14,7 @@ var (
 	plainNumber = regexp.MustCompile(`^\d{1,6}(?:\.\d{0,6})?$`)
 	isSwitch    = regexp.MustCompile(`(?i)^(?:is|has)_|^(?:is|has)[A-Z]`)
 	yesNoType   = regexp.MustCompile(`(?i)^(?:bool|boolean|bit|bit\(1\)|tinyint\(1\))$`)
+	textType    = regexp.MustCompile(`(?i)^(?:text|string|n?varchar|character varying)(?:\(\d+\))?$`)
 	plainText   = wordSet(`text string varchar nvarchar bpchar`)
 	yesNoCast   = wordSet(`bit bool boolean`)
 )

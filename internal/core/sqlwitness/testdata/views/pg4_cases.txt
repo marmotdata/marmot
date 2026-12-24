@@ -1,0 +1,50 @@
+# h01 false that is not true, three deep
+SELECT k.id FROM tickets k JOIN trains t ON ((((k.train_id = t.id) IS NOT TRUE) IS FALSE) IS TRUE) WHERE ((k.fare = 'first') IS NOT FALSE) IS NOT TRUE
+= join tickets(train_id) = trains(id)
+# h02 not false that is true, which NULL is too
+SELECT k.id FROM tickets k JOIN trains t ON ((k.train_id = t.id) IS NOT FALSE) IS TRUE WHERE ((k.fare IN ('first', 'second')) IS NOT TRUE) IS NOT DISTINCT FROM true
+# h03 a difference that is not false, and one that is not the same as true
+SELECT k.id FROM tickets k JOIN trains t ON (k.train_id IS DISTINCT FROM t.id) IS NOT TRUE WHERE (k.from_code <> k.to_code) IS DISTINCT FROM true
+? join tickets(train_id) = trains(id)
+# h04 the constant first
+SELECT k.id FROM tickets k JOIN trains t ON true IS NOT DISTINCT FROM (k.train_id = t.id) WHERE false IS DISTINCT FROM (k.fare = 'first') AND true IS DISTINCT FROM k.refunded
+= join tickets(train_id) = trains(id)
+# h05 both of two that is false, and NOT of either
+SELECT k.id FROM tickets k JOIN trains t ON t.id = k.train_id WHERE ((k.fare = 'first') AND (k.from_code = 'A')) IS FALSE AND NOT (k.refunded OR (k.fare = 'second'))
+= join tickets(train_id) = trains(id)
+# h06 rows without a match, wrapped
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE ((k.id IS NOT NULL) IS DISTINCT FROM true) IS NOT FALSE
+= join passengers(id) = tickets(passenger_id)
+# h07 a list, false that is false
+SELECT id FROM tickets WHERE ((fare NOT IN ('first', 'second')) IS FALSE) IS NOT FALSE AND NOT ((from_code IS NULL) IS NOT FALSE)
+= cond tickets.fare IN ('first', 'second')
+? cond tickets.from_code IS NOT NULL
+# h08 two laterals, the second made of the first
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (VALUES (t.number, l.label::text)) v(a, b) CROSS JOIN LATERAL (SELECT v.a || v.b AS c) w WHERE w.c = 'x'
+= join lines(id) = trains(line_id) more
+# h09 a lateral column put equal to the other table
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id JOIN LATERAL (SELECT t.number AS a) v ON v.a = l.label::text
+= join lines(id) = trains(line_id) more
+? join lines(label) = trains(number) more?
+# h10 the greatest of the two, worked out in a query within
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT max(q.x) AS m FROM (VALUES (t.number), (l.label::text)) q(x)) v WHERE v.m = 'x'
+= join lines(id) = trains(line_id) more
+# h11 columns to rows by UNION ALL, one column asked
+SELECT t.id, v.val FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT 'train' AS kind, t.number AS val UNION ALL SELECT 'line', l.label::text) v WHERE v.kind = 'line' AND v.val IS NOT NULL
+= join lines(id) = trains(line_id)
+# h12 columns to rows, pairs that must differ
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (VALUES (t.number, l.label::text), (t.home_station::text, l.colour::text)) v(a, b) WHERE v.a IS DISTINCT FROM v.b
+= join lines(id) = trains(line_id) more
+# h13 the ON of a join in the lateral ties the two
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT s.seq FROM stops s JOIN delays d ON d.train_id = s.train_id AND t.number = l.label::text) v
+= join lines(id) = trains(line_id) more
+= join delays(train_id) = stops(train_id)
+? join lines(label) = trains(number) more?
+# h14 a lateral over both, of which only what one gives is asked
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT t.number || 'x' AS a, l.label || 'y' AS b, t.id + l.id AS c) v WHERE v.a <> 'q' AND v.b <> 'r'
+= join lines(id) = trains(line_id)
+# h15 a lateral that joins a third table to each
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id LEFT JOIN LATERAL (SELECT s.status FROM stops s WHERE s.train_id = t.id AND s.platform = l.colour LIMIT 1) x ON true WHERE x.status IS NOT NULL
+= join lines(id) = trains(line_id) more?
+= join stops(train_id) = trains(id)
+= join lines(colour) = stops(platform)

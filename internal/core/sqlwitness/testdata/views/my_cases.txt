@@ -1,0 +1,138 @@
+# m01 plain
+SELECT t.id FROM trains t JOIN `lines` l ON l.id = t.line_id WHERE l.colour = 'red'
+= join lines(id) = trains(line_id)
+= cond lines.colour = 'red'
+# m02 commas
+SELECT k.id FROM tickets k, stations a, stations b WHERE a.code = k.from_code AND b.code = k.to_code AND a.kind = 'hub' AND k.fare IN ('first', 'second')
+= join stations(code) = tickets(from_code)
+= join stations(code) = tickets(to_code)
+= cond tickets.fare IN ('first', 'second')
+? cond stations.kind = 'hub'
+# m03 NOT IN, <> and a list of one
+SELECT k.id FROM tickets k WHERE k.fare NOT IN ('first', 'second') AND k.fare <> 'third' AND k.sold_at IS NOT NULL
+= cond tickets.fare NOT IN ('first', 'second')
+= cond tickets.fare <> 'third'
+= cond tickets.sold_at IS NOT NULL
+# m04 joined by <=>
+SELECT t.id FROM trains t JOIN stations s ON t.home_station <=> s.code
+= join stations(code) = trains(home_station)
+# m05 NOT <=>
+SELECT t.id FROM trains t JOIN stations s ON NOT (t.home_station <=> s.code)
+# m06 rows without a match
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE k.id IS NULL
+= join passengers(id) = tickets(passenger_id)
+# m07 NOT EXISTS
+SELECT p.id FROM passengers p WHERE NOT EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first')
+= join passengers(id) = tickets(passenger_id)
+# m08 NOT IN with a query
+SELECT id FROM tickets WHERE from_code NOT IN (SELECT code FROM stations WHERE kind = 'halt')
+= join stations(code) = tickets(from_code)
+# m09 IN with a query
+SELECT id FROM tickets WHERE from_code IN (SELECT code FROM stations WHERE kind = 'halt')
+= join stations(code) = tickets(from_code)
+= cond stations.kind = 'halt'
+# m10 EXISTS that is not true
+SELECT p.id FROM passengers p WHERE EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') IS NOT TRUE
+= join passengers(id) = tickets(passenger_id)
+# m11 EXISTS = 0
+SELECT p.id FROM passengers p WHERE EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') = 0
+= join passengers(id) = tickets(passenger_id)
+# m12 trim forms in a join
+SELECT p.id FROM passengers p JOIN stations s ON p.home_code = trim(both ' ' from s.code) JOIN stops x ON trim(x.station_code) = s.code
+= join stations(code) = stops(station_code) converted
+? join passengers(home_code) = stations(code) converted
+# m13 trim of what is asked
+SELECT p.id FROM passengers p WHERE trim(leading 'x' from p.tier) = 'gold' AND trim(trailing from p.tier) <> 'silver'
+# m14 COLLATE in a join
+SELECT p.id FROM passengers p JOIN legacy g ON g.tier = p.tier COLLATE utf8mb4_bin
+= join legacy(tier) = passengers(tier) converted?
+# m15 two character sets
+SELECT s.name FROM stations s JOIN legacy g ON g.code = s.code
+= join legacy(code) = stations(code) converted?
+# m16 a number cast to text
+SELECT t.id FROM trains t JOIN `lines` l ON cast(l.id AS char) = t.number
+= join lines(id) = trains(number) converted
+# m17 tables and columns named like the new words
+SELECT w.id FROM `window` w JOIN `values` v ON v.`window` = w.id WHERE v.kind = 'x'
+= join values(window) = window(id)
+= cond values.kind = 'x'
+# m18 aliases named so
+SELECT w.`distinct` AS `window`, w.`collate` AS `overlaps`, trim(w.`both`) AS `both`, trim(both `values`.`both` from w.`both`) AS `values` FROM `window` w JOIN `values` ON `values`.`both` = w.`collate` JOIN `overlaps` ON `overlaps`.`distinct` = w.id AND `overlaps`.`leading` = w.`values`
+= join values(both) = window(collate)
+= join overlaps(distinct, leading) = window(id, values)
+# m19 WINDOW clause
+SELECT k.id, rank() OVER w AS r, sum(k.id) OVER (w ROWS UNBOUNDED PRECEDING) AS s FROM tickets k JOIN trains t ON t.id = k.train_id WHERE k.fare = 'first' WINDOW w AS (PARTITION BY k.train_id ORDER BY k.sold_at)
+= join tickets(train_id) = trains(id)
+= cond tickets.fare = 'first'
+# m20 the first of each, then a condition
+SELECT x.id FROM (SELECT id, fare, train_id, row_number() OVER w AS rn FROM tickets WINDOW w AS (PARTITION BY train_id ORDER BY sold_at)) x JOIN trains t ON t.id = x.train_id WHERE x.rn = 1 AND x.fare = 'first'
+= join tickets(train_id) = trains(id)
+# m21 VALUES named like a table
+SELECT s.code FROM stations s JOIN (VALUES ROW('A', 'first'), ROW('B', 'second')) AS tickets(from_code, fare) ON tickets.from_code = s.code JOIN trains t ON t.home_station = s.code WHERE tickets.fare = 'first'
+= join stations(code) = trains(home_station)
+# m22 OR
+SELECT k.id FROM tickets k JOIN stations s ON k.from_code = s.code OR k.to_code = s.code
+# m23 <> ALL and = ANY with a query
+SELECT id FROM tickets WHERE from_code <> ALL (SELECT code FROM stations WHERE kind = 'halt') AND to_code = ANY (SELECT code FROM stations WHERE country = 'GB')
+? join stations(code) = tickets(from_code)
+= join stations(code) = tickets(to_code)
+# m24 yes and no as numbers
+SELECT k.id FROM tickets k JOIN trains t ON t.id = k.train_id JOIN `lines` l ON l.id = t.line_id WHERE k.refunded AND NOT l.is_active
+= join tickets(train_id) = trains(id)
+= join lines(id) = trains(line_id)
+= cond tickets.refunded <> 0
+= cond lines.is_active = 0
+# m25 USING
+SELECT d.minutes FROM stops s JOIN delays d USING (train_id, station_code) WHERE d.cause = 'ice'
+= join delays(station_code, train_id) = stops(station_code, train_id)
+= cond delays.cause = 'ice'
+# m26 NATURAL LEFT
+SELECT minutes FROM stops NATURAL LEFT JOIN delays WHERE status = 'late'
+= join delays(station_code, train_id) = stops(station_code, train_id)
+= cond stops.status = 'late'
+# m27 RIGHT JOIN with conditions on either side
+SELECT p.id FROM tickets k RIGHT JOIN passengers p ON k.passenger_id = p.id AND k.fare = 'first' AND p.tier = 'gold'
+= join passengers(id) = tickets(passenger_id)
+= cond tickets.fare = 'first'
+# m28 UNION
+SELECT t.id FROM trains t JOIN `lines` l ON l.id = t.line_id UNION SELECT s.train_id FROM stops s JOIN stations st ON st.code = s.station_code WHERE st.kind = 'hub'
+= join lines(id) = trains(line_id)
+= join stations(code) = stops(station_code)
+= cond stations.kind = 'hub'
+# m29 ROLLUP and HAVING
+SELECT l.colour, count(*) AS n FROM trains t JOIN `lines` l ON l.id = t.line_id WHERE t.state = 'running' GROUP BY l.colour WITH ROLLUP HAVING count(*) > 5 ORDER BY n DESC LIMIT 5
+= join lines(id) = trains(line_id)
+= cond trains.state = 'running'
+# m30 LIKE, REGEXP, dates
+SELECT s.code FROM stations s JOIN regions r ON r.id = s.region_id WHERE s.name LIKE 'A%' AND s.name NOT LIKE '%x' AND r.name REGEXP '^n' AND s.closed_at > now() - INTERVAL 7 DAY AND date(s.closed_at) BETWEEN '2026-01-01' AND current_date()
+= join regions(id) = stations(region_id)
+# m31 WITH
+WITH k AS (SELECT * FROM tickets WHERE fare = 'first') SELECT k.id FROM k JOIN stations s ON s.code = k.from_code WHERE s.closed_at IS NULL
+= join stations(code) = tickets(from_code)
+= cond tickets.fare = 'first'
+= cond stations.closed_at IS NULL
+# m32 NOT of an equality and XOR
+SELECT p.id FROM passengers p JOIN stations s ON NOT (p.home_code = s.code) WHERE p.tier = 'gold' XOR s.kind = 'hub'
+# m33 the last of each by LATERAL
+SELECT t.id, x.status FROM trains t, LATERAL (SELECT s.status FROM stops s WHERE s.train_id = t.id ORDER BY s.seq DESC LIMIT 1) x WHERE x.status = 'late'
+= join stops(train_id) = trains(id)
+# m34 STRAIGHT_JOIN and a table with itself
+SELECT a.id FROM crew a STRAIGHT_JOIN crew b ON b.id = a.boss_id
+= join crew(boss_id) = crew(id)
+# m35 IF in the ON
+SELECT k.id FROM tickets k JOIN stations s ON s.code = IF(k.refunded, k.from_code, k.to_code)
+# m36 BINARY
+SELECT s.code FROM stations s JOIN trains t ON BINARY t.home_station = s.code
+= join stations(code) = trains(home_station) converted
+# m37 JSON_TABLE named like a table
+SELECT k.id FROM tickets k, JSON_TABLE(k.extras, '$[*]' COLUMNS (code varchar(8) PATH '$.code', kind varchar(20) PATH '$.kind')) stations WHERE stations.code = k.from_code AND stations.kind = 'halt'
+# m38 commas and left joins mixed
+SELECT p.id FROM regions r, passengers p LEFT JOIN (tickets k JOIN trains t ON t.id = k.train_id) ON k.passenger_id = p.id WHERE r.id = 3 AND (t.retired_at IS NULL OR k.refunded = 0)
+= join passengers(id) = tickets(passenger_id)
+= join tickets(train_id) = trains(id)
+# m39 an equality that is not true
+SELECT p.id FROM passengers p JOIN stations s ON (p.home_code = s.code) IS NOT TRUE WHERE (p.tier IN ('gold', 'silver')) IS FALSE
+? cond passengers.tier NOT IN ('gold', 'silver')
+# m40 group_concat, case, coalesce
+SELECT l.id, group_concat(DISTINCT t.number ORDER BY t.number DESC SEPARATOR '; ') AS n, max(CASE t.state WHEN 'running' THEN 1 ELSE 0 END) AS r FROM `lines` l JOIN trains t ON t.line_id = l.id WHERE coalesce(l.colour, 'red') = 'red' GROUP BY l.id
+= join lines(id) = trains(line_id)
