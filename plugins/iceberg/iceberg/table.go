@@ -3,6 +3,7 @@ package iceberg
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"iter"
 	"strconv"
@@ -30,13 +31,19 @@ func (s *Source) discoverTables(ctx context.Context, namespaces map[string]iceta
 		for ident, err := range s.cat.ListTables(ctx, ns) {
 			if err != nil {
 				log.Warn().Err(err).Str("namespace", nsPath).Msg("Error listing tables")
+				s.notRead = append(s.notRead, s.notListedIn(ns, "Table", "tables of some namespaces"))
 				break
 			}
 
 			tbl, err := s.cat.LoadTable(ctx, ident)
+			if errors.Is(err, catalog.ErrNoSuchTable) {
+				// Dropped since the list was read.
+				continue
+			}
 			if err != nil {
 				tableName := catalog.ObjectNameFromIdent(ident)
-				log.Warn().Err(err).Str("table", tableName).Str("namespace", nsPath).Msg("Failed to load table")
+				log.Warn().Err(err).Str("table", tableName).Str("namespace", nsPath).Msg("Failed to load table, cataloguing its name only")
+				assets = append(assets, s.listedAsset("Table", ident))
 				continue
 			}
 
@@ -64,13 +71,19 @@ func (s *Source) discoverViews(ctx context.Context, namespaces map[string]icetab
 		for ident, err := range vc.ListViews(ctx, ns) {
 			if err != nil {
 				log.Warn().Err(err).Str("namespace", nsPath).Msg("Error listing views")
+				s.notRead = append(s.notRead, s.notListedIn(ns, "View", "views of some namespaces"))
 				break
 			}
 
 			v, err := vc.LoadView(ctx, ident)
+			if errors.Is(err, catalog.ErrNoSuchView) {
+				// Dropped since the list was read.
+				continue
+			}
 			if err != nil {
 				viewName := catalog.ObjectNameFromIdent(ident)
-				log.Warn().Err(err).Str("view", viewName).Str("namespace", nsPath).Msg("Failed to load view")
+				log.Warn().Err(err).Str("view", viewName).Str("namespace", nsPath).Msg("Failed to load view, cataloguing its name only")
+				assets = append(assets, s.listedAsset("View", ident))
 				continue
 			}
 

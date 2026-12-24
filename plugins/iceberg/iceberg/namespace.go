@@ -43,6 +43,7 @@ func (s *Source) listNamespacesRecursive(ctx context.Context, parent table.Ident
 		if s.config.CatalogType != "glue" {
 			if err := s.listNamespacesRecursive(ctx, ns, assets, nsMap); err != nil {
 				log.Warn().Err(err).Str("namespace", nsPath).Msg("Failed to list child namespaces")
+				s.notRead = append(s.notRead, s.notListedIn(ns, "Namespace", "child namespaces of some namespaces"))
 			}
 		}
 	}

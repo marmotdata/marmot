@@ -33,7 +33,7 @@ func Meta() pluginsdk.Meta {
 
 	return pluginsdk.Meta{
 		ID:            "iceberg",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Apache Iceberg",
 		Description:   "Discover namespaces, tables and views from Iceberg catalogs (REST and AWS Glue)",
 		Icon:          "iceberg",
@@ -94,6 +94,8 @@ tags:
 type Source struct {
 	config *Config
 	cat    catalog.Catalog
+	// notRead are the lists the catalog refused.
+	notRead []pluginsdk.NotRead
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
@@ -241,6 +243,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	return &pluginsdk.DiscoveryResult{
 		Assets:       allAssets,
 		Lineage:      lineages,
+		NotRead:      s.notRead,
 		ZoneBindings: s.zoneBindings(),
 	}, nil
 }
