@@ -65,6 +65,35 @@ func TestUsefulARunInThePlanIsNotAnotherEnd(t *testing.T) {
 	}
 }
 
+// The Kubernetes plugin's plan holds only what differs, and it notes on the workload who asked last. So who asked is in the first plan and, asked by the same person, in none after it. The rollback is the same all the same: v2 was deployed again and goes back to v1.
+func TestUsefulWhoAskedLastIsNotAnotherEnd(t *testing.T) {
+	for name, stamped := range map[string]bool{"control: nobody in it": false, "who asked last": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			h.hub.respecify("label", func(s *pluginsdk.ToolSpec) {
+				s.Name, s.Title, s.Inverse = "rollout_undo", "Roll back a Deployment", "rollout_undo"
+			})
+			h.hub.policy("label", func(s *pluginserve.ToolSummary) { s.Name = "rollout_undo" })
+			last := ""
+			h.hub.plan = func(p *pluginsdk.ToolPlan) {
+				after := map[string]any{"image": "app:v1"}
+				if by := h.hub.plans[len(h.hub.plans)-1].Request.Identity; stamped && by != last {
+					after["marmot.io/actor"] = by
+				}
+				p.Before = json.RawMessage(`{"image":"app:v2"}`)
+				p.After, _ = json.Marshal(after)
+			}
+			req := readBefore(h.request("bob", "rollout_undo"))
+			h.exactly(req)
+			last = h.hub.plans[len(h.hub.plans)-1].Request.Identity
+			require.NotEmpty(t, last)
+			h.clock = h.clock.Add(24 * time.Hour)
+			p := h.propose(readBefore(h.request("bob", "rollout_undo")))
+			assert.Equal(t, StatusSucceeded, p.Status, "from v2 to v1 again for the same person, and it asks: %s", p.ApprovalReason)
+		})
+	}
+}
+
 // A change that was sent and found its target moved on did not run, so the approval was not used and no card may say that Marmot did it.
 func TestUsefulWhatDidNotRunIsNotAUse(t *testing.T) {
 	h := newStanding(t)
