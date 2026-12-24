@@ -269,3 +269,18 @@ func TestQueryPoolsKeepOnePoolPerConfig(t *testing.T) {
 	assert.Nil(t, q.get("a"), "an idle pool is closed and forgotten")
 	assert.Same(t, b, q.get("b"))
 }
+
+func TestCallsMutatingFunctionReadsQuotesAsTheServerDoes(t *testing.T) {
+	const call = `, set_config('a.b', 'c', false)`
+	for _, s := range []string{
+		`SELECT E'\''` + call, `SELECT b'\''` + call, `SELECT 1 AS "it's"` + call + ` AS "b's"`, `SELECT $$'$$` + call + `, '1'`,
+		`SELECT 1 /* /* */ ' */` + call + `, '1'`, "SELECT 1 --'\r" + call + "\n",
+	} {
+		assert.True(t, callsMutatingFunction(s), s)
+	}
+	for _, s := range []string{
+		`SELECT E'set_config(\'a\')', 'a\' FROM t`, `SELECT "it's" FROM t WHERE name = 'set_config('`, "SELECT 1 -- set_config(\r\nFROM t", "SELECT 1 -- it's",
+	} {
+		assert.False(t, callsMutatingFunction(s), s)
+	}
+}

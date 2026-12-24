@@ -145,3 +145,18 @@ func TestExecuteQueryStopsTheStatement(t *testing.T) {
 		return rows.Err() == nil
 	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
 }
+
+func TestCallsSessionFunctionReadsQuotesAsTheServerDoes(t *testing.T) {
+	const call = `, set_config('a.b', 'c', false)`
+	for _, s := range []string{
+		`SELECT E'\''` + call, `SELECT 1 AS "it's"` + call + ` AS "b's"`, `SELECT $$'$$` + call + `, '1'`,
+		`SELECT 1 /* /* */ ' */` + call + `, '1'`, "SELECT 1 --'\r" + call + "\n",
+	} {
+		assert.True(t, callsSessionFunction(s), s)
+	}
+	for _, s := range []string{
+		`SELECT E'set_config(\'a\')', 'a\' FROM t`, `SELECT "it's" FROM t WHERE name = 'set_config('`, "SELECT 1 -- set_config(\r\nFROM t", "SELECT 1 -- it's",
+	} {
+		assert.False(t, callsSessionFunction(s), s)
+	}
+}
