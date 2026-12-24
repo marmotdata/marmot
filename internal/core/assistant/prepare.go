@@ -213,6 +213,8 @@ func (s *Sources) settingsFor(plugin, host string, port int, site string, encryp
 		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
 	switch {
+	case c.URL != "" && site != "" && !plainSite.MatchString(site):
+		return nil // the page would leave it out, and one without its path is another place
 	case c.URL != "" && site != "":
 		return map[string]string{c.URL: site}
 	case c.URL != "" && (encrypted || d == nil || d.Settings.URL == ""):
@@ -234,8 +236,10 @@ func (s *Sources) settingsFor(plugin, host string, port int, site string, encryp
 var everything = regexp.MustCompile(`(?i)^(everything|all|any|all sources|alles)?$`)
 
 var (
-	// plainName is a name of a user, a database or an account. What holds more than a name may hold a password.
-	plainName = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}_.@$\\-]{0,99}$`)
+	// plainName is a name of a user, a database or an account, as the page takes one from a link. What holds more than a name may hold a password.
+	plainName = regexp.MustCompile(`^\w[\w.-]{0,99}$`)
+	// plainSite is a web address as the page takes one from a link.
+	plainSite = regexp.MustCompile(`^https?://[^/]+(?:/[\w./~-]*)?$`)
 	linkName  = regexp.MustCompile(`^[\w.-]{1,63}$`)
 	hostName  = regexp.MustCompile(`^(\w([\w.-]{0,251}\w)?|[0-9a-fA-F:.]{2,45})$`)
 )
@@ -503,6 +507,10 @@ func (s *Sources) writtenAddress(words, plugin string, at place) (mention, bool)
 			secure = secure || strings.HasPrefix(m.site, "https:")
 		}
 	}
+	onlySite := ""
+	if len(sites) == 1 {
+		onlySite = sites[0].site
+	}
 	if u, err := url.Parse(at.site); err == nil && at.site != "" && (len(sites) > 0 || u.Path != "") {
 		// The web address a model gives may correct one or be that of a page in it. Its parts have to be theirs too, the path behind that very host or by itself, and it is not less encrypted
 		pathWritten := len(all) == 1
@@ -512,6 +520,9 @@ func (s *Sources) writtenAddress(words, plugin string, at place) (mention, bool)
 				host += ":" + u.Port()
 			}
 			pathWritten = regexp.MustCompile(`(?:(?:^|[^\w.-])` + host + `|^|[\s"'(])` + regexp.QuoteMeta(u.Path) + `(?:$|[^\w-])`).MatchString(words)
+			if first, err := url.Parse(onlySite); err == nil && first.Path == u.Path {
+				pathWritten = true // only the port was corrected
+			}
 		}
 		if pathWritten && (portWritten || u.Port() == "" && (len(sites) == 0 || slices.ContainsFunc(sites, func(m mention) bool { return m.port == 0 }))) && (at.scheme == "https" || !secure) {
 			port, _ := strconv.Atoi(u.Port()) //nolint:errcheck // no number is no port

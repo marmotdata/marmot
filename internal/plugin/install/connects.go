@@ -29,7 +29,7 @@ func ConnectsBy(spec []pluginsdk.ConfigField) Connects {
 	fields := map[string]pluginsdk.ConfigField{}
 	var web []string
 	for _, f := range spec {
-		if f.Sensitive || f.Hidden || f.Group != "" {
+		if f.Sensitive || f.Hidden || f.Group != "" || f.ShowWhen != nil {
 			continue
 		}
 		fields[f.Name] = f

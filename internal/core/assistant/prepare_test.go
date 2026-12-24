@@ -327,6 +327,7 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"https://tools.example.com/metabase and https://tools.example.com:8443/airflow", bi("https://tools.example.com:8443/metabase"), "more than one address"},
 		{"metabase at https://bi.internal:8443/mb, sorry, port 3001", prepareInput{Source: "metabase", Host: "bi.internal", Port: 3001}, "host=https://bi.internal:3001/mb"},
 		{"metabase at https://bi.internal:8443, sorry, bi.internal:3001", prepareInput{Source: "metabase", Host: "bi.internal", Port: 3001}, "host=https://bi.internal:3001"},
+		{"metabase at https://bi.internal:8443/mb, sorry, port 3001", bi("https://bi.internal:3001/mb"), "host=https://bi.internal:3001/mb"},
 		{"metabase at bi.internal/mb", bi("https://bi.internal/mb"), "host=https://bi.internal/mb"},
 		{"metabase at `https://bi.internal:8443/mb`", bi("bi.internal"), "host=https://bi.internal:8443/mb"},
 		// A port as Docker and psql write it
@@ -343,7 +344,9 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"connect the shop database", pg("shop-db", nil), "host=10.0.0.5 port=5433"},
 		{"snowflake at acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "acme-eu.snowflakecomputing.com", Account: "acme-eu"}, "account=acme-eu"},
 		{"read github.com/acme", prepareInput{Source: "github", Host: "github.com/acme"}, "owner=acme"},
-		{"sql server on db.internal as ACME\\marmot", prepareInput{Source: "mssql", Host: "db.internal", User: `ACME\marmot`}, `host=db.internal user=ACME\marmot`},
+		{"sql server on db.internal as ACME\\marmot", prepareInput{Source: "mssql", Host: "db.internal", User: `ACME\marmot`}, "host=db.internal"},
+		// The page takes no such name or path from a link, so none is claimed
+		{"metabase at https://bi.internal/a+b", bi("https://bi.internal/a+b"), ""},
 		{"connect spark on db.internal", prepareInput{Source: "spark", Host: "db.internal"}, "No plugin"},
 		{"connect confluence on db.internal", prepareInput{Source: "confluence", Host: "db.internal"}, "No plugin"},
 		{"jdbc:postgresql://db.internal:5433/shop", pg("jdbc:postgresql://db.internal:5433/shop", nil), "host=db.internal port=5433"},

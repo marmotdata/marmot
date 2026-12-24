@@ -35,8 +35,8 @@ func TestConnectsBy(t *testing.T) {
 		"an address of another kind": {[]pluginsdk.ConfigField{text("uri", "Such as bolt://neo4j:7687")}, Connects{}},
 		"a host alone, which has no place for a port": {[]pluginsdk.ConfigField{text("host", "Server hostname")}, Connects{}},
 		"two web addresses, either may be meant":      {[]pluginsdk.ConfigField{text("api_url", ""), text("auth_url", "")}, Connects{}},
-		"what a link never fills in: a secret, what is hidden and what is folded away": {
-			[]pluginsdk.ConfigField{{Name: "url", Sensitive: true}, {Name: "user", Hidden: true}, {Name: "database", Group: "Advanced"}},
+		"what a link never fills in: a secret, what is hidden, folded away or shown for one choice only": {
+			[]pluginsdk.ConfigField{{Name: "url", Sensitive: true}, {Name: "user", Hidden: true}, {Name: "database", Group: "Advanced"}, {Name: "account", ShowWhen: &pluginsdk.ShowWhen{}}},
 			Connects{},
 		},
 	} {
