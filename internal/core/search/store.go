@@ -417,7 +417,7 @@ func prefixQuery(q string) string {
 		}
 		terms[i] = "'" + strings.ReplaceAll(strings.ReplaceAll(w, `\`, `\\`), "'", "''") + "'" + prefix
 		// The columns of a wide table are kept as one word each as well, see asset_column_words
-		if whole := notWord.ReplaceAllString(strings.Trim(w, "_"), "qzq"); whole != "" && strings.Contains(w, "_") {
+		if whole := strings.ReplaceAll(strings.Trim(notWord.ReplaceAllString(w, "_"), "_"), "_", "qzq"); whole != "" && strings.Contains(w, "_") {
 			terms[i] = "(" + terms[i] + " | '" + whole + "'" + prefix + ")"
 		}
 	}

@@ -217,7 +217,7 @@ func TestAnAssetWithTooManyWordsIsStillSaved(t *testing.T) {
 	for i := range many {
 		many[i] = fmt.Sprintf("feature_%d", i)
 	}
-	addAsset(t, db, "wide", "wide", "", columnsOf(append(many, "_feature_1001")...))
+	addAsset(t, db, "wide", "wide", "", columnsOf(append(many, "_feature_1001", "$feature_1002")...))
 	addAsset(t, db, "wordy", "wordy", "", columnsOf("iban"))
 	for i := range 4 {
 		page := make([]string, 40000)
@@ -228,7 +228,7 @@ func TestAnAssetWithTooManyWordsIsStillSaved(t *testing.T) {
 		require.NoError(t, err)
 	}
 	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
-	for _, column := range []string{"feature_1", "feature_256", "feature_999", "_feature_1001"} {
+	for _, column := range []string{"feature_1", "feature_256", "feature_999", "_feature_1001", "$feature_1002", "feature_1002"} {
 		assert.Equal(t, []string{"wide"}, namesOf(t, svc, Filter{Query: column}))
 	}
 	assert.Equal(t, []string{"wordy"}, namesOf(t, svc, Filter{Query: "wordy"}))
