@@ -65,7 +65,10 @@
 	const path = $derived(page.url.pathname);
 	// Invitation links are opened by people who cannot sign in yet, so they get the bare sign-in layout too, and so does confirming it's you, which opens in a small window of its own
 	const bare = $derived(
-		path.startsWith('/login') || path.startsWith('/invite/') || path === '/confirm'
+		path.startsWith('/login') ||
+			path.startsWith('/invite/') ||
+			path === '/confirm' ||
+			path === '/setup'
 	);
 
 	onMount(() => {
@@ -90,6 +93,8 @@
 				bannerConfig = data.banner;
 				encryptionConfigured.set(data.encryption_configured ?? true);
 				allowUnencrypted.set(data.allow_unencrypted ?? false);
+				// Nobody can sign in yet, and a token kept from an earlier Marmot at this address is no use here
+				if (data.setup_command && path !== '/setup') goto(resolve('/setup'));
 			}
 		} catch (error) {
 			console.error('Failed to fetch UI config:', error);
