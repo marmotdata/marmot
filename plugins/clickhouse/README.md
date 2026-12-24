@@ -15,7 +15,7 @@ GRANT SHOW TABLES ON *.* TO marmot_user;
 GRANT SHOW COLUMNS ON *.* TO marmot_user;
 ```
 
-The user's own grants are the real boundary on what a data query can read. Give the pipeline a dedicated user with the `readonly` settings profile and `SELECT` only on the databases it should query:
+The user's own grants are the real boundary on what a data query can read. Give the pipeline a dedicated user with the `readonly` settings profile (`readonly` set to 1, not 2), `SELECT` only on the databases it should query and no grants on sources such as `URL`, `S3` or `REMOTE`:
 
 ```sql
 CREATE USER marmot_reader IDENTIFIED WITH plaintext_password BY 'your-password' SETTINGS PROFILE 'readonly';
