@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -812,6 +813,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 	suggestSvc := suggest.NewService(db, coreManifest, suggest.Here{Databases: []string{
 		net.JoinHostPort(config.Database.Host, strconv.Itoa(config.Database.Port)),
+		net.JoinHostPort(cmp.Or(config.Database.DirectHost, config.Database.Host), strconv.Itoa(cmp.Or(config.Database.DirectPort, config.Database.Port))),
 	}, Contained: sysinfo.InContainer(), Names: sysinfo.MachineNames(), Database: config.Database.Name})
 	finished := runEnds{suggestSvc}
 	if server.agents != nil {

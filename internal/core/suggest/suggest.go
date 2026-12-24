@@ -27,7 +27,7 @@ var ErrNotFound = errors.New("suggestion not found")
 
 // Here is what the engine has to know of Marmot itself.
 type Here struct {
-	// Databases are the host:port of Marmot's own database, which is never offered.
+	// Databases are the host:port of Marmot's own database, which is never offered, and of the pooler in front of it.
 	Databases []string
 	// Contained says that Marmot runs in a container.
 	Contained bool
@@ -218,7 +218,7 @@ func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 			in.own = append(in.own, address{host, n})
 		}
 	}
-	rows, err := s.db.Query(ctx, `SELECT kind, COALESCE(schedule_id::text, ''), thing, facts FROM source_clues WHERE kind = 'ignored' OR created_at > NOW() - $1::interval`, keptFor)
+	rows, err := s.db.Query(ctx, `SELECT kind, COALESCE(schedule_id::text, ''), thing, facts, created_at > pg_postmaster_start_time() FROM source_clues WHERE kind = 'ignored' OR created_at > NOW() - $1::interval`, keptFor)
 	if err != nil {
 		return nil, fmt.Errorf("reading clues: %w", err)
 	}
@@ -227,7 +227,7 @@ func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 		var kind, thing string
 		var seen sighting
 		var facts []byte
-		if err := rows.Scan(&kind, &seen.schedule, &thing, &facts); err != nil {
+		if err := rows.Scan(&kind, &seen.schedule, &thing, &facts, &seen.current); err != nil {
 			return nil, fmt.Errorf("reading a clue: %w", err)
 		}
 		if kind == "ignored" {

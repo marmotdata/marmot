@@ -100,6 +100,8 @@ func (c container) answersTo(host string) bool {
 type sighting struct {
 	container
 	schedule string
+	// current says that it was seen after Marmot's own database last started. A container that has not restarted has kept its address.
+	current bool
 }
 
 // pipeline is a source that is connected.
@@ -171,10 +173,14 @@ type site struct {
 	project string
 	// marmots are the containers that look like a Marmot, on whatever machine.
 	marmots []sighting
+	// all are the containers seen there.
+	all []sighting
+	// beside says that Marmot runs there too, also when that shows only by the address of its own container.
+	beside bool
 }
 
 // builtIn are the networks of every Docker host, on which containers have no names for each other.
-var builtIn = []string{"bridge", "host", "none"}
+var builtIn = []string{"bridge", "host", "none", "ingress"}
 
 // marmotImage is the last part of the name of Marmot's own image.
 var marmotImage = recognise.Declaration{Images: []string{"marmot"}}
@@ -187,7 +193,7 @@ func (c container) isMarmot() bool {
 
 // newSite works out where Marmot is. names are what the machine it runs on goes by: its host name and addresses, as far as Marmot sees them.
 func newSite(endpoint string, containers []sighting, contained bool, names []string) site {
-	s := site{networks: map[string]bool{}}
+	s := site{networks: map[string]bool{}, all: containers}
 	host := ""
 	if !strings.HasPrefix(endpoint, "/") && !strings.HasPrefix(endpoint, "unix:") {
 		if !strings.Contains(endpoint, "://") {
@@ -205,6 +211,9 @@ func newSite(endpoint string, containers []sighting, contained bool, names []str
 		return strings.EqualFold(n, host) || !contained && slices.ContainsFunc(containers, func(c sighting) bool { return strings.EqualFold(n, c.Host) })
 	})
 	s.here = s.here || named
+	s.beside = s.here || contained && slices.ContainsFunc(s.marmots, func(c sighting) bool {
+		return slices.ContainsFunc(c.Addresses, func(a string) bool { return slices.Contains(names, a) })
+	})
 	if !s.here {
 		s.machine = host
 		return s
@@ -291,24 +300,39 @@ func (s site) isOwn(d ownDatabase, at address, c container, inside int) bool {
 	if at.port == inside && c.answersTo(at.host) && s.besideMarmot(c) {
 		return true
 	}
-	if s.project != "" && c.Project != s.project && c.Name != at.host && c.Service == at.host {
+	if s.project != "" && c.Project != s.project && c.Name != at.host && c.Service == at.host && s.hasNamed(at.host, s.project) {
 		return false
 	}
 	// On another machine a private address says too little, unless the container goes by Marmot's name.
 	return s.covers(at, c, inside) || s.here && !d.isDirect(at) && s.mayBe(at, c, inside)
 }
 
-// isWhere reports whether Marmot's database, configured as at, says of itself that it answers in this container. Docker gives an address once on a machine and again on the next, so the setting has to lead there as well.
-func (s site) isWhere(d ownDatabase, at address, c container) bool {
+// isWhere reports whether Marmot's database, configured as at, says of itself that it answers in this container, and whether that is certain. Docker gives an address once on a machine and again on the next, so the setting has to lead there as well.
+func (s site) isWhere(d ownDatabase, at address, c sighting) (is, certain bool) {
 	if !slices.Contains(c.Addresses, d.answers.host) {
-		return false
+		return false, false
 	}
-	return s.here && d.isDirect(at) || c.answersTo(at.host) || strings.EqualFold(at.host, s.machine) || !d.isDirect(at) && c.opens(at.port)
+	// A setting that names another container there names a pooler.
+	if s.beside && (d.isDirect(at) || thisMachine(at.host) || s.hasNamed(at.host, "")) || strings.EqualFold(at.host, s.machine) || strings.EqualFold(at.host, c.Host) {
+		return true, c.current
+	}
+	return c.answersTo(at.host) || !d.isDirect(at) && c.opens(at.port), false
 }
 
-// mayHaveMoved reports whether a container could be Marmot's database although it had another address when it was seen, as after a restart: the database is behind a published port, and this container has that one.
+// hasNamed reports whether a container there answers to a name, in one Compose project or in any.
+func (s site) hasNamed(host, project string) bool {
+	return slices.ContainsFunc(s.all, func(c sighting) bool { return (project == "" || c.Project == project) && c.answersTo(host) })
+}
+
+// mayHaveMoved reports whether a container could be Marmot's database although it had another address when it was seen, as after a restart: the database is behind a published port, and this container has that one, or it goes by an alias of a network they share, which Docker does not tell.
 func (s site) mayHaveMoved(d ownDatabase, at address, c container) bool {
-	return d.answers.host != "" && !d.faraway && !d.isDirect(at) && c.opens(at.port) && (s.here || !thisMachine(at.host))
+	if d.answers.host == "" || d.faraway {
+		return false
+	}
+	if d.isDirect(at) {
+		return d.direct && s.neighbour(c) && !thisMachine(at.host) && !strings.Contains(at.host, ".") && !s.hasNamed(at.host, "")
+	}
+	return c.opens(at.port) && (s.beside || !thisMachine(at.host))
 }
 
 // opens reports whether the machine passes this port of its own on to the container.
@@ -538,6 +562,34 @@ type input struct {
 	ownDatabase
 }
 
+// isOther reports whether a container is certainly not Marmot's own database, which says that it answers elsewhere.
+func (in input) isOther(c sighting) bool {
+	ip := net.ParseIP(in.answers.host)
+	if ip.To4() == nil || len(c.Addresses) == 0 {
+		return false
+	}
+	// One that answers at the machine's own loopback address is in no container with a network of its own, unless a pooler is in there with it.
+	if ip.IsLoopback() {
+		return in.direct && !in.contained && !slices.ContainsFunc(in.own, func(a address) bool { return c.opens(a.port) })
+	}
+	return c.current && !slices.Contains(c.Addresses, in.answers.host)
+}
+
+// isOwn reports whether a container is Marmot's own database or may well be. located says that another one is for certain.
+func (in input) isOwn(s site, c sighting, port int, located bool) bool {
+	if in.isOther(c) {
+		// The database of another Marmot is no source either.
+		return port == postgresPort && c.isCalledMarmot() && c.Project != s.project && s.besideMarmot(c.container)
+	}
+	if port == postgresPort && (c.isCalledMarmot() || !located && c.isCalledLike(in.name)) {
+		return true
+	}
+	return slices.ContainsFunc(in.own, func(a address) bool {
+		is, certain := s.isWhere(in.ownDatabase, a, c)
+		return certain || is && !located || s.isOwn(in.ownDatabase, a, c.container, port) || port == postgresPort && !located && s.mayHaveMoved(in.ownDatabase, a, c.container)
+	})
+}
+
 // candidate is a container that may be offered. Of those with the same one, a single one is.
 type candidate struct {
 	container
@@ -617,7 +669,10 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		site := newSite(endpoint, containers, in.contained, in.names)
 		bySchedule[schedule], sites[schedule] = containers, site
 		located = located || slices.ContainsFunc(containers, func(c sighting) bool {
-			return slices.ContainsFunc(in.own, func(a address) bool { return site.isWhere(in.ownDatabase, a, c.container) })
+			return slices.ContainsFunc(in.own, func(a address) bool {
+				_, certain := site.isWhere(in.ownDatabase, a, c)
+				return certain
+			})
 		})
 	}
 
@@ -638,11 +693,7 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			port := r.declarations[id].Port
 			k := candidate{container: c.container, plugin: id}
 			k.one = r.oneOf(c.container, id)
-			if in.ignored[site.key(c.container)] ||
-				slices.ContainsFunc(in.own, func(a address) bool {
-					return site.isOwn(in.ownDatabase, a, c.container, port) || site.isWhere(in.ownDatabase, a, c.container) || port == postgresPort && !located && site.mayHaveMoved(in.ownDatabase, a, c.container)
-				}) ||
-				port == postgresPort && (c.isCalledMarmot() || !located && c.isCalledLike(in.name)) ||
+			if in.ignored[site.key(c.container)] || in.isOwn(site, c, port, located) ||
 				slices.ContainsFunc(connected.near(c.container), func(a address) bool { return site.covers(a, c.container, port) }) ||
 				slices.ContainsFunc(byPlugin[id].near(c.container), func(a address) bool { return site.mayBe(a, c.container, port) }) {
 				settled[k.one] = true
