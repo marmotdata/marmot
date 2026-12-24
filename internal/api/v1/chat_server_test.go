@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -464,6 +465,20 @@ func TestAWholeServerOnSlackThatKeepsApprovalsInMarmot(t *testing.T) {
 	assert.NotContains(t, card.raw, `"Approve"`)
 	assert.Contains(t, card.raw, "https://marmot.example.com/")
 	assert.Equal(t, 1, s.count(`SELECT COUNT(*) FROM task_action_proposals WHERE status = 'pending'`))
+}
+
+// Behind a pooler nothing would ever be passed on, so the server is told of changed bots on a connection to the database itself.
+func TestAWholeServerIsToldOfChangedBotsByTheDatabaseItself(t *testing.T) {
+	direct, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer direct.Close() //nolint:errcheck // it only has to be gone
+	newSlackServer(t, func(c *config.Config) {
+		c.Database.DirectHost, c.Database.DirectPort = "127.0.0.1", direct.Addr().(*net.TCPAddr).Port
+	})
+	require.NoError(t, direct.(*net.TCPListener).SetDeadline(time.Now().Add(slackPatience)))
+	conn, err := direct.Accept()
+	require.NoError(t, err, "nothing connected to database.direct_host")
+	require.NoError(t, conn.Close())
 }
 
 // The tool is one this runner lets run without approval. Sam has no account in Marmot, and alice only asks what is going on.

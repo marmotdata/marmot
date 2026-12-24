@@ -129,7 +129,7 @@ Marmot needs PostgreSQL 15 or later, and a database user that can create tables 
 | `database.max_conns`     | Maximum open connections                 | `50`        |
 | `database.idle_conns`    | Minimum idle connections                 | `25`        |
 | `database.conn_lifetime` | Connection lifetime in minutes           | `5`         |
-| `database.direct_host`   | The database's own host, when `database.host` is a connection pooler. Only [plugin tools](./plugin-tools.md#several-servers) use it | `database.host` |
+| `database.direct_host`   | The database's own host, when `database.host` is a connection pooler. [Plugin tools](./plugin-tools.md#several-servers) need it, and [chat bots](./chat.md) you change in Settings start sooner with it | `database.host` |
 | `database.direct_port`   | The port that goes with `database.direct_host` | `database.port` |
 
 ## Logging

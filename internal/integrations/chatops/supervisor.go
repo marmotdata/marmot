@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -14,7 +15,7 @@ import (
 )
 
 const (
-	// syncEvery is how often each replica has the configuration's bots take their place, and reconcileEvery how often the listening one looks for bots added, changed or removed.
+	// syncEvery is how often each replica has the configuration's bots take their place, and reconcileEvery how often the listening one looks for bots added, changed or removed that it was not told of.
 	syncEvery      = time.Minute
 	reconcileEvery = 15 * time.Second
 	sweepEvery     = time.Hour
@@ -24,6 +25,8 @@ const (
 	fatalBackoff = 15 * time.Minute
 	// syncWait is how long a replica that starts waits to know the configuration's bots before it listens without them, since the platform of one may be out of reach.
 	syncWait = 15 * time.Second
+	// watchRetry is how long after losing the connection it is told of changes on the listening replica opens another.
+	watchRetry = 5 * time.Second
 	// dbTimeout bounds a write made as things close.
 	dbTimeout = 5 * time.Second
 )
@@ -32,7 +35,7 @@ const (
 type supervisor struct {
 	svc *Service
 	// How often it does things, shorter in tests.
-	try, extend, tick, reconcileEvery, noticesEvery, syncWait time.Duration
+	try, extend, tick, reconcileEvery, noticesEvery, syncWait, watchRetry time.Duration
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -43,7 +46,7 @@ type supervisor struct {
 }
 
 func newSupervisor(svc *Service) *supervisor {
-	return &supervisor{svc: svc, try: leaseTry, extend: leaseExtend, tick: time.Second, reconcileEvery: reconcileEvery, noticesEvery: noticesEvery, syncWait: syncWait, connected: map[string][]string{}, changed: make(chan struct{}, 1)}
+	return &supervisor{svc: svc, try: leaseTry, extend: leaseExtend, tick: time.Second, reconcileEvery: reconcileEvery, noticesEvery: noticesEvery, syncWait: syncWait, watchRetry: watchRetry, connected: map[string][]string{}, changed: make(chan struct{}, 1)}
 }
 
 func (sv *supervisor) start(ctx context.Context) {
@@ -202,6 +205,8 @@ type wanted struct {
 	connections []string
 	// version changes with the tokens or the connections, and then the listener starts anew.
 	version string
+	// changedAt is when somebody last changed one of the connections, which has a listener that waits to try again do so now.
+	changedAt time.Time
 }
 
 // unread are the providers and connections that could not be read. What listens to them is left alone, since a database that does not answer is no reason to hang up.
@@ -215,6 +220,8 @@ type running struct {
 	wanted
 	cancel context.CancelFunc
 	done   chan struct{}
+	// waiting is set between two tries.
+	waiting atomic.Bool
 }
 
 func (r *running) stop() {
@@ -225,6 +232,12 @@ func (r *running) stop() {
 // listen keeps a listener going for every listen key the connections need, until ctx ends and all of them have stopped.
 func (sv *supervisor) listen(ctx context.Context) {
 	active := map[string]*running{}
+	look := make(chan struct{}, 1)
+	var watching sync.WaitGroup
+	defer watching.Wait()
+	if src, ok := sv.svc.conns.(watcher); ok {
+		watching.Go(func() { sv.watch(ctx, src, look) })
+	}
 	defer func() {
 		for _, r := range active {
 			r.cancel()
@@ -247,14 +260,44 @@ func (sv *supervisor) listen(ctx context.Context) {
 				log.Warn().Err(err).Msg("Clearing old chat records failed")
 			}
 		}
-		_ = chat.Sleep(ctx, sv.reconcileEvery)
+		next := time.NewTimer(sv.reconcileEvery)
+		select {
+		case <-ctx.Done():
+		case <-look:
+		case <-next.C:
+		}
+		next.Stop()
+	}
+}
+
+// watch asks for a look whenever a bot was changed. Changes while a look is under way are one more look.
+func (sv *supervisor) watch(ctx context.Context, src watcher, look chan<- struct{}) {
+	said := false
+	for ctx.Err() == nil {
+		err := src.Watch(ctx, func() {
+			said = false
+			select {
+			case look <- struct{}{}:
+			default:
+			}
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if !said {
+			said = true
+			log.Warn().Err(err).Msg("Chat is not told of changed bots at once until this works again")
+		}
+		_ = chat.Sleep(ctx, sv.watchRetry/2+rand.N(sv.watchRetry/2+1)) //nolint:gosec // G404: jitter, not a secret
 	}
 }
 
 // reconcile stops what is no longer wanted before it starts anything, so that a bot whose token changed is never listened to twice.
 func (sv *supervisor) reconcile(ctx context.Context, active map[string]*running, want map[string]wanted, skipped unread) {
 	for key, r := range active {
-		if w, ok := want[key]; (ok && w.version == r.version) || skipped.touches(r.wanted) {
+		w, ok := want[key]
+		again := r.waiting.Load() && w.changedAt.After(r.changedAt)
+		if (ok && w.version == r.version && !again) || skipped.touches(r.wanted) {
 			continue
 		}
 		r.stop()
@@ -269,7 +312,7 @@ func (sv *supervisor) reconcile(ctx context.Context, active map[string]*running,
 		active[key] = r
 		go func() {
 			defer close(r.done)
-			sv.keepListening(lctx, key, w)
+			sv.keepListening(lctx, key, w, &r.waiting)
 		}()
 	}
 }
@@ -314,6 +357,9 @@ func (sv *supervisor) wanted(ctx context.Context, said map[string]string) (map[s
 				cur.creds = creds
 			}
 			cur.connections = append(cur.connections, w.ConnectionID)
+			if w.ChangedAt.After(cur.changedAt) {
+				cur.changedAt = w.ChangedAt
+			}
 			cur.version += w.ConnectionID + " " + tokens{bot: creds.BotToken, app: creds.AppToken}.key(provider) + "\n"
 			want[key] = cur
 		}
@@ -322,7 +368,7 @@ func (sv *supervisor) wanted(ctx context.Context, said map[string]string) (map[s
 }
 
 // keepListening listens until ctx ends, waiting longer each time it fails.
-func (sv *supervisor) keepListening(ctx context.Context, key string, w wanted) {
+func (sv *supervisor) keepListening(ctx context.Context, key string, w wanted, waiting *atomic.Bool) {
 	p := sv.svc.platforms[w.creds.Provider]
 	logged := log.With().Str("provider", w.creds.Provider).Str("connection_id", w.creds.ConnectionID).Logger()
 	h := &handler{svc: sv.svc, provider: w.creds.Provider, connections: w.connections, onConnected: func(on bool) {
@@ -338,6 +384,7 @@ func (sv *supervisor) keepListening(ctx context.Context, key string, w wanted) {
 	for ctx.Err() == nil {
 		started := time.Now()
 		err := p.Listen(ctx, w.creds, sv.svc.cursor(w.creds), h)
+		waiting.Store(true)
 		sv.setConnected(key, nil, false)
 		if ctx.Err() != nil {
 			return
@@ -357,6 +404,7 @@ func (sv *supervisor) keepListening(ctx context.Context, key string, w wanted) {
 		logged.Warn().Err(err).Dur("retry_in", wait).Msg("Chat listener disconnected")
 		// Jitter keeps replicas and bots from reconnecting in step
 		_ = chat.Sleep(ctx, wait/2+rand.N(wait/2+1)) //nolint:gosec // G404: jitter, not a secret
+		waiting.Store(false)
 		wait = min(wait*2, backoffMax)
 	}
 }

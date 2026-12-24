@@ -92,6 +92,7 @@ type chatSetup struct {
 // newChat puts chat together. announcer and gate are what the changes in deps already tell people and ask through, and work from here on.
 func newChat(cfg *config.Config, deps chatDeps, announcer *converse.Announcer, gate *chatGate) *chatSetup {
 	connections := chatops.NewConnections(deps.DB, deps.Encryptor, deps.Platforms...)
+	connections.WatchOn(cfg.BuildDirectDSN())
 	bots := chatops.Deps{
 		DB: deps.DB, Conns: connections, Platforms: deps.Platforms, Users: deps.Users, Teams: deps.Teams, Settings: deps.Settings,
 		Changes: deps.Changes, Audience: deps.Audience, Notify: notifyOf(deps.Inbox),

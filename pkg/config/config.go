@@ -128,7 +128,7 @@ type Config struct {
 		MaxConns     int    `mapstructure:"max_conns"`
 		IdleConns    int    `mapstructure:"idle_conns"`
 		ConnLifetime int    `mapstructure:"conn_lifetime"`
-		// DirectHost and DirectPort reach the database itself when host is a connection pooler, for the one connection that holds a lock for as long as it is open: a pooler that hands each transaction any connection cannot hold one. Empty uses host and port (MARMOT_DATABASE_DIRECT_HOST, MARMOT_DATABASE_DIRECT_PORT).
+		// DirectHost and DirectPort reach the database itself when host is a connection pooler, for the connections that hold a lock or listen for as long as they are open: a pooler that hands each transaction any connection can do neither. Empty uses host and port (MARMOT_DATABASE_DIRECT_HOST, MARMOT_DATABASE_DIRECT_PORT).
 		DirectHost string `mapstructure:"direct_host"`
 		DirectPort int    `mapstructure:"direct_port"`
 	} `mapstructure:"database"`

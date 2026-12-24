@@ -29,6 +29,7 @@ type Connections struct {
 	db        *pgxpool.Pool
 	encryptor *crypto.Encryptor
 	platforms platforms
+	watchDSN  string
 
 	mu sync.RWMutex
 	// waiting are the configuration's bots whose workspace is not known yet, with why. provided are the others by connection id, and they win over whatever is stored under it.
@@ -48,12 +49,43 @@ func NewConnections(db *pgxpool.Pool, encryptor *crypto.Encryptor, adapters ...c
 	return &Connections{db: db, encryptor: encryptor, platforms: newPlatforms(adapters), provided: map[string]configBot{}}
 }
 
+// WatchOn has Watch connect with dsn, which must reach the database itself: a pooler that hands each transaction any connection takes a LISTEN and then never passes anything on. Call it before Watch.
+func (c *Connections) WatchOn(dsn string) { c.watchDSN = dsn }
+
 // UseConfig takes the configuration's bots. Call it once, before Sync.
 func (c *Connections) UseConfig(bots ConfigBots) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, b := range bots.bots {
 		c.waiting = append(c.waiting, waitingBot{configBot: b})
+	}
+}
+
+// notifyChannel is the Postgres channel a replica notifies when somebody adds, changes or removes a bot, so that the one that listens to chat follows without waiting for its next look.
+const notifyChannel = "chat_connections"
+
+// Watch implements watcher, on a connection of its own rather than one taken from the pool.
+func (c *Connections) Watch(ctx context.Context, changed func()) error {
+	cfg := c.db.Config().ConnConfig.Copy()
+	if c.watchDSN != "" {
+		var err error
+		if cfg, err = pgx.ParseConfig(c.watchDSN); err != nil {
+			return fmt.Errorf("reading the address of the database: %w", err)
+		}
+	}
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("connecting to the database: %w", err)
+	}
+	defer conn.Close(context.WithoutCancel(ctx)) //nolint:errcheck // it is over either way
+	if _, err := conn.Exec(ctx, "LISTEN "+notifyChannel); err != nil {
+		return fmt.Errorf("listening on %s: %w", notifyChannel, err)
+	}
+	for {
+		changed()
+		if _, err := conn.WaitForNotification(ctx); err != nil {
+			return fmt.Errorf("waiting on %s: %w", notifyChannel, err)
+		}
 	}
 }
 
@@ -496,13 +528,16 @@ func (c *Connections) save(ctx context.Context, tx pgx.Tx, current *lockedRow, r
 	return id, recordConnection(ctx, tx, id, r.provider, r.bot.WorkspaceID, action, r.by)
 }
 
-// recordConnection keeps who did what to a connection, for good. workspaceID may be empty for one that is still there.
+// recordConnection keeps who did what to a connection, for good, and tells the replica that listens once the change is committed. workspaceID may be empty for one that is still there.
 func recordConnection(ctx context.Context, tx pgx.Tx, id, provider, workspaceID, action string, by Editor) error {
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO chat_connection_events (connection_id, provider, workspace_id, action, actor_user_id, actor)
 		VALUES ($1::varchar, $2, COALESCE(NULLIF($3, ''), (SELECT workspace_id FROM chat_connections WHERE id = $1::varchar), ''), $4, NULLIF($5, '')::uuid, $6)`,
 		id, provider, workspaceID, action, by.UserID, by.Name); err != nil {
 		return fmt.Errorf("recording a change to a chat connection: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, notifyChannel, id); err != nil {
+		return fmt.Errorf("telling the other replicas of a change to a chat connection: %w", err)
 	}
 	return nil
 }
@@ -619,7 +654,10 @@ func (c *Connections) recognise(ctx context.Context, b configBot) (string, error
 		if err != nil {
 			return fmt.Errorf("reading a chat connection: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE chat_connections SET name = $2, provided = TRUE, enabled = TRUE, bot_token_encrypted = NULL, app_token_encrypted = NULL, updated_at = NOW() WHERE id = $1`, id, b.name); err != nil {
+		// A replica that starts with the same bot has changed nothing, and must not have a refused bot tried again
+		if _, err := tx.Exec(ctx, `
+			UPDATE chat_connections SET name = $2::varchar, provided = TRUE, enabled = TRUE, bot_token_encrypted = NULL, app_token_encrypted = NULL,
+				updated_at = CASE WHEN provided AND name = $2::varchar THEN updated_at ELSE NOW() END WHERE id = $1`, id, b.name); err != nil {
 			return fmt.Errorf("saving a chat connection: %w", err)
 		}
 		if provided {
@@ -632,7 +670,7 @@ func (c *Connections) recognise(ctx context.Context, b configBot) (string, error
 
 // ChatWorkspaces implements ConnectionSource.
 func (c *Connections) ChatWorkspaces(ctx context.Context, provider string) ([]chat.Workspace, error) {
-	rows, err := c.db.Query(ctx, `SELECT id, workspace_id, workspace_name, provided, enabled, bot_token_encrypted IS NOT NULL FROM chat_connections WHERE provider = $1 ORDER BY created_at, id`, provider)
+	rows, err := c.db.Query(ctx, `SELECT id, workspace_id, workspace_name, provided, enabled, bot_token_encrypted IS NOT NULL, updated_at FROM chat_connections WHERE provider = $1 ORDER BY created_at, id`, provider)
 	if err != nil {
 		return nil, fmt.Errorf("listing chat connections: %w", err)
 	}
@@ -641,7 +679,7 @@ func (c *Connections) ChatWorkspaces(ctx context.Context, provider string) ([]ch
 	for rows.Next() {
 		w := chat.Workspace{Provider: provider}
 		var provided, enabled, stored bool
-		if err := rows.Scan(&w.ConnectionID, &w.WorkspaceID, &w.Name, &provided, &enabled, &stored); err != nil {
+		if err := rows.Scan(&w.ConnectionID, &w.WorkspaceID, &w.Name, &provided, &enabled, &stored, &w.ChangedAt); err != nil {
 			return nil, fmt.Errorf("reading a chat connection: %w", err)
 		}
 		_, configured := c.providedBot(w.ConnectionID)

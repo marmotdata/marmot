@@ -3,9 +3,11 @@ package chatops
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -276,4 +278,151 @@ func TestABotOfTheConfigurationThatHangsDoesNotHoldUpTheOthers(t *testing.T) {
 	s.Start(w.ctx)
 	defer s.Stop()
 	eventually(t, "it listens", func() bool { return holder(s) })
+}
+
+// watching are the connections that are told of changed bots.
+const watching = `pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN %'`
+
+// Bots are changed on whichever server the page reached, and the one that listens follows without waiting for its next look, which here never comes.
+func TestAChangedBotIsHeardAtOnceByTheServerThatListens(t *testing.T) {
+	w := newWorld(t)
+	s, heard := w.replica(w.conns), &talk{}
+	s.listener.reconcileEvery = time.Hour
+	s.SetConversation(heard)
+	s.Start(w.ctx)
+	defer s.Stop()
+	eventually(t, "it is told of changes", func() bool { return w.count(watching) == 1 })
+	time.Sleep(200 * time.Millisecond) // It looks once as that begins
+	other := NewConnections(w.db, w.encryptor, w.platforms...)
+
+	c, err := other.Create(w.ctx, w.editor(), ConnectionInput{Provider: "telegram", BotToken: ptr("one-a")})
+	require.NoError(t, err)
+	eventually(t, "added", func() bool { return holder(s) })
+	w.fake.mu.Lock()
+	h := w.fake.handlers[w.fake.ListenKey(&chat.Credentials{BotToken: "one-a"})]
+	w.fake.mu.Unlock()
+	require.NoError(t, h.Message(w.ctx, chat.Inbound{EventID: "1", Actor: actor("9"), Direct: true, Text: "who owns orders?"}))
+	assert.Len(t, heard.messages, 1, "and what is written to it is taken in")
+
+	_, err = other.Update(w.ctx, w.editor(), c.ID, ConnectionInput{BotToken: ptr("one-b")})
+	require.NoError(t, err)
+	eventually(t, "given another token", func() bool { got, _ := w.fake.heard(); return len(got) == 2 && holder(s) })
+	_, err = other.Update(w.ctx, w.editor(), c.ID, ConnectionInput{Enabled: ptr(false)})
+	require.NoError(t, err)
+	eventually(t, "switched off", func() bool { return w.fake.busy() == 0 && !holder(s) })
+	_, err = other.Update(w.ctx, w.editor(), c.ID, ConnectionInput{Enabled: ptr(true)})
+	require.NoError(t, err)
+	eventually(t, "switched on", func() bool { return holder(s) })
+	require.NoError(t, other.Delete(w.ctx, w.editor(), c.ID))
+	eventually(t, "removed", func() bool { return w.fake.busy() == 0 && !holder(s) })
+	_, most := w.fake.heard()
+	assert.Equal(t, 1, most)
+}
+
+// What changed while the connection that tells of changes was down is heard once it is back.
+func TestABotAddedWhileNobodyWasToldIsHeardOnceTheyAreAgain(t *testing.T) {
+	w := newWorld(t)
+	s := w.replica(w.conns)
+	s.listener.reconcileEvery, s.listener.watchRetry = time.Hour, 400*time.Millisecond
+	s.Start(w.ctx)
+	defer s.Stop()
+	eventually(t, "it is told of changes", func() bool { return w.count(watching) == 1 })
+	w.exec(`SELECT pg_terminate_backend(pid) FROM ` + watching)
+	eventually(t, "it is not told any more", func() bool { return w.count(watching) == 0 })
+	w.connect("one-a")
+	eventually(t, "it listens", func() bool { return holder(s) })
+	s.Stop()
+	eventually(t, "a stop closes that connection too", func() bool { return w.count(watching) == 0 })
+}
+
+// Somebody mends a refused bot on the platform and saves its tokens again, which leaves them as they were. Renaming a bot that works must not hang up on it.
+func TestABotSavedAgainWhileItsListenerWaitsIsTriedAtOnce(t *testing.T) {
+	for name, refusal := range map[string]error{"refused": errors.Join(chat.ErrFatal, errors.New("Socket Mode is off")), "unreachable": errors.New("no answer")} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.fake.set(func() { w.fake.listenErrs["one-a"] = refusal })
+			s := w.replica(w.conns)
+			s.listener.reconcileEvery = time.Hour
+			s.Start(w.ctx)
+			defer s.Stop()
+			eventually(t, "it is told of changes", func() bool { return w.count(watching) == 1 })
+			c := w.connect("one-a")
+			eventually(t, "it failed", func() bool { got, err := w.conns.Get(w.ctx, c.ID); return err == nil && got.LastError != "" })
+			if !errors.Is(refusal, chat.ErrFatal) {
+				time.Sleep(4 * time.Second) // By now it waits 2 to 4 s between tries
+			}
+			w.fake.set(func() { delete(w.fake.listenErrs, "one-a") })
+			_, err := w.conns.Update(w.ctx, w.editor(), c.ID, ConnectionInput{BotToken: ptr("one-a")})
+			require.NoError(t, err)
+			require.Eventually(t, func() bool { return holder(s) }, time.Second, 5*time.Millisecond, "not tried again")
+
+			tries, _ := w.fake.heard()
+			_, err = w.conns.Update(w.ctx, w.editor(), c.ID, ConnectionInput{Name: "Renamed"})
+			require.NoError(t, err)
+			time.Sleep(300 * time.Millisecond)
+			after, _ := w.fake.heard()
+			assert.Equal(t, tries, after, "a bot that works was hung up on")
+		})
+	}
+}
+
+func TestOnlyACommittedChangeAsksForALook(t *testing.T) {
+	w := newWorld(t)
+	ctx, cancel := context.WithCancel(w.ctx)
+	told, done := make(chan struct{}, 10), make(chan struct{})
+	// The direct address is used rather than the pool's, which here leads nowhere
+	pool := w.db.Config().Copy()
+	at := pool.ConnConfig
+	direct := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable", at.User, at.Password, at.Host, at.Port, at.Database)
+	at.Host, at.Port, at.Fallbacks = "127.0.0.1", 1, nil
+	nowhere, err := pgxpool.NewWithConfig(ctx, pool)
+	require.NoError(t, err)
+	defer nowhere.Close()
+	conns := NewConnections(nowhere, w.encryptor, w.platforms...)
+	conns.WatchOn(direct)
+	go func() {
+		defer close(done)
+		_ = conns.Watch(ctx, func() { told <- struct{}{} }) // It ends with ctx
+	}()
+	defer func() { cancel(); <-done }()
+	select {
+	case <-told:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it never began")
+	}
+	for _, commit := range []bool{false, true} {
+		tx, err := w.db.Begin(w.ctx)
+		require.NoError(t, err)
+		defer tx.Rollback(w.ctx) //nolint:errcheck // it is over either way
+		require.NoError(t, recordConnection(w.ctx, tx, "chat_1", "telegram", "1", "connected", w.editor()))
+		select {
+		case <-told:
+			t.Fatal("told before the change was committed")
+		case <-time.After(300 * time.Millisecond):
+		}
+		if !commit {
+			require.NoError(t, tx.Rollback(w.ctx))
+			continue
+		}
+		require.NoError(t, tx.Commit(w.ctx))
+	}
+	select {
+	case <-told:
+	case <-time.After(10 * time.Second):
+		t.Fatal("not told of a change that was committed")
+	}
+}
+
+func TestARefusedBotOfTheConfigurationIsNotTriedAgainWhenAnotherReplicaStarts(t *testing.T) {
+	bot := config.ChatBotConfig{Provider: "telegram", BotToken: "one-a"}
+	w := newWorld(t)
+	w.fake.set(func() { w.fake.listenErrs["one-a"] = errors.Join(chat.ErrFatal, errors.New("refused")) })
+	tries := func() int { got, _ := w.fake.heard(); return len(got) }
+	s := w.replica(w.configured(bot))
+	s.Start(w.ctx)
+	defer s.Stop()
+	eventually(t, "tried", func() bool { return tries() == 1 })
+	require.NoError(t, w.configured(bot).Recognise(w.ctx))
+	time.Sleep(300 * time.Millisecond) // About ten looks
+	assert.Equal(t, 1, tries())
 }

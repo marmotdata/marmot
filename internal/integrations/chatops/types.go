@@ -295,6 +295,11 @@ type syncer interface {
 	Sync(ctx context.Context) error
 }
 
+type watcher interface {
+	// Watch calls changed whenever somebody changes a bot, on any replica, and once at first for what it may have missed. It returns when ctx ends or it can no longer tell.
+	Watch(ctx context.Context, changed func()) error
+}
+
 // Users looks up Marmot users.
 type Users interface {
 	Get(ctx context.Context, id string) (*user.User, error)

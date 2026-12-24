@@ -116,6 +116,8 @@ type Workspace struct {
 	Name        string
 	// OK is false when the connection needs connecting again.
 	OK bool
+	// ChangedAt is when somebody last changed the connection, or zero where that is not kept.
+	ChangedAt time.Time
 }
 
 // Credentials are what talking to a workspace takes. They are read just before use and never logged, returned or stored.
