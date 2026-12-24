@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,6 +22,9 @@ import (
 )
 
 const queryTimeout = 30 * time.Second
+
+// connectTimeout is how long one connection may take, sign-in included.
+const connectTimeout = 15 * time.Second
 
 // defaultBlockSize is what Oracle ships with; it is only used when
 // v$parameter cannot be read.
@@ -44,6 +49,70 @@ func buildConnectionURL(c *Config) string {
 	return go_ora.BuildUrl(c.Host, c.Port, c.ServiceName, c.User, c.Password, options)
 }
 
+// connector ends a connection attempt when its context does. The driver starts TLS and signs in without looking at the context, so a server that takes the connection and never answers would hold it for ever.
+type connector struct{ driver.Connector }
+
+func newConnector(c *Config) connector {
+	inner := go_ora.NewConnector(buildConnectionURL(c)).(*go_ora.OracleConnector)
+	inner.Dialer(dialer{})
+	return connector{inner}
+}
+
+func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	opened := &sockets{}
+	stop := context.AfterFunc(ctx, opened.close)
+	conn, err := c.Connector.Connect(context.WithValue(ctx, socketsKey{}, opened))
+	if stop() {
+		return conn, err
+	}
+	if err == nil {
+		_ = conn.Close()
+	}
+	return nil, ctx.Err()
+}
+
+// sockets are what one attempt dialled, more than one when a listener sends it on.
+type sockets struct {
+	mu     sync.Mutex
+	closed bool
+	open   []net.Conn
+}
+
+type socketsKey struct{}
+
+func (s *sockets) add(conn net.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.open = append(s.open, conn)
+	if s.closed {
+		_ = conn.Close()
+	}
+}
+
+func (s *sockets) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	for _, conn := range s.open {
+		_ = conn.Close()
+	}
+}
+
+type dialer struct{}
+
+func (dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	if opened, ok := ctx.Value(socketsKey{}).(*sockets); ok {
+		opened.add(conn)
+	}
+	return conn, nil
+}
+
 func (s *Source) initConnection(ctx context.Context) error {
 	s.closeConnection()
 
@@ -60,13 +129,10 @@ func (s *Source) initConnection(ctx context.Context) error {
 // initConnection, and the per-config connections the query path caches,
 // through connect.
 func openConnection(ctx context.Context, config *Config) (*sql.DB, error) {
-	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	timeoutCtx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 
-	db, err := sql.Open("oracle", buildConnectionURL(config))
-	if err != nil {
-		return nil, fmt.Errorf("opening connection: %w", err)
-	}
+	db := sql.OpenDB(newConnector(config))
 
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(1)
