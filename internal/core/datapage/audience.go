@@ -97,7 +97,11 @@ func (s *Service) mayQuery(ctx context.Context, p auth.Principal, results []Resu
 		if owner && r.Unread() {
 			continue
 		}
-		may, err := s.deps.Queries.MayRead(ctx, p, r.Source, r.Resources)
+		resources := r.Resources
+		if r.WholeSource {
+			resources = append(slices.Clone(resources), dataquery.SourceMRN(r.Source))
+		}
+		may, err := s.deps.Queries.MayRead(ctx, p, r.Source, resources)
 		if errors.Is(err, dataquery.ErrSourceNotFound) && owner {
 			// The source was taken out of Marmot, which takes nothing from whoever read it
 			may, err = s.deps.Queries.Admits(ctx, p), nil

@@ -182,6 +182,8 @@ type QueryResult struct {
 	Truncated      bool           `json:"truncated"`
 	ReferencedMRNs []string       `json:"referenced_mrns"`
 	Context        []AssetContext `json:"context,omitempty"`
+	// WholeSource is set when the statement names a table that ReferencedMRNs does not, so that the query needed access to the whole source.
+	WholeSource bool `json:"-"`
 } // @name QueryResult
 
 // Service is data querying: queryable sources, policy-checked query execution
@@ -189,7 +191,7 @@ type QueryResult struct {
 type Service interface {
 	// Admits reports whether a principal may use data queries at all.
 	Admits(ctx context.Context, principal auth.Principal) bool
-	// MayRead reports whether a principal may query these resources of a source, decided as Query does: resources are the ReferencedMRNs of an earlier result, passed on as they are. It gives ErrSourceNotFound for a source that is gone.
+	// MayRead reports whether a principal may query these resources of a source, decided as Query does: resources are the ReferencedMRNs of an earlier result, passed on as they are, with SourceMRN after them when it says WholeSource. It gives ErrSourceNotFound for a source that is gone.
 	MayRead(ctx context.Context, principal auth.Principal, sourceName string, resources []string) (bool, error)
 	ListSources(ctx context.Context, filter SourceFilter) ([]*Source, int, error)
 	ListSourceTables(ctx context.Context, principal auth.Principal, sourceName, search string, limit int) ([]SourceTable, error)
@@ -475,7 +477,12 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, pluginMessage(err))
 	}
 
-	decision, err := s.authorizer.Authorize(ctx, principal, source, resources)
+	// The query log and the result keep to what the plan says, since only access turns on a table it left out
+	needed, wholeSource := resources, !slices.ContainsFunc(resources, isSourceMRN) && s.leavesOut(ctx, input.Statement, resources)
+	if wholeSource {
+		needed = append(slices.Clone(resources), SourceMRN(source.Name))
+	}
+	decision, err := s.authorizer.Authorize(ctx, principal, source, needed)
 	if err != nil {
 		return nil, fmt.Errorf("checking access: %w", err)
 	}
@@ -526,7 +533,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	}
 
 	result.QueryID = record.ID
-	result.ReferencedMRNs = resources
+	result.ReferencedMRNs, result.WholeSource = resources, wholeSource
 	result.Context = assetContext
 	return result, nil
 }

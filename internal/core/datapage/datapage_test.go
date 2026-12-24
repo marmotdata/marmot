@@ -39,6 +39,8 @@ type fakeQueries struct {
 	// refused are the ids of people who may query nothing, and gone is set once the source is taken out
 	refused map[string]bool
 	gone    bool
+	// whole is what the query service says of a plan that leaves out a table.
+	whole bool
 }
 
 func (f *fakeQueries) Admits(_ context.Context, p auth.Principal) bool {
@@ -54,14 +56,18 @@ func (f *fakeQueries) MayRead(ctx context.Context, p auth.Principal, source stri
 	if f.gone {
 		return false, dataquery.ErrSourceNotFound
 	}
-	return source == "depots" && slices.Equal(resources, []string{"mrn://asset/postgresql/table/parcels"}), nil
+	need := []string{"mrn://asset/postgresql/table/parcels"}
+	if f.whole {
+		need = append(need, dataquery.SourceMRN("depots"))
+	}
+	return source == "depots" && slices.Equal(resources, need), nil
 }
 
 func (f *fakeQueries) Query(ctx context.Context, _ auth.Principal, in dataquery.QueryInput, client string) (*dataquery.QueryResult, error) {
 	f.mu.Lock()
 	f.ran = append(f.ran, in)
 	wait, err := f.wait, f.fail[in.Statement]
-	out := &dataquery.QueryResult{QueryID: fmt.Sprintf("q%d-%s", len(f.ran), client), Rows: f.rows[in.Statement], ReferencedMRNs: []string{"mrn://asset/postgresql/table/parcels"}}
+	out := &dataquery.QueryResult{QueryID: fmt.Sprintf("q%d-%s", len(f.ran), client), Rows: f.rows[in.Statement], ReferencedMRNs: []string{"mrn://asset/postgresql/table/parcels"}, WholeSource: f.whole}
 	for _, c := range f.columns[in.Statement] {
 		out.Columns = append(out.Columns, dataquery.QueryColumn{Name: c})
 	}

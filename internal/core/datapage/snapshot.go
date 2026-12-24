@@ -55,6 +55,8 @@ type Result struct {
 	Truncated bool `json:"truncated,omitempty"`
 	// Resources are the tables the query read, as the query service named them.
 	Resources []string `json:"resources,omitempty"`
+	// WholeSource is set when the query needed access to all of its source, because Resources does not name every table it does.
+	WholeSource bool `json:"whole_source,omitempty"`
 	// Units is the unit of each column where the catalogue stated one when the query ran.
 	Units []string `json:"units,omitempty"`
 	// Listed are the columns of the catalogue that the statement or its result named when it ran, which tells when one of them was renamed or taken out since.
@@ -369,7 +371,7 @@ func (s *Service) run(ctx context.Context, owner auth.Principal, pageID string, 
 	if err != nil {
 		return Result{}, none, &QueryError{Source: q.Source, err: err}
 	}
-	r := Result{Query: q, Columns: make([]Column, 0, len(out.Columns)), Rows: make([][]string, 0, len(out.Rows)), Truncated: out.Truncated, Resources: out.ReferencedMRNs, QueryID: out.QueryID}
+	r := Result{Query: q, Columns: make([]Column, 0, len(out.Columns)), Rows: make([][]string, 0, len(out.Rows)), Truncated: out.Truncated, Resources: out.ReferencedMRNs, WholeSource: out.WholeSource, QueryID: out.QueryID}
 	names := make([]string, 0, len(out.Columns))
 	for _, c := range out.Columns {
 		name := safetext.Line(c.Name)

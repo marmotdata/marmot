@@ -163,6 +163,18 @@ func TestAnOwnerWhoMayNoLongerQueryIsShutOutAndMayStillDelete(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoData)
 }
 
+func TestAPageThatNeededTheWholeSourceAsksForItOfEveryoneWhoOpensIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.q.whole = true
+	p := w.make(t)
+	w.share(t, p, ShareWith{Person: w.ben}, false)
+	for _, who := range []auth.Principal{w.ana, w.ben} {
+		_, err := w.opens(t, who, p.ID)
+		require.NoError(t, err)
+	}
+}
+
 func TestSharingIsRefusedWhereItWouldShowNothing(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
