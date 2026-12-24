@@ -67,6 +67,8 @@ type run struct {
 	script, file     string
 	word             string
 	env              []string
+	// held is how long Enter is held down once the question is there.
+	held time.Duration
 }
 
 // at has the script carry a version, as a release's does.

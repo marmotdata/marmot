@@ -147,11 +147,11 @@ choose_port() {
 # What Enter means when Marmot asks whether it may see Docker: Y or N.
 enter=Y
 
-# forget_keys throws away what was typed before a question, as an Enter meant for something else is no yes. It fails where that cannot be done.
+# forget_keys throws away what was typed before a question, as an Enter meant for something else is no yes. It waits until no key came for most of a second, which is longer than a key held down takes to repeat, and fails where that cannot be done.
 forget_keys() {
     keys=$(stty -g 2>/dev/null </dev/tty) && [ -n "$keys" ] || return 1
     gone=yes
-    { stty -icanon min 0 time 0 && cat >/dev/null; } 2>/dev/null </dev/tty || gone=''
+    { stty -icanon min 0 time 8 && cat >/dev/null; } 2>/dev/null </dev/tty || gone=''
     stty "$keys" 2>/dev/null </dev/tty || true
     keys=''
     [ -n "$gone" ]
@@ -162,21 +162,20 @@ ask_docker() {
     sees=''
     grep -q '^  docker-proxy:' "$file" || return 0
     [ "$(stored MARMOT_SEES_DOCKER)" = - ] || return 0
-    { [ -t 1 ] && (: </dev/tty); } 2>/dev/null || return 0
+    { [ -t 1 ] && stty -g </dev/tty >/dev/null; } 2>/dev/null || return 0
     # Without a place to keep the answer it would be asked for ever.
     [ -w "$dir/.env" ] || { [ ! -e "$dir/.env" ] && [ -w "$dir" ]; } || return 0
     choice=Y/n
     [ "$enter" = Y ] || choice=y/N
-    first=yes
     while [ -z "$sees" ]; do
         printf 'Let Marmot see what runs in Docker here? It keeps names, images, ports and folder paths, never passwords or the values of variables. [%s] ' "$choice"
-        # After the question, so that a key held down does not slip in between. Where it cannot be done, a yes has to be given twice.
-        doubt=''
-        if [ -n "$first" ]; then forget_keys || doubt=yes; fi
-        first=''
-        read -r answer </dev/tty || { say '' && return 0; }
+        # After the question, so that nothing slips in between.
+        if ! forget_keys || ! read -r answer </dev/tty; then
+            say ''
+            return 0
+        fi
         case "${answer:-$enter}" in
-            [Yy] | [Yy][Ee][Ss]) [ -n "$doubt" ] || sees=yes ;;
+            [Yy] | [Yy][Ee][Ss]) sees=yes ;;
             [Nn] | [Nn][Oo]) sees=no ;;
         esac
     done

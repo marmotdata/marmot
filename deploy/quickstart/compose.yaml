@@ -73,8 +73,9 @@ services:
   # printf '\nMARMOT_SEES_DOCKER=\n' >> .env && docker compose up -d
   docker-proxy:
     image: ghcr.io/marmotdata/marmot:latest
-    # Compose removes it when this is 0.
-    scale: ${MARMOT_SEES_DOCKER:-0}
+    # Compose removes it when this is 0. With scale instead, Compose 2.20 to 2.23 starts one.
+    deploy:
+      replicas: ${MARMOT_SEES_DOCKER:-0}
     command: ["docker-proxy", "--listen", "unix:///var/lib/marmot/docker.sock", "--level", "${MARMOT_DOCKER_LEVEL:-catalog}"]
     restart: unless-stopped
     read_only: true

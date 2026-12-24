@@ -50,8 +50,16 @@ func (r *run) typingEarly(t *testing.T, early, typed string) (string, error) {
 			n, err := person.Read(b)
 			out = append(out, b[:n]...)
 			if asked < len(answers) && strings.Count(string(out), question) > asked {
-				// Nobody answers faster, and what comes earlier is thrown away.
-				time.Sleep(300 * time.Millisecond)
+				// Enter held down since the question came, which a keyboard repeats only after a while.
+				if r.held > 0 {
+					_, _ = person.WriteString("\n")
+					time.Sleep(660 * time.Millisecond)
+				}
+				for until := time.Now().Add(r.held); time.Now().Before(until); time.Sleep(33 * time.Millisecond) {
+					_, _ = person.WriteString("\n")
+				}
+				// What comes earlier is thrown away.
+				time.Sleep(time.Second)
 				_, _ = person.WriteString(answers[asked])
 				asked++
 			}
@@ -105,20 +113,24 @@ func TestUpForgetsWhatWasTypedBeforeTheQuestion(t *testing.T) {
 		assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n", "%q", early)
 	}
 
-	// Where it cannot be thrown away, the first yes does not count and the second does.
-	for _, early := range []string{"\n", "y\n"} {
+	// Where it cannot be thrown away nobody is asked, or no answer counts.
+	for _, stty := range []string{"#!/bin/sh\nexit 1\n", "#!/bin/sh\n[ \"$1\" = -g ] && echo saved\n"} {
 		r := newRun(t, "FAKE_GROUP=998")
-		r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
-		out, err := r.typingEarly(t, early, "n\n")
+		r.tool(t, "stty", stty)
+		out, err := r.typingEarly(t, "y\n", "y\n")
 		require.NoError(t, err, out)
-		assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n")
+		assert.Empty(t, r.saved(t))
+		assert.Contains(t, out, link)
+		assert.Equal(t, strings.Contains(stty, "saved"), strings.Contains(out, question))
 	}
+}
+
+func TestUpTakesNoKeyHeldDownForAnAnswer(t *testing.T) {
 	r := newRun(t, "FAKE_GROUP=998")
-	r.tool(t, "stty", "#!/bin/sh\nexit 1\n")
-	out, err := r.typing(t, "\n\n")
+	r.held = 1200 * time.Millisecond
+	out, err := r.typing(t, "n\n")
 	require.NoError(t, err, out)
-	assert.Equal(t, 2, strings.Count(out, question))
-	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=1\n")
+	assert.Contains(t, r.saved(t), "MARMOT_SEES_DOCKER=\n")
 }
 
 func TestUpWithoutATerminalCountsAsNo(t *testing.T) {
