@@ -220,6 +220,9 @@ func TestDotDotAfterALinkIsRefused(t *testing.T) {
 	require.NoError(t, err, "the value names the secret file")
 	require.ErrorIs(t, p.CheckPath(value), ErrNotAllowed)
 	require.ErrorIs(t, p.CheckPath("file://"+value), ErrNotAllowed)
+	t.Setenv("HOME", varDir)
+	require.ErrorIs(t, p.CheckPath("~/run/../var/lib/encryption.key"), ErrNotAllowed)
+	require.NoError(t, p.CheckPath("~/certs/ca.pem"))
 	require.NoError(t, p.CheckPath(varDir+"/lib/../certs/ca.pem"), "a .. that leads where it says is no fault")
 	require.NoError(t, p.CheckPath(cert))
 }

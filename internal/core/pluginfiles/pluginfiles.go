@@ -224,7 +224,8 @@ func localPath(value string) (string, bool) {
 		if err != nil {
 			return v, true
 		}
-		v = filepath.Join(home, strings.TrimPrefix(v, "~"))
+		// Not joined with filepath.Join, which would strike out a .. that CheckPath must see.
+		v = home + strings.TrimPrefix(v, "~")
 	}
 	return v, true
 }
