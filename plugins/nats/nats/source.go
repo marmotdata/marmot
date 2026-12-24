@@ -4,8 +4,11 @@ package nats
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
+	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -132,8 +135,35 @@ func (s *Source) streamMRN(stream string) string {
 	return s.config.AssetMRN("Stream", "NATS", stream)
 }
 
+// address is where the servers are. Host may name several of a cluster parted by commas, and the port goes to those that state none. What it holds is never repeated in the error, as people have put a password there.
+func (c *Config) address() (string, error) {
+	var servers []string
+	for _, server := range strings.Split(c.Host, ",") {
+		server = strings.TrimSpace(server)
+		host, port, err := net.SplitHostPort(server)
+		if err != nil {
+			host, port = strings.TrimSuffix(strings.TrimPrefix(server, "["), "]"), strconv.Itoa(c.Port)
+		}
+		if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 || !isHost(host) {
+			return "", errors.New("host must be a host name or IP address, or several parted by commas: a login goes in username and password")
+		}
+		servers = append(servers, "nats://"+net.JoinHostPort(host, port))
+	}
+	return strings.Join(servers, ","), nil
+}
+
+var hostName = regexp.MustCompile(`^[\pL\pN_]([\pL\pN_.-]*[\pL\pN_.])?$`)
+
+func isHost(host string) bool {
+	_, err := netip.ParseAddr(host)
+	return err == nil || hostName.MatchString(host)
+}
+
 func (s *Source) connect() (*nats.Conn, error) {
-	addr := fmt.Sprintf("nats://%s:%d", s.config.Host, s.config.Port)
+	addr, err := s.config.address()
+	if err != nil {
+		return nil, err
+	}
 
 	opts := []nats.Option{
 		nats.Timeout(10 * time.Second),
