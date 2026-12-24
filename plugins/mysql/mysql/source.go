@@ -364,6 +364,11 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			metadata["updated"] = updated.Time.Format("2006-01-02 15:04:05")
 		}
 
+		// MySQL gives every view the comment "VIEW".
+		if description.String == "VIEW" && strings.Contains(strings.ToUpper(objectType), "VIEW") {
+			description = sql.NullString{}
+		}
+
 		if description.Valid {
 			metadata["comment"] = description.String
 		}
