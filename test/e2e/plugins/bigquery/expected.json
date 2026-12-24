@@ -65,7 +65,7 @@
       "providers": [
         "BigQuery"
       ],
-      "description": "BigQuery table sales.orders in project e2e-project",
+      "description": "Orders",
       "tags": [],
       "metadata": {
         "project_id": "e2e-project",

@@ -34,7 +34,7 @@
       "providers": [
         "MySQL"
       ],
-      "description": "MySQL table shop.customers in database shop",
+      "description": "People who place orders",
       "tags": [],
       "metadata": {
         "foreign_keys": [
@@ -202,7 +202,7 @@
       "providers": [
         "MySQL"
       ],
-      "description": "MySQL table shop.products in database shop",
+      "description": "Things we sell",
       "tags": [],
       "metadata": {
         "host": "${HOST}",

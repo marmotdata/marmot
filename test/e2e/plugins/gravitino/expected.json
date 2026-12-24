@@ -159,7 +159,7 @@
       "type": "Table",
       "name": "customers",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.customers in database gvshop",
+      "description": "People who have placed an order",
       "tags": ["pii", "sales"],
       "metadata": {
         "host": "${HOST}",

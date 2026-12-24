@@ -96,7 +96,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave table shop.customers in database dev",
+      "description": "Customers of the shop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",

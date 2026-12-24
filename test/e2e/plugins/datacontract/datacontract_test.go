@@ -158,7 +158,7 @@ func TestDataContract(t *testing.T) {
 		t.Errorf("run %s recorded the refunds table as %q, want skipped", first.ID, status)
 	}
 
-	// The contract's description of a table stays on its own contribution, below the postgresql plugin's, which the asset shows.
+	// The contract's description of a table is on its own contribution, and the asset shows it, since the table has no comment in PostgreSQL.
 	orders := contractContribution(t, c, "mrn://asset/table/postgresql@"+zone+"/dcshop.sales.orders")
 	switch {
 	case orders == nil:

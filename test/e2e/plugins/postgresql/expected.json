@@ -48,7 +48,7 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table inventory.products in database pgshop",
+      "description": "Things we sell",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -133,7 +133,7 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table sales.customers in database pgshop",
+      "description": "People who place orders",
       "tags": [],
       "metadata": {
         "host": "${HOST}",

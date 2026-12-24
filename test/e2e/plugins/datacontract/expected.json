@@ -7,7 +7,7 @@
     "plugins/postgresql/postgresql/view_lineage.go discoverViewLineage: order_totals reads sales.orders, so a DEPENDS_ON edge from orders to the view, with plugin-sdk lineage/sql column edges customer_id from customer_id (a same-named single source is a pass-through, transform empty) and total from amount (sum, so expression); missed in the first draft of this file and added after the first run reported it, traced from that source",
     "plugins/datacontract/datacontract/mrn.go resolve: a postgres or postgresql server names a dataset PostgreSQL database.schema.object, Table unless physicalType says view; with no server_zones the MRN carries @host=127.0.0.1:${PORT}, which Marmot resolves to ${ZONE} through the postgresql pipeline's binding",
     "plugins/datacontract/datacontract/build.go contract: one DataContract asset per contract, mrn://asset/datacontract/odcs/<id>, provider ODCS, named by name or else id, description from description.purpose, tags from tags; ContractFields from the file; owners is the team name, or else the members whose role contains owner; team_members leaves out members with a dateOut; datasets are '<qualified name> on <server>'; a server type absent from natives (vertica) goes to uncataloged_datasets and makes no asset or edge; a DEPENDS_ON edge from the contract to each dataset",
-    "build.go dataset: each dataset is sent at its native MRN with DatasetFields (owners, domain, data_contract, data_contract_version, data_contract_status, data_contract_sla, data_contract_quality, business_name, data_granularity, data_contract_file), tags = contract tags plus object tags, its description and columns; the plugin Federates, so on the merged asset the postgresql plugin's name, description and columns win, metadata keys combine and tags are the union (web/docs/docs/MRNs/index.md, internal/core/asset MergeContributions)",
+    "build.go dataset: each dataset is sent at its native MRN with DatasetFields (owners, domain, data_contract, data_contract_version, data_contract_status, data_contract_sla, data_contract_quality, business_name, data_granularity, data_contract_file), tags = contract tags plus object tags, its description and columns; the plugin Federates, so on the merged asset the postgresql plugin's name and columns win, and the contract's description shows, since the tables have no comment of their own, metadata keys combine and tags are the union (web/docs/docs/MRNs/index.md, internal/core/asset MergeContributions)",
     "build.go product: one DataProduct asset, mrn://asset/dataproduct/odps/<id>, provider ODPS, ProductFields; a FEEDS edge from each input port's contract and a PRODUCES edge to each output port's contract; payments-${RUN} has no file, so that FEEDS edge is unresolved",
     "odcs.go sla: 'value unit'; rules: '<object>[.<property>]: <name|metric|rule|description|type> (<dimension>, <severity>)'; supportList: 'channel: url'",
     "notes.yaml has no kind, so it is skipped; no link_base is set, so no asset has a file link",
@@ -129,7 +129,7 @@
       "type": "Table",
       "name": "orders",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.orders in database dcshop",
+      "description": "One row per order.",
       "tags": ["orders", "sales"],
       "metadata": {
         "host": "${HOST}",
@@ -160,7 +160,7 @@
       "type": "View",
       "name": "order_totals",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL view sales.order_totals in database dcshop",
+      "description": "Total spend per customer.",
       "tags": ["sales"],
       "metadata": {
         "host": "${HOST}",
@@ -188,7 +188,7 @@
       "type": "Table",
       "name": "customers",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.customers in database dcshop",
+      "description": "People who place orders.",
       "tags": [],
       "metadata": {
         "host": "${HOST}",

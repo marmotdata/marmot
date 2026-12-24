@@ -48,7 +48,7 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "TimescaleDB hypertable public.conditions in database tsshop",
+      "description": "Sensor readings",
       "tags": [],
       "size_bytes": "positive",
       "metadata": {
@@ -208,7 +208,7 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table public.devices in database tsshop",
+      "description": "Sensors in the field",
       "tags": [],
       "size_bytes": "positive",
       "metadata": {
