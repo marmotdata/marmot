@@ -76,6 +76,10 @@ func TestWhatASearchFinds(t *testing.T) {
 		table("absences", "Days of sick leave", "Runbook\nWho approves holidays", "email of the customer"),
 		table("people.premium.rejected.v2", "", "", "id"),
 		table("churn_rates", "", "", "id"),
+		table("orders_daily", "", "", "id"),
+		table("budget_2026", "", "", "id"),
+		table("costumers", "", "", "id", "theatre"),
+		{Type: "glossary", EntityID: "g1", Name: "Costumers"},
 	}))
 	c.refresh(t)
 
@@ -99,6 +103,7 @@ func TestWhatASearchFinds(t *testing.T) {
 		"mrn://asset/table/pg/shop.public.order": "order",
 		"MRN://asset/table/pg/shop.public.customers?tab=schema": "customers",
 		`"mrn://asset/table/pg/shop.public.absences"`:           "absences",
+		"<MRN://asset/table/pg/shop.public.absences#columns>":   "absences",
 		"shop.public.absences":                                  "absences",
 		`customers "`:                                           "customers",
 	} {
@@ -108,15 +113,21 @@ func TestWhatASearchFinds(t *testing.T) {
 		}
 	}
 	for q, want := range map[string][]string{
-		"customer_email":    {"customers"},
-		"customers -backup": {"customers", "absences"},
-		"???":               {},
-		`"leave sick"`:      {},
-		"iban holiday":      {"supplier_accounts", "absences"}, // some of the words when nothing holds all
+		"customer_email":                 {"customers"},
+		"customers -backup":              {"customers", "absences"},
+		"???":                            {},
+		`"leave sick"`:                   {},
+		"iban holiday":                   {},
+		"iban holiday sick leave":        {"absences"}, // all but one of several words
+		"budget_2025":                    {},           // another number is no misspelling
+		"mrn://asset/table/pg/shop.none": {},
 	} {
 		assert.ElementsMatch(t, want, found(t, c, search.Filter{Query: q}), q)
 	}
 	assert.Empty(t, found(t, c, search.Filter{Query: "customer_email", HiddenAssets: []string{"customers"}, Types: []search.ResultType{search.ResultTypeGlossary}}))
+	assert.Empty(t, found(t, c, search.Filter{Query: "customers", Tags: []string{"theatre"}}), "what a filter leaves out is not made up for")
+	assert.Empty(t, found(t, c, search.Filter{Query: "customers", Types: []search.ResultType{search.ResultTypeGlossary}}))
+	assert.Equal(t, []string{"order_items"}, found(t, c, search.Filter{Query: "ordr itmes", Tags: []string{"month-end"}}))
 	assert.NotContains(t, found(t, c, search.Filter{Query: "custmers", HiddenAssets: []string{"customers"}}), "customers", "the second look leaves out what the first does")
 }
 

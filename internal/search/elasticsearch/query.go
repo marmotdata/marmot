@@ -52,12 +52,11 @@ func textQuery(q string) clause {
 func wordsQuery(q string) clause {
 	name := bareName(q)
 	kinds := []clause{worth(exactName, anyOf(is("exact_name", q), is("exact_name", name)))}
-	mrn, _, _ := strings.Cut(strings.Trim(q, `"`), "?")
 	if hasOperators(q) {
-		return ranked(anyOf(operators("words", q), is("mrn", mrn)), append(kinds, worth(inName, operators("names", q))))
+		return ranked(anyOf(operators("words", q), is("mrn", bareMRN(q))), append(kinds, worth(inName, operators("names", q))))
 	}
 	begins := clause{"prefix": clause{"exact_name": name}}
-	matches := []clause{begins, is("exact_name", q), is("mrn", mrn), holds("words", q)}
+	matches := []clause{begins, is("exact_name", q), is("mrn", bareMRN(q)), holds("words", q)}
 	kinds = append(kinds,
 		worth(startsName, begins),
 		worth(inName, holds("names", q)),
@@ -73,14 +72,26 @@ func wordsQuery(q string) clause {
 	return ranked(anyOf(matches...), kinds, clause{"match_phrase_prefix": clause{"names": search.Words(subject(q))}})
 }
 
-// closestQuery finds the documents with words spelled much like some of those of a search, the names spelled like all of it first.
+// hasCloseMatches reports whether something much like a search can stand in for it. An MRN, a text in quotes and a word to leave out are meant as they are written.
+func hasCloseMatches(q string) bool {
+	return search.Words(q) != "" && !hasOperators(q) && !strings.Contains(q, "://")
+}
+
+// closestQuery finds the documents with words spelled much like those of a search, of which one may be missing from three or more, the names spelled like all of it first. Another number is another thing and no misspelling, as in budget_2025.
 func closestQuery(q string) clause {
-	likeName := clause{"fuzzy": clause{"exact_name": clause{"value": bareName(q), "fuzziness": "AUTO"}}}
-	like := func(field, operator string) clause {
-		return clause{"match": clause{field: clause{"query": search.Words(subject(q)), "operator": operator, "fuzziness": "AUTO", "prefix_length": 1}}}
+	spelling, oneSlip := "AUTO", "1"
+	if strings.ContainsAny(q, "0123456789") {
+		spelling, oneSlip = "0", "0"
 	}
-	kinds := []clause{worth(startsName, likeName), worth(inName, like("names.plain", "and")), worth(inAbout, like("words.plain", "and"))}
-	return ranked(anyOf(likeName, like("names.plain", "or"), like("words.plain", "or")), kinds)
+	nameWith := func(slips string) clause {
+		return clause{"fuzzy": clause{"exact_name": clause{"value": bareName(q), "fuzziness": slips}}}
+	}
+	likeName := nameWith(spelling)
+	like := func(field, least string) clause {
+		return clause{"match": clause{field: clause{"query": search.Words(subject(q)), "minimum_should_match": least, "fuzziness": spelling, "prefix_length": 1}}}
+	}
+	kinds := []clause{worth(otherName, nameWith(oneSlip)), worth(startsName, likeName), worth(inName, like("names.plain", "100%")), worth(inAbout, like("words.plain", "100%"))}
+	return ranked(anyOf(likeName, like("words.plain", "2<-1")), append(kinds, like("names.plain", "1")))
 }
 
 func ranked(must clause, kinds []clause, also ...clause) clause {
@@ -103,6 +114,14 @@ func is(field, value string) clause {
 func bareName(q string) string {
 	q = strings.ToLower(q)
 	return cmp.Or(strings.Trim(q, " \t\"'`.,;:?!"), q)
+}
+
+// bareMRN is a search as an MRN, without what a link or a sentence puts around it.
+func bareMRN(q string) string {
+	if end := strings.IndexAny(q, "?#"); end >= 0 {
+		q = q[:end]
+	}
+	return strings.Trim(q, " \t\"'`<>/.,;")
 }
 
 // subject leaves out the words that only ask, unless there are no others.

@@ -103,11 +103,18 @@ func (c *Client) Delete(ctx context.Context, entityType, entityID string) error 
 	return nil
 }
 
-// Search executes a search query. When nothing holds every word of it, the closest is searched for: words spelled much like them, or some of them.
+// Search executes a search query. When nothing holds every word of it, the closest is searched for: words spelled much like them, or all but one of several. A filter that leaves out what does hold them brings up nothing else instead.
 func (c *Client) Search(ctx context.Context, filter search.Filter) ([]*search.Result, int, *search.Facets, error) {
 	results, total, facets, err := c.search(ctx, buildSearchQuery(filter, textQuery))
-	if err != nil || total > 0 || filter.Query == "" || hasOperators(filter.Query) {
+	if err != nil || total > 0 || !hasCloseMatches(filter.Query) {
 		return results, total, facets, err
+	}
+	visible := search.VisibleTypes(filter.Viewer)
+	if len(filter.AssetTypes)+len(filter.Providers)+len(filter.Tags) > 0 || (len(filter.Types) > 0 && len(filter.Types) < len(visible)) {
+		everywhere := search.Filter{Query: filter.Query, Types: visible, HiddenAssets: filter.HiddenAssets}
+		if _, elsewhere, _, err := c.search(ctx, buildSearchQuery(everywhere, textQuery)); err != nil || elsewhere > 0 {
+			return results, total, facets, err
+		}
 	}
 	return c.search(ctx, buildSearchQuery(filter, closestQuery))
 }
