@@ -49,7 +49,7 @@ func (s Server) database() string {
 	return "tinderlight"
 }
 
-// reader is the role the pipeline signs in as. Postgres lets every role change its own password and defaults, so someone who has its password could shut Marmot out of the sample, and only out of that. A query through Marmot is one statement in a read-only transaction, where that is refused.
+// reader is the role the pipeline signs in as. Postgres lets every role change its own password and defaults, so someone who has its password could shut Marmot out of the sample, and only out of that, or make that server's tables grow with ever new defaults. A query through Marmot is one statement in a read-only transaction, where that is refused.
 func (s Server) reader() string { return s.database() + "_reader" }
 
 func (s Server) address() string {
@@ -149,7 +149,7 @@ func (s Server) make(ctx context.Context, marmot rower, day time.Time) (string, 
 	})
 }
 
-// keepOffTheDisk takes away what anyone may call and what writes to the server's disk without any limit: large objects, exported snapshots, messages in the write-ahead log and notifications.
+// keepOffTheDisk takes away what anyone may call and what writes to the server's disk without any limit: large objects, exported snapshots, messages in the write-ahead log and notifications. NOTIFY as a statement needs no right, so the quick start also keeps the server's queue for it small.
 const keepOffTheDisk = `DO $$ DECLARE f regprocedure; BEGIN
 	FOR f IN SELECT oid FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND (proname LIKE 'lo\_%' OR proname IN ('loread', 'lowrite', 'pg_export_snapshot', 'pg_logical_emit_message', 'pg_notify')) LOOP
 		EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);

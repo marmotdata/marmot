@@ -45,6 +45,8 @@ services:
 
   sample:
     image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    # Any role may send notifications, and by default they can fill 8 GB of disk.
+    command: ["-c", "max_notify_queue_pages=64"]
     environment:
       POSTGRES_PASSWORD_FILE: /run/sample/sample-password
     volumes:
