@@ -53,8 +53,8 @@ const factSource = "dbt"
 type tableFacts struct {
 	// unique and filled hold the day each column's unique and not_null test last passed.
 	unique, filled map[string]string
-	// meant are the columns written down as unique in all rows and pointing the joins written down, whether or not a test shows them to be so.
-	meant      map[string]bool
+	// meant are the columns written down as unique in all rows, by how well that stands, and pointing the joins written down, whether or not a test shows them to be so. Both hold names in lower case, as one column is often written in two ways.
+	meant      map[string]int
 	pointing   map[join]bool
 	keys       []uniqueKey
 	references []reference
@@ -76,10 +76,11 @@ type join struct{ column, table, other string }
 
 // facts is what the project's tests, metrics, exposures and owners say of each warehouse table, as metadata by the table's MRN.
 func (s *Source) facts() map[string]map[string]any {
+	s.columnNames, s.tables = nil, nil
 	tables := map[string]*tableFacts{}
 	at := func(mrn string) *tableFacts {
 		if tables[mrn] == nil {
-			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]bool{}, pointing: map[join]bool{}}
+			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]int{}, pointing: map[join]bool{}}
 		}
 		return tables[mrn]
 	}
@@ -92,8 +93,16 @@ func (s *Source) facts() map[string]map[string]any {
 		} else if mrn, ok := s.tableMRN(id); ok {
 			for _, c := range contractKeys(node) {
 				if column, ok := s.column(id, c); ok {
-					at(mrn).meant[column] = true
+					at(mrn).mean(column, stands)
 				}
+			}
+			s.readContractReferences(id, node, at(mrn))
+		}
+	}
+	for _, versions := range parseEach[[]ManifestNode]("disabled node", s.manifest.Disabled.V) {
+		for _, node := range versions {
+			if node.ResourceType == "test" && node.TestMetadata.V != nil {
+				s.readMeant(node, at, doubted)
 			}
 		}
 	}
@@ -119,14 +128,153 @@ func contractKeys(node ManifestNode) []string {
 	}
 	for name, column := range node.Columns {
 		if slices.ContainsFunc(column.Constraints.V, single) {
-			name = cmp.Or(column.Name, name)
-			if column.Quote.V {
-				name = `"` + strings.Trim(name, `"`) + `"`
-			}
-			out = append(out, name)
+			out = append(out, columnName(name, column))
 		}
 	}
+	if len(node.PrimaryKey.V) == 1 {
+		out = append(out, node.PrimaryKey.V[0])
+	}
 	return out
+}
+
+func columnName(key string, column NodeColumn) string {
+	name := cmp.Or(column.Name, key)
+	if column.Quote.V {
+		name = `"` + strings.Trim(name, `"`) + `"`
+	}
+	return name
+}
+
+// readContractReferences adds the joins a model's contract writes down.
+func (s *Source) readContractReferences(id string, node ManifestNode, t *tableFacts) {
+	read := func(c constraint, columns []string) {
+		if c.Type != "foreign_key" || len(columns) != 1 || len(c.ToColumns.V) != 1 {
+			return
+		}
+		target := s.namedTable(c.To.V)
+		mrn, ok := s.tableMRN(target)
+		column, known := s.column(id, columns[0])
+		other, otherKnown := s.column(target, c.ToColumns.V[0])
+		if ok && known && otherKnown {
+			t.point(column, mrn, other)
+		}
+	}
+	for _, c := range node.Constraints.V {
+		read(c, c.Columns)
+	}
+	for key, column := range node.Columns {
+		for _, c := range column.Constraints.V {
+			read(c, []string{columnName(key, column)})
+		}
+	}
+}
+
+// namedTable is the node a ref, a source call or a table's name in the warehouse means, or empty when none or several could be meant.
+func (s *Source) namedTable(name string) string {
+	ids := s.tableIDs()
+	if refCall.MatchString(name) {
+		return s.resolveRef(name, ids)
+	}
+	parts := strings.Split(strings.ToLower(strings.NewReplacer(`"`, "", "`", "", "[", "", "]", "").Replace(name)), ".")
+	found := ""
+	for _, id := range ids {
+		node, _ := s.lookupNode(id)
+		if parts[len(parts)-1] != strings.ToLower(relationTable(node)) || len(parts) > 1 && parts[len(parts)-2] != strings.ToLower(node.Schema) {
+			continue
+		}
+		if found != "" {
+			return ""
+		}
+		found = id
+	}
+	return found
+}
+
+// tableIDs are the ids of all models, seeds and sources.
+func (s *Source) tableIDs() []string {
+	if s.tables == nil {
+		s.tables = []string{}
+		for _, nodes := range []map[string]ManifestNode{s.manifest.Nodes, s.manifest.Sources} {
+			for _, id := range slices.Sorted(maps.Keys(nodes)) {
+				if slices.Contains([]string{"model", "seed", "source"}, nodes[id].ResourceType) {
+					s.tables = append(s.tables, id)
+				}
+			}
+		}
+	}
+	return s.tables
+}
+
+// How well a column written down as unique stands: a test of it that fails or is switched off still tells what was meant, and less than one that does not.
+const (
+	doubted = 1
+	stands  = 2
+)
+
+func (t *tableFacts) mean(column string, how int) {
+	column = strings.ToLower(column)
+	t.meant[column] = max(how, t.meant[column])
+}
+
+func (t *tableFacts) point(column, mrn, other string) {
+	t.pointing[join{strings.ToLower(column), mrn, strings.ToLower(other)}] = true
+}
+
+// readMeant adds what a test tells its author holds to be a key or to point to one, whoever's test it is and however it ends.
+func (s *Source) readMeant(test ManifestNode, at func(string) *tableFacts, how int) {
+	kind, args := test.TestMetadata.V.Name, test.TestMetadata.V.Kwargs
+	own := s.testedNode(test)
+	if own == "" {
+		model, _ := args["model"].(string)
+		own = s.namedTable(model)
+	}
+	mrn, ok := s.tableMRN(own)
+	if !ok {
+		return
+	}
+	text := func(key string) string { v, _ := args[key].(string); return v }
+	columns := []string{cmp.Or(test.ColumnName.V, text("column_name"))}
+	for _, key := range []string{"combination_of_columns", "column_names"} {
+		if names, ok := args[key].([]any); ok {
+			columns = nil
+			for _, n := range names {
+				name, _ := n.(string)
+				columns = append(columns, name)
+			}
+		}
+	}
+	if len(columns) != 1 {
+		return
+	}
+	column, ok := s.column(own, columns[0])
+	if !ok {
+		return
+	}
+
+	switch kind {
+	case "unique", "expect_column_values_to_be_unique", "unique_combination_of_columns", "primary_key", "unique_key":
+		if wholeTable(test, column) && (args["row_condition"] == nil || onlyFilled(text("row_condition"), column)) {
+			at(mrn).mean(column, how)
+		}
+	case "relationships", "relationships_where", "foreign_key":
+		to := cmp.Or(text("to"), text("pk_table_name"))
+		target := s.pointedTo(test, own, to)
+		if target == "" {
+			target = s.namedTable(to)
+		}
+		targetMRN, ok := s.tableMRN(target)
+		if other, known := s.column(target, cmp.Or(text("field"), text("pk_column_name"))); ok && known {
+			at(mrn).point(column, targetMRN, other)
+		}
+	}
+}
+
+// inDoubt reports whether a test failed, warned or is switched off.
+func (s *Source) inDoubt(test ManifestNode) bool {
+	if enabled, said := test.Config["enabled"].(bool); said && !enabled {
+		return true
+	}
+	return slices.Contains([]string{"fail", "error", "warn"}, strings.ToLower(s.testResults[test.UniqueID].Status))
 }
 
 // dbtPackages are those that hold dbt's own tests, among them the adapters'. One left out here costs the facts of the tests it replaces.
@@ -149,6 +297,12 @@ func (s *Source) replacedTests() map[string]bool {
 
 // readTest adds what one generic test says of its table. A test that fails, is switched off or looks at only some of the rows says nothing.
 func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replaced map[string]bool) {
+	how := stands
+	if s.inDoubt(test) {
+		how = doubted
+	}
+	s.readMeant(test, at, how)
+
 	kind, args := test.TestMetadata.V.Name, test.TestMetadata.V.Kwargs
 	own := s.testedNode(test)
 	mrn, ok := s.tableMRN(own)
@@ -163,26 +317,6 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replac
 	target := s.pointedTo(test, own, to)
 	targetMRN, _ := s.tableMRN(target)
 	other, otherKnown := s.column(target, field)
-
-	// Whoever's test it is and however it ends, it tells what its author holds to be a key or to point to one.
-	inAllRows := wholeTable(test, column) && args["row_condition"] == nil
-	switch kind {
-	case "unique", "expect_column_values_to_be_unique":
-		if known && inAllRows {
-			at(mrn).meant[column] = true
-		}
-	case "unique_combination_of_columns":
-		if names, _ := args["combination_of_columns"].([]any); len(names) == 1 && inAllRows {
-			name, _ := names[0].(string)
-			if c, ok := s.column(own, name); ok {
-				at(mrn).meant[c] = true
-			}
-		}
-	case "relationships":
-		if known && otherKnown {
-			at(mrn).pointing[join{column, targetMRN, other}] = true
-		}
-	}
 
 	switch namespace := test.TestMetadata.V.Namespace; {
 	case namespace == "" || namespace == "dbt":
@@ -293,13 +427,13 @@ func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[str
 	return out
 }
 
-// reversed reports whether a test may run from a key to the column that points to it, such as one that every customer has an order, which makes no customer point to an order. It does when only its own side is written down as a key, and it may when tests run both ways and the other side is not.
+// reversed reports whether a test may run from a key to the column that points to it, such as one that every customer has an order, which makes no customer point to an order. It does when its own side is written down as a key and the other is not or stands less well, and it may when tests run both ways and the other side is not.
 func (t *tableFacts) reversed(mrn string, r reference, target *tableFacts) bool {
-	column, other := r.Columns[0], r.ReferencedColumns[0]
+	column, other := strings.ToLower(r.Columns[0]), strings.ToLower(r.ReferencedColumns[0])
 	if target == nil {
-		return t.meant[column]
+		return t.meant[column] > 0
 	}
-	return !target.meant[other] && (t.meant[column] || target.pointing[join{other, mrn, column}])
+	return target.meant[other] < t.meant[column] || target.meant[other] == 0 && target.pointing[join{other, mrn, column}]
 }
 
 // earlier is the earlier of two days, or none when either is unknown.
@@ -367,9 +501,14 @@ func (s *Source) testDay(result RunResult) string {
 // wholeTable reports whether a test looks at every row that has a value in its column. One narrowed by where may hold for those rows alone.
 func wholeTable(test ManifestNode, column string) bool {
 	where, _ := test.Config["where"].(string)
-	words := strings.Fields(strings.ToLower(where))
 	// not_null over the filled rows alone can never fail.
-	return len(words) == 0 || test.TestMetadata.V.Name != "not_null" && column != "" && len(words) == 4 && strings.Trim(words[0], "\"`[]") == strings.ToLower(column) && slices.Equal(words[1:], []string{"is", "not", "null"})
+	return strings.TrimSpace(where) == "" || test.TestMetadata.V.Name != "not_null" && onlyFilled(where, column)
+}
+
+// onlyFilled reports whether a condition leaves out no row but those empty in the column.
+func onlyFilled(condition, column string) bool {
+	words := strings.Fields(strings.ToLower(condition))
+	return column != "" && len(words) == 4 && strings.Trim(words[0], "\"`[]") == strings.ToLower(column) && slices.Equal(words[1:], []string{"is", "not", "null"})
 }
 
 // shortValues is a list of values that names categories, or false when it is no list or too long to be one. As sql, its texts are expressions, of which only a plain literal is a value.

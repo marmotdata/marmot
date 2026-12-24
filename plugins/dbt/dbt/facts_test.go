@@ -237,3 +237,17 @@ func TestAMetricInAnUnknownFormLeavesOutOnlyItself(t *testing.T) {
 			"metric.shop.d":{"name":"d","label":"Orders abroad","type":"simple","filter":{"where_filters":[{"where_sql_template":"{{ Dimension('customer__region') }} = 'EU'"}]},"type_params":{"metric_aggregation_params":{"agg":"count","expr":"id"}},"depends_on":{"nodes":["model.shop.orders"]}}}}`), 0o600))
 	assert.Equal(t, "b = count(distinct customer_id)\nc\nd: Orders abroad", discover(t, dir, nil)["mrn://asset/table/postgresql/wh.marts.orders"]["dbt_metrics"], "a percentile and a filter on another table can't be said in a line, so they are not said by half")
 }
+
+// dbt writes the table a contract points to as the warehouse calls it.
+func TestAContractsForeignKeyMayNameTheTable(t *testing.T) {
+	for to, keeps := range map[string]bool{`"wh"."marts"."customers"`: false, "marts.customers": false, `"wh"."other"."customers"`: true} {
+		w := newWitness()
+		w.model("customers")
+		orders := w.model("orders")
+		w.nodes[orders].(object)["constraints"] = []any{object{"type": "foreign_key", "columns": []any{"customer_id"}, "to": to, "to_columns": []any{"id"}}}
+		w.test("relationships", "model.shop.customers", "id", object{"to": "orders", "field": "customer_id"}, nil)
+		got, err := w.run()
+		require.NoError(t, err)
+		assert.Equal(t, keeps, got["wh.marts.customers"]["foreign_keys"] != nil, to)
+	}
+}
