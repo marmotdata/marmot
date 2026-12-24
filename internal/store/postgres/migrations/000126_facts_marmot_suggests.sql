@@ -57,10 +57,16 @@ $$;
 -- Two servers that hear the same words at once note them once.
 CREATE UNIQUE INDEX IF NOT EXISTS knowledge_entries_words_idx ON knowledge_entries (words_key) WHERE state_rank = 4;
 
--- The asset of an entry nobody confirmed stays a stub, which search, lists and counts leave out, whoever writes to it.
+-- The asset of an entry nobody confirmed stays a stub, which search, lists and counts leave out, whoever writes to it. Once it is confirmed it is none again: an edit that read it before and is written after changes nothing.
 CREATE OR REPLACE FUNCTION knowledge_unconfirmed_stays_stub() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    IF NEW.is_stub THEN
+        IF EXISTS (SELECT 1 FROM knowledge_entries WHERE asset_id = NEW.id AND origin IS NOT NULL AND confirm_by IS NULL) THEN
+            RETURN OLD;
+        END IF;
+        RETURN NEW;
+    END IF;
     NEW.is_stub := EXISTS (SELECT 1 FROM knowledge_entries WHERE asset_id = NEW.id AND confirm_by IS NOT NULL);
     RETURN NEW;
 END;
@@ -68,7 +74,7 @@ $$;
 
 DROP TRIGGER IF EXISTS knowledge_unconfirmed_stays_stub ON assets;
 CREATE TRIGGER knowledge_unconfirmed_stays_stub BEFORE UPDATE ON assets
-    FOR EACH ROW WHEN (OLD.is_stub AND NOT NEW.is_stub)
+    FOR EACH ROW WHEN (OLD.is_stub <> NEW.is_stub)
     EXECUTE FUNCTION knowledge_unconfirmed_stays_stub();
 
 -- Removing an asset takes the links to it along, so the facts about it are told before they lose sight of it.
@@ -87,10 +93,24 @@ DROP TRIGGER IF EXISTS knowledge_target_removed ON assets;
 CREATE TRIGGER knowledge_target_removed BEFORE DELETE ON assets
     FOR EACH ROW EXECUTE FUNCTION knowledge_target_removed();
 
--- What a person said goes with their account: what was never confirmed as a whole, and of the rest their own words and the conversation.
+-- The history is kept as it was written, but for what goes with an account.
+CREATE OR REPLACE FUNCTION knowledge_status_events_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' AND current_setting('marmot.removing_account', true) = 'on' THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'knowledge_status_events is append-only';
+END;
+$$;
+
+-- What a person said goes with their account: what was never confirmed as a whole with its notes, and of the rest their own words and the conversation.
 CREATE OR REPLACE FUNCTION knowledge_words_go_with_account() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    PERFORM set_config('marmot.removing_account', 'on', true);
+    DELETE FROM knowledge_status_events WHERE asset_id IN (SELECT asset_id FROM knowledge_entries WHERE confirm_by IS NOT NULL AND origin->>'said_by' = OLD.id::text);
+    PERFORM set_config('marmot.removing_account', '', true);
     DELETE FROM assets WHERE id IN (SELECT asset_id FROM knowledge_entries WHERE confirm_by IS NOT NULL AND origin->>'said_by' = OLD.id::text);
     UPDATE knowledge_entries SET origin = origin - 'evidence' - 'conversation_id' - 'turn_id' WHERE origin->>'said_by' = OLD.id::text;
     RETURN OLD;
@@ -105,6 +125,12 @@ CREATE TRIGGER knowledge_words_go_with_account BEFORE DELETE ON users
 
 DROP TRIGGER IF EXISTS knowledge_words_go_with_account ON users;
 DROP FUNCTION IF EXISTS knowledge_words_go_with_account();
+CREATE OR REPLACE FUNCTION knowledge_status_events_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'knowledge_status_events is append-only';
+END;
+$$;
 
 DROP TRIGGER IF EXISTS knowledge_target_removed ON assets;
 DROP FUNCTION IF EXISTS knowledge_target_removed();

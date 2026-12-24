@@ -729,8 +729,9 @@ func (tc *ToolContext) getMyAssets(ctx context.Context, _ *mcpsdk.CallToolReques
 		fmt.Fprintf(&b, "; showing %d to %d", offset+1, offset+len(list))
 	}
 	b.WriteString(":")
+	held := tc.held(ctx, entryIDs(list))
 	for _, a := range list {
-		b.WriteString("\n" + tc.assetRow(a))
+		b.WriteString("\n" + tc.assetRow(a) + heldNote(held[a.ID]))
 	}
 	if link, err := discoverlink.Build(discoverlink.Input{Owners: owners}); err == nil {
 		if u := tc.pageURL(link.Path); u != "" {

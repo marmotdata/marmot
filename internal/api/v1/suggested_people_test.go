@@ -2,9 +2,11 @@ package v1
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +18,8 @@ import (
 	"github.com/marmotdata/marmot/internal/core/user"
 )
 
+var signIns atomic.Int64
+
 // join adds someone who signs in as themselves.
 func (s *factServer) join(name string, roles ...string) {
 	s.t.Helper()
@@ -26,7 +30,10 @@ func (s *factServer) join(name string, roles ...string) {
 	mux := http.NewServeMux()
 	s.server.RegisterRoutes(mux)
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/users/login", strings.NewReader(`{"username":"`+name+`","password":"`+password+`"}`)))
+	r := httptest.NewRequest("POST", "/api/v1/users/login", strings.NewReader(`{"username":"`+name+`","password":"`+password+`"}`))
+	// Sign-ins from one address are limited, for all servers of a process together
+	r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", signIns.Add(1)%250+1)
+	mux.ServeHTTP(w, r)
 	var in struct {
 		Token string `json:"access_token"`
 	}

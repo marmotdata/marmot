@@ -213,6 +213,10 @@ func (r *PostgresRepository) ListByPattern(ctx context.Context, pattern string, 
 	return assets, nil
 }
 
+// notHeld leaves out the assets of knowledge entries that have to be looked at again or have a check that fails, as knowledge.ListFilter.NotHeld does.
+const notHeld = `NOT EXISTS (SELECT 1 FROM knowledge_entries held WHERE held.asset_id = assets.id
+	AND (held.review_reason <> '' OR EXISTS (SELECT 1 FROM knowledge_checks failing WHERE failing.entry_id = held.asset_id AND failing.state = 'false')))`
+
 // confirmedOnly leaves out the assets of knowledge entries nobody has confirmed, which are stubs, where other stubs are wanted.
 const confirmedOnly = "NOT (is_stub AND EXISTS (SELECT 1 FROM knowledge_entries unconfirmed WHERE unconfirmed.asset_id = assets.id AND unconfirmed.confirm_by IS NOT NULL))"
 
@@ -980,6 +984,9 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 	stubs := "is_stub = FALSE"
 	if filter.IncludeStubs {
 		stubs = confirmedOnly
+	}
+	if filter.NotHeld {
+		stubs += " AND " + notHeld
 	}
 	if strings.Contains(query, "WHERE") {
 		query += " AND " + stubs

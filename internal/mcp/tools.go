@@ -357,7 +357,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		}
 	}
 
-	filter := asset.SearchFilter{Query: query, Types: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, IncludeStubs: true}
+	filter := asset.SearchFilter{Query: query, Types: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, IncludeStubs: true, NotHeld: true}
 	if countsOnly {
 		filter.Limit, filter.Offset = 1, 0
 	}
@@ -368,6 +368,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	var (
 		assets []*asset.Asset
 		total  int
+		held   int
 		facets asset.AvailableFilters
 		err    error
 	)
@@ -376,7 +377,8 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		var resp *search.Response
 		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, Viewer: tc.principal})
 		if err == nil {
-			assets, total = searchResultsToAssets(resp.Results), resp.Total
+			assets, held = tc.notHeld(ctx, searchResultsToAssets(resp.Results))
+			total = resp.Total
 		}
 	} else {
 		assets, total, facets, err = tc.assetService.Search(ctx, filter, true)
@@ -389,7 +391,6 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		return unavailable("search the catalog"), nil, nil
 	}
 
-	assets, held := tc.notHeld(ctx, assets)
 	read := len(assets) + held
 	capped := false
 	if len(args.MetadataFilters) > 0 {
@@ -410,7 +411,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 			kept = kept[:limit]
 		}
 		assets = kept
-		read, held = len(kept), 0
+		read = len(kept)
 	}
 	total = max(0, total-held)
 
@@ -423,6 +424,8 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	switch {
 	case total == 0:
 		fmt.Fprintf(&b, "No assets match %s.", desc)
+	case len(assets) == 0 && held > 0:
+		fmt.Fprintf(&b, "%d assets match %s, but those on this page are knowledge held back until someone looks at it.", total, desc)
 	case len(assets) == 0:
 		fmt.Fprintf(&b, "%d assets match %s, but none are left after offset %d.", total, desc, offset)
 	default:
@@ -466,18 +469,31 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 
 // notHeld leaves out the assets that are knowledge entries held back from models, and returns how many those were. When that cannot be told it leaves out every entry.
 func (tc *ToolContext) notHeld(ctx context.Context, assets []*asset.Asset) ([]*asset.Asset, int) {
-	var ids []string
-	for _, a := range assets {
-		if _, isEntry := knowledge.KindOfType(a.Type); isEntry {
-			ids = append(ids, a.ID)
-		}
-	}
-	held := tc.held(ctx, ids)
+	held := tc.held(ctx, entryIDs(assets))
 	if len(held) == 0 {
 		return assets, 0
 	}
 	kept := slices.DeleteFunc(slices.Clone(assets), func(a *asset.Asset) bool { return held[a.ID] != "" })
 	return kept, len(assets) - len(kept)
+}
+
+// entryIDs are the IDs of the assets that are knowledge entries.
+func entryIDs(assets []*asset.Asset) []string {
+	var ids []string
+	for _, a := range assets {
+		if isEntryType(a.Type) {
+			ids = append(ids, a.ID)
+		}
+	}
+	return ids
+}
+
+// heldNote is what follows an entry in a list of what someone owns, who is the one to look at it.
+func heldNote(why string) string {
+	if why == "" {
+		return ""
+	}
+	return " Held back, do not rely on it: " + oneLine(why)
 }
 
 // held says why each of the entries that is held back from models is. When that cannot be read, all of them are.
@@ -1055,8 +1071,9 @@ func (tc *ToolContext) findOwnedByEntity(ctx context.Context, args FindOwnership
 		if len(assets) > 0 {
 			fmt.Fprintf(&b, ", showing %d to %d", offset+1, offset+len(assets))
 		}
+		held := tc.held(ctx, entryIDs(assets))
 		for _, a := range assets {
-			b.WriteString("\n" + assetLine(a, tc.rootURL))
+			b.WriteString("\n" + assetLine(a, tc.rootURL) + heldNote(held[a.ID]))
 		}
 		more = more || total > offset+len(assets)
 	}

@@ -136,8 +136,10 @@ type SearchFilter struct {
 	Limit        int      `json:"limit" validate:"omitempty,gte=0"`
 	Offset       int      `json:"offset" validate:"omitempty,gte=0"`
 	IncludeStubs bool     `json:"include_stubs,omitempty"`
-	OwnerType    *string  `json:"owner_type,omitempty"`
-	OwnerID      *string  `json:"owner_id,omitempty"`
+	// NotHeld leaves out the knowledge entries held back from models.
+	NotHeld   bool    `json:"-"`
+	OwnerType *string `json:"owner_type,omitempty"`
+	OwnerID   *string `json:"owner_id,omitempty"`
 }
 
 type MetadataContext struct {

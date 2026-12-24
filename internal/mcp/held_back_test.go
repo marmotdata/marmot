@@ -64,11 +64,12 @@ func TestWhatIsHeldBackIsFoundByNoSearch(t *testing.T) {
 	assert.NotContains(t, found, "in pence")
 	assert.Contains(t, found, "in pounds")
 	assert.Len(t, out.Results, 2)
-	for _, args := range []DiscoverDataInput{{Query: "total"}, {Types: []string{"Fact"}}} {
-		text, _ := must2[any](t)(tc.discoverData(t.Context(), nil, args))
-		assert.NotContains(t, text, "in pence")
-		assert.Contains(t, text, "in pounds")
-	}
+	text, _ := must2[any](t)(tc.discoverData(t.Context(), nil, DiscoverDataInput{Query: "total"}))
+	assert.NotContains(t, text, "in pence")
+	assert.Contains(t, text, "in pounds")
+	_, _ = must2[any](t)(tc.discoverData(t.Context(), nil, DiscoverDataInput{Types: []string{"Fact"}}))
+	assets := tc.assetService.(*readAssets)
+	assert.True(t, assets.filters[len(assets.filters)-1].NotHeld)
 	_, _, err := tc.searchKnowledge(t.Context(), nil, SearchKnowledgeInput{Query: "total"})
 	require.NoError(t, err)
 	_, _, err = tc.searchKnowledge(t.Context(), nil, SearchKnowledgeInput{About: "mrn://asset/fact/marmot/orders"})

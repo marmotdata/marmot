@@ -3667,7 +3667,7 @@ definitions:
         description: Keep is true to keep the fact and false to turn it down.
         type: boolean
       note:
-        description: Note says why, for the person's own record and whoever decides.
+        description: Note says why it is turned down.
         type: string
     type: object
   KnowledgeAssetRef:

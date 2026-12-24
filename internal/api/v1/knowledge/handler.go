@@ -393,7 +393,7 @@ func (h *Handler) changeStatus(w http.ResponseWriter, r *http.Request) {
 type AnswerRequest struct {
 	// Keep is true to keep the fact and false to turn it down.
 	Keep bool `json:"keep"`
-	// Note says why, for the person's own record and whoever decides.
+	// Note says why it is turned down.
 	Note string `json:"note,omitempty"`
 } // @name KnowledgeAnswerRequest
 

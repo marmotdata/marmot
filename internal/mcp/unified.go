@@ -531,6 +531,13 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		fmt.Fprintf(&b, "Nothing in Marmot matches %s.", what)
 	case countsOnly:
 		fmt.Fprintf(&b, "%s%d results match %s.", atLeast, out.Total, what)
+	case len(out.Results) == 0:
+		fmt.Fprintf(&b, "No results on this page for %s", what)
+		if out.HasMore {
+			b.WriteString("; there are more on the next.")
+		} else {
+			b.WriteString(".")
+		}
 	case in.Query != "":
 		fmt.Fprintf(&b, "Results %d to %d for %s", offset+1, offset+len(out.Results), what)
 		if out.HasMore {

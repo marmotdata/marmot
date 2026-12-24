@@ -12,7 +12,6 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
-	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -98,29 +97,13 @@ func (g *governed) SearchCatalog(ctx context.Context, in agent.CatalogSearch) (*
 	if limit <= 0 || limit > 25 {
 		limit = 10
 	}
-	filter := asset.SearchFilter{Query: in.Query, Types: in.Types, Limit: limit}
+	filter := asset.SearchFilter{Query: in.Query, Types: in.Types, NotHeld: true, Limit: limit}
 	if !id.NarrowSearch(&filter) {
 		return &agent.CatalogPage{Assets: []agent.AssetSummary{}}, nil
 	}
 	assets, total, _, err := g.svc.catalog.Search(ctx, filter, false)
 	if err != nil {
 		return nil, fmt.Errorf("searching the catalog: %w", err)
-	}
-	if g.svc.know != nil {
-		var entries []string
-		for _, a := range assets {
-			if _, isEntry := knowledge.KindOfType(a.Type); isEntry {
-				entries = append(entries, a.ID)
-			}
-		}
-		if len(entries) > 0 {
-			held, err := g.svc.know.Held(ctx, entries)
-			if err != nil {
-				return nil, fmt.Errorf("reading what is held back: %w", err)
-			}
-			total -= len(held)
-			assets = slices.DeleteFunc(assets, func(a *asset.Asset) bool { return held[a.ID] != "" })
-		}
 	}
 	page := &agent.CatalogPage{Assets: make([]agent.AssetSummary, 0, len(assets)), Total: total}
 	owners, err := g.svc.store.assetOwners(ctx, assets...)

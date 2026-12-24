@@ -29767,7 +29767,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "note": {
-                    "description": "Note says why, for the person's own record and whoever decides.",
+                    "description": "Note says why it is turned down.",
                     "type": "string"
                 }
             }

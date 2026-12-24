@@ -93,7 +93,7 @@ type Service interface {
 	Get(ctx context.Context, assetID string) (*Entry, error)
 	// GetSuggested is Get for a person, and returns an unconfirmed entry too if they may see it: the one it came from always, and those who may edit knowledge once it was passed on to them. What it returns must not reach a model.
 	GetSuggested(ctx context.Context, assetID string, reader Actor) (*Entry, error)
-	// Answer is what the person a suggestion came from says to it. Kept, it is in force when they may edit knowledge, and otherwise passed on to those who may.
+	// Answer is what the person a suggestion came from says to it. Kept, it is in force when they may edit knowledge, and otherwise passed on to those who may. The note says why it is turned down.
 	Answer(ctx context.Context, assetID string, keep bool, note string, by Actor) (*Entry, error)
 	// Held returns why each of the assets that is an entry held back from models is, for a caller that found them in another way than List and About.
 	Held(ctx context.Context, assetIDs []string) (map[string]string, error)
@@ -432,17 +432,32 @@ func (s *service) Answer(ctx context.Context, assetID string, keep bool, note st
 	if e.ConfirmBy == nil || by.ID == "" || e.Origin.SaidBy != by.ID {
 		return nil, ErrNotFound
 	}
-	to := "retired"
+	in := TransitionInput{To: "retired", From: "in_review", Note: note}
 	if keep {
-		to = "active"
+		in.To, in.Note = "active", ""
 	}
-	return s.Transition(ctx, assetID, TransitionInput{To: to, From: "in_review", Note: note}, by)
+	return s.Transition(ctx, assetID, in, by)
 }
 
 func (s *service) Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error) {
 	k, err := s.kindOf(ctx, assetID, true)
 	if err != nil {
 		return nil, err
+	}
+	e, err := s.repo.Get(ctx, assetID)
+	if err != nil {
+		return nil, err
+	}
+	suggested := e.ConfirmBy != nil
+	if suggested {
+		// Before anything else is said, since any other answer tells that it is there
+		sees, err := s.repo.MaySee(ctx, assetID, by)
+		if err != nil {
+			return nil, err
+		}
+		if !sees {
+			return nil, ErrNotFound
+		}
 	}
 	to, ok := k.status(in.To)
 	if !ok {
@@ -456,25 +471,11 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 	if utf8.RuneCountInString(note) > maxNote {
 		return nil, invalid("the note must be at most %d characters", maxNote)
 	}
-	e, err := s.repo.Get(ctx, assetID)
-	if err != nil {
-		return nil, err
-	}
 	if in.From != "" && in.From != e.Status {
 		return nil, ErrStale
 	}
-	suggested := e.ConfirmBy != nil
 	if (suggested || e.Origin != nil && to.State == StateCurrent) && !by.isPerson(ctx) {
 		return nil, ErrNeedsPerson
-	}
-	if suggested {
-		sees, err := s.repo.MaySee(ctx, assetID, by)
-		if err != nil {
-			return nil, err
-		}
-		if !sees {
-			return nil, ErrNotFound
-		}
 	}
 	if suggested && (to.State == StatePending || to.Value == "superseded") {
 		return nil, invalid("a suggestion is either kept or turned down")

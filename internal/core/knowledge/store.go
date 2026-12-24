@@ -483,7 +483,10 @@ const (
 	notHeldSQL      = `(k.review_reason = '' AND NOT ` + checkFailingSQL + `)`
 	asConfirmedSQL  = `(a.name = k.origin->>'statement' AND COALESCE(a.user_description, a.description, '') = '' AND k.updated_at = cv.created_at
 		AND NOT EXISTS (SELECT 1 FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn AND (dp.content IS DISTINCT FROM a.name OR dp.title IS DISTINCT FROM a.name)))`
-	confirmedSQL = `(SELECT CASE WHEN cv.by_person AND (k.origin IS NULL OR ` + asConfirmedSQL + `) THEN json_build_object('by', cv.changed_by, 'at', cv.created_at) END FROM knowledge_status_events cv
+	// An entry someone wrote has no statement to compare with, so any change since ends it.
+	unchangedSQL = `(k.updated_at = cv.created_at AND a.updated_at <= cv.created_at
+		AND NOT EXISTS (SELECT 1 FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn AND dp.updated_at > cv.created_at))`
+	confirmedSQL = `(SELECT CASE WHEN cv.by_person AND CASE WHEN k.origin IS NULL THEN ` + unchangedSQL + ` ELSE ` + asConfirmedSQL + ` END THEN json_build_object('by', cv.changed_by, 'at', cv.created_at) END FROM knowledge_status_events cv
 		WHERE cv.asset_id = k.asset_id AND cv.from_status <> cv.to_status AND knowledge_state_rank(cv.to_status) = 0 AND k.state_rank = 0 ORDER BY cv.id DESC LIMIT 1)`
 )
 
@@ -612,6 +615,10 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 	}
 	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if ev := rec.event; ev != nil {
+			// The asset first, as an edit of it locks them, so that the two wait for each other
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR UPDATE`, assetID); err != nil {
+				return fmt.Errorf("locking the entry's asset: %w", err)
+			}
 			// Two people may decide at once, and the second has not seen what the first made of it
 			var now string
 			if err := tx.QueryRow(ctx, `SELECT status FROM knowledge_entries WHERE asset_id = $1 FOR UPDATE`, assetID).Scan(&now); err != nil && !errors.Is(err, pgx.ErrNoRows) {
