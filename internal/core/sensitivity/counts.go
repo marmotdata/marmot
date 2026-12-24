@@ -56,7 +56,7 @@ func strictTokens(statement string) (toks []token, written []string, ok bool) {
 	return tokensOf(statement, false)
 }
 
-// tokensOf is strictTokens, which with names set reads quoted names of any letters as well. Only onlyCounts sets it.
+// tokensOf is strictTokens, which with names set reads quoted names of any letters as well. onlyCounts sets it, which lets such a name be counted and no more, and so does PickedBy, which only holds back for the names it finds.
 func tokensOf(statement string, names bool) (toks []token, written []string, ok bool) {
 	for {
 		statement = strings.TrimLeft(statement, " \t\r\n")

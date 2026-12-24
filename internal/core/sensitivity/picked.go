@@ -11,7 +11,12 @@ import (
 // PickedBy is what a query picks its rows by that is sensitive, such as parcels.receiver, or empty. In a table marked sensitive as a whole that is any column but its dates, and the table is what it gives: how many joined this month is about nobody, unless the date is itself marked. assets are the tables the query read. When it cannot read the statement, anything sensitive in one of them is enough, named or not.
 func PickedBy(statement string, assets []Asset) string {
 	plain, whole := withoutComments(divided(statement, assets))
-	toks, written, ok := strictTokens(plain)
+	toks, written, ok := tokensOf(plain, true)
+	for i, t := range toks {
+		if t.kind == anyLettersToken {
+			toks[i] = token{quotedToken, strings.ToLower(t.text)}
+		}
+	}
 	// What is marked on a table that such a function reads is not among assets
 	if by := readsByText(statement); by != "" {
 		return by
