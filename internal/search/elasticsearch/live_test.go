@@ -154,6 +154,9 @@ func TestAnIndexOfAnEarlierReleaseKeepsAnswering(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.NoError(t, c.CreateIndex(t.Context()))
+	current, err := c.Current(t.Context())
+	require.NoError(t, err)
+	assert.False(t, current, "it has the fields and not yet what goes in them")
 	require.NoError(t, c.Index(t.Context(), table("fct_windmills_repairs", "", "", "id")))
 	c.refresh(t)
 
@@ -162,4 +165,20 @@ func TestAnIndexOfAnEarlierReleaseKeepsAnswering(t *testing.T) {
 	require.NoError(t, c.BulkIndex(t.Context(), docs))
 	c.refresh(t)
 	assert.Equal(t, []string{"windmills"}, found(t, c, search.Filter{Query: "blades"}))
+
+	require.NoError(t, c.MarkCurrent(t.Context()))
+	current, err = c.Current(t.Context())
+	require.NoError(t, err)
+	assert.True(t, current)
+	require.NoError(t, c.CreateIndex(t.Context()))
+	current, err = c.Current(t.Context())
+	require.NoError(t, err)
+	assert.True(t, current, "a start leaves the mark")
+
+	var held []search.EntityRef
+	for page, err := c.Entities(t.Context(), nil, 2); len(page) > 0; page, err = c.Entities(t.Context(), &page[len(page)-1], 2) {
+		require.NoError(t, err)
+		held = append(held, page...)
+	}
+	assert.Equal(t, []search.EntityRef{{Type: "asset", ID: "fct_windmills_repairs"}, {Type: "asset", ID: "mills"}, {Type: "asset", ID: "windmills"}}, held)
 }

@@ -20,6 +20,19 @@ func docID(entityType, entityID string) string {
 	return entityType + ":" + entityID
 }
 
+// isRefusal reports whether a status says that the document itself is at fault, so that sending it again is of no use.
+func isRefusal(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge
+}
+
+// failure marks a failed write as one that a reindex can make good, unless the index refused the document. Without an answer the status is 0.
+func failure(status int, err error) error {
+	if isRefusal(status) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", search.ErrIndexUnavailable, err)
+}
+
 // Index indexes a single document.
 func (c *Client) Index(ctx context.Context, doc search.SearchDocument) error {
 	body, err := json.Marshal(documentToMap(doc))
@@ -27,13 +40,17 @@ func (c *Client) Index(ctx context.Context, doc search.SearchDocument) error {
 		return fmt.Errorf("marshaling document %s:%s: %w", doc.Type, doc.EntityID, err)
 	}
 
-	_, err = c.es.Index(ctx, opensearchapi.IndexReq{
+	resp, err := c.es.Index(ctx, opensearchapi.IndexReq{
 		Index:      c.index,
 		DocumentID: docID(doc.Type, doc.EntityID),
 		Body:       bytes.NewReader(body),
 	})
 	if err != nil {
-		return fmt.Errorf("indexing document %s:%s: %w", doc.Type, doc.EntityID, err)
+		status := 0
+		if resp != nil && resp.Inspect().Response != nil {
+			status = resp.Inspect().Response.StatusCode
+		}
+		return fmt.Errorf("indexing document %s:%s: %w", doc.Type, doc.EntityID, failure(status, err))
 	}
 
 	return nil
@@ -69,19 +86,23 @@ func (c *Client) BulkIndex(ctx context.Context, docs []search.SearchDocument) er
 		Body:  &buf,
 	})
 	if err != nil {
-		return fmt.Errorf("bulk indexing: %w", err)
+		return fmt.Errorf("bulk indexing: %w", failure(0, err))
 	}
 
 	if res.Errors {
 		var failed []string
+		worst := http.StatusBadRequest
 		for _, item := range res.Items {
 			for _, op := range item {
 				if op.Error != nil {
 					failed = append(failed, fmt.Sprintf("%s: %s", op.ID, op.Error.Reason))
+					if !isRefusal(op.Status) {
+						worst = op.Status
+					}
 				}
 			}
 		}
-		return fmt.Errorf("bulk indexing completed with errors: %s", strings.Join(failed, "; "))
+		return failure(worst, fmt.Errorf("bulk indexing completed with errors: %s", strings.Join(failed, "; ")))
 	}
 
 	return nil
@@ -97,7 +118,7 @@ func (c *Client) Delete(ctx context.Context, entityType, entityID string) error 
 		if resp != nil && resp.Inspect().Response != nil && resp.Inspect().Response.StatusCode == http.StatusNotFound {
 			return nil
 		}
-		return fmt.Errorf("deleting document %s:%s: %w", entityType, entityID, err)
+		return fmt.Errorf("deleting document %s:%s: %w", entityType, entityID, failure(0, err))
 	}
 
 	return nil
@@ -185,6 +206,67 @@ func (c *Client) CreateIndex(ctx context.Context) error {
 		return fmt.Errorf("creating index: %w", err)
 	}
 
+	return nil
+}
+
+// Entities lists what the index holds in order, after the given entry or from the start.
+func (c *Client) Entities(ctx context.Context, after *search.EntityRef, limit int) ([]search.EntityRef, error) {
+	query := map[string]any{
+		"size":    limit,
+		"_source": []string{"type", "entity_id"},
+		"sort":    []any{map[string]any{"type": "asc"}, map[string]any{"entity_id": "asc"}},
+	}
+	if after != nil {
+		query["search_after"] = []string{after.Type, after.ID}
+	}
+	body, err := json.Marshal(query)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling the list query: %w", err)
+	}
+	res, err := c.es.Search(ctx, &opensearchapi.SearchReq{Indices: []string{c.index}, Body: bytes.NewReader(body)})
+	if err != nil {
+		return nil, fmt.Errorf("listing the search index: %w", err)
+	}
+	refs := make([]search.EntityRef, 0, len(res.Hits.Hits))
+	for _, hit := range res.Hits.Hits {
+		found := hitToResult(hit)
+		refs = append(refs, search.EntityRef{Type: string(found.Type), ID: found.ID})
+	}
+	return refs, nil
+}
+
+// indexVersion is the version of what documentToMap writes, kept with the mapping of an index that a full reindex has filled. Raise it when a search needs a field that older documents lack, and every index is filled again once.
+const indexVersion = 1
+
+// Current reports whether a full reindex has filled the index with this version of the documents.
+func (c *Client) Current(ctx context.Context) (bool, error) {
+	res, err := c.es.Indices.Mapping.Get(ctx, &opensearchapi.MappingGetReq{Indices: []string{c.index}})
+	if err != nil {
+		return false, fmt.Errorf("reading the version of the search index: %w", err)
+	}
+	for _, index := range res.GetIndices() {
+		var mapping struct {
+			Meta struct {
+				Version int `json:"marmot_version"`
+			} `json:"_meta"`
+		}
+		if err := json.Unmarshal(index.Mappings, &mapping); err != nil {
+			return false, fmt.Errorf("reading the version of the search index: %w", err)
+		}
+		// A later release's index holds all that this one needs, as when a release is rolled back
+		if mapping.Meta.Version < indexVersion {
+			return false, nil
+		}
+	}
+	return len(res.GetIndices()) > 0, nil
+}
+
+// MarkCurrent notes that a full reindex has filled the index.
+func (c *Client) MarkCurrent(ctx context.Context) error {
+	body := fmt.Sprintf(`{"_meta":{"marmot_version":%d}}`, indexVersion)
+	if _, err := c.es.Indices.Mapping.Put(ctx, opensearchapi.MappingPutReq{Indices: []string{c.index}, Body: strings.NewReader(body)}); err != nil {
+		return fmt.Errorf("writing the version of the search index: %w", err)
+	}
 	return nil
 }
 

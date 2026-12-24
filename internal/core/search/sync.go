@@ -2,6 +2,8 @@ package search
 
 import (
 	"context"
+	"errors"
+	"hash/fnv"
 	"sync"
 	"time"
 
@@ -20,8 +22,9 @@ type SearchObserver interface {
 type IndexSyncService struct {
 	indexer SearchIndexer
 	repo    IndexRepository
-	// turns bounds how many entities are read and sent at once, since a pipeline can save thousands
-	turns chan struct{}
+	// turns bounds how many entities are read and sent at once, since a pipeline can save thousands. An entity always has the same turn, so that its changes go one after another.
+	turns    [syncsAtOnce]sync.Mutex
+	stopWait time.Duration
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -33,6 +36,12 @@ type IndexRepository interface {
 	GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error)
 	ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error)
 	CountSearchDocuments(ctx context.Context) (int, error)
+	// WithoutDocument returns those of the entries that have no row in search_index.
+	WithoutDocument(ctx context.Context, refs []EntityRef) ([]EntityRef, error)
+	// MarkMissed remembers that the external index missed a change. Missed returns the mark of the last one, empty when there is none, and ClearMissed forgets it unless another came since.
+	MarkMissed(ctx context.Context) error
+	Missed(ctx context.Context) (string, error)
+	ClearMissed(ctx context.Context, mark string) error
 }
 
 const syncsAtOnce = 8
@@ -42,7 +51,8 @@ func NewIndexSyncService(indexer SearchIndexer, repo IndexRepository) *IndexSync
 	return &IndexSyncService{
 		indexer: indexer,
 		repo:    repo,
-		turns:   make(chan struct{}, syncsAtOnce),
+
+		stopWait: 5 * time.Second,
 	}
 }
 
@@ -51,12 +61,33 @@ func (s *IndexSyncService) Start(ctx context.Context) {
 	s.ctx, s.cancel = context.WithCancel(ctx) //nolint:gosec // G118: cancel is called in Stop()
 }
 
-// Stop stops processing sync events and waits for in-flight operations.
+// Stop stops processing sync events and waits for in-flight operations, but
+// not for long: what an index that does not answer holds up is left to a
+// reindex.
 func (s *IndexSyncService) Stop() {
 	if s.cancel != nil {
 		s.cancel()
 	}
-	s.wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(s.stopWait):
+		s.missed()
+	}
+}
+
+// missed remembers in Postgres that the index lacks a change, so that any
+// server can mend it, also after a restart.
+func (s *IndexSyncService) missed() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.repo.MarkMissed(ctx); err != nil {
+		log.Error().Err(err).Msg("Failed to remember that the search index missed a change - it needs a reindex")
+	}
 }
 
 // OnEntityChanged implements SearchObserver. It reads the entity from
@@ -65,10 +96,11 @@ func (s *IndexSyncService) OnEntityChanged(ctx context.Context, entityType, enti
 	s.syncEntity(ctx, entityType, entityID)
 }
 
-// OnEntityDeleted implements SearchObserver. It removes the entity from
-// the external index.
-func (s *IndexSyncService) OnEntityDeleted(_ context.Context, entityType, entityID string) {
-	s.inBackground(func(ctx context.Context) { s.remove(ctx, entityType, entityID) })
+// OnEntityDeleted implements SearchObserver. It looks at search_index again
+// rather than trust the order of events, so that a deletion and a save that
+// cross leave the index as Postgres is.
+func (s *IndexSyncService) OnEntityDeleted(ctx context.Context, entityType, entityID string) {
+	s.syncEntity(ctx, entityType, entityID)
 }
 
 func (s *IndexSyncService) remove(ctx context.Context, entityType, entityID string) {
@@ -77,6 +109,9 @@ func (s *IndexSyncService) remove(ctx context.Context, entityType, entityID stri
 			Str("type", entityType).
 			Str("id", entityID).
 			Msg("Failed to delete entity from search index")
+		if errors.Is(err, ErrIndexUnavailable) {
+			s.missed()
+		}
 	}
 }
 
@@ -93,12 +128,16 @@ func (s *IndexSyncService) DeleteAsset(ctx context.Context, assetID string) {
 // inBackground runs one piece of work when it is its turn, apart from the
 // request that asked for it: neither a cancelled request nor an index that
 // does not answer holds up the other.
-func (s *IndexSyncService) inBackground(work func(ctx context.Context)) {
+func (s *IndexSyncService) inBackground(entityType, entityID string, work func(ctx context.Context)) {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(entityType + ":" + entityID))
+	turn := &s.turns[h.Sum32()%syncsAtOnce]
+
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.turns <- struct{}{}
-		defer func() { <-s.turns }()
+		turn.Lock()
+		defer turn.Unlock()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -108,13 +147,14 @@ func (s *IndexSyncService) inBackground(work func(ctx context.Context)) {
 
 // syncEntity reads the entity from search_index and pushes it to ES.
 func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID string) {
-	s.inBackground(func(ctx context.Context) {
+	s.inBackground(entityType, entityID, func(ctx context.Context) {
 		doc, err := s.repo.GetSearchDocument(ctx, entityType, entityID)
 		if err != nil {
 			log.Warn().Err(err).
 				Str("type", entityType).
 				Str("id", entityID).
 				Msg("Failed to read entity from search_index for sync")
+			s.missed()
 			return
 		}
 		if doc == nil {
@@ -128,6 +168,9 @@ func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID st
 				Str("type", entityType).
 				Str("id", entityID).
 				Msg("Failed to index entity to search index")
+			if errors.Is(err, ErrIndexUnavailable) {
+				s.missed()
+			}
 		}
 	})
 }

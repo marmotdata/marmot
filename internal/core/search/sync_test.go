@@ -2,7 +2,10 @@ package search
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -42,11 +45,30 @@ func (t *trackingIndexer) Search(ctx context.Context, filter Filter) ([]*Result,
 	return nil, 0, nil, nil
 }
 
+func (t *trackingIndexer) Entities(context.Context, *EntityRef, int) ([]EntityRef, error) {
+	return nil, nil
+}
+func (t *trackingIndexer) Current(context.Context) (bool, error) { return true, nil }
+func (t *trackingIndexer) MarkCurrent(context.Context) error     { return nil }
 func (t *trackingIndexer) Healthy(ctx context.Context) bool    { return true }
 func (t *trackingIndexer) CreateIndex(ctx context.Context) error { return nil }
 func (t *trackingIndexer) Close() error                         { return nil }
 
+// missedMarks stands in for the mark that Postgres keeps.
+type missedMarks struct{ made atomic.Int32 }
+
+func (m *missedMarks) WithoutDocument(context.Context, []EntityRef) ([]EntityRef, error) {
+	return nil, nil
+}
+func (m *missedMarks) MarkMissed(context.Context) error {
+	m.made.Add(1)
+	return nil
+}
+func (m *missedMarks) Missed(context.Context) (string, error)    { return "", nil }
+func (m *missedMarks) ClearMissed(context.Context, string) error { return nil }
+
 type mockIndexRepo struct {
+	missedMarks
 	docs map[string]*SearchDocument // "type:id" -> doc
 }
 
@@ -212,22 +234,101 @@ func (b *blockedIndexer) Delete(ctx context.Context, entityType, entityID string
 }
 
 func TestAnIndexThatDoesNotAnswerHoldsUpNoSave(t *testing.T) {
-	const deletions = 3 * syncsAtOnce
-	indexer := &blockedIndexer{waiting: make(chan struct{}, deletions), letGo: make(chan struct{})}
+	const deletions = 5 * syncsAtOnce
+	indexer := &blockedIndexer{waiting: make(chan struct{}, 2*deletions), letGo: make(chan struct{})}
 	svc := NewIndexSyncService(indexer, &mockIndexRepo{})
-	for range deletions {
-		svc.OnEntityDeleted(context.Background(), "asset", "a") // would never return if it waited
+	for i := range deletions {
+		// These would never return if they waited
+		svc.OnEntityDeleted(context.Background(), "asset", "same")
+		svc.OnEntityDeleted(context.Background(), "asset", fmt.Sprint(i))
 	}
-	for range syncsAtOnce {
-		<-indexer.waiting
-	}
+	<-indexer.waiting
 	time.Sleep(50 * time.Millisecond)
-	if more := len(indexer.waiting); more != 0 {
-		t.Errorf("%d more than %d at once", more, syncsAtOnce)
+	if more := len(indexer.waiting) + 1; more > syncsAtOnce {
+		t.Errorf("%d at once, more than %d", more, syncsAtOnce)
 	}
 	close(indexer.letGo)
 	svc.Stop()
-	if len(indexer.deleted) != deletions {
-		t.Errorf("expected %d deletions in the end, got %d", deletions, len(indexer.deleted))
+	if len(indexer.deleted) != 2*deletions {
+		t.Errorf("expected %d deletions in the end, got %d", 2*deletions, len(indexer.deleted))
+	}
+}
+
+// lateIndexer lets a deletion overtake a save that has read its entity and not yet sent it.
+type lateIndexer struct {
+	trackingIndexer
+	sending chan struct{}
+	goOn    chan struct{}
+}
+
+func (l *lateIndexer) Index(ctx context.Context, doc SearchDocument) error {
+	l.sending <- struct{}{}
+	<-l.goOn
+	return l.trackingIndexer.Index(ctx, doc)
+}
+
+func (l *lateIndexer) Delete(ctx context.Context, kind, id string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.indexed = nil
+	return nil
+}
+
+func TestADeletionRightAfterASaveWins(t *testing.T) {
+	indexer := &lateIndexer{sending: make(chan struct{}), goOn: make(chan struct{})}
+	repo := &mockIndexRepo{docs: map[string]*SearchDocument{"asset:a": {Type: "asset", EntityID: "a"}}}
+	svc := NewIndexSyncService(indexer, repo)
+	svc.OnEntityChanged(context.Background(), "asset", "a")
+	<-indexer.sending
+	delete(repo.docs, "asset:a")
+	svc.OnEntityDeleted(context.Background(), "asset", "a")
+	time.Sleep(20 * time.Millisecond)
+	close(indexer.goOn)
+	svc.Stop()
+	if len(indexer.indexed) != 0 {
+		t.Error("the late save put the deleted asset back")
+	}
+}
+
+// failingIndexer fails every write in one way.
+type failingIndexer struct {
+	trackingIndexer
+	err error
+}
+
+func (f *failingIndexer) Index(context.Context, SearchDocument) error  { return f.err }
+func (f *failingIndexer) Delete(context.Context, string, string) error { return f.err }
+
+func TestOnlyAChangeTheIndexMissedIsRemembered(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want int32
+	}{
+		"no answer":              {fmt.Errorf("indexing: %w", ErrIndexUnavailable), 2},
+		"a document it refuses":  {errors.New("mapping conflict"), 0},
+		"a write that went well": {nil, 0},
+	} {
+		repo := &mockIndexRepo{docs: map[string]*SearchDocument{"asset:a": {Type: "asset", EntityID: "a"}}}
+		svc := NewIndexSyncService(&failingIndexer{err: tc.err}, repo)
+		svc.OnEntityChanged(context.Background(), "asset", "a")
+		svc.OnEntityDeleted(context.Background(), "asset", "b")
+		svc.Stop()
+		if got := repo.made.Load(); got != tc.want {
+			t.Errorf("%s: %d marks, want %d", name, got, tc.want)
+		}
+	}
+}
+
+func TestStoppingLeavesWhatHangsToAReindex(t *testing.T) {
+	indexer := &blockedIndexer{waiting: make(chan struct{}, 1), letGo: make(chan struct{})}
+	defer close(indexer.letGo)
+	repo := &mockIndexRepo{}
+	svc := NewIndexSyncService(indexer, repo)
+	svc.stopWait = 10 * time.Millisecond
+	svc.OnEntityDeleted(context.Background(), "asset", "a")
+	<-indexer.waiting
+	svc.Stop()
+	if repo.made.Load() != 1 {
+		t.Error("the deletion that still hangs was not remembered")
 	}
 }

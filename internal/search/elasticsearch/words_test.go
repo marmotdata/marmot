@@ -2,6 +2,7 @@ package elasticsearch
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -71,4 +72,35 @@ func TestAnIndexThatIsThereTakesOnTheNewFields(t *testing.T) {
 		assert.Contains(t, put.Properties, field)
 		assert.Contains(t, buildTypeMappings()["properties"], field, "a new index has them from the start")
 	}
+}
+
+// A refused document is refused again by a reindex, so only the other failures ask for one.
+func TestAFailedWriteSaysWhetherAReindexCanMendIt(t *testing.T) {
+	status, body := 0, ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	client, err := NewClient(&config.ElasticsearchConfig{Addresses: []string{server.URL}})
+	require.NoError(t, err)
+	doc := search.SearchDocument{Type: "asset", EntityID: "1", Name: "orders"}
+	const refused = `{"error":{"type":"mapper_parsing_exception","reason":"no"},"status":400}`
+
+	for code, missed := range map[int]bool{400: false, 403: true, 429: true, 500: true} {
+		status, body = code, refused
+		err := client.Index(t.Context(), doc)
+		require.Error(t, err)
+		assert.Equal(t, missed, errors.Is(err, search.ErrIndexUnavailable), "status %d: %v", code, err)
+	}
+	for code, missed := range map[string]bool{"400": false, "429": true} {
+		status, body = 200, `{"errors":true,"items":[{"index":{"_id":"asset:1","status":`+code+`,"error":{"type":"x","reason":"no"}}}]}`
+		err := client.BulkIndex(t.Context(), []search.SearchDocument{doc})
+		require.Error(t, err)
+		assert.Equal(t, missed, errors.Is(err, search.ErrIndexUnavailable), "item status %s: %v", code, err)
+	}
+	server.Close()
+	require.ErrorIs(t, client.Index(t.Context(), doc), search.ErrIndexUnavailable)
+	require.ErrorIs(t, client.Delete(t.Context(), "asset", "1"), search.ErrIndexUnavailable)
+	require.ErrorIs(t, client.BulkIndex(t.Context(), []search.SearchDocument{doc}), search.ErrIndexUnavailable)
 }

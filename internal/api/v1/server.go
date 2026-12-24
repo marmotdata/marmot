@@ -17,6 +17,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/assets"
 	"github.com/marmotdata/marmot/internal/api/v1/health"
 	workloadidentityAPI "github.com/marmotdata/marmot/internal/api/v1/workloadidentity"
+	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops/converse"
@@ -164,6 +165,8 @@ type Server struct {
 	// Elasticsearch
 	esIndexer   *elasticsearch.Client
 	syncService *searchService.IndexSyncService
+	// searchRepair reindexes by itself when Elasticsearch missed changes or is filled by an earlier release
+	searchRepair *background.SingletonTask
 
 	// Operator Run CRD syncer
 	operatorSyncer *operatorSync.Syncer
@@ -656,6 +659,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	var esClient *elasticsearch.Client
 	var syncSvc *searchService.IndexSyncService
 	var reindexer *searchService.Reindexer
+	var searchRepair *background.SingletonTask
 
 	if esConfig := config.Search.Elasticsearch; esConfig != nil && esConfig.Enabled {
 		if len(esConfig.Addresses) > 0 {
@@ -666,6 +670,10 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				log.Error().Err(err).Msg("Failed to init Elasticsearch - using PostgreSQL only")
 			case !esClient.Healthy(context.Background()):
 				log.Error().Msg("Elasticsearch unreachable at startup - using PostgreSQL only")
+				// Until the next start nothing is sent to it, so it will need a reindex.
+				if err := searchRepo.MarkMissed(context.Background()); err != nil {
+					log.Error().Err(err).Msg("Failed to remember that the search index misses changes")
+				}
 				esClient.Close()
 				esClient = nil
 			default:
@@ -699,6 +707,12 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 						}
 					}()
 				}
+
+				searchRepair = background.NewSingletonTask(background.SingletonConfig{
+					Name: "search-index-repair", DB: db, Interval: searchService.RepairInterval,
+					TaskFn: searchService.NewRepairer(esClient, searchRepo, reindexer).Run,
+				})
+				searchRepair.Start(context.Background())
 
 				log.Info().Strs("addresses", esConfig.Addresses).Msg("Elasticsearch search enabled")
 			}
@@ -766,6 +780,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		webhookDispatcher:          webhookDispatcher,
 		esIndexer:                  esClient,
 		syncService:                syncSvc,
+		searchRepair:               searchRepair,
 		pluginVersions:             pluginVersions,
 		stopPluginVersions:         stopPluginVersions,
 		communityPlugins:           communityPlugins,
@@ -1008,6 +1023,9 @@ func (s *Server) Stop() {
 	}
 	if s.operatorSyncer != nil {
 		s.operatorSyncer.Stop()
+	}
+	if s.searchRepair != nil {
+		s.searchRepair.Stop()
 	}
 	if s.syncService != nil {
 		s.syncService.Stop()

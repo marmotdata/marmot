@@ -27,6 +27,11 @@ func (m *mockIndexer) Delete(ctx context.Context, entityType, entityID string) e
 func (m *mockIndexer) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error) {
 	return m.searchFunc(ctx, filter)
 }
+func (m *mockIndexer) Entities(context.Context, *EntityRef, int) ([]EntityRef, error) {
+	return nil, nil
+}
+func (m *mockIndexer) Current(context.Context) (bool, error) { return true, nil }
+func (m *mockIndexer) MarkCurrent(context.Context) error     { return nil }
 func (m *mockIndexer) Healthy(ctx context.Context) bool    { return true }
 func (m *mockIndexer) CreateIndex(ctx context.Context) error { return nil }
 func (m *mockIndexer) Close() error                         { return nil }

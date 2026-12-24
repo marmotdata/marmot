@@ -87,7 +87,7 @@ func (r *Reindexer) RunOnce(ctx context.Context) error {
 		afterType     string
 		afterID       string
 		indexed       int
-		errors        int
+		failures      int
 		lastBroadcast time.Time
 	)
 
@@ -96,7 +96,7 @@ func (r *Reindexer) RunOnce(ctx context.Context) error {
 	for {
 		if ctx.Err() != nil {
 			log.Warn().Err(ctx.Err()).Int("indexed", indexed).Msg("Reindex cancelled")
-			r.broadcaster.BroadcastFailed(ctx.Err(), indexed, errors, total)
+			r.broadcaster.BroadcastFailed(ctx.Err(), indexed, failures, total)
 			return ctx.Err()
 		}
 
@@ -105,27 +105,31 @@ func (r *Reindexer) RunOnce(ctx context.Context) error {
 			log.Error().Err(err).
 				Str("after_type", afterType).
 				Str("after_id", afterID).
-				Msg("Failed to scan search documents, continuing")
-			errors++
-			break
+				Msg("Failed to scan search documents")
+			r.broadcaster.BroadcastFailed(err, indexed, failures, total)
+			return err
 		}
 
 		if len(docs) == 0 {
 			break
 		}
 
-		if err := r.indexer.BulkIndex(ctx, docs); err != nil {
+		if err := r.indexer.BulkIndex(ctx, docs); errors.Is(err, ErrIndexUnavailable) {
+			log.Error().Err(err).Int("indexed", indexed).Msg("Search index does not take documents, reindex stopped")
+			r.broadcaster.BroadcastFailed(err, indexed, failures, total)
+			return err
+		} else if err != nil {
 			log.Warn().Err(err).
 				Int("batch_size", len(docs)).
 				Msg("Failed to bulk index batch, continuing")
-			errors++
+			failures++
 		} else {
 			indexed += len(docs)
 		}
 
 		// Throttle progress broadcasts to avoid flooding the websocket
 		if time.Since(lastBroadcast) >= broadcastInterval {
-			r.broadcaster.BroadcastProgress(indexed, errors, total)
+			r.broadcaster.BroadcastProgress(indexed, failures, total)
 			lastBroadcast = time.Now()
 		}
 
@@ -138,13 +142,47 @@ func (r *Reindexer) RunOnce(ctx context.Context) error {
 		}
 	}
 
+	removed, err := r.removeLeftovers(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to remove deleted entries from the search index")
+		r.broadcaster.BroadcastFailed(err, indexed, failures, total)
+		return err
+	}
+	if err := r.indexer.MarkCurrent(ctx); err != nil {
+		log.Warn().Err(err).Msg("Failed to mark the search index as up to date")
+	}
+
 	log.Info().
 		Int("indexed", indexed).
-		Int("errors", errors).
+		Int("removed", removed).
+		Int("errors", failures).
 		Int("total", total).
 		Msg("Full search reindex complete")
 
-	r.broadcaster.BroadcastCompleted(indexed, errors, total)
+	r.broadcaster.BroadcastCompleted(indexed, failures, total)
 
 	return nil
+}
+
+// removeLeftovers takes out of the index what Marmot no longer has, which it may hold when a deletion never reached it.
+func (r *Reindexer) removeLeftovers(ctx context.Context) (int, error) {
+	removed := 0
+	var after *EntityRef
+	for {
+		held, err := r.indexer.Entities(ctx, after, r.batchSize)
+		if err != nil || len(held) == 0 {
+			return removed, err
+		}
+		gone, err := r.repo.WithoutDocument(ctx, held)
+		if err != nil {
+			return removed, err
+		}
+		for _, ref := range gone {
+			if err := r.indexer.Delete(ctx, ref.Type, ref.ID); err != nil {
+				return removed, err
+			}
+			removed++
+		}
+		after = &held[len(held)-1]
+	}
 }

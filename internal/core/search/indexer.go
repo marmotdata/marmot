@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -26,6 +27,15 @@ type SearchDocument struct {
 	Columns string
 }
 
+// ErrIndexUnavailable is a write that failed because the index was not there to take it, not because it refused the document. The change is missing from the index until a reindex.
+var ErrIndexUnavailable = errors.New("search index unavailable")
+
+// EntityRef names an entry of the search index.
+type EntityRef struct {
+	Type string
+	ID   string
+}
+
 // SearchIndexer defines the interface for external search backends.
 type SearchIndexer interface {
 	Index(ctx context.Context, doc SearchDocument) error
@@ -34,5 +44,10 @@ type SearchIndexer interface {
 	Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error)
 	Healthy(ctx context.Context) bool
 	CreateIndex(ctx context.Context) error
+	// Entities lists what the index holds in order, after the given entry or from the start.
+	Entities(ctx context.Context, after *EntityRef, limit int) ([]EntityRef, error)
+	// Current reports whether a reindex by this release, or one that wrote the same fields, has filled the index. MarkCurrent says that one has.
+	Current(ctx context.Context) (bool, error)
+	MarkCurrent(ctx context.Context) error
 	Close() error
 }

@@ -992,6 +992,53 @@ func (r *PostgresRepository) ScanSearchDocuments(ctx context.Context, afterType,
 	return docs, rows.Err()
 }
 
+// WithoutDocument returns those of the entries that have no row in the search_index table.
+func (r *PostgresRepository) WithoutDocument(ctx context.Context, refs []EntityRef) ([]EntityRef, error) {
+	types, ids := make([]string, len(refs)), make([]string, len(refs))
+	for i, ref := range refs {
+		types[i], ids[i] = ref.Type, ref.ID
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT held.type, held.id FROM unnest($1::text[], $2::text[]) AS held(type, id)
+		WHERE NOT EXISTS (SELECT 1 FROM search_index si WHERE si.type = held.type AND si.entity_id = held.id)`, types, ids)
+	if err != nil {
+		return nil, fmt.Errorf("looking for entries without a document: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[EntityRef])
+}
+
+// missedKey is the instance setting that marks a change the external index missed. Its value is new each time.
+const missedKey = "search.missed_change"
+
+// MarkMissed remembers that the external index missed a change.
+func (r *PostgresRepository) MarkMissed(ctx context.Context) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO instance_settings (key, value) VALUES ($1, to_jsonb(gen_random_uuid()::text))
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, missedKey)
+	if err != nil {
+		return fmt.Errorf("marking a missed change: %w", err)
+	}
+	return nil
+}
+
+// Missed returns the mark of the last change the external index missed, empty when there is none.
+func (r *PostgresRepository) Missed(ctx context.Context) (string, error) {
+	var mark string
+	err := r.db.QueryRow(ctx, `SELECT value #>> '{}' FROM instance_settings WHERE key = $1`, missedKey).Scan(&mark)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("looking for missed changes: %w", err)
+	}
+	return mark, nil
+}
+
+// ClearMissed forgets a mark, unless another change was missed since.
+func (r *PostgresRepository) ClearMissed(ctx context.Context, mark string) error {
+	if _, err := r.db.Exec(ctx, `DELETE FROM instance_settings WHERE key = $1 AND value #>> '{}' = $2`, missedKey, mark); err != nil {
+		return fmt.Errorf("clearing the mark of missed changes: %w", err)
+	}
+	return nil
+}
+
 // CountSearchDocuments returns the total number of rows in search_index.
 func (r *PostgresRepository) CountSearchDocuments(ctx context.Context) (int, error) {
 	var count int

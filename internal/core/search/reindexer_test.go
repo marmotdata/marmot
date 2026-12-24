@@ -7,6 +7,7 @@ import (
 )
 
 type scanningRepo struct {
+	missedMarks
 	docs  []SearchDocument
 	count int
 }
