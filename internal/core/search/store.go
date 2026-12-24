@@ -315,6 +315,8 @@ func otherNumbers(word string) []string {
 // textArm is one way a row can match a search's text.
 type textArm struct {
 	from, where string
+	// but leaves out what an earlier arm has. It is checked last, on the rows that match everything else: comparing a name or a text costs more than any filter.
+	but string
 	// rank orders what matched, where a row of an earlier arm goes before those of a later one.
 	rank string
 	// below is the rank that every row of the arm stays under, or 0 when all its rows are looked at. The others look at a window of rows before ranking, as a common word can match most of a catalog.
@@ -325,6 +327,7 @@ type textArm struct {
 func textArms(searchQuery string) ([]textArm, []any) {
 	const likeness = "word_similarity($1, name)"
 	var name, nameRank, tsquery string
+	ranker := "ts_rank"
 	var params []any
 	switch classifyQuery(searchQuery) {
 	case queryTypePrefix:
@@ -338,25 +341,35 @@ func textArms(searchQuery string) ([]textArm, []any) {
 		nameRank = fmt.Sprintf(`CASE
 			WHEN lower(name) = ANY($3) THEN 100.999
 			WHEN %[1]s >= %[2]g THEN %[1]s * 100 + similarity(name, $1)
-			WHEN search_text @@ %[3]s THEN 1 + ts_rank_cd(search_text, %[3]s, 32)
-			ELSE COALESCE((SELECT ts_rank_cd(words, %[3]s, 32) FROM search_words WHERE of_type = type AND of_id = entity_id AND words @@ %[3]s), %[1]s / 1000) END`, likeness, nearName, tsquery)
+			WHEN search_text @@ %[3]s THEN 1 + ts_rank(search_text, %[3]s, 32)
+			ELSE COALESCE((SELECT ts_rank(words, %[3]s, 32) FROM search_words WHERE of_type = type AND of_id = entity_id AND words @@ %[3]s), %[1]s / 1000) END`, likeness, nearName, tsquery)
 	default:
 		fn, text := fullTextQuery(searchQuery)
 		tsquery, params = fn+"('english', $1)", []any{text}
+		// Slower, and worth it for several words: it puts those side by side before those far apart
+		ranker = "ts_rank_cd"
 	}
 	inIndex := "search_text @@ " + tsquery
 	arms := []textArm{
-		{from: "search_index", where: inIndex, rank: "1 + ts_rank_cd(search_text, " + tsquery + ", 32)", below: 2},
+		{from: "search_index", where: inIndex, rank: "1 + " + ranker + "(search_text, " + tsquery + ", 32)", below: 2},
 		// Tags, documentation and columns, which are kept beside the index
-		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery + " AND NOT " + inIndex, rank: "ts_rank_cd(words, " + tsquery + ", 32)", below: 1},
+		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery, but: "NOT " + inIndex, rank: ranker + "(words, " + tsquery + ", 32)", below: 1},
 	}
 	if name == "" {
 		return arms, params
 	}
-	for i := range arms {
-		arms[i].where += " AND NOT " + name
-	}
+	arms[0].but = "NOT " + name
+	arms[1].but += " AND NOT " + name
 	return append([]textArm{{from: "search_index", where: name, rank: nameRank}}, arms...), params
+}
+
+// rows is the FROM and WHERE of an arm. OFFSET 0 keeps Postgres from moving the check for earlier arms down to the rows of the whole catalog.
+func (a textArm) rows(filters string) string {
+	matching := fmt.Sprintf("FROM %s WHERE %s AND %s", a.from, a.where, filters)
+	if a.but == "" {
+		return matching
+	}
+	return fmt.Sprintf("FROM (SELECT * %s OFFSET 0) matching WHERE %s", matching, a.but)
 }
 
 // buildTextSearchQuery lists what a search's text matches: names like it first, then what the full text holds.
@@ -380,10 +393,9 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 		ctes = append(ctes, fmt.Sprintf(`arm%d AS (
 			SELECT type, entity_id, name, description, url_path, %s AS rank,
 			       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
-			FROM %s
-			WHERE %s AND %s
 			%s
-		)`, i, arm.rank, arm.from, arm.where, filters, limit))
+			%s
+		)`, i, arm.rank, arm.rows(filters), limit))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	return fmt.Sprintf(`
@@ -410,7 +422,7 @@ func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filte
 		if i > 0 {
 			left = fmt.Sprintf("%d - (SELECT COUNT(*) FROM (%s) better)", structuredResultWindow, strings.Join(all, " UNION ALL "))
 		}
-		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s FROM %s WHERE %s AND %s LIMIT %s)", i, columns, arm.from, arm.where, filters, left))
+		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s %s LIMIT %s)", i, columns, arm.rows(filters), left))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	return fmt.Sprintf("WITH %s %s", strings.Join(ctes, ", "), strings.Join(all, " UNION ALL ")), params

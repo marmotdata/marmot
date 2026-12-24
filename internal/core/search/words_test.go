@@ -349,3 +349,11 @@ func TestAColumnIsNamedWhenOnlyAnotherWordIsShown(t *testing.T) {
 	require.Equal(t, []string{"engines"}, names(resp.Results))
 	assert.Equal(t, "series", resp.Results[0].MatchedColumn)
 }
+
+func TestWordsSideBySideGoBeforeWordsApart(t *testing.T) {
+	db := pgtest.TempDB(t)
+	addAsset(t, db, "1", "apart", "Payments in and payments out, with those that are late or very late.", columnsOf("id"))
+	addAsset(t, db, "2", "dunning", "Late payments we remind customers of.", columnsOf("id"))
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	assert.Equal(t, []string{"dunning", "apart"}, namesOf(t, svc, Filter{Query: "late payments"}))
+}
