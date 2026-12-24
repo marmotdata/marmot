@@ -5827,7 +5827,7 @@ search:
 
 Marmot remembers that Elasticsearch missed changes and runs one reindex by itself, usually within a minute of Elasticsearch answering again. Text search returns an error until then. If a reindex fails, Marmot waits longer before each new attempt, up to an hour.
 
-Marmot decides whether to use Elasticsearch once, when it starts. If the cluster isn't reachable then, it logs an error and searches with PostgreSQL only until you restart it.
+If Elasticsearch isn't reachable when Marmot starts, Marmot searches with PostgreSQL. It switches to Elasticsearch by itself once Elasticsearch answers and the reindex is done.
 
 ### Shards and replicas
 
@@ -9960,6 +9960,8 @@ Four rules keep the catalog right:
 - **Name everything the source still lists there, not only what holds it.** A guest may have moved to a server after the last run and before that server went off. Marmot still knows it under its old server, so name the guest as well as the server.
 - **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
 
+Once your plugin names every part it can't read, add `"Unread Parts"` to `Features` in its `Meta`. Without it, Marmot can't tell an empty container from an unread one, so a container that a run sends with nothing in it keeps what it held before. A run that finds no asset at all keeps everything either way, as a login that lost its rights looks the same.
+
 A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.
 
 #### Add to assets other plugins own
@@ -10917,7 +10919,7 @@ Two assets in one pipeline run with the same MRN are never merged. The run fails
 
 ### Assets that disappear from a source
 
-A pipeline that stops seeing an asset withdraws its own contribution. Marmot deletes the asset only when no other pipeline, person or integration still describes it, so a table that Trino stops listing stays in the catalog while the PostgreSQL pipeline still finds it.
+A pipeline that stops seeing an asset withdraws its own contribution. Marmot deletes the asset only when no other pipeline, person or integration still describes it, so a table that Trino stops listing stays in the catalog while the PostgreSQL pipeline still finds it. An asset also stays when people added a description, an owner, a glossary term, a tag, notes on its columns, pages or knowledge to it in Marmot, and the run warns you once so you can [merge](#merge-two-assets) it into the asset that took its place or delete it.
 
 Some plugins, such as the Data contract plugin, send their assets attach-only: they add to an asset another source already holds and never create one. A run skips an attach-only asset that Marmot doesn't hold, and withdraws from one that only its own pipeline still describes, so such a plugin never leaves a stand-in for a table its own plugin hasn't cataloged or has stopped finding.
 
@@ -10956,7 +10958,7 @@ curl -X POST https://marmot.example.com/api/v1/assets/merge/<old-asset-id> \
   -d '{"into": "<new-asset-id>"}'
 ```
 
-Owners, glossary terms, data products, subscriptions, lineage and documentation move to the asset you keep, and the merged asset's MRN becomes its alias, so links to it still work.
+The description people wrote, owners, glossary terms, tags, notes on columns, data products, subscriptions, lineage and documentation move to the asset you keep, and the merged asset's MRN becomes its alias, so links to it still work.
 
 ### Limitations
 
@@ -13238,6 +13240,17 @@ What Marmot kept stays until a run can read that part again. That run updates th
 - **Delete the assets in Marmot** when you can't change the source. Later runs that can't read the part don't bring them back.
 
 A run that can read nothing at all fails, and so does one of a plugin that doesn't tell its parts apart. A failed run removes nothing.
+
+#### When a run finds nothing where there was something
+
+Some plugins can't tell a list they weren't allowed to read from an empty one. So a run may find a container, such as a database, but none of what it held before. Marmot then keeps those assets, and the run reads **Succeeded with a warning**. The warning names the container and how many assets Marmot kept. A run that finds nothing at all keeps everything the pipeline found before, its links, documents and glossary terms too, whichever plugin it uses.
+
+- **If the assets are still in the source**, check that the login may still list them. The next run that can read them carries on with the same assets.
+- **If they are gone from the source**, delete them in Marmot. To remove many at once, delete the container: the next run removes what was in it, and adds the container again if it is still in the source, without the descriptions and owners people gave it.
+
+Assets that you leave out with the pipeline's filter are removed as usual.
+
+A service may also hide what a login may no longer see, without saying so. Marmot then takes it as gone and removes the asset, unless people wrote on it: such an asset stays, with what they wrote.
 
 ### Find runs from the terminal
 
