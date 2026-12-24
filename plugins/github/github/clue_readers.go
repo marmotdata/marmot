@@ -199,33 +199,26 @@ func readDbtProfiles(text string, add func(kind, value string)) {
 			add(clueAdapter, adapter)
 			host := ""
 			for _, key := range profileHosts {
-				if host = strings.ToLower(f.text(out, key)); host != "" {
+				if host = f.text(out, key); host != "" {
 					break
 				}
 			}
-			if !profileHost.MatchString(host) || placeholders.MatchString(host) || (clue{Kind: clueImage, Value: host}).mayHoldSecret() {
+			// Asked of the host as written, since small letters alone hide a token.
+			secret := clue{Kind: clueImage, Value: host}.mayHoldSecret()
+			if host = strings.ToLower(host); secret || !profileHost.MatchString(host) || placeholders.MatchString(host) {
 				continue
 			}
 			address := adapter + "://" + host
 			if port := cleanPort(f.text(out, "port")); port != "" {
 				address += ":" + port
 			}
-			for _, key := range []string{"database", "dbname", "catalog"} {
-				if db := f.text(out, key); clueName.MatchString(db) && !mayBeSecret(db) {
-					address += "/" + db
-					break
-				}
-			}
 			add(clueURL, address)
 		}
 	}
 }
 
-var (
-	// profileHost is a host, a Snowflake account or a Google Cloud project, none of which needs a dot.
-	profileHost = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}(?:\.[a-z0-9_-]{1,63}){0,8}$`)
-	clueName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,62}$`)
-)
+// profileHost is a host, a Snowflake account or a Google Cloud project, none of which needs a dot.
+var profileHost = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}(?:\.[a-z0-9_-]{1,63}){0,8}$`)
 
 // readDbtProject keeps the project's name.
 func readDbtProject(text string, add func(kind, value string)) {
@@ -296,19 +289,9 @@ var (
 	envTelling = regexp.MustCompile(`_(?:HOST|HOSTNAME|HOSTS|SERVER|SERVERS|BROKERS|ENDPOINT|URL|URI|DSN|CONN|CONNECTION_STRING|ACCOUNT|ACCOUNT_ID|PROJECT|PROJECT_ID|WAREHOUSE|DATABASE|DB|DBNAME|BUCKET|REGION|CLUSTER|CATALOG|ACCESS_KEY_ID|API_KEY|TOKEN|PASSWORD|CREDENTIALS)$`)
 	// envMail is a variable of a mail server, which holds no data to catalog.
 	envMail = regexp.MustCompile(`^(?:MAIL|SMTP|EMAIL|IMAP)`)
-	// envSecret is a variable whose value is not looked at, not even for the scheme and host of a URL.
-	envSecret = regexp.MustCompile(`SECRET|PASSW|TOKEN|KEY|CREDENTIAL|WEBHOOK|SALT|PRIVATE`)
 )
 
-// envComment is a comment after a value. A hash that may belong to a password is left in, as the address then loses its host.
-var envComment = regexp.MustCompile(`\s+#(?:\s.*|[^@]*)$`)
-
-// envValue is a value without its quotes and the comment after it.
-func envValue(v string) string {
-	return strings.Trim(strings.TrimSpace(envComment.ReplaceAllString(v, "")), `"'`)
-}
-
-// readEnvExample keeps the names of telling variables, and of a URL its scheme and host. No other value is kept, since people paste real ones into example files.
+// readEnvExample keeps the names of telling variables, and of a URL its scheme alone. Nothing else of a value is kept, since people paste real ones into example files.
 func readEnvExample(text string, add func(kind, value string)) {
 	for line := range lines(text) {
 		m := envLine.FindStringSubmatch(line)
@@ -318,12 +301,7 @@ func readEnvExample(text string, add func(kind, value string)) {
 		if envTelling.MatchString(m[1]) && !envMail.MatchString(m[1]) {
 			add(clueEnv, m[1])
 		}
-		if !envSecret.MatchString(m[1]) {
-			// That something is reached over HTTP says nothing without its host.
-			if address := addressOf(envValue(m[2])); address != "http://" && address != "https://" {
-				add(clueURL, address)
-			}
-		}
+		add(clueURL, schemeOf(strings.TrimLeft(m[2], `"'`)))
 	}
 }
 

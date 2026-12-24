@@ -21,7 +21,7 @@ type RepositoryFields struct {
 	PushedAt      string   `json:"pushed_at" metadata:"pushed_at" description:"When anything was last pushed to the repository"`
 	Owners        []string `json:"owners" metadata:"owners" description:"Default code owners, from the catch-all rule in CODEOWNERS"`
 	SourceClues   []clue   `json:"source_clues" metadata:"source_clues" description:"What the repository's config files say about other sources, such as an image, a provider or an address, each with its kind, the file it was seen in and the Compose service it belongs to"`
-	CluesUnread   bool     `json:"source_clues_unread" metadata:"source_clues_unread" description:"Set when the config files could not be read in the last run"`
+	CluesUnread   bool     `json:"source_clues_unread" metadata:"source_clues_unread" description:"Set when the config files have not been read yet, so that no clues does not mean that there are none"`
 }
 
 // BranchFields represents GitHub branch metadata fields

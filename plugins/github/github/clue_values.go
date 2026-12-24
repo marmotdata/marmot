@@ -1,8 +1,6 @@
 package github
 
 import (
-	"net"
-	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -39,7 +37,7 @@ var cluePatterns = map[string]*regexp.Regexp{
 	clueFile:     regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,60}$`),
 	clueImage:    regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5}/)?[a-z0-9._/-]*$`),
 	cluePort:     regexp.MustCompile(`^[0-9]{1,5}:[0-9]{1,5}/(?:tcp|udp)$`),
-	clueURL:      regexp.MustCompile(`^[a-z][a-z0-9_.-]{1,29}://(?:[A-Za-z0-9][A-Za-z0-9._-]*(?::[0-9]{1,5})?(?:/[A-Za-z0-9_-]+)?)?$`),
+	clueURL:      regexp.MustCompile(`^[a-z][a-z0-9_.-]{1,29}://(?:[A-Za-z0-9][A-Za-z0-9._-]*(?::[0-9]{1,5})?)?$`),
 	clueEnv:      regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,60}$`),
 	clueDriver:   regexp.MustCompile(`^[a-z@][a-zA-Z0-9@._/-]{1,80}$`),
 	clueChart:    regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,52}$`),
@@ -55,7 +53,7 @@ func cleanService(name string) bool {
 	return name == "" || (serviceName.MatchString(name) && !mayBeSecret(name))
 }
 
-var cleanPath = regexp.MustCompile(`^[A-Za-z0-9._@+-]+(?:/[A-Za-z0-9._@+-]+)*$`)
+var cleanPath = regexp.MustCompile(`^[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*$`)
 
 // allowed reports whether a clue may leave the plugin. It is asked of every clue, also of those read back from the cache.
 func (c clue) allowed() bool {
@@ -141,30 +139,6 @@ func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 // placeholders are hosts an example file names that stand for no host.
 var placeholders = regexp.MustCompile(`(?:^|[._-])(?:example|your|changeme|placeholder|hostname|xxx+)(?:$|[._-])|^(?:my|host|server|domain)\.|\.(?:invalid|test)$`)
 
-// cleanHost returns host as an address worth keeping, or "" when it is a placeholder, a bare word that could as well be part of a password, or no host at all.
-func cleanHost(host string) string {
-	if (clue{Kind: clueImage, Value: host}).mayHoldSecret() {
-		return ""
-	}
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "localhost" || host == "host.docker.internal" {
-		return host
-	}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		if ip.Is4() && !ip.IsUnspecified() {
-			return host
-		}
-		return ""
-	}
-	if len(host) > 150 || !hostName.MatchString(host) || placeholders.MatchString(host) {
-		return ""
-	}
-	return host
-}
-
-// hostName is a name of at least two labels whose last one is a word, as a top-level domain is.
-var hostName = regexp.MustCompile(`^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$`)
-
 func cleanPort(port string) string {
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || len(port) > 5 {
 		return ""
@@ -174,46 +148,18 @@ func cleanPort(port string) string {
 
 var urlScheme = regexp.MustCompile(`^(?:jdbc:)?([a-z][a-z0-9.-]{1,29})(?:\+[a-z0-9]{1,20})?://`)
 
-// dataSchemes are the schemes of addresses worth telling of. Any other word before :// is dropped, as anything may be written in an example file.
+// dataSchemes are the schemes worth telling of, which http is not. Any other word before :// is dropped, as anything may be written in an example file.
 var dataSchemes = words(`postgres postgresql pgsql mysql mysql2 mariadb mongodb redis rediss valkey sqlserver mssql oracle snowflake bigquery redshift databricks spark hive
 	impala presto trino athena clickhouse clickhouses ch duckdb cassandra scylla neo4j neo4js bolt couchbase couchdb cockroachdb crdb db2 vertica teradata druid pinot influxdb
-	elasticsearch opensearch kafka pulsar nats amqp amqps mqtt mqtts s3 s3a gs gcs abfs abfss wasb wasbs hdfs sftp ftp ftps ldap ldaps http https`)
+	elasticsearch opensearch kafka pulsar nats amqp amqps mqtt mqtts s3 s3a gs gcs abfs abfss wasb wasbs hdfs sftp ftp ftps ldap ldaps`)
 
-// addressOf reduces a URL to its scheme and host, such as postgres://db.acme.com:5432. The host is left out, and only the scheme kept, whenever it cannot be told for certain from a password written without escaping.
-func addressOf(raw string) string {
+// schemeOf reduces a URL to its scheme, such as postgres://, which is one of a fixed list and so can be no part of a password. Nothing else of the URL is looked at.
+func schemeOf(raw string) string {
 	m := urlScheme.FindStringSubmatch(raw)
 	if m == nil || !dataSchemes[m[1]] {
 		return ""
 	}
-	scheme, rest := m[1]+"://", raw[len(m[0]):]
-	end := strings.IndexAny(rest, "/?#;,")
-	if end < 0 {
-		end = len(rest)
-	}
-	authority, after := rest[:end], rest[end:]
-	// A password holding a slash or a hash ends the authority early, and what is left of the @ is then no host.
-	if strings.Contains(after, "@") || strings.Contains(after, "host=") {
-		return scheme
-	}
-	if at := strings.LastIndex(authority, "@"); at >= 0 {
-		authority = authority[at+1:]
-		// With neither a port nor a path after it this may be the end of a password with an @ in it, whose host was left out.
-		if strings.Trim(after, "/") == "" && !strings.Contains(authority, ":") && !providerHost.MatchString(authority) {
-			return scheme
-		}
-	}
-	host, port := authority, ""
-	if h, p, err := net.SplitHostPort(authority); err == nil {
-		// A user and a password without a host read as a host and a port, so what follows the colon must be a port.
-		if host, port = h, cleanPort(p); port == "" {
-			return scheme
-		}
-		port = ":" + port
-	}
-	if host = cleanHost(host); host == "" {
-		return scheme
-	}
-	return scheme + host + port
+	return m[1] + "://"
 }
 
 var (

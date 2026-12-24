@@ -38,7 +38,7 @@ Text the plugin posts does nothing by itself: @-mentions notify nobody, `Closes 
 
 ## Other sources in config files
 
-Discovery also looks for other sources to suggest, such as the database a Compose file starts or the cloud a Terraform file uses. It uses Contents: read, which discovery already has. **Look for other sources in config files** (`find_sources`) turns it off.
+Discovery also looks for other sources to suggest, such as the database a Compose file starts or the cloud a Terraform file uses. It uses Contents: read, which discovery already has. **Look for other sources in config files** (`find_sources`) turns it off. A pipeline whose settings do not name `find_sources`, as those from before it existed, has only its public repositories read. Save the pipeline with the setting on to include private and internal ones.
 
 It lists each repository's file names, then reads at most ten of these files:
 
@@ -46,17 +46,17 @@ It lists each repository's file names, then reads at most ten of these files:
 |---|---|
 | Compose files | Image names without their tag, and published ports, with the name of the service |
 | `dbt_project.yml` | The project's name |
-| `profiles.yml` | The adapter, host, account or project, port and database |
+| `profiles.yml` | The adapter, host, account or project, and port |
 | Terraform files (`*.tf`) | Provider names and resource types |
 | `Chart.yaml` | Names of the charts it depends on |
-| `.env.example` and the like | Names of variables such as `SNOWFLAKE_ACCOUNT`; of a database or service URL, the scheme, host and port |
+| `.env.example` and the like | Names of variables such as `SNOWFLAKE_ACCOUNT`; of a database or service URL, only its scheme, such as `postgres://` |
 | `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `pom.xml`, `build.gradle`, `Gemfile`, `composer.json`, `Cargo.toml`, `*.csproj` | Names of known database, queue and cloud drivers |
 
-Each kept fact is stored in the repository's metadata under `source_clues`, with the file it was seen in. The plugin drops everything else before anything reaches Marmot, and leaves out any fact that has the look of a key or token.
+Each kept fact is stored in the repository's metadata under `source_clues`, with the file it was seen in. **Anyone who can see the repository in Marmot can see these facts**, also when they cannot open a private repository on GitHub. The plugin drops everything else before anything reaches Marmot, and leaves out any fact that has the look of a key or token.
 
-The plugin never reads `.env`, `.env.local` or another real environment file, Terraform variables or state, key files, symbolic links, files over 128 KB, or folders of tests, examples and installed packages. It skips archived repositories and forks.
+The plugin never reads `.env`, `.env.local` or another real environment file, Terraform variables or state, key files, files with `secret`, `credential`, `passw` or `private` in their name, symbolic links, files over 128 KB, or folders of tests, examples and installed packages. It skips archived repositories and forks.
 
-Files are read again only after a push. To know what it has read, the plugin keeps these facts in a file in its user's cache folder, or in the temporary folder where that is read-only. A run spends at most a minute on this and stops when less than a fifth of GitHub's rate limit is left; the next run reads the rest.
+Files are read again only after a push. To know what it has read, the plugin keeps these facts in a file in its user's cache folder, or in the temporary folder where that is read-only. Switching the setting off removes the file on the next run. A file left behind by changed settings goes after a month. The plugin drops the facts of a changed repository whose files the token may no longer read. A run spends at most a minute on this and stops when less than a fifth of GitHub's rate limit is left; the next run reads the rest.
 
 ## Limits
 

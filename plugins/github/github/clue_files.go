@@ -59,6 +59,9 @@ var otherPeoples = regexp.MustCompile(`(?i)(?:^|/)(?:node_modules|vendor|third[_
 // notReal marks a file that sets up a test or shows an example, such as docker-compose.test.yml.
 var notReal = regexp.MustCompile(`(?i)[._-](?:tests?|testing|ci|e2e|integration|example|sample)\.ya?ml$`)
 
+// secretFile is a file whose name says that it holds secrets, which is not read whatever kind it is.
+var secretFile = regexp.MustCompile(`(?i)secret|credential|passw|private`)
+
 // dataFile is a Terraform file whose name says that it holds data stores or providers, so it is read before the rest.
 var dataFile = regexp.MustCompile(`provider|version|main|database|(?:^|[_.-])db|rds|aurora|postgres|mysql|redshift|snowflake|bigquery|databricks|dynamo|s3|storage|bucket|gcs|kafka|msk|kinesis|pubsub|sqs|sns|glue|athena|data|warehouse|lake|elastic|opensearch|redis|cache`)
 
@@ -91,7 +94,7 @@ func pickFiles(entries []treeEntry) (picked []pickedFile, names []clue) {
 		if clueFileNames[base] && len(names) < maxClueFiles {
 			names = append(names, clue{Kind: clueFile, Value: base, SeenIn: seenIn(e.Path)})
 		}
-		if e.Size <= 0 || e.Size > maxClueFileBytes || !objectID.MatchString(e.SHA) || notReal.MatchString(base) {
+		if e.Size <= 0 || e.Size > maxClueFileBytes || !objectID.MatchString(e.SHA) || notReal.MatchString(base) || secretFile.MatchString(base) {
 			continue
 		}
 		for i := range clueReaders {

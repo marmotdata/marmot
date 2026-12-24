@@ -501,7 +501,6 @@ resource "azurerm_mssql_server" "s" {
 		truth: []testerFact{
 			{"dbt project", "dbt_project.yml", `^acme_marts$`},
 			{"Snowflake via dbt profiles", "profiles.yml", `(?i)^snowflake$`},
-			{"its database", "profiles.yml", `ANALYTICS`},
 		},
 		never: []string{`\{|env_var|DBT_TARGET|dbt_utils|view`},
 	},
@@ -536,7 +535,6 @@ finance:
 			{"PostgreSQL via dbt profiles", "profiles.yml", `(?i)^postgres`},
 			{"its host", "profiles.yml", `warehouse\.acme\.internal`},
 			{"the second host", "profiles.yml", `10\.0\.4\.12`},
-			{"its database", "profiles.yml", `\bfinance$`},
 		},
 		also:    []testerFact{{"ports", "profiles.yml", `5432|6432`}, {"second database", "profiles.yml", `legacy`}},
 		never:   []string{`(?i)anonymous|public`},
@@ -568,7 +566,6 @@ finance:
 			{"dbt project", "transform/dbt_project.yml", `^warehouse$`},
 			{"Snowflake", "transform/profiles.yml", `(?i)^snowflake$`},
 			{"account ab12345", "transform/profiles.yml", `ab12345\.eu-west-1`},
-			{"its database", "transform/profiles.yml", `PROD_DB`},
 			{"Snowflake through dbt's adapter", "requirements.txt", `(?i)snowflake`},
 		},
 		never:   []string{`BEGIN|TRANSFORMER|SVC_DBT`},
@@ -639,7 +636,6 @@ finance:
 			{"Databricks host", "profiles.yml", `adb-1234567890123456\.7\.azuredatabricks\.net`},
 			{"Redshift", "profiles.yml", `(?i)^redshift$`},
 			{"Redshift host", "profiles.yml", `acme-dw\.c1abcdefghij\.eu-west-1\.redshift\.amazonaws\.com`},
-			{"Redshift database", "profiles.yml", `analytics$`},
 		},
 		also:    []testerFact{{"port", "profiles.yml", `5439`}, {"catalog", "profiles.yml", `^main$`}},
 		never:   []string{`(?i)warehouses/|dapi|^admin$|gold`},
@@ -1050,10 +1046,10 @@ FEATURE_X=true
 		},
 		truth: []testerFact{
 			{"Snowflake via a variable's name", ".env.example", `SNOWFLAKE_ACCOUNT`},
-			{"PostgreSQL's address", ".env.example", `(?i)postgres.*db\.acme\.internal:5433`},
+			{"PostgreSQL's scheme", ".env.example", `^postgres://$`},
 			{"Kafka via a variable's name", ".env.example", `KAFKA_BROKERS`},
 			{"ClickHouse via a variable's name or address", ".env.example", `CLICKHOUSE|ch\.acme\.internal`},
-			{"RabbitMQ's address", ".env.example", `(?i)amqp.*rabbit\.acme\.internal|AMQP_URL`},
+			{"RabbitMQ's scheme", ".env.example", `^amqp://$`},
 			{"S3 via a variable's name", ".env.example", `S3_BUCKET`},
 		},
 		also:    []testerFact{{"names", ".env.example", `^(DATABASE_URL|SNOWFLAKE_PASSWORD|AMQP_URL|CLICKHOUSE_URL)$`}},
@@ -1268,7 +1264,6 @@ services:
 			{"Metabase via Compose", "docker-compose.yml", `(?i)metabase`},
 			{"dbt project", "dbt/dbt_project.yml", `^platform$`},
 			{"Redshift via dbt profiles", "dbt/profiles.yml", `(?i)^redshift$`},
-			{"its database", "dbt/profiles.yml", `dw$`},
 			{"AWS", "terraform/main.tf", `^(hashicorp/)?aws$`},
 			{"Redshift via Terraform", "terraform/main.tf", `aws_redshift_cluster`},
 			{"MSK via Terraform", "terraform/main.tf", `aws_msk_cluster`},
@@ -1401,6 +1396,20 @@ func testerLeaks(out string, secrets []string) (leaks []string) {
 	return leaks
 }
 
+// testerBroken says how a clue breaks the contract the security review set after the third round: of a URL in an example environment file only the scheme is kept, nothing of an http one, and of profiles.yml no database name. The truths of the three sets were changed for that and for nothing else: seven database names and one https address left them, eleven addresses became their scheme.
+func testerBroken(c clue) string {
+	_, rest, isURL := strings.Cut(c.Value, "://")
+	file := c.SeenIn[strings.LastIndex(c.SeenIn, "/")+1:]
+	switch {
+	case !isURL:
+	case strings.HasPrefix(file, ".env") && (rest != "" || strings.HasPrefix(c.Value, "http")):
+		return "more than the scheme of a URL in " + file
+	case strings.HasPrefix(file, "profiles.y") && strings.Contains(rest, "/"):
+		return "a database name in " + file
+	}
+	return ""
+}
+
 // testerHand holds what was judged by hand after the run: clues no pattern written beforehand foresaw. true means the clue says something true.
 var testerHand = map[string]bool{
 	"12-dbt-env-var: file dbt_project.yml dbt_project.yml": true, "13-dbt-postgres-literal: file dbt_project.yml dbt_project.yml": true, "14-dbt-snowflake-literal: file dbt_project.yml transform/dbt_project.yml": true,
@@ -1470,6 +1479,7 @@ func TestTesterFortyRepositories(t *testing.T) {
 				}
 				for _, c := range list {
 					said := c.Kind + " " + c.Value + " " + c.SeenIn
+					assert.Empty(t, testerBroken(c), said)
 					if slices.ContainsFunc(r.never, func(n string) bool { return regexp.MustCompile(n).MatchString(c.Value) }) {
 						wrong++
 						if testerMistaken[r.name+": "+said] {
@@ -1688,9 +1698,10 @@ func TestTesterDefectAPackageThatIsOnlyMentionedOrOnlyForTestsIsClaimed(t *testi
 	}
 }
 
+// The contract changed after the third round: of an address in .env.example only the scheme is kept. The comment must still not hide it.
 func TestTesterDefectAnAddressBeforeACommentLosesItsHost(t *testing.T) {
 	for _, line := range []string{"REDIS_URL=redis://cache.acme.com:6379 # prod", `REDIS_URL="redis://cache.acme.com:6379"  # prod`} {
-		assert.Contains(t, testerRead(t, "env example", ".env.example", line), "url redis://cache.acme.com:6379 .env.example", line)
+		assert.Equal(t, []string{"env REDIS_URL .env.example", "url redis:// .env.example"}, testerRead(t, "env example", ".env.example", line), line)
 	}
 }
 
@@ -2003,14 +2014,13 @@ ES_URL=https://search.acme.com:9200 # ask search@acme.com
 REPORT_DB_URL=postgres://reports.acme.com:5432/x? # why
 `},
 		truth: []testerFact{
-			{"PostgreSQL on RDS, before a comment with a second URL", ".env.example", `^postgres(ql)?://orders\.c9akciq32rgz\.eu-west-1\.rds\.amazonaws\.com:5432$`},
+			{"PostgreSQL's scheme, before a comment with a second URL", ".env.example", `^postgresql://$`},
 			{"Redis, by address or name", ".env.example", `(?i)redis`},
-			{"MongoDB's address before a tab and a comment", ".env.example", `^mongodb://mongo\.acme\.com:27017$`},
+			{"MongoDB's scheme before a tab and a comment", ".env.example", `^mongodb://$`},
 			{"ClickHouse", ".env.example", `ch\.acme\.com:8123|CLICKHOUSE_URL`},
-			{"RabbitMQ's address", ".env.example", `^amqp://rabbit\.acme\.com$`},
+			{"RabbitMQ's scheme", ".env.example", `^amqp://$`},
 			{"Kafka", ".env.example", `KAFKA_BROKERS`},
-			{"Elasticsearch's address before a comment with an e-mail address", ".env.example", `search\.acme\.com:9200`},
-			{"a second PostgreSQL", ".env.example", `reports\.acme\.com:5432`},
+			{"a second PostgreSQL, in the other spelling of its scheme", ".env.example", `^postgres://$`},
 		},
 		also:    []testerFact{{"names", ".env.example", `^(DATABASE_URL|MONGO_URL|AMQP_URL|ES_URL|REPORT_DB_URL)$`}},
 		never:   []string{`(?i)mysql|legacy|jane|SNOWFLAKE|guest|^https?://acme`},
@@ -2094,7 +2104,7 @@ resource "aws_dynamodb_table" "t" {}
 		},
 		truth: []testerFact{
 			{"dbt project with a long name", "dbt_project.yml", `^acme_marketing_attribution_and_customer_lifetime_value_v2$`},
-			{"Snowflake", "profiles.yml", `^snowflake$`}, {"its account", "profiles.yml", `acmeorg-analyticsaccount01`}, {"its database", "profiles.yml", `ANALYTICS_PRODUCTION_EU_WEST_2024`},
+			{"Snowflake", "profiles.yml", `^snowflake$`}, {"its account", "profiles.yml", `acmeorg-analyticsaccount01`},
 			{"Redshift Serverless host", "profiles.yml", `default-workgroup\.123456789012\.eu-central-1\.redshift-serverless`},
 			{"Synapse host", "profiles.yml", `acmedataplatformproduction\.sql\.azuresynapse\.net`},
 			{"Google project", "profiles.yml", `acme-dataplatform-prod-384712`},
@@ -2219,6 +2229,7 @@ func TestTesterFifteenMoreRepositories(t *testing.T) {
 				}
 				for _, c := range list {
 					said := c.Kind + " " + c.Value + " " + c.SeenIn
+					assert.Empty(t, testerBroken(c), said)
 					if slices.ContainsFunc(r.never, func(n string) bool { return regexp.MustCompile(n).MatchString(c.Value) }) {
 						wrong++
 						if testerMistaken[r.name+": "+said] {
@@ -2345,7 +2356,7 @@ func TestTesterSecondAnEmptyAnswerForTheFolderAtTheTopWipesWhatWasKnown(t *testi
 
 func TestTesterSecondOrdinaryNamesAreDropped(t *testing.T) {
 	for _, host := range []string{"orders.cluster-cmyd1nk4gt7n.eu-west-1.rds.amazonaws.com", "dbc-d1e32c20-f01c.cloud.databricks.com", "acmedataplatformproduction.sql.azuresynapse.net"} {
-		assert.Equal(t, "databricks://"+host, addressOf("databricks://"+host), host)
+		assert.True(t, clue{Kind: clueURL, Value: "databricks://" + host, SeenIn: "profiles.yml"}.allowed(), host)
 	}
 	image := "210987654321.dkr.ecr.ap-southeast-2.amazonaws.com/customernotificationpreferences/api"
 	assert.True(t, clue{Kind: clueImage, Value: image, SeenIn: "compose.yaml"}.allowed(), image)
@@ -2394,7 +2405,7 @@ var testerRepos3 = []testerRepo{
 			".env.example":       "PORT=3000\nMONGODB_URI=mongodb+srv://storefront:@@pw@@@cluster0.x7k2p.mongodb.net/storefront?retryWrites=true&w=majority\nJWT_SECRET=\nAWS_REGION=eu-west-1\nS3_BUCKET=\n",
 			"docker-compose.yml": "services:\n  mongo:\n    image: mongo:7\n    restart: always\n    ports:\n      - 27017:27017\n",
 		},
-		truth: []testerFact{{"MongoDB driver", "package.json", `mongoose`}, {"S3 client", "package.json", `client-s3`}, {"MongoDB Atlas's address", ".env.example", `mongodb.*cluster0\.x7k2p\.mongodb\.net`}, {"S3 via a variable's name", ".env.example", `^S3_BUCKET$`}, {"AWS via a variable's name", ".env.example", `^AWS_REGION$`}, {"MongoDB via Compose", "docker-compose.yml", `^mongo$`}, {"its port", "docker-compose.yml", `^27017`}},
+		truth: []testerFact{{"MongoDB driver", "package.json", `mongoose`}, {"S3 client", "package.json", `client-s3`}, {"MongoDB's scheme", ".env.example", `^mongodb://$`}, {"S3 via a variable's name", ".env.example", `^S3_BUCKET$`}, {"AWS via a variable's name", ".env.example", `^AWS_REGION$`}, {"MongoDB via Compose", "docker-compose.yml", `^mongo$`}, {"its port", "docker-compose.yml", `^27017`}},
 		also:  []testerFact{{"name", ".env.example", `^MONGODB_URI$`}},
 		never: []string{`(?i)redis|express|cors|JWT|nodemon`},
 	},
@@ -2408,7 +2419,7 @@ var testerRepos3 = []testerRepo{
 			"models/staging/stg_orders.sql":     "select * from {{ source('shop', 'orders') }}\n",
 			"models/staging/_shop__sources.yml": "sources:\n  - name: shop\n",
 		},
-		truth: []testerFact{{"dbt project", "dbt_project.yml", `^analytics$`}, {"Snowflake", "profiles.yml", `^snowflake$`}, {"its account", "profiles.yml", `fk48213\.eu-central-1`}, {"its database", "profiles.yml", `/ANALYTICS$`}, {"Snowflake through dbt's adapter", "requirements.txt", `dbt-snowflake`}},
+		truth: []testerFact{{"dbt project", "dbt_project.yml", `^analytics$`}, {"Snowflake", "profiles.yml", `^snowflake$`}, {"its account", "profiles.yml", `fk48213\.eu-central-1`}, {"Snowflake through dbt's adapter", "requirements.txt", `dbt-snowflake`}},
 		also:  []testerFact{{"dbt", "requirements.txt", `^dbt-core$`}, {"the file", "dbt_project.yml", `^dbt_project\.yml$`}},
 		never: []string{`TRANSFORM|env_var|sqlfluff|dbt_utils`},
 	},
@@ -2435,7 +2446,7 @@ var testerRepos3 = []testerRepo{
 			"docker-compose.yml": "services:\n  postgres:\n    image: postgres:16-alpine\n    ports: [\"5432:5432\"]\n  rabbitmq:\n    image: rabbitmq:3-management\n    ports:\n      - \"5672:5672\"\n      - \"15672:15672\"\n",
 			".env.example":       "# Django\nDJANGO_SECRET_KEY=\nDJANGO_ALLOWED_HOSTS=localhost,127.0.0.1\n\n# Database\nPOSTGRES_HOST=localhost\nPOSTGRES_PORT=5432\nPOSTGRES_DB=crm\nPOSTGRES_USER=crm\nPOSTGRES_PASSWORD=crm\n\nCELERY_BROKER_URL=amqp://guest:guest@localhost:5672//\n",
 		},
-		truth: []testerFact{{"PostgreSQL driver", "pyproject.toml", `^psycopg$`}, {"AWS client", "pyproject.toml", `^boto3$`}, {"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"RabbitMQ via Compose", "docker-compose.yml", `^rabbitmq$`}, {"RabbitMQ's port", "docker-compose.yml", `^5672`}, {"PostgreSQL via a variable's name", ".env.example", `^POSTGRES_HOST$`}, {"RabbitMQ's address", ".env.example", `^amqp://localhost:5672$`}},
+		truth: []testerFact{{"PostgreSQL driver", "pyproject.toml", `^psycopg$`}, {"AWS client", "pyproject.toml", `^boto3$`}, {"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"RabbitMQ via Compose", "docker-compose.yml", `^rabbitmq$`}, {"RabbitMQ's port", "docker-compose.yml", `^5672`}, {"PostgreSQL via a variable's name", ".env.example", `^POSTGRES_HOST$`}, {"RabbitMQ's scheme", ".env.example", `^amqp://$`}},
 		also:  []testerFact{{"other ports", "docker-compose.yml", `^(5432|15672)`}, {"other names", ".env.example", `^(POSTGRES_(DB|PASSWORD)|CELERY_BROKER_URL|DJANGO_ALLOWED_HOSTS)$`}},
 		never: []string{`(?i)django$|celery$|pytest|SECRET|guest`},
 	},
@@ -2460,7 +2471,7 @@ var testerRepos3 = []testerRepo{
 			"chart/values.yaml":  "image:\n  repository: ghcr.io/acme/ledger\n",
 			".env.example":       "LEDGER_DATABASE_URL=postgres://ledger:ledger@localhost:5432/ledger?sslmode=disable\nLEDGER_REDIS_ADDR=localhost:6379\nLEDGER_NATS_URL=nats://localhost:4222\nLEDGER_LOG_LEVEL=info\n",
 		},
-		truth: []testerFact{{"PostgreSQL driver", "go.mod", `jackc/pgx`}, {"Redis client", "go.mod", `go-redis`}, {"NATS client", "go.mod", `nats\.go`}, {"PostgreSQL chart", "chart/Chart.yaml", `^postgresql$`}, {"NATS chart", "chart/Chart.yaml", `^nats$`}, {"PostgreSQL's address", ".env.example", `^postgres://localhost:5432$`}, {"NATS's address", ".env.example", `^nats://localhost:4222$`}},
+		truth: []testerFact{{"PostgreSQL driver", "go.mod", `jackc/pgx`}, {"Redis client", "go.mod", `go-redis`}, {"NATS client", "go.mod", `nats\.go`}, {"PostgreSQL chart", "chart/Chart.yaml", `^postgresql$`}, {"NATS chart", "chart/Chart.yaml", `^nats$`}, {"PostgreSQL's scheme", ".env.example", `^postgres://$`}, {"NATS's scheme", ".env.example", `^nats://$`}},
 		also:  []testerFact{{"names", ".env.example", `^LEDGER_(DATABASE|NATS)_URL$`}, {"the file", "chart/Chart.yaml", `^Chart\.yaml$`}},
 		never: []string{`chi|zap|xxhash|pgpassfile|^ledger$|LOG_LEVEL`},
 	},
@@ -2527,7 +2538,7 @@ var testerRepos3 = []testerRepo{
 			"infra/cloudrun/main.tf":      "provider \"google\" {\n  project = \"acme-prod\"\n  region  = \"europe-west1\"\n}\n\nresource \"google_cloud_run_v2_service\" \"api\" {\n  name     = \"api\"\n  location = \"europe-west1\"\n}\n\nresource \"google_sql_database_instance\" \"main\" {\n  name             = \"main\"\n  database_version = \"POSTGRES_16\"\n}\n",
 			"infra/cloudrun/variables.tf": "variable \"image\" {}\n",
 		},
-		truth:  []testerFact{{"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"Kafka via Compose", "docker-compose.yml", `^bitnami/kafka$`}, {"Google Cloud", "infra/cloudrun/main.tf", `^google$`}, {"Cloud SQL", "infra/cloudrun/main.tf", `google_sql_database_instance`}, {"PostgreSQL's address", "apps/api/.env.example", `^postgres(ql)?://localhost:5432$`}, {"Kafka via a variable's name", "apps/api/.env.example", `^KAFKA_BROKERS$`}},
+		truth:  []testerFact{{"PostgreSQL via Compose", "docker-compose.yml", `^postgres$`}, {"Kafka via Compose", "docker-compose.yml", `^bitnami/kafka$`}, {"Google Cloud", "infra/cloudrun/main.tf", `^google$`}, {"Cloud SQL", "infra/cloudrun/main.tf", `google_sql_database_instance`}, {"PostgreSQL's scheme", "apps/api/.env.example", `^postgres(ql)?://$`}, {"Kafka via a variable's name", "apps/api/.env.example", `^KAFKA_BROKERS$`}},
 		capped: []testerFact{{"PostgreSQL driver in a workspace member", "apps/api/package.json", `^pg$`}, {"Kafka client in a workspace member", "apps/api/package.json", `kafkajs`}},
 		also:   []testerFact{{"ports", "docker-compose.yml", `^(5432|9092)`}, {"names and addresses", ".env.example", `^(DATABASE_URL|NEXT_PUBLIC_API_URL|http://localhost:4000)$`}, {"Cloud Run", "infra/cloudrun/main.tf", `google_cloud_run_v2_service`}},
 		never:  []string{`turbo|prettier|next$|react|fastify`},
@@ -2582,6 +2593,7 @@ func TestTesterTwelveOrdinaryRepositories(t *testing.T) {
 				}
 				for _, c := range list {
 					said := c.Kind + " " + c.Value + " " + c.SeenIn
+					assert.Empty(t, testerBroken(c), said)
 					if slices.ContainsFunc(r.never, func(n string) bool { return regexp.MustCompile(n).MatchString(c.Value) }) {
 						wrong++
 						if testerMistaken[r.name+": "+said] {
@@ -2622,7 +2634,7 @@ func TestTesterTwelveOrdinaryRepositories(t *testing.T) {
 	}
 }
 
-// The two below are known faults of the last round that need not hold the branch. Take the Skip out with the mend.
+// The two below were faults of the third round and are mended. In both the contract changed since: what the token may no longer read is not shown, and of profiles.yml no database name is kept.
 
 func TestTesterThirdRepositoriesThatStopLettingTheTokenReadHoldUpOthers(t *testing.T) {
 	h, config := newTesterHub(t)
@@ -2646,10 +2658,207 @@ func TestTesterThirdRepositoriesThatStopLettingTheTokenReadHoldUpOthers(t *testi
 		got = discovered(t, config)
 	}
 	assert.Equal(t, []string{"image postgres compose.yaml"}, cluesOf(got["new"]))
-	assert.Equal(t, []string{"image postgres compose.yaml"}, cluesOf(got["lost0"]), "what was known stays")
+	for i := range 45 {
+		assert.NotContains(t, got[fmt.Sprintf("lost%d", i)], cluesKey, "what the token may no longer read is not shown")
+	}
 }
 
 func TestTesterThirdAnAuroraHostInAProfileIsKept(t *testing.T) {
 	got := testerRead(t, "dbt profiles", "profiles.yml", "p: {outputs: {a: {type: postgres, host: orders.cluster-c9a4c7i3r2gz.eu-west-1.rds.amazonaws.com, port: 5432, dbname: orders}}}")
-	assert.Contains(t, got, "url postgres://orders.cluster-c9a4c7i3r2gz.eu-west-1.rds.amazonaws.com:5432/orders profiles.yml")
+	assert.Contains(t, got, "url postgres://orders.cluster-c9a4c7i3r2gz.eu-west-1.rds.amazonaws.com:5432 profiles.yml")
+}
+
+// The fourth round, on the change the security review asked for. What follows held.
+
+// testerPrivate is a repository whose facts are told apart from those of a public one.
+var testerPrivate = map[string]string{"compose.yaml": "services: {db: {image: mysql}}", ".env.example": "A_URL=postgres://u:p@h.acme.com:5432/x"}
+
+// testerConnected is the config as internal/integrations/githubconnect/inject.go leaves it: no connection, a token nobody has seen before, and the App's name.
+func testerConnected(config pluginsdk.RawConfig, token string) pluginsdk.RawConfig {
+	delete(config, "connection")
+	config["token"], config["app_slug"], config["include_private"], config["find_sources"] = "ghs_"+testerSecret("connected", token), "marmot-data", false, true
+	return config
+}
+
+// Two pipelines share an App, an owner and all settings, and so a file, while each one's token lists other repositories.
+func TestTesterFourthTwoPipelinesOfOneAppShowOnlyWhatTheyList(t *testing.T) {
+	h, config := newTesterHub(t)
+	h.add("open", map[string]string{"compose.yaml": testerCompose})
+	h.add("closed", testerPrivate).meta = map[string]any{"private": true}
+	all := h.repos
+	for run := range 4 {
+		for i, name := range []string{"open", "closed"} {
+			h.repos = all[i : i+1]
+			token := fmt.Sprintf("%s-%d", name, run)
+			got, out := testerOutput(t, testerConnected(config, token))
+			assert.Len(t, got, 1)
+			assert.Equal(t, name == "closed", slices.Contains(cluesOf(got[name]), "image mysql compose.yaml"))
+			assert.Equal(t, name == "open", slices.Contains(cluesOf(got[name]), "image postgres compose.yaml"))
+			assert.Equal(t, name == "closed", strings.Contains(out, "mysql"), "in the result, the logs and the file after the run of %s", name)
+			assert.Empty(t, testerLeaks(out, []string{testerSecret("connected", token)}), "the token")
+			assert.Len(t, cacheFiles(t), 1)
+		}
+	}
+	h.repos = all
+	discovered(t, testerConnected(config, "x"))
+	config["app_slug"] = "another"
+	discovered(t, config)
+	assert.Len(t, cacheFiles(t), 2, "another App has a file of its own")
+}
+
+// Private and internal repositories are read only when find_sources stands in the config and is true.
+func TestTesterFourthPrivateFactsNeedAnExplicitYes(t *testing.T) {
+	for name, set := range map[string]func(pluginsdk.RawConfig){
+		"absent": func(c pluginsdk.RawConfig) { delete(c, "find_sources") },
+		"null":   func(c pluginsdk.RawConfig) { c["find_sources"] = nil },
+		"false":  func(c pluginsdk.RawConfig) { c["find_sources"] = false },
+	} {
+		for _, connected := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, connected %v", name, connected), func(t *testing.T) {
+				h, config := newTesterHub(t)
+				h.add("open", map[string]string{"compose.yaml": testerCompose})
+				h.add("closed", testerPrivate).meta = map[string]any{"private": true}
+				h.add("internal", testerPrivate).meta = map[string]any{"visibility": "internal"}
+				config["find_sources"], config["include_private"] = true, true
+				if connected {
+					config = testerConnected(config, "a")
+				}
+				got, out := testerOutput(t, config)
+				require.Contains(t, out, "mysql")
+				require.NotEmpty(t, cluesOf(got["closed"]))
+				set(config)
+				asked := 0
+				h.hook = func(_ http.ResponseWriter, req *http.Request) bool {
+					if testerPath("/closed/git/", "/internal/git/")(req) {
+						asked++
+					}
+					return false
+				}
+				h.repos[1].pushed, h.repos[2].pushed = h.repos[1].pushed.Add(time.Hour), h.repos[2].pushed.Add(time.Hour)
+				got, out = testerOutput(t, config)
+				assert.Len(t, got, 3)
+				assert.Zero(t, asked, "calls for their files")
+				assert.NotContains(t, out, "mysql", "in the result, the logs and what an earlier run left in the file")
+				assert.Equal(t, name == "absent", len(cluesOf(got["open"])) > 0)
+				// A public repository that becomes private is no longer told of either.
+				h.repos[0].meta = map[string]any{"private": true}
+				_, out = testerOutput(t, config)
+				assert.NotContains(t, out, `"postgres"`)
+			})
+		}
+	}
+}
+
+// Whatever stands in an example environment file, only names and schemes of a fixed list come out.
+func TestTesterFourthNothingButNamesAndSchemesLeavesAnExampleFile(t *testing.T) {
+	r := rand.New(rand.NewSource(9)) //nolint:gosec // G404: test data that must be the same each time
+	const signs = "abcXYZ019 @/:#?;,.!$%&*+-_=~^|\\'\"()[]{}<>\t\r"
+	pick := func(list ...string) string { return list[r.Intn(len(list))] }
+	allowed := map[string]bool{"env A_URL": true, "env DB_PASSWORD": true, "env X_TOKEN": true, "url postgres://": true, "url mysql://": true, "url redis://": true}
+	for range 300_000 {
+		text := ""
+		for range 1 + r.Intn(3) {
+			text += pick("", "export ", " ", "# ") + pick("A_URL", "DB_PASSWORD", "X_TOKEN", "S", "SMTP_HOST") + pick("=", ": ", "=\"", "='", " = ")
+			text += pick("postgres://", "jdbc:mysql://", "http://", "https://", "redis+x://", "hunter2://", "", "S3://")
+			for range r.Intn(25) {
+				text += string(signs[r.Intn(len(signs))])
+			}
+			text += "\n"
+		}
+		readEnvExample(text, func(kind, value string) {
+			if value != "" && !allowed[kind+" "+value] {
+				t.Fatalf("%q gives %s %s", text, kind, value)
+			}
+		})
+	}
+}
+
+// A refusal of the list, of the folder at the top or of a file drops the old clues, also from the file on disk. Any other failure, a rate limit answered with 403 among them, keeps them.
+func TestTesterFourthOnlyARefusalDropsTheOldClues(t *testing.T) {
+	want := []string{"image postgres compose.yaml"}
+	for _, where := range []string{"list", "top", "file"} {
+		for _, f := range []struct {
+			status  int
+			message string
+			keeps   bool
+		}{{403, "Resource not accessible by integration", false}, {404, "Not Found", false}, {403, "You have exceeded a secondary rate limit", true}, {429, "Too many", true}, {401, "Bad credentials", true}, {500, "Oops", true}, {502, "Oops", true}} {
+			t.Run(fmt.Sprintf("%s %d %s", where, f.status, f.message), func(t *testing.T) {
+				h, config := newTesterHub(t)
+				h.noQL, h.cut = true, true
+				shop := h.add("shop", map[string]string{"compose.yaml": testerCompose})
+				require.Equal(t, want, cluesOf(discovered(t, config)["shop"]))
+				shop.pushed = shop.pushed.Add(time.Hour)
+				h.hook = func(w http.ResponseWriter, req *http.Request) bool {
+					list := strings.Contains(req.URL.Path, "/git/trees/")
+					hit := map[string]bool{"list": list && req.URL.Query().Has("recursive"), "top": list && !req.URL.Query().Has("recursive"), "file": strings.Contains(req.URL.Path, "/git/blobs/")}[where]
+					if hit {
+						fail(w, f.status, f.message)
+					}
+					return hit
+				}
+				got, out := testerOutput(t, config)
+				assert.Equal(t, f.keeps, slices.Equal(want, cluesOf(got["shop"])))
+				assert.Equal(t, f.keeps, strings.Contains(out, "compose.yaml"), "in the file as well")
+				h.hook = nil
+				assert.Equal(t, want, cluesOf(discovered(t, config)["shop"]), "once it may be read again")
+			})
+		}
+	}
+}
+
+// The four below were faults of this round, since mended.
+
+func TestTesterFourthASecretWrittenAsAHostPassesInSmallLetters(t *testing.T) {
+	r := rand.New(rand.NewSource(4)) //nolint:gosec // G404: test data that must be the same each time
+	const signs = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	passed := 0
+	for range 1000 {
+		s := ""
+		for range 20 {
+			s += string(signs[r.Intn(len(signs))])
+		}
+		if strings.Contains(strings.Join(testerRead(t, "dbt profiles", "profiles.yml", "p: {outputs: {a: {type: postgres, host: "+s+"}}}"), "\n"), strings.ToLower(s)) {
+			passed++
+		}
+	}
+	assert.Less(t, passed, 10, "of 1,000 random tokens of 20 letters and digits")
+}
+
+// Either mark would do; it must be the same while nothing changes. TestFilesThatCannotBeReadChangeNothingElse asks for no mark once a repository refused.
+func TestTesterFourthARefusingRepositoryIsMarkedUnreadInSomeRunsOnly(t *testing.T) {
+	h, config := newTesterHub(t)
+	for i := range 60 {
+		h.add(fmt.Sprintf("r%d", i), map[string]string{"compose.yaml": testerCompose})
+	}
+	h.refuse = true
+	for range 10 {
+		discovered(t, config)
+	}
+	marks := map[bool]int{}
+	for _, m := range discovered(t, config) {
+		marks[m[cluesUnreadKey] == true]++
+	}
+	assert.Len(t, marks, 1, "all sixty refused before and refuse still: %v", marks)
+}
+
+func TestTesterFourthAnOldFileOutlivesTheSwitch(t *testing.T) {
+	h, config := newTesterHub(t)
+	h.add("closed", testerPrivate).meta = map[string]any{"private": true}
+	config["include_private"], config["find_sources"] = true, true
+	discovered(t, config)
+	require.Len(t, cacheFiles(t), 1)
+	// Switched off in the same save as another setting, after which the file has another name.
+	config["find_sources"], config["topics"] = false, []string{"data"}
+	old := time.Now().Add(-2 * clueCacheMaxAge)
+	require.NoError(t, os.Chtimes(cacheFiles(t)[0], old, old))
+	discovered(t, config)
+	assert.Empty(t, cacheFiles(t))
+}
+
+func TestTesterFourthANoInAnotherSpellingIsNotHeard(t *testing.T) {
+	h, config := newTesterHub(t)
+	h.add("open", map[string]string{"compose.yaml": testerCompose})
+	delete(config, "find_sources")
+	config["FIND_SOURCES"] = false
+	assert.Empty(t, cluesOf(discovered(t, config)["open"]))
 }

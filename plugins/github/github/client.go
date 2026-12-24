@@ -70,6 +70,8 @@ type client struct {
 	app       *appAuth
 	userAgent string
 	http      *http.Client
+	// maxResponse is the largest response body read, maxResponseBytes unless a caller sets less.
+	maxResponse int64
 }
 
 func newClient(baseURL, token, userAgent string) (*client, error) {
@@ -90,10 +92,11 @@ func newClientAuth(baseURL, token string, app *appAuth, userAgent string) (*clie
 		return nil, err
 	}
 	return &client{
-		base:      base,
-		token:     token,
-		app:       app,
-		userAgent: userAgent,
+		maxResponse: maxResponseBytes,
+		base:        base,
+		token:       token,
+		app:         app,
+		userAgent:   userAgent,
 		http: &http.Client{
 			Timeout: requestTimeout,
 			// A redirect to another host would carry the request on
@@ -287,12 +290,12 @@ func (c *client) sendAuth(ctx context.Context, auth, method, target, label strin
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 		return resp.Header, 0, nil
 	}
-	respData, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	respData, err := io.ReadAll(io.LimitReader(resp.Body, c.maxResponse+1))
 	if err != nil {
 		return nil, 0, fmt.Errorf("reading GitHub %s %s: %w", method, label, err)
 	}
-	if len(respData) > maxResponseBytes {
-		return nil, 0, fmt.Errorf("GitHub %s %s: the response is over %d MiB", method, label, maxResponseBytes>>20)
+	if int64(len(respData)) > c.maxResponse {
+		return nil, 0, fmt.Errorf("GitHub %s %s: the response is over %d MiB", method, label, c.maxResponse>>20)
 	}
 	if err := json.Unmarshal(respData, out); err != nil {
 		return nil, 0, fmt.Errorf("decoding GitHub %s %s: %w", method, label, err)

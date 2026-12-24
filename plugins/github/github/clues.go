@@ -25,7 +25,7 @@ import (
 const (
 	// cluesKey is the metadata a repository's clues are in: a list of kind, value, seen_in and, from a Compose file, service. It is absent when there are none.
 	cluesKey = "source_clues"
-	// cluesUnreadKey is set, to true, when the files could not be read this time and nothing is known of them from an earlier run, so that nobody takes the absence of clues for an answer.
+	// cluesUnreadKey is set, to true, when the files could not be read this time and nothing is known of them from an earlier run, so that nobody takes the absence of clues for an answer. A repository that refused has no mark, as that is an answer: what was known of it is gone.
 	cluesUnreadKey = "source_clues_unread"
 	// maxClues is how many clues of one repository are kept, and maxCluesPerFile how many of one file, so one long file does not crowd out the rest.
 	maxClues        = 100
@@ -38,8 +38,10 @@ const (
 	// maxClueCalls keeps a run well under the 900 requests a minute GitHub allows, whatever else the plugin asks for.
 	maxClueCalls = 600
 	// clueVersion is raised when the readers change, so that repositories nobody pushed to are read again.
-	clueVersion     = 1
-	maxClueCache    = 32 << 20
+	clueVersion  = 2
+	maxClueCache = 32 << 20
+	// maxListBytes is the largest list of files read. GitHub cuts its own short at 7 MB.
+	maxListBytes    = 8 << 20
 	clueCacheMaxAge = 30 * 24 * time.Hour
 )
 
@@ -63,7 +65,9 @@ type clueCache struct {
 
 // clueRun reads the files of the repositories that need it.
 type clueRun struct {
-	client  *client
+	client *client
+	// lists is the client for lists and single files, which takes no answer as large as one with many files.
+	lists   *client
 	config  *Config
 	details map[string]*repoDetails
 
@@ -72,21 +76,28 @@ type clueRun struct {
 	refused int
 	// denied are the repositories whose files the token may not read, which another run would not change.
 	denied map[string]bool
+	// failed are those asked in vain for another reason, such as an error of GitHub's.
+	failed map[string]bool
 	// stopped says why no more is read this run.
 	stopped     string
 	noGraphQL   bool
 	calls, read int
 }
 
-// addClues puts on each repository's metadata what its config files say about other sources. It runs last and fails nothing: a repository whose files cannot be read keeps the clues of the run before, and everything else about it is already there.
+// addClues puts on each repository's metadata what its config files say about other sources. It runs last and fails nothing: a repository whose files cannot be read keeps the clues of the run before, unless the token may no longer read them, and everything else about it is already there.
 func addClues(ctx context.Context, c *client, config *Config, repos []*repository, details map[string]*repoDetails, metadata map[string]map[string]any) {
+	// Nothing but a test of the connection gives a plugin a deadline. Its result is thrown away and its settings may never be saved, so it leaves the file as it is.
+	deadline, test := ctx.Deadline()
 	if !config.FindSources {
+		if !test {
+			forgetClues(config)
+		}
 		return
 	}
 	started := time.Now()
 	// The caller's own deadline ends the whole run, so at most half of what is left goes into this.
 	limit := clueTime
-	if deadline, ok := ctx.Deadline(); ok {
+	if test {
 		limit = min(limit, time.Until(deadline)/2)
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
@@ -94,11 +105,13 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 
 	store := clueStoreFor(config)
 	known := store.load()
-	run := &clueRun{client: c, config: config, details: details, fresh: map[string]clueEntry{}, denied: map[string]bool{}}
+	lists := *c
+	lists.maxResponse = maxListBytes
+	run := &clueRun{client: c, lists: &lists, config: config, details: details, fresh: map[string]clueEntry{}, denied: map[string]bool{}, failed: map[string]bool{}}
 	var wanted, again, eligible []*repository
 	for _, r := range repos {
-		// An archived repository is no longer used, and a fork is someone else's.
-		if r.Archived || r.Fork {
+		// An archived repository is no longer used, and a fork is someone else's. A pipeline from before the setting existed never chose to have its private files read.
+		if r.Archived || r.Fork || (!config.findSourcesSet && !r.isPublic()) {
 			continue
 		}
 		eligible = append(eligible, r)
@@ -125,28 +138,28 @@ func addClues(ctx context.Context, c *client, config *Config, repos []*repositor
 		e, ok := run.fresh[r.Name]
 		if !ok {
 			missed++
-			// The earlier entry keeps its date, so the next run reads the files.
-			if e, ok = known[r.Name]; !ok || (e.Refused && len(e.Clues) == 0) {
-				if run.denied[r.Name] {
-					keep[r.Name] = clueEntry{Refused: true, PushedAt: started}
-					continue
-				}
-				if e.Refused {
-					keep[r.Name] = e
-				}
-				metadata[r.Name][cluesUnreadKey] = true
+			if run.denied[r.Name] {
+				// What the token may not read is not shown either.
+				keep[r.Name] = clueEntry{Refused: true, PushedAt: started}
 				continue
 			}
-		}
-		if run.denied[r.Name] {
-			e.Refused, e.PushedAt = true, started
+			// The earlier entry keeps its date, so the next run reads the files.
+			if e, ok = known[r.Name]; ok {
+				keep[r.Name] = e
+			}
+			// One that refused before and was not asked again is still known to refuse.
+			if !ok || (e.Refused && run.failed[r.Name]) {
+				metadata[r.Name][cluesUnreadKey] = true
+			}
 		}
 		keep[r.Name] = e
 		if len(e.Clues) > 0 {
 			metadata[r.Name][cluesKey] = e.Clues
 		}
 	}
-	store.save(keep)
+	if !test {
+		store.save(keep)
+	}
 
 	event := log.Info()
 	if missed > 0 {
@@ -225,7 +238,11 @@ func (cr *clueRun) call(ctx context.Context, method, target, label string, data 
 	if calls == maxClueCalls {
 		cr.stop("enough was asked of GitHub at once")
 	}
-	header, wait, err := cr.client.send(ctx, method, target, label, data, out)
+	client := cr.client
+	if method == http.MethodGet {
+		client = cr.lists
+	}
+	header, wait, err := client.send(ctx, method, target, label, data, out)
 	var answer *apiError
 	if wait > 0 || (errors.As(err, &answer) && answer.Limited) || (err != nil && strings.Contains(err.Error(), "rate limit")) {
 		// GitHub answers a limit with 403 as well, which is no refusal.
@@ -238,6 +255,21 @@ func (cr *clueRun) call(ctx context.Context, method, target, label string, data 
 		cr.stop("little is left of GitHub's rate limit")
 	}
 	return err
+}
+
+// noteFailure notes why a repository's files were not read: the token may not read them, or something else went wrong. A rate limit, which GitHub answers with 403 as well, comes here as errStopped and is neither.
+func (cr *clueRun) noteFailure(r *repository, err error) {
+	if err == nil || errors.Is(err, errStopped) {
+		return
+	}
+	cr.mu.Lock()
+	defer cr.mu.Unlock()
+	if s := statusOf(err); s != http.StatusForbidden && s != http.StatusNotFound {
+		cr.failed[r.Name] = true
+		return
+	}
+	cr.denied[r.Name] = true
+	cr.refused++
 }
 
 // repoFiles is what is to be read of one repository.
@@ -292,13 +324,8 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 	case http.StatusConflict:
 		// An empty repository has no tree, which is an answer.
 		return nil, nil
-	case http.StatusForbidden, http.StatusNotFound:
-		cr.mu.Lock()
-		cr.denied[r.Name] = true
-		cr.refused++
-		cr.mu.Unlock()
-		return nil, err
 	}
+	cr.noteFailure(r, err)
 	if err == nil && t.Tree == nil {
 		err = errNoList
 	}
@@ -311,6 +338,7 @@ func (cr *clueRun) list(ctx context.Context, r *repository) ([]treeEntry, error)
 	if t.Truncated {
 		var root tree
 		if err := cr.call(ctx, http.MethodGet, cr.client.url(path, nil), path, nil, &root); err != nil {
+			cr.noteFailure(r, err)
 			return nil, err
 		}
 		if root.Tree == nil {
@@ -407,6 +435,7 @@ func (cr *clueRun) fetchMissing(ctx context.Context, rf *repoFiles) bool {
 		path := repoPath(cr.config.Owner, rf.repo.Name) + "/git/blobs/" + file.SHA
 		var b blob
 		if err := cr.call(ctx, http.MethodGet, cr.client.url(path, nil), path, nil, &b); err != nil {
+			cr.noteFailure(rf.repo, err)
 			return false
 		}
 		data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(b.Content, "\n", ""))
@@ -471,42 +500,70 @@ func readClues(file pickedFile, text string) (clues []clue) {
 // clueStore remembers the clues of the last run in a file, so that a repository nobody pushed to costs no call. A plugin's process ends with its run and nothing hands it what it found before. Losing the file costs only the calls.
 type clueStore struct{ file string }
 
-// clueStoreFor names the file after the sign-in and the choice of repositories, so that no pipeline is given what another one's token could read.
+// clueStoreFor is the file for this sign-in and choice of repositories.
 func clueStoreFor(config *Config) clueStore {
+	name := clueStoreName(config)
+	if name == "" {
+		return clueStore{}
+	}
 	dir := clueCacheDir()
 	if dir == "" {
 		return clueStore{}
 	}
+	return clueStore{file: filepath.Join(dir, name)}
+}
+
+// forgetClues removes the file a run left before the setting was switched off.
+func forgetClues(config *Config) {
+	name := clueStoreName(config)
+	if name == "" {
+		return
+	}
+	for _, dir := range clueCacheDirs() {
+		_ = os.Remove(filepath.Join(dir, name))
+		sweepClues(dir)
+	}
+}
+
+// clueStoreName names the file after the sign-in and the choice of repositories, so that no pipeline is given what another one's token could read. It is "" when nothing tells one run's sign-in from another's.
+func clueStoreName(config *Config) string {
 	identity, err := config.credential()
 	switch {
-	case config.connected():
-		// The token of a connection is another one each hour, the connection is not.
-		identity = config.Connection
 	case config.appMode():
 		identity = fmt.Sprintf("%s/%d", config.AppID, config.InstallationID)
 	case err != nil:
-		return clueStore{}
+		return ""
+	case strings.HasPrefix(identity, installationTokenPrefix):
+		// An installation's token is another one each run, so the App stands for it. Clues are only ever given for repositories the run itself listed.
+		if config.AppSlug == "" {
+			return ""
+		}
+		identity = "app/" + config.AppSlug
 	}
 	name, err := json.Marshal([]any{config.BaseURL, strings.ToLower(config.Owner), identity, config.Repositories, config.Topics, config.IncludePrivate, config.Filter})
 	if err != nil {
-		return clueStore{}
+		return ""
 	}
 	sum := sha256.Sum256(name)
-	return clueStore{file: filepath.Join(dir, hex.EncodeToString(sum[:])+".json")}
+	return hex.EncodeToString(sum[:]) + ".json"
 }
 
-// clueCacheDir is a folder only the plugin's own user can open, in the user's cache folder or, where that cannot be written as in a container with a read-only disk, in the temporary one. Without either it is "" and every run reads the files.
-func clueCacheDir() string {
-	var parents []string
+// clueCacheDirs are the folders the file may be in: in the user's cache folder or, where that cannot be written as in a container with a read-only disk, in the temporary one.
+func clueCacheDirs() []string {
+	var dirs []string
 	if dir, err := os.UserCacheDir(); err == nil {
-		parents = append(parents, dir)
+		dirs = append(dirs, filepath.Join(dir, "marmot-plugin-github"))
 	}
 	// Root could open a folder another user made there.
 	if os.Geteuid() != 0 {
-		parents = append(parents, os.TempDir())
+		dirs = append(dirs, filepath.Join(os.TempDir(), "marmot-plugin-github"))
 	}
-	for _, parent := range parents {
-		dir := filepath.Join(parent, "marmot-plugin-github")
+	return dirs
+}
+
+// clueCacheDir is the first of them that only the plugin's own user can open. Without one it is "" and every run reads the files.
+func clueCacheDir() string {
+	for _, dir := range clueCacheDirs() {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			continue
 		}
@@ -553,6 +610,10 @@ func (s clueStore) save(repos map[string]clueEntry) {
 	if s.file == "" {
 		return
 	}
+	if len(repos) == 0 {
+		_ = os.Remove(s.file)
+		return
+	}
 	data, err := json.Marshal(clueCache{Version: clueVersion, Repos: repos})
 	if err != nil {
 		return
@@ -567,7 +628,11 @@ func (s clueStore) save(repos map[string]clueEntry) {
 		_ = os.Remove(tmp.Name())
 		return
 	}
-	// What pipelines since deleted or signed in anew left behind goes after a month.
+	sweepClues(dir)
+}
+
+// sweepClues removes what pipelines since deleted, changed or signed in anew left behind a month ago.
+func sweepClues(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return

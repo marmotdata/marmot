@@ -76,7 +76,9 @@ type Config struct {
 	IncludePullRequests bool   `json:"include_pull_requests" group:"What to include" label:"Pull requests" description:"Discover open pull requests, and the most recently closed and merged ones that Marmot opened." default:"true"`
 	IncludeIssues       bool   `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
-	FindSources bool `json:"find_sources" group:"What to include" label:"Look for other sources in config files" description:"Read a short list of config files, such as Compose and Terraform files, to suggest other sources, keeping no passwords and no file text." default:"true"`
+	FindSources bool `json:"find_sources" group:"What to include" label:"Look for other sources in config files" description:"Read a short list of config files, such as Compose and Terraform files, to suggest other sources, keeping no passwords and no file text. Anyone who can see a repository in Marmot can see what was found in it." default:"true"`
+	// findSourcesSet says that the pipeline's config names find_sources. One from before the setting existed does not, and then only public repositories are read.
+	findSourcesSet bool
 
 	BaseURL string `json:"base_url,omitempty" group:"Advanced" label:"API URL" description:"Leave empty for github.com. For GitHub Enterprise Server, use https://<host>/api/v3."`
 
@@ -380,7 +382,14 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
+	findSources := config.FindSources
 	pluginsdk.ApplyDefaults(config, rawConfig)
+	// The key is read in any case of letters, but the default only heeds the exact one, and a no must be heard however it is written.
+	for key, value := range rawConfig {
+		if strings.EqualFold(key, "find_sources") && value != nil {
+			config.FindSources, config.findSourcesSet = findSources, true
+		}
+	}
 	return config, nil
 }
 

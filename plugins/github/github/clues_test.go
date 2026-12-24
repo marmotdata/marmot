@@ -2,6 +2,7 @@ package github
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha1" //nolint:gosec // G505: fake object ids
 	"encoding/base64"
 	"encoding/hex"
@@ -50,6 +51,7 @@ type clueHub struct {
 	refuse  bool
 	refused func(path string) bool
 	cut     bool
+	padding int
 }
 
 type clueRepo struct {
@@ -90,7 +92,7 @@ func (h *clueHub) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case path == "/users/acme":
 		writeJSON(w, 200, map[string]any{"login": "acme", "type": "Organization"})
-	case path == "/orgs/acme/repos":
+	case path == "/orgs/acme/repos", path == "/installation/repositories":
 		var page, size int
 		_, _ = fmt.Sscan(req.URL.Query().Get("page"), &page)
 		_, _ = fmt.Sscan(req.URL.Query().Get("per_page"), &size)
@@ -106,12 +108,20 @@ func (h *clueHub) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		if page*size < len(h.repos) {
 			w.Header().Set("Link", fmt.Sprintf(`<http://%s/orgs/acme/repos?per_page=%d&page=%d>; rel="next"`, req.Host, size, page+1))
 		}
+		if path == "/installation/repositories" {
+			writeJSON(w, 200, map[string]any{"total_count": len(h.repos), "repositories": list})
+			return
+		}
 		writeJSON(w, 200, list)
 	case path == "/graphql":
 		h.query(w, req)
 	case repo != nil && strings.Contains(path, "/git/trees/"):
 		if h.refuse {
 			fail(w, http.StatusForbidden, "Resource not accessible by personal access token")
+			return
+		}
+		if h.padding > 0 {
+			writeJSON(w, 200, map[string]any{"tree": []any{}, "padding": strings.Repeat("x", h.padding)})
 			return
 		}
 		if repo.files == nil {
@@ -320,8 +330,8 @@ shop:
 		"terraform_provider snowflake infra/main.tf",
 		"terraform_resource aws_db_instance infra/main.tf",
 		"terraform_resource aws_s3_object infra/main.tf",
-		"url postgres://db.acme.com:5432 .env.example",
-		"url snowflake://ab12345.eu-west-1/ANALYTICS dbt/profiles.yml",
+		"url postgres:// .env.example",
+		"url snowflake://ab12345.eu-west-1 dbt/profiles.yml",
 	}, got)
 	trees, blobs, _ := h.fileCalls()
 	assert.Equal(t, []int{1, 0}, []int{trees, blobs})
@@ -583,31 +593,134 @@ func deepBlock(depth int) string {
 	return b.String()
 }
 
-func TestAddresses(t *testing.T) {
+func TestOnlyTheSchemeOfAURLIsKept(t *testing.T) {
 	for raw, want := range map[string]string{
-		"postgres://u:p@db.acme.com:5432/x":                              "postgres://db.acme.com:5432",
-		"postgresql+psycopg2://u:p@db.acme.com/x":                        "postgresql://db.acme.com",
-		"mongodb+srv://u:p@shop.ab1cd.mongodb.net/x":                     "mongodb://shop.ab1cd.mongodb.net",
-		"mongodb://u:p@a.acme.com:27017,b.acme.com:27017/":               "mongodb://a.acme.com:27017",
-		"jdbc:postgresql://db.acme.com/x?password=p":                     "postgresql://db.acme.com",
-		"redis://localhost:6379":                                         "redis://localhost:6379",
-		"postgres://u:p@db:5432/x":                                       "postgres://",
-		"postgres://user:password@host:port/db":                          "postgres://",
-		"postgres://u:p@db.example.com/x":                                "postgres://",
-		"postgres://u:p/q@db.acme.com/x":                                 "postgres://",
-		"postgres://u:12345":                                             "postgres://",
-		"db.acme.com":                                                    "",
-		"postgres://u:p@shop.c9akciq32rgz.eu-west-1.rds.amazonaws.com/x": "postgres://shop.c9akciq32rgz.eu-west-1.rds.amazonaws.com",
+		"postgres://u:p@db.acme.com:5432/x":       "postgres://",
+		"postgresql+psycopg2://u:p@db.acme.com/x": "postgresql://",
+		"mongodb+srv://u:p@shop.mongodb.net/x":    "mongodb://",
+		"jdbc:sqlserver://db.acme.com;password=p": "sqlserver://",
+		"redis://":               "redis://",
+		"https://api.acme.com":   "",
+		"hunter22://db.acme.com": "",
+		"db.acme.com":            "",
+		"x postgres://db":        "",
 	} {
-		assert.Equal(t, want, addressOf(raw), raw)
+		assert.Equal(t, want, schemeOf(raw), raw)
 	}
+}
+
+// cacheFiles are the names of the files the plugin remembers its runs in.
+func cacheFiles(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(os.Getenv("XDG_CACHE_HOME"), "marmot-plugin-github", "*"))
+	require.NoError(t, err)
+	return files
+}
+
+// A connected pipeline gets another token each run, and must still know what it read before.
+func TestAConnectedPipelineRemembersWhatItRead(t *testing.T) {
+	h, config := newClueHub(t)
+	h.add("shop", map[string]string{"compose.yaml": "services: {db: {image: postgres}}"}).meta = map[string]any{"private": true}
+	config = handedOver(config)
+	config["include_private"], config["find_sources"] = false, true
+	want := []string{"image postgres compose.yaml"}
+	for run := range 3 {
+		config["token"] = fmt.Sprintf("%s-%d", testInstallationToken, run)
+		assert.Equal(t, want, cluesOf(discovered(t, config)["shop"]))
+		trees, _, _ := h.fileCalls()
+		assert.Equal(t, run == 0, trees == 1, "run %d made %d lists", run, trees)
+		assert.Len(t, cacheFiles(t), 1)
+	}
+	config["app_slug"] = "another-app"
+	discovered(t, config)
+	assert.Len(t, cacheFiles(t), 2, "another App is given nothing the first one read")
+
+	// Without the App's name nothing tells this token from the next.
+	delete(config, "app_slug")
+	config["include_private"] = true
+	assert.Equal(t, want, cluesOf(discovered(t, config)["shop"]))
+	assert.Len(t, cacheFiles(t), 2)
+}
+
+func TestAPipelineFromBeforeTheSettingReadsOnlyPublicRepositories(t *testing.T) {
+	h, config := newClueHub(t)
+	compose := map[string]string{"compose.yaml": "services: {db: {image: postgres}}"}
+	h.add("open", compose)
+	h.add("closed", compose).meta = map[string]any{"private": true}
+	h.add("internal", compose).meta = map[string]any{"visibility": "internal"}
+	config["include_private"] = true
+	for _, connected := range []bool{false, true} {
+		if connected {
+			config = handedOver(config)
+			config["include_private"] = false
+		}
+		got := discovered(t, config)
+		require.Len(t, got, 3)
+		assert.NotEmpty(t, cluesOf(got["open"]))
+		for _, name := range []string{"closed", "internal"} {
+			assert.NotContains(t, got[name], cluesKey)
+			assert.NotContains(t, got[name], cluesUnreadKey)
+		}
+		trees, _, _ := h.fileCalls()
+		assert.Equal(t, 1, trees)
+	}
+	config["find_sources"] = true
+	got := discovered(t, config)
+	assert.NotEmpty(t, cluesOf(got["closed"]))
+	assert.NotEmpty(t, cluesOf(got["internal"]))
+}
+
+func TestWhatTheTokenMayNoLongerReadIsNotShown(t *testing.T) {
+	h, config := newClueHub(t)
+	r := h.add("shop", map[string]string{"compose.yaml": "services: {db: {image: postgres}}"})
+	require.NotEmpty(t, cluesOf(discovered(t, config)["shop"]))
+	r.pushed = r.pushed.Add(time.Hour)
+	h.refuse = true
+	got := discovered(t, config)["shop"]
+	assert.NotContains(t, got, cluesKey)
+	files := cacheFiles(t)
+	require.Len(t, files, 1)
+	kept, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	assert.NotContains(t, string(kept), "postgres")
+	h.refuse = false
+	assert.NotEmpty(t, cluesOf(discovered(t, config)["shop"]))
+}
+
+func TestTheFileIsKeptOnlyWhileItIsOfUse(t *testing.T) {
+	h, config := newClueHub(t)
+	discovered(t, config)
+	assert.Empty(t, cacheFiles(t), "nothing was read")
+
+	h.add("shop", map[string]string{"compose.yaml": "services: {db: {image: postgres}}"})
+	test, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	_, err := (&Source{}).Discover(test, config)
+	require.NoError(t, err)
+	assert.Empty(t, cacheFiles(t), "a test of the connection leaves nothing")
+
+	discovered(t, config)
+	assert.Len(t, cacheFiles(t), 1)
+	config["find_sources"] = false
+	_, err = (&Source{}).Discover(test, config)
+	require.NoError(t, err)
+	assert.Len(t, cacheFiles(t), 1, "a test of the connection removes nothing")
+	discovered(t, config)
+	assert.Empty(t, cacheFiles(t))
+}
+
+func TestAListThatIsTooLargeIsNotRead(t *testing.T) {
+	h, config := newClueHub(t)
+	h.add("shop", map[string]string{"compose.yaml": "services: {db: {image: postgres}}"})
+	h.padding = maxListBytes + 1
+	assert.Equal(t, true, discovered(t, config)["shop"][cluesUnreadKey])
 }
 
 func TestOnlyFilesOfTheListArePicked(t *testing.T) {
 	id := strings.Repeat("a", 40)
 	var entries []treeEntry
 	for _, p := range []string{".env", ".env.local", ".env.production", "id_rsa", "terraform.tfvars", "terraform.tfstate", "secrets.yml", "values.yaml", "package-lock.json",
-		".npmrc", "docker-compose.test.yml", "tests/compose.yaml", "node_modules/a/package.json", "a/b/c/d/e/f/compose.yaml", ".envrc", "server.pem"} {
+		".npmrc", "docker-compose.test.yml", "tests/compose.yaml", "node_modules/a/package.json", "a/b/c/d/e/f/compose.yaml", ".envrc", "server.pem", "secrets.tf", "Credentials.tf", "db-passwords.tf", "compose.private.yml"} {
 		entries = append(entries, treeEntry{Path: p, Mode: "100644", Type: "blob", SHA: id, Size: 10})
 	}
 	entries = append(entries, treeEntry{Path: "compose.yaml", Mode: "120000", Type: "blob", SHA: id, Size: 10},
@@ -616,6 +729,7 @@ func TestOnlyFilesOfTheListArePicked(t *testing.T) {
 	picked, names := pickFiles(entries)
 	assert.Empty(t, picked)
 	assert.Empty(t, names)
+	assert.Equal(t, "compose.yaml", seenIn("@acme/compose.yaml"), "a folder name with an @ is not told")
 }
 
 // TestClueCost prints what reading costs, against a server that takes as long to answer as given in MARMOT_CLUE_LATENCY.
