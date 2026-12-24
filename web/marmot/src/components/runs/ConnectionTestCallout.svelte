@@ -29,7 +29,7 @@
 		/** The setting that trusts a certificate, for a plugin that has one. */
 		certificateField?: ConfigField;
 		testing?: boolean;
-		/** Whether giving up some protection creates the pipeline once its test passes. */
+		/** Whether the pipeline can be created from here: after a failed test all the same, and by giving up some protection once its test passes. */
 		creates?: boolean;
 		/** Trusts the certificate with this fingerprint and tests again. */
 		ontrust?: (fingerprint: string) => void;
@@ -199,9 +199,14 @@
 			</mm-callout>
 		{:else if result}
 			<mm-callout tone="danger" heading={m.pipelines_test_failed()}>
-				{#if result.error}
-					<mm-text variant="mono-dense">{result.error}</mm-text>
-				{/if}
+				<div class="mm-stack" style="--mm-gap: var(--space-3)">
+					{#if creates}
+						<span>{m.pipelines_test_failed_create()}</span>
+					{/if}
+					{#if result.error}
+						<mm-text variant="mono-dense">{result.error}</mm-text>
+					{/if}
+				</div>
 			</mm-callout>
 		{/if}
 	</div>

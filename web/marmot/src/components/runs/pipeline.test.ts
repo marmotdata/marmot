@@ -29,7 +29,6 @@ const {
 	groupFields,
 	holderOf,
 	openConfig,
-	asksForEncryption,
 	refusedLogin,
 	shouldHideField
 } = await import('./pipeline.ts');
@@ -285,30 +284,4 @@ test('only a login that was certainly turned down counts as refused', () => {
 		assert.ok(!refusedLogin(failed(error)), error);
 	assert.ok(!refusedLogin({ ...failed('authentication failed'), timed_out: true }));
 	assert.ok(!refusedLogin(undefined));
-});
-
-test('a form asks for encryption by a switch, a mode or a choice', () => {
-	const field = (name: string, more: Partial<ConfigField> = {}) =>
-		[{ name, type: 'string', label: name, ...more }] as ConfigField[];
-	for (const [name, value, asks] of [
-		['tls', true, true],
-		['tls', false, false],
-		['tls', undefined, false],
-		['tls', 'false', false],
-		['tls', 'true', true],
-		['tls', 'skip-verify', true],
-		['tls', 'preferred', true],
-		['ssl_mode', 'disable', false],
-		['ssl_mode', 'require', true],
-		['tls', { enabled: true }, true],
-		['tls', { enabled: false, ca_cert_path: '/ca.pem' }, false],
-		['tls', {}, false],
-		['host', 'true', false]
-	] as const)
-		assert.equal(
-			asksForEncryption(field(name), { [name]: value }),
-			asks,
-			`${name} ${JSON.stringify(value)}`
-		);
-	assert.ok(!asksForEncryption(field('tls', { hidden: true }), { tls: true }));
 });

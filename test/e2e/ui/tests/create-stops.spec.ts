@@ -70,6 +70,7 @@ test('creating a pipeline stops once at a login the source turned down', async (
 	const source = await fakeSource(page, 'pinging database: FATAL: password authentication failed for user "marmot" (SQLSTATE 28P01)');
 	await create(page, 'require');
 	await expect(page.getByText('password authentication failed')).toBeVisible();
+	await expect(page.getByText('press Create pipeline to create it anyway')).toBeVisible();
 	expect(source.created).toHaveLength(0);
 	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
 	await expect.poll(() => source.created).toEqual(['require']);
@@ -95,9 +96,45 @@ test('going back while the connection is looked at creates nothing', async ({ pa
 	await expect(page.getByRole('button', { name: 'Check and continue' })).toBeEnabled();
 });
 
-test('a source that asks for no encryption is created without a test', async ({ page }) => {
-	const source = await fakeSource(page);
+test('a pipeline that could not be saved is saved at the next press without another look', async ({ page }) => {
+	const source = await fakeSource(page, 'dial tcp 10.0.0.5:5432: connect: connection refused');
+	let refused = 0;
+	await page.route('**/api/v1/ingestion/schedules', (route) => (route.request().method() === 'POST' && !refused++ ? route.fulfill({ status: 409, json: { error: 'That name is taken.' } }) : route.fallback()));
 	await create(page, 'disable');
+	await expect(page.getByText('That name is taken.')).toBeVisible();
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
 	await expect.poll(() => source.created).toHaveLength(1);
-	expect(source.tested).toHaveLength(0);
+	expect(source.tested).toEqual(['disable']);
+});
+
+test('settings that were tested on the page are not looked at again', async ({ page }) => {
+	const source = await fakeSource(page);
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+	await page.getByRole('button', { name: 'Test connection' }).click();
+	await expect(page.getByText('Marmot connected with these settings.')).toBeVisible();
+	await page.getByRole('button', { name: 'Check and continue' }).click();
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+	await expect.poll(() => source.created).toHaveLength(1);
+	expect(source.tested).toHaveLength(1);
+});
+
+test('someone who starts to leave and stays can still create the pipeline', async ({ page }) => {
+	const source = await fakeSource(page);
+	await page.route('**/api/v1/ingestion/test-connection', async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.fallback();
+	});
+	page.on('dialog', (d) => d.dismiss());
+	await create(page, 'disable');
+	await expect(page.getByRole('switch', { name: 'Run on a schedule' })).toBeDisabled();
+	await page.evaluate(() => {
+		window.addEventListener('beforeunload', (e) => e.preventDefault(), { once: true });
+		window.location.reload();
+	});
+	const again = page.getByRole('button', { name: 'Create pipeline', exact: true });
+	await expect(again).toBeEnabled();
+	await page.waitForTimeout(2500);
+	expect(source.created).toHaveLength(0);
+	await again.click();
+	await expect.poll(() => source.created).toHaveLength(1);
 });

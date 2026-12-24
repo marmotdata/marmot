@@ -32,7 +32,6 @@
 	import {
 		AWS_PLUGINS,
 		CERTIFICATE_FIELD,
-		asksForEncryption,
 		certificateField,
 		TrustedHere,
 		cleanConfigForSubmit,
@@ -547,20 +546,22 @@
 	});
 	beforeNavigate(endVisit);
 
-	// How long creating a pipeline waits for a look at how the connection is protected, which a server shows as soon as it answers
-	const PROTECTION_WAIT = 10_000;
+	// How long creating a pipeline waits for a look at the connection. A server says at once what is certain
+	const LOOK_WAIT = 10_000;
+	// The plugin and settings looked at last, so that creating again does not wait again
+	let lookedAt = '';
 
 	// Shows a certificate nobody vouches for, a server without the encryption asked for or a login turned down before the pipeline is saved, since a saved password would have to be entered again to change that later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
 	async function stopsAtTest(cleaned: ConfigObject): Promise<boolean> {
-		if (connectionTest || testError || cleaned[CERTIFICATE_FIELD]) return false;
-		const spec = selectedPlugin?.config_spec;
-		if (!certificateField(spec, config) && !asksForEncryption(spec, config)) return false;
+		const here = onStep.signal;
+		const looking = JSON.stringify([selectedPluginId, cleaned]);
+		if (connectionTest || testError || looking === lookedAt) return false;
 		try {
 			const res = await testConnection(
 				selectedPluginId,
 				cleaned,
 				undefined,
-				AbortSignal.any([AbortSignal.timeout(PROTECTION_WAIT), onStep.signal])
+				AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), here])
 			);
 			const result = res.result;
 			if (!result?.certificate && !result?.less_safe && !refusedLogin(result)) return false;
@@ -568,6 +569,8 @@
 			return true;
 		} catch {
 			return false;
+		} finally {
+			if (!here.aborted) lookedAt = looking;
 		}
 	}
 

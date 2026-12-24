@@ -4493,6 +4493,7 @@
 	"pipelines_test_certificate_unchecked_create": "Stop checking certificates and create pipeline",
 	"pipelines_test_error": "Marmot could not run the connection test. Try again.",
 	"pipelines_test_failed": "Marmot could not connect with these settings.",
+	"pipelines_test_failed_create": "Go back to change them, or press Create pipeline to create it anyway.",
 	"pipelines_test_go_to_field": "Go to {label}",
 	"pipelines_test_invalid": "Fix the highlighted settings, then test the connection again.",
 	"pipelines_test_invalid_unshown": "Fix these settings, then test the connection again. {details}",

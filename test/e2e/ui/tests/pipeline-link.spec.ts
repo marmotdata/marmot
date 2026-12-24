@@ -55,7 +55,7 @@ test('a link fills in the address and leaves the secret to the person', async ({
 	await page.keyboard.type('kelp-e2e-secret');
 	await page.getByRole('button', { name: 'Check and continue' }).click();
 	await page.getByRole('button', { name: 'Create pipeline' }).click();
-	await expect.poll(() => sent).toEqual(['/validate', '/schedules', '/schedules/kelp-1/trigger']);
+	await expect.poll(() => sent).toEqual(['/validate', '/test-connection', '/schedules', '/schedules/kelp-1/trigger']);
 	expect(created[0]).toMatchObject({
 		name: 'kelp-link',
 		plugin_id: PLUGIN,

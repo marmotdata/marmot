@@ -107,20 +107,6 @@ export function certificateField(
 	);
 }
 
-/** Whether the form asks for an encrypted connection, which a server may not offer. */
-export function asksForEncryption(
-	spec: ConfigField[] | null | undefined,
-	config: ConfigObject
-): boolean {
-	return !!spec?.some((f) => {
-		if (f.hidden || shouldHideField(f, config)) return false;
-		if (!/^(ssl_mode|tls|ssl|secure|encrypt)$/.test(f.name)) return false;
-		const set = config[f.name];
-		// A group has a switch of its own, and a choice has a value for none
-		return isGroup(set) ? set.enabled === true : !!set && set !== 'false' && set !== 'disable';
-	});
-}
-
 // What the drivers of databases say, and services over HTTP. No answer and a refused connection are no sign of it.
 const LOGIN_REFUSED =
 	/authentication ?failed|access denied for user .*using password|login failed for user|\berror 1698\b|\bORA-01017\b|authorization violation|\b(?:WRONGPASS|NOAUTH)\b|\b401 unauthorized\b|\bstatus(?: code)?:? 401\b/i;
