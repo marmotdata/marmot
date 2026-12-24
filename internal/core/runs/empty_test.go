@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -218,8 +219,29 @@ func TestWhatIsMissingFromASourceReadInFullIsGone(t *testing.T) {
 	response := e.harvest(t, only(shop, crm))
 	assert.Equal(t, []string{shop, crm}, e.present(t))
 	assert.Empty(t, response.Warnings)
-	e.harvest(t, harvest{})
-	assert.Empty(t, e.present(t))
+}
+
+// sending is ReadInFull for a run that sends assets. One that sends none stands for a source that is taken away on purpose.
+func sending(ctx context.Context, assets []CreateAssetInput) context.Context {
+	if len(assets) == 0 {
+		return RemoveAll(ctx)
+	}
+	return ReadInFull(ctx)
+}
+
+// A login that lost every right sees an empty source, where a real removal nearly always leaves a container.
+func TestASourceReadInFullAndFoundEmptyKeepsEverything(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, server())
+	for range 2 {
+		response := e.harvest(t, harvest{})
+		assert.Equal(t, everythingRead, e.present(t))
+		require.Len(t, response.Warnings, 1)
+		assert.Contains(t, response.Warnings[0], fmt.Sprintf("This run found no assets, so Marmot kept the %d assets it had", len(everythingRead)))
+	}
+	response := e.harvest(t, only(shop))
+	assert.Equal(t, []string{shop}, e.present(t), "with one container left it is taken at its word again")
+	assert.Empty(t, response.Warnings)
 }
 
 // A write that fails says nothing about the source, which still has the asset.

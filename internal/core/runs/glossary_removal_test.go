@@ -150,11 +150,16 @@ func TestARunWhoseGlossaryWriteFailsRemovesNothing(t *testing.T) {
 // A run that succeeds and sends no assets withdraws the pipeline from every asset it found before; one that sends no terms does the same to terms.
 func TestASuccessfulRunWithNoTermsRemovesThePipelinesTerms(t *testing.T) {
 	f := newGlossaryFixture(t)
-	f.mustRun(t, "glossary", "glossaryfile", batch{terms: terms("Revenue")})
+	customers := []CreateAssetInput{pgTable("customers")}
+	f.mustRun(t, "glossary", "glossaryfile", batch{assets: customers, terms: terms("Revenue")})
 	// A pipeline that never sent terms has nothing to withdraw.
 	f.mustRun(t, "warehouse", "postgresql", batch{assets: []CreateAssetInput{pgTable("orders")}})
 
 	r := f.mustRun(t, "glossary", "glossaryfile", batch{})
+	assert.True(t, f.live(t, "Revenue"), "a run that found nothing at all says nothing about the terms")
+	assert.Len(t, r.Warnings, 1)
+
+	r = f.mustRun(t, "glossary", "glossaryfile", batch{assets: customers})
 	require.NotNil(t, r.Glossary)
 	assert.Equal(t, 1, r.Glossary.TermsRemoved)
 	assert.False(t, f.live(t, "Revenue"))

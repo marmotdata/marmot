@@ -18,7 +18,7 @@ const maxNamedEmpty = 3
 
 type readInFullKey struct{}
 
-// ReadInFull tells ProcessEntities that whatever the run doesn't send is really gone, apart from the parts it names as not read. A caller uses it for a plugin that says what it could not read, and to remove everything on purpose. Without it a container the run found empty keeps what it held.
+// ReadInFull tells ProcessEntities that whatever the run doesn't send is really gone, apart from the parts it names as not read. A caller uses it for a plugin that says what it could not read. Without it a container the run found empty keeps what it held. A run that found no asset at all isn't believed even so: a login that lost every right looks the same, as many services hide what it may not see, while a real removal nearly always leaves a container behind.
 func ReadInFull(ctx context.Context) context.Context {
 	return context.WithValue(ctx, readInFullKey{}, true)
 }
@@ -28,15 +28,31 @@ func isReadInFull(ctx context.Context) bool {
 	return full
 }
 
+type removeAllKey struct{}
+
+// RemoveAll tells ProcessEntities to remove everything the run doesn't send, because somebody asked for that.
+func RemoveAll(ctx context.Context) context.Context {
+	return context.WithValue(ctx, removeAllKey{}, true)
+}
+
+func isRemoveAll(ctx context.Context) bool {
+	all, _ := ctx.Value(removeAllKey{}).(bool)
+	return all
+}
+
 // keepEmptied adds to what a run keeps the assets of every container it sent with nothing in it, though the runs before found something there, and all of them when it sent no asset at all. Many plugins log a listing that failed and go on, so a login that lost a right or a source too slow to answer looks the same as one where everything was dropped, and what is removed doesn't come back with its history. What the pipeline's filter now leaves out goes as usual, and so does what was in a container somebody deleted in Marmot, which is how a person says that it is really gone. A run that sent nothing else either also keeps its links, documents and glossary terms. It reports whether it kept anything.
 func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer string, kept *keptParts, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, noOther, otherSystem bool, response *ProcessAssetsResponse) (*keptParts, bool, error) {
-	if isReadInFull(ctx) {
+	if isRemoveAll(ctx) {
 		return kept, false, nil
 	}
 	noAssets := !slices.ContainsFunc(response.Assets, func(a AssetResult) bool {
 		// One that is unusable or was not written tells no more than none, nor does an addition to an asset that isn't there.
 		return a.Status != StatusFailed && a.Status != StatusSkipped
 	})
+	// An addition that waits for its asset does show that the source could be read.
+	if isReadInFull(ctx) && slices.ContainsFunc(response.Assets, func(a AssetResult) bool { return a.Status != StatusFailed }) {
+		return kept, false, nil
+	}
 	if noAssets && otherSystem {
 		// The baseline is the same person's from before this zone. With nothing found, nothing tells that this run reads the same system, and theirs stays with them anyway.
 		return kept, false, nil

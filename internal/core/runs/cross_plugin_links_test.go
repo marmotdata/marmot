@@ -39,7 +39,7 @@ func (e *attachEnv) runSource(t *testing.T, source string, assets []CreateAssetI
 	ctx := context.Background()
 	run, err := e.service.StartRun(ctx, source+"-pipeline", source, "tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	response, err := e.service.ProcessEntities(ReadInFull(ctx), run.RunID, assets, edges, nil, nil, nil, source+"-pipeline", source)
+	response, err := e.service.ProcessEntities(sending(ctx, assets), run.RunID, assets, edges, nil, nil, nil, source+"-pipeline", source)
 	require.NoError(t, err)
 	require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
 	return response

@@ -50,7 +50,11 @@ class BatchCreateRequest(BaseModel):
     pipeline_name: StrictStr
     read_in_full: StrictBool | None = Field(
         default=None,
-        description="ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, and a batch with no assets removes none, since the source may not have been readable.",
+        description="ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. A batch with no assets removes none either way.",
+    )
+    remove_all: StrictBool | None = Field(
+        default=None,
+        description="RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all.",
     )
     run_history: list[CreateRunHistoryRequest] | None = None
     run_id: StrictStr
@@ -69,6 +73,7 @@ class BatchCreateRequest(BaseModel):
         "not_read",
         "pipeline_name",
         "read_in_full",
+        "remove_all",
         "run_history",
         "run_id",
         "source_name",
@@ -204,6 +209,7 @@ class BatchCreateRequest(BaseModel):
                 else None,
                 "pipeline_name": obj.get("pipeline_name"),
                 "read_in_full": obj.get("read_in_full"),
+                "remove_all": obj.get("remove_all"),
                 "run_history": [
                     CreateRunHistoryRequest.from_dict(_item) for _item in obj["run_history"]
                 ]

@@ -94,7 +94,9 @@ type BatchCreateRequest struct {
 	// NotRead are the parts of the source the plugin could not read, which the server keeps.
 	NotRead []plugin.NotRead `json:"not_read,omitempty"`
 	// ReadInFull says that whatever is missing, apart from NotRead, is really gone from the source.
-	ReadInFull   bool                   `json:"read_in_full,omitempty"`
+	ReadInFull bool `json:"read_in_full,omitempty"`
+	// RemoveAll removes everything earlier runs of the pipeline sent.
+	RemoveAll    bool                   `json:"remove_all,omitempty"`
 	Config       plugin.RawPluginConfig `json:"config"`
 	PipelineName string                 `json:"pipeline_name"`
 	SourceName   string                 `json:"source_name"`
@@ -593,7 +595,7 @@ func runDestroyZone(ctx context.Context, config plugin.Config, client *apiClient
 			printError(fmt.Sprintf("Failed to start run: %v", err))
 			return err
 		}
-		result, err := client.batchCreateAssets(ctx, BatchCreateRequest{ReadInFull: true, Config: zoneConfig, PipelineName: config.Name, SourceName: sourceName, RunID: run.RunID})
+		result, err := client.batchCreateAssets(ctx, BatchCreateRequest{RemoveAll: true, Config: zoneConfig, PipelineName: config.Name, SourceName: sourceName, RunID: run.RunID})
 		if err != nil {
 			printError(fmt.Sprintf("Failed to delete: %v", err))
 			_ = client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusFailed, Error: err.Error()})

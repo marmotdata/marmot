@@ -118,6 +118,7 @@ class TestBatchCreateRequest(unittest.TestCase):
                     ],
                 pipeline_name = '',
                 read_in_full = True,
+                remove_all = True,
                 run_history = [
                     marmot.generated.models.create_run_history_request.CreateRunHistoryRequest(
                         asset_mrn = '',

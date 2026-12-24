@@ -123,7 +123,7 @@ func TestBatchCreate_AcceptsAnEmptyBatchAndKeepsWhatTheSourceSentBefore(t *testi
 	assert.True(t, e.exists(t, customersMRN))
 }
 
-func TestBatchCreate_AnEmptyBatchReadInFullRemovesWhatTheSourceStoppedSending(t *testing.T) {
+func TestBatchCreate_AnEmptyBatchRemovesNothingUnlessAskedTo(t *testing.T) {
 	e := newBatchEnv(t)
 	code, _ := e.post(t, "warehouse", twoTables)
 	require.Equal(t, http.StatusOK, code)
@@ -132,6 +132,14 @@ func TestBatchCreate_AnEmptyBatchReadInFullRemovesWhatTheSourceStoppedSending(t 
 	code, got := e.post(t, "warehouse", `{"read_in_full":true}`)
 
 	require.Equal(t, http.StatusOK, code)
+	assert.Empty(t, got.StaleEntitiesRemoved)
+	require.Len(t, got.Warnings, 1)
+	assert.Contains(t, got.Warnings[0], "Marmot kept the 2 assets it had")
+
+	code, got = e.post(t, "warehouse", `{"remove_all":true}`)
+
+	require.Equal(t, http.StatusOK, code)
+	assert.Empty(t, got.Warnings)
 	assert.ElementsMatch(t, []string{ordersMRN, customersMRN}, got.StaleEntitiesRemoved)
 	assert.False(t, e.exists(t, ordersMRN))
 	assert.False(t, e.exists(t, customersMRN))
