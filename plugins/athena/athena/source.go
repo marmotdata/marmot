@@ -32,7 +32,7 @@ const (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "athena",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "AWS Athena",
 		Description:   "Discover databases, tables, workgroups and saved queries from Amazon Athena",
 		Icon:          "athena",
@@ -105,6 +105,8 @@ type Source struct {
 
 	region    string
 	accountID string
+	// notRead are the lists Athena or Glue refused.
+	notRead []pluginsdk.NotRead
 }
 
 // Validate validates and normalises the plugin configuration.
@@ -224,6 +226,7 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 	return &pluginsdk.DiscoveryResult{
 		Assets:  assets,
 		Lineage: lineage,
+		NotRead: s.notRead,
 	}, nil
 }
 
@@ -237,6 +240,7 @@ func (s *Source) discoverCatalog(ctx context.Context, c catalogSummary, reader c
 	databases, err := reader.databases(ctx, c.Name)
 	if err != nil {
 		log.Warn().Err(err).Str("catalog", c.Name).Str("api", reader.name()).Msg("Failed to list databases")
+		s.notRead = append(s.notRead, notListed(s.catalogMRN(c.Name), typeDatabase, "databases of some catalogs"))
 		return nil, nil
 	}
 
@@ -254,6 +258,9 @@ func (s *Source) discoverCatalog(ctx context.Context, c catalogSummary, reader c
 		if err != nil {
 			log.Warn().Err(err).Str("catalog", c.Name).Str("database", db.Name).Str("api", reader.name()).
 				Msg("Failed to list tables")
+			for _, assetType := range []string{typeTable, typeView} {
+				s.notRead = append(s.notRead, notListed(s.databaseMRN(c.Name, db.Name), assetType, "tables of some databases"))
+			}
 			continue
 		}
 
@@ -297,6 +304,7 @@ func (s *Source) discoverWorkGroups(ctx context.Context, tables *tableIndex) ([]
 	workGroups, err := s.listWorkGroups(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to list workgroups")
+		s.notRead = append(s.notRead, notListed("", typeWorkGroup, "workgroups"), notListed("", typeSavedQuery, "workgroups"))
 		return nil, nil
 	}
 
@@ -326,6 +334,7 @@ func (s *Source) discoverWorkGroups(ctx context.Context, tables *tableIndex) ([]
 		queries, err := s.listNamedQueries(ctx, name)
 		if err != nil {
 			log.Warn().Err(err).Str("workgroup", name).Msg("Failed to list saved queries")
+			s.notRead = append(s.notRead, notListed(s.workGroupMRN(name), typeSavedQuery, "saved queries of some workgroups"))
 			continue
 		}
 
