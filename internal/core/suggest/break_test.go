@@ -53,7 +53,6 @@ func TestAConnectedDatabaseIsNotOfferedAgain(t *testing.T) {
 		{"Docker's gateway", "172.17.0.1", "5433"},
 		{"the machine's name in another case and domain", "NAS.local", "5433"},
 		{"the machine's Tailscale address", "100.101.102.103", "5433"},
-		{"the container's own address, which a Linux host reaches", "172.17.0.5", "5432"},
 	} {
 		t.Run(tc.what, func(t *testing.T) {
 			e := newEnv(t)
@@ -86,6 +85,17 @@ func TestAnIgnoredSwarmServiceStaysIgnored(t *testing.T) {
 	require.Empty(t, e.list())
 	runOnce(t, e, docker, []runs.CreateAssetInput{task("m2n4b6v8c0x1z3a5s7d9f1g3h")})
 	assert.Empty(t, e.list(), "the service was updated and is the same one")
+}
+
+// An address inside Docker, Marmot's own database's too, could be any container's, and hiding every database for it would end the offers for good.
+func TestAnAddressInsideDockerHidesNothing(t *testing.T) {
+	e := newEnv(t)
+	manifest, err := install.CoreManifest()
+	require.NoError(t, err)
+	e.suggest = NewService(e.db, manifest, Here{Databases: []string{"172.17.0.19:5432"}})
+	runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), []runs.CreateAssetInput{ran("shop-db", "postgres:17", port("5432:5432/tcp")), ran("orders", "postgres:17", port("5433:5432/tcp"))})
+	e.connect("shop", "postgresql", map[string]any{"host": "172.18.0.4", "port": 5432})
+	assert.Contains(t, e.list(), "postgresql localhost:5433")
 }
 
 func TestIgnoredStaysThroughRenamesAndASecondPipeline(t *testing.T) {

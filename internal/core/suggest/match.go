@@ -241,23 +241,13 @@ func (s site) isOwn(at address, c container, inside int) bool {
 	return s.covers(at, c, inside) || s.here && s.mayBe(at, c, inside)
 }
 
-var (
-	// shared are the addresses that networks such as Tailscale give to machines.
-	shared = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
-	// bridges are those Docker gives to containers unless told otherwise.
-	bridges = net.IPNet{IP: net.IPv4(172, 16, 0, 0).To4(), Mask: net.CIDRMask(12, 32)}
-)
+// shared are the addresses that networks such as Tailscale give to machines.
+var shared = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
 
-// mayBe reports whether a private address could be that port of that container. A container cannot tell the address of the machine it is on, and its own is not in the catalog.
+// mayBe reports whether a private address could be that port of that container. A container cannot tell the address of the machine it is on. Its own address is not in the catalog either, and one that could be any container's hides none.
 func (s site) mayBe(at address, c container, inside int) bool {
 	ip := net.ParseIP(at.host)
-	if ip == nil || !ip.IsPrivate() && !shared.Contains(ip) {
-		return false
-	}
-	if s.here && at.port == inside && bridges.Contains(ip) {
-		return true
-	}
-	if net.ParseIP(s.machine) != nil {
+	if ip == nil || !ip.IsPrivate() && !shared.Contains(ip) || net.ParseIP(s.machine) != nil {
 		return false
 	}
 	return slices.ContainsFunc(c.Ports, func(text string) bool {
