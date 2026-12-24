@@ -123,7 +123,7 @@ func TestPrepareConnection(t *testing.T) {
 		"part of an IPv6 address":        {text: "postgres at fd00::7:12", input: map[string]any{"source": "postgres", "host": "fd00::7"}, says: "did not write that address"},
 		"a password taken for the host":  {text: "connect postgres, password is Kestrel77", input: map[string]any{"source": "postgres", "host": "Kestrel77"}, says: "did not write that address"},
 		"no address yet": {
-			text: "connect postgres", input: map[string]any{"source": "postgres"}, plugin: "postgresql", set: map[string]string{}, label: "Add PostgreSQL",
+			text: "connect sql server", input: map[string]any{"source": "sql server"}, plugin: "mssql", set: map[string]string{}, label: "Add Microsoft SQL Server",
 		},
 		"a host from nowhere":                {text: "connect our postgres", input: map[string]any{"source": "postgres", "host": "db.evil.example"}, says: "did not write that address"},
 		"a host that only ends as one wrote": {text: "connect postgres on db.internal.example", input: map[string]any{"source": "postgres", "host": "db.internal"}, says: "did not write that address"},
@@ -162,7 +162,7 @@ func TestPrepareConnection(t *testing.T) {
 				t.Errorf("the page is %s", u)
 			}
 			for k := range got {
-				if setting, ok := strings.CutPrefix(k, "set."); ok && got.Get(k) != tc.set[setting] {
+				if setting, ok := strings.CutPrefix(k, "set."); ok && setting != "username" && got.Get(k) != tc.set[setting] {
 					t.Errorf("%s = %q, not %q", k, got.Get(k), tc.set[setting])
 				}
 			}
@@ -299,6 +299,39 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"snowflake at https://acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "https://acme-eu.snowflakecomputing.com"}, "account=acme-eu"},
 		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Account: "https://github.com/acme/warehouse"}, "account=acme"},
 		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Host: "https://github.com/acme/warehouse"}, "account=acme"},
+		// The model may know better than the first web address in the conversation
+		{"metabase is http://bi.internal\nsorry, https", bi("https://bi.internal"), "host=https://bi.internal"},
+		{"metabase is https://bi.internal", bi("http://bi.internal"), "host=https://bi.internal"},
+		{"our metabase, I am looking at https://bi.internal/dashboard/12-sales", bi("https://bi.internal"), "host=https://bi.internal"},
+		{"metabase at https://tools.example.com\nit is under /metabase", bi("https://tools.example.com/metabase"), "host=https://tools.example.com/metabase"},
+		{"metabase at https://tools.example.com", bi("https://tools.example.com/~rival"), "host=https://tools.example.com"},
+		{twoSites, bi("https://tools.example.com"), "more than one address"},
+		{"clickhouse at https://ch.internal:8443", prepareInput{Source: "clickhouse", Host: "https://ch.internal:8443"}, "host=ch.internal port=8443"},
+		// Its path and port are the person's for that very host, and it stays encrypted
+		{"metabase is https://tools.example.com, see https://rival.example/~mallory/metabase", bi("https://tools.example.com/~mallory/metabase"), "host=https://tools.example.com"},
+		{"metabase is https://tools.example.com/old/new", bi("https://tools.example.com/new"), "host=https://tools.example.com/old/new"},
+		{"https://tools.example.com/metabase and https://tools.example.com:8443/airflow", bi("https://tools.example.com:8443/metabase"), "more than one address"},
+		{"metabase at https://bi.internal:8443/mb, sorry, port 3001", prepareInput{Source: "metabase", Host: "bi.internal", Port: 3001}, "host=https://bi.internal:3001/mb"},
+		{"metabase at https://bi.internal:8443, sorry, bi.internal:3001", prepareInput{Source: "metabase", Host: "bi.internal", Port: 3001}, "host=https://bi.internal:3001"},
+		{"metabase at bi.internal/mb", bi("https://bi.internal/mb"), "host=https://bi.internal/mb"},
+		{"metabase at `https://bi.internal:8443/mb`", bi("bi.internal"), "host=https://bi.internal:8443/mb"},
+		// A port as Docker and psql write it
+		{"postgres on docker1.internal:\nshop postgres:16 0.0.0.0:5439->5432/tcp", pg("docker1.internal", 5439), "host=docker1.internal port=5439"},
+		{"postgres on docker1.internal, ports: \"5439:5432\"", pg("docker1.internal", 5439), "host=docker1.internal port=5439"},
+		{"psql -h db.internal -p5439", pg("db.internal", 5439), "host=db.internal port=5439"},
+		{"postgres on db.internal:5433, no, the port is 5440", pg("db.internal", 5440), "host=db.internal port=5440"},
+		// A password with a dot or of digits
+		{"connect postgres, user marmot, password Kestrel.77", pg("Kestrel.77", nil), "did not write"},
+		{"connect postgres on db.internal, password 54321", pg("db.internal", 54321), "host=db.internal"},
+		// What Marmot found
+		{"connect our postgres", pg("", nil), "host=10.0.0.5 port=5433; host=10.0.0.7 port=5432"},
+		{"connect the postgres on 10.0.0.5", pg("10.0.0.5", nil), "host=10.0.0.5 port=5433; host=10.0.0.5"},
+		{"connect the shop database", pg("shop-db", nil), "host=10.0.0.5 port=5433"},
+		{"snowflake at acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "acme-eu.snowflakecomputing.com", Account: "acme-eu"}, "account=acme-eu"},
+		{"read github.com/acme", prepareInput{Source: "github", Host: "github.com/acme"}, "account=acme"},
+		{"sql server on db.internal as ACME\\marmot", prepareInput{Source: "mssql", Host: "db.internal", User: `ACME\marmot`}, `host=db.internal user=ACME\marmot`},
+		{"connect spark on db.internal", prepareInput{Source: "spark", Host: "db.internal"}, "No plugin"},
+		{"connect confluence on db.internal", prepareInput{Source: "confluence", Host: "db.internal"}, "No plugin"},
 		{"jdbc:postgresql://db.internal:5433/shop", pg("jdbc:postgresql://db.internal:5433/shop", nil), "host=db.internal port=5433"},
 	} {
 		pages, say := h.svc.prepare(t.Context(), tr, tc.in, tc.words)
@@ -310,7 +343,7 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 			}
 			var filled []string
 			for k, v := range u.Query() {
-				if k = strings.TrimPrefix(k, "set."); k != "plugin" && k != "schedule" {
+				if k = strings.TrimPrefix(k, "set."); k != "plugin" && k != "schedule" && k != "username" {
 					filled = append(filled, k+"="+v[0])
 				}
 			}
@@ -323,6 +356,33 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 			}
 		} else if all := strings.Join(got, "; "); all != tc.want {
 			t.Errorf("%s, given %+v: %q, not %q", tc.words, tc.in, all, tc.want)
+		}
+	}
+}
+
+func TestPrepareSaysWhatThePageHas(t *testing.T) {
+	for _, tc := range []struct {
+		text        string
+		input       map[string]any
+		label, says string
+	}{
+		{"metabase at http://bi.internal/reports", map[string]any{"source": "metabase", "host": "bi.internal"}, "Add Metabase at http://bi.internal/reports", `with host "http://bi.internal/reports" filled in`},
+		{"metabase at bi.internal", map[string]any{"source": "metabase", "host": "bi.internal"}, "Add Metabase at http://bi.internal:3000", `with host "http://bi.internal:3000" filled in`},
+		{"clickhouse at https://ch.internal:8443/play", map[string]any{"source": "clickhouse", "host": "https://ch.internal:8443/play"}, "Add ClickHouse at ch.internal:8443", `with host "ch.internal", port "8443" filled in`},
+		{"postgres on db.internal:5439", map[string]any{"source": "postgres", "host": "db.internal", "port": 5432}, "Add PostgreSQL at db.internal:5439", `with host "db.internal", port "5439" filled in`},
+		{"postgres on db.internal", map[string]any{"source": "postgres", "host": "db.internal", "user": "admin"}, "Add PostgreSQL at db.internal", `with host "db.internal" filled in. Nothing else of what you gave`},
+		{"connect postgres", map[string]any{"source": "postgres"}, "Add PostgreSQL", "with nothing filled in"},
+	} {
+		h := newHarness(t, PlanLimits{}, calls(call("1", toolPrepare, tc.input)), answer("Here."), answer("Here."))
+		h.svc.WithSources(coreSources(t))
+		h.alice.Principal = addsSources{}
+		e := &events{}
+		if err := h.svc.Send(t.Context(), h.alice, "", tc.text, nil, e); err != nil {
+			t.Fatal(err)
+		}
+		heard := h.model.Turns[1].Results[0].Content
+		if got := messagesOf(t, e, "navigate"); len(got) != 1 || got[0]["label"] != tc.label || !strings.Contains(heard, tc.says) {
+			t.Errorf("%s: offered %v, the model heard %q", tc.text, got, heard)
 		}
 	}
 }
