@@ -5145,7 +5145,7 @@ Everything on this page is under **Settings**, in the **Access** group: **Member
 
 ### Members
 
-Marmot starts with one account, `admin` with password `admin`, which must change its password at first sign-in. Change it, then add a named admin for yourself and stop using the shared one.
+Marmot starts with one account, `admin`, whose password you choose through the link from [`marmot setup-link`](../cli.md#marmot-setup-link). Once you're in, add a named admin for yourself and stop using the shared one.
 
 Under **Settings → Members**, select **Add member** and choose how to add people:
 
@@ -6100,8 +6100,9 @@ Single sign-on providers are configured under `auth.<provider>`, where `<provide
 
 | Key                              | Description                                        | Default            |
 | -------------------------------- | -------------------------------------------------- | ------------------ |
-| `auth.setup_link`                | For a new Marmot: `admin` has no password until one is chosen through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link) | `false`            |
-| `auth.setup_link_command`        | The command the setup page and the log give people for a link. Set it when `marmot` runs in a container | `marmot setup-link` |
+| `auth.setup_link`                | In a new Marmot, `admin` has no password until one is chosen through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link). `false` gives a new Marmot the password `admin` instead, which has to be changed at the first sign-in; prefer `auth.admin_password_file`. A Marmot that already has a database keeps its passwords; `true` also replaces the password `admin` there if it was never changed | On for a new database |
+| `auth.admin_password_file`       | Path of a file that holds the password `admin` gets in a new Marmot, for automation and for places without a shell. At least 8 characters. Marmot reads it only when its database is empty, and doesn't start then if the file is missing or empty | - |
+| `auth.setup_link_command`        | The command the setup page and the log give people for a link. Set it when that takes more than the default | `marmot setup-link`, or `docker exec <container> marmot setup-link` in Docker |
 | `auth.<provider>.enabled`        | Enable this provider                               | `false`            |
 | `auth.<provider>.client_id`      | OAuth client ID                                    | -                  |
 | `auth.<provider>.client_secret`  | OAuth client secret                                | -                  |
@@ -8095,7 +8096,13 @@ export MARMOT_SERVER_ENCRYPTION_KEY="<encryption-key>"
 marmot run --config config.yaml
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+In a second terminal, from the same directory, ask Marmot for your sign-in link:
+
+```bash
+marmot setup-link --config config.yaml
+```
+
+Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
 ### Without an encryption key
 
@@ -8182,7 +8189,13 @@ POSTGRES_PASSWORD=<database-password>
 docker compose up -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+Ask Marmot for your sign-in link:
+
+```bash
+docker compose exec marmot marmot setup-link
+```
+
+Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
 ### Back up the encryption key
 
@@ -8251,7 +8264,13 @@ docker run -d \
 
 Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once. Plugins you installed manually under the home directory belong in `/var/lib/marmot/plugins` now. A host folder bind-mounted at `/var/lib/marmot` must be owned by the container's user, and a volume first used as root needs a `chown` (or a fresh volume) before the image's default user can write to it.
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+Ask Marmot for your sign-in link:
+
+```bash
+docker exec marmot marmot setup-link
+```
+
+Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
 ### Configuration
 
@@ -8348,7 +8367,27 @@ Forward the port to your machine:
 kubectl port-forward svc/marmot 8080:8080
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+Then ask Marmot for your sign-in link in a second terminal:
+
+```bash
+kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
+```
+
+Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one. `helm status marmot` shows both commands with the names of your own release.
+
+#### Choose the password beforehand
+
+To install without that step, for example from Terraform or a GitOps repository, name a Secret that holds the password for `admin`:
+
+```yaml
+config:
+  auth:
+    adminPasswordSecretRef:
+      name: marmot-admin
+      key: password
+```
+
+Marmot reads it only when its database is empty, so changing the Secret later doesn't change the password.
 
 ### Database
 
@@ -8725,7 +8764,7 @@ Terminate TLS at your load balancer or ingress, or let Marmot serve it with a ce
 
 ### Lock down sign-in
 
-The first sign-in is `admin` with the password `admin`, and Marmot asks for a new password straight away. Sign in and change it before the server is reachable by anyone else.
+A new Marmot has one account, `admin`, without a password. Only someone who can run [`marmot setup-link`](../cli.md#marmot-setup-link) where the server runs can choose it. A Marmot set up by an earlier release starts with the password `admin`, so change it if nobody has.
 
 Then:
 
@@ -10283,7 +10322,7 @@ Get a new Marmot ready: people sign in with the right roles, teams own assets an
 - Marmot is running, from the [quick start](../quick-start.md) or a [self-hosted install](../Deploy/index.md).
 - `server.root_url` is set to the address people use, such as `https://marmot.example.com`, if you plan to use single sign-on. See the [configuration reference](../Configure/index.md).
 
-Sign in as `admin` with the password `admin`. Marmot asks for a new password straight away. Then add a named admin account for yourself and stop using the shared one; see [members](../Configure/access-control.md#members).
+If you haven't yet, choose the password of `admin` through the link from [`marmot setup-link`](../cli.md#marmot-setup-link). Then add a named admin account for yourself and stop using the shared one; see [members](../Configure/access-control.md#members).
 
 A team owns assets and data products and receives their notifications. It grants no access. Under **Settings → Teams**, select **Create team** and add its **Members**, such as "Analytics Engineering". See [teams](../Configure/access-control.md#teams).
 
@@ -15809,7 +15848,7 @@ Print a new 32-byte key for `server.encryption_key`, which Marmot uses to encryp
 marmot setup-link
 ```
 
-Print a link that sets the first administrator's password. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, on a Marmot that has `auth.setup_link` turned on.
+Print a link that sets the first administrator's password. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, with the same configuration: `docker compose exec marmot marmot setup-link` for Docker Compose, for example.
 
 #### marmot skills
 
@@ -17005,6 +17044,12 @@ Open **Changes**. The first change says **Undone**, and its **History** shows [w
 
 Free text finds most things on **Discover**. The query language narrows a search precisely, such as every Kafka topic a team owns or every table with more than a million rows, and the same queries define [data product rules](data-products.md) and [asset rules](asset-rules.md).
 
+### What free text matches
+
+One word is compared with names first, where a small misspelling still matches. Then come descriptions, types and providers, and last tags, documentation pages and the names of columns. A result found by a column says which one. Several words find what holds all of them.
+
+The last word matches from its first letters, so results appear as you type. A word of one or two letters matches the start of a name or a whole word elsewhere.
+
 ### Build a query
 
 On **Discover**, select **Build query** to pick a field, an operator and values without writing the syntax. **All**, **Any** and **None** set how conditions combine, and the builder counts the matches before you select **Apply**. The query then appears in the search bar as tokens, and **Show as text** shows it as text you can copy or bookmark:
@@ -17266,7 +17311,13 @@ Marmot makes an encryption key the first time it starts and encrypts the passwor
 docker compose up -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+Ask Marmot for your sign-in link:
+
+```bash
+docker compose exec marmot marmot setup-link
+```
+
+Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
 In Marmot, open **Plugins** and pick your system under **Add a source**:
 
@@ -21709,7 +21760,7 @@ resource "google_sql_user" "marmot" {
 
 ### Secrets
 
-Both secrets are generated by ephemeral resources and passed to Cloud Run through Secret Manager without ever landing in Terraform state. Their values are written to the secret versions with the write-only `secret_data_wo` argument, so neither the database password nor the encryption key is stored in the plan or state.
+The secrets are generated by ephemeral resources and passed to Cloud Run through Secret Manager without ever landing in Terraform state. Their values are written to the secret versions with the write-only `secret_data_wo` argument, so none of them is stored in the plan or state.
 
 ```hcl
 # secrets.tf
@@ -21738,6 +21789,29 @@ resource "google_secret_manager_secret_version" "marmot_db_password" {
   secret                 = google_secret_manager_secret.marmot_db_password.id
   secret_data_wo         = ephemeral.random_password.marmot_db.result
   secret_data_wo_version = local.marmot_db_password_version
+}
+
+# The password `admin` gets when Marmot makes its database.
+ephemeral "random_password" "marmot_admin" {
+  length  = 32
+  special = false
+}
+
+resource "google_secret_manager_secret" "marmot_admin_password" {
+  secret_id = "marmot-admin-password"
+  replication {
+    user_managed {
+      replicas {
+        location = "europe-west1"
+      }
+    }
+  }
+}
+
+resource "google_secret_manager_secret_version" "marmot_admin_password" {
+  secret                 = google_secret_manager_secret.marmot_admin_password.id
+  secret_data_wo         = ephemeral.random_password.marmot_admin.result
+  secret_data_wo_version = 1
 }
 
 # The encryption key must be base64(32 random bytes) to match
@@ -21784,7 +21858,7 @@ The key lives only in Secret Manager. It never touches Terraform state, so Terra
 
 ### Service account and permissions
 
-We create a `marmot` service account for the Cloud Run service to run as, and give it read access to the two secrets so the container can pull the database password and encryption key at startup.
+We create a `marmot` service account for the Cloud Run service to run as, and give it read access to the three secrets so the container can read them at startup.
 
 ```hcl
 # iam.tf
@@ -21795,6 +21869,12 @@ resource "google_service_account" "marmot" {
 
 resource "google_secret_manager_secret_iam_member" "marmot_encryption_key" {
   secret_id = google_secret_manager_secret.marmot_encryption_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.marmot.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "marmot_admin_password" {
+  secret_id = google_secret_manager_secret.marmot_admin_password.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.marmot.email}"
 }
@@ -21866,6 +21946,17 @@ resource "google_cloud_run_v2_service" "marmot" {
       }
     }
 
+    volumes {
+      name = "admin-password"
+      secret {
+        secret = google_secret_manager_secret.marmot_admin_password.secret_id
+        items {
+          version = "latest"
+          path    = "admin-password"
+        }
+      }
+    }
+
     containers {
       image = "${google_artifact_registry_repository.marmot_ghcr.registry_uri}/marmotdata/marmot:latest"
 
@@ -21873,6 +21964,14 @@ resource "google_cloud_run_v2_service" "marmot" {
         container_port = 8080
       }
 
+      volume_mounts {
+        name       = "admin-password"
+        mount_path = "/run/marmot"
+      }
+      env {
+        name  = "MARMOT_AUTH_ADMIN_PASSWORD_FILE"
+        value = "/run/marmot/admin-password"
+      }
       env {
         name  = "MARMOT_DATABASE_HOST"
         value = google_sql_database_instance.marmot.private_ip_address
@@ -21915,6 +22014,8 @@ resource "google_cloud_run_v2_service" "marmot" {
   }
 
   depends_on = [
+    google_secret_manager_secret_version.marmot_admin_password,
+    google_secret_manager_secret_iam_member.marmot_admin_password,
     google_secret_manager_secret_iam_member.marmot_db_password,
     google_secret_manager_secret_iam_member.marmot_encryption_key,
     google_sql_user.marmot,
@@ -21952,7 +22053,13 @@ Terraform prints the service URL when it finishes:
 marmot_url = "https://marmot-abc123-ew.a.run.app"
 ```
 
-Open it, and log in with the default **admin / admin** credentials.
+Read the password that Terraform made for `admin`:
+
+```bash
+gcloud secrets versions access latest --secret=marmot-admin-password
+```
+
+Open the address and sign in as `admin` with it. Marmot 0.16.3 and earlier don't read that file: there the password is `admin`, so sign in and change it straight away.
 
 The first request may be a little slow. With `min_instance_count = 0` the service scales to zero, so Cloud Run cold-starts the container and runs migrations against the fresh database. Set the minimum to `1` if you'd rather keep one instance warm.
 
