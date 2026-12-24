@@ -17,7 +17,7 @@ export interface Pasted {
 /** The longest text looked at. */
 export const MAX_LENGTH = 4_096;
 
-type Part = 'host' | 'port' | 'user' | 'password' | 'database' | 'tls';
+type Part = 'host' | 'port' | 'user' | 'password' | 'database' | 'tls' | 'binding';
 type Parts = Partial<Record<Part, string>>;
 
 interface Login {
@@ -31,6 +31,8 @@ interface Login {
 	database?: string;
 	/** Whether to encrypt, when the text says so. */
 	tls?: string;
+	/** Whether it also wants the server to prove itself, in a way that no setting of a plugin has. */
+	proof?: boolean;
 	authSource?: string;
 	/** The address as it was written, when only that can say where the servers are. */
 	uri?: string;
@@ -76,7 +78,9 @@ const HARMLESS = new Set([
 	'encrypt',
 	'trustservercertificate',
 	'driver',
-	...'channel_binding application_name appname connect_timeout sslrootcert connecttimeoutms maxidletimems retrywrites w replicaset directconnection authsource authmechanism readpreference schema pgbouncer connection_limit pool_timeout charset parsetime loc servertimezone allowpublickeyretrieval'.split(
+	'sslrootcert',
+	'channel_binding',
+	...'application_name appname connect_timeout connecttimeoutms maxidletimems retrywrites w replicaset directconnection authsource authmechanism readpreference schema pgbouncer connection_limit pool_timeout charset parsetime loc servertimezone allowpublickeyretrieval'.split(
 		' '
 	)
 ]);
@@ -122,6 +126,11 @@ const isProse = (words: string) => {
 	const plain = words.replace(/\b([a-z]+n|let|it|that|don)['’][a-z]{1,2}\b/gi, '');
 	return (
 		!/:\/\/|[@=+\\"'`]|\p{N}|[:：]\s*[^\s:：]|\p{L}[^\p{L}\s.,'’-]+\p{L}/u.test(plain) &&
+		// A sign by itself or a word in brackets may join a user to a password, and TLS may be asked for in words
+		!/\p{L}\s+[^\p{L}\p{N}\s]+\s+\p{L}|\(\s*\p{L}+\s*\)|\p{L}\s*[→⇒»|]/u.test(plain) &&
+		!/\b(tls|ssl)\b|encrypt|certif|zertif|verschl|cifr|chiffr|code ?word|magic|\blog(ged)? ?in\b|\bsign(ed)? ?in\b/i.test(
+			plain
+		) &&
 		!PASSWORDS.test(plain)
 	);
 };
@@ -140,7 +149,15 @@ function readAddress(text: string): Pasted | null {
 			: !/^(\s+\p{L}|$)/u.test(after)
 	)
 		return null;
-	const naming = /(?:^|\s)(?:[A-Za-z_.]{1,60}[ \t]?[=:][ \t]?)?(\w{1,60}\()?["'`]?$/;
+	const naming = /(?:^|\s)(?:([A-Za-z_.]{1,60})[ \t]?([=:])[ \t]?)?(\w{1,60}\()?["'`]?$/;
+	const [, name, sign] = naming.exec(before) ?? [];
+	if (
+		sign === '=' &&
+		!/ur[il]|dsn|conn|data|db|engine|addr|link|string|source|sql|redis|mongo|postgres|pg|house/i.test(
+			name
+		)
+	)
+		return null;
 	if (
 		!isProse(before.replace(naming, '').replace(/["'`]$/, '')) ||
 		!isProse(quote ? after.slice(1) : after)
@@ -195,8 +212,13 @@ function readAddress(text: string): Pasted | null {
 	if (database && !NAME.test(database)) return null;
 	// Words of a language that puts no blank between them would run on into the name
 	if (!quote && /[^!-~]/.test(path + query)) return null;
+	// A database seldom ends in one of these or has a dot, and the next sentence may
+	if (!quote && !query && /[-_]$|\.|[a-z]-\p{Lu}/u.test(path)) return null;
 	const stated = [...new Set(['encrypt', ...TLS])].flatMap((key) => params.get(key) ?? []);
 	if (stated.length > 1) return null;
+	// The certificates of the system are what a plugin checks against, and those of a file are not
+	const root = params.get('sslrootcert');
+	if (root && (root !== 'system' || !/^(verify-full)?$/.test(stated[0] ?? ''))) return null;
 
 	return paste(
 		{
@@ -205,7 +227,8 @@ function readAddress(text: string): Pasted | null {
 			user: who || undefined,
 			password,
 			database: database || undefined,
-			tls: stated[0],
+			tls: root ? 'verify-full' : stated[0],
+			proof: params.get('channel_binding') === 'require',
 			authSource: params.get('authsource'),
 			uri: several ? address : undefined,
 			host: hosts[0].host
@@ -223,7 +246,7 @@ function wordsOf(line: string): string[] | null {
 	while (rest) {
 		const word = /^(?:[^\s"'\\;|&<>$`()#*]|"[^"\\$`]*"|'[^']*')+(?=\s|$)/.exec(rest)?.[0];
 		// A sign at the end belongs to the sentence around it, or to a value that was cut
-		if (!word || /[.,:;!?]$/.test(word)) return null;
+		if (!word || /[.,:;!?]$|[^ -~\p{L}\p{N}]$/u.test(word)) return null;
 		words.push(word.replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b));
 		rest = rest.slice(word.length).trimStart();
 	}
@@ -363,7 +386,8 @@ const NAMES = new Map<string, Part>([
 	['dbname', 'database'],
 	['db', 'database'],
 	['name', 'database'],
-	['sslmode', 'tls']
+	['sslmode', 'tls'],
+	['channel_binding', 'binding']
 ]);
 
 /** What names in a .env file begin with. DB_ says no kind, so there DB_CONNECTION or the port has to. */
@@ -406,6 +430,7 @@ function readEnv(text: string): Pasted | null {
 				line
 			) ?? [];
 		const value = double ?? single ?? plain;
+		if (plain && /[.,;]$|[^ -~\p{L}\p{N}]$/u.test(plain)) return null;
 		const [, begins, ends] = /^(PG|[A-Z]+_)([A-Z]+)$/.exec(name ?? '') ?? [];
 		if (!value || !begins || begins !== (prefix ??= begins)) return null;
 		if (begins === 'DB_' && ends === 'CONNECTION') {
@@ -428,9 +453,9 @@ function readLibpq(line: string): Pasted | null {
 	const names = new Set<string>();
 	for (const pair of line.split(/[ \t]+/)) {
 		const [, name, value] = /^([a-z_]+)=([^\s"'\\]+)$/.exec(pair) ?? [];
-		if (!name) return null;
+		if (!name || /[,;]$/.test(value)) return null;
 		names.add(name);
-		if (['channel_binding', 'connect_timeout', 'application_name'].includes(name)) continue;
+		if (['connect_timeout', 'application_name'].includes(name)) continue;
 		const part = NAMES.get(name);
 		if (!part || given[part] !== undefined) return null;
 		given[part] = value;
@@ -506,6 +531,8 @@ function readADO(line: string, text = line, java = false): Pasted | null {
 		given[part] = value;
 	}
 	const plugin = java ? 'mssql' : driverOf(names, given.port);
+	// Whether that checks the certificate differs between versions of the driver
+	if (plugin !== 'mssql' && /trust ?server ?certificate/i.test(line)) return null;
 	return plugin ? settle(plugin, given, text) : null;
 }
 
@@ -516,7 +543,8 @@ function readGo(line: string): Pasted | null {
 			line
 		) ?? [];
 	const params = new URLSearchParams(query);
-	if (!password || params.getAll('tls').length > 1) return null;
+	const some = [...params.keys()].some((key) => !HARMLESS.has(key.toLowerCase()));
+	if (!password || some || params.getAll('tls').length > 1) return null;
 	const tls = params.get('tls') ?? undefined;
 	return settle(
 		'mysql',
@@ -543,12 +571,13 @@ function settle(plugin: string, given: Parts, text: string): Pasted | null {
 		host = name;
 		port ??= own;
 	}
-	const { user, password = '', database, tls } = given;
+	const { user, password = '', database, tls, binding } = given;
 	if (!password || (database && !NAME.test(database))) return null;
 	// The end of a sentence, or the password's own
-	if (/[.,]$/.test(password) && text.trimEnd().endsWith(password)) return null;
+	if (/[.,;:!?)\]}]$|[^ -~\p{L}\p{N}]$/u.test(password) && text.trimEnd().endsWith(password))
+		return null;
 	return paste(
-		{ plugin, scheme: '', host, user, password, database, tls },
+		{ plugin, scheme: '', host, user, password, database, tls, proof: binding === 'require' },
 		[{ host, port: portOf(port) }],
 		text,
 		password
@@ -573,7 +602,8 @@ function paste(
 	}
 	for (const { host, port } of hosts)
 		if (port === null || !HOST.test(host) || isExampleHost(host)) return null;
-	if (login.tls !== undefined && !encryptionOf(login)) return null;
+	const asked = encryptionOf(login);
+	if ((login.tls !== undefined && !asked) || (login.proof && asked === 'off')) return null;
 	if (isExample(password) || /\p{C}/u.test(password) || (user && !USER.test(user))) return null;
 	const [before, after, ...more] = text.split(written);
 	// A password that also stands elsewhere, such as in the user's name, cannot be taken out for certain
@@ -596,13 +626,19 @@ const isPrivate = (host: string) =>
 /** What a text says about encryption: none, some where the server has it, always, or always with the certificate checked. Undefined when it says something else, which nobody may take for less than it asks. */
 function encryptionOf(login: Login): 'off' | 'maybe' | 'on' | 'checked' | undefined {
 	const mode = login.tls?.toLowerCase().replace('_', '-') ?? '';
-	if (/^(disabled?|false|0|no|off)$/.test(mode)) return 'off';
-	if (mode === 'optional') return login.plugin === 'mssql' ? 'off' : 'maybe';
+	if (/^disabled?$/.test(mode)) return 'off';
+	// SQL Server's drivers still encrypt the login then, or do more than its plugin can when they are strict
+	if (login.plugin === 'mssql' && /^(false|0|no|off|optional|strict)$/.test(mode)) return undefined;
+	if (/^(false|0|no|off)$/.test(mode)) return 'off';
+	if (mode === 'optional') return 'maybe';
 	if (/^(preferr?(ed)?|allow)$/.test(mode)) return 'maybe';
 	if (/^(verify-(ca|full|identity)|strict)$/.test(mode)) return 'checked';
 	if (/^(required?|mandatory|skip-verify)$/.test(mode)) return 'on';
-	// Drivers for MySQL check the certificate when they are told no more than this
-	if (/^(true|1|yes)$/.test(mode)) return /^m(ysql|ariadb)$/.test(login.plugin) ? 'checked' : 'on';
+	// Drivers for MySQL and PostgreSQL check the certificate when they are told no more than this
+	if (/^(true|1|yes)$/.test(mode))
+		return /^(mysql|mariadb|postgresql|timescale|cockroachdb)$/.test(login.plugin)
+			? 'checked'
+			: 'on';
 	return undefined;
 }
 
@@ -660,7 +696,7 @@ function settingsOf(login: Login): ConfigObject {
 			return known({
 				...common,
 				ssl_mode:
-					asked === 'checked'
+					asked === 'checked' || login.proof
 						? /^verify.ca$/i.test(login.tls ?? '')
 							? 'verify-ca'
 							: 'verify-full'

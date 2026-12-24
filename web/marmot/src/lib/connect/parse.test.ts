@@ -192,6 +192,21 @@ test('never less encryption than the text asks for', () => {
 		['postgres://me:Blu3moon@db.internal/x?sslmode=require。', 'require'],
 		['postgres://me:Blu3moon@db.internal/x?sslmode=verify_ca', 'verify-ca'],
 		['postgres://me:Blu3moon@db.internal/x?sslmode=bogus', undefined],
+		['jdbc:postgresql://db.internal/x?user=me&password=Blu3moon&ssl=true', 'verify-full'],
+		['postgres://me:Blu3moon@h.io/x?sslmode=require&channel_binding=require', 'verify-full'],
+		['host=h.io dbname=x user=me password=Blu3moon channel_binding=require', 'verify-full'],
+		['postgres://me:Blu3moon@h.io/x?sslmode=disable&channel_binding=require', undefined],
+		['postgres://me:Blu3moon@db.internal/x?sslrootcert=system', 'verify-full'],
+		['postgres://me:Blu3moon@h.io/x?sslmode=require&sslrootcert=/ca.crt', undefined],
+		['sqlserver://me:Blu3moon@h.io:1433?encrypt=disable', false],
+		['sqlserver://me:Blu3moon@h.io:1433?encrypt=false', undefined],
+		['Server=h.io;Initial Catalog=x;User ID=me;Password=Blu3moon;Encrypt=Optional', undefined],
+		[
+			'Host=h.io;Username=me;Password=Blu3moon;SSL Mode=Require;Trust Server Certificate=false',
+			undefined
+		],
+		['me:Blu3moon@tcp(h.io:3306)/db?serverPubKey=ours', undefined],
+		['postgres://me:Blu3moon@db.internal/x it needs TLS', undefined],
 		['postgres://me:Blu3moon@db.internal/x?sslmode=require&ssl=false', undefined]
 	] as const)
 		assert.equal(tls(text), want, text);
@@ -207,6 +222,11 @@ test('no second secret stays in the text, in whatever language it is named', () 
 		'Kennwort: Mandarine',
 		'密码：芝麻开门',
 		'login root:Velvet-Thunder',
+		'root / Velvet',
+		'ops (Velvet)',
+		'root → Velvet',
+		'codeword Velvet',
+		'login with Velvet',
 		'the old one was Velvet!Thunder'
 	])
 		for (const text of [
@@ -215,6 +235,7 @@ test('no second secret stays in the text, in whatever language it is named', () 
 		])
 			assert.equal(parse(text), null, text);
 	assert.equal(parse('Velvet99Thunder: postgresql://a:Blu3moon@h.io/db'), null);
+	assert.equal(parse('Velvet=postgresql://a:Blu3moon@h.io/db'), null);
 });
 
 test('the words around a connection are no part of it', () => {
@@ -223,6 +244,14 @@ test('the words around a connection are no part of it', () => {
 		'mysql -h h.io -u a -pBlu3moon, thanks',
 		'mysql -h h.io -u a -phone shop',
 		'redis-cli -h h.io -a Blu3moon.',
+		'redis-cli -h h.io -a Blu3moon。',
+		'PGHOST=h.io\nPGPASSWORD=Blu3moon;',
+		'host=h.io dbname=d user=me password=Blu3moon!',
+		'host=h.io password=Blu3moon; dbname=d user=me',
+		'Host=h.io;Username=me;Database=d;Password=Blu3moon…',
+		'postgres://a:Blu3moon@h.io/sales.Thanks',
+		'postgres://a:Blu3moon@h.io/sales-Danke',
+		'postgres://a:Blu3moon@h.io/sales-',
 		'Host=h.io;Username=me;Database=d;Password=Blu3moon.',
 		'postgres://a:Blu3moon@dw.x.cn-north-1.redshift.amazonaws.com.cn/db'
 	])
