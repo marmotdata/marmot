@@ -38,6 +38,7 @@
 		unshownErrors,
 		detectSourceType,
 		formatList,
+		holderOf,
 		initializeConfigDefaults,
 		isInstalled,
 		testConnection,
@@ -424,7 +425,10 @@
 	const whereTo = () => JSON.stringify([addressIn(config), config.port]);
 
 	function takeBackLessSafe() {
-		if (lessSafe) config[lessSafe.setting] = lessSafe.before;
+		if (lessSafe) {
+			const [holder, name] = holderOf(config, lessSafe.setting);
+			holder[name] = lessSafe.before;
+		}
 		lessSafe = null;
 	}
 
@@ -493,8 +497,9 @@
 	async function acceptLessSafe(change: LessSafeSetting) {
 		if (testing) return;
 		const shown = connectionTest;
-		const before = config[change.setting];
-		config[change.setting] = change.value;
+		const [holder, name] = holderOf(config, change.setting);
+		const before = holder[name];
+		holder[name] = change.value;
 		onConfigEdit(change.setting);
 		lessSafe = { setting: change.setting, before, at: whereTo() };
 		connectionTest = shown;

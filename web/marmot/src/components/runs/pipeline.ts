@@ -591,6 +591,18 @@ export function fieldLabel(
 	return label;
 }
 
+/** The object that holds the setting at a dotted path, and its name there. */
+export function holderOf(config: ConfigObject, path: string): [ConfigObject, string] {
+	const parts = path.split('.');
+	const name = parts.pop() ?? path;
+	let holder = config;
+	for (const part of parts) {
+		if (!isGroup(holder[part])) holder[part] = {};
+		holder = holder[part] as ConfigObject;
+	}
+	return [holder, name];
+}
+
 // Whether the form shows a setting's field, so its error is highlighted there
 export function fieldShown(path: string): boolean {
 	const el = document.querySelector(`[data-field-path="${CSS.escape(path)}"]`);

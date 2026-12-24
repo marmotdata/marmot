@@ -27,6 +27,7 @@ const {
 	FOLDED_GROUPS,
 	fieldNamedIn,
 	groupFields,
+	holderOf,
 	openConfig,
 	shouldHideField
 } = await import('./pipeline.ts');
@@ -234,4 +235,21 @@ test('the form shows TLS as the Kafka plugin takes it, and an edit beside it doe
 		(config.tls as ConfigObject).ca_cert_path = '';
 		assert.deepEqual(configToSave(config, opened, ['tls.ca_cert_path'], spec), saved);
 	}
+});
+
+test('a setting in a group is changed where it stands, and its group is made when there is none', () => {
+	const config: ConfigObject = { tls: { enabled: true, ca_cert_path: '/ca.pem' }, port: 1 };
+	for (const [path, value] of [
+		['tls.enabled', false],
+		['port', 2],
+		['proxy.enabled', false]
+	] as const) {
+		const [holder, name] = holderOf(config, path);
+		holder[name] = value;
+	}
+	assert.deepEqual(config, {
+		tls: { enabled: false, ca_cert_path: '/ca.pem' },
+		port: 2,
+		proxy: { enabled: false }
+	});
 });

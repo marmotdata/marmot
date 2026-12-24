@@ -23,6 +23,7 @@ type LessSafeSetting struct {
 	Reason string `json:"reason,omitempty"`
 
 	// Setting takes Value to go on, which is true or false for a switch and text for a choice.
+	// A setting in a group is named with its group, such as tls.enabled.
 	// Example: ssl_mode
 	Setting string `json:"setting,omitempty"`
 

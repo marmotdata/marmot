@@ -4723,8 +4723,9 @@ definitions:
         - certificate
         type: string
       setting:
-        description: Setting takes Value to go on, which is true or false for a switch
-          and text for a choice.
+        description: |-
+          Setting takes Value to go on, which is true or false for a switch and text for a choice.
+          A setting in a group is named with its group, such as tls.enabled.
         example: ssl_mode
         type: string
       value: {}

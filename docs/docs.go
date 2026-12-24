@@ -32304,7 +32304,7 @@ const docTemplate = `{
                     ]
                 },
                 "setting": {
-                    "description": "Setting takes Value to go on, which is true or false for a switch and text for a choice.",
+                    "description": "Setting takes Value to go on, which is true or false for a switch and text for a choice.\nA setting in a group is named with its group, such as tls.enabled.",
                     "type": "string",
                     "example": "ssl_mode"
                 },

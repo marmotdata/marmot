@@ -14,6 +14,7 @@ type LessSafeSetting struct {
 	// Reason is plaintext when the server doesn't use TLS, and certificate when nobody Marmot trusts vouches for the one it shows.
 	Reason string `json:"reason" enums:"plaintext,certificate"`
 	// Setting takes Value to go on, which is true or false for a switch and text for a choice.
+	// A setting in a group is named with its group, such as tls.enabled.
 	Setting string `json:"setting" example:"ssl_mode"`
 	Value   any    `json:"value"`
 } // @name LessSafeSetting
@@ -55,6 +56,12 @@ func FindLessSafeSetting(message string, spec []pluginsdk.ConfigField, config pl
 		if reason == "plaintext" && f.Name == sslMode && offers(f, noTLS) && valueOf(f, config) != noTLS {
 			return &LessSafeSetting{Reason: reason, Setting: f.Name, Value: noTLS}
 		}
+		if on, found := groupSwitch(f); found && reason == "plaintext" && slices.Contains(encrypts, f.Name) {
+			group, _ := config[f.Name].(map[string]any)
+			if isOn(on, group) {
+				return &LessSafeSetting{Reason: reason, Setting: f.Name + "." + on.Name, Value: false}
+			}
+		}
 		if f.Type != pluginsdk.FieldTypeBool {
 			continue
 		}
@@ -67,6 +74,18 @@ func FindLessSafeSetting(message string, spec []pluginsdk.ConfigField, config pl
 		}
 	}
 	return nil
+}
+
+// groupSwitch is the switch of a group of settings that is turned on and off as a whole, as Kafka's TLS is.
+func groupSwitch(f pluginsdk.ConfigField) (pluginsdk.ConfigField, bool) {
+	if f.Type != pluginsdk.FieldTypeObject || f.IsArray {
+		return pluginsdk.ConfigField{}, false
+	}
+	i := slices.IndexFunc(f.Fields, func(s pluginsdk.ConfigField) bool { return s.Name == "enabled" && s.Type == pluginsdk.FieldTypeBool && !s.Hidden })
+	if i < 0 {
+		return pluginsdk.ConfigField{}, false
+	}
+	return f.Fields[i], true
 }
 
 func offers(f pluginsdk.ConfigField, value string) bool {

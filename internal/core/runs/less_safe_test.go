@@ -15,6 +15,14 @@ func TestFindLessSafeSetting(t *testing.T) {
 	redis := []pluginsdk.ConfigField{{Name: "host", Type: pluginsdk.FieldTypeString}, boolean("tls", "true"), boolean("tls_insecure", nil)}
 	mssql := []pluginsdk.ConfigField{boolean("encrypt", true), boolean("trust_server_certificate", "false")}
 	web := []pluginsdk.ConfigField{boolean("verify_ssl", "true")}
+	group := func(name string, hidden bool) []pluginsdk.ConfigField {
+		return []pluginsdk.ConfigField{
+			{Name: "schema_registry", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{boolean("enabled", true)}},
+			{Name: name, Type: pluginsdk.FieldTypeObject, Hidden: hidden, Fields: []pluginsdk.ConfigField{boolean("skip_verify", nil), boolean("enabled", "true")}},
+		}
+	}
+	kafka := group("tls", false)
+	tlsOff := &LessSafeSetting{"plaintext", "tls.enabled", false}
 	postgres := []pluginsdk.ConfigField{{Name: "ssl_mode", Type: pluginsdk.FieldTypeSelect, Default: "disable", Options: []pluginsdk.FieldOption{{Value: "disable"}, {Value: "require"}, {Value: "verify-full"}}}}
 	const (
 		refused = "pinging database: failed to connect to `user=marmot database=postgres`: 127.0.0.1:5432 (127.0.0.1): server refused TLS connection"
@@ -48,6 +56,13 @@ func TestFindLessSafeSetting(t *testing.T) {
 		"the connection was closed":           {"server selection error: Last error: EOF", redis, nil, nil},
 		"no answer":                           {"context deadline exceeded", redis, nil, nil},
 		"a wrong password":                    {"WRONGPASS invalid username-password pair", redis, nil, nil},
+		"Kafka's TLS left at its default":     {plain, kafka, nil, tlsOff},
+		"Kafka's TLS switched on":             {plain, kafka, plugin.RawPluginConfig{"tls": map[string]any{"enabled": true, "skip_verify": true}}, tlsOff},
+		"Kafka's TLS with a certificate only": {plain, kafka, plugin.RawPluginConfig{"tls": map[string]any{"ca_cert_path": "/ca.pem"}}, tlsOff},
+		"Kafka's TLS is off already":          {plain, kafka, plugin.RawPluginConfig{"tls": map[string]any{"enabled": false}}, nil},
+		"Kafka's unknown certificate":         {unknown, kafka, nil, nil},
+		"Confluent's TLS stays on":            {plain, group("tls", true), nil, nil},
+		"a group that is not about TLS":       {plain, group("proxy", false), nil, nil},
 		"a setting that only shares the name": {plain, []pluginsdk.ConfigField{{Name: "tls", Type: pluginsdk.FieldTypeString, Default: "true"}}, nil, nil},
 	} {
 		assert.Equal(t, tc.want, FindLessSafeSetting(tc.message, tc.spec, tc.config), name)

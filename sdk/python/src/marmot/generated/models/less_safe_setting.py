@@ -32,7 +32,7 @@ class LessSafeSetting(BaseModel):
     )
     setting: StrictStr | None = Field(
         default=None,
-        description="Setting takes Value to go on, which is true or false for a switch and text for a choice.",
+        description="Setting takes Value to go on, which is true or false for a switch and text for a choice. A setting in a group is named with its group, such as tls.enabled.",
         json_schema_extra={"examples": ["ssl_mode"]},
     )
     value: Any | None = None
