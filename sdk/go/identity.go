@@ -47,7 +47,7 @@ func (s *AssetsService) Merge(ctx context.Context, id, into string) (*Asset, err
 	return resp.Payload, nil
 }
 
-// Upsert creates the asset the MRN names or, when it exists, records the caller's fields on it. It reports whether the asset was created.
+// Upsert creates the asset the MRN names or, when it exists, records the caller's fields on it. An empty Description, Metadata or Schema is skipped; use Patch to clear them. An empty Name becomes the name in the MRN. It reports whether the asset was created.
 func (s *AssetsService) Upsert(ctx context.Context, in UpsertAssetInput) (*Asset, bool, error) {
 	body := &models.UpsertAssetRequest{
 		Mrn:         in.MRN,

@@ -38,7 +38,7 @@ type CreateTermInput struct {
 	Metadata     map[string]any
 }
 
-// UpdateTermInput is the input for GlossaryService.Update. Empty fields are left as they are; GlossaryService.Patch can clear them.
+// UpdateTermInput is the input for GlossaryService.Update. Empty fields are left as they are; GlossaryService.Patch can clear the optional ones.
 type UpdateTermInput struct {
 	Name         string
 	Definition   string
@@ -48,7 +48,7 @@ type UpdateTermInput struct {
 	Metadata     map[string]any
 }
 
-// TermPatch is the input for GlossaryService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list.
+// TermPatch is the input for GlossaryService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list. The server refuses an empty Name, Definition or Owners.
 type TermPatch = models.UpdateTermRequest
 
 // TermOwnerPatch is an owner in TermPatch, whose Owners replaces every owner.
@@ -145,7 +145,7 @@ func (s *GlossaryService) Create(ctx context.Context, in CreateTermInput) (*Glos
 	return resp.Payload, nil
 }
 
-// Update modifies an existing glossary term. Empty fields on in are skipped; use Patch to clear them.
+// Update modifies an existing glossary term. Empty fields on in are skipped; use Patch to clear one.
 func (s *GlossaryService) Update(ctx context.Context, id string, in UpdateTermInput) (*GlossaryTerm, error) {
 	patch := TermPatch{
 		Name:         unlessEmpty(in.Name),

@@ -70,7 +70,7 @@ type KnowledgeAboutOptions struct {
 	Cursor   string
 }
 
-// KnowledgeSaveInput sets an entry's typed record. Nil Links or Rules leave them as they are; an empty slice clears them.
+// KnowledgeSaveInput sets an entry's typed record. Nil Links or Rules leave them as they are; an empty slice clears them. A link saved with an empty Field keeps the field it names now; to clear it, save with no links first and then with the link.
 type KnowledgeSaveInput struct {
 	Status        string
 	Fields        map[string]any
@@ -177,7 +177,7 @@ func (s *KnowledgeService) Save(ctx context.Context, assetID string, in Knowledg
 	return resp.Payload, nil
 }
 
-// MarkReviewed records that an owner checked the entry is still true, and sets the next review date (YYYY-MM-DD, or empty for none).
+// MarkReviewed records that an owner checked the entry is still true, and sets the next review date (YYYY-MM-DD, or empty to keep the current one).
 func (s *KnowledgeService) MarkReviewed(ctx context.Context, assetID, nextReview string) (*KnowledgeEntry, error) {
 	p := knowledge.NewPostKnowledgeEntryReviewedParams().WithContext(ctx).WithAssetID(assetID).
 		WithRequest(&models.KnowledgeReviewedRequest{ReviewBy: nextReview})

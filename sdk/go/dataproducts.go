@@ -78,7 +78,7 @@ type CreateDataProductInput struct {
 	Rules       []ProductRuleInput
 }
 
-// UpdateDataProductInput is the input for DataProductsService.Update. Empty text, metadata and owners are left as they are, while empty tags that are not nil clear them; DataProductsService.Patch can clear either.
+// UpdateDataProductInput is the input for DataProductsService.Update. Empty text, metadata and owners are left as they are, while empty tags that are not nil clear them; DataProductsService.Patch can also clear the description and metadata.
 type UpdateDataProductInput struct {
 	Name        string
 	Description string
@@ -87,7 +87,7 @@ type UpdateDataProductInput struct {
 	Owners      []ProductOwner
 }
 
-// DataProductPatch is the input for DataProductsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list.
+// DataProductPatch is the input for DataProductsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list. The server refuses an empty Name or Owners.
 type DataProductPatch = models.UpdateDataProductRequest
 
 // ProductOwnerPatch is an owner in DataProductPatch, whose Owners replaces every owner.

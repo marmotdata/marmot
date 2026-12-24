@@ -478,16 +478,16 @@ if err != nil {
     return err
 }
 
-_, err = client.Assets.Update(ctx, *created.ID, marmot.UpdateAssetInput{
+_, err = client.Assets.Update(ctx, created.ID, marmot.UpdateAssetInput{
     Description: "Customer orders",
 })
 
 // Patch writes every field that isn't nil, so it can also clear one.
-_, err = client.Assets.Patch(ctx, *created.ID, marmot.AssetPatch{
+_, err = client.Assets.Patch(ctx, created.ID, marmot.AssetPatch{
     Tags:            []string{},
     UserDescription: new(""),
 })
-err = client.Assets.Delete(ctx, *created.ID)
+err = client.Assets.Delete(ctx, created.ID)
 ```
 
 `Update` skips empty text, so it can't clear a description, and it skips `Active: false` on a service account. Use `Patch` for both. Data products, glossary terms, teams, users and service accounts have the same two methods.
@@ -791,10 +791,10 @@ term, err := client.Glossary.Create(ctx, marmot.CreateTermInput{
     Description: "Data that can identify an individual.",
 })
 
-_, err = client.Glossary.Update(ctx, *term.ID, marmot.UpdateTermInput{
+_, err = client.Glossary.Update(ctx, term.ID, marmot.UpdateTermInput{
     Name: "Personally Identifiable Information",
 })
-err = client.Glossary.Delete(ctx, *term.ID)
+err = client.Glossary.Delete(ctx, term.ID)
 ```
 
 </TabPanel>
@@ -938,7 +938,7 @@ created, err := client.APIKeys.Create(ctx, marmot.CreateAPIKeyInput{
     ExpiresInDays: 30,
 })
 fmt.Println(created.Key) // only readable here
-err = client.APIKeys.Delete(ctx, *created.ID)
+err = client.APIKeys.Delete(ctx, created.ID)
 ```
 
 </TabPanel>
