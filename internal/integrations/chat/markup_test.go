@@ -165,11 +165,20 @@ func TestParseIsLinearOnHostileText(t *testing.T) {
 		t.Logf("%q: %d and %d", s, short, long)
 		require.Less(t, long, 6*short, "%q", s)
 
-		// What is done around that has no count, so it gets a large text and far more time than the fraction of a second it needs.
-		text, start := strings.Repeat(s, 640_000/len(s)), time.Now()
-		Parse(text, ParseOptions{LinkBase: base})
-		Settled(text)
-		require.Less(t, time.Since(start), 20*time.Second, "%q", s)
+		// Work that is not counted shows in the time. The two take turns and the fastest of each counts, so a busy machine costs more turns while a quadratic read stays 16 times as long.
+		least := map[int]time.Duration{20_000: time.Hour, 80_000: time.Hour}
+		for turn, began := 1, time.Now(); ; turn++ {
+			for size := range least {
+				text, start := strings.Repeat(s, size/len(s)), time.Now()
+				Parse(text, ParseOptions{LinkBase: base})
+				Settled(text)
+				least[size] = min(least[size], time.Since(start))
+			}
+			if turn >= 3 && (least[80_000] < 100*time.Millisecond || least[80_000] < 10*least[20_000]) {
+				break
+			}
+			require.False(t, turn >= 3 && time.Since(began) > 20*time.Second, "%q: the fastest of %d readings each: %v", s, turn, least)
+		}
 	}
 }
 
