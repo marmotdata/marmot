@@ -45,6 +45,7 @@ type Repository interface {
 	Summary(ctx context.Context) (*AssetSummary, error)
 	Update(ctx context.Context, asset *Asset) error
 	UpdateKeepingWords(ctx context.Context, asset *Asset) error
+	UpdateWords(ctx context.Context, asset *Asset) error
 	Delete(ctx context.Context, id string) error
 	DeleteByMRN(ctx context.Context, mrn string) error
 	ListByPattern(ctx context.Context, pattern string, assetType string) ([]*Asset, error)
@@ -234,6 +235,18 @@ func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
 // UpdateKeepingWords is Update without the description people wrote, which someone may have saved since the asset was read.
 func (r *PostgresRepository) UpdateKeepingWords(ctx context.Context, asset *Asset) error {
 	return r.update(ctx, asset, false)
+}
+
+// UpdateWords writes only the description people wrote, as a source may have sent the rest since the asset was read.
+func (r *PostgresRepository) UpdateWords(ctx context.Context, asset *Asset) error {
+	tag, err := r.db.Exec(ctx, `UPDATE assets SET user_description = $2, updated_at = $3 WHERE id = $1`, asset.ID, asset.UserDescription, asset.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("updating asset: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words bool) error {

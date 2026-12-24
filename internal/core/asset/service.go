@@ -815,8 +815,11 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 	asset.UpdatedAt = time.Now()
 
 	write := s.repo.Update
-	if input.UserDescription == nil {
+	switch {
+	case input.UserDescription == nil:
 		write = s.repo.UpdateKeepingWords
+	case input.onlyWords():
+		write = s.repo.UpdateWords
 	}
 	if err := write(ctx, asset); err != nil {
 		return nil, fmt.Errorf("failed to update asset: %w", err)
@@ -835,6 +838,13 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 	}
 
 	return asset, nil
+}
+
+// onlyWords reports whether an update sets the description people wrote and nothing else.
+func (in UpdateInput) onlyWords() bool {
+	words := in.UserDescription != nil
+	in.UserDescription, in.SkipNotification, in.contributed = nil, false, false
+	return words && reflect.ValueOf(in).IsZero()
 }
 
 // observeUpdate tells the change observer what an update came to.
