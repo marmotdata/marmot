@@ -200,10 +200,10 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 	if names := clears.heldBy(asset.MergeContributions(removable), asset.MergeContributions(others)); held == refuseHeld && len(names) > 0 {
 		return nil, names
 	}
-	// Nobody sends an asset any more that only people's edits are left of, so the tags its last source gave it come off here.
-	if req.Tags != nil && !slices.ContainsFunc(contribs, func(c asset.Contribution) bool { return !c.Edited() }) {
+	// Nobody sends an asset any more that only people's edits are left of, so the tags its last source gave it come off here. A tag someone else put on it stays.
+	if held == refuseHeld && req.Tags != nil && !slices.ContainsFunc(contribs, func(c asset.Contribution) bool { return !c.Edited() }) {
 		for _, tag := range current.Tags {
-			if slices.Contains(req.Tags, tag) {
+			if slices.Contains(req.Tags, tag) || slices.ContainsFunc(contribs, func(c asset.Contribution) bool { return slices.Contains(c.Fields.Tags, tag) }) {
 				continue
 			}
 			if _, err := h.assetService.RemoveTag(ctx, id, tag); err != nil {

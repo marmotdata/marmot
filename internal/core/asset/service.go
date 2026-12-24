@@ -1098,18 +1098,8 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 		return asset, nil
 	}
 
-	contribs, err := s.repo.ListContributions(ctx, assetId)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range contribs {
-		if !slices.Contains(c.Fields.Tags, tag) {
-			continue
-		}
-		c.Fields.Tags = slices.DeleteFunc(slices.Clone(c.Fields.Tags), func(t string) bool { return t == tag })
-		if err := s.repo.UpsertContribution(ctx, c); err != nil {
-			return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
-		}
+	if err := s.repo.WithdrawTag(ctx, assetId, tag); err != nil {
+		return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
 	}
 	updated, err := s.recompute(ctx, assetId, true, tag)
 	if err != nil {

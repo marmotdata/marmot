@@ -79,6 +79,7 @@ type Repository interface {
 	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
 	UpsertContribution(ctx context.Context, c Contribution) error
 	ContributeTag(ctx context.Context, assetID, tag string) error
+	WithdrawTag(ctx context.Context, assetID, tag string) error
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	Withdraw(ctx context.Context, assetID, writer string, remove bool) (Withdrawal, error)
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
