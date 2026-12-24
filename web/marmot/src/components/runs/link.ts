@@ -87,7 +87,9 @@ export function addressIn(config: ConfigObject): string {
 			const all = (Array.isArray(value) ? value : [value]).filter(
 				(v) => typeof v === 'string' && v
 			);
-			return name === 'host' && config.port ? all.map((v) => `${v}:${config.port}`) : all;
+			return name === 'host' && config.port
+				? all.map((v) => (/^[^:]*:\d+$|\]:\d+$/.test(String(v)) ? v : `${v}:${config.port}`))
+				: all;
 		})
 		.join(', ');
 	// Letters of other alphabets can look like Latin ones, so such a host is shown the way it is looked up

@@ -202,6 +202,7 @@ test('every address a link can fill in stands beside the secrets', () => {
 
 test('the address is the whole one, the way it is looked up', () => {
 	assert.equal(addressIn({ host: 'db.internal', port: 5432 }), 'db.internal:5432');
+	assert.equal(addressIn({ host: 'db.internal:6000', port: 5432 }), 'db.internal:6000');
 	assert.equal(addressIn({ url: 'https://broker.example/api' }), 'https://broker.example/api');
 	assert.equal(addressIn({ addresses: ['https://a', 'https://b'] }), 'https://a, https://b');
 	assert.equal(addressIn({ account: 'acme-eu', user: 'me' }), 'acme-eu');

@@ -340,7 +340,7 @@
 			await goto(kept, { replace: true, reset: false });
 		}
 		const pluginId = params.get('plugin');
-		if (!pluginId) return;
+		if (!pluginId || !canManage) return;
 		const turn = ++opened;
 		await loaded;
 		if (turn !== opened) return;
@@ -630,7 +630,7 @@
 	onMount(() => {
 		if (!get(encryptionConfigured)) {
 			toasts.error(m.pipelines_error_encryption_not_configured());
-			goto(resolve('/runs'));
+			goto(resolve('/runs'), { replace: true });
 			return;
 		}
 		if (!canManage) return;
@@ -640,7 +640,8 @@
 	});
 
 	afterNavigate(({ type, to }) => {
-		if (!loaded || !to) return;
+		// Without access there is nothing to load, and the address is cleaned all the same
+		if (!to || (canManage && !loaded)) return;
 		if (to.url.href === cleaned) {
 			cleaned = '';
 			return;

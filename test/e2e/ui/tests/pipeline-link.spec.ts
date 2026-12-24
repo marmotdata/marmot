@@ -184,6 +184,7 @@ test.describe('a viewer', () => {
 		await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
 		await expect(page.getByText("You don't have access to adding pipelines")).toBeVisible();
 		await expect(page.locator('form')).toHaveCount(0);
+		await expect(page).toHaveURL(/plugin=[^&]+$/);
 		expect((await pageText(page)).match(permissionPattern) ?? []).toEqual([]);
 	});
 });
