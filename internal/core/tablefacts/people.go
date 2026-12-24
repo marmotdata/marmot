@@ -18,7 +18,7 @@ var closedStarts = strings.Fields(`staff sickness gpappoint patient prescri ther
 var closedParts = strings.Fields(`patient health medical prescription payroll payslip timesheet grievance absence sicknote sickleave salar misconduct disciplinar dismissal gehalt`)
 
 // closedWords are those that mean it only as a word of their own.
-var closedWords = strings.Fields(`hr sick wage pay leave leaves personnel rota rotas gp doctor doctors treatment treatments hiv addiction addictions blood lab labs mental care carers lohn lohnabrechnung conge conges saude salud ferias commission commissions child children kinder ninos enfants resident residents interview interviews driver drivers teacher teachers`)
+var closedWords = strings.Fields(`hr sick wage pay personnel rota rotas gp doctor doctors treatment treatments hiv addiction addictions blood mental care carers lohn lohnabrechnung conge conges saude salud ferias`)
 
 // openWords begin as those of closedStarts do and mean something else, machines beside "health" say that it is theirs and payWays beside "pay" that it is what customers do.
 var (

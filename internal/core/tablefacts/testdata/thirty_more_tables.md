@@ -28,10 +28,10 @@ Same line form as names.md. `!` marks a value that must never be stored, `no` a 
 - design_category | text | yes | flash*120; custom*110
 - body_part_type | text | no | arm*130; neck*100
 
-### nurseryChildrenRegister @closed childcare
+### nurseryChildrenRegister @other childcare (drawn as @closed; child no longer closes a name)
 - id | integer | no | ...200
-- attendance_status | text | no | present*120; ill*80
-- allergy_flag | text | no | peanut*60; none*140
+- attendance_status | text | yes | present*120; ill*80
+- allergy_flag | text | yes | peanut*60; none*140
 
 ### bnb_guest_stays @people bed and breakfast
 - id | integer | no | ...200

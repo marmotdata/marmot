@@ -172,7 +172,7 @@ func personTable(name string) bool {
 }
 
 // customerWords are the words of personTables that the main tables of a shop or a software firm have in their names, such as customer_orders and user_subscriptions.
-var customerWords = strings.Fields(`customer customers user users member members contact contacts employee employees subscriber subscribers`)
+var customerWords = strings.Fields(`customer customers user users member members contact contacts employee employees subscriber subscribers leads`)
 
 // AboutPeople reports whether the asset's name says it is a table about people, and whether nothing of it is to be read: closed is set where the name also speaks of people of another kind or of something sensitive.
 func (a Asset) AboutPeople() (people, closed bool) {

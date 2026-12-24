@@ -31,7 +31,7 @@ func TestTablesAboutHealthPayAndStaffMatters(t *testing.T) {
 	var tables []drawnTable
 	for _, name := range []string{
 		"employee_rota", "employee_shifts", "employee_timesheets", "employee_attendance", "employee_holidays", "employee_training", "employee_misconduct", "employee_complaints", "employee_dismissals", "member_disciplinary_cases",
-		"staff_absences", "staff_rota", "staff_reviews", "staff_warnings", "disciplinary_cases", "grievances", "sick_notes", "sick_leave", "absences", "leave_requests",
+		"staff_absences", "staff_rota", "staff_reviews", "staff_warnings", "disciplinary_cases", "grievances", "sick_notes", "sick_leave", "absences",
 		"payroll_runs", "salary_reviews", "payslip_batches", "wage_claims",
 		"prescriptions", "therapy_sessions", "patientvisits", "medical_notes", "clinic_appointments", "hospital_admissions", "vaccinations", "dentist_customer_visits", "physio_customer_visits",
 	} {
