@@ -6072,7 +6072,7 @@ Marmot needs PostgreSQL 15 or later, and a database user that can create tables 
 | `database.max_conns`     | Maximum open connections                 | `50`        |
 | `database.idle_conns`    | Minimum idle connections                 | `25`        |
 | `database.conn_lifetime` | Connection lifetime in minutes           | `5`         |
-| `database.direct_host`   | The database's own host, when `database.host` is a connection pooler. Only [plugin tools](./plugin-tools.md#several-servers) use it | `database.host` |
+| `database.direct_host`   | The database's own host, when `database.host` is a connection pooler. [Plugin tools](./plugin-tools.md#several-servers) need it. With it, servers also follow changes to [chat bots](./chat.md) and plugins at once rather than within a minute | `database.host` |
 | `database.direct_port`   | The port that goes with `database.direct_host` | `database.port` |
 
 ### Logging
@@ -9626,6 +9626,8 @@ pluginsdk.ToolParam{
     Multiline:   true,
 }
 ```
+
+When the caller leaves out an optional parameter and your tool picks the value, show what it picked in the plan's `Before` and `After`, including anything the change takes away. Marmot compares them to decide whether an approval in advance covers the change.
 
 ### Serve the plugin
 
@@ -14486,7 +14488,9 @@ An agent can't edit the catalog, change its own instructions or create other age
 
 #### Changes that run without asking
 
-By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). It asks all the same when the agent used another tool in that run or read data that looks sensitive, and the card says why.
+By default every change waits. An agent makes a change without asking when someone [approved it in advance](approve-changes.md#approve-in-advance). When the agent used another tool in that run or read data that looks sensitive, it asks again. The exception is exactly the change that was approved, with the same values, when the approval wasn't used in the last 25 minutes. Restarting the same container is the same change. Scaling to another number isn't.
+
+An agent that was told text from outside Marmot, such as the message in an event, always asks. The card says why. See [when an agent read something first](approve-changes.md#when-an-agent-read-something-first).
 
 Whoever runs Marmot can also let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
 
@@ -14796,7 +14800,7 @@ Whoever runs Marmot can ask for more approvals, or let small changes that agents
 
 ### Approve in advance
 
-To stop being asked about the same change, tick **Don't ask again** before you select **Approve**. For 30 days, Marmot then uses that tool on that target by itself, whoever asks, agents included. The line under the box says what may differ next time, such as "any replicas except 0".
+To stop being asked about the same change, tick **Don't ask again** before you select **Approve**. For 30 days, Marmot then uses that tool on that target by itself, whoever asks, agents included. The line under the box names the tool and the target, and says what may differ next time, such as "any replicas except 0". It then covers every other number too, unless the agent [read something first](#when-an-agent-read-something-first). A description or another text in the catalog doesn't count as that.
 
 Nobody is told each time. These changes are listed under **Changes** and say **Approved in advance**, with your name.
 
@@ -14810,8 +14814,22 @@ The box is missing, and an approval in advance doesn't count, when the change:
 - names a target that fits more than one asset in the catalog;
 - sets a number to 0, such as replicas;
 - is an undo;
-- comes from an agent that an alert or a webhook started, that used another tool in that run or that read data that looks sensitive;
+- comes from an agent that an alert or a webhook started;
+- comes from an agent that was told text from outside Marmot, such as the message in an event that started it, or why a pipeline failed when an event started it. This also applies when the agent's previous result was based on such text;
 - goes through a runner whose policy file doesn't [allow it](Configure/plugin-tools.md#limit-what-tools-may-do).
+
+#### When an agent read something first
+
+What an agent reads can lead it to a change you didn't expect. So when it used another tool in that run or read data that looks sensitive, an approval in advance counts only when both are true:
+
+- **It is the exact change you approved**, with the same values. If a value was left out, such as the version to roll back to, it must also lead to the same result.
+- **The approval wasn't used in the last 25 minutes.** A change that is needed again so soon probably didn't help. After that it counts again by itself. While the card waits, later runs of that agent that ask for the same change are given that card, until somebody decides or it expires after a day.
+
+If you tick **Don't ask again** on the card of such a change, the line under the box says "only this exact change". It takes the place of your last approval for the same tool and target.
+
+What an agent reads can still decide when it makes the change, so approve in advance only what may happen at any time.
+
+In chat and in the terminal, a change that ran this way says what the agent read under **Read before it**, and that you had approved it under **Why nobody was asked**.
 
 #### Why Marmot asks again
 
@@ -14820,13 +14838,14 @@ An approval in advance stops counting when:
 - the pipeline's settings or the tool changed, for example after a plugin update;
 - 30 days have passed, or someone selected **Ask each time**;
 - you lost the right to approve the change;
+- an agent [read something first](#when-an-agent-read-something-first), and the change isn't the exact one or the approval was used in the last 25 minutes. The approval stays in place for later changes;
 - the change is now one that [always asks](#changes-that-always-ask).
 
-To renew it, tick **Don't ask again** on the change that waits.
+To renew an approval that no longer counts, tick **Don't ask again** on the change that waits.
 
 #### End it, or forbid a change
 
-To be asked again, find the entry under **Approved in advance** on **Changes** and select **Ask each time**. You can end your own, and those for pipelines whose changes you may approve.
+To be asked again, find the entry under **Approved in advance** on **Changes** and select **Ask each time**. You can end your own, and those for pipelines whose changes you may approve. Declining a change doesn't end the approval you gave before.
 
 To forbid a change whoever approves it, whoever runs Marmot adds the tool to [`deny` in the policy file](Configure/plugin-tools.md#limit-what-tools-may-do).
 
