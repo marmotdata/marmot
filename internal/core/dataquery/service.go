@@ -45,6 +45,9 @@ type pluginLoadState interface {
 	Done() <-chan struct{}
 }
 
+// maxStatement is how many bytes a statement may have. A plugin plans it in a process of its own, which a list of values without end can bring down.
+const maxStatement = 256 << 10
+
 // Clients that run queries, recorded on each query.
 const (
 	ClientAPI = "api"
@@ -439,6 +442,9 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	}
 	if err := validateOrigin(input.Origin); err != nil {
 		return nil, err
+	}
+	if len(input.Statement) > maxStatement {
+		return nil, fmt.Errorf("%w: a statement can be at most %d KB long, and this one is longer. Put a long list of values in a table and join it instead", ErrInvalidInput, maxStatement>>10)
 	}
 
 	// A caller who may not query at all is refused before the source is looked up or the statement planned, so neither the source's existence nor the statement's errors reach them; the attempt is still recorded.

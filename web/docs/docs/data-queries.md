@@ -49,6 +49,8 @@ These are set under `query` in the [configuration](Configure/index.md#data-queri
 | `max_rows_default` | 1,000 | Rows returned when the caller doesn't ask for a limit |
 | `max_rows_cap` | 10,000 | The most rows any query can return |
 
+A statement can be at most 256 KB long, however it is sent. A longer list of values belongs in a table that the statement joins.
+
 A result cut off at the limit is marked as truncated. Set `query.enabled: false` to turn data queries off.
 
 ## Limitations

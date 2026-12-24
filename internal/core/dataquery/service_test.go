@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -568,6 +569,23 @@ func TestQueryRejectsUnknownAndUnsupportedSources(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidInput)
 
 	assert.Empty(t, f.repo.queries, "requests rejected before planning are not recorded")
+}
+
+func TestAStatementHasALimit(t *testing.T) {
+	f := newFixture(t)
+	statement := "SELECT * FROM orders WHERE id IN (1" + strings.Repeat(" ", maxStatement)
+	statement = statement[:maxStatement-1] + ")"
+
+	_, err := f.svc.Query(t.Context(), fakePrincipal{admin: true}, QueryInput{Source: "warehouse", Statement: statement}, ClientMCP)
+	require.NoError(t, err)
+	require.True(t, f.runner.executed)
+
+	f = newFixture(t)
+	_, err = f.svc.Query(t.Context(), fakePrincipal{admin: true}, QueryInput{Source: "warehouse", Statement: statement + ";"}, ClientMCP)
+	require.ErrorIs(t, err, ErrInvalidInput)
+	assert.ErrorContains(t, err, "at most 256 KB")
+	assert.False(t, f.runner.executed)
+	assert.Empty(t, f.repo.queries)
 }
 
 func TestQueryUsesTheConfiguredAuthorizer(t *testing.T) {
