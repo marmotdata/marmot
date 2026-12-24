@@ -51,17 +51,27 @@ func NewClientAt(t testing.TB, url, token string) *Client {
 	return &Client{T: &Target{URL: url, Local: true}, Token: token, http: &http.Client{Timeout: 60 * time.Second}, logger: t}
 }
 
-// Login exchanges a username and password for an access token.
+// Login exchanges a username and password for an access token. Suites that run after each other sign in from one address and share its limit per minute, so when Marmot says to try again later Login does, for a little over that minute.
 func Login(base, user, password string) (string, error) {
 	body, _ := json.Marshal(map[string]string{"username": user, "password": password})
-	resp, err := http.Post(base+"/api/v1/users/login", "application/json", bytes.NewReader(body))
-	if err != nil {
-		return "", err
+	var (
+		status int
+		raw    []byte
+	)
+	for until := time.Now().Add(70 * time.Second); ; time.Sleep(5 * time.Second) {
+		resp, err := http.Post(base+"/api/v1/users/login", "application/json", bytes.NewReader(body))
+		if err != nil {
+			return "", err
+		}
+		status = resp.StatusCode
+		raw, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if status != http.StatusTooManyRequests || time.Now().After(until) {
+			break
+		}
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("login returned %d: %s", resp.StatusCode, raw)
+	if status != http.StatusOK {
+		return "", fmt.Errorf("login returned %d: %s", status, raw)
 	}
 	var out struct {
 		AccessToken string `json:"access_token"`
