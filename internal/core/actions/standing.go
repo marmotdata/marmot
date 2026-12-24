@@ -36,6 +36,9 @@ const RuleStanding = "standing"
 // standingFor is how long an approval given in advance lasts. The database allows no more.
 const standingFor = 30 * 24 * time.Hour
 
+// restFor is how long an approval given in advance rests once it was used, for a change of a run that read something: what the run read may be all that asks for it again. It is as long as a repeated event on one target is held back.
+const restFor = 30 * time.Minute
+
 // maxRules bounds what is listed.
 const maxRules = 500
 
@@ -69,7 +72,9 @@ type StandingRule struct {
 	targetKind, toolDigest, runsOn string
 	toolVersion                    int
 	// params is what the change was given that this was made from, nil for a rule from before that was kept.
-	params          []byte
+	params []byte
+	// leadsTo is what the plan of that change led to. See endOf.
+	leadsTo         []byte
 	authenticatedAt *time.Time
 }
 
@@ -102,6 +107,28 @@ func (r *StandingRule) sameParams(p *Proposal) (bool, error) {
 	}
 	b, err := json.Marshal(p.Params)
 	return err == nil && bytes.Equal(a, b), err
+}
+
+// leavesOpen reports whether p was given less than its tool takes, which the plugin then fills in by how things are now. Going back to the version before this one is then another change each time. A tool that recovers by itself, such as a restart, leaves nothing of the kind behind.
+func leavesOpen(p *Proposal, sa *servedTool) bool {
+	return sa.spec.Reversibility == pluginsdk.ReversibilityReversible && len(p.Params) < len(sa.spec.Params)
+}
+
+// endOf is the state p's plan ends in, or what the plan says it does when the plugin gives no such state.
+func endOf(p *Proposal) (json.RawMessage, error) {
+	if p.Plan == nil {
+		return nil, nil
+	}
+	if after := cleanJSON(p.Plan.After); after != nil {
+		return after, nil
+	}
+	return json.Marshal(p.Plan.Summary)
+}
+
+// sameEnd reports whether p leads to what the change led to that r was made from.
+func (r *StandingRule) sameEnd(p *Proposal) (bool, error) {
+	end, err := endOf(p)
+	return err == nil && end != nil && bytes.Equal(cleanJSON(r.leadsTo), end), err
 }
 
 func toolDigest(sa *servedTool) string {
@@ -171,9 +198,6 @@ func paramWords(param pluginsdk.ToolParam) string {
 
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
 func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
-	if p.ApprovalReasonRead {
-		return "Marmot will do this exact change by itself here until " + until.UTC().Format("2 January") + ". This approval covers no other change."
-	}
 	name, kind := p.Target, ""
 	spelt := func(v any) string { return fmt.Sprint(v) }
 	if first, rest, ok := strings.Cut(name, "/"); ok && suits(p.TargetKind, first) {
@@ -185,7 +209,10 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 			name = parts[2]
 		}
 	}
-	shown := name
+	allows := "Until " + until.UTC().Format("2 January") + ", Marmot may " + doing(sa, kind, name) + " for any person or agent without asking"
+	if p.ApprovalReasonRead {
+		return allows + ", but only this exact change."
+	}
 	// A value a tool needs that is a part of the target's name only says which target it is, unless another value could be that part as well
 	spare := map[string]int{}
 	name = spelt(name)
@@ -228,11 +255,10 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 		}
 		free = append(free, words)
 	}
-	out := "Until " + until.UTC().Format("2 January") + ", Marmot may " + doing(sa, kind, shown) + " for any person or agent without asking"
 	if len(free) > 0 {
-		out += ", with " + listed(free)
+		allows += ", with " + listed(free)
 	}
-	return out + "."
+	return allows + "."
 }
 
 // doing is what a tool does to the target name, as in scale deployment payments/api. A title of one word, or one that ends in what kind of thing the target is, needs no word between them.
@@ -273,13 +299,13 @@ func runsOn(ctx context.Context, q Queryer, p *Proposal) (string, error) {
 }
 
 const ruleColumns = `r.id::text, r.mode, r.says, r.set_by::text, COALESCE(NULLIF(u.name, ''), u.username, ''), r.pipeline_id::text, COALESCE(sc.name, ''), r.action, r.target, r.target_kind, r.target_mrn,
-	COALESCE(r.tool_version, 0), r.tool_digest, r.params, r.runs_on, r.authenticated_at, r.created_at, r.expires_at
+	COALESCE(r.tool_version, 0), r.tool_digest, r.params, r.leads_to, r.runs_on, r.authenticated_at, r.created_at, r.expires_at
 	FROM action_rules r LEFT JOIN users u ON u.id = r.set_by LEFT JOIN ingestion_schedules sc ON sc.id = r.pipeline_id`
 
 func scanRule(row pgx.CollectableRow) (*StandingRule, error) {
 	r := &StandingRule{SetBy: ApproverRef{Type: ApproverUser}}
 	err := row.Scan(&r.ID, &r.Mode, &r.Says, &r.SetBy.ID, &r.SetBy.Name, &r.PipelineID, &r.Pipeline, &r.Tool, &r.Target, &r.targetKind, &r.TargetMRN,
-		&r.toolVersion, &r.toolDigest, &r.params, &r.runsOn, &r.authenticatedAt, &r.CreatedAt, &r.ExpiresAt)
+		&r.toolVersion, &r.toolDigest, &r.params, &r.leadsTo, &r.runsOn, &r.authenticatedAt, &r.CreatedAt, &r.ExpiresAt)
 	r.CreatedAt = r.CreatedAt.UTC()
 	if r.ExpiresAt != nil {
 		at := r.ExpiresAt.UTC()
@@ -315,6 +341,11 @@ func (s *Service) holds(ctx context.Context, q Queryer, r *StandingRule, p *Prop
 		if same, err := r.sameParams(p); err != nil || !same {
 			return nil, err
 		}
+		if leavesOpen(p, sa) {
+			if same, err := r.sameEnd(p); err != nil || !same {
+				return nil, err
+			}
+		}
 	}
 	on, err := runsOn(ctx, q, p)
 	if err != nil || on != r.runsOn {
@@ -346,11 +377,12 @@ func (s *Service) runInAdvance(ctx context.Context, p *Proposal, sa *servedTool)
 		if p.Status != StatusPending || !p.ExpiresAt.After(now) || changed(p, sa) != nil {
 			return nil
 		}
-		// Locked so that none is withdrawn while this starts
-		found, err := rules(ctx, tx, `r.mode = 'allow' AND r.pipeline_id::text = $1 AND r.action = $2 AND r.target = $3 AND r.expires_at > $4`, `FOR SHARE OF r`, p.PipelineID, p.Action, p.Target, now)
+		// Locked so that none is withdrawn while this starts, and so that two changes do not both find that it rested
+		found, err := rules(ctx, tx, `r.mode = 'allow' AND r.pipeline_id::text = $1 AND r.action = $2 AND r.target = $3 AND r.expires_at > $4`, `FOR UPDATE OF r`, p.PipelineID, p.Action, p.Target, now)
 		if err != nil {
 			return err
 		}
+		var used *time.Time
 		for _, r := range found {
 			m, err := s.holds(ctx, tx, r, p, sa)
 			if err != nil {
@@ -359,8 +391,21 @@ func (s *Service) runInAdvance(ctx context.Context, p *Proposal, sa *servedTool)
 			if m == nil {
 				continue
 			}
+			if p.ApprovalReasonRead {
+				var last *time.Time
+				if err := tx.QueryRow(ctx, `SELECT max(executed_at) FROM task_action_proposals WHERE standing_rule_id::text = $1 AND executed_at > $2`, r.ID, now.Add(-restFor)).Scan(&last); err != nil {
+					return fmt.Errorf("reading when an approval was last used: %w", err)
+				}
+				if last != nil {
+					used = last
+					continue
+				}
+			}
 			run = true
 			return s.startInAdvance(ctx, tx, p, sa, r, m, now)
+		}
+		if used != nil {
+			return s.sayRests(ctx, tx, p, *used)
 		}
 		return nil
 	})
@@ -372,6 +417,18 @@ func (s *Service) runInAdvance(ctx context.Context, p *Proposal, sa *servedTool)
 		s.execute(ctx, p.ID)
 	}
 	return run
+}
+
+// sayRests puts on p's card why it waits though somebody approved it in advance.
+func (s *Service) sayRests(ctx context.Context, tx pgx.Tx, p *Proposal, used time.Time) (err error) {
+	p.ApprovalReason = cleanLine("Marmot did this without asking at "+used.UTC().Format("15:04")+" UTC, less than 30 minutes before it was asked for again. "+p.ApprovalReason, 600)
+	if p.Version, err = versionOf(p); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE task_action_proposals SET approval_reason = $2, version = $3 WHERE id = $1`, p.ID, p.ApprovalReason, p.Version); err != nil {
+		return fmt.Errorf("saving why a change waits: %w", err)
+	}
+	return nil
 }
 
 // startInAdvance records r as m's approval of p and moves p to executing.
@@ -446,6 +503,9 @@ func setAllow(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who P
 	if r.params, err = json.Marshal(p.Params); err != nil {
 		return nil, fmt.Errorf("saving a rule: %w", err)
 	}
+	if r.leadsTo, err = endOf(p); err != nil {
+		return nil, fmt.Errorf("saving a rule: %w", err)
+	}
 	rows, err := tx.Query(ctx, `
 		UPDATE action_rules SET revoked_at = $5, revoked_by = $6 WHERE mode = 'allow' AND set_by::text = $1 AND pipeline_id::text = $2 AND action = $3 AND target = $4 AND revoked_at IS NULL RETURNING id::text`,
 		who.userID, p.PipelineID, p.Action, p.Target, now, cleanLine(who.subject(), 255))
@@ -472,9 +532,9 @@ func insertRule(ctx context.Context, tx pgx.Tx, r *StandingRule) error {
 		version = &r.toolVersion
 	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO action_rules (mode, set_by, pipeline_id, action, target, target_kind, target_mrn, tool_version, tool_digest, runs_on, says, authenticated_at, created_at, expires_at, params)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id::text`,
-		r.Mode, r.SetBy.ID, r.PipelineID, r.Tool, r.Target, r.targetKind, r.TargetMRN, version, r.toolDigest, r.runsOn, r.Says, r.authenticatedAt, r.CreatedAt, r.ExpiresAt, r.params).Scan(&r.ID); err != nil {
+		INSERT INTO action_rules (mode, set_by, pipeline_id, action, target, target_kind, target_mrn, tool_version, tool_digest, runs_on, says, authenticated_at, created_at, expires_at, params, leads_to)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id::text`,
+		r.Mode, r.SetBy.ID, r.PipelineID, r.Tool, r.Target, r.targetKind, r.TargetMRN, version, r.toolDigest, r.runsOn, r.Says, r.authenticatedAt, r.CreatedAt, r.ExpiresAt, r.params, r.leadsTo).Scan(&r.ID); err != nil {
 		return fmt.Errorf("saving a rule: %w", err)
 	}
 	return nil

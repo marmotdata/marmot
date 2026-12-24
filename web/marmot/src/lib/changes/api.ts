@@ -81,6 +81,8 @@ export interface Change {
 	approvals_required: number;
 	approval_rule: 'none' | 'approvers' | 'two_people' | 'sole_admin' | 'earlier' | 'standing';
 	approval_reason?: string;
+	/** Set when that is only what the agent read before it asked. An approval in advance then covers this exact change alone. */
+	approval_reason_read?: boolean;
 	approvers: { type: 'user' | 'team'; id: string; name?: string }[];
 	approvals: {
 		user_id: string;
@@ -159,6 +161,8 @@ export interface StandingRule {
 	/** Empty in a deny for every tool, and target in one for everything. */
 	tool: string;
 	target: string;
+	/** What the change is given, for an approval of one exact change. Only for whoever gave it and those who see every change. */
+	params?: Record<string, unknown>;
 	expires_at?: string;
 }
 

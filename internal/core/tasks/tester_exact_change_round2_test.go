@@ -84,6 +84,7 @@ func TestTesterAnAgentThatUsesAToolEachTimeDoesNotAskForGood(t *testing.T) {
 			}
 			var got []string
 			for range 5 {
+				a.halfAnHourPasses(t)
 				p := a.startedBy(t, teller, finished(a.clock, ResultSucceeded, ""), false, reply(observes("c1")), reply(scales("c2", 2)), done("Looked at the api."))
 				require.NotNil(t, p)
 				got = append(got, p.Status)

@@ -441,7 +441,7 @@ func TestAnApprovalInAdvanceGivenAfterAReadIsForTheExactChange(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), first.ID)
 	require.NoError(t, err)
 	require.True(t, can[first.ID].DontAskAgain.Allowed)
-	says := "Marmot will do this exact change by itself here until " + h.clock.Add(standingFor).Format("2 January") + ". This approval covers no other change."
+	says := "Until " + h.clock.Add(standingFor).Format("2 January") + ", Marmot may scale payments/api for any person or agent without asking, but only this exact change."
 	assert.Equal(t, says, can[first.ID].Says)
 	_, err = h.ApproveWith(t.Context(), h.person("alice"), first.ID, first.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(t, err)
@@ -467,4 +467,50 @@ func TestTheExactChangeIsComparedAgainWhenItIsSent(t *testing.T) {
 	h.exec(`UPDATE action_rules SET params = '{"namespace": "payments", "name": "api", "replicas": 5}'`)
 	_, err = h.signedInAdvance(t.Context(), p, sa)
 	require.Error(t, err)
+}
+
+// The card of a change that waits because its approval was just used says so, and the plan it is approved by is the one it shows.
+func TestAChangeThatWaitsBecauseItsApprovalRestsSaysSo(t *testing.T) {
+	h := newStanding(t)
+	h.exactly(readBefore(h.request("bob", "scale")))
+	first := h.propose(readBefore(h.request("bob", "scale")))
+	require.Equal(t, StatusSucceeded, first.Status)
+	at := h.clock.UTC().Format("15:04")
+	h.clock = h.clock.Add(29 * time.Minute)
+	p := h.propose(readBefore(h.request("bob", "scale")))
+	require.Equal(t, StatusPending, p.Status)
+	assert.Equal(t, "Marmot did this without asking at "+at+" UTC, less than 30 minutes before it was asked for again. "+first.ApprovalReason, p.ApprovalReason)
+	assert.True(t, p.ApprovalReasonRead)
+	p, err := h.Approve(t.Context(), h.person("alice"), p.ID, "")
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, p.Status, p.Error)
+	h.logVerifies()
+}
+
+// Requests that come at once are not all let through before the first is seen to have run.
+func TestAnApprovalAfterAReadIsUsedOnceByManyAtOnce(t *testing.T) {
+	h := newStanding(t)
+	h.exactly(readBefore(h.request("bob", "scale")))
+	before := h.executes()
+	var wg sync.WaitGroup
+	for range 12 {
+		req := readBefore(h.request("bob", "scale"))
+		wg.Go(func() {
+			_, err := h.Propose(context.Background(), req)
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, 1, h.executes()-before)
+}
+
+// A plugin that gives no state after the change is held to what its plan says instead.
+func TestTheSameParametersForAnotherChangeAskWithoutAStateToo(t *testing.T) {
+	h, running := newRollback(t)
+	plan := h.hub.plan
+	h.hub.plan = func(p *pluginsdk.ToolPlan) { plan(p); p.After = nil }
+	h.exactly(readBefore(h.request("bob", "rollout_undo")))
+	require.Equal(t, "app:v1", running())
+	assert.Equal(t, StatusPending, h.propose(readBefore(h.request("bob", "rollout_undo"))).Status)
+	assert.Equal(t, "app:v1", running())
 }

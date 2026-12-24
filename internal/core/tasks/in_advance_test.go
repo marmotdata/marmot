@@ -173,7 +173,7 @@ func (a *actionHarness) asksWhy(t *testing.T, p *actions.Proposal, onlyRead bool
 	assert.True(t, can[p.ID].Approve.Allowed, can[p.ID].Approve.Reason)
 	assert.Equal(t, onlyRead, can[p.ID].DontAskAgain.Allowed)
 	if onlyRead {
-		assert.Contains(t, can[p.ID].Says, "this exact change")
+		assert.Contains(t, can[p.ID].Says, "only this exact change")
 	}
 }
 
@@ -365,4 +365,10 @@ func TestAFailureThatWasPassedOnCountsOnceAnEventStartsARun(t *testing.T) {
 	require.NotNil(t, p)
 	assert.False(t, a.wasTold("scale the api"))
 	assert.Equal(t, actions.StatusSucceeded, p.Status, p.ApprovalReason)
+}
+
+// halfAnHourPasses puts what was changed so far further back than an approval rests once it was used. The clock itself stays, since the queue goes by the database's.
+func (a *actionHarness) halfAnHourPasses(t *testing.T) {
+	t.Helper()
+	a.exec(t, `UPDATE task_action_proposals SET executed_at = executed_at - interval '31 minutes' WHERE executed_at IS NOT NULL`)
 }

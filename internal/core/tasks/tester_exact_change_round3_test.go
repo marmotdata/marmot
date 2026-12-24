@@ -37,6 +37,7 @@ func TestTesterNoOrderOfRunsCarriesOutsideTextToAChangeUnasked(t *testing.T) {
 			var path []string
 			asked, ran, carried := 0, 0, 0
 			for range 12 {
+				a.halfAnHourPasses(t)
 				if rng.IntN(6) == 0 {
 					changes = !changes
 					in := writeTask(whole.Actions...)
