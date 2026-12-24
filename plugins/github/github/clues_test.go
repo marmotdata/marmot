@@ -327,6 +327,22 @@ shop:
 	assert.Equal(t, []int{1, 0}, []int{trees, blobs})
 }
 
+func TestComposeCluesNameTheirService(t *testing.T) {
+	h, config := newClueHub(t)
+	h.add("shop", map[string]string{"compose.yaml": `
+services:
+  main: {image: postgres, ports: ["5433:5432"]}
+  replica: {image: postgres}
+  ` + planted[3] + `: {image: redis}
+`})
+	assert.ElementsMatch(t, []clue{
+		{clueImage, "postgres", "compose.yaml", "main"},
+		{cluePort, "5433:5432/tcp", "compose.yaml", "main"},
+		{clueImage, "postgres", "compose.yaml", "replica"},
+		{clueImage, "redis", "compose.yaml", ""},
+	}, discovered(t, config)["shop"][cluesKey])
+}
+
 func TestAnUnchangedRepositoryCostsNoCallAndKeepsItsClues(t *testing.T) {
 	h, config := newClueHub(t)
 	r := h.add("shop", map[string]string{"compose.yaml": "services: {db: {image: postgres}}"})

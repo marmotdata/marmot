@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -22,7 +23,7 @@ import (
 )
 
 const (
-	// cluesKey is the metadata a repository's clues are in: a list of kind, value and seen_in. It is absent when there are none.
+	// cluesKey is the metadata a repository's clues are in: a list of kind, value, seen_in and, from a Compose file, service. It is absent when there are none.
 	cluesKey = "source_clues"
 	// cluesUnreadKey is set, to true, when the files could not be read this time and nothing is known of them from an earlier run, so that nobody takes the absence of clues for an answer.
 	cluesUnreadKey = "source_clues_unread"
@@ -444,19 +445,25 @@ func readClues(file pickedFile, text string) (clues []clue) {
 	}()
 	seen := map[clue]bool{}
 	where := seenIn(file.Path)
-	file.reader.read(strings.TrimPrefix(text, "\ufeff"), func(kind, value string) {
-		c := clue{Kind: kind, Value: value, SeenIn: where}
+	text = strings.TrimPrefix(text, "\ufeff")
+	keep := func(kind, value, service string) {
+		c := clue{Kind: kind, Value: value, SeenIn: where, Service: service}
 		if value != "" && !seen[c] && c.allowed() {
 			seen[c] = true
 			clues = append(clues, c)
 		}
-	})
+	}
+	if file.reader.readServices != nil {
+		file.reader.readServices(text, keep)
+	} else {
+		file.reader.read(text, func(kind, value string) { keep(kind, value, "") })
+	}
 	// Sorted before the cut, so an unchanged file always gives the same clues.
 	slices.SortFunc(clues, func(a, b clue) int {
 		if d := strings.Compare(a.Kind, b.Kind); d != 0 {
 			return d
 		}
-		return strings.Compare(a.Value, b.Value)
+		return cmp.Or(strings.Compare(a.Value, b.Value), strings.Compare(a.Service, b.Service))
 	})
 	return clues[:min(len(clues), maxCluesPerFile)]
 }

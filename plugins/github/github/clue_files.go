@@ -24,24 +24,26 @@ type clueReader struct {
 	// most is how many files of the kind are read from one repository.
 	most int
 	read func(text string, add func(kind, value string))
+	// readServices is read for a file whose clues belong to services.
+	readServices func(text string, add func(kind, value, service string))
 }
 
 // clueReaders is the whole list of files whose content is read, those that say most first. No pattern matches .env, .env.local or a key file, and a file that matches none is never fetched.
 var clueReaders = []clueReader{
-	{"compose", regexp.MustCompile(`^(?:docker-)?compose(?:[._-][a-z0-9_-]+)?\.ya?ml$`), 4, readCompose},
-	{"dbt profiles", regexp.MustCompile(`^profiles\.ya?ml$`), 2, readDbtProfiles},
-	{"dbt project", regexp.MustCompile(`^dbt_project\.ya?ml$`), 3, readDbtProject},
-	{"terraform", regexp.MustCompile(`^[a-z0-9_.-]+\.tf$`), 6, readTerraform},
-	{"env example", regexp.MustCompile(`^(?:\.env\.(?:example|sample|template|dist)|(?:example|sample)\.env|env\.(?:example|sample|template))$`), 3, readEnvExample},
-	{"chart", regexp.MustCompile(`^chart\.yaml$`), 3, readChart},
-	{"npm", regexp.MustCompile(`^package\.json$`), 1, readPackageJSON},
-	{"python", regexp.MustCompile(`^(?:requirements\.txt|pyproject\.toml)$`), 1, readPython},
-	{"go", regexp.MustCompile(`^go\.mod$`), 1, readGoMod},
-	{"java", regexp.MustCompile(`^(?:pom\.xml|build\.gradle(?:\.kts)?)$`), 1, readJava},
-	{"ruby", regexp.MustCompile(`^gemfile$`), 1, readGemfile},
-	{"php", regexp.MustCompile(`^composer\.json$`), 1, readComposer},
-	{"rust", regexp.MustCompile(`^cargo\.toml$`), 1, readCargo},
-	{"dotnet", regexp.MustCompile(`^[a-z0-9_.-]+\.csproj$`), 1, readCsproj},
+	{"compose", regexp.MustCompile(`^(?:docker-)?compose(?:[._-][a-z0-9_-]+)?\.ya?ml$`), 4, nil, readCompose},
+	{"dbt profiles", regexp.MustCompile(`^profiles\.ya?ml$`), 2, readDbtProfiles, nil},
+	{"dbt project", regexp.MustCompile(`^dbt_project\.ya?ml$`), 3, readDbtProject, nil},
+	{"terraform", regexp.MustCompile(`^[a-z0-9_.-]+\.tf$`), 6, readTerraform, nil},
+	{"env example", regexp.MustCompile(`^(?:\.env\.(?:example|sample|template|dist)|(?:example|sample)\.env|env\.(?:example|sample|template))$`), 3, readEnvExample, nil},
+	{"chart", regexp.MustCompile(`^chart\.yaml$`), 3, readChart, nil},
+	{"npm", regexp.MustCompile(`^package\.json$`), 1, readPackageJSON, nil},
+	{"python", regexp.MustCompile(`^(?:requirements\.txt|pyproject\.toml)$`), 1, readPython, nil},
+	{"go", regexp.MustCompile(`^go\.mod$`), 1, readGoMod, nil},
+	{"java", regexp.MustCompile(`^(?:pom\.xml|build\.gradle(?:\.kts)?)$`), 1, readJava, nil},
+	{"ruby", regexp.MustCompile(`^gemfile$`), 1, readGemfile, nil},
+	{"php", regexp.MustCompile(`^composer\.json$`), 1, readComposer, nil},
+	{"rust", regexp.MustCompile(`^cargo\.toml$`), 1, readCargo, nil},
+	{"dotnet", regexp.MustCompile(`^[a-z0-9_.-]+\.csproj$`), 1, readCsproj, nil},
 }
 
 // clueFileNames are files whose name alone is a clue, so none of them is read for it.

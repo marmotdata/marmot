@@ -30,6 +30,8 @@ type clue struct {
 	Value string `json:"value"`
 	// SeenIn is the path of the file, or only its name when the path holds anything unusual.
 	SeenIn string `json:"seen_in"`
+	// Service is the Compose service an image or port belongs to, which is how it is told to be a container seen running.
+	Service string `json:"service,omitempty"`
 }
 
 // cluePatterns is what the value of each kind may look like: none lets a space, a quote, a control character or a user name and password through.
@@ -47,13 +49,19 @@ var cluePatterns = map[string]*regexp.Regexp{
 	clueResource: regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$`),
 }
 
+var serviceName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+
+func cleanService(name string) bool {
+	return name == "" || (serviceName.MatchString(name) && !mayBeSecret(name))
+}
+
 var cleanPath = regexp.MustCompile(`^[A-Za-z0-9._@+-]+(?:/[A-Za-z0-9._@+-]+)*$`)
 
 // allowed reports whether a clue may leave the plugin. It is asked of every clue, also of those read back from the cache.
 func (c clue) allowed() bool {
 	p := cluePatterns[c.Kind]
 	return p != nil && len(c.Value) <= maxClueLength && p.MatchString(c.Value) && !c.mayHoldSecret() &&
-		len(c.SeenIn) <= maxClueLength && cleanPath.MatchString(c.SeenIn) && !mayBeSecret(c.SeenIn)
+		len(c.SeenIn) <= maxClueLength && cleanPath.MatchString(c.SeenIn) && !mayBeSecret(c.SeenIn) && cleanService(c.Service)
 }
 
 // providerHost ends in the domain of a service that gives its customers random names, such as shop.cluster-c9akciq32rgz.eu-west-1.rds.amazonaws.com. Such a name is no secret, however much it looks like one.

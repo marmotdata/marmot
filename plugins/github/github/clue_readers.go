@@ -143,31 +143,39 @@ func scalar(n *yaml.Node) string {
 }
 
 // readCompose keeps each service's image and published ports, and nothing else of the file. An image built from the repository itself is its own and names no source.
-func readCompose(text string, add func(kind, value string)) {
+func readCompose(text string, add func(kind, value, service string)) {
 	f := parseYAML(text)
 	if f == nil {
 		return
 	}
-	services := f.items(f.get(f.root, "services"))
-	if f.get(f.root, "services") == nil {
+	services := f.get(f.root, "services")
+	if services == nil {
 		// The first version of the format had the services at the top.
-		services = f.items(f.root)
+		services = f.resolve(f.root)
 	}
-	for _, s := range services {
+	if services == nil || services.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < min(len(services.Content), 2*maxYAMLItems); i += 2 {
+		name, s := services.Content[i].Value, services.Content[i+1]
+		if !cleanService(name) {
+			// What it runs is still worth telling.
+			name = ""
+		}
 		image := f.text(s, "image")
 		if image == "" || f.get(s, "build") != nil {
 			continue
 		}
-		add(clueImage, imageName(image))
+		add(clueImage, imageName(image), name)
 		for _, p := range f.items(f.get(s, "ports")) {
 			if short := scalar(p); short != "" {
-				add(cluePort, publishedPort(short))
+				add(cluePort, publishedPort(short), name)
 			} else if published := f.text(p, "published"); published != "" {
 				protocol := "tcp"
 				if f.text(p, "protocol") == "udp" {
 					protocol = "udp"
 				}
-				add(cluePort, publishedPort(published+":"+f.text(p, "target")+"/"+protocol))
+				add(cluePort, publishedPort(published+":"+f.text(p, "target")+"/"+protocol), name)
 			}
 		}
 	}

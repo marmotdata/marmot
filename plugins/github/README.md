@@ -44,7 +44,7 @@ It lists each repository's file names, then reads at most ten of these files:
 
 | File | What is kept |
 |---|---|
-| Compose files | Image names without their tag, and published ports |
+| Compose files | Image names without their tag, and published ports, with the name of the service |
 | `dbt_project.yml` | The project's name |
 | `profiles.yml` | The adapter, host, account or project, port and database |
 | Terraform files (`*.tf`) | Provider names and resource types |
