@@ -4,6 +4,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 type labels map[string]string
@@ -16,11 +17,8 @@ var storedLabels = []string{
 	"com.centurylinklabs.watchtower", "com.centurylinklabs.watchtower.enable", "net.unraid.docker.managed", "marmot.tools",
 }
 
-// credentials are what an address can carry: a user, a password or a token before the @, and a query.
-var credentials = regexp.MustCompile(`(://)(?:[^\s/?#]*@)?([^\s?]*)(?:\?\S*)?`)
-
-// odd is what is left of a user and a password in no proper address, such as one without a scheme or with a slash in the password.
-var odd = regexp.MustCompile(`[^\s/,]*:[^\s,]*@`)
+// address is a proper one: what comes before the host, the host with its path, and a query or a fragment after it.
+var address = regexp.MustCompile(`^([a-z][a-z0-9+.-]*://)(?:[^\s/?#;@]*@)?([^\s?#;@]*)(?:[?#;][^\s@]*)?$`)
 
 // hide leaves the names of all labels and the values of those that are stored, without the credentials in an address.
 func (l labels) hide() {
@@ -28,8 +26,27 @@ func (l labels) hide() {
 		if !slices.Contains(storedLabels, name) {
 			value = ""
 		}
-		l[name] = odd.ReplaceAllString(credentials.ReplaceAllString(value, "$1$2"), "")
+		l[name] = withoutCredentials(value)
 	}
+}
+
+// withoutCredentials takes a user, a token and a query out of the addresses in a list. What may hold them in no proper address is left out whole, as nobody can tell where a password ends.
+func withoutCredentials(value string) string {
+	if !strings.ContainsAny(value, "@?#;") || (strings.HasPrefix(value, "/") && !strings.Contains(value, "://")) {
+		return value
+	}
+	parts := strings.Split(value, ",")
+	for i, part := range parts {
+		if user, _, _ := strings.Cut(part, "@"); !strings.ContainsAny(part, "@?#;") || (user == "git" && strings.Count(part, "@") == 1 && !strings.ContainsAny(part, "?#;")) {
+			continue
+		}
+		found := address.FindStringSubmatch(part)
+		if found == nil {
+			return ""
+		}
+		parts[i] = found[1] + found[2]
+	}
+	return strings.Join(parts, ",")
 }
 
 func hideLabels(answer any) {
@@ -55,7 +72,9 @@ func hideLabels(answer any) {
 	}
 }
 
-// hideAttributes leaves what the plugin reads from an event. Docker puts the labels among the attributes.
-func hideAttributes(attributes map[string]string) {
-	maps.DeleteFunc(attributes, func(name, _ string) bool { return name != "signal" && name != "name" && name != "image" })
+// hideAttributes leaves what the plugin reads from an event, the signal of a kill. Docker puts the labels among the attributes, under any name.
+func (e *event) hideAttributes() {
+	maps.DeleteFunc(e.Actor.Attributes, func(name, _ string) bool {
+		return name != "signal" || e.Type != "container" || e.Action != "kill"
+	})
 }

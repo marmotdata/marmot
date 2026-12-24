@@ -40,6 +40,38 @@ func TestTheCatalogLevelPassesOnlyLabelValuesThatAreStored(t *testing.T) {
 	_, body := call(t, "GET", url+"/events")
 	assert.NotContains(t, body, canary)
 	assert.Contains(t, body, `"signal":"15"`)
+
+	// Labels of those names, which Docker mixes in with its own.
+	for _, of := range []string{`"container","Action":"start"`, `"network","Action":"kill"`, `"image","Action":"tag"`} {
+		event = `{"Type":` + of + `,"Actor":{"ID":"a","Attributes":{"signal":"` + canary + `","image":"` + canary + `","name":"` + canary + `"}}}` + "\n"
+		_, url, _ = start(t, LevelCatalog, says(event))
+		_, body = call(t, "GET", url+"/events")
+		assert.Contains(t, body, `"ID":"a"`)
+		assert.NotContains(t, body, canary, of)
+	}
+}
+
+func TestNoCredentialsInAStoredLabel(t *testing.T) {
+	for value, want := range map[string]string{
+		"https://me:PASS@host/a?token=PASS":                   "https://host/a",
+		"https://PASS@host/a":                                 "https://host/a",
+		"https://host/a#token=PASS":                           "https://host/a",
+		"https://host/a;token=PASS":                           "https://host/a",
+		"PASS@host/a":                                         "",
+		"host/a?token=PASS":                                   "",
+		"https://me:PASS?x@host":                              "",
+		"https://me:PASS x@host":                              "",
+		"https://me:PASS/a,b@host":                            "",
+		"https://me:x,/PASS@host":                             "",
+		"git@PASS@host":                                       "",
+		"git@host:org/repo.git":                               "git@host:org/repo.git",
+		"ssh://git@host/org/repo":                             "ssh://host/org/repo",
+		"/srv/app@1/compose.yaml,/srv/b.yaml":                 "/srv/app@1/compose.yaml,/srv/b.yaml",
+		"db:service_healthy:false,cache:service_started:true": "db:service_healthy:false,cache:service_started:true",
+		"https://host:8443/a":                                 "https://host:8443/a",
+	} {
+		assert.Equal(t, want, withoutCredentials(value), value)
+	}
 }
 
 func TestTheCatalogLevelSaysWhyThereAreNoLogs(t *testing.T) {

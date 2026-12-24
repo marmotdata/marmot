@@ -85,7 +85,7 @@ func events(level Level, w http.ResponseWriter, res *http.Response) error {
 			continue
 		}
 		if level == LevelCatalog {
-			hideAttributes(e.Actor.Attributes)
+			e.hideAttributes()
 		}
 		if out.Encode(e) != nil || flush() != nil {
 			return nil
