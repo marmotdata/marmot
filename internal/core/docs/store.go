@@ -198,18 +198,38 @@ func (r *PostgresRepository) CreatePage(ctx context.Context, entityType EntityTy
 		RETURNING id, entity_type, entity_id, parent_id, position, title, emoji, content, created_by, created_at, updated_at`
 
 	var page Page
-	err = r.db.QueryRow(ctx, query,
-		entityType, entityID, input.ParentID, position, input.Title, input.Emoji, input.Content, createdBy,
-	).Scan(
-		&page.ID, &page.EntityType, &page.EntityID, &page.ParentID,
-		&page.Position, &page.Title, &page.Emoji, &page.Content, &page.CreatedBy,
-		&page.CreatedAt, &page.UpdatedAt,
-	)
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if entityType == EntityTypeAsset {
+			if err := holdAsset(ctx, tx, entityID); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRow(ctx, query,
+			entityType, entityID, input.ParentID, position, input.Title, input.Emoji, input.Content, createdBy,
+		).Scan(
+			&page.ID, &page.EntityType, &page.EntityID, &page.ParentID,
+			&page.Position, &page.Title, &page.Emoji, &page.Content, &page.CreatedBy,
+			&page.CreatedAt, &page.UpdatedAt,
+		)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("creating page: %w", err)
 	}
 
 	return &page, nil
+}
+
+// holdAsset keeps an asset from being deleted while a page about it is saved, as nothing else ties the two, and fails for one that goes just then.
+func holdAsset(ctx context.Context, tx pgx.Tx, mrn string) error {
+	var there bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM assets WHERE mrn = $1)`, mrn).Scan(&there); err != nil || !there {
+		return err
+	}
+	held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE mrn = $1 FOR KEY SHARE`, mrn)
+	if err == nil && held.RowsAffected() == 0 {
+		return ErrEntityNotFound
+	}
+	return err
 }
 
 func (r *PostgresRepository) GetPage(ctx context.Context, pageID string) (*Page, error) {

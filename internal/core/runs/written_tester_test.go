@@ -438,19 +438,10 @@ func TestTester_TwoPipelinesThatStopAtOnceLeaveNothing(t *testing.T) {
 	assert.Zero(t, e.count(`SELECT count(*) FROM assets a WHERE NOT EXISTS (SELECT 1 FROM asset_contributions c WHERE c.asset_id = a.id)`), "of %d assets, these have no writer and no words, and no run will look at them again", n)
 }
 
-// writesLate is a person who saves a description after the check and before the delete, which is when the observers run.
-type writesLate struct{ e *wordsEnv }
-
-func (writesLate) OnAssetCreated(context.Context, *asset.Asset) {}
-func (w writesLate) OnAssetDeleted(ctx context.Context, id string) error {
-	_, err := w.e.assets.Update(ctx, id, asset.UpdateInput{UserDescription: ptr("Refunds are left out")})
-	return err
-}
-
 func TestTester_WordsSavedWhileTheRunDeletes(t *testing.T) {
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
-	e.assets.SetMembershipObserver(writesLate{e})
+	e.assets.SetNotificationObserver(savesMeanwhile{e})
 	e.run(wordsRun{}, whTable("new"))
 	assert.NotNil(t, e.find(*whTable("old").MRN), "the person was told it was saved")
 }

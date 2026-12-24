@@ -814,7 +814,11 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 
 	asset.UpdatedAt = time.Now()
 
-	if err := s.repo.Update(ctx, asset); err != nil {
+	write := s.repo.Update
+	if input.UserDescription == nil {
+		write = s.repo.UpdateKeepingWords
+	}
+	if err := write(ctx, asset); err != nil {
 		return nil, fmt.Errorf("failed to update asset: %w", err)
 	}
 
@@ -954,11 +958,6 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 }
 
 func (s *service) Delete(ctx context.Context, id string) error {
-	return s.deleteBy(ctx, id, func() (bool, error) { return true, s.repo.Delete(ctx, id) })
-}
-
-// deleteBy deletes an asset with remove, which reports whether it did, and tells the observers.
-func (s *service) deleteBy(ctx context.Context, id string, remove func() (bool, error)) error {
 	asset, err := s.repo.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -971,7 +970,21 @@ func (s *service) deleteBy(ctx context.Context, id string, remove func() (bool, 
 		s.notificationObserver.OnAssetDeleted(ctx, asset)
 	}
 
-	// Notify membership observers before deletion
+	s.dropMemberships(ctx, id)
+
+	if err := s.repo.Delete(ctx, id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return ErrAssetNotFound
+		}
+		return fmt.Errorf("failed to delete asset: %w", err)
+	}
+	s.deleted(ctx, asset)
+
+	return nil
+}
+
+// dropMemberships tells who keeps what an asset belongs to, such as the search index, that it goes.
+func (s *service) dropMemberships(ctx context.Context, id string) {
 	if s.membershipObserver != nil {
 		if err := s.membershipObserver.OnAssetDeleted(ctx, id); err != nil {
 			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
@@ -982,31 +995,18 @@ func (s *service) deleteBy(ctx context.Context, id string, remove func() (bool, 
 			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
 		}
 	}
+}
 
-	removed, err := remove()
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return ErrAssetNotFound
-		}
-		return fmt.Errorf("failed to delete asset: %w", err)
+// deleted tells the change observers and the search index of an asset that is gone.
+func (s *service) deleted(ctx context.Context, a *Asset) {
+	if !a.IsStub {
+		s.changeObservers.AssetDeleted(ctx, a)
 	}
-	if !removed {
-		return nil
-	}
-	if !asset.IsStub {
-		s.changeObservers.AssetDeleted(ctx, asset)
-	}
-	s.searchDeleted(ctx, asset.ID)
-
-	log.Info().
-		Str("asset_id", id).
-		Msg("Asset deleted")
-
+	s.searchDeleted(ctx, a.ID)
+	log.Info().Str("asset_id", a.ID).Msg("Asset deleted")
 	if s.metrics != nil {
 		s.metrics.Count("asset.deleted", 1)
 	}
-
-	return nil
 }
 
 func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
@@ -1058,14 +1058,6 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 	return nil
 }
 
-// uiWriter is the contribution people make through Marmot itself, such as tags added on the asset page.
-const uiWriter = "ui"
-
-// peopleAlone reports whether no source describes an asset any more. What its last source left, tags included, is then the word of whoever edits it.
-func peopleAlone(contribs []Contribution) bool {
-	return !slices.ContainsFunc(contribs, func(c Contribution) bool { return c.Writer != uiWriter })
-}
-
 func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, error) {
 	asset, err := s.repo.Get(ctx, id)
 	if err != nil {
@@ -1087,9 +1079,6 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		if c.Writer == uiWriter {
 			fields = c.Fields
 		}
-	}
-	if peopleAlone(contribs) {
-		fields.Tags = slices.Clone(asset.Tags)
 	}
 	fields.Tags = append(fields.Tags, tag)
 	updated, err := s.Contribute(ctx, id, uiWriter, RoleManual, fields, true)
@@ -1121,14 +1110,6 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 	if err != nil {
 		return nil, err
 	}
-	if peopleAlone(contribs) {
-		kept := Contribution{AssetID: assetId, Writer: uiWriter, Role: RoleManual}
-		if len(contribs) > 0 {
-			kept = contribs[0]
-		}
-		kept.Fields.Tags = asset.Tags
-		contribs = []Contribution{kept}
-	}
 	for _, c := range contribs {
 		if !slices.Contains(c.Fields.Tags, tag) {
 			continue
@@ -1138,7 +1119,7 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 			return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
 		}
 	}
-	updated, err := s.recompute(ctx, assetId, true)
+	updated, err := s.recompute(ctx, assetId, true, tag)
 	if err != nil {
 		return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
 	}

@@ -209,7 +209,7 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 	return ids, unresolved, nil
 }
 
-// heldElsewhere reports whether an attach-only asset has something to attach to: an asset that another writer describes with more than a lineage mention, or one from before contributions were recorded that is not a stub and isn't kept for what people wrote. An asset only this run's own pipeline keeps alive, such as a table whose own plugin has since stopped finding it, does not count, so the run's contribution is withdrawn rather than left as a stand-in.
+// heldElsewhere reports whether an attach-only asset has something to attach to: an asset that another writer describes with more than a lineage mention or a person's edit, or one from before contributions were recorded that is not a stub and isn't kept for what people wrote. An asset only this run's own pipeline keeps alive, such as a table whose own plugin has since stopped finding it, does not count, so the run's contribution is withdrawn rather than left as a stand-in.
 func (s *service) heldElsewhere(ctx context.Context, existing *asset.Asset, writers ...string) (bool, error) {
 	if existing == nil {
 		return false, nil
@@ -227,7 +227,7 @@ func (s *service) heldElsewhere(ctx context.Context, existing *asset.Asset, writ
 		return !written, err
 	}
 	for _, c := range contribs {
-		if c.Role != asset.RoleReference && !slices.Contains(writers, c.Writer) {
+		if c.Role != asset.RoleReference && !c.Edited() && !slices.Contains(writers, c.Writer) {
 			return true, nil
 		}
 	}

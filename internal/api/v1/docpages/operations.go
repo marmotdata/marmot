@@ -135,6 +135,10 @@ func (h *Handler) createPage(w http.ResponseWriter, r *http.Request) {
 
 	page, err := h.docsService.CreatePage(r.Context(), entityType, entityID, input, createdBy)
 	if err != nil {
+		if errors.Is(err, docs.ErrEntityNotFound) {
+			common.RespondError(w, http.StatusNotFound, "Asset not found")
+			return
+		}
 		if errors.Is(err, docs.ErrMaxPagesExceeded) {
 			common.RespondError(w, http.StatusBadRequest, "Maximum pages limit exceeded")
 			return

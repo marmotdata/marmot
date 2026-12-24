@@ -44,6 +44,7 @@ type Repository interface {
 	GetMyAssets(ctx context.Context, userID string, teamIDs []string, limit, offset int) ([]*Asset, int, error)
 	Summary(ctx context.Context) (*AssetSummary, error)
 	Update(ctx context.Context, asset *Asset) error
+	UpdateKeepingWords(ctx context.Context, asset *Asset) error
 	Delete(ctx context.Context, id string) error
 	DeleteByMRN(ctx context.Context, mrn string) error
 	ListByPattern(ctx context.Context, pattern string, assetType string) ([]*Asset, error)
@@ -78,8 +79,7 @@ type Repository interface {
 	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
 	UpsertContribution(ctx context.Context, c Contribution) error
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
-	DeleteContribution(ctx context.Context, assetID, writer string) (Withdrawal, error)
-	DeleteAbandoned(ctx context.Context, assetID string) (Withdrawal, error)
+	Withdraw(ctx context.Context, assetID, writer string, remove bool) (Withdrawal, error)
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
@@ -226,6 +226,15 @@ const confirmedOnly = "NOT (is_stub AND EXISTS (SELECT 1 FROM knowledge_entries 
 
 // Update also reads back whether the asset is a stub, which one nobody has confirmed stays.
 func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
+	return r.update(ctx, asset, true)
+}
+
+// UpdateKeepingWords is Update without the description people wrote, which someone may have saved since the asset was read.
+func (r *PostgresRepository) UpdateKeepingWords(ctx context.Context, asset *Asset) error {
+	return r.update(ctx, asset, false)
+}
+
+func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words bool) error {
 	metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, err := marshalAssetFields(asset)
 	if err != nil {
 		return err
@@ -233,18 +242,18 @@ func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
 
 	query := `
    	UPDATE assets
-   	SET name = $1, description = $2, user_description = $3, metadata = $4, schema = $5,
+   	SET name = $1, description = $2, user_description = CASE WHEN $18 THEN $3 ELSE user_description END, metadata = $4, schema = $5,
    		tags = $6, updated_at = $7, sources = $8, environments = $9,
    		external_links = $10, providers = $11, mrn = $12,
    		type = $13, query = $14, query_language = $15, is_stub = $16
    	WHERE id = $17
-   	RETURNING is_stub`
+   	RETURNING is_stub, user_description`
 
 	err = r.db.QueryRow(ctx, query,
 		asset.Name, asset.Description, asset.UserDescription, metadataJSON, asset.Schema,
 		asset.Tags, asset.UpdatedAt, sourcesJSON, environmentsJSON,
 		externalLinksJSON, asset.Providers, asset.MRN,
-		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID).Scan(&asset.IsStub)
+		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID, words).Scan(&asset.IsStub, &asset.UserDescription)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
