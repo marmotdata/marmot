@@ -196,7 +196,7 @@ func TestLeavesOutATable(t *testing.T) {
 	assert.True(t, s.leavesOut(t.Context(), "postgresql", "SELECT v FROM recent", planned(openAndOrders)))
 }
 
-// The permission of this edition covers every source, so a plan that leaves out a table changes nothing that anyone sees. Only an authorizer that decides by table hears of it.
+// The default permission covers every source, so a plan that leaves out a table changes nothing that anyone sees. Only an authorizer that decides by table hears of it.
 func TestAPlanThatLeavesOutATableOnlyMattersToAccess(t *testing.T) {
 	const incomplete = "SELECT * FROM a_view_nobody_catalogued JOIN orders USING (id)"
 	for _, statement := range []string{"SELECT * FROM orders", incomplete} {
