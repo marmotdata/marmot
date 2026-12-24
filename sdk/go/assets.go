@@ -141,6 +141,41 @@ func (s *AssetsService) Create(ctx context.Context, in CreateAssetInput) (*Asset
 	return resp.Payload, nil
 }
 
+// assetOf is the asset in the answer for a single one, which also says what the server works out about it.
+func assetOf(r *models.AssetResponse) *Asset {
+	if r == nil {
+		return nil
+	}
+	return &Asset{
+		AttachOnly:      r.AttachOnly,
+		CreatedAt:       r.CreatedAt,
+		CreatedBy:       r.CreatedBy,
+		Description:     r.Description,
+		Environments:    r.Environments,
+		ExternalLinks:   r.ExternalLinks,
+		HasRunHistory:   r.HasRunHistory,
+		ID:              r.ID,
+		IsStub:          r.IsStub,
+		LastSyncAt:      r.LastSyncAt,
+		Metadata:        r.Metadata,
+		Mrn:             r.Mrn,
+		MrnParts:        r.MrnParts,
+		Name:            r.Name,
+		ParentMrn:       r.ParentMrn,
+		PreviousMrns:    r.PreviousMrns,
+		Providers:       r.Providers,
+		Query:           r.Query,
+		QueryLanguage:   r.QueryLanguage,
+		Schema:          r.Schema,
+		Sources:         r.Sources,
+		Tags:            r.Tags,
+		Terms:           r.Terms,
+		Type:            r.Type,
+		UpdatedAt:       r.UpdatedAt,
+		UserDescription: r.UserDescription,
+	}
+}
+
 // Get fetches an asset by ID.
 func (s *AssetsService) Get(ctx context.Context, id string) (*Asset, error) {
 	p := assets.NewGetAssetsIDParams().WithContext(ctx).WithID(id)
@@ -148,7 +183,7 @@ func (s *AssetsService) Get(ctx context.Context, id string) (*Asset, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return resp.Payload, nil
+	return assetOf(resp.Payload), nil
 }
 
 // Lookup fetches an asset by its natural key. Returns *NotFoundError if
@@ -163,7 +198,7 @@ func (s *AssetsService) Lookup(ctx context.Context, in LookupInput) (*Asset, err
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return resp.Payload, nil
+	return assetOf(resp.Payload), nil
 }
 
 // Find is like Lookup but returns (nil, nil) on a 404 instead of an error.

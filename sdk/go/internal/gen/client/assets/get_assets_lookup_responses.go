@@ -60,7 +60,7 @@ func NewGetAssetsLookupOK() *GetAssetsLookupOK {
 //
 // OK
 type GetAssetsLookupOK struct {
-	Payload *models.Asset
+	Payload *models.AssetResponse
 }
 
 // IsSuccess returns true when this get assets lookup OK response has a 2xx status code
@@ -103,13 +103,13 @@ func (o *GetAssetsLookupOK) String() string {
 	return fmt.Sprintf("[GET /api/v1/assets/lookup][%d] getAssetsLookupOK %s", 200, payload)
 }
 
-func (o *GetAssetsLookupOK) GetPayload() *models.Asset {
+func (o *GetAssetsLookupOK) GetPayload() *models.AssetResponse {
 	return o.Payload
 }
 
 func (o *GetAssetsLookupOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.Asset)
+	o.Payload = new(models.AssetResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

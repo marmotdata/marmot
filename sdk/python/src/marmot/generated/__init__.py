@@ -101,6 +101,7 @@ __all__ = [
     "AssetIdentityResponse",
     "AssetOwnerMessageResponse",
     "AssetOwnersResponse",
+    "AssetResponse",
     "AssetRule",
     "AssetRuleAsset",
     "AssetRuleAssetsResponse",
@@ -181,6 +182,7 @@ __all__ = [
     "CheckPluginVersionsResponse",
     "CodedError",
     "ColumnEdge",
+    "ColumnFact",
     "CommunityAllowanceNeedsRequest",
     "CommunityAllowancesRequest",
     "CommunityPluginAllowance",
@@ -295,6 +297,7 @@ __all__ = [
     "Documentation",
     "DocumentationCreateRequest",
     "DocumentationResult",
+    "EnrichedExternalLink",
     "Environment",
     "ErrorResponse",
     "FacetValue",
@@ -361,6 +364,7 @@ __all__ = [
     "KnowledgeSummary",
     "KnowledgeTeamCount",
     "KnowledgeTransitionInput",
+    "KnownJoin",
     "LessSafeSetting",
     "LimitErrorResponse",
     "LineageEdge",
@@ -384,6 +388,7 @@ __all__ = [
     "LocalrunnerProblem",
     "LoginRequest",
     "MRNParts",
+    "MeasuredValue",
     "MergeAssetRequest",
     "MessageResponse",
     "MetadataFieldSuggestion",
@@ -822,6 +827,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.asset_owners_response import (
         AssetOwnersResponse as AssetOwnersResponse,
     )
+    from marmot.generated.models.asset_response import AssetResponse as AssetResponse
     from marmot.generated.models.asset_rule import AssetRule as AssetRule
     from marmot.generated.models.asset_rule_asset import AssetRuleAsset as AssetRuleAsset
     from marmot.generated.models.asset_rule_assets_response import (
@@ -982,6 +988,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.coded_error import CodedError as CodedError
     from marmot.generated.models.column_edge import ColumnEdge as ColumnEdge
+    from marmot.generated.models.column_fact import ColumnFact as ColumnFact
     from marmot.generated.models.community_allowance_needs_request import (
         CommunityAllowanceNeedsRequest as CommunityAllowanceNeedsRequest,
     )
@@ -1238,6 +1245,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.documentation_result import (
         DocumentationResult as DocumentationResult,
     )
+    from marmot.generated.models.enriched_external_link import (
+        EnrichedExternalLink as EnrichedExternalLink,
+    )
     from marmot.generated.models.environment import Environment as Environment
     from marmot.generated.models.error_response import ErrorResponse as ErrorResponse
     from marmot.generated.models.facet_value import FacetValue as FacetValue
@@ -1362,6 +1372,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_transition_input import (
         KnowledgeTransitionInput as KnowledgeTransitionInput,
     )
+    from marmot.generated.models.known_join import KnownJoin as KnownJoin
     from marmot.generated.models.less_safe_setting import LessSafeSetting as LessSafeSetting
     from marmot.generated.models.limit_error_response import (
         LimitErrorResponse as LimitErrorResponse,
@@ -1407,6 +1418,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.localrunner_problem import LocalrunnerProblem as LocalrunnerProblem
     from marmot.generated.models.login_request import LoginRequest as LoginRequest
     from marmot.generated.models.mrn_parts import MRNParts as MRNParts
+    from marmot.generated.models.measured_value import MeasuredValue as MeasuredValue
     from marmot.generated.models.merge_asset_request import MergeAssetRequest as MergeAssetRequest
     from marmot.generated.models.message_response import MessageResponse as MessageResponse
     from marmot.generated.models.metadata_field_suggestion import (
@@ -2082,6 +2094,7 @@ else:
         "AssetIdentityResponse": ".models.asset_identity_response",
         "AssetOwnerMessageResponse": ".models.asset_owner_message_response",
         "AssetOwnersResponse": ".models.asset_owners_response",
+        "AssetResponse": ".models.asset_response",
         "AssetRule": ".models.asset_rule",
         "AssetRuleAsset": ".models.asset_rule_asset",
         "AssetRuleAssetsResponse": ".models.asset_rule_assets_response",
@@ -2162,6 +2175,7 @@ else:
         "CheckPluginVersionsResponse": ".models.check_plugin_versions_response",
         "CodedError": ".models.coded_error",
         "ColumnEdge": ".models.column_edge",
+        "ColumnFact": ".models.column_fact",
         "CommunityAllowanceNeedsRequest": ".models.community_allowance_needs_request",
         "CommunityAllowancesRequest": ".models.community_allowances_request",
         "CommunityPluginAllowance": ".models.community_plugin_allowance",
@@ -2276,6 +2290,7 @@ else:
         "Documentation": ".models.documentation",
         "DocumentationCreateRequest": ".models.documentation_create_request",
         "DocumentationResult": ".models.documentation_result",
+        "EnrichedExternalLink": ".models.enriched_external_link",
         "Environment": ".models.environment",
         "ErrorResponse": ".models.error_response",
         "FacetValue": ".models.facet_value",
@@ -2342,6 +2357,7 @@ else:
         "KnowledgeSummary": ".models.knowledge_summary",
         "KnowledgeTeamCount": ".models.knowledge_team_count",
         "KnowledgeTransitionInput": ".models.knowledge_transition_input",
+        "KnownJoin": ".models.known_join",
         "LessSafeSetting": ".models.less_safe_setting",
         "LimitErrorResponse": ".models.limit_error_response",
         "LineageEdge": ".models.lineage_edge",
@@ -2365,6 +2381,7 @@ else:
         "LocalrunnerProblem": ".models.localrunner_problem",
         "LoginRequest": ".models.login_request",
         "MRNParts": ".models.mrn_parts",
+        "MeasuredValue": ".models.measured_value",
         "MergeAssetRequest": ".models.merge_asset_request",
         "MessageResponse": ".models.message_response",
         "MetadataFieldSuggestion": ".models.metadata_field_suggestion",

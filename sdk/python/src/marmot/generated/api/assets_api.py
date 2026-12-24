@@ -29,6 +29,7 @@ from marmot.generated.models.asset import Asset
 from marmot.generated.models.asset_identity_response import AssetIdentityResponse
 from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse
 from marmot.generated.models.asset_owners_response import AssetOwnersResponse
+from marmot.generated.models.asset_response import AssetResponse
 from marmot.generated.models.asset_search_response import AssetSearchResponse
 from marmot.generated.models.asset_summary_response import AssetSummaryResponse
 from marmot.generated.models.asset_tab_counts import AssetTabCounts
@@ -3798,7 +3799,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """Get an asset by ID
 
         Get detailed information about a specific asset
@@ -3836,7 +3837,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -3858,7 +3859,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """Get an asset by ID
 
         Get detailed information about a specific asset
@@ -3896,7 +3897,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -3956,7 +3957,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -3974,7 +3975,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """Get an asset by ID (synchronous)
 
         Synchronous variant of :meth:`get_assets_id`. It calls the asynchronous
@@ -4002,7 +4003,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """Get an asset by ID (synchronous)
 
         Synchronous variant of :meth:`get_assets_id_with_http_info`. It calls the
@@ -5111,7 +5112,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """Lookup asset by type, service, and name (query)
 
         Same as GET /api/v1/assets/lookup/{type}/{service}/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
@@ -5155,7 +5156,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
@@ -5182,7 +5183,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """Lookup asset by type, service, and name (query)
 
         Same as GET /api/v1/assets/lookup/{type}/{service}/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
@@ -5226,7 +5227,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
@@ -5297,7 +5298,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
@@ -5320,7 +5321,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """Lookup asset by type, service, and name (query) (synchronous)
 
         Synchronous variant of :meth:`get_assets_lookup`. It calls the asynchronous
@@ -5354,7 +5355,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """Lookup asset by type, service, and name (query) (synchronous)
 
         Synchronous variant of :meth:`get_assets_lookup_with_http_info`. It calls the
@@ -5479,7 +5480,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """(Deprecated) Lookup asset by type, service, and name
 
         Get an asset by its type, service (provider), and name. Deprecated: use GET /api/v1/assets/lookup?type=&service=&name= instead, which survives proxies that decode %2F or merge slashes in the path.
@@ -5528,7 +5529,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -5552,7 +5553,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """(Deprecated) Lookup asset by type, service, and name
 
         Get an asset by its type, service (provider), and name. Deprecated: use GET /api/v1/assets/lookup?type=&service=&name= instead, which survives proxies that decode %2F or merge slashes in the path.
@@ -5601,7 +5602,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -5674,7 +5675,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -5694,7 +5695,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """(Deprecated) Lookup asset by type, service, and name (synchronous)
 
         Synchronous variant of :meth:`get_assets_lookup_type_service_name`. It calls the asynchronous
@@ -5726,7 +5727,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """(Deprecated) Lookup asset by type, service, and name (synchronous)
 
         Synchronous variant of :meth:`get_assets_lookup_type_service_name_with_http_info`. It calls the
@@ -6827,7 +6828,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """Get an asset by qualified name (query)
 
         Same as GET /api/v1/assets/qualified-name/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
@@ -6865,7 +6866,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -6887,7 +6888,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """Get an asset by qualified name (query)
 
         Same as GET /api/v1/assets/qualified-name/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
@@ -6925,7 +6926,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -6985,7 +6986,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -7003,7 +7004,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """Get an asset by qualified name (query) (synchronous)
 
         Synchronous variant of :meth:`get_assets_qualified_name`. It calls the asynchronous
@@ -7031,7 +7032,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """Get an asset by qualified name (query) (synchronous)
 
         Synchronous variant of :meth:`get_assets_qualified_name_with_http_info`. It calls the
@@ -7138,7 +7139,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """(Deprecated) Get an asset by qualified name
 
         Get detailed information about a specific asset using its qualified name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which survives proxies that decode %2F or merge slashes in the path.
@@ -7181,7 +7182,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -7203,7 +7204,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """(Deprecated) Get an asset by qualified name
 
         Get detailed information about a specific asset using its qualified name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which survives proxies that decode %2F or merge slashes in the path.
@@ -7246,7 +7247,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -7311,7 +7312,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "Asset",
+            "200": "AssetResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -7329,7 +7330,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> Asset:
+    ) -> AssetResponse:
         """(Deprecated) Get an asset by qualified name (synchronous)
 
         Synchronous variant of :meth:`get_assets_qualified_name_qualified_name`. It calls the asynchronous
@@ -7357,7 +7358,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[Asset]:
+    ) -> ApiResponse[AssetResponse]:
         """(Deprecated) Get an asset by qualified name (synchronous)
 
         Synchronous variant of :meth:`get_assets_qualified_name_qualified_name_with_http_info`. It calls the
