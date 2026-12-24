@@ -91,6 +91,7 @@ class TestKnowledgeEntry(unittest.TestCase):
                     statement = '',
                     turn_id = '',
                     via = '', ),
+                passed_on = True,
                 review_by = '',
                 review_due = True,
                 review_reason = '',

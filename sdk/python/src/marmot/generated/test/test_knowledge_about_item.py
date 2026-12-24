@@ -49,6 +49,7 @@ class TestKnowledgeAboutItem(unittest.TestCase):
                         name = '',
                         type = '', )
                     ],
+                passed_on = True,
                 relation = '',
                 review_by = '',
                 review_due = True,

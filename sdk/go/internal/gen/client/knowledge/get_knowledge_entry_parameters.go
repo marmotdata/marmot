@@ -70,7 +70,7 @@ type GetKnowledgeEntryParams struct {
 
 	// Suggested.
 	//
-	// Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found
+	// Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog
 	Suggested *bool
 
 	HTTPClient *http.Client

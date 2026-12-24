@@ -39,7 +39,7 @@ class KnowledgeAboutItem(BaseModel):
     )
     confirmed: KnowledgeConfirmation | None = Field(
         default=None,
-        description="Confirmed is who last set the entry in force with a status change, and when.",
+        description="Confirmed is the person who last set the entry in force with a status change, and when.",
     )
     effective_from: StrictStr | None = None
     var_field: StrictStr | None = Field(
@@ -51,6 +51,10 @@ class KnowledgeAboutItem(BaseModel):
     mrn: StrictStr | None = None
     name: StrictStr | None = None
     owners: list[KnowledgeOwner] | None = None
+    passed_on: StrictBool | None = Field(
+        default=None,
+        description="PassedOn is set on a suggested entry that waits for someone who may edit knowledge, after the person it came from has kept it.",
+    )
     relation: StrictStr | None = None
     review_by: StrictStr | None = None
     review_due: StrictBool | None = None
@@ -79,6 +83,7 @@ class KnowledgeAboutItem(BaseModel):
         "mrn",
         "name",
         "owners",
+        "passed_on",
         "relation",
         "review_by",
         "review_due",
@@ -171,6 +176,7 @@ class KnowledgeAboutItem(BaseModel):
                 "owners": [KnowledgeOwner.from_dict(_item) for _item in obj["owners"]]
                 if obj.get("owners") is not None
                 else None,
+                "passed_on": obj.get("passed_on"),
                 "relation": obj.get("relation"),
                 "review_by": obj.get("review_by"),
                 "review_due": obj.get("review_due"),

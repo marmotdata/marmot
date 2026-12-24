@@ -119,6 +119,18 @@ class TestKnowledgeApi(unittest.IsolatedAsyncioTestCase):
         Create a knowledge entry
         """
 
+    async def test_post_knowledge_entry_answer(self) -> None:
+        """Test case for post_knowledge_entry_answer
+
+        Answer a suggested fact
+        """
+
+    def test_post_knowledge_entry_answer_sync(self) -> None:
+        """Test case for post_knowledge_entry_answer (synchronous)
+
+        Answer a suggested fact
+        """
+
     async def test_post_knowledge_entry_checks(self) -> None:
         """Test case for post_knowledge_entry_checks
 

@@ -29,7 +29,7 @@ type KnowledgeEntry struct {
 	// ConfirmBy is the last day to confirm an entry Marmot suggested, as YYYY-MM-DD. An entry that has one was never confirmed, and nothing Marmot hands to a model holds it.
 	ConfirmBy string `json:"confirm_by,omitempty"`
 
-	// Confirmed is who last set the entry in force with a status change, and when.
+	// Confirmed is the person who last set the entry in force with a status change, and when. It is empty when a key or an app did.
 	Confirmed struct {
 		KnowledgeConfirmation
 	} `json:"confirmed,omitempty"`
@@ -64,6 +64,9 @@ type KnowledgeEntry struct {
 	Origin struct {
 		KnowledgeOrigin
 	} `json:"origin,omitempty"`
+
+	// PassedOn is set on an entry Marmot suggested that the person it came from has kept, and that waits for someone who may edit knowledge. Until then only that person sees it.
+	PassedOn bool `json:"passed_on,omitempty"`
 
 	// review by
 	ReviewBy string `json:"review_by,omitempty"`

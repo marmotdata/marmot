@@ -225,6 +225,7 @@ export type Job = S["Job"];
 export type JobRun = S["JobRun"];
 export type KnowledgeAboutItem = S["KnowledgeAboutItem"];
 export type KnowledgeAboutPage = S["KnowledgeAboutPage"];
+export type KnowledgeAnswerRequest = S["KnowledgeAnswerRequest"];
 export type KnowledgeAssetRef = S["KnowledgeAssetRef"];
 export type KnowledgeCheck = S["KnowledgeCheck"];
 export type KnowledgeCheckInput = S["KnowledgeCheckInput"];

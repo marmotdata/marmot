@@ -45,7 +45,7 @@ class KnowledgeEntry(BaseModel):
     )
     confirmed: KnowledgeConfirmation | None = Field(
         default=None,
-        description="Confirmed is who last set the entry in force with a status change, and when.",
+        description="Confirmed is the person who last set the entry in force with a status change, and when. It is empty when a key or an app did.",
     )
     effective_from: StrictStr | None = Field(
         default=None, description="EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD."
@@ -66,6 +66,10 @@ class KnowledgeEntry(BaseModel):
     origin: KnowledgeOrigin | None = Field(
         default=None,
         description="Origin says where an entry Marmot suggested came from. It is empty for one a person wrote.",
+    )
+    passed_on: StrictBool | None = Field(
+        default=None,
+        description="PassedOn is set on an entry Marmot suggested that the person it came from has kept, and that waits for someone who may edit knowledge. Until then only that person sees it.",
     )
     review_by: StrictStr | None = None
     review_due: StrictBool | None = None
@@ -103,6 +107,7 @@ class KnowledgeEntry(BaseModel):
         "link_count",
         "links",
         "origin",
+        "passed_on",
         "review_by",
         "review_due",
         "review_reason",
@@ -236,6 +241,7 @@ class KnowledgeEntry(BaseModel):
                 "origin": KnowledgeOrigin.from_dict(obj["origin"])
                 if obj.get("origin") is not None
                 else None,
+                "passed_on": obj.get("passed_on"),
                 "review_by": obj.get("review_by"),
                 "review_due": obj.get("review_due"),
                 "review_reason": obj.get("review_reason"),

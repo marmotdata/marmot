@@ -258,6 +258,7 @@ __all__ = [
     "JobRun",
     "KnowledgeAboutItem",
     "KnowledgeAboutPage",
+    "KnowledgeAnswerRequest",
     "KnowledgeAssetRef",
     "KnowledgeCheck",
     "KnowledgeCheckInput",
@@ -892,6 +893,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.job_run import JobRun
     from marmot.generated.models.knowledge_about_item import KnowledgeAboutItem
     from marmot.generated.models.knowledge_about_page import KnowledgeAboutPage
+    from marmot.generated.models.knowledge_answer_request import KnowledgeAnswerRequest
     from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef
     from marmot.generated.models.knowledge_check import KnowledgeCheck
     from marmot.generated.models.knowledge_check_input import KnowledgeCheckInput
@@ -1515,6 +1517,7 @@ else:
         "JobRun": ".job_run",
         "KnowledgeAboutItem": ".knowledge_about_item",
         "KnowledgeAboutPage": ".knowledge_about_page",
+        "KnowledgeAnswerRequest": ".knowledge_answer_request",
         "KnowledgeAssetRef": ".knowledge_asset_ref",
         "KnowledgeCheck": ".knowledge_check",
         "KnowledgeCheckInput": ".knowledge_check_input",

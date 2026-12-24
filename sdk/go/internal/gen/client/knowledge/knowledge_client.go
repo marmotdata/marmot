@@ -104,6 +104,12 @@ type ClientService interface {
 	// PostKnowledgeEntryContext create a knowledge entry.
 	PostKnowledgeEntryContext(ctx context.Context, params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error)
 
+	// PostKnowledgeEntryAnswer answer a suggested fact.
+	PostKnowledgeEntryAnswer(params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error)
+
+	// PostKnowledgeEntryAnswerContext answer a suggested fact.
+	PostKnowledgeEntryAnswerContext(ctx context.Context, params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error)
+
 	// PostKnowledgeEntryChecks add a check to a knowledge entry.
 	PostKnowledgeEntryChecks(params *PostKnowledgeEntryChecksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryChecksCreated, error)
 
@@ -322,7 +328,7 @@ func (a *Client) GetKnowledgeCountsContext(ctx context.Context, params *GetKnowl
 
 // GetKnowledgeEntries lists knowledge entries.
 //
-// Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested..
+// Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -341,7 +347,7 @@ func (a *Client) GetKnowledgeEntries(params *GetKnowledgeEntriesParams, authInfo
 
 // GetKnowledgeEntriesContext lists knowledge entries.
 //
-// Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested..
+// Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog..
 //
 // Do not use the deprecated [GetKnowledgeEntriesParams.Context] with this method: it would be ignored.
 func (a *Client) GetKnowledgeEntriesContext(ctx context.Context, params *GetKnowledgeEntriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeEntriesOK, error) {
@@ -640,6 +646,73 @@ func (a *Client) PostKnowledgeEntryContext(ctx context.Context, params *PostKnow
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntry: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostKnowledgeEntryAnswer answers a suggested fact.
+//
+// Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostKnowledgeEntryAnswerContext] instead.
+func (a *Client) PostKnowledgeEntryAnswer(params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostKnowledgeEntryAnswerContext(ctx, params, authInfo, opts...)
+}
+
+// PostKnowledgeEntryAnswerContext answers a suggested fact.
+//
+// Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found..
+//
+// Do not use the deprecated [PostKnowledgeEntryAnswerParams.Context] with this method: it would be ignored.
+func (a *Client) PostKnowledgeEntryAnswerContext(ctx context.Context, params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostKnowledgeEntryAnswerParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postKnowledgeEntryAnswer",
+		Method:             "POST",
+		PathPattern:        "/api/v1/knowledge/entries/{asset_id}/answer",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostKnowledgeEntryAnswerReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostKnowledgeEntryAnswerOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntryAnswer: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

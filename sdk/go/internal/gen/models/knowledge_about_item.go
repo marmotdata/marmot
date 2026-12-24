@@ -25,7 +25,7 @@ type KnowledgeAboutItem struct {
 	// CheckFailing is set on an entry with a check that is false, which is held back like one with a reason to look at it.
 	CheckFailing bool `json:"check_failing,omitempty"`
 
-	// Confirmed is who last set the entry in force with a status change, and when.
+	// Confirmed is the person who last set the entry in force with a status change, and when.
 	Confirmed struct {
 		KnowledgeConfirmation
 	} `json:"confirmed,omitempty"`
@@ -47,6 +47,9 @@ type KnowledgeAboutItem struct {
 
 	// owners
 	Owners []*KnowledgeOwner `json:"owners"`
+
+	// PassedOn is set on a suggested entry that waits for someone who may edit knowledge, after the person it came from has kept it.
+	PassedOn bool `json:"passed_on,omitempty"`
 
 	// relation
 	Relation string `json:"relation,omitempty"`

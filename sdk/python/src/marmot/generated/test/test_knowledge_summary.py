@@ -48,6 +48,7 @@ class TestKnowledgeSummary(unittest.TestCase):
                         name = '',
                         type = '', )
                     ],
+                passed_on = True,
                 review_by = '',
                 review_due = True,
                 review_reason = '',
