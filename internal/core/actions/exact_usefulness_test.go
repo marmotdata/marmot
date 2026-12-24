@@ -128,6 +128,57 @@ func TestUsefulWhatARollbackTakesAwayIsPartOfItsEnd(t *testing.T) {
 	}
 }
 
+// The next release that fails is seldom the last one with another number: it has a new environment variable, or a second container. The way back leads to the same v1, and the plan shows all of its containers.
+func TestUsefulTheWayBackFromAnotherReleaseIsTheSame(t *testing.T) {
+	for name, before := range map[string]string{
+		"control: only another image":   `{"containers":[{"name":"app","image":"app:v3"}]}`,
+		"with an environment variable":  `{"containers":[{"name":"app","image":"app:v3","env":[{"name":"FLAG","value":"1"}]}]}`,
+		"with a second container in it": `{"containers":[{"name":"app","image":"app:v3"},{"name":"proxy","image":"proxy:1"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			was, after := `{"containers":[{"name":"app","image":"app:v2"}]}`, `{"containers":[{"name":"app","image":"app:v1"}]}`
+			h.undoTo(&was, &after)
+			h.exactly(readBefore(h.request("bob", "rollout_undo")))
+			was = before
+			h.clock = h.clock.Add(24 * time.Hour)
+			p := h.propose(readBefore(h.request("bob", "rollout_undo")))
+			assert.Equal(t, StatusSucceeded, p.Status, "to the same v1, and it asks: %s", p.ApprovalReason)
+		})
+	}
+}
+
+// A state that is too large to keep cannot be compared, so such a rollback asks and its card offers no approval in advance. A change that leaves no value open is not compared, and is not held up.
+func TestUsefulAStateTooLargeToKeepAsks(t *testing.T) {
+	large := `{"image":"app:v1","note":"` + strings.Repeat("x", maxShownJSON) + `"}`
+	for name, tc := range map[string]struct{ before, after string }{
+		"before": {large, `{"image":"app:v1"}`},
+		"after":  {`{"image":"app:v2"}`, large},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newStanding(t)
+			before, after := `{"image":"app:v2"}`, `{"image":"app:v1"}`
+			h.undoTo(&before, &after)
+			h.exactly(readBefore(h.request("bob", "rollout_undo")))
+			before, after = tc.before, tc.after
+			h.clock = h.clock.Add(24 * time.Hour)
+			p := h.propose(readBefore(h.request("bob", "rollout_undo")))
+			require.Equal(t, StatusPending, p.Status)
+			_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
+			t.Log(err)
+			assert.Error(t, err)
+		})
+	}
+	t.Run("control: nothing left open", func(t *testing.T) {
+		h := newStanding(t)
+		h.hub.plan = func(p *pluginsdk.ToolPlan) { p.After = json.RawMessage(large) }
+		h.exactly(readBefore(h.request("bob", "scale")))
+		h.clock = h.clock.Add(24 * time.Hour)
+		p := h.propose(readBefore(h.request("bob", "scale")))
+		assert.Equal(t, StatusSucceeded, p.Status, p.ApprovalReason)
+	})
+}
+
 // Leaving out who asked hides no other difference between two ends.
 func TestUsefulLeavingOutWhoAskedHidesNoOtherChange(t *testing.T) {
 	const approved = `{"image":"app:v1","by":"ACTOR","from":"ORIGIN","owners":["ACTOR"],"note":"for ACTOR"}`
