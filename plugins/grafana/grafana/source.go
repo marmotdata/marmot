@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -244,15 +245,28 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		log.Debug().Int("count", len(sources)).Msg("Discovered data sources")
 	}
 
-	dashboards := 0
+	dashboards, unread := 0, 0
+	var lastErr error
 	for _, hit := range hits {
 		resp, err := d.client.dashboard(ctx, hit.UID)
+		var refused *apiError
+		if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+			continue
+		}
 		if err != nil {
-			log.Warn().Err(err).Str("uid", hit.UID).Str("title", hit.Title).Msg("Failed to fetch dashboard")
+			log.Warn().Err(err).Str("uid", hit.UID).Str("title", hit.Title).Msg("Failed to read dashboard, cataloguing its name only")
+			unread++
+			lastErr = err
+			d.assets = append(d.assets, d.listedDashboard(hit))
 			continue
 		}
 		d.discoverDashboard(ctx, resp)
 		dashboards++
+	}
+
+	// With no dashboard read at all, their names would only replace what earlier runs found.
+	if unread > 0 && dashboards == 0 {
+		return nil, fmt.Errorf("no dashboard could be read: %w", lastErr)
 	}
 
 	// A rule listing that fails fails the run, so a refused read never
@@ -667,4 +681,20 @@ func zoneBindings(cfg *Config) []pluginsdk.ZoneBinding {
 		}
 	}
 	return []pluginsdk.ZoneBinding{{Provider: providerName, Host: net.JoinHostPort(strings.ToLower(u.Hostname()), port), Zone: cfg.Zone}}
+}
+
+// listedDashboard is a dashboard the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (d *discovery) listedDashboard(hit searchHit) pluginsdk.Asset {
+	name := dashboardName(&dashboardResponse{
+		Dashboard: dashboard{Title: hit.Title},
+		Meta:      dashboardMeta{FolderUID: hit.FolderUID, FolderTitle: hit.FolderTitle},
+	})
+	mrnValue := d.assetMRN("Dashboard", name)
+	return pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Dashboard",
+		Providers: []string{providerName},
+		Tags:      pluginsdk.InterpolateTags(d.config.Tags, nil),
+	}
 }

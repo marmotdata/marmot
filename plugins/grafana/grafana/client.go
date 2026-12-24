@@ -313,8 +313,10 @@ func (e *apiError) Error() string {
 // searchHit is one dashboard in a /api/search listing. Only the uid is
 // needed: everything else comes from the dashboard endpoint.
 type searchHit struct {
-	UID   string `json:"uid"`
-	Title string `json:"title"`
+	UID         string `json:"uid"`
+	Title       string `json:"title"`
+	FolderUID   string `json:"folderUid"`
+	FolderTitle string `json:"folderTitle"`
 }
 
 // searchDashboards lists every dashboard. Grafana pages the search

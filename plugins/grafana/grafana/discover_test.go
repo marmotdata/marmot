@@ -497,13 +497,16 @@ func TestDiscover_FollowsSearchPaginationToTheEnd(t *testing.T) {
 	assert.Equal(t, 3, f.countRequests("/api/search?"), "two full pages and the empty one that ends the listing")
 }
 
-func TestDiscover_SurvivesADashboardThatCannotBeRead(t *testing.T) {
-	f := seeded().broken("ops-home")
-
-	result := discover(t, f, nil)
-
-	assert.Nil(t, findAsset(result, "Dashboard", "Ops home"))
-	assert.NotNil(t, findAsset(result, "Dashboard", "Sales/Orders overview"))
+// A dashboard Grafana lists but doesn't hand over is still there, so it is sent by its name.
+func TestDiscover_SendsTheNameOfADashboardThatCannotBeRead(t *testing.T) {
+	seededIDs := map[string]string{"ops-home": "Ops home", "orders-overview": "Sales/Orders overview"}
+	for uid, name := range seededIDs {
+		result := discover(t, seeded().broken(uid), nil)
+		for _, n := range seededIDs {
+			require.NotNil(t, findAsset(result, "Dashboard", n), n)
+		}
+		assert.Empty(t, findAsset(result, "Dashboard", name).Metadata)
+	}
 }
 
 func TestDiscover_SurvivesDataSourcesTheTokenMayNotList(t *testing.T) {
