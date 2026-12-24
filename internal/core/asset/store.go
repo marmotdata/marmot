@@ -1405,8 +1405,12 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 	}
 
 	// Held, so a merge moves the links made here or lets them fail.
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR KEY SHARE`, assetID); err != nil {
+	held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR KEY SHARE`, assetID)
+	if err != nil {
 		return fmt.Errorf("holding the asset: %w", err)
+	}
+	if held.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 
 	// A deleted term keeps its row, and a link to it would be saved and shown nowhere

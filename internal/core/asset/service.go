@@ -1134,7 +1134,9 @@ func (s *service) AddTerms(ctx context.Context, assetID string, termIDs []string
 		return fmt.Errorf("verifying asset exists: %w", err)
 	}
 
-	if err := s.repo.AddTerms(ctx, assetID, termIDs, source, createdBy); err != nil {
+	if err := s.repo.AddTerms(ctx, assetID, termIDs, source, createdBy); errors.Is(err, ErrNotFound) {
+		return ErrAssetNotFound
+	} else if err != nil {
 		return fmt.Errorf("adding terms to asset: %w", err)
 	}
 
