@@ -6100,6 +6100,8 @@ Single sign-on providers are configured under `auth.<provider>`, where `<provide
 
 | Key                              | Description                                        | Default            |
 | -------------------------------- | -------------------------------------------------- | ------------------ |
+| `auth.setup_link`                | For a new Marmot: `admin` has no password until one is chosen through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link) | `false`            |
+| `auth.setup_link_command`        | The command the setup page and the log give people for a link. Set it when `marmot` runs in a container | `marmot setup-link` |
 | `auth.<provider>.enabled`        | Enable this provider                               | `false`            |
 | `auth.<provider>.client_id`      | OAuth client ID                                    | -                  |
 | `auth.<provider>.client_secret`  | OAuth client secret                                | -                  |
@@ -15784,6 +15786,14 @@ marmot generate-encryption-key
 ```
 
 Print a new 32-byte key for `server.encryption_key`, which Marmot uses to encrypt pipeline credentials at rest. Losing the key means losing the credentials encrypted with it, so store it wherever you keep your other secrets before starting the server.
+
+#### marmot setup-link
+
+```
+marmot setup-link
+```
+
+Print a link that sets the first administrator's password. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, on a Marmot that has `auth.setup_link` turned on.
 
 #### marmot skills
 
