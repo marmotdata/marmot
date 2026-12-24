@@ -75,8 +75,8 @@ type Draft struct {
 	WrittenFor time.Time
 	Holds      sensitivity.Held
 	Queries    []Query
-	// Same reports whether results, one for each of Queries, are what the answer read.
-	Same func(results []Result) bool
+	// Same reports whether results, one for each of Queries, are what the answer read, as far as its cards show it, and whether they show all of it.
+	Same func(results []Result) (same, whole bool)
 }
 
 func (d *Draft) check() error {

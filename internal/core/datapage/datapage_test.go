@@ -81,8 +81,12 @@ func (c fixedClass) Classify(_ context.Context, o sensitivity.Origin) sensitivit
 
 var digits = regexp.MustCompile(`\d+`)
 
-// unheld is every number of a text that no cell is.
-func unheld(text string, results []Result) []string {
+type digitReader struct{}
+
+func (digitReader) Again(q Query) Query { return q }
+
+// Unheld is every number of a text that no cell is.
+func (digitReader) Unheld(text string, results []Result) []string {
 	var out []string
 	for _, n := range digits.FindAllString(text, -1) {
 		if !slices.ContainsFunc(results, func(r Result) bool {
@@ -115,7 +119,7 @@ func newWorld(t *testing.T) *world {
 		columns: map[string][]string{byDepot: {"depot", "parcels"}, overall: {"parcels"}},
 		fail:    map[string]error{},
 	}
-	w.Service, err = New(Deps{DB: w.db, Encryptor: enc, Queries: w.q, Classifier: fixedClass(sensitivity.Clean), Unheld: unheld})
+	w.Service, err = New(Deps{DB: w.db, Encryptor: enc, Queries: w.q, Classifier: fixedClass(sensitivity.Clean), Reader: digitReader{}})
 	require.NoError(t, err)
 	w.now = func() time.Time { return w.at }
 	w.ana, w.ben = person(t, w.db, "ana"), person(t, w.db, "ben")
@@ -134,7 +138,7 @@ func (w *world) draft() Draft {
 		Title: "How many parcels are late?", MadeFrom: 7, Words: "42 parcels are late, 40 of them at Leeds.", WrittenFor: w.at.Add(-time.Hour),
 		Holds:   sensitivity.Held{Class: sensitivity.Clean},
 		Queries: []Query{{Source: "depots", Statement: overall}, {Source: "depots", Statement: byDepot, Chart: &Chart{Kind: "bar", X: "depot", Y: "parcels"}}},
-		Same:    func([]Result) bool { return true },
+		Same:    func([]Result) (bool, bool) { return true, true },
 	}
 }
 
@@ -235,12 +239,29 @@ func TestWordsWhoseFiguresAreGoneAreHiddenWhenAPageIsMade(t *testing.T) {
 	w := newWorld(t)
 	w.q.set(overall, []any{int64(43)})
 	d := w.draft()
-	d.Same = func([]Result) bool { return false }
+	d.Same = func([]Result) (bool, bool) { return false, false }
 	id, err := w.Make(t.Context(), w.ana, d)
 	require.NoError(t, err)
 	p := w.get(t, id)
 	assert.Equal(t, []string{"42"}, p.Parts[0].Stale)
 	assert.True(t, d.WrittenFor.Equal(p.Parts[0].WrittenFor))
+}
+
+func TestWordsKeepTheirDateWhenOneOfTheirFiguresCannotBeChecked(t *testing.T) {
+	w := newWorld(t)
+	d := w.draft()
+	d.Words = "42 parcels are late, of 900 this week."
+	d.Same = func([]Result) (bool, bool) { return true, false }
+	id, err := w.Make(t.Context(), w.ana, d)
+	require.NoError(t, err)
+	words := w.get(t, id).Parts[0]
+	assert.Empty(t, words.Stale, "a figure from another lookup is no reason to hide an answer")
+	assert.True(t, d.WrittenFor.Equal(words.WrittenFor))
+
+	d.MadeFrom, d.Words = 8, "42 parcels are late."
+	id, err = w.Make(t.Context(), w.ana, d)
+	require.NoError(t, err)
+	assert.True(t, w.at.Equal(w.get(t, id).Parts[0].WrittenFor))
 }
 
 func TestOnlyTheOwnerReachesAPage(t *testing.T) {
@@ -430,7 +451,7 @@ func TestNothingAPageHoldsIsReadableInTheDatabase(t *testing.T) {
 	_, err = w.db.Exec(t.Context(), `UPDATE page_takes SET results = $2 WHERE page_id = $1`, other, results)
 	require.NoError(t, err)
 	_, err = w.Get(t.Context(), w.ana.ID(), other)
-	require.Error(t, err)
+	require.ErrorIs(t, err, ErrUnreadable)
 }
 
 func TestWhatIsKeptIsBounded(t *testing.T) {
@@ -444,7 +465,7 @@ func TestWhatIsKeptIsBounded(t *testing.T) {
 	_, err := w.Make(t.Context(), w.ana, w.draft())
 	require.ErrorIs(t, err, ErrTooManyPages)
 
-	w.q.set(overall, []any{strings.Repeat("x", maxStored+1)})
+	w.q.set(overall, []any{strings.Repeat("x", maxHeld+1)})
 	_, err = w.Make(t.Context(), w.ben, w.draft())
 	require.ErrorIs(t, err, ErrTooBig)
 
@@ -463,4 +484,19 @@ func TestWithoutAKeyThereAreNoPages(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Make(t.Context(), auth.NewUserPrincipal(&user.User{ID: "x"}), Draft{})
 	require.ErrorIs(t, err, ErrNoKey)
+}
+
+func TestRowsThatFitAreKeptAndTheRestSaidToBeMissing(t *testing.T) {
+	w := newWorld(t)
+	rows := make([][]any, 900)
+	for i := range rows {
+		rows[i] = []any{strings.Repeat("é", 2000), int64(i)}
+	}
+	w.q.set(byDepot, rows...)
+	p := w.make(t)
+	assert.Equal(t, [][]string{{"42"}}, p.Results[0].Rows)
+	assert.False(t, p.Results[0].Truncated, "a small result stays whole beside a large one")
+	assert.True(t, p.Results[1].Truncated)
+	assert.InDelta(t, maxHeld/4010, len(p.Results[1].Rows), 5)
+	assert.Equal(t, "3", p.Results[1].Rows[3][1])
 }

@@ -2,6 +2,7 @@ package datapage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,7 +26,9 @@ import (
 var ErrTooOften = errors.New("too many refreshes")
 
 const (
-	maxRows          = 1000
+	maxRows = 1000
+	// maxHeld is the most the rows of all of a page's results hold together.
+	maxHeld          = 2 << 20
 	refreshesPerHour = 10
 	// runFor bounds how long all of a page's queries take together, and claimFor how long a refresh that died keeps the next one waiting.
 	runFor   = 5 * time.Minute
@@ -78,13 +81,21 @@ type Page struct {
 	takeID string
 }
 
-// Deps is what pages are made with. Unheld gives the figures in a text that results do not hold.
+// Reader is what pages need of the code that reads query results for chat answers.
+type Reader interface {
+	// Unheld gives the figures in a text that results do not hold.
+	Unheld(text string, results []Result) []string
+	// Again is a query about to run again, without what was said of it that only held for the rows it returned before.
+	Again(q Query) Query
+}
+
+// Deps is what pages are made with.
 type Deps struct {
 	DB         *pgxpool.Pool
 	Encryptor  *crypto.Encryptor
 	Queries    Queries
 	Classifier sensitivity.Classifier
-	Unheld     func(text string, results []Result) []string
+	Reader     Reader
 }
 
 // Service makes, keeps and refreshes pages. Every method is scoped to the owner.
@@ -131,9 +142,14 @@ func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (stri
 	}
 	var parts []Part
 	if d.Words != "" {
-		words := Part{Kind: KindWords, Text: d.Words, WrittenFor: takenAt, Class: d.Holds.Class.Known(), Why: d.Holds.Why}
-		if d.Same == nil || !d.Same(results) {
-			words.WrittenFor, words.Stale = d.WrittenFor, s.deps.Unheld(d.Words, results)
+		words := Part{Kind: KindWords, Text: d.Words, WrittenFor: d.WrittenFor, Class: d.Holds.Class.Known(), Why: d.Holds.Why}
+		same, whole := d.Same(results)
+		open := s.deps.Reader.Unheld(d.Words, results)
+		switch {
+		case same && (whole || len(open) == 0):
+			words.WrittenFor = takenAt
+		case !same:
+			words.Stale = open
 		}
 		parts = append(parts, words)
 	}
@@ -159,7 +175,6 @@ func (s *Service) take(ctx context.Context, owner auth.Principal, pageID string,
 	takenAt := s.now()
 	held := sensitivity.Held{Class: sensitivity.Clean}
 	results := make([]Result, 0, len(queries))
-	size := 0
 	for _, q := range queries {
 		if err := sqlguard.CheckReadOnly(q.Statement); err != nil {
 			return nil, takenAt, held, &QueryError{Source: q.Source, err: fmt.Errorf("%w: %w", dataquery.ErrQueryFailed, err)}
@@ -182,20 +197,52 @@ func (s *Service) take(ctx context.Context, owner auth.Principal, pageID string,
 			for i := range cells {
 				if i < len(row) {
 					cells[i] = cell(row[i])
-					size += len(cells[i])
 				}
 			}
 			r.Rows = append(r.Rows, cells)
-		}
-		if size > maxStored {
-			return nil, takenAt, held, ErrTooBig
 		}
 		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
 			Kind: sensitivity.Rows, Source: q.Source, Statement: q.Statement, MRNs: out.ReferencedMRNs, Columns: names,
 		}))
 		results = append(results, r)
 	}
-	return results, takenAt, held, nil
+	return results, takenAt, held, fit(results)
+}
+
+// fit cuts results from their ends until all of them together hold at most maxHeld, and says so on each it cuts. Small ones stay whole, and what they leave is shared by the larger. A result that cannot keep even its first row is refused.
+func fit(results []Result) error {
+	sizes := make([][]int, len(results))
+	totals := make([]int, len(results))
+	order := make([]int, len(results))
+	for i, r := range results {
+		order[i] = i
+		for _, row := range r.Rows {
+			raw, err := json.Marshal(row)
+			if err != nil {
+				return fmt.Errorf("measuring a result: %w", err)
+			}
+			sizes[i], totals[i] = append(sizes[i], len(raw)+1), totals[i]+len(raw)+1
+		}
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return totals[a] - totals[b] })
+	left := maxHeld
+	for n, i := range order {
+		share, used, rows := left/(len(order)-n), 0, 0
+		for _, size := range sizes[i] {
+			if used+size > share {
+				break
+			}
+			used, rows = used+size, rows+1
+		}
+		if rows == 0 && len(sizes[i]) > 0 {
+			return ErrTooBig
+		}
+		if rows < len(results[i].Rows) {
+			results[i].Rows, results[i].Truncated = results[i].Rows[:rows], true
+		}
+		left -= used
+	}
+	return nil
 }
 
 // cell is a value as an answer's card shows it: on one line, without characters nobody can see. NULL is empty, as it is there.
@@ -276,7 +323,7 @@ func (s *Service) Edit(ctx context.Context, ownerID, id string, e Edit) error {
 	if p.Version != e.Version {
 		return ErrChanged
 	}
-	title, parts, err := e.apply(p.Parts, p.TakenAt, func(text string) []string { return s.deps.Unheld(text, p.Results) })
+	title, parts, err := e.apply(p.Parts, p.TakenAt, func(text string) []string { return s.deps.Reader.Unheld(text, p.Results) })
 	if err != nil {
 		return err
 	}
@@ -311,7 +358,7 @@ func (s *Service) needed(parts []Part, results []Result) ([]Part, []Result) {
 		on = append(on, results[i])
 	}
 	for _, p := range parts {
-		if p.Kind == KindWords && len(on) < len(results) && len(s.deps.Unheld(p.Text, on)) > len(s.deps.Unheld(p.Text, results)) {
+		if p.Kind == KindWords && len(on) < len(results) && len(s.deps.Reader.Unheld(p.Text, on)) > len(s.deps.Reader.Unheld(p.Text, results)) {
 			return parts, results
 		}
 	}
@@ -346,15 +393,15 @@ func (s *Service) Refresh(ctx context.Context, owner auth.Principal, id string, 
 	}
 	queries := make([]Query, 0, len(before))
 	for _, r := range before {
-		queries = append(queries, r.Query)
+		queries = append(queries, s.deps.Reader.Again(r.Query))
 	}
 	results, takenAt, held, err := s.take(ctx, owner, p.ID, queries)
 	if err != nil {
 		return err
 	}
 	parts = refreshed(parts, takenAt, sameResults(before, results),
-		func(text string) []string { return s.deps.Unheld(text, before) },
-		func(text string) []string { return s.deps.Unheld(text, results) })
+		func(text string) []string { return s.deps.Reader.Unheld(text, before) },
+		func(text string) []string { return s.deps.Reader.Unheld(text, results) })
 	t, err := s.sealTake(p.ID, results, takenAt, held)
 	if err != nil {
 		return err

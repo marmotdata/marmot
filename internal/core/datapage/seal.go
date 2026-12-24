@@ -18,11 +18,14 @@ import (
 // ErrNoKey means the server has no encryption key, without which no page is kept.
 var ErrNoKey = errors.New("pages need the server's encryption key")
 
-// maxStored is the most a take or a page's parts hold before they are compressed.
-const maxStored = 2 << 20
+// maxStored is the most a take or a page's parts hold before they are compressed: the rows of maxHeld and the statements beside them.
+const maxStored = 2 * maxHeld
 
-// ErrTooBig is a result too large to keep on a page.
-var ErrTooBig = errors.New("the results are too large for a page")
+// ErrTooBig is a result with a single row too large to keep on a page.
+var ErrTooBig = errors.New("a row is too large for a page")
+
+// ErrUnreadable is a page kept with an encryption key the server no longer has, or changed in the database.
+var ErrUnreadable = errors.New("the page cannot be read with the server's encryption key")
 
 // sealer compresses and encrypts what a page holds, bound to the page and the record it belongs to, so nobody who can write to the database can pass one page's results off as another's.
 type sealer struct {
@@ -71,11 +74,11 @@ func (s *sealer) seal(v any, belongsTo string) ([]byte, error) {
 func (s *sealer) open(sealed []byte, belongsTo string, v any) error {
 	n := s.aead.NonceSize()
 	if len(sealed) < n {
-		return crypto.ErrInvalidCiphertext
+		return ErrUnreadable
 	}
 	packed, err := s.aead.Open(nil, sealed[:n], sealed[n:], []byte(belongsTo))
 	if err != nil {
-		return fmt.Errorf("opening a page: %w", err)
+		return fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}
 	z, err := gzip.NewReader(bytes.NewReader(packed))
 	if err != nil {
