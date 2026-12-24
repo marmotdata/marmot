@@ -50,3 +50,23 @@ func TestNothingIsDeclaredToTheAssistantWhenTheMarksCannotBeRead(t *testing.T) {
 	tc.marks = noAnswer{}
 	assert.NotContains(t, card(), "is declared to be", "the marks cannot be read")
 }
+
+type noTermsRead struct{ readAssets }
+
+func (*noTermsRead) GetTerms(context.Context, string) ([]asset.AssetTerm, error) {
+	return nil, errors.New("no answer")
+}
+
+// A glossary term can mark the whole table, so nothing is declared of it to Ask Marmot's model when the terms cannot be read.
+func TestNothingIsDeclaredToTheAssistantWhenTheTermsCannotBeRead(t *testing.T) {
+	a := orderLines()
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"text","allowed_values":["positive","negative"]}]`}
+	both := &readAssets{assets: []*asset.Asset{a}}
+	card := func(assets asset.Service) string {
+		tc := readContext(both)
+		tc.assetService, tc.marks = assets, columnMarks{}
+		return must(t)(tc.discoverData(origin.WithAssistant(context.Background()), nil, DiscoverDataInput{ID: a1}))
+	}
+	assert.Contains(t, card(both), "is declared to be", "the terms can be read")
+	assert.NotContains(t, card(&noTermsRead{*both}), "is declared to be", "the terms cannot be read")
+}
