@@ -12276,7 +12276,7 @@ const docTemplate = `{
         },
         "/api/v1/page-link": {
             "get": {
-                "description": "The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered alike. No query runs.",
+                "description": "The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs.",
                 "produces": [
                     "application/json"
                 ],
@@ -12309,6 +12309,12 @@ const docTemplate = `{
                     },
                     "429": {
                         "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
@@ -12630,6 +12636,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
                     }
                 }
             },
@@ -12702,6 +12714,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
@@ -12827,6 +12845,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
                     }
                 }
             },
@@ -12877,6 +12901,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
@@ -12944,7 +12974,13 @@ const docTemplate = `{
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
                         }
                     }
                 }
@@ -13035,6 +13071,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
                     }
                 }
             }
@@ -13085,6 +13127,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
@@ -13163,6 +13211,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
                     }
                 }
             }
@@ -13234,6 +13288,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
@@ -13311,6 +13371,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/DataPageError"
                         }
@@ -28847,7 +28913,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
                     "type": "string"
                 },
                 "error": {
@@ -28887,12 +28953,13 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "for": {
-                    "description": "For is what stands against it: data or text that may be sensitive, figures read when their data was (read), data marked as internal (internal), or a source that is closed to queries (source).",
+                    "description": "For is what stands against it: data or text that may be sensitive, figures read when their data was (read), rows picked by a sensitive value, which can be those of one person (filter), data marked as internal (internal), or a source that is closed to queries (source).",
                     "type": "string",
                     "enum": [
                         "data",
                         "read",
                         "text",
+                        "filter",
                         "internal",
                         "source"
                     ]
@@ -29202,6 +29269,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/DataPageShare"
                     }
+                },
+                "words_hidden": {
+                    "description": "WordsHidden is whether nobody sees some of the page's words, since figures they give are gone from its results.",
+                    "type": "boolean"
                 }
             }
         },

@@ -1,6 +1,8 @@
 package pages
 
 import (
+	"cmp"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -10,7 +12,6 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/datapage"
-	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // LinkHeader carries what a page's link holds. It is behind the # of the link, which no browser sends, so it is in no log of addresses.
@@ -29,7 +30,7 @@ type OutsidePage struct {
 // drawnOutside names every field that leaves, so that one added to a page or a result later does not leave with them.
 func drawnOutside(v *datapage.OutsideView) OutsidePage {
 	in := drawn(&datapage.View{Page: v.Page, Owner: v.Owner})
-	out := OutsidePage{Title: unlinked(in.Title), Owner: sensitivity.NoAddress(in.Owner), TakenAt: in.TakenAt, Parts: make([]Part, 0, len(in.Parts))}
+	out := OutsidePage{Title: unlinked(in.Title), Owner: unlinked(in.Owner), TakenAt: in.TakenAt, Parts: make([]Part, 0, len(in.Parts))}
 	for _, p := range in.Parts {
 		part := Part{Kind: p.Kind, Text: unlinked(p.Text), WrittenFor: p.WrittenFor, Stale: p.Stale, Units: p.Units, Was: p.Was}
 		if r := p.Result; r != nil {
@@ -43,23 +44,31 @@ func drawnOutside(v *datapage.OutsideView) OutsidePage {
 }
 
 // @Summary Open a page by its link
-// @Description The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered alike. No query runs.
+// @Description The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs.
 // @Tags pages
 // @Produce json
 // @Param X-Marmot-Page-Link header string true "What the link holds after its #"
 // @Success 200 {object} OutsidePage
 // @Failure 404 {object} ErrorResponse
 // @Failure 429 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID openPageLink
 // @Router /api/v1/page-link [get]
 func (h *Handler) openLink(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	v, err := h.service.OpenLink(r.Context(), r.Header.Get(LinkHeader))
+	var page []byte
+	var unwritten error
+	err := h.service.OpenLink(r.Context(), r.Header.Get(LinkHeader), func(v *datapage.OutsideView) {
+		page, unwritten = json.Marshal(drawnOutside(v))
+	})
+	err = cmp.Or(err, unwritten)
 	switch {
 	case err == nil:
-		common.RespondJSON(w, http.StatusOK, drawnOutside(v))
+		send(w, page)
+	case errors.Is(err, datapage.ErrCrowded):
+		fail(w, r, err)
 	case errors.Is(err, datapage.ErrLinkBusy):
 		respond(w, http.StatusTooManyRequests, "too_often", "This page was opened too often. Try again in a minute", "")
 	case errors.Is(err, datapage.ErrNoLink):
@@ -96,6 +105,7 @@ type MadeLink struct {
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID makePageLink
 // @Router /api/v1/pages/{id}/link [post]
 func (h *Handler) makeLink(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +136,7 @@ func (h *Handler) makeLink(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID endPageLink
 // @Router /api/v1/pages/{id}/link [delete]
 func (h *Handler) endLink(w http.ResponseWriter, r *http.Request) {

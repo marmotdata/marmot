@@ -83,6 +83,8 @@ type fixture struct {
 	data  *depots
 	chats *chats
 	auth  auth.Service
+	// service is what the routes are of, unless a test serves another
+	service *datapage.Service
 	// ana and ben are people with their own sign-in, key is ana's API key and app a token an app holds for her.
 	ana, ben, key, app string
 	anaID              string
@@ -128,6 +130,7 @@ func newFixture(t *testing.T, withKey bool) *fixture {
 
 	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: f.data, Classifier: clean{}, Catalog: Catalog{Assets: catalog{}}, Reader: Reader{}, Person: PersonFrom(users)})
 	require.NoError(t, err)
+	f.service = svc
 	for _, rt := range NewHandler(svc, f.chats, users, f.auth, &config.Config{}).Routes() {
 		handler := rt.Handler
 		for _, m := range slices.Backward(rt.Middleware) {

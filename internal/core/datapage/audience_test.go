@@ -223,6 +223,13 @@ func TestFindingSomeoneToShareWith(t *testing.T) {
 	for _, q := range []string{"", "b", "  b ", "%%", "__", "example.com", "anonymous", "ana"} {
 		assert.Empty(t, names(q), q)
 	}
+	_, err = w.db.Exec(t.Context(), `INSERT INTO users (username, name, active) VALUES ('d1', 'dora@one.example', true), ('d2', 'dora@two.example', true), ('d3', 'Dina＠one.example', true)`)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"user dora d1", "user dora d2"}, names("dora"), "two that read alike are told apart")
+	assert.Equal(t, []string{"user Dina "}, names("dina"))
+	for _, q := range []string{"one", "two", "a@o", "dora@"} {
+		assert.Empty(t, names(q), q)
+	}
 	w.share(t, p, ShareWith{Person: w.ben}, false)
 	assert.Contains(t, names("ben"), "user Ben ", "whoever has it already is not offered")
 	assert.NotContains(t, names("ben"), "user ben ")

@@ -293,6 +293,9 @@
 					{m.pages_share_found({ why: because(sharing.found) })}
 				</mm-text>
 			{/if}
+			{#if sharing.words_hidden}
+				<mm-text variant="caption" tone="secondary" block>{m.pages_share_words_hidden()}</mm-text>
+			{/if}
 			{@render outside(sharing.link)}
 		{/if}
 		<mm-text variant="dense" role="status" block hidden={!said}>{said}</mm-text>

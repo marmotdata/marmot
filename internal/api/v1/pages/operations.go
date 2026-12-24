@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -82,25 +83,51 @@ func (h *Handler) make(w http.ResponseWriter, r *http.Request) {
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID getPage
 // @Router /api/v1/pages/{id} [get]
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	h.show(w, r, nil)
 }
 
-// show answers with the page as it stands, once what was done to it went well.
-func (h *Handler) show(w http.ResponseWriter, r *http.Request, err error) {
+// show does something to the page and answers with it as it then stands. It waits for room first, so that whoever is told to try again changed nothing.
+func (h *Handler) show(w http.ResponseWriter, r *http.Request, do func() error) {
+	leave, err := h.service.Room(r.Context())
+	h.showIn(w, r, leave, err, do)
+}
+
+// showIn is show in the room it is given, or without any when err says why there is none.
+func (h *Handler) showIn(w http.ResponseWriter, r *http.Request, leave func(), err error, do func() error) {
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	v, err := h.service.Open(r.Context(), person(r), r.PathValue("id"))
+	page, err := func() ([]byte, error) {
+		defer leave()
+		if do != nil {
+			if err := do(); err != nil {
+				return nil, err
+			}
+		}
+		v, err := h.service.Open(r.Context(), person(r), r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(drawn(v))
+	}()
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	common.RespondJSON(w, http.StatusOK, drawn(v))
+	send(w, page)
+}
+
+// send answers with a page that is written out already.
+func send(w http.ResponseWriter, page []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(page)
 }
 
 // @Summary Edit one of your pages
@@ -117,6 +144,7 @@ func (h *Handler) show(w http.ResponseWriter, r *http.Request, err error) {
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID editPage
 // @Router /api/v1/pages/{id} [put]
 func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +152,7 @@ func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
 	if !common.DecodeStrict(w, r, maxBody, &in, false) {
 		return
 	}
-	h.show(w, r, h.service.Edit(r.Context(), person(r), r.PathValue("id"), in))
+	h.show(w, r, func() error { return h.service.Edit(r.Context(), person(r), r.PathValue("id"), in) })
 }
 
 // @Summary Refresh one of your pages
@@ -143,6 +171,7 @@ func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
 // @Failure 409 {object} ErrorResponse
 // @Failure 429 {object} ErrorResponse
 // @Failure 502 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID refreshPage
 // @Router /api/v1/pages/{id}/refresh [post]
 func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +179,17 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 	if !common.DecodeStrict(w, r, maxBody, &in, false) {
 		return
 	}
-	h.show(w, r, h.service.Refresh(r.Context(), person(r), r.PathValue("id"), in.Version))
+	// Without room yet, which it would keep from others for as long as a source takes
+	if err := h.service.Refresh(r.Context(), person(r), r.PathValue("id"), in.Version); err != nil {
+		fail(w, r, err)
+		return
+	}
+	leave, err := h.service.Room(r.Context())
+	for errors.Is(err, datapage.ErrCrowded) && r.Context().Err() == nil {
+		// The page has changed, so there is nothing to try again
+		leave, err = h.service.Room(r.Context())
+	}
+	h.showIn(w, r, leave, err, nil)
 }
 
 // @Summary Undo the last change to one of your pages
@@ -167,6 +206,7 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID undoPage
 // @Router /api/v1/pages/{id}/undo [post]
 func (h *Handler) undo(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +214,7 @@ func (h *Handler) undo(w http.ResponseWriter, r *http.Request) {
 	if !common.DecodeStrict(w, r, maxBody, &in, false) {
 		return
 	}
-	h.show(w, r, h.service.Undo(r.Context(), person(r), r.PathValue("id"), in.Version))
+	h.show(w, r, func() error { return h.service.Undo(r.Context(), person(r), r.PathValue("id"), in.Version) })
 }
 
 // @Summary Delete one of your pages
@@ -206,6 +246,7 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID getPageSharing
 // @Router /api/v1/pages/{id}/sharing [get]
 func (h *Handler) sharing(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +283,8 @@ func (h *Handler) tellSharing(w http.ResponseWriter, r *http.Request, err error)
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
-// @Failure 429 {object} common.ErrorResponse
+// @Failure 429 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID findPagePeople
 // @Router /api/v1/pages/{id}/people [get]
 func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +310,7 @@ func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID sharePage
 // @Router /api/v1/pages/{id}/sharing [post]
 func (h *Handler) share(w http.ResponseWriter, r *http.Request) {
@@ -323,6 +366,7 @@ func (h *Handler) maySharePast(r *http.Request) (bool, error) {
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID unsharePage
 // @Router /api/v1/pages/{id}/sharing/{kind}/{with} [delete]
 func (h *Handler) unshare(w http.ResponseWriter, r *http.Request) {

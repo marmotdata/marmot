@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/safetext"
 )
 
 var (
@@ -29,7 +30,7 @@ var (
 // unlinked is a text of Markdown as someone outside may have it: without links and addresses, which may name what is inside. A link keeps its words, a bare address becomes an ellipsis, and an email address only its name.
 func unlinked(s string) string {
 	// As it reads on the screen, so that nothing hides in how it is written
-	s = html.UnescapeString(s)
+	s = safetext.Clean(decoded(s))
 	s = escaped.ReplaceAllString(s, "$1$2")
 	s = marked.ReplaceAllString(s, "$1")
 	named := map[string]bool{}
@@ -44,6 +45,18 @@ func unlinked(s string) string {
 	s = shortAddress.ReplaceAllString(sensitivity.NoAddress(s), "$1")
 	// What is left of a link that was not read as one above, and must not be one on the screen either
 	return strings.ReplaceAll(s, "](", "] (")
+}
+
+// decoded is s with every character that HTML writes by name or number as itself, also where the & of one is written that way.
+func decoded(s string) string {
+	for range 5 {
+		plain := html.UnescapeString(s)
+		if plain == s {
+			return s
+		}
+		s = plain
+	}
+	return strings.ReplaceAll(s, "&", "& ")
 }
 
 // withoutLinks puts the words of each link in its place. named are the links that lead somewhere by name.

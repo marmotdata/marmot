@@ -52,7 +52,7 @@ type Catalog struct{ Assets sensitivity.Lookup }
 // identifiers are the names in a statement, quoted or not.
 var identifiers = regexp.MustCompile("[\\p{L}_][\\p{L}\\p{N}_$]*|\"[^\"]+\"|`[^`]+`")
 
-// Said is the columns of the tables that the statement or its result names, each behind its table and in lower case, and the labels on the tables and on the columns it reads.
+// Said is the columns of the tables that the statement or its result names, each behind its table and in lower case, the labels on the tables and on the columns it reads, and what it picks its rows by.
 func (u Catalog) Said(ctx context.Context, statement string, columns, tables []string) (datapage.Said, error) {
 	named := map[string]bool{}
 	for _, name := range append(identifiers.FindAllString(statement, -1), columns...) {
@@ -60,6 +60,7 @@ func (u Catalog) Said(ctx context.Context, statement string, columns, tables []s
 	}
 	found := map[string]bool{}
 	var labels []datapage.Label
+	var read []sensitivity.Asset
 	for _, mrn := range tables {
 		a, err := u.Assets.Asset(ctx, mrn)
 		if err != nil {
@@ -68,8 +69,11 @@ func (u Catalog) Said(ctx context.Context, statement string, columns, tables []s
 		if a == nil {
 			continue
 		}
+		read = append(read, *a)
 		for _, c := range a.Columns {
-			if name := strings.ToLower(c.Name); named[name] {
+			name := strings.ToLower(c.Name)
+			// Reading a part of a nested field, or what holds it, reads it too
+			if named[name] || slices.ContainsFunc(strings.Split(name, "."), func(part string) bool { return named[strings.TrimSuffix(part, "[]")] }) {
 				found[mrn+" "+name] = true
 			}
 		}
@@ -86,7 +90,7 @@ func (u Catalog) Said(ctx context.Context, statement string, columns, tables []s
 			}
 		}
 	}
-	return datapage.Said{Listed: slices.Sorted(maps.Keys(found)), Labels: labels}, nil
+	return datapage.Said{Listed: slices.Sorted(maps.Keys(found)), Labels: labels, PickedBy: sensitivity.PickedBy(statement, read)}, nil
 }
 
 // Units is the unit of each column of a statement's result, or nil when the catalogue states none.

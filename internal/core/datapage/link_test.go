@@ -41,7 +41,7 @@ func (w *world) linked(t *testing.T) (*Page, string) {
 func (w *world) openLink(t *testing.T, token string) error {
 	t.Helper()
 	ran := w.q.count()
-	_, err := w.OpenLink(t.Context(), token)
+	err := w.OpenLink(t.Context(), token, func(*OutsideView) {})
 	assert.Equal(t, ran, w.q.count(), "looking never runs a query")
 	return err
 }
@@ -66,8 +66,8 @@ func TestALinkOpensItsPage(t *testing.T) {
 	token, err := w.MakeLink(t.Context(), w.ana, p.ID, 7)
 	require.NoError(t, err)
 	assert.Len(t, token, 43)
-	v, err := w.OpenLink(t.Context(), token)
-	require.NoError(t, err)
+	var v *OutsideView
+	require.NoError(t, w.OpenLink(t.Context(), token, func(o *OutsideView) { v = o }))
 	assert.Equal(t, "ana", v.Owner)
 	assert.Equal(t, p.Title, v.Title)
 	s, err := w.Sharing(t.Context(), w.ana, p.ID)

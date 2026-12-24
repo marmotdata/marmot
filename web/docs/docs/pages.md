@@ -44,13 +44,13 @@ What someone sees depends on whether they may [query the data](Configure/access-
 | May query the data | The page and the queries behind it |
 | May not query the data | The page without its queries, but with what they cover, if whoever shared it had `pages:share`. Otherwise nothing |
 
-Only administrators have `pages:share` at first. Marmot checks access every time someone opens a page. A page you may no longer query yourself is closed to you, and you can still delete it.
+Only administrators have `pages:share` at first. Marmot checks access every time someone opens a page. A page whose data you may no longer query is closed to you, but you can still delete it. Colleagues you shared it with keep seeing it until you delete it or an administrator stops the sharing.
 
-When Marmot finds that a page may show sensitive data, the dialog says so and names the reason.
+When Marmot finds that a page may show sensitive data, the dialog says so and names the reason. It also says when nobody sees some of the text, because it [gives figures the page no longer holds](#when-the-figures-change).
 
 ## Share with people outside Marmot
 
-A link opens one page for anyone who has it, without signing in. Links are off until an administrator with `users:manage` switches on **Links for people outside Marmot** in **Settings → Pages**. Then:
+A link opens one page for anyone who has it, without signing in. Links are off until an administrator with `users:manage` switches on **Links for people outside Marmot** in **Settings → Pages**. Then anyone who may query the data on their page can make one:
 
 1. Select **Share** on the page.
 2. Under **People outside Marmot**, choose 7 or 30 days.
@@ -59,6 +59,8 @@ A link opens one page for anyone who has it, without signing in. Links are off u
 Whoever opens the link sees the title, the text without its links, the figures, charts and tables, what they cover, when they were read and your name. They don't see queries, the names of data sources or anything else in Marmot.
 
 A link only works for a page without sensitive data. Marmot checks the [catalog](assets.md) when you make the link and each time it is opened: the tables it reads have to be in the catalog, and what the page shows may not be sensitive. If that changes, a column it uses is renamed or removed there, or the data source is closed to queries, the link stops opening the page. **Share** then says why.
+
+A count can be about one person. A page gets no link when one of its queries filters a sensitive column by a value, such as `receiver = 'Ana Ruiz'`, or any column of a table marked as sensitive. A total of all rows keeps its link.
 
 A tag or glossary term such as `internal` or `Internal use only` on a table, or on a column the page uses, also stops the link. So does a term that has such a tag itself. Sharing with colleagues stays possible.
 

@@ -36,8 +36,8 @@ var (
 
 // Refusal is why a page can have no link, or why the one it has opens nothing at present.
 type Refusal struct {
-	// For is what stands against it: data or text that may be sensitive, figures read when their data was (read), data marked as internal (internal), or a source that is closed to queries (source).
-	For string `json:"for" enums:"data,read,text,internal,source"`
+	// For is what stands against it: data or text that may be sensitive, figures read when their data was (read), rows picked by a sensitive value, which can be those of one person (filter), data marked as internal (internal), or a source that is closed to queries (source).
+	For string `json:"for" enums:"data,read,text,filter,internal,source"`
 	// Why is what Marmot found, in a sentence without its subject. Empty for a source.
 	Why string `json:"why,omitempty"`
 } // @name DataPageLinkRefusal
@@ -96,14 +96,13 @@ func hashOf(token string) []byte {
 
 // heldNow is what the catalogue says today of the results a page shows.
 func (s *Service) heldNow(ctx context.Context, p *Page) sensitivity.Held {
-	held, _ := s.said(ctx, p)
+	held, _, _ := s.said(ctx, p)
 	return held
 }
 
-// said is what the catalogue says today of the results a page shows, with the labels on what they read.
-func (s *Service) said(ctx context.Context, p *Page) (sensitivity.Held, []Label) {
-	held := sensitivity.Held{Class: sensitivity.Clean}
-	var labels []Label
+// said is what the catalogue says today of the results a page shows, with the labels on what they read and what sensitive value one of them picks its rows by.
+func (s *Service) said(ctx context.Context, p *Page) (held sensitivity.Held, labels []Label, pickedBy string) {
+	held = sensitivity.Held{Class: sensitivity.Clean}
 	for _, r := range p.Results {
 		names := make([]string, 0, len(r.Columns))
 		for _, c := range r.Columns {
@@ -123,8 +122,9 @@ func (s *Service) said(ctx context.Context, p *Page) (sensitivity.Held, []Label)
 			held = held.With(sensitivity.Held{Class: sensitivity.UntracedText, Why: "Read a column that was renamed or is no longer in the catalog"})
 		}
 		labels = append(labels, now.Labels...)
+		pickedBy = cmp.Or(pickedBy, now.PickedBy)
 	}
-	return held, labels
+	return held, labels, pickedBy
 }
 
 var (
@@ -183,7 +183,7 @@ func (s *Service) refusal(ctx context.Context, owner auth.Principal, p *Page) (*
 	because := func(what string, held sensitivity.Held) *Refusal {
 		return &Refusal{For: what, Why: cmp.Or(held.Why, "Marmot could not check everything on it")}
 	}
-	held, labels := s.said(ctx, p)
+	held, labels, pickedBy := s.said(ctx, p)
 	if held.Class.Known() != sensitivity.Clean {
 		return because("data", held), nil
 	}
@@ -192,6 +192,9 @@ func (s *Service) refusal(ctx context.Context, owner auth.Principal, p *Page) (*
 	}
 	if p.held.Class.Known() != sensitivity.Clean {
 		return because("read", p.held), nil
+	}
+	if pickedBy != "" {
+		return &Refusal{For: "filter", Why: "A query filters " + pickedBy + ", which is sensitive, by a value"}, nil
 	}
 	why, err := s.internal(ctx, labels)
 	if err != nil {
@@ -239,23 +242,28 @@ func (s *Service) EndLink(ctx context.Context, ownerID, id string) error {
 }
 
 // OpenLink returns the page a link opens. Whoever is refused learns only that it opens none, and no query runs.
-func (s *Service) OpenLink(ctx context.Context, token string) (*OutsideView, error) {
+func (s *Service) OpenLink(ctx context.Context, token string, show func(*OutsideView)) error {
 	if s.seal == nil || len(token) != base64.RawURLEncoding.EncodedLen(linkBytes) {
-		return nil, ErrNoLink
+		return ErrNoLink
 	}
 	now := s.now()
 	hash := hashOf(token)
 	id, ownerID, name, err := s.store.linked(ctx, hash, now)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// Counted only for a link that is right, so a guess never takes anything from it
 	if !s.openings.Allow(string(hash), now) {
-		return nil, ErrLinkBusy
+		return ErrLinkBusy
 	}
-	refuse := func(why string, err error) (*OutsideView, error) {
+	leave, err := s.Room(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	refuse := func(why string, err error) error {
 		log.Info().Err(err).Str("page", id).Str("reason", why).Msg("A page's link opened nothing")
-		return nil, ErrNoLink
+		return ErrNoLink
 	}
 	owner, err := s.deps.Person(ctx, ownerID)
 	if err != nil {
@@ -275,7 +283,14 @@ func (s *Service) OpenLink(ctx context.Context, token string) (*OutsideView, err
 	if err := s.store.opened(ctx, hash); err != nil {
 		log.Warn().Err(err).Str("page", id).Msg("Could not count the opening of a page's link")
 	}
-	return &OutsideView{Page: p, Owner: name}, nil
+	for i := range p.Results {
+		// It stands in no row that was checked above
+		if !p.Results[i].WasClean {
+			p.Results[i].Was = nil
+		}
+	}
+	show(&OutsideView{Page: p, Owner: name})
+	return nil
 }
 
 // linkFor is what the owner is told of the page's link.
@@ -358,6 +373,14 @@ func (s *store) link(ctx context.Context, ownerID, id string, hash []byte, now, 
 		}
 		if err != nil {
 			return err
+		}
+		// Someone switched off since they asked must not leave a link behind, which would open again with their account
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT active FROM users WHERE id = $1 FOR SHARE`, ownerID).Scan(&active); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if !active {
+			return ErrNotFound
 		}
 		if _, err := lockPage(ctx, tx, ownerID, id); err != nil {
 			return err

@@ -61,6 +61,8 @@ type Result struct {
 	Listed []string `json:"listed,omitempty"`
 	// Was is the figure the result led with before the last refresh, when that changed it.
 	Was *Was `json:"was,omitempty"`
+	// WasClean is whether nothing on the page was sensitive when Was was read. People outside Marmot see no other.
+	WasClean bool `json:"was_clean,omitempty"`
 	// QueryID is the query's id in the query log.
 	QueryID string `json:"query_id"`
 }
@@ -125,6 +127,8 @@ type Said struct {
 	Listed []string
 	// Labels are the tags and glossary terms on the tables and on the columns it reads.
 	Labels []Label
+	// PickedBy is the sensitive column or table by a value of which it picks its rows, or empty.
+	PickedBy string
 }
 
 // Label is a tag or a glossary term.
@@ -156,6 +160,8 @@ type Service struct {
 	deps      Deps
 	refreshes *ratelimit.Limiter
 	openings  *ratelimit.Limiter
+	searches  *ratelimit.Limiter
+	open      chan struct{}
 	sweeper   *background.SingletonTask
 	now       func() time.Time
 }
@@ -170,6 +176,8 @@ func New(deps Deps) (*Service, error) {
 		store: &store{db: deps.DB}, seal: seal, deps: deps,
 		refreshes: ratelimit.New(refreshesPerHour, refreshesPerHour/60.0),
 		openings:  ratelimit.New(viewsPerMinute, viewsPerMinute),
+		searches:  ratelimit.New(searchesPerMinute, searchesPerMinute),
+		open:      make(chan struct{}, maxOpen),
 		// The database keeps microseconds
 		now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
 	}, nil
@@ -484,9 +492,10 @@ func (s *Service) Refresh(ctx context.Context, owner auth.Principal, id string, 
 	if err != nil {
 		return err
 	}
+	wasClean := s.heldNow(ctx, p).With(p.held).Class == sensitivity.Clean
 	for i := range results {
 		if was, changed := s.deps.Reader.Changed(before[i], results[i]); changed {
-			results[i].Was = &Was{Value: was, At: p.TakenAt}
+			results[i].Was, results[i].WasClean = &Was{Value: was, At: p.TakenAt}, wasClean
 		}
 	}
 	// Words were written for a take as a whole: a result not read again says nothing of them

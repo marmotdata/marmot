@@ -60,6 +60,8 @@ func (h *Handler) Routes() []common.Route {
 	withAuth := common.WithAuth(h.userService, h.authService, h.config)
 	view := []mw{withAuth, common.RequirePermission(h.userService, "pages", "view"), h.inPerson}
 	manage := []mw{withAuth, common.RequirePermission(h.userService, "pages", "manage"), h.inPerson}
+	// Each of these opens the page to tell who may see it, and answers with little
+	roomed := append(slices.Clone(manage), h.withRoom)
 	admin := []mw{withAuth, common.RequirePermission(h.userService, "users", "manage"), h.inPerson}
 	return []common.Route{
 		{Path: "/api/v1/pages", Method: http.MethodGet, Handler: h.list, Middleware: view},
@@ -69,12 +71,12 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/pages/{id}", Method: http.MethodDelete, Handler: h.remove, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/refresh", Method: http.MethodPost, Handler: h.refresh, Middleware: manage},
 		{Path: "/api/v1/pages/{id}/undo", Method: http.MethodPost, Handler: h.undo, Middleware: manage},
-		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodGet, Handler: h.sharing, Middleware: manage},
-		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodPost, Handler: h.share, Middleware: manage},
-		{Path: "/api/v1/pages/{id}/sharing/{kind}/{with}", Method: http.MethodDelete, Handler: h.unshare, Middleware: manage},
-		{Path: "/api/v1/pages/{id}/people", Method: http.MethodGet, Handler: h.people, Middleware: append(slices.Clone(manage), common.WithRateLimit(h.config, 60, 60))},
-		{Path: "/api/v1/pages/{id}/link", Method: http.MethodPost, Handler: h.makeLink, Middleware: manage},
-		{Path: "/api/v1/pages/{id}/link", Method: http.MethodDelete, Handler: h.endLink, Middleware: manage},
+		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodGet, Handler: h.sharing, Middleware: roomed},
+		{Path: "/api/v1/pages/{id}/sharing", Method: http.MethodPost, Handler: h.share, Middleware: roomed},
+		{Path: "/api/v1/pages/{id}/sharing/{kind}/{with}", Method: http.MethodDelete, Handler: h.unshare, Middleware: roomed},
+		{Path: "/api/v1/pages/{id}/people", Method: http.MethodGet, Handler: h.people, Middleware: roomed},
+		{Path: "/api/v1/pages/{id}/link", Method: http.MethodPost, Handler: h.makeLink, Middleware: roomed},
+		{Path: "/api/v1/pages/{id}/link", Method: http.MethodDelete, Handler: h.endLink, Middleware: roomed},
 		{Path: "/api/v1/page-sharing", Method: http.MethodGet, Handler: h.openPages, Middleware: admin},
 		{Path: "/api/v1/page-sharing", Method: http.MethodPut, Handler: h.allowLinks, Middleware: admin},
 		{Path: "/api/v1/page-sharing/{id}", Method: http.MethodDelete, Handler: h.closePage, Middleware: admin},
@@ -92,6 +94,19 @@ func (h *Handler) inPerson(next http.HandlerFunc) http.HandlerFunc {
 			respond(w, http.StatusForbidden, "own_sign_in_required", "Pages are only for people signed in to Marmot themselves", "")
 			return
 		}
+		next(w, r)
+	}
+}
+
+// withRoom waits for room to open a page and gives it back once next has answered.
+func (h *Handler) withRoom(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		leave, err := h.service.Room(r.Context())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		defer leave()
 		next(w, r)
 	}
 }
@@ -181,7 +196,7 @@ type ChangeRequest struct {
 // ErrorResponse is a refusal the page acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code"`
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
@@ -246,6 +261,11 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		respond(w, http.StatusConflict, "nothing_to_undo", "There is nothing to undo", "")
 	case is(datapage.ErrTooOften):
 		respond(w, http.StatusTooManyRequests, "too_often", "Pages can be refreshed 10 times an hour. Try again in a few minutes", "")
+	case is(datapage.ErrSearchBusy):
+		respond(w, http.StatusTooManyRequests, "crowded", "You searched for people too often. Try again in a minute", "")
+	case is(datapage.ErrCrowded):
+		w.Header().Set("Retry-After", "5")
+		respond(w, http.StatusServiceUnavailable, "crowded", "Marmot is busy. Try again in a moment", "")
 	case is(datapage.ErrTooManyPages):
 		respond(w, http.StatusConflict, "too_many", "You have 50 pages, which is the most one person can keep. Delete one first", "")
 	case is(datapage.ErrTooMuchStored):

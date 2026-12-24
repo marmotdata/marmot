@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,6 +32,8 @@ var (
 	ErrNoSuchPerson = errors.New("no such person or team")
 	// ErrTooManyShares means a page is shared with as many people and teams as it may be.
 	ErrTooManyShares = errors.New("the page is shared with too many people")
+	// ErrSearchBusy means one person searched for others more often than they may.
+	ErrSearchBusy = errors.New("too many searches for people")
 )
 
 // maxShares is how many people and teams one page is shared with.
@@ -58,6 +61,8 @@ type Sharing struct {
 	Shares []Share `json:"shares"`
 	// Found is what Marmot found of the page's data that may be sensitive, in a sentence. Empty when it found nothing.
 	Found string `json:"found,omitempty"`
+	// WordsHidden is whether nobody sees some of the page's words, since figures they give are gone from its results.
+	WordsHidden bool `json:"words_hidden,omitempty"`
 	// Link is its link for people outside Marmot.
 	Link *SharingLink `json:"link"`
 } // @name DataPageSharing
@@ -192,7 +197,7 @@ func (s *Service) Sharing(ctx context.Context, owner auth.Principal, id string) 
 	if err != nil {
 		return nil, err
 	}
-	out := &Sharing{Shares: shares}
+	out := &Sharing{Shares: shares, WordsHidden: slices.ContainsFunc(p.Parts, func(part Part) bool { return part.Hidden })}
 	// What the catalogue says today counts too, since a table may have been marked after the page was read
 	held := s.heldNow(ctx, p).With(heldByText(p)).With(p.held)
 	if held.Class != sensitivity.Clean {
@@ -229,7 +234,7 @@ func (s *Service) Share(ctx context.Context, owner auth.Principal, id string, wi
 		if uuid.Validate(with.TeamID) != nil {
 			return ErrNoSuchPerson
 		}
-		return s.store.share(ctx, owner.ID(), id, nil, &with.TeamID, beyond, s.now())
+		return s.noted(owner, id, with, s.store.share(ctx, owner.ID(), id, nil, &with.TeamID, beyond, s.now()))
 	}
 	if !isPerson(with.Person) || with.Person.ID() == owner.ID() {
 		return ErrNoSuchPerson
@@ -244,7 +249,19 @@ func (s *Service) Share(ctx context.Context, owner auth.Principal, id string, wi
 		}
 	}
 	personID := with.Person.ID()
-	return s.store.share(ctx, owner.ID(), id, &personID, nil, beyond, s.now())
+	return s.noted(owner, id, with, s.store.share(ctx, owner.ID(), id, &personID, nil, beyond, s.now()))
+}
+
+// noted writes down who shared a page with whom, once it went well.
+func (s *Service) noted(owner auth.Principal, id string, with ShareWith, err error) error {
+	if err == nil {
+		kind, whom := SharedWithTeam, with.TeamID
+		if with.Person != nil {
+			kind, whom = SharedWithPerson, with.Person.ID()
+		}
+		log.Info().Str("page", id).Str("user", owner.ID()).Str("with", kind).Str("with_id", whom).Msg("A page was shared")
+	}
+	return err
 }
 
 // Unshare takes a person or a team off the owner's page. It works also for an owner who may no longer query the data.
@@ -270,10 +287,17 @@ const (
 	// minSought is how much of a name it takes to find someone, so the search does not list everyone.
 	minSought = 2
 	maxFound  = 8
+	// searchesPerMinute is how often one person searches, whatever the server's own limits are, since a search reads names they may not list.
+	searchesPerMinute = 60
+	// shownName is a name as Marmot shows it: one that is an email address only up to its @. Searching looks at nothing else, or a search would tell where someone's address is.
+	shownName = `regexp_replace(%s, '(@|＠|%%40)\S+', '', 'gi')`
 )
 
 // Find gives people and teams the owner can share a page with, by part of their name. Searching members otherwise takes a permission most people do not have, so it finds no address and few at a time.
 func (s *Service) Find(ctx context.Context, owner auth.Principal, id, name string) ([]Someone, error) {
+	if !s.searches.Allow(owner.ID(), s.now()) {
+		return nil, ErrSearchBusy
+	}
 	if _, err := s.own(ctx, owner, id); err != nil {
 		return nil, err
 	}
@@ -286,12 +310,12 @@ func (s *Service) Find(ctx context.Context, owner auth.Principal, id, name strin
 func (s *store) find(ctx context.Context, ownerID, id, name string) ([]Someone, error) {
 	rows, err := s.db.Query(ctx, `
 		WITH found AS (
-			SELECT 'user' AS kind, u.id, COALESCE(NULLIF(u.name, ''), split_part(u.username, '@', 1)) AS name, u.username, COALESCE(u.profile_picture, '') AS picture
+			SELECT 'user' AS kind, u.id, `+fmt.Sprintf(shownName, "COALESCE(NULLIF(u.name, ''), u.username)")+` AS name, u.username, COALESCE(u.profile_picture, '') AS picture
 			FROM users u
 			WHERE (u.active OR EXISTS (SELECT 1 FROM user_invites i WHERE i.user_id = u.id)) AND u.id <> $1 AND u.username NOT IN ('anonymous', 'operator')
 				AND NOT EXISTS (SELECT 1 FROM page_shares s WHERE s.page_id = $2 AND s.user_id = u.id)
 			UNION ALL
-			SELECT 'team', t.id, t.name, '', '' FROM teams t
+			SELECT 'team', t.id, `+fmt.Sprintf(shownName, "t.name")+`, '', '' FROM teams t
 			WHERE NOT EXISTS (SELECT 1 FROM page_shares s WHERE s.page_id = $2 AND s.team_id = t.id)
 		), first AS (
 			SELECT *, strpos(lower(name), lower($3)) > 1 AS inside FROM found WHERE strpos(lower(name), lower($3)) > 0 ORDER BY inside, name, id LIMIT $4

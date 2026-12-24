@@ -85,6 +85,8 @@ export interface Sharing {
 	shares: Share[];
 	/** What Marmot found of the page's data that may be sensitive. */
 	found?: string;
+	/** Whether nobody sees some of the page's words, since figures they give are gone from its results. */
+	words_hidden?: boolean;
 	link: SharingLink;
 }
 
@@ -96,9 +98,9 @@ export interface PageLink {
 	openings: number;
 }
 
-/** What stands against a page's link: its data, its text, figures read while their data was sensitive, data marked as internal, or a source closed to queries. */
+/** What stands against a page's link: its data, its text, figures read while their data was sensitive, rows picked by a sensitive value, data marked as internal, or a source closed to queries. */
 export interface Refusal {
-	for: 'data' | 'read' | 'text' | 'internal' | 'source';
+	for: 'data' | 'read' | 'text' | 'filter' | 'internal' | 'source';
 	why?: string;
 }
 
@@ -161,6 +163,8 @@ export function refusalText(refusal: Refusal): string {
 			return m.pages_link_refused_text({ why });
 		case 'read':
 			return m.pages_link_refused_read({ why });
+		case 'filter':
+			return m.pages_link_refused_filter({ why });
 		case 'internal':
 			return m.pages_link_refused_internal({ why });
 		case 'source':
@@ -202,6 +206,8 @@ function words(code: string, source: string): string {
 			return m.pages_error_invalid();
 		case 'busy':
 			return m.pages_error_busy();
+		case 'crowded':
+			return m.pages_error_crowded();
 		case 'nothing_to_undo':
 			return m.pages_error_nothing_to_undo();
 		case 'too_often':
