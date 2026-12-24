@@ -430,7 +430,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if community != nil {
 		claimable = func(a *asset.Asset) bool { return s.claimable(ctx, community, a) }
 	}
-	identities, unresolved, err := s.resolveAssetIdentities(ctx, assets, response, claimable)
+	identities, unresolved, err := s.resolveAssetIdentities(ctx, assets, response, claimable, writer, legacyWriter)
 	if err != nil {
 		return nil, err
 	}

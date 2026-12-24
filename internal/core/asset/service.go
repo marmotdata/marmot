@@ -254,6 +254,7 @@ type Service interface {
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
+	KeptByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
 	UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error)

@@ -61,8 +61,9 @@ type assetIdentity struct {
 }
 
 // resolveAssetIdentities works out the MRN of every asset in a run and which existing asset, if any, it is. An asset whose MRN another asset in the same run also has is failed rather than silently merged with it. An asset not found under its MRN may be one the catalog holds under an MRN an earlier plugin version gave it, either declared in PreviousMRNs or the legacy type, provider and name form; that asset is moved to the new MRN so it keeps its id and everything attached to it. When several assets in the run could be the same old asset, the one whose metadata matches it best takes it over, and if none stands out none does.
+// An asset that is there under its MRN already takes in what people did to the one the plugin says it was before, unless another source than writers still describes that one.
 // claimable, when not nil, decides which old assets the run may move at all: a community plugin's run may only move its own.
-func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAssetInput, response *ProcessAssetsResponse, claimable func(*asset.Asset) bool) ([]assetIdentity, unresolvedHeirs, error) {
+func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAssetInput, response *ProcessAssetsResponse, claimable func(*asset.Asset) bool, writers ...string) ([]assetIdentity, unresolvedHeirs, error) {
 	ids := make([]assetIdentity, len(assets))
 	unresolved := unresolvedHeirs{}
 
@@ -183,6 +184,17 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 	sort.Strings(claimed)
 	for _, assetID := range claimed {
 		old := byID[assetID]
+		if only := claims[assetID][0]; len(claims[assetID]) == 1 && ids[only].existing != nil && isDeclared(assets[only], *old.MRN) {
+			own, err := s.takeIn(ctx, old, ids[only].existing, writers)
+			if err != nil {
+				log.Warn().Err(err).Str("from", *old.MRN).Str("to", ids[only].mrn).Msg("Failed to merge an asset into the one it is now")
+			} else {
+				if own {
+					ids[only].movedFrom = *old.MRN
+				}
+				continue
+			}
+		}
 		winner := pickHeir(assets, claims[assetID], old)
 		if winner >= 0 && ids[winner].existing != nil {
 			winner = -1
@@ -208,6 +220,33 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 		ids[winner].movedFrom = *old.MRN
 	}
 	return ids, unresolved, nil
+}
+
+// isDeclared reports whether the plugin itself names an MRN as one the asset had before, rather than Marmot guessing it from the asset's name.
+func isDeclared(ast CreateAssetInput, oldMRN string) bool {
+	return slices.ContainsFunc(ast.PreviousMRNs, func(m string) bool {
+		c, err := asset.CanonicalMRN(m)
+		return err == nil && c == oldMRN
+	})
+}
+
+// takeIn merges an asset into the one it is now when people did something to it. It reports false otherwise, and leaves both alone: what another source describes is something else, and what is left of the rest goes as anything the run no longer finds.
+func (s *service) takeIn(ctx context.Context, old, now *asset.Asset, writers []string) (bool, error) {
+	contribs, err := s.assetService.Contributions(ctx, old.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range contribs {
+		if c.Role != asset.RoleReference && !c.Edited() && !slices.Contains(writers, c.Writer) {
+			return false, nil
+		}
+	}
+	kept, err := s.assetService.KeptByPeople(ctx, old.ID)
+	if err != nil || !kept {
+		return false, err
+	}
+	_, err = s.assetService.Merge(ctx, old.ID, now.ID)
+	return err == nil, err
 }
 
 // heldElsewhere reports whether an attach-only asset has something to attach to: an asset that another writer describes with more than a lineage mention or a person's edit, or one from before contributions were recorded that is not a stub and isn't kept for what people wrote. An asset only this run's own pipeline keeps alive, such as a table whose own plugin has since stopped finding it, does not count, so the run's contribution is withdrawn rather than left as a stand-in.

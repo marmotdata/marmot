@@ -652,6 +652,19 @@ func (r *PostgresRepository) WritersFor(ctx context.Context, assetID string) ([]
 	return out, nil
 }
 
+// KeptByPeople reports whether people wrote on an asset, follow it or put it in a data product themselves.
+func (r *PostgresRepository) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
+	kept, err := r.WrittenByPeople(ctx, assetID)
+	if err != nil || kept {
+		return kept, err
+	}
+	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_subscriptions WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM data_product_memberships WHERE asset_id = $1 AND source = 'manual')`, assetID).Scan(&kept)
+	if err != nil {
+		return false, fmt.Errorf("looking for who follows the asset: %w", err)
+	}
+	return kept, nil
+}
+
 // UpsertZoneBindings records which zone each host belongs to. A discovered binding never overrides one an admin pinned.
 func (r *PostgresRepository) UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error {
 	for _, b := range bindings {
@@ -975,6 +988,11 @@ func (s *service) ListZoneBindings(ctx context.Context) ([]ZoneBinding, error) {
 // DeleteZoneBinding removes a host binding.
 func (s *service) DeleteZoneBinding(ctx context.Context, provider, host string) error {
 	if err := s.repo.DeleteZoneBinding(ctx, provider, host); err != nil {
+// KeptByPeople reports whether people wrote on an asset, follow it or put it in a data product themselves.
+func (s *service) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
+	return s.repo.KeptByPeople(ctx, assetID)
+}
+
 		if errors.Is(err, ErrNotFound) {
 			return ErrAssetNotFound
 		}
