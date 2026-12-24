@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // MaxStatementBytes bounds a statement an agent may send.
@@ -91,6 +93,43 @@ func refusedCall(word string) bool {
 // side effects hidden behind a function call, so it is a second line of
 // defence: the credentials a source queries with should be read-only too.
 func CheckReadOnly(statement string) error {
+	if err := check(statement, reading{}); err != nil {
+		return err
+	}
+	// Each of these means one thing in some dialects and another in the rest, and an ordinary statement may hold it, so it has to be a read either way. A dialect that finds a quote or a comment without an end runs none of the statement.
+	for _, other := range []struct {
+		mark string
+		as   reading
+	}{
+		{"//", reading{slashes: true}},
+		{"[", reading{brackets: true}},
+		{"'''", reading{triples: true}},
+		{`"""`, reading{triples: true}},
+	} {
+		if !strings.Contains(statement, other.mark) {
+			continue
+		}
+		if err := check(statement, other.as); err != nil && !errors.Is(err, errNoEnd) {
+			return err
+		}
+	}
+	return nil
+}
+
+// reading is what a dialect makes of the marks that dialects do not agree on.
+type reading struct {
+	// slashes begin a comment, in Snowflake, ClickHouse and Dremio. In DuckDB they divide.
+	slashes bool
+	// brackets quote a name, in SQL Server and SQLite. Elsewhere they hold an array or its index.
+	brackets bool
+	// triples are strings between three quotes, in BigQuery and Spanner.
+	triples bool
+}
+
+// errNoEnd is a quote or a comment that nothing ends.
+var errNoEnd = errors.New("the statement has an unterminated")
+
+func check(statement string, r reading) error {
 	s := strings.TrimSpace(statement)
 	if s == "" {
 		return errors.New("the statement is empty")
@@ -126,15 +165,39 @@ func CheckReadOnly(statement string) error {
 			i++
 		case c == '-' && i+1 < len(s) && s[i+1] == '-':
 			// MySQL only starts a comment at "-- " with whitespace after it,
-			// so anything else is refused rather than read two ways. The
-			// comment ends at a newline or a carriage return, as in
-			// PostgreSQL; ending it later would hide what comes after.
+			// so anything else is refused rather than read two ways.
 			if i+2 < len(s) && s[i+2] != ' ' && s[i+2] != '\t' && s[i+2] != '\n' && s[i+2] != '\r' {
 				return errors.New("write comments as '-- ' with a space after the dashes")
 			}
-			for i < len(s) && s[i] != '\n' && s[i] != '\r' {
-				i++
+			end, err := lineEnd(s, i)
+			if err != nil {
+				return err
 			}
+			i = end
+		case r.slashes && strings.HasPrefix(s[i:], "//"):
+			end, err := lineEnd(s, i)
+			if err != nil {
+				return err
+			}
+			i = end
+		case r.brackets && c == '[':
+			if err := live(c); err != nil {
+				return err
+			}
+			end, err := skipQuoted(s, i, ']', false)
+			if err != nil {
+				return err
+			}
+			i = end
+		case r.triples && (strings.HasPrefix(s[i:], "'''") || strings.HasPrefix(s[i:], `"""`)):
+			if err := live(c); err != nil {
+				return err
+			}
+			end, err := skipTriple(s, i)
+			if err != nil {
+				return err
+			}
+			i = end
 		case c == '/' && i+1 < len(s) && s[i+1] == '*':
 			end, err := skipBlockComment(s, i)
 			if err != nil {
@@ -145,7 +208,7 @@ func CheckReadOnly(statement string) error {
 			if err := live(c); err != nil {
 				return err
 			}
-			end, err := skipQuoted(s, i)
+			end, err := skipQuoted(s, i, c, true)
 			if err != nil {
 				return err
 			}
@@ -180,19 +243,30 @@ func CheckReadOnly(statement string) error {
 				i++
 			}
 			word := strings.ToUpper(s[start:i])
+			if strings.ContainsAny(word, "‘’“”") {
+				// ClickHouse takes them for plain quotes
+				return errors.New("write quotes as ' or \", not with the characters a word processor makes of them")
+			}
+			if (word == "Q" || word == "NQ") && i < len(s) && s[i] == '\'' && endsElsewhere(s, i) {
+				return errors.New("q'...' strings are not allowed: use single quotes and double those inside")
+			}
 			if first == "" {
 				first = word
 				if !readLeaders[first] {
 					return fmt.Errorf("only read statements are allowed, and this one starts with %s", first)
 				}
 			}
-			if writeWords[word] {
-				return fmt.Errorf("only read statements are allowed, and this one contains %s (quote it if it is a column or table name)", word)
+			// ClickHouse ends a word at a minus sign or a blank outside ASCII, where most dialects carry on
+			parts := strings.FieldsFunc(word, func(r rune) bool { return r > unicode.MaxASCII && !unicode.In(r, unicode.L, unicode.M, unicode.N) })
+			for n, part := range parts {
+				if writeWords[part] {
+					return fmt.Errorf("only read statements are allowed, and this one contains %s (quote it if it is a column or table name)", part)
+				}
+				if sideEffectRelations[part] || (refusedCall(part) && n == len(parts)-1 && isCall(s, i)) {
+					return fmt.Errorf("%s is not allowed: it acts beyond reading the source's data", strings.ToLower(part))
+				}
 			}
-			if sideEffectRelations[word] || (refusedCall(word) && isCall(s, i)) {
-				return fmt.Errorf("%s is not allowed: it acts beyond reading the source's data", strings.ToLower(word))
-			}
-			pendingReplace = word == "REPLACE"
+			pendingReplace = len(parts) > 0 && parts[len(parts)-1] == "REPLACE"
 		default:
 			if err := live(c); err != nil {
 				return err
@@ -212,12 +286,12 @@ func CheckReadOnly(statement string) error {
 // skipBlockComment returns the index after the block comment that starts
 // at i.
 func skipBlockComment(s string, i int) (int, error) {
-	if i+2 < len(s) && s[i+2] == '!' {
+	if i+2 < len(s) && (s[i+2] == '!' || strings.HasPrefix(s[i+2:], "M!")) {
 		return 0, errors.New("executable comments are not allowed")
 	}
 	end := strings.Index(s[i+2:], "*/")
 	if end < 0 {
-		return 0, errors.New("the statement has an unterminated comment")
+		return 0, fmt.Errorf("%w comment", errNoEnd)
 	}
 	body := s[i+2 : i+2+end]
 	if strings.Contains(body, "/*") {
@@ -227,14 +301,51 @@ func skipBlockComment(s string, i int) (int, error) {
 	return i + 2 + end + 2, nil
 }
 
+// lineEnd returns the index of the newline that ends the comment that starts at i, or the end of the statement. Some dialects end it at a carriage return too, and what else ends it is uncertain, so a comment with another line break in it is refused.
+func lineEnd(s string, i int) (int, error) {
+	end := strings.IndexByte(s[i:], '\n')
+	if end < 0 {
+		end = len(s) - i
+	}
+	comment := strings.TrimSuffix(s[i:i+end], "\r")
+	if strings.ContainsFunc(comment, func(c rune) bool { return c != '\t' && unicode.In(c, unicode.Cc, unicode.Zl, unicode.Zp) }) {
+		return 0, errors.New("end the line of a comment with a newline")
+	}
+	return i + end, nil
+}
+
+// skipTriple returns the index after the string between three quotes that starts at i.
+func skipTriple(s string, i int) (int, error) {
+	for j := i + 3; j < len(s); j++ {
+		if s[j] == '\\' {
+			j++
+		} else if strings.HasPrefix(s[j:], s[i:i+3]) {
+			return j + 3, nil
+		}
+	}
+	return 0, fmt.Errorf("%w quote", errNoEnd)
+}
+
+// endsElsewhere reports whether Oracle ends the q'[...]' string whose first quote is at i in another place than a plain string ends.
+func endsElsewhere(s string, i int) bool {
+	open, size := utf8.DecodeRuneInString(s[i+1:])
+	closing := string(open)
+	if pair := strings.IndexRune("[]{}()<>", open); pair >= 0 && pair%2 == 0 {
+		closing = "[]{}()<>"[pair+1 : pair+2]
+	}
+	from := min(i+1+size, len(s))
+	end := strings.Index(s[from:], closing+"'")
+	plain, err := skipQuoted(s, i, '\'', false)
+	return end >= 0 && (err != nil || from+end+len(closing)+1 != plain)
+}
+
 // skipQuoted returns the index after the string or quoted identifier that
-// starts at i. A doubled quote is the only escape it accepts.
-func skipQuoted(s string, i int) (int, error) {
-	quote := s[i]
+// starts at i and ends with quote. A doubled quote is the only escape it accepts, and strict refuses a backslash before the quote.
+func skipQuoted(s string, i int, quote byte, strict bool) (int, error) {
 	for j := i + 1; j < len(s); j++ {
 		switch s[j] {
 		case '\\':
-			if j+1 < len(s) && s[j+1] == quote {
+			if strict && j+1 < len(s) && s[j+1] == quote {
 				// An escaped quote in MySQL and BigQuery, a backslash
 				// followed by the end of the string everywhere else.
 				return 0, fmt.Errorf("a backslash before %c is not allowed: double the quote instead", quote)
@@ -247,16 +358,13 @@ func skipQuoted(s string, i int) (int, error) {
 			return j + 1, nil
 		}
 	}
-	return 0, errors.New("the statement has an unterminated quote")
+	return 0, fmt.Errorf("%w quote", errNoEnd)
 }
 
 // isDollarQuote reports whether the '$' at i opens a PostgreSQL
 // dollar-quoted string ($$ or $tag$), as opposed to a parameter like $1.
 func isDollarQuote(s string, i int) bool {
 	j := i + 1
-	if j < len(s) && s[j] >= '0' && s[j] <= '9' {
-		return false
-	}
 	for j < len(s) && isWordPart(s[j]) && s[j] != '$' {
 		j++
 	}
