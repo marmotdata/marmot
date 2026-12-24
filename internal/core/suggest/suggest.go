@@ -26,7 +26,7 @@ var ErrNotFound = errors.New("suggestion not found")
 
 // Here is what the engine has to know of Marmot itself.
 type Here struct {
-	// Databases are the host:port of Marmot's own database and of its sample's, which are never offered.
+	// Databases are the host:port of Marmot's own database, which is never offered.
 	Databases []string
 	// Contained says that Marmot runs in a container.
 	Contained bool

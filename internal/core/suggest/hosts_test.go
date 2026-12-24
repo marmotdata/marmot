@@ -300,6 +300,7 @@ func judgeHosts(t *testing.T, file string, count int) (wrong, missed []string) {
 	for i, h := range hosts {
 		e := newEnv(t)
 		db := mustAddress(t, h.Marmot.DB)
+		// The hosts were written when the quick start came with a sample database of Marmot's own.
 		e.suggest = NewService(e.db, manifest, Here{Databases: []string{db.String(), "sample:5432"}, Contained: h.Marmot.Contained})
 		docker := e.connect("containers", "docker", map[string]any{"host": h.Marmot.Endpoint})
 		for n, c := range h.Marmot.Connected {

@@ -396,7 +396,7 @@ type input struct {
 	seen      []sighting
 	pipelines []pipeline
 	ignored   map[string]bool
-	// own are the databases Marmot itself runs on, its sample's included.
+	// own are the databases Marmot itself runs on.
 	own []address
 	// contained says that Marmot runs in a container.
 	contained bool
