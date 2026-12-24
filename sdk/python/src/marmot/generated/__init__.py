@@ -232,12 +232,28 @@ __all__ = [
     "DataPageChangeRequest",
     "DataPageEdit",
     "DataPageError",
+    "DataPageLink",
+    "DataPageLinkRefusal",
+    "DataPageLinkRequest",
+    "DataPageLinksRequest",
     "DataPageList",
     "DataPageMade",
+    "DataPageMadeLink",
     "DataPageMakeRequest",
+    "DataPageOpen",
+    "DataPageOpenPages",
+    "DataPageOutside",
     "DataPagePart",
     "DataPagePartEdit",
+    "DataPagePeople",
+    "DataPageShare",
+    "DataPageShareRequest",
+    "DataPageShared",
+    "DataPageSharing",
+    "DataPageSharingLink",
+    "DataPageSomeone",
     "DataPageSummary",
+    "DataPageWas",
     "DataProduct",
     "DataProductAssetsResult",
     "DataProductFacets",
@@ -1085,14 +1101,40 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.data_page_edit import DataPageEdit as DataPageEdit
     from marmot.generated.models.data_page_error import DataPageError as DataPageError
+    from marmot.generated.models.data_page_link import DataPageLink as DataPageLink
+    from marmot.generated.models.data_page_link_refusal import (
+        DataPageLinkRefusal as DataPageLinkRefusal,
+    )
+    from marmot.generated.models.data_page_link_request import (
+        DataPageLinkRequest as DataPageLinkRequest,
+    )
+    from marmot.generated.models.data_page_links_request import (
+        DataPageLinksRequest as DataPageLinksRequest,
+    )
     from marmot.generated.models.data_page_list import DataPageList as DataPageList
     from marmot.generated.models.data_page_made import DataPageMade as DataPageMade
+    from marmot.generated.models.data_page_made_link import DataPageMadeLink as DataPageMadeLink
     from marmot.generated.models.data_page_make_request import (
         DataPageMakeRequest as DataPageMakeRequest,
     )
+    from marmot.generated.models.data_page_open import DataPageOpen as DataPageOpen
+    from marmot.generated.models.data_page_open_pages import DataPageOpenPages as DataPageOpenPages
+    from marmot.generated.models.data_page_outside import DataPageOutside as DataPageOutside
     from marmot.generated.models.data_page_part import DataPagePart as DataPagePart
     from marmot.generated.models.data_page_part_edit import DataPagePartEdit as DataPagePartEdit
+    from marmot.generated.models.data_page_people import DataPagePeople as DataPagePeople
+    from marmot.generated.models.data_page_share import DataPageShare as DataPageShare
+    from marmot.generated.models.data_page_share_request import (
+        DataPageShareRequest as DataPageShareRequest,
+    )
+    from marmot.generated.models.data_page_shared import DataPageShared as DataPageShared
+    from marmot.generated.models.data_page_sharing import DataPageSharing as DataPageSharing
+    from marmot.generated.models.data_page_sharing_link import (
+        DataPageSharingLink as DataPageSharingLink,
+    )
+    from marmot.generated.models.data_page_someone import DataPageSomeone as DataPageSomeone
     from marmot.generated.models.data_page_summary import DataPageSummary as DataPageSummary
+    from marmot.generated.models.data_page_was import DataPageWas as DataPageWas
     from marmot.generated.models.data_product import DataProduct as DataProduct
     from marmot.generated.models.data_product_assets_result import (
         DataProductAssetsResult as DataProductAssetsResult,
@@ -2137,12 +2179,28 @@ else:
         "DataPageChangeRequest": ".models.data_page_change_request",
         "DataPageEdit": ".models.data_page_edit",
         "DataPageError": ".models.data_page_error",
+        "DataPageLink": ".models.data_page_link",
+        "DataPageLinkRefusal": ".models.data_page_link_refusal",
+        "DataPageLinkRequest": ".models.data_page_link_request",
+        "DataPageLinksRequest": ".models.data_page_links_request",
         "DataPageList": ".models.data_page_list",
         "DataPageMade": ".models.data_page_made",
+        "DataPageMadeLink": ".models.data_page_made_link",
         "DataPageMakeRequest": ".models.data_page_make_request",
+        "DataPageOpen": ".models.data_page_open",
+        "DataPageOpenPages": ".models.data_page_open_pages",
+        "DataPageOutside": ".models.data_page_outside",
         "DataPagePart": ".models.data_page_part",
         "DataPagePartEdit": ".models.data_page_part_edit",
+        "DataPagePeople": ".models.data_page_people",
+        "DataPageShare": ".models.data_page_share",
+        "DataPageShareRequest": ".models.data_page_share_request",
+        "DataPageShared": ".models.data_page_shared",
+        "DataPageSharing": ".models.data_page_sharing",
+        "DataPageSharingLink": ".models.data_page_sharing_link",
+        "DataPageSomeone": ".models.data_page_someone",
         "DataPageSummary": ".models.data_page_summary",
+        "DataPageWas": ".models.data_page_was",
         "DataProduct": ".models.data_product",
         "DataProductAssetsResult": ".models.data_product_assets_result",
         "DataProductFacets": ".models.data_product_facets",

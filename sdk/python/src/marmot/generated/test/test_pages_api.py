@@ -23,6 +23,18 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.api.api_client.close()
 
+    async def test_allow_page_links(self) -> None:
+        """Test case for allow_page_links
+
+        Allow links for people outside Marmot
+        """
+
+    def test_allow_page_links_sync(self) -> None:
+        """Test case for allow_page_links (synchronous)
+
+        Allow links for people outside Marmot
+        """
+
     async def test_delete_page(self) -> None:
         """Test case for delete_page
 
@@ -47,28 +59,76 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
         Edit one of your pages
         """
 
+    async def test_end_page_link(self) -> None:
+        """Test case for end_page_link
+
+        End the link for people outside Marmot
+        """
+
+    def test_end_page_link_sync(self) -> None:
+        """Test case for end_page_link (synchronous)
+
+        End the link for people outside Marmot
+        """
+
+    async def test_find_page_people(self) -> None:
+        """Test case for find_page_people
+
+        Find someone to share a page with
+        """
+
+    def test_find_page_people_sync(self) -> None:
+        """Test case for find_page_people (synchronous)
+
+        Find someone to share a page with
+        """
+
     async def test_get_page(self) -> None:
         """Test case for get_page
 
-        Get one of your pages
+        Get a page
         """
 
     def test_get_page_sync(self) -> None:
         """Test case for get_page (synchronous)
 
-        Get one of your pages
+        Get a page
+        """
+
+    async def test_get_page_sharing(self) -> None:
+        """Test case for get_page_sharing
+
+        See who may open one of your pages
+        """
+
+    def test_get_page_sharing_sync(self) -> None:
+        """Test case for get_page_sharing (synchronous)
+
+        See who may open one of your pages
+        """
+
+    async def test_list_open_pages(self) -> None:
+        """Test case for list_open_pages
+
+        List the pages that are shared
+        """
+
+    def test_list_open_pages_sync(self) -> None:
+        """Test case for list_open_pages (synchronous)
+
+        List the pages that are shared
         """
 
     async def test_list_pages(self) -> None:
         """Test case for list_pages
 
-        List your pages
+        List pages
         """
 
     def test_list_pages_sync(self) -> None:
         """Test case for list_pages (synchronous)
 
-        List your pages
+        List pages
         """
 
     async def test_make_page(self) -> None:
@@ -83,6 +143,30 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
         Make a page from an answer
         """
 
+    async def test_make_page_link(self) -> None:
+        """Test case for make_page_link
+
+        Make a link for people outside Marmot
+        """
+
+    def test_make_page_link_sync(self) -> None:
+        """Test case for make_page_link (synchronous)
+
+        Make a link for people outside Marmot
+        """
+
+    async def test_open_page_link(self) -> None:
+        """Test case for open_page_link
+
+        Open a page by its link
+        """
+
+    def test_open_page_link_sync(self) -> None:
+        """Test case for open_page_link (synchronous)
+
+        Open a page by its link
+        """
+
     async def test_refresh_page(self) -> None:
         """Test case for refresh_page
 
@@ -95,6 +179,30 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
         Refresh one of your pages
         """
 
+    async def test_share_page(self) -> None:
+        """Test case for share_page
+
+        Share one of your pages
+        """
+
+    def test_share_page_sync(self) -> None:
+        """Test case for share_page (synchronous)
+
+        Share one of your pages
+        """
+
+    async def test_stop_page_sharing(self) -> None:
+        """Test case for stop_page_sharing
+
+        Stop the sharing of a page
+        """
+
+    def test_stop_page_sharing_sync(self) -> None:
+        """Test case for stop_page_sharing (synchronous)
+
+        Stop the sharing of a page
+        """
+
     async def test_undo_page(self) -> None:
         """Test case for undo_page
 
@@ -105,6 +213,18 @@ class TestPagesApi(unittest.IsolatedAsyncioTestCase):
         """Test case for undo_page (synchronous)
 
         Undo the last change to one of your pages
+        """
+
+    async def test_unshare_page(self) -> None:
+        """Test case for unshare_page
+
+        Stop sharing one of your pages
+        """
+
+    def test_unshare_page_sync(self) -> None:
+        """Test case for unshare_page (synchronous)
+
+        Stop sharing one of your pages
         """
 
 

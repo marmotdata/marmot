@@ -58,6 +58,12 @@ func (o *EditPageReader) ReadResponse(response runtime.ClientResponse, consumer 
 			return nil, err
 		}
 		return nil, result
+	case 503:
+		result := NewEditPageServiceUnavailable()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[PUT /api/v1/pages/{id}] editPage", response, response.Code())
 	}
@@ -460,6 +466,74 @@ func (o *EditPageConflict) GetPayload() *models.DataPageError {
 }
 
 func (o *EditPageConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.DataPageError)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewEditPageServiceUnavailable creates a EditPageServiceUnavailable with default headers values
+func NewEditPageServiceUnavailable() *EditPageServiceUnavailable {
+	return &EditPageServiceUnavailable{}
+}
+
+// EditPageServiceUnavailable describes a response with status code 503, with default header values.
+//
+// Service Unavailable
+type EditPageServiceUnavailable struct {
+	Payload *models.DataPageError
+}
+
+// IsSuccess returns true when this edit page service unavailable response has a 2xx status code
+func (o *EditPageServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this edit page service unavailable response has a 3xx status code
+func (o *EditPageServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this edit page service unavailable response has a 4xx status code
+func (o *EditPageServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this edit page service unavailable response has a 5xx status code
+func (o *EditPageServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this edit page service unavailable response a status code equal to that given
+func (o *EditPageServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the edit page service unavailable response
+func (o *EditPageServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *EditPageServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/pages/{id}][%d] editPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *EditPageServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/pages/{id}][%d] editPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *EditPageServiceUnavailable) GetPayload() *models.DataPageError {
+	return o.Payload
+}
+
+func (o *EditPageServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.DataPageError)
 

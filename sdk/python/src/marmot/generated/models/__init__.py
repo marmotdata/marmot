@@ -185,12 +185,28 @@ __all__ = [
     "DataPageChangeRequest",
     "DataPageEdit",
     "DataPageError",
+    "DataPageLink",
+    "DataPageLinkRefusal",
+    "DataPageLinkRequest",
+    "DataPageLinksRequest",
     "DataPageList",
     "DataPageMade",
+    "DataPageMadeLink",
     "DataPageMakeRequest",
+    "DataPageOpen",
+    "DataPageOpenPages",
+    "DataPageOutside",
     "DataPagePart",
     "DataPagePartEdit",
+    "DataPagePeople",
+    "DataPageShare",
+    "DataPageShareRequest",
+    "DataPageShared",
+    "DataPageSharing",
+    "DataPageSharingLink",
+    "DataPageSomeone",
     "DataPageSummary",
+    "DataPageWas",
     "DataProduct",
     "DataProductAssetsResult",
     "DataProductFacets",
@@ -819,12 +835,28 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.data_page_change_request import DataPageChangeRequest
     from marmot.generated.models.data_page_edit import DataPageEdit
     from marmot.generated.models.data_page_error import DataPageError
+    from marmot.generated.models.data_page_link import DataPageLink
+    from marmot.generated.models.data_page_link_refusal import DataPageLinkRefusal
+    from marmot.generated.models.data_page_link_request import DataPageLinkRequest
+    from marmot.generated.models.data_page_links_request import DataPageLinksRequest
     from marmot.generated.models.data_page_list import DataPageList
     from marmot.generated.models.data_page_made import DataPageMade
+    from marmot.generated.models.data_page_made_link import DataPageMadeLink
     from marmot.generated.models.data_page_make_request import DataPageMakeRequest
+    from marmot.generated.models.data_page_open import DataPageOpen
+    from marmot.generated.models.data_page_open_pages import DataPageOpenPages
+    from marmot.generated.models.data_page_outside import DataPageOutside
     from marmot.generated.models.data_page_part import DataPagePart
     from marmot.generated.models.data_page_part_edit import DataPagePartEdit
+    from marmot.generated.models.data_page_people import DataPagePeople
+    from marmot.generated.models.data_page_share import DataPageShare
+    from marmot.generated.models.data_page_share_request import DataPageShareRequest
+    from marmot.generated.models.data_page_shared import DataPageShared
+    from marmot.generated.models.data_page_sharing import DataPageSharing
+    from marmot.generated.models.data_page_sharing_link import DataPageSharingLink
+    from marmot.generated.models.data_page_someone import DataPageSomeone
     from marmot.generated.models.data_page_summary import DataPageSummary
+    from marmot.generated.models.data_page_was import DataPageWas
     from marmot.generated.models.data_product import DataProduct
     from marmot.generated.models.data_product_assets_result import DataProductAssetsResult
     from marmot.generated.models.data_product_facets import DataProductFacets
@@ -1446,12 +1478,28 @@ else:
         "DataPageChangeRequest": ".data_page_change_request",
         "DataPageEdit": ".data_page_edit",
         "DataPageError": ".data_page_error",
+        "DataPageLink": ".data_page_link",
+        "DataPageLinkRefusal": ".data_page_link_refusal",
+        "DataPageLinkRequest": ".data_page_link_request",
+        "DataPageLinksRequest": ".data_page_links_request",
         "DataPageList": ".data_page_list",
         "DataPageMade": ".data_page_made",
+        "DataPageMadeLink": ".data_page_made_link",
         "DataPageMakeRequest": ".data_page_make_request",
+        "DataPageOpen": ".data_page_open",
+        "DataPageOpenPages": ".data_page_open_pages",
+        "DataPageOutside": ".data_page_outside",
         "DataPagePart": ".data_page_part",
         "DataPagePartEdit": ".data_page_part_edit",
+        "DataPagePeople": ".data_page_people",
+        "DataPageShare": ".data_page_share",
+        "DataPageShareRequest": ".data_page_share_request",
+        "DataPageShared": ".data_page_shared",
+        "DataPageSharing": ".data_page_sharing",
+        "DataPageSharingLink": ".data_page_sharing_link",
+        "DataPageSomeone": ".data_page_someone",
         "DataPageSummary": ".data_page_summary",
+        "DataPageWas": ".data_page_was",
         "DataProduct": ".data_product",
         "DataProductAssetsResult": ".data_product_assets_result",
         "DataProductFacets": ".data_product_facets",

@@ -5,8 +5,10 @@ package models
 import (
 	"context"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // DataPageError data page error
@@ -14,23 +16,59 @@ import (
 // swagger:model DataPageError
 type DataPageError struct {
 
-	// Code is own_sign_in_required, no_key, not_found, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code,omitempty"`
 
 	// error
 	Error string `json:"error,omitempty"`
+
+	// Refused is what stands against a link, with no_link.
+	Refused struct {
+		DataPageLinkRefusal
+	} `json:"refused,omitempty"`
 
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
 }
 
 // Validate validates this data page error
-func (m *DataPageError) Validate(_ strfmt.Registry) error {
+func (m *DataPageError) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateRefused(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this data page error based on context it is used
-func (m *DataPageError) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *DataPageError) validateRefused(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Refused) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+// ContextValidate validate this data page error based on the context it is used
+func (m *DataPageError) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateRefused(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *DataPageError) contextValidateRefused(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

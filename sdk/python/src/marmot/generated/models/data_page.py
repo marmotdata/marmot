@@ -32,7 +32,19 @@ class DataPage(BaseModel):
         default=None, description="CanUndo is whether its last change can be taken back."
     )
     id: StrictStr | None = None
+    mine: StrictBool | None = Field(
+        default=None,
+        description="Mine is whether it is their own. Only its owner changes, refreshes or deletes a page.",
+    )
+    owner: StrictStr | None = Field(
+        default=None,
+        description="Owner is the name of whoever shares it, when it is not their own.",
+    )
     parts: list[DataPagePart] | None = None
+    shared: StrictBool | None = Field(
+        default=None,
+        description="Shared is whether anyone else may open it, said only to its owner.",
+    )
     taken_at: StrictStr | None = Field(
         default=None, description="TakenAt is when its figures were read."
     )
@@ -41,7 +53,17 @@ class DataPage(BaseModel):
         default=None,
         description="Version is sent back with a change, which is refused when the page has changed since.",
     )
-    __properties: ClassVar[list[str]] = ["can_undo", "id", "parts", "taken_at", "title", "version"]
+    __properties: ClassVar[list[str]] = [
+        "can_undo",
+        "id",
+        "mine",
+        "owner",
+        "parts",
+        "shared",
+        "taken_at",
+        "title",
+        "version",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -101,9 +123,12 @@ class DataPage(BaseModel):
             {
                 "can_undo": obj.get("can_undo"),
                 "id": obj.get("id"),
+                "mine": obj.get("mine"),
+                "owner": obj.get("owner"),
                 "parts": [DataPagePart.from_dict(_item) for _item in obj["parts"]]
                 if obj.get("parts") is not None
                 else None,
+                "shared": obj.get("shared"),
                 "taken_at": obj.get("taken_at"),
                 "title": obj.get("title"),
                 "version": obj.get("version"),

@@ -70,6 +70,12 @@ func (o *RefreshPageReader) ReadResponse(response runtime.ClientResponse, consum
 			return nil, err
 		}
 		return nil, result
+	case 503:
+		result := NewRefreshPageServiceUnavailable()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[POST /api/v1/pages/{id}/refresh] refreshPage", response, response.Code())
 	}
@@ -608,6 +614,74 @@ func (o *RefreshPageBadGateway) GetPayload() *models.DataPageError {
 }
 
 func (o *RefreshPageBadGateway) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.DataPageError)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewRefreshPageServiceUnavailable creates a RefreshPageServiceUnavailable with default headers values
+func NewRefreshPageServiceUnavailable() *RefreshPageServiceUnavailable {
+	return &RefreshPageServiceUnavailable{}
+}
+
+// RefreshPageServiceUnavailable describes a response with status code 503, with default header values.
+//
+// Service Unavailable
+type RefreshPageServiceUnavailable struct {
+	Payload *models.DataPageError
+}
+
+// IsSuccess returns true when this refresh page service unavailable response has a 2xx status code
+func (o *RefreshPageServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this refresh page service unavailable response has a 3xx status code
+func (o *RefreshPageServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this refresh page service unavailable response has a 4xx status code
+func (o *RefreshPageServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this refresh page service unavailable response has a 5xx status code
+func (o *RefreshPageServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this refresh page service unavailable response a status code equal to that given
+func (o *RefreshPageServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the refresh page service unavailable response
+func (o *RefreshPageServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *RefreshPageServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/pages/{id}/refresh][%d] refreshPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *RefreshPageServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/pages/{id}/refresh][%d] refreshPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *RefreshPageServiceUnavailable) GetPayload() *models.DataPageError {
+	return o.Payload
+}
+
+func (o *RefreshPageServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.DataPageError)
 

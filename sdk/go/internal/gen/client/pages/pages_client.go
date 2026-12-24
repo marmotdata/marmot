@@ -56,6 +56,12 @@ type ClientOption func(*runtime.ClientOperation)
 // ClientService is the interface for Client methods.
 type ClientService interface {
 
+	// AllowPageLinks allow links for people outside marmot.
+	AllowPageLinks(params *AllowPageLinksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AllowPageLinksOK, error)
+
+	// AllowPageLinksContext allow links for people outside marmot.
+	AllowPageLinksContext(ctx context.Context, params *AllowPageLinksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AllowPageLinksOK, error)
+
 	// DeletePage delete one of your pages.
 	DeletePage(params *DeletePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeletePageNoContent, error)
 
@@ -68,16 +74,40 @@ type ClientService interface {
 	// EditPageContext edit one of your pages.
 	EditPageContext(ctx context.Context, params *EditPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*EditPageOK, error)
 
-	// GetPage get one of your pages.
+	// EndPageLink end the link for people outside marmot.
+	EndPageLink(params *EndPageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*EndPageLinkOK, *EndPageLinkNoContent, error)
+
+	// EndPageLinkContext end the link for people outside marmot.
+	EndPageLinkContext(ctx context.Context, params *EndPageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*EndPageLinkOK, *EndPageLinkNoContent, error)
+
+	// FindPagePeople find someone to share a page with.
+	FindPagePeople(params *FindPagePeopleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FindPagePeopleOK, error)
+
+	// FindPagePeopleContext find someone to share a page with.
+	FindPagePeopleContext(ctx context.Context, params *FindPagePeopleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FindPagePeopleOK, error)
+
+	// GetPage get a page.
 	GetPage(params *GetPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageOK, error)
 
-	// GetPageContext get one of your pages.
+	// GetPageContext get a page.
 	GetPageContext(ctx context.Context, params *GetPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageOK, error)
 
-	// ListPages list your pages.
+	// GetPageSharing see who may open one of your pages.
+	GetPageSharing(params *GetPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageSharingOK, error)
+
+	// GetPageSharingContext see who may open one of your pages.
+	GetPageSharingContext(ctx context.Context, params *GetPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageSharingOK, error)
+
+	// ListOpenPages list the pages that are shared.
+	ListOpenPages(params *ListOpenPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOpenPagesOK, error)
+
+	// ListOpenPagesContext list the pages that are shared.
+	ListOpenPagesContext(ctx context.Context, params *ListOpenPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOpenPagesOK, error)
+
+	// ListPages list pages.
 	ListPages(params *ListPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPagesOK, error)
 
-	// ListPagesContext list your pages.
+	// ListPagesContext list pages.
 	ListPagesContext(ctx context.Context, params *ListPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPagesOK, error)
 
 	// MakePage make a page from an answer.
@@ -86,11 +116,35 @@ type ClientService interface {
 	// MakePageContext make a page from an answer.
 	MakePageContext(ctx context.Context, params *MakePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*MakePageOK, error)
 
+	// MakePageLink make a link for people outside marmot.
+	MakePageLink(params *MakePageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*MakePageLinkOK, error)
+
+	// MakePageLinkContext make a link for people outside marmot.
+	MakePageLinkContext(ctx context.Context, params *MakePageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*MakePageLinkOK, error)
+
+	// OpenPageLink open a page by its link.
+	OpenPageLink(params *OpenPageLinkParams, opts ...ClientOption) (*OpenPageLinkOK, error)
+
+	// OpenPageLinkContext open a page by its link.
+	OpenPageLinkContext(ctx context.Context, params *OpenPageLinkParams, opts ...ClientOption) (*OpenPageLinkOK, error)
+
 	// RefreshPage refresh one of your pages.
 	RefreshPage(params *RefreshPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RefreshPageOK, error)
 
 	// RefreshPageContext refresh one of your pages.
 	RefreshPageContext(ctx context.Context, params *RefreshPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RefreshPageOK, error)
+
+	// SharePage share one of your pages.
+	SharePage(params *SharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SharePageOK, error)
+
+	// SharePageContext share one of your pages.
+	SharePageContext(ctx context.Context, params *SharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SharePageOK, error)
+
+	// StopPageSharing stop the sharing of a page.
+	StopPageSharing(params *StopPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StopPageSharingOK, error)
+
+	// StopPageSharingContext stop the sharing of a page.
+	StopPageSharingContext(ctx context.Context, params *StopPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StopPageSharingOK, error)
 
 	// UndoPage undo the last change to one of your pages.
 	UndoPage(params *UndoPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UndoPageOK, error)
@@ -98,7 +152,80 @@ type ClientService interface {
 	// UndoPageContext undo the last change to one of your pages.
 	UndoPageContext(ctx context.Context, params *UndoPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UndoPageOK, error)
 
+	// UnsharePage stop sharing one of your pages.
+	UnsharePage(params *UnsharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UnsharePageOK, *UnsharePageNoContent, error)
+
+	// UnsharePageContext stop sharing one of your pages.
+	UnsharePageContext(ctx context.Context, params *UnsharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UnsharePageOK, *UnsharePageNoContent, error)
+
 	SetTransport(transport runtime.ContextualTransport)
+}
+
+// AllowPageLinks allows links for people outside marmot.
+//
+// Switched off, every link there is ends for good..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.AllowPageLinksContext] instead.
+func (a *Client) AllowPageLinks(params *AllowPageLinksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AllowPageLinksOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.AllowPageLinksContext(ctx, params, authInfo, opts...)
+}
+
+// AllowPageLinksContext allows links for people outside marmot.
+//
+// Switched off, every link there is ends for good..
+//
+// Do not use the deprecated [AllowPageLinksParams.Context] with this method: it would be ignored.
+func (a *Client) AllowPageLinksContext(ctx context.Context, params *AllowPageLinksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AllowPageLinksOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewAllowPageLinksParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "allowPageLinks",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/page-sharing",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &AllowPageLinksReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*AllowPageLinksOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for allowPageLinks: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
 }
 
 // DeletePage deletes one of your pages.
@@ -235,9 +362,139 @@ func (a *Client) EditPageContext(ctx context.Context, params *EditPageParams, au
 	panic(msg)
 }
 
-// GetPage gets one of your pages.
+// EndPageLink ends the link for people outside marmot.
 //
-// A page with the stored results it shows. No query runs..
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.EndPageLinkContext] instead.
+func (a *Client) EndPageLink(params *EndPageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*EndPageLinkOK, *EndPageLinkNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.EndPageLinkContext(ctx, params, authInfo, opts...)
+}
+
+// EndPageLinkContext ends the link for people outside marmot.
+//
+// Do not use the deprecated [EndPageLinkParams.Context] with this method: it would be ignored.
+func (a *Client) EndPageLinkContext(ctx context.Context, params *EndPageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*EndPageLinkOK, *EndPageLinkNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewEndPageLinkParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "endPageLink",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/pages/{id}/link",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &EndPageLinkReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// several success responses have to be checked
+	switch value := result.(type) {
+	case *EndPageLinkOK:
+		return value, nil, nil
+	case *EndPageLinkNoContent:
+		return nil, value, nil
+	}
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for pages: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// FindPagePeople finds someone to share a page with.
+//
+// Up to 8 people and teams whose name holds the text, for the owner of the page. No email addresses. A username is given only where two people have the same name..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.FindPagePeopleContext] instead.
+func (a *Client) FindPagePeople(params *FindPagePeopleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FindPagePeopleOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.FindPagePeopleContext(ctx, params, authInfo, opts...)
+}
+
+// FindPagePeopleContext finds someone to share a page with.
+//
+// Up to 8 people and teams whose name holds the text, for the owner of the page. No email addresses. A username is given only where two people have the same name..
+//
+// Do not use the deprecated [FindPagePeopleParams.Context] with this method: it would be ignored.
+func (a *Client) FindPagePeopleContext(ctx context.Context, params *FindPagePeopleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FindPagePeopleOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewFindPagePeopleParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "findPagePeople",
+		Method:             "GET",
+		PathPattern:        "/api/v1/pages/{id}/people",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &FindPagePeopleReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*FindPagePeopleOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for findPagePeople: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetPage gets a page.
+//
+// A page with the stored results it shows: your own, or one shared with you. Statements are left out for someone who may not query the data themselves. No query runs..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -254,9 +511,9 @@ func (a *Client) GetPage(params *GetPageParams, authInfo runtime.ClientAuthInfoW
 	return a.GetPageContext(ctx, params, authInfo, opts...)
 }
 
-// GetPageContext gets one of your pages.
+// GetPageContext gets a page.
 //
-// A page with the stored results it shows. No query runs..
+// A page with the stored results it shows: your own, or one shared with you. Statements are left out for someone who may not query the data themselves. No query runs..
 //
 // Do not use the deprecated [GetPageParams.Context] with this method: it would be ignored.
 func (a *Client) GetPageContext(ctx context.Context, params *GetPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageOK, error) {
@@ -302,9 +559,143 @@ func (a *Client) GetPageContext(ctx context.Context, params *GetPageParams, auth
 	panic(msg)
 }
 
-// ListPages lists your pages.
+// GetPageSharing sees who may open one of your pages.
 //
-// The pages the signed-in person made. One that nobody opened for 90 days is archived, and deleted 30 days later unless it is opened..
+// The people and teams a page is shared with, and what Marmot found of its data that may be sensitive..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetPageSharingContext] instead.
+func (a *Client) GetPageSharing(params *GetPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageSharingOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetPageSharingContext(ctx, params, authInfo, opts...)
+}
+
+// GetPageSharingContext sees who may open one of your pages.
+//
+// The people and teams a page is shared with, and what Marmot found of its data that may be sensitive..
+//
+// Do not use the deprecated [GetPageSharingParams.Context] with this method: it would be ignored.
+func (a *Client) GetPageSharingContext(ctx context.Context, params *GetPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPageSharingOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetPageSharingParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getPageSharing",
+		Method:             "GET",
+		PathPattern:        "/api/v1/pages/{id}/sharing",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetPageSharingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetPageSharingOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getPageSharing: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListOpenPages lists the pages that are shared.
+//
+// Every page of the instance that someone besides its owner may open, and whether pages may have links for people outside Marmot. Pages nobody shared are not listed..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListOpenPagesContext] instead.
+func (a *Client) ListOpenPages(params *ListOpenPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOpenPagesOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListOpenPagesContext(ctx, params, authInfo, opts...)
+}
+
+// ListOpenPagesContext lists the pages that are shared.
+//
+// Every page of the instance that someone besides its owner may open, and whether pages may have links for people outside Marmot. Pages nobody shared are not listed..
+//
+// Do not use the deprecated [ListOpenPagesParams.Context] with this method: it would be ignored.
+func (a *Client) ListOpenPagesContext(ctx context.Context, params *ListOpenPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOpenPagesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListOpenPagesParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listOpenPages",
+		Method:             "GET",
+		PathPattern:        "/api/v1/page-sharing",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListOpenPagesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListOpenPagesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listOpenPages: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListPages lists pages.
+//
+// The pages the signed-in person made, and those shared with them. One that nobody opened for 90 days is archived, and deleted 30 days later unless it is opened..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -321,9 +712,9 @@ func (a *Client) ListPages(params *ListPagesParams, authInfo runtime.ClientAuthI
 	return a.ListPagesContext(ctx, params, authInfo, opts...)
 }
 
-// ListPagesContext lists your pages.
+// ListPagesContext lists pages.
 //
-// The pages the signed-in person made. One that nobody opened for 90 days is archived, and deleted 30 days later unless it is opened..
+// The pages the signed-in person made, and those shared with them. One that nobody opened for 90 days is archived, and deleted 30 days later unless it is opened..
 //
 // Do not use the deprecated [ListPagesParams.Context] with this method: it would be ignored.
 func (a *Client) ListPagesContext(ctx context.Context, params *ListPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPagesOK, error) {
@@ -436,6 +827,139 @@ func (a *Client) MakePageContext(ctx context.Context, params *MakePageParams, au
 	panic(msg)
 }
 
+// MakePageLink makes a link for people outside marmot.
+//
+// A link that opens one of your pages without signing in, for 7 or 30 days. It takes the place of the one the page has. An administrator has to allow such links, and a page that may show sensitive data gets none..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.MakePageLinkContext] instead.
+func (a *Client) MakePageLink(params *MakePageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*MakePageLinkOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.MakePageLinkContext(ctx, params, authInfo, opts...)
+}
+
+// MakePageLinkContext makes a link for people outside marmot.
+//
+// A link that opens one of your pages without signing in, for 7 or 30 days. It takes the place of the one the page has. An administrator has to allow such links, and a page that may show sensitive data gets none..
+//
+// Do not use the deprecated [MakePageLinkParams.Context] with this method: it would be ignored.
+func (a *Client) MakePageLinkContext(ctx context.Context, params *MakePageLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*MakePageLinkOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewMakePageLinkParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "makePageLink",
+		Method:             "POST",
+		PathPattern:        "/api/v1/pages/{id}/link",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &MakePageLinkReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*MakePageLinkOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for makePageLink: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// OpenPageLink opens a page by its link.
+//
+// The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.OpenPageLinkContext] instead.
+func (a *Client) OpenPageLink(params *OpenPageLinkParams, opts ...ClientOption) (*OpenPageLinkOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.OpenPageLinkContext(ctx, params, opts...)
+}
+
+// OpenPageLinkContext opens a page by its link.
+//
+// The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs..
+//
+// Do not use the deprecated [OpenPageLinkParams.Context] with this method: it would be ignored.
+func (a *Client) OpenPageLinkContext(ctx context.Context, params *OpenPageLinkParams, opts ...ClientOption) (*OpenPageLinkOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewOpenPageLinkParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "openPageLink",
+		Method:             "GET",
+		PathPattern:        "/api/v1/page-link",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &OpenPageLinkReader{formats: a.formats},
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*OpenPageLinkOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for openPageLink: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // RefreshPage refreshes one of your pages.
 //
 // Runs the page's queries once more, as the signed-in person. When one does not run, the page stays as it was. Words that give a figure the new results no longer hold are not shown until they are edited..
@@ -503,6 +1027,140 @@ func (a *Client) RefreshPageContext(ctx context.Context, params *RefreshPagePara
 	panic(msg)
 }
 
+// SharePage shares one of your pages.
+//
+// Lets a person or a team open a page, always as it stands. They can change nothing. Someone who may not query the data on it sees the page only when whoever shares it has pages:share..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.SharePageContext] instead.
+func (a *Client) SharePage(params *SharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SharePageOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.SharePageContext(ctx, params, authInfo, opts...)
+}
+
+// SharePageContext shares one of your pages.
+//
+// Lets a person or a team open a page, always as it stands. They can change nothing. Someone who may not query the data on it sees the page only when whoever shares it has pages:share..
+//
+// Do not use the deprecated [SharePageParams.Context] with this method: it would be ignored.
+func (a *Client) SharePageContext(ctx context.Context, params *SharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SharePageOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSharePageParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "sharePage",
+		Method:             "POST",
+		PathPattern:        "/api/v1/pages/{id}/sharing",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &SharePageReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SharePageOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for sharePage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// StopPageSharing stops the sharing of a page.
+//
+// Takes everyone off anyone's page and ends its link. The page stays with its owner, who can share it again..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.StopPageSharingContext] instead.
+func (a *Client) StopPageSharing(params *StopPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StopPageSharingOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.StopPageSharingContext(ctx, params, authInfo, opts...)
+}
+
+// StopPageSharingContext stops the sharing of a page.
+//
+// Takes everyone off anyone's page and ends its link. The page stays with its owner, who can share it again..
+//
+// Do not use the deprecated [StopPageSharingParams.Context] with this method: it would be ignored.
+func (a *Client) StopPageSharingContext(ctx context.Context, params *StopPageSharingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StopPageSharingOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewStopPageSharingParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "stopPageSharing",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/page-sharing/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &StopPageSharingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*StopPageSharingOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for stopPageSharing: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // UndoPage undos the last change to one of your pages.
 //
 // Takes back the last edit or refresh, with the figures the page had before it. It can be called again to go further back, while can_undo is true. No query runs..
@@ -567,6 +1225,73 @@ func (a *Client) UndoPageContext(ctx context.Context, params *UndoPageParams, au
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for undoPage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// UnsharePage stops sharing one of your pages.
+//
+// Takes a person or a team off a page. It no longer opens for them..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.UnsharePageContext] instead.
+func (a *Client) UnsharePage(params *UnsharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UnsharePageOK, *UnsharePageNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.UnsharePageContext(ctx, params, authInfo, opts...)
+}
+
+// UnsharePageContext stops sharing one of your pages.
+//
+// Takes a person or a team off a page. It no longer opens for them..
+//
+// Do not use the deprecated [UnsharePageParams.Context] with this method: it would be ignored.
+func (a *Client) UnsharePageContext(ctx context.Context, params *UnsharePageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UnsharePageOK, *UnsharePageNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewUnsharePageParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "unsharePage",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/pages/{id}/sharing/{kind}/{with}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &UnsharePageReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// several success responses have to be checked
+	switch value := result.(type) {
+	case *UnsharePageOK:
+		return value, nil, nil
+	case *UnsharePageNoContent:
+		return nil, value, nil
+	}
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for pages: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

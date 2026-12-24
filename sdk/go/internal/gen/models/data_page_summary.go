@@ -29,6 +29,9 @@ type DataPageSummary struct {
 	// MadeFrom is the chat message that asked the question it answers.
 	MadeFrom int64 `json:"made_from,omitempty"`
 
+	// Shared is whether anyone else may open it.
+	Shared bool `json:"shared,omitempty"`
+
 	// TakenAt is when the figures on it were read.
 	TakenAt string `json:"taken_at,omitempty"`
 

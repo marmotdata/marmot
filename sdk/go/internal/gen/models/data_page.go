@@ -25,8 +25,17 @@ type DataPage struct {
 	// ID
 	ID string `json:"id,omitempty"`
 
+	// Mine is whether it is their own. Only its owner changes, refreshes or deletes a page.
+	Mine bool `json:"mine,omitempty"`
+
+	// Owner is the name of whoever shares it, when it is not their own.
+	Owner string `json:"owner,omitempty"`
+
 	// parts
 	Parts []*DataPagePart `json:"parts"`
+
+	// Shared is whether anyone else may open it, said only to its owner.
+	Shared bool `json:"shared,omitempty"`
 
 	// TakenAt is when its figures were read.
 	TakenAt string `json:"taken_at,omitempty"`

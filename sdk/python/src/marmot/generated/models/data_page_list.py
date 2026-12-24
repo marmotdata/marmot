@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.data_page_shared import DataPageShared
 from marmot.generated.models.data_page_summary import DataPageSummary
 
 
@@ -35,7 +36,11 @@ class DataPageList(BaseModel):
     pages: list[DataPageSummary] | None = Field(
         default=None, description="Pages are those opened last first, and archived ones at the end."
     )
-    __properties: ClassVar[list[str]] = ["available", "pages"]
+    shared: list[DataPageShared] | None = Field(
+        default=None,
+        description="Shared are the pages of others that they may open, those opened last first.",
+    )
+    __properties: ClassVar[list[str]] = ["available", "pages", "shared"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -80,6 +85,12 @@ class DataPageList(BaseModel):
             for _item_pages in self.pages:
                 _items.append(_item_pages.to_dict() if _item_pages is not None else None)
             _dict["pages"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in shared (list)
+        _items = []
+        if self.shared:
+            for _item_shared in self.shared:
+                _items.append(_item_shared.to_dict() if _item_shared is not None else None)
+            _dict["shared"] = _items
         return _dict
 
     @classmethod
@@ -96,6 +107,9 @@ class DataPageList(BaseModel):
                 "available": obj.get("available"),
                 "pages": [DataPageSummary.from_dict(_item) for _item in obj["pages"]]
                 if obj.get("pages") is not None
+                else None,
+                "shared": [DataPageShared.from_dict(_item) for _item in obj["shared"]]
+                if obj.get("shared") is not None
                 else None,
             }
         )

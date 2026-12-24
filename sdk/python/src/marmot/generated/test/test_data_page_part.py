@@ -58,6 +58,12 @@ class TestDataPagePart(unittest.TestCase):
                     ''
                     ],
                 text = '',
+                units = [
+                    ''
+                    ],
+                was = marmot.generated.models.data_page_was.DataPageWas(
+                    read_at = '',
+                    value = '', ),
                 written_for = ''
             )
         else:

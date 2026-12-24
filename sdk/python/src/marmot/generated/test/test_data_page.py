@@ -35,6 +35,8 @@ class TestDataPage(unittest.TestCase):
             return DataPage(
                 can_undo = True,
                 id = '',
+                mine = True,
+                owner = '',
                 parts = [
                     marmot.generated.models.data_page_part.DataPagePart(
                         hidden = True,
@@ -44,8 +46,13 @@ class TestDataPage(unittest.TestCase):
                             ''
                             ],
                         text = '',
+                        units = [
+                            ''
+                            ],
+                        was = null,
                         written_for = '', )
                     ],
+                shared = True,
                 taken_at = '',
                 title = '',
                 version = 56

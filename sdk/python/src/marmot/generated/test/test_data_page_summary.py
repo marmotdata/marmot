@@ -38,6 +38,7 @@ class TestDataPageSummary(unittest.TestCase):
                 id = '',
                 last_viewed_at = '',
                 made_from = 56,
+                shared = True,
                 taken_at = '',
                 title = ''
             )

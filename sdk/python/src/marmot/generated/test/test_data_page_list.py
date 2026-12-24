@@ -41,6 +41,14 @@ class TestDataPageList(unittest.TestCase):
                         id = '',
                         last_viewed_at = '',
                         made_from = 56,
+                        shared = True,
+                        taken_at = '',
+                        title = '', )
+                    ],
+                shared = [
+                    marmot.generated.models.data_page_shared.DataPageShared(
+                        id = '',
+                        owner = '',
                         taken_at = '',
                         title = '', )
                     ]

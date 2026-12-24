@@ -58,6 +58,12 @@ func (o *UndoPageReader) ReadResponse(response runtime.ClientResponse, consumer 
 			return nil, err
 		}
 		return nil, result
+	case 503:
+		result := NewUndoPageServiceUnavailable()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[POST /api/v1/pages/{id}/undo] undoPage", response, response.Code())
 	}
@@ -460,6 +466,74 @@ func (o *UndoPageConflict) GetPayload() *models.DataPageError {
 }
 
 func (o *UndoPageConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.DataPageError)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewUndoPageServiceUnavailable creates a UndoPageServiceUnavailable with default headers values
+func NewUndoPageServiceUnavailable() *UndoPageServiceUnavailable {
+	return &UndoPageServiceUnavailable{}
+}
+
+// UndoPageServiceUnavailable describes a response with status code 503, with default header values.
+//
+// Service Unavailable
+type UndoPageServiceUnavailable struct {
+	Payload *models.DataPageError
+}
+
+// IsSuccess returns true when this undo page service unavailable response has a 2xx status code
+func (o *UndoPageServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this undo page service unavailable response has a 3xx status code
+func (o *UndoPageServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this undo page service unavailable response has a 4xx status code
+func (o *UndoPageServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this undo page service unavailable response has a 5xx status code
+func (o *UndoPageServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this undo page service unavailable response a status code equal to that given
+func (o *UndoPageServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the undo page service unavailable response
+func (o *UndoPageServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *UndoPageServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/pages/{id}/undo][%d] undoPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *UndoPageServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/pages/{id}/undo][%d] undoPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *UndoPageServiceUnavailable) GetPayload() *models.DataPageError {
+	return o.Payload
+}
+
+func (o *UndoPageServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.DataPageError)
 

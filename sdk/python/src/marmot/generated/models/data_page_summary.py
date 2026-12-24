@@ -39,6 +39,9 @@ class DataPageSummary(BaseModel):
     made_from: StrictInt | None = Field(
         default=None, description="MadeFrom is the chat message that asked the question it answers."
     )
+    shared: StrictBool | None = Field(
+        default=None, description="Shared is whether anyone else may open it."
+    )
     taken_at: StrictStr | None = Field(
         default=None, description="TakenAt is when the figures on it were read."
     )
@@ -49,6 +52,7 @@ class DataPageSummary(BaseModel):
         "id",
         "last_viewed_at",
         "made_from",
+        "shared",
         "taken_at",
         "title",
     ]
@@ -107,6 +111,7 @@ class DataPageSummary(BaseModel):
                 "id": obj.get("id"),
                 "last_viewed_at": obj.get("last_viewed_at"),
                 "made_from": obj.get("made_from"),
+                "shared": obj.get("shared"),
                 "taken_at": obj.get("taken_at"),
                 "title": obj.get("title"),
             }

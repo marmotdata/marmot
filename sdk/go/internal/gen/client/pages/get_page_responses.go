@@ -52,6 +52,12 @@ func (o *GetPageReader) ReadResponse(response runtime.ClientResponse, consumer r
 			return nil, err
 		}
 		return nil, result
+	case 503:
+		result := NewGetPageServiceUnavailable()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[GET /api/v1/pages/{id}] getPage", response, response.Code())
 	}
@@ -386,6 +392,74 @@ func (o *GetPageConflict) GetPayload() *models.DataPageError {
 }
 
 func (o *GetPageConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.DataPageError)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewGetPageServiceUnavailable creates a GetPageServiceUnavailable with default headers values
+func NewGetPageServiceUnavailable() *GetPageServiceUnavailable {
+	return &GetPageServiceUnavailable{}
+}
+
+// GetPageServiceUnavailable describes a response with status code 503, with default header values.
+//
+// Service Unavailable
+type GetPageServiceUnavailable struct {
+	Payload *models.DataPageError
+}
+
+// IsSuccess returns true when this get page service unavailable response has a 2xx status code
+func (o *GetPageServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get page service unavailable response has a 3xx status code
+func (o *GetPageServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this get page service unavailable response has a 4xx status code
+func (o *GetPageServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this get page service unavailable response has a 5xx status code
+func (o *GetPageServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this get page service unavailable response a status code equal to that given
+func (o *GetPageServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the get page service unavailable response
+func (o *GetPageServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *GetPageServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/pages/{id}][%d] getPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *GetPageServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/pages/{id}][%d] getPageServiceUnavailable %s", 503, payload)
+}
+
+func (o *GetPageServiceUnavailable) GetPayload() *models.DataPageError {
+	return o.Payload
+}
+
+func (o *GetPageServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.DataPageError)
 

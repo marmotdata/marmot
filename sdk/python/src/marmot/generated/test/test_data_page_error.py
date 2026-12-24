@@ -35,6 +35,9 @@ class TestDataPageError(unittest.TestCase):
             return DataPageError(
                 code = '',
                 error = '',
+                refused = marmot.generated.models.data_page_link_refusal.DataPageLinkRefusal(
+                    for = 'data',
+                    why = '', ),
                 source = ''
             )
         else:

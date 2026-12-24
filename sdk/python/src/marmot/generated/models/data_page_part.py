@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.assistant_query_card import AssistantQueryCard
+from marmot.generated.models.data_page_was import DataPageWas
 
 
 class DataPagePart(BaseModel):
@@ -35,18 +36,35 @@ class DataPagePart(BaseModel):
     kind: StrictStr | None = None
     result: AssistantQueryCard | None = Field(
         default=None,
-        description="Result is a query with every row the page holds, and how it is drawn.",
+        description="Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.",
     )
     stale: list[StrictStr] | None = Field(
         default=None,
         description="Stale are figures in the words that the page's results no longer hold.",
     )
     text: StrictStr | None = Field(default=None, description="Text is the words, in Markdown.")
+    units: list[StrictStr] | None = Field(
+        default=None,
+        description="Units is the unit of each of the result's columns, where the catalogue states one.",
+    )
+    was: DataPageWas | None = Field(
+        default=None,
+        description="Was is the single value or the chart's total before the last refresh, when that changed it.",
+    )
     written_for: StrictStr | None = Field(
         default=None,
         description="WrittenFor is when the figures the words were written for were read, when the page's are others.",
     )
-    __properties: ClassVar[list[str]] = ["hidden", "kind", "result", "stale", "text", "written_for"]
+    __properties: ClassVar[list[str]] = [
+        "hidden",
+        "kind",
+        "result",
+        "stale",
+        "text",
+        "units",
+        "was",
+        "written_for",
+    ]
 
     @field_validator("kind")
     def kind_validate_enum(cls, value):
@@ -98,6 +116,9 @@ class DataPagePart(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of result
         if self.result:
             _dict["result"] = self.result.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of was
+        if self.was:
+            _dict["was"] = self.was.to_dict()
         return _dict
 
     @classmethod
@@ -118,6 +139,8 @@ class DataPagePart(BaseModel):
                 else None,
                 "stale": obj.get("stale"),
                 "text": obj.get("text"),
+                "units": obj.get("units"),
+                "was": DataPageWas.from_dict(obj["was"]) if obj.get("was") is not None else None,
                 "written_for": obj.get("written_for"),
             }
         )

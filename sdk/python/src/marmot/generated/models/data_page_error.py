@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.data_page_link_refusal import DataPageLinkRefusal
+
 
 class DataPageError(BaseModel):
     """
@@ -28,13 +30,16 @@ class DataPageError(BaseModel):
 
     code: StrictStr | None = Field(
         default=None,
-        description="Code is own_sign_in_required, no_key, not_found, unreadable, invalid, changed, busy, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+        description="Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
     )
     error: StrictStr | None = None
+    refused: DataPageLinkRefusal | None = Field(
+        default=None, description="Refused is what stands against a link, with no_link."
+    )
     source: StrictStr | None = Field(
         default=None, description="Source is the data source that could not be read."
     )
-    __properties: ClassVar[list[str]] = ["code", "error", "source"]
+    __properties: ClassVar[list[str]] = ["code", "error", "refused", "source"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -68,11 +73,15 @@ class DataPageError(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of refused
+        if self.refused:
+            _dict["refused"] = self.refused.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -84,5 +93,12 @@ class DataPageError(BaseModel):
             return cls.model_validate(obj)
 
         return cls.model_validate(
-            {"code": obj.get("code"), "error": obj.get("error"), "source": obj.get("source")}
+            {
+                "code": obj.get("code"),
+                "error": obj.get("error"),
+                "refused": DataPageLinkRefusal.from_dict(obj["refused"])
+                if obj.get("refused") is not None
+                else None,
+                "source": obj.get("source"),
+            }
         )

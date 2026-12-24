@@ -25,7 +25,7 @@ type DataPagePart struct {
 	// Enum: ["words","result"]
 	Kind string `json:"kind,omitempty"`
 
-	// Result is a query with every row the page holds, and how it is drawn.
+	// Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.
 	Result struct {
 		AssistantQueryCard
 	} `json:"result,omitempty"`
@@ -35,6 +35,14 @@ type DataPagePart struct {
 
 	// Text is the words, in Markdown.
 	Text string `json:"text,omitempty"`
+
+	// Units is the unit of each of the result's columns, where the catalogue states one.
+	Units []string `json:"units"`
+
+	// Was is the single value or the chart's total before the last refresh, when that changed it.
+	Was struct {
+		DataPageWas
+	} `json:"was,omitempty"`
 
 	// WrittenFor is when the figures the words were written for were read, when the page's are others.
 	WrittenFor string `json:"written_for,omitempty"`
@@ -49,6 +57,10 @@ func (m *DataPagePart) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateResult(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateWas(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -108,11 +120,23 @@ func (m *DataPagePart) validateResult(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *DataPagePart) validateWas(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Was) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 // ContextValidate validate this data page part based on the context it is used
 func (m *DataPagePart) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateResult(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateWas(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -123,6 +147,11 @@ func (m *DataPagePart) ContextValidate(ctx context.Context, formats strfmt.Regis
 }
 
 func (m *DataPagePart) contextValidateResult(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *DataPagePart) contextValidateWas(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

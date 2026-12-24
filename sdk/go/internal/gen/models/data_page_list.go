@@ -24,6 +24,9 @@ type DataPageList struct {
 
 	// Pages are those opened last first, and archived ones at the end.
 	Pages []*DataPageSummary `json:"pages"`
+
+	// Shared are the pages of others that they may open, those opened last first.
+	Shared []*DataPageShared `json:"shared"`
 }
 
 // Validate validates this data page list
@@ -31,6 +34,10 @@ func (m *DataPageList) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validatePages(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateShared(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -70,11 +77,45 @@ func (m *DataPageList) validatePages(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *DataPageList) validateShared(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Shared) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Shared); i++ {
+		if m.Shared[i] == nil {
+			return validate.Required("shared"+"."+strconv.Itoa(i), "body", m.Shared[i])
+		}
+
+		if m.Shared[i] != nil {
+			if err := m.Shared[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("shared" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("shared" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this data page list based on the context it is used
 func (m *DataPageList) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidatePages(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateShared(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -102,6 +143,35 @@ func (m *DataPageList) contextValidatePages(ctx context.Context, formats strfmt.
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("pages" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *DataPageList) contextValidateShared(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Shared); i++ {
+
+		if m.Shared[i] != nil {
+
+			if typeutils.IsZero(m.Shared[i]) { // not required
+				continue
+			}
+
+			if err := m.Shared[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("shared" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("shared" + "." + strconv.Itoa(i))
 				}
 
 				return err
