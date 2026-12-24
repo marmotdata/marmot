@@ -2,6 +2,7 @@ package asset
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -929,6 +930,24 @@ func UpdateSources(existing, new []AssetSource) []AssetSource {
 	return result
 }
 
+// sameSchema reports whether two schemas are the same to those told of a change. A plugin that lists allowed values for the first time changed the table no more than an update of Marmot did, or every table would be told of at once.
+func sameSchema(old, now map[string]string) bool {
+	const allowed = "allowed_values"
+	return maps.EqualFunc(old, now, func(a, b string) bool {
+		if a == b || strings.Contains(a, allowed) || !strings.Contains(b, allowed) {
+			return a == b
+		}
+		var was, is []map[string]any
+		if json.Unmarshal([]byte(a), &was) != nil || json.Unmarshal([]byte(b), &is) != nil {
+			return false
+		}
+		for _, column := range is {
+			delete(column, allowed)
+		}
+		return reflect.DeepEqual(was, is)
+	})
+}
+
 // detectChangedFields compares old and new asset states to determine which fields changed.
 func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	var changedFields []string
@@ -957,7 +976,7 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	if input.Tags != nil && !sameTags(old.Tags, input.Tags) {
 		changedFields = append(changedFields, FieldTags)
 	}
-	if input.Schema != nil && !maps.Equal(old.Schema, input.Schema) {
+	if input.Schema != nil && !sameSchema(old.Schema, input.Schema) {
 		changedFields = append(changedFields, FieldSchema)
 	}
 	if input.ExternalLinks != nil && !slices.Equal(old.ExternalLinks, input.ExternalLinks) {
