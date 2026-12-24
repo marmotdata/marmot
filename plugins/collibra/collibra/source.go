@@ -16,7 +16,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "collibra",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Collibra",
 		Description:   "Import communities, domains, assets, the business glossary and lineage relations from Collibra, merged onto the assets of the systems they describe",
 		Icon:          "collibra",
@@ -135,5 +135,5 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	log.Info().Int("assets", len(c.out)).Int("lineage", len(c.lineage.edges)).Int("glossary_terms", len(c.terms)).Msg("Collibra discovery completed")
-	return &pluginsdk.DiscoveryResult{Assets: c.out, Lineage: c.lineage.list(), GlossaryTerms: c.terms}, nil
+	return &pluginsdk.DiscoveryResult{Assets: c.out, Lineage: c.lineage.list(), GlossaryTerms: c.terms, NotRead: c.notRead}, nil
 }

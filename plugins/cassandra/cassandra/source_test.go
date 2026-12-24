@@ -133,7 +133,7 @@ func TestMeta_DescribesThePlugin(t *testing.T) {
 func TestSelectKeyspaces_ExcludesSystemKeyspacesByDefault(t *testing.T) {
 	s := &Source{config: &Config{ExcludeSystemKeyspaces: true}}
 
-	selected := s.selectKeyspaces([]keyspaceInfo{
+	selected, _ := s.selectKeyspaces([]keyspaceInfo{
 		{Name: "shop"},
 		{Name: "system"},
 		{Name: "system_auth"},
@@ -149,7 +149,7 @@ func TestSelectKeyspaces_ExcludesSystemKeyspacesByDefault(t *testing.T) {
 func TestSelectKeyspaces_KeepsSystemKeyspacesWhenConfigured(t *testing.T) {
 	s := &Source{config: &Config{ExcludeSystemKeyspaces: false}}
 
-	selected := s.selectKeyspaces([]keyspaceInfo{{Name: "shop"}, {Name: "system"}})
+	selected, _ := s.selectKeyspaces([]keyspaceInfo{{Name: "shop"}, {Name: "system"}})
 
 	assert.Len(t, selected, 2)
 }
@@ -157,7 +157,7 @@ func TestSelectKeyspaces_KeepsSystemKeyspacesWhenConfigured(t *testing.T) {
 func TestSelectKeyspaces_ExplicitListWinsOverSystemExclusion(t *testing.T) {
 	s := &Source{config: &Config{ExcludeSystemKeyspaces: true, Keyspaces: []string{"system", "shop"}}}
 
-	selected := s.selectKeyspaces([]keyspaceInfo{{Name: "billing"}, {Name: "shop"}, {Name: "system"}})
+	selected, _ := s.selectKeyspaces([]keyspaceInfo{{Name: "billing"}, {Name: "shop"}, {Name: "system"}})
 
 	require.Len(t, selected, 2)
 	assert.Equal(t, "system", selected[0].Name)
@@ -167,7 +167,7 @@ func TestSelectKeyspaces_ExplicitListWinsOverSystemExclusion(t *testing.T) {
 func TestSelectKeyspaces_SkipsUnknownConfiguredKeyspace(t *testing.T) {
 	s := &Source{config: &Config{Keyspaces: []string{"missing", "shop"}}}
 
-	selected := s.selectKeyspaces([]keyspaceInfo{{Name: "shop"}})
+	selected, _ := s.selectKeyspaces([]keyspaceInfo{{Name: "shop"}})
 
 	require.Len(t, selected, 1)
 	assert.Equal(t, "shop", selected[0].Name)

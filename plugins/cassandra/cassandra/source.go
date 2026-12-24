@@ -146,12 +146,15 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err != nil {
 		return nil, fmt.Errorf("listing keyspaces: %w", err)
 	}
-	keyspaces := s.selectKeyspaces(allKeyspaces)
+	keyspaces, missing := s.selectKeyspaces(allKeyspaces)
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
 	var notRead []pluginsdk.NotRead
+	for _, name := range missing {
+		notRead = append(notRead, pluginsdk.NotRead{Under: assetMRN(s.config, "Keyspace", name), Type: "Keyspace", Reason: "Some keyspaces the pipeline names are not in the cluster, or the role may not see them. If one is gone, take it out of the pipeline."})
+	}
 
 	for _, ks := range keyspaces {
 		result, err := s.discoverKeyspace(ctx, ks, cluster)
@@ -203,25 +206,25 @@ var systemKeyspaces = map[string]struct{}{
 
 // selectKeyspaces narrows the cluster's keyspaces to the ones this run
 // should discover. An explicit keyspaces list wins over the system
-// exclusion, so a user who names "system" gets it.
-func (s *Source) selectKeyspaces(all []keyspaceInfo) []keyspaceInfo {
+// exclusion, so a user who names "system" gets it. It also returns the
+// listed names the cluster doesn't show.
+func (s *Source) selectKeyspaces(all []keyspaceInfo) (selected []keyspaceInfo, missing []string) {
 	byName := make(map[string]keyspaceInfo, len(all))
 	for _, ks := range all {
 		byName[ks.Name] = ks
 	}
-
-	var selected []keyspaceInfo
 
 	if len(s.config.Keyspaces) > 0 {
 		for _, name := range s.config.Keyspaces {
 			ks, ok := byName[name]
 			if !ok {
 				log.Warn().Str("keyspace", name).Msg("Configured keyspace not found")
+				missing = append(missing, name)
 				continue
 			}
 			selected = append(selected, ks)
 		}
-		return selected
+		return selected, missing
 	}
 
 	for _, ks := range all {
@@ -231,7 +234,7 @@ func (s *Source) selectKeyspaces(all []keyspaceInfo) []keyspaceInfo {
 		}
 		selected = append(selected, ks)
 	}
-	return selected
+	return selected, nil
 }
 
 // discoverKeyspace reads one keyspace's schema and turns it into assets.

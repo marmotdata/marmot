@@ -293,7 +293,7 @@ func TestValidate(t *testing.T) {
 
 func TestMetaSpec(t *testing.T) {
 	m := Meta()
-	assert.Equal(t, ">=0.13.0", m.MarmotVersion)
+	assert.Equal(t, ">=0.17.0", m.MarmotVersion)
 	sensitive := map[string]bool{}
 	for _, f := range m.ConfigSpec {
 		sensitive[f.Name] = f.Sensitive

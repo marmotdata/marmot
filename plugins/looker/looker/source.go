@@ -67,7 +67,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "looker",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Looker",
 		Description:   "Discover folders, LookML models, explores, views, Looks and dashboards from Looker, with lineage from warehouse tables to dashboards",
 		Icon:          "looker",
@@ -257,6 +257,7 @@ func (d *discovery) discoverLookML(ctx context.Context) error {
 	for _, want := range d.config.Models {
 		if !slices.ContainsFunc(models, func(m lookmlModel) bool { return strings.EqualFold(strings.TrimSpace(want), m.Name) }) {
 			log.Warn().Str("model", want).Msg("Configured model is not in Looker, or the API key cannot see it")
+			d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Under: d.config.AssetMRN(modelType, provider, strings.TrimSpace(want)), Type: modelType, Reason: "Some models the pipeline names are not in Looker, or the API key cannot see them. If one is gone, take it out of the pipeline."})
 		}
 	}
 	var picked []lookmlModel
@@ -467,12 +468,17 @@ func (d *discovery) discoverFolders(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing Looker folders: %w", err)
 	}
+	if len(folders) == 0 {
+		// Looker always has its Shared folder, so the key may see none.
+		d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Type: folderType, Reason: "Looker showed no folder at all. The API key may lack the right to see them."})
+	}
 	for _, f := range folders {
 		d.folders[f.ID] = f
 	}
 	for _, want := range d.config.Folders {
 		if !slices.ContainsFunc(folders, func(f folder) bool { return matches(want, f.ID, f.Name) }) {
 			log.Warn().Str("folder", want).Msg("Configured folder is not in Looker, or the API key cannot see it")
+			d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Type: folderType, Reason: "Some folders the pipeline names are not in Looker, or the API key cannot see them. If one is gone, take it out of the pipeline."})
 		}
 	}
 	sort.Slice(folders, func(i, j int) bool { return folders[i].ID < folders[j].ID })

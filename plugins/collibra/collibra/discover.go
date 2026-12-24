@@ -61,6 +61,7 @@ type collector struct {
 	out     []pluginsdk.Asset
 	lineage *edgeSet
 	terms   []pluginsdk.GlossaryTerm
+	notRead []pluginsdk.NotRead
 }
 
 func newCollector(cfg *Config, cl *client) *collector {
@@ -117,6 +118,11 @@ func (c *collector) readStructure(ctx context.Context) error {
 	for _, n := range c.cfg.Communities {
 		if n = strings.TrimSpace(n); n != "" {
 			wanted[strings.ToLower(n)] = true
+		}
+	}
+	for n := range wanted {
+		if !slices.ContainsFunc(communities, func(cm community) bool { return strings.ToLower(cm.Name) == n }) {
+			c.notRead = []pluginsdk.NotRead{{Type: "Community", Reason: "Some communities the pipeline names are not in Collibra, or the login may not view them. If one is gone, take it out of the pipeline."}}
 		}
 	}
 	for _, cm := range communities {
