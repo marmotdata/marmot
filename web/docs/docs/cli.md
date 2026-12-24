@@ -548,6 +548,7 @@ Run plugins on this machine and push what they find to Marmot, rather than havin
 | `--config`, `-c` | Path to the ingestion config file. Required. |
 | `--quiet`, `-q` | Hide info logs and show errors only. On by default. |
 | `--destroy`, `-d` | Delete every asset this pipeline created. Prompts for confirmation. |
+| `--zone` | With `--destroy`, delete only what your runs of this pipeline under this zone keep, such as after you rename a zone. `""` means the runs without a zone |
 | `--allow-host` | Allow a community plugin in this pipeline to reach this private or local `host:port`, or `unix:<path>`. Repeatable. See [Allow local hosts and files](Configure/install-community-plugins.md#allow-local-hosts-and-files). |
 | `--allow-path` | Allow a community plugin in this pipeline to open this local path. Repeatable. |
 | `--yes` | Allow every host and path the pipeline's settings name, without asking. |

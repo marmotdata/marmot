@@ -48,6 +48,8 @@ type Repository interface {
 	DeleteCheckpoints(ctx context.Context, pipelineName, sourceName string) error
 	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName, owner string) (map[string]*plugin.RunCheckpoint, string, error)
 	ListOwners(ctx context.Context, pipelineName, sourceName string) ([]string, error)
+	// IdleOwners returns when each other owner of the same person last ran a pipeline's source, leaving out one that ran in the last 30 days and since this owner's first run, which is another system still in use.
+	IdleOwners(ctx context.Context, pipelineName, sourceName, owner string) (map[string]time.Time, error)
 	// CheckpointedElsewhere reports whether the latest completed run of any other pipeline, source or owner still sends an entity. With samePipelineSource only the other owners of this pipeline and source are asked.
 	CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error)
 	// CleanupStaleRuns fails the runs that started longer ago than timeout and never ended, and returns them.
@@ -310,6 +312,30 @@ func (r *PostgresRepository) ListOwners(ctx context.Context, pipelineName, sourc
 		return nil, fmt.Errorf("listing run owners: %w", err)
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (r *PostgresRepository) IdleOwners(ctx context.Context, pipelineName, sourceName, owner string) (map[string]time.Time, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT owner, MAX(started_at) FROM runs
+		WHERE pipeline_name = $1 AND source_name = $2 AND owner <> $3 AND split_part(owner, '/', 1) = split_part($3, '/', 1)
+		GROUP BY owner
+		HAVING MAX(started_at) < GREATEST(NOW() - INTERVAL '30 days', (
+			SELECT MIN(started_at) FROM runs WHERE pipeline_name = $1 AND source_name = $2 AND owner = $3 AND status = 'completed'))`,
+		pipelineName, sourceName, owner)
+	if err != nil {
+		return nil, fmt.Errorf("listing idle run owners: %w", err)
+	}
+	defer rows.Close()
+	idle := map[string]time.Time{}
+	for rows.Next() {
+		var other string
+		var last time.Time
+		if err := rows.Scan(&other, &last); err != nil {
+			return nil, fmt.Errorf("scanning idle run owner: %w", err)
+		}
+		idle[other] = last
+	}
+	return idle, rows.Err()
 }
 
 func (r *PostgresRepository) CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error) {

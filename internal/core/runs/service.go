@@ -754,6 +754,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	s.removeWithdrawn(ctx, run, lastCheckpoints, current, kept, !inheritedBaseline, response)
+	if !inheritedBaseline {
+		// The first run says nothing, since the same file may run another zone right after this one.
+		s.warnOfEarlierZones(ctx, run, response)
+	}
 
 	if community != nil {
 		stats = s.ownedStatistics(ctx, community, owned, stats, response)
@@ -763,6 +767,39 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	return response, nil
+}
+
+// warnOfEarlierZones says what the same person's runs under another zone, or none, still keep once they stopped running. Whether this run's zone replaced theirs or they read another system can't be told, so nothing is removed and the person gets the command that does.
+func (s *service) warnOfEarlierZones(ctx context.Context, run *plugin.Run, response *ProcessAssetsResponse) {
+	idle, err := s.repo.IdleOwners(ctx, run.PipelineName, run.SourceName, run.Owner)
+	if err != nil {
+		log.Warn().Err(err).Str("pipeline", run.PipelineName).Msg("Failed to look for runs under an earlier zone")
+		return
+	}
+	for _, owner := range slices.Sorted(maps.Keys(idle)) {
+		writer := WriterKey(run.PipelineName, run.SourceName, owner)
+		assets, err := s.assetService.AssetIDsByWriter(ctx, writer)
+		if err != nil {
+			log.Warn().Err(err).Str("writer", writer).Msg("Failed to count what an earlier zone keeps")
+			continue
+		}
+		var terms map[string][]string
+		if s.glossaryService != nil {
+			if terms, err = s.glossaryService.TermsByWriter(ctx, writer); err != nil {
+				log.Warn().Err(err).Str("writer", writer).Msg("Failed to count the terms an earlier zone keeps")
+			}
+		}
+		if len(assets)+len(terms) == 0 {
+			continue
+		}
+		_, zone, zoned := strings.Cut(owner, "/")
+		from := "without a zone"
+		if zoned {
+			from = fmt.Sprintf("with zone %q", zone)
+		}
+		response.Warnings = append(response.Warnings, fmt.Sprintf("Runs of this pipeline %s, the last on %s, still keep assets (%d) and glossary terms (%d). If this run replaces them, remove what only they keep with: marmot ingest -c <pipeline file> --destroy --zone %q",
+			from, idle[owner].Format("2 January 2006"), len(assets), len(terms), zone))
+	}
 }
 
 // syncGlossary upserts the terms a run discovered and returns their ids

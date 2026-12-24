@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -62,9 +63,10 @@ const (
 )
 
 var (
-	configFile string
-	quiet      bool
-	destroy    bool
+	configFile  string
+	quiet       bool
+	destroy     bool
+	destroyZone string
 )
 
 type StartRunRequest struct {
@@ -262,6 +264,7 @@ func init() {
 	ingestCmd.Flags().StringVarP(&configFile, "config", "c", "", "Path to ingestion config file (required)")
 	ingestCmd.Flags().BoolVarP(&quiet, "quiet", "q", true, "Hide info logs, show errors only")
 	ingestCmd.Flags().BoolVarP(&destroy, "destroy", "d", false, "Delete all resources for this pipeline (requires confirmation)")
+	ingestCmd.Flags().StringVar(&destroyZone, "zone", "", "With --destroy, delete only what your runs of this pipeline under this zone keep; \"\" is the runs without a zone")
 	ingestCmd.Flags().StringArrayVar(&ingestAllowHosts, "allow-host", nil, "Allow the pipeline's community plugins to connect to this private endpoint, as host:port or unix:/path; repeat for more")
 	ingestCmd.Flags().StringArrayVar(&ingestAllowPaths, "allow-path", nil, "Allow the pipeline's community plugins to open this local path; repeat for more")
 	ingestCmd.Flags().BoolVarP(&ingestYes, "yes", "y", false, "Allow the pipeline's community plugins every private endpoint and local path their settings name, without being asked")
@@ -275,7 +278,7 @@ var ingestCmd = &cobra.Command{
 	Aliases: []string{"plugin"},
 	Short:   "Ingest data from sources into Marmot",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runIngestion(cmd.Context())
+		return runIngestion(cmd.Context(), cmd.Flags().Changed("zone"))
 	},
 }
 
@@ -397,7 +400,7 @@ func (c *apiClient) do(req *http.Request, v interface{}) error {
 	return nil
 }
 
-func runIngestion(ctx context.Context) error {
+func runIngestion(ctx context.Context, oneZone bool) error {
 	if quiet {
 		zerolog.SetGlobalLevel(zerolog.ErrorLevel)
 	}
@@ -431,9 +434,15 @@ func runIngestion(ctx context.Context) error {
 		return err
 	}
 
+	if oneZone && !destroy {
+		return fmt.Errorf("--zone only applies with --destroy; set a zone for a run in the pipeline file")
+	}
 	if destroy {
 		if serve {
 			return fmt.Errorf("--serve cannot be combined with --destroy")
+		}
+		if oneZone {
+			return runDestroyZone(ctx, config, client, destroyZone)
 		}
 		return runDestroy(ctx, config, client)
 	}
@@ -498,20 +507,9 @@ func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) er
 	fmt.Printf("   This includes all assets, lineage, and documentation created by any source in this pipeline.\n")
 	fmt.Printf("\n")
 
-	fmt.Printf("This action cannot be undone. Are you sure you want to continue? (y/N): ")
-	reader := bufio.NewReader(os.Stdin)
-	response, err := reader.ReadString('\n')
-	if err != nil {
-		return fmt.Errorf("reading confirmation: %w", err)
+	if ok, err := confirmDestroy(); err != nil || !ok {
+		return err
 	}
-
-	response = strings.TrimSpace(strings.ToLower(response))
-	if response != confirmY && response != confirmYes {
-		fmt.Println("Operation cancelled.")
-		return nil
-	}
-
-	fmt.Println()
 
 	printStep("Destroying pipeline resources...")
 	destroyResp, err := client.destroyPipeline(ctx, config.Name)
@@ -543,6 +541,67 @@ func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) er
 	fmt.Println()
 	printDestroySummary(destroyResp, totalDeleted, config.Name)
 	fmt.Println()
+	return nil
+}
+
+// confirmDestroy asks before anything is deleted and reports whether the answer was yes.
+func confirmDestroy() (bool, error) {
+	fmt.Printf("This action cannot be undone. Are you sure you want to continue? (y/N): ")
+	reader := bufio.NewReader(os.Stdin)
+	response, err := reader.ReadString('\n')
+	if err != nil {
+		return false, fmt.Errorf("reading confirmation: %w", err)
+	}
+
+	response = strings.TrimSpace(strings.ToLower(response))
+	if response != confirmY && response != confirmYes {
+		fmt.Println("Operation cancelled.")
+		return false, nil
+	}
+
+	fmt.Println()
+	return true, nil
+}
+
+// runDestroyZone deletes what this person's runs of a pipeline under one zone keep, by recording a run of each source that found nothing there. What another zone, pipeline or person also describes stays.
+func runDestroyZone(ctx context.Context, config plugin.Config, client *apiClient, zone string) error {
+	from := "without a zone"
+	if zone != "" {
+		from = fmt.Sprintf("with zone %q", zone)
+	}
+	fmt.Printf("Pipeline: %s\n\n", config.Name)
+	fmt.Printf("⚠️  WARNING: This will permanently delete what only your runs %s keep\n\n", from)
+	if ok, err := confirmDestroy(); err != nil || !ok {
+		return err
+	}
+
+	deleted, kept := 0, 0
+	for _, sourceName := range slices.Compact(sourceNames(config)) {
+		zoneConfig := plugin.RawPluginConfig{}
+		if zone != "" {
+			zoneConfig[pluginsdk.ZoneKey] = zone
+		}
+		run, err := client.startRun(ctx, StartRunRequest{PipelineName: config.Name, SourceName: sourceName, Config: zoneConfig})
+		if err != nil {
+			printError(fmt.Sprintf("Failed to start run: %v", err))
+			return err
+		}
+		result, err := client.batchCreateAssets(ctx, BatchCreateRequest{Config: zoneConfig, PipelineName: config.Name, SourceName: sourceName, RunID: run.RunID})
+		if err != nil {
+			printError(fmt.Sprintf("Failed to delete: %v", err))
+			_ = client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusFailed, Error: err.Error()})
+			return err
+		}
+		for _, mrn := range result.StaleEntitiesRemoved {
+			printChange(symbolDelete, "asset", "", mrn, statusDeleted)
+		}
+		deleted += len(result.StaleEntitiesRemoved)
+		kept += len(result.StaleContributionsWithdrawn)
+		if err := client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusCompleted, Summary: &plugin.RunSummary{AssetsDeleted: len(result.StaleEntitiesRemoved)}}); err != nil {
+			return err
+		}
+	}
+	printSuccess(fmt.Sprintf("Deleted %d assets; %d stay because another source still describes them", deleted, kept))
 	return nil
 }
 
