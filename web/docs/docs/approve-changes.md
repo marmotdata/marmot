@@ -101,7 +101,7 @@ The box is missing, and an approval in advance doesn't count, when the change:
 What an agent reads can lead it to a change you didn't expect. So when it used another tool in that run or read data that looks sensitive, an approval in advance counts only when both are true:
 
 - **It is the exact change you approved**, with the same values. If a value was left out, such as the version to roll back to, it must also lead to the same result.
-- **The approval wasn't used in the last 25 minutes.** A change that is needed again so soon probably didn't help. While its card waits, later runs change nothing and are given that card, until somebody decides or it expires after a day.
+- **The approval wasn't used in the last 25 minutes.** A change that is needed again so soon probably didn't help. After that it counts again by itself. While the card waits, later runs of that agent that ask for the same change are given that card, until somebody decides or it expires after a day.
 
 If you tick **Don't ask again** on the card of such a change, the line under the box says "only this exact change". It takes the place of your last approval for the same tool and target.
 
@@ -116,10 +116,10 @@ An approval in advance stops counting when:
 - the pipeline's settings or the tool changed, for example after a plugin update;
 - 30 days have passed, or someone selected **Ask each time**;
 - you lost the right to approve the change;
-- an agent [read something first](#when-an-agent-read-something-first), and the change isn't the exact one or the approval was used in the last 25 minutes;
+- an agent [read something first](#when-an-agent-read-something-first), and the change isn't the exact one or the approval was used in the last 25 minutes. The approval stays in place for later changes;
 - the change is now one that [always asks](#changes-that-always-ask).
 
-To renew it, tick **Don't ask again** on the change that waits.
+To renew an approval that no longer counts, tick **Don't ask again** on the change that waits.
 
 ### End it, or forbid a change
 
