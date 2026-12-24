@@ -39,7 +39,8 @@ func (w *WarehouseConfig) validate() error {
 	w.Technology = strings.ToLower(strings.TrimSpace(w.Technology))
 	w.Database, w.Schema, w.Zone = strings.TrimSpace(w.Database), strings.TrimSpace(w.Schema), strings.TrimSpace(w.Zone)
 	if w.Technology == "" {
-		if w.Database != "" || w.Schema != "" || w.Zone != "" || w.LegacyColumnNames {
+		// The form for a new pipeline always sends the default schema, which chooses nothing.
+		if w.Database != "" || (w.Schema != "" && w.Schema != defaultAtomicSchema) || w.Zone != "" || w.LegacyColumnNames {
 			return errors.New("warehouse: set technology as well as the database")
 		}
 		return nil
