@@ -27991,6 +27991,10 @@ const docTemplate = `{
         "DataPagePart": {
             "type": "object",
             "properties": {
+                "hidden": {
+                    "description": "Hidden words are not shown on the page until they are edited, since figures they give are gone.",
+                    "type": "boolean"
+                },
                 "kind": {
                     "type": "string",
                     "enum": [
@@ -28007,7 +28011,7 @@ const docTemplate = `{
                     ]
                 },
                 "stale": {
-                    "description": "Stale are figures in the words that the page's results no longer hold. Words with any are not shown until they are edited.",
+                    "description": "Stale are figures in the words that the page's results no longer hold.",
                     "type": "array",
                     "items": {
                         "type": "string"

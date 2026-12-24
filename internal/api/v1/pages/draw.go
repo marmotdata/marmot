@@ -74,7 +74,7 @@ func draftOf(a *assistant.PageAnswer) datapage.Draft {
 func drawn(p *datapage.Page) Page {
 	out := Page{ID: p.ID, Title: p.Title, Version: p.Version, TakenAt: p.TakenAt, CanUndo: p.CanUndo, Parts: make([]Part, 0, len(p.Parts))}
 	for _, part := range p.Parts {
-		d := Part{Kind: part.Kind, Text: part.Text, Stale: part.Stale}
+		d := Part{Kind: part.Kind, Text: part.Text, Stale: part.Stale, Hidden: part.Hidden}
 		if part.Kind == datapage.KindResult {
 			d.Result = cardOf(p.Results[part.Result], p.TakenAt)
 		} else if part.WrittenFor.Before(p.TakenAt) {

@@ -244,6 +244,7 @@ func TestWordsWhoseFiguresAreGoneAreHiddenWhenAPageIsMade(t *testing.T) {
 	require.NoError(t, err)
 	p := w.get(t, id)
 	assert.Equal(t, []string{"42"}, p.Parts[0].Stale)
+	assert.True(t, p.Parts[0].Hidden)
 	assert.True(t, d.WrittenFor.Equal(p.Parts[0].WrittenFor))
 }
 
@@ -373,13 +374,19 @@ func TestARefreshTellsWhichWordsStillStand(t *testing.T) {
 	w.q.set(overall, []any{int64(50)})
 	p = w.refresh(t, p)
 	assert.Equal(t, []string{"42"}, p.Parts[0].Stale)
+	assert.True(t, p.Parts[0].Hidden)
 	assert.Empty(t, p.Parts[1].Stale, "a figure the owner typed is not the results' to disprove")
 
-	// Saying the same again changes nothing; words without the figure come back
+	// Words their owner changed come back, with the figure they left in still named, also after another refresh
 	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "Still 42."), at(2), at(3)}}))
 	p = w.get(t, p.ID)
 	assert.Equal(t, []string{"42"}, p.Parts[0].Stale)
-	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "Now 50."), at(1), at(2)}}))
+	assert.False(t, p.Parts[0].Hidden)
+	w.q.set(overall, []any{int64(51)})
+	p = w.refresh(t, p)
+	assert.Equal(t, []string{"42"}, p.Parts[0].Stale)
+	assert.False(t, p.Parts[0].Hidden)
+	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: "x", Parts: []PartEdit{says(0, "Now 51."), at(1), at(2)}}))
 	assert.Empty(t, w.get(t, p.ID).Parts[0].Stale)
 }
 

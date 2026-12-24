@@ -2606,6 +2606,10 @@ definitions:
     type: object
   DataPagePart:
     properties:
+      hidden:
+        description: Hidden words are not shown on the page until they are edited,
+          since figures they give are gone.
+        type: boolean
       kind:
         enum:
         - words
@@ -2618,7 +2622,7 @@ definitions:
           drawn.
       stale:
         description: Stale are figures in the words that the page's results no longer
-          hold. Words with any are not shown until they are edited.
+          hold.
         items:
           type: string
         type: array

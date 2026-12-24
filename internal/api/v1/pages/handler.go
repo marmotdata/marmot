@@ -98,8 +98,10 @@ type Part struct {
 	Text string `json:"text,omitempty"`
 	// WrittenFor is when the figures the words were written for were read, when the page's are others.
 	WrittenFor *time.Time `json:"written_for,omitempty"`
-	// Stale are figures in the words that the page's results no longer hold. Words with any are not shown until they are edited.
+	// Stale are figures in the words that the page's results no longer hold.
 	Stale []string `json:"stale,omitempty"`
+	// Hidden words are not shown on the page until they are edited, since figures they give are gone.
+	Hidden bool `json:"hidden,omitempty"`
 	// Result is a query with every row the page holds, and how it is drawn.
 	Result *assistant.QueryCard `json:"result,omitempty"`
 } // @name DataPagePart

@@ -152,7 +152,7 @@ func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (stri
 		case same && (whole || len(open) == 0):
 			words.WrittenFor = takenAt
 		case !same:
-			words.Stale = open
+			words.Stale, words.Hidden = open, len(open) > 0
 		}
 		parts = append(parts, words)
 	}

@@ -39,8 +39,10 @@ type Part struct {
 	Result int `json:"result,omitempty"`
 	// WrittenFor is for words: when the figures they were written for were read. It moves on with a refresh only when the results are the same.
 	WrittenFor time.Time `json:"written_for,omitzero"`
-	// Stale is for words: the figures in them that the results no longer hold. Words with any are not shown.
+	// Stale is for words: the figures in them that the results no longer hold.
 	Stale []string `json:"stale,omitempty"`
+	// Hidden is for words that are not shown, since figures they give are gone from the results. They come back when their owner changes them, with whatever is still stale named beside them.
+	Hidden bool `json:"hidden,omitempty"`
 	// Class and Why are for words: what the model had read when it wrote them. Empty for words a person wrote.
 	Class sensitivity.Class `json:"class,omitempty"`
 	Why   string            `json:"why,omitempty"`
@@ -154,8 +156,7 @@ func (e Edit) apply(parts []Part, takenAt time.Time, unheld func(text string) []
 				return "", nil, fmt.Errorf("%w: words cannot be empty", ErrInvalid)
 			}
 			if text != p.Text {
-				p.Text, p.WrittenFor = text, takenAt
-				// Words that still give a figure the results no longer hold stay hidden
+				p.Text, p.WrittenFor, p.Hidden = text, takenAt, false
 				if len(p.Stale) > 0 {
 					open := unheld(text)
 					p.Stale = slices.DeleteFunc(slices.Clone(p.Stale), func(f string) bool { return !slices.Contains(open, f) })
@@ -185,6 +186,8 @@ func refreshed(parts []Part, takenAt time.Time, same bool, unheldBefore, unheldN
 		out[i].Stale = slices.DeleteFunc(unheldNow(p.Text), func(f string) bool {
 			return slices.Contains(before, f) && !slices.Contains(p.Stale, f)
 		})
+		// A figure the owner chose to leave in is no reason to hide the words again
+		out[i].Hidden = len(out[i].Stale) > 0 && (p.Hidden || slices.ContainsFunc(out[i].Stale, func(f string) bool { return !slices.Contains(p.Stale, f) }))
 	}
 	return out
 }
