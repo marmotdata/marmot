@@ -339,7 +339,7 @@ export function initializeConfigDefaults(fields: ConfigField[], configObj: Confi
 			configObj[field.name] = nested;
 			initializeConfigDefaults(field.fields, nested);
 		} else if (field.type === 'multiselect') {
-			configObj[field.name] = [];
+			configObj[field.name] = defaultList(field);
 		} else if (field.default !== undefined && field.default !== null) {
 			configObj[field.name] = field.default as ConfigValue;
 		}
