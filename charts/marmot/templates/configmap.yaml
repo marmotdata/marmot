@@ -19,4 +19,7 @@ data:
         {{- $_ := unset (index $config.auth $name) "clientSecretRef" }}
       {{- end }}
     {{- end }}
+    {{- if not $config.auth.setup_link_command }}
+    {{- $_ := set $config.auth "setup_link_command" (include "marmot.setupLinkCommand" .) }}
+    {{- end }}
     {{- toYaml $config | nindent 4 }}

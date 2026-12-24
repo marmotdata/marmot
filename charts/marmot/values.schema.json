@@ -355,6 +355,8 @@
         "auth": {
           "type": "object",
           "properties": {
+            "setup_link": { "type": "boolean" },
+            "setup_link_command": { "type": "string" },
             "anonymous": {
               "type": "object",
               "additionalProperties": false,

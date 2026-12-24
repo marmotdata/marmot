@@ -36,9 +36,13 @@ Port-forward to access the dashboard:
 kubectl port-forward svc/marmot 8080:8080
 ```
 
-Open [http://localhost:8080](http://localhost:8080) in your browser.
+In a second terminal, ask Marmot for your sign-in link, then open it and choose your password:
 
-> The default username and password is **admin:admin**. Change this after your first login.
+```bash
+kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
+```
+
+> Marmot 0.16.3 and earlier have no such link: open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`, then change it.
 
 ## Database Configuration
 

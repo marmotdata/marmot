@@ -16,11 +16,28 @@ To access Marmot:
   export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "marmot.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
   echo http://$SERVICE_IP:{{ .Values.service.port }}
 {{- else if contains "ClusterIP" .Values.service.type }}
-  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "marmot.fullname" . }} 8080:{{ .Values.service.port }}
-  echo http://127.0.0.1:8080
+  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "marmot.fullname" . }} {{ .Values.config.server.port }}:{{ .Values.service.port }}
+  echo http://127.0.0.1:{{ .Values.config.server.port }}
 {{- end }}
 
-Default credentials: admin / admin
+{{- /* Marmot up to 0.16.3 has no setup links. A tag that is no version, such as latest, is taken for a newer one. */}}
+{{- $version := toString (.Values.image.tag | default .Chart.AppVersion) }}
+{{- $early := regexMatch "^v?0\\.(([0-9]|1[0-5])([^0-9]|$)|16(\\.[0-3])?([^.0-9]|$))" $version }}
+{{- if or $early (eq (toString .Values.config.auth.setup_link) "false") }}
+
+A new Marmot starts with the user admin and the password admin, which you change
+when you first sign in.
+{{- else }}
+
+The first time, this prints a link to choose your password:
+
+  {{ include "marmot.setupLinkCommand" . }}
+{{- if and (not .Values.config.server.root_url) (or .Values.ingress.enabled (ne .Values.service.type "ClusterIP")) }}
+
+The link starts with http://127.0.0.1:{{ .Values.config.server.port }}. Put the address above in its place, or
+set config.server.root_url to that address.
+{{- end }}
+{{- end }}
 
 {{- if and .Values.serviceAccount.create (include "marmot.serviceAccountFromHook" .) }}
 {{- $name := include "marmot.serviceAccountName" . }}

@@ -225,3 +225,10 @@ recent_events:
   {{- end }}
 {{- end }}
 {{- end }}
+
+{{/*
+The command that prints the link for the first password, as people run it
+*/}}
+{{- define "marmot.setupLinkCommand" -}}
+kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "marmot.fullname" . }} -- marmot setup-link --config /etc/marmot/config.yaml
+{{- end }}

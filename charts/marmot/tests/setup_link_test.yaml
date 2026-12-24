@@ -1,0 +1,193 @@
+suite: test the way to the first password
+templates:
+  - NOTES.txt
+  - configmap.yaml
+tests:
+  - it: should have Marmot name the command for this release
+    template: configmap.yaml
+    release:
+      name: catalog
+      namespace: data
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "setup_link_command: kubectl exec -n data deploy/catalog-marmot -- marmot setup-link\\s+--config /etc/marmot/config.yaml"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "setup_link:"
+
+  - it: should keep a command and a choice that were given
+    template: configmap.yaml
+    set:
+      config.auth.setup_link: false
+      config.auth.setup_link_command: ask the platform team
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "setup_link_command: ask the platform team"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "setup_link: false"
+
+  - it: should show the command after an install
+    template: NOTES.txt
+    set:
+      image.tag: 0.17.0
+    release:
+      name: catalog
+      namespace: data
+    asserts:
+      - matchRegexRaw:
+          pattern: "kubectl exec -n data deploy/catalog-marmot -- marmot setup-link\\s+--config /etc/marmot/config.yaml"
+      - notMatchRegexRaw:
+          pattern: "password admin"
+
+  - it: should take a tag that is no version for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: latest
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should name the known password for a Marmot without setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.16.3
+    asserts:
+      - matchRegexRaw:
+          pattern: "the password admin"
+      - notMatchRegexRaw:
+          pattern: "setup-link"
+
+  - it: should name the known password when setup links are turned off
+    template: NOTES.txt
+    set:
+      image.tag: 0.17.0
+      config.auth.setup_link: false
+    asserts:
+      - matchRegexRaw:
+          pattern: "the password admin"
+
+  - it: should say which address the link needs behind an ingress
+    template: NOTES.txt
+    set:
+      image.tag: 0.17.0
+      ingress.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "Put the address above in its place"
+
+  - it: should not when the address is known
+    template: NOTES.txt
+    set:
+      image.tag: 0.17.0
+      ingress.enabled: true
+      config.server.root_url: https://marmot.example.com
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "in its place"
+
+  - it: should know 0.9.2 for a Marmot without setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.9.2
+    asserts:
+      - matchRegexRaw:
+          pattern: "the password admin"
+
+  - it: should know v0.16.3 for a Marmot without setup links
+    template: NOTES.txt
+    set:
+      image.tag: v0.16.3
+    asserts:
+      - matchRegexRaw:
+          pattern: "the password admin"
+
+  - it: should know 0.16 for a Marmot without setup links
+    template: NOTES.txt
+    set:
+      image.tag: "0.16"
+    asserts:
+      - matchRegexRaw:
+          pattern: "the password admin"
+
+  - it: should know 0.16-distroless for a Marmot without setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.16-distroless
+    asserts:
+      - matchRegexRaw:
+          pattern: "the password admin"
+
+  - it: should know 0.16.3@sha256:aa11 for a Marmot without setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.16.3@sha256:aa11
+    asserts:
+      - matchRegexRaw:
+          pattern: "the password admin"
+
+  - it: should know 0.16.4 for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.16.4
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should know 0.16.10 for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.16.10
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should know 0.17.0@sha256:aa11 for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.17.0@sha256:aa11
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should know 0.17 for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: "0.17"
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should know 0.17.0_build1 for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: 0.17.0_build1
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should know 1.2.3-01 for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: 1.2.3-01
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should know v0.160.1 for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: v0.160.1
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should know edge for a Marmot with setup links
+    template: NOTES.txt
+    set:
+      image.tag: edge
+    asserts:
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
