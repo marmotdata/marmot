@@ -71,6 +71,51 @@ func strictTokens(statement string) (toks []token, written []string, ok bool) {
 	}
 }
 
+// withoutTop takes out SQL Server's TOP and what belongs to it, such as TOP (10) PERCENT WITH TIES, which only says how many of the rows to give.
+func withoutTop(toks []token, written []string, assets []Asset) ([]token, []string) {
+	if len(assets) == 0 || slices.ContainsFunc(assets, func(a Asset) bool { return providerOf(a.MRN) != "sql-server" }) {
+		return toks, written
+	}
+	var (
+		out []token
+		raw []string
+	)
+	is := func(i int, kind tokenKind, text string) bool {
+		return i < len(toks) && toks[i] == token{kind, text}
+	}
+	for i := 0; i < len(toks); i++ {
+		after := len(out) - 1
+		if after > 0 && (out[after] == token{wordToken, "distinct"} || out[after] == token{wordToken, "all"}) {
+			after--
+		}
+		if is(i, wordToken, "top") && after >= 0 && out[after] == (token{wordToken, "select"}) {
+			end := i + 1
+			brackets := is(end, symbolToken, "(")
+			if brackets {
+				end++
+			}
+			known := end < len(toks) && toks[end].kind == numberToken
+			end++
+			if brackets {
+				known = known && is(end, symbolToken, ")")
+				end++
+			}
+			if known {
+				if is(end, wordToken, "percent") {
+					end++
+				}
+				if is(end, wordToken, "with") && is(end+1, wordToken, "ties") {
+					end += 2
+				}
+				i = end - 1
+				continue
+			}
+		}
+		out, raw = append(out, toks[i]), append(raw, written[i])
+	}
+	return out, raw
+}
+
 // refusedWords make a statement more than one plain SELECT, wherever they stand.
 var refusedWords = strings.Fields("with union intersect except minus over window lateral into qualify pivot unpivot filter within exists values table returning procedure prewhere connect start sample tablesample match_recognize rollup cube grouping sets array struct unnest insert update delete merge create call exec execute natural apply")
 
@@ -96,10 +141,11 @@ type countReader struct {
 
 // onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
 func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
-	toks, _, ok := strictTokens(statement)
+	toks, written, ok := strictTokens(statement)
 	if !ok || len(assets) == 0 {
 		return false
 	}
+	toks, _ = withoutTop(toks, written, assets)
 	selects := 0
 	for _, t := range toks {
 		if t.kind != wordToken {

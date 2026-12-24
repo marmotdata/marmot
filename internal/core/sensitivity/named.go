@@ -108,6 +108,7 @@ func doubtOf(statement string, tables []Asset, setting func(key string) (string,
 	if !plain || !ok {
 		return &doubt{}
 	}
+	toks, raw = withoutTop(toks, raw, tables)
 	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]string{}, raw: raw, written: map[*Asset]string{}, setting: setting}
 	for _, t := range tables {
 		// A view's name says nothing of the tables under it
