@@ -34,7 +34,7 @@ func strictTokens(statement string) (toks []token, written []string, ok bool) {
 		if statement == "" {
 			return toks, written, true
 		}
-		if strings.HasPrefix(statement, "--") || strings.HasPrefix(statement, "/*") {
+		if strings.HasPrefix(statement, "--") || strings.HasPrefix(statement, "/*") || strings.HasPrefix(statement, "//") {
 			return nil, nil, false
 		}
 		m := strictToken.FindStringSubmatchIndex(statement)
@@ -56,6 +56,12 @@ func strictTokens(statement string) (toks []token, written []string, ok bool) {
 		case group(3) != "":
 			t = token{quotedToken, group(3)}
 		case group(4) != "":
+			// In BigQuery three quotes begin a string that only three end
+			if strings.HasPrefix(statement, "'''") {
+				if end := strings.Index(statement[3:], "'''"); end >= 0 && end+6 != m[1] {
+					return nil, nil, false
+				}
+			}
 			t = token{kind: stringToken}
 		case group(5) != "":
 			t = token{numberToken, group(5)}
@@ -69,6 +75,27 @@ func strictTokens(statement string) (toks []token, written []string, ok bool) {
 			return nil, nil, false
 		}
 	}
+}
+
+// slashesDivide reports whether two slashes are certain to divide whole numbers, as they do in DuckDB. They begin a comment in some dialects and mean nothing in the rest.
+func slashesDivide(assets []Asset) bool {
+	return len(assets) > 0 && !slices.ContainsFunc(assets, func(a Asset) bool { return providerOf(a.MRN) != "duckdb" })
+}
+
+// slashesOutside finds two slashes, after what they may be a part of.
+var slashesOutside = regexp.MustCompile("--[^\\n]*|'[^']*'|\"[^\"]*\"|`[^`]*`|//")
+
+// divided is a statement with one slash for two where these divide, so that strictTokens can read it.
+func divided(statement string, assets []Asset) string {
+	if !slashesDivide(assets) {
+		return statement
+	}
+	return slashesOutside.ReplaceAllStringFunc(statement, func(s string) string {
+		if s == "//" {
+			return "/"
+		}
+		return s
+	})
 }
 
 // withoutTop takes out SQL Server's TOP and what belongs to it, such as TOP (10) PERCENT WITH TIES, which only says how many of the rows to give.
@@ -141,7 +168,7 @@ type countReader struct {
 
 // onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
 func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
-	toks, written, ok := strictTokens(statement)
+	toks, written, ok := strictTokens(divided(statement, assets))
 	if !ok || len(assets) == 0 {
 		return false
 	}

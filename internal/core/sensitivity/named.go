@@ -103,7 +103,7 @@ type doubt struct {
 
 // doubtOf is namesAll with the reason, or nil when it is certain.
 func doubtOf(statement string, tables []Asset, setting func(key string) (string, bool)) *doubt {
-	statement, plain := withoutComments(statement)
+	statement, plain := withoutComments(divided(statement, tables))
 	toks, raw, ok := strictTokens(statement)
 	if !plain || !ok {
 		return &doubt{}

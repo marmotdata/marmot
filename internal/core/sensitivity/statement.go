@@ -11,10 +11,15 @@ var (
 	selectStar = regexp.MustCompile(`(?i)(\bselect\s+(distinct\s+)?|,\s*)([a-z0-9_"\x60]+\.)?\*`)
 	identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 	plainName  = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
-	// sqlToken reads a comment, a string, a quoted name, a name or a single character, in that order.
-	sqlToken = regexp.MustCompile("(?s)--[^\\n]*|/\\*.*?\\*/|'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|[\\p{L}_][\\p{L}\\p{N}_$]*|\\S")
+	// sqlToken reads a comment, two slashes, a string, a quoted name, a name or a single character, in that order.
+	sqlToken = regexp.MustCompile("(?s)--[^\\n]*|/\\*.*?\\*/|//|'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|[\\p{L}_][\\p{L}\\p{N}_$]*|\\S")
 	// hard is what cannot be followed: a backslash before a quote, dollar quotes, Unicode escapes in a name, columns by number ($1) and # (a comment in some dialects and an operator in others).
 	hard = regexp.MustCompile(`(?i)\\['"]|\$\w*\$|\bu&['"]|\$\d|#`)
+	// unlikeComment is a comment that some dialects end elsewhere, run or take for two minus signs.
+	unlikeComment = regexp.MustCompile(`(?s)^--[^\s]|^--.*\r.|^/\*M?!|^/\*.*/\*`)
+	// quoteInBrackets is a quote mark in a name between brackets, and threeQuotes may begin a string that only three end.
+	quoteInBrackets = regexp.MustCompile("\\[[^\\]]*['\"`]")
+	threeQuotes     = regexp.MustCompile(`'''|"""`)
 )
 
 // selectedColumns is which of a table's columns a query read: every one for a SELECT * or when all is set, otherwise each whose name the statement or the result's columns mention. A nested field is read when any part of its name is mentioned, since reading a parent reads it too.
@@ -41,11 +46,13 @@ func selectedColumns(cols []Column, statement string, resultColumns []string, al
 	return out
 }
 
-// sqlTokens splits a statement into lower case tokens, without comments and brackets around names. A quoted name comes without its quotes, one token for each part, and a string as ”.
+// sqlTokens splits a statement into lower case tokens, without brackets around names and without comments, but for the start of one that not every dialect reads alike. A quoted name comes without its quotes, one token for each part, and a string as ”.
 func sqlTokens(statement string) []string {
 	var out []string
 	for _, t := range sqlToken.FindAllString(statement, -1) {
 		switch {
+		case unlikeComment.MatchString(t):
+			out = append(out, t[:2])
 		case strings.HasPrefix(t, "--"), strings.HasPrefix(t, "/*"), t == "[", t == "]":
 		case len(t) > 1 && t[0] == '\'':
 			out = append(out, "''")
@@ -76,12 +83,20 @@ const (
 	afterFrom
 )
 
-// readsWhole reports whether a query may have read every column of the table called one of names without saying so: it uses the table or its alias as a value (SELECT o FROM orders o, to_jsonb(o)), renames its columns (orders AS o(a, b)), selects * in a way selectStar does not see, or cannot be followed, as when it is not SQL or reaches the table through a view. Where it cannot tell it says yes.
-func readsWhole(statement string, names []string) bool {
+// readsWhole reports whether a query may have read every column of a table without saying so: it uses the table or its alias as a value (SELECT o FROM orders o, to_jsonb(o)), renames its columns (orders AS o(a, b)), selects * in a way selectStar does not see, or cannot be followed, as when it is not SQL or reaches the table through a view. Where it cannot tell it says yes.
+func readsWhole(statement string, table Asset) bool {
+	names := tableNames(table)
 	toks := sqlTokens(statement)
 	// A quote on its own was never closed, so what follows it may have been read wrongly
 	unclosed := slices.ContainsFunc(toks, func(t string) bool { return t == "'" || t == `"` || t == "`" })
-	if unclosed || hard.MatchString(statement) || !slices.Contains(toks, "select") {
+	unlike := slices.ContainsFunc(toks, func(t string) bool { return t == "--" || t == "/*" || t == "//" && !slashesDivide([]Asset{table}) })
+	switch providerOf(table.MRN) {
+	case "sql-server", "sqlite":
+		unlike = unlike || quoteInBrackets.MatchString(statement)
+	case "bigquery", "spanner":
+		unlike = unlike || threeQuotes.MatchString(statement)
+	}
+	if unclosed || unlike || hard.MatchString(statement) || !slices.Contains(toks, "select") {
 		return true
 	}
 	at := func(i int) string {

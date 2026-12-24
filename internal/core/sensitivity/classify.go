@@ -162,7 +162,7 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		if why := sensitiveRead(a, o.Statement, o.Columns); why != "" {
 			return Held{Class: Sensitive, Why: why}
 		}
-		if len(a.Columns) == 0 && (len(o.Columns) == 0 || readsWhole(o.Statement, tableNames(a))) {
+		if len(a.Columns) == 0 && (len(o.Columns) == 0 || readsWhole(o.Statement, a)) {
 			held = held.With(Held{Class: UntracedText, Why: "Read " + a.Name + ", whose columns are not in the catalog"})
 		}
 	}
@@ -182,7 +182,7 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 
 // ColumnsRead is the columns of a table that a statement or its result names, or all of them where it may read the whole of it. A column listed and marked comes twice.
 func ColumnsRead(t Asset, statement string, resultColumns []string) []Column {
-	return selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, tableNames(t)))
+	return selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, t))
 }
 
 // collation is that of the database a SQL Server table is in, or empty when it is not known.
@@ -280,7 +280,7 @@ func sensitiveColumnWord(name string) string {
 
 // unlistedColumn is the word that makes a name in a statement sensitive, or "". A column can be in the database and not in the catalogue, which was read before it came or after it went, and an alias would hide it. Names of tables, and names the statement gives with AS or WITH, are not columns.
 func unlistedColumn(statement string, tables []Asset) string {
-	statement, _ = withoutComments(statement)
+	statement, _ = withoutComments(divided(statement, tables))
 	toks, written, _ := strictTokens(statement)
 	var given []string
 	stringsInDouble := false
@@ -359,7 +359,7 @@ func sensitiveRead(t Asset, statement string, resultColumns []string) string {
 	if sensitiveText(t.Description) {
 		return "Read " + t.Name + ", described as holding sensitive data"
 	}
-	selected := selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, tableNames(t)))
+	selected := selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, t))
 	for _, c := range selected {
 		switch {
 		case sensitiveColumnName(c.Name):
