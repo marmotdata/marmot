@@ -275,17 +275,13 @@ func Names(statement, name string) bool {
 			return false
 		}
 		start, end := i+j, i+j+len(name)
-		if !wordByte(statement, start-1) && !wordByte(statement, end) {
+		before, _ := utf8.DecodeLastRuneInString(statement[:start])
+		after, _ := utf8.DecodeRuneInString(statement[end:])
+		if !inWord(before) && !inWord(after) {
 			return true
 		}
 		i = start + 1
 	}
 }
 
-func wordByte(s string, i int) bool {
-	if i < 0 || i >= len(s) {
-		return false
-	}
-	r, _ := utf8.DecodeRuneInString(s[i:])
-	return r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z'
-}
+func inWord(r rune) bool { return r == '_' || unicode.In(r, unicode.L, unicode.M, unicode.Nd) }

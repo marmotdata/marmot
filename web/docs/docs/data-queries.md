@@ -42,7 +42,7 @@ curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> 
 It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
 
 - how many rows have no value in each column;
-- the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it.
+- the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it. The values of a column whose name has letters other than A to Z, such as `état`, aren't listed.
 
 The values of a column whose source declares them aren't listed by a query: Marmot reads them from the catalog and says that they're declared, whether `check_tables` is on or off. That covers enums and `CHECK (status IN (...))` constraints of PostgreSQL and enums of MySQL, MariaDB, ClickHouse and DuckDB.
 

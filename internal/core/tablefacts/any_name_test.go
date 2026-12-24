@@ -43,17 +43,16 @@ func TestAColumnOfAnyNameLeavesTheOthersOfItsTable(t *testing.T) {
 	for range names {
 		b.check()
 	}
-	told := 0
+	left := []string{}
 	for i, n := range names {
 		got := b.facts(tables[i])
 		assert.Contains(t, got, "closed_at", "beside %s", n)
-		if _, ok := got[n]; ok {
-			told++
-		} else {
-			t.Logf("%s itself is left out", n)
+		if _, ok := got[n]; !ok {
+			left = append(left, n)
 		}
+		assert.Empty(t, got[n].Values, "how often %s is empty is counted and its values are not", n)
 	}
-	t.Logf("%d of %d names are counted themselves", told, len(names))
+	assert.Equal(t, []string{"b-status", "order#", "a$b", "2nd", "it's", "a.b", "naïve-état"}, left)
 }
 
 func TestAVeryLongNameLeavesTheOthersOfItsTable(t *testing.T) {
@@ -151,4 +150,20 @@ func TestOnlyWhatASourceCheckedNowGaveIsTold(t *testing.T) {
 	}
 	b.exec(`UPDATE ingestion_schedules SET enabled = false`)
 	assert.NotEmpty(t, b.facts(a), "a paused pipeline's stay")
+}
+
+func TestAStatementNamesAColumnOfAnyLetters(t *testing.T) {
+	for statement, want := range map[string]bool{
+		`select count("état") from jobs`:   true,
+		`select état from jobs`:            true,
+		`select "états" from jobs`:         false,
+		`select "l_état" from jobs`:        false,
+		`select "étaté" from jobs`:         false,
+		`select "éétat" from jobs`:         false,
+		`select "éétat", "état" from jobs`: true,
+	} {
+		assert.Equal(t, want, Names(statement, "état"), statement)
+	}
+	assert.False(t, Names(`select "статусы" from jobs`, "статус"))
+	assert.False(t, Names(`select "注文状态" from jobs`, "状态"))
 }
