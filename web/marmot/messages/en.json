@@ -4399,6 +4399,7 @@
 	"pipelines_github_set_up_link": "Go to Integrations",
 	"pipelines_github_use_app": "Connect to GitHub instead",
 	"pipelines_github_use_token": "Use an access token",
+	"pipelines_find_sources_unchosen": "Private repositories are read only once you choose this: switch it off and on, then save.",
 	"pipelines_group_connection": "Connection",
 	"pipelines_group_cloud_sign_in": "Sign in through AWS, Google Cloud or Azure",
 	"pipelines_help_label": "About this plugin",

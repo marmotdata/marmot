@@ -38,7 +38,7 @@ Text the plugin posts does nothing by itself: @-mentions notify nobody, `Closes 
 
 ## Other sources in config files
 
-Discovery also looks for other sources to suggest, such as the database a Compose file starts or the cloud a Terraform file uses. It uses Contents: read, which discovery already has. **Look for other sources in config files** (`find_sources`) turns it off. A pipeline whose settings do not name `find_sources`, as those from before it existed, has only its public repositories read. Save the pipeline with the setting on to include private and internal ones.
+Discovery also looks for other sources to suggest, such as the database a Compose file starts or the cloud a Terraform file uses. It uses Contents: read, which discovery already has. **Look for other sources in config files** (`find_sources`) turns it off. A pipeline whose settings do not name `find_sources`, as those from before it existed, has only its public repositories read. To include private and internal ones, switch the setting off and on, then save. Saving another change to the pipeline leaves it as it was.
 
 It lists each repository's file names, then reads at most ten of these files:
 

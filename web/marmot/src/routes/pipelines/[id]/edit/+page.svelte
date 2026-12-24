@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -26,14 +26,16 @@
 		CERTIFICATE_FIELD,
 		certificateField,
 		TrustedHere,
-		cleanConfigForSubmit,
+		configToSave,
 		unshownErrors,
 		detectSourceType,
 		fillMissingDefaults,
 		isInstalled,
+		openConfig,
 		testConnection,
 		type ConfigObject,
 		type ConnectionTestResult,
+		type EditedConfig,
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
@@ -62,6 +64,9 @@
 	let testError = $state('');
 	let testing = $state(false);
 	let config = $state<EditConfig>({});
+	// The settings as they were saved and first shown, and the fields edited since: what nobody touched is not sent as a choice
+	let opened = $state.raw<EditedConfig>({ saved: {}, shown: {} });
+	let touched = $state<string[]>([]);
 	let queryEnabled = $state(false);
 	let ingestOnQuery = $state(false);
 	let scheduled = $state(false);
@@ -113,6 +118,22 @@
 			.catch((e) => (error = e instanceof Error ? e.message : m.pipelines_error_load_plugins()));
 	});
 
+	// The form may open before this replica has loaded the plugin, so without knowing its defaults
+	let knowsDefaults = $state(true);
+	$effect(() => {
+		const spec = plugin?.config_spec;
+		if (knowsDefaults || !spec?.length) return;
+		untrack(() => {
+			const shown = structuredClone(opened.shown);
+			for (const c of [config, shown]) {
+				fillMissingDefaults(spec, c);
+				detectSourceType(spec, c);
+			}
+			opened = { ...opened, shown };
+			knowsDefaults = true;
+		});
+	});
+
 	async function fetchPipeline() {
 		try {
 			const res = await fetchApi(`/ingestion/schedules/${encodeURIComponent(pipelineId)}`);
@@ -132,14 +153,11 @@
 			queryEnabled = pipeline.queryable === true;
 			ingestOnQuery = pipeline.ingest_on_query === true;
 
-			const next: EditConfig = { ...(pipeline.config ?? {}) };
-			next.tags = next.tags ?? [];
-			next.external_links = next.external_links ?? [];
-			next.filter = { include: next.filter?.include ?? [], exclude: next.filter?.exclude ?? [] };
 			const spec = plugins.find((p) => p.id === pipeline.plugin_id)?.config_spec;
-			if (spec) fillMissingDefaults(spec, next);
-			config = next;
-			detectSourceType(spec, config);
+			const { config: filled, ...before } = openConfig(pipeline.config, spec);
+			opened = before;
+			config = filled;
+			knowsDefaults = !!spec?.length;
 
 			// The Query page's "Turn on" link arrives with ?query=1, so the switch is flipped and shown, ready to save
 			if (page.url.searchParams.get('query') === '1' && auth.hasPermission('access', 'manage')) {
@@ -165,7 +183,12 @@
 	// A community plugin's private endpoints and local paths the settings now name are allowed once, when they are saved
 	const gate = new AllowanceGate();
 
+	function toSend(): ConfigObject {
+		return configToSave($state.snapshot(config), opened, touched, plugin?.config_spec ?? []);
+	}
+
 	function onConfigEdit(path: string) {
+		if (!touched.includes(path)) touched.push(path);
 		gate.reset();
 		if (fieldErrors[path]) {
 			const next = { ...fieldErrors };
@@ -186,7 +209,7 @@
 		testError = '';
 		error = '';
 		try {
-			const tested = cleanConfigForSubmit(config, plugin.config_spec ?? []);
+			const tested = toSend();
 			const res = await testConnection(pluginId, tested, pipelineId);
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
@@ -236,7 +259,7 @@
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				plugin_id: pluginId,
-				config: cleanConfigForSubmit(config, plugin.config_spec ?? [])
+				config: toSend()
 			})
 		});
 		if (!res.ok) throw new Error(m.pipelines_error_validate());
@@ -280,9 +303,7 @@
 		saving = true;
 		try {
 			if (!(await validateConfig())) return;
-			const cleaned = plugin?.config_spec
-				? cleanConfigForSubmit(config, plugin.config_spec)
-				: config;
+			const cleaned = toSend();
 			if (!(await gate.check(name.trim(), pluginId, cleaned))) return;
 			const res = await fetchApi(`/ingestion/schedules/${encodeURIComponent(pipelineId)}`, {
 				method: 'PUT',
@@ -419,6 +440,7 @@
 									{fieldErrors}
 									{awsStatus}
 									onedit={onConfigEdit}
+									unchosen={(path) => !(path in opened.saved) && !touched.includes(path)}
 								/>
 							</div>
 						</mm-section>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import type { ConfigField } from './pipeline.ts';
+import type { ConfigField, ConfigObject } from './pipeline.ts';
 
 registerHooks({
 	resolve(specifier, context, next) {
@@ -22,10 +22,12 @@ registerHooks({
 
 const {
 	cleanConfigForSubmit,
+	configToSave,
 	CLOUD_SIGN_IN,
 	FOLDED_GROUPS,
 	fieldNamedIn,
 	groupFields,
+	openConfig,
 	shouldHideField
 } = await import('./pipeline.ts');
 
@@ -107,4 +109,98 @@ test('a field shows and is sent as its condition says', () => {
 	assert.equal(shouldHideField(spec[0], {}), false);
 	assert.equal(shouldHideField(spec[0], {}, { connection: 'c' }), true);
 	assert.equal(shouldHideField(spec[1], {}), true);
+});
+
+const editSpec = [
+	field('owner'),
+	field('path'),
+	{ ...field('source_type'), hidden: true, default: 'local' },
+	{ ...field('find_sources', 'bool'), default: true },
+	{ ...field('include_branches', 'bool'), default: true },
+	{
+		...field('branches'),
+		default: 'active',
+		show_when: { field: 'include_branches', value: 'true' }
+	},
+	{ ...field('days', 'int'), default: 30 },
+	field('repositories', 'multiselect'),
+	{
+		...field('tools', 'object'),
+		fields: [
+			{ ...field('enabled', 'bool'), default: false },
+			{ ...field('limit', 'int'), default: 10 }
+		]
+	},
+	{ ...field('rules', 'object'), is_array: true, fields: [field('name')] }
+] as ConfigField[];
+
+test('a pipeline saved without touching its settings keeps them byte for byte', () => {
+	for (const saved of [
+		{},
+		{ owner: 'acme', token: '********' },
+		// Dependent on a default, hidden by a condition, unknown to the plugin, empty and in an order of their own
+		{ zone: 'eu', branches: 'all', owner: 'acme', filter: { exclude: ['x'] }, tags: null },
+		{ include_branches: false, branches: 'all', tools: { limit: 5 }, rules: [{ name: 'a' }] },
+		{ path: 's3://bucket', days: 0, repositories: null, tools: {}, find_sources: null }
+	]) {
+		const before = JSON.stringify(saved);
+		const { config, ...opened } = openConfig(saved, editSpec);
+		assert.equal(config.find_sources ?? true, true);
+		assert.equal(JSON.stringify(configToSave(config, opened, [], editSpec)), before);
+		assert.equal(JSON.stringify(saved), before);
+	}
+});
+
+test('an edit sends what was edited and no default beside it', () => {
+	interface Form extends ConfigObject {
+		tools: ConfigObject;
+		rules: ConfigObject[];
+		tags: string[];
+	}
+	const edit = (saved: ConfigObject, change: (c: Form) => string[]) => {
+		const { config: filled, ...opened } = openConfig(saved, editSpec);
+		const config = filled as Form;
+		assert.equal(config.days, 30);
+		return configToSave(config, opened, change(config), editSpec);
+	};
+	const owner = { owner: 'acme' };
+	// Switched off and on again, so the same value is now a choice
+	assert.deepEqual(
+		edit(owner, () => ['find_sources']),
+		{ ...owner, find_sources: true }
+	);
+	assert.deepEqual(
+		edit(owner, (c) => ((c.find_sources = false), ['find_sources'])),
+		{ ...owner, find_sources: false }
+	);
+	assert.deepEqual(
+		edit(owner, (c) => ((c.tools.enabled = true), ['tools.enabled'])),
+		{ ...owner, tools: { enabled: true } }
+	);
+	assert.deepEqual(
+		edit({ ...owner, tools: { limit: 5 } }, (c) => ((c.tools.enabled = true), ['tools.enabled'])),
+		{ ...owner, tools: { limit: 5, enabled: true } }
+	);
+	assert.deepEqual(
+		edit(owner, (c) => (c.rules.push({ name: '' }), ['rules'])),
+		{ ...owner, rules: [{ name: '' }] }
+	);
+	// Set by a button that names no field
+	assert.deepEqual(
+		edit(owner, (c) => (c.tags.push('data'), [])),
+		{ ...owner, tags: ['data'] }
+	);
+	assert.deepEqual(
+		edit(owner, (c) => (delete c.owner, [])),
+		{}
+	);
+	// A field its mode hides goes, and one that is shown stays though its mode is only a default
+	assert.deepEqual(
+		edit({ branches: 'all' }, (c) => ((c.include_branches = false), ['include_branches'])),
+		{ include_branches: false }
+	);
+	assert.deepEqual(
+		edit({ branches: 'all' }, (c) => ((c.owner = 'acme'), ['owner'])),
+		{ branches: 'all', owner: 'acme' }
+	);
 });

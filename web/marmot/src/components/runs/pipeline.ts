@@ -347,6 +347,21 @@ export function initializeConfigDefaults(fields: ConfigField[], configObj: Confi
 	return configObj;
 }
 
+const AWS_KEYS = ['id', 'profile', 'role_arn'];
+
+// A plugin's spec holds the default of a list as JSON text
+function defaultList(field: ConfigField): ConfigValue[] {
+	let list = field.default;
+	if (typeof list === 'string') {
+		try {
+			list = JSON.parse(list);
+		} catch {
+			return [];
+		}
+	}
+	return Array.isArray(list) ? [...list] : [];
+}
+
 export function fillMissingDefaults(fields: ConfigField[], configObj: ConfigObject) {
 	for (const field of fields) {
 		if (field.type === 'object' && field.is_array) {
@@ -356,7 +371,11 @@ export function fillMissingDefaults(fields: ConfigField[], configObj: ConfigObje
 				configObj[field.name] = {};
 			fillMissingDefaults(field.fields, configObj[field.name] as ConfigObject);
 		} else if (field.type === 'multiselect') {
-			if (!Array.isArray(configObj[field.name])) configObj[field.name] = [];
+			if (!Array.isArray(configObj[field.name]))
+				configObj[field.name] = configObj[field.name] === undefined ? defaultList(field) : [];
+		} else if (field.name === 'use_default' && AWS_KEYS.some((key) => configObj[key])) {
+			// The plugin uses the saved keys, which this switch would hide
+			continue;
 		} else if (
 			field.default !== undefined &&
 			field.default !== null &&
@@ -396,6 +415,88 @@ export function cleanConfigForSubmit(configObj: ConfigObject, fields: ConfigFiel
 		}
 	}
 	return cleaned;
+}
+
+/** A saved pipeline's settings while they are edited. */
+export interface EditedConfig {
+	/** As the server gave them. */
+	saved: ConfigObject;
+	/** As the form first showed them, with the defaults in place of what was not saved. */
+	shown: ConfigObject;
+}
+
+/** Fills the form for a saved pipeline. A default is only shown: configToSave leaves it out again until somebody chooses it. */
+export function openConfig(
+	stored: ConfigObject | null | undefined,
+	spec: ConfigField[] | null | undefined
+): EditedConfig & { config: ConfigObject } {
+	const saved = stored ?? {};
+	const config = structuredClone(saved);
+	const filter = config.filter as { include?: string[]; exclude?: string[] } | null | undefined;
+	config.tags = config.tags ?? [];
+	config.external_links = config.external_links ?? [];
+	config.filter = { ...filter, include: filter?.include ?? [], exclude: filter?.exclude ?? [] };
+	fillMissingDefaults(spec ?? [], config);
+	detectSourceType(spec, config);
+	return { saved, shown: structuredClone(config), config };
+}
+
+/** The settings to send for an edited pipeline. What nobody touched goes back as it was saved, and a default that was not saved is not sent, since nobody agreed to it by changing something else. touched holds the paths of the edited fields: one switched off and on again counts as chosen. */
+export function configToSave(
+	config: ConfigObject,
+	{ saved, shown }: EditedConfig,
+	touched: string[],
+	fields: ConfigField[]
+): ConfigObject {
+	return keepUntouched(
+		cleanConfigForSubmit(config, fields),
+		cleanConfigForSubmit(shown, fields),
+		shown,
+		saved,
+		touched,
+		''
+	);
+}
+
+const isGroup = (value: ConfigValue): value is ConfigObject =>
+	!!value && typeof value === 'object' && !Array.isArray(value);
+const isSame = (a: ConfigValue, b: ConfigValue) => JSON.stringify(a) === JSON.stringify(b);
+
+function keepUntouched(
+	config: ConfigObject,
+	// What was sent of the form as it opened, and all it showed, which differ by the fields a condition hid
+	sent: ConfigObject,
+	shown: ConfigObject,
+	saved: ConfigObject,
+	touched: string[],
+	prefix: string
+): ConfigObject {
+	const out: ConfigObject = {};
+	// The saved order comes first, so a config nobody touched is the same text
+	for (const key of new Set([...Object.keys(saved), ...Object.keys(config)])) {
+		const path = prefix + key;
+		const value = config[key];
+		const had = saved[key] !== undefined;
+		const wasTouched = touched.some(
+			(t) => t === path || t.startsWith(`${path}.`) || t.startsWith(`${path}[`)
+		);
+		if (!wasTouched && (isSame(value, shown[key]) || (had && isSame(value, sent[key])))) {
+			if (had) out[key] = saved[key];
+		} else if (isGroup(value) && isGroup(shown[key]) && !touched.includes(path)) {
+			const before = saved[key];
+			out[key] = keepUntouched(
+				value,
+				shown[key],
+				shown[key],
+				isGroup(before) ? before : {},
+				touched,
+				`${path}.`
+			);
+		} else if (value !== undefined) {
+			out[key] = value;
+		}
+	}
+	return out;
 }
 
 export function shouldHideField(

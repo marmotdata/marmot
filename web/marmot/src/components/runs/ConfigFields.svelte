@@ -40,9 +40,19 @@
 		awsStatus?: AwsStatus | null;
 		// Called after any edit, with the path of the field that changed
 		onedit: (path: string) => void;
+		// Whether a saved pipeline shows a top-level setting's default that nobody has chosen
+		unchosen?: (path: string) => boolean;
 	}
 
-	let { pluginId, spec, config = $bindable(), fieldErrors, awsStatus, onedit }: Props = $props();
+	let {
+		pluginId,
+		spec,
+		config = $bindable(),
+		fieldErrors,
+		awsStatus,
+		onedit,
+		unchosen
+	}: Props = $props();
 
 	// What an approved community plugin may do, for the github sign-in it may declare; unknown until the list arrives, and then only a pasted token is offered
 	let approved = $state<Permissions | undefined>(undefined);
@@ -92,6 +102,13 @@
 		return Object.keys(fieldErrors).some(
 			(path) => path === name || path.startsWith(`${name}.`) || path.startsWith(`${name}[`)
 		);
+	}
+
+	// The GitHub plugin reads private repositories for other sources only once someone has chosen that
+	function describe(field: ConfigField, path: string): string {
+		return pluginId === 'github' && path === 'find_sources' && unchosen?.(path)
+			? `${field.description} ${m.pipelines_find_sources_unchosen()}`
+			: field.description;
 	}
 
 	const isSet = (value: ConfigValue | undefined): boolean =>
@@ -209,7 +226,7 @@
 	{:else if isBool(field)}
 		<mm-switch
 			label={field.label}
-			description={field.description}
+			description={describe(field, path)}
 			checked={obj[field.name] === true}
 			error={fieldErrors[path]}
 			data-field-path={path}
