@@ -244,10 +244,13 @@ func TestAContractsForeignKeyMayNameTheTable(t *testing.T) {
 		w := newWitness()
 		w.model("customers")
 		orders := w.model("orders")
-		w.nodes[orders].(object)["constraints"] = []any{object{"type": "foreign_key", "columns": []any{"customer_id"}, "to": to, "to_columns": []any{"id"}}}
 		w.test("relationships", "model.shop.customers", "id", object{"to": "orders", "field": "customer_id"}, nil)
-		got, err := w.run()
-		require.NoError(t, err)
-		assert.Equal(t, keeps, got["wh.marts.customers"]["foreign_keys"] != nil, to)
+		for _, form := range []object{{"to": to, "to_columns": []any{"id"}}, {"expression": to + " (id) on delete cascade"}} {
+			form["type"], form["columns"] = "foreign_key", []any{"customer_id"}
+			w.nodes[orders].(object)["constraints"] = []any{form}
+			got, err := w.run()
+			require.NoError(t, err)
+			assert.Equal(t, keeps, got["wh.marts.customers"]["foreign_keys"] != nil, form)
+		}
 	}
 }

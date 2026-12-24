@@ -138,8 +138,6 @@ type ManifestNode struct {
 	Group        loose[string]          `json:"group"`
 
 	Constraints loose[[]constraint] `json:"constraints"`
-	// PrimaryKey is what dbt takes for a model's key, from its contract or its tests.
-	PrimaryKey loose[[]string] `json:"primary_key"`
 
 	// SourceName and SourceMeta are what a source table's own source is called and says.
 	SourceName loose[string]                 `json:"source_name"`
@@ -160,8 +158,9 @@ type constraint struct {
 	Type    string   `json:"type"`
 	Columns []string `json:"columns"`
 
-	To        loose[string]   `json:"to"`
-	ToColumns loose[[]string] `json:"to_columns"`
+	To         loose[string]   `json:"to"`
+	ToColumns  loose[[]string] `json:"to_columns"`
+	Expression loose[string]   `json:"expression"`
 }
 
 // loose is a field that stays empty when it has a form nobody knows, so that reading more of the artifacts never fails a run.
@@ -284,8 +283,8 @@ type Source struct {
 	metrics        map[string]metric
 	semanticModels map[string]semanticModel
 	columnNames    map[string]map[string][]string
-	// tables are the ids tableIDs lists.
-	tables []string
+	// tables are the ids of the tables tablesNamed finds, by name.
+	tables map[string][]string
 }
 
 // parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime; Validate and Discover both go through it.
