@@ -2,7 +2,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { formatDate } from '#lib/utils/format.ts';
-	import { fieldNamedIn, type ConfigField, type ConnectionTestResult } from './pipeline';
+	import {
+		fieldNamedIn,
+		type ConfigField,
+		type ConnectionTestResult,
+		type LessSafeSetting
+	} from './pipeline';
 
 	// What the last connection test found: what the plugin can see, what to settle although it connected, why it could not connect, or that it ran out of time
 	let {
@@ -12,7 +17,8 @@
 		ongoto,
 		certificateField,
 		testing = false,
-		ontrust
+		ontrust,
+		onlesssafe
 	}: {
 		result: ConnectionTestResult | null;
 		error?: string;
@@ -24,6 +30,8 @@
 		testing?: boolean;
 		/** Trusts the certificate with this fingerprint and tests again. */
 		ontrust?: (fingerprint: string) => void;
+		/** Changes the setting that gives up some protection and tests again. */
+		onlesssafe?: (change: LessSafeSetting) => void;
 	} = $props();
 
 	let certificate = $derived(certificateField ? result?.certificate : undefined);
@@ -144,6 +152,27 @@
 					onclick={() => certificate && ontrust?.(certificate.fingerprint)}
 				>
 					{m.pipelines_certificate_trust()}
+				</mm-button>
+			</mm-callout>
+		{:else if result?.less_safe && onlesssafe}
+			{@const change = result.less_safe}
+			<mm-callout
+				tone="warning"
+				heading={change.reason === 'plaintext'
+					? m.pipelines_test_plaintext()
+					: m.pipelines_test_certificate_unchecked()}
+			>
+				<mm-button
+					slot="actions"
+					size="sm"
+					variant="secondary"
+					loading={testing}
+					disabled={testing}
+					onclick={() => onlesssafe(change)}
+				>
+					{change.reason === 'plaintext'
+						? m.pipelines_test_plaintext_action()
+						: m.pipelines_test_certificate_unchecked_action()}
 				</mm-button>
 			</mm-callout>
 		{:else if result}

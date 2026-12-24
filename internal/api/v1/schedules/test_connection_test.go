@@ -30,6 +30,9 @@ func (probeSource) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfig, e
 }
 
 func (probeSource) Discover(_ context.Context, c plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	if c["host"] == "plain" && c["tls"] != false {
+		return nil, errors.New("tls: first record does not look like a TLS handshake")
+	}
 	if c["password"] != "hunter2" {
 		return nil, errors.New("password authentication failed")
 	}
@@ -44,7 +47,7 @@ func registerProbePlugin(t *testing.T) {
 	}
 	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{
 		ID:         "schedtest-probe",
-		ConfigSpec: []pluginsdk.ConfigField{{Name: "host"}, {Name: "password", Sensitive: true}},
+		ConfigSpec: []pluginsdk.ConfigField{{Name: "host"}, {Name: "password", Sensitive: true}, {Name: "tls", Type: pluginsdk.FieldTypeBool, Default: "true"}},
 	}, probeSource{}))
 }
 
@@ -71,6 +74,25 @@ func TestTestConnection(t *testing.T) {
 		assert.Nil(t, resp.Result)
 		require.Len(t, resp.Errors, 1)
 		assert.Equal(t, "host", resp.Errors[0].Field)
+	})
+
+	t.Run("a server that speaks plain text names the setting, and TLS stays on", func(t *testing.T) {
+		config := map[string]interface{}{"host": "plain", "password": "hunter2"}
+		_, resp := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-probe", Config: config})
+		require.NotNil(t, resp.Result)
+		assert.False(t, resp.Result.Succeeded)
+		assert.Equal(t, &runs.LessSafeSetting{Reason: "plaintext", Setting: "tls", Value: false}, resp.Result.LessSafe)
+		config["tls"] = false
+		_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-probe", Config: config})
+		assert.True(t, resp.Result.Succeeded)
+		assert.Nil(t, resp.Result.LessSafe)
+	})
+
+	t.Run("a pipeline that exists is not offered less in one press", func(t *testing.T) {
+		_, resp := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-probe", ScheduleID: stored.ID, Config: map[string]interface{}{"host": "plain", "password": "hunter2"}})
+		require.NotNil(t, resp.Result)
+		assert.False(t, resp.Result.Succeeded)
+		assert.Nil(t, resp.Result.LessSafe)
 	})
 
 	t.Run("a refused connection reports the plugin's error", func(t *testing.T) {

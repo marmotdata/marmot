@@ -70,6 +70,14 @@ export interface ConnectionTestResult {
 	warnings?: string[];
 	/** The certificate the test stopped at, which nobody vouches for. */
 	certificate?: UntrustedCertificate;
+	/** The one setting that would let the connection go on with less protection. */
+	less_safe?: LessSafeSetting;
+}
+
+export interface LessSafeSetting {
+	reason: 'plaintext' | 'certificate';
+	setting: string;
+	value: boolean;
 }
 
 export interface UntrustedCertificate {

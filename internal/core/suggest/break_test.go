@@ -1,6 +1,7 @@
 package suggest
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -253,4 +254,59 @@ func TestADeclarationCarriesNothing(t *testing.T) {
 			assert.NotContains(t, id, "/")
 		}
 	}
+}
+
+// The official image speaks plain text and the plugin starts with TLS. The offer says nothing of that, the test of the connection does, and the password goes nowhere until a person has turned TLS off.
+func TestAnOfferedRedisIsSpokenToAsItSpeaks(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	var mu sync.Mutex
+	var heard bytes.Buffer
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = conn.Close() }()
+				b := make([]byte, 4096)
+				for {
+					n, err := conn.Read(b)
+					if err != nil {
+						return
+					}
+					mu.Lock()
+					heard.Write(b[:n])
+					mu.Unlock()
+					if bytes.HasPrefix(b[:n], []byte("PING")) {
+						_, _ = conn.Write([]byte("-NOAUTH Authentication required.\r\n"))
+					}
+				}
+			}()
+		}
+	}()
+	e := newEnv(t)
+	runOnce(t, e, e.dockerAt("containers", "/var/run/docker.sock"), []runs.CreateAssetInput{ran("cache", "redis:8", port(fmt.Sprintf("%d:6379/tcp", listener.Addr().(*net.TCPAddr).Port)))})
+	all, err := e.suggest.List(t.Context())
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.NotContains(t, all[0].Config, "tls")
+
+	source := builtPlugin(t, "redis")
+	entry, err := plugin.GetRegistry().Get("redis")
+	require.NoError(t, err)
+	config := plugin.RawPluginConfig{"password": "canary-value"}
+	for k, v := range all[0].Config {
+		config[k] = v
+	}
+	config, err = source.Validate(config)
+	require.NoError(t, err)
+	result := runs.TestConnection(t.Context(), source, config, 0)
+	require.False(t, result.Succeeded)
+	assert.Equal(t, &runs.LessSafeSetting{Reason: "plaintext", Setting: "tls", Value: false}, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config), result.Error)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.NotContains(t, heard.String(), "canary-value")
 }

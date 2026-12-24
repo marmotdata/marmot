@@ -43,6 +43,7 @@
 		testConnection,
 		type ConfigObject,
 		type ConnectionTestResult,
+		type LessSafeSetting,
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
@@ -455,6 +456,16 @@
 		if (step === 'schedule' && (connectionTest?.succeeded || connectionTest?.timed_out)) create();
 	}
 
+	// One press gives up the protection the server lacks, for this source only, and tests again
+	async function acceptLessSafe(change: LessSafeSetting) {
+		if (testing) return;
+		const shown = connectionTest;
+		config[change.setting] = change.value;
+		onConfigEdit(change.setting);
+		connectionTest = shown;
+		await runConnectionTest(true);
+	}
+
 	// How long creating a pipeline waits for a look at the certificate, which a server shows as soon as it answers
 	const CERTIFICATE_WAIT = 10_000;
 
@@ -696,6 +707,7 @@
 		certificateField={certificateField(selectedPlugin?.config_spec, config)}
 		{testing}
 		ontrust={trustCertificate}
+		onlesssafe={acceptLessSafe}
 	/>
 {/snippet}
 

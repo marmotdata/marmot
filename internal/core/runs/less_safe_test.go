@@ -1,0 +1,47 @@
+package runs
+
+import (
+	"testing"
+
+	"github.com/marmotdata/marmot/internal/plugin"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestFindLessSafeSetting(t *testing.T) {
+	boolean := func(name string, on any) pluginsdk.ConfigField {
+		return pluginsdk.ConfigField{Name: name, Type: pluginsdk.FieldTypeBool, Default: on}
+	}
+	redis := []pluginsdk.ConfigField{{Name: "host", Type: pluginsdk.FieldTypeString}, boolean("tls", "true"), boolean("tls_insecure", nil)}
+	mssql := []pluginsdk.ConfigField{boolean("encrypt", true), boolean("trust_server_certificate", "false")}
+	web := []pluginsdk.ConfigField{boolean("verify_ssl", "true")}
+	const (
+		plain   = "connecting to Redis: tls: first record does not look like a TLS handshake"
+		unknown = "connecting to Redis: tls: failed to verify certificate: x509: certificate signed by unknown authority"
+		noNames = "pinging database: TLS Handshake failed: tls: failed to verify certificate: x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs"
+	)
+	for name, tc := range map[string]struct {
+		message string
+		spec    []pluginsdk.ConfigField
+		config  plugin.RawPluginConfig
+		want    *LessSafeSetting
+	}{
+		"plain text":                          {plain, redis, nil, &LessSafeSetting{"plaintext", "tls", false}},
+		"an unknown certificate":              {unknown, redis, nil, &LessSafeSetting{"certificate", "tls_insecure", true}},
+		"SQL Server's own certificate":        {noNames, mssql, nil, &LessSafeSetting{"certificate", "trust_server_certificate", true}},
+		"SQL Server without encryption":       {"server does not support encryption", mssql, plugin.RawPluginConfig{"encrypt": true}, &LessSafeSetting{"plaintext", "encrypt", false}},
+		"a check that is switched off":        {unknown, web, nil, &LessSafeSetting{"certificate", "verify_ssl", false}},
+		"TLS is off already":                  {plain, redis, plugin.RawPluginConfig{"tls": false}, nil},
+		"the certificate is accepted already": {unknown, redis, plugin.RawPluginConfig{"tls_insecure": true}, nil},
+		"no switch for the certificate":       {unknown, []pluginsdk.ConfigField{boolean("secure", "true")}, nil, nil},
+		"no switch for TLS":                   {plain, web, nil, nil},
+		"a certificate for another name":      {"x509: certificate is valid for db.example.com, not db.evil.example", redis, nil, nil},
+		"a certificate out of date":           {"x509: certificate has expired or is not yet valid", redis, nil, nil},
+		"the connection was closed":           {"server selection error: Last error: EOF", redis, nil, nil},
+		"no answer":                           {"context deadline exceeded", redis, nil, nil},
+		"a wrong password":                    {"WRONGPASS invalid username-password pair", redis, nil, nil},
+		"a setting that only shares the name": {plain, []pluginsdk.ConfigField{{Name: "tls", Type: pluginsdk.FieldTypeString, Default: "true"}}, nil, nil},
+	} {
+		assert.Equal(t, tc.want, FindLessSafeSetting(tc.message, tc.spec, tc.config), name)
+	}
+}
