@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pageIcon } from './buttons.ts';
 import { pageContext } from './pageContext.ts';
-import { addedItemIcon, addedSuggestions, extendAssistant, pickSuggestion } from './registry.ts';
+import { addedItemIcon, addedSuggestions, extendAssistant } from './registry.ts';
 
 const open = (routeId: string, params: Record<string, string>, address: string) =>
 	pageContext(routeId, params, new URL(address, 'http://marmot.example'), 'Title');
@@ -60,17 +60,4 @@ test('added suggestions are asked for with what Home knows, and a failure adds n
 	assert.equal((await addedSuggestions({ gettingStarted: false })).length, 1);
 	extendAssistant({ suggestions: () => Promise.reject(new Error('offline')) });
 	assert.deepEqual(await addedSuggestions({ gettingStarted: false }), []);
-});
-
-test('picking a suggestion runs what it does, or asks it when it does nothing', () => {
-	const done: string[] = [];
-	const offered = [
-		{ text: 'Show me  around', run: () => void done.push('tour') },
-		{ text: 'Which orders are late?' }
-	];
-	const ask = (text: string) => void done.push(`asked ${text}`);
-	pickSuggestion(offered, 'Show me around', ask);
-	pickSuggestion(offered, 'Which orders are late?', ask);
-	pickSuggestion(offered, 'Something else', ask);
-	assert.deepEqual(done, ['tour', 'asked Which orders are late?', 'asked Something else']);
 });

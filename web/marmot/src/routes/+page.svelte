@@ -748,34 +748,25 @@
 {/snippet}
 
 <div class="mm-stack">
-	{#if onboarding}
-		<mm-page-header
-			heading={firstName ? m.home_welcome({ name: firstName }) : m.home_welcome_anonymous()}
-			description={blank ? m.home_welcome_empty() : m.home_welcome_first_run()}
-		>
-			<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}>
-				{m.home_connect_button()}
-			</mm-button>
-		</mm-page-header>
-	{:else if loading || unreachable}
-		<mm-page-header heading={greeting}></mm-page-header>
-	{:else}
-		<mm-page-header heading={greeting}>
-			{#if setupHidden.value && !setupComplete && !setupRemoved.value}
-				<mm-menu-button slot="actions" icon="more-horiz" icon-only label={m.home_more_actions()}>
-					<mm-menu onmm-select={() => setupHidden.set(false)}>
-						<mm-menu-item value="setup" icon="checklist">{m.home_setup_show()}</mm-menu-item>
-					</mm-menu>
-				</mm-menu-button>
-			{/if}
-			<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}>
-				{m.home_connect_button()}
-			</mm-button>
-		</mm-page-header>
-	{/if}
+	<div class="head">
+		<mm-button icon="link" onclick={() => (connect = 'agent')}>{m.home_connect_button()}</mm-button>
+		{#if setupHidden.value && !setupComplete && !setupRemoved.value}
+			<mm-menu-button icon="more-horiz" icon-only label={m.home_more_actions()}>
+				<mm-menu onmm-select={() => setupHidden.set(false)}>
+					<mm-menu-item value="setup" icon="checklist">{m.home_setup_show()}</mm-menu-item>
+				</mm-menu>
+			</mm-menu-button>
+		{/if}
+	</div>
 
 	<!-- Kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
-	<AskMarmot gettingStarted={onboarding} />
+	<section class="hero">
+		<h1>{greeting}</h1>
+		{#if assistant.ready}
+			<p>{m.assistant_home_intro()}</p>
+		{/if}
+		<AskMarmot gettingStarted={onboarding} />
+	</section>
 
 	{#if loading}
 		<mm-kpi-row label={m.home_kpi_last_day()}>
@@ -795,7 +786,7 @@
 			</mm-button>
 		</mm-callout>
 	{:else if onboarding}
-		<div class="max-w-[44rem]">
+		<div class="setup">
 			<SetupChecklist
 				{done}
 				onConnectAgent={() => (connect = 'agent')}
@@ -847,3 +838,34 @@
 {#if detailId}
 	<QueryBlade queryId={detailId} onClose={() => (detailId = null)} />
 {/if}
+
+<style>
+	.head {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-2);
+	}
+	.hero {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+		gap: var(--space-5);
+		padding-block: var(--space-4);
+	}
+	.setup {
+		align-self: center;
+		inline-size: min(47.5rem, 100%);
+	}
+	.hero h1 {
+		margin: 0;
+		font: var(--text-display-title);
+		letter-spacing: var(--tracking-display-title);
+		text-align: center;
+		text-wrap: balance;
+	}
+	.hero p {
+		margin: calc(-1 * var(--space-3)) 0 0;
+		color: var(--mm-text-2);
+		text-align: center;
+	}
+</style>

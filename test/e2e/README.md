@@ -98,7 +98,7 @@ Tests read only the env file named by `MARMOT_E2E_TARGET` (default `stack/.stack
 Point it at another env file to run the same tests against another instance.
 
 `MARMOT_E2E_HOME_HEADING` sets the level-one heading the UI journeys expect on the home page after sign-in, as a
-JavaScript regular expression written without quotes. Leave it unset for the default, `^Welcome to Marmot`; set
+JavaScript regular expression written without quotes. Leave it unset for the default, `^Good (morning|afternoon|evening)`; set
 it when the instance under test shows a different home page. Some tools read the env file through a shell, so keep
 the pattern free of characters the shell treats specially, such as `(`, `|` and spaces; use `.` or `\s` instead.
 

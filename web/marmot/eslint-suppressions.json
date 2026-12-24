@@ -39,11 +39,6 @@
       "count": 1
     }
   },
-  "src/routes/+page.svelte": {
-    "better-tailwindcss/no-restricted-classes": {
-      "count": 1
-    }
-  },
   "src/routes/knowledge/[id]/+page.svelte": {
     "marmot/design-raw-length": {
       "count": 1
