@@ -13,7 +13,7 @@ Pages need `pages:view` and `pages:manage`, which every built-in role has, and a
 
 Select **Make a page** under an answer that rests on a query. Marmot runs the answer's queries again as you, keeps up to 1,000 rows of each and opens the page. One answer makes one page: once it exists, the button reads **Open the page**.
 
-If a query can't run, Marmot says why and makes no page. When it is one the chat shows as **Earlier query**, the page is made without it and says which result is missing. **Refresh** tries it again.
+If a query can't run, Marmot says why and makes no page. When it is one the chat folds as an earlier query, the page is made without it and says which result is missing. **Refresh** tries it again.
 
 ## Refresh and undo
 

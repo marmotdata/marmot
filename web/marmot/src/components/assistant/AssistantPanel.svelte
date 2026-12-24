@@ -12,6 +12,7 @@
 	import AgentDraftCard from './AgentDraftCard.svelte';
 	import ToolChangeCard from './ToolChangeCard.svelte';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
+	import EarlierQueries from './EarlierQueries.svelte';
 	import QueryCard from './QueryCard.svelte';
 	import MakePage from './MakePage.svelte';
 	import { daysFromToday, formatStamp } from '#lib/assistant/stamps.ts';
@@ -23,6 +24,7 @@
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { pages } from '#lib/pages/state.svelte.ts';
 	import { draftState, isAgentDraft, isToolChange } from '#lib/assistant/held.ts';
+	import { pageable, splitQueries } from '#lib/assistant/queries.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
 	import {
 		renderReply,
@@ -147,9 +149,10 @@
 	type Row =
 		| { msg: Message }
 		| { key: string; steps: Message[] }
-		| { folded: Message[]; mixed: boolean; groups: Row[] };
+		| { folded: Message[]; mixed: boolean; groups: Row[] }
+		| { earlier: Message[] };
 
-	// What a reply offers sits under it, whatever order the model offered it in: each answer's query cards, then its rows, then its navigate buttons, move after its last reply. A last line that only repeats a button's label is dropped, and so is a paragraph that is only a link to a page a row or button already opens. While an answer is still streaming its cards, rows and buttons wait under the stream.
+	// What a reply offers sits under it, whatever order the model offered it in: each answer's query cards, then its earlier queries on one line, then its rows, then its navigate buttons, move after its last reply. A last line that only repeats a button's label is dropped, and so is a paragraph that is only a link to a page a row or button already opens. While an answer is still streaming its cards, rows and buttons wait under the stream.
 	const arranged = $derived.by<{ messages: Message[]; waiting: Message[] }>(() => {
 		const messages: Message[] = [];
 		let waiting: Message[] = [];
@@ -168,7 +171,7 @@
 			);
 			const buttons = answer.filter((msg) => msg.role === 'navigate');
 			const items = answer.filter((msg) => msg.role === 'items');
-			const queries = answer.filter((msg) => msg.role === 'query');
+			const { cards, earlier } = splitQueries(answer);
 			const rest = answer.filter(
 				(msg) => msg.role !== 'navigate' && msg.role !== 'items' && msg.role !== 'query'
 			);
@@ -188,7 +191,7 @@
 						}
 					: msg
 			);
-			const after = [...queries, ...items, ...buttons];
+			const after = [...cards, ...earlier, ...items, ...buttons];
 			const at = replies.findLastIndex((msg) => msg.role === 'assistant');
 			if (!done) {
 				messages.push(...replies);
@@ -210,11 +213,16 @@
 	// A reply still streaming. The server holds back what the kept answer will not have (internal/core/assistant/showable.go)
 	const streamed = $derived(renderReply(withoutNavigateLine(assistant.streaming)));
 
-	// Steps of one kind in a row become one line that opens to show each
+	// Steps of one kind in a row become one line that opens to show each, and so do the queries an answer does not rest on
 	function grouped(messages: Message[]): Row[] {
 		const out: Row[] = [];
 		for (const msg of messages) {
 			const last = out.at(-1);
+			if (msg.role === 'query' && msg.body.superseded) {
+				if (last && 'earlier' in last) last.earlier.push(msg);
+				else out.push({ earlier: [msg] });
+				continue;
+			}
 			if (msg.role === 'step' && last) {
 				if ('steps' in last && last.key === stepKey(msg)) {
 					last.steps.push(msg);
@@ -261,30 +269,8 @@
 		return out;
 	});
 
-	// Under the last result of an answer that is done, by that result's message, the question a page of it is made from
-	const pageable = $derived.by(() => {
-		const out: Record<number, number> = {};
-		let question = 0;
-		let last = 0;
-		let rests = false;
-		const flush = () => {
-			if (question > 0 && rests) out[last] = question;
-			last = 0;
-			rests = false;
-		};
-		for (const msg of assistant.messages) {
-			if (msg.role === 'user') {
-				flush();
-				question = msg.id;
-			} else if (msg.role === 'query' && msg.body.statement !== undefined) {
-				last = msg.id;
-				rests ||= !msg.body.superseded;
-			}
-		}
-		if (!assistant.running) flush();
-		return out;
-	});
-	const offersPage = $derived(Object.keys(pageable).length > 0);
+	const offered = $derived(pageable(assistant.messages, assistant.running));
+	const offersPage = $derived(Object.keys(offered).length > 0);
 	$effect(() => {
 		void assistant.conversationId;
 		if (offersPage) untrack(() => void pages.load());
@@ -346,11 +332,13 @@
 	});
 
 	const rowKey = (row: Row) =>
-		'msg' in row
-			? String(row.msg.id)
-			: 'folded' in row
-				? `folded:${row.folded[0].id}`
-				: `steps:${row.steps[0].id}`;
+		'earlier' in row
+			? `earlier:${row.earlier[0].id}`
+			: 'msg' in row
+				? String(row.msg.id)
+				: 'folded' in row
+					? `folded:${row.folded[0].id}`
+					: `steps:${row.steps[0].id}`;
 
 	function groupLine(steps: Message[], mixed = false): string {
 		const first = steps[0];
@@ -604,6 +592,8 @@
 				</mm-chat-step>
 			{:else if 'steps' in row}
 				{@render stepRow(row)}
+			{:else if 'earlier' in row}
+				<EarlierQueries cards={row.earlier.map(queryCard)} />
 			{:else}
 				{@const msg = row.msg}
 				{#if msg.role === 'user'}
@@ -664,11 +654,11 @@
 					</div>
 				{:else if msg.role === 'query' && msg.body.statement !== undefined}
 					<QueryCard card={queryCard(msg)} />
-					{#if pageable[msg.id] && assistant.conversationId}
+					{#if offered[msg.id] && assistant.conversationId}
 						<MakePage
 							conversationId={assistant.conversationId}
-							questionId={pageable[msg.id]}
-							messageId={msg.id}
+							questionId={offered[msg.id].question}
+							messageId={offered[msg.id].query}
 						/>
 					{/if}
 				{:else if msg.role === 'items' && msg.body.items?.length}
@@ -690,15 +680,20 @@
 		{:else if assistant.running}
 			<mm-chat-step state="running">{m.assistant_thinking()}</mm-chat-step>
 		{/if}
-		{#each arranged.waiting as msg (msg.id)}
-			{#if msg.role === 'query' && msg.body.statement !== undefined}
-				<QueryCard card={queryCard(msg)} />
-			{:else if msg.role === 'items' && msg.body.items?.length}
-				<AssistantItems items={msg.body.items} />
-			{:else if msg.body.path}
-				<div>
-					{@render pageButton(msg.body.path, msg.body.label ?? '', msg.body.provider)}
-				</div>
+		{#each grouped(arranged.waiting) as row (rowKey(row))}
+			{#if 'earlier' in row}
+				<EarlierQueries cards={row.earlier.map(queryCard)} />
+			{:else if 'msg' in row}
+				{@const msg = row.msg}
+				{#if msg.role === 'query'}
+					<QueryCard card={queryCard(msg)} />
+				{:else if msg.role === 'items' && msg.body.items?.length}
+					<AssistantItems items={msg.body.items} />
+				{:else if msg.body.path}
+					<div>
+						{@render pageButton(msg.body.path, msg.body.label ?? '', msg.body.provider)}
+					</div>
+				{/if}
 			{/if}
 		{/each}
 		{#if assistant.error}

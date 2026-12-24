@@ -57,7 +57,7 @@ When Ask Marmot runs a query, a card under the answer shows the result as a sing
 - **Open in Query** opens the statement in [Query](query-data.md), where you can change it and run it again.
 - A line under the result says what the query covers, such as "Covers only rows where status is not cancelled." It comes from the statement and not from the model. It's missing when Marmot can't read the statement with certainty.
 
-A query that the answer doesn't rest on is folded under the others.
+Queries that the answer doesn't rest on fold into one line under the cards, such as **3 earlier queries**. Select it to see the SQL of each.
 
 To keep an answer with its results at an address of its own, select **Make a page** under it. See [Pages](pages.md).
 

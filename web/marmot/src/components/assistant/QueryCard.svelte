@@ -74,102 +74,80 @@
 	});
 </script>
 
-{#if card.superseded}
-	<!-- A query the answer does not rest on, such as one run again with a filter, folds to one line, and its chart is not drawn: the answer's own card is the one that reads -->
-	<section class="card earlier" aria-label={m.assistant_query_label()}>
-		<mm-disclosure
-			summary={m.assistant_query_earlier({
-				rows: m.assistant_query_rows({
-					count: card.row_count,
-					formatted: formatNumber(card.row_count)
-				})
-			})}
-			flush
-		>
-			<mm-code-sample language="sql" wrap code={card.statement}></mm-code-sample>
-			<div class="actions">
-				<mm-button size="sm" variant="secondary" href={openHref}>
-					{m.assistant_query_open()}
-				</mm-button>
-			</div>
-		</mm-disclosure>
-	</section>
-{:else}
-	<section class="card" aria-label={m.assistant_query_label()}>
-		{#if single}
-			<div class="single">
-				<p
-					class="figure"
-					class:text={!readsAsFigure(figure)}
-					title={figure === raw ? undefined : raw}
-				>
-					{figure}
-				</p>
-				<mm-text variant="caption" tone="secondary" block>
-					{figureLabel(unitless(card.columns[0])) ||
-						figureLabel(card.columns[0]) ||
-						m.assistant_query_result()}
-				</mm-text>
-			</div>
-		{:else}
-			{#if card.chart}
-				<QueryChart chart={card.chart} {card} />
-			{/if}
-			{#if card.columns.length > 0 && card.rows.length > 0 && tableShown}
-				<mm-data-table
-					id={tableId}
-					label={m.assistant_query_label()}
-					columns={table.columns}
-					rows={table.rows}
-					row-key="id"
-					density="compact"
-					height="auto"
-				></mm-data-table>
-			{/if}
-			{#if countLine || card.truncated || partial}
-				<mm-text variant="caption" tone="secondary" block>
-					{[countLine, partial, card.truncated ? m.assistant_query_truncated() : '']
-						.filter(Boolean)
-						.join('. ')}
-				</mm-text>
-			{/if}
-		{/if}
-		{#if card.basis}
-			<mm-text variant="caption" tone="secondary" block>{card.basis}</mm-text>
-		{/if}
-		<!-- The disclosure spans the card so the SQL opens full width; the actions sit on its summary line -->
-		<div class="foot">
-			<mm-disclosure summary={m.assistant_query_sql()} flush>
-				<mm-code-sample language="sql" wrap code={card.statement}></mm-code-sample>
-			</mm-disclosure>
-			<div class="actions">
-				{#if card.chart && !single}
-					<mm-button
-						size="sm"
-						variant="secondary"
-						expanded={showTable ? 'true' : 'false'}
-						controls={tableId}
-						onclick={() => (showTable = !showTable)}
-					>
-						{showTable ? m.assistant_chart_hide_table() : m.assistant_chart_show_table()}
-					</mm-button>
-				{/if}
-				<!-- A chart or a single figure keeps the row to Show table, SQL and Open in Query, as the design has it; the SQL has its own copy button -->
-				{#if !card.chart && !single}
-					<mm-copy-button
-						size="sm"
-						icon-only="false"
-						value={card.statement}
-						label={m.assistant_query_copy()}
-					></mm-copy-button>
-				{/if}
-				<mm-button size="sm" variant="secondary" href={openHref}>
-					{m.assistant_query_open()}
-				</mm-button>
-			</div>
+<section class="card" aria-label={m.assistant_query_label()}>
+	{#if single}
+		<div class="single">
+			<p
+				class="figure"
+				class:text={!readsAsFigure(figure)}
+				title={figure === raw ? undefined : raw}
+			>
+				{figure}
+			</p>
+			<mm-text variant="caption" tone="secondary" block>
+				{figureLabel(unitless(card.columns[0])) ||
+					figureLabel(card.columns[0]) ||
+					m.assistant_query_result()}
+			</mm-text>
 		</div>
-	</section>
-{/if}
+	{:else}
+		{#if card.chart}
+			<QueryChart chart={card.chart} {card} />
+		{/if}
+		{#if card.columns.length > 0 && card.rows.length > 0 && tableShown}
+			<mm-data-table
+				id={tableId}
+				label={m.assistant_query_label()}
+				columns={table.columns}
+				rows={table.rows}
+				row-key="id"
+				density="compact"
+				height="auto"
+			></mm-data-table>
+		{/if}
+		{#if countLine || card.truncated || partial}
+			<mm-text variant="caption" tone="secondary" block>
+				{[countLine, partial, card.truncated ? m.assistant_query_truncated() : '']
+					.filter(Boolean)
+					.join('. ')}
+			</mm-text>
+		{/if}
+	{/if}
+	{#if card.basis}
+		<mm-text variant="caption" tone="secondary" block>{card.basis}</mm-text>
+	{/if}
+	<!-- The disclosure spans the card so the SQL opens full width; the actions sit on its summary line -->
+	<div class="foot">
+		<mm-disclosure summary={m.assistant_query_sql()} flush>
+			<mm-code-sample language="sql" wrap code={card.statement}></mm-code-sample>
+		</mm-disclosure>
+		<div class="actions">
+			{#if card.chart && !single}
+				<mm-button
+					size="sm"
+					variant="secondary"
+					expanded={showTable ? 'true' : 'false'}
+					controls={tableId}
+					onclick={() => (showTable = !showTable)}
+				>
+					{showTable ? m.assistant_chart_hide_table() : m.assistant_chart_show_table()}
+				</mm-button>
+			{/if}
+			<!-- A chart or a single figure keeps the row to Show table, SQL and Open in Query, as the design has it; the SQL has its own copy button -->
+			{#if !card.chart && !single}
+				<mm-copy-button
+					size="sm"
+					icon-only="false"
+					value={card.statement}
+					label={m.assistant_query_copy()}
+				></mm-copy-button>
+			{/if}
+			<mm-button size="sm" variant="secondary" href={openHref}>
+				{m.assistant_query_open()}
+			</mm-button>
+		</div>
+	</div>
+</section>
 
 <style>
 	.card {
@@ -180,13 +158,6 @@
 		border: 1px solid var(--mm-rule);
 		border-radius: var(--radius-md);
 		min-inline-size: 0;
-	}
-	.earlier {
-		padding-block: var(--space-1);
-	}
-	.earlier .actions {
-		justify-content: end;
-		padding-block-start: var(--space-1);
 	}
 	.single {
 		display: grid;

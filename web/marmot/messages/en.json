@@ -1596,8 +1596,17 @@
 	"assistant_open": "Ask Marmot",
 	"assistant_page_chip": "Using this page: {title}",
 	"assistant_page_remove": "Don't use this page",
+	"assistant_queries_earlier": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} earlier query",
+				"countPlural=other": "{formatted} earlier queries"
+			}
+		}
+	],
 	"assistant_query_copy": "Copy SQL",
-	"assistant_query_earlier": "Earlier query, {rows}",
 	"assistant_query_label": "Query result",
 	"assistant_query_open": "Open in Query",
 	"assistant_query_result": "Result",
