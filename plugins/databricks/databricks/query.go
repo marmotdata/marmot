@@ -149,21 +149,22 @@ func (r *statementRunner) run(ctx context.Context, statement string, maxRows int
 	return nil
 }
 
-// describe has Databricks itself say that a statement is a single query. DESCRIBE QUERY takes nothing else and does not run it.
-func (r *statementRunner) describe(ctx context.Context, statement string) error {
+// describe has Databricks itself say that a statement is a single query, and gives the text that it said so of. DESCRIBE QUERY takes nothing else and does not run it.
+func (r *statementRunner) describe(ctx context.Context, statement string) (string, error) {
 	words, err := syntax.read(statement)
 	if err != nil {
-		return errReadOnly
+		return "", errReadOnly
 	}
 	end, _ := words.single()
-	err = r.run(ctx, "DESCRIBE QUERY "+statement[:end], 0, func([]pluginsdk.QueryColumn) error { return nil }, func([][]any) error { return nil })
+	statement = statement[:end]
+	err = r.run(ctx, "DESCRIBE QUERY "+statement, 0, func([]pluginsdk.QueryColumn) error { return nil }, func([][]any) error { return nil })
 	switch {
 	case err == nil:
-		return nil
+		return statement, nil
 	case strings.Contains(err.Error(), "[PARSE_"):
-		return fmt.Errorf("Databricks does not take this for a single query: %w", err) //nolint:staticcheck // a name begins it
+		return "", fmt.Errorf("Databricks does not take this for a single query: %w", err) //nolint:staticcheck // a name begins it
 	default:
-		return fmt.Errorf("the statement was not run, because checking it with DESCRIBE QUERY failed: %w", err)
+		return "", fmt.Errorf("the statement was not run, because checking it with DESCRIBE QUERY failed: %w", err)
 	}
 }
 
@@ -233,12 +234,13 @@ func (s *Source) ExecuteQuery(ctx context.Context, rawConfig pluginsdk.RawConfig
 	if err != nil {
 		return err
 	}
-	if err := runner.describe(ctx, req.Statement); err != nil {
+	statement, err := runner.describe(ctx, req.Statement)
+	if err != nil {
 		return err
 	}
 	first := true
 	var columns []pluginsdk.QueryColumn
-	err = runner.run(ctx, req.Statement, req.MaxRows,
+	err = runner.run(ctx, statement, req.MaxRows,
 		func(cols []pluginsdk.QueryColumn) error { columns = cols; return nil },
 		func(rows [][]any) error {
 			chunk := pluginsdk.QueryResultChunk{Rows: rows}
