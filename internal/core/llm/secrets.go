@@ -86,9 +86,9 @@ func CheckNoSecrets(text string) error {
 	return nil
 }
 
-// likelyPatterns are looked for in a person's own message besides secretPatterns: a name that ends in a word for a password, such as DB_PASSWORD or PGPASSWORD, and an address with a password and no user. The message is sent all the same, so a wrong guess costs a line of text and no more.
+// likelyPatterns are looked for in a person's own message besides secretPatterns: a name that ends in a word for a password, such as DB_PASSWORD, PGPASSWORD or AWS_SECRET_ACCESS_KEY, and an address with a password and no user. The message is sent all the same, so a wrong guess costs a line of text and no more.
 var likelyPatterns = []secretPattern{
-	{re: regexp.MustCompile(`(?i)\b\w+(?:password|passwd|pwd|secret)["']?\s*[:=]\s*["']?([^\s"',;\\]{8,})`), value: 1, guess: true},
+	{re: regexp.MustCompile(`(?i)\b\w+(?:password|passwd|pwd|secret|secret_access_key)["']?\s*[:=]\s*["']?([^\s"',;\\]{8,})`), value: 1, guess: true},
 	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+)@`), value: 1},
 }
 

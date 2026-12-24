@@ -102,7 +102,7 @@ func TestRedactSecretsRemovesTheWholeCredential(t *testing.T) {
 
 func TestMayHoldSecret(t *testing.T) {
 	for _, text := range []string{
-		"DB_PASSWORD=Sekret991", "PGPASSWORD='Sekret991' psql -h db", "MYSQL_PWD: Sekret991", `"client_secret": "Sekret-991"`,
+		"DB_PASSWORD=Sekret991", "AWS_SECRET_ACCESS_KEY=Sekret991/x", "PGPASSWORD='Sekret991' psql -h db", "MYSQL_PWD: Sekret991", `"client_secret": "Sekret-991"`,
 		"redis://:Sekret991@cache.internal", "postgres://app:Hunter2pass@db.internal/orders",
 	} {
 		assert.True(t, MayHoldSecret(text), text)
