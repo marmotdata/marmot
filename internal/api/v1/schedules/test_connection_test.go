@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -177,4 +179,55 @@ func TestTestConnectionNeverQuotesAStoredSecret(t *testing.T) {
 		assert.Contains(t, resp.Result.Error, "db.internal")
 		assert.NotContains(t, rec.Body.String(), "hunter2")
 	}
+}
+
+// unansweringRunner fails every query with the config it was sent.
+type unansweringRunner struct {
+	dataquery.QueryRunner
+	asked, stopped int
+}
+
+func (r *unansweringRunner) ExecuteQuery(_ context.Context, _ string, config map[string]any, _ pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+	r.asked++
+	return nil, fmt.Errorf("cannot open '%v' with %v", config["query_database"], config["password"])
+}
+
+func TestTestConnectionAsksASourceThatAnswersQueries(t *testing.T) {
+	plugin.GetLoadState().MarkReady()
+	for id, source := range map[string]plugin.Source{"mysql": probeSource{}, "mariadb": quotingSource{}} {
+		if _, err := plugin.GetRegistry().Get(id); err != nil {
+			require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: id, SupportsQuery: true, ConfigSpec: []pluginsdk.ConfigField{
+				{Name: "host"}, {Name: "query_database", Label: "Query Database"}, {Name: "password", Sensitive: true},
+			}}, source))
+		}
+	}
+	test := func(id string, queryable bool, scheduleID string) (*unansweringRunner, *runs.ConnectionTestResult, string) {
+		stored := storedSchedule(id)
+		stored.Queryable = queryable
+		h, _, _ := newTestHandler(t, stored)
+		runner := &unansweringRunner{}
+		h.SetQueryRunner(func() (dataquery.QueryRunner, func()) { return runner, func() { runner.stopped++ } })
+		if scheduleID != "" {
+			scheduleID = stored.ID
+		}
+		rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: id, ScheduleID: scheduleID, Config: map[string]interface{}{"host": "db.internal", "query_database": "shoop", "password": "hunter2"}})
+		require.NotNil(t, resp.Result, rec.Body.String())
+		return runner, resp.Result, rec.Body.String()
+	}
+
+	runner, result, body := test("mysql", false, "")
+	assert.Equal(t, 1, runner.stopped, "nothing stays connected to the source")
+	assert.True(t, result.Succeeded, "it stops nobody from saving")
+	require.Len(t, result.Warnings, 1)
+	assert.Contains(t, result.Warnings[0], "check Query Database: cannot open 'shoop'")
+	assert.NotContains(t, body, "hunter2")
+
+	_, result, _ = test("mysql", true, "stored")
+	assert.Len(t, result.Warnings, 1)
+	runner, result, _ = test("mysql", false, "stored")
+	assert.Empty(t, result.Warnings, "a pipeline that does not answer queries needs none to work")
+	assert.Zero(t, runner.asked)
+	runner, result, _ = test("mariadb", true, "")
+	assert.False(t, result.Succeeded)
+	assert.Zero(t, runner.asked, "what cannot be read is not asked")
 }

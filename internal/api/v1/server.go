@@ -819,6 +819,12 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		schedulesHandler.SetIdentityIssuer(workloadIssuer)
 	}
 	schedulesHandler.SetConnections(githubConnections)
+	if pluginInstances != nil {
+		schedulesHandler.SetQueryRunner(func() (queryService.QueryRunner, func()) {
+			one := plugin.NewInstanceManager(time.Minute)
+			return one, one.Stop
+		})
+	}
 	if pluginVersions != nil {
 		schedulesHandler.SetPluginInstaller(pluginVersions)
 	}

@@ -44,6 +44,7 @@ type Handler struct {
 	identity             identityIssuer
 	connections          connectionInjector
 	plugins              pluginInstaller
+	queries              func() (dataquery.QueryRunner, func())
 	// teardownWait bounds how long a delete with teardown waits for a cancelled run that is already writing to finish.
 	teardownWait time.Duration
 }
@@ -99,6 +100,11 @@ func canManageIngestion(r *http.Request) bool {
 // SetConnections lets connection tests exchange a pipeline's connection for a credential, the way runs do. Without it a connection reaches the plugin as it is, and the plugin refuses it.
 func (h *Handler) SetConnections(c connectionInjector) {
 	h.connections = c
+}
+
+// SetQueryRunner lets a connection test also ask the source one thing, the way its queries are asked. start gives a runner for one test and what ends it, so that no connection to the source outlives the test.
+func (h *Handler) SetQueryRunner(start func() (dataquery.QueryRunner, func())) {
+	h.queries = start
 }
 
 func NewHandler(service *runs.ScheduleService, runService runs.Service, userSvc user.Service, authSvc auth.Service, encryptor *crypto.Encryptor, config *config.Config, encryptionConfigured bool) *Handler {
@@ -318,7 +324,7 @@ type TestConnectionResponse struct {
 var connectionTests = make(chan struct{}, 4)
 
 // @Summary Test a plugin connection
-// @Description Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
+// @Description Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
 // @Tags ingestion
 // @Accept json
 // @Produce json
@@ -434,7 +440,8 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := runs.TestConnection(testCtx, entry.Source, validated, runs.ConnectionTestTimeout(entry.Meta))
+	started, allowed := time.Now(), runs.ConnectionTestTimeout(entry.Meta)
+	result := runs.TestConnection(testCtx, entry.Source, validated, allowed)
 	if result != nil {
 		result.Error = redact(result.Error)
 		if c := result.Certificate; c != nil {
@@ -447,6 +454,16 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		}
 		if warning := dataquery.QueryDatabaseWarning(req.PluginID, req.Config, result.Databases); entry.Meta.SupportsQuery && warning != "" {
 			result.Warnings = append(result.Warnings, warning)
+		}
+		// A pipeline that exists says whether it answers queries, and a new one does unless its owner switches that off.
+		if h.queries != nil && entry.Meta.SupportsQuery && result.Succeeded && (stored == nil || stored.Queryable) {
+			queryCtx, cancel := context.WithDeadline(testCtx, started.Add(allowed))
+			defer cancel()
+			runner, stop := h.queries()
+			defer stop()
+			if warning := dataquery.QueryWarning(queryCtx, runner, req.PluginID, req.Config, entry.Meta.ConfigSpec, redact); warning != "" {
+				result.Warnings = append(result.Warnings, warning)
+			}
 		}
 	}
 	common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Valid: true, Result: result})

@@ -3450,7 +3450,7 @@ class IngestionApi:
     ) -> TestConnectionResponse:
         """Test a plugin connection
 
-        Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
+        Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
 
         :param test_connection_request: Plugin and settings to test (required)
         :type test_connection_request: TestConnectionRequest
@@ -3516,7 +3516,7 @@ class IngestionApi:
     ) -> ApiResponse[TestConnectionResponse]:
         """Test a plugin connection
 
-        Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
+        Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
 
         :param test_connection_request: Plugin and settings to test (required)
         :type test_connection_request: TestConnectionRequest
@@ -3582,7 +3582,7 @@ class IngestionApi:
     ) -> RESTResponseType:
         """Test a plugin connection
 
-        Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
+        Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
 
         :param test_connection_request: Plugin and settings to test (required)
         :type test_connection_request: TestConnectionRequest

@@ -781,7 +781,7 @@ func (a *Client) PostIngestionSchedulesIDTriggerContext(ctx context.Context, par
 
 // PostIngestionTestConnection tests a plugin connection.
 //
-// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
+// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -800,7 +800,7 @@ func (a *Client) PostIngestionTestConnection(params *PostIngestionTestConnection
 
 // PostIngestionTestConnectionContext tests a plugin connection.
 //
-// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
+// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
 //
 // Do not use the deprecated [PostIngestionTestConnectionParams.Context] with this method: it would be ignored.
 func (a *Client) PostIngestionTestConnectionContext(ctx context.Context, params *PostIngestionTestConnectionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionTestConnectionOK, error) {
