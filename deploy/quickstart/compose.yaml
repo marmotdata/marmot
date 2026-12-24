@@ -60,7 +60,8 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${MARMOT_PORT:-8080}/readyz"]
+      # Without a proxy, which Docker may have been told to give to every container.
+      test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:${MARMOT_PORT:-8080}/readyz"]
       interval: 2s
       # Gives up before Marmot does, at two minutes, as the restart after that would begin the count again.
       retries: 45

@@ -204,6 +204,7 @@ quickstart-file:
 	@mkdir -p bin
 	sed 's|\(ghcr.io/marmotdata/marmot\):latest$$|\1:$(VERSION:v%=%)|' deploy/quickstart/compose.yaml > bin/compose.yaml
 	@! grep -nE 'marmotdata/marmot:(latest)?$$' bin/compose.yaml
+	sed -e '/^@compose.yaml@$$/{' -e 'r bin/compose.yaml' -e 'd' -e '}' deploy/quickstart/up.sh > bin/up.sh
 
 clean:
 	rm -rf bin/ internal/static/build/
