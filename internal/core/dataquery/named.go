@@ -12,6 +12,8 @@ import (
 )
 
 // A plugin says which tables a statement reads, but a database may leave out of its plan what it answers without reading rows. This file reads the statement on its own for the names that stand where a table does, so that a plan without one of them is not taken for complete. It is no parser: it knows the places a table can stand in, not what the statement means.
+//
+// Known to be missed, and left to the plugins: what a function reads outside a table's place, a function of somebody's own that has a name in fromValues, and what follows a quote beyond ASCII, which ClickHouse takes for a quote.
 
 type sqlKind int
 
@@ -27,17 +29,17 @@ type sqlToken struct {
 	kind sqlKind
 	// text is a word as written, a name without its quotes or a symbol of one character.
 	text string
-	// raw is a name as written, with its quotes.
-	raw string
+	// low is a word in small letters, for those that can mean something here.
+	low string
+	// quote is what a name or a string begins with.
+	quote byte
 	// open is set for a string in double quotes, which some dialects read as a name.
 	open bool
 	// joined is set when nothing stands between this and the token before.
 	joined bool
 }
 
-func (t sqlToken) is(words ...string) bool {
-	return t.kind == sqlWord && slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, t.text) })
-}
+func (t sqlToken) is(words ...string) bool { return t.low != "" && slices.Contains(words, t.low) }
 
 func (t sqlToken) symbol(s string) bool { return t.kind == sqlSymbol && t.text == s }
 
@@ -55,36 +57,59 @@ type reading struct {
 	hints     bool // the text of /*! */ is part of the statement
 	triple    bool // three quotes hold a string
 	slashes   bool // // begins a comment
+	escapes   bool // a backslash escapes in E'', whatever it does in other strings
+	names     bool // a backslash escapes in the quotes of a name
+	wide      bool // blanks beyond ASCII part words
+	returns   bool // a carriage return ends a comment
 }
 
 // settled is what holds for a source whichever way it is set up, by the names in readings. What is not here is read both ways.
 var settled = map[string]string{
-	"postgresql":  "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no",
-	"cockroachdb": "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no",
-	"redshift":    "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no",
-	"risingwave":  "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no",
-	"duckdb":      "strings=no brackets=no dollars=yes hash=no spaced=no hints=no triple=no slashes=no",
-	"mysql":       "brackets=no hash=yes spaced=yes nested=no triple=no slashes=no",
-	"mariadb":     "brackets=no hash=yes spaced=yes nested=no triple=no slashes=no",
-	"sql-server":  "backslash=no brackets=yes dollars=no hash=no spaced=no nested=yes hints=no triple=no slashes=no",
-	"sqlite":      "backslash=no brackets=yes dollars=no hash=no spaced=no nested=no hints=no triple=no slashes=no",
-	"clickhouse":  "backslash=yes strings=no brackets=no spaced=no hints=no triple=no slashes=no",
-	"snowflake":   "backslash=yes strings=no brackets=no dollars=yes hash=no spaced=no nested=no hints=no triple=no slashes=yes",
-	"bigquery":    "backslash=yes strings=yes brackets=no dollars=no hash=yes spaced=no nested=no hints=no triple=yes slashes=no",
-	"spanner":     "backslash=yes strings=yes brackets=no dollars=no hash=yes spaced=no nested=no hints=no triple=yes slashes=no",
+	"postgresql":  "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no escapes=yes names=no wide=no returns=yes",
+	"cockroachdb": "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no escapes=yes names=no wide=no returns=yes",
+	"redshift":    "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no escapes=yes names=no wide=no returns=yes",
+	"risingwave":  "strings=no brackets=no dollars=yes hash=no spaced=no nested=yes hints=no triple=no slashes=no escapes=yes names=no wide=no returns=yes",
+	"duckdb":      "backslash=no strings=no brackets=no dollars=yes hash=no spaced=no hints=no triple=no slashes=no escapes=yes names=no returns=yes",
+	"mysql":       "brackets=no hash=yes spaced=yes nested=no triple=no slashes=no escapes=no names=no wide=no",
+	"mariadb":     "brackets=no hash=yes spaced=yes nested=no triple=no slashes=no escapes=no names=no wide=no",
+	"sql-server":  "backslash=no brackets=yes dollars=no hash=no spaced=no nested=yes hints=no triple=no slashes=no escapes=no names=no",
+	"sqlite":      "backslash=no brackets=yes dollars=no hash=no spaced=no nested=no hints=no triple=no slashes=no escapes=no names=no wide=no",
+	"clickhouse":  "backslash=yes strings=no brackets=no spaced=no hints=no triple=no slashes=no escapes=no names=yes",
+	"snowflake":   "backslash=yes strings=no brackets=no dollars=yes hash=no spaced=no nested=no hints=no triple=no slashes=yes escapes=no names=no",
+	"bigquery":    "backslash=yes strings=yes brackets=no dollars=no hash=yes spaced=no nested=no hints=no triple=yes slashes=no escapes=no names=yes",
+	"spanner":     "backslash=yes strings=yes brackets=no dollars=no hash=yes spaced=no nested=no hints=no triple=yes slashes=no escapes=no names=yes",
 }
 
-// maxReadings is how many ways a statement may be read before it counts as one that cannot.
-const maxReadings = 64
+const (
+	// maxRead is how much may be read of a statement in all, its length for each way it can be read. Above it the statement counts as one that cannot be read.
+	maxRead = 128 << 10
+	// leastRead is what one reading counts for at least, so that a short statement is not read in countless ways either.
+	leastRead = maxRead / 64
+	// maxViews is how many MRNs are looked up for the names a plan does not have.
+	maxViews = 1000
+	// maxParts is how many parts the name of a table can have.
+	maxParts = 32
+)
+
+// dialects are the plugins whose name is not that of their dialect. A plan's MRNs do not tell it, since an engine such as Trino names the tables of other systems.
+var dialects = map[string]string{"mssql": "sql-server", "timescale": "postgresql"}
+
+func dialectOf(plugin string) string {
+	plugin = strings.ToLower(plugin)
+	if d := dialects[plugin]; d != "" {
+		return d
+	}
+	return plugin
+}
 
 // readings are the ways a statement can be read, only those that make a difference to it.
-func readings(statement, provider string) []reading {
+func readings(statement, dialect string) []reading {
 	out := []reading{{}}
 	or := func(name string, differs bool, set func(*reading)) {
-		if !differs || strings.Contains(settled[provider], name+"=no") {
+		if !differs || strings.Contains(settled[dialect], name+"=no") {
 			return
 		}
-		if !strings.Contains(settled[provider], name+"=yes") {
+		if !strings.Contains(settled[dialect], name+"=yes") {
 			for _, r := range out {
 				set(&r)
 				out = append(out, r)
@@ -106,19 +131,38 @@ func readings(statement, provider string) []reading {
 	or("hints", has("/*!") || has("/*M!"), func(r *reading) { r.hints = true })
 	or("triple", has(`"""`) || has("'''"), func(r *reading) { r.triple = true })
 	or("slashes", has("//"), func(r *reading) { r.slashes = true })
+	or("escapes", has(`\`) && (has("e'") || has("E'")), func(r *reading) { r.escapes = true })
+	or("names", has(`\`) && strings.ContainsAny(statement, "\"`"), func(r *reading) { r.names = true })
+	or("wide", strings.ContainsFunc(statement, wideBlank), func(r *reading) { r.wide = true })
+	or("returns", strings.Count(statement, "\r") > strings.Count(statement, "\r\n"), func(r *reading) { r.returns = true })
 	return out
 }
 
+func wideBlank(c rune) bool {
+	return c >= utf8.RuneSelf && unicode.IsSpace(c) || c == '\ufeff' || c == '\u200b'
+}
+
+func digit(c rune) bool { return c >= '0' && c <= '9' }
+
 func wordRune(c rune) bool {
-	return c == '_' || c == '$' || unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.Is(unicode.Mn, c)
+	return c >= utf8.RuneSelf || c == '_' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || digit(c)
+}
+
+// lowered is a word in small letters, or empty for one that means nothing here.
+func lowered(s string) string {
+	if len(s) > 32 || strings.ContainsFunc(s, func(c rune) bool { return c >= utf8.RuneSelf }) {
+		return ""
+	}
+	return strings.ToLower(s)
 }
 
 // tokens splits a statement, or reports false when a string, a name or a comment has no end, which no database would run either.
 func (r reading) tokens(s string) ([]sqlToken, bool) {
-	var out []sqlToken
-	joined := false
+	out := make([]sqlToken, 0, len(s)/4)
+	// escaped is set after a string in which a backslash escapes, because the string can go on after a line break
+	joined, escaped := false, false
 	add := func(t sqlToken, n int) {
-		t.joined, joined = joined, true
+		t.joined, joined, escaped = joined, true, false
 		out = append(out, t)
 		s = s[n:]
 	}
@@ -126,10 +170,13 @@ func (r reading) tokens(s string) ([]sqlToken, bool) {
 	for s != "" {
 		c, size := utf8.DecodeRuneInString(s)
 		switch {
-		case unicode.IsSpace(c) || c == '\ufeff' || c == '\u200b' || c == 0:
+		case c < utf8.RuneSelf && unicode.IsSpace(c) || c == 0 || r.wide && wideBlank(c):
 			s, joined = s[size:], false
 		case strings.HasPrefix(s, "--") && (!r.spaced || len(s) == 2 || s[2] <= ' '), r.hash && c == '#', r.slashes && strings.HasPrefix(s, "//"):
 			end := strings.IndexByte(s, '\n')
+			if r.returns {
+				end = strings.IndexAny(s, "\r\n")
+			}
 			if end < 0 {
 				end = len(s)
 			}
@@ -153,27 +200,30 @@ func (r reading) tokens(s string) ([]sqlToken, bool) {
 			}
 			add(sqlToken{kind: sqlString}, end+2*len(tag))
 		case c == '\'' || c == '"' || c == '`' || r.brackets && c == '[':
-			n, text := r.quoted(s)
+			kind, backslash := sqlName, r.names
+			if c == '\'' || c == '"' && r.strings {
+				kind, backslash = sqlString, r.backslash
+			}
+			goesOn := r.escapes && c == '\'' && (escaped || joined && len(out) > 0 && out[len(out)-1].is("e"))
+			n, text := r.quoted(s, backslash || goesOn)
 			if n < 0 {
 				return nil, false
 			}
-			kind := sqlName
-			if c == '\'' || c == '"' && r.strings {
-				kind = sqlString
-			}
-			add(sqlToken{kind: kind, text: text, raw: s[:n], open: c == '"'}, n)
-		case unicode.IsDigit(c):
-			n := strings.IndexFunc(s, func(c rune) bool { return !wordRune(c) && c != '.' })
+			add(sqlToken{kind: kind, text: text, quote: s[0], open: c == '"'}, n)
+			escaped = goesOn
+		case digit(c):
+			// What follows its digits is a word: some sources read 1JOIN as 1 and JOIN
+			n := strings.IndexFunc(s, func(c rune) bool { return !digit(c) && c != '.' })
 			if n < 0 {
 				n = len(s)
 			}
 			add(sqlToken{kind: sqlNumber, text: s[:n]}, n)
 		case wordRune(c):
-			n := strings.IndexFunc(s, func(c rune) bool { return !wordRune(c) })
+			n := strings.IndexFunc(s, func(c rune) bool { return !wordRune(c) || r.wide && wideBlank(c) })
 			if n < 0 {
 				n = len(s)
 			}
-			add(sqlToken{kind: sqlWord, text: s[:n], raw: s[:n]}, n)
+			add(sqlToken{kind: sqlWord, text: s[:n], low: lowered(s[:n])}, n)
 		default:
 			add(sqlToken{kind: sqlSymbol, text: s[:size]}, size)
 		}
@@ -208,7 +258,7 @@ func dollarTag(s string) string {
 }
 
 // quoted is the length of what the quote at the start of s holds, with its quotes, and the text in it, or -1 without an end.
-func (r reading) quoted(s string) (int, string) {
+func (r reading) quoted(s string, backslash bool) (int, string) {
 	quote := s[:1]
 	if quote == "[" {
 		quote = "]"
@@ -219,10 +269,15 @@ func (r reading) quoted(s string) (int, string) {
 		}
 		return -1, ""
 	}
+	if end := strings.Index(s[1:], quote) + 1; end == 0 {
+		return -1, ""
+	} else if !strings.HasPrefix(s[end+1:], quote) && !(backslash && strings.Contains(s[:end], `\`)) {
+		return end + 1, s[1:end]
+	}
 	var text strings.Builder
 	for i := 1; i < len(s); i++ {
 		switch {
-		case s[i] == '\\' && r.backslash && quote != "]":
+		case s[i] == '\\' && backslash && quote != "]":
 			if i++; i < len(s) {
 				text.WriteByte(s[i])
 			}
@@ -240,40 +295,43 @@ func (r reading) quoted(s string) (int, string) {
 
 // frame is what stands between one pair of brackets.
 type frame struct {
-	// query is set once this is a query and not an expression, and from while the tables of a FROM are being listed.
+	// query is set once this is a query and not an expression, and from while a comma lists another table.
 	query, from bool
-	// union is set after a UNION.
-	union bool
+	// rows is set after VALUES, where a comma lists another row instead.
+	rows bool
 	// table is set where a table has to come next.
 	table bool
 	// with is set from WITH until the query it belongs to.
 	with, recursive bool
-	ctes            []sqlToken
-	aliases         []string
+	// names are the ones given in here, by WITH and to tables, which end with the brackets.
+	names []string
 	// cte is what the brackets around this frame are the query of.
 	cte *sqlToken
 }
 
 var (
-	// afterFrom end the tables of a FROM.
-	afterFrom = []string{"where", "prewhere", "group", "order", "having", "limit", "offset", "window", "qualify", "fetch", "for", "connect", "start", "settings", "format", "option", "union", "intersect", "except", "minus"}
 	// fromValues are functions in a table's place that only work on the values they are given.
 	fromValues = []string{"unnest", "generate_series", "generate_subscripts", "generate_date_array", "generate_timestamp_array", "generate_array", "flatten", "explode", "explode_outer", "posexplode", "posexplode_outer", "inline", "range", "numbers", "values", "sequence", "json_table", "json_each", "json_tree", "json_array_elements", "json_array_elements_text", "jsonb_array_elements", "jsonb_array_elements_text", "jsonb_each", "jsonb_each_text", "json_object_keys", "jsonb_object_keys", "jsonb_to_recordset", "json_to_recordset", "openjson", "string_split", "split_to_table", "string_to_table", "regexp_split_to_table", "regexp_matches", "jsonb_path_query"}
 	// selfNaming are the sources where a query in WITH may read its own rows after a UNION without the word RECURSIVE.
 	selfNaming = []string{"sql-server", "sqlite", "oracle", "snowflake"}
 	// inRows are those where a table's name before a dot means a column of its rows, which FROM can then list.
 	inRows = []string{"bigquery", "spanner", "redshift"}
-	// firstWords begin what is read here. Without one of them a statement is in no SQL.
+	// firstWords begin what is read here. Without one of them a statement is in no SQL, or does more than read.
 	firstWords = []string{"select", "with", "from", "table", "values", "pivot", "unpivot", "summarize", "describe", "desc", "show", "explain"}
 )
 
 type nameScan struct {
-	provider string
-	toks     []sqlToken
-	frames   []*frame
+	dialect string
+	toks    []sqlToken
+	frames  []*frame
+	// given counts the names of all frames, and aliased is one of a table.
+	given map[string]int
 	// tables are the paths that stand where a table does. unknown is set where something else does, and wrong where only another reading of the statement can hold.
-	tables         [][]sqlToken
+	tables         map[string][]sqlToken
 	unknown, wrong bool
+	// path and key are used again for each table
+	path []sqlToken
+	key  []byte
 }
 
 func (n *nameScan) at(i int) sqlToken {
@@ -285,26 +343,39 @@ func (n *nameScan) at(i int) sqlToken {
 
 func (n *nameScan) top() *frame { return n.frames[len(n.frames)-1] }
 
-// keyword reports whether the word at i can be one, rather than a name after a dot or AS or the value of a comparison.
-func (n *nameScan) keyword(i int) bool {
-	before, after := n.at(i-1), n.at(i+1)
-	if before.symbol(".") || after.symbol(".") || before.is("as") && !n.top().with {
-		return false
-	}
-	return true
+func (n *nameScan) give(f *frame, name string) {
+	f.names = append(f.names, name)
+	n.given[name]++
 }
 
-// column reports whether the word at i is compared or put together with something, as a column is.
-func (n *nameScan) column(i int) bool {
-	before, after := n.at(i-1), n.at(i+1)
-	return before.is("on", "and", "or", "not") || before.kind == sqlSymbol && strings.ContainsAny(before.text, "=<>+-/%|,") ||
-		after.kind == sqlSymbol && strings.ContainsAny(after.text, "=<>+/%|,)") || after.is("is", "in", "like", "between", "and", "or")
+// keyword reports whether the word at i can be one, rather than a name after a dot or AS.
+func (n *nameScan) keyword(i int) bool {
+	before := n.at(i - 1)
+	if before.symbol(".") || before.is("as") && !n.top().with && !n.at(i-2).symbol(".") && !n.at(i-2).is("as") {
+		return false
+	}
+	return !n.at(i+1).symbol(".") || n.at(i).is("from", "join", "straight_join")
+}
+
+// begins is the first token of a statement.
+func begins(toks []sqlToken) sqlToken {
+	for _, t := range toks {
+		if !t.symbol("(") && !t.symbol(";") {
+			return t
+		}
+	}
+	return sqlToken{}
 }
 
 func (n *nameScan) read() {
-	n.frames = []*frame{{}}
+	n.frames, n.given = []*frame{{}}, map[string]int{}
+	starts := true
 	for i := 0; i < len(n.toks); i++ {
-		t, f := n.toks[i], n.top()
+		t, f := &n.toks[i], n.top()
+		if starts && !t.symbol("(") && !t.symbol(";") {
+			starts = false
+			n.unknown = n.unknown || !t.is(firstWords...) || t.is("show", "describe", "desc")
+		}
 		switch {
 		case t.symbol("(") || t.symbol("["):
 			if f.table && t.text == "[" {
@@ -318,32 +389,33 @@ func (n *nameScan) read() {
 			if f.with {
 				inner.cte = n.nameBefore(i)
 				if inner.cte != nil && f.recursive {
-					f.ctes = append(f.ctes, *inner.cte)
+					n.give(f, n.fold(*inner.cte))
 				}
 			}
 			n.frames = append(n.frames, inner)
 		case t.symbol(")") || t.symbol("]"):
-			if f.table {
-				n.unknown = true
-			}
+			n.unknown = n.unknown || f.table
 			if len(n.frames) > 1 {
 				n.frames = n.frames[:len(n.frames)-1]
+				for _, name := range f.names {
+					n.given[name]--
+				}
 				if f.cte != nil {
-					n.top().ctes = append(n.top().ctes, *f.cte)
+					n.give(n.top(), n.fold(*f.cte))
 				}
 			}
 		case t.symbol(";"):
-			n.frames = []*frame{{}}
+			n.unknown = n.unknown || f.table
+			n.frames, n.given, starts = []*frame{{}}, map[string]int{}, true
 		case t.symbol(",") && f.from:
-			f.table = true
-		case t.kind == sqlWord && n.keyword(i) && n.clause(i):
+			n.unknown = n.unknown || f.table
+			f.table = !f.rows || !n.at(i+1).symbol("(") && !n.at(i+1).is("row")
+		case t.low != "" && n.keyword(i) && n.clause(i):
 		case f.table:
 			i = n.table(i)
 		}
 	}
-	if n.top().table {
-		n.unknown = true
-	}
+	n.unknown = n.unknown || n.top().table
 }
 
 // nameBefore is the name that WITH gives the brackets at i, or nil for an expression.
@@ -367,43 +439,89 @@ func (n *nameScan) nameBefore(i int) *sqlToken {
 	return &n.toks[i]
 }
 
-// clause takes a word that says what comes after it, and reports whether it was one.
+// clause takes a word that says what comes after it, and reports whether it was one. Which words are free to be the name of a table differs, so a word only ends the tables of a FROM where what follows it could not follow a name.
 func (n *nameScan) clause(i int) bool {
 	t, f := n.toks[i], n.top()
-	before := n.at(i - 1)
-	begins := i == 0 || before.symbol("(") || before.symbol(";") || before.symbol(")") && f.with || before.is("all", "union", "except", "intersect", "minus", "explain", "analyze")
-	switch {
-	case t.is("select"):
-		f.query, f.from, f.table, f.with = true, false, false, false
-	case t.is("with") && (!f.from || before.symbol("(")):
-		f.query, f.from, f.table = true, false, false
-		f.with, f.recursive = true, n.at(i+1).is("recursive")
-	case t.is("values") && (begins || f.table):
-		f.from, f.table = false, false
-	case (begins || t.is("table") && before.is("distinct") && !f.from) && t.is("table", "from", "pivot", "unpivot", "summarize") && !(t.is("table") && n.at(i+1).symbol("(")) && (i == 0 || !before.symbol("(") || n.at(i-2).kind != sqlWord || !n.at(i-2).is("trim", "ltrim", "rtrim")):
-		f.query, f.from, f.table, f.with = true, true, true, false
-	case t.is("from"):
-		if !f.query || before.is("distinct") && n.at(i-2).is("is", "not") {
+	before, after := n.at(i-1), n.at(i+1)
+	first := i == 0 || before.symbol("(") || before.symbol(";") || before.symbol(")") && f.with || before.is("all", "union", "except", "intersect", "minus", "explain", "analyze") || before.is("name") && n.at(i-2).is("by")
+	if f.table && t.is("by", "window", "limit", "settings", "for", "union") {
+		return false
+	}
+	ends := false
+	switch t.low {
+	case "select":
+		f.query, f.from, f.table, f.with, f.rows = true, false, false, false, false
+	case "with":
+		if f.from && (!first || after.symbol("(")) {
+			return false
+		}
+		f.query, f.from, f.table, f.rows = true, false, false, false
+		f.with, f.recursive = true, after.is("recursive")
+	case "values":
+		if !first && !f.table || !after.symbol("(") && !after.is("row") {
+			return false
+		}
+		f.query, f.from, f.table, f.with, f.rows = true, true, false, false, true
+	case "pivot", "unpivot", "summarize":
+		if !first || after.symbol(")") || after.symbol(",") || f.from && after.symbol("(") {
+			return false
+		}
+		f.query, f.from, f.table, f.with, f.rows = true, false, true, false, false
+	case "table":
+		if !after.named() || n.dialect == "clickhouse" && !first {
+			return false
+		}
+		f.query, f.table, f.with = true, true, false
+	case "delete", "insert", "merge", "update", "execute":
+		n.unknown = n.unknown || first && after.named()
+		return false
+	case "from":
+		trims := before.symbol("(") && n.at(i-2).is("trim", "ltrim", "rtrim")
+		if trims || !f.query && !first && len(n.frames) > 1 || before.is("distinct") && n.at(i-2).is("is", "not") {
 			return true
 		}
-		f.from, f.table, f.with = true, true, false
-	case t.is("join", "straight_join") && f.query && f.from && !before.is("for") && !n.column(i):
+		f.query, f.from, f.table, f.with, f.rows = true, true, true, false, false
+	case "join", "straight_join":
+		// An index for joins has columns in its brackets
+		if before.is("for") && n.at(i-2).is("index", "key") {
+			return true
+		}
 		// ARRAY JOIN lists columns, unless array is the name of a table here
-		if a := i - 1; n.provider == "clickhouse" && (n.at(a).is("array") && !n.at(a-1).is("from", "join") && !n.at(a-1).symbol(",") || n.at(a-1).is("array")) {
+		if b := n.at(i - 2); n.dialect == "clickhouse" && before.is("array") && !b.is("from", "join", "as") && !b.symbol(",") && !b.symbol(".") {
 			f.from, f.table = false, false
 			return true
 		}
+		f.from, f.table, f.rows = true, true, false
+	case "apply":
+		if !before.is("cross", "outer") {
+			return false
+		}
 		f.table = true
-	case t.is("apply") && f.from && before.is("cross", "outer"):
-		f.table = true
-	case t.is("view") && f.from && before.is("lateral"):
-		f.from, f.table = false, false
-	case t.is("lateral", "only") && f.table:
-	case t.is(afterFrom...) && (f.from && !f.table || t.is("union")) && !n.column(i):
-		f.from, f.union = false, f.union || t.is("union")
+	case "view":
+		if f.table || !before.is("lateral") {
+			return false
+		}
+		f.from = false
+	case "lateral", "only":
+		return f.table
+	case "union":
+		if f.cte != nil && slices.Contains(selfNaming, n.dialect) {
+			n.give(f, n.fold(*f.cte))
+		}
+	case "by":
+		ends = before.is("group", "order", "siblings", "sort", "cluster", "distribute") && n.keyword(i-1) && !(n.at(i-2).is("for") && n.at(i-3).is("index", "key"))
+	case "window":
+		ends = after.named() && n.at(i+2).is("as")
+	case "limit":
+		ends = after.kind == sqlNumber || after.symbol("?") || after.symbol(":") || after.symbol("@")
+	case "settings":
+		ends = after.named() && n.at(i+2).symbol("=")
+	case "for":
+		ends = after.is("update", "share", "key", "xml", "json", "browse") || after.is("no") && n.at(i+2).is("key")
 	default:
 		return false
 	}
+	f.from = f.from && !ends
 	return true
 }
 
@@ -416,8 +534,13 @@ func (n *nameScan) table(i int) int {
 		n.unknown = n.unknown || !t.open
 		return i
 	}
-	path := []sqlToken{n.at(i)}
-	for {
+	n.path = append(n.path[:0], n.at(i))
+	path := n.path
+	for parts := 0; ; parts++ {
+		if parts > maxParts {
+			n.unknown = true
+			return i
+		}
 		next, after := n.at(i+1), n.at(i+2)
 		switch {
 		case next.symbol(".") && after.symbol(".") && n.at(i+3).named():
@@ -435,11 +558,16 @@ func (n *nameScan) table(i int) int {
 			path[len(path)-1].text += "-" + after.text
 			i += 2
 			continue
+		case n.at(i).kind == sqlNumber && next.kind == sqlWord && next.joined:
+			path[len(path)-1].text += next.text
+			i++
+			continue
 		}
 		break
 	}
 	last := path[len(path)-1]
-	called := n.at(i+1).symbol("(") && !(n.provider == "sql-server" && n.at(i+2).is("nolock"))
+	called := n.at(i+1).symbol("(") && !(n.dialect == "sql-server" && n.at(i+2).is("nolock"))
+	rows := slices.Contains(inRows, n.dialect)
 	switch {
 	case called && len(path) == 1 && last.is(fromValues...):
 	case called && last.is("table") && len(path) == 1:
@@ -447,66 +575,68 @@ func (n *nameScan) table(i int) int {
 		if !n.at(i + 2).is(fromValues...) {
 			n.unknown = true
 		}
-	case len(path) == 1 && n.given(last):
-	case len(path) > 1 && slices.Contains(inRows, n.provider) && n.aliased(path[0].text):
+	case len(path) == 1 && n.given[n.fold(last)] > 0:
+	case len(path) > 1 && rows && n.given[aliased(path[0])] > 0:
 	default:
-		n.tables = append(n.tables, path)
+		n.key = n.key[:0]
+		for _, t := range path {
+			n.key = append(append(n.key, strings.ToLower(t.text)...), 0)
+		}
+		if n.tables[string(n.key)] == nil {
+			n.tables[string(n.key)] = slices.Clone(path)
+		}
 	}
-	f.aliases = append(f.aliases, last.text)
+	n.path = path
+	if !rows {
+		return i
+	}
+	n.give(f, aliased(last))
 	alias := n.at(i + 1)
 	if alias.is("as") {
 		alias = n.at(i + 2)
 	}
 	if alias.named() {
-		f.aliases = append(f.aliases, alias.text)
+		n.give(f, aliased(alias))
 	}
 	return i
 }
 
-// given reports whether WITH gave a name to a query.
-func (n *nameScan) given(name sqlToken) bool {
-	return slices.ContainsFunc(n.frames, func(f *frame) bool {
-		return f.cte != nil && f.union && slices.Contains(selfNaming, n.provider) && n.same(*f.cte, name) ||
-			slices.ContainsFunc(f.ctes, func(c sqlToken) bool { return n.same(c, name) })
-	})
-}
+// aliased is what a table is called by, which no name that fold gives begins as.
+func aliased(t sqlToken) string { return "\x00" + strings.ToLower(t.text) }
 
-// same reports whether two names are one to the source. In other capitals or quotes it is the same name to some sources and that of a table to others.
-func (n *nameScan) same(a, b sqlToken) bool {
-	fold := func(t sqlToken) string { return t.raw }
-	switch n.provider {
+// fold gives two names one spelling where they are one to the source. In other capitals or quotes it is the same name to some sources and that of a table to others.
+func (n *nameScan) fold(t sqlToken) string {
+	switch n.dialect {
 	case "postgresql", "cockroachdb", "redshift", "risingwave":
-		fold = func(t sqlToken) string {
-			if t.kind == sqlWord {
-				return strings.ToLower(t.text)
-			}
-			return t.text
+		if t.kind == sqlWord {
+			return strings.ToLower(t.text)
 		}
+		return t.text
 	case "snowflake", "oracle":
-		fold = func(t sqlToken) string {
-			if t.kind == sqlWord {
-				return strings.ToUpper(t.text)
-			}
-			return t.text
+		if t.kind == sqlWord {
+			return strings.ToUpper(t.text)
 		}
+		return t.text
 	case "mysql", "mariadb", "clickhouse", "sql-server":
-		fold = func(t sqlToken) string { return t.text }
+		return t.text
 	case "duckdb", "sqlite", "bigquery", "spanner", "trino", "databricks":
-		fold = func(t sqlToken) string { return strings.ToLower(t.text) }
+		return strings.ToLower(t.text)
 	}
-	return fold(a) == fold(b)
+	return string(rune(t.quote)) + t.text
 }
 
-func (n *nameScan) aliased(name string) bool {
-	return slices.ContainsFunc(n.frames, func(f *frame) bool {
-		return slices.ContainsFunc(f.aliases, func(a string) bool { return strings.EqualFold(a, name) })
-	})
-}
-
-// notNamed gives the tables a statement names that are not among the planned MRNs, each as the MRNs it would have if it were a view beside one of them. sure is false when the statement has something in a table's place that is no name.
-func notNamed(statement string, planned []string) (missing [][]string, sure bool) {
+// notNamed gives the tables a statement names that are not among the planned MRNs, each as the MRNs it would have if it were a view beside one of them. sure is false when the statement has something in a table's place that is no name, is too much to read or was not read to its end.
+func notNamed(ctx context.Context, dialect, statement string, planned []string) (missing [][]string, sure bool) {
+	if len(statement) > maxRead {
+		return nil, false
+	}
+	ways := readings(statement, dialect)
+	if len(ways)*max(len(statement), leastRead) > maxRead {
+		return nil, false
+	}
 	var parsed []mrn.MRN
-	provider := ""
+	// ends holds every way to name a planned table, from its last part to its whole path
+	ends := map[string]bool{}
 	for _, id := range planned {
 		m, err := mrn.ParseMRN(id)
 		if err != nil {
@@ -518,48 +648,51 @@ func notNamed(statement string, planned []string) (missing [][]string, sure bool
 			m = mrn.MRN{Kind: mrn.KindAsset, Type: parts[0], Provider: parts[1], Name: parts[2]}
 		}
 		parsed = append(parsed, m)
-		provider = strings.ToLower(m.Provider)
+		path := pathOf(m)
+		for i := range path {
+			ends[strings.Join(path[i:], "\x00")] = true
+		}
 	}
 	understood := false
 	seen := map[string]bool{}
-	ways := readings(statement, provider)
-	if len(ways) > maxReadings {
-		return nil, false
-	}
+	views := 0
 	for _, r := range ways {
+		if ctx.Err() != nil {
+			return nil, false
+		}
 		toks, ok := r.tokens(statement)
 		if !ok {
 			continue
 		}
-		first := 0
-		for first < len(toks) && toks[first].symbol("(") {
-			first++
-		}
-		if first == len(toks) || !toks[first].is(firstWords...) {
+		if settled[dialect] == "" && !begins(toks).is(firstWords...) {
 			understood = true
 			continue
 		}
-		n := &nameScan{provider: provider, toks: toks}
+		n := &nameScan{dialect: dialect, toks: toks, tables: map[string][]sqlToken{}}
 		n.read()
 		if n.wrong {
 			continue
 		}
-		if n.unknown || toks[first].is("show", "describe", "desc") {
+		if n.unknown {
 			return nil, false
 		}
 		understood = true
-		for _, path := range n.tables {
+		for key, path := range n.tables {
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
 			names := namesOf(path)
-			if slices.ContainsFunc(parsed, func(m mrn.MRN) bool {
-				return slices.ContainsFunc(names, func(name []string) bool { return endsWith(pathOf(m), name) })
+			if slices.ContainsFunc(names, func(name []string) bool {
+				return ends[strings.Join(mrn.Asset("", "", name...).Path(), "\x00")]
 			}) {
 				continue
 			}
-			views := viewsBeside(parsed, names)
-			if key := strings.Join(views, " "); !seen[key] {
-				seen[key] = true
-				missing = append(missing, views)
+			beside := viewsBeside(parsed, names)
+			if views += len(beside); len(beside) == 0 || views > maxViews {
+				return nil, false
 			}
+			missing = append(missing, beside)
 		}
 	}
 	return missing, understood
@@ -583,13 +716,6 @@ func namesOf(path []sqlToken) [][]string {
 	return [][]string{whole, split}
 }
 
-func endsWith(path, name []string) bool {
-	if len(name) > len(path) {
-		return false
-	}
-	return slices.Equal(path[len(path)-len(name):], mrn.Asset("", "", name...).Path())
-}
-
 // pathOf is the path of an MRN, which some plugins write with slashes.
 func pathOf(m mrn.MRN) []string {
 	if strings.Contains(m.Name, "/") {
@@ -601,26 +727,31 @@ func pathOf(m mrn.MRN) []string {
 // viewsBeside gives the MRNs a name has as a view, with the parts it leaves out taken from the planned tables.
 func viewsBeside(planned []mrn.MRN, names [][]string) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, m := range planned {
-		for _, name := range names {
+		for i, name := range names {
 			path := pathOf(m)
 			if len(name) > len(path) {
 				continue
 			}
-			path = append(path[:len(path)-len(name):len(path)-len(name)], name...)
+			before := path[:len(path)-len(name)]
+			if key := string(rune(i)) + m.ProviderSegment() + "\x00" + strings.Join(before, "\x00"); seen[key] {
+				continue
+			} else {
+				seen[key] = true
+			}
+			path = append(slices.Clone(before), name...)
 			for _, kind := range []string{"View", "Materialized View"} {
-				if id := mrn.Asset(kind, m.ProviderSegment(), path...).String(); !slices.Contains(out, id) {
-					out = append(out, id)
-				}
+				out = append(out, mrn.Asset(kind, m.ProviderSegment(), path...).String())
 			}
 		}
 	}
 	return out
 }
 
-// leavesOut reports whether a statement names a table the plan does not. A name catalogued as a view is let through, because a plan names the tables under it instead, and which those are only the plugin can say.
-func (s *service) leavesOut(ctx context.Context, statement string, planned []string) bool {
-	missing, sure := notNamed(statement, planned)
+// leavesOut reports whether a statement names a table the plan does not, or may. A name catalogued as a view is let through, because a plan names the tables under it instead, and which those are only the plugin can say.
+func (s *service) leavesOut(ctx context.Context, dialect, statement string, planned []string) bool {
+	missing, sure := notNamed(ctx, dialect, statement, planned)
 	if !sure {
 		return true
 	}

@@ -476,7 +476,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	defer cancel(nil)
 
 	resources, err := s.planResources(queryCtx, source, runner, input.Origin, req)
-	wholeSource := err == nil && !slices.ContainsFunc(resources, isSourceMRN) && (!s.byTable || s.leavesOut(queryCtx, input.Statement, resources))
+	wholeSource := err == nil && !slices.ContainsFunc(resources, isSourceMRN) && (!s.byTable || s.leavesOut(queryCtx, dialectOf(source.PluginID), input.Statement, resources))
 	if err == nil {
 		// Reading the statement stops when the query does, and access is not to be decided on what was not read
 		err = queryCtx.Err()

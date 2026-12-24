@@ -41,6 +41,11 @@ func planned(names string) []string {
 	return out
 }
 
+func dialectIn(names string) string {
+	dialect, _, _ := strings.Cut(names, "/")
+	return dialect
+}
+
 const openAndOrders = "postgresql/shop.public.open postgresql/shop.public.orders"
 
 // An ordinary statement whose tables are all planned stays complete.
@@ -58,6 +63,18 @@ func TestLeavesOutNothing(t *testing.T) {
 		{"SELECT * FROM open, generate_series(1, 3) g, unnest(array[1, 2]) WITH ORDINALITY AS u(a, b)", openAndOrders},
 		{"SELECT v FROM open -- from shut\n WHERE v = 'from shut, it''s' /* join shut */", openAndOrders},
 		{"SELECT v FROM open WHERE v = $$ from shut $$ FOR UPDATE", openAndOrders},
+		{"SELECT v FROM open USE INDEX FOR JOIN (k) JOIN orders USE INDEX FOR ORDER BY (k) ON true GROUP BY a, b FOR UPDATE", "mysql/shop.open mysql/shop.orders"},
+		{"SELECT v FROM open FOR SYSTEM_TIME AS OF 'x' ORDER BY a, b", "sql-server/shop.dbo.open"},
+		{"SELECT v FROM open ORDER BY a, b FOR UPDATE OF open, orders", openAndOrders},
+		{"SELECT v FROM open ORDER BY a, b FOR JSON PATH, ROOT", "sql-server/shop.dbo.open"},
+		{`SELECT E'\'' , '\' FROM open WHERE v = ', shut'`, openAndOrders},
+		{"WITH a AS (SELECT v FROM open WHERE v = 1 UNION ALL SELECT v FROM orders), values AS (SELECT 1) SELECT v FROM a, values, open", openAndOrders},
+		{"SELECT v FROM open WHERE id = 1 UNION ALL (WITH a AS (SELECT v FROM orders) SELECT v FROM a)", openAndOrders},
+		{"SELECT v FROM open UNION ALL WITH a AS (SELECT v FROM orders) SELECT v FROM a", openAndOrders},
+		{"SELECT v FROM open JOIN (VALUES (1), (2)) x ON true, orders", openAndOrders},
+		{"VALUES (1, 2), (3, (SELECT v FROM open)) ORDER BY 1, 2", openAndOrders},
+		{"PIVOT open ON a, b USING sum(v), max(v)", "duckdb/shop.main.open"},
+		{"SELECT v FROM open WHERE v = 'a\u00a0b' AND w = '’'", openAndOrders},
 		{"SELECT v FROM recent", openAndOrders},
 		{"SELECT v FROM sales.recent", openAndOrders},
 		{"SELECT TOP 5 [some name] FROM [shop].[dbo].[open] WITH (NOLOCK) CROSS APPLY string_split(v, ',') s", "sql-server/shop.dbo.open"},
@@ -74,7 +91,7 @@ func TestLeavesOutNothing(t *testing.T) {
 		{"MATCH (n:Person) WHERE n.name = 'it\\'s' RETURN n", "neo4j/shop.person"},
 		{"SELECT limit, open.offset FROM open WHERE id = 1 GROUP BY a, b HAVING count(*) > 1 WINDOW w AS (PARTITION BY a, b), x AS (w)", openAndOrders},
 	} {
-		assert.False(t, s.leavesOut(t.Context(), c.statement, planned(c.planned)), c.statement)
+		assert.False(t, s.leavesOut(t.Context(), dialectIn(c.planned), c.statement, planned(c.planned)), c.statement)
 	}
 }
 
@@ -121,6 +138,50 @@ func TestLeavesOutATable(t *testing.T) {
 		{"SELECT v FROM open # x\n UNION ALL SELECT v FROM shut", "mysql/shop.open"},
 		{"SELECT v FROM [open] UNION ALL SELECT v FROM [shut]", "sql-server/shop.dbo.open"},
 		{"SELECT v FROM open; SELECT v FROM shut", openAndOrders},
+		{"SELECT v FROM open USE INDEX FOR JOIN (k) JOIN shut ON true", "mysql/shop.open"},
+		{"SELECT v FROM open IGNORE INDEX FOR ORDER BY (k), shut", "mysql/shop.open"},
+		{"SELECT v FROM open o FORCE KEY FOR GROUP BY (k) STRAIGHT_JOIN shut", "mariadb/shop.open"},
+		{"SELECT v FROM open FOR SYSTEM_TIME AS OF x JOIN shut ON true", "sql-server/shop.dbo.open"},
+		{"SELECT v FROM open FOR SYSTEM_TIME ALL, shut", "mariadb/shop.open"},
+		{"SELECT v FROM open WITH OFFSET, shut", "bigquery/acme.shop.open"},
+		{"SELECT v FROM open limit JOIN shut ON true", openAndOrders},
+		{"SELECT v FROM open start JOIN shut ON true", openAndOrders},
+		{"SELECT v FROM open format, shut", openAndOrders},
+		{"SELECT v FROM open qualify, shut", openAndOrders},
+		{"SELECT v FROM open limit WITH (NOLOCK), shut", "sql-server/shop.dbo.open"},
+		{"SELECT v FROM open minus WITH (NOLOCK), shut", "sql-server/shop.dbo.open"},
+		{"SELECT v FROM open explain PIVOT (sum(v) FOR k IN ([1])) p, shut", "sql-server/shop.dbo.open"},
+		{"SELECT v FROM shop.order by TABLESAMPLE SYSTEM (1), shut", "postgresql/shop.order"},
+		{"SELECT v FROM open window TABLESAMPLE SYSTEM (1), shut", "mysql/shop.open"},
+		{"SELECT v FROM open GROUP BY a, b UNION ALL SELECT v FROM open, shut", openAndOrders},
+		{"SELECT v FROM open x\u00a0where JOIN shut ON true", openAndOrders},
+		{"SELECT v FROM open o\u00a0JOIN shut ON true", "sql-server/shop.dbo.open"},
+		{"SELECT v FROM open x→where JOIN shut ON true", "mysql/shop.open"},
+		{"SELECT q.as FROM shut, open q", openAndOrders},
+		{"SELECT 1 AS as FROM shut", openAndOrders},
+		{"SELECT v FROM open JOIN orders x ON x.or JOIN shut ON true", openAndOrders},
+		{"SELECT v FROM open JOIN .shut ON true", "mysql/shop.open"},
+		{"WITH values AS (SELECT 1) SELECT v FROM open, values, shut", openAndOrders},
+		{"SELECT v FROM VALUES (1), (2) x, shut", "snowflake/shop.public.open"},
+		{"SELECT v FROM open, LATERAL view(1) w, shut", openAndOrders},
+		{"WITH RECURSIVE x(a) AS (SELECT v FROM open) SEARCH DEPTH FIRST BY a SET o TABLE shut", openAndOrders},
+		{"SELECT v FROM open UNION BY NAME TABLE shut", "duckdb/shop.main.open"},
+		{"SELECT v FROM open UNION BY NAME (PIVOT shut ON k)", "duckdb/shop.main.open"},
+		{"EXPLAIN (ANALYZE) TABLE shut", openAndOrders},
+		{"EXPLAIN (FORMAT JSON) FROM shut", "duckdb/shop.main.open"},
+		{"SELECT v FROM open ARRAY JOIN a JOIN shut USING (id)", "clickhouse/shop.open"},
+		{"SELECT v FROM shop.array JOIN shut ON true", "clickhouse/shop.array"},
+		{"SELECT v FROM array x JOIN shut ON true", "clickhouse/shop.array"},
+		{"; SELECT v FROM shut", openAndOrders},
+		{"SELECT v FROM open; DELETE FROM shut", openAndOrders},
+		{"SELECT v FROM open; DESCRIBE shut", openAndOrders},
+		{"WITH x AS (DELETE FROM shut RETURNING v) SELECT v FROM x, open", openAndOrders},
+		{"SELECT v FROM open JOIN orders ON open.id = 1JOIN shut ON true", openAndOrders},
+		{"SELECT v FROM open --\r, shut", openAndOrders},
+		{"SELECT E'\\'' , '\\' FROM open, shut --'", openAndOrders},
+		{"SELECT E'a'\n'\\'', '\\' FROM open, shut --'", openAndOrders},
+		{"SELECT '\\'', v AS \"\\\" FROM open, shut --\"'", openAndOrders},
+		{"SELECT v FROM a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a.open", "bigquery/open"},
 		{"SELECT v FROM open, @shut", "snowflake/shop.public.open"},
 		{"SELECT v FROM open, TABLE(shut(1))", "snowflake/shop.public.open"},
 		{"SELECT v FROM open o, o.shut", openAndOrders},
@@ -129,10 +190,10 @@ func TestLeavesOutATable(t *testing.T) {
 		{"DESCRIBE open", openAndOrders},
 		{"SELECT v[1], \"w\" FROM open WHERE v = '\\' AND w = '$1 $2' # -- /* */ /*! */ // ", "unknown/shop.open"},
 	} {
-		assert.True(t, s.leavesOut(t.Context(), c.statement, planned(c.planned)), c.statement)
+		assert.True(t, s.leavesOut(t.Context(), dialectIn(c.planned), c.statement, planned(c.planned)), c.statement)
 	}
 	s = &service{assets: catalogued{views: "mrn://asset/view/postgresql/shop.public.recent", err: errors.New("no catalogue")}}
-	assert.True(t, s.leavesOut(t.Context(), "SELECT v FROM recent", planned(openAndOrders)))
+	assert.True(t, s.leavesOut(t.Context(), "postgresql", "SELECT v FROM recent", planned(openAndOrders)))
 }
 
 // The permission of this edition covers every source, so a plan that leaves out a table changes nothing that anyone sees. Only an authorizer that decides by table hears of it.
@@ -195,4 +256,27 @@ func TestAStatementIsOnlyReadForAnAuthorizerThatDecidesByTable(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, c.times, times)
 	}
+}
+
+func TestReadingAStatementHasAnEnd(t *testing.T) {
+	names := planned(openAndOrders)
+	_, sure := notNamed(t.Context(), "postgresql", "SELECT v FROM open WHERE id IN (1"+strings.Repeat(", 1", 10_000)+")", names)
+	assert.True(t, sure)
+	_, sure = notNamed(t.Context(), "postgresql", "SELECT v FROM open WHERE id IN (1"+strings.Repeat(", 1", maxRead/3)+")", names)
+	assert.False(t, sure, "too long")
+	_, sure = notNamed(t.Context(), "postgresql", `SELECT '\' FROM open WHERE id IN (1`+strings.Repeat(", 1", maxRead/6)+")", names)
+	assert.False(t, sure, "too long to read twice")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, sure = notNamed(ctx, "postgresql", "SELECT v FROM open", names)
+	assert.False(t, sure)
+}
+
+func TestTheDialectIsThatOfThePlugin(t *testing.T) {
+	assert.Equal(t, "sql-server", dialectOf("mssql"))
+	assert.Equal(t, "postgresql", dialectOf("timescale"))
+	assert.Equal(t, "trino", dialectOf("trino"))
+	// Comments do not nest in Trino, whichever system the tables it names are in
+	missing, _ := notNamed(t.Context(), "trino", "SELECT v FROM open /* /* */ , shut -- */", planned(openAndOrders))
+	assert.NotEmpty(t, missing)
 }
