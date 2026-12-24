@@ -75,6 +75,8 @@ func ours(t *testing.T, s *Sample, tied bool) {
 		"UPDATE glossary_terms SET parent_term_id = '" + sold + "' WHERE id = '" + term.ID + "'",
 		"INSERT INTO data_product_memberships (data_product_id, asset_id, source) VALUES ('" + product + "', '" + films + "', 'manual')",
 		"INSERT INTO recent_views (user_id, kind, item_id) VALUES ('" + me + "', 'asset', '" + bookings + "'), ('" + me + "', 'glossary_term', '" + sold + "')",
+		"INSERT INTO metrics_timeseries (metric_name, metric_type, labels, hour, day) VALUES ('asset.row_count', 'gauge', '{\"asset_mrn\": \"" + from + "\"}', now(), CURRENT_DATE)",
+		"INSERT INTO notifications (user_id, recipient_id, type, title, message, data) VALUES ('" + me + "', '" + me + "', 'asset_change', 'x', 'x', '{\"asset_mrn\": \"" + from + "\"}'), ('" + me + "', '" + me + "', 'pipeline_run', 'x', 'x', '{\"pipeline_name\": \"My cinemas\"}')",
 		"INSERT INTO metrics_timeseries (metric_name, metric_type, labels, hour, day) VALUES ('asset_views_total', 'counter', '{\"asset_id\": \"" + bookings + "\"}', now(), CURRENT_DATE)",
 		"INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_name, statement, referenced_mrns, decision, status) VALUES ('user', '" + me + "', 'admin', 'ui', '" + Source + "', 'SELECT 1', ARRAY['" + from + "'], 'allowed', 'succeeded')",
 		"INSERT INTO data_query_stats_hourly (bucket, principal_type, principal_id, audit_subject, source_name, decision, status) VALUES (now(), 'user', '" + me + "', 'admin', '" + Source + "', 'allowed', 'succeeded')",
@@ -166,6 +168,27 @@ func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
 	s.Start(ctx)
 	require.Equal(t, 1, count(t, s.DB, "assets"), "a start does not bring a removed sample back")
 	require.ErrorIs(t, s.Load(ctx, "someone"), ErrNotEmpty)
+}
+
+// What Marmot writes a little after the removal is found as well, unless the sample has been loaded again.
+func TestLateTracesAreSwept(t *testing.T) {
+	ctx := context.Background()
+	s, _ := marmot(t)
+	empty := tables(t, s.DB)
+	require.NoError(t, s.Load(ctx, "admin"))
+	gone, err := s.read(ctx)
+	require.NoError(t, err)
+	require.NoError(t, s.gather(ctx, gone))
+	require.NoError(t, s.Remove(ctx, "admin"))
+	_, err = s.DB.Exec(ctx, "INSERT INTO data_query_stats_hourly (bucket, principal_type, principal_id, audit_subject, source_name, decision, status) VALUES (now(), 'user', 'x', 'x', $1, 'allowed', 'failed')", Source)
+	require.NoError(t, err)
+	s.sweepAgain(gone)
+	require.Equal(t, empty, tables(t, s.DB))
+
+	require.NoError(t, s.Load(ctx, "admin"))
+	runs := count(t, s.DB, "runs")
+	s.sweepAgain(gone)
+	require.Equal(t, runs, count(t, s.DB, "runs"))
 }
 
 func TestTheSampleCanBeLoadedAgainOnceRemoved(t *testing.T) {

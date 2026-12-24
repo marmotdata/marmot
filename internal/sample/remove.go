@@ -10,8 +10,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// lateBy is longer than any part of Marmot keeps what it is about to write.
-const lateBy = 15 * time.Second
+// late is when to look again after a removal: once the page views and queries that were on their way are written, and once the notices that things were deleted are sent, which Marmot saves up for five minutes.
+var late = []time.Duration{15 * time.Second, 6 * time.Minute}
 
 // maxTies bounds the list a person reads before they remove the sample.
 const maxTies = 20
@@ -55,9 +55,15 @@ func (s *Sample) Remove(ctx context.Context, by string) error {
 	})
 }
 
-// sweepLate sweeps once more for what was still on its way when the sample went, such as a query that was running or a page view, which Marmot writes a few seconds later.
+// sweepLate sweeps again for what was still on its way when the sample went.
 func (s *Sample) sweepLate(gone *record) {
-	time.Sleep(lateBy)
+	for _, wait := range late {
+		time.Sleep(wait)
+		s.sweepAgain(gone)
+	}
+}
+
+func (s *Sample) sweepAgain(gone *record) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	err := s.alone(ctx, func(pgx.Tx) error {

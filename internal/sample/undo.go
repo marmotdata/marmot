@@ -174,6 +174,9 @@ func (s *Sample) sweep(ctx context.Context, r *record) error {
 			{"DELETE FROM doc_pages WHERE entity_type = 'asset' AND entity_id = ANY($1)", r.MRNs},
 			{"DELETE FROM lineage_events WHERE event_data ->> 'source' = ANY($1) OR event_data ->> 'target' = ANY($1)", r.MRNs},
 			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_id' = ANY($1)", r.Assets},
+			{"DELETE FROM metrics_timeseries WHERE labels ->> 'asset_mrn' = ANY($1)", r.MRNs},
+			{"DELETE FROM notifications WHERE data ->> 'asset_mrn' = ANY($1)", r.MRNs},
+			{"DELETE FROM notifications WHERE data ->> 'pipeline_name' = ANY($1)", r.Names},
 			{"DELETE FROM recent_views WHERE item_id = ANY($1)", things},
 			// Marmot counts a term out both when it is hidden and when its row goes, so it is counted in again first.
 			{"UPDATE summary_counts SET count = count + (SELECT count(*) FROM glossary_terms WHERE id::text = ANY($1) AND deleted_at IS NOT NULL) WHERE dimension = 'entity_type' AND key = 'glossary'", r.Terms},
