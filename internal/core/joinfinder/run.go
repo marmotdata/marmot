@@ -320,6 +320,8 @@ func (f *finder) decide(rs []*rival, all [][]*rival) {
 		best.Reason = "several tables fit the name and hold the values"
 	case open:
 		best.Reason = "another table that fits the name was not checked"
+	case slices.ContainsFunc(rs, func(r *rival) bool { return r.Standing == Dropped && r.fit < min(best.fit, sameName) && !slices.Contains(held, r) }):
+		best.Reason = "the table that fits the name best lacks some of the values"
 	default:
 		best.Standing, best.Reason = f.standing(best)
 	}
