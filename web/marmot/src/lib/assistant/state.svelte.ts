@@ -121,8 +121,13 @@ class AssistantState {
 	pastedFor(plugin: string, host?: string): ConfigObject | null {
 		const { pasted } = this;
 		if (pasted?.plugin !== plugin) return null;
+		const named = host?.toLowerCase();
 		const there =
-			!host || pasted.place.split(', ').some((p) => p === host || p.startsWith(host + ':'));
+			!named ||
+			pasted.place
+				.toLowerCase()
+				.split(', ')
+				.some((p) => p === named || p.startsWith(named + ':'));
 		return there ? pasted.config : null;
 	}
 

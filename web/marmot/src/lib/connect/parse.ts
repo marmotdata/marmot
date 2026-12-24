@@ -124,16 +124,18 @@ const isExampleHost = (host: string) =>
 const PASSWORDS =
 	/pass|pwd|\bpw\b|secret|token|key|auth|cred|\bpin\b|kennw|codewort|clave|contrase|segreto|senha|palavra|motdep|mot de|wachtw|lösen|losen|kodeord|adgang|salasana|has[lł]|hesl|jels|parol|пар|секрет|şifre|sifre|密[码碼]|口令|暗証|パス|비밀|암호|סיסמ|كلمة|सवर्ड/iu;
 
+/** Words that ask for encryption or for certificates to be checked. The form would not show that they were missed. */
+const ENCRYPTION =
+	/tls|ssl|encr[iy]p|s[eé]cur|segur|sicher|verschl|cert|zertif|https|plain ?text|the clear|clear ?text|unprotect|protected|\bsafe|identity|sûr|veilig|prüf|sch[uü]tz|protég|proteg|verif|valida|cifr|chiffr|cr[iy]pt|critt|versleut|beveil|szyfr|шифр|защищ|加密|暗号|安全|보안|مشفر/i;
+
 /** Whether words beside a connection hold nothing that may be another setting or secret, or the rest of a password. They stay in the conversation, so a sign inside a word, or a colon with more behind it, is too much already. */
 const isProse = (words: string) => {
 	const plain = words.replace(/\b([a-z]+n|let|it|that|don)['’][a-z]{1,2}\b/gi, '');
 	return (
 		!/:\/\/|[@=+\\"'`]|\p{N}|[:：]\s*[^\s:：]|\p{L}[^\p{L}\s.,'’-]+\p{L}/u.test(plain) &&
-		// A sign by itself or a word in brackets may join a user to a password, and TLS may be asked for in words
+		// A sign by itself or a word in brackets may join a user to a password
 		!/\p{L}\s+[^\p{L}\p{N}\s]+\s+\p{L}|\(\s*\p{L}+\s*\)|\p{L}\s*[→⇒»|]/u.test(plain) &&
-		!/tls|ssl|encrypt|secure|cert|zertif|https|plain ?text|verschl|cifr|chiffr|versleut|szyfr|krypt|шифр|加密|暗号/i.test(
-			plain
-		) &&
+		!ENCRYPTION.test(plain) &&
 		!/code ?word|magic|\blogins?\b|\b(log|sign)(ged|ed)? in (with|as|using)\b/i.test(plain) &&
 		!/\bCA\b/.test(plain) &&
 		!PASSWORDS.test(plain)
@@ -156,6 +158,7 @@ function readAddress(text: string): Pasted | null {
 		return null;
 	const naming = /(?:^|\s)(?:([A-Za-z_.]{1,60})[ \t]?([=:])[ \t]?)?(\w{1,60}\()?["'`]?$/;
 	const [, name, sign] = naming.exec(before) ?? [];
+	if (ENCRYPTION.test(before)) return null;
 	if (
 		sign === '=' &&
 		!/ur[il]|dsn|conn|data|db|engine|addr|link|string|source|sql|redis|mongo|postgres|pg|house/i.test(

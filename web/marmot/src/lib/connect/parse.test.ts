@@ -234,6 +234,11 @@ test('never less encryption than the text asks for', () => {
 			'verify the cert',
 			'use a secure connection'
 		].map((words) => [`postgres://me:Blu3moon@db.internal/x ${words}`, undefined] as const),
+		...['Please use TLS: ', 'over https: ', 'Necesitamos conexión segura: ', 'SSL: '].map(
+			(words) => [`${words}postgres://me:Blu3moon@db.internal/x`, undefined] as const
+		),
+		['redis://:Blu3moon@h.io/0 com criptografia', undefined],
+		['redis://:Blu3moon@h.io/0 but send nothing in the clear', undefined],
 		['postgres://me:Blu3moon@db.internal/x I cannot log in to the old one', 'disable'],
 		['postgres://me:Blu3moon@db.internal/x?sslmode=require&ssl=false', undefined]
 	] as const)
