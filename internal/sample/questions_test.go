@@ -155,8 +155,14 @@ func TestEachQuestionHasOneRightAnswer(t *testing.T) {
 				require.LessOrEqual(t, full[r[0]], last)
 				last = full[r[0]]
 			}
-			clearlyFirst(t, full, "Thornby")
-			clearlyFirst(t, fullWithRefunds, "Thornby")
+			clearlyFirst(t, full, "Quillbury")
+			clearlyFirst(t, fullWithRefunds, "Quillbury")
+			var order, orderWithRefunds []string
+			for _, r := range rows {
+				order = append(order, r[0])
+			}
+			orderWithRefunds = ranked(fullWithRefunds)
+			require.Equal(t, order, orderWithRefunds, "whether refunded tickets count changes no place")
 			require.Equal(t, "Caldmere", rows[5][0], "the largest cinema is the emptiest")
 
 			rows = answer(t, conn, c.Questions[2].SQL)
@@ -165,13 +171,16 @@ func TestEachQuestionHasOneRightAnswer(t *testing.T) {
 				back = append(back, []string{cinema, fmt.Sprintf("%d.%02d", want.back[cinema]/100, want.back[cinema]%100), fmt.Sprint(want.refunds[cinema])})
 			}
 			require.Equal(t, back, rows)
-			clearlyFirst(t, want.back, "Wexcombe")
-			clearlyFirst(t, want.refunds, "Wexcombe")
+			clearlyFirst(t, want.back, "Ambercombe")
+			clearlyFirst(t, want.refunds, "Ambercombe")
 
 			var first, end time.Time
 			require.NoError(t, conn.QueryRow(context.Background(), "select min(starts_at)::date, max(starts_at)::date from screenings").Scan(&first, &end))
 			require.Equal(t, day.AddDate(0, 0, -42), first)
 			require.Equal(t, day.AddDate(0, 0, -1), end)
+			var strangers int
+			require.NoError(t, conn.QueryRow(context.Background(), "select count(*) from bookings b join screenings s using (screening_id) join members m using (member_id) where m.joined_on > s.starts_at").Scan(&strangers))
+			require.Zero(t, strangers, "a member booked before joining")
 			var over int
 			require.NoError(t, conn.QueryRow(context.Background(), "select count(*) from (select 1 from bookings join screenings using (screening_id) join screens using (screen_id) group by screening_id, seats having sum(tickets) > seats) q").Scan(&over))
 			require.Zero(t, over, "a screening sold more tickets than it has seats")

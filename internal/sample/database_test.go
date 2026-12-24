@@ -70,6 +70,7 @@ func TestReaderCanOnlyRead(t *testing.T) {
 		"DELETE FROM bookings", "UPDATE cinemas SET name = 'x'", "INSERT INTO cinemas VALUES (9, 'x', '2020-01-01')", "TRUNCATE bookings",
 		"CREATE TABLE x (a int)", "CREATE TEMP TABLE x (a int)", "CREATE SCHEMA x", "CREATE EXTENSION dblink", "CREATE FUNCTION x() RETURNS int LANGUAGE sql AS 'SELECT 1'",
 		"SELECT lo_from_bytea(0, 'x')", "SELECT lo_create(0)", "SELECT lo_creat(-1)", "SELECT lo_import('/etc/passwd')",
+		"SELECT pg_export_snapshot()", "SELECT pg_logical_emit_message(false, 'x', 'x')", "SELECT pg_notify('x', 'x')", "SET log_min_messages = 'log'",
 		"SELECT pg_read_file('/etc/passwd')", "SELECT pg_ls_dir('.')", "SELECT rolpassword FROM pg_authid", "SELECT pg_reload_conf()",
 		"COPY bookings TO '/tmp/x'", "COPY bookings TO PROGRAM 'cat'", "SET temp_file_limit = -1", "SET log_statement = 'all'", "ALTER SYSTEM SET work_mem = '1GB'",
 		"CREATE DATABASE x", "CREATE ROLE x", "ALTER ROLE CURRENT_USER SUPERUSER", "ALTER ROLE CURRENT_USER CONNECTION LIMIT -1", "SET ROLE postgres",
@@ -112,21 +113,32 @@ func TestMakeReplacesWhatAnEarlierAttemptLeft(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestMakeThatFailsLeavesNothing(t *testing.T) {
+func TestTwoMakesAtOnce(t *testing.T) {
+	ctx := context.Background()
 	s, marmot := testServer(t), pgtest.EmptyDB(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		for ctx.Err() == nil {
-			if db, _ := exists(t, s); db {
-				cancel()
-			}
-		}
-	}()
-	_, err := s.make(ctx, marmot, time.Now())
-	require.Error(t, err)
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { _, err := s.make(ctx, marmot, time.Now()); errs <- err }()
+	}
+	require.NoError(t, <-errs)
+	require.NoError(t, <-errs)
+	password, err := s.make(ctx, marmot, time.Now())
+	require.NoError(t, err)
+	_, err = asReader(t, s, password, s.database())
+	require.NoError(t, err)
+}
+
+func TestDropWhateverTheReaderOwns(t *testing.T) {
+	ctx := context.Background()
+	s := testServer(t)
+	password, err := s.make(ctx, pgtest.EmptyDB(t), time.Now())
+	require.NoError(t, err)
+	conn, err := asReader(t, s, password, "postgres")
+	require.NoError(t, err)
+	require.NoError(t, each(ctx, conn, "SET default_transaction_read_only = off", "SELECT lo_create(0)"))
+	require.NoError(t, s.Drop(ctx))
 	db, role := exists(t, s)
-	require.False(t, db)
-	require.False(t, role)
+	require.False(t, db || role)
 }
 
 func TestNamesThatBelongToSomethingElse(t *testing.T) {

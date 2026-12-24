@@ -116,15 +116,17 @@ type Status struct {
 	Failed    bool       `json:"failed"`
 	Source    string     `json:"source"`
 	Questions []Question `json:"questions"`
+	// Ties are things people made that lean on the sample, twenty at most, for whoever is about to remove it.
+	Ties []Tie `json:"ties"`
 } // @name SampleStatus
 
-// Status reads how things stand. The questions are only there while the sample is loaded.
+// Status reads how things stand. The questions and ties are only there while the sample is loaded.
 func (s *Sample) Status(ctx context.Context) (*Status, error) {
 	r, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st := &Status{State: r.State, Failed: r.Failed, Source: Source, Questions: []Question{}}
+	st := &Status{State: r.State, Failed: r.Failed, Source: Source, Questions: []Question{}, Ties: []Tie{}}
 	if r.State != Loaded {
 		return st, nil
 	}
@@ -133,7 +135,8 @@ func (s *Sample) Status(ctx context.Context) (*Status, error) {
 		return nil, err
 	}
 	st.Questions = c.Questions
-	return st, nil
+	st.Ties, err = s.ties(ctx, r)
+	return st, err
 }
 
 // Start loads the sample into a Marmot that has never had it and holds nothing yet, and finishes a removal or clears up a load that was cut short. It tries a few times, since the sample's Postgres and the plugin's download may come later than Marmot. It returns when it is done or ctx ends.
@@ -146,7 +149,7 @@ func (s *Sample) Start(ctx context.Context) {
 		case errors.Is(err, ErrNotEmpty):
 			log.Info().Msg("The sample company is not loaded, because the catalog already holds something")
 			return
-		case wait > time.Minute, errors.Is(err, errShared), errors.Is(err, errTaken):
+		case wait > time.Minute, errors.Is(err, errShared), errors.Is(err, errOthers), errors.Is(err, errTaken):
 			log.Error().Err(err).Msg("Gave up on the sample company")
 			return
 		}

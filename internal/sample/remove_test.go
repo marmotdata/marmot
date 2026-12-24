@@ -131,14 +131,14 @@ func TestRemoveLeavesOnlyWhatPeopleMade(t *testing.T) {
 	run(t, s)
 	ours(t, s, true)
 
-	ties, err := s.Ties(ctx)
+	st, err := s.Status(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []Tie{
 		{Kind: "note", Name: "On your table"},
 		{Kind: "asset", Name: "our_table", Stays: true}, {Kind: "data_product", Name: "Our product", Stays: true}, {Kind: "term", Name: "Our term", Stays: true},
-	}, ties)
+	}, st.Ties)
 
-	words := []string{"%my cinemas%", "%ticket sold%", "%monday takings%", "%wexcombe%", "%" + s.Server.database() + "%"}
+	words := []string{"%my cinemas%", "%ticket sold%", "%monday takings%", "%ambercombe%", "%" + s.Server.database() + "%"}
 	for _, id := range append(append(append([]string{before.Pipeline}, before.Assets...), before.Terms...), before.Teams...) {
 		words = append(words, "%"+strings.ToLower(id)+"%")
 	}

@@ -50,18 +50,18 @@ others:
     reads: [bookings, screenings, films]
 knowledge:
   - kind: incident
-    name: The heating failed at Wexcombe
-    description: Five cold days at Wexcombe, and most people asked for their money back.
+    name: The power kept failing at Ambercombe
+    description: Five days of power cuts at Ambercombe, and most people asked for their money back.
     about: [bookings, daily_takings]
-    fields: {started_at: '{{heating_from}}', resolved_at: '{{heating_to}}', severity: sev3}
+    fields: {started_at: '{{power_from}}', resolved_at: '{{power_to}}', severity: sev3}
     text: |
       ## Summary
 
-      The boiler at Wexcombe broke and took five days to mend. We kept showing films and offered everyone a refund. Most people took it, so Wexcombe gave back far more money than any other cinema.
+      An old fuse box at Ambercombe took five days to replace, and until then the screens went dark in the middle of films. We offered everyone a refund. Most people took it, so Ambercombe gave back far more money than any other cinema.
 
       ## What we'll change
 
-      The boiler is now checked every autumn.
+      The wiring in every cinema is now checked once a year.
   - kind: policy
     name: Refunds
     description: When people get their money back.

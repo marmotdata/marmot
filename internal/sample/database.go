@@ -23,6 +23,8 @@ const madeByMarmot = "Made by Marmot for its sample company"
 var (
 	// errShared is a sample server that is also Marmot's own. One read can use up a Postgres server's locks or memory and stop everything else on it, whatever its role may do, so the two never share one.
 	errShared = errors.New("the sample needs a Postgres server of its own, and this one holds Marmot's database")
+	// errOthers is a server that holds other databases, which the sample's role could sign in to and anyone reading the sample could hold up.
+	errOthers = errors.New("the sample needs a Postgres server of its own, and this one holds other databases")
 	// errTaken is a server where the names the sample needs belong to something else.
 	errTaken = errors.New("the sample's Postgres server already has a database or a role of the same name that Marmot did not make")
 )
@@ -47,6 +49,7 @@ func (s Server) database() string {
 	return "tinderlight"
 }
 
+// reader is the role the pipeline signs in as. Postgres lets every role change its own password and defaults, so someone who has its password could shut Marmot out of the sample, and only out of that. A query through Marmot is one statement in a read-only transaction, where that is refused.
 func (s Server) reader() string { return s.database() + "_reader" }
 
 func (s Server) address() string {
@@ -59,15 +62,38 @@ func (s Server) connect(ctx context.Context, database string) (*pgx.Conn, error)
 	if err != nil {
 		return nil, errors.New("the address of the sample's Postgres server is not valid")
 	}
-	// A statement that fails is not written to the server's log, since one of them holds the reader's password.
+	// No statement is written to the server's log, since one of them holds the reader's password.
+	cfg.RuntimeParams["log_min_duration_statement"] = "-1"
 	cfg.RuntimeParams["log_min_error_statement"] = "panic"
 	cfg.RuntimeParams["log_statement"] = "none"
 	return pgx.ConnectConfig(ctx, cfg)
 }
 
-// make creates the database, fills it with six weeks that end the day before day, and returns the password of the role that can read it. What an earlier attempt left is replaced. marmot is a connection to Marmot's own database.
-func (s Server) make(ctx context.Context, marmot rower, day time.Time) (password string, err error) {
-	admin, err := s.connect(ctx, "postgres")
+// patience is how long the server may take to make or drop everything, so one that stops answering holds nothing up.
+const patience = time.Minute
+
+// lock signs in as the server's superuser once nobody else is making or dropping the sample there. It is signed in to a database that the reader may not enter, since anyone in the same database could take the lock and keep it.
+func (s Server) lock(ctx context.Context) (*pgx.Conn, error) {
+	database := "template1"
+	if s.shares {
+		database = "postgres"
+	}
+	admin, err := s.connect(ctx, database)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", s.database()); err != nil {
+		closeConn(admin)
+		return nil, err
+	}
+	return admin, nil
+}
+
+// make creates the database, fills it with six weeks that end the day before day, and returns the password of the role that can read it. What an earlier make left is replaced, and what a failed one leaves is for Drop. marmot is a connection to Marmot's own database.
+func (s Server) make(ctx context.Context, marmot rower, day time.Time) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
+	admin, err := s.lock(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -82,30 +108,25 @@ func (s Server) make(ctx context.Context, marmot rower, day time.Time) (password
 	if err != nil {
 		return "", err
 	}
-	password = hex.EncodeToString(secret)
+	password := hex.EncodeToString(secret)
 	db, role := pgx.Identifier{s.database()}.Sanitize(), pgx.Identifier{s.reader()}.Sanitize()
-	defer func() {
-		if err != nil {
-			undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-			defer cancel()
-			err = errors.Join(err, s.Drop(undo))
-		}
-	}()
 	// The role comes first and with its comment, so whatever stops this half way, the next attempt knows that both are Marmot's.
 	err = pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
 		return each(ctx, tx,
-			"CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20 PASSWORD '"+password+"'",
+			"CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 10 PASSWORD '"+password+"'",
 			"COMMENT ON ROLE "+role+" IS '"+madeByMarmot+"'",
 			"ALTER ROLE "+role+" SET default_transaction_read_only = on",
-			"ALTER ROLE "+role+" SET temp_file_limit = '256MB'",
+			"ALTER ROLE "+role+" SET temp_file_limit = '64MB'",
 			"ALTER ROLE "+role+" SET statement_timeout = '60s'",
+			// Otherwise a statement can write as much as it likes to the server's log.
+			"ALTER ROLE "+role+" SET log_min_messages = 'fatal'",
 		)
 	})
 	if err != nil {
 		return "", err
 	}
 	if err := each(ctx, admin,
-		"CREATE DATABASE "+db,
+		"CREATE DATABASE "+db+" TEMPLATE template0",
 		"REVOKE ALL ON DATABASE "+db+" FROM PUBLIC",
 		"GRANT CONNECT ON DATABASE "+db+" TO "+role,
 	); err != nil {
@@ -116,31 +137,39 @@ func (s Server) make(ctx context.Context, marmot rower, day time.Time) (password
 		if err := each(ctx, admin, "REVOKE TEMPORARY ON DATABASE postgres FROM PUBLIC", "REVOKE ALL ON DATABASE template1 FROM PUBLIC"); err != nil {
 			return "", err
 		}
+		if err := s.in(ctx, "postgres", func(conn *pgx.Conn) error { return each(ctx, conn, keepOffTheDisk) }); err != nil {
+			return "", err
+		}
 	}
-	conn, err := s.connect(ctx, s.database())
+	return password, s.in(ctx, s.database(), func(conn *pgx.Conn) error {
+		if err := fill(ctx, conn, day); err != nil {
+			return err
+		}
+		return each(ctx, conn, keepOffTheDisk, "REVOKE ALL ON SCHEMA public FROM PUBLIC", "GRANT USAGE ON SCHEMA public TO "+role, "GRANT SELECT ON ALL TABLES IN SCHEMA public TO "+role)
+	})
+}
+
+// keepOffTheDisk takes away what anyone may call and what writes to the server's disk without any limit: large objects, exported snapshots, messages in the write-ahead log and notifications.
+const keepOffTheDisk = `DO $$ DECLARE f regprocedure; BEGIN
+	FOR f IN SELECT oid FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND (proname LIKE 'lo\_%' OR proname IN ('loread', 'lowrite', 'pg_export_snapshot', 'pg_logical_emit_message', 'pg_notify')) LOOP
+		EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+	END LOOP;
+END $$`
+
+func (s Server) in(ctx context.Context, database string, fn func(*pgx.Conn) error) error {
+	conn, err := s.connect(ctx, database)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer closeConn(conn)
-	if err := fill(ctx, conn, day); err != nil {
-		return "", err
-	}
-	return password, each(ctx, conn,
-		"REVOKE ALL ON SCHEMA public FROM PUBLIC",
-		"GRANT USAGE ON SCHEMA public TO "+role,
-		"GRANT SELECT ON ALL TABLES IN SCHEMA public TO "+role,
-		// Anyone may make large objects, which would fill the disk.
-		`DO $$ DECLARE f regprocedure; BEGIN
-			FOR f IN SELECT oid FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND (proname LIKE 'lo\_%' OR proname IN ('loread', 'lowrite')) LOOP
-				EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
-			END LOOP;
-		END $$`,
-	)
+	return fn(conn)
 }
 
 // Drop removes the database and the role. It does nothing when they are not there.
 func (s Server) Drop(ctx context.Context) error {
-	admin, err := s.connect(ctx, "postgres")
+	ctx, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
+	admin, err := s.lock(ctx)
 	if err != nil {
 		return err
 	}
@@ -160,13 +189,21 @@ func (s Server) drop(ctx context.Context, admin *pgx.Conn) error {
 	if !ours {
 		return errTaken
 	}
-	return each(ctx, admin,
-		"DROP DATABASE IF EXISTS "+pgx.Identifier{s.database()}.Sanitize()+" WITH (FORCE)",
-		"DROP ROLE "+pgx.Identifier{s.reader()}.Sanitize(),
-	)
+	reader := pgx.Identifier{s.reader()}.Sanitize()
+	// Once it can no longer sign in and is signed out, it cannot make anything that would keep the role from going.
+	if err := each(ctx, admin, "ALTER ROLE "+reader+" NOLOGIN", "DROP DATABASE IF EXISTS "+pgx.Identifier{s.database()}.Sanitize()+" WITH (FORCE)"); err != nil {
+		return err
+	}
+	if _, err := admin.Exec(ctx, "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE usename = $1", s.reader()); err != nil {
+		return err
+	}
+	if err := s.in(ctx, "postgres", func(conn *pgx.Conn) error { return each(ctx, conn, "DROP OWNED BY "+reader) }); err != nil {
+		return err
+	}
+	return each(ctx, admin, "DROP ROLE "+reader)
 }
 
-// isApart returns errShared when the server also holds Marmot's database, whatever address each is reached at.
+// isApart returns errShared when the server also holds Marmot's database, whatever address each is reached at, and errOthers when it holds any other.
 func (s Server) isApart(ctx context.Context, marmot rower, admin *pgx.Conn) error {
 	if s.shares {
 		return nil
@@ -181,6 +218,13 @@ func (s Server) isApart(ctx context.Context, marmot rower, admin *pgx.Conn) erro
 	}
 	if here == there {
 		return errShared
+	}
+	var others bool
+	if err := admin.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname NOT IN ('postgres', 'template0', 'template1', $1))", s.database()).Scan(&others); err != nil {
+		return err
+	}
+	if others {
+		return errOthers
 	}
 	return nil
 }

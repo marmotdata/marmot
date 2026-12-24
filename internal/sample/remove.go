@@ -72,15 +72,8 @@ func (s *Sample) sweepLate(gone *record) {
 	}
 }
 
-// Ties lists what people made that leans on the sample, for whoever is about to remove it.
-func (s *Sample) Ties(ctx context.Context) ([]Tie, error) {
-	r, err := s.read(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.State != Loaded {
-		return []Tie{}, nil
-	}
+// ties lists what people made that leans on the sample.
+func (s *Sample) ties(ctx context.Context, r *record) ([]Tie, error) {
 	rows, err := s.DB.Query(ctx, `
 		WITH ours AS (SELECT id, mrn FROM assets WHERE id::text = ANY($1))
 		SELECT kind, name, stays FROM (

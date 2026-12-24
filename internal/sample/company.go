@@ -76,8 +76,8 @@ type catalog struct {
 // readCatalog reads catalog.yaml as it stands on day, the day the data ends before.
 func readCatalog(day time.Time) (*catalog, error) {
 	text := strings.NewReplacer(
-		"{{heating_from}}", day.AddDate(0, 0, -20).Format(time.DateOnly),
-		"{{heating_to}}", day.AddDate(0, 0, -16).Format(time.DateOnly),
+		"{{power_from}}", day.AddDate(0, 0, -20).Format(time.DateOnly),
+		"{{power_to}}", day.AddDate(0, 0, -16).Format(time.DateOnly),
 	).Replace(catalogYAML)
 	var c catalog
 	dec := yaml.NewDecoder(bytes.NewReader([]byte(text)))

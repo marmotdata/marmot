@@ -207,6 +207,23 @@ func failingWrite(n int) func(*testing.T, *Sample, *reader) {
 	}
 }
 
+func TestALoadStoppedWhileItMakesTheDatabaseLeavesNothing(t *testing.T) {
+	s, _ := marmot(t)
+	before := tables(t, s.DB)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for ctx.Err() == nil {
+			if db, _ := exists(t, s.Server); db {
+				cancel()
+			}
+		}
+	}()
+	require.Error(t, s.Load(ctx, "someone"))
+	require.Equal(t, before, tables(t, s.DB))
+	database, role := exists(t, s.Server)
+	require.False(t, database || role)
+}
+
 func TestAFailedLoadLeavesNothing(t *testing.T) {
 	ctx := context.Background()
 	for name, breaks := range map[string]func(*testing.T, *Sample, *reader){
