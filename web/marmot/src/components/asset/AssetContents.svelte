@@ -15,6 +15,7 @@
 			header: m.common_name(),
 			sortable: true,
 			width: 280,
+			minWidth: 200,
 			href: (a) => assetHref(a),
 			render: (a) =>
 				html`<span class="mm-cluster" style="--mm-gap: var(--space-2); flex-wrap: nowrap"
