@@ -483,9 +483,10 @@ const (
 	notHeldSQL      = `(k.review_reason = '' AND NOT ` + checkFailingSQL + `)`
 	asConfirmedSQL  = `(a.name = k.origin->>'statement' AND COALESCE(a.user_description, a.description, '') = '' AND k.updated_at = cv.created_at
 		AND NOT EXISTS (SELECT 1 FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn AND (dp.content IS DISTINCT FROM a.name OR dp.title IS DISTINCT FROM a.name)))`
-	// An entry someone wrote has no statement to compare with, so any change since ends it.
-	unchangedSQL = `(k.updated_at = cv.created_at AND a.updated_at <= cv.created_at
-		AND NOT EXISTS (SELECT 1 FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn AND dp.updated_at > cv.created_at))`
+	// saysSQL stands for the name and the text of an asset a. An entry someone wrote has no statement to compare with, so its confirmation keeps this instead. Times would not do, since an edit is dated before it waits for its turn.
+	saysSQL = `md5(json_build_array(a.name, a.description, a.user_description,
+		(SELECT json_agg(json_build_array(dp.title, dp.content) ORDER BY dp.id) FROM doc_pages dp WHERE dp.entity_type = 'asset' AND dp.entity_id = a.mrn))::text)`
+	unchangedSQL = `(k.updated_at = cv.created_at AND cv.says = ` + saysSQL + `)`
 	confirmedSQL = `(SELECT CASE WHEN cv.by_person AND CASE WHEN k.origin IS NULL THEN ` + unchangedSQL + ` ELSE ` + asConfirmedSQL + ` END THEN json_build_object('by', cv.changed_by, 'at', cv.created_at) END FROM knowledge_status_events cv
 		WHERE cv.asset_id = k.asset_id AND cv.from_status <> cv.to_status AND knowledge_state_rank(cv.to_status) = 0 AND k.state_rank = 0 ORDER BY cv.id DESC LIMIT 1)`
 )
@@ -615,8 +616,8 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 	}
 	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if ev := rec.event; ev != nil {
-			// The asset first, as an edit of it locks them, so that the two wait for each other
-			if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR UPDATE`, assetID); err != nil {
+			// The asset first, as an edit of it locks them, so that the two wait for each other. New links only need it to stay, which this lock leaves them.
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, assetID); err != nil {
 				return fmt.Errorf("locking the entry's asset: %w", err)
 			}
 			// Two people may decide at once, and the second has not seen what the first made of it
@@ -682,8 +683,8 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 				defaulted = []string{}
 			}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO knowledge_status_events (asset_id, from_status, to_status, note, defaulted, changed_by, changed_by_subject, by_person)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				INSERT INTO knowledge_status_events (asset_id, from_status, to_status, note, defaulted, changed_by, changed_by_subject, by_person, says)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT `+saysSQL+` FROM assets a WHERE a.id = $1::varchar))`,
 				assetID, ev.from, ev.to, ev.note, defaulted, ev.byName, ev.bySubject, ev.byPerson); err != nil {
 				return fmt.Errorf("recording the status change: %w", err)
 			}
@@ -770,13 +771,12 @@ func saveRules(ctx context.Context, tx pgx.Tx, assetID string, rules []RuleInput
 	return nil
 }
 
-// MarkReviewed leaves updated_at of what Marmot suggested alone, since that tells whether it still says what a person confirmed.
+// MarkReviewed leaves updated_at alone, since that tells whether the entry is still the one a person confirmed.
 func (r *PostgresRepository) MarkReviewed(ctx context.Context, assetID string, reviewBy *string, by string, vouched bool) error {
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 		UPDATE knowledge_entries
-		SET last_reviewed_at = NOW(), last_reviewed_by = $2, review_by = COALESCE($3::date, review_by), review_reason = '',
-		    updated_at = CASE WHEN origin IS NULL THEN NOW() ELSE updated_at END
+		SET last_reviewed_at = NOW(), last_reviewed_by = $2, review_by = COALESCE($3::date, review_by), review_reason = ''
 		WHERE asset_id = $1`, assetID, by, reviewBy)
 		if err != nil {
 			return fmt.Errorf("marking entry reviewed: %w", err)

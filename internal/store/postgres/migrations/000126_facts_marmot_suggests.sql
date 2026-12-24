@@ -6,8 +6,10 @@ ALTER TABLE knowledge_entries
     ADD COLUMN IF NOT EXISTS passed_on     BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS words_key     TEXT;
 
--- by_person says that someone signed in as themselves made the change, and not a key or an app that acts for them.
-ALTER TABLE knowledge_status_events ADD COLUMN IF NOT EXISTS by_person BOOLEAN NOT NULL DEFAULT FALSE;
+-- by_person says that someone signed in as themselves made the change, and not a key or an app that acts for them. says stands for the name and the text the entry had then.
+ALTER TABLE knowledge_status_events
+    ADD COLUMN IF NOT EXISTS by_person BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS says      TEXT    NOT NULL DEFAULT '';
 
 -- field_path is the one column of its target a link is about, empty for the whole of it. seen is what the entry rested on when it was last saved or looked at: the target's name, and the columns the entry names with their types.
 ALTER TABLE knowledge_links
@@ -77,7 +79,7 @@ CREATE TRIGGER knowledge_unconfirmed_stays_stub BEFORE UPDATE ON assets
     FOR EACH ROW WHEN (OLD.is_stub <> NEW.is_stub)
     EXECUTE FUNCTION knowledge_unconfirmed_stays_stub();
 
--- Removing an asset takes the links to it along, so the facts about it are told before they lose sight of it.
+-- Removing an asset takes the links to it along, so the facts about it are told before they lose sight of it. The history of a fact nobody confirmed goes with the fact, since its notes are between two people.
 CREATE OR REPLACE FUNCTION knowledge_target_removed() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -85,6 +87,11 @@ BEGIN
     SET review_reason = COALESCE(OLD.name, OLD.mrn, 'An asset') || ' was removed on ' || to_char(NOW(), 'FMDD FMMonth YYYY') || '.'
     WHERE k.kind = 'fact' AND k.state_rank IN (0, 4) AND k.review_reason = ''
       AND k.asset_id IN (SELECT entry_id FROM knowledge_links WHERE target_id = OLD.id);
+    IF EXISTS (SELECT 1 FROM knowledge_entries WHERE asset_id = OLD.id AND confirm_by IS NOT NULL) THEN
+        PERFORM set_config('marmot.removing_unconfirmed', 'on', true);
+        DELETE FROM knowledge_status_events WHERE asset_id = OLD.id;
+        PERFORM set_config('marmot.removing_unconfirmed', '', true);
+    END IF;
     RETURN OLD;
 END;
 $$;
@@ -93,11 +100,11 @@ DROP TRIGGER IF EXISTS knowledge_target_removed ON assets;
 CREATE TRIGGER knowledge_target_removed BEFORE DELETE ON assets
     FOR EACH ROW EXECUTE FUNCTION knowledge_target_removed();
 
--- The history is kept as it was written, but for what goes with an account.
+-- The history is kept as it was written, but for a fact nobody confirmed, whose history goes with it.
 CREATE OR REPLACE FUNCTION knowledge_status_events_append_only() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'DELETE' AND current_setting('marmot.removing_account', true) = 'on' THEN
+    IF TG_OP = 'DELETE' AND current_setting('marmot.removing_unconfirmed', true) = 'on' THEN
         RETURN OLD;
     END IF;
     RAISE EXCEPTION 'knowledge_status_events is append-only';
@@ -108,9 +115,6 @@ $$;
 CREATE OR REPLACE FUNCTION knowledge_words_go_with_account() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM set_config('marmot.removing_account', 'on', true);
-    DELETE FROM knowledge_status_events WHERE asset_id IN (SELECT asset_id FROM knowledge_entries WHERE confirm_by IS NOT NULL AND origin->>'said_by' = OLD.id::text);
-    PERFORM set_config('marmot.removing_account', '', true);
     DELETE FROM assets WHERE id IN (SELECT asset_id FROM knowledge_entries WHERE confirm_by IS NOT NULL AND origin->>'said_by' = OLD.id::text);
     UPDATE knowledge_entries SET origin = origin - 'evidence' - 'conversation_id' - 'turn_id' WHERE origin->>'said_by' = OLD.id::text;
     RETURN OLD;
@@ -155,6 +159,6 @@ $$;
 
 DROP TABLE IF EXISTS knowledge_checks;
 DROP INDEX IF EXISTS knowledge_entries_words_idx;
-ALTER TABLE knowledge_status_events DROP COLUMN IF EXISTS by_person;
+ALTER TABLE knowledge_status_events DROP COLUMN IF EXISTS says, DROP COLUMN IF EXISTS by_person;
 ALTER TABLE knowledge_links DROP COLUMN IF EXISTS seen, DROP COLUMN IF EXISTS field_path;
 ALTER TABLE knowledge_entries DROP COLUMN IF EXISTS words_key, DROP COLUMN IF EXISTS passed_on, DROP COLUMN IF EXISTS review_reason, DROP COLUMN IF EXISTS confirm_by, DROP COLUMN IF EXISTS origin;
