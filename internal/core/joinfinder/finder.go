@@ -83,6 +83,8 @@ const (
 	RivalNotChecked Doubt = "another table that fits the name was not checked"
 	RivalLacks      Doubt = "another table that fits the name lacks some of the values"
 	CopyHoldsMore   Doubt = "a copy of the other table holds more of the values"
+	// JoinedElsewhere is the one doubt that no count raises, see Settle.
+	JoinedElsewhere Doubt = "people join it to another table"
 )
 
 // Verdict is what became of one join and what that rests on.
@@ -103,6 +105,21 @@ type Verdict struct {
 // AwaitsWitness reports whether a second source that names the same join settles it without another count: the values are there, and in doubt is only whether they are meant. Where each row says which table it means, the join holds for some of them alone.
 func (v Verdict) AwaitsWitness() bool {
 	return len(v.Doubts) > 0 && !slices.Contains(v.Doubts, SomeMissing) && !slices.Contains(v.Doubts, TypeBeside)
+}
+
+// Code is what the verdict rests on in the same words every time, so that verdicts can be counted by it.
+func (v Verdict) Code() string {
+	switch {
+	case v.Witness != nil:
+		return "seen"
+	case v.Standing == Fact && v.Match.chance() > unlikely:
+		return "running numbers"
+	case v.Standing == Fact:
+		return "counted"
+	case v.Standing == Guess:
+		return string(v.Doubts[0])
+	}
+	return string(v.Standing)
 }
 
 // Share is the part of From's rows whose value To holds.

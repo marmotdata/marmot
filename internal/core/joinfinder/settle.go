@@ -5,7 +5,11 @@ import (
 	"strings"
 )
 
-// Settle makes facts of the guesses that something else names as well, without another count. A guess whose values are missing stays one, and so does a column that is seen joined to two of the tables its name may mean, whatever the count said of them. The verdicts given are left as they are.
+// Settle holds the verdicts against what something else names, without another count, and leaves those given as they are.
+//
+// A guess that is named as well becomes a fact. One whose values are missing stays a guess, and so does a column that is seen joined to two of the tables its name may mean, whatever the count said of them.
+//
+// A fact becomes a guess when its column is seen joined elsewhere and nowhere to its own table.
 func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 	out := slices.Clone(verdicts)
 	groups := map[string][]int{}
@@ -14,8 +18,8 @@ func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 		groups[of] = append(groups[of], i)
 	}
 	for _, group := range groups {
-		// The count alone says it
-		if slices.ContainsFunc(group, func(i int) bool { return out[i].Standing == Fact }) {
+		// The count alone says it, or did
+		if slices.ContainsFunc(group, func(i int) bool { return out[i].Standing == Fact || slices.Contains(out[i].Doubts, JoinedElsewhere) }) {
 			continue
 		}
 		var named []int
@@ -36,7 +40,32 @@ func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 			}
 		}
 	}
+	for i := range out {
+		if v := &out[i]; v.Standing == Fact && !slices.ContainsFunc(seen, v.isIn) && slices.ContainsFunc(seen, func(s Seen) bool { return v.isAgainst(s, out) }) {
+			v.Standing, v.Reason, v.Doubts = Guess, string(JoinedElsewhere), []Doubt{JoinedElsewhere}
+		}
+	}
 	return out
+}
+
+// isAgainst reports whether a seen join takes a verdict's columns elsewhere. Two tables that refer to the same one are often joined to each other, and a column that refers to one may itself be referred to, so neither is against it, not even where the count only guesses so.
+func (v Verdict) isAgainst(s Seen, all []Verdict) bool {
+	of, to := Side{v.From.ID, v.FromColumns}, Side{v.To.ID, v.ToColumns}
+	other := s.B
+	if !s.A.same(of) {
+		if other = s.A; !s.B.same(of) {
+			return false
+		}
+	}
+	return !other.same(of) && !slices.ContainsFunc(all, func(o Verdict) bool {
+		leads := Side{o.To.ID, o.ToColumns}
+		return (o.Standing == Fact || o.Standing == Guess) && other.same(Side{o.From.ID, o.FromColumns}) && (leads.same(of) || leads.same(to))
+	})
+}
+
+// same reports whether two sides are the same columns of one table, in any order.
+func (s Side) same(o Side) bool {
+	return s.Table != "" && s.Table == o.Table && slices.Equal(slices.Sorted(slices.Values(s.Columns)), slices.Sorted(slices.Values(o.Columns)))
 }
 
 // isIn reports whether a seen join is the one of a verdict.

@@ -1,12 +1,22 @@
-// Command join-finder runs the join finder against a Postgres database and writes what it finds as one JSON object a line, in the format the join scorer reads.
+// Command join-finder runs the join finder over a folder of worlds and answers in the format the join scorer reads: once by the counts alone, in OUT/without, and once settled by the SQL people wrote, in OUT/with. It asks each question of a database once for both.
+//
+//	JOIN_FINDER_DSN=postgres://... join-finder -prefix joinset_ WORLDS OUT
+//
+// Each folder in WORLDS is a world: its database is called the prefix and the folder's name, and its SQL is in the folder given. Nothing else in it is opened.
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -58,48 +68,110 @@ func (c *counter) Match(ctx context.Context, j joinfinder.Join, how joinfinder.C
 }
 
 func main() {
-	all := flag.Bool("all", false, "also write the joins that were dropped or not checked")
+	prefix := flag.String("prefix", "joinset_", "what a world's database is called before the world's name")
 	flag.Parse()
-	if err := run(context.Background(), os.Getenv("JOIN_FINDER_DSN"), *all); err != nil {
+	if flag.NArg() != 2 {
+		fmt.Fprintln(os.Stderr, "usage: join-finder [-prefix joinset_] WORLDS OUT")
+		os.Exit(2)
+	}
+	if err := run(context.Background(), os.Getenv("JOIN_FINDER_DSN"), *prefix, flag.Arg(0), flag.Arg(1)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, dsn string, all bool) error {
-	db, err := pgxpool.New(ctx, dsn)
+type world struct {
+	name   string
+	db     *pgxpool.Pool
+	tables []*joinfinder.Table
+	texts  []text
+}
+
+// run opens every world before it counts in the first, so that one that is not as expected stops the run while nothing is answered yet.
+func run(ctx context.Context, dsn, prefix, folder, out string) error {
+	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
-	tables, err := read(ctx, db)
-	if err != nil {
+	if _, err := os.Stat(out); err == nil {
+		return fmt.Errorf("%s is there already", out)
+	}
+	var worlds []world
+	for _, e := range entries {
+		dir := filepath.Join(folder, e.Name())
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		w := world{name: e.Name()}
+		if w.texts, err = given(filepath.Join(dir, "given")); err != nil {
+			return fmt.Errorf("%s: %w", w.name, err)
+		}
+		config, err := pgxpool.ParseConfig(dsn)
+		if err != nil {
+			return errors.New("JOIN_FINDER_DSN is not a connection string")
+		}
+		config.ConnConfig.Database = prefix + w.name
+		if w.db, err = pgxpool.NewWithConfig(ctx, config); err != nil {
+			return err
+		}
+		defer w.db.Close()
+		if w.tables, err = read(ctx, w.db); err != nil {
+			return fmt.Errorf("%s: %w", w.name, err)
+		}
+		if len(w.tables) == 0 {
+			return fmt.Errorf("%s: the database has no tables", w.name)
+		}
+		worlds = append(worlds, w)
+	}
+	if len(worlds) == 0 {
+		return fmt.Errorf("%s holds no worlds", folder)
+	}
+	for _, w := range worlds {
+		c := &counter{db: w.db, timeout: 10 * time.Second, sql: joinfinder.Postgres{
+			Quote: func(n string) string { return pgx.Identifier{n}.Sanitize() },
+			From:  func(t *joinfinder.Table) string { return pgx.Identifier{t.Schema, t.Name}.Sanitize() },
+		}}
+		began := time.Now()
+		without := joinfinder.Find(ctx, w.tables, c, joinfinder.Limits{})
+		fmt.Printf("%s: %d tables, %d statements, %d failed, %s\n", w.name, len(w.tables), c.statements, c.failed, time.Since(began).Round(time.Millisecond))
+		if err := answer(filepath.Join(out, "without"), w.name, without); err != nil {
+			return err
+		}
+		seen, unread := joinsSeen(w)
+		fmt.Printf("  %d texts, %d joins seen in them, %d statements not read\n", len(w.texts), len(seen), unread)
+		if err := answer(filepath.Join(out, "with"), w.name, joinfinder.Settle(without, seen)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// answer writes the joins of one world, and prints how many rest on what.
+func answer(dir, name string, verdicts []joinfinder.Verdict) error {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
-	c := &counter{db: db, timeout: 10 * time.Second, sql: joinfinder.Postgres{
-		Quote: func(n string) string { return pgx.Identifier{n}.Sanitize() },
-		From:  func(t *joinfinder.Table) string { return pgx.Identifier{t.Schema, t.Name}.Sanitize() },
-	}}
-	began := time.Now()
+	var lines bytes.Buffer
+	out := json.NewEncoder(&lines)
 	standings := map[joinfinder.Standing]string{joinfinder.Fact: "promoted", joinfinder.Guess: "guess"}
-	out := json.NewEncoder(os.Stdout)
-	for _, v := range joinfinder.Find(ctx, tables, c, joinfinder.Limits{}) {
+	count := map[string]int{}
+	for _, v := range verdicts {
 		standing := standings[v.Standing]
 		if standing == "" {
-			if !all {
-				continue
-			}
-			standing = string(v.Standing)
+			continue
 		}
+		count[standing+", "+v.Code()]++
 		if err := out.Encode(map[string]any{
-			"from_table": v.From.Schema + "." + v.From.Name, "from_columns": v.FromColumns, "to_table": v.To.Schema + "." + v.To.Name, "to_columns": v.ToColumns, "standing": standing,
-			"reason": v.Reason, "awaits_witness": v.AwaitsWitness(), "share": v.Match.Share(), "rows": v.Match.Rows, "values": v.Match.Values, "run": v.Match.Run, "of": v.Match.Of, "past": v.Match.Past, "between": v.Match.Between, "holes": v.Match.Holes, "at": v.At.UTC().Format(time.RFC3339),
+			"from_table": v.From.Schema + "." + v.From.Name, "from_columns": v.FromColumns, "to_table": v.To.Schema + "." + v.To.Name, "to_columns": v.ToColumns, "standing": standing, "reason_code": v.Code(),
 		}); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(os.Stderr, "%d tables, %d statements, %d failed, %s\n", len(tables), c.statements, c.failed, time.Since(began).Round(time.Millisecond))
-	return nil
+	fmt.Printf("  %s:\n", filepath.Base(dir))
+	for _, what := range slices.Sorted(maps.Keys(count)) {
+		fmt.Printf("    %3d %s\n", count[what], what)
+	}
+	return os.WriteFile(filepath.Join(dir, name+".jsonl"), lines.Bytes(), 0o600)
 }
 
 func read(ctx context.Context, db *pgxpool.Pool) ([]*joinfinder.Table, error) {
@@ -118,6 +190,7 @@ func read(ctx context.Context, db *pgxpool.Pool) ([]*joinfinder.Table, error) {
 		if err := row.Scan(&t.Schema, &t.Name, &names, &types, &t.Key); err != nil {
 			return nil, err
 		}
+		t.ID = t.Schema + "." + t.Name
 		for i := range names {
 			t.Columns = append(t.Columns, joinfinder.Column{Name: names[i], Type: types[i]})
 		}
