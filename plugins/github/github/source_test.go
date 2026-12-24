@@ -206,9 +206,26 @@ func TestDiscoverFilters(t *testing.T) {
 	result = discover(t, f, map[string]any{"filter": map[string]any{"exclude": []string{"^acme/web"}}})
 	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/internal-tools"}, assetNames(result))
 
-	result = discover(t, f, map[string]any{"include_readme": false})
+	result = discover(t, f, map[string]any{"include_readme": false, "include_codeowners": false})
 	assert.Empty(t, result.Documentation)
-	assert.False(t, f.requested("GET /repos/acme/pipelines/contents"), "CODEOWNERS is opt in")
+	assert.False(t, f.requested("GET /repos/acme/pipelines/contents"), "CODEOWNERS can be left out")
+}
+
+func TestOwnersAreReadUnlessSwitchedOffWithNoCallMore(t *testing.T) {
+	read := func(extra map[string]any) (owners any, calls int) {
+		f := orgFixture(t)
+		for _, a := range discover(t, f, extra).Assets {
+			if *a.Name == "acme/pipelines" {
+				owners = a.Metadata["owners"]
+			}
+		}
+		return owners, len(f.requests)
+	}
+	on, calls := read(nil)
+	assert.Equal(t, []string{"@acme/data", "@alice"}, on)
+	off, without := read(map[string]any{"include_codeowners": false})
+	assert.Nil(t, off)
+	assert.Equal(t, without, calls)
 }
 
 func TestDiscoverFollowsPagesOnTheAPIHostOnly(t *testing.T) {

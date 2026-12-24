@@ -68,7 +68,7 @@ type Config struct {
 	IncludePrivate  bool     `json:"include_private" group:"What to include" label:"Private repositories" description:"Include private and internal repositories the token can read." default:"false"`
 	IncludeArchived bool     `json:"include_archived" group:"What to include" label:"Archived repositories" description:"Include archived repositories." default:"false" show_when:"connection:unset"`
 	IncludeReadme   bool     `json:"include_readme" group:"What to include" label:"README as documentation" description:"Attach each repository's README to it as documentation." default:"true"`
-	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners to the owners of the catch-all * rule in its CODEOWNERS file." default:"false"`
+	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners to the owners of the catch-all * rule in its CODEOWNERS file." default:"true"`
 
 	IncludeBranches     bool   `json:"include_branches" group:"What to include" label:"Branches" description:"Discover the branches of each repository." default:"true"`
 	Branches            string `json:"branches,omitempty" group:"What to include" label:"Which branches" description:"Active covers the default branch, branches with an open pull request and branches with a recent commit. All covers every branch." default:"active" validate:"omitempty,oneof=active all" show_when:"include_branches:true"`

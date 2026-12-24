@@ -232,7 +232,7 @@ func newClueHub(t testing.TB) (*clueHub, pluginsdk.RawConfig) {
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return h, pluginsdk.RawConfig{"owner": "acme", "token": testToken, "base_url": srv.URL,
-		"include_branches": false, "include_pull_requests": false, "include_issues": false, "include_readme": false}
+		"include_branches": false, "include_pull_requests": false, "include_issues": false, "include_readme": false, "include_codeowners": false}
 }
 
 // discovered runs discovery and returns each repository's metadata.

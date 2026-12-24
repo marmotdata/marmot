@@ -1,4 +1,4 @@
-The GitHub plugin catalogues the repositories of a GitHub organisation or user, with their topics as tags and README as documentation, and inside each its branches, open pull requests and open issues. Owners can be read from CODEOWNERS. Beyond containment the plugin draws no lineage; the plugins for dbt, Airflow or Kubernetes know what reads and writes what.
+The GitHub plugin catalogues the repositories of a GitHub organisation or user, with their topics as tags and README as documentation, and inside each its branches, open pull requests and open issues. A repository's owners come from the catch-all rule in its CODEOWNERS file. Beyond containment the plugin draws no lineage; the plugins for dbt, Airflow or Kubernetes know what reads and writes what.
 
 ## Required permissions
 
