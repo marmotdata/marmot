@@ -97,7 +97,7 @@ func (s *Source) facts() map[string]map[string]any {
 					at(mrn).mean(s.same(id, column), stands)
 				}
 			}
-			s.readContractReferences(id, node, at(mrn))
+			s.readContractReferences(id, mrn, node, at)
 		}
 	}
 	for _, versions := range parseEach[[]ManifestNode]("disabled node", s.manifest.Disabled.V) {
@@ -143,25 +143,45 @@ func columnName(key string, column NodeColumn) string {
 	return name
 }
 
-// constraintTarget is a foreign key written as an expression, such as marts.customers (id).
-var constraintTarget = regexp.MustCompile(`(?i)^\s*(?:references\s+)?([^()]+?)\s*\(\s*([^(),]+?)\s*\)`)
+// constraintTarget is a foreign key written as an expression, such as marts.customers (id), or without the columns, which means the table's key.
+var constraintTarget = regexp.MustCompile(`(?i)^\s*(?:references\s+)?([^()\s]+)\s*(?:\(([^()]*)\))?`)
 
-// readContractReferences adds the joins a model's contract writes down.
-func (s *Source) readContractReferences(id string, node ManifestNode, t *tableFacts) {
+// readContractReferences adds the joins a model's contract writes down, and the keys they point to.
+func (s *Source) readContractReferences(id, mrn string, node ManifestNode, at func(string) *tableFacts) {
 	read := func(c constraint, columns []string) {
-		to, toColumns := c.To.V, c.ToColumns.V
-		if m := constraintTarget.FindStringSubmatch(c.Expression.V); to == "" && m != nil {
-			to, toColumns = m[1], []string{m[2]}
-		}
-		if c.Type != "foreign_key" || len(columns) != 1 || len(toColumns) != 1 {
+		if c.Type != "foreign_key" {
 			return
 		}
+		// dbt writes the expression when the other form is not whole.
+		to, toColumns := c.To.V, c.ToColumns.V
+		if to == "" || len(toColumns) == 0 {
+			m := constraintTarget.FindStringSubmatch(c.Expression.V)
+			if m == nil {
+				return
+			}
+			to, toColumns = m[1], strings.FieldsFunc(m[2], func(r rune) bool { return r == ',' })
+		}
 		target := s.namedTable(to)
-		mrn, ok := s.tableMRN(target)
-		column, known := s.column(id, columns[0])
-		other, otherKnown := s.column(target, toColumns[0])
-		if ok && known && otherKnown {
-			t.declared[join{s.same(id, column), mrn, s.same(target, other)}] = true
+		targetMRN, ok := s.tableMRN(target)
+		if !ok {
+			return
+		}
+		for i, name := range columns {
+			column, known := s.column(id, name)
+			if !known {
+				continue
+			}
+			other := ""
+			if len(toColumns) == len(columns) {
+				if other, known = s.column(target, toColumns[i]); !known {
+					continue
+				}
+				other = s.same(target, other)
+			}
+			at(mrn).declared[join{s.same(id, column), targetMRN, other}] = true
+			if other != "" && len(columns) == 1 {
+				at(targetMRN).mean(other, stands)
+			}
 		}
 	}
 	for _, c := range node.Constraints.V {
@@ -238,6 +258,11 @@ const (
 	doubted = 1
 	stands  = 2
 )
+
+// declares reports whether a contract holds this foreign key, or one of the column to the table that leaves out to which column.
+func (t *tableFacts) declares(j join) bool {
+	return t.declared[j] || t.declared[join{j.column, j.table, ""}]
+}
 
 func (t *tableFacts) mean(column string, how int) {
 	t.meant[column] = max(how, t.meant[column])
@@ -450,11 +475,11 @@ func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[str
 func (t *tableFacts) reversed(mrn string, r reference, target *tableFacts) bool {
 	column, other := r.column, r.other
 	if target == nil {
-		return !t.declared[r.join] && t.meant[column] > 0
+		return !t.declares(r.join) && t.meant[column] > 0
 	}
 	back := join{other, mrn, column}
-	if t.declared[r.join] != target.declared[back] {
-		return target.declared[back]
+	if t.declares(r.join) != target.declares(back) {
+		return target.declares(back)
 	}
 	return target.meant[other] < t.meant[column] || target.meant[other] == 0 && target.pointing[back]
 }
@@ -682,7 +707,18 @@ func (s *Source) builtColumns(id string) map[string][]string {
 	if columns, ok := s.columnNames[id]; ok {
 		return columns
 	}
-	node, _ := s.catalogNode(id)
+	node, built := s.catalogNode(id)
+	if !built {
+		// A table can be a source and a model at once, with only one of them in the catalogue.
+		of, _ := s.lookupNode(id)
+		for _, twin := range s.tablesNamed(relationTable(of)) {
+			other, _ := s.lookupNode(twin)
+			if n, ok := s.catalogNode(twin); ok && strings.EqualFold(relationTable(other), relationTable(of)) && strings.EqualFold(other.Schema, of.Schema) && strings.EqualFold(other.Database, of.Database) {
+				node = n
+				break
+			}
+		}
+	}
 	columns := make(map[string][]string, len(node.Columns))
 	for key, c := range node.Columns {
 		name := cmp.Or(c.Name, key)
