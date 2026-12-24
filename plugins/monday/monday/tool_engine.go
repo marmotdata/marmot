@@ -223,6 +223,10 @@ func (e *engine) createItem(ctx context.Context, req pluginsdk.ToolRequest) (*pr
 	if groupID != "" && !slices.Contains(live, groupID) {
 		return nil, fmt.Errorf("board %s has no live group %s: %w", boardID, groupID, ErrState)
 	}
+	goesTo := groupID
+	if goesTo == "" && len(live) > 0 {
+		goesTo = live[0]
+	}
 	name := oneLine(req.StringParam("name"))
 	if name == "" {
 		return nil, fmt.Errorf("name is empty once control characters and spaces are dropped: %w", ErrState)
@@ -231,7 +235,7 @@ func (e *engine) createItem(ctx context.Context, req pluginsdk.ToolRequest) (*pr
 		target:       "board/" + boardID,
 		kind:         kindBoard,
 		summary:      fmt.Sprintf("Create item %q in %s", name, where),
-		after:        map[string]string{"name": name, "group_id": groupID},
+		after:        map[string]string{"name": name, "group_id": goesTo},
 		precondition: "board:" + digest(append([]string{bd.State}, live...)...),
 	}
 	p.run = func(ctx context.Context) (any, *pluginsdk.ToolRequest, error) {

@@ -468,7 +468,7 @@ func (e *engine) updateDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		kind:         kindArticle,
 		summary:      fmt.Sprintf("Replace the %s draft of article %d, %q", locale, a.ID, oneLine(old.Title)),
 		before:       map[string]any{"title": oneLine(old.Title), "body_bytes": len(old.Body)},
-		after:        map[string]any{"title": title, "body_bytes": len(body)},
+		after:        map[string]any{"title": title, "locale": locale, "body_bytes": len(body)},
 		precondition: "translation:" + old.UpdatedAt,
 	}
 	p.run = func(ctx context.Context) (any, *pluginsdk.ToolRequest, error) {
