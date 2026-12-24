@@ -115,6 +115,8 @@ type Said struct {
 	Place
 	// Print is the same for statements that differ only in their values, blanks, capitals and comments.
 	Print uint64
+	// Text is the same also where PostgreSQL gives a statement back in its own words, as it does for a view: with more brackets, casts and whole names.
+	Text uint64
 	// Tables are the IDs of the known tables it reads.
 	Tables     []string
 	Joins      []Join
@@ -313,6 +315,7 @@ func (c *Catalogue) read(toks []token, d Dialect, sc *script) (said Said, what o
 	r.readQuery(q, false)
 	return Said{
 		Print:      fingerprint(toks[start:]),
+		Text:       textprint(toks[start:]),
 		Tables:     sortedKeys(r.tables),
 		Joins:      sortedValues(r.joins),
 		Conditions: sortedValues(r.conditions),

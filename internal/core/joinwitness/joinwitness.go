@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,13 +28,19 @@ const (
 	maxPlaces = 3
 	// maxName is how much of a name is told.
 	maxName = 100
+	// maxGivenUp is how many texts are given up on before the rest is left out.
+	maxGivenUp = 3
 )
 
 // Finder reads the catalogue's SQL.
-type Finder struct{ db *pgxpool.Pool }
+type Finder struct {
+	db *pgxpool.Pool
+	// each is how long one text may take to read, and all how long those of a source may.
+	each, all time.Duration
+}
 
 // New returns a Finder over the catalogue in db.
-func New(db *pgxpool.Pool) *Finder { return &Finder{db} }
+func New(db *pgxpool.Pool) *Finder { return &Finder{db: db, each: 2 * time.Second, all: time.Minute} }
 
 // text is the SQL of one asset and what the catalogue knows of it.
 type text struct {
@@ -41,6 +48,8 @@ type text struct {
 	at                                    time.Time
 	// linked are the tables asked for that lineage ties it to, and others the MRNs of the other tables and views it reads.
 	linked, others []string
+	// makes are the MRNs of the table or view it is or builds.
+	makes []string
 }
 
 // texts are the assets with SQL that lineage ties to one of the tables, and whose SQL a pipeline's run sent. SQL that came through the API, a chat or a person's edit is left out, since a model may have written it. So is a dbt model that was only parsed: it still has its macros, which may add a join or change one.
@@ -56,7 +65,8 @@ WITH tables AS (
 )
 SELECT a.id, COALESCE(a.name, ''), a.type, COALESCE(a.providers[1], ''), COALESCE(a.metadata->>'schema', ''), a.query, c.last_seen_at, tied.ids,
 	ARRAY(SELECT DISTINCT o.mrn FROM lineage_edges e JOIN assets o ON o.mrn = e.source_mrn
-		WHERE e.target_mrn = a.mrn AND COALESCE(e.type, '') <> 'CONTAINS' AND e.source_mrn NOT IN (SELECT mrn FROM tables) AND o.type ~* 'table|view')
+		WHERE e.target_mrn = a.mrn AND COALESCE(e.type, '') <> 'CONTAINS' AND e.source_mrn NOT IN (SELECT mrn FROM tables) AND o.type ~* 'table|view'),
+	array_prepend(a.mrn, ARRAY(SELECT e.target_mrn FROM lineage_edges e WHERE e.source_mrn = a.mrn AND e.type = 'CREATES'))
 FROM tied
 JOIN assets a ON a.mrn = tied.mrn
 JOIN LATERAL (
@@ -65,9 +75,10 @@ JOIN LATERAL (
 ) c ON c.last_seen_at IS NOT NULL
 WHERE NOT a.is_stub AND lower(a.query_language) = 'sql' AND octet_length(a.query) BETWEEN 1 AND $2
 	AND NOT (lower(a.providers[1]) = 'dbt' AND a.query ~ '\{[{%#]')
+	AND NOT EXISTS (SELECT FROM asset_facts g WHERE g.asset_id = a.id AND g.kind = 'unread' AND g.fact->>'print' = md5(a.query))
 ORDER BY c.last_seen_at DESC, a.id LIMIT $3`
 
-// JoinsSeen lists the pairs of columns put equal in SQL the catalogue already has, for the tables of one source, whose IDs are those of their assets. Each join comes with the newest places it was seen in, one for each definition however often that was copied. An error says nothing of the joins, and an empty list that there are none.
+// JoinsSeen lists the pairs of columns put equal in SQL the catalogue already has, for the tables of one source, whose IDs are those of their assets. Each join comes with the newest places it was seen in, one for each definition however often that was copied, where a dbt model and the view it builds are one. An error says nothing of the joins, and an empty list that there are none. The oldest SQL is left out where there is too much of it to read in time.
 func (f *Finder) JoinsSeen(ctx context.Context, tables []sqlwitness.Table) ([]joinfinder.Seen, error) {
 	if len(tables) == 0 {
 		return nil, nil
@@ -89,50 +100,59 @@ func (f *Finder) JoinsSeen(ctx context.Context, tables []sqlwitness.Table) ([]jo
 	for _, t := range tables {
 		byID[t.ID] = t
 	}
-	whole := wholeNames(tables)
+	reading, stop := context.WithTimeout(ctx, f.all)
+	defer stop()
+	names := wholeNames(tables)
 	found := joins{}
-	count := 0
+	count, givenUp := 0, 0
 	// One text at a time, as they may be large together
-	for rows.Next() {
+	for givenUp < maxGivenUp && reading.Err() == nil && rows.Next() {
 		count++
 		var t text
-		if err := rows.Scan(&t.id, &t.name, &t.kind, &t.provider, &t.schema, &t.sql, &t.at, &t.linked, &t.others); err != nil {
+		if err := rows.Scan(&t.id, &t.name, &t.kind, &t.provider, &t.schema, &t.sql, &t.at, &t.linked, &t.others, &t.makes); err != nil {
 			return nil, fmt.Errorf("reading the catalogue's SQL: %w", err)
 		}
-		read := func(catalogue *sqlwitness.Catalogue) error {
-			reading, err := catalogue.ReadContext(ctx, t.sql, dialect, sqlwitness.Place{})
-			if err != nil {
-				return fmt.Errorf("reading the catalogue's SQL: %w", err)
+		each, enough := context.WithTimeout(reading, f.each)
+		said, err := t.read(each, names, byID, dialect)
+		enough()
+		if err != nil {
+			if reading.Err() != nil {
+				break
 			}
-			for _, said := range reading.Said {
-				for _, j := range said.Joins {
-					if !j.More {
-						found.add(said.Print, j, t)
-					}
-				}
-			}
-			return nil
-		}
-		if t.dbt() {
-			if python.MatchString(t.sql) {
-				continue
-			}
-			// Its lineage may leave tables out, but what it compiles has whole names
-			if err := read(whole); err != nil {
+			givenUp++
+			if err := f.giveUp(ctx, t); err != nil {
 				return nil, err
 			}
+			continue
 		}
-		if err := read(t.known(byID)); err != nil {
-			return nil, err
+		for _, s := range said {
+			for _, j := range s.Joins {
+				if !j.More {
+					found.add(s.Text, j, t)
+				}
+			}
 		}
 	}
-	if err := rows.Err(); err != nil {
+	rows.Close()
+	if err := cmp.Or(ctx.Err(), rows.Err()); err != nil {
 		return nil, fmt.Errorf("reading the catalogue's SQL: %w", err)
 	}
-	if count == maxTexts {
+	if reading.Err() != nil || givenUp == maxGivenUp || count == maxTexts {
 		log.Warn().Int("texts", count).Msg("A source has more SQL in the catalogue than is read for its joins, so the oldest was left out")
 	}
 	return found.list(), nil
+}
+
+// giveUp notes that a text took too long, so that it is not read again until it changes or the note is as old as facts get.
+func (f *Finder) giveUp(ctx context.Context, t text) error {
+	log.Warn().Str("asset_id", t.id).Msg("The SQL of an asset took too long to read for its joins")
+	_, err := f.db.Exec(ctx, `
+		INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) SELECT id, 'query', 'unread', jsonb_build_object('print', md5($2::text)), '' FROM assets WHERE id = $1
+		ON CONFLICT (asset_id, schema_name, field_path, kind, source) DO UPDATE SET fact = EXCLUDED.fact, measured_at = NOW()`, t.id, t.sql)
+	if err != nil {
+		return fmt.Errorf("noting that SQL took too long to read: %w", err)
+	}
+	return nil
 }
 
 // dialects are what the providers of tables write, where it is not what they all share.
@@ -159,6 +179,27 @@ func (f *Finder) dialect(ctx context.Context, ids []string) (sqlwitness.Dialect,
 var python = regexp.MustCompile(`(?m)^\s*(?:async\s+)?def\s+model\s*\(`)
 
 func (t text) dbt() bool { return strings.EqualFold(t.provider, "dbt") }
+
+// read is what the text says, or an error when ctx is done before it is read. whole is what its names mean where they are whole, and byID the tables that are asked for.
+func (t text) read(ctx context.Context, whole *sqlwitness.Catalogue, byID map[string]sqlwitness.Table, dialect sqlwitness.Dialect) ([]sqlwitness.Said, error) {
+	catalogues := []*sqlwitness.Catalogue{t.known(byID)}
+	if t.dbt() {
+		if python.MatchString(t.sql) {
+			return nil, nil
+		}
+		// Its lineage may leave tables out, but what it compiles has whole names
+		catalogues = append(catalogues, whole)
+	}
+	var out []sqlwitness.Said
+	for _, c := range catalogues {
+		reading, err := c.ReadContext(ctx, t.sql, dialect, sqlwitness.Place{})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, reading.Said...)
+	}
+	return out, nil
+}
 
 // known are the tables a name in the text may mean: those lineage ties it to and, without their columns, the others it reads, so that a name either may have means neither.
 func (t text) known(byID map[string]sqlwitness.Table) *sqlwitness.Catalogue {
@@ -220,19 +261,19 @@ func plain(name string) string {
 	return name
 }
 
-// joins are what was seen, by what a join says and then by the statement that said it.
-type joins map[string]map[uint64]joinfinder.Seen
+// joins are the places each join was seen in, by what it says.
+type joins map[string][]spot
+
+// spot is where a join was seen, with what tells that another place has the same author: the assets it is or builds and the statement.
+type spot struct {
+	joinfinder.Seen
+	marks []string
+}
 
 func (js joins) add(print uint64, j sqlwitness.Join, t text) {
 	a, b := ordered(j)
 	key := strings.Join(slices.Concat([]string{a.Table, b.Table, fmt.Sprint(j.Converted)}, a.Columns, b.Columns), "\x00")
-	if js[key] == nil {
-		js[key] = map[uint64]joinfinder.Seen{}
-	}
-	seen := joinfinder.Seen{A: a, B: b, Converted: j.Converted, Where: t.where(), Asset: t.id, At: t.at}
-	if before, known := js[key][print]; !known || newer(seen, before) < 0 {
-		js[key][print] = seen
-	}
+	js[key] = append(js[key], spot{joinfinder.Seen{A: a, B: b, Converted: j.Converted, Where: t.where(), Asset: t.id, At: t.at}, append([]string{t.id, fmt.Sprint(print)}, t.makes...)})
 }
 
 // ordered are the sides of a join in an order that is the same for every text, as is that of their columns.
@@ -259,25 +300,44 @@ func newer(a, b joinfinder.Seen) int {
 }
 
 func (js joins) list() []joinfinder.Seen {
-	var keys []string
-	for key := range js {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
 	var out []joinfinder.Seen
-	for _, key := range keys {
-		var places []joinfinder.Seen
-		for _, seen := range js[key] {
-			places = append(places, seen)
-		}
-		slices.SortFunc(places, newer)
-		// An asset with several queries is one place
-		told := map[string]bool{}
-		for _, p := range places {
-			if len(told) < maxPlaces && !told[p.Asset] {
-				told[p.Asset] = true
-				out = append(out, p)
+	for _, key := range slices.Sorted(maps.Keys(js)) {
+		places := js[key]
+		slices.SortFunc(places, func(a, b spot) int { return newer(a.Seen, b.Seen) })
+		told := 0
+		for _, i := range authors(places) {
+			if told++; told <= maxPlaces {
+				out = append(out, places[i].Seen)
 			}
+		}
+	}
+	return out
+}
+
+// authors gives the first place of each author. Two that share a mark have one, and so do two that each share one with a third.
+func authors(places []spot) []int {
+	of := make([]int, len(places))
+	root := func(i int) int {
+		for of[i] != i {
+			i = of[i]
+		}
+		return i
+	}
+	marked := map[string]int{}
+	for i, p := range places {
+		of[i] = i
+		for _, m := range p.marks {
+			if o, ok := marked[m]; ok {
+				a, b := root(i), root(o)
+				of[max(a, b)] = min(a, b)
+			}
+			marked[m] = root(i)
+		}
+	}
+	var out []int
+	for i := range places {
+		if of[i] == i {
+			out = append(out, i)
 		}
 	}
 	return out

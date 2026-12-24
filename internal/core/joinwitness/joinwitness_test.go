@@ -207,3 +207,64 @@ func TestNothingAndAnError(t *testing.T) {
 	_, err = New(s.db).JoinsSeen(ctx, tables)
 	require.Error(t, err)
 }
+
+// Each is given to PostgreSQL as a view, and both what was written and what PostgreSQL makes of it are in the catalogue as two assets that nothing ties.
+func TestAStatementThatPostgreSQLGivesBackIsTheSame(t *testing.T) {
+	for name, sql := range map[string]string{
+		"brackets": `select o.id, c.region from sales.orders as o inner join sales.customers c on o.customer_id = c.id`,
+		"casts":    `select o.id from sales.orders o join sales.customers c on o.customer_id = c.id where c.region = 'north' and o.region <> 'south'`,
+		"a list":   `select o.id from sales.orders o join sales.customers c on o.customer_id = c.id where c.region in ('north', 'south') and c.since > '2020-01-01'`,
+		"quotes":   `SELECT "o"."id" FROM "sales"."orders" "o" LEFT JOIN "sales"."customers" "c" ON "o"."customer_id" = "c"."id" WHERE cast("c"."region" as varchar(20)) = 'x'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newShop(t)
+			s.exec(`CREATE SCHEMA sales`)
+			s.exec(`CREATE TABLE sales.orders (id integer, customer_id integer, region text, day date)`)
+			s.exec(`CREATE TABLE sales.customers (id integer, region text, since date)`)
+			s.exec(`CREATE VIEW sales.v AS ` + sql)
+			var back string
+			require.NoError(t, s.db.QueryRow(context.Background(), `SELECT pg_get_viewdef('sales.v'::regclass)`).Scan(&back))
+			require.NotEqual(t, sql, back)
+			s.add(place{id: "written", sql: sql})
+			s.add(place{id: "back", sql: back})
+			assert.Len(t, s.seen(), 1, back)
+			s.add(place{id: "more", sql: strings.Replace(strings.Replace(sql, "select o.id", "select o.day, o.id", 1), `SELECT "o"."id"`, `SELECT "o"."day", "o"."id"`, 1)})
+			assert.Len(t, s.seen(), 2, "another that adds a column")
+		})
+	}
+}
+
+func TestAModelThatOnlyReadsAnotherIsNoSecondPlace(t *testing.T) {
+	s := newShop(t)
+	s.add(place{id: "model", kind: "Model", provider: "DBT", sql: `select o.id, c.region from "shop"."sales"."orders" o join "shop"."sales"."customers" c on o.customer_id = c.id`})
+	s.add(place{id: "view", sql: `SELECT o.id, c.region, 1 AS changed_since FROM sales.orders o JOIN sales.customers c ON o.customer_id = c.id`})
+	s.edge("model", "view", "CREATES")
+	s.add(place{id: "reads", kind: "Model", provider: "DBT", sql: `select id from "shop"."sales"."model"`})
+	assert.Len(t, s.seen(), 1, "the view is the model's whatever its SQL has become")
+	s.add(place{id: "second", kind: "Model", provider: "DBT", sql: `select o.id, o.day, c.region from "shop"."sales"."orders" o join "shop"."sales"."customers" c on o.customer_id = c.id`})
+	assert.Len(t, s.seen(), 2, "one that writes the join itself")
+}
+
+func TestATextThatTakesTooLongIsLeftAloneUntilItChanges(t *testing.T) {
+	s := newShop(t)
+	s.add(place{id: "slow", sql: joined})
+	read := func(each, all time.Duration) int {
+		f := New(s.db)
+		f.each, f.all = each, all
+		seen, err := f.JoinsSeen(context.Background(), tables)
+		require.NoError(t, err)
+		return len(seen)
+	}
+	require.Equal(t, 1, read(time.Minute, time.Minute))
+	assert.Zero(t, read(0, time.Minute))
+	assert.Zero(t, read(time.Minute, time.Minute), "it is not tried again")
+	s.exec(`UPDATE assets SET query = query || ' WHERE o.id > 5' WHERE id = 'slow'`)
+	s.exec(`UPDATE asset_contributions SET fields = jsonb_set(fields, '{query}', to_jsonb((SELECT query FROM assets WHERE id = 'slow'))) WHERE asset_id = 'slow'`)
+	assert.Equal(t, 1, read(time.Minute, time.Minute))
+	assert.Zero(t, read(time.Minute, time.Nanosecond), "what there is no time for is left out")
+
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	_, err := New(s.db).JoinsSeen(ctx, tables)
+	assert.Error(t, err)
+}
