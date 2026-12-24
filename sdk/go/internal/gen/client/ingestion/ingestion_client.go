@@ -92,6 +92,18 @@ type ClientService interface {
 	// GetIngestionSchedulesIDContext get an ingestion schedule by ID.
 	GetIngestionSchedulesIDContext(ctx context.Context, params *GetIngestionSchedulesIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetIngestionSchedulesIDOK, error)
 
+	// IgnoreSourceSuggestion ignore a suggested source.
+	IgnoreSourceSuggestion(params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error)
+
+	// IgnoreSourceSuggestionContext ignore a suggested source.
+	IgnoreSourceSuggestionContext(ctx context.Context, params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error)
+
+	// ListSourceSuggestions list suggested sources.
+	ListSourceSuggestions(params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error)
+
+	// ListSourceSuggestionsContext list suggested sources.
+	ListSourceSuggestionsContext(ctx context.Context, params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error)
+
 	// PostIngestionIdentity show the identity a pipeline would sign in with.
 	PostIngestionIdentity(params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error)
 
@@ -516,6 +528,140 @@ func (a *Client) GetIngestionSchedulesIDContext(ctx context.Context, params *Get
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getIngestionSchedulesID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// IgnoreSourceSuggestion ignores a suggested source.
+//
+// Stops suggesting a source, for everyone and for good. It can still be connected like any other..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.IgnoreSourceSuggestionContext] instead.
+func (a *Client) IgnoreSourceSuggestion(params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.IgnoreSourceSuggestionContext(ctx, params, authInfo, opts...)
+}
+
+// IgnoreSourceSuggestionContext ignores a suggested source.
+//
+// Stops suggesting a source, for everyone and for good. It can still be connected like any other..
+//
+// Do not use the deprecated [IgnoreSourceSuggestionParams.Context] with this method: it would be ignored.
+func (a *Client) IgnoreSourceSuggestionContext(ctx context.Context, params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewIgnoreSourceSuggestionParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "ignoreSourceSuggestion",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/ingestion/suggestions/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &IgnoreSourceSuggestionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*IgnoreSourceSuggestionNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for ignoreSourceSuggestion: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListSourceSuggestions lists suggested sources.
+//
+// Returns sources that connected ones have shown and that no pipeline reads, such as a database in a container of a connected Docker host, best first. An address is worked out from what the container publishes and has not been tried. Each comes with the plugin's settings that take the address, never with a user or a secret..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListSourceSuggestionsContext] instead.
+func (a *Client) ListSourceSuggestions(params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListSourceSuggestionsContext(ctx, params, authInfo, opts...)
+}
+
+// ListSourceSuggestionsContext lists suggested sources.
+//
+// Returns sources that connected ones have shown and that no pipeline reads, such as a database in a container of a connected Docker host, best first. An address is worked out from what the container publishes and has not been tried. Each comes with the plugin's settings that take the address, never with a user or a secret..
+//
+// Do not use the deprecated [ListSourceSuggestionsParams.Context] with this method: it would be ignored.
+func (a *Client) ListSourceSuggestionsContext(ctx context.Context, params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListSourceSuggestionsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listSourceSuggestions",
+		Method:             "GET",
+		PathPattern:        "/api/v1/ingestion/suggestions",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListSourceSuggestionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListSourceSuggestionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listSourceSuggestions: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

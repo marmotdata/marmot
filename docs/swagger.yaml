@@ -7674,6 +7674,57 @@ definitions:
           empty for none.
         type: string
     type: object
+  SourceSuggestion:
+    properties:
+      address:
+        description: Address is where Marmot would reach it. It was worked out and
+          not tried.
+        example: localhost:5432
+        type: string
+      config:
+        additionalProperties: {}
+        description: Config holds the plugin's settings that take the address and
+          nothing else.
+        type: object
+      icon:
+        example: postgresql
+        type: string
+      id:
+        example: 5f2b8c0d1e3a4b69
+        type: string
+      name:
+        description: Name is what the plugin calls the kind of source.
+        example: PostgreSQL
+        type: string
+      plugin_id:
+        example: postgresql
+        type: string
+      seen:
+        $ref: '#/definitions/SourceSuggestionSeen'
+    type: object
+  SourceSuggestionSeen:
+    properties:
+      host:
+        description: Host is the name of the machine it runs on.
+        example: nas
+        type: string
+      kind:
+        description: Kind is always container for now.
+        example: container
+        type: string
+      name:
+        example: shop-db
+        type: string
+    type: object
+  SourceSuggestionsResponse:
+    properties:
+      suggestions:
+        items:
+          $ref: '#/definitions/SourceSuggestion'
+        type: array
+      total:
+        type: integer
+    type: object
   StaleAsset:
     properties:
       id:
@@ -18003,6 +18054,81 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Manually trigger an ingestion schedule
+      tags:
+      - ingestion
+  /api/v1/ingestion/suggestions:
+    get:
+      description: Returns sources that connected ones have shown and that no pipeline
+        reads, such as a database in a container of a connected Docker host, best
+        first. An address is worked out from what the container publishes and has
+        not been tried. Each comes with the plugin's settings that take the address,
+        never with a user or a secret.
+      operationId: listSourceSuggestions
+      parameters:
+      - default: 100
+        description: Number of suggestions, at most 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SourceSuggestionsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List suggested sources
+      tags:
+      - ingestion
+  /api/v1/ingestion/suggestions/{id}:
+    delete:
+      description: Stops suggesting a source, for everyone and for good. It can still
+        be connected like any other.
+      operationId: ignoreSourceSuggestion
+      parameters:
+      - description: ID of the suggestion
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Ignore a suggested source
       tags:
       - ingestion
   /api/v1/ingestion/test-connection:

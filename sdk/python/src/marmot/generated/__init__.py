@@ -546,6 +546,9 @@ __all__ = [
     "SetPluginVersionRequest",
     "SetupRequest",
     "SignInSettings",
+    "SourceSuggestion",
+    "SourceSuggestionSeen",
+    "SourceSuggestionsResponse",
     "StaleAsset",
     "StaleAssetList",
     "StartRunRequest",
@@ -1719,6 +1722,13 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.setup_request import SetupRequest as SetupRequest
     from marmot.generated.models.sign_in_settings import SignInSettings as SignInSettings
+    from marmot.generated.models.source_suggestion import SourceSuggestion as SourceSuggestion
+    from marmot.generated.models.source_suggestion_seen import (
+        SourceSuggestionSeen as SourceSuggestionSeen,
+    )
+    from marmot.generated.models.source_suggestions_response import (
+        SourceSuggestionsResponse as SourceSuggestionsResponse,
+    )
     from marmot.generated.models.stale_asset import StaleAsset as StaleAsset
     from marmot.generated.models.stale_asset_list import StaleAssetList as StaleAssetList
     from marmot.generated.models.start_run_request import StartRunRequest as StartRunRequest
@@ -2515,6 +2525,9 @@ else:
         "SetPluginVersionRequest": ".models.set_plugin_version_request",
         "SetupRequest": ".models.setup_request",
         "SignInSettings": ".models.sign_in_settings",
+        "SourceSuggestion": ".models.source_suggestion",
+        "SourceSuggestionSeen": ".models.source_suggestion_seen",
+        "SourceSuggestionsResponse": ".models.source_suggestions_response",
         "StaleAsset": ".models.stale_asset",
         "StaleAssetList": ".models.stale_asset_list",
         "StartRunRequest": ".models.start_run_request",

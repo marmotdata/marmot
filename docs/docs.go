@@ -9038,6 +9038,118 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/ingestion/suggestions": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns sources that connected ones have shown and that no pipeline reads, such as a database in a container of a connected Docker host, best first. An address is worked out from what the container publishes and has not been tried. Each comes with the plugin's settings that take the address, never with a user or a secret.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ingestion"
+                ],
+                "summary": "List suggested sources",
+                "operationId": "listSourceSuggestions",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 100,
+                        "description": "Number of suggestions, at most 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SourceSuggestionsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/ingestion/suggestions/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Stops suggesting a source, for everyone and for good. It can still be connected like any other.",
+                "tags": [
+                    "ingestion"
+                ],
+                "summary": "Ignore a suggested source",
+                "operationId": "ignoreSourceSuggestion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID of the suggestion",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/ingestion/test-connection": {
             "post": {
                 "security": [
@@ -36186,6 +36298,74 @@ const docTemplate = `{
                 "default_team_id": {
                     "description": "DefaultTeamID is the team a new single sign-on member joins, empty for none.",
                     "type": "string"
+                }
+            }
+        },
+        "SourceSuggestion": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Address is where Marmot would reach it. It was worked out and not tried.",
+                    "type": "string",
+                    "example": "localhost:5432"
+                },
+                "config": {
+                    "description": "Config holds the plugin's settings that take the address and nothing else.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "icon": {
+                    "type": "string",
+                    "example": "postgresql"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "5f2b8c0d1e3a4b69"
+                },
+                "name": {
+                    "description": "Name is what the plugin calls the kind of source.",
+                    "type": "string",
+                    "example": "PostgreSQL"
+                },
+                "plugin_id": {
+                    "type": "string",
+                    "example": "postgresql"
+                },
+                "seen": {
+                    "$ref": "#/definitions/SourceSuggestionSeen"
+                }
+            }
+        },
+        "SourceSuggestionSeen": {
+            "type": "object",
+            "properties": {
+                "host": {
+                    "description": "Host is the name of the machine it runs on.",
+                    "type": "string",
+                    "example": "nas"
+                },
+                "kind": {
+                    "description": "Kind is always container for now.",
+                    "type": "string",
+                    "example": "container"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "shop-db"
+                }
+            }
+        },
+        "SourceSuggestionsResponse": {
+            "type": "object",
+            "properties": {
+                "suggestions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SourceSuggestion"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
