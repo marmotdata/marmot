@@ -702,8 +702,9 @@
 				? cleanConfigForSubmit(config, selectedPlugin.config_spec)
 				: config;
 			const here = onStep.signal;
-			if ((await stopsAtTest(cleaned)) || here.aborted) return;
+			// The look starts the plugin, so a community plugin's question comes first
 			if (!(await gate.check(name.trim(), selectedPluginId, cleaned)) || here.aborted) return;
+			if ((await stopsAtTest(cleaned)) || here.aborted) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },

@@ -8,12 +8,12 @@ const configSpec = [
 	{ name: 'ssl_mode', type: 'string', label: 'SSL Mode', description: 'How to encrypt.', required: false, sensitive: false, default: 'disable', options: [{ label: 'disable', value: 'disable' }, { label: 'require', value: 'require' }] }
 ];
 
-async function fakeSource(page: Page, refuses?: string) {
+async function fakeSource(page: Page, refuses?: string, id = PLUGIN) {
 	const source = { tested: [] as unknown[], created: [] as unknown[] };
 	await page.route('**/api/v1/plugins', async (route) => {
 		const res = await route.fetch();
 		const data = (await res.json()) as { plugins?: unknown[] };
-		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []), { id: PLUGIN, name: 'Kelp', description: 'Catalogs a Kelp server.', config_spec: configSpec }] } });
+		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []), { id, name: 'Kelp', description: 'Catalogs a Kelp server.', config_spec: configSpec }] } });
 	});
 	await page.route('**/api/v1/ingestion/validate', (route) => route.fulfill({ json: { valid: true } }));
 	await page.route('**/api/v1/ingestion/test-connection', async (route) => {
@@ -31,8 +31,8 @@ async function fakeSource(page: Page, refuses?: string) {
 	return source;
 }
 
-async function create(page: Page, sslMode: string) {
-	await page.goto(`/pipelines/new?plugin=${PLUGIN}`);
+async function create(page: Page, sslMode: string, id = PLUGIN) {
+	await page.goto(`/pipelines/new?plugin=${encodeURIComponent(id)}`);
 	await page.getByRole('textbox', { name: 'Pipeline name' }).fill('kelp-home');
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.getByRole('textbox', { name: 'Address' }).fill('kelp.example.test');
@@ -74,6 +74,27 @@ test('creating a pipeline stops once at a login the source turned down', async (
 	expect(source.created).toHaveLength(0);
 	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
 	await expect.poll(() => source.created).toEqual(['require']);
+});
+
+test('a community plugin is not started before the question what it may reach is answered', async ({ page }) => {
+	const id = 'kelp/kelp';
+	const source = await fakeSource(page, 'password authentication failed', id);
+	let allowed = false;
+	await page.route('**/api/v1/plugins/community/allowances/needs', (route) => route.fulfill({ json: { needs: allowed ? [] : [{ kind: 'host', value: 'kelp.example.test' }], private_hosts_allowed: true } }));
+	await page.route('**/api/v1/plugins/community/allowances', (route) => {
+		allowed = true;
+		return route.fulfill({ json: {} });
+	});
+	await create(page, 'require', id);
+	await expect(page.getByTestId('allowance-confirm')).toBeVisible();
+	expect(source.tested).toEqual([]);
+	await page.getByRole('button', { name: 'Allow and create pipeline' }).click();
+	await expect(page.getByText('press Create pipeline to create it anyway')).toBeVisible();
+	expect(source.tested).toEqual(['require']);
+	expect(source.created).toHaveLength(0);
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+	await expect.poll(() => source.created).toEqual(['require']);
+	expect(source.tested).toEqual(['require']);
 });
 
 test('creating a pipeline does not stop at a source that can not be reached', async ({ page }) => {
