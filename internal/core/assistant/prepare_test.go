@@ -3,6 +3,7 @@ package assistant
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,10 +80,6 @@ func TestPrepareConnection(t *testing.T) {
 		"a host that Marmot found": {
 			text: "connect the shop database", input: map[string]any{"source": "postgresql", "host": "10.0.0.5", "port": 5433},
 			plugin: "postgresql", set: map[string]string{"host": "10.0.0.5", "port": "5433"}, label: "Add PostgreSQL at 10.0.0.5:5433, found in shop-db",
-		},
-		"a source that Marmot found, by its name": {
-			text: "connect shop-db, the postgres you found", input: map[string]any{"source": "postgres", "host": "shop-db"},
-			plugin: "postgresql", set: map[string]string{"host": "10.0.0.5", "port": "5433"},
 		},
 		"a found source that is named like the person's own address": {
 			text: "connect our mysql on db.internal", input: map[string]any{"source": "mysql", "host": "db.internal"},
@@ -252,6 +249,80 @@ func TestSplitAddressLeavesALoginBehind(t *testing.T) {
 	for _, given := range []string{"a b", "me@db.internal", "https://a.example,b.example"} {
 		if _, ok := splitAddress(given, nil); ok {
 			t.Errorf("%s was taken for an address", given)
+		}
+	}
+}
+
+func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
+	const suggestions = `{"suggestions":[
+		{"plugin_id":"postgresql","address":"10.0.0.5:5433","config":{"host":"10.0.0.5","port":5433},"seen":{"name":"shop-db"}},
+		{"plugin_id":"postgresql","address":"10.0.0.7:5432","config":{"host":"10.0.0.7","port":5432},"seen":{"name":"db01"}}]}`
+	h := newHarness(t, PlanLimits{})
+	h.svc.WithSources(coreSources(t))
+	h.api.get = map[string]string{"/api/v1/ingestion/suggestions": suggestions}
+	tr := &transport{token: "t", api: h.api}
+	pg := func(host string, port any) prepareInput {
+		return prepareInput{Source: "postgres", Host: host, Port: port}
+	}
+	bi := func(host string) prepareInput { return prepareInput{Source: "metabase", Host: host} }
+	const twoPorts = "db.internal:5432 and db.internal:5433"
+	const twoSites = "airflow is https://tools.example.com/airflow and metabase https://tools.example.com/metabase"
+	for _, tc := range []struct {
+		words string
+		in    prepareInput
+		want  string
+	}{
+		{"db.internal:5432\nsorry, it is db.internal:5439", pg("db.internal", 5439), "host=db.internal port=5439"},
+		{"db.internal:5432\nsorry, it is db.internal:5439", pg("db.internal", nil), "more than one address"},
+		{twoPorts, pg("db.internal", 5432), "host=db.internal port=5432"},
+		{twoPorts, pg("db.internal:5433", nil), "host=db.internal port=5433"},
+		{twoSites, bi("https://tools.example.com/metabase"), "host=https://tools.example.com/metabase"},
+		{twoSites, bi("tools.example.com"), "more than one address"},
+		{"http://bi.internal\nsorry, https://bi.internal:8443", bi("bi.internal:8443"), "host=https://bi.internal:8443"},
+		{"metabase is at https://bi.internal, port 8443", prepareInput{Source: "metabase", Host: "bi.internal", Port: 8443}, "host=https://bi.internal:8443"},
+		{"pgadmin is at https://db.internal:8443, connect the postgres on db.internal", pg("db.internal", 8443), "host=db.internal"},
+		{"postgres on db.internal, port 5439", pg("db.internal", 5439), "host=db.internal port=5439"},
+		{"postgres on db.internal, mysql on x.internal:3306", pg("db.internal", 3306), "host=db.internal"},
+		{"connect our postgres? I have the password\ndb.internal", pg("db.internal", nil), "host=db.internal"},
+		{"connect github, I have a token\nacme", prepareInput{Source: "github", Account: "acme"}, "account=acme"},
+		{"connect postgres, the password for db.internal is in 1Password", pg("db.internal", nil), "host=db.internal"},
+		{"connect postgres, I have the password for db.internal, user marmot", prepareInput{Source: "postgres", Host: "db.internal", User: "marmot"}, "host=db.internal user=marmot"},
+		{"postgres on token-db.internal", pg("token-db.internal", nil), "host=token-db.internal"},
+		{"postgres on db.key.internal", pg("db.key.internal", nil), "host=db.key.internal"},
+		{"connect postgres, password is Kestrel.77", pg("Kestrel.77", nil), "did not write"},
+		{"connect db01:5432", pg("db01", 5432), "host=db01 port=5432"},
+		{"connect postgres://marmot@db01/shop", prepareInput{Source: "postgres", Host: "postgres://marmot@db01/shop", User: "marmot"}, "host=db01 user=marmot"},
+		{"connect postgres on db01", pg("db01", nil), "host=10.0.0.7 port=5432; host=db01"},
+		{"connect shop-db as marmot, database shop, call it shop", prepareInput{Source: "postgres", Host: "shop-db", Port: 5432, User: "marmot", Database: "shop", Name: "shop"},
+			"database=shop host=10.0.0.5 name=shop port=5433 user=marmot; database=shop host=shop-db name=shop user=marmot"},
+		{"snowflake at acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Account: "acme-eu.snowflakecomputing.com"}, "account=acme-eu"},
+		{"snowflake at https://acme-eu.snowflakecomputing.com", prepareInput{Source: "snowflake", Host: "https://acme-eu.snowflakecomputing.com"}, "account=acme-eu"},
+		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Account: "https://github.com/acme/warehouse"}, "account=acme"},
+		{"read https://github.com/acme/warehouse", prepareInput{Source: "github", Host: "https://github.com/acme/warehouse"}, "account=acme"},
+		{"jdbc:postgresql://db.internal:5433/shop", pg("jdbc:postgresql://db.internal:5433/shop", nil), "host=db.internal port=5433"},
+	} {
+		pages, say := h.svc.prepare(t.Context(), tr, tc.in, tc.words)
+		var got []string
+		for _, p := range pages {
+			u, err := url.Parse(p.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var filled []string
+			for k, v := range u.Query() {
+				if k = strings.TrimPrefix(k, "set."); k != "plugin" && k != "schedule" {
+					filled = append(filled, k+"="+v[0])
+				}
+			}
+			slices.Sort(filled)
+			got = append(got, strings.Join(filled, " "))
+		}
+		if len(pages) == 0 {
+			if !strings.Contains(say, tc.want) {
+				t.Errorf("%s, given %+v: the model heard %q, not %q", tc.words, tc.in, say, tc.want)
+			}
+		} else if all := strings.Join(got, "; "); all != tc.want {
+			t.Errorf("%s, given %+v: %q, not %q", tc.words, tc.in, all, tc.want)
 		}
 	}
 }

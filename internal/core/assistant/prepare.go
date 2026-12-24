@@ -88,7 +88,7 @@ const maxPrepared = 3
 
 // prepare works out the pages to offer for a call. Without any, say is what the model hears instead. words is what the person wrote in the conversation.
 func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, words string) (pages []prepared, say string) {
-	words = withoutPasswords(words)
+	addresses, words := addressWords(words), withoutPasswords(words)
 	seen := foundSources(ctx, tr)
 	if in.Host == "" && in.Account == "" && everything.MatchString(strings.TrimSpace(in.Source)) {
 		if pages = s.pagesOf(seen); len(pages) == 0 {
@@ -97,7 +97,10 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 		return pages, ""
 	}
 	at, ok := splitAddress(in.Host, in.Port)
-	account := accountIn(in.Account)
+	account, given := accountIn(in.Account), in.Account
+	if ok && account == "" && accountSite.MatchString(at.host) {
+		account, given, at = accountIn(in.Host), in.Host, place{}
+	}
 	if !ok || account != "" && !plainName.MatchString(account) {
 		return nil, "Nothing was offered: give the host or account alone, as the person wrote it."
 	}
@@ -106,53 +109,75 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 		return nil, "No plugin of Marmot's is known by that name. Say so, or if the word may mean something else, ask which product it is."
 	}
 	theirs := func(v string) bool { return v == "" || wrote(words, v) }
-	// What Marmot saw for itself is offered with where it saw it: by its name, or where the person did not write the address
+	hostWritten := theirs(at.host) || strings.ContainsAny(at.host, ".:") && wrote(addresses, at.host)
+	var where mention
+	if at.host != "" && hostWritten {
+		if where, ok = s.sources.writtenAddress(addresses, plugin, at); !ok {
+			return nil, "Nothing was offered: the person wrote more than one address on that host. Call again with the whole one that is meant, with its port and path, or ask them which."
+		}
+	}
+
+	// What they said besides the address goes with a source that Marmot found as well
+	extra := url.Values{}
+	for setting, v := range map[string]string{"database": in.Database, "user": in.User} {
+		if v = strings.TrimSpace(v); plainName.MatchString(v) && theirs(v) {
+			extra.Set("set."+setting, v)
+		}
+	}
+	if in.Like != "" && theirs(in.Like) {
+		for setting, v := range alike(ctx, tr, plugin, in.Like) {
+			if !extra.Has("set." + setting) {
+				extra.Set("set."+setting, v)
+			}
+		}
+	}
+	if name := strings.TrimSpace(in.Name); linkName.MatchString(name) && theirs(name) {
+		extra.Set("name", name)
+	}
+
+	// What Marmot saw for itself is offered with where it saw it: by its address when the person did not write that, or beside theirs when they wrote one word that is its name
 	var known []found
 	for _, f := range seen {
-		if f.PluginID == plugin && at.host != "" && f.fits(at, theirs(at.host)) {
+		if f.PluginID == plugin && at.host != "" && (!hostWritten && f.isAt(at) || hostWritten && at.scheme == "" && where == (mention{}) && f.isCalled(at.host)) {
 			known = append(known, f)
 		}
 	}
-	if len(known) > 0 {
-		return s.pagesOf(known), ""
+	pages = s.pagesOf(known)
+	for i := range pages {
+		pages[i].path += andAlso(extra)
 	}
-	if !theirs(at.host) || !theirs(account) {
+	if len(pages) > 0 && !hostWritten {
+		return pages, ""
+	}
+	if !hostWritten || account != "" && !theirs(account) && !wrote(words, strings.TrimSpace(given)) {
 		return nil, "Nothing was offered: the person did not write that address themselves, and Marmot did not find it. Ask them for the address in one question."
 	}
 
 	set := url.Values{"plugin": {plugin}, "schedule": {"daily"}}
 	label := "Add " + s.sources.name(plugin)
 	if at.host != "" {
-		site, port := writtenAddress(words, at.host)
-		if port == 0 && wrote(words, strconv.Itoa(at.port)) {
-			port = at.port
-		}
-		for setting, v := range s.sources.settingsFor(plugin, at.host, port, site, at.scheme == "https") {
+		for setting, v := range s.sources.settingsFor(plugin, at.host, where.port, where.site, at.scheme == "https") {
 			set.Set("set."+setting, v)
 		}
 		label += " at " + at.host
-		if port != 0 {
-			label += ":" + strconv.Itoa(port)
+		if where.port != 0 {
+			label += ":" + strconv.Itoa(where.port)
 		}
 	} else if account != "" {
 		label += " at " + account
 	}
-	for setting, v := range map[string]string{"database": in.Database, "user": in.User, "account": account} {
-		if v = strings.TrimSpace(v); plainName.MatchString(v) && theirs(v) {
-			set.Set("set."+setting, v)
-		}
+	if account != "" {
+		set.Set("set.account", account)
 	}
-	if in.Like != "" && theirs(in.Like) {
-		for setting, v := range alike(ctx, tr, plugin, in.Like) {
-			if !set.Has("set." + setting) {
-				set.Set("set."+setting, v)
-			}
-		}
+	return append(pages, prepared{"/pipelines/new?" + set.Encode() + andAlso(extra), truncate(label, 60)}), ""
+}
+
+// andAlso is what more goes behind a query.
+func andAlso(more url.Values) string {
+	if len(more) == 0 {
+		return ""
 	}
-	if name := strings.TrimSpace(in.Name); linkName.MatchString(name) && theirs(name) {
-		set.Set("name", name)
-	}
-	return []prepared{{"/pipelines/new?" + set.Encode(), truncate(label, 60)}}, ""
+	return "&" + more.Encode()
 }
 
 // settingsFor fills in where a source is. Only what the person wrote goes in: site is the web address they gave, and port the port, 0 for the usual one.
@@ -204,13 +229,23 @@ var (
 	hostName  = regexp.MustCompile(`^(\w([\w.-]{0,251}\w)?|[0-9a-fA-F:.]{2,45})$`)
 )
 
-// accountIn is the account in what a model gives as one, which may be its web address, such as https://github.com/acme.
+// accountSite is the web address of a service with accounts, which says whose account it is and not where a source is.
+var accountSite = regexp.MustCompile(`(?i)^(?:(?:www\.)?(?:github|gitlab)\.com|.+\.snowflakecomputing\.com)$`)
+
+// accountIn is the account in what a model gives as one, which may be its web address or that of something in it, such as https://github.com/acme/warehouse.
 func accountIn(s string) string {
-	s = strings.TrimRight(strings.TrimSpace(s), "/")
-	if i := strings.LastIndex(s, "/"); i >= 0 {
-		s = s[i+1:]
+	s = strings.ToLower(strings.TrimSpace(s))
+	if _, rest, ok := strings.Cut(s, "://"); ok {
+		s = rest
 	}
-	return strings.TrimSuffix(strings.ToLower(s), ".snowflakecomputing.com")
+	site, rest, _ := strings.Cut(strings.Trim(s, "/"), "/")
+	if account, ok := strings.CutSuffix(site, ".snowflakecomputing.com"); ok {
+		return account
+	}
+	if accountSite.MatchString(site) {
+		site, _, _ = strings.Cut(rest, "/")
+	}
+	return site
 }
 
 // name is what a plugin is called.
@@ -324,11 +359,13 @@ func distance(a, b string) int {
 type place struct {
 	host, scheme string
 	port         int
+	// site is the web address it was given as, if any
+	site string
 }
 
 // splitAddress takes the host and port out of what a model gives as a host, which may be a whole address. A login in it is left behind. False when it is no address.
 func splitAddress(given string, givenPort any) (at place, ok bool) {
-	given = strings.TrimSpace(given)
+	given = strings.TrimPrefix(strings.TrimSpace(given), "jdbc:")
 	port := ""
 	if strings.Contains(given, "://") {
 		u, err := url.Parse(given)
@@ -337,6 +374,9 @@ func splitAddress(given string, givenPort any) (at place, ok bool) {
 		}
 		at.scheme, _, _ = strings.Cut(strings.ToLower(u.Scheme), "+")
 		at.host, port = u.Hostname(), u.Port()
+		if at.scheme == "http" || at.scheme == "https" {
+			at.site = siteOf(u)
+		}
 	} else if h, p, err := net.SplitHostPort(given); err == nil {
 		at.host, port = h, p
 	} else {
@@ -356,21 +396,48 @@ func splitAddress(given string, givenPort any) (at place, ok bool) {
 
 var (
 	writtenSite = regexp.MustCompile(`(?i)https?://[^\s"'<>()|,]+`)
-	// afterPassword is a word for a secret and what follows it, and a login with its password behind a slash
-	afterPassword = regexp.MustCompile(`(?i)\b(?:pass(?:word|wort|phrase|wd|code)?|pwd|pw|secret|token|kennwort|contraseña|key)\b["'` + "`" + `*]*(?:\s+(?:for|of|für)\s+\S+)?\s*(?:is|ist|es|est|:|=|->)*\s*["'` + "`" + `]?[^\s"'` + "`" + `]+`)
+	// afterPassword is a word for a secret and what follows it on its line, and a login with its password behind a slash
+	afterPassword = regexp.MustCompile(`(?i)\b` + secretWord + `((?:[ \t]+(?:for|of|für)[ \t]+\S+)?)[ \t]*(?:is|ist|es|est|:|=|->)*[ \t]*["'` + "`" + `]?[^\s"'` + "`" + `]+`)
 	slashLogin    = regexp.MustCompile(`(?i)(\b(?:user|username|login|credentials?|creds)\W+[\w@-]+)/[^\s/]\S*`)
+	// saidPassword is a secret that a sentence says outright: password is …, pw: …
+	saidPassword = regexp.MustCompile(`(?i)\b` + secretWord + `((?:[ \t]+(?:for|of|für)[ \t]+\S+)?)[ \t]*(?:\b(?:is|ist|es|est)\b|:|=|->)+[ \t]*["'` + "`" + `]?[^\s"'` + "`" + `]+`)
 )
+
+const secretWord = `(?:pass(?:word|wort|phrase|wd|code)?|pwd|pw|secret|token|kennwort|contraseña|key)\b["'` + "`" + `*]*`
 
 // withoutPasswords is what a person wrote without what looks like a password in it, so that a model which takes one for a name fills in nothing.
 func withoutPasswords(words string) string {
-	words = llm.RedactSecrets(words)
-	words = afterPassword.ReplaceAllString(words, " … ")
+	words = afterPassword.ReplaceAllString(llm.RedactSecrets(words), "$1 … ")
 	return slashLogin.ReplaceAllString(words, "$1 … ")
 }
 
-// writtenAddress is how the person wrote where a host is: the web address in full, without a login, a query or a fragment, and the port behind the host.
-func writtenAddress(words, host string) (site string, port int) {
-	for _, raw := range writtenSite.FindAllString(words, -1) {
+// addressWords is what a person wrote without the passwords it says outright. An address is told by its dots, so a word such as password near one does not hide it.
+func addressWords(words string) string {
+	return saidPassword.ReplaceAllString(llm.RedactSecrets(words), "$1 … ")
+}
+
+// mention is how a person wrote where a host is: the web address in full, without a login, a query or a fragment, and the port behind the host.
+type mention struct {
+	site string
+	port int
+}
+
+func siteOf(u *url.URL) string {
+	return (&url.URL{Scheme: strings.ToLower(u.Scheme), Host: strings.ToLower(u.Host), Path: strings.TrimRight(u.Path, "/")}).String()
+}
+
+// writtenAddress finds how the person wrote the address a model means. False when they wrote several on that host and the model's says not which.
+func (s *Sources) writtenAddress(words, plugin string, at place) (mention, bool) {
+	// A web address is where another product is, unless this one is reached by such an address or the model gave it as one
+	d := s.Declarations[plugin]
+	web := at.site != "" || d != nil && d.Settings.URL != ""
+	var all []mention
+	add := func(m mention) {
+		if !slices.Contains(all, m) {
+			all = append(all, m)
+		}
+	}
+	rest := writtenSite.ReplaceAllStringFunc(words, func(raw string) string {
 		scheme, rest, _ := strings.Cut(strings.TrimRight(raw, ".!?;:*_"), "://")
 		// A login goes before what is parsed, as one cut short is no address any more
 		authority, _, _ := strings.Cut(rest, "/")
@@ -378,22 +445,50 @@ func writtenAddress(words, host string) (site string, port int) {
 			rest = rest[at+1:]
 		}
 		u, err := url.Parse(strings.ToLower(scheme) + "://" + rest)
-		if err != nil || !strings.EqualFold(u.Hostname(), host) {
-			continue
+		if web && err == nil && strings.EqualFold(u.Hostname(), at.host) {
+			port, _ := strconv.ParseUint(u.Port(), 10, 16) //nolint:errcheck // no number is no port
+			add(mention{siteOf(u), int(port)})
 		}
-		port, _ := strconv.ParseUint(u.Port(), 10, 16) //nolint:errcheck // no number is no port
-		return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String(), int(port)
-	}
-	name := regexp.QuoteMeta(host)
-	if strings.Contains(host, ":") {
+		return " "
+	})
+	name := regexp.QuoteMeta(at.host)
+	if strings.Contains(at.host, ":") {
 		name = `\[` + name + `\]`
 	}
-	for _, m := range regexp.MustCompile(`(?i)(?:^|[^\w.-])`+name+`:(\d{1,5})\b`).FindAllStringSubmatch(words, -1) {
+	for _, m := range regexp.MustCompile(`(?i)(?:^|[^\w.-])`+name+`:(\d{1,5})\b`).FindAllStringSubmatch(rest, -1) {
 		if n, err := strconv.ParseUint(m[1], 10, 16); err == nil && n > 0 {
-			return "", int(n)
+			add(mention{port: int(n)})
 		}
 	}
-	return "", 0
+	for _, same := range []func(mention) bool{
+		func(m mention) bool { return at.site != "" && m.site == at.site },
+		func(m mention) bool { return at.port != 0 && m.port == at.port },
+	} {
+		if i := slices.IndexFunc(all, same); i >= 0 {
+			// The same port with several paths says not which
+			if at.site == "" && slices.ContainsFunc(all[i+1:], same) {
+				return mention{}, false
+			}
+			return all[i], true
+		}
+	}
+	// A port may stand by itself: "db.internal, port 5439"
+	if at.port != 0 && regexp.MustCompile(`(?i)(?:^|[^:\w.-]|\bport:)`+strconv.Itoa(at.port)+`(?:$|[^\w.:-]|[.:](?:\s|$))`).MatchString(rest) {
+		if len(all) == 1 && all[0].site != "" {
+			if u, err := url.Parse(all[0].site); err == nil && u.Port() == "" {
+				u.Host += ":" + strconv.Itoa(at.port)
+				return mention{u.String(), at.port}, true
+			}
+		}
+		return mention{port: at.port}, true
+	}
+	switch len(all) {
+	case 0:
+		return mention{}, true
+	case 1:
+		return all[0], true
+	}
+	return mention{}, false
 }
 
 // wrote reports whether words hold a value whole: db.internal is not in db.internal.example, nor in a longer word.
@@ -457,11 +552,13 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID string, tr *
 		return say
 	}
 	labels := make([]string, 0, len(pages))
+	left := ""
 	for _, p := range pages {
 		if slices.Contains(rows.navigated, p.path) {
 			continue
 		}
 		if rows.prepared++; rows.prepared > maxPrepared {
+			left = " Three buttons are the most in one answer, so the rest were not shown: say which, and that they can follow."
 			break
 		}
 		rows.navigated = append(rows.navigated, p.path)
@@ -469,9 +566,12 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID string, tr *
 		labels = append(labels, strconv.Quote(p.label))
 	}
 	if len(labels) == 0 {
+		if left != "" {
+			return "Not shown." + left
+		}
 		return "No other button was shown: the person has the ones above."
 	}
-	return "Shown to the person: " + strings.Join(labels, ", ") + ". Nothing is connected yet. Say in one or two short sentences that the page has the address filled in, that they enter the password or key there, and that it then runs at once and every day unless they change that. Do not repeat the address of the page."
+	return "Shown to the person: " + strings.Join(labels, ", ") + ". Nothing is connected yet. Say in one or two short sentences that the page has the address filled in, that they enter the password or key there, and that it then runs at once and every day unless they change that. Do not repeat the address of the page." + left
 }
 
 // foundSources are the sources Marmot has seen that nobody connected, as far as the person may see them.
@@ -483,14 +583,15 @@ func foundSources(ctx context.Context, tr *transport) []found {
 	return list.Suggestions
 }
 
-// fits reports whether a found source is the one meant: by the name it was seen under, or by its address when the person did not write that. A name that looks like an address is taken for one, as anyone who starts a container chooses its name.
-func (f found) fits(at place, written bool) bool {
+// isAt reports whether a found source is at an address.
+func (f found) isAt(at place) bool {
 	where, _ := splitAddress(f.Address, nil)
-	if at.port != 0 && at.port != where.port {
-		return false
-	}
-	return !written && strings.EqualFold(where.host, at.host) ||
-		strings.EqualFold(f.Seen.Name, at.host) && !strings.ContainsAny(at.host, ".:")
+	return (at.port == 0 || at.port == where.port) && strings.EqualFold(where.host, at.host)
+}
+
+// isCalled reports whether a found source was seen under a name of one word. A name that looks like an address is taken for one, as anyone who starts a container chooses its name.
+func (f found) isCalled(name string) bool {
+	return strings.EqualFold(f.Seen.Name, name) && !strings.ContainsAny(name, ".:")
 }
 
 // pagesOf are the pages for sources Marmot found, whose settings are an address and nothing else, each saying where it is.
