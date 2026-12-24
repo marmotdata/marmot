@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/glue"
 	"github.com/aws/aws-sdk-go-v2/service/glue/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -155,9 +156,14 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 	}
 
 	if s.config.IncludeWorkflows {
-		workflows, err := s.fetchWorkflows(ctx)
+		workflows, unread, err := s.fetchWorkflows(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("reading workflows: %w", err)
+		}
+
+		// Glue lists these, so they are sent by name: what a run leaves out is taken for removed. The next run that can read them fills in the rest.
+		for _, name := range unread {
+			result.Assets = append(result.Assets, s.pipelineAsset(ctx, types.Workflow{Name: aws.String(name)}, nil))
 		}
 
 		for _, workflow := range workflows {

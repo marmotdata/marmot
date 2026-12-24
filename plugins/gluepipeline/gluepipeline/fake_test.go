@@ -30,6 +30,8 @@ type fakeGlue struct {
 
 	listWorkflowsErr error
 	jobRunsErr       error
+	// refused names a workflow whose batch of definitions can't be read.
+	refused string
 
 	batchedWorkflowNames [][]string
 	taggedARNs           []string
@@ -49,6 +51,9 @@ func (f *fakeGlue) ListWorkflows(ctx context.Context, in *glue.ListWorkflowsInpu
 
 func (f *fakeGlue) BatchGetWorkflows(ctx context.Context, in *glue.BatchGetWorkflowsInput, opts ...func(*glue.Options)) (*glue.BatchGetWorkflowsOutput, error) {
 	f.batchedWorkflowNames = append(f.batchedWorkflowNames, in.Names)
+	if f.refused != "" && contains(in.Names, f.refused) {
+		return nil, errors.New("access denied")
+	}
 
 	var out []types.Workflow
 	for _, workflow := range f.workflows {
