@@ -65,9 +65,12 @@ export function readable(color: string, theme: 'light' | 'dark'): string {
 	}
 }
 
-/** What someone typed as a colour, with the # they may have left out. */
-export const asColor = (text: string) =>
-	(/^[0-9a-f]{6}$/i.test(text.trim()) ? `#${text.trim()}` : text.trim()).toLowerCase();
+/** What someone typed as a colour, with the # they may have left out and the short form written out. */
+export function asColor(text: string): string {
+	const bare = text.trim().replace(/^#/, '').toLowerCase();
+	if (/^[0-9a-f]{3}$/.test(bare)) return `#${bare.replace(/./g, '$&$&')}`;
+	return /^[0-9a-f]{6}$/.test(bare) ? `#${bare}` : text.trim().toLowerCase();
+}
 
 export const isColor = (text: string) => /^#[0-9a-f]{6}$/i.test(text);
 
@@ -101,8 +104,45 @@ export function lost(
 	};
 }
 
-/** An image file drawn as a PNG no larger than a logo is kept, so a large one, or an SVG, never leaves the browser as it is. Undefined for a file the browser cannot draw. */
-export async function logoFromFile(file: File): Promise<BrandLogo | undefined> {
+/** The one colour most of an image has, whatever white, black and grey is around it, as the server finds it for a logo it reads itself (mostly in internal/core/imageproc/logo.go). Undefined for one in greys or in several colours. */
+export function mostly(pixels: ArrayLike<number>): string | undefined {
+	const hues = Array.from({ length: 12 }, () => ({ n: 0, sum: [0, 0, 0] }));
+	let shown = 0;
+	let colored = 0;
+	for (let i = 0; i < pixels.length; i += 4) {
+		if (pixels[i + 3] < 128) continue;
+		shown++;
+		const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+		const top = Math.max(r, g, b);
+		const range = top - Math.min(r, g, b);
+		if (range < 60) continue;
+		colored++;
+		const at =
+			top === r
+				? (60 * (g - b)) / range + 360
+				: top === g
+					? (60 * (b - r)) / range + 120
+					: (60 * (r - g)) / range + 240;
+		// Twelve parts of the circle, red in the middle of the first
+		const hue = hues[Math.floor(((Math.trunc(at) + 15) % 360) / 30)];
+		hue.n++;
+		[r, g, b].forEach((part, of) => (hue.sum[of] += part));
+	}
+	const most = hues.reduce((a, b) => (b.n > a.n ? b : a));
+	if (!most.n || colored * 10 < shown || most.n * 10 < colored * 7) return;
+	return `#${most.sum
+		.map((s) =>
+			Math.floor(s / most.n)
+				.toString(16)
+				.padStart(2, '0')
+		)
+		.join('')}`;
+}
+
+/** An image file drawn as a PNG no larger than a logo is kept, so a large one, or an SVG, never leaves the browser as it is, with the colour it has. Undefined for a file the browser cannot draw. */
+export async function logoFromFile(
+	file: File
+): Promise<{ logo: BrandLogo; color?: string } | undefined> {
 	const address = URL.createObjectURL(file);
 	try {
 		const image = new Image();
@@ -123,8 +163,11 @@ export async function logoFromFile(file: File): Promise<BrandLogo | undefined> {
 		if (!on) return;
 		on.imageSmoothingQuality = 'high';
 		on.drawImage(image, 0, 0, canvas.width, canvas.height);
-		const seen = lost(on.getImageData(0, 0, canvas.width, canvas.height).data);
-		return seen && { image: canvas.toDataURL('image/png'), ...seen };
+		const pixels = on.getImageData(0, 0, canvas.width, canvas.height).data;
+		const seen = lost(pixels);
+		return (
+			seen && { logo: { image: canvas.toDataURL('image/png'), ...seen }, color: mostly(pixels) }
+		);
 	} catch {
 		return;
 	} finally {

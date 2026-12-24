@@ -192,6 +192,15 @@ var isLogo = regexp.MustCompile(`(?i:logo)(?:[^a-z]|(?i:type|mark|im)|$)`)
 // isCommon is the file of a style sheet that comes with a library.
 var isCommon = regexp.MustCompile(`(?i)bootstrap|vendor|normalize|reset|slick|swiper|carousel|awesome|icon|jquery|plugin|animate|lightbox|cookie|consent`)
 
+// ofOthers is an image that has the word logo to it and shows someone else's, such as a customer's or a certificate.
+var ofOthers = regexp.MustCompile(`(?i)partner|client|customer|sponsor|certifi|zertifi|award|member|badge|payment|\biso\b|iso[-_ ]?\d{4}`)
+
+// front is the path of a front page: the root, that of one language or the file a server has for it.
+var front = regexp.MustCompile(`(?i)^/?(?:([a-z]{2})(?:[-_][a-z]{2,4})?)?/?(?:(?:index|default|home)(?:\.[a-z]{2,5})?)?/?$`)
+
+// countries are those that sites often put in an address where the language, which is written differently, is meant.
+var countries = map[string]string{"nb": "no", "nn": "no", "da": "dk", "sv": "se", "cs": "cz", "et": "ee", "el": "gr", "uk": "ua", "ja": "jp", "ko": "kr", "zh": "cn"}
+
 type logo struct {
 	at   *url.URL
 	data []byte
@@ -242,7 +251,7 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 		}
 	}
 	// home is whether the link around what is read leads to the front page, as the one around a logo does
-	home := false
+	home, lang := false, ""
 	// within is how many more tags may stand in what is called a logo, such as the link around its image
 	inStyle, based, budget, within := false, false, 4096, 0
 	for z := html.NewTokenizer(strings.NewReader(string(markup))); ctx.Err() == nil; {
@@ -274,8 +283,11 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 				paint("color:", attr["color"])
 				paint("color:", attr["link"])
 			}
+			if t.Data == "html" {
+				lang = attr["lang"]
+			}
 			if t.Data == "a" {
-				home = isHome(attr["href"], at)
+				home = isHome(attr["href"], at, lang)
 			}
 			rel := strings.Fields(strings.ToLower(attr["rel"]))
 			has := func(want string) bool {
@@ -321,7 +333,7 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 				add(&icons, attr["href"])
 			case (t.Data == "img" || t.Data == "svg") && budget > 0 && !p.svg && len(named) == 0:
 				budget--
-				if within < 0 && !home {
+				if within < 0 && !home || !home && ofOthers.MatchString(attr["class"]+" "+attr["alt"]+" "+attr["src"][:min(len(attr["src"]), 300)]) {
 					continue
 				}
 				if t.Data == "svg" {
@@ -335,13 +347,24 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 	return p
 }
 
-// isHome reports whether a link leads to the front page of the site it stands on.
-func isHome(href string, at *url.URL) bool {
+// isHome reports whether a link leads to the front page of the site it stands on, in the language of the page and not another.
+func isHome(href string, at *url.URL, lang string) bool {
 	if href == "" || len(href) > maxURL || strings.HasPrefix(href, "#") {
 		return false
 	}
 	u, err := at.Parse(href)
-	return err == nil && strings.TrimPrefix(u.Hostname(), "www.") == strings.TrimPrefix(at.Hostname(), "www.") && (u.Path == "" || u.Path == "/" || strings.HasPrefix(u.Path, "/index.") || u.Path == "/home")
+	if err != nil || strings.TrimPrefix(u.Hostname(), "www.") != strings.TrimPrefix(at.Hostname(), "www.") {
+		return false
+	}
+	if strings.Trim(u.Path, "/") == strings.Trim(at.Path, "/") {
+		return true
+	}
+	in := front.FindStringSubmatch(u.Path)
+	if in == nil || in[1] == "" || len(lang) < 2 {
+		return in != nil && in[1] == ""
+	}
+	lang, path := strings.ToLower(lang[:2]), strings.ToLower(in[1])
+	return path == lang || path == countries[lang]
 }
 
 // name is the end of an address, without what a data address holds.

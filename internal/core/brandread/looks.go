@@ -25,7 +25,7 @@ var (
 	// aside is one for a state, a ground or a shade of it.
 	aside = regexp.MustCompile(`(?i)hover|active|light|dark|foreground|contrast|text|disabled|border|muted|subtle`)
 	// state is a rule or a property for what a page says of itself, for a notice someone else put on it or for the site of another, whose colours stand for no company.
-	state = regexp.MustCompile(`(?i)error|danger|warning|success|invalid|fail|alert|destructive|notif|toast|(?:^|[^a-z])info(?:[^a-z]|$)|cookie|consent|onetrust|\bot-|\bcky|chart|facebook|twitter|linkedin|youtube|instagram|whatsapp|pinterest|--color--(?:vivid|luminous|pale|light|cyan)`)
+	state = regexp.MustCompile(`(?i)high-?contrast|kontrast|wcag|error|danger|warning|success|invalid|fail|alert|destructive|notif|toast|(?:^|[^a-z])info(?:[^a-z]|$)|cookie|consent|onetrust|\bot-|\bcky|chart|facebook|twitter|linkedin|youtube|instagram|whatsapp|pinterest|--color--(?:vivid|luminous|pale|light|cyan)`)
 	// shade is one of a palette that a page may define whole and use little of.
 	shade = regexp.MustCompile(`-\d{2,3}$`)
 	// button and band are rules for what a company paints in its own colour.
@@ -33,10 +33,13 @@ var (
 	band   = regexp.MustCompile(`(?i)header|masthead|navbar|footer|hero`)
 	// all is a rule for the whole text of a page.
 	all = regexp.MustCompile(`(?i)(?:^|[\s,}/])(?:body|html|:root)\s*(?:,|$)`)
+	// variable is the use of a custom property.
+	variable = regexp.MustCompile(`var\(\s*(--[\w-]{1,80})[^()]*\)`)
 	// stock are the colours Bootstrap and a few site builders put on every site that uses them, whoever's it is
 	stock = []string{"#007bff", "#0d6efd", "#0056b3", "#28a745", "#198754", "#dc3545", "#ffc107", "#17a2b8", "#0dcaf0", "#6610f2", "#6f42c1", "#e83e8c", "#d63384", "#fd7e14", "#20c997", "#3898ec", "#6ec1e4", "#61ce70"}
 	// plainName is the name of a font.
 	plainName = regexp.MustCompile(`^[\p{L}\d][\p{L}\d .+-]{0,39}$`)
+	shorthand = regexp.MustCompile(`(?i)\d(?:px|r?em|pt|%|vw|ch)?(?:\s*/\s*[\d.]+(?:px|r?em|%)?)?\s+([^\d/].*)$`)
 	iconFont  = regexp.MustCompile(`(?i)icon|awesome|glyph|symbol|emoji`)
 )
 
@@ -100,7 +103,24 @@ func declarations(ctx context.Context, sheet string, do func(in rule, property, 
 // colors are the colours of a page that are no grey, the likeliest to stand for the company first.
 func colors(ctx context.Context, theme string, css []string) []string {
 	score := map[string]float64{}
+	// A colour is often named once and used by its name, where the last of several stands
+	named := map[string]string{}
+	for _, sheet := range css {
+		declarations(ctx, sheet, func(in rule, property, value string) {
+			if strings.HasPrefix(property, "--") && !in.night && !in.state && len(named) < 5000 {
+				named[property] = parted(value)
+			}
+		})
+	}
 	add := func(text string, points float64) {
+		if strings.Contains(text, "var(--") {
+			text = variable.ReplaceAllStringFunc(text, func(use string) string {
+				if value := named[strings.ToLower(variable.FindStringSubmatch(use)[1])]; color.MatchString(value) {
+					return value
+				}
+				return use
+			})
+		}
 		for _, c := range color.FindAllString(text, 8) {
 			if hex, ok := hexOf(c); ok && !slices.Contains(stock, hex) {
 				score[hex] += points
@@ -120,13 +140,8 @@ func colors(ctx context.Context, theme string, css []string) []string {
 			if in.aside {
 				less = 0.5
 			}
-			// Some give only the parts, for hsl() or rgb() to be written around them where they are used
 			if strings.HasPrefix(property, "--") {
-				if bareHSL.MatchString(value) {
-					value = "hsl(" + value + ")"
-				} else if bareRGB.MatchString(value) {
-					value = "rgb(" + value + ")"
-				}
+				value = parted(value)
 			}
 			switch {
 			case strings.HasPrefix(property, "--") && main.MatchString(property):
@@ -162,6 +177,17 @@ func colors(ctx context.Context, theme string, css []string) []string {
 		}
 	}
 	return out
+}
+
+// parted is the value of a custom property, with hsl() or rgb() around one that gives only the parts, for these to be written where it is used.
+func parted(value string) string {
+	switch {
+	case bareHSL.MatchString(value):
+		return "hsl(" + value + ")"
+	case bareRGB.MatchString(value):
+		return "rgb(" + value + ")"
+	}
+	return value
 }
 
 func rgb(hex string) (r, g, b int) {
@@ -264,6 +290,14 @@ func font(ctx context.Context, css []string) (name, kind string) {
 	uses := map[string]*use{}
 	for _, sheet := range css {
 		declarations(ctx, sheet, func(in rule, property, value string) {
+			if property == "font" {
+				// The family follows the size
+				m := shorthand.FindStringSubmatch(value)
+				if m == nil {
+					return
+				}
+				property, value = "font-family", m[1]
+			}
 			if property != "font-family" && (!strings.HasPrefix(property, "--") || !strings.Contains(property, "font") || !strings.Contains(value, ",")) {
 				return
 			}

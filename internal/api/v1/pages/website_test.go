@@ -16,6 +16,8 @@ func TestTheWebsiteThatIsLikelyTheCompanys(t *testing.T) {
 		{"http://localhost:8080", "ana@mail.example.org", "example.org"},
 		{"", "ana@gmail.com", ""},
 		{"", "ana@yahoo.co.uk", ""},
+		{"", "ana@seznam.cz", ""},
+		{"", "ana@foxmail.com", ""},
 		{"", "admin", ""},
 		{"http://10.0.0.7:8080", "admin", ""},
 		{"http://[::1]:8080", "admin", ""},

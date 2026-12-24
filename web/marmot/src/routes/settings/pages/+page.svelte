@@ -87,8 +87,7 @@
 	<title>{m.settings_pages()} · {m.settings_title()}</title>
 </svelte:head>
 
-<mm-page-header heading={m.settings_pages()} description={m.settings_pages_description()}
-></mm-page-header>
+<mm-page-header heading={m.settings_pages()}></mm-page-header>
 
 <PageLook />
 
@@ -101,6 +100,7 @@
 	<mm-skeleton loading count={4}></mm-skeleton>
 {:else}
 	<mm-switch
+		class="links"
 		bind:this={toggle}
 		label={m.settings_pages_allow()}
 		description={m.settings_pages_allow_description()}
@@ -132,3 +132,10 @@
 		</mm-section>
 	{/if}
 {/if}
+
+<style>
+	/* Who can open a page is another matter than how it looks */
+	.links {
+		margin-block-start: var(--space-6);
+	}
+</style>

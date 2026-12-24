@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contrast, isColor, lost, readable } from './brand.ts';
+import { contrast, isColor, lost, mostly, readable } from './brand.ts';
 
 test('any colour can be read on a light and on a dark page', () => {
 	const steps = [0, 51, 102, 153, 204, 255].map((n) => n.toString(16).padStart(2, '0'));
@@ -41,4 +41,19 @@ test('a logo is lost where nothing sets it off', () => {
 	assert.equal(lost(image(255, 100)), undefined);
 	const both = [...image(255, 50).slice(200), ...image(0, 50)];
 	assert.deepEqual(lost(both), { lost_on_light: true, lost_on_dark: true });
+});
+
+test('the colour of a logo is the one that most of it has', () => {
+	const [red, blue, black] = [
+		[200, 30, 40, 255],
+		[20, 60, 200, 255],
+		[10, 10, 10, 255]
+	];
+	const clear = [200, 30, 40, 0];
+	assert.equal(mostly([red, clear].flat()), '#c81e28');
+	assert.equal(mostly([red, black, black].flat()), '#c81e28');
+	assert.equal(mostly([red, blue].flat()), undefined);
+	assert.equal(mostly([black, black].flat()), undefined);
+	assert.equal(mostly([red, ...Array(11).fill(black)].flat()), undefined);
+	assert.equal(mostly(clear), undefined);
 });

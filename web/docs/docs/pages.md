@@ -74,9 +74,14 @@ An administrator with `users:manage` sets one look for every page, also for page
 2. Select **Show preview**. Marmot reads your logo, main colour and font from the website and shows a page with them.
 3. Select **Save**. Every page has the new look the next time it is opened.
 
-If something isn't right, or you have no website, select **Adjust** to choose the logo, colour and font yourself. **Change** takes the look from a website again and **Remove** goes back to Marmot's own.
+If something isn't right, select **Adjust** to change the logo, colour or font. For a look that is saved, **Change** opens the same fields and **Remove** goes back to Marmot's own look.
 
-Marmot doesn't take an SVG from a website and uses the site's icon instead. Under **Adjust** you can choose the SVG as a file. A logo can also be a PNG, JPEG, WebP or GIF file. Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it.
+Without a website there are two other ways:
+
+- **Or choose your logo**, or drop the file on the page. Marmot takes the main colour from it. A black, white or grey logo keeps Marmot's colour.
+- **Set it yourself** to choose the logo, colour and font one by one.
+
+Marmot doesn't take an SVG from a website and uses the site's icon instead. You can choose the SVG as a file instead. A logo can also be a PNG, JPEG, WebP or GIF file. Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it.
 
 **Sans** and **Mono** come with Marmot. **Serif** is one the reader's device has.
 

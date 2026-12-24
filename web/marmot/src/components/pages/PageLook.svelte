@@ -31,13 +31,19 @@
 	/** The likely address of the company's website, to begin with. */
 	let likely = $state('');
 	let adjusting = $state(false);
+	/** Whether the parts are chosen by hand from the start, so that the field for the website stays above them. */
+	let byHand = $state(false);
 	/** Whether someone asked for another look than the one that is set. */
 	let changing = $state(false);
+	/** The colour that came with a chosen logo and leaves with it, and whether the logo has none. */
+	let brought = $state('');
+	let grey = $state(false);
 	let busy = $state<'' | 'read' | 'save'>('');
 	let failed = $state<PageError | null>(null);
 	let unread = $state('');
 	let refused = $state<{ for: 'logo' | 'color' | 'save'; text: string } | null>(null);
 	let preview = $state<HTMLElement | null>(null);
+	let website = $state<HTMLElement | null>(null);
 	let picker = $state<HTMLInputElement | null>(null);
 	const fieldsId = $props.id();
 
@@ -57,8 +63,19 @@
 	const changed = $derived(!!now && differ(now, next));
 	/** Whether a look that nobody saved yet is on show. */
 	const proposed = $derived(!!found || changed);
-	/** Whether it asks for the website: until there is a look, and when another is wanted. */
-	const asks = $derived(!!now && !proposed && (changing || !differ(now, plain)));
+	/** Whether it asks for the website: until there is a look, and when another is wanted. It stays while the fields below it are used. */
+	const asks = $derived(
+		!!now && !found && (!changed || byHand) && (changing || !differ(now, plain))
+	);
+	/** Where the look on show was read, or what it lacks. */
+	const said = $derived.by(() => {
+		if (!found) return grey && next.logo && !next.color ? m.settings_pages_brand_grey() : '';
+		const { host } = found;
+		if (!found.logos.length) return m.settings_pages_brand_no_logo({ host });
+		return found.colors.length
+			? m.settings_pages_brand_read_from({ host })
+			: m.settings_pages_brand_no_color({ host });
+	});
 	const guard = useUnsavedChangesGuard(() => changed);
 
 	const sample: PagePart[] = [
@@ -110,9 +127,19 @@
 		preview?.focus({ preventScroll: true });
 	}
 
+	/** Puts the cursor in the field for the website. */
+	async function ask() {
+		await tick();
+		website?.focus();
+	}
+
 	async function read(e: Event) {
 		e.preventDefault();
-		if (busy || !address.trim()) return;
+		if (busy) return;
+		if (!address.trim()) {
+			unread = m.pages_error_address();
+			return;
+		}
 		busy = 'read';
 		unread = '';
 		try {
@@ -132,18 +159,37 @@
 		}
 	}
 
-	async function choose(e: Event & { currentTarget: HTMLInputElement }) {
+	/** Takes a logo someone chose or dropped, with its colour unless one was chosen already. A logo without one leaves the colour as it is. */
+	async function take(file: File | undefined) {
+		if (!file || busy) return;
+		const it = await logoFromFile(file);
+		if (!it) {
+			refused = {
+				for: 'logo',
+				text: file.type === 'image/svg+xml' ? m.pages_error_logo_svg() : m.pages_error_logo()
+			};
+			return;
+		}
+		const first = asks && !adjusting;
+		if (first) byHand = false;
+		refused = null;
+		next.logo = it.logo;
+		grey = !it.color;
+		if (first || !next.color || next.color === brought) next.color = brought = it.color ?? '';
+		if (first) await show();
+	}
+
+	function choose(e: Event & { currentTarget: HTMLInputElement }) {
 		const file = e.currentTarget.files?.[0];
 		e.currentTarget.value = '';
-		if (!file) return;
-		const logo = await logoFromFile(file);
-		refused = logo
-			? null
-			: {
-					for: 'logo',
-					text: file.type === 'image/svg+xml' ? m.pages_error_logo_svg() : m.pages_error_logo()
-				};
-		if (logo) next.logo = logo;
+		void take(file);
+	}
+
+	function drop(e: DragEvent) {
+		if (!e.dataTransfer?.types.includes('Files')) return;
+		// Or the browser leaves the page for the file
+		e.preventDefault();
+		if (e.type === 'drop') void take(e.dataTransfer.files[0]);
 	}
 
 	async function set(look: Look, done: string) {
@@ -152,14 +198,20 @@
 		try {
 			now = lookOf(await setBrand(brandOf(look)));
 			close();
+			address = likely;
 			toasts.success(done);
-			await show();
+			await (differ(now, plain) ? show() : ask());
 		} catch (err) {
 			const error = asError(err);
 			refused = { for: 'save', text: error.message };
 		} finally {
 			busy = '';
 		}
+	}
+
+	function recolor(color: string) {
+		next.color = color;
+		if (refused?.for === 'color') refused = null;
 	}
 
 	async function save() {
@@ -169,7 +221,10 @@
 			adjusting = true;
 			return;
 		}
-		await set(next, m.settings_pages_brand_saved());
+		await set(
+			next,
+			differ(next, plain) ? m.settings_pages_brand_saved() : m.settings_pages_brand_removed()
+		);
 	}
 
 	async function remove() {
@@ -185,11 +240,20 @@
 	function close() {
 		if (now) next = { ...now };
 		found = refused = null;
-		address = likely;
 		unread = '';
-		adjusting = changing = false;
+		adjusting = changing = byHand = grey = false;
+		brought = '';
+	}
+
+	async function cancel() {
+		const set = !!now && differ(now, plain);
+		close();
+		await (set ? show() : ask());
 	}
 </script>
+
+<!-- A logo can be dropped anywhere on the page, as a miss would have the browser open the file instead -->
+<svelte:window ondragover={drop} ondrop={drop} />
 
 <mm-section heading={m.settings_pages_brand()} description={m.settings_pages_brand_description()}>
 	{#if failed}
@@ -203,9 +267,18 @@
 		<mm-skeleton loading count={2}></mm-skeleton>
 	{:else}
 		<div class="look">
+			<!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the browser's file picker, opened by the button above -->
+			<input
+				bind:this={picker}
+				type="file"
+				accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+				hidden
+				onchange={choose}
+			/>
 			{#if asks}
 				<form class="address" onsubmit={read}>
 					<mm-text-field
+						bind:this={website}
 						label={m.settings_pages_brand_address()}
 						inputmode="url"
 						autocomplete="off"
@@ -219,7 +292,7 @@
 				</form>
 			{/if}
 
-			{#if !asks || adjusting}
+			{#if !asks || adjusting || changing || proposed}
 				<div class="work" class:two={adjusting}>
 					<section
 						class="shown"
@@ -234,6 +307,9 @@
 								<PageBody parts={sample} />
 							</PageBrand>
 						</div>
+						{#if said}
+							<mm-text variant="caption" tone="secondary" block>{said}</mm-text>
+						{/if}
 					</section>
 					{#if adjusting}
 						<div class="fields" id={fieldsId}>
@@ -276,14 +352,6 @@
 										</mm-button>
 									{/if}
 								</div>
-								<!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the browser's file picker, opened by the button above -->
-								<input
-									bind:this={picker}
-									type="file"
-									accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-									hidden
-									onchange={choose}
-								/>
 								{#if found?.svg_logo}
 									<mm-text variant="caption" tone="secondary" block>
 										{m.settings_pages_brand_svg({ host: found.host })}
@@ -302,15 +370,14 @@
 										autocomplete="off"
 										value={next.color}
 										error={refused?.for === 'color' ? refused.text : ''}
-										onmm-input={(e: CustomEvent<{ value: string }>) =>
-											(next.color = e.detail.value)}
+										onmm-input={(e: CustomEvent<{ value: string }>) => recolor(e.detail.value)}
 									></mm-text-field>
 									<!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the library has no colour picker -->
 									<input
 										type="color"
 										aria-label={m.settings_pages_brand_color_pick()}
 										value={isColor(asColor(next.color)) ? asColor(next.color) : '#808080'}
-										oninput={(e) => (next.color = e.currentTarget.value)}
+										oninput={(e) => recolor(e.currentTarget.value)}
 									/>
 								</div>
 								{#if found && found.colors.length > 1}
@@ -320,7 +387,7 @@
 												size="sm"
 												variant={next.color === color ? 'secondary' : 'ghost'}
 												pressed={next.color === color ? 'true' : 'false'}
-												onclick={() => (next.color = color)}
+												onclick={() => recolor(color)}
 											>
 												<span class="swatch" style="--swatch: {color}"></span>
 												{color}
@@ -347,30 +414,46 @@
 				</div>
 			{/if}
 
-			{#if refused?.for === 'save'}
+			{#if refused?.for === 'save' || (refused?.for === 'logo' && !adjusting)}
 				<mm-callout tone="danger" urgent>{refused.text}</mm-callout>
 			{/if}
-			<div class="row">
+			<div class="row" class:apart={asks}>
 				{#if proposed}
 					<mm-button variant="primary" loading={busy === 'save'} onclick={save}>
 						{m.common_save()}
 					</mm-button>
 				{/if}
-				{#if proposed || changing}
-					<mm-button disabled={busy !== ''} onclick={close}>{m.common_cancel()}</mm-button>
+				{#if proposed || changing || byHand}
+					<mm-button disabled={busy !== ''} onclick={cancel}>{m.common_cancel()}</mm-button>
 				{/if}
-				{#if proposed || asks}
+				{#if asks && !adjusting}
+					<mm-button variant="text" disabled={busy !== ''} onclick={() => picker?.click()}>
+						{m.settings_pages_brand_by_logo()}
+					</mm-button>
+				{/if}
+				{#if changing || byHand}
+					<!-- Everything is open then -->
+				{:else if proposed || asks}
 					<mm-button
 						variant={asks ? 'text' : 'ghost'}
 						expanded={adjusting ? 'true' : 'false'}
 						controls={adjusting ? fieldsId : undefined}
 						disabled={busy !== ''}
-						onclick={() => (adjusting = !adjusting)}
+						onclick={() => {
+							byHand = asks;
+							adjusting = !adjusting;
+						}}
 					>
-						{m.settings_pages_brand_adjust()}
+						{proposed ? m.settings_pages_brand_adjust() : m.settings_pages_brand_by_hand()}
 					</mm-button>
 				{:else}
-					<mm-button disabled={busy !== ''} onclick={() => (changing = true)}>
+					<mm-button
+						disabled={busy !== ''}
+						onclick={() => {
+							changing = adjusting = true;
+							void ask();
+						}}
+					>
 						{m.settings_pages_brand_change()}
 					</mm-button>
 					<mm-button variant="ghost" loading={busy === 'save'} onclick={remove}>
@@ -412,6 +495,9 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
+	.apart {
+		column-gap: var(--space-4);
+	}
 	.address {
 		display: grid;
 		grid-template-columns: minmax(0, 28rem) auto;
@@ -421,6 +507,7 @@
 	/* The button stands beside the field itself, which has its label above it */
 	.address mm-button,
 	.color input {
+		/* design-check-allow raw-length: the height of the label and its gap, which no token holds */
 		margin-block-start: calc(var(--space-5) + var(--space-1) + 2px);
 	}
 	.color {
@@ -479,6 +566,9 @@
 		min-inline-size: 0;
 	}
 	.shown {
+		display: grid;
+		gap: var(--space-2);
+		align-content: start;
 		min-inline-size: 0;
 		max-inline-size: 40rem;
 	}
