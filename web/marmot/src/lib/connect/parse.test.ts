@@ -64,6 +64,27 @@ test('a command, a .env file and connection strings', () => {
 	}
 });
 
+test('code between the marks a chat puts around it', () => {
+	const address = 'postgres://me:s3cretpw@db.internal:5432/shop';
+	const want = ['postgresql', 'db.internal', 's3cretpw'];
+	for (const text of [
+		'```\n' + address + '\n```',
+		'```' + address + '```',
+		'Here is the connection string:\n```bash\n' + address + '\n```',
+		'```sh\nPGPASSWORD=s3cretpw psql -h db.internal -U me shop\n```',
+		'Our database:\n```env\nPGHOST=db.internal\nPGPASSWORD=s3cretpw\n```'
+	]) {
+		assert.deepEqual(read(text), want, text);
+		assert.ok(!parse(text)?.text.includes('s3cretpw'), text);
+	}
+	for (const text of [
+		'```\n' + address + '\n``` and ```\nmysql://me:s3cretpw@other.internal/shop\n```',
+		'```\n' + address,
+		'```\npostgres://me:s3cretpw`@db.internal/shop\n```'
+	])
+		assert.equal(parse(text), null, text);
+});
+
 test('a password with signs in it, escaped or not', () => {
 	for (const [written, password] of [
 		['p%40ss9', 'p@ss9'],
@@ -282,6 +303,8 @@ test('no text takes long to read', () => {
 		['postgres://a:Sekret9@h', ' ', 'x'],
 		['postgres://a:Sekret9@h', '\n', 'x'],
 		['', '://', ''],
+		['```', ' ', '```'],
+		['', '`', 'a'],
 		['', 'jdbc:', '://'],
 		['', 'a', '://'],
 		['', 'a=b ', ''],

@@ -716,7 +716,11 @@ function settingsOf(login: Login): ConfigObject {
 /** The one connection a text states with its password, or null when it is anything else or could be read in two ways. */
 export function parse(pasted: string): Pasted | null {
 	if (pasted.length > MAX_LENGTH) return null;
-	const text = pasted.trim();
+	// What a chat calls code, at the end of the text, is read as if it stood there without the marks
+	const text = pasted
+		.trim()
+		.replace(/^([^`]*)```(?:[a-z]*[ \t]*\r?\n)?([^`]+)```$/i, '$1$2')
+		.trim();
 	// SQL Server's driver for Java has its address first and then the same settings as elsewhere
 	const java = /^(?:jdbc:)?sqlserver:\/\/([^;:,/?@\s]+)(?::(\d+))?;([^\r\n]*)$/i.exec(text);
 	if (java)
