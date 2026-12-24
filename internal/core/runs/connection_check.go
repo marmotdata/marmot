@@ -9,6 +9,8 @@ import (
 
 	"github.com/marmotdata/marmot/internal/plugin"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // DefaultConnectionTestTimeout bounds a connection test. Plugins have no way to only connect, so a test is a discovery that is thrown away, and a large source would otherwise hold a request open for as long as a full run takes.
@@ -59,7 +61,7 @@ func TestConnection(ctx context.Context, source plugin.Source, config plugin.Raw
 	if err != nil {
 		out.TimedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
 		if !out.TimedOut {
-			out.Error = err.Error()
+			out.Error = pluginWords(err)
 			out.Certificate = untrustedCertificate(err)
 		}
 		return out
@@ -91,6 +93,16 @@ func TestConnection(ctx context.Context, source plugin.Source, config plugin.Raw
 		}
 	}
 	return out
+}
+
+// pluginWords is an error without gRPC's "rpc error: code = ... desc =" in front of what the plugin said, wherever in it that stands.
+func pluginWords(err error) string {
+	var remote interface{ GRPCStatus() *status.Status }
+	if !errors.As(err, &remote) || remote.GRPCStatus().Code() == codes.OK {
+		return err.Error()
+	}
+	st := remote.GRPCStatus()
+	return strings.ReplaceAll(err.Error(), st.Err().Error(), st.Message())
 }
 
 // isTableType matches the asset types the data query pages count as tables.

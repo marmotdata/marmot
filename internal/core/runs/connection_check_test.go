@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type fakeSource struct {
@@ -56,6 +59,17 @@ func TestConnectionTestReportsThePluginError(t *testing.T) {
 	assert.False(t, got.Succeeded)
 	assert.False(t, got.TimedOut)
 	assert.Equal(t, "password authentication failed for user marmot", got.Error)
+}
+
+func TestConnectionTestShowsThePluginsWordsWithoutGRPCs(t *testing.T) {
+	refused := status.Error(codes.Unknown, "connecting to Redis: connection refused")
+	for want, err := range map[string]error{
+		"connecting to Redis: connection refused":                     refused,
+		"running the plugin: connecting to Redis: connection refused": fmt.Errorf("running the plugin: %w", refused),
+	} {
+		source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) { return nil, err }}
+		assert.Equal(t, want, TestConnection(context.Background(), source, plugin.RawPluginConfig{}, time.Second).Error)
+	}
 }
 
 func TestConnectionTestStopsAtTheTimeout(t *testing.T) {
