@@ -33,6 +33,8 @@ type Table struct {
 	// Unique is whether its source keeps the key from repeating, and does not only write it down.
 	Unique     bool
 	References []asset.ForeignKey
+	// Declared are the columns whose source declares every value they may hold.
+	Declared []Declared
 	// Words are what people wrote of its columns, which With adds. They are data like a row is, so whoever hands them to a model of Marmot's says where they came from: see Told.
 	Words []Word
 	// Measured is what Marmot counted in its columns, which WithMeasured adds. Values among it are data as well.
@@ -43,7 +45,9 @@ type Table struct {
 func Of(providers []string, schema map[string]string, metadata map[string]any) Table {
 	var t Table
 	columns := map[string]string{}
-	for _, c := range asset.Columns(schema) {
+	listed := asset.Columns(schema)
+	t.Declared = declaredOf(listed)
+	for _, c := range listed {
 		columns[strings.ToLower(c.Name)] = c.Name
 	}
 	// has is whether the table has every one of these columns, which cannot be told when the catalogue has none
@@ -201,7 +205,10 @@ func (t Table) Lines(statement string, room int) []string {
 			named = append(named, referenceLine(ref))
 		}
 	}
-	var measured, said []string
+	var declared, measured, said []string
+	for _, d := range t.declaredIn(statement) {
+		declared = append(declared, d.line())
+	}
 	for _, m := range t.columnsOf(statement) {
 		measured = append(measured, m.line())
 	}
@@ -209,7 +216,7 @@ func (t Table) Lines(statement string, room int) []string {
 		said = append(said, w.line())
 	}
 	var out []string
-	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, measured) {
+	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, declared, measured) {
 		if n := utf8.RuneCountInString(l); n > 0 && n <= room {
 			out = append(out, l)
 			room -= n

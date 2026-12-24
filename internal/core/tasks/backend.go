@@ -186,7 +186,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		return nil, err
 	}
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithoutAddresses()
-	if len(facts.Words) > 0 {
+	if len(facts.Words) > 0 || len(facts.Declared) > 0 {
 		terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
 		if err != nil {
 			return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
@@ -206,6 +206,9 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 			comment = truncate(sensitivity.NoAddress(c.Comment), maxColumnWords)
 		}
 		column := agent.AssetColumn{Name: c.Name, Type: c.Type, PointsTo: pointsTo[c.Name], Description: comment}
+		if d, ok := facts.DeclaredOn(c.Name); ok && !strings.Contains(c.Type, "'") {
+			column.Declared = d.Said(maxColumnWords)
+		}
 		if m, ok := facts.MeasuredOn(c.Name); ok {
 			column.Held = m.Said(maxColumnWords)
 		}

@@ -223,7 +223,9 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 		filled := c.Nullable != nil && !*c.Nullable && f.counted.Empty > 0
 		// A table may be taken for one about customers only since it was measured
 		few := floor == minSharedPeople && (f.counted.Rows < floor || slices.ContainsFunc(f.counted.Values, func(v Value) bool { return v.Rows < floor }) || len(commonValues(c, f.counted.Values)) < len(f.counted.Values))
-		if !ok || c.Type != f.columnType || filled || few || r.now().Sub(f.at) > toldAge {
+		// What a column may hold is declared by now, and goes before what was found in it
+		listed := f.kind == kindValues && len(c.Values) > 0
+		if !ok || listed || c.Type != f.columnType || filled || few || r.now().Sub(f.at) > toldAge {
 			gone = append(gone, f)
 			continue
 		}

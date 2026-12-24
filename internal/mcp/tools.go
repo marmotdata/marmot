@@ -923,6 +923,9 @@ func writeSchema(b *strings.Builder, schema, keys map[string]string, facts table
 		if col.Comment != "" {
 			fmt.Fprintf(b, ", %s", truncate(oneLine(col.Comment), long))
 		}
+		if d, ok := facts.DeclaredOn(col.Name); ok && (len(col.Type) > 80 || !strings.Contains(col.Type, "'")) {
+			fmt.Fprintf(b, ", %s", d.Said(long))
+		}
 		if m, ok := facts.MeasuredOn(col.Name); ok {
 			if said := m.Said(long); said != "" {
 				fmt.Fprintf(b, ", %s", said)

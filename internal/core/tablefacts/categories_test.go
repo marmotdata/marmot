@@ -13,7 +13,7 @@ import (
 func TestWhichColumnsAreCategories(t *testing.T) {
 	for column, want := range map[string]bool{
 		"status text": true, "orderStatus varchar(20)": true, "ORDER_STATUS nvarchar": true, "driver_status text": true,
-		"country_code char(2)": true, "priority integer": true, "status status_enum": true, "mood enum('calm','busy')": true, "mood enum8('calm' = 1)": true, "immigration_status enum('a')": false, "status order_state": true, "estado text": true, "owner_type text": true,
+		"country_code char(2)": true, "priority integer": true, "status status_enum": true, "immigration_status enum('a')": false, "status order_state": true, "estado text": true, "owner_type text": true,
 		"status_name text": false, "mood mood_enum": false, "status_changed_by text": false, "status_agent text": false, "agent_code text": false, "sales_rep text": false, "class_teacher text": false,
 		"category_owner text": false, "name text": false, "city text": false, "note text": false, "id integer": false, "status_at timestamp": false,
 		"status jsonb": false, "is_status boolean": false, "type numeric(10,2)": false, "tags text[]": false,

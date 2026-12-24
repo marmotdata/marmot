@@ -122,9 +122,10 @@ func (t Table) named(statement string) []Word {
 	return out
 }
 
-// Without is the table without the words on columns that held names, which a card for a model of Marmot's leaves out: a card is catalogue text as a whole, and what is written of a marked column may quote what it holds.
+// Without is the table without the words on columns that held names and what is declared of them, which a card for a model of Marmot's leaves out: a card is catalogue text as a whole, and what is written of a marked column may quote what it holds.
 func (t Table) Without(held func(column string) bool) Table {
 	t.Words = slices.DeleteFunc(slices.Clone(t.Words), func(w Word) bool { return held(w.Path) })
+	t.Declared = slices.DeleteFunc(slices.Clone(t.Declared), func(d Declared) bool { return held(d.Column) })
 	return t
 }
 
@@ -132,6 +133,7 @@ func (t Table) Without(held func(column string) bool) Table {
 func (t Table) Told(statement, mrn string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) (Table, sensitivity.Origin) {
 	measured := t.Measured
 	t.Measured = nil
+	t = t.toldDeclared(statement, from, judge)
 	t, from = t.toldWords(statement, mrn, from, judge)
 	t.Measured = measured
 	return t.toldMeasured(statement, mrn, from, judge)

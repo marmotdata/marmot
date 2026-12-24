@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -25,6 +26,29 @@ type SchemaColumn struct {
 	Comment string
 	// Nullable is whether it may hold no value, or nil when its plugin does not say.
 	Nullable *bool
+	// Values are all it may hold, as its source declares them in an enum or a constraint, or none when it does not.
+	Values []string
+}
+
+// listedEnum is a type that has its values in it, as MySQL, MariaDB, ClickHouse and DuckDB write it, and listedValue one of them.
+var (
+	listedEnum  = regexp.MustCompile(`(?i)^(?:(?:nullable|lowcardinality)\()*enum(?:8|16)?\(((?:\s*'(?:[^'\\]|''|\\.)*'\s*(?:=\s*-?\d+\s*)?,?)+)\)+$`)
+	listedValue = regexp.MustCompile(`'((?:[^'\\]|''|\\.)*)'`)
+)
+
+func valuesOfType(kind string) []string {
+	m := listedEnum.FindStringSubmatch(strings.TrimSpace(kind))
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for _, v := range listedValue.FindAllStringSubmatch(m[1], -1) {
+		if strings.Contains(v[1], `\`) {
+			return nil
+		}
+		out = append(out, strings.ReplaceAll(v[1], "''", "'"))
+	}
+	return out
 }
 
 // Columns are the columns an asset's schema describes, however its plugin stores them: a JSON list of columns, a JSON Schema, an Avro record, or one value for each column with its type. A list of columns goes before a document kept beside it, which describes the same fields once more. A value that is none of these is a column named by its key with the value as its type.
@@ -83,6 +107,14 @@ func listedColumns(raw string) []SchemaColumn {
 		}
 		if c.Name == "" {
 			continue
+		}
+		c.Values = valuesOfType(c.Type)
+		if allowed, ok := m["allowed_values"].([]any); ok {
+			for _, v := range allowed {
+				if s, ok := v.(string); ok {
+					c.Values = append(c.Values, s)
+				}
+			}
 		}
 		for _, key := range []string{"is_nullable", "nullable", "isNullable"} {
 			switch v := m[key].(type) {

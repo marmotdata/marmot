@@ -152,7 +152,7 @@ var ofOnePerson = strings.Fields(`relationship bereavement orientation citizen c
 // kindOfPeople reports whether a column of a table about people names a kind that may be counted.
 func kindOfPeople(c asset.SchemaColumn) bool {
 	rank, ok := categoryRank(c)
-	return ok && rank < len(kinds) && slices.Contains(peopleKinds, kinds[rank]) && !slices.ContainsFunc(sensitivity.Words(c.Name), func(w string) bool {
+	return ok && slices.Contains(peopleKinds, kinds[rank]) && !slices.ContainsFunc(sensitivity.Words(c.Name), func(w string) bool {
 		return slices.Contains(ofOnePerson, w)
 	})
 }
@@ -160,7 +160,7 @@ func kindOfPeople(c asset.SchemaColumn) bool {
 // commonValues leaves of the values of a column of a table about people those that can be no name.
 func commonValues(c asset.SchemaColumn, groups []Value) []Value {
 	rank, _ := categoryRank(c)
-	place := rank >= 0 && rank < len(kinds) && slices.Contains(strings.Fields(`currency country language locale divisa pais moneda devise pays waehrung moeda ccy curr`), kinds[rank])
+	place := rank >= 0 && slices.Contains(strings.Fields(`currency country language locale divisa pais moneda devise pays waehrung moeda ccy curr`), kinds[rank])
 	return slices.DeleteFunc(slices.Clone(groups), func(v Value) bool {
 		return !v.Number && !commonOnly(v.Value) && (!place || !placeCode.MatchString(v.Value))
 	})

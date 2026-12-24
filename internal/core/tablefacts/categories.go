@@ -69,9 +69,6 @@ var kinds = strings.Fields(`status state stage phase type kind category priority
 	st sts stat typ cat ccy curr sev prio lvl flg flag
 	estado tipo categoria divisa pais moneda prioridad statut etat categorie devise pays priorite zustand kategorie waehrung prioritaet situacao moeda prioridade`)
 
-// listedEnum is an enum whose type has its values, as MySQL and ClickHouse write it.
-var listedEnum = regexp.MustCompile(`\benum\d*\(`)
-
 // suffixes may stand after a kind and change nothing: country_code is a country.
 var suffixes = strings.Fields(`code cd`)
 
@@ -91,10 +88,7 @@ func categoryRank(c asset.SchemaColumn) (rank int, ok bool) {
 	if len(words) == 0 || slices.ContainsFunc(words, func(w string) bool { return slices.Contains(ofPerson, w) }) {
 		return 0, false
 	}
-	if rank = slices.Index(kinds, words[len(words)-1]); rank < 0 && listedEnum.MatchString(kind) {
-		// The catalogue has the values of such an enum already, in the column's type
-		rank = len(kinds)
-	}
+	rank = slices.Index(kinds, words[len(words)-1])
 	return rank, rank >= 0
 }
 
@@ -104,12 +98,12 @@ var otherTypes = strings.Fields(`bool date time interval json xml uuid guid byte
 // blankPadded is a type whose values are filled up with blanks that no comparison counts.
 var blankPadded = regexp.MustCompile(`^(?:character|char|bpchar|nchar)(?:\(|$)`)
 
-// categories are the columns whose values are worth listing, the likeliest first.
+// categories are the columns whose values are worth listing, the likeliest first. Those whose source declares them need no counting.
 func categories(columns []asset.SchemaColumn) []asset.SchemaColumn {
 	ranks := map[string]int{}
 	var out []asset.SchemaColumn
 	for _, c := range columns {
-		if rank, ok := categoryRank(c); ok {
+		if rank, ok := categoryRank(c); ok && len(c.Values) == 0 {
 			ranks[c.Name] = rank
 			out = append(out, c)
 		}
