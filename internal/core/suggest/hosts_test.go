@@ -316,11 +316,13 @@ func judgeHosts(t *testing.T, file string, count int) (wrong, missed []string) {
 		db := mustAddress(t, h.Marmot.DB)
 		// The hosts were written when the quick start came with a sample database of Marmot's own.
 		e.suggest = NewService(e.db, manifest, Here{Databases: []string{db.String(), "sample:5432"}, Contained: h.Marmot.Contained, Database: h.Marmot.Name})
-		e.suggest.answers = func(context.Context) (address, error) {
+		e.suggest.answers = func(context.Context) (ownDatabase, error) {
 			if h.Marmot.Answers == "" {
-				return address{}, nil
+				return ownDatabase{}, nil
 			}
-			return mustAddress(t, h.Marmot.Answers), nil
+			// On the networks of Docker, here or on Marmot's own machine, a container's name leads to the container itself.
+			direct := h.Marmot.Contained && !strings.ContainsAny(db.host, ".:") && db.host != "localhost"
+			return ownDatabase{answers: mustAddress(t, h.Marmot.Answers), direct: direct}, nil
 		}
 		docker := e.connect("containers", "docker", map[string]any{"host": h.Marmot.Endpoint})
 		for n, c := range h.Marmot.Connected {

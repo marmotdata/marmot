@@ -93,16 +93,19 @@ func TestMarmotsOwnDatabaseIsKnownByWhereItAnswers(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		what, endpoint, configured string
+		direct                     bool
 		want                       []string
 	}{
-		{"on this machine, through a name only the network knows", "tcp://docker-proxy:2375", "store-alias:5432", []string{"postgresql host.docker.internal:5433"}},
-		{"on another machine, given by address", "tcp://docker01.corp.example:2376", "10.1.0.4:5432", []string{"postgresql docker01.corp.example:5433"}},
-		{"on this machine, while the pipeline reads another that gave the same address", "tcp://docker01.corp.example:2376", "store-alias:5432", []string{"postgresql docker01.corp.example:5432", "postgresql docker01.corp.example:5433"}},
+		{"on this machine, through a name only the network knows", "tcp://docker-proxy:2375", "store-alias:5432", true, []string{"postgresql host.docker.internal:5433"}},
+		{"on another machine, given by address", "tcp://docker01.corp.example:2376", "10.1.0.4:5432", false, []string{"postgresql docker01.corp.example:5433"}},
+		{"on this machine, while the pipeline reads another that gave the same address", "tcp://docker01.corp.example:2376", "store-alias:5432", true, []string{"postgresql docker01.corp.example:5432", "postgresql docker01.corp.example:5433"}},
 	} {
 		t.Run(tc.what, func(t *testing.T) {
 			e := newEnv(t)
 			e.suggest.here = Here{Databases: []string{tc.configured}, Contained: true, Database: "catalogue"}
-			e.suggest.answers = func(context.Context) (address, error) { return address{"172.18.0.2", 5432}, nil }
+			e.suggest.answers = func(context.Context) (ownDatabase, error) {
+				return ownDatabase{answers: address{"172.18.0.2", 5432}, direct: tc.direct}, nil
+			}
 			found := []runs.CreateAssetInput{db("store", "5432", "172.18.0.2"), db("shop", "5433", "172.18.0.3")}
 			if tc.endpoint == "tcp://docker-proxy:2375" {
 				found = append(found, ran("docker-proxy", "tecnativa/docker-socket-proxy", map[string]any{"networks": []any{"apps"}}))
@@ -114,10 +117,15 @@ func TestMarmotsOwnDatabaseIsKnownByWhereItAnswers(t *testing.T) {
 }
 
 func TestADatabaseSaysWhereItAnswers(t *testing.T) {
-	at, err := whereItAnswers(t.Context(), pgtest.TempDB(t))
+	db := pgtest.TempDB(t)
+	d, err := whereItAnswers(t.Context(), db)
 	require.NoError(t, err)
-	assert.NotNil(t, net.ParseIP(at.host))
-	assert.Equal(t, 5432, at.port)
+	assert.NotNil(t, net.ParseIP(d.answers.host))
+	assert.Equal(t, 5432, d.answers.port)
+	// Reached through a published port, as in this repository's tests, the server's address is another than the one that was dialled.
+	if db.Config().ConnConfig.Port != 5432 {
+		assert.False(t, d.direct)
+	}
 }
 
 // Where the address settles nothing, a PostgreSQL that goes by the name of Marmot's database is not offered, and other sources and names are.

@@ -41,21 +41,31 @@ type Service struct {
 	db   *pgxpool.Pool
 	here Here
 	// answers is where Marmot's own database says that it answers.
-	answers func(context.Context) (address, error)
+	answers func(context.Context) (ownDatabase, error)
 	known   recogniser
 }
 
 func NewService(db *pgxpool.Pool, manifest *install.Manifest, here Here) *Service {
-	return &Service{db: db, here: here, answers: func(ctx context.Context) (address, error) { return whereItAnswers(ctx, db) }, known: recogniser{manifest: manifest, declarations: manifest.Declarations()}}
+	return &Service{db: db, here: here, answers: func(ctx context.Context) (ownDatabase, error) { return whereItAnswers(ctx, db) }, known: recogniser{manifest: manifest, declarations: manifest.Declarations()}}
 }
 
 // whereItAnswers asks a database for the address and port its connection arrived at. In a container that is the container's own, whatever published port or name led there. Over a socket there is none.
-func whereItAnswers(ctx context.Context, db *pgxpool.Pool) (address, error) {
-	var at address
-	if err := db.QueryRow(ctx, `SELECT COALESCE(host(inet_server_addr()), ''), COALESCE(inet_server_port(), 0)`).Scan(&at.host, &at.port); err != nil {
-		return address{}, fmt.Errorf("asking Marmot's database where it answers: %w", err)
+func whereItAnswers(ctx context.Context, db *pgxpool.Pool) (ownDatabase, error) {
+	var d ownDatabase
+	err := db.AcquireFunc(ctx, func(conn *pgxpool.Conn) error {
+		if err := conn.QueryRow(ctx, `SELECT COALESCE(host(inet_server_addr()), ''), COALESCE(inet_server_port(), 0)`).Scan(&d.answers.host, &d.answers.port); err != nil {
+			return err
+		}
+		if dialled, ok := conn.Conn().PgConn().Conn().RemoteAddr().(*net.TCPAddr); ok {
+			d.direct = dialled.IP.Equal(net.ParseIP(d.answers.host))
+			d.faraway = dialled.IP.IsGlobalUnicast() && !dialled.IP.IsPrivate() && !shared.Contains(dialled.IP)
+		}
+		return nil
+	})
+	if err != nil {
+		return ownDatabase{}, fmt.Errorf("asking Marmot's database where it answers: %w", err)
 	}
-	return at, nil
+	return d, nil
 }
 
 // ownerOfSchedule starts the owner of a run that Marmot itself made for a pipeline. What a run on someone's laptop saw is near that laptop and not near Marmot.
@@ -201,7 +211,7 @@ const keptFor = "30 days"
 
 // List returns what to offer now, best first. It checks no rights and names containers and hosts, so the caller makes sure that the person may connect a source (ingestion:manage) and see assets (assets:view).
 func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
-	in := input{ignored: map[string]bool{}, contained: s.here.Contained, names: s.here.Names, database: s.here.Database}
+	in := input{ignored: map[string]bool{}, contained: s.here.Contained, names: s.here.Names}
 	for _, own := range s.here.Databases {
 		host, port, err := net.SplitHostPort(own)
 		if n, bad := strconv.Atoi(port); err == nil && bad == nil {
@@ -235,9 +245,10 @@ func (s *Service) List(ctx context.Context) ([]Suggestion, error) {
 	if len(in.seen) == 0 {
 		return []Suggestion{}, nil
 	}
-	if in.answers, err = s.answers(ctx); err != nil {
+	if in.ownDatabase, err = s.answers(ctx); err != nil {
 		return nil, err
 	}
+	in.name = s.here.Database
 	if in.pipelines, err = s.pipelines(ctx); err != nil {
 		return nil, err
 	}

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/recognise"
@@ -286,7 +287,7 @@ func (s site) covers(at address, c container, inside int) bool {
 }
 
 // isOwn reports whether an address Marmot itself uses is that container. A service name counts in Marmot's own Compose project only, since every other one may have a service called postgres as well.
-func (s site) isOwn(at address, c container, inside int) bool {
+func (s site) isOwn(d ownDatabase, at address, c container, inside int) bool {
 	if at.port == inside && c.answersTo(at.host) && s.besideMarmot(c) {
 		return true
 	}
@@ -294,30 +295,55 @@ func (s site) isOwn(at address, c container, inside int) bool {
 		return false
 	}
 	// On another machine a private address says too little, unless the container goes by Marmot's name.
-	return s.covers(at, c, inside) || s.here && s.mayBe(at, c, inside)
+	return s.covers(at, c, inside) || s.here && !d.isDirect(at) && s.mayBe(at, c, inside)
 }
 
-// isWhere reports whether Marmot's database, configured as at, says of itself that it answers in this container. Docker gives an address once on a machine and again on the next, so on another machine the setting has to lead to the container as well.
-func (s site) isWhere(answers, at address, c container, inside int) bool {
-	if answers.port != inside || !slices.Contains(c.Addresses, answers.host) {
+// isWhere reports whether Marmot's database, configured as at, says of itself that it answers in this container. Docker gives an address once on a machine and again on the next, so the setting has to lead there as well.
+func (s site) isWhere(d ownDatabase, at address, c container) bool {
+	if !slices.Contains(c.Addresses, d.answers.host) {
 		return false
 	}
-	if s.here || at.port == inside && c.answersTo(at.host) {
-		return true
-	}
-	// A name without a dot is one on Marmot's own network and leads to no other machine.
-	return (thisMachine(at.host) || strings.ContainsAny(at.host, ".:")) && slices.ContainsFunc(c.Ports, func(text string) bool {
+	return s.here && d.isDirect(at) || c.answersTo(at.host) || strings.EqualFold(at.host, s.machine) || !d.isDirect(at) && c.opens(at.port)
+}
+
+// mayHaveMoved reports whether a container could be Marmot's database although it had another address when it was seen, as after a restart: the database is behind a published port, and this container has that one.
+func (s site) mayHaveMoved(d ownDatabase, at address, c container) bool {
+	return d.answers.host != "" && !d.faraway && !d.isDirect(at) && c.opens(at.port) && (s.here || !thisMachine(at.host))
+}
+
+// opens reports whether the machine passes this port of its own on to the container.
+func (c container) opens(outer int) bool {
+	return slices.ContainsFunc(c.Ports, func(text string) bool {
 		p, ok := parsePort(text)
-		return ok && p.inside == inside && p.outer == at.port
+		return ok && p.outer == outer
 	})
 }
 
-// isCalledLike reports whether a container goes by the name of Marmot or of its database. Docker does not tell what the databases in a container are called.
+// ownDatabase is what Marmot's database says of itself.
+type ownDatabase struct {
+	// answers is where it says it answers, or nothing over a socket.
+	answers address
+	// direct says that this is the address Marmot dialled, with no published port or pooler in between.
+	direct bool
+	// faraway says that Marmot dialled an address on the internet, as that of a managed database.
+	faraway bool
+	name    string
+}
+
+func (d ownDatabase) isDirect(at address) bool {
+	return d.direct || d.answers.host != "" && (d.answers.host == at.host || thisMachine(d.answers.host))
+}
+
+// isCalledLike reports whether a container goes by the name of Marmot's database. Docker does not tell what the databases in a container are called.
 func (c container) isCalledLike(database string) bool {
-	called := strings.ToLower(strings.Join([]string{c.Name, c.Project, c.Service}, " "))
-	database = strings.ToLower(database)
-	// The server's own default name says nothing.
-	return strings.Contains(called, "marmot") || database != "" && database != "postgres" && strings.Contains(called, database)
+	words := strings.FieldsFunc(strings.ToLower(strings.Join([]string{c.Name, c.Project, c.Service}, " ")), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	// The server's own default says nothing, and nor does a name as short as db or app.
+	return len(database) > 3 && database != "postgres" && slices.Contains(words, strings.ToLower(database))
+}
+
+// isCalledMarmot reports whether a container goes by Marmot's name.
+func (c container) isCalledMarmot() bool {
+	return strings.Contains(strings.ToLower(strings.Join([]string{c.Name, c.Project, c.Service}, " ")), "marmot")
 }
 
 // besideMarmot reports whether a container was started with a Marmot. That holds on a machine Marmot does not know for its own too, as when the pipeline gives it by its address on the network.
@@ -509,9 +535,7 @@ type input struct {
 	contained bool
 	// names are the host name and addresses of the machine, as Marmot sees them.
 	names []string
-	// answers is where Marmot's database says it answers, and database is what it is called.
-	answers  address
-	database string
+	ownDatabase
 }
 
 // candidate is a container that may be offered. Of those with the same one, a single one is.
@@ -581,7 +605,9 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		}
 	}
 
-	offers := map[string]Suggestion{}
+	sites := map[string]site{}
+	// located says that one of the containers is Marmot's database for certain, so that no other has to be left out for doubt.
+	located := false
 	for schedule, containers := range bySchedule {
 		endpoint, ok := endpoints[schedule]
 		if !ok {
@@ -589,6 +615,15 @@ func (r recogniser) suggestions(in input) []Suggestion {
 		}
 		containers = slices.DeleteFunc(containers, func(c sighting) bool { return c.From != "" && c.From != idOf(endpoint) })
 		site := newSite(endpoint, containers, in.contained, in.names)
+		bySchedule[schedule], sites[schedule] = containers, site
+		located = located || slices.ContainsFunc(containers, func(c sighting) bool {
+			return slices.ContainsFunc(in.own, func(a address) bool { return site.isWhere(in.ownDatabase, a, c.container) })
+		})
+	}
+
+	offers := map[string]Suggestion{}
+	for schedule, site := range sites {
+		containers := bySchedule[schedule]
 		var found []candidate
 		settled := map[string]bool{}
 		for _, c := range containers {
@@ -601,9 +636,9 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			k.one = r.oneOf(c.container, id)
 			if in.ignored[site.key(c.container)] ||
 				slices.ContainsFunc(in.own, func(a address) bool {
-					return site.isOwn(a, c.container, port) || site.isWhere(in.answers, a, c.container, port)
+					return site.isOwn(in.ownDatabase, a, c.container, port) || site.isWhere(in.ownDatabase, a, c.container) || port == postgresPort && !located && site.mayHaveMoved(in.ownDatabase, a, c.container)
 				}) ||
-				r.declarations[id].Port == postgresPort && c.isCalledLike(in.database) ||
+				port == postgresPort && (c.isCalledMarmot() || !located && c.isCalledLike(in.name)) ||
 				slices.ContainsFunc(connected.near(c.container), func(a address) bool { return site.covers(a, c.container, port) }) ||
 				slices.ContainsFunc(byPlugin[id].near(c.container), func(a address) bool { return site.mayBe(a, c.container, port) }) {
 				settled[k.one] = true

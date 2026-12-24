@@ -47,7 +47,7 @@ func newEnv(t *testing.T) *env {
 		suggest:   NewService(db, manifest, Here{}),
 	}
 	// The server these tests run on is no part of the hosts they make up.
-	e.suggest.answers = func(context.Context) (address, error) { return address{}, nil }
+	e.suggest.answers = func(context.Context) (ownDatabase, error) { return ownDatabase{}, nil }
 	e.runs.SetFinishObserver(e.suggest)
 	return e
 }
