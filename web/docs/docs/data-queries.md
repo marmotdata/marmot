@@ -29,17 +29,19 @@ A source Marmot can't reach, such as a database on a private network, can still 
 
 ## Tables Marmot checks by itself
 
-Marmot can count what a source's tables hold after each successful pipeline run, so that Ask Marmot, agents and MCP clients know which values a status takes, which columns are often empty and which tables join before they write a query. It's off until you turn it on for a pipeline, which needs `access:manage`. Read the pipeline, set `check_tables` and send it back:
+After each successful pipeline run, Marmot counts what a source's tables hold, so that Ask Marmot, agents and MCP clients know which values a status takes, which columns are often empty and which tables join before they write a query. It does so for every source that answers queries, with the pipeline's own connection, and never makes a source answer queries by itself.
+
+To keep Marmot from counting in a source, edit its pipeline and turn off **Let Marmot count what the tables hold** under **Answer queries**, which needs `access:manage`. What was counted there is then deleted. To do it with the API, read the pipeline, set `check_tables` and send it back:
 
 ```bash
 curl -s https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
-  -H "X-API-Key: ${MARMOT_API_KEY}" | jq '.check_tables = true' |
+  -H "X-API-Key: ${MARMOT_API_KEY}" | jq '.check_tables = false' |
 curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
   -H "X-API-Key: ${MARMOT_API_KEY}" \
   -H "Content-Type: application/json" -d @-
 ```
 
-It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
+It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read, nor are those of Snowflake and other warehouses that bill by use. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
 
 - how many rows have no value in each column;
 - the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it. The values of a column whose name has letters other than A to Z, such as `état`, aren't listed.

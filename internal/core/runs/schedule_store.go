@@ -128,8 +128,8 @@ func (s *Schedule) Served() bool {
 	return s.ServedByID != nil
 }
 
-// CheckTablesByDefault is whether Marmot checks the tables of a source for which nobody has chosen (see Schedule.ChecksTables).
-const CheckTablesByDefault = false
+// CheckTablesByDefault is whether Marmot checks the tables of a source for which nobody has chosen (see Schedule.ChecksTables). It can only check those of databases and of BigQuery, which says beforehand what a statement costs (see dataquery.ChecksTables).
+const CheckTablesByDefault = true
 
 // ChecksTables reports whether Marmot checks the source's tables after a pipeline run.
 func (s *Schedule) ChecksTables() bool {

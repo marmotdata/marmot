@@ -29182,7 +29182,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "check_tables": {
-                    "description": "CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. It needs the access:manage permission.",
+                    "description": "CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it for the default, which is on for every plugin whose tables Marmot can check; setting it needs the access:manage permission.",
                     "type": "boolean"
                 },
                 "config": {
@@ -34267,6 +34267,10 @@ const docTemplate = `{
                 },
                 "category": {
                     "type": "string"
+                },
+                "checks_tables": {
+                    "description": "ChecksTables reports whether Marmot can count what the tables of the plugin's sources hold, which it does for those that answer queries unless check_tables is off.",
+                    "type": "boolean"
                 },
                 "config_spec": {
                     "type": "array",

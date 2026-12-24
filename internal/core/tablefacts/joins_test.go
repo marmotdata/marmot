@@ -291,7 +291,7 @@ func TestAJoinIsToldOnlyWhileTheSourceOfBothTablesIsChecked(t *testing.T) {
 		})
 	}
 	b.T = t
-	for name, change := range map[string]string{"off": `check_tables = false`, "nobody chose": `check_tables = NULL`, "no queries": `queryable = false`} {
+	for name, change := range map[string]string{"off": `check_tables = false`, "no queries": `queryable = false`} {
 		t.Run(name, func(t *testing.T) {
 			b.T = t
 			require.Contains(t, b.told(), "customer_id")
@@ -300,6 +300,8 @@ func TestAJoinIsToldOnlyWhileTheSourceOfBothTablesIsChecked(t *testing.T) {
 			b.exec(`UPDATE ingestion_schedules SET queryable = true, check_tables = true WHERE name = 'shop'`)
 		})
 	}
+	b.exec(`UPDATE ingestion_schedules SET check_tables = NULL`)
+	assert.Contains(t, b.told(), "customer_id", "nobody chose, and it is on by default")
 }
 
 func TestTheColumnsOfASiblingKey(t *testing.T) {

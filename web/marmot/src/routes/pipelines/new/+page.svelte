@@ -134,6 +134,7 @@
 	});
 	let queryEnabled = $state(false);
 	let ingestOnQuery = $state(false);
+	let checkTables = $state<boolean>();
 	let scheduled = $state(false);
 	let cronExpression = $state('');
 	let cronError = $state('');
@@ -296,6 +297,7 @@
 		const canQuery = plugin?.supports_query === true && auth.hasPermission('access', 'manage');
 		queryEnabled = canQuery;
 		ingestOnQuery = canQuery;
+		checkTables = undefined;
 
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
 		return true;
@@ -747,7 +749,8 @@
 					cron_expression: scheduled ? cronExpression.trim() : '',
 					enabled: true,
 					queryable: queryCapable && queryEnabled,
-					ingest_on_query: queryCapable && queryEnabled && ingestOnQuery
+					ingest_on_query: queryCapable && queryEnabled && ingestOnQuery,
+					check_tables: queryEnabled && selectedPlugin?.checks_tables ? checkTables : undefined
 				})
 			});
 			if (!res.ok) {
@@ -1060,7 +1063,13 @@
 				{:else if step === 'configure'}
 					<div class="mm-stack" style="--mm-gap: var(--space-6)">
 						{#if queryCapable}
-							<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
+							<QueryAccessSection
+								bind:queryEnabled
+								bind:ingestOnQuery
+								bind:checkTables
+								checkable={selectedPlugin?.checks_tables}
+								bills={selectedPluginId === 'bigquery'}
+							/>
 						{/if}
 						{@render fromLink()}
 						{@render tested()}

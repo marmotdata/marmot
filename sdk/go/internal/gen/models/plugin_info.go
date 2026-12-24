@@ -29,6 +29,9 @@ type PluginInfo struct {
 	// category
 	Category string `json:"category,omitempty"`
 
+	// ChecksTables reports whether Marmot can count what the tables of the plugin's sources hold, which it does for those that answer queries unless check_tables is off.
+	ChecksTables bool `json:"checks_tables,omitempty"`
+
 	// config spec
 	ConfigSpec []*PluginsdkConfigField `json:"config_spec"`
 

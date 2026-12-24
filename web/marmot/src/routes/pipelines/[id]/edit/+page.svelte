@@ -69,6 +69,8 @@
 	let touched = $state<string[]>([]);
 	let queryEnabled = $state(false);
 	let ingestOnQuery = $state(false);
+	let checkTables = $state<boolean>();
+	let served = $state(false);
 	let scheduled = $state(false);
 	let cronExpression = $state('');
 	let cronError = $state('');
@@ -152,6 +154,8 @@
 			disableSchedule = !pipeline.enabled && !!pipeline.cron_expression;
 			queryEnabled = pipeline.queryable === true;
 			ingestOnQuery = pipeline.ingest_on_query === true;
+			checkTables = pipeline.check_tables;
+			served = !!pipeline.served_by_id;
 
 			const spec = plugins.find((p) => p.id === pipeline.plugin_id)?.config_spec;
 			const { config: filled, ...before } = openConfig(pipeline.config, spec);
@@ -319,7 +323,8 @@
 					// A pipeline without a schedule only runs when started, so it is always enabled
 					enabled: scheduled ? !disableSchedule : true,
 					queryable: queryCapable && queryEnabled,
-					ingest_on_query: queryCapable && queryEnabled && ingestOnQuery
+					ingest_on_query: queryCapable && queryEnabled && ingestOnQuery,
+					check_tables: checkTables
 				})
 			});
 			if (!res.ok) {
@@ -395,7 +400,13 @@
 					{/if}
 
 					{#if queryCapable}
-						<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
+						<QueryAccessSection
+							bind:queryEnabled
+							bind:ingestOnQuery
+							bind:checkTables
+							checkable={plugin?.checks_tables && !served}
+							bills={pluginId === 'bigquery'}
+						/>
 					{/if}
 
 					<mm-section heading={m.pipelines_step_basic_info()}>

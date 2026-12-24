@@ -9,6 +9,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/community/approvals"
@@ -93,6 +94,8 @@ type PluginInfo struct {
 	Catalogs []string `json:"catalogs"`
 	// ProducesLineage reports whether the plugin says it discovers lineage between assets.
 	ProducesLineage bool `json:"produces_lineage"`
+	// ChecksTables reports whether Marmot can count what the tables of the plugin's sources hold, which it does for those that answer queries unless check_tables is off.
+	ChecksTables bool `json:"checks_tables,omitempty"`
 	// State is installed, available (installing it is one request away) or unavailable (this server cannot install it; Error says why).
 	State string `json:"state" enums:"installed,available,unavailable"`
 	// Origin is core, index, local or community.
@@ -104,13 +107,13 @@ type PluginInfo struct {
 // summarise builds an installed plugin's entry from its metadata.
 func summarise(meta pluginsdk.Meta) PluginInfo {
 	s := install.Summarise(meta)
-	return PluginInfo{Meta: meta, Catalogs: s.Catalogs, ProducesLineage: s.ProducesLineage, State: StateInstalled}
+	return PluginInfo{Meta: meta, Catalogs: s.Catalogs, ProducesLineage: s.ProducesLineage, ChecksTables: dataquery.ChecksTables(meta.ID), State: StateInstalled}
 }
 
 // fromCatalog builds the entry of a core plugin that is not installed on this replica from what the catalog says of it.
 func fromCatalog(e updates.CatalogEntry) PluginInfo {
 	meta := pluginsdk.Meta{ID: e.ID, Name: e.ID}
-	info := PluginInfo{Catalogs: []string{}, State: StateAvailable, Origin: OriginCore, Error: e.Error}
+	info := PluginInfo{Catalogs: []string{}, ChecksTables: dataquery.ChecksTables(e.ID), State: StateAvailable, Origin: OriginCore, Error: e.Error}
 	if e.Source == updates.CatalogIndex {
 		info.Origin = OriginIndex
 	}

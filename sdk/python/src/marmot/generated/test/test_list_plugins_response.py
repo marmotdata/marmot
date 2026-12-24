@@ -52,6 +52,7 @@ class TestListPluginsResponse(unittest.TestCase):
                             ''
                             ],
                         category = '',
+                        checks_tables = True,
                         config_spec = [
                             marmot.generated.models.pluginsdk_config_field.PluginsdkConfigField(
                                 default = null,

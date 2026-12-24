@@ -5,9 +5,21 @@
 	interface Props {
 		queryEnabled: boolean;
 		ingestOnQuery: boolean;
+		/** What somebody chose, or undefined for the default, which is on. */
+		checkTables?: boolean;
+		/** Whether Marmot can count what this source's tables hold. */
+		checkable?: boolean;
+		/** Whether the source bills by what is read. */
+		bills?: boolean;
 	}
 
-	let { queryEnabled = $bindable(false), ingestOnQuery = $bindable(false) }: Props = $props();
+	let {
+		queryEnabled = $bindable(false),
+		ingestOnQuery = $bindable(false),
+		checkTables = $bindable(),
+		checkable = false,
+		bills = false
+	}: Props = $props();
 
 	const canManage = auth.hasPermission('access', 'manage');
 </script>
@@ -38,6 +50,17 @@
 				disabled={!canManage}
 				onmm-change={(e: CustomEvent<{ checked: boolean }>) => (ingestOnQuery = e.detail.checked)}
 			></mm-switch>
+			{#if checkable}
+				<mm-switch
+					label={m.pipelines_check_tables_label()}
+					description={bills
+						? m.pipelines_check_tables_hint_bills()
+						: m.pipelines_check_tables_hint()}
+					checked={checkTables ?? true}
+					disabled={!canManage}
+					onmm-change={(e: CustomEvent<{ checked: boolean }>) => (checkTables = e.detail.checked)}
+				></mm-switch>
+			{/if}
 		{/if}
 	</div>
 </mm-panel>

@@ -488,7 +488,7 @@ type CreateScheduleRequest struct {
 	// IngestOnQuery refreshes the source's catalog in the background after
 	// data queries, rate-limited per source.
 	IngestOnQuery bool `json:"ingest_on_query"`
-	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. It needs the access:manage permission.
+	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it for the default, which is on for every plugin whose tables Marmot can check; setting it needs the access:manage permission.
 	CheckTables *bool `json:"check_tables,omitempty"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`

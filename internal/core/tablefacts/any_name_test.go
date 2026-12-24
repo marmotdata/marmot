@@ -134,7 +134,6 @@ func TestOnlyWhatASourceCheckedNowGaveIsTold(t *testing.T) {
 	b.check()
 	for name, change := range map[string]string{
 		"switched off":           `check_tables = false`,
-		"nobody chose":           `check_tables = NULL`,
 		"answers no queries":     `queryable = false`,
 		"served from elsewhere":  `served_by_type = 'operator', served_by_id = '00000000-0000-0000-0000-000000000001'`,
 		"a plugin never checked": `plugin_id = 'trino'`,
@@ -150,6 +149,8 @@ func TestOnlyWhatASourceCheckedNowGaveIsTold(t *testing.T) {
 	}
 	b.exec(`UPDATE ingestion_schedules SET enabled = false`)
 	assert.NotEmpty(t, b.facts(a), "a paused pipeline's stay")
+	b.exec(`UPDATE ingestion_schedules SET check_tables = NULL`)
+	assert.NotEmpty(t, b.facts(a), "nobody chose, and it is on by default")
 }
 
 func TestAStatementNamesAColumnOfAnyLetters(t *testing.T) {

@@ -41,6 +41,8 @@ export interface PluginInfo {
 	category?: string;
 	config_spec?: ConfigField[];
 	supports_query?: boolean;
+	/** Whether Marmot can count what the tables of its sources hold. */
+	checks_tables?: boolean;
 	features?: string[];
 	// The kinds of asset the plugin documents and whether it finds lineage, read from its metadata
 	catalogs?: string[];
@@ -188,6 +190,8 @@ export interface Pipeline {
 	enabled: boolean;
 	queryable?: boolean;
 	ingest_on_query?: boolean;
+	/** Absent while nobody has chosen, which is on. */
+	check_tables?: boolean;
 	last_run_at?: string;
 	last_run_status?: string;
 	next_run_at?: string;

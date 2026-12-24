@@ -39,6 +39,10 @@ class PluginInfo(BaseModel):
         description="Catalogs names the kinds of asset the plugin documents, in the order it lists them.",
     )
     category: StrictStr | None = None
+    checks_tables: StrictBool | None = Field(
+        default=None,
+        description="ChecksTables reports whether Marmot can count what the tables of the plugin's sources hold, which it does for those that answer queries unless check_tables is off.",
+    )
     config_spec: list[PluginsdkConfigField] | None = None
     connection_test_timeout_seconds: StrictInt | None = Field(
         default=None,
@@ -99,6 +103,7 @@ class PluginInfo(BaseModel):
         "asset_schemas",
         "catalogs",
         "category",
+        "checks_tables",
         "config_spec",
         "connection_test_timeout_seconds",
         "description",
@@ -242,6 +247,7 @@ class PluginInfo(BaseModel):
                 else None,
                 "catalogs": obj.get("catalogs"),
                 "category": obj.get("category"),
+                "checks_tables": obj.get("checks_tables"),
                 "config_spec": [
                     PluginsdkConfigField.from_dict(_item) for _item in obj["config_spec"]
                 ]
