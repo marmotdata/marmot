@@ -19,6 +19,10 @@ data:
         {{- $_ := unset (index $config.auth $name) "clientSecretRef" }}
       {{- end }}
     {{- end }}
+    {{- if $config.auth.adminPasswordSecretRef }}
+    {{- $_ := set $config.auth "admin_password_file" "/run/marmot/admin-password" }}
+    {{- end }}
+    {{- $_ := unset $config.auth "adminPasswordSecretRef" }}
     {{- if not $config.auth.setup_link_command }}
     {{- $_ := set $config.auth "setup_link_command" (include "marmot.setupLinkCommand" .) }}
     {{- end }}

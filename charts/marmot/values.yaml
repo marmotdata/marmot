@@ -207,7 +207,11 @@ config:
   # Authentication configuration
   auth:
     # A new Marmot gives its user admin no password: the notes after an install show the command that prints a link to choose one.
-    # false gives it the password admin instead, for scripts that sign in with it. A Marmot in use keeps its passwords either way.
+    # To choose it beforehand, name a Secret that holds it. A Marmot in use keeps its passwords either way.
+    # adminPasswordSecretRef:
+    #   name: marmot-admin
+    #   key: password
+    # false gives it the password admin instead, for scripts that sign in with it.
     # setup_link: false
 
     totp:

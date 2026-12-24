@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"bytes"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -9,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres"
@@ -121,4 +125,37 @@ func TestANewDatabaseHasNoKnownPassword(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Marmot is set up. Sign in at http://127.0.0.1:8080", line)
 	assert.Equal(t, before, hash(db))
+}
+
+func TestANewDatabaseTakesThePasswordFromAFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "password")
+	read := func() (string, error) { return hashAdminPassword(file) }
+	db := pgtest.EmptyDB(t)
+	start := func() error { return postgres.NewSetup(db).WithFirstPassword(read).Initialize(t.Context()) }
+
+	require.ErrorIs(t, start(), fs.ErrNotExist)
+	notText := "auth.admin_password_file: the file " + file + " is not plain text: save the password on one line without tabs, as UTF-8 without a byte order mark"
+	for content, want := range map[string]string{
+		"\n":                             "auth.admin_password_file: the file " + file + " is empty: put the password for admin in it",
+		"\ufeffchosen by a machine":      notText,
+		"c\x00h\x00o\x00s\x00e\x00n\x00": notText,
+		"\xff\xfec\x00h\x00o\x00s\x00":   notText,
+		"too few":                        "auth.admin_password_file: the password in " + file + " must be at least 8 characters",
+	} {
+		require.NoError(t, os.WriteFile(file, []byte(content), 0o600))
+		require.EqualError(t, start(), want)
+	}
+	require.NoError(t, os.WriteFile(file, []byte("chosen by a machine\n"), 0o600))
+	require.NoError(t, start())
+	var hash string
+	var change bool
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash, must_change_password FROM users WHERE username = 'admin'`).Scan(&hash, &change))
+	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(hash), []byte("chosen by a machine")))
+	assert.False(t, change, "it was chosen for this Marmot")
+	line, err := setupLink(t.Context(), &config.Config{}, db)
+	require.NoError(t, err)
+	assert.Contains(t, line, "Marmot is set up")
+
+	require.NoError(t, os.Remove(file))
+	require.NoError(t, start(), "it counts only for a new database")
 }

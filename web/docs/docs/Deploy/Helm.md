@@ -47,6 +47,20 @@ Open the link it prints and choose your password. The link works once, for 15 mi
   </Step>
 </Steps>
 
+### Choose the password beforehand
+
+To install without that step, for example from Terraform or a GitOps repository, name a Secret that holds the password for `admin`:
+
+```yaml
+config:
+  auth:
+    adminPasswordSecretRef:
+      name: marmot-admin
+      key: password
+```
+
+Marmot reads it only when its database is empty, so changing the Secret later doesn't change the password.
+
 ## Database
 
 Marmot needs PostgreSQL. Use one of these:

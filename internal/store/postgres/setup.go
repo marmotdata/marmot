@@ -23,11 +23,12 @@ var migrationsFS embed.FS
 const versionTable = "public.schema_version"
 
 // firstPassword is the hash of the password that migration 2 gives the first administrator, which the docs have named since the first release.
-const firstPassword = `'$2a$10$x1SOwsT4cwN5NFOnZMri3Ox2RKpdPa/zA8UHUzsFw0X5BHjHVZK22'` //nolint:gosec // G101: public since the first release
+const firstPassword = `'$2a$10$x1SOwsT4cwN5NFOnZMri3Ox2RKpdPa/zA8UHUzsFw0X5BHjHVZK22', true` //nolint:gosec // G101: public since the first release
 
 type Setup struct {
 	db              *pgxpool.Pool
 	noFirstPassword bool
+	firstHash       func() (string, error)
 }
 
 func NewSetup(db *pgxpool.Pool) *Setup {
@@ -37,6 +38,12 @@ func NewSetup(db *pgxpool.Pool) *Setup {
 // WithoutFirstPassword has a database that is still empty made without a password for its first administrator. One with a schema is left as it is.
 func (s *Setup) WithoutFirstPassword() *Setup {
 	s.noFirstPassword = true
+	return s
+}
+
+// WithFirstPassword has a database that is still empty made with a password somebody chose, whose bcrypt hash is asked for only then.
+func (s *Setup) WithFirstPassword(hash func() (string, error)) *Setup {
+	s.firstHash = hash
 	return s
 }
 
@@ -125,15 +132,6 @@ func (s *Setup) migrate(ctx context.Context, migrations fs.FS) (err error) {
 		return fmt.Errorf("loading migrations: %w", err)
 	}
 
-	if s.noFirstPassword {
-		// In the migration itself, so that there is no moment with a known password. A database past it never runs it again.
-		create := migrator.Migrations[1]
-		if !strings.Contains(create.UpSQL, firstPassword) {
-			return errors.New("migration 2 does not set the first password")
-		}
-		create.UpSQL = strings.Replace(create.UpSQL, firstPassword, "NULL", 1)
-	}
-
 	if err := s.seedVersionFromLegacy(ctx, conn.Conn(), migrator); err != nil {
 		return fmt.Errorf("seeding version from legacy table: %w", err)
 	}
@@ -141,6 +139,11 @@ func (s *Setup) migrate(ctx context.Context, migrations fs.FS) (err error) {
 	current, err := migrator.GetCurrentVersion(ctx)
 	if err != nil {
 		return fmt.Errorf("getting current version: %w", err)
+	}
+	if current < 2 {
+		if err := s.setFirstPassword(migrator.Migrations[1]); err != nil {
+			return err
+		}
 	}
 	if known := len(migrator.Migrations); int(current) < known {
 		if err := dropHalfBuiltIndexes(ctx, conn.Conn(), migrator.Migrations[max(current, 0):]); err != nil {
@@ -160,6 +163,27 @@ func (s *Setup) migrate(ctx context.Context, migrations fs.FS) (err error) {
 		}
 	}
 	logVersion(current, len(migrator.Migrations))
+	return nil
+}
+
+// setFirstPassword changes the password in the migration that makes the first administrator, so that there is no moment with a known one.
+func (s *Setup) setFirstPassword(create *migrate.Migration) error {
+	password := firstPassword
+	switch {
+	case s.firstHash != nil:
+		hash, err := s.firstHash()
+		if err != nil {
+			return err
+		}
+		// Nobody has to change a password that was chosen for this Marmot.
+		password = "'" + hash + "', false"
+	case s.noFirstPassword:
+		password = "NULL, true"
+	}
+	if !strings.Contains(create.UpSQL, firstPassword) {
+		return errors.New("migration 2 does not set the first password")
+	}
+	create.UpSQL = strings.Replace(create.UpSQL, firstPassword, password, 1)
 	return nil
 }
 

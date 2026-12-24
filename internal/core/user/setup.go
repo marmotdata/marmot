@@ -114,16 +114,9 @@ func (s *Setup) Claim(ctx context.Context, code, password string) (string, error
 	if !works {
 		return "", ErrSetupCode
 	}
-	if len([]rune(password)) < 8 {
-		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be at least 8 characters"}}}
-	}
-	// All that bcrypt takes. A letter with an accent counts for two or more.
-	if len(password) > 72 {
-		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be at most 72 bytes"}}}
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := HashFirstPassword(password)
 	if err != nil {
-		return "", fmt.Errorf("hashing password: %w", err)
+		return "", err
 	}
 
 	var id string
@@ -137,7 +130,7 @@ func (s *Setup) Claim(ctx context.Context, code, password string) (string, error
 			return ErrSetupCode
 		}
 		err = tx.QueryRow(ctx, `UPDATE users SET password_hash = $1, must_change_password = false, sessions_invalidated_at = $2, updated_at = $2
-			WHERE `+waitingAdmin+` RETURNING id`, string(hash), time.Now()).Scan(&id)
+			WHERE `+waitingAdmin+` RETURNING id`, hash, time.Now()).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrSetupDone
 		}
@@ -152,4 +145,20 @@ func (s *Setup) Claim(ctx context.Context, code, password string) (string, error
 func hashSetupCode(code string) string {
 	sum := sha256.Sum256([]byte(code))
 	return hex.EncodeToString(sum[:])
+}
+
+// HashFirstPassword is the hash to store for the first administrator's password, or an InvalidInputError for one that cannot be used.
+func HashFirstPassword(password string) (string, error) {
+	if len([]rune(password)) < 8 {
+		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be at least 8 characters"}}}
+	}
+	// All that bcrypt takes. A letter with an accent counts for two or more.
+	if len(password) > 72 {
+		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be at most 72 bytes"}}}
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("hashing password: %w", err)
+	}
+	return string(hash), nil
 }

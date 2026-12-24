@@ -23,10 +23,15 @@ To access Marmot:
 {{- /* Marmot up to 0.16.3 has no setup links. A tag that is no version, such as latest, is taken for a newer one. */}}
 {{- $version := toString (.Values.image.tag | default .Chart.AppVersion) }}
 {{- $early := regexMatch "^v?0\\.(([0-9]|1[0-5])([^0-9]|$)|16(\\.[0-3])?([^.0-9]|$))" $version }}
-{{- if or $early (eq (toString .Values.config.auth.setup_link) "false") }}
+{{- $secret := .Values.config.auth.adminPasswordSecretRef }}
+{{- if or $early (and (not $secret) (eq (toString .Values.config.auth.setup_link) "false")) }}
 
 A new Marmot starts with the user admin and the password admin, which you change
 when you first sign in.
+{{- else if $secret }}
+
+A new Marmot starts with the user admin and the password in the Secret
+{{ $secret.name }}, under the key {{ $secret.key }}.
 {{- else }}
 
 The first time, this prints a link to choose your password:

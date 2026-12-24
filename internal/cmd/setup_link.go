@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -132,4 +135,25 @@ func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) err
 		log.Info().Msg("Marmot has no password yet. For a link to choose one, run: " + cfg.Auth.SetupLinkCommand)
 	}
 	return err
+}
+
+// hashAdminPassword is the hash of the password in auth.admin_password_file. No error quotes the password.
+func hashAdminPassword(file string) (string, error) {
+	password, err := crypto.ReadSecretFile(file)
+	if err != nil {
+		return "", fmt.Errorf("auth.admin_password_file: %w", err)
+	}
+	if password == "" {
+		return "", fmt.Errorf("auth.admin_password_file: the file %s is empty: put the password for admin in it", file)
+	}
+	// What Windows PowerShell writes, for one, is not what the person would type to sign in.
+	if !utf8.ValidString(password) || strings.ContainsFunc(password, func(r rune) bool { return unicode.IsControl(r) || r == '\uFEFF' }) {
+		return "", fmt.Errorf("auth.admin_password_file: the file %s is not plain text: save the password on one line without tabs, as UTF-8 without a byte order mark", file)
+	}
+	hash, err := user.HashFirstPassword(password)
+	var invalid *user.InvalidInputError
+	if errors.As(err, &invalid) {
+		return "", fmt.Errorf("auth.admin_password_file: the password in %s %s", file, invalid.Fields[0].Message)
+	}
+	return hash, err
 }

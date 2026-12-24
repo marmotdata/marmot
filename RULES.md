@@ -155,7 +155,7 @@ A decision changes only by a reviewed change to this table.
 | D-8 | WebSocket connections authenticate like the REST API, recheck the credential while connected and compare `Origin` exactly |
 | D-9 | Run responses, run events and CLI ingest output carry no database errors or connection details |
 | D-10 | MCP tools return catalog text as quoted data with invisible characters removed, and record agent lineage only for callers allowed to write lineage |
-| D-11 | Password sign-in: failures take equal time, usernames match exactly, the first sign-in forces a password change, and rate limits are per caller; a new database gives `admin` no password unless `auth.setup_link` is false, and only a one-time code from `marmot setup-link`, kept as a hash for 15 minutes, sets the first one |
+| D-11 | Password sign-in: failures take equal time, usernames match exactly, the first sign-in forces a password change, and rate limits are per caller; a new database gives `admin` no password unless `auth.admin_password_file` holds one or `auth.setup_link` is false, and otherwise only a one-time code from `marmot setup-link`, kept as a hash for 15 minutes, sets the first one |
 | D-12 | OAuth consent approves only the request it showed, revoking an app ends every grant, SSO sign-in uses PKCE and a nonce; identity-provider tokens count only when issued for Marmot |
 | D-13 | Tokens held by connected apps or issued by an identity provider cannot create API keys, passwords, invites or linked sign-ins |
 | D-14 | A stored pipeline secret is kept only while the connection settings it was saved with are unchanged |

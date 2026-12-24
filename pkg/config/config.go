@@ -179,7 +179,9 @@ type Config struct {
 		SetupLink *bool `mapstructure:"setup_link"`
 		// SetupLinkCommand is what people are told to run for a link, as only whoever starts Marmot knows how to reach its command.
 		SetupLinkCommand string `mapstructure:"setup_link_command"`
-		DCR              struct {
+		// AdminPasswordFile holds the first administrator's password. It is read only when a new database is made, so nobody needs a setup link or a known password there.
+		AdminPasswordFile string `mapstructure:"admin_password_file"`
+		DCR               struct {
 			// AllowedRedirectHosts permits https redirect URIs on these hosts; empty keeps DCR loopback-only.
 			AllowedRedirectHosts []string `mapstructure:"allowed_redirect_hosts"`
 		} `mapstructure:"dcr"`
@@ -525,6 +527,7 @@ func loadConfig(configPath string) error {
 
 	v.BindEnv("auth.setup_link")
 	v.BindEnv("auth.setup_link_command")
+	v.BindEnv("auth.admin_password_file")
 	v.BindEnv("auth.dcr.allowed_redirect_hosts")
 
 	v.BindEnv("openlineage.auth.enabled")
@@ -669,7 +672,7 @@ func (c *Config) readPasswordFile() error {
 // SecretFiles are the files holding the server's own secrets, which no plugin may be pointed at.
 func (c *Config) SecretFiles() []string {
 	var files []string
-	for _, file := range []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile} {
+	for _, file := range []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile, c.Auth.AdminPasswordFile} {
 		if file != "" {
 			files = append(files, file)
 		}

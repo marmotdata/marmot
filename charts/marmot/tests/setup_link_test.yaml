@@ -2,6 +2,7 @@ suite: test the way to the first password
 templates:
   - NOTES.txt
   - configmap.yaml
+  - deployment.yaml
 tests:
   - it: should have Marmot name the command for this release
     template: configmap.yaml
@@ -191,3 +192,44 @@ tests:
     asserts:
       - matchRegexRaw:
           pattern: "marmot setup-link"
+
+  - it: should give a new Marmot the password from a Secret
+    set:
+      image.tag: 0.17.0
+      config.auth.setup_link: false
+      config.auth.adminPasswordSecretRef:
+        name: marmot-admin
+        key: pw
+    asserts:
+      - template: configmap.yaml
+        matchRegex:
+          path: data["config.yaml"]
+          pattern: "admin_password_file: /run/marmot/admin-password"
+      - template: configmap.yaml
+        notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "marmot-admin"
+      - template: deployment.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: admin-password
+            secret:
+              secretName: marmot-admin
+              optional: true
+              items:
+                - key: pw
+                  path: admin-password
+      - template: deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: admin-password
+            mountPath: /run/marmot
+            readOnly: true
+      - template: NOTES.txt
+        matchRegexRaw:
+          pattern: "marmot-admin, under the key pw"
+      - template: NOTES.txt
+        notMatchRegexRaw:
+          pattern: "setup-link|password admin"

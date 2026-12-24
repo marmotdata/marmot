@@ -409,7 +409,9 @@ func initializeDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool,
 	}
 
 	setup := postgres.NewSetup(pool)
-	if cfg.SetupLinks() {
+	if file := cfg.Auth.AdminPasswordFile; file != "" {
+		setup.WithFirstPassword(func() (string, error) { return hashAdminPassword(file) })
+	} else if cfg.SetupLinks() {
 		setup.WithoutFirstPassword()
 	}
 	if err := setup.Initialize(ctx); err != nil {
