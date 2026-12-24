@@ -60,6 +60,9 @@ func TestStatedUnit(t *testing.T) {
 		{"credit_score_usd", "", ""},
 		{"energy_price_mwh", "Day-ahead price", ""},
 		{"response_received_ms", "", ""},
+		{"sales_volume_gb", "Sales volume", ""},
+		{"payment_eur", "Payment date", ""},
+		{"fee_usd", "Platform fee", "USD"},
 		// Said again, or in more words
 		{"total_eur", "EUR total of the order, including tax", "EUR"},
 		{"execution_time_ms", "", "ms"},
@@ -100,6 +103,11 @@ func TestColumnUnits(t *testing.T) {
 		{"SELECT sum(total)::numeric / 1000 AS n FROM orders", []string{"n"}, []string{""}},
 		{"SELECT count(*) AS revenue_eur FROM orders", []string{"revenue_eur"}, []string{""}},
 		{"WITH d AS (SELECT count(*) AS total FROM orders) SELECT total FROM d", []string{"total"}, []string{""}},
+		{"WITH d(fee_usd) AS (SELECT count(*) FROM orders) SELECT fee_usd FROM d", []string{"fee_usd"}, []string{""}},
+		{"SELECT fee_usd FROM (SELECT count(*) FROM orders) AS t(fee_usd)", []string{"fee_usd"}, []string{""}},
+		{"SELECT cast(fee_usd AS boolean) FROM orders", []string{"fee_usd"}, []string{""}},
+		{"SELECT fee_usd::boolean FROM orders", []string{"fee_usd"}, []string{""}},
+		{"SELECT sum(total) AS t FROM orders WHERE (id = 1) AND (qty > 1)", []string{"t"}, []string{"EUR"}},
 		{"SELECT total FROM orders UNION ALL SELECT qty FROM orders", []string{"total"}, []string{""}},
 	} {
 		assert.Equal(t, c.want, ColumnUnits(c.statement, c.columns, [][]StatedColumn{orders}), c.statement)

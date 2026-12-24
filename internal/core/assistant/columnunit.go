@@ -24,7 +24,7 @@ func ColumnUnits(statement string, columns []string, tables [][]StatedColumn) []
 		return units
 	}
 	selects, ok := readSQL(statement)
-	if !ok {
+	if !ok || renames(tokens) {
 		return units
 	}
 	u := unitReader{selects: selects, tables: tables}
@@ -41,6 +41,25 @@ func ColumnUnits(statement string, columns []string, tables [][]StatedColumn) []
 	return units
 }
 
+// renames reports whether a statement gives columns new names in brackets behind a table's, as in WITH d(total_eur) AS and ) AS t(total_eur), of which what a table says of such a name does not hold.
+func renames(tokens []sqlToken) bool {
+	for i, t := range tokens {
+		if !t.is("(") || i == 0 {
+			continue
+		}
+		if end := closing(tokens, i); end+2 < len(tokens) && end > 0 && tokens[end+1].is("as") && tokens[end+2].is("(") {
+			return true
+		}
+		if tokens[i-1].named() && i > 1 && (tokens[i-2].is(")") || i > 2 && tokens[i-2].is("as") && tokens[i-3].is(")")) && !tokens[i-1].is("over", "filter", "within", "and", "or", "on", "in", "not", "using", "where", "having", "join", "select", "then", "else", "when") {
+			return true
+		}
+	}
+	return false
+}
+
+// noAmount are the types a value has no unit in.
+var noAmount = []string{"bool", "boolean", "interval", "date", "time", "timestamp", "timestamptz", "datetime", "bit", "json", "jsonb"}
+
 type unitReader struct {
 	selects []*sqlSelect
 	tables  [][]StatedColumn
@@ -52,13 +71,16 @@ var keepsUnit = []string{"sum", "avg", "min", "max", "round", "abs", "any_value"
 // item is the unit of one item of a select's list. seen are the selects already gone through.
 func (u unitReader) item(tokens []sqlToken, seen map[int]bool) string {
 	if n := len(tokens); n >= 3 && tokens[n-2].is("as") {
+		if tokens[n-1].is(noAmount...) {
+			return ""
+		}
 		tokens = tokens[:n-2]
 	} else if n >= 2 && tokens[n-1].named() && (tokens[n-2].named() || tokens[n-2].is(")")) {
 		tokens = tokens[:n-1]
 	}
 	if parts := splitAt(tokens, "::"); len(parts) > 1 {
 		for _, cast := range parts[1:] {
-			if slices.ContainsFunc(cast, func(t sqlToken) bool { return t.kind == tokSymbol && !t.is("(", ")", ",") }) {
+			if slices.ContainsFunc(cast, func(t sqlToken) bool { return t.kind == tokSymbol && !t.is("(", ")", ",") || t.is(noAmount...) }) {
 				return ""
 			}
 		}
@@ -173,7 +195,7 @@ var measured = []struct {
 	is    string
 }{
 	{[]string{"ms", "s", "min", "h", "d"}, "duration|took|time_taken|elapsed|latency|delay|late|wait|waiting|waited|lag|age|length|runtime|run_time|uptime|downtime|timeout|ttl|interval|processing|response|lead_time|cycle_time|handling_time|response_time|processing_time|execution_time|query_time|load_time|wait_time|waiting_time|delivery_time|transit_time|travel_time|queue_time|total_time|transit|overdue|retention|spent"},
-	{[]string{"B", "KB", "MB", "GB", "TB"}, "size|memory|ram|storage|disk|files?|volume|traffic|transferred|scanned|used|free|capacity|payload|download|downloaded|upload|uploaded"},
+	{[]string{"B", "KB", "MB", "GB", "TB"}, "size|memory|ram|storage|disk|files?|traffic|transferred|scanned|used|free|capacity|payload|download|downloaded|upload|uploaded"},
 	{[]string{"kg", "g", "tonnes"}, "weight|mass|load|payload|gross|net|total"},
 	{[]string{"km", "m", "miles"}, "distance|length|height|width|depth|route|travelled|driven|mileage|range"},
 	{[]string{"l"}, "volume|capacity|fuel|water|consumption|used"},
@@ -181,6 +203,9 @@ var measured = []struct {
 }
 
 // amountWords are those that say it holds money.
+// notMoney are the words of a description of a day or a time that a payment has to do with.
+var notMoney = regexp.MustCompile(`(?i)\b(?:date|time|period)\b`)
+
 const amountWords = "amount|amt|total|subtotal|sum|revenue|turnover|sales|gmv|mrr|arr|income|earnings|profit|margin|loss|cost|costs|price|fee|fees|charge|charges|fare|spend|spent|expense|expenses|budget|value|worth|balance|credit|debit|payment|payments|paid|payout|refund|refunds|refunded|deposit|salary|wage|wages|bonus|commission|tip|tips|tax|vat|duty|discount|discounts|gross|net|due|owed|debt|invoiced|billed|premium|rent"
 
 // endsIn reports whether a name, without its unit, ends in one of words, since total_orders and tax_code are no amounts.
@@ -194,7 +219,7 @@ var plainWords = func() map[string]bool {
 	for w := range strings.FieldsSeq(`a an the this that what of in to for from by on at and is was as its it with without we you our your they their each every all
 		order item line customer client shipment shipping delivery parcel package product article invoice bill unit account company store shop supplier vendor partner carrier subscription plan contract project employee department team country region depot warehouse vehicle driver trip journey stage step query request job run session call transaction purchase booking ticket claim loan policy campaign service
 		month monthly year yearly annual annually quarter quarterly day daily week weekly period date time average avg mean median minimum maximum min max lowest highest final current initial actual estimated planned expected agreed approved outstanding remaining recurring
-		incl including excl excluding inclusive exclusive before after charged received needed promised made earned lost full overall whole combined standard list retail wholesale operating fixed variable`) {
+		incl including excl excluding inclusive exclusive before after charged received needed promised made earned lost overall closing opening starting ending previous first last next platform how long much took whole combined standard list retail wholesale operating fixed variable`) {
 		known[w] = true
 	}
 	all := amountWords
@@ -263,7 +288,7 @@ func statedUnit(c StatedColumn, mixed bool) string {
 			return unit
 		}
 	}
-	if !endsIn(of, amountWords) {
+	if !endsIn(of, amountWords) || notMoney.MatchString(c.Description) {
 		return ""
 	}
 	return unit
