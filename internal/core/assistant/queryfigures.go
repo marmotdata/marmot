@@ -60,12 +60,12 @@ func (r *reading) figures(s *sqlSelect) (where *condition, out []ownFigure, ok b
 		}
 		f := ownFigure{name: it.alias}
 		if a, ok := readAggregate(it.words); ok {
-			f.rows = a.rows
+			f.rows = r.more(s, a.rows)
 		} else if top, under, ok := readShare(it.words); ok && top.rows != nil && (top.name == "count" || top.name == "sum") && top.name == under.name && slices.Equal(top.of, under.of) {
-			if f.share, ok = beyond(top.rows, under.rows); !ok {
+			f.rows = r.more(s, under.rows)
+			if f.share, ok = beyond(r.more(s, top.rows), f.rows); !ok {
 				return nil, nil, false
 			}
-			f.rows = under.rows
 			if len(top.of) > 0 {
 				// A share of an amount worked out from several columns, or of different members, has no short words
 				c, rest, ok := readColumn(top.of)

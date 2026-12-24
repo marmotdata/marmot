@@ -25,7 +25,9 @@ func (c *QueryCard) basis() string {
 	if r == nil || len(r.selects) != 1 {
 		return ""
 	}
-	s := r.selects[0]
+	read := *r.selects[0]
+	s := &read
+	s.where = r.more(s, s.where)
 	if s.nested || s.having || s.joinsPartial || len(s.tables) == 0 || !s.where.known() {
 		return ""
 	}
@@ -326,6 +328,14 @@ func phrase(t columnTest) (string, bool) {
 		values = append(values, text)
 	}
 	column := t.column.name
+	switch t.through {
+	case "column":
+		return column + map[string]string{"<>": " is not the same as ", "<": " is under ", "<=": " is at most ", ">": " is over ", ">=": " is at least "}[t.op] + values[0], true
+	case "today":
+		return column + " is " + sinceToday(t.op, values[0]), true
+	case "trim":
+		return column + " is empty or only spaces", true
+	}
 	switch t.op {
 	case "=", "in":
 		if t.through == "day" {

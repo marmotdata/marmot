@@ -301,7 +301,8 @@ func readSelect(tokens []sqlToken) *sqlSelect {
 			i = closing(tokens, i)
 			continue
 		}
-		if i == len(tokens) || tokens[i].is(clauses...) && (i == 0 || !tokens[i-1].is(".", "as")) {
+		// The FROM of IS DISTINCT FROM starts nothing
+		if i == len(tokens) || tokens[i].is(clauses...) && (i == 0 || !tokens[i-1].is(".", "as")) && (i < 2 || !tokens[i-1].is("distinct") || !tokens[i-2].is("is", "not")) {
 			parts[name] = tokens[start:i]
 			if i < len(tokens) {
 				name, start = strings.ToLower(tokens[i].text), i+1

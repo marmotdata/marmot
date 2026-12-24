@@ -138,3 +138,57 @@ func TestAFilterReadHasItsWords(t *testing.T) {
 		}
 	}
 }
+
+func TestAConditionTheChecksDoNotReadHasItsWords(t *testing.T) {
+	for where, want := range map[string]string{
+		"insurer IS DISTINCT FROM 'Ark'":               "insurer is not Ark or has no value",
+		"insurer IS NOT DISTINCT FROM 'Ark'":           "insurer is Ark",
+		"insurer IS DISTINCT FROM grade":               "",
+		"NOT (insurer IS DISTINCT FROM 'Ark')":         "",
+		"coalesce(insurer, 'none') <> 'Ark'":           "insurer is not Ark or has no value",
+		"coalesce(insurer, 'Ark') <> 'Ark'":            "insurer is not Ark. Rows with no value in insurer are left out",
+		"coalesce(insurer, 'none') = 'Ark'":            "insurer is Ark",
+		"coalesce(insurer, 'Ark') = 'Ark'":             "insurer is Ark or has no value",
+		"coalesce(insurer, 'ark') = 'Ark'":             "",
+		"coalesce(damaged, false) = false":             "damaged is false or has no value",
+		"coalesce(damaged, true) = false":              "damaged is false. Rows with no value in damaged are left out",
+		"coalesce(damaged, true)":                      "damaged is true or has no value",
+		"coalesce(damaged, false) <> true":             "damaged is false or has no value",
+		"coalesce(insurer, grade) = 'Ark'":             "",
+		"coalesce(insurer, grade, 'x') = 'Ark'":        "",
+		"coalesce(deposit, 0) = 0":                     "",
+		"trim(insurer) = ''":                           "insurer is empty or only spaces",
+		"insurer IS NULL OR btrim(insurer) = ''":       "insurer is empty or only spaces or has no value",
+		"trim(insurer) = 'Ark'":                        "",
+		"trim(insurer) <> ''":                          "",
+		"loan_id < tool_id":                            "loan_id is under tool_id",
+		"loan_id <= loans.tool_id AND damaged":         "loan_id is at most tool_id and damaged is true",
+		"loan_id <> tool_id":                           "loan_id is not the same as tool_id",
+		"insurer <> grade":                             "",
+		"loan_id = tool_id":                            "",
+		"lent_on < seen_at":                            "",
+		"loan_id < elsewhere":                          "",
+		"lent_on > CURRENT_DATE":                       "lent_on is after the day of the query",
+		"lent_on <= current_date":                      "lent_on is on or before the day of the query",
+		"lent_on < CURRENT_DATE - INTERVAL '21 days'":  "lent_on is more than 21 days before the day of the query",
+		"lent_on <= CURRENT_DATE - INTERVAL 1 DAY":     "lent_on is at least 1 day before the day of the query",
+		"lent_on > CURRENT_DATE - INTERVAL '21 days'":  "",
+		"lent_on < CURRENT_DATE + INTERVAL '21 days'":  "",
+		"lent_on < CURRENT_DATE - INTERVAL '2 months'": "",
+		"lent_on < CURRENT_DATE - INTERVAL '21'":       "",
+		"lent_on < CURRENT_DATE - 21":                  "",
+		"seen_at < CURRENT_DATE":                       "",
+	} {
+		_, card := readTurn("", ranQuery{"SELECT count(*) AS n FROM loans WHERE " + where, one("n", "78")})
+		if want != "" {
+			want = "Covers only rows where " + want + "."
+		}
+		if got := card.basis(); got != want {
+			t.Errorf("%s\nsays %q\nnot  %q", where, got, want)
+		}
+	}
+	_, card := readTurn("", ranQuery{"SELECT count(*) AS n, 100.0 * count(*) FILTER (WHERE coalesce(insurer, '') <> 'Ark') / count(*) AS pct FROM loans", one("n", "78")})
+	if got, want := card.basis(), "Covers every row of loans. pct is the share of rows where insurer is not Ark or has no value."; got != want {
+		t.Errorf("says %q", got)
+	}
+}
