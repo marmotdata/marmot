@@ -346,6 +346,8 @@ type turnRows struct {
 	// cards is the queries that ran, kept until the answer is written so each card follows the sentence that reads it
 	cards     []*QueryCard
 	navigated []string
+	// prepared counts the buttons to connect a source
+	prepared int
 	// docsRead is the documentation pages the turn read, by address
 	docsRead []string
 	// more is the last search that found more than it returned, as Discover's filters

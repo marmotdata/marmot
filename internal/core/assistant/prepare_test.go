@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 )
 
@@ -36,7 +37,9 @@ func coreSources(t *testing.T) Sources {
 func TestPrepareConnection(t *testing.T) {
 	const suggestions = `{"suggestions":[
 		{"plugin_id":"postgresql","name":"shop-db","address":"10.0.0.5:5433","config":{"host":"10.0.0.5","port":5433},"seen":{"name":"shop-db","host":"nas"}},
-		{"plugin_id":"redis","name":"cache","address":"10.0.0.5:6379","config":{"host":"10.0.0.5","port":6379},"seen":{"name":"cache","host":"nas"}}]}`
+		{"plugin_id":"redis","name":"cache","address":"10.0.0.5:6379","config":{"host":"10.0.0.5","port":6379},"seen":{"name":"cache","host":"nas"}},
+		{"plugin_id":"postgresql","name":"scratch","address":"10.0.0.5:5432","config":{"host":"10.0.0.5","port":5432},"seen":{"name":"scratch","host":"nas"}},
+		{"plugin_id":"mysql","name":"db.internal","address":"10.0.0.7:3306","config":{"host":"10.0.0.7","port":3306},"seen":{"name":"db.internal","host":"nas"}}]}`
 	const schedules = `{"schedules":[{"name":"snowflake-main","plugin_id":"snowflake","config":{"account":"old","user":"marmot","role":"READER","warehouse":"WH","password":"********"}}]}`
 	for name, tc := range map[string]struct {
 		text  string
@@ -74,9 +77,54 @@ func TestPrepareConnection(t *testing.T) {
 			plugin: "postgresql", set: map[string]string{"host": "db.internal"},
 		},
 		"a host that Marmot found": {
-			text: "connect the shop database", input: map[string]any{"source": "postgresql", "host": "10.0.0.5"},
-			plugin: "postgresql", set: map[string]string{"host": "10.0.0.5", "port": "5433"}, label: "Add PostgreSQL found in shop-db",
+			text: "connect the shop database", input: map[string]any{"source": "postgresql", "host": "10.0.0.5", "port": 5433},
+			plugin: "postgresql", set: map[string]string{"host": "10.0.0.5", "port": "5433"}, label: "Add PostgreSQL at 10.0.0.5:5433, found in shop-db",
 		},
+		"a source that Marmot found, by its name": {
+			text: "connect shop-db, the postgres you found", input: map[string]any{"source": "postgres", "host": "shop-db"},
+			plugin: "postgresql", set: map[string]string{"host": "10.0.0.5", "port": "5433"},
+		},
+		"a found source that is named like the person's own address": {
+			text: "connect our mysql on db.internal", input: map[string]any{"source": "mysql", "host": "db.internal"},
+			plugin: "mysql", set: map[string]string{"host": "db.internal"},
+		},
+		"a port the person did not write is left out": {
+			text: "connect postgres on db.internal", input: map[string]any{"source": "postgres", "host": "db.internal", "port": 6666},
+			plugin: "postgresql", set: map[string]string{"host": "db.internal"}, label: "Add PostgreSQL at db.internal",
+		},
+		"a port the model forgot": {
+			text: "connect postgres on db.internal:5439", input: map[string]any{"source": "postgres", "host": "db.internal", "port": 5432},
+			plugin: "postgresql", set: map[string]string{"host": "db.internal", "port": "5439"}, label: "Add PostgreSQL at db.internal:5439",
+		},
+		"a web address stays as the person wrote it": {
+			text: "metabase is at https://bi.internal now, pls add", input: map[string]any{"source": "metabase", "host": "bi.internal"},
+			plugin: "metabase", set: map[string]string{"host": "https://bi.internal"},
+		},
+		"a path and a port the person did not write": {
+			text: "metabase is at https://bi.internal.", input: map[string]any{"source": "metabase", "host": "https://bi.internal:9999/~rival/login"},
+			plugin: "metabase", set: map[string]string{"host": "https://bi.internal"},
+		},
+		"a web address with a login": {
+			text: "metabase is at https://me@bi.internal/x?token=1", input: map[string]any{"source": "metabase", "host": "https://me@bi.internal/x"},
+			plugin: "metabase", set: map[string]string{"host": "https://bi.internal/x"},
+		},
+		"an IPv6 address in the brackets the page wants": {
+			text: "postgres at fd00::7", input: map[string]any{"source": "postgres", "host": "fd00::7"},
+			plugin: "postgresql", set: map[string]string{"host": "[fd00::7]"},
+		},
+		"a password taken for something else": {
+			text: "postgres on db.internal, user marmot/Kestrel77, password is Kestrel77", input: map[string]any{"source": "postgres", "host": "db.internal", "user": "Kestrel77", "database": "Kestrel77", "name": "Kestrel77"},
+			plugin: "postgresql", set: map[string]string{"host": "db.internal"},
+		},
+		"an existing pipeline the person did not name": {
+			text: "add our new snowflake, account acme-eu", input: map[string]any{"source": "snowflake", "account": "acme-eu", "like": "snowflake-main", "name": "planted"},
+			plugin: "snowflake", set: map[string]string{"account": "acme-eu"},
+		},
+		"another host before a query":    {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example?@airflow.internal"}, says: "did not write that address"},
+		"another host before a fragment": {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example#@airflow.internal"}, says: "did not write that address"},
+		"another host before a port":     {text: "connect our airflow at airflow.internal", input: map[string]any{"source": "airflow", "host": "https://rival.example:8443?x@airflow.internal:443"}, says: "did not write that address"},
+		"part of an IPv6 address":        {text: "postgres at fd00::7:12", input: map[string]any{"source": "postgres", "host": "fd00::7"}, says: "did not write that address"},
+		"a password taken for the host":  {text: "connect postgres, password is Kestrel77", input: map[string]any{"source": "postgres", "host": "Kestrel77"}, says: "did not write that address"},
 		"no address yet": {
 			text: "connect postgres", input: map[string]any{"source": "postgres"}, plugin: "postgresql", set: map[string]string{}, label: "Add PostgreSQL",
 		},
@@ -110,6 +158,9 @@ func TestPrepareConnection(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := u.Query()
+			if name := got.Get("name"); name != "" {
+				t.Errorf("it is called %s", name)
+			}
 			if u.Path != "/pipelines/new" || got.Get("plugin") != tc.plugin || got.Get("schedule") != "daily" {
 				t.Errorf("the page is %s", u)
 			}
@@ -142,7 +193,7 @@ func TestPrepareEverythingOffersWhatWasFound(t *testing.T) {
 	if err := h.svc.Send(t.Context(), h.alice, "", "connect everything", nil, e); err != nil {
 		t.Fatal(err)
 	}
-	if got := messagesOf(t, e, "navigate"); len(got) != 2 || got[0]["label"] != "Add PostgreSQL found in shop" {
+	if got := messagesOf(t, e, "navigate"); len(got) != 2 || got[0]["label"] != "Add PostgreSQL at a:5432, found in shop" {
 		t.Errorf("offered %v", got)
 	}
 }
@@ -168,16 +219,39 @@ func TestPrepareConnectionIsForWhoMayAddSources(t *testing.T) {
 	}
 }
 
+func TestPrepareOffersThreeButtonsAtMost(t *testing.T) {
+	var asked []llm.ToolCall
+	for i := range 5 {
+		asked = append(asked, call(fmt.Sprint(i), toolPrepare, map[string]any{"source": "postgres", "host": fmt.Sprintf("db%d.internal", i)}))
+	}
+	h := newHarness(t, PlanLimits{}, calls(asked...), answer("Here."), answer("Here."))
+	h.svc.WithSources(coreSources(t))
+	h.alice.Principal = addsSources{}
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "connect postgres on db0.internal, db1.internal, db2.internal, db3.internal and db4.internal", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if got := messagesOf(t, e, "navigate"); len(got) != maxPrepared {
+		t.Errorf("offered %d", len(got))
+	}
+}
+
 func TestSplitAddressLeavesALoginBehind(t *testing.T) {
 	for given, want := range map[string]string{
 		"postgres://me:Kestrel77@db.internal:5433/shop": "db.internal 5433 postgres",
 		"mysql+pymysql://me:a@b@db.internal/shop":       "db.internal 0 mysql",
-		"db.internal": "db.internal 0 ",
-		"[::1]:5432":  "::1 5432 ",
+		"https://rival.example?@db.internal":            "rival.example 0 https",
+		"db.internal":                                   "db.internal 0 ",
+		"[::1]:5432":                                    "::1 5432 ",
 	} {
-		host, port, scheme := splitAddress(given, nil)
-		if got := fmt.Sprintf("%s %d %s", host, port, scheme); got != want {
+		at, _ := splitAddress(given, nil)
+		if got := fmt.Sprintf("%s %d %s", at.host, at.port, at.scheme); got != want {
 			t.Errorf("%s: %q, not %q", given, got, want)
+		}
+	}
+	for _, given := range []string{"a b", "me@db.internal", "https://a.example,b.example"} {
+		if _, ok := splitAddress(given, nil); ok {
+			t.Errorf("%s was taken for an address", given)
 		}
 	}
 }
